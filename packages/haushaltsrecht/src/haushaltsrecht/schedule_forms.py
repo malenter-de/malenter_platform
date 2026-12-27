@@ -91,6 +91,7 @@ class StatutoryScheduleForm:
     unit_scale_tokens: tuple[tuple[str, int], ...] = (
         ("mio. eur", 1_000_000),
         ("mio. €", 1_000_000),
+        ("mio.eur", 1_000_000),
         ("mio.€", 1_000_000),
         ("mio eur", 1_000_000),
         ("mio.", 1_000_000),
@@ -114,7 +115,6 @@ class StatutoryScheduleForm:
     plan_tokens: frozenset[str] = frozenset(
         {"soll", "plan", "planung", "ansatz", "fortgeschriebener"}
     )
-    unlabelled_actual_lag_years: int | None = 2
     col_number_prefix: tuple[str, ...] = ("1", "2", "3", "4")
     footer_line_patterns: tuple[str, ...] = (
         r"^erstellt\s+am\b.*",
@@ -148,6 +148,7 @@ class StatutoryScheduleForm:
     accounting_regime_footnote_tokens: tuple[str, ...] = ()
     stop_heading_tokens: tuple[str, ...] = ("§ 6 abs", "§ 1 abs")
     memo_prefix_tokens: tuple[str, ...] = ("nachrichtlich:", "nachrichtlich")
+    footnote_number_prefixes: tuple[str, ...] = ()
     footnote_hints: tuple[str, ...] = (
         "restkreditermächtigung",
         "zahlen gem",
@@ -173,6 +174,7 @@ _SH_COMMON_FOOTER_PATTERNS: tuple[str, ...] = (
 _SH_UNIT_SCALE_TOKENS: tuple[tuple[str, int], ...] = (
     ("mio. eur", 1_000_000),
     ("mio. €", 1_000_000),
+    ("mio.eur", 1_000_000),
     ("mio.€", 1_000_000),
     ("mio eur", 1_000_000),
     ("mio.", 1_000_000),
@@ -281,6 +283,8 @@ SH_TOTAL_DEBT_NR17_FORM = StatutoryScheduleForm(
     default_unit_eur=1_000_000,
     cross_schedule_priority=1,
     accounting_regime_footnote_tokens=("kameral",),
+    memo_prefix_tokens=("nachrichtlich:", "ist:", "soll:"),
+    footnote_number_prefixes=("jahresergebnis",),
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
         ScheduleRowSpec(

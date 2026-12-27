@@ -3810,16 +3810,7 @@ def find_schedule_form_violations(
 
 # Intentional Holdings Overviews exceptions keyed by (repo-relative path, rule name) -> reason.
 # Stale entries fail the gate so this list may only shrink.
-ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS: dict[tuple[str, str], str] = {
-    (
-        "packages/haushaltsrecht/src/haushaltsrecht/schedule_forms.py",
-        "unlabelled-actual-inference",
-    ): "Merge of hh-debt with main: the shared Nr. 17 reader still guesses; goes with the port.",
-    (
-        "packages/budget_pdf/src/budget_pdf/schedules.py",
-        "unlabelled-actual-inference",
-    ): "Merge of hh-debt with main: the shared Nr. 17 reader still guesses; goes with the port.",
-}
+ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS: dict[tuple[str, str], str] = {}
 
 _UNLABELLED_ACTUAL_INFERENCE_RE = re.compile(
     r"\b(?:unlabelled_actual_lag_years|_default_unlabelled_basis)\b"

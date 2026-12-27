@@ -1559,3 +1559,48 @@ def test_printed_labels_and_blank_memo_title_come_from_page_not_form_tokens() ->
     assert memo.title == "Finanzrechnung 2025"
     assert memo.empty_notice_text is None
     assert memo.notes
+
+
+def test_unlabelled_rows_emit_unstated_basis_without_guessing_actual() -> None:
+    """Every schedule emits basis='unstated' for unlabelled non-accounts years (never guessed actual)."""
+    profile = get_state_profile("SH")
+    nr2_pg = Page(
+        number=18,
+        lines=[
+            _line([_w(50, "§ 6 Abs. 1 Nr. 2 GemHVO — Verbindlichkeiten aus Krediten", 760)]),
+            _line([_w(250, "in T€", 745)]),
+            _line(
+                [
+                    _w(160, "Stand am 01.01.", 730),
+                    _w(250, "Zugang", 730),
+                    _w(330, "Abgang", 730),
+                    _w(410, "Stand am 31.12.", 730),
+                ]
+            ),
+            _line(
+                [
+                    _w(60, "1", 715),
+                    _w(160, "2", 715),
+                    _w(250, "3", 715),
+                    _w(330, "4", 715),
+                    _w(410, "5", 715),
+                ]
+            ),
+            _line(
+                [
+                    _w(60, "2020", 690),
+                    _w(160, "12.044", 690),
+                    _w(250, "6.000", 690),
+                    _w(330, "987", 690),
+                    _w(410, "17.057", 690),
+                ]
+            ),
+        ],
+    )
+    reading = read_schedules_pages(
+        [nr2_pg], document_kind="budget_plan", document_year=2025, profile=profile
+    )
+    t2 = next(t for t in reading.tables if t.schedule == "loans_nr2")
+    assert t2.rows
+    assert {r.basis for r in t2.rows} == {"unstated"}
+    assert all(r.basis_inferred is False for r in t2.rows)

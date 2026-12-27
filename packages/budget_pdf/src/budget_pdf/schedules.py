@@ -23,6 +23,35 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from statistics import median
 
+from budget_pdf._table_primitives import (
+    _PURE_FOOTNOTE_MARKER_RE,
+    _assign_row_cells_and_markers,
+    _collect_header_column_markers,
+    _detect_table_scale_eur,
+    _extract_cell_markers,
+    _extract_page_footnotes,
+    _filter_superscripts_with_markers,
+    _find_unit_scales_in_text,
+    _is_inline_numbered_footnote_start,
+    _is_standalone_footnote_marker_line,
+    _match_unit_scale_in_text,
+    _norm_fn_marker,
+    _parse_cell_decimal,
+    _parse_year_token_with_markers,
+    _try_parse_mid_table_star_footnote,
+)
+from budget_pdf._table_primitives import (
+    _ColAnchor as _ColAnchor,
+)
+from budget_pdf._table_primitives import (
+    _is_footer_line as _tp_is_footer_line,
+)
+from budget_pdf._table_primitives import (
+    _is_footnote_line as _tp_is_footnote_line,
+)
+from budget_pdf._table_primitives import (
+    _join_adjacent_numeric_words as _tp_join_adjacent_numeric_words,
+)
 from budget_pdf.text import Line, Page, Word, read_pages, scan_pages_matching_tokens
 from haushaltsrecht import (
     ScheduleColumnSpec,
@@ -56,16 +85,6 @@ _FOOTNOTE_LINE_RE = re.compile(r"^(\d+)\)\s*(.+)$")
 _NUMERIC_TOKEN_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?[+-]?$")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _UNREADABLE_UNKNOWN_THRESHOLD = 20
-
-
-@dataclass(frozen=True)
-class _ColAnchor:
-    """Horizontal span of one printed table column."""
-
-    key: str
-    x0: float
-    x1: float
-    centre: float
 
 
 # --- Shared low-level helpers -----------------------------------------------
@@ -227,32 +246,29 @@ def _assign_word_to_anchor(
     return best_key
 
 
-def _match_unit_scale(text: str, form: StatutoryScheduleForm) -> int | None:
-    low = _norm_ws(text).lower()
-    if not low:
-        return None
-    if re.search(r"(?:eur|€)\s*/\s*ew", low):
-        return 1
-    for token, scale in form.unit_scale_tokens:
-        pat = rf"(?:^|[^a-zäöüß])({re.escape(token)})(?:$|[^a-zäöüß])"
-        if re.search(pat, low):
-            return scale
-    return None
-
-
 def _detect_explicit_scale_eur(
     lines: Sequence[Line],
     form: StatutoryScheduleForm,
+    *,
+    page_number: int | None = None,
 ) -> int | None:
     """Return the explicit EUR scale printed in ``lines``, or ``None`` if no unit is printed."""
-    header_text = " ".join(_norm_ws(line.text) for line in lines).lower()
-    # Strip per-capita ratios (`EUR/Ew.`, `€/Ew.`) before scanning table-wide monetary unit
-    cleaned = re.sub(r"(?:eur|€)\s*/\s*[a-zäöüß.]+", " ", header_text)
-    for token, scale in form.unit_scale_tokens:
-        pat = rf"(?:^|[^a-zäöüß])({re.escape(token)})(?:$|[^a-zäöüß])"
-        if re.search(pat, cleaned):
-            return scale
-    return None
+    matches: list[tuple[str, int]] = []
+    seen_scales: set[int] = set()
+    for line in lines:
+        for tok, scale in _find_unit_scales_in_text(line.text, form, page_number=page_number):
+            if scale not in seen_scales:
+                seen_scales.add(scale)
+                matches.append((tok, scale))
+    if len(matches) > 1:
+        desc = ", ".join(f"{tok!r} ({scale} EUR)" for tok, scale in matches)
+        where = f" on page {page_number}" if page_number is not None else ""
+        msg = (
+            f"Table{where} mixes conflicting monetary "
+            f"units in its header ({desc}); cannot scale columns under one unit."
+        )
+        raise ValueError(msg)
+    return matches[0][1] if matches else None
 
 
 def _detect_scale_eur(
@@ -260,13 +276,15 @@ def _detect_scale_eur(
     form: StatutoryScheduleForm,
     *,
     default_scale_eur: int | None = None,
+    page_number: int = 0,
 ) -> int:
-    explicit = _detect_explicit_scale_eur(lines, form)
-    if explicit is not None:
-        return explicit
-    if default_scale_eur is not None:
-        return default_scale_eur
-    return form.default_unit_eur or 1
+    fallback = default_scale_eur if default_scale_eur is not None else (form.default_unit_eur or 1)
+    return _detect_table_scale_eur(
+        lines,
+        form,
+        default_scale_eur=fallback,
+        page_number=page_number,
+    )
 
 
 def _is_footer_line(line: Line, form: StatutoryScheduleForm) -> bool:
@@ -312,6 +330,7 @@ def _infer_basis(
     *,
     document_kind: str = "budget_plan",
 ) -> tuple[str | None, bool]:
+    _ = document_year
     low = _norm_ws(label_text).lower()
     for tok in form.actual_tokens:
         if re.search(rf"\b{re.escape(tok)}\b", low):
@@ -321,10 +340,8 @@ def _infer_basis(
             return ("plan", False)
     if document_kind == "annual_accounts":
         return ("actual", False)
-    if fiscal_year is not None and form.unlabelled_actual_lag_years is not None:
-        if fiscal_year <= document_year - form.unlabelled_actual_lag_years:
-            return ("actual", True)
-        return ("plan", True)
+    if fiscal_year is not None:
+        return ("unstated", False)
     return (None, False)
 
 
@@ -543,14 +560,19 @@ def _parse_nr17_horizontal(
     *,
     lines: Sequence[Line],
     col_num_idx: int,
+    document_kind: str,
     document_year: int,
     form: StatutoryScheduleForm,
 ) -> tuple[list[ScheduleRow], list[ScheduleCheck], int, dict[str, str]]:
     """Parse horizontal Nr. 17 table (years as rows, columns 1..21)."""
-    scale_eur = _detect_scale_eur(
-        lines[:col_num_idx],
+    _ = document_year
+    is_accounts = document_kind == "annual_accounts"
+    header_lines = lines[:col_num_idx]
+    scale_eur = _detect_table_scale_eur(
+        header_lines,
         form,
         default_scale_eur=form.default_unit_eur or 1_000_000,
+        page_number=page.number,
     )
     col_words = lines[col_num_idx].words
     anchors = [
@@ -566,55 +588,118 @@ def _parse_nr17_horizontal(
         default=36.0,
     )
     max_dist = max(20.0, col_spacing * 0.62)
-    col_headers = _extract_column_headers(
-        lines[:col_num_idx], anchors, max_dist=max_dist, form=form
+    col_fn_markers = _collect_header_column_markers(
+        header_lines,
+        anchors,
+        first_val_x=first_val_x,
+        max_dist=max(max_dist, 28.0),
     )
+    col_headers = _extract_column_headers(header_lines, anchors, max_dist=max_dist, form=form)
 
-    rows_to_emit: list[tuple[int, int, dict[str, tuple[Decimal, str]], tuple[str, ...]]] = []
-    orphan_values: list[tuple[int, float, dict[str, tuple[Decimal, str]], tuple[str, ...]]] = []
-    orphan_years: list[tuple[int, float, int, tuple[str, ...]]] = []
     body_lines = lines[col_num_idx + 1 :]
-    footnotes = _collect_footnotes(body_lines, form)
 
-    pending_marks: tuple[str, ...] = ()
+    # Collect complete year+value rows alongside adjacent orphan value/year lines (e.g. when a
+    # raised footnote mark like `1)` shifts the value row slightly above or below the year label).
+    rows_to_emit: list[
+        tuple[int, int, dict[str, tuple[Decimal, str]], list[str], dict[str, list[str]]]
+    ] = []
+    orphan_values: list[
+        tuple[int, float, dict[str, tuple[Decimal, str]], list[str], dict[str, list[str]]]
+    ] = []
+    orphan_years: list[tuple[int, float, int, list[str]]] = []
+    pending_row_markers: list[str] = []
+    inline_footnotes: dict[str, str] = {}
+    foot_start_idx = len(body_lines)
+
     for row_ord, line in enumerate(body_lines):
-        if _is_footer_line(line, form):
+        if _try_parse_mid_table_star_footnote(
+            body_lines,
+            row_ord,
+            form,
+            first_val_x=first_val_x,
+            inline_footnotes=inline_footnotes,
+        ):
             continue
-        if _is_footnote_line(line, form):
-            pending_marks = ()
-            continue
-        line_marks = tuple(w.text[:-1] for w in line.words if _SUPERSCRIPT_RE.fullmatch(w.text))
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        if (
+            _tp_is_footer_line(line, form)
+            or _tp_is_footnote_line(line, form)
+            or _is_standalone_footnote_marker_line(body_lines, row_ord, form) is not None
+            or _is_inline_numbered_footnote_start(
+                body_lines,
+                row_ord,
+                form,
+                allow_numbered_org_rows=False,
+                first_val_x=first_val_x,
+            )
+        ):
+            foot_start_idx = row_ord
+            break
+        kept_words, sup_markers = _filter_superscripts_with_markers(line.words)
+        clean_words = _tp_join_adjacent_numeric_words(kept_words)
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
-        if line_marks and not left_words and not right_words:
-            # Standalone superscript line (e.g. Plan 2021 Nr. 17 '1)' printed immediately above 2017/2018)
-            pending_marks = tuple(dict.fromkeys([*pending_marks, *line_marks]))
-            continue
-        marks = tuple(dict.fromkeys([*pending_marks, *line_marks]))
-        yr_m = _YEAR_RE.search(" ".join(w.text for w in left_words))
+        row_mks = [mk for mk, mw in sup_markers if mw.x0 < first_val_x]
+        right_sups = [(mk, mw) for mk, mw in sup_markers if mw.x0 >= first_val_x]
+        for idx_lw, w in enumerate(left_words):
+            if _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text):
+                if w.text.endswith(")"):
+                    open_parens = sum(
+                        prev.text.count("(") - prev.text.count(")") for prev in left_words[:idx_lw]
+                    )
+                    if open_parens > 0:
+                        continue
+                mk = _norm_fn_marker(w.text)
+                if mk is not None:
+                    row_mks.append(mk)
+            else:
+                yr_star = _parse_year_token_with_markers(w.text)
+                if yr_star is not None:
+                    row_mks.extend(yr_star[1])
+        left_text = " ".join(w.text for w in left_words)
+        yr_m = _YEAR_RE.search(left_text)
+        raw_cells: dict[str, str] = {}
+        cell_mks: dict[str, list[str]] = {}
+        _assign_row_cells_and_markers(
+            right_words,
+            right_sups,
+            anchors,
+            raw_cells,
+            cell_mks,
+            max_dist=max_dist,
+            empty_markers=form.empty_cell_markers,
+            page_number=page.number,
+            overview=form.key,
+        )
         cells: dict[str, tuple[Decimal, str]] = {}
-        for w in right_words:
-            col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
-            if col_key is not None and col_key not in cells:
-                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
-                if parsed is not None:
-                    cells[col_key] = (parsed, w.text)
+        for col_key, raw_tok in raw_cells.items():
+            parsed = _parse_cell_decimal(
+                raw_tok, form.empty_cell_markers, page_number=page.number, overview=form.key
+            )
+            if parsed is not None:
+                cells[col_key] = (parsed, raw_tok)
         if yr_m is not None and cells:
-            rows_to_emit.append((row_ord, int(yr_m.group(1)), cells, marks))
-            pending_marks = ()
+            rows_to_emit.append(
+                (row_ord, int(yr_m.group(1)), cells, [*pending_row_markers, *row_mks], cell_mks)
+            )
+            pending_row_markers.clear()
         elif cells:
-            orphan_values.append((row_ord, line.y0, cells, marks))
-            pending_marks = ()
+            orphan_values.append(
+                (row_ord, line.y0, cells, [*pending_row_markers, *row_mks], cell_mks)
+            )
+            pending_row_markers.clear()
         elif yr_m is not None and not right_words:
-            orphan_years.append((row_ord, line.y0, int(yr_m.group(1)), marks))
-            pending_marks = ()
+            orphan_years.append(
+                (row_ord, line.y0, int(yr_m.group(1)), [*pending_row_markers, *row_mks])
+            )
+            pending_row_markers.clear()
+        elif row_mks and not right_words:
+            pending_row_markers.extend(row_mks)
 
     used_year_indices: set[int] = set()
-    for row_ord, vy, cells, vmarks in orphan_values:
+    for row_ord, vy, cells, val_mks, cell_mks in orphan_values:
         best_idx: int | None = None
         best_dy = 6.0
-        for idx_y, (_y_ord, yy, _yr, _ymarks) in enumerate(orphan_years):
+        for idx_y, (_y_ord, yy, _yr, _ymks) in enumerate(orphan_years):
             if idx_y in used_year_indices:
                 continue
             dy = abs(vy - yy)
@@ -628,17 +713,22 @@ def _parse_nr17_horizontal(
             )
             raise ValueError(msg)
         used_year_indices.add(best_idx)
-        merged_marks = tuple(dict.fromkeys([*vmarks, *orphan_years[best_idx][3]]))
-        rows_to_emit.append((row_ord, orphan_years[best_idx][2], cells, merged_marks))
+        _y_ord, _yy, matched_yr, yr_mks = orphan_years[best_idx]
+        rows_to_emit.append((row_ord, matched_yr, cells, [*val_mks, *yr_mks], cell_mks))
 
     rows_to_emit.sort(key=lambda item: item[0])
+
+    page_footnotes = {
+        **inline_footnotes,
+        **_extract_page_footnotes(body_lines[foot_start_idx:], form),
+    }
 
     spec_by_key = {spec.key: spec for spec in form.rows}
     out_rows: list[ScheduleRow] = []
     out_checks: list[ScheduleCheck] = []
+    row_basis = "actual" if is_accounts else "unstated"
 
-    for _row_ord, yr, cells, marks in rows_to_emit:
-        basis, basis_inferred = _infer_basis("", yr, document_year, form)
+    for _row_ord, yr, cells, row_mks, cell_mks in rows_to_emit:
         for spec_order, spec in enumerate(form.rows, start=1):
             if spec.horizontal_col is None:
                 continue
@@ -647,6 +737,18 @@ def _parse_nr17_horizontal(
                 continue
             val_dec, raw_tok = cells[col_no]
             cell_scale = 1 if spec.unit == "EUR_per_resident" else scale_eur
+            marks = tuple(
+                dict.fromkeys(
+                    mk
+                    for raw_mk in (
+                        *_extract_cell_markers(raw_tok),
+                        *cell_mks.get(col_no, ()),
+                        *row_mks,
+                        *col_fn_markers.get(col_no, ()),
+                    )
+                    if (mk := _norm_fn_marker(raw_mk)) is not None
+                )
+            )
             out_rows.append(
                 ScheduleRow(
                     schedule=form.key,
@@ -657,8 +759,8 @@ def _parse_nr17_horizontal(
                     amount=_scale_amount(val_dec, cell_scale),
                     unit=spec.unit,
                     is_total=spec.is_total,
-                    basis=basis,
-                    basis_inferred=basis_inferred,
+                    basis=row_basis,
+                    basis_inferred=False,
                     fiscal_year=yr,
                     as_of_date=f"{yr}-12-31",
                     precision_eur=(
@@ -697,29 +799,38 @@ def _parse_nr17_horizontal(
                     )
                 )
 
-    return out_rows, out_checks, scale_eur, footnotes
+    return out_rows, out_checks, scale_eur, page_footnotes
 
 
 def _parse_nr17_transposed(
     page: Page,
     *,
     lines: Sequence[Line],
+    document_kind: str,
     document_year: int,
     form: StatutoryScheduleForm,
 ) -> tuple[list[ScheduleRow], list[ScheduleCheck], int, dict[str, str]]:
     """Parse transposed Nr. 17 table (categories 1..18 as rows, years as columns)."""
+    _ = document_year
+    is_accounts = document_kind == "annual_accounts"
     year_line_idx: int | None = None
-    year_words: list[tuple[int, Word]] = []
+    year_words: list[tuple[int, Word, list[str]]] = []
     for i, line in enumerate(lines):
-        yrs = [(int(w.text), w) for w in line.words if _EXACT_YEAR_RE.fullmatch(w.text)]
+        yrs: list[tuple[int, Word, list[str]]] = []
+        for w in line.words:
+            parsed_yr = _parse_year_token_with_markers(w.text)
+            if parsed_yr is not None:
+                yrs.append((parsed_yr[0], w, parsed_yr[1]))
         if len(yrs) >= 3:
             year_line_idx = i
-            year_words = sorted(yrs, key=lambda pair: pair[1].centre)
+            year_words = sorted(yrs, key=lambda triple: triple[1].centre)
             break
     if year_line_idx is None:
         return [], [], form.default_unit_eur or 1_000_000, {}
 
-    anchors = [_ColAnchor(str(yr), yw.x0 - 12.0, yw.x1 + 12.0, yw.centre) for yr, yw in year_words]
+    anchors = [
+        _ColAnchor(str(yr), yw.x0 - 12.0, yw.x1 + 12.0, yw.centre) for yr, yw, _mks in year_words
+    ]
     first_val_x = anchors[0].x0 - 18.0
     col_spacing = min(
         (anchors[i + 1].centre - anchors[i].centre for i in range(len(anchors) - 1)),
@@ -727,47 +838,140 @@ def _parse_nr17_transposed(
     )
     max_dist = max(22.0, col_spacing * 0.58)
 
+    col_fn_markers = _collect_header_column_markers(
+        lines[max(0, year_line_idx - 1) : year_line_idx + 1],
+        anchors,
+        first_val_x=first_val_x,
+        max_dist=max_dist,
+    )
+    for yr, _yw, inline_mks in year_words:
+        if inline_mks:
+            bucket = col_fn_markers.setdefault(str(yr), [])
+            for mk in inline_mks:
+                if mk not in bucket:
+                    bucket.append(mk)
+
     body_lines = lines[year_line_idx + 1 :]
-    footnotes = _collect_footnotes(body_lines, form)
 
     row_values: dict[int, dict[int, tuple[Decimal, str]]] = {}
+    row_cell_markers: dict[int, dict[int, list[str]]] = {}
     row_scales: dict[int, int] = {}
     row_labels: dict[int, str] = {}
     row_y: dict[int, float] = {}
-    orphan_value_lines: list[tuple[float, dict[int, tuple[Decimal, str]]]] = []
+    row_markers: dict[int, list[str]] = {}
+    orphan_value_lines: list[
+        tuple[float, dict[int, tuple[Decimal, str]], dict[int, list[str]]]
+    ] = []
+    pending_row_mks: list[str] = []
+    inline_footnotes: dict[str, str] = {}
+    foot_start_idx = len(body_lines)
 
-    for line in body_lines:
-        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+    for body_idx, line in enumerate(body_lines):
+        if _try_parse_mid_table_star_footnote(
+            body_lines,
+            body_idx,
+            form,
+            first_val_x=first_val_x,
+            inline_footnotes=inline_footnotes,
+        ):
             continue
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        if (
+            _tp_is_footer_line(line, form)
+            or _tp_is_footnote_line(line, form)
+            or _is_standalone_footnote_marker_line(body_lines, body_idx, form) is not None
+            or _is_inline_numbered_footnote_start(
+                body_lines,
+                body_idx,
+                form,
+                allow_numbered_org_rows=False,
+                first_val_x=first_val_x,
+            )
+        ):
+            foot_start_idx = body_idx
+            break
+        kept_words, sup_markers = _filter_superscripts_with_markers(line.words)
+        clean_words = _tp_join_adjacent_numeric_words(kept_words)
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
+        left_mks = [mk for mk, mw in sup_markers if mw.x0 < first_val_x]
+        right_sups = [(mk, mw) for mk, mw in sup_markers if mw.x0 >= first_val_x]
+        for idx_lw, w in enumerate(left_words):
+            if _PURE_FOOTNOTE_MARKER_RE.fullmatch(w.text):
+                if w.text.endswith(")"):
+                    open_parens = sum(
+                        prev.text.count("(") - prev.text.count(")") for prev in left_words[:idx_lw]
+                    )
+                    if open_parens > 0:
+                        continue
+                mk = _norm_fn_marker(w.text)
+                if mk is not None:
+                    left_mks.append(mk)
 
+        raw_vals: dict[str, str] = {}
+        raw_cell_mks: dict[str, list[str]] = {}
+        _assign_row_cells_and_markers(
+            right_words,
+            right_sups,
+            anchors,
+            raw_vals,
+            raw_cell_mks,
+            max_dist=max_dist,
+            empty_markers=form.empty_cell_markers,
+            page_number=page.number,
+            overview=form.key,
+        )
         vals: dict[int, tuple[Decimal, str]] = {}
-        for w in right_words:
-            col_key = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
-            if col_key is not None:
-                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
-                if parsed is not None:
-                    vals[int(col_key)] = (parsed, w.text)
+        for col_key, raw_tok in raw_vals.items():
+            parsed = _parse_cell_decimal(
+                raw_tok, form.empty_cell_markers, page_number=page.number, overview=form.key
+            )
+            if parsed is not None:
+                vals[int(col_key)] = (parsed, raw_tok)
+        cell_mks_by_yr: dict[int, list[str]] = {int(k): v for k, v in raw_cell_mks.items()}
 
         row_no: int | None = None
-        for idx_w, w in enumerate(left_words):
-            if w.text.isdigit() and 1 <= int(w.text) <= 20 and idx_w + 1 < len(left_words):
-                next_scale = _match_unit_scale(left_words[idx_w + 1].text, form)
-                if next_scale is not None:
-                    unit_slice = " ".join(lw.text for lw in left_words[idx_w + 1 : idx_w + 3])
+        non_monetary_row = False
+        for idx_w in range(len(left_words) - 2, -1, -1):
+            w = left_words[idx_w]
+            next_tok = left_words[idx_w + 1].text
+            if w.text.isdigit() and 1 <= int(w.text) <= 18 and not next_tok.isdigit():
+                unit_slice = " ".join(lw.text for lw in left_words[idx_w + 1 : idx_w + 4])
+                slice_scale = _match_unit_scale_in_text(unit_slice, form, page_number=page.number)
+                if slice_scale is not None:
                     row_no = int(w.text)
-                    row_scales[row_no] = _match_unit_scale(unit_slice, form) or next_scale
+                    row_scales[row_no] = slice_scale
                     row_labels[row_no] = _norm_ws(" ".join(lw.text for lw in left_words[:idx_w]))
+                    break
+                if re.search(r"(?:eur|€|¬)\s*/\s*[a-zäöüß.]+", unit_slice.lower()):
+                    row_no = int(w.text)
+                    row_scales[row_no] = 1
+                    row_labels[row_no] = _norm_ws(" ".join(lw.text for lw in left_words[:idx_w]))
+                    break
+                if re.search(r"%|^(?:ew|einw\.?|anzahl)$", unit_slice.lower()):
+                    non_monetary_row = True
                     break
         if row_no is not None:
             row_y[row_no] = line.y0
             row_values[row_no] = vals
+            row_cell_markers[row_no] = cell_mks_by_yr
+            row_markers[row_no] = [*pending_row_mks, *left_mks]
+            pending_row_mks.clear()
+        elif non_monetary_row:
+            pending_row_mks.clear()
         elif vals and not left_words:
-            orphan_value_lines.append((line.y0, vals))
+            orphan_value_lines.append((line.y0, vals, cell_mks_by_yr))
+        elif vals:
+            left_text = _norm_ws(" ".join(w.text for w in left_words))
+            _find_unit_scales_in_text(left_text, form, page_number=page.number)
+            msg = (
+                f"Statutory schedule {form.key} on page {page.number} has a transposed "
+                f"numeric row ({left_text!r}) with no row number and unit."
+            )
+            raise ValueError(msg)
+        elif left_mks and not right_words:
+            pending_row_mks.extend(left_mks)
 
-    for oy, ovals in orphan_value_lines:
+    for oy, ovals, omks in orphan_value_lines:
         best_r: int | None = None
         best_dy = 5.0
         for rno, ry in row_y.items():
@@ -775,16 +979,27 @@ def _parse_nr17_transposed(
             if dy < best_dy and not row_values.get(rno):
                 best_dy = dy
                 best_r = rno
-        if best_r is not None:
-            row_values[best_r] = ovals
+        if best_r is None:
+            msg = (
+                f"Statutory schedule {form.key} on page {page.number} has a numeric row "
+                f"({sorted(ovals)}) with no category row attached."
+            )
+            raise ValueError(msg)
+        row_values[best_r] = ovals
+        row_cell_markers[best_r] = omks
+
+    page_footnotes = {
+        **inline_footnotes,
+        **_extract_page_footnotes(body_lines[foot_start_idx:], form),
+    }
 
     default_scale = form.default_unit_eur or 1_000_000
     spec_by_key = {spec.key: spec for spec in form.rows}
     out_rows: list[ScheduleRow] = []
     out_checks: list[ScheduleCheck] = []
+    col_basis = "actual" if is_accounts else "unstated"
 
-    for yr, _yw in year_words:
-        basis, basis_inferred = _infer_basis("", yr, document_year, form)
+    for yr, _yw, _mks in year_words:
         for spec_order, spec in enumerate(form.rows, start=1):
             if spec.transposed_row is None:
                 continue
@@ -796,6 +1011,18 @@ def _parse_nr17_transposed(
             printed_lbl = row_labels.get(rno) or (
                 spec.label_tokens[0] if spec.label_tokens else spec.key
             )
+            marks = tuple(
+                dict.fromkeys(
+                    mk
+                    for raw_mk in (
+                        *_extract_cell_markers(raw_tok),
+                        *row_cell_markers.get(rno, {}).get(yr, ()),
+                        *row_markers.get(rno, ()),
+                        *col_fn_markers.get(str(yr), ()),
+                    )
+                    if (mk := _norm_fn_marker(raw_mk)) is not None
+                )
+            )
             out_rows.append(
                 ScheduleRow(
                     schedule=form.key,
@@ -806,8 +1033,8 @@ def _parse_nr17_transposed(
                     amount=_scale_amount(val_dec, r_scale),
                     unit=spec.unit,
                     is_total=spec.is_total,
-                    basis=basis,
-                    basis_inferred=basis_inferred,
+                    basis=col_basis,
+                    basis_inferred=False,
                     fiscal_year=yr,
                     as_of_date=f"{yr}-12-31",
                     precision_eur=(
@@ -816,6 +1043,7 @@ def _parse_nr17_transposed(
                         else None
                     ),
                     page=page.number,
+                    footnote_marks=marks,
                 )
             )
         for rule in form.sum_rules:
@@ -849,7 +1077,7 @@ def _parse_nr17_transposed(
                 )
 
     table_scale = row_scales.get(1, default_scale)
-    return out_rows, out_checks, table_scale, footnotes
+    return out_rows, out_checks, table_scale, page_footnotes
 
 
 def parse_nr17_schedule_page(
@@ -858,6 +1086,7 @@ def parse_nr17_schedule_page(
     start_idx: int,
     document_year: int,
     form: StatutoryScheduleForm,
+    document_kind: str = "budget_plan",
 ) -> tuple[list[ScheduleRow], list[ScheduleCheck], int, dict[str, str]]:
     """Single shared parser for dual-layout total municipal debt schedules (horizontal & transposed)."""
     lines = page.lines[start_idx:]
@@ -873,10 +1102,17 @@ def parse_nr17_schedule_page(
             page,
             lines=lines,
             col_num_idx=col_num_idx,
+            document_kind=document_kind,
             document_year=document_year,
             form=form,
         )
-    return _parse_nr17_transposed(page, lines=lines, document_year=document_year, form=form)
+    return _parse_nr17_transposed(
+        page,
+        lines=lines,
+        document_kind=document_kind,
+        document_year=document_year,
+        form=form,
+    )
 
 
 # --- 2. `year_rows_numbered_cols` (`loans_nr2`) -----------------------------
@@ -901,7 +1137,7 @@ def _parse_year_rows_numbered_cols(
     if col_num_idx is None:
         return None
 
-    scale_eur = _detect_scale_eur(lines[:col_num_idx], form)
+    scale_eur = _detect_scale_eur(lines[:col_num_idx], form, page_number=page.number)
     col_words = lines[col_num_idx].words
     anchors = [
         _ColAnchor(w.text, w.x0 - 14.0, w.x1 + 20.0, w.centre)
@@ -1086,7 +1322,9 @@ def _parse_liabilities_maturity(
     if col_num_idx is None:
         return None
 
-    scale_eur = _detect_scale_eur(lines[:col_num_idx], form, default_scale_eur=1)
+    scale_eur = _detect_scale_eur(
+        lines[:col_num_idx], form, default_scale_eur=1, page_number=page.number
+    )
     col_words = lines[col_num_idx].words
     # Columns 1 & 2 are row label / code; columns 3..end are the 5 numeric columns
     # (note: 2022-2024 print column numbers `1 2 3 4 5 6 8`, 2025 prints `1 2 3 4 5 6 7`).
@@ -1340,14 +1578,18 @@ def _parse_dynamic_rows_year_cols(
                 legal_reference=form.legal_reference,
                 title=_extract_title(notice_lines),
                 pages=(page.number,),
-                unit_eur=_detect_scale_eur(notice_lines, form, default_scale_eur=1),
+                unit_eur=_detect_scale_eur(
+                    notice_lines, form, default_scale_eur=1, page_number=page.number
+                ),
                 is_empty_notice=True,
                 empty_notice_text=notice,
                 check_status="empty_notice",
             )
         return None
 
-    scale_eur = _detect_scale_eur(lines[: year_line_idx + 1], form, default_scale_eur=1)
+    scale_eur = _detect_scale_eur(
+        lines[: year_line_idx + 1], form, default_scale_eur=1, page_number=page.number
+    )
     anchors = [_ColAnchor(str(yr), yw.x0 - 18.0, yw.x1 + 18.0, yw.centre) for yr, yw in year_words]
     first_val_x = anchors[0].x0 - 14.0
     col_spacing = min(
@@ -1525,7 +1767,12 @@ def _parse_ve_matrix(
         return None
 
     header_lines = lines[:col_num_idx]
-    scale_eur = _detect_scale_eur(header_lines, form, default_scale_eur=form.default_unit_eur or 1)
+    scale_eur = _detect_scale_eur(
+        header_lines,
+        form,
+        default_scale_eur=form.default_unit_eur or 1,
+        page_number=page.number,
+    )
 
     # Extract maturity years from header using state-form supplement and open-ended tokens
     year_tokens: list[tuple[int, bool, Word]] = []
@@ -1767,7 +2014,9 @@ def _parse_numbered_section_rows_cols(
         return None
 
     header_lines = lines[:col_num_idx]
-    scale_eur = _detect_scale_eur(header_lines, form, default_scale_eur=1_000)
+    scale_eur = _detect_scale_eur(
+        header_lines, form, default_scale_eur=1_000, page_number=page.number
+    )
     col_words = lines[col_num_idx].words
     # Columns 3..8 are the numeric columns
     col_spec_by_no = {str(c.number): c for c in form.columns if c.number is not None}
@@ -1996,7 +2245,7 @@ def _parse_date_cols_table(
         return None
 
     header_window = lines[max(0, date_line_idx - 2) : date_line_idx + 2]
-    explicit_scale = _detect_explicit_scale_eur(header_window, form)
+    explicit_scale = _detect_explicit_scale_eur(header_window, form, page_number=page.number)
     scale_eur = explicit_scale if explicit_scale is not None else 1
     if explicit_scale is None and implicit_scale_out is not None:
         implicit_scale_out.add((form.key, (page.number,)))
@@ -2216,7 +2465,7 @@ def _parse_memo_rollforward(
     form: StatutoryScheduleForm,
 ) -> ScheduleTable | None:
     lines = page.lines[start_idx:]
-    scale_eur = _detect_scale_eur(lines[:4], form, default_scale_eur=1)
+    scale_eur = _detect_scale_eur(lines[:4], form, default_scale_eur=1, page_number=page.number)
 
     out_rows: list[ScheduleRow] = []
     by_key: dict[str, Decimal] = {}
@@ -2369,7 +2618,7 @@ def _extract_memo_columns(
             for idx_c, w in enumerate(eur_words, start=4)
         ]
 
-    scale_eur = _detect_scale_eur(header_lines, form, default_scale_eur=1)
+    scale_eur = _detect_scale_eur(header_lines, form, default_scale_eur=1, page_number=page.number)
     if not num_col_words:
         return None
     first_val_x = num_col_words[0].x0 - 28.0
@@ -2782,7 +3031,11 @@ def read_schedules_pages(
             table: ScheduleTable | None = None
             if form.layout == "nr17_dual":
                 rows, checks, scale_eur, footnotes = parse_nr17_schedule_page(
-                    page, start_idx=start_idx, document_year=document_year, form=form
+                    page,
+                    start_idx=start_idx,
+                    document_kind=document_kind,
+                    document_year=document_year,
+                    form=form,
                 )
                 if rows or checks:
                     table = ScheduleTable(

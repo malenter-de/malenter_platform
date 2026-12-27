@@ -42,6 +42,7 @@ SCHEDULE_BASES: frozenset[str] = frozenset(
     {
         "actual",
         "plan",
+        "unstated",
         "supplement_previous",
         "supplement_change",
         "supplement_new",
@@ -114,7 +115,7 @@ class ScheduleRow:
 
     schedule: str
     row_key: str
-    printed_label: str
+    printed_label: str | None
     row_order: int
     column_meaning: str
     amount: Decimal
@@ -211,6 +212,7 @@ class ScheduleUnreadable:
     schedule: str
     reason: str
     page: int | None = None
+    page_end: int | None = None
     source_line: int | None = None
 
     def __post_init__(self) -> None:
@@ -219,6 +221,14 @@ class ScheduleUnreadable:
             self.source_line,
             f"ScheduleUnreadable({self.schedule!r})",
         )
+        if self.page_end is not None and (
+            isinstance(self.page_end, bool) or self.page is None or self.page_end < self.page
+        ):
+            msg = (
+                f"ScheduleUnreadable({self.schedule!r}): page_end must be >= page when set "
+                f"(got page={self.page!r}, page_end={self.page_end!r})."
+            )
+            raise ValueError(msg)
         if not self.schedule.strip():
             msg = "ScheduleUnreadable.schedule must not be empty."
             raise ValueError(msg)

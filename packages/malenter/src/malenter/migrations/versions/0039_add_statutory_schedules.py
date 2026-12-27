@@ -97,7 +97,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         schedule_table_id integer NOT NULL REFERENCES haushalt.schedule_table(id) ON DELETE CASCADE,
         position integer NOT NULL CHECK (position >= 1),
         row_key text NOT NULL,
-        printed_label text NOT NULL,
+        printed_label text,
         section text,
         is_total boolean NOT NULL DEFAULT false,
         page integer CHECK (page IS NULL OR page >= 1),
@@ -112,7 +112,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN haushalt.schedule_row.schedule_table_id IS 'The schedule table the row belongs to.'",
     "COMMENT ON COLUMN haushalt.schedule_row.position IS '1-based printed order of the row within the schedule table.'",
     "COMMENT ON COLUMN haushalt.schedule_row.row_key IS 'Stable semantic key of the row declared on the state''s schedule form (or deterministic slug for dynamic rows such as individual leases).'",
-    "COMMENT ON COLUMN haushalt.schedule_row.printed_label IS 'Row label as printed in the source document.'",
+    "COMMENT ON COLUMN haushalt.schedule_row.printed_label IS 'Row or column label as printed in the source document; null when a header cannot be assembled cleanly without fragments.'",
     "COMMENT ON COLUMN haushalt.schedule_row.section IS 'Optional statutory section heading under which the row stands.'",
     "COMMENT ON COLUMN haushalt.schedule_row.is_total IS 'Whether the row is a printed total or subtotal.'",
     "COMMENT ON COLUMN haushalt.schedule_row.page IS '1-based PDF page where the row stands (mutually exclusive with `source_line`).'",
@@ -132,7 +132,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         ),
         basis text CHECK (
             basis IS NULL OR basis IN (
-                'actual', 'plan', 'supplement_previous', 'supplement_change', 'supplement_new'
+                'actual', 'plan', 'unstated', 'supplement_previous', 'supplement_change', 'supplement_new'
             )
         ),
         basis_inferred boolean NOT NULL DEFAULT false,
@@ -162,8 +162,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN haushalt.schedule_amount.id IS 'Key of the row, written by the database.'",
     "COMMENT ON COLUMN haushalt.schedule_amount.schedule_row_id IS 'The schedule row the amount belongs to.'",
     "COMMENT ON COLUMN haushalt.schedule_amount.column_meaning IS 'Semantic meaning of the column declared on the state''s schedule form.'",
-    "COMMENT ON COLUMN haushalt.schedule_amount.basis IS 'Whether the cell is an actual figure, a plan/forecast figure, or a supplement column (`supplement_previous`, `supplement_change`, `supplement_new`); null where not applicable.'",
-    "COMMENT ON COLUMN haushalt.schedule_amount.basis_inferred IS 'True when `basis` was inferred from year lag rather than printed explicitly on the table.'",
+    "COMMENT ON COLUMN haushalt.schedule_amount.basis IS 'Whether the cell is an actual figure, a plan/forecast figure, an unstated figure (`unstated`, where a non-accounts document prints no plan/actual label), or a supplement column (`supplement_previous`, `supplement_change`, `supplement_new`); null where not applicable.'",
+    "COMMENT ON COLUMN haushalt.schedule_amount.basis_inferred IS 'True when `basis` was inferred rather than printed explicitly on the table.'",
     "COMMENT ON COLUMN haushalt.schedule_amount.fiscal_year IS 'Fiscal year the figure refers to; null when not tied to a single fiscal year.'",
     "COMMENT ON COLUMN haushalt.schedule_amount.as_of_date IS 'Balance date (`YYYY-MM-DD`) when the column states a stock at a specific date; null otherwise.'",
     "COMMENT ON COLUMN haushalt.schedule_amount.maturity_year IS 'Target maturity year for commitment-maturity schedules; null otherwise.'",
@@ -275,7 +275,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         document_sha256 char(64) NOT NULL,
         row_order integer NOT NULL CHECK (row_order >= 1),
         row_key text NOT NULL,
-        printed_label text NOT NULL,
+        printed_label text,
         section text,
         is_total boolean NOT NULL DEFAULT false,
         page integer CHECK (page IS NULL OR page >= 1),
@@ -304,7 +304,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN published.haushalt_schedule_row.document_sha256 IS 'SHA-256 of the source document, as in `published.haushalt_document`.'",
     "COMMENT ON COLUMN published.haushalt_schedule_row.row_order IS '1-based printed order of the row within its schedule table.'",
     "COMMENT ON COLUMN published.haushalt_schedule_row.row_key IS 'Stable semantic row key declared on the state''s schedule form.'",
-    "COMMENT ON COLUMN published.haushalt_schedule_row.printed_label IS 'Row label as printed in the source document.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_row.printed_label IS 'Row or column label as printed in the source document; null when a header cannot be assembled cleanly without fragments.'",
     "COMMENT ON COLUMN published.haushalt_schedule_row.section IS 'Optional statutory section heading under which the row stands.'",
     "COMMENT ON COLUMN published.haushalt_schedule_row.is_total IS 'Whether the row is a printed total or subtotal.'",
     "COMMENT ON COLUMN published.haushalt_schedule_row.page IS '1-based PDF page where the row stands (mutually exclusive with `source_line`).'",
@@ -317,7 +317,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         position integer NOT NULL CHECK (position >= 1),
         schedule text NOT NULL,
         row_key text NOT NULL,
-        printed_label text NOT NULL,
+        printed_label text,
         section text,
         is_total boolean NOT NULL DEFAULT false,
         column_meaning text NOT NULL CHECK (
@@ -330,7 +330,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         ),
         basis text CHECK (
             basis IS NULL OR basis IN (
-                'actual', 'plan', 'supplement_previous', 'supplement_change', 'supplement_new'
+                'actual', 'plan', 'unstated', 'supplement_previous', 'supplement_change', 'supplement_new'
             )
         ),
         basis_inferred boolean NOT NULL DEFAULT false,
@@ -359,12 +359,12 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN published.haushalt_schedule_amount.position IS 'Deterministic 1-based order of the observation within the release.'",
     "COMMENT ON COLUMN published.haushalt_schedule_amount.schedule IS 'Statutory schedule key declared on the state''s profile.'",
     "COMMENT ON COLUMN published.haushalt_schedule_amount.row_key IS 'Stable semantic row key declared on the state''s schedule form.'",
-    "COMMENT ON COLUMN published.haushalt_schedule_amount.printed_label IS 'Row label as printed in the source document.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_amount.printed_label IS 'Row or column label as printed in the source document; null when a header cannot be assembled cleanly without fragments.'",
     "COMMENT ON COLUMN published.haushalt_schedule_amount.section IS 'Optional statutory section heading under which the row stands.'",
     "COMMENT ON COLUMN published.haushalt_schedule_amount.is_total IS 'Whether the row is a printed total or subtotal.'",
     "COMMENT ON COLUMN published.haushalt_schedule_amount.column_meaning IS 'Semantic meaning of the column declared on the state''s schedule form.'",
-    "COMMENT ON COLUMN published.haushalt_schedule_amount.basis IS 'Whether the cell is an actual figure, a plan/forecast figure, or a supplement column; null where not applicable.'",
-    "COMMENT ON COLUMN published.haushalt_schedule_amount.basis_inferred IS 'True when `basis` was inferred from year lag rather than printed explicitly on the table.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_amount.basis IS 'Whether the cell is an actual figure, a plan/forecast figure, an unstated figure (`unstated`), or a supplement column; null where not applicable.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_amount.basis_inferred IS 'True when `basis` was inferred rather than printed explicitly on the table.'",
     "COMMENT ON COLUMN published.haushalt_schedule_amount.fiscal_year IS 'Fiscal year the figure refers to; null when not tied to a single fiscal year.'",
     "COMMENT ON COLUMN published.haushalt_schedule_amount.as_of_date IS 'Balance date (`YYYY-MM-DD`) when the column states a stock at a specific date; null otherwise.'",
     "COMMENT ON COLUMN published.haushalt_schedule_amount.maturity_year IS 'Target maturity year for commitment-maturity schedules; null otherwise.'",
@@ -419,12 +419,12 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         other_page integer CHECK (other_page IS NULL OR other_page >= 1),
         observed_basis text CHECK (
             observed_basis IS NULL OR observed_basis IN (
-                'actual', 'plan', 'supplement_previous', 'supplement_change', 'supplement_new'
+                'actual', 'plan', 'unstated', 'supplement_previous', 'supplement_change', 'supplement_new'
             )
         ),
         expected_basis text CHECK (
             expected_basis IS NULL OR expected_basis IN (
-                'actual', 'plan', 'supplement_previous', 'supplement_change', 'supplement_new'
+                'actual', 'plan', 'unstated', 'supplement_previous', 'supplement_change', 'supplement_new'
             )
         ),
         note text,
@@ -456,8 +456,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "COMMENT ON COLUMN published.haushalt_schedule_check.other_schedule IS 'Counterpart schedule key or `financial_statement` for cross-document / statement comparisons.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.other_document_sha256 IS 'SHA-256 of the counterpart document in cross-document or statement comparisons.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.other_page IS '1-based PDF page of the counterpart figure.'",
-    "COMMENT ON COLUMN published.haushalt_schedule_check.observed_basis IS 'Basis of the observed figure (`actual`, `plan`, or supplement column); null where not applicable.'",
-    "COMMENT ON COLUMN published.haushalt_schedule_check.expected_basis IS 'Basis of the expected/reference figure (`actual`, `plan`, or supplement column); null where not applicable.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_check.observed_basis IS 'Basis of the observed figure (`actual`, `plan`, `unstated`, or supplement column); null where not applicable.'",
+    "COMMENT ON COLUMN published.haushalt_schedule_check.expected_basis IS 'Basis of the expected/reference figure (`actual`, `plan`, `unstated`, or supplement column); null where not applicable.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.note IS 'German plain-language note explaining a discrepancy, failed sum, or opening-balance break.'",
     "COMMENT ON COLUMN published.haushalt_schedule_check.note_en IS 'English plain-language note explaining a discrepancy, failed sum, or opening-balance break.'",
     "RESET ROLE",

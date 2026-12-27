@@ -1521,3 +1521,140 @@ def test_reconcile_classifies_multi_year_plan_revision_separately_from_diff() ->
     assert cross[0].status == "plan_revision"
     assert cross[0].observed_basis == "plan"
     assert cross[0].expected_basis == "plan"
+
+
+def test_unstated_basis_loses_to_labelled_and_carries_basis_note_alone(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Labelled/audited beats unstated for the same date; standalone unstated states that the document does not say."""
+    profile = get_state_profile("SH")
+    nr17_unstated = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=profile.schedule_form("total_debt_nr17").legal_reference,
+        title="Gesamtverschuldung 2026",
+        source_kind="budget_plan",
+        source_plan_year=2026,
+        source_supplement=None,
+        document_sha256="a" * 64,
+        pages=(74,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_debt_i",
+                printed_label="Gesamt I",
+                section=None,
+                is_total=True,
+                page=74,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2023,
+                        as_of_date=date(2023, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("24230000"),
+                        unit="EUR",
+                        precision_eur=10_000,
+                        footnote_marks=(),
+                        page=74,
+                        source_line=None,
+                    ),
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="unstated",
+                        basis_inferred=False,
+                        fiscal_year=2024,
+                        as_of_date=date(2024, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("25000000"),
+                        unit="EUR",
+                        precision_eur=10_000,
+                        footnote_marks=(),
+                        page=74,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    nr17_labelled = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=profile.schedule_form("total_debt_nr17").legal_reference,
+        title="Gesamtverschuldung 2026 (Plan)",
+        source_kind="budget_plan",
+        source_plan_year=2025,
+        source_supplement=None,
+        document_sha256="b" * 64,
+        pages=(70,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_debt_i",
+                printed_label="Gesamt I",
+                section=None,
+                is_total=True,
+                page=70,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2023,
+                        as_of_date=date(2023, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("24230000"),
+                        unit="EUR",
+                        precision_eur=10_000,
+                        footnote_marks=(),
+                        page=70,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    rec = reconcile_schedules((nr17_unstated, nr17_labelled), profile=profile)
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    ars = sample_release.release.ars
+    answer = build_schedules_answer(enriched, ars, require_stored_checks=True)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", answer
+    )
+    sched = next(s for s in answer["schedules"] if s["key"] == "total_debt_nr17")
+    pts = {p["fiscal_year"]: p for p in sched["series"][0]["points"]}
+    assert pts[2023]["basis"] == "actual"
+    assert pts[2023]["status"] == "preliminary"
+    assert pts[2023]["basis_note"] is None
+    assert pts[2024]["basis"] == "unstated"
+    assert pts[2024]["status"] == "unstated"
+    assert pts[2024]["basis_note"] is not None
+    assert pts[2024]["basis_note_en"] is not None

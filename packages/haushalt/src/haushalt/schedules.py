@@ -203,7 +203,7 @@ class MappedScheduleRow:
 
     position: int
     row_key: str
-    printed_label: str
+    printed_label: str | None
     section: str | None
     is_total: bool
     page: int | None
@@ -276,7 +276,7 @@ def map_schedules(
 
         # Group flat ScheduleRow cells by stable row_key preserving first-seen row_order
         rows_by_key: dict[str, list[Any]] = {}
-        row_meta: dict[str, tuple[int, str, str | None, bool, int | None, int | None]] = {}
+        row_meta: dict[str, tuple[int, str | None, str | None, bool, int | None, int | None]] = {}
         for cell in tbl.rows:
             if cell.row_key not in rows_by_key:
                 rows_by_key[cell.row_key] = []
@@ -419,7 +419,7 @@ class LoadedScheduleRow:
 
     position: int
     row_key: str
-    printed_label: str
+    printed_label: str | None
     section: str | None
     is_total: bool
     page: int | None
@@ -500,7 +500,7 @@ class PublishedScheduleRowMeta:
     document_sha256: str
     row_order: int
     row_key: str
-    printed_label: str
+    printed_label: str | None
     section: str | None
     is_total: bool
     page: int | None
@@ -514,7 +514,7 @@ class PublishedScheduleAmountRow:
     position: int
     schedule: str
     row_key: str
-    printed_label: str
+    printed_label: str | None
     section: str | None
     is_total: bool
     column_meaning: str
@@ -592,8 +592,20 @@ _BASIS_PRIORITY: Mapping[str | None, int] = {
     "plan": 3,
     "supplement_previous": 2,
     "supplement_change": 1,
+    "unstated": 0,
     None: 0,
 }
+
+_PLAN_BASES: frozenset[str] = frozenset(
+    {"plan", "supplement_previous", "supplement_change", "supplement_new"}
+)
+
+_UNSTATED_BASIS_NOTE_DE = (
+    "Das Dokument gibt nicht an, ob es sich um einen Ist- oder Planwert handelt."
+)
+_UNSTATED_BASIS_NOTE_EN = (
+    "The document does not state whether this figure is an actual or a plan value."
+)
 
 
 def _observation_rank(
@@ -623,6 +635,8 @@ def _point_status(
 ) -> str:
     if source_kind == "annual_accounts":
         return "actual"
+    if basis == "unstated":
+        return "unstated"
     if basis == "actual":
         # Actual figures printed in a budget plan or supplement are preliminary until audited accounts exist
         return "preliminary"
@@ -642,7 +656,11 @@ def _point_status(
 def _resolve_footnote(marks: Sequence[str], footnotes: Mapping[str, str]) -> str | None:
     if not marks or not footnotes:
         return None
-    parts = [f"{m}) {footnotes[m]}" for m in marks if m in footnotes]
+    parts = [
+        f"{m}) {footnotes[m]}" if m.isdigit() else f"{m} {footnotes[m]}"
+        for m in marks
+        if m in footnotes
+    ]
     return "; ".join(parts) if parts else None
 
 
@@ -697,19 +715,11 @@ def _cross_stock_status(
         return "exact"
     if abs(diff) <= tol:
         return "rounding"
-    if (
-        observed_basis is not None
-        and expected_basis is not None
-        and (observed_basis == "actual") != (expected_basis == "actual")
+    if (observed_basis == "actual" and expected_basis in _PLAN_BASES) or (
+        expected_basis == "actual" and observed_basis in _PLAN_BASES
     ):
         return "plan_vs_actual"
-    if (
-        is_plan_revision
-        and observed_basis is not None
-        and expected_basis is not None
-        and observed_basis != "actual"
-        and expected_basis != "actual"
-    ):
+    if is_plan_revision and observed_basis in _PLAN_BASES and expected_basis in _PLAN_BASES:
         return "plan_revision"
     return "diff"
 
@@ -1861,19 +1871,24 @@ def build_schedules_answer(
                             }
                         )
 
+                pt_status = _point_status(
+                    winner.source_kind,
+                    winner.basis,
+                    source_supplement=winner.source_supplement,
+                )
                 points_out.append(
                     {
                         "fiscal_year": winner.fiscal_year,
                         "as_of_date": winner.as_of_date.isoformat() if winner.as_of_date else None,
                         "maturity_year": winner.maturity_year,
                         "maturity_open_ended": winner.maturity_open_ended,
-                        "status": _point_status(
-                            winner.source_kind,
-                            winner.basis,
-                            source_supplement=winner.source_supplement,
-                        ),
+                        "status": pt_status,
                         "basis": winner.basis,
                         "basis_inferred": winner.basis_inferred,
+                        "basis_note": _UNSTATED_BASIS_NOTE_DE if pt_status == "unstated" else None,
+                        "basis_note_en": (
+                            _UNSTATED_BASIS_NOTE_EN if pt_status == "unstated" else None
+                        ),
                         "amount": _fmt_decimal(winner.amount) or "0",
                         "amount_eur": _int_eur(winner.amount, winner.unit),
                         "precision_eur": winner.precision_eur,
