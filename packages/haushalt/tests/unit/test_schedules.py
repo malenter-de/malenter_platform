@@ -1505,6 +1505,193 @@ def test_map_reading_keeps_pageless_refused_schedule_with_german_reason(
     assert any(u["schedule"] == "loans_nr2" and u["page"] is None for u in ans["unreadable"])
 
 
+def test_memo_redemption_checks_and_third_party_rollforward_exact_and_rounding() -> None:
+    """Review 1 L7: exercise memo redemption vs. financial statement (exact & diff) and third-party exact/rounding."""
+    profile = get_state_profile("SH")
+    memo_ref = profile.schedule_form("cash_flow_memo").legal_reference
+    tp_ref = profile.schedule_form("third_party_funds_memo").legal_reference
+
+    def _memo_tbl(yr: int, reg: str, extra: str, sha: str) -> LoadedScheduleTable:
+        return LoadedScheduleTable(
+            schedule="cash_flow_memo",
+            legal_reference=memo_ref,
+            title=f"Nachrichtlich {yr}",
+            pages=(90,),
+            source_lines=(),
+            unit_eur=1,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="unchecked",
+            check_notes=None,
+            footnotes={},
+            source_kind="annual_accounts",
+            source_plan_year=yr,
+            source_supplement=None,
+            document_sha256=sha,
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key="redemption_regular",
+                    printed_label="Ordentliche Tilgung",
+                    section="Nachrichtlich",
+                    is_total=False,
+                    page=90,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="outflow",
+                            basis="actual",
+                            basis_inferred=False,
+                            fiscal_year=yr,
+                            as_of_date=None,
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal(reg),
+                            unit="EUR",
+                            precision_eur=1,
+                            footnote_marks=(),
+                            page=90,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+                LoadedScheduleRow(
+                    position=2,
+                    row_key="redemption_extra",
+                    printed_label="Außerordentliche Tilgung",
+                    section="Nachrichtlich",
+                    is_total=False,
+                    page=90,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="outflow",
+                            basis="actual",
+                            basis_inferred=False,
+                            fiscal_year=yr,
+                            as_of_date=None,
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal(extra),
+                            unit="EUR",
+                            precision_eur=1,
+                            footnote_marks=(),
+                            page=90,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        )
+
+    def _tp_tbl(yr: int, opening: str, closing: str, sha: str) -> LoadedScheduleTable:
+        return LoadedScheduleTable(
+            schedule="third_party_funds_memo",
+            legal_reference=tp_ref,
+            title=f"Fremde Finanzmittel {yr}",
+            pages=(89,),
+            source_lines=(),
+            unit_eur=1,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="exact",
+            check_notes=None,
+            footnotes={},
+            source_kind="annual_accounts",
+            source_plan_year=yr,
+            source_supplement=None,
+            document_sha256=sha,
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key="third_party_opening",
+                    printed_label="Anfangsbestand",
+                    section=None,
+                    is_total=False,
+                    page=89,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="opening_stock",
+                            basis="actual",
+                            basis_inferred=False,
+                            fiscal_year=yr,
+                            as_of_date=date(yr, 1, 1),
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal(opening),
+                            unit="EUR",
+                            precision_eur=1,
+                            footnote_marks=(),
+                            page=89,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+                LoadedScheduleRow(
+                    position=2,
+                    row_key="third_party_closing",
+                    printed_label="Endbestand",
+                    section=None,
+                    is_total=True,
+                    page=89,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="closing_stock",
+                            basis="actual",
+                            basis_inferred=False,
+                            fiscal_year=yr,
+                            as_of_date=date(yr, 12, 31),
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal(closing),
+                            unit="EUR",
+                            precision_eur=1,
+                            footnote_marks=(),
+                            page=89,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        )
+
+    rec = reconcile_schedules(
+        (
+            _memo_tbl(2023, "1000000", "250000", "1" * 64),
+            _memo_tbl(2024, "1100000", "0", "2" * 64),
+            _tp_tbl(2022, "100.00", "250.00", "3" * 64),
+            _tp_tbl(2023, "250.00", "400.00", "4" * 64),
+            _tp_tbl(2024, "400.01", "500.00", "5" * 64),
+        ),
+        profile=profile,
+        financial_statement_redemption={
+            (2023, "actual"): (Decimal("1250000"), "1" * 64, 12),
+            (2024, "actual"): (Decimal("1200000"), "2" * 64, 12),
+        },
+    )
+
+    memo_chks = {
+        c.fiscal_year: c
+        for c in rec.checks
+        if c.check_kind == "financial_statement_redemption" and c.schedule == "cash_flow_memo"
+    }
+    assert memo_chks[2023].status == "exact"
+    assert memo_chks[2023].observed_amount == Decimal("1250000")
+    assert memo_chks[2024].status == "diff"
+    assert memo_chks[2024].diff_amount == Decimal("-100000")
+    assert memo_chks[2024].note is not None and "-100000" in memo_chks[2024].note
+
+    tp_chks = {c.fiscal_year: c for c in rec.checks if c.check_kind == "third_party_rollforward"}
+    assert tp_chks[2023].status == "exact"
+    assert tp_chks[2023].diff_amount == Decimal("0")
+    assert tp_chks[2024].status == "rounding"
+    assert tp_chks[2024].diff_amount == Decimal("0.01")
+
+
 def test_load_format_summary_prints_unreadable_schedules() -> None:
     """Review 5 Finding 4: load CLI summary prints unreadable/refused schedules with page and reason."""
     from haushalt.__main__ import format_summary
@@ -2466,7 +2653,7 @@ def test_freeze_refuses_pre_migration_release_without_release_summary_check(
         freeze_release(pre_0039, tmp_path / "pre_0037_api", spec_path=haushalt_openapi_spec)
     assert exc.value.code == "missing_schedule_check"
     assert "budget-release" in exc.value.detail
-    assert not (tmp_path / "pre_0039_api").exists()
+    assert not (tmp_path / "pre_0037_api").exists()
 
 
 def test_cross_document_stock_compares_closing_against_next_accounts_opening() -> None:
