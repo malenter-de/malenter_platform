@@ -16,6 +16,7 @@ import type {
 	StatementView,
 } from "../src/lib/statement.ts";
 import type { buildBudgetStatementView } from "../src/lib/view-helpers.ts";
+import type { buildEnterpriseStatement } from "./helpers/enterprise-statement.ts";
 
 type AssertMutualAssignable<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 
@@ -24,6 +25,10 @@ export type CourseContract = AssertMutualAssignable<StatementCourseView, Compone
 export type CompareContract = AssertMutualAssignable<StatementCompareTableView, ComponentProps<typeof CompareTable>>;
 export type TableContract = AssertMutualAssignable<StatementTableView, ComponentProps<typeof BudgetTable>>;
 export type BudgetAdapterContract = AssertMutualAssignable<ReturnType<typeof buildBudgetStatementView>, StatementView>;
+export type EnterpriseAdapterContract = AssertMutualAssignable<
+	ReturnType<typeof buildEnterpriseStatement>,
+	StatementView
+>;
 
 export const _statementContracts: [
 	PartsContract,
@@ -31,4 +36,5 @@ export const _statementContracts: [
 	CompareContract,
 	TableContract,
 	BudgetAdapterContract,
-] = [true, true, true, true, true];
+	EnterpriseAdapterContract,
+] = [true, true, true, true, true, true];

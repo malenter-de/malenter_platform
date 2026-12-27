@@ -1,18 +1,28 @@
 // Proof test for the neutral statement shape (src/lib/statement.ts):
-// drives four shared UI components (ring with bars, course over the years,
-// table of parts, and statement table) with an invented StatementView of a
-// non-municipality organisation using ONLY the neutral shape and neutral
-// helpers — never an API type and never a budget/dataset module.
+// drives shared Svelte components (ring with bars, course over the years,
+// table of parts, statement table) AND decoupled Astro course sections
+// (YearsResultSection.astro, YearsTasksSection.astro) with an invented
+// StatementView built in the type-checked helper `helpers/enterprise-statement.ts`
+// using ONLY the neutral shape and neutral helpers — never an API type and
+// never a budget/dataset module.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import svelte from "@astrojs/svelte";
+import { build as astroBuild } from "astro";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
-import { CHART_SLOTS } from "../src/lib/colours.ts";
-import { formatEuroExact, formatEuroPlain, formatEuroShort, formatShare } from "../src/lib/format.ts";
+import { formatEuroPlain } from "../src/lib/format.ts";
+import {
+	buildEnterpriseStatement,
+	ENTERPRISE_NET_RESULT,
+	ENTERPRISE_TOTAL_EXPENSES,
+	ENTERPRISE_TOTAL_INCOME,
+} from "./helpers/enterprise-statement.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const componentsDir = path.join(pkgRoot, "src/components");
@@ -59,230 +69,7 @@ async function loadSvelteComponent(filename) {
 	return mod.default;
 }
 
-/**
- * Build an invented StatementView for a district-heating company (not a
- * municipality) strictly from plain figures and neutral helpers.
- *
- * @param {"de" | "en"} locale
- * @returns {import("../src/lib/statement.ts").StatementView}
- */
-function buildEnterpriseStatement(locale) {
-	const rawParts = [
-		{ id: "heat-generation", label: "Wärmeerzeugung", current: 2_850_000, previous: 2_600_000 },
-		{ id: "distribution-grid", label: "Verteilnetz", current: 1_450_000, previous: 1_380_000 },
-		{ id: "customer-service", label: "Kundenservice & Verwaltung", current: 500_000, previous: 470_000 },
-	];
-	const totalExpenses = rawParts.reduce((sum, p) => sum + p.current, 0); // 4,800,000
-	const totalIncome = 5_120_000;
-	const netResult = totalIncome - totalExpenses; // +320,000
-	const maxShare = Math.max(...rawParts.map((p) => p.current / totalExpenses));
-
-	const rows = rawParts.map((part, idx) => {
-		const share = part.current / totalExpenses;
-		const slot = CHART_SLOTS[idx];
-		return {
-			id: part.id,
-			label: part.label,
-			labelLang: locale === "en" ? "de" : undefined,
-			amountShort: formatEuroShort(part.current, locale),
-			amountExact: formatEuroExact(part.current, locale),
-			shareLabel: formatShare(share, locale),
-			share,
-			maxShare,
-			colorSlot: slot,
-			segmentKey: part.id,
-			href: `/unternehmen/waermenetz-ostsee/2025/${part.id}/`,
-		};
-	});
-
-	const segments = rows.map((row, idx) => ({
-		key: row.segmentKey,
-		label: row.label,
-		shortLabel: row.label,
-		labelLang: row.labelLang,
-		isOther: false,
-		amountShort: row.amountShort,
-		amountExact: row.amountExact,
-		shareLabel: row.shareLabel,
-		shareDirectLabel: `${Math.round(row.share * 100)} %`,
-		share: row.share,
-		value: rawParts[idx].current,
-		colorSlot: row.colorSlot,
-		href: row.href,
-	}));
-
-	const courseYears = [
-		{ year: 2022, status: "actual", income: 4_350_000, expenses: 4_120_000 },
-		{ year: 2023, status: "actual", income: 4_720_000, expenses: 4_550_000 },
-		{ year: 2024, status: "actual", income: 4_910_000, expenses: 4_450_000 },
-		{ year: 2025, status: "actual", income: totalIncome, expenses: totalExpenses },
-		{ year: 2026, status: "plan", income: 5_300_000, expenses: 4_950_000 },
-	];
-
-	const slots = courseYears.map((entry) => {
-		const res = entry.income - entry.expenses;
-		const isActual = entry.status === "actual";
-		return {
-			year: entry.year,
-			present: true,
-			href: `/unternehmen/waermenetz-ostsee/${entry.year}/`,
-			actualExpenses: isActual ? entry.expenses : null,
-			actualShort: isActual ? formatEuroShort(entry.expenses, locale) : null,
-			plannedExpenses: isActual ? null : entry.expenses,
-			plannedShort: isActual ? null : formatEuroShort(entry.expenses, locale),
-			bestIncome: entry.income,
-			bestIncomeShort: formatEuroShort(entry.income, locale),
-			bestResult: res,
-			bestResultShort: formatEuroShort(res, locale, { signed: true }),
-			bestBasis: isActual ? "actual" : "plan",
-			hasHeldBack: false,
-			heldBackText: null,
-			markAlt: `${entry.year}: ${formatEuroExact(entry.expenses, locale)}`,
-		};
-	});
-
-	const compareRows = rawParts.map((part) => {
-		const diff = part.current - part.previous;
-		return {
-			id: part.id,
-			label: part.label,
-			labelLang: locale === "en" ? "de" : undefined,
-			href: `/unternehmen/waermenetz-ostsee/2025/${part.id}/`,
-			currentAmountShort: formatEuroShort(part.current, locale),
-			currentAmountExact: formatEuroExact(part.current, locale),
-			currentHeldBack: false,
-			currentMissingLabel: "–",
-			currentMissingReason: null,
-			otherBasis: null,
-			prevYear: {
-				comparable: true,
-				amountShort: formatEuroShort(part.previous, locale),
-				amountExact: formatEuroExact(part.previous, locale),
-				amountHeldBack: false,
-				basisWord: null,
-				diffShort: formatEuroShort(diff, locale, { signed: true }),
-				diffExact: formatEuroExact(diff, locale),
-				diffPct: null,
-				diffHeldBack: false,
-			},
-		};
-	});
-
-	return {
-		subject: {
-			name: "Wärmenetz Ostsee GmbH",
-			nameLang: locale === "en" ? "de" : undefined,
-			kind: locale === "de" ? "Kommunales Unternehmen" : "Municipal enterprise",
-		},
-		year: 2025,
-		basis: "actual",
-		parts: {
-			blockId: "enterprise-picture",
-			radioName: `enterprise-view-${locale}`,
-			pictureSwitchLegend: locale === "de" ? "Darstellung" : "Display",
-			pictureRingLabel: locale === "de" ? "Kreis" : "Ring",
-			pictureBarsLabel: locale === "de" ? "Balken" : "Bars",
-			centreAmountShort: formatEuroShort(totalExpenses, locale),
-			centreAmountExact: formatEuroExact(totalExpenses, locale),
-			centreLabel: locale === "de" ? "Aufwendungen 2025" : "Expenses 2025",
-			sumSummaryPrefix: locale === "de" ? "Summe der Bereiche" : "Sum of divisions",
-			sumSummaryAmount: formatEuroExact(totalExpenses, locale),
-			sumSummaryDetail: locale === "de" ? "3 Geschäftsbereiche" : "3 business divisions",
-			rows,
-			segments,
-		},
-		course: {
-			idPrefix: `enterprise-course-${locale}`,
-			captionTitle:
-				locale === "de"
-					? "Wärmenetz Ostsee GmbH: Erträge, Aufwendungen und Jahresergebnis 2022–2026"
-					: "Wärmenetz Ostsee GmbH: income, expenses and annual result 2022–2026",
-			altSentence:
-				locale === "de"
-					? "Jahresverlauf der Erträge und Aufwendungen von 2022 bis 2026."
-					: "Multi-year course of income and expenses from 2022 to 2026.",
-			legendActual: locale === "de" ? "Jahresabschluss" : "Annual statement",
-			legendPlanned: locale === "de" ? "Wirtschaftsplan" : "Business plan",
-			colorSlot: "neutral",
-			showIncomeAndResult: true,
-			panelIncomeExpensesLabel: locale === "de" ? "Erträge & Aufwendungen" : "Income & expenses",
-			panelResultLabel: locale === "de" ? "Jahresergebnis" : "Annual result",
-			legendIncome: locale === "de" ? "Erträge" : "Income",
-			legendExpenses: locale === "de" ? "Aufwendungen" : "Expenses",
-			legendSurplus: locale === "de" ? "Jahresüberschuss" : "Net surplus",
-			legendDeficit: locale === "de" ? "Jahresfehlbetrag" : "Net deficit",
-			slots,
-		},
-		compare: {
-			sectionId: `enterprise-parts-${locale}`,
-			heading: locale === "de" ? "Geschäftsbereiche im Vergleich" : "Business divisions compared",
-			caption: locale === "de" ? "Aufwendungen 2025 gegenüber 2024" : "Expenses 2025 compared with 2024",
-			regionLabel: locale === "de" ? "Vergleichstabelle Geschäftsbereiche" : "Business divisions comparison table",
-			colPart: locale === "de" ? "Bereich" : "Division",
-			colCurrent: "2025",
-			colOtherBasis: null,
-			colPrevYear: "2024",
-			heldBackShortAlt: locale === "de" ? "Hinweis" : "Note",
-			heldBackDiffAlt: locale === "de" ? "Hinweis zur Abweichung" : "Difference note",
-			heldBackNotes: [],
-			rows: compareRows,
-		},
-		table: {
-			id: `enterprise-guv-${locale}`,
-			captionTitle: locale === "de" ? "Gewinn- und Verlustrechnung 2025" : "Income statement 2025",
-			captionExplainer: locale === "de" ? "Beträge in Euro." : "Amounts in euros.",
-			captionMeta:
-				locale === "de"
-					? "Wärmenetz Ostsee GmbH · Jahresabschluss 2025"
-					: "Wärmenetz Ostsee GmbH · Annual statement 2025",
-			rowHeader: locale === "de" ? "Nr." : "No.",
-			groupsHeader: locale === "de" ? "HGB" : "Code",
-			labelHeader: locale === "de" ? "Posten" : "Line item",
-			columns: [
-				{ roleLabel: locale === "de" ? "Abschluss" : "Actual", yearLabel: "2024", isActive: false },
-				{ roleLabel: locale === "de" ? "Abschluss" : "Actual", yearLabel: "2025", isActive: true },
-			],
-			rows: [
-				{
-					row: 1,
-					item: null,
-					groups: ["§ 275 (2) Nr. 1"],
-					label: "Umsatzerlöse",
-					labelLang: locale === "en" ? "de" : undefined,
-					isTotal: false,
-					amounts: [formatEuroPlain(4_910_000, locale), formatEuroPlain(totalIncome, locale)],
-				},
-				{
-					row: 2,
-					item: null,
-					groups: ["§ 275 (2) Nr. 5–8"],
-					label: "Betriebliche Aufwendungen",
-					labelLang: locale === "en" ? "de" : undefined,
-					isTotal: false,
-					amounts: [formatEuroPlain(4_450_000, locale), formatEuroPlain(totalExpenses, locale)],
-				},
-				{
-					row: 3,
-					item: null,
-					groups: ["§ 275 (2) Nr. 17"],
-					label: "Jahresüberschuss",
-					labelLang: locale === "en" ? "de" : undefined,
-					isTotal: true,
-					amounts: [formatEuroPlain(460_000, locale), formatEuroPlain(netResult, locale)],
-				},
-			],
-			totalSrPrefix: locale === "de" ? "Summe:" : "Total:",
-			checkVerdict: locale === "de" ? "Summe geprüft" : "Sum checked",
-			checkKind: "exact",
-			csvHref: "data:text/csv;charset=utf-8,placeholder",
-			csvFileName: "waermenetz-ostsee-2025.csv",
-			csvLabel: "CSV",
-			csvMeta: "UTF-8",
-		},
-	};
-}
-
-test("shared components render a non-municipality StatementView from the neutral shape alone", async () => {
+test("shared Svelte components render a type-checked non-municipality StatementView from the neutral shape alone", async () => {
 	const [LevelExplorer, YearsOverviewChart, CompareTable, BudgetTable] = await Promise.all([
 		loadSvelteComponent("LevelExplorer.svelte"),
 		loadSvelteComponent("YearsOverviewChart.svelte"),
@@ -290,20 +77,20 @@ test("shared components render a non-municipality StatementView from the neutral
 		loadSvelteComponent("BudgetTable.svelte"),
 	]);
 
-	for (const locale of ["de", "en"]) {
+	for (const locale of /** @type {const} */ (["de", "en"])) {
 		const statement = buildEnterpriseStatement(locale);
-		assert.equal(statement.subject.name, "Wärmenetz Ostsee GmbH");
-		assert.equal(statement.year, 2025);
-		assert.equal(statement.basis, "actual");
+		const expectedBasisWord = locale === "de" ? "Jahresabschluss" : "Annual statement";
 
 		// 1. Ring with bars (LevelExplorer)
 		const partsHtml = render(LevelExplorer, { props: statement.parts }).body;
+		assert.match(partsHtml, /Wärmenetz Ostsee GmbH/);
+		assert.ok(partsHtml.includes(expectedBasisWord), `expected basis word ${expectedBasisWord} in LevelExplorer`);
 		assert.match(partsHtml, /Wärmeerzeugung/);
 		assert.match(partsHtml, /Verteilnetz/);
 		assert.match(partsHtml, /Kundenservice &amp; Verwaltung/);
 		assert.ok(
-			partsHtml.includes(formatEuroPlain(4_800_000, locale)),
-			`expected ring/bars total ${formatEuroPlain(4_800_000, locale)} in LevelExplorer (${locale})`,
+			partsHtml.includes(formatEuroPlain(ENTERPRISE_TOTAL_EXPENSES, locale)),
+			`expected ring/bars total ${formatEuroPlain(ENTERPRISE_TOTAL_EXPENSES, locale)} in LevelExplorer (${locale})`,
 		);
 		assert.ok(
 			partsHtml.includes(formatEuroPlain(2_850_000, locale)),
@@ -314,17 +101,20 @@ test("shared components render a non-municipality StatementView from the neutral
 		// 2. Course over the years (YearsOverviewChart)
 		const courseHtml = render(YearsOverviewChart, { props: statement.course }).body;
 		assert.match(courseHtml, /Wärmenetz Ostsee GmbH/);
+		assert.ok(courseHtml.includes(expectedBasisWord), `expected basis word ${expectedBasisWord} in YearsOverviewChart`);
 		for (const yr of ["2022", "2023", "2024", "2025", "2026"]) {
 			assert.ok(courseHtml.includes(yr), `expected year ${yr} in YearsOverviewChart (${locale})`);
 		}
 		assert.ok(
-			courseHtml.includes(formatEuroPlain(4_800_000, locale)),
-			`expected 2025 expenses ${formatEuroPlain(4_800_000, locale)} in YearsOverviewChart (${locale})`,
+			courseHtml.includes(formatEuroPlain(ENTERPRISE_TOTAL_EXPENSES, locale)),
+			`expected 2025 expenses ${formatEuroPlain(ENTERPRISE_TOTAL_EXPENSES, locale)} in YearsOverviewChart (${locale})`,
 		);
 		assert.match(courseHtml, /\/unternehmen\/waermenetz-ostsee\/2025\//);
 
 		// 3. Table of parts (CompareTable)
 		const compareHtml = render(CompareTable, { props: statement.compare }).body;
+		assert.match(compareHtml, /Wärmenetz Ostsee GmbH/);
+		assert.ok(compareHtml.includes(expectedBasisWord), `expected basis word ${expectedBasisWord} in CompareTable`);
 		assert.match(compareHtml, /Wärmeerzeugung/);
 		assert.match(compareHtml, /Verteilnetz/);
 		assert.ok(
@@ -338,16 +128,86 @@ test("shared components render a non-municipality StatementView from the neutral
 
 		// 4. Statement table (BudgetTable)
 		const tableHtml = render(BudgetTable, { props: statement.table }).body;
+		assert.match(tableHtml, /Wärmenetz Ostsee GmbH/);
+		assert.ok(tableHtml.includes(expectedBasisWord), `expected basis word ${expectedBasisWord} in BudgetTable`);
 		assert.match(tableHtml, /Umsatzerlöse/);
 		assert.match(tableHtml, /Jahresüberschuss/);
 		assert.ok(
-			tableHtml.includes(formatEuroPlain(5_120_000, locale)),
-			`expected revenue ${formatEuroPlain(5_120_000, locale)} in BudgetTable (${locale})`,
+			tableHtml.includes(formatEuroPlain(ENTERPRISE_TOTAL_INCOME, locale)),
+			`expected revenue ${formatEuroPlain(ENTERPRISE_TOTAL_INCOME, locale)} in BudgetTable (${locale})`,
 		);
 		assert.ok(
-			tableHtml.includes(formatEuroPlain(320_000, locale)),
-			`expected net result ${formatEuroPlain(320_000, locale)} in BudgetTable (${locale})`,
+			tableHtml.includes(formatEuroPlain(ENTERPRISE_NET_RESULT, locale)),
+			`expected net result ${formatEuroPlain(ENTERPRISE_NET_RESULT, locale)} in BudgetTable (${locale})`,
 		);
+	}
+});
+
+test("F2: decoupled Astro course sections (YearsResultSection & YearsTasksSection) render a non-municipality StatementView without budget adapters", async () => {
+	const prevTelemetry = process.env.ASTRO_TELEMETRY_DISABLED;
+	process.env.ASTRO_TELEMETRY_DISABLED = "1";
+	await mkdir(path.join(pkgRoot, ".astro"), { recursive: true });
+	const tmpRoot = await mkdtemp(path.join(pkgRoot, ".astro/test-statement-"));
+	try {
+		await mkdir(path.join(tmpRoot, "pages"), { recursive: true });
+		const resultSectionPath = path.join(pkgRoot, "src/components/years/YearsResultSection.astro");
+		const tasksSectionPath = path.join(pkgRoot, "src/components/years/YearsTasksSection.astro");
+		const helperPath = path.join(pkgRoot, "tests/helpers/enterprise-statement.ts");
+		await writeFile(
+			path.join(tmpRoot, "pages/index.astro"),
+			`---
+import YearsResultSection from ${JSON.stringify(resultSectionPath)};
+import YearsTasksSection from ${JSON.stringify(tasksSectionPath)};
+import {
+	buildEnterpriseResultSectionProps,
+	buildEnterpriseStatement,
+	buildEnterpriseTasksSectionProps,
+} from ${JSON.stringify(helperPath)};
+
+const statementDe = buildEnterpriseStatement("de");
+const resultPropsDe = buildEnterpriseResultSectionProps(statementDe, "de");
+const tasksPropsDe = buildEnterpriseTasksSectionProps(statementDe, "de");
+---
+<main>
+	<YearsResultSection {...resultPropsDe} />
+	<YearsTasksSection {...tasksPropsDe} />
+</main>
+`,
+		);
+		await astroBuild({
+			root: pkgRoot,
+			srcDir: tmpRoot,
+			outDir: path.join(tmpRoot, "dist"),
+			cacheDir: path.join(tmpRoot, "cache"),
+			integrations: [svelte()],
+			logLevel: "silent",
+			configFile: false,
+		});
+		const html = await readFile(path.join(tmpRoot, "dist/index.html"), "utf8");
+		assert.match(html, /Wärmenetz Ostsee GmbH/);
+		assert.match(html, /Jahresabschluss/);
+		assert.match(html, /Wärmeerzeugung/);
+		assert.match(html, /Verteilnetz/);
+		assert.ok(
+			html.includes(formatEuroPlain(ENTERPRISE_TOTAL_EXPENSES, "de")),
+			`expected total ${formatEuroPlain(ENTERPRISE_TOTAL_EXPENSES, "de")} in YearsResultSection HTML`,
+		);
+		assert.ok(
+			html.includes(formatEuroPlain(ENTERPRISE_NET_RESULT, "de")),
+			`expected net result ${formatEuroPlain(ENTERPRISE_NET_RESULT, "de")} in YearsResultSection HTML`,
+		);
+		assert.ok(
+			html.includes(formatEuroPlain(2_850_000, "de")),
+			`expected top division ${formatEuroPlain(2_850_000, "de")} in YearsTasksSection HTML`,
+		);
+		assert.match(html, /\/unternehmen\/waermenetz-ostsee\/2025\/heat-generation\//);
+	} finally {
+		if (prevTelemetry === undefined) {
+			delete process.env.ASTRO_TELEMETRY_DISABLED;
+		} else {
+			process.env.ASTRO_TELEMETRY_DISABLED = prevTelemetry;
+		}
+		await rm(tmpRoot, { recursive: true, force: true });
 	}
 });
 
@@ -417,4 +277,5 @@ test("F1: shared Svelte components use Statement*View directly without duplicate
 	assert.match(contractSrc, /ComponentProps<typeof YearsOverviewChart>/);
 	assert.match(contractSrc, /ComponentProps<typeof CompareTable>/);
 	assert.match(contractSrc, /ComponentProps<typeof BudgetTable>/);
+	assert.match(contractSrc, /ReturnType<typeof buildEnterpriseStatement>/);
 });
