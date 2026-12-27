@@ -115,8 +115,10 @@ def test_budget_release_copies_core_source_with_null_licence_into_published_sour
 
         load_row = conn.execute(
             """
-            INSERT INTO haushalt.load (document_id, area_id, plan_year, parser, parser_version)
-            VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0')
+            INSERT INTO haushalt.load (
+                document_id, area_id, plan_year, parser, parser_version, schedules_unreadable
+            )
+            VALUES (%s, %s, 2026, 'budget_pdf', '0.2.0', '[]'::jsonb)
             RETURNING id
             """,
             (document_id, area_id),
