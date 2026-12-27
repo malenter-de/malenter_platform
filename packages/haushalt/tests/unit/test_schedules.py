@@ -633,7 +633,8 @@ def test_reconcile_preserves_printed_sum_cross_schedule_and_statement_checks(
     reconciled, _ = _build_reconciled_schedule_release(sample_release)
     assert any(c.check_kind == "printed_sum" and c.status == "failed" for c in reconciled.checks)
     assert any(
-        c.check_kind == "cross_document_stock" and c.status == "diff" for c in reconciled.checks
+        c.check_kind == "cross_document_stock" and c.status == "plan_revision"
+        for c in reconciled.checks
     )
     assert any(
         c.check_kind == "cross_document_stock"

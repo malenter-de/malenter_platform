@@ -689,8 +689,10 @@ def _cross_stock_status(
     tol: Decimal,
     observed_basis: str | None,
     expected_basis: str | None,
+    *,
+    is_plan_revision: bool = False,
 ) -> str:
-    """Classify a cross-document stock delta, separating plan-vs-actual from contradictions."""
+    """Classify a cross-document stock delta, separating plan-vs-actual and plan revisions."""
     if diff == 0:
         return "exact"
     if abs(diff) <= tol:
@@ -701,6 +703,14 @@ def _cross_stock_status(
         and (observed_basis == "actual") != (expected_basis == "actual")
     ):
         return "plan_vs_actual"
+    if (
+        is_plan_revision
+        and observed_basis is not None
+        and expected_basis is not None
+        and observed_basis != "actual"
+        and expected_basis != "actual"
+    ):
+        return "plan_revision"
     return "diff"
 
 
@@ -890,7 +900,7 @@ def reconcile_schedules(
                 }
             )
 
-    # Select winning observation per series point
+    # Select winning observation per series point within each schedule first
     # Key: (schedule, row_key, column_meaning, fiscal_year, as_of_date, maturity_year, maturity_open_ended)
     groups: dict[tuple[Any, ...], list[int]] = {}
     for idx, item in enumerate(raw_amounts):
@@ -905,7 +915,7 @@ def reconcile_schedules(
         )
         groups.setdefault(gkey, []).append(idx)
 
-    selected_indices: set[int] = set()
+    within_schedule_selected: set[int] = set()
     for _gkey, idxs in groups.items():
         winner_idx = max(
             idxs,
@@ -918,7 +928,40 @@ def reconcile_schedules(
                 raw_amounts[i]["precision_eur"],
             ),
         )
-        selected_indices.add(winner_idx)
+        within_schedule_selected.add(winner_idx)
+
+    # Finding 8: audited annual accounts win over plan/supplement figures sharing the same
+    # semantic_role and balance date (marking superseded plan observations selected=False).
+    by_role, sched_ref_prio, _regime_tokens = _role_index(profile)
+    role_by_sched_row: dict[tuple[str, str], str] = {
+        pair: role for role, pairs in by_role.items() for pair in pairs
+    }
+    audited_role_dates: set[tuple[str, date]] = set()
+    for idx in within_schedule_selected:
+        item = raw_amounts[idx]
+        if (
+            item["source_kind"] == "annual_accounts"
+            and item["basis"] == "actual"
+            and item["as_of_date"] is not None
+            and item["column_meaning"] in {"closing_stock", "stock_at_date"}
+        ):
+            role = role_by_sched_row.get((item["schedule"], item["row_key"]))
+            if role is not None:
+                audited_role_dates.add((role, item["as_of_date"]))
+
+    selected_indices: set[int] = set()
+    for idx in within_schedule_selected:
+        item = raw_amounts[idx]
+        role = role_by_sched_row.get((item["schedule"], item["row_key"]))
+        if (
+            item["source_kind"] != "annual_accounts"
+            and role is not None
+            and item["as_of_date"] is not None
+            and item["column_meaning"] in {"closing_stock", "stock_at_date"}
+            and (role, item["as_of_date"]) in audited_role_dates
+        ):
+            continue
+        selected_indices.add(idx)
 
     # 2a. Same-schedule cross-document stock comparison across all stock columns sharing the
     # same balance date (including closing_stock of JA year N vs opening_stock of JA year N+1).
@@ -968,13 +1011,32 @@ def reconcile_schedules(
             )
             diff = obs["amount"] - ref["amount"]
             tol = Decimal(max(obs["precision_eur"] or 1, ref["precision_eur"] or 1))
-            st = _cross_stock_status(diff, tol, obs["basis"], ref["basis"])
+            is_rev = (obs["source_plan_year"], obs["source_supplement"] or 0) != (
+                ref["source_plan_year"],
+                ref["source_supplement"] or 0,
+            )
+            st = _cross_stock_status(
+                diff,
+                tol,
+                obs["basis"],
+                ref["basis"],
+                is_plan_revision=is_rev,
+            )
             if st == "plan_vs_actual":
                 note_de: str | None = (
                     f"Planwert weicht um {_fmt_decimal(diff)} EUR vom Ist-Wert/Jahresabschluss ab."
                 )
                 note_en: str | None = (
                     f"Planned stock differs by {_fmt_decimal(diff)} EUR from actual/audited figure."
+                )
+            elif st == "plan_revision":
+                note_de = (
+                    f"Planfortschreibung: Planwert weicht um {_fmt_decimal(diff)} EUR vom "
+                    "neueren Haushaltsplan oder Nachtrag ab."
+                )
+                note_en = (
+                    f"Plan revision: planned stock differs by {_fmt_decimal(diff)} EUR from "
+                    "a later budget plan or supplement."
                 )
             elif st == "diff":
                 note_de = (
@@ -1047,9 +1109,11 @@ def reconcile_schedules(
             )
         )
 
-    # Index selected amounts for cross-schedule and financial-statement checks
+    # Index per-schedule winning amounts for cross-schedule and financial-statement checks
+    within_selected_rows = [
+        a for idx_a, a in enumerate(pub_amounts) if idx_a in within_schedule_selected
+    ]
     selected_rows = [a for a in pub_amounts if a.selected]
-    by_role, sched_ref_prio, _regime_tokens = _role_index(profile)
     core_loan_stock_keys = by_role.get("core_loan_stock", set())
     core_loan_borrowing_keys = by_role.get("core_loan_borrowing", set())
     core_loan_redemption_keys = by_role.get("core_loan_redemption", set())
@@ -1059,7 +1123,7 @@ def reconcile_schedules(
 
     # 2b. Cross-schedule same-date stock comparison for core investment loans (year-end)
     loan_stock_candidates: dict[date, list[PublishedScheduleAmountRow]] = {}
-    for a in selected_rows:
+    for a in within_selected_rows:
         if a.as_of_date is None or a.as_of_date.month != 12 or a.as_of_date.day != 31:
             continue
         if (a.schedule, a.row_key) in core_loan_stock_keys and a.column_meaning in {
@@ -1089,7 +1153,11 @@ def reconcile_schedules(
             )
             diff = obs.amount - ref.amount
             tol = Decimal(max(obs.precision_eur or 1, ref.precision_eur or 1))
-            st = _cross_stock_status(diff, tol, obs.basis, ref.basis)
+            is_rev = (obs.source_plan_year, obs.source_supplement or 0) != (
+                ref.source_plan_year,
+                ref.source_supplement or 0,
+            )
+            st = _cross_stock_status(diff, tol, obs.basis, ref.basis, is_plan_revision=is_rev)
             if st == "plan_vs_actual":
                 note_de = (
                     f"Geplanter Kreditbestand zum {dt.isoformat()} in {obs.schedule} weicht "
@@ -1098,6 +1166,15 @@ def reconcile_schedules(
                 note_en = (
                     f"Planned loan stock on {dt.isoformat()} in {obs.schedule} differs "
                     f"by {_fmt_decimal(diff)} EUR from actual figure in {ref.schedule}."
+                )
+            elif st == "plan_revision":
+                note_de = (
+                    f"Planfortschreibung: Kreditbestand zum {dt.isoformat()} in {obs.schedule} "
+                    f"weicht um {_fmt_decimal(diff)} EUR von {ref.schedule} ab."
+                )
+                note_en = (
+                    f"Plan revision: loan stock on {dt.isoformat()} in {obs.schedule} differs "
+                    f"by {_fmt_decimal(diff)} EUR from {ref.schedule}."
                 )
             elif st == "diff":
                 note_de = (
@@ -1605,8 +1682,32 @@ def build_schedules_answer(
 
     area_dict = _area_dict(data.release)
     release_dict = _release_dict(data.release)
-    by_role, _sched_prio, regime_tokens = _role_index(data.profile)
+    by_role, sched_prio, regime_tokens = _role_index(data.profile)
     tp_opening_keys = by_role.get("third_party_opening", set())
+    role_by_sched_row: dict[tuple[str, str], str] = {
+        pair: role for role, pairs in by_role.items() for pair in pairs
+    }
+
+    # Index winning audited annual-accounts stock rows by (semantic_role, as_of_date) so
+    # plan-only schedule series (e.g. loans_nr2.loans_closing) surface the audited figure
+    # as the point and keep the superseded plan observation in `others` (Finding 8).
+    audited_winner_by_role_date: dict[tuple[str, date], PublishedScheduleAmountRow] = {}
+    for amt in data.schedule_amounts:
+        if (
+            not amt.selected
+            or amt.source_kind != "annual_accounts"
+            or amt.basis != "actual"
+            or amt.as_of_date is None
+            or amt.column_meaning not in {"closing_stock", "stock_at_date"}
+        ):
+            continue
+        role = role_by_sched_row.get((amt.schedule, amt.row_key))
+        if role is None:
+            continue
+        rkey_dt = (role, amt.as_of_date)
+        prev = audited_winner_by_role_date.get(rkey_dt)
+        if prev is None or sched_prio.get(amt.schedule, 0) > sched_prio.get(prev.schedule, 0):
+            audited_winner_by_role_date[rkey_dt] = amt
 
     # Index third-party rollforward breaks by (schedule, fiscal_year) so series points carry explicit breaks
     tp_breaks_by_year: dict[tuple[str, int], PublishedScheduleCheckRow] = {
@@ -1680,8 +1781,24 @@ def build_schedules_answer(
 
             for pkey in sorted_pkeys:
                 group = by_point[pkey]
-                winner = next((o for o in group if o.selected), group[0])
-                lead_obs = winner
+                local_winner = next((o for o in group if o.selected), None)
+                if local_winner is not None:
+                    winner = local_winner
+                    lead_obs = local_winner
+                else:
+                    # Point in this schedule was superseded by an audited annual-accounts figure
+                    # sharing the same semantic_role and balance date.
+                    lead_obs = group[0]
+                    role = role_by_sched_row.get((skey, rkey))
+                    as_of_dt = pkey[1]
+                    audited = (
+                        audited_winner_by_role_date.get((role, as_of_dt))
+                        if role is not None
+                        and as_of_dt is not None
+                        and cmean in {"closing_stock", "stock_at_date"}
+                        else None
+                    )
+                    winner = audited if audited is not None else group[0]
                 others = [
                     {
                         "status": _point_status(
