@@ -143,7 +143,11 @@ const votesLayout = $derived(
 								{ct.glSlotNew}
 							</text>
 						{:else if bar.status === "returned"}
-							{#if ct.glSlotReturnedLines.length > 1}
+							{#if layout.compactMissingWords}
+								<text class="gl-missing-word" x={bar.cx} y={layout.zeroY} dy="-0.45em" text-anchor="middle">
+									{ct.glSlotReturnedShort}
+								</text>
+							{:else if ct.glSlotReturnedLines.length > 1}
 								<text class="gl-missing-word" x={bar.cx} y={layout.missingLine1Y} text-anchor="middle">
 									{ct.glSlotReturnedLines[0]}
 								</text>
@@ -155,6 +159,10 @@ const votesLayout = $derived(
 									{ct.glSlotReturned}
 								</text>
 							{/if}
+						{:else if layout.compactMissingWords}
+							<text class="gl-missing-word" x={bar.cx} y={layout.zeroY} dy="-0.45em" text-anchor="middle">
+								{ct.glSlotNotStatedShort}
+							</text>
 						{:else}
 							<text class="gl-missing-word" x={bar.cx} y={layout.missingLine1Y} text-anchor="middle">
 								{ct.glSlotNotStatedLines[0]}

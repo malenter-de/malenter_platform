@@ -50,6 +50,23 @@ function clipLabel(text: string, maxChars?: number): string {
 	return `${text.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
 }
 
+function weightedTextUnits(text: string): number {
+	let units = 0;
+	for (const ch of text) {
+		units +=
+			ch === "W" || ch === "M" || ch === "%"
+				? 1.5
+				: /[A-ZÄÖÜ]/.test(ch)
+					? 1.24
+					: /[ilIjtfr.,:;()\-\s]/.test(ch)
+						? 0.58
+						: /[mw]/.test(ch)
+							? 1.3
+							: 1.0;
+	}
+	return units;
+}
+
 function wrapLabelName(text: string, maxChars?: number, wrap?: boolean, secondLineMax?: number): readonly string[] {
 	const singleLimit =
 		wrap && secondLineMax !== undefined ? Math.min(maxChars ?? secondLineMax, secondLineMax) : maxChars;
@@ -215,6 +232,7 @@ function resolveEndLabels(
 	plotRight: number,
 	minGap: number,
 	wrapExtraY: number,
+	compactGap: boolean,
 ): Map<number, LayoutEndLabel> {
 	const result = new Map<number, LayoutEndLabel>();
 	if (pending.length === 0) return result;
@@ -244,14 +262,15 @@ function resolveEndLabels(
 		const step = sorted.length > 1 ? Math.min(minGap, span / (sorted.length - 1)) : 0;
 		for (let i = 0; i < sorted.length; i++) sorted[i].y = plotTop + i * step;
 	}
-	const swatchX = round1(plotRight + 10);
-	const labelX = round1(plotRight + 18);
+	const swatchX = round1(plotRight + (compactGap ? 6 : 10));
+	const labelX = round1(plotRight + (compactGap ? 11 : 18));
+	const elbowX = round1(plotRight + (compactGap ? 2 : 3));
+	const leaderEndX = round1(swatchX - (compactGap ? 3 : 4));
 	for (const item of sorted) {
 		const resolvedY = round1(item.y);
 		const needsLeader = Math.abs(resolvedY - item.anchorY) > 1.5 || plotRight - item.anchorX > 3;
-		const elbowX = round1(plotRight + 3);
 		const leaderPath = needsLeader
-			? `M ${item.anchorX} ${item.anchorY} L ${elbowX} ${item.anchorY} L ${elbowX} ${resolvedY} L ${round1(swatchX - 4)} ${resolvedY}`
+			? `M ${item.anchorX} ${item.anchorY} L ${elbowX} ${item.anchorY} L ${elbowX} ${resolvedY} L ${leaderEndX} ${resolvedY}`
 			: "";
 		result.set(item.seriesIndex, {
 			name: item.name,
@@ -327,7 +346,8 @@ export function computeLineChartLayout(
 		const secondLineMax =
 			options.maxLabelSecondLineChars !== undefined ? Math.max(6, options.maxLabelSecondLineChars - shrink) : undefined;
 		const nameLines = wrapLabelName(s.label, maxForLabel, options.wrapLabels, secondLineMax);
-		const lastLineLen = nameLines[nameLines.length - 1]?.length ?? 0;
+		const lastLine = nameLines[nameLines.length - 1] ?? "";
+		const lastLineLen = lastLine.length;
 		const inlineExtra = (valueText ? 1 + valueText.length : 0) + (yearSuffix ? 1 + yearSuffix.length : 0);
 		const yearOnNewLine = Boolean(
 			yearSuffix &&
@@ -335,22 +355,21 @@ export function computeLineChartLayout(
 				maxForLabel !== undefined &&
 				lastLineLen + inlineExtra > (options.hideEndLabelValues ? maxForLabel - 1 : maxForLabel + 1),
 		);
-		const lastLineChars =
-			lastLineLen + (valueText ? 1 + valueText.length : 0) + (yearSuffix && !yearOnNewLine ? 1 + yearSuffix.length : 0);
-		const maxLineChars = Math.max(
-			...nameLines.slice(0, -1).map((l) => l.length),
-			lastLineChars,
-			yearSuffix && yearOnNewLine ? yearSuffix.length : 0,
+		const fullLastLine = [lastLine, valueText, !yearOnNewLine ? (yearSuffix ?? "") : ""].filter(Boolean).join(" ");
+		const maxLineUnits = Math.max(
+			...nameLines.slice(0, -1).map((l) => weightedTextUnits(l)),
+			weightedTextUnits(fullLastLine),
+			yearSuffix && yearOnNewLine ? weightedTextUnits(yearSuffix) : 0,
 		);
-		return { nameLines, valueText, yearSuffix, yearOnNewLine, maxLineChars };
+		return { nameLines, valueText, yearSuffix, yearOnNewLine, maxLineUnits };
 	});
 
 	let extraWrappedLines = 0;
-	let longestLabelChars = 0;
+	let longestLabelUnits = 0;
 	for (const w of preWrapped) {
 		if (!w) continue;
 		extraWrappedLines += w.nameLines.length - 1 + (w.yearOnNewLine ? 1 : 0);
-		if (w.maxLineChars > longestLabelChars) longestLabelChars = w.maxLineChars;
+		if (w.maxLineUnits > longestLabelUnits) longestLabelUnits = w.maxLineUnits;
 	}
 
 	const minPlotHeightForLabels =
@@ -366,14 +385,14 @@ export function computeLineChartLayout(
 	const plotBottom = round1(plotTop + plotHeight);
 	const yTicks = buildYTicks(yMax, step, plotTop, plotBottom, options.formatYTick);
 
-	let maxTickChars = 0;
-	for (const tk of yTicks) if (tk.label.length > maxTickChars) maxTickChars = tk.label.length;
-	const padLeft = Math.max(options.padLeft, Math.ceil(maxTickChars * 8.2 + 8));
+	const compactGap = Boolean(options.compactEndLabelGap);
+	const maxTickUnits = yTicks.reduce((m, tk) => Math.max(m, weightedTextUnits(tk.label)), 0);
+	const yTickGap = compactGap ? 4 : 6;
+	const padLeft = Math.max(options.padLeft, Math.ceil(maxTickUnits * (options.yTickCharWidth ?? 8.2) + yTickGap + 2));
+	const rightMargin = compactGap ? 15 : 28;
+	const rawPadRight = Math.ceil(longestLabelUnits * (options.endLabelCharWidth ?? 8.6) + rightMargin);
 	const resolvedPadRight = options.fitPadRight
-		? Math.min(
-				options.maxPadRight ?? options.padRight,
-				Math.max(options.minPadRight ?? 60, Math.ceil(longestLabelChars * (options.endLabelCharWidth ?? 8.2) + 24)),
-			)
+		? Math.min(options.maxPadRight ?? options.padRight, Math.max(options.minPadRight ?? 60, rawPadRight))
 		: options.padRight;
 	const plotLeft = padLeft;
 	const plotRight = options.width - resolvedPadRight;
@@ -501,7 +520,15 @@ export function computeLineChartLayout(
 		});
 	}
 
-	const endLabels = resolveEndLabels(pendingLabels, plotTop, plotBottom, plotRight, options.minLabelGap, wrapExtraY);
+	const endLabels = resolveEndLabels(
+		pendingLabels,
+		plotTop,
+		plotBottom,
+		plotRight,
+		options.minLabelGap,
+		wrapExtraY,
+		compactGap,
+	);
 	const series: LayoutSeries[] = preliminarySeries.map((s, idx) => ({
 		...s,
 		endLabel: endLabels.get(idx) ?? null,
@@ -557,7 +584,7 @@ export function computeLineChartLayout(
 		plotRight,
 		plotTop,
 		plotBottom,
-		yTickLabelX: round1(plotLeft - 6),
+		yTickLabelX: round1(plotLeft - yTickGap),
 		xTickLabelY: round1(plotBottom + 22),
 		yUnitY: round1(plotTop - 13),
 		yMax,

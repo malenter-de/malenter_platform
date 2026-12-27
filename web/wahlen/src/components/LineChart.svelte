@@ -11,23 +11,16 @@
 
 import { copy } from "../copy/index.ts";
 import { chartBreakSignature } from "../lib/chart-breaks.ts";
-import { type ChartSeriesInput, computeLineChartLayout } from "../lib/chart-layout.ts";
+import { type ChartSeriesInput, computeLineChartLayout, type FoldedTableRow } from "../lib/chart-layout.ts";
 import type { InteractiveChartModel } from "../lib/chart-readout-models.ts";
 import { formatCount } from "../lib/format.ts";
 import type { LineChartBreakAnnotations } from "../lib/term-annotations.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
+import LineChartFoldedBox from "./LineChartFoldedBox.svelte";
 import LineChartReadout from "./LineChartReadout.svelte";
 import LineChartSvg from "./LineChartSvg.svelte";
 import TermText from "./TermText.svelte";
-
-export interface FoldedTableRow {
-	readonly id: string;
-	readonly label: string;
-	readonly fullName: string;
-	readonly colourClass: string;
-	readonly cells: readonly { readonly shareText: string; readonly votesText: string }[];
-}
 
 interface Props {
 	series: readonly ChartSeriesInput[];
@@ -93,9 +86,9 @@ const WIDE_OPTS = $derived({
 	padLeft: compact ? 30 : 34,
 	padRight: compact ? 168 : paired ? 204 : isInteractive ? 140 : 224,
 	fitPadRight: isInteractive,
-	endLabelCharWidth: 8.6,
+	endLabelCharWidth: 10.2,
 	minPadRight: 86,
-	maxPadRight: 208,
+	maxPadRight: 244,
 	padTop: 28,
 	padBottom: 32,
 	minLabelGap: paired ? 21 : isInteractive ? 22 : 18,
@@ -118,19 +111,21 @@ const narrowExtraSeries = $derived(series.length > NARROW_LIMIT && !paired ? ser
 const NARROW_OPTS = $derived({
 	width: isInteractive ? 300 : 266,
 	height: compact ? 196 : paired ? 192 : 244,
-	padLeft: isInteractive ? 24 : 28,
-	padRight: paired ? 152 : isInteractive ? 84 : 154,
+	padLeft: isInteractive ? (interactive?.isTurnout ? 28 : 22) : 28,
+	padRight: paired ? 152 : isInteractive ? 63 : 154,
 	fitPadRight: isInteractive,
-	endLabelCharWidth: 7.8,
-	minPadRight: 60,
-	maxPadRight: interactive?.isTurnout ? 104 : 88,
+	compactEndLabelGap: isInteractive && !interactive?.isTurnout,
+	endLabelCharWidth: interactive?.isTurnout ? 8.0 : 7.8,
+	yTickCharWidth: isInteractive ? (interactive?.isTurnout ? 7.6 : 6.7) : 8.2,
+	minPadRight: interactive?.isTurnout ? 60 : 44,
+	maxPadRight: interactive?.isTurnout ? 104 : 63,
 	padTop: 28,
 	padBottom: 32,
 	minLabelGap: paired ? 20 : isInteractive ? 20 : 18,
 	wrapExtraY: 18,
 	minTickGap: 48,
-	maxLabelChars: paired ? 17 : isInteractive ? (interactive?.isTurnout ? 13 : 10) : 16,
-	maxLabelSecondLineChars: isInteractive ? (interactive?.isTurnout ? 11 : 10) : 12,
+	maxLabelChars: paired ? 17 : isInteractive ? (interactive?.isTurnout ? 13 : 6) : 16,
+	maxLabelSecondLineChars: isInteractive ? (interactive?.isTurnout ? 11 : 6) : 12,
 	wrapLabels: true,
 	hideEndLabelValues: isInteractive,
 	yMaxFloor: 20,
@@ -176,7 +171,7 @@ const narrowVotesLayout = $derived(
 	narrowPrimaryVotes && wideVotesLayout
 		? computeLineChartLayout(narrowPrimaryVotes, {
 				...NARROW_OPTS,
-				padLeft: 38,
+				padLeft: 32,
 				yScaleMode: "count",
 				formatYTick: formatCountTick,
 				forceYMax: wideVotesLayout.yMax,
@@ -209,55 +204,14 @@ const activeBreaksId = $derived(
 );
 const foldedBreaksId = $derived(`${ownBreaksId}-folded`);
 
-const showFoldedChart = $derived(!compact && foldedSeries.length > 0 && foldedSeries.length <= 8);
-const foldedWideLayout = $derived(
-	showFoldedChart
-		? computeLineChartLayout(foldedSeries, {
-				width: 680,
-				height: 218,
-				padLeft: 34,
-				padRight: 220,
-				padTop: 28,
-				padBottom: 32,
-				minLabelGap: 18,
-				minTickGap: 36,
-				maxLabelChars: 22,
-				maxLabelSecondLineChars: 18,
-				wrapLabels: true,
-				yMaxFloor: 10,
-				timelineDates,
-			})
-		: null,
-);
-const foldedNarrowLayout = $derived(
-	showFoldedChart
-		? computeLineChartLayout(foldedSeries, {
-				width: 238,
-				height: 256,
-				padLeft: 24,
-				padRight: 142,
-				padTop: 28,
-				padBottom: 32,
-				minLabelGap: 18,
-				minTickGap: 48,
-				maxLabelChars: 16,
-				maxLabelSecondLineChars: 11,
-				wrapLabels: true,
-				yMaxFloor: 10,
-				timelineDates,
-				canonicalBreaks: foldedWideLayout?.breaks,
-			})
-		: null,
-);
-
 const NARROW_EXTRA_BASE = $derived({
 	...NARROW_OPTS,
 	width: isInteractive ? 300 : 242,
 	height: 196,
 	padLeft: 24,
-	padRight: isInteractive ? 78 : 144,
-	maxLabelChars: isInteractive ? 10 : 16,
-	maxLabelSecondLineChars: isInteractive ? 10 : 11,
+	padRight: isInteractive ? 62 : 144,
+	maxLabelChars: isInteractive ? 7 : 16,
+	maxLabelSecondLineChars: isInteractive ? 7 : 11,
 	styleOffset: NARROW_LIMIT,
 });
 
@@ -501,94 +455,23 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 	{/if}
 
 	{#if !compact && foldedSeries.length > 0 && foldedToggleLabel}
-		<details class="folded-box" data-folded-series>
-			<summary class="folded-summary">
-				<span class="folded-swatch" aria-hidden="true"></span>
-				<span>{foldedToggleLabel}</span>
-			</summary>
-			<div class="folded-inner">
-				{#if showFoldedChart && foldedWideLayout && foldedNarrowLayout}
-					<LineChartSvg
-						layout={foldedWideLayout}
-						cssClass="chart-svg-wide"
-						markerR={3.2}
-						endMarkerR={2.8}
-						{yUnit}
-						ariaLabel={foldedAriaLabel || foldedToggleLabel}
-						describedBy={foldedWideLayout.breaks.length > 0 ? foldedBreaksId : undefined}
-						{dataLang}
-					/>
-					<LineChartSvg
-						layout={foldedNarrowLayout}
-						cssClass="chart-svg-narrow"
-						markerR={3.0}
-						endMarkerR={2.6}
-						{yUnit}
-						ariaLabel={foldedAriaLabel || foldedToggleLabel}
-						describedBy={foldedWideLayout.breaks.length > 0 ? foldedBreaksId : undefined}
-						{dataLang}
-					/>
-					{#if foldedWideLayout.breaks.length > 0}
-						<ol class="breaks-list breaks-list-folded" id={foldedBreaksId} data-folded-breaks>
-							{#each foldedWideLayout.breaks as brk (brk.number)}
-								{@const reasonSegments = breakAnnotations?.foldedReasonSegments[brk.number]}
-								<li class="break-item">
-									<span class="break-num mono" aria-hidden="true">{brk.number}</span>
-									<span class="break-text">
-										{#if !brk.isShared && brk.seriesLabels.length > 0}
-											<strong class="tnum">{formatBreakPeriod(brk.fromYear, brk.toYear)}</strong>
-											<span lang={dataLang}>({brk.seriesLabels.join(", ")}):</span>
-										{:else}
-											<strong class="tnum">{`${formatBreakPeriod(brk.fromYear, brk.toYear)}:`}</strong>
-										{/if}
-										{#if reasonSegments}
-											<TermText segments={reasonSegments} />
-										{:else}
-											{brk.reason}
-										{/if}
-									</span>
-								</li>
-							{/each}
-						</ol>
-					{/if}
-				{:else if foldedTableRows.length > 0 && foldedTableColumns.length > 0}
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
-					<section class="folded-table-wrap" tabindex="0" aria-label={foldedAriaLabel || foldedToggleLabel}>
-						<table class="folded-table tnum">
-							<thead>
-								<tr>
-									<th scope="col" class="col-party">{foldedPartyHeader}</th>
-									{#each foldedTableColumns as col, colIdx (col)}
-										<th scope="col" class="col-num">
-											{col}
-											{#if foldedTableColumnBases[colIdx]}
-												<span class="col-basis-sub">{foldedTableColumnBases[colIdx]}</span>
-											{/if}
-										</th>
-									{/each}
-								</tr>
-							</thead>
-							<tbody>
-								{#each foldedTableRows as row (row.id)}
-									<tr data-folded-series-row>
-										<th scope="row" class="cell-party" title={row.fullName !== row.label ? row.fullName : undefined}>
-											<span class={`row-dot ${row.colourClass}`} aria-hidden="true"></span>
-											<span lang={dataLang}>{row.label}</span>
-										</th>
-										{#each row.cells as cell, idx (idx)}
-											<td class="cell-num">
-												<span class="cell-share">{cell.shareText}</span>
-												<span class="cell-votes">{cell.votesText}</span>
-											</td>
-										{/each}
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-					</section>
-				{/if}
-			</div>
-		</details>
+		<LineChartFoldedBox
+			{foldedSeries}
+			foldedVotesSeries={isInteractive && interactive ? (interactive.foldedVotesSeries ?? null) : null}
+			{foldedTableColumns}
+			{foldedTableColumnBases}
+			{foldedTableRows}
+			{isInteractive}
+			{yUnit}
+			votesUnit={ct.unitVotes}
+			{formatCountTick}
+			{timelineDates}
+			{foldedToggleLabel}
+			{foldedAriaLabel}
+			{foldedBreaksId}
+			{breakAnnotations}
+			{foldedPartyHeader}
+			{dataLang}
+		/>
 	{/if}
 </div>

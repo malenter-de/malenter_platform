@@ -49,6 +49,8 @@ export interface ChartLayoutOptions {
 	readonly wrapExtraY?: number;
 	readonly fitPadRight?: boolean;
 	readonly endLabelCharWidth?: number;
+	readonly yTickCharWidth?: number;
+	readonly compactEndLabelGap?: boolean;
 	readonly minPadRight?: number;
 	readonly maxPadRight?: number;
 	readonly minTickGap: number;
@@ -132,6 +134,14 @@ export interface LayoutYearTarget {
 	readonly hitX: number;
 	readonly hitWidth: number;
 	readonly ariaLabel: string;
+}
+
+export interface FoldedTableRow {
+	readonly id: string;
+	readonly label: string;
+	readonly fullName: string;
+	readonly colourClass: string;
+	readonly cells: readonly { readonly shareText: string; readonly votesText: string }[];
 }
 
 export interface ChartLayout {

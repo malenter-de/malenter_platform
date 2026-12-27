@@ -75,6 +75,7 @@ export interface InteractiveChartModel {
 	readonly chips: readonly ChartPartyChip[];
 	readonly chipFilterLabel: string;
 	readonly votesSeries: readonly ChartSeriesInput[] | null;
+	readonly foldedVotesSeries?: readonly ChartSeriesInput[] | null;
 	readonly hasVotesSwitch: boolean;
 	readonly isTurnout: boolean;
 }
@@ -203,6 +204,7 @@ function buildAnnouncement(
 
 function buildContestInteractiveModel(params: {
 	readonly unfoldedSeries: readonly PartySeries[];
+	readonly foldedSeries?: readonly PartySeries[];
 	readonly turnoutPoints: TurnoutSeries["points"];
 	readonly activeContest: PartySeries["contest"];
 	readonly catalogue: Catalogue;
@@ -211,14 +213,27 @@ function buildContestInteractiveModel(params: {
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
 }): InteractiveChartModel | null {
-	const { unfoldedSeries, turnoutPoints, activeContest, catalogue, detailsBySlug, placeSlug, locale, termTracker } =
-		params;
+	const {
+		unfoldedSeries,
+		foldedSeries,
+		turnoutPoints,
+		activeContest,
+		catalogue,
+		detailsBySlug,
+		placeSlug,
+		locale,
+		termTracker,
+	} = params;
 	if (unfoldedSeries.length === 0 || turnoutPoints.length === 0) return null;
 
 	const t = copy[locale];
 	const partyMap = indexParties(catalogue.parties);
 	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
 	const votesSeries = partySeriesToVotesChartInput(unfoldedSeries, catalogue.parties, locale);
+	const foldedVotesSeries =
+		foldedSeries && foldedSeries.length > 0
+			? partySeriesToVotesChartInput(foldedSeries, catalogue.parties, locale)
+			: null;
 	const chips: ChartPartyChip[] = unfoldedSeries.map((s) => ({
 		key: s.party.key,
 		label: s.party.short_name,
@@ -302,6 +317,7 @@ function buildContestInteractiveModel(params: {
 		chips,
 		chipFilterLabel: t.charts.partyFilterLabel,
 		votesSeries,
+		foldedVotesSeries,
 		hasVotesSwitch: votesSeries !== null,
 		isTurnout: false,
 	};
@@ -317,8 +333,10 @@ export function buildHistoryInteractiveModel(params: {
 	readonly termTracker?: PageTermTracker;
 }): InteractiveChartModel | null {
 	const unfoldedSeries = params.history.series.filter((s) => s.contest === params.activeContest && !s.folded);
+	const foldedSeries = params.history.series.filter((s) => s.contest === params.activeContest && s.folded);
 	return buildContestInteractiveModel({
 		unfoldedSeries,
+		foldedSeries,
 		turnoutPoints: params.history.turnout.points,
 		activeContest: params.activeContest,
 		catalogue: params.catalogue,
@@ -341,8 +359,10 @@ export function buildPlaceInteractiveModel(params: {
 	const kindEntry = params.placeDetail.kinds.find((k) => k.kind === params.activeKind) ?? params.placeDetail.kinds[0];
 	if (!kindEntry) return null;
 	const unfoldedSeries = kindEntry.series.filter((s) => s.contest === params.activeContest && !s.folded);
+	const foldedSeries = kindEntry.series.filter((s) => s.contest === params.activeContest && s.folded);
 	return buildContestInteractiveModel({
 		unfoldedSeries,
+		foldedSeries,
 		turnoutPoints: kindEntry.turnout.points,
 		activeContest: params.activeContest,
 		catalogue: params.catalogue,

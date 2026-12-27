@@ -190,13 +190,7 @@
 	.line-chart-block.is-interactive .chart-svg-narrow-extra .end-label,
 	.line-chart-block.is-interactive .chart-svg-narrow-extra .end-label-year,
 	.line-chart-block.is-interactive .chart-svg-narrow-extra .break-badge-text {
-		font-size: 13px;
-	}
-}
-
-@media (max-width: 24.5rem) {
-	.chart-card {
-		padding-inline: 0.75rem;
+		font-size: 12.2px;
 	}
 }
 
@@ -265,6 +259,7 @@
 
 .readout-list.is-turnout-list .readout-row {
 	grid-template-columns: 0.9rem minmax(0, 1fr) auto;
+	align-items: center;
 }
 
 .readout-row.is-highlighted {
@@ -299,6 +294,12 @@
 	overflow-wrap: break-word;
 	line-height: 1.25;
 	font-weight: 540;
+}
+
+.readout-name a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--arbo-target);
 }
 
 .readout-val {

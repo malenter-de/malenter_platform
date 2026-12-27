@@ -82,6 +82,7 @@ export interface GainsLossesLayout {
 	readonly showYAxis: boolean;
 	readonly yTicks: readonly { readonly value: number; readonly y: number; readonly label: string }[];
 	readonly isDense: boolean;
+	readonly compactMissingWords: boolean;
 	readonly slotWidth: number;
 	readonly fields: readonly LayoutGainsLossesField[];
 }
@@ -181,6 +182,7 @@ export function computeGainsLossesLayout(
 	const plotRight = options.width - padRight;
 	const plotWidth = Math.max(20, plotRight - plotLeft);
 	const slotWidth = plotWidth / Math.max(1, maxBars);
+	const compactMissingWords = !isDense && slotWidth < 50;
 	const neededLabelWidth = maxValueChars * 9.2 + 10;
 
 	const padTop = isDense ? Math.max(options.padTop, 56) : Math.max(options.padTop, 26);
@@ -365,6 +367,7 @@ export function computeGainsLossesLayout(
 		showYAxis,
 		yTicks,
 		isDense,
+		compactMissingWords,
 		slotWidth: round1(slotWidth),
 		fields,
 	};

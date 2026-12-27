@@ -2,7 +2,6 @@
 // Zero arithmetic: every share, vote count, turnout percentage, break reason,
 // and ordering comes straight from the validated read-API answers.
 
-import type { FoldedTableRow } from "../components/LineChart.svelte";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -19,6 +18,7 @@ import type {
 	TurnoutHistory,
 } from "./api/client.ts";
 import type { ChartSeriesInput } from "./chart-layout.ts";
+import type { FoldedTableRow } from "./chart-types.ts";
 import {
 	formatCount,
 	formatIsoDate,

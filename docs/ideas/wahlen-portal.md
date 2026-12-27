@@ -237,6 +237,8 @@ the council's information system ("Kontakt im Ratsinformationssystem").
     phone, one chosen party across all places).
   - **The half circle of seats** — the municipal council's seat distribution by
     group, with the majority marked.
+  - **Direct-vote bars** — the yes/no shares and vote counts for a referendum
+    or recall vote on Direct votes, with the quorum shown beside the result.
   - **Compact turnout line preview** — the small, plain turnout overview on
     the start page without controls; it links to Turnout for the full table
     and CSV.
