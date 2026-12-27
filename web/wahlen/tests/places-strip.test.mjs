@@ -236,3 +236,39 @@ test("L2: computePlacesStripLayout assigns a valid tab stop even when the defaul
 	assert.equal(tabStops.length, 1, "Must assign exactly one initial tab stop");
 	assert.equal(tabStops[0].placeSlug, "ort-b");
 });
+
+test("M2: buildPlacesStripModel omits municipality stroke on mixed bases and includes a folded all-places table on place pages", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw25 = structuredClone(await loadFixtureJson("elections/bundestagswahl-2025.json"));
+	btw25.places[0].basis = "ballot_box";
+	btw25.places[1].basis = "all";
+
+	const electionModel = buildPlacesStripModel({
+		detail: btw25,
+		activeContest: btw25.result[0],
+		activeContestIndex: 0,
+		catalogue,
+		locale: "de",
+		showElectionContext: false,
+	});
+	assert.ok(electionModel);
+	assert.equal(electionModel.hasMunicipalityStroke, false, "Mixed bases must omit single municipality stroke");
+	assert.equal(electionModel.rows[0].municipalityValue, null);
+	assert.equal(electionModel.placesTableFold, null, "Election page already has PlacesTable below");
+
+	const placeModel = buildPlacesStripModel({
+		detail: btw25,
+		activeContest: btw25.result[0],
+		activeContestIndex: 0,
+		catalogue,
+		locale: "de",
+		defaultPlaceSlug: btw25.places[0].slug,
+		showElectionContext: true,
+	});
+	assert.ok(placeModel);
+	assert.equal(placeModel.hasMunicipalityStroke, false);
+	assert.ok(placeModel.placesTableFold, "Place page must carry a folded all-places table for no-JS and print");
+	assert.equal(placeModel.placesTableFold.showBasisColumn, true, "Mixed-basis fold must state each place's basis");
+	assert.equal(placeModel.placesTableFold.rows.length, btw25.places.length);
+	assert.match(placeModel.leadText, /aufklappbaren Tabelle/);
+});

@@ -499,3 +499,29 @@ test("L2: arrow keys keep keyboard focus on the active strip row and every SVG h
 	assert.equal(result.afterTabStops, 1, "SVG must keep exactly one tabindex=0 after keyboard move");
 	assert.notEqual(result.activePlace, "oberdorf");
 });
+
+test("M2: on /ort/<place>/ every dot's share for every place appears in HTML text outside <svg> without script", async () => {
+	await withoutScript(browser, async (page) => {
+		await page.setViewport(1280, 900);
+		await page.goto(`${server.origin}/ort/oberdorf/`);
+		const check = await page.eval(`(() => {
+			const strip = document.querySelector("[data-places-strip]");
+			const fold = strip?.querySelector("[data-strip-places-table]");
+			const foldText = fold?.textContent ?? "";
+			const missing = [];
+			const dotTitles = [...strip.querySelectorAll(".strip-svg-wide .strip-rows .strip-dot title")].map((t) =>
+				t.textContent.trim(),
+			);
+			for (const title of dotTitles) {
+				const [placeName, share] = title.split(": ");
+				if (!foldText.includes(placeName) || !foldText.includes(share)) {
+					missing.push({ placeName, share });
+				}
+			}
+			return { hasFold: Boolean(fold), dotCount: dotTitles.length, missing };
+		})()`);
+		assert.equal(check.hasFold, true, "/ort/oberdorf/ strip must provide a folded all-places table outside <svg>");
+		assert.ok(check.dotCount >= 10, "Expected strip dots");
+		assert.deepEqual(check.missing, [], "Every dot's place and share must appear in HTML text outside <svg>");
+	});
+});
