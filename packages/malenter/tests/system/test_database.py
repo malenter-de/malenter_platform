@@ -4835,20 +4835,22 @@ def test_migration_0039_statutory_schedules_upgrade_downgrade_empty_and_filled(
             "RETURNING id"
         ).fetchone()
         assert area_id is not None
-        source_id = conn.execute(
-            "INSERT INTO core.source (name, url, licence) "
-            "VALUES ('test-0039', 'https://example.invalid/0039', 'CC-BY-4.0') RETURNING id"
-        ).fetchone()
-        assert source_id is not None
+        conn.execute(
+            "INSERT INTO core.source (id, title, publisher, address) "
+            "VALUES ('test-0039', 'Test 0039', 'Publisher', 'https://example.invalid/0039')"
+        )
         doc_id = conn.execute(
-            "INSERT INTO core.document (source_id, area_id, title, sha256, bytes, mime_type, fetched_at) "
-            "VALUES (%s, %s, 'Plan 2026', %s, 100, 'application/pdf', now()) RETURNING id",
-            (source_id[0], area_id[0], "a" * 64),
+            "INSERT INTO core.document "
+            "(source_id, kind, title, official_url, filename, sha256, bytes, fetched_at) "
+            "VALUES ('test-0039', 'budget_plan', 'Plan 2026', 'https://example.invalid/2026.pdf', "
+            "'plan2026.pdf', %s, 100, now()) RETURNING id",
+            ("a" * 64,),
         ).fetchone()
         assert doc_id is not None
         load_id = conn.execute(
-            "INSERT INTO haushalt.load (document_id, area_id, kind, plan_year, reader_version, pages) "
-            "VALUES (%s, %s, 'budget_plan', 2026, '0.1', 50) RETURNING id",
+            "INSERT INTO haushalt.load "
+            "(document_id, area_id, plan_year, loaded_at, parser, parser_version) "
+            "VALUES (%s, %s, 2026, now(), 'budget_pdf', '0.1.0') RETURNING id",
             (doc_id[0], area_id[0]),
         ).fetchone()
         assert load_id is not None
