@@ -130,6 +130,88 @@ def _detect_explicit_scale_eur(
     return matches[0][1] if matches else None
 
 
+def _parse_row_cells_strict(
+    right_words: Sequence[Word],
+    anchors: Sequence[_ColAnchor],
+    *,
+    max_dist: float,
+    form: StatutoryScheduleForm,
+    page_number: int,
+    allow_percent_keys: frozenset[str] = frozenset(),
+    ignored_anchors: Sequence[_ColAnchor] = (),
+) -> dict[str, tuple[Decimal, str]]:
+    """Parse right-hand numeric cells strictly across all schedule layouts.
+
+    Refuses unparseable numeric tokens, stray numeric tokens outside every column anchor,
+    and duplicate numeric tokens in the same column via :class:`ScheduleRefusalError`.
+    """
+    unit_words = {
+        tok.strip().lower() for tok, _scale in form.unit_scale_tokens if " " not in tok.strip()
+    }
+    cells: dict[str, tuple[Decimal, str]] = {}
+    for w in right_words:
+        tok = w.text.strip()
+        low_tok = tok.lower()
+        if (
+            not tok
+            or low_tok in form.empty_cell_markers
+            or low_tok in unit_words
+            or _PURE_FOOTNOTE_MARKER_RE.fullmatch(tok)
+        ):
+            continue
+        has_digit = any(ch.isdigit() for ch in tok)
+        ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
+        if ckey is None:
+            if ignored_anchors and _assign_word_to_anchor(
+                w, ignored_anchors, max_dist=max_dist, inside_margin=0.0
+            ):
+                continue
+            if has_digit:
+                msg = (
+                    f"Statutory schedule {form.key} on page {page_number} has numeric token "
+                    f"{tok!r} outside every column anchor."
+                )
+                raise ScheduleRefusalError(
+                    msg,
+                    reason_code="stray_cell",
+                    detail_de="mehrdeutige oder nicht zuordenbare Spaltenwerte.",
+                )
+            continue
+        if ckey in cells:
+            if has_digit:
+                msg = (
+                    f"Statutory schedule {form.key} on page {page_number} has a second numeric "
+                    f"token {tok!r} in column {ckey!r} (already holds {cells[ckey][1]!r})."
+                )
+                raise ScheduleRefusalError(
+                    msg,
+                    reason_code="duplicate_cell",
+                    detail_de="mehrdeutige oder nicht zuordenbare Spaltenwerte.",
+                )
+            continue
+        parsed = _parse_german_decimal(
+            tok,
+            form.empty_cell_markers,
+            allow_percent=ckey in allow_percent_keys,
+            allow_currency=True,
+            allow_trailing_sign=True,
+        )
+        if parsed is None:
+            if has_digit:
+                msg = (
+                    f"Statutory schedule {form.key} on page {page_number} has unparseable "
+                    f"numeric cell token {tok!r} in column {ckey!r}."
+                )
+                raise ScheduleRefusalError(
+                    msg,
+                    reason_code="unparseable_cell",
+                    detail_de="unlesbare Zahlenzelle in der Tabelle.",
+                )
+            continue
+        cells[ckey] = (parsed, tok)
+    return cells
+
+
 def _detect_scale_eur(
     lines: Sequence[Line],
     form: StatutoryScheduleForm,
@@ -1144,6 +1226,7 @@ def _parse_year_rows_numbered_cols(
     footnotes = _collect_footnotes(body_lines, form)
     out_rows: list[ScheduleRow] = []
     out_checks: list[ScheduleCheck] = []
+    problems: list[str] = []
 
     for line in body_lines:
         if _is_stop_heading(line, form):
@@ -1166,19 +1249,13 @@ def _parse_year_rows_numbered_cols(
             left_text, yr, document_year, form, document_kind=document_kind
         )
 
-        cells: dict[str, tuple[Decimal, str]] = {}
-        for w in right_words:
-            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
-            if ckey is not None and ckey not in cells:
-                parsed = _parse_german_decimal(
-                    w.text,
-                    form.empty_cell_markers,
-                    allow_percent=False,
-                    allow_currency=True,
-                    allow_trailing_sign=True,
-                )
-                if parsed is not None:
-                    cells[ckey] = (parsed, w.text)
+        cells = _parse_row_cells_strict(
+            right_words,
+            anchors,
+            max_dist=max_dist,
+            form=form,
+            page_number=page.number,
+        )
         if not cells:
             continue
 
@@ -1222,14 +1299,21 @@ def _parse_year_rows_numbered_cols(
             )
 
         for rule in form.sum_rules:
-            if (
-                rule.check_kind == "rollforward"
-                and rule.total_meaning is not None
-                and rule.total_meaning in by_meaning
-            ):
-                if not all(m in by_meaning for m in rule.add_meanings):
+            if rule.check_kind == "rollforward" and rule.total_meaning is not None:
+                required_meanings = (
+                    rule.total_meaning,
+                    *rule.add_meanings,
+                    *rule.subtract_meanings,
+                )
+                present_meanings = [m for m in required_meanings if m in by_meaning]
+                if not present_meanings:
                     continue
-                if not all(m in by_meaning for m in rule.subtract_meanings):
+                missing_meanings = [m for m in required_meanings if m not in by_meaning]
+                if missing_meanings:
+                    problems.append(
+                        f"Fehlender Operand ({', '.join(missing_meanings)}) für "
+                        f"Fortschreibungsprüfung ({yr}) auf Seite {page.number}."
+                    )
                     continue
                 computed = sum((by_meaning[m] for m in rule.add_meanings), Decimal(0)) - sum(
                     (by_meaning[m] for m in rule.subtract_meanings), Decimal(0)
@@ -1259,7 +1343,10 @@ def _parse_year_rows_numbered_cols(
         rows=tuple(out_rows),
         checks=tuple(out_checks),
         footnotes=footnotes,
-        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+        problems=tuple(problems),
+        check_status=_aggregate_check_status(
+            out_checks, has_rows=bool(out_rows), problems=problems
+        ),
     )
 
 
@@ -1423,19 +1510,13 @@ def _parse_liabilities_maturity(
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
-        cells: dict[str, tuple[Decimal, str]] = {}
-        for w in right_words:
-            mkey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
-            if mkey is not None and mkey not in cells:
-                parsed = _parse_german_decimal(
-                    w.text,
-                    form.empty_cell_markers,
-                    allow_percent=False,
-                    allow_currency=True,
-                    allow_trailing_sign=True,
-                )
-                if parsed is not None:
-                    cells[mkey] = (parsed, w.text)
+        cells = _parse_row_cells_strict(
+            right_words,
+            anchors,
+            max_dist=max_dist,
+            form=form,
+            page_number=page.number,
+        )
 
         code_m = None if (in_memo or code_re is None) else code_re.search(left_text)
         if code_m and not cells:
@@ -1658,13 +1739,9 @@ def _parse_dynamic_rows_year_cols(
             line, form, check_hints=True
         ):
             continue
-        # Strip standalone `€` words while preserving numbers
-        filtered = [
-            w
-            for w in _filter_superscripts(line.words, drop_paren_markers=True)
-            if w.text not in {"€", "EUR"}
-        ]
-        clean_words = _join_adjacent_numeric_words(filtered, join_split_signs=True)
+        clean_words = _join_adjacent_numeric_words(
+            _filter_superscripts(line.words, drop_paren_markers=True), join_split_signs=True
+        )
         left_words = [w for w in clean_words if w.x0 < label_max_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
@@ -1673,19 +1750,14 @@ def _parse_dynamic_rows_year_cols(
         label_tokens_clean = [tok for tok in left_text.split() if not _DATE_RE.fullmatch(tok)]
         label_clean = _norm_ws(" ".join(label_tokens_clean))
 
-        vals: dict[int, tuple[Decimal, str]] = {}
-        for w in right_words:
-            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
-            if ckey is not None and int(ckey) not in vals:
-                parsed = _parse_german_decimal(
-                    w.text,
-                    form.empty_cell_markers,
-                    allow_percent=False,
-                    allow_currency=True,
-                    allow_trailing_sign=True,
-                )
-                if parsed is not None:
-                    vals[int(ckey)] = (parsed, w.text)
+        raw_vals = _parse_row_cells_strict(
+            right_words,
+            anchors,
+            max_dist=max_dist,
+            form=form,
+            page_number=page.number,
+        )
+        vals: dict[int, tuple[Decimal, str]] = {int(k): v for k, v in raw_vals.items()}
 
         if vals:
             parts: list[tuple[float, str]] = [(line.y0, label_clean)] if label_clean else []
@@ -1974,19 +2046,13 @@ def _parse_ve_matrix(
 
         use_anchors = memo_anchors if (in_memo and has_supplement_cols) else anchors
         use_max_dist = max(32.0, max_dist) if (in_memo and has_supplement_cols) else max_dist
-        cells: dict[str, tuple[Decimal, str]] = {}
-        for w in right_words:
-            ckey = _assign_word_to_anchor(w, use_anchors, max_dist=use_max_dist, inside_margin=0.0)
-            if ckey is not None and ckey not in cells:
-                parsed = _parse_german_decimal(
-                    w.text,
-                    form.empty_cell_markers,
-                    allow_percent=False,
-                    allow_currency=True,
-                    allow_trailing_sign=True,
-                )
-                if parsed is not None:
-                    cells[ckey] = (parsed, w.text)
+        cells = _parse_row_cells_strict(
+            right_words,
+            use_anchors,
+            max_dist=use_max_dist,
+            form=form,
+            page_number=page.number,
+        )
         if not cells:
             if in_memo and left_text:
                 memo_label_parts.append(left_text)
@@ -2187,19 +2253,13 @@ def _parse_numbered_section_rows_cols(
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
-        cells: dict[str, tuple[Decimal, str]] = {}
-        for w in right_words:
-            cno = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
-            if cno is not None and cno not in cells:
-                parsed = _parse_german_decimal(
-                    w.text,
-                    form.empty_cell_markers,
-                    allow_percent=False,
-                    allow_currency=True,
-                    allow_trailing_sign=True,
-                )
-                if parsed is not None:
-                    cells[cno] = (parsed, w.text)
+        cells = _parse_row_cells_strict(
+            right_words,
+            anchors,
+            max_dist=max_dist,
+            form=form,
+            page_number=page.number,
+        )
 
         code_m = code_re.match(left_text) if code_re is not None else None
         if not cells:
@@ -2466,20 +2526,25 @@ def _parse_date_cols_table(
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
-        cells: dict[str, tuple[Decimal, str]] = {}
-        for w in right_words:
-            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
-            if ckey is not None and ckey not in cells:
-                is_pct = col_meta[ckey][1] == "percent"
-                parsed = _parse_german_decimal(
-                    w.text,
-                    form.empty_cell_markers,
-                    allow_percent=is_pct,
-                    allow_currency=True,
-                    allow_trailing_sign=True,
-                )
-                if parsed is not None:
-                    cells[ckey] = (parsed, w.text)
+        if (
+            num_rows
+            and len(left_text) > 55
+            and not any(
+                _match_row_spec(None, left_text.lower(), form.rows, prefer_label_first=True)
+                is not None
+                for _ in (0,)
+            )
+        ):
+            break
+        pct_keys = frozenset(k for k, meta in col_meta.items() if meta[1] == "percent")
+        cells = _parse_row_cells_strict(
+            right_words,
+            anchors,
+            max_dist=max_dist,
+            form=form,
+            page_number=page.number,
+            allow_percent_keys=pct_keys,
+        )
 
         if not cells:
             # Stop once prose resumes after numeric rows have started
@@ -2708,12 +2773,19 @@ def _parse_memo_rollforward(
         return None
 
     out_checks: list[ScheduleCheck] = []
+    problems: list[str] = []
     tol = Decimal("0.02") if scale_eur == 1 else Decimal(scale_eur)
     for rule in form.sum_rules:
-        if rule.check_kind == "rollforward" and rule.total_key in by_key:
-            if not all(k in by_key for k in rule.add_keys):
+        if rule.check_kind == "rollforward":
+            req_keys = (rule.total_key, *rule.add_keys, *rule.subtract_keys)
+            if not any(k in by_key for k in req_keys):
                 continue
-            if not all(k in by_key for k in rule.subtract_keys):
+            missing_keys = [k for k in req_keys if k not in by_key]
+            if missing_keys:
+                problems.append(
+                    f"Fehlender Operand ({', '.join(missing_keys)}) für "
+                    f"Fortschreibungsprüfung ({document_year}) auf Seite {page.number}."
+                )
                 continue
             computed = sum((by_key[k] for k in rule.add_keys), Decimal(0)) - sum(
                 (by_key[k] for k in rule.subtract_keys), Decimal(0)
@@ -2739,7 +2811,10 @@ def _parse_memo_rollforward(
         unit_eur=scale_eur,
         rows=tuple(out_rows),
         checks=tuple(out_checks),
-        check_status=_aggregate_check_status(out_checks, has_rows=bool(out_rows)),
+        problems=tuple(problems),
+        check_status=_aggregate_check_status(
+            out_checks, has_rows=bool(out_rows), problems=problems
+        ),
     )
 
 
@@ -2760,7 +2835,7 @@ def _extract_memo_columns(
     document_kind: str,
     document_year: int,
     form: StatutoryScheduleForm,
-) -> tuple[list[_MemoColDef], float, int] | None:
+) -> tuple[list[_MemoColDef], list[_ColAnchor], float, int] | None:
     """Detect the Finanzplan / Finanzrechnung numeric columns on ``page``."""
     col_num_idx: int | None = None
     col_words: list[Word] = []
@@ -2850,6 +2925,7 @@ def _extract_memo_columns(
 
     # Gather header text vertically above each numeric column anchor
     col_defs: list[_MemoColDef] = []
+    ignored_anchors: list[_ColAnchor] = []
     for c_idx, cw in enumerate(num_col_words):
         per_line = col_line_words[c_idx]
         words_above = [tok for line_toks in per_line for tok in line_toks]
@@ -2864,6 +2940,7 @@ def _extract_memo_columns(
 
         # Skip comparison / carryover columns declared on the state form
         if any(tok in head_txt for tok in form.skip_column_tokens):
+            ignored_anchors.append(_ColAnchor(cw.text, cw.x0 - 20.0, cw.x1 + 20.0, cw.centre))
             continue
 
         if document_kind == "annual_accounts":
@@ -2929,7 +3006,7 @@ def _extract_memo_columns(
 
     if not col_defs:
         return None
-    return col_defs, first_val_x, scale_eur
+    return col_defs, ignored_anchors, first_val_x, scale_eur
 
 
 def _parse_cash_flow_memo_pages(
@@ -2994,7 +3071,7 @@ def _parse_cash_flow_memo_pages(
             if p_offset == 0:
                 return None, set()
             break
-        col_defs, first_val_x, scale_eur = col_info
+        col_defs, ignored_anchors, first_val_x, scale_eur = col_info
         if p_offset == 0:
             table_scale = scale_eur
         anchors = [cd.anchor for cd in col_defs]
@@ -3044,64 +3121,59 @@ def _parse_cash_flow_memo_pages(
                         row_code = f"{row_code}{suf}"
                         break
 
-            cells: dict[str, tuple[Decimal, str]] = {}
-            for w in right_words:
-                ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
-                if ckey is not None and ckey not in cells:
-                    parsed = _parse_german_decimal(
-                        w.text,
-                        form.empty_cell_markers,
-                        allow_percent=False,
-                        allow_currency=True,
-                        allow_trailing_sign=True,
-                    )
-                    if parsed is not None:
-                        cells[ckey] = (parsed, w.text)
-
-            if cells:
-                matched = _match_row_spec(
-                    row_code, left_text.lower(), form.rows, prefer_label_first=False
+            matched = _match_row_spec(
+                row_code, left_text.lower(), form.rows, prefer_label_first=False
+            )
+            if matched is not None and right_words:
+                cells = _parse_row_cells_strict(
+                    right_words,
+                    anchors,
+                    max_dist=max_dist,
+                    form=form,
+                    page_number=page.number,
+                    ignored_anchors=ignored_anchors,
                 )
-                if matched is not None:
-                    row_order, spec = matched
-                    if spec.key not in seen_row_keys:
-                        seen_row_keys.add(spec.key)
-                        page_had_rows = True
-                        for ckey, (val_dec, raw_tok) in cells.items():
-                            cdef = col_by_key[ckey]
-                            # Redemption rows in JA print trailing `-` (`1.107.795,07-`); store positive magnitude for outflow
-                            val_use = (
-                                abs(val_dec)
-                                if spec.column_meaning == "outflow"
-                                and cdef.basis != "supplement_change"
-                                else val_dec
+            else:
+                cells = {}
+
+            if cells and matched is not None:
+                row_order, spec = matched
+                if spec.key not in seen_row_keys:
+                    seen_row_keys.add(spec.key)
+                    page_had_rows = True
+                    for ckey, (val_dec, raw_tok) in cells.items():
+                        cdef = col_by_key[ckey]
+                        # Redemption rows in JA print trailing `-` (`1.107.795,07-`); store positive magnitude for outflow
+                        val_use = (
+                            abs(val_dec)
+                            if spec.column_meaning == "outflow"
+                            and cdef.basis != "supplement_change"
+                            else val_dec
+                        )
+                        scaled = _scale_amount(val_use, scale_eur)
+                        col_meaning = (
+                            "change"
+                            if cdef.basis == "supplement_change"
+                            else (spec.column_meaning or cdef.meaning)
+                        )
+                        matrix.setdefault(spec.key, {})[(cdef.basis, cdef.fiscal_year)] = scaled
+                        out_rows.append(
+                            ScheduleRow(
+                                schedule=form.key,
+                                row_key=spec.key,
+                                printed_label=left_text,
+                                row_order=row_order,
+                                column_meaning=col_meaning,
+                                amount=scaled,
+                                unit=spec.unit,
+                                is_total=spec.is_total,
+                                basis=cdef.basis,
+                                basis_inferred=False,
+                                fiscal_year=cdef.fiscal_year,
+                                precision_eur=_precision_from_token(raw_tok, scale_eur=scale_eur),
+                                page=page.number,
                             )
-                            scaled = _scale_amount(val_use, scale_eur)
-                            col_meaning = (
-                                "change"
-                                if cdef.basis == "supplement_change"
-                                else (spec.column_meaning or cdef.meaning)
-                            )
-                            matrix.setdefault(spec.key, {})[(cdef.basis, cdef.fiscal_year)] = scaled
-                            out_rows.append(
-                                ScheduleRow(
-                                    schedule=form.key,
-                                    row_key=spec.key,
-                                    printed_label=left_text,
-                                    row_order=row_order,
-                                    column_meaning=col_meaning,
-                                    amount=scaled,
-                                    unit=spec.unit,
-                                    is_total=spec.is_total,
-                                    basis=cdef.basis,
-                                    basis_inferred=False,
-                                    fiscal_year=cdef.fiscal_year,
-                                    precision_eur=_precision_from_token(
-                                        raw_tok, scale_eur=scale_eur
-                                    ),
-                                    page=page.number,
-                                )
-                            )
+                        )
             i += 1
 
         if page_had_rows:
@@ -3383,7 +3455,36 @@ def read_schedules_pages(
         implicit_scale_tables=implicit_scale_tables,
         profile=profile,
     )
-    found_keys = set(tables_by_key)
+    # Brief requirement 7: a table standing on a glyph-repaired or decoded page is accepted
+    # only when recomputed arithmetic sums prove its figures; otherwise it is listed unreadable.
+    page_by_num = {pg.number: pg for pg in page_list}
+    verified_tables: list[ScheduleTable] = []
+    for tbl in tables:
+        repaired_or_decoded = any(
+            (pg := page_by_num.get(pno)) is not None and (pg.repaired > 0 or pg.decoded)
+            for pno in tbl.pages
+        )
+        if repaired_or_decoded and (
+            not tbl.checks or tbl.check_status not in {"exact", "rounding"}
+        ):
+            p_start = tbl.pages[0] if tbl.pages else None
+            p_end = tbl.pages[-1] if len(tbl.pages) > 1 and tbl.pages[-1] != tbl.pages[0] else None
+            span_de = f"Seiten {p_start}–{p_end}" if p_end is not None else f"Seite {p_start}"
+            candidate_unreadable.append(
+                ScheduleUnreadable(
+                    schedule=tbl.schedule,
+                    page=p_start,
+                    page_end=p_end,
+                    reason=(
+                        f"{tbl.legal_reference} auf {span_de} nicht lesbar: "
+                        "reparierte/decodierte Schrift ohne bestätigte Summenprüfung."
+                    ),
+                )
+            )
+            continue
+        verified_tables.append(tbl)
+    tables = verified_tables
+    found_keys = {t.schedule for t in tables}
     unreadable: list[ScheduleUnreadable] = []
     seen_unreadable_keys: set[str] = set()
     for item in candidate_unreadable:

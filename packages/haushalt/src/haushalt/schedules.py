@@ -421,7 +421,15 @@ def map_schedules(
         for chk in tbl.checks:
             ck = (chk.check_kind, chk.subject)
             if ck in seen_chk_keys:
-                continue
+                msg = (
+                    f"Schedule {tbl.schedule!r} contains duplicate sum check "
+                    f"{ck!r} (page {chk.page})."
+                )
+                raise ScheduleRefusalError(
+                    msg,
+                    reason_code="duplicate_check",
+                    detail_de="doppelte Summenprüfung beim Einlesen.",
+                )
             seen_chk_keys.add(ck)
             mapped_checks.append(
                 MappedScheduleSumCheck(
