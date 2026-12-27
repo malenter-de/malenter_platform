@@ -32,6 +32,7 @@ from malenter.freeze import (
     release_dict,
     resolve_published_release,
 )
+from malenter.organisations import periods_overlap
 from malenter.release import SourceRow
 
 __all__ = [
@@ -109,6 +110,8 @@ class PublishedFactRow:
     selected: bool
     conflict_status: str
     basis_inferred: bool = False
+    footnote: str | None = None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -200,22 +203,29 @@ def load_release(
             (rel_obj.release_id,),
         ).fetchall()
 
-        raw_facts = cur.execute(
-            """
-            SELECT
-                ars, area_name, organisation_key, holder_key,
-                fiscal_year, metric, basis, value, unit, precision_eur,
-                overview, printed_name, document_year, document_kind, document_title,
-                official_url, document_sha256, page, source_line,
-                selected, conflict_status, basis_inferred
-            FROM published.beteiligungen_fact
-            WHERE release_id = %s
-            ORDER BY
-                ars ASC, organisation_key ASC, holder_key ASC NULLS FIRST,
-                fiscal_year ASC, metric ASC, basis ASC, overview ASC, document_sha256 ASC
-            """,
-            (rel_obj.release_id,),
-        ).fetchall()
+        try:
+            raw_facts = cur.execute(
+                """
+                SELECT
+                    ars, area_name, organisation_key, holder_key,
+                    fiscal_year, metric, basis, value, unit, precision_eur,
+                    overview, printed_name, document_year, document_kind, document_title,
+                    official_url, document_sha256, page, source_line,
+                    selected, conflict_status, basis_inferred, footnote, note
+                FROM published.beteiligungen_fact
+                WHERE release_id = %s
+                ORDER BY
+                    ars ASC, organisation_key ASC, holder_key ASC NULLS FIRST,
+                    fiscal_year ASC, metric ASC, basis ASC, overview ASC, document_sha256 ASC
+                """,
+                (rel_obj.release_id,),
+            ).fetchall()
+        except psycopg.errors.UndefinedColumn as exc:
+            msg = (
+                "published.beteiligungen_fact is missing footnote/note columns in this database; "
+                "run database migrations, release and freeze again."
+            )
+            raise ValueError(msg) from exc
 
         try:
             raw_checks = cur.execute(
@@ -297,6 +307,8 @@ def load_release(
             selected=bool(r[19]),
             conflict_status=str(r[20]),
             basis_inferred=bool(r[21]),
+            footnote=None if r[22] is None else str(r[22]),
+            note=None if r[23] is None else str(r[23]),
         )
         for r in raw_facts
     )
@@ -319,6 +331,36 @@ def load_release(
         )
         for r in raw_checks
     )
+
+    periods_by_org: dict[str, list[tuple[date | None, date | None]]] = defaultdict(list)
+    for org in orgs:
+        periods_by_org[org.key].append((org.valid_from, org.valid_to))
+    for fact in facts:
+        if fact.basis == "actual" and fact.basis_inferred and fact.overview != "nr16_investments":
+            msg = (
+                f"Release {rel_obj.label} predates the holdings overview upgrade "
+                f"(inferred actual {fact.organisation_key} {fact.fiscal_year} {fact.metric} "
+                f"in {fact.overview}); reload holdings documents, then release and freeze again."
+            )
+            raise ValueError(msg)
+        if fact.basis == "unstated" and fact.note is None:
+            msg = (
+                f"Release {rel_obj.label} lacks the reader note on unstated fact "
+                f"{fact.organisation_key} {fact.fiscal_year} {fact.metric}; "
+                "release and freeze again."
+            )
+            raise ValueError(msg)
+        org_periods = periods_by_org.get(fact.organisation_key, ())
+        if org_periods and fact.note is None:
+            yr_start = date(fact.fiscal_year, 1, 1)
+            yr_end = date(fact.fiscal_year, 12, 31)
+            if not any(periods_overlap(vf, vt, yr_start, yr_end) for vf, vt in org_periods):
+                msg = (
+                    f"Release {rel_obj.label} lacks the out-of-period reader note on "
+                    f"{fact.organisation_key} {fact.fiscal_year} {fact.metric}; "
+                    "release and freeze again."
+                )
+                raise ValueError(msg)
 
     return PublishedHoldingsRelease(
         release=rel_obj,
@@ -451,6 +493,7 @@ def _source_dict(src: SourceRow) -> dict[str, Any]:
 
 def _reading_dict(fact: PublishedFactRow) -> dict[str, Any]:
     return {
+        "basis": fact.basis,
         "value": _fmt_decimal(fact.value) or "0",
         "unit": fact.unit,
         "precision_eur": fact.precision_eur,
@@ -465,6 +508,8 @@ def _reading_dict(fact: PublishedFactRow) -> dict[str, Any]:
         "source_line": fact.source_line,
         "selected": fact.selected,
         "basis_inferred": fact.basis_inferred,
+        "footnote": fact.footnote,
+        "note": fact.note,
     }
 
 
@@ -570,10 +615,10 @@ def get_organisation(
         )
 
     org_facts = [f for f in data.facts if f.ars == ars and f.organisation_key == key]
-    grouped: dict[tuple[int, str, str, str | None], list[PublishedFactRow]] = defaultdict(list)
+    slots: dict[tuple[int, str, str | None], list[PublishedFactRow]] = defaultdict(list)
     docs_by_sha: dict[str, dict[str, Any]] = {}
     for fact in org_facts:
-        grouped[(fact.fiscal_year, fact.metric, fact.basis, fact.holder_key)].append(fact)
+        slots[(fact.fiscal_year, fact.metric, fact.holder_key)].append(fact)
         if fact.document_sha256 not in docs_by_sha:
             docs_by_sha[fact.document_sha256] = {
                 "sha256": fact.document_sha256,
@@ -582,6 +627,29 @@ def get_organisation(
                 "year": fact.document_year,
                 "official_url": fact.official_url,
             }
+
+    grouped: dict[tuple[int, str, str, str | None], list[PublishedFactRow]] = {}
+    for (fy, metric, holder_key), slot_rows in slots.items():
+        by_basis: dict[str, list[PublishedFactRow]] = defaultdict(list)
+        for row in slot_rows:
+            by_basis[row.basis].append(row)
+        unstated_rows = by_basis.get("unstated", [])
+        if unstated_rows and not any(r.selected for r in unstated_rows):
+            # Beaten unstated readings stay readable alongside the winning explicit basis group.
+            target_basis: str | None = None
+            if any(not r.basis_inferred for r in by_basis.get("actual", ())):
+                target_basis = "actual"
+            elif any(not r.basis_inferred for r in by_basis.get("plan", ())):
+                target_basis = "plan"
+            elif "actual" in by_basis:
+                target_basis = "actual"
+            elif "plan" in by_basis:
+                target_basis = "plan"
+            if target_basis is not None:
+                by_basis[target_basis].extend(unstated_rows)
+                del by_basis["unstated"]
+        for basis, members in by_basis.items():
+            grouped[(fy, metric, basis, holder_key)] = members
 
     yearly_facts: list[dict[str, Any]] = []
     for (fy, metric, basis, holder_key), members in sorted(
@@ -611,6 +679,8 @@ def get_organisation(
                 "unit": chosen.unit,
                 "precision_eur": chosen.precision_eur,
                 "conflict_status": chosen.conflict_status,
+                "footnote": chosen.footnote,
+                "note": chosen.note,
                 "selected": _reading_dict(chosen),
                 "readings": [_reading_dict(m) for m in ordered_readings],
             }

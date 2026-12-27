@@ -1,7 +1,7 @@
 """Places configuration and unit-to-place assignment for ``wahlen``.
 
-Parses ``instances/<name>/elections/places.toml`` as specified in
-``spec/draft/wahlen/README.md`` ("Units and places") and maps every polling
+Parses ``instances/<name>/elections/places.toml`` as documented in
+``spec/release/wahlen/README.md`` and maps every polling
 district (``kind == "ballot_box"``) of an election to exactly one place,
 leaving ``postal`` units pooled and ``[[unresolved]]`` elections unplaced.
 """

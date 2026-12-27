@@ -2065,6 +2065,314 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.wahlen_election", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_election (
+                        release_id, ars, slug, kind, election_date, round,
+                        title, title_en, coverage, result_status, primary_source_id
+                    ) VALUES (
+                        %s, '999990000001', 'probe-kind', %s, '2025-03-01', 1,
+                        'Wahl', 'Election', 'districts', 'final', 'src-1'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_election", "coverage"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_election (
+                        release_id, ars, slug, kind, election_date, round,
+                        title, title_en, coverage, result_status, primary_source_id
+                    ) VALUES (
+                        %s, '999990000001', 'probe-cov', 'federal', '2025-03-01', 1,
+                        'Wahl', 'Election', %s, 'final', 'src-1'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_election", "result_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_election (
+                        release_id, ars, slug, kind, election_date, round,
+                        title, title_en, coverage, result_status, primary_source_id
+                    ) VALUES (
+                        %s, '999990000001', 'probe-status', 'federal', '2025-03-01', 1,
+                        'Wahl', 'Election', 'districts', %s, 'src-1'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_option", "contest_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_option (
+                        release_id, ars, election_slug, contest_kind, contest_position,
+                        contest_leads, option_position, option_kind, printed_name, source_column
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', %s, 1,
+                        true, 1, 'list', 'CDU', 'CDU'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_option", "option_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_option (
+                        release_id, ars, election_slug, contest_kind, contest_position,
+                        contest_leads, option_position, option_kind, printed_name, source_column
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'single', 1,
+                        true, 1, %s, 'CDU', 'CDU'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_option", "party_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_option (
+                        release_id, ars, election_slug, contest_kind, contest_position,
+                        contest_leads, option_position, option_kind, printed_name,
+                        source_column, party_kind
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'single', 1,
+                        true, 1, 'list', 'CDU', 'CDU', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_unit", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_unit (
+                        release_id, ars, election_slug, unit_key, area_key,
+                        unit_position, is_printed_total, kind, postal_mode, source_ref
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'uk-1', '999990000001',
+                        1, false, %s, NULL, 'line 1'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_unit", "postal_mode"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_unit (
+                        release_id, ars, election_slug, unit_key, area_key,
+                        unit_position, is_printed_total, kind, postal_mode, source_ref
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'uk-2', '999990000001',
+                        2, %s, %s, %s, 'line 2'
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        val == "excluded",
+                        "total" if val == "excluded" else "ballot_box",
+                        val,
+                    ),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_turnout", "contest_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_turnout (
+                        release_id, ars, election_slug, unit_key, contest_kind, contest_position
+                    ) VALUES (%s, '999990000001', 'probe-el', 'uk-1', %s, 1)
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_vote", "contest_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_vote (
+                        release_id, ars, election_slug, unit_key,
+                        contest_kind, contest_position, option_position, votes
+                    ) VALUES (%s, '999990000001', 'probe-el', 'uk-1', %s, 1, 1, 10)
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_seat", "contest_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_seat (
+                        release_id, ars, election_slug, contest_kind,
+                        contest_position, option_position, seats
+                    ) VALUES (%s, '999990000001', 'probe-el', %s, 1, 1, 5)
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_gap", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_gap (
+                        release_id, ars, position, kind, from_date, to_date,
+                        missing, note_de, note_en
+                    ) VALUES (
+                        %s, '999990000001', 1, %s, '2020-01-01', '2020-01-01',
+                        'everything', 'Hinweis', 'Note'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_gap", "missing"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_gap (
+                        release_id, ars, position, kind, from_date, to_date,
+                        missing, note_de, note_en
+                    ) VALUES (
+                        %s, '999990000001', 2, 'federal', '2020-01-01', '2020-01-01',
+                        %s, 'Hinweis', 'Note'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_date", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_date (
+                        release_id, ars, position, kind, title_de, title_en,
+                        certainty, year, when_de, when_en, source_url, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 1, %s, 'Wahl', 'Election',
+                        'announced', 2028, '2028', '2028',
+                        'https://example.invalid', '2026-12-25'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_date", "certainty"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_date (
+                        release_id, ars, position, kind, title_de, title_en,
+                        certainty, year, when_de, when_en, source_url, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 2, 'federal', 'Wahl', 'Election',
+                        %s, 2028, '2028', '2028',
+                        'https://example.invalid', '2026-12-25'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_source", "role"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_source (
+                        release_id, ars, election_slug, source_id, core_source_id,
+                        role, publisher, title, official_url, sha256, retrieved_on,
+                        channel, result_status, reader, load_version
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'src-role', 'core-src',
+                        %s, 'Pub', 'Title', 'https://example.invalid', %s, '2026-12-25',
+                        'official', 'final', 'federal_zip 0.1.0', 1
+                    )
+                    """,
+                    (release_id[0], val, "0" * 64),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_source", "channel"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_source (
+                        release_id, ars, election_slug, source_id, core_source_id,
+                        role, publisher, title, official_url, sha256, retrieved_on,
+                        channel, result_status, reader, load_version
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'src-ch', 'core-src',
+                        'primary', 'Pub', 'Title', 'https://example.invalid', %s, '2026-12-25',
+                        %s, 'final', 'federal_zip 0.1.0', 1
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_source", "result_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_source (
+                        release_id, ars, election_slug, source_id, core_source_id,
+                        role, publisher, title, official_url, sha256, retrieved_on,
+                        channel, result_status, reader, load_version
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'src-st', 'core-src',
+                        'primary', 'Pub', 'Title', 'https://example.invalid', %s, '2026-12-25',
+                        'official', %s, 'federal_zip 0.1.0', 1
+                    )
+                    """,
+                    (release_id[0], "0" * 64, val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_check", "name"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_check (
+                        release_id, ars, election_slug, source_id, name,
+                        passed, status, accepted
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'src-1', %s,
+                        true, 'passed', false
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_check", "status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_check (
+                        release_id, ars, election_slug, source_id, name,
+                        passed, status, accepted
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 'src-1', 'votes_equal_valid',
+                        %s, %s, false
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        True if val == "passed" else (False if val == "failed" else None),
+                        val,
+                    ),
+                ),
+                None,
+            )[1],
             ("wahlen.check", "status"): lambda c, val: (
                 c.execute(
                     """

@@ -318,7 +318,7 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   cash-flow memo redemption split) live in their own tables
   (`published.haushalt_schedule`, `published.haushalt_schedule_row`,
   `published.haushalt_schedule_amount`, and `published.haushalt_schedule_check`,
-  migration `0037`) and never enter `amounts.csv`, `amounts.parquet`, or
+  migration `0039`) and never enter `amounts.csv`, `amounts.parquet`, or
   existing statement answers. Every printed sum and roll-forward is
   recomputed, same-date stocks are compared across all documents printing
   them (audited annual accounts win `selected = true` over preliminary plan

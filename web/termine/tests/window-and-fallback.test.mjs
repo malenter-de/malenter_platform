@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
-import { patience, waitFor } from "./helpers/wait.mjs";
+import { patience, waitFor, waitForSearch } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
 
@@ -150,6 +150,7 @@ test("F1 + F2 + F3: whole-day SSR cut reaches every date without script, hashed 
 					browser,
 					`(() => { const t = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? ''; return t.includes('142') ? t : null; })()`,
 				);
+				await waitForSearch(browser);
 				await browser.eval(`(() => {
 					const input = document.getElementById('cal-search');
 					input.value = 'zeppelin';

@@ -140,6 +140,7 @@ class _InMemoryFinanceDb:
         self.areas: dict[str, tuple[int, str, str]] = {}
         self.sources: dict[str, tuple[Any, ...]] = {}
         self.documents: dict[str, tuple[int, str, str, str]] = {}
+        self.dataset_document_sources: dict[tuple[int, str], str] = {}
         self.indicators: dict[tuple[int, int, str, str], _StoredIndicatorRow] = {}
         self._next_area_id = 1
         self._next_doc_id = 1
@@ -224,6 +225,12 @@ class _InMemoryFinanceCursor:
                 if doc_id == target_id:
                     self._db.documents[sha] = (doc_id, src_id, kind, new_url)
                     break
+            return self
+
+        if upper.startswith("INSERT INTO CORE.DATASET_DOCUMENT_SOURCE"):
+            self._db._require_loader_role("INSERT core.dataset_document_source")
+            doc_id, dataset_id, source_id = params
+            self._db.dataset_document_sources[(int(doc_id), str(dataset_id))] = str(source_id)
             return self
 
         if upper.startswith("INSERT INTO CORE.DOCUMENT"):
@@ -1454,3 +1461,31 @@ def test_load_prepared_rejects_invalid_sha256(musterstadt_dir: Path) -> None:
             source=src,
             fetched_at="2026-12-22",
         )
+
+
+@pytest.mark.unit
+def test_rv2_low5_load_records_dataset_document_source(musterstadt_dir: Path) -> None:
+    """RV2 LOW-5: finanzstatistik passes dataset_id='finanzstatistik' to ensure_document."""
+    from finanzstatistik.load import _PreparedFile, _PreparedYear
+
+    inst = load_instance(musterstadt_dir)
+    src = load_source(musterstadt_dir, "core_budget_debt")
+    db = _InMemoryFinanceDb()
+    item = _PreparedFile(
+        filename="debt_2024.xlsx",
+        sha256="a" * 64,
+        file_bytes=10,
+        official_url="https://stats.example.invalid/debt_2024.xlsx",
+        document_title="Debt 2024",
+        years=(
+            _PreparedYear(fiscal_year=2024, indicators=(("debt_core_total", "EUR", Decimal("1")),)),
+        ),
+    )
+    res = load_prepared(
+        db,  # type: ignore[arg-type]
+        (item,),
+        instance=inst,
+        source=src,
+        fetched_at="2026-12-22",
+    )
+    assert db.dataset_document_sources == {(res[0].document_id, "finanzstatistik"): src.id}

@@ -413,11 +413,13 @@ def _query_other_loaded_sources(
     """
     rows = cur.execute(
         """
-        SELECT DISTINCT d.source_id, d.title
+        SELECT DISTINCT COALESCE(ds.source_id, d.source_id) AS eff_source_id, d.title
         FROM bevoelkerung.population p
         JOIN core.document d ON d.id = p.document_id
-        WHERE p.area_id = %s AND d.source_id <> %s
-        ORDER BY d.source_id ASC
+        LEFT JOIN core.dataset_document_source ds
+               ON ds.document_id = d.id AND ds.dataset_id = 'bevoelkerung'
+        WHERE p.area_id = %s AND COALESCE(ds.source_id, d.source_id) <> %s
+        ORDER BY eff_source_id ASC
         """,
         (area_id, source_id),
     ).fetchall()
@@ -479,9 +481,11 @@ def _verify_required_workbooks_loaded(
     """Ensure every declared workbook reference date is already loaded from the workbook source."""
     rows = cur.execute(
         """
-        SELECT p.reference_date, d.source_id
+        SELECT p.reference_date, COALESCE(ds.source_id, d.source_id)
         FROM bevoelkerung.population p
         JOIN core.document d ON d.id = p.document_id
+        LEFT JOIN core.dataset_document_source ds
+               ON ds.document_id = d.id AND ds.dataset_id = 'bevoelkerung'
         WHERE p.area_id = %s
         ORDER BY p.reference_date ASC
         """,
@@ -530,7 +534,9 @@ def _verify_stored_rows_against_timeline(
         SELECT p.reference_date, p.residents, p.basis
         FROM bevoelkerung.population p
         JOIN core.document d ON d.id = p.document_id
-        WHERE p.area_id = %s AND d.source_id = %s
+        LEFT JOIN core.dataset_document_source ds
+               ON ds.document_id = d.id AND ds.dataset_id = 'bevoelkerung'
+        WHERE p.area_id = %s AND COALESCE(ds.source_id, d.source_id) = %s
         ORDER BY p.reference_date ASC
         """,
         (area_id, workbook_source_id),
@@ -585,15 +591,25 @@ def _upsert_population(
             sha256=prepared.sha256,
             file_bytes=prepared.file_bytes,
             fetched_at=fetched_at,
+            dataset_id="bevoelkerung",
         )
         doc_cache[prepared.sha256] = doc_id
         return doc_id
 
     existing = cur.execute(
         """
-        SELECT p.id, p.residents, p.male, p.female, p.basis, p.document_id, d.source_id
+        SELECT
+            p.id,
+            p.residents,
+            p.male,
+            p.female,
+            p.basis,
+            p.document_id,
+            COALESCE(ds.source_id, d.source_id)
         FROM bevoelkerung.population p
         JOIN core.document d ON d.id = p.document_id
+        LEFT JOIN core.dataset_document_source ds
+               ON ds.document_id = d.id AND ds.dataset_id = 'bevoelkerung'
         WHERE p.area_id = %s AND p.reference_date = %s
         FOR UPDATE OF p
         """,

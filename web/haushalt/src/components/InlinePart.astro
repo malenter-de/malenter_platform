@@ -1,0 +1,32 @@
+---
+// Shared inline-part wrapper (M2): renders one item of a "·"-joined inline line
+// with the middot glued directly to the preceding item (`\u00A0·`) and zero
+// breakable whitespace before it, so "·" never starts or stands alone on a line.
+import { INLINE_SEP_GLUE } from "../lib/text.ts";
+
+interface Props {
+	/** When true, glues `\u00A0·` directly to the end of this part's rendered content. */
+	sep?: boolean;
+	/** Optional extra class on the separator span. */
+	sepClass?: string;
+	/** Wrap item + separator inside one inline span (required inside flex containers so `·` cannot become a flex item of its own). */
+	wrap?: boolean;
+}
+
+const { sep = false, sepClass, wrap = false } = Astro.props;
+const raw = (await Astro.slots.render("default")).trim();
+// Remove formatter-introduced whitespace right before trailing `.sr-only` spans or
+// between/before closing inline tags so the glued `\u00A0·` never follows a breakable space.
+const trimmed = raw
+	.replace(
+		/((?:\s*<\/(?:a|strong|span|em|code|b|i|small|button)>)+)\s*(?=<span\b[^>]*class="[^"]*\bsr-only\b)/gi,
+		(tags) => tags.replace(/\s+/g, ""),
+	)
+	.replace(/\s+(<span\b[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>[\s\S]*?<\/span>)/gi, "$1")
+	.replace(/(?:\s+(<\/(?:a|strong|span|em|code|b|i|small|button)>))+$/i, (m) => m.replace(/\s+/g, ""));
+const sepCls = sepClass ? `inline-sep ${sepClass}` : "inline-sep";
+const sepHtml = sep ? `<span class="${sepCls}" aria-hidden="true">${INLINE_SEP_GLUE}</span>` : "";
+const outputHtml = wrap ? `<span class="inline-sep-part">${trimmed}${sepHtml}</span>` : `${trimmed}${sepHtml}`;
+---
+
+<Fragment set:html={outputHtml} />

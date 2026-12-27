@@ -503,6 +503,18 @@ def same_reading_payload(stored: ElectionInput, incoming: ElectionInput) -> bool
     )
 
 
+def accepted_reason_for(
+    accepted_checks: Sequence[AcceptedCheck], *, election_slug: str, check_name: str
+) -> str:
+    """Return the reason ``checks.toml`` states for one accepted failure, as stored at load."""
+    reasons = dict.fromkeys(
+        acc.reason.strip()
+        for acc in accepted_checks
+        if acc.election == election_slug and acc.check == check_name and acc.reason.strip()
+    )
+    return "; ".join(reasons) or "accepted by instance"
+
+
 def write_checks_to_db(
     cur: psycopg.Cursor[Any],
     *,
@@ -523,11 +535,6 @@ def write_checks_to_db(
         else:
             cur.execute("DELETE FROM wahlen.check WHERE load_id = %s", (load_id,))
 
-    reasons_by_check: dict[str, list[str]] = {}
-    for acc in accepted_checks:
-        if acc.election == election_slug and acc.reason.strip():
-            reasons_by_check.setdefault(acc.check, []).append(acc.reason.strip())
-
     for chk in checks:
         if chk.passed is True:
             status = "passed"
@@ -536,8 +543,9 @@ def write_checks_to_db(
         elif chk.passed is False:
             status = "failed"
             accepted = True
-            reasons = list(dict.fromkeys(reasons_by_check.get(chk.name, ())))
-            accepted_reason = "; ".join(reasons) if reasons else "accepted by instance"
+            accepted_reason = accepted_reason_for(
+                accepted_checks, election_slug=election_slug, check_name=chk.name
+            )
         else:
             status = "not_compared"
             accepted = False

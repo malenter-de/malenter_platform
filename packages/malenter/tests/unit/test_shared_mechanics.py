@@ -700,3 +700,93 @@ def test_iso_date_pattern_is_defined_once_in_malenter() -> None:
             ):
                 definers.append(py_file.name)
     assert definers == ["instance.py"]
+
+
+def test_holdings_fact_accepts_unstated_basis_and_footnote() -> None:
+    """HoldingsFact supports basis='unstated' and optional verbatim footnote text."""
+    from decimal import Decimal
+
+    from malenter.holdings_reading import HOLDINGS_BASES, HoldingsFact
+
+    assert "unstated" in HOLDINGS_BASES
+    fact = HoldingsFact(
+        printed_name="Musterbetrieb",
+        section="I. Sondervermögen",
+        fiscal_year=2021,
+        metric="equity",
+        basis="unstated",
+        value=Decimal("-784000"),
+        unit="EUR",
+        precision_eur=1000,
+        overview="nr14_financial_position",
+        page=66,
+        footnote="Der Jahresabschluss 2021 liegt noch nicht vor, daher handelt es sich um vorläufige Werte",
+    )
+    assert fact.basis == "unstated"
+    assert fact.footnote is not None and "vorläufige Werte" in fact.footnote
+
+
+def test_ensure_document_records_per_dataset_source_on_insert_and_reuse() -> None:
+    """LOW-3: ensure_document records (document_id, dataset_id, source_id) regardless of load order."""
+    executed: list[tuple[str, Any]] = []
+    docs: dict[str, int] = {}
+
+    class _DocSourceCur:
+        def __init__(self) -> None:
+            self._one: Any = None
+
+        def execute(self, query: str, params: Any = None) -> _DocSourceCur:
+            q = " ".join(query.split())
+            executed.append((q, params))
+            if q.startswith("SELECT id FROM core.document WHERE sha256"):
+                sha = str(params[0])
+                self._one = (docs[sha],) if sha in docs else None
+            elif q.startswith("SELECT id, title, source_date FROM core.document WHERE sha256"):
+                sha = str(params[0])
+                self._one = (docs[sha], "Plan 2025", None) if sha in docs else None
+            elif q.startswith("INSERT INTO core.document "):
+                docs[str(params[5])] = 77
+                self._one = (77,)
+            else:
+                self._one = None
+            return self
+
+        def fetchone(self) -> Any:
+            return self._one
+
+    cur: Any = _DocSourceCur()
+    sha = "c" * 64
+    # First dataset inserts the document
+    doc_id_1 = ensure_document(
+        cur,
+        source_id="src_holdings",
+        kind="budget_plan",
+        title="Plan 2025",
+        official_url="https://example.invalid/plan.pdf",
+        filename="plan.pdf",
+        sha256=sha,
+        file_bytes=500,
+        pages=10,
+        fetched_at=datetime(2026, 12, 26, tzinfo=UTC),
+        dataset_id="beteiligungen",
+    )
+    # Second dataset reuses the same document with its own source_id
+    doc_id_2 = ensure_document(
+        cur,
+        source_id="src_budget",
+        kind="budget_plan",
+        title="Plan 2025",
+        official_url="https://example.invalid/plan.pdf",
+        filename="plan.pdf",
+        sha256=sha,
+        file_bytes=500,
+        pages=10,
+        fetched_at=datetime(2026, 12, 26, tzinfo=UTC),
+        update_title=True,
+        dataset_id="haushalt",
+    )
+    assert doc_id_1 == 77
+    assert doc_id_2 == 77
+    ds_writes = [p for q, p in executed if q.startswith("INSERT INTO core.dataset_document_source")]
+    assert (77, "beteiligungen", "src_holdings") in ds_writes
+    assert (77, "haushalt", "src_budget") in ds_writes

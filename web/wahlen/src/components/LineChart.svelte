@@ -19,6 +19,8 @@ import {
 	markerPolygonPoints,
 	markerSquareBox,
 } from "../lib/chart-layout.ts";
+import type { LineChartBreakAnnotations } from "../lib/term-annotations.ts";
+import TermText from "./TermText.svelte";
 
 export interface FoldedTableRow {
 	readonly id: string;
@@ -47,6 +49,7 @@ interface Props {
 	foldedAriaLabel?: string;
 	narrowMoreToggleLabel?: string;
 	breaksHeading?: string;
+	breakAnnotations?: LineChartBreakAnnotations;
 	foldedPartyHeader?: string;
 	dataLang?: string;
 }
@@ -70,6 +73,7 @@ const {
 	foldedAriaLabel = "",
 	narrowMoreToggleLabel = "",
 	breaksHeading = "",
+	breakAnnotations,
 	foldedPartyHeader = "",
 	dataLang,
 }: Props = $props();
@@ -362,10 +366,17 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 	{#if !usesSharedBreaks && wideLayout.breaks.length > 0}
 		<div class="breaks-panel" id={ownBreaksId} data-chart-breaks>
 			{#if breaksHeading}
-				<p class="breaks-heading">{breaksHeading}</p>
+				<p class="breaks-heading">
+					{#if breakAnnotations?.breaksHeadingSegments}
+						<TermText segments={breakAnnotations.breaksHeadingSegments} />
+					{:else}
+						{breaksHeading}
+					{/if}
+				</p>
 			{/if}
 			<ol class="breaks-list">
 				{#each wideLayout.breaks as brk (brk.number)}
+					{@const reasonSegments = breakAnnotations?.ownReasonSegments[brk.number]}
 					<li class="break-item">
 						<span class="break-num mono" aria-hidden="true">{brk.number}</span>
 						<span class="break-text">
@@ -375,7 +386,11 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 							{:else}
 								<strong class="tnum">{`${formatBreakPeriod(brk.fromYear, brk.toYear)}:`}</strong>
 							{/if}
-							{brk.reason}
+							{#if reasonSegments}
+								<TermText segments={reasonSegments} />
+							{:else}
+								{brk.reason}
+							{/if}
 						</span>
 					</li>
 				{/each}
@@ -410,6 +425,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 					{#if foldedWideLayout.breaks.length > 0}
 						<ol class="breaks-list breaks-list-folded" id={foldedBreaksId} data-folded-breaks>
 							{#each foldedWideLayout.breaks as brk (brk.number)}
+								{@const reasonSegments = breakAnnotations?.foldedReasonSegments[brk.number]}
 								<li class="break-item">
 									<span class="break-num mono" aria-hidden="true">{brk.number}</span>
 									<span class="break-text">
@@ -419,7 +435,11 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 										{:else}
 											<strong class="tnum">{`${formatBreakPeriod(brk.fromYear, brk.toYear)}:`}</strong>
 										{/if}
-										{brk.reason}
+										{#if reasonSegments}
+											<TermText segments={reasonSegments} />
+										{:else}
+											{brk.reason}
+										{/if}
 									</span>
 								</li>
 							{/each}

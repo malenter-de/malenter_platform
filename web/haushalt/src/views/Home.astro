@@ -12,6 +12,7 @@
 import "../styles/notices.css";
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
+import InlinePart from "../components/InlinePart.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import PerResidentAmount from "../components/PerResidentAmount.svelte";
@@ -108,7 +109,7 @@ import {
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, glueInlineMiddots, tokenize } from "../lib/text.ts";
 import { prepareHomeTopics } from "../lib/topics.ts";
 import {
 	buildTermNotes,
@@ -347,9 +348,11 @@ const actualFromAccounts = newestActual !== null && hasAccountsResult(newestActu
 const newestActualIsProvisional = newestActual !== null && !actualFromAccounts;
 const actualCardTermTracker = createSectionTermTracker(locale, "home-actual-card");
 const actualCardHeadingText = newestActual
-	? fill(newestActualIsProvisional ? ov.actualCardHeadingProvisional : ov.actualCardHeading, {
-			year: newestActual.fiscal_year,
-		})
+	? glueInlineMiddots(
+			fill(newestActualIsProvisional ? ov.actualCardHeadingProvisional : ov.actualCardHeading, {
+				year: newestActual.fiscal_year,
+			}),
+		)
 	: null;
 const actualCardHeadingSegments = actualCardHeadingText
 	? annotateTextWithTerms(actualCardHeadingText, actualCardTermTracker)
@@ -982,12 +985,16 @@ const homePerCapitaNote =
 					<article class="overview-card arbo-surface" data-overview-card="plan" data-card-year={newestPlan.fiscal_year}>
 						<div class="card-head">
 							<h2 class="card-heading">
-								{fill(ov.planCardHeading, { year: newestPlan.fiscal_year })}
+								<InlinePart sep={Boolean(planSuppTag)}>
+									{glueInlineMiddots(fill(ov.planCardHeading, { year: newestPlan.fiscal_year }))}
+								</InlinePart>
 								{planSuppTag && (
-									<span class="card-supp-tag" data-supplement-tag>
-										{" · "}
-										{planSuppTagSegments ? <TermText segments={planSuppTagSegments} /> : planSuppTag}
-									</span>
+									<>
+										{" "}
+										<span class="card-supp-tag" data-supplement-tag>
+											{planSuppTagSegments ? <TermText segments={planSuppTagSegments} /> : planSuppTag}
+										</span>
+									</>
 								)}
 							</h2>
 							<a class="card-year-link" href={yearRoute(locale, newestPlan.fiscal_year, "default")}>
@@ -1275,18 +1282,19 @@ const homePerCapitaNote =
 						{actualPlannedExpenses !== null && actualDiffText !== null && actualDiffExactSigned !== null && (
 							<p class="card-plan-diff tnum" data-card-diff data-corrected={actualDiffCorrected ? "true" : undefined}>
 								{actualCardPlannedPrefix}{" "}
-								<span title={formatEuroExact(actualPlannedExpenses, locale)}>
-									<span aria-hidden="true">{formatEuroShort(actualPlannedExpenses, locale)}</span>
-									<span class="sr-only">{formatEuroExact(actualPlannedExpenses, locale)}</span>
-								</span>
-								{actualPlannedHeldBack && (
-									<span class="held-back-mark" data-held-back-mark>
-										{" "}
-										<span aria-hidden="true">⚠</span>
-										<span class="sr-only"> {ov.heldBackShortAlt}</span>
+								<InlinePart sep>
+									<span title={formatEuroExact(actualPlannedExpenses, locale)}>
+										<span aria-hidden="true">{formatEuroShort(actualPlannedExpenses, locale)}</span>
+										<span class="sr-only">{formatEuroExact(actualPlannedExpenses, locale)}</span>
 									</span>
-								)}
-								{" · "}
+									{actualPlannedHeldBack && (
+										<span class="held-back-mark" data-held-back-mark>
+											{" "}
+											<span aria-hidden="true">⚠</span>
+											<span class="sr-only"> {ov.heldBackShortAlt}</span>
+										</span>
+									)}
+								</InlinePart>{" "}
 								<span title={actualDiffExactSigned}>
 									<span aria-hidden="true">{actualDiffText}</span>
 									<span class="sr-only">{actualDiffExactSigned}</span>
@@ -1374,13 +1382,15 @@ const homePerCapitaNote =
 									{t.financeStats.homeCardHeading}
 								</h2>
 								<p class="stats-home-amount tnum">
-									<span title={newestDebtStats.exactWithUnit} data-finance-stats-per-resident>
-										<span aria-hidden="true">{newestDebtStats.formattedWithUnit}</span>
-										<span class="sr-only">{newestDebtStats.exactWithUnit}</span>
-									</span>
+									<InlinePart sep={Boolean(newestDebtStats.totalFormatted && newestDebtStats.totalExact)}>
+										<span title={newestDebtStats.exactWithUnit} data-finance-stats-per-resident>
+											<span aria-hidden="true">{newestDebtStats.formattedWithUnit}</span>
+											<span class="sr-only">{newestDebtStats.exactWithUnit}</span>
+										</span>
+									</InlinePart>
 									{newestDebtStats.totalFormatted && newestDebtStats.totalExact && (
 										<>
-											{" · "}
+											{" "}
 											<span
 												class="stats-home-total"
 												title={fill(t.financeStats.homeCardTotalInline, { amount: newestDebtStats.totalExact })}
@@ -1649,11 +1659,12 @@ const homePerCapitaNote =
 				aria-label={t.source.heading}
 			>
 				<p class="source-line" data-source-line>
-					<span class="source-prefix">{ov.sourceLinePrefix}</span>{" "}
-					{overviewYears.sourcePlanNames.join(", ")}
+					<InlinePart sep={Boolean(featuredDoc)}>
+						<span class="source-prefix">{ov.sourceLinePrefix}</span> {overviewYears.sourcePlanNames.join(", ")}
+					</InlinePart>
 					{featuredDoc && (
 						<>
-							{" · "}
+							{" "}
 							<a class="source-ext" href={featuredDoc.official_url} rel="noopener noreferrer external">
 								{fill(t.source.linkLabel, { host: urlHost(featuredDoc.official_url) })}
 							</a>{" "}

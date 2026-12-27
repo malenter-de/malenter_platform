@@ -42,7 +42,7 @@ Providing both or neither raises `ValueError` at construction time.
 | `section` | `str \| null` | Section heading under which the organisation appeared (e.g. `I. Sondervermögen`), or `null` |
 | `fiscal_year` | `int` | Fiscal year the figure refers to |
 | `metric` | `str` | One of `capital`, `holder_capital`, `share_pct`, `result`, `holder_payment`, `equity`, `loans`, `loans_opening`, `loans_borrowing`, `loans_repayment`, `investments`, `total_debt_core`, `total_debt_cash`, `total_debt_i`, `total_debt_ii` |
-| `basis` | `"actual" \| "plan"` | Actual result (`actual`) or plan/forecast (`plan`) |
+| `basis` | `"actual" \| "plan" \| "unstated"` | Actual result (`actual`), plan/forecast (`plan`), or `unstated` when a plan or supplement prints a year column or row without a basis label |
 | `value` | `str` (exact decimal) | Exact decimal value in `unit` (`EUR` scaled by the table's printed unit header, or exact percentage for `percent`) |
 | `unit` | `"EUR" \| "percent"` | Unit of `value` |
 | `precision_eur` | `int \| null` | Source rounding step in euros derived from table scale and printed decimals (`1`, `10`, `100`, `1000`, `10000`, etc.; `1` when printed in exact euros or cents), or `null` for `percent` |
@@ -51,7 +51,8 @@ Providing both or neither raises `ValueError` at construction time.
 | `source_line` | `int \| null` | 1-based file line (mutually exclusive with `page`) |
 | `is_municipality_total` | `bool` | `true` for municipality-wide rows (Nr. 17 total debt) that the loader binds to the reporting municipality organisation |
 | `holder_specific` | `bool` | `true` when the metric is specific to the reporting holder (`holder_capital`, `share_pct`, `holder_payment`) |
-| `basis_inferred` | `bool` | `true` when `basis` was inferred from document context or the year lag of an unlabelled column rather than printed explicitly on the table or fixed by annual accounts |
+| `basis_inferred` | `bool` | `true` when `basis` (`actual` or `plan`) was inferred from document context or column position rather than printed explicitly on the table or fixed by annual accounts; `false` when printed, fixed by annual accounts, or `basis` is `unstated` |
+| `footnote` | `str \| null` | Verbatim footnote text(s) printed on the overview table for the figure's cell, row or column (joined with `"; "` when multiple apply), or `null` when unmarked |
 
 ## `HoldingsSumCheck`
 

@@ -6,6 +6,7 @@
 // row, year-by-year district membership with evidence, and official sources.
 import LineChart from "../components/LineChart.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
+import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type {
 	Catalogue,
@@ -26,6 +27,8 @@ import {
 	buildPlaceSeriesModel,
 	formatDistrictNumbers,
 } from "../lib/places-view-models.ts";
+import { annotateLineChartBreaks } from "../lib/term-annotations.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -45,6 +48,7 @@ const { locale, catalogue, detailsBySlug, placeList, placeDetail, turnoutHistory
 	Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
+const termTracker = createPageTermTracker(locale, `place-${placeDetail.slug}`);
 
 const summaryEntry = placeList.places.find((p) => p.slug === placeDetail.slug);
 const latestElectionRef = summaryEntry
@@ -111,7 +115,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 				<h1 class="display-xl" lang={dataLang}>{placeDetail.name}</h1>
 				{entitledMetaLine && (
 					<p class="place-meta tnum" data-place-entitled-meta>
-						{entitledMetaLine}
+						<TermText segments={annotateTextWithTerms(entitledMetaLine, termTracker)} />
 					</p>
 				)}
 			</div>
@@ -198,6 +202,13 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 						foldedAriaLabel={t.chart.foldedPartiesAria}
 						narrowMoreToggleLabel={narrowMoreLabel}
 						breaksHeading={t.chart.breaksHeading}
+						breakAnnotations={annotateLineChartBreaks({
+							series: seriesModel.unfoldedSeries,
+							foldedSeries: seriesModel.foldedSeries,
+							timelineDates: seriesModel.timelineDates,
+							breaksHeading: t.chart.breaksHeading,
+							tracker: termTracker,
+						})}
 						foldedPartyHeader={t.chart.partyColumn}
 						dataLang={dataLang}
 					/>
@@ -207,7 +218,15 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 
 				{postalContext && (
 					<p class="postal-context tnum" data-postal-context>
-						<strong>{fill(t.place.postalContextLabel, { municipality: placeDetail.area.name })}</strong> {postalContext}
+						<strong>
+							<TermText
+								segments={annotateTextWithTerms(
+									fill(t.place.postalContextLabel, { municipality: placeDetail.area.name }),
+									termTracker,
+								)}
+							/>
+						</strong>{" "}
+						{postalContext}
 						{" · "}
 						<a class="inline-link" href={turnoutPath(locale)}>
 							{t.place.postalContextLink}
@@ -243,12 +262,16 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 					</h2>
 					<span class="badge badge-accent">{seriesModel.compareBasisLabel}</span>
 				</div>
-				<p class="lead">{t.place.compareLead}</p>
+				<p class="lead">
+					<TermText segments={annotateTextWithTerms(t.place.compareLead, termTracker)} />
+				</p>
 			</div>
 
 			{sharedCompareBreaks.breaks.length > 0 && (
 				<div class="breaks-panel compare-breaks-panel" id="compare-breaks" data-chart-breaks>
-					<p class="breaks-heading">{t.chart.breaksHeading}</p>
+					<p class="breaks-heading">
+						<TermText segments={annotateTextWithTerms(t.chart.breaksHeading, termTracker)} />
+					</p>
 					<ol class="breaks-list">
 						{sharedCompareBreaks.breaks.map((brk) => (
 							<li class="break-item">
@@ -270,7 +293,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 											</strong>{" "}
 										</>
 									)}
-									{brk.reason}
+									<TermText segments={annotateTextWithTerms(brk.reason, termTracker)} />
 								</span>
 							</li>
 						))}
@@ -296,6 +319,14 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 							timelineDates={seriesModel.timelineDates}
 							ariaLabel={pair.ariaLabel}
 							breaksHeading={t.chart.breaksHeading}
+							breakAnnotations={annotateLineChartBreaks({
+								series: pair.series,
+								timelineDates: seriesModel.timelineDates,
+								sharedBreaksId: sharedCompareBreaks.signature ? "compare-breaks" : undefined,
+								sharedBreakSignature: sharedCompareBreaks.signature || undefined,
+								breaksHeading: t.chart.breaksHeading,
+								tracker: termTracker,
+							})}
 							dataLang={dataLang}
 						/>
 					</article>
@@ -379,7 +410,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 			<h2 id="place-elections-heading" class="display-lg">
 				{fill(t.place.electionsHeading, { place: placeDetail.name })}
 			</h2>
-			<p class="lead">{t.place.electionsLead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(t.place.electionsLead, termTracker)} /></p>
 		</div>
 
 		<ul class="place-election-list">
@@ -397,8 +428,15 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 									{row.title}
 								</a>
 								<span class="pe-meta">
-									{row.dateLabel} · {row.kindLabel}
-									{row.contestLabel && ` · ${row.contestLabel}`} · {row.basisLabel}
+									{row.dateLabel} · <TermText segments={annotateTextWithTerms(row.kindLabel, termTracker)} />
+									{row.contestLabel && (
+										<>
+											{" · "}
+											<TermText segments={annotateTextWithTerms(row.contestLabel, termTracker)} />
+										</>
+									)}
+									{" · "}
+									<TermText segments={annotateTextWithTerms(row.basisLabel, termTracker)} />
 								</span>
 							</div>
 						</div>
@@ -462,7 +500,7 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 			<h2 id="membership-heading" class="display-lg">
 				{fill(t.place.membershipHeading, { place: placeDetail.name })}
 			</h2>
-			<p class="lead">{t.place.membershipLead}</p>
+			<p class="lead"><TermText segments={annotateTextWithTerms(t.place.membershipLead, termTracker)} /></p>
 		</div>
 
 		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
@@ -512,11 +550,17 @@ const compareTableLabel = fill(t.place.compareTableToggle, {
 								) : (
 									<div class="break-cell">
 										<span class="badge badge-accent">{t.place.comparableBreak}</span>
-										{row.breakReason && <span class="break-reason-inline">{row.breakReason}</span>}
+										{row.breakReason && (
+											<span class="break-reason-inline">
+												<TermText segments={annotateTextWithTerms(row.breakReason, termTracker)} />
+											</span>
+										)}
 									</div>
 								)}
 							</td>
-							<td class="evidence-cell">{row.evidence}</td>
+							<td class="evidence-cell">
+								<TermText segments={annotateTextWithTerms(row.evidence, termTracker)} />
+							</td>
 						</tr>
 					))}
 				</tbody>

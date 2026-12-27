@@ -21,10 +21,16 @@ export function decodeHtml(raw) {
 		.replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(Number.parseInt(h, 16)));
 }
 
-/** Visible text of an HTML fragment (strips `.sr-only` spans and tags, collapses whitespace). */
+/** Visible text of an HTML fragment (strips `.sr-only`, hidden term popovers/fallbacks, and tags). */
 export function visibleText(fragment) {
-	const withoutSrOnly = fragment.replace(/<span[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>[\s\S]*?<\/span>/g, "");
-	return decodeHtml(withoutSrOnly.replace(/<[^>]+>/g, " "))
+	const cleaned = fragment
+		.replace(/<span[^>]*class="[^"]*\bsr-only\b[^"]*"[^>]*>[\s\S]*?<\/span>/g, "")
+		.replace(/<span[^>]*data-term-popover="[^"]*"[^>]*>[\s\S]*?<\/span>/g, "")
+		.replace(/<a[^>]*data-term-fallback="[^"]*"[^>]*>[\s\S]*?<\/a>/g, "")
+		.replace(/<span[^>]*data-term="[^"]*"[^>]*>\s*<button[^>]*>([\s\S]*?)<\/button>\s*<\/span>/g, (_, label) =>
+			label.trim(),
+		);
+	return decodeHtml(cleaned.replace(/<[^>]+>/g, " "))
 		.replace(/\s+/g, " ")
 		.trim();
 }

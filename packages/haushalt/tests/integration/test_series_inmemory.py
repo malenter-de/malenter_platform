@@ -262,7 +262,7 @@ def test_release_stores_flow_and_investment_checks_and_missing_rows_abort_freeze
         freeze_release(pub_no_cav, tmp_path / "api_no_cav")
     assert not (tmp_path / "api_no_cav").exists()
 
-    # Removing published.haushalt_schedule_check rows also aborts freeze (pre-0037 release).
+    # Removing published.haushalt_schedule_check rows also aborts freeze (pre-0039 release).
     db.published_caveat_checks.extend(saved_cav)
     db.published_schedule_checks.clear()
     pub_no_sched = db.to_published_release(ars=inst.area.ars, label=res.label or "2026-12-24.1")

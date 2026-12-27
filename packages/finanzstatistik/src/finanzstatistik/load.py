@@ -859,6 +859,7 @@ def load_prepared(
                 fetched_at=fetched_dt,
                 update_official_url=True,
                 validate_sha256=True,
+                dataset_id="finanzstatistik",
             )
             year_results = tuple(
                 _upsert_year(

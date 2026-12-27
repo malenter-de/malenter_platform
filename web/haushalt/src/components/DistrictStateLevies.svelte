@@ -109,17 +109,16 @@ const { model }: Props = $props();
 
 	{#if model.sources.length > 0}
 		<p class="levies-source" data-levies-source>
-			<span>{model.sourcePrefix}</span>{" "}
-			{#each model.sources as src, idx (src.href)}
-				{#if idx > 0}
-					{" · "}
-				{/if}
-				<a class="levies-source-link" href={src.href}>
-					<span lang={src.labelLang}>{src.label}</span>
-				</a>
-				{#if src.pagesText}
-					{" "}({src.pagesText})
-				{/if}
+			<span class="levies-source-prefix">{model.sourcePrefix}</span>
+			{#each model.sources as src (src.href)}
+				<span class="levies-source-item">
+					<a class="levies-source-link" href={src.href}>
+						<span lang={src.labelLang}>{src.label}</span>
+					</a>
+					{#if src.pagesText}
+						<span class="levies-source-pages">({src.pagesText})</span>
+					{/if}
+				</span>
 			{/each}
 		</p>
 	{/if}
@@ -227,9 +226,21 @@ const { model }: Props = $props();
 
 .levies-source {
 	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1rem 0.75rem;
 	font-size: 0.88rem;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.levies-source-item {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 0.25rem;
+	max-width: 100%;
 }
 
 .levies-source-link {

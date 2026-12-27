@@ -3147,3 +3147,104 @@ def test_schedule_forms_stage_passes_on_repository_and_refuses_second_parser_or_
     # 5. Clean synthetic tree -> green
     sched_file.write_text("def parse_nr17_schedule_page(page):\n    return []\n", encoding="utf-8")
     assert mod.find_schedule_form_violations(tmp_path, allowed_exceptions={}) == []
+
+
+def test_holdings_overviews_stage_passes_on_repository() -> None:
+    """bt-overviews 'It stays that way' gate stage is registered and passes on the repo."""
+    mod = _load_project_checks()
+    assert mod.find_holdings_overview_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Holdings Overviews" in stage_names
+    assert "Holdings Overviews" in mod.STAGE_INPUTS
+    assert mod.ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS == {}
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "expected_rule", "snippet"),
+    [
+        (
+            "packages/haushaltsrecht/src/haushaltsrecht/profiles.py",
+            "unlabelled-actual-inference",
+            "class Form:\n    unlabelled_actual_lag_years: int = 2\n",
+        ),
+        (
+            "packages/budget_pdf/src/budget_pdf/holdings.py",
+            "unlabelled-actual-inference",
+            "def _default_unlabelled_basis(yr: int) -> str:\n    return 'actual'\n",
+        ),
+        (
+            "packages/budget_pdf/src/budget_pdf/holdings.py",
+            "unlabelled-actual-inference",
+            "def _pick_col_basis(yr: int, document_year: int) -> str:\n"
+            "    return 'actual' if yr <= document_year - 2 else 'plan'\n",
+        ),
+        (
+            "packages/budget_pdf/src/budget_pdf/holdings.py",
+            "unlabelled-actual-inference",
+            "def _parse_nr14() -> object:\n"
+            "    return HoldingsFact(basis='actual', basis_inferred=True)\n",
+        ),
+        (
+            "packages/budget_pdf/src/budget_pdf/holdings.py",
+            "silent-decimal-drop",
+            "def _parse_nr14(tok: str) -> object:\n    return _parse_german_decimal(tok, frozenset())\n",
+        ),
+        (
+            "packages/budget_pdf/tests/unit/test_holdings.py",
+            "source-grep-test",
+            'def test_bad() -> None:\n    src = (Path("holdings.py")).read_text("utf-8")\n    assert "x" in src\n',
+        ),
+        (
+            "packages/beteiligungen/tests/unit/test_transfer.py",
+            "hand-built-transfer-rows",
+            "def test_t() -> None:\n    row = PublishedOrganisationRow(key='a')\n",
+        ),
+    ],
+)
+def test_holdings_overviews_stage_goes_red_on_removed_patterns(
+    tmp_path: Path,
+    rel_path: str,
+    expected_rule: str,
+    snippet: str,
+) -> None:
+    """Holdings Overviews stage turns red on every pattern bt-overviews removed."""
+    mod = _load_project_checks()
+    target = tmp_path / rel_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(snippet, encoding="utf-8")
+
+    violations = mod.find_holdings_overview_violations(tmp_path, allowed_exceptions={})
+    assert any(rel_path in v and expected_rule in v for v in violations), (
+        f"expected {expected_rule} violation for {rel_path}, got {violations}"
+    )
+
+
+def test_holdings_overviews_stage_flags_instance_names_and_stale_allowlist(tmp_path: Path) -> None:
+    """Holdings Overviews rejects instance names in package code and stale allowlist entries."""
+    mod = _load_project_checks()
+    inst = tmp_path / "instances" / "muster"
+    inst.mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "991620000001"\nname = "Musterhausen"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    (inst / "organisations.toml").write_text(
+        '[[organisations]]\nkey = "sw"\nkind = "company"\nname = "Musterwerke GmbH"\n'
+        'purpose_de = "x"\npurpose_en = "x"\naliases = ["Musterwerke"]\n',
+        encoding="utf-8",
+    )
+    bad = tmp_path / "packages/budget_pdf/src/budget_pdf/holdings.py"
+    bad.parent.mkdir(parents=True)
+    bad.write_text('NAME = "Musterwerke"\n', encoding="utf-8")
+
+    violations = mod.find_holdings_overview_violations(tmp_path, allowed_exceptions={})
+    assert any("holdings.py" in v and "instance-name" in v for v in violations), violations
+
+    # Shrink-only allowlist: stale entry turns gate red
+    stale = mod.find_holdings_overview_violations(
+        tmp_path,
+        allowed_exceptions={
+            ("packages/budget_pdf/src/budget_pdf/gone.py", "silent-decimal-drop"): "stale"
+        },
+    )
+    assert any("stale ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS" in v and "gone.py" in v for v in stale)

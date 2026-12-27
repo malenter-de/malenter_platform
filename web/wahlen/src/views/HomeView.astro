@@ -15,6 +15,7 @@ import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ComingList, Council, ElectionDetail, PlaceList, TurnoutHistory } from "../lib/api/client.ts";
 import { buildHomeTurnoutSummary } from "../lib/history-view-models.ts";
+import { createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { tokenize } from "../shared/text.ts";
 
@@ -45,6 +46,7 @@ const hasTurnout = turnoutSummary.series.length > 0 || turnoutSummary.lastValues
 const hasCouncil = council !== null;
 const hasBottomPair = hasTurnout || hasCouncil;
 const hasBothBottom = hasTurnout && hasCouncil;
+const termTracker = createPageTermTracker(locale, "home");
 ---
 
 <section class="section hero home-hero" data-home-hero>
@@ -81,7 +83,13 @@ const hasBothBottom = hasTurnout && hasCouncil;
 		)}
 
 		{latestRef && latestDetail ? (
-			<HomeLatestElectionCard locale={locale} catalogue={catalogue} latestRef={latestRef} latestDetail={latestDetail} />
+			<HomeLatestElectionCard
+				locale={locale}
+				catalogue={catalogue}
+				latestRef={latestRef}
+				latestDetail={latestDetail}
+				termTracker={termTracker}
+			/>
 		) : (
 			<p class="lead">{t.home.noElections}</p>
 		)}
@@ -89,7 +97,12 @@ const hasBothBottom = hasTurnout && hasCouncil;
 		{hasBottomPair && (
 			<div class={`home-pair ${hasBothBottom ? "home-pair-two" : ""}`} data-home-bottom-pair>
 				{hasTurnout && (
-					<HomeTurnoutCard locale={locale} municipality={catalogue.area.name} turnoutSummary={turnoutSummary} />
+					<HomeTurnoutCard
+						locale={locale}
+						municipality={catalogue.area.name}
+						turnoutSummary={turnoutSummary}
+						termTracker={termTracker}
+					/>
 				)}
 				{hasCouncil && council && <HomeCouncilCard locale={locale} catalogue={catalogue} council={council} />}
 			</div>
@@ -97,7 +110,7 @@ const hasBothBottom = hasTurnout && hasCouncil;
 	</div>
 </section>
 
-<HomeEarlierElections locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} />
+<HomeEarlierElections locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} termTracker={termTracker} />
 
 {latestDetail && latestDetail.sources.length > 0 && (
 	<section class="section rule-top">

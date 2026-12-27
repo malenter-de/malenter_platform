@@ -3129,10 +3129,12 @@ export const en: Copy = {
 					{
 						text: "Where does the money in {municipality}'s budget come from, and how high are property tax and trade tax?",
 						files: ["taxes"],
+						contentTags: ["rates", "taxes", "income-kinds"],
 					},
 					{
 						text: "How much does {municipality} pay to the district and the state, for example through the district levy?",
 						files: ["taxes", "topics"],
+						contentTags: ["levies"],
 					},
 				],
 			},
@@ -3143,6 +3145,7 @@ export const en: Copy = {
 					{
 						text: "How high is {municipality}'s debt, how high are the interest expenses, and are new loans planned?",
 						files: ["overview"],
+						contentTags: ["debt", "loans", "interest"],
 					},
 					{
 						text: "What are the largest investments planned in {municipality}'s latest budget plan?",
@@ -3178,6 +3181,7 @@ export const en: Copy = {
 					{
 						text: "Does the latest budget plan end in a surplus or a deficit, and what did a supplementary budget change?",
 						files: ["overview", "supplements"],
+						contentTags: ["years"],
 					},
 				],
 			},
@@ -3250,6 +3254,7 @@ export const en: Copy = {
 		splitTitle: "{title} – part {partNum}",
 		splitDescription: "Areas: {areas}.",
 		splitPromptLabel: "{label} ({areas})",
+		splitMoreSuffix: "+ {count} more",
 		splitIndexHeading: "Parts by task area",
 		splitIndexIntro:
 			"This list is divided into {count} files by task area so each file stays within {limit} characters:",
@@ -3820,6 +3825,15 @@ export const en: Copy = {
 		},
 		q10: {
 			question: "What do administration, staff and the local council cost?",
+			questionMany: "What do {list} cost?",
+			questionAdminOnly: "What does administration cost?",
+			questionStaffOnly: "What does staff cost?",
+			questionCouncilOnly: "What does the local council cost?",
+			questionNames: {
+				admin: "administration",
+				staff: "staff",
+				council: "the local council",
+			},
 			figureAdminCouncilStaff:
 				"{year} ({status}): {groupLabel} {groupAmount}, including {councilLabel} {councilAmount}; total staff {staffAmount}",
 			figureAdminCouncilSeparateStaff:

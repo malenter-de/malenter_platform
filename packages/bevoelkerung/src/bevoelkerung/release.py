@@ -65,7 +65,9 @@ _SELECT_LOADED_SQL = """
     FROM bevoelkerung.population p
     JOIN core.area a ON a.id = p.area_id
     JOIN core.document d ON d.id = p.document_id
-    JOIN core.source s ON s.id = d.source_id
+    LEFT JOIN core.dataset_document_source ds
+           ON ds.document_id = d.id AND ds.dataset_id = 'bevoelkerung'
+    JOIN core.source s ON s.id = COALESCE(ds.source_id, d.source_id)
     WHERE a.ars = %s
     ORDER BY p.reference_date ASC
 """

@@ -15,6 +15,7 @@
 import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../components/ControlBar.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import DroppedOriginalItemsTable from "../components/DroppedOriginalItemsTable.astro";
+import InlinePart from "../components/InlinePart.astro";
 import ItemsYearsCourse from "../components/ItemsYearsCourse.svelte";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import PageTrails from "../components/PageTrails.astro";
@@ -83,7 +84,7 @@ import {
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, INLINE_SEP, tokenize } from "../lib/text.ts";
 import {
 	assertTopicHeadlineNotZeroWhenUnitNonZero,
 	buildTopicPartsSupplementNotice,
@@ -506,11 +507,11 @@ const yearsModel = prepareTopicYears(topic, locale, colorSlot);
 
 const compositionNoteText =
 	yearsModel.compositionChanges.length > 0
-		? `${tp.compositionSummaryPrefix} ${yearsModel.compositionChanges.map((c) => `${c.year} (${c.diffText})`).join(" · ")}`
+		? `${tp.compositionSummaryPrefix} ${yearsModel.compositionChanges.map((c) => `${c.year} (${c.diffText})`).join(INLINE_SEP)}`
 		: undefined;
 const emptyBarsNoteText =
 	yearsModel.missingYearNotes.length > 0
-		? `${tp.emptyBarChartNotePrefix} ${yearsModel.missingYearNotes.map((m) => `${m.year} – ${m.reason}`).join(" · ")}`
+		? `${tp.emptyBarChartNotePrefix} ${yearsModel.missingYearNotes.map((m) => `${m.year} – ${m.reason}`).join(INLINE_SEP)}`
 		: undefined;
 
 const accountProvenanceLinks = (accountParts?.sources ?? []).map((src) => ({
@@ -851,15 +852,14 @@ const showBestBasisCol =
 
 			{accountProvenanceLinks.length > 0 && (
 				<p class="topic-provenance" data-topic-provenance>
-					{t.income.levies.sourcePrefix}{" "}
-					{accountProvenanceLinks.map((src, idx) => (
-						<>
-							{idx > 0 && " · "}
+					<span class="topic-provenance-prefix">{t.income.levies.sourcePrefix}</span>
+					{accountProvenanceLinks.map((src) => (
+						<span class="topic-provenance-item">
 							<a class="topic-unit-link" href={src.href}>
 								{src.labelLang ? <span lang={src.labelLang}>{src.label}</span> : src.label}
 							</a>
-							{src.pagesText && ` (${src.pagesText})`}
-						</>
+							{src.pagesText && <span class="topic-provenance-pages">{` (${src.pagesText})`}</span>}
+						</span>
 					))}
 				</p>
 			)}
@@ -904,12 +904,14 @@ const showBestBasisCol =
 		<section id="verlauf" class="section rule-top years-section" aria-labelledby="topic-years-heading" data-topic-years>
 			<div class="wrap section-stack topic-years-wrap">
 				<h2 id="topic-years-heading" class="display-md">
-					{tp.yearsHeading}
+					<InlinePart sep={Boolean(topicYearsSuppNotice && topicPageSuppNotice)}>{tp.yearsHeading}</InlinePart>
 					{topicYearsSuppNotice && topicPageSuppNotice && (
-						<span class="section-supp-tag" data-section-supplement-tag>
-							{" · "}
-							{formatSupplementShortTag(topicYearsSuppNotice.supplementNumber, locale)}
-						</span>
+						<>
+							{" "}
+							<span class="section-supp-tag" data-section-supplement-tag>
+								{formatSupplementShortTag(topicYearsSuppNotice.supplementNumber, locale)}
+							</span>
+						</>
 					)}
 				</h2>
 
@@ -1290,9 +1292,21 @@ const showBestBasisCol =
 
 .topic-provenance {
 	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1rem 0.75rem;
 	font-size: 0.92rem;
 	color: var(--muted);
 	max-width: 72ch;
+}
+
+.topic-provenance-item {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 0.25rem;
+	max-width: 100%;
 }
 
 .topic-unit-link {

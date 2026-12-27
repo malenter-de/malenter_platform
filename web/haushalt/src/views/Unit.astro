@@ -8,6 +8,7 @@ import ControlBar, { type ControlBarGroup, type ControlBarNote } from "../compon
 import CorrectionDisclosure from "../components/CorrectionDisclosure.astro";
 import DirectoryLink from "../components/DirectoryLink.astro";
 import Explain from "../components/Explain.svelte";
+import InlinePart from "../components/InlinePart.astro";
 import LeadCompare from "../components/LeadCompare.astro";
 import LevelExplorer from "../components/LevelExplorer.svelte";
 import MovedRefileNotice from "../components/MovedRefileNotice.astro";
@@ -1527,12 +1528,14 @@ const unitChartSuppTag = unitChartSupplementNotice
 		>
 			<div class="wrap section-stack">
 				<h2 id="unit-chart-heading" class="display-md">
-					{t.unitView.chartSectionHeading}
+					<InlinePart sep={Boolean(unitChartSuppTag)}>{t.unitView.chartSectionHeading}</InlinePart>
 					{unitChartSuppTag && (
-						<span class="section-supp-tag" data-section-supplement-tag>
-							{" · "}
-							{unitChartSuppTag}
-						</span>
+						<>
+							{" "}
+							<span class="section-supp-tag" data-section-supplement-tag>
+								{unitChartSuppTag}
+							</span>
+						</>
 					)}
 				</h2>
 				<UnitColumnsChart
@@ -1640,9 +1643,16 @@ const unitChartSuppTag = unitChartSupplementNotice
 									{childLabel}
 								</a>
 								<span class="child-meta mono">
-									<span lang={dataLang}>{child.level}</span>
-									{child.key && ` · ${child.key}`}
-									{child.code && ` · ${child.code}`}
+									<InlinePart sep={Boolean(child.key || child.code)}>
+										<span lang={dataLang}>{child.level}</span>
+									</InlinePart>
+									{child.key && (
+										<>
+											{" "}
+											<InlinePart sep={Boolean(child.code)}>{child.key}</InlinePart>
+										</>
+									)}
+									{child.code && ` ${child.code}`}
 								</span>
 								{childExp !== null ? (
 									<span class="child-amt tnum" title={formatEuroExact(childExp, locale)}>

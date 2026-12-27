@@ -68,19 +68,14 @@ import {
 } from "./items-course.ts";
 import { buildRingAnswerSentence } from "./ring-answer.ts";
 import { rowPlainName } from "./row-blocks.ts";
-import { sumSentence } from "./sum-sentence.ts";
+import { sumSentence, unitGapSentence } from "./sum-sentence.ts";
 import {
 	type DroppedOriginalItemRowView,
 	type DroppedOriginalItemsTableModel,
 	formatPagesOrDerived,
 } from "./supplements.ts";
 import { fill, normalizePrintedLabel } from "./text.ts";
-import {
-	assignEllipsisFreeRingLabels,
-	assignRingShortLabels,
-	formatPages,
-	type PreparedLevelExplorer,
-} from "./view-helpers.ts";
+import { assignRingShortLabels, formatPages, type PreparedLevelExplorer, tellApartByUnit } from "./view-helpers.ts";
 
 const TYPO_MINUS = "\u2212";
 
@@ -501,6 +496,8 @@ export function prepareIncomeKindExplorer(params: {
 	interface KindExplorerPart {
 		id: string;
 		label: string;
+		unitName?: string | null;
+		unitCode?: string | null;
 		labelLang?: string;
 		amount: number;
 		href?: string;
@@ -544,6 +541,8 @@ export function prepareIncomeKindExplorer(params: {
 		parts.push({
 			id: `acc-${acc.unit_slug ?? "accounts"}-${acc.item || `row-${acc.row}`}`,
 			label: formatted.label,
+			unitName: acc.unit_name,
+			unitCode: acc.unit_code,
 			labelLang: formatted.labelLang,
 			amount: acc.amount_eur,
 			subLabel,
@@ -664,8 +663,8 @@ export function prepareIncomeKindExplorer(params: {
 		r.maxShare = maxShare;
 	}
 
-	const segSources = positiveParts.slice(0, headCount).map((p) => p.label);
-	const segShortLabels = assignEllipsisFreeRingLabels(segSources);
+	const segSources = tellApartByUnit(positiveParts.slice(0, headCount));
+	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -676,8 +675,7 @@ export function prepareIncomeKindExplorer(params: {
 		segments.push({
 			key: String(i),
 			label: part.label,
-			shortLabel: ringLabel ?? undefined,
-			preferNumberKey: ringLabel === null,
+			shortLabel: ringLabel,
 			labelLang: part.labelLang,
 			isOther: false,
 			amountShort: formatAmtShort(part.amount),
@@ -1024,8 +1022,16 @@ export function prepareAccountsIncomeKindView(params: {
 		r.maxShare = maxShare;
 	}
 
-	const segSources = positiveItems.slice(0, headCount).map((it) => it.label);
-	const segShortLabels = assignEllipsisFreeRingLabels(segSources);
+	const segNameCounts = new Map<string, number>();
+	for (const it of positiveItems.slice(0, headCount)) {
+		const key = it.label.trim().toLowerCase();
+		segNameCounts.set(key, (segNameCounts.get(key) ?? 0) + 1);
+	}
+	const segSources = positiveItems.slice(0, headCount).map((it) => {
+		const key = it.label.trim().toLowerCase();
+		return (segNameCounts.get(key) ?? 0) > 1 && it.item ? `${it.label} (${it.item})` : it.label;
+	});
+	const segShortLabels = assignRingShortLabels(segSources);
 
 	const segments: ExplorerSegment[] = [];
 	for (let i = 0; i < headCount; i++) {
@@ -1037,8 +1043,7 @@ export function prepareAccountsIncomeKindView(params: {
 		segments.push({
 			key: String(i),
 			label: it.label,
-			shortLabel: ringLabel ?? undefined,
-			preferNumberKey: ringLabel === null,
+			shortLabel: ringLabel,
 			labelLang: it.labelLang,
 			isOther: false,
 			amountShort: formatAmtShort(amt),
@@ -1273,20 +1278,11 @@ export function prepareDistrictStateLeviesView(params: {
 					page: block.tax_overview_source.page,
 				})
 			: null;
-		const gapNote =
-			!(Boolean(block.tax_overview_source) && block.check.status === "rounding") &&
-			block.check.accounts_sum_eur !== null &&
-			block.check.printed_row_eur !== null &&
-			block.check.gap_eur !== null &&
-			block.check.gap_eur !== 0 &&
-			block.row !== null
-				? fill(inc.unitGapNote, {
-						row: block.row,
-						accountsExact: formatAmtExact(block.check.accounts_sum_eur),
-						unitRowExact: formatAmtExact(block.check.printed_row_eur),
-						gapExact: formatAmtExact(Math.abs(block.check.gap_eur)),
-					})
-				: null;
+		const gapNote = unitGapSentence(block.check, {
+			row: block.row,
+			hasTaxOverviewSource: Boolean(block.tax_overview_source),
+			locale,
+		});
 		const unreportedNote =
 			block.check.unreported_count > 0
 				? fill(block.check.unreported_count === 1 ? inc.unreportedAccountsOne : inc.unreportedAccountsMany, {

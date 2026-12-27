@@ -33,7 +33,7 @@ HOLDINGS_METRICS: frozenset[str] = frozenset(
     }
 )
 
-HOLDINGS_BASES: frozenset[str] = frozenset({"actual", "plan"})
+HOLDINGS_BASES: frozenset[str] = frozenset({"actual", "plan", "unstated"})
 HOLDINGS_UNITS: frozenset[str] = frozenset({"EUR", "percent"})
 HOLDINGS_OVERVIEWS: frozenset[str] = frozenset(
     {
@@ -100,6 +100,7 @@ class HoldingsFact:
     is_municipality_total: bool = False
     holder_specific: bool = False
     basis_inferred: bool = False
+    footnote: str | None = None
 
     def __post_init__(self) -> None:
         _validate_evidence(self.page, self.source_line, f"HoldingsFact({self.metric!r})")
@@ -110,7 +111,7 @@ class HoldingsFact:
             msg = f"Unknown holdings metric {self.metric!r}."
             raise ValueError(msg)
         if self.basis not in HOLDINGS_BASES:
-            msg = f"Unknown holdings basis {self.basis!r}; expected 'actual' or 'plan'."
+            msg = f"Unknown holdings basis {self.basis!r}; expected 'actual', 'plan' or 'unstated'."
             raise ValueError(msg)
         if self.unit not in HOLDINGS_UNITS:
             msg = f"Unknown holdings unit {self.unit!r}; expected 'EUR' or 'percent'."

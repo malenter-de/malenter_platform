@@ -10,6 +10,7 @@ import type { CashHistoryModel } from "../../lib/cash.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../../lib/terms.ts";
 import type { YearsCopy } from "../../lib/years-overview.ts";
 import CashHistoryChart from "../CashHistoryChart.svelte";
+import InlinePart from "../InlinePart.astro";
 import TermText from "../TermText.astro";
 
 interface Props {
@@ -76,14 +77,15 @@ const negativeNoteSegments = cash.negativePlanNote
 		)}
 
 		<p class="section-source-line" data-section-source="cash">
-			<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
-			{cash.sources.map((src, idx) => [
-				idx > 0 ? ", " : null,
-				<a class="source-doc-link" href={src.href}>
-					{src.label}
-				</a>,
-			])}
-			{" · "}
+			<InlinePart sep>
+				<span class="source-prefix">{tr.sectionSourcePrefix}</span>{" "}
+				{cash.sources.map((src, idx) => [
+					idx > 0 ? ", " : null,
+					<a class="source-doc-link" href={src.href}>
+						{src.label}
+					</a>,
+				])}
+			</InlinePart>{" "}
 			<a class="source-link" href={routes.data[locale]}>
 				{t.source.dataLinkLabel}
 			</a>

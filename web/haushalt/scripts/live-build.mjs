@@ -21,7 +21,8 @@ export const LATEST_CACHE_CONTROL = "public, max-age=300";
 
 const RELEASE_LABEL_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$/;
 const LATEST_REWRITE_LINE_RE =
-	/^RewriteRule\s+\^(daten\/(?:(?:bevoelkerung|finanzstatistik)\/)?aktuell\/)\(\.\+\)\$\s+(\/daten\/(?:(?:bevoelkerung|finanzstatistik)\/)?[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[L\]$/;
+	/^RewriteRule\s+\^(daten\/(?:(?:bevoelkerung|finanzstatistik)\/)?aktuell\/)\(\.\+\)\$\s+(\/daten\/(?:(?:bevoelkerung|finanzstatistik)\/)?[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[(?:E=([A-Za-z0-9_]+):([^,\]]+),)?L\]$/;
+const ERROR_DOCUMENT_LINE_RE = /^ErrorDocument\s+(\d{3})\s+(\/\S+)$/i;
 
 const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|haushalt-[a-z0-9-]+\.txt|[^/]+\.(?:json|ya?ml))$/i;
@@ -258,19 +259,33 @@ export async function discoverRootMachineFiles(outDir) {
 /**
  * Parse `/daten/.../aktuell/` internal rewrite rules from a built `.htaccess` file.
  * @param {string} htaccess
- * @returns {Array<{ prefix: string; targetPrefix: string }>}
+ * @returns {Array<{ prefix: string; targetPrefix: string; envName?: string; envValue?: string }>}
  */
 export function parseLatestRewritesFromHtaccess(htaccess) {
-	/** @type {Array<{ prefix: string; targetPrefix: string }>} */
+	/** @type {Array<{ prefix: string; targetPrefix: string; envName?: string; envValue?: string }>} */
 	const rules = [];
 	for (const rawLine of htaccess.split(/\r?\n/)) {
 		const line = rawLine.trim();
 		const m = line.match(LATEST_REWRITE_LINE_RE);
 		if (m) {
-			rules.push({ prefix: `/${m[1]}`, targetPrefix: m[2] });
+			rules.push({
+				prefix: `/${m[1]}`,
+				targetPrefix: m[2],
+				...(m[3] ? { envName: m[3], envValue: m[4] } : {}),
+			});
 		}
 	}
 	return rules;
+}
+
+/**
+ * Normalize a decoded URL pathname the way Apache merges consecutive slashes
+ * before matching per-directory `RewriteRule` patterns.
+ * @param {string} pathname
+ * @returns {string}
+ */
+function collapseApacheSlashes(pathname) {
+	return pathname.replace(/\/{2,}/g, "/");
 }
 
 /**
@@ -281,9 +296,10 @@ export function parseLatestRewritesFromHtaccess(htaccess) {
  * @returns {string | null}
  */
 export function resolveLatestRewrite(pathname, rules) {
+	const normalized = collapseApacheSlashes(pathname);
 	for (const rule of rules) {
-		if (pathname.startsWith(rule.prefix) && pathname.length > rule.prefix.length) {
-			return `${rule.targetPrefix}${pathname.slice(rule.prefix.length)}`;
+		if (normalized.startsWith(rule.prefix) && normalized.length > rule.prefix.length) {
+			return `${rule.targetPrefix}${normalized.slice(rule.prefix.length)}`;
 		}
 	}
 	return null;
@@ -291,91 +307,179 @@ export function resolveLatestRewrite(pathname, rules) {
 
 /**
  * Evaluate a single Apache `<If "...">` expression composed of `&&`-joined
- * `%{REQUEST_URI}` / `%{THE_REQUEST}` regex clauses (`=~` or `!~`, `m#...#`).
+ * `%{REQUEST_URI}` / `%{THE_REQUEST}` regex clauses (`=~` or `!~`, `m#...#`)
+ * and `reqenv('NAME') == 'VAL'` / `!=` clauses.
  * Throws on unsupported syntax so broken rules never silently match or pass.
  * @param {string} expr
- * @param {{ requestUri: string; theRequest: string }} vars
+ * @param {{ requestUri: string; theRequest: string; env?: Record<string, string> }} vars
  * @returns {boolean}
  */
-export function evaluateApacheIfExpression(expr, { requestUri, theRequest }) {
+export function evaluateApacheIfExpression(expr, { requestUri, theRequest, env = {} }) {
 	const parts = expr.split(/\s*&&\s*/);
 	return parts.every((part) => {
-		const m = part.trim().match(/^%\{(REQUEST_URI|THE_REQUEST)\}\s*(=~|!~)\s*m#(.+)#$/);
-		if (!m) {
-			throw new Error(`live-build: unsupported Apache <If> clause: ${part}`);
+		const trimmed = part.trim();
+		const regexMatch = trimmed.match(/^%\{(REQUEST_URI|THE_REQUEST)\}\s*(=~|!~)\s*m#(.+)#$/);
+		if (regexMatch) {
+			const [, varName, op, pattern] = regexMatch;
+			const value = varName === "REQUEST_URI" ? requestUri : theRequest;
+			const matched = new RegExp(pattern).test(value);
+			return op === "=~" ? matched : !matched;
 		}
-		const [, varName, op, pattern] = m;
-		const value = varName === "REQUEST_URI" ? requestUri : theRequest;
-		const matched = new RegExp(pattern).test(value);
-		return op === "=~" ? matched : !matched;
+		const envMatch = trimmed.match(/^reqenv\('([A-Za-z0-9_]+)'\)\s*(==|!=)\s*'([^']*)'$/);
+		if (envMatch) {
+			const [, envKey, op, expected] = envMatch;
+			const actual = env[envKey] ?? "";
+			return op === "==" ? actual === expected : actual !== expected;
+		}
+		throw new Error(`live-build: unsupported Apache <If> clause: ${part}`);
 	});
 }
 
 /**
- * Evaluate `<IfModule mod_headers.c>` blocks in a generated `.htaccess` file in
- * exact top-to-bottom Apache file order and return the resulting lowercased HTTP
- * response headers for a given request.
+ * Parse local `ErrorDocument <status> /path` directives from `.htaccess`.
+ * @param {string} htaccess
+ * @returns {Map<number, string>}
+ */
+function parseErrorDocuments(htaccess) {
+	/** @type {Map<number, string>} */
+	const map = new Map();
+	for (const rawLine of htaccess.split(/\r?\n/)) {
+		const m = rawLine.trim().match(ERROR_DOCUMENT_LINE_RE);
+		if (m) map.set(Number(m[1]), m[2]);
+	}
+	return map;
+}
+
+/**
+ * Derive Apache `REDIRECT_<var>` environment variables produced by matching
+ * `[E=name:val,L]` per-directory internal rewrites on `requestTarget`.
+ * @param {string} htaccess
+ * @param {string} requestTarget
+ * @returns {Record<string, string>}
+ */
+function deriveRewriteEnv(htaccess, requestTarget) {
+	/** @type {Record<string, string>} */
+	const env = {};
+	const rawPath = requestTarget.split("?")[0] || "/";
+	let decoded = rawPath;
+	try {
+		decoded = decodeURIComponent(rawPath);
+	} catch {
+		return env;
+	}
+	const normalized = collapseApacheSlashes(decoded);
+	for (const rule of parseLatestRewritesFromHtaccess(htaccess)) {
+		if (normalized.startsWith(rule.prefix) && normalized.length > rule.prefix.length) {
+			if (rule.envName) {
+				// Per-directory internal redirect in Apache prefixes rewrite E= variables with REDIRECT_.
+				env[`REDIRECT_${rule.envName}`] = rule.envValue ?? "";
+			}
+			break;
+		}
+	}
+	return env;
+}
+
+/**
+ * Evaluate `<IfModule mod_headers.c>` blocks in a generated `.htaccess` file
+ * following Apache's section-merging rules and return the resulting lowercased
+ * HTTP response headers for a given request.
  *
  * Models Apache's per-directory rewrite and `mod_headers` behaviour:
  * - `%{REQUEST_URI}` is the post-rewrite internal URI (`requestUri`).
  * - `%{THE_REQUEST}` is the original HTTP request line (`"${method} ${requestTarget} HTTP/1.1"`).
- * - `<FilesMatch>` tests the filename component of `requestUri` (`index.html` for directory URIs).
- * - `Header set` (without `always`) applies only on 2xx responses; `Header always set` applies on all statuses.
+ * - `reqenv('REDIRECT_<var>')` reads variables set by `[E=<var>:<val>,L]` internal rewrites.
+ * - Apache merges top-level directives, then `<FilesMatch>` blocks (file order), then `<If>` blocks (file order).
+ * - `Header set` (onsuccess) applies on 2xx responses and on local `ErrorDocument` internal subrequests
+ *   (e.g. `ErrorDocument 404 /404.html`); `Header always set` applies on all statuses.
  * - Later matching rules overwrite earlier ones for the same header name.
  *
  * @param {string} htaccess
- * @param {{ method?: string; requestTarget: string; requestUri: string; status?: number }} req
+ * @param {{ method?: string; requestTarget: string; requestUri: string; status?: number; env?: Record<string, string> }} req
  * @returns {Record<string, string>}
  */
-export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarget, requestUri, status = 200 }) {
+export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarget, requestUri, status = 200, env }) {
 	/** @type {Record<string, string>} */
 	const headers = {};
 	const theRequest = `${method} ${requestTarget} HTTP/1.1`;
 	const filename = requestUri.endsWith("/") ? "index.html" : path.posix.basename(requestUri);
-	const isSuccess = status >= 200 && status < 300;
+	const errorDocs = parseErrorDocuments(htaccess);
+	const isLocalErrorDoc = status >= 400 && errorDocs.get(status) === requestUri;
+	const runOnSuccess = (status >= 200 && status < 300) || isLocalErrorDoc;
+	const effectiveEnv = env ?? deriveRewriteEnv(htaccess, requestTarget);
+
+	/** @type {Array<{ always: boolean; name: string; value: string }>} */
+	const topLevelHeaders = [];
+	/** @type {Array<{ active: boolean; headers: Array<{ always: boolean; name: string; value: string }> }>} */
+	const filesMatchBlocks = [];
+	/** @type {Array<{ active: boolean; headers: Array<{ always: boolean; name: string; value: string }> }>} */
+	const ifBlocks = [];
 
 	for (const blockMatch of htaccess.matchAll(/<IfModule\s+mod_headers\.c>([\s\S]*?)<\/IfModule>/gi)) {
 		const body = blockMatch[1];
-		/** @type {boolean | null} */
-		let blockActive = null;
+		/** @type {{ kind: "filesMatch" | "if"; active: boolean; headers: Array<{ always: boolean; name: string; value: string }> } | null} */
+		let currentBlock = null;
 		for (const rawLine of body.split(/\r?\n/)) {
 			const line = rawLine.trim();
 			if (!line || line.startsWith("#")) continue;
 
 			const fmOpen = line.match(/^<FilesMatch\s+"([^"]+)">$/i);
 			if (fmOpen) {
-				if (blockActive !== null) {
+				if (currentBlock !== null) {
 					throw new Error(`live-build: nested <FilesMatch> is not supported: ${line}`);
 				}
-				blockActive = new RegExp(fmOpen[1]).test(filename);
+				currentBlock = { kind: "filesMatch", active: new RegExp(fmOpen[1]).test(filename), headers: [] };
 				continue;
 			}
 			if (/^<\/FilesMatch>$/i.test(line)) {
-				blockActive = null;
+				if (currentBlock?.kind === "filesMatch") filesMatchBlocks.push(currentBlock);
+				currentBlock = null;
 				continue;
 			}
 
 			const ifOpen = line.match(/^<If\s+"([^"]+)">$/i);
 			if (ifOpen) {
-				if (blockActive !== null) {
+				if (currentBlock !== null) {
 					throw new Error(`live-build: nested <If> is not supported: ${line}`);
 				}
-				blockActive = evaluateApacheIfExpression(ifOpen[1], { requestUri, theRequest });
+				currentBlock = {
+					kind: "if",
+					active: evaluateApacheIfExpression(ifOpen[1], { requestUri, theRequest, env: effectiveEnv }),
+					headers: [],
+				};
 				continue;
 			}
 			if (/^<\/If>$/i.test(line)) {
-				blockActive = null;
+				if (currentBlock?.kind === "if") ifBlocks.push(currentBlock);
+				currentBlock = null;
 				continue;
 			}
 
 			const headerMatch = line.match(/^Header\s+(?:(always)\s+)?set\s+([A-Za-z0-9-]+)\s+"([^"]*)"$/i);
 			if (headerMatch) {
-				if (blockActive === false) continue;
-				const [, alwaysFlag, name, value] = headerMatch;
-				if (!alwaysFlag && !isSuccess) continue;
-				headers[name.toLowerCase()] = value;
+				const entry = { always: Boolean(headerMatch[1]), name: headerMatch[2].toLowerCase(), value: headerMatch[3] };
+				if (currentBlock) {
+					currentBlock.headers.push(entry);
+				} else {
+					topLevelHeaders.push(entry);
+				}
 			}
 		}
+	}
+
+	const applyHeaders = (list) => {
+		for (const { always, name, value } of list) {
+			if (!always && !runOnSuccess) continue;
+			headers[name] = value;
+		}
+	};
+
+	applyHeaders(topLevelHeaders);
+	for (const blk of filesMatchBlocks) {
+		if (blk.active) applyHeaders(blk.headers);
+	}
+	for (const blk of ifBlocks) {
+		if (blk.active) applyHeaders(blk.headers);
 	}
 
 	return headers;
@@ -423,16 +527,18 @@ export function buildHtaccessRules({ host, scriptHashes, rootMachineFiles, relea
 	const latestRewriteLines = [];
 	if (releaseLabels?.budget) {
 		const budgetLabel = assertReleaseLabel(releaseLabels.budget, "budget");
-		latestRewriteLines.push(`RewriteRule ^daten/aktuell/(.+)$ /daten/${budgetLabel}/$1 [L]`);
+		latestRewriteLines.push(`RewriteRule ^daten/aktuell/(.+)$ /daten/${budgetLabel}/$1 [E=latest:1,L]`);
 	}
 	if (releaseLabels?.population) {
 		const popLabel = assertReleaseLabel(releaseLabels.population, "population");
-		latestRewriteLines.push(`RewriteRule ^daten/bevoelkerung/aktuell/(.+)$ /daten/bevoelkerung/${popLabel}/$1 [L]`);
+		latestRewriteLines.push(
+			`RewriteRule ^daten/bevoelkerung/aktuell/(.+)$ /daten/bevoelkerung/${popLabel}/$1 [E=latest:1,L]`,
+		);
 	}
 	if (releaseLabels?.financeStats) {
 		const fsLabel = assertReleaseLabel(releaseLabels.financeStats, "financeStats");
 		latestRewriteLines.push(
-			`RewriteRule ^daten/finanzstatistik/aktuell/(.+)$ /daten/finanzstatistik/${fsLabel}/$1 [L]`,
+			`RewriteRule ^daten/finanzstatistik/aktuell/(.+)$ /daten/finanzstatistik/${fsLabel}/$1 [E=latest:1,L]`,
 		);
 	}
 	const latestRewriteBlock =
@@ -483,7 +589,7 @@ Header set Cache-Control "public, max-age=31536000, immutable"
 Header set Cache-Control "public, max-age=31536000, immutable"
 </If>
 # Fixed /aktuell/ addresses always serve the newest release and carry a short cache time
-<If "%{REQUEST_URI} =~ m#^/daten/# && %{THE_REQUEST} =~ m#^[A-Z]+ /daten/(?:(?:bevoelkerung|finanzstatistik)/)?aktuell/#">
+<If "%{REQUEST_URI} =~ m#^/daten/# && reqenv('REDIRECT_latest') == '1'">
 Header set Cache-Control "${LATEST_CACHE_CONTROL}"
 </If>
 

@@ -1,0 +1,221 @@
+---
+// Method view rendered at `/methode/` and `/en/method/`.
+// Explains every step from the official file to the figure in plain words for
+// residents, linking every rule to a live portal page where it shows.
+import TermText from "../components/TermText.astro";
+import { copy } from "../copy/index.ts";
+import type { MethodViewModel } from "../lib/method-models.ts";
+import { homePath, methodPath } from "../lib/pages.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
+import type { Locale } from "../shared/locales.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	model: MethodViewModel;
+}
+
+const { locale, model } = Astro.props;
+const t = copy[locale];
+const m = t.method;
+const tracker = createPageTermTracker(locale, "method");
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: m.heading, href: methodPath(locale) },
+];
+---
+
+<section class="section" data-method-page>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<header class="page-head">
+			<h1 class="display-xl">{m.heading}</h1>
+			<p class="lead">{m.lead}</p>
+		</header>
+
+		<nav class="wa-method-jump" aria-label={m.jumpNavLabel} data-method-jump-nav>
+			<ul class="wa-method-jump-list">
+				{model.sections.map((section) => (
+					<li>
+						<a href={`#${section.id}`}>{section.heading}</a>
+					</li>
+				))}
+			</ul>
+		</nav>
+
+		<div class="wa-method-sections">
+			{model.sections.map((section) => (
+				<section class="wa-method-section" id={section.id} data-method-section={section.id}>
+					<h2 class="display-md">{section.heading}</h2>
+					{section.paragraphs.map((paragraph) => (
+						<p class="wa-method-body">
+							<TermText segments={annotateTextWithTerms(paragraph, tracker)} />
+						</p>
+					))}
+					{section.checkItems && section.checkItems.length > 0 && (
+						<div class="wa-method-checks-block">
+							{section.checkCoverageLead && (
+								<p class="wa-method-extra">
+									<TermText segments={annotateTextWithTerms(section.checkCoverageLead, tracker)} />
+								</p>
+							)}
+							<ul class="wa-method-checks-list" data-method-checks-coverage>
+								{section.checkItems.map((item) => (
+									<li>
+										<TermText segments={annotateTextWithTerms(item, tracker)} />
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
+					{section.afterCheckParagraphs?.map((paragraph) => (
+						<p class="wa-method-body">
+							<TermText segments={annotateTextWithTerms(paragraph, tracker)} />
+						</p>
+					))}
+					{section.extraLine && (
+						<p class="wa-method-extra" data-method-extra={section.id}>
+							{section.extraLineLinkTerms ? (
+								<TermText segments={annotateTextWithTerms(section.extraLine, tracker)} />
+							) : (
+								section.extraLine
+							)}
+						</p>
+					)}
+					{section.links.length > 0 && (
+						<div class="wa-method-examples">
+							<p class="wa-method-examples-label">{m.exampleLinkPrefix}</p>
+							<ul class="wa-method-links">
+								{section.links.map((link) => (
+									<li>
+										<a class="text-link" href={link.href} data-method-example-link>
+											{link.label}&#x2060;<span aria-hidden="true">›</span>
+										</a>
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
+				</section>
+			))}
+		</div>
+	</div>
+</section>
+
+<style>
+.wa-method-jump-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+
+.wa-method-jump-list a {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--arbo-target);
+	padding: 0.25rem 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--blue);
+	font: 560 0.86rem / 1.2 var(--body);
+	text-decoration: none;
+}
+
+.wa-method-jump-list a:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
+}
+
+.wa-method-sections {
+	display: grid;
+	gap: 1.75rem;
+	max-width: 72ch;
+}
+
+.wa-method-section {
+	display: grid;
+	gap: 0.65rem;
+	padding-block-start: 1.25rem;
+	border-block-start: 1px solid var(--arbo-hairline);
+	scroll-margin-top: 5.5rem;
+}
+
+.wa-method-body {
+	margin: 0;
+	color: var(--muted);
+	line-height: 1.65;
+	font-size: 0.96rem;
+}
+
+.wa-method-extra {
+	margin: 0;
+	color: var(--ink);
+	font-size: 0.92rem;
+	font-weight: 540;
+	line-height: 1.55;
+}
+
+.wa-method-checks-block {
+	display: grid;
+	gap: 0.35rem;
+}
+
+.wa-method-checks-list {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	display: grid;
+	gap: 0.28rem;
+	color: var(--muted);
+	font-size: 0.94rem;
+	line-height: 1.55;
+}
+
+.wa-method-examples {
+	display: grid;
+	gap: 0.15rem;
+	padding-block-start: 0.25rem;
+}
+
+.wa-method-examples-label {
+	margin: 0;
+	font-size: 0.82rem;
+	font-weight: 600;
+	color: var(--muted);
+}
+
+.wa-method-links {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.05rem;
+}
+
+@media (max-width: 47.99rem) {
+	.wa-method-section {
+		scroll-margin-top: 3.75rem;
+	}
+}
+
+@media print {
+	.wa-method-jump {
+		display: none;
+	}
+
+	.wa-method-section {
+		break-inside: avoid;
+	}
+}
+
+@media (forced-colors: active) {
+	.wa-method-jump-list a {
+		border: 1px solid CanvasText;
+	}
+}
+</style>

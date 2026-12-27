@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { formatCount, formatPercent, formatPoints, formatSignedCount } from "../src/lib/format.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { visibleText } from "./helpers/council-dates-html.mjs";
 
 const FIXTURE_ARS = "039990001001";
 
@@ -159,8 +160,9 @@ test("M4 Req 7: All elections page renders strongest three per row and every gap
 		// Every gap from catalogue.gaps must appear with its note text.
 		const gapsBlock = html.match(/data-gaps-section[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.ok(gapsBlock.length > 0, `${rel}: missing gaps section`);
+		const gapsVisible = visibleText(gapsBlock);
 		for (const gap of catalogue.gaps) {
-			assert.ok(gapsBlock.includes(gap.note[locale]), `${rel}: missing gap note "${gap.note[locale]}"`);
+			assert.ok(gapsVisible.includes(gap.note[locale]), `${rel}: missing gap note "${gap.note[locale]}"`);
 		}
 	}
 });
@@ -185,7 +187,15 @@ test("M4 Req 8-9: One election pages render bars, turnout + invalid votes, chang
 	assert.ok(turnoutBlock.includes(formatCount(btwSecond.turnout.invalid, "de")), "missing invalid votes");
 
 	const cduOpt = btwSecond.options[0];
-	assert.ok(btwHtml.includes(formatPoints(cduOpt.comparison.points, "de")), "missing CDU percentage-point change");
+	const cduPoints = formatPoints(cduOpt.comparison.points, "de");
+	assert.ok(visibleText(btwHtml).includes(cduPoints.replaceAll("\u00A0", " ")), "missing CDU percentage-point change");
+	assert.match(
+		btwHtml,
+		new RegExp(
+			`<span class="wa-term-keep"[^>]*>${escapeRe(cduPoints.replace("Pp.", ""))}<span class="wa-term" data-term="prozentpunkte">`,
+		),
+		"CDU percentage-point change must keep number + NBSP + Pp. unbroken in .wa-term-keep",
+	);
 	assert.ok(btwHtml.includes(formatSignedCount(cduOpt.comparison.votes, "de")), "missing CDU vote change");
 	assert.match(btwHtml, /Trat bei der Bundestagswahl 2021 nicht an\./, "missing BSW uncomparable reason");
 

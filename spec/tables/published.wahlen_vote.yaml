@@ -1,0 +1,52 @@
+table: published.wahlen_vote
+description: >-
+  Votes or printed share for one option in one unit and contest of a released
+  election. An option that did not stand in a unit has no row; one that stood
+  and got nothing has 0.
+primary_key: [release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: unit_key
+    type: text
+    description: Unit key matching `published.wahlen_unit.unit_key`.
+  - name: contest_kind
+    type: text
+    description: Contest kind matching `published.wahlen_option.contest_kind`.
+    codes: [first_vote, second_vote, single, question]
+  - name: contest_position
+    type: smallint
+    description: 1-based position of the contest on the ballot.
+    unit: position
+  - name: option_position
+    type: smallint
+    description: 1-based position of the option matching `published.wahlen_option.option_position`.
+    unit: position
+  - name: votes
+    type: integer
+    nullable: true
+    description: >-
+      Votes as printed; null when the source gives a share only. Negative only
+      when backed by `negative_note`.
+    unit: vote
+  - name: printed_share
+    type: numeric(9,6)
+    nullable: true
+    description: >-
+      Share as printed by the source when vote counts are absent; null whenever
+      vote counts are given.
+    unit: percent
+  - name: negative_note
+    type: text
+    nullable: true
+    description: >-
+      Message of the `negative_vote_count` reader note when `votes` is negative
+      as printed; null for every non-negative or null count.

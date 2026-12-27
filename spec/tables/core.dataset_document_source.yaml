@@ -1,0 +1,19 @@
+table: core.dataset_document_source
+description: >-
+  Maps a shared archived document in `core.document` to the `core.source`
+  declaration under which each dataset loaded it, so releasing a dataset
+  always cites that dataset's own source regardless of which dataset loaded
+  the file first.
+primary_key: [document_id, dataset_id]
+columns:
+  - name: document_id
+    type: integer
+    description: Archived document in `core.document`.
+    references: core.document.id
+  - name: dataset_id
+    type: text
+    description: Dataset identifier that loaded the document (for example `haushalt` or `beteiligungen`).
+  - name: source_id
+    type: text
+    description: Source declaration in `core.source` that the dataset used when loading `document_id`.
+    references: core.source.id

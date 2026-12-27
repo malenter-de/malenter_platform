@@ -48,8 +48,8 @@ columns:
       - total_debt_ii
   - name: basis
     type: text
-    description: Actual (`actual`) or planned (`plan`) basis; never mixed.
-    codes: [actual, plan]
+    description: Actual (`actual`), planned (`plan`), or unstated (`unstated`) basis; never mixed across explicit actual and plan.
+    codes: [actual, plan, unstated]
   - name: value
     type: numeric(18,4)
     description: Numeric value in `unit`.
@@ -102,19 +102,37 @@ columns:
     type: boolean
     description: >-
       True for the single reading selected to be shown for `(organisation_key,
-      holder_key, fiscal_year, metric, basis)` (a printed basis label beats an
-      inferred one, then the later document wins); false for earlier or
-      superseded readings kept for transparency.
+      holder_key, fiscal_year, metric, basis)` (a printed actual or printed plan
+      always beats `unstated`, a printed basis label beats an inferred one, then
+      the later document wins); false for earlier or superseded readings kept
+      for transparency.
   - name: conflict_status
     type: text
     description: >-
       Cross-document agreement for `(organisation_key, holder_key, fiscal_year,
-      metric, basis)`: `single` (one reading), `agrees` (multiple readings with
-      identical value), or `differs` (multiple readings with differing values).
+      metric, basis)` (including superseded `unstated` readings attached to the
+      winning explicit basis): `single` (one reading), `agrees` (multiple
+      readings with identical value), or `differs` (multiple readings with
+      differing values).
     codes: [single, agrees, differs]
   - name: basis_inferred
     type: boolean
     description: >-
-      True when `basis` was inferred from document context or the year lag of
-      an unlabelled column rather than printed explicitly on the table or fixed
-      by annual accounts.
+      True when `basis` (`actual` or `plan`) was inferred from document context
+      or column position rather than printed explicitly on the table or fixed by
+      annual accounts; false when printed, fixed by annual accounts, or `basis`
+      is `unstated`.
+  - name: footnote
+    type: text
+    nullable: true
+    description: >-
+      Verbatim footnote text(s) printed on the overview table for the figure's
+      cell, row or column (joined with `"; "` when multiple apply), or null when
+      unmarked.
+  - name: note
+    type: text
+    nullable: true
+    description: >-
+      Release note in German when the document does not state whether the figure
+      is a plan or an actual (`basis = unstated`) or when `fiscal_year` falls
+      outside every validity period of `organisation_key`; null otherwise.

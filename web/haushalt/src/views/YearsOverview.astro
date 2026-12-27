@@ -166,7 +166,7 @@ const description = fill(trendMetaRootTpl, {
 	municipality: budget.area.name,
 });
 
-const eyebrowText = devModel ? `${t.nav.trend} · ${devModel.firstYear}–${devModel.lastYear}` : t.nav.trend;
+const eyebrowText = devModel ? `${t.nav.trend}\u00A0· ${devModel.firstYear}–${devModel.lastYear}` : t.nav.trend;
 const tableRegionLabel = fill(tr.tableRegionLabel, { nodeName: displayNodeName });
 
 const heroTermTracker = createSectionTermTracker(locale, "years-hero");

@@ -372,6 +372,7 @@ const {
 const DESKTOP_W = 960;
 const DESKTOP_CX = DESKTOP_W / 2;
 const DESKTOP_MIN_H = 456;
+const DESKTOP_MAX_H = 520;
 const DESKTOP_INNER_R = 132;
 const DESKTOP_OUTER_R = 200;
 
@@ -445,6 +446,116 @@ function wrapRingLabel(text: string, maxLineChars = 22): string[] {
 		return paragraphs.flatMap((p) => wrapRingParagraph(p, maxLineChars, 2));
 	}
 	return wrapRingParagraph(trimmed, maxLineChars, 3);
+}
+
+/**
+ * Wrap a ring label into balanced word-boundary lines that actually fit within `availW`
+ * (using the free horizontal width and up to `maxLines` lines before shortening).
+ */
+function fitRingLabelLines(
+	text: string,
+	availW: number,
+	maxLines = 3,
+	fontPx = 15.5,
+): { lines: string[]; fits: boolean } {
+	const trimmed = text.trim();
+	if (!trimmed) return { lines: [], fits: true };
+	const lineFits = (lines: string[]) =>
+		lines.length > 0 && lines.length <= maxLines && lines.every((l) => estimateTextWidth(l, fontPx) <= availW);
+
+	// Try from generous to tighter line widths so labels use all available width first (2 lines preferred over 3).
+	const startChars = Math.max(12, Math.floor((availW - 6) / (fontPx * 0.52)));
+	for (const limit of [2, maxLines]) {
+		for (let chars = startChars; chars >= 10; chars -= 2) {
+			const candidate = trimmed.includes("\n")
+				? trimmed
+						.split("\n")
+						.map((p) => p.trim())
+						.filter(Boolean)
+						.flatMap((p) => wrapRingParagraph(p, chars, 2))
+				: wrapRingParagraph(trimmed, chars, limit);
+			if (candidate.length <= limit && lineFits(candidate)) {
+				return { lines: candidate, fits: true };
+			}
+		}
+	}
+
+	// Still too wide/long: shorten at a word boundary to fit within `availW` and up to `maxLines` lines.
+	const words = trimmed.replace(/\s+/g, " ").split(" ").filter(Boolean);
+	for (let count = words.length - 1; count >= 1; count -= 1) {
+		const head = words
+			.slice(0, count)
+			.join(" ")
+			.replace(/[,;:–—-]+$/, "");
+		const shortened = `${head} …`;
+		for (const limit of [2, maxLines]) {
+			for (let chars = startChars; chars >= 10; chars -= 2) {
+				const candidate = wrapRingParagraph(shortened, chars, limit);
+				if (candidate.length <= limit && lineFits(candidate)) {
+					return { lines: candidate, fits: true };
+				}
+			}
+		}
+	}
+
+	return { lines: [], fits: false };
+}
+
+interface Pt2 {
+	x: number;
+	y: number;
+}
+
+interface Box2 {
+	left: number;
+	right: number;
+	top: number;
+	bottom: number;
+}
+
+/** True when open segments a1->a2 and b1->b2 properly intersect or cross within 1 px tolerance. */
+function segmentsCross(a1: Pt2, a2: Pt2, b1: Pt2, b2: Pt2): boolean {
+	const cross = (p: Pt2, q: Pt2, r: Pt2) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+	const d1 = cross(a1, a2, b1);
+	const d2 = cross(a1, a2, b2);
+	const d3 = cross(b1, b2, a1);
+	const d4 = cross(b1, b2, a2);
+	if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+		return true;
+	}
+	return false;
+}
+
+/** True when segment p1->p2 enters or touches axis-aligned box. */
+function segmentHitsBox(p1: Pt2, p2: Pt2, box: Box2): boolean {
+	if (Math.max(p1.x, p2.x) < box.left || Math.min(p1.x, p2.x) > box.right) return false;
+	if (Math.max(p1.y, p2.y) < box.top || Math.min(p1.y, p2.y) > box.bottom) return false;
+	const inside = (p: Pt2) => p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom;
+	if (inside(p1) || inside(p2)) return true;
+	const tl = { x: box.left, y: box.top };
+	const tr = { x: box.right, y: box.top };
+	const br = { x: box.right, y: box.bottom };
+	const bl = { x: box.left, y: box.bottom };
+	return (
+		segmentsCross(p1, p2, tl, tr) ||
+		segmentsCross(p1, p2, tr, br) ||
+		segmentsCross(p1, p2, br, bl) ||
+		segmentsCross(p1, p2, bl, tl)
+	);
+}
+
+/** True when the interior of segment p1->p2 cuts inside circle (cx, cy, r). */
+function segmentCutsCircle(p1: Pt2, p2: Pt2, cx: number, cy: number, r: number): boolean {
+	const dx = p2.x - p1.x;
+	const dy = p2.y - p1.y;
+	const lenSq = dx * dx + dy * dy;
+	if (lenSq < 1e-6) return false;
+	// Clamp t to [0.08, 1] so the rim start point p0 just outside desktopEdgeR never triggers a false hit.
+	const tRaw = ((cx - p1.x) * dx + (cy - p1.y) * dy) / lenSq;
+	const t = Math.max(0.08, Math.min(1, tRaw));
+	const px = p1.x + t * dx;
+	const py = p1.y + t * dy;
+	return Math.hypot(px - cx, py - cy) < r;
 }
 
 /** Estimate proportional SVG text width in user units so labels stay cleanly inside the fixed viewBox. */
@@ -537,6 +648,7 @@ const ringData = $derived.by(() => {
 		}
 	}
 	const smallNumberBySegKey = new Map<string, number>();
+	const narrowNumberBySegKey = new Map<string, number>();
 	const printNumberBySegKey = new Map<string, number>();
 
 	interface DesktopArcItem {
@@ -547,8 +659,10 @@ const ringData = $derived.by(() => {
 		sin: number;
 		cos: number;
 		side: "right" | "left";
+		rowNumber: number;
 		showFullLabel: boolean;
 		smallNumber: number | undefined;
+		narrowNumber: number | undefined;
 		printNumber: number | undefined;
 		nameLines: string[];
 		boxH: number;
@@ -556,6 +670,7 @@ const ringData = $derived.by(() => {
 		labelX: number;
 		labelY: number;
 		leaderPoints: string;
+		leaderSegs: [Pt2, Pt2][];
 		// Narrow phone label placement (inside thick band for >= 5.6 %, outside ring for small numbers).
 		narrowLabelX: number;
 		narrowLabelY: number;
@@ -569,48 +684,42 @@ const ringData = $derived.by(() => {
 	const pieArcs = pieLayout(effectiveSegments.filter((s) => s.value > 0 || s.isOther));
 	const hasAnyOutsideNarrow = pieArcs.some((datum) => {
 		const span = datum.endAngle - datum.startAngle;
-		const showFull =
+		const fitsNarrowInside =
 			!datum.data.preferNumberKey && (datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9);
-		return !showFull;
+		return !fitsNarrowInside;
 	});
 	const narrowHeight = hasAnyOutsideNarrow ? (outerRing ? 354 : 336) : outerRing ? 316 : 300;
 	const narrowCy = narrowHeight / 2;
 	const arcs: DesktopArcItem[] = pieArcs.map((datum, segIdx) => {
 		const midAngle = (datum.startAngle + datum.endAngle) / 2;
 		const span = datum.endAngle - datum.startAngle;
-		const showFullLabel =
+		const fitsNarrowInside =
 			!datum.data.preferNumberKey && (datum.data.share >= MIN_LABEL_SHARE - 1e-9 || span >= MIN_LABEL_ANGLE - 1e-9);
+		// Room-first on desktop (Brief 4 / Session S2): every slice tries a full name on up to
+		// three lines first and only falls back to its 1-based number when no place is free.
+		const showFullLabel = !datum.data.preferNumberKey;
 		const sin = Math.sin(midAngle);
 		const cos = Math.cos(midAngle);
 		const side: "right" | "left" = sin >= -1e-6 ? "right" : "left";
 
-		let smallNumber: number | undefined;
-		let printNumber: number | undefined;
+		const rowNumber = rowPositionBySegKey.get(datum.data.key) ?? segIdx + 1;
+		const smallNumber: number | undefined = showFullLabel ? undefined : rowNumber;
+		const narrowOutside = !fitsNarrowInside;
+		const narrowNumber: number | undefined = narrowOutside ? rowNumber : undefined;
 		let nameLines: string[] = [];
 		let boxH: number;
-		const rowNumber = rowPositionBySegKey.get(datum.data.key) ?? segIdx + 1;
 		if (showFullLabel) {
 			const labelSource = datum.data.shortLabel || datum.data.label;
 			nameLines = labelSource ? wrapRingLabel(labelSource, 22) : [];
-			const isShortened =
-				nameLines.some((l) => l.includes("…")) ||
-				Boolean(datum.data.shortLabel && datum.data.shortLabel.trim() !== datum.data.label.trim());
-			if (isShortened) {
-				printNumber = rowNumber;
-				printNumberBySegKey.set(datum.data.key, rowNumber);
-			}
 			boxH = nameLines.length > 0 ? 24 + nameLines.length * 19 : 24;
 		} else {
-			smallNumber = rowNumber;
-			smallNumberBySegKey.set(datum.data.key, smallNumber);
 			boxH = 22;
 		}
 
-		// Narrow phone band label: percentage pill inside the 50 px band when full; number key outside otherwise.
+		// Narrow phone band label: percentage pill inside the 50 px band when >= 5.6 %; number key outside otherwise.
 		const midR = (NARROW_INNER_R + NARROW_OUTER_R) / 2;
 		const narrowOutR = outerRing ? 166 : NARROW_OUTER_R + 12;
-		const narrowOutside = !showFullLabel;
-		const narrowLabelText = showFullLabel ? datum.data.shareDirectLabel : String(smallNumber ?? "");
+		const narrowLabelText = !narrowOutside ? datum.data.shareDirectLabel : String(narrowNumber ?? "");
 		const narrowPillW = Math.ceil(estimateTextWidth(narrowLabelText, 14.5) + 4);
 		const narrowPillH = 21;
 		const narrowLabelX = narrowOutside
@@ -628,15 +737,18 @@ const ringData = $derived.by(() => {
 			sin,
 			cos,
 			side,
+			rowNumber,
 			showFullLabel,
 			smallNumber,
-			printNumber,
+			narrowNumber,
+			printNumber: undefined,
 			nameLines,
 			boxH,
 			textAnchor: side === "right" ? "start" : "end",
 			labelX: DESKTOP_CX,
 			labelY: DESKTOP_MIN_H / 2 - cos * (desktopEdgeR + 24),
 			leaderPoints: "",
+			leaderSegs: [],
 			narrowLabelX,
 			narrowLabelY,
 			narrowPillW,
@@ -678,6 +790,86 @@ const ringData = $derived.by(() => {
 		}
 	}
 
+	const demoteToNumber = (item: DesktopArcItem) => {
+		item.showFullLabel = false;
+		item.nameLines = [];
+		item.boxH = 22;
+		item.smallNumber = item.rowNumber;
+		item.printNumber = undefined;
+		item.narrowOutside = true;
+		item.narrowNumber = item.rowNumber;
+		const narrowOutR = outerRing ? 166 : NARROW_OUTER_R + 12;
+		item.narrowLabelX = Math.max(9, Math.min(NARROW_W - 9, Math.round((NARROW_CX + item.sin * narrowOutR) * 10) / 10));
+		item.narrowLabelY = Math.max(
+			11,
+			Math.min(narrowHeight - 11, Math.round((narrowCy - item.cos * narrowOutR) * 10) / 10),
+		);
+	};
+
+	const computeLeaderFor = (item: DesktopArcItem, ringCy: number): [Pt2, Pt2][] => {
+		const p0: Pt2 = {
+			x: Math.round((DESKTOP_CX + item.sin * (desktopEdgeR + 2)) * 10) / 10,
+			y: Math.round((ringCy - item.cos * (desktopEdgeR + 2)) * 10) / 10,
+		};
+		const p1: Pt2 = {
+			x: Math.round((DESKTOP_CX + item.sin * (desktopEdgeR + 10)) * 10) / 10,
+			y: Math.round((ringCy - item.cos * (desktopEdgeR + 10)) * 10) / 10,
+		};
+		const end: Pt2 = {
+			x: Math.round((item.side === "right" ? item.labelX - 5 : item.labelX + 5) * 10) / 10,
+			y: Math.round(item.labelY * 10) / 10,
+		};
+		const useElbow = item.side === "right" ? p1.x <= end.x : p1.x >= end.x;
+		if (useElbow) {
+			// When a label is displaced vertically along the ring curve, route via an outer
+			// knee if the straight chord p1->end would graze the ring or another slice's stub.
+			if (segmentCutsCircle(p1, end, DESKTOP_CX, ringCy, desktopEdgeR + 6)) {
+				const knee: Pt2 = { x: end.x, y: p1.y };
+				if (!segmentCutsCircle(p1, knee, DESKTOP_CX, ringCy, desktopEdgeR + 2)) {
+					item.leaderPoints = `${p0.x},${p0.y} ${p1.x},${p1.y} ${knee.x},${knee.y} ${end.x},${end.y}`;
+					item.leaderSegs = [
+						[p0, p1],
+						[p1, knee],
+						[knee, end],
+					];
+					return item.leaderSegs;
+				}
+			}
+			item.leaderPoints = `${p0.x},${p0.y} ${p1.x},${p1.y} ${end.x},${end.y}`;
+			item.leaderSegs = [
+				[p0, p1],
+				[p1, end],
+			];
+		} else {
+			item.leaderPoints = `${p0.x},${p0.y} ${end.x},${end.y}`;
+			item.leaderSegs = [[p0, end]];
+		}
+		return item.leaderSegs;
+	};
+
+	const labelBoxFor = (item: DesktopArcItem): Box2 => {
+		let maxW = 20;
+		if (item.showFullLabel) {
+			maxW = Math.max(
+				estimateTextWidth(item.segment.shareDirectLabel, 15.5),
+				...item.nameLines.map((l) => estimateTextWidth(l, 15.5)),
+			);
+		} else {
+			maxW = estimateTextWidth(String(item.smallNumber ?? ""), 15.5);
+		}
+		const left = item.side === "right" ? item.labelX : item.labelX - maxW;
+		const right = item.side === "right" ? item.labelX + maxW : item.labelX;
+		return {
+			left: left - 2,
+			right: right + 2,
+			top: item.labelY - item.boxH / 2 - 1,
+			bottom: item.labelY + item.boxH / 2 + 1,
+		};
+	};
+
+	const sideOuterAligned: Record<"right" | "left", boolean> = { right: false, left: false };
+	const seenLayoutStates = new Set<string>();
+
 	// Desktop side-label relaxation keeping svgWidth FIXED at DESKTOP_W (960) and ringCx FIXED at 480.
 	const layoutDesktopArcs = () => {
 		const sideTotalHeight = (side: "right" | "left") => {
@@ -685,7 +877,9 @@ const ringData = $derived.by(() => {
 			if (list.length === 0) return 0;
 			return list.reduce((sum, a) => sum + a.boxH, 0) + (list.length - 1) * gapY + 2 * padY;
 		};
-		const svgHeight = Math.max(DESKTOP_MIN_H, Math.ceil(Math.max(sideTotalHeight("right"), sideTotalHeight("left"))));
+		const rightH = sideTotalHeight("right");
+		const leftH = sideTotalHeight("left");
+		const svgHeight = Math.min(DESKTOP_MAX_H, Math.max(DESKTOP_MIN_H, Math.ceil(Math.max(rightH, leftH))));
 		const ringCy = svgHeight / 2;
 
 		for (const side of ["right", "left"] as const) {
@@ -718,81 +912,346 @@ const ringData = $derived.by(() => {
 			}
 		}
 
-		// Place labelX cleanly outside the ring contour; if any label would exceed the fixed 960 px edge,
-		// tighten wrapping or demote to a number key so the ring diameter and centre NEVER change.
-		let overflowed = false;
+		// Snapshot pass-start state so `changed` reflects actual net changes after both fitting
+		// and collision disambiguation (F1: prevents colliding pairs from skipping the S2 clearance check).
+		const prevState = arcs.map((a) => ({
+			showFullLabel: a.showFullLabel,
+			lines: a.nameLines.join("\n"),
+			boxH: a.boxH,
+		}));
+
+		// Place labelX cleanly outside the ring contour; measure actual free width beside the ring
+		// (wrapping onto up to three lines first before cutting, and only demoting when no place is free).
 		for (const item of arcs) {
 			const top = item.labelY - item.boxH / 2;
 			const bottom = item.labelY + item.boxH / 2;
 			const closestDy =
 				ringCy >= top && ringCy <= bottom ? 0 : Math.min(Math.abs(top - ringCy), Math.abs(bottom - ringCy));
 			const ringX = closestDy < desktopClearR ? Math.sqrt(desktopClearR * desktopClearR - closestDy * closestDy) : 0;
-			const offset = Math.max(14, ringX + 10);
+			const offset = sideOuterAligned[item.side] ? desktopClearR + 10 : Math.max(14, ringX + 10);
 			item.labelX = item.side === "right" ? DESKTOP_CX + offset : DESKTOP_CX - offset;
 
 			const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
-			const estW = item.showFullLabel
-				? Math.max(
-						...item.nameLines.map((l) => estimateTextWidth(l, 15.5)),
-						estimateTextWidth(item.segment.shareDirectLabel, 19),
-					)
-				: estimateTextWidth(String(item.smallNumber ?? ""), 17);
-
-			if (item.showFullLabel && estW > availW) {
-				// Re-wrap narrower if possible before demoting.
-				const tighterChars = Math.max(10, Math.floor((availW - 8) / 9.8));
-				const tighterLines = item.segment.shortLabel ? wrapRingLabel(item.segment.shortLabel, tighterChars) : [];
-				const tighterW = Math.max(
-					...tighterLines.map((l) => estimateTextWidth(l, 15.5)),
-					estimateTextWidth(item.segment.shareDirectLabel, 19),
-				);
-				if (tighterLines.length > 0 && tighterW <= availW) {
-					item.nameLines = tighterLines;
-					item.boxH = 24 + tighterLines.length * 19;
-					overflowed = true;
+			const labelSource = item.segment.shortLabel || item.segment.label;
+			if (item.showFullLabel && labelSource) {
+				const fitted = fitRingLabelLines(labelSource, availW, labelSource.includes("\n") ? 4 : 3, 15.5);
+				if (fitted.fits && fitted.lines.length > 0) {
+					item.nameLines = fitted.lines;
+					item.boxH = 24 + fitted.lines.length * 19;
 				} else if (!item.segment.isOther) {
-					item.showFullLabel = false;
-					item.nameLines = [];
-					item.boxH = 22;
-					const num = rowPositionBySegKey.get(item.segment.key) ?? arcs.indexOf(item) + 1;
-					item.smallNumber = num;
-					smallNumberBySegKey.set(item.segment.key, num);
-					item.narrowOutside = true;
-					const narrowOutR = outerRing ? 166 : NARROW_OUTER_R + 12;
-					item.narrowLabelX = Math.max(
-						9,
-						Math.min(NARROW_W - 9, Math.round((NARROW_CX + item.sin * narrowOutR) * 10) / 10),
-					);
-					item.narrowLabelY = Math.max(
-						11,
-						Math.min(narrowHeight - 11, Math.round((narrowCy - item.cos * narrowOutR) * 10) / 10),
-					);
-					overflowed = true;
+					demoteToNumber(item);
 				}
 			}
 		}
 
-		return { svgHeight, ringCy, overflowed };
+		// Guarantee two distinct segments on the same ring never end up shortened to the exact same text
+		// or cut before the first word that distinguishes them, even after fitting into availW (H1, F2).
+		const normWord = (w: string): string => w.replace(/[,;:]+$/, "").toLowerCase();
+		const isPrefix = (pfx: readonly string[], full: readonly string[]): boolean =>
+			pfx.length > 0 && pfx.length <= full.length && pfx.every((w, idx) => normWord(w) === normWord(full[idx]));
+
+		const groupCollidingIndices = (
+			rendered: readonly string[],
+			cutPrefixes: readonly (readonly string[] | null)[],
+			fullWords: readonly (readonly string[])[],
+		): number[][] => {
+			const parent = rendered.map((_, i) => i);
+			const find = (x: number): number => {
+				let cur = x;
+				while (parent[cur] !== cur) {
+					parent[cur] = parent[parent[cur]];
+					cur = parent[cur];
+				}
+				return cur;
+			};
+			for (let i = 0; i < rendered.length; i += 1) {
+				for (let j = i + 1; j < rendered.length; j += 1) {
+					const sameRendered = rendered[i].toLowerCase() === rendered[j].toLowerCase();
+					const cutI = cutPrefixes[i];
+					const cutJ = cutPrefixes[j];
+					const cutHit =
+						(cutI !== null && isPrefix(cutI, fullWords[j])) || (cutJ !== null && isPrefix(cutJ, fullWords[i]));
+					if (sameRendered || cutHit) {
+						const ra = find(i);
+						const rb = find(j);
+						if (ra !== rb) parent[rb] = ra;
+					}
+				}
+			}
+			const buckets = new Map<number, number[]>();
+			for (let i = 0; i < rendered.length; i += 1) {
+				const root = find(i);
+				const list = buckets.get(root) ?? [];
+				list.push(i);
+				buckets.set(root, list);
+			}
+			return [...buckets.values()];
+		};
+
+		const disambiguateDesktopGroup = (group: DesktopArcItem[], depth = 0): { lines: string[] }[] | null => {
+			if (group.length < 2 || depth > 6) return null;
+			const distinctSources = new Set(group.map((g) => (g.segment.shortLabel || g.segment.label).trim().toLowerCase()));
+			if (distinctSources.size < 2) return null;
+			const wordLists = group.map((g) => (g.segment.shortLabel || g.segment.label).trim().split(/\s+/).filter(Boolean));
+			const minLen = Math.min(...wordLists.map((w) => w.length));
+			let sharedPrefix = 0;
+			while (
+				sharedPrefix < minLen &&
+				wordLists.every((w) => w[sharedPrefix].toLowerCase() === wordLists[0][sharedPrefix].toLowerCase())
+			) {
+				sharedPrefix += 1;
+			}
+			let sharedSuffix = 0;
+			while (
+				sharedPrefix + sharedSuffix < minLen &&
+				wordLists.every(
+					(w) =>
+						w[w.length - 1 - sharedSuffix].toLowerCase() ===
+						wordLists[0][wordLists[0].length - 1 - sharedSuffix].toLowerCase(),
+				)
+			) {
+				sharedSuffix += 1;
+			}
+			const coreWordLists = wordLists.map((words) => {
+				const diffWords = words.slice(sharedPrefix, words.length - sharedSuffix);
+				return diffWords.length > 0 ? diffWords : words.slice(sharedPrefix);
+			});
+
+			// Keeps the first `keptPrefix` shared words. More than one is only worth it when
+			// the name then stands uncut, so the caller steps down until it does.
+			const tryFit = (keptPrefix: number): { lines: string[] }[] | null => {
+				const fittedList: { lines: string[] }[] = [];
+				const renderedCoreCut: (string[] | null)[] = [];
+				const renderedFull: string[] = [];
+				for (let k = 0; k < group.length; k += 1) {
+					const item = group[k];
+					const words = wordLists[k];
+					const coreWords = coreWordLists[k];
+					const core = coreWords.join(" ");
+					const kept = words.slice(0, keptPrefix).join(" ");
+					const prefixStr = sharedPrefix > 0 ? (kept ? `${kept} … ` : "… ") : "";
+					const attempt = core ? `${prefixStr}${core}` : (item.segment.shortLabel || item.segment.label).trim();
+					const availW = item.side === "right" ? DESKTOP_W - 8 - item.labelX : item.labelX - 8;
+					const fitted = fitRingLabelLines(attempt, availW, 3, 15.5);
+					if (!fitted.fits || fitted.lines.length === 0) return null;
+					fittedList.push(fitted);
+					const flat = fitted.lines.join(" ");
+					if (keptPrefix > 1 && flat.endsWith(" …")) return null;
+					renderedFull.push(flat);
+					if (flat.endsWith(" …")) {
+						const withoutTail = flat.slice(0, -2).trim();
+						const withoutHead =
+							prefixStr && withoutTail.toLowerCase().startsWith(prefixStr.trim().toLowerCase())
+								? withoutTail.slice(prefixStr.trim().length).trim()
+								: withoutTail;
+						const keptWords = withoutHead.split(/\s+/).filter(Boolean);
+						renderedCoreCut.push(keptWords.length > 0 ? keptWords : null);
+					} else {
+						renderedCoreCut.push(null);
+					}
+				}
+
+				// Refine any proper sub-group whose fitted cores still collide or cut before their differing word (F2).
+				const subGroups = groupCollidingIndices(renderedFull, renderedCoreCut, coreWordLists);
+				for (const subIndices of subGroups) {
+					if (subIndices.length < 2 || subIndices.length === group.length) continue;
+					const subItems = subIndices.map((idx) => group[idx]);
+					const refined = disambiguateDesktopGroup(subItems, depth + 1);
+					if (!refined) return null;
+					for (let j = 0; j < subIndices.length; j += 1) {
+						fittedList[subIndices[j]] = refined[j];
+					}
+				}
+
+				const finalRendered = fittedList.map((f) => f.lines.join(" ").toLowerCase());
+				if (new Set(finalRendered).size !== fittedList.length) return null;
+				// Verify no full-group collision remains unresolved when no proper sub-group split it.
+				const unresolved = subGroups.some((sg) => sg.length === group.length);
+				if (unresolved) return null;
+				return fittedList;
+			};
+
+			for (let kept = sharedPrefix - 1; kept > 1; kept -= 1) {
+				// Never stop on a joining word: "Unterhaltung und …" says less than "Unterhaltung …".
+				if (!/^\p{Lu}/u.test(wordLists[0][kept - 1])) continue;
+				const fitted = tryFit(kept);
+				if (fitted) return fitted;
+			}
+			return tryFit(Math.min(1, sharedPrefix)) ?? tryFit(0);
+		};
+
+		const visibleArcs = arcs.filter((a) => a.showFullLabel && a.nameLines.length > 0);
+		const arcRendered = visibleArcs.map((a) => a.nameLines.join(" "));
+		const arcSourceWords = visibleArcs.map((a) =>
+			(a.segment.shortLabel || a.segment.label).trim().split(/\s+/).filter(Boolean),
+		);
+		const arcCutPrefix = arcRendered.map((r) =>
+			r.endsWith(" …") ? r.slice(0, -2).trim().split(/\s+/).filter(Boolean) : null,
+		);
+		for (const indices of groupCollidingIndices(arcRendered, arcCutPrefix, arcSourceWords)) {
+			if (indices.length < 2) continue;
+			const group = indices.map((idx) => visibleArcs[idx]);
+			const chosen = disambiguateDesktopGroup(group);
+			if (chosen) {
+				for (let k = 0; k < group.length; k += 1) {
+					group[k].nameLines = chosen[k].lines;
+					group[k].boxH = 24 + chosen[k].lines.length * 19;
+				}
+			}
+		}
+
+		let changed = arcs.some(
+			(a, i) =>
+				a.showFullLabel !== prevState[i].showFullLabel ||
+				a.nameLines.join("\n") !== prevState[i].lines ||
+				Math.abs(a.boxH - prevState[i].boxH) > 0.5,
+		);
+		const stateSig = `${sideOuterAligned.right ? 1 : 0}${sideOuterAligned.left ? 1 : 0}:${arcs
+			.map((a) => `${a.showFullLabel ? 1 : 0}:${a.nameLines.join("|")}`)
+			.join(";")}`;
+		if (changed && seenLayoutStates.has(stateSig)) {
+			// Break 2-cycle width oscillations (e.g. 1-line disambiguated -> wider availW near pole -> 3-line full -> narrower)
+			// so the S2 clearance check always runs.
+			changed = false;
+		}
+		seenLayoutStates.add(stateSig);
+
+		// S2 clearance check: verify every full label stays inside the picture, does not overlap another
+		// label, and no leader line crosses another leader line, another label, or the ring itself.
+		// When crowded, demote the smallest-share full-labelled slice to a number.
+		for (const item of arcs) {
+			computeLeaderFor(item, ringCy);
+		}
+		if (!changed) {
+			const directVictims = new Set<DesktopArcItem>();
+			const crowdedSides = new Set<"right" | "left">();
+			const recordPairCollision = (a: DesktopArcItem, b: DesktopArcItem) => {
+				const cand = [a, b].filter((x) => x.showFullLabel);
+				if (cand.length > 0) {
+					cand.sort((x, y) => x.segment.share - y.segment.share || y.rowNumber - x.rowNumber);
+					directVictims.add(cand[0]);
+				} else {
+					crowdedSides.add(a.side);
+					crowdedSides.add(b.side);
+				}
+			};
+
+			for (const side of ["right", "left"] as const) {
+				if (sideTotalHeight(side) > DESKTOP_MAX_H) {
+					crowdedSides.add(side);
+				}
+			}
+
+			const boxes = arcs.map((a) => labelBoxFor(a));
+			for (let i = 0; i < arcs.length; i += 1) {
+				const a = arcs[i];
+				const ba = boxes[i];
+				if (
+					a.showFullLabel &&
+					(ba.top < padY - 2 || ba.bottom > svgHeight - padY + 2 || ba.left < 2 || ba.right > DESKTOP_W - 2)
+				) {
+					directVictims.add(a);
+				}
+				for (const [s1, s2] of a.leaderSegs) {
+					if (a.showFullLabel && segmentCutsCircle(s1, s2, DESKTOP_CX, ringCy, desktopEdgeR - 2)) {
+						directVictims.add(a);
+					}
+				}
+				for (let j = i + 1; j < arcs.length; j += 1) {
+					const b = arcs[j];
+					const bb = boxes[j];
+					let collides = ba.left < bb.right && bb.left < ba.right && ba.top < bb.bottom && bb.top < ba.bottom;
+					if (!collides) {
+						for (const [a1, a2] of a.leaderSegs) {
+							if (segmentHitsBox(a1, a2, bb)) {
+								collides = true;
+								break;
+							}
+							for (const [b1, b2] of b.leaderSegs) {
+								if (segmentsCross(a1, a2, b1, b2)) {
+									collides = true;
+									break;
+								}
+							}
+							if (collides) break;
+						}
+					}
+					if (!collides) {
+						for (const [b1, b2] of b.leaderSegs) {
+							if (segmentHitsBox(b1, b2, ba)) {
+								collides = true;
+								break;
+							}
+						}
+					}
+					if (collides) {
+						recordPairCollision(a, b);
+					}
+				}
+			}
+
+			const alignSides = new Set<"right" | "left">();
+			for (const side of crowdedSides) {
+				if (!sideOuterAligned[side]) alignSides.add(side);
+			}
+			for (const v of directVictims) {
+				if (!sideOuterAligned[v.side]) alignSides.add(v.side);
+			}
+			if (alignSides.size > 0) {
+				for (const side of alignSides) {
+					sideOuterAligned[side] = true;
+				}
+				seenLayoutStates.clear();
+				changed = true;
+			} else {
+				const candidates: DesktopArcItem[] = [...directVictims];
+				if (candidates.length === 0 && crowdedSides.size > 0) {
+					for (const a of arcs) {
+						if (a.showFullLabel && crowdedSides.has(a.side)) {
+							candidates.push(a);
+						}
+					}
+				}
+				candidates.sort((x, y) => x.segment.share - y.segment.share || y.rowNumber - x.rowNumber);
+				const victim = candidates[0] ?? null;
+				if (victim) {
+					demoteToNumber(victim);
+					seenLayoutStates.clear();
+					changed = true;
+				}
+			}
+		}
+
+		return { svgHeight, ringCy, changed };
 	};
 
 	let desktopLayout = layoutDesktopArcs();
-	if (desktopLayout.overflowed) {
+	for (let pass = 0; pass < arcs.length * 3 + 8 && desktopLayout.changed; pass += 1) {
 		desktopLayout = layoutDesktopArcs();
 	}
 
 	const { svgHeight, ringCy } = desktopLayout;
+	smallNumberBySegKey.clear();
+	narrowNumberBySegKey.clear();
+	printNumberBySegKey.clear();
 	for (const item of arcs) {
 		item.labelX = Math.round(item.labelX * 10) / 10;
 		item.labelY = Math.round(item.labelY * 10) / 10;
-		const p0x = Math.round((DESKTOP_CX + item.sin * (desktopEdgeR + 2)) * 10) / 10;
-		const p0y = Math.round((ringCy - item.cos * (desktopEdgeR + 2)) * 10) / 10;
-		const p1x = Math.round((DESKTOP_CX + item.sin * (desktopEdgeR + 10)) * 10) / 10;
-		const p1y = Math.round((ringCy - item.cos * (desktopEdgeR + 10)) * 10) / 10;
-		const endX = Math.round((item.side === "right" ? item.labelX - 5 : item.labelX + 5) * 10) / 10;
-		const useElbow = item.side === "right" ? p1x <= endX : p1x >= endX;
-		item.leaderPoints = useElbow
-			? `${p0x},${p0y} ${p1x},${p1y} ${endX},${item.labelY}`
-			: `${p0x},${p0y} ${endX},${item.labelY}`;
+		computeLeaderFor(item, ringCy);
+		if (!item.showFullLabel && item.smallNumber !== undefined) {
+			smallNumberBySegKey.set(item.segment.key, item.smallNumber);
+		} else {
+			if (item.narrowOutside && item.narrowNumber !== undefined) {
+				narrowNumberBySegKey.set(item.segment.key, item.narrowNumber);
+			}
+			const renderedFlat = item.nameLines.join(" ");
+			if (renderedFlat.includes("…")) {
+				item.printNumber = item.rowNumber;
+				printNumberBySegKey.set(item.segment.key, item.rowNumber);
+			} else {
+				item.printNumber = undefined;
+			}
+		}
 	}
 
 	// Plan responsive wrapping/shortening for ring-centre text against exact inscribed hole widths:
@@ -832,6 +1291,7 @@ const ringData = $derived.by(() => {
 	return {
 		arcs,
 		smallNumberBySegKey,
+		narrowNumberBySegKey,
 		printNumberBySegKey,
 		desktopWidth: DESKTOP_W,
 		desktopHeight: svgHeight,
@@ -1212,7 +1672,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								>
 									{item.segment.shareDirectLabel}
 								</text>
-							{:else if item.smallNumber !== undefined}
+							{:else if (item.smallNumber ?? item.narrowNumber) !== undefined}
 								<text
 									class="ring-label ring-label-num ring-label-narrow-num tnum"
 									x={item.narrowLabelX}
@@ -1221,7 +1681,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									dominant-baseline="central"
 									data-ring-label="number"
 								>
-									{item.smallNumber}
+									{item.smallNumber ?? item.narrowNumber}
 								</text>
 							{/if}
 						{/each}
@@ -1320,6 +1780,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 									colorShade={row.colorShade}
 									foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 									segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
+									narrowSegmentNumber={ringData.narrowNumberBySegKey.get(row.segmentKey)}
 									printSegmentNumber={ringData.printNumberBySegKey.get(row.segmentKey)}
 									subLabel={row.subLabel}
 									subLabelSegments={row.subLabelSegments}
@@ -1346,6 +1807,7 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 								colorShade={row.colorShade}
 								foldedInOther={row.segmentKey === "other" && row.colorSlot !== "other"}
 								segmentNumber={ringData.smallNumberBySegKey.get(row.segmentKey)}
+								narrowSegmentNumber={ringData.narrowNumberBySegKey.get(row.segmentKey)}
 								printSegmentNumber={ringData.printNumberBySegKey.get(row.segmentKey)}
 								subLabel={row.subLabel}
 								subLabelSegments={row.subLabelSegments}
@@ -1361,9 +1823,13 @@ const fallbackMaxShare = $derived(rows.reduce((max, r) => (r.reported !== false 
 			{#if sumSummaryDetail}
 				<details class="rank-sum-details" data-rank-sum-details data-print-expand>
 					<summary class="rank-sum-summary tnum">
-						<strong>{sumSummaryPrefix} {sumSummaryAmount}</strong>
+						<strong
+							>{sumSummaryPrefix} {sumSummaryAmount}{#if exactSumToggleLabel}
+								<span class="inline-sep" aria-hidden="true">{"\u00A0·"}</span>
+							{/if}</strong
+						>
 						{#if exactSumToggleLabel}
-							<span class="rank-sum-toggle">· {exactSumToggleLabel}</span>
+							<span class="rank-sum-toggle"> {exactSumToggleLabel}</span>
 						{/if}
 					</summary>
 					<p class="rank-sum-detail tnum" data-rank-sum-detail>{sumSummaryDetail}</p>

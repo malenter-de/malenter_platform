@@ -47,10 +47,11 @@ export async function startStaticServer(distDir) {
 	const server = http.createServer(async (req, res) => {
 		try {
 			const method = req.method ?? "GET";
-			const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
-			const rawPathname = decodeURIComponent(reqUrl.pathname);
-			const rewritten = resolveLatestRewrite(rawPathname, latestRewrites);
-			const effectivePathname = rewritten ?? rawPathname;
+			const rawRequestTarget = req.url ?? "/";
+			const rawPathPart = rawRequestTarget.split("?")[0] || "/";
+			const decodedPathname = decodeURIComponent(rawPathPart).replace(/\/{2,}/g, "/");
+			const rewritten = resolveLatestRewrite(decodedPathname, latestRewrites);
+			const effectivePathname = rewritten ?? decodedPathname;
 			const relPath = effectivePathname.replace(/^\/+/, "");
 			let target = path.resolve(resolvedRoot, relPath);
 			if (target !== resolvedRoot && !target.startsWith(`${resolvedRoot}${path.sep}`)) {
@@ -68,7 +69,7 @@ export async function startStaticServer(distDir) {
 				if (htaccessText) {
 					const evaluated = evaluateHtaccessHeaders(htaccessText, {
 						method,
-						requestTarget: rawPathname,
+						requestTarget: rawRequestTarget,
 						requestUri: "/404.html",
 						status: 404,
 					});
@@ -78,7 +79,7 @@ export async function startStaticServer(distDir) {
 					}
 				}
 				res.writeHead(404, errHeaders);
-				res.end(`Not found: ${reqUrl.pathname}`);
+				res.end(`Not found: ${rawPathPart}`);
 				return;
 			}
 			const data = await readFile(target);
@@ -87,7 +88,7 @@ export async function startStaticServer(distDir) {
 			if (htaccessText) {
 				const evaluated = evaluateHtaccessHeaders(htaccessText, {
 					method,
-					requestTarget: rawPathname,
+					requestTarget: rawRequestTarget,
 					requestUri: effectivePathname,
 					status: 200,
 				});

@@ -10,6 +10,7 @@ dataset = "wahlen"
 title = "Ergebnisse nach Wahlbezirken – Bundestags- und Europawahlen"
 publisher = "Die Bundeswahlleiterin"
 address = "https://www.bundeswahlleiterin.de"
+terms = "Reproduction and distribution permitted with source attribution (imprint of Die Bundeswahlleiterin)."
 
 [manual_check]
 month = 10

@@ -43,13 +43,15 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   `spec/api/beteiligungen.openapi.yaml`); `bevoelkerung`
   and `finanzstatistik` (load, release, freeze, answers);
   [`wahlen`](packages/wahlen/README.md) (internal `wahlen` schema, transactional
-  loader, DB read-back, pipeline wiring, places, parties, checks, answers and
-  freeze; `published.wahlen_*` release next); the budget portal
+  loader, DB read-back, pipeline wiring, places, parties, checks, answers,
+  freeze, and `published.wahlen_*` release with CSV/Parquet/manifest and frozen
+  `api/`); the budget portal
   `web/haushalt/` (live as a prototype at `haushalt.malenter.de` with frozen
   answers); the elections portal `web/wahlen/` (Start, All elections, One
   election, Places, One place, Over the years, Turnout, Council, Dates with
-  `.ics`, and Direct votes, against
-  `spec/api/wahlen.openapi.yaml`); and the deploy workflow `.github/workflows/haushalt.yml`. A running
+  `.ics`, Direct votes, Data, Method, Glossary, `/llms.txt`, `/en/llms.txt`,
+  and `/openapi.yaml`, against `spec/api/wahlen.openapi.yaml`); and the deploy
+  workflow `.github/workflows/haushalt.yml`. A running
   API server, the MCP server and the other datasets of
   [ARCHITECTURE.md](ARCHITECTURE.md) are still the plan; a decision in it
   is Kyell's, and the commit that changes one changes the document with

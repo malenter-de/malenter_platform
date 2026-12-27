@@ -155,7 +155,7 @@ class _FakePopulationCursor:
 
     def fetchall(self) -> list[tuple[Any, ...]]:
         q = self._db._last_sql
-        if "SELECT DISTINCT d.source_id, d.title FROM bevoelkerung.population p" in q:
+        if "SELECT DISTINCT" in q and "FROM bevoelkerung.population p" in q:
             exclude_source = self._db._last_params[1]
             pairs = sorted(
                 {
@@ -166,7 +166,11 @@ class _FakePopulationCursor:
                 key=lambda item: (item[0], item[1] or ""),
             )
             return pairs
-        if "SELECT p.reference_date, d.source_id FROM bevoelkerung.population p" in q:
+        if (
+            "SELECT p.reference_date," in q
+            and "p.residents" not in q
+            and "FROM bevoelkerung.population p" in q
+        ):
             return [
                 (ref_date, row[6]) for ref_date, row in sorted(self._db.existing_by_date.items())
             ]
@@ -1551,3 +1555,128 @@ def test_f7_l1_ties_real_timeline_title_writer_to_end_year_parser(
             file_bytes=1250,
             fetched_at="2027-07-01",
         )
+
+
+@pytest.mark.unit
+def test_rv2_low5_load_records_dataset_document_source(musterstadt_dir: Path) -> None:
+    """RV2 LOW-5: bevoelkerung passes dataset_id='bevoelkerung' to ensure_document."""
+    instance = load_instance(musterstadt_dir)
+    source = load_source(musterstadt_dir, "population")
+    wb = PopulationWorkbook(
+        reference_date=date(2025, 12, 31),
+        basis="Zensus 2022",
+        records=(MunicipalityPopulation("99055028", "Musterstadt", 500, 550, 1050),),
+    )
+    db = _FakePopulationDb()
+    load_population(
+        db,  # type: ignore[arg-type]
+        wb,
+        instance=instance,
+        source=source,
+        filename="pop_2025.xlsx",
+        sha256="a" * 64,
+        file_bytes=1024,
+        fetched_at="2026-12-17",
+    )
+    ds_inserts = [
+        (sql, params)
+        for sql, params in db.statements
+        if sql.startswith("INSERT INTO core.dataset_document_source")
+    ]
+    assert len(ds_inserts) == 1
+    assert ds_inserts[0][1] == (42, "bevoelkerung", source.id)
+
+
+@pytest.mark.unit
+def test_rv3_low4_loader_queries_use_dataset_document_source_mapping() -> None:
+    """RV3 LOW-4: population loader verification queries read core.dataset_document_source."""
+    import sqlite3
+
+    from bevoelkerung.load import (
+        _query_other_loaded_sources,
+        _verify_required_workbooks_loaded,
+        _verify_stored_rows_against_timeline,
+    )
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("ATTACH DATABASE ':memory:' AS core")
+    conn.execute("ATTACH DATABASE ':memory:' AS bevoelkerung")
+    conn.executescript(
+        """
+        CREATE TABLE core.document (
+            id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            title TEXT NOT NULL
+        );
+        CREATE TABLE core.dataset_document_source (
+            document_id INTEGER NOT NULL,
+            dataset_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            PRIMARY KEY (document_id, dataset_id)
+        );
+        CREATE TABLE bevoelkerung.population (
+            area_id INTEGER NOT NULL,
+            reference_date TEXT NOT NULL,
+            residents INTEGER NOT NULL,
+            basis TEXT,
+            document_id INTEGER NOT NULL
+        );
+
+        INSERT INTO core.document VALUES (10, 'other_dataset_source', 'Pop 2024');
+        INSERT INTO core.dataset_document_source VALUES
+            (10, 'bevoelkerung', 'musterland_population'),
+            (10, 'other_dataset', 'other_dataset_source');
+        INSERT INTO bevoelkerung.population VALUES (1, '2024-12-31', 1000, 'Zensus 2022', 10);
+        """
+    )
+
+    class _SqliteCur:
+        def __init__(self) -> None:
+            self._rows: list[tuple[Any, ...]] = []
+
+        def execute(self, sql: str, params: Any = ()) -> _SqliteCur:
+            cur = conn.execute(sql.replace("%s", "?"), tuple(params))
+            raw_rows = cur.fetchall()
+            converted: list[tuple[Any, ...]] = []
+            for row in raw_rows:
+                items = list(row)
+                if (
+                    items
+                    and isinstance(items[0], str)
+                    and len(items[0]) == 10
+                    and items[0][4] == "-"
+                ):
+                    items[0] = date.fromisoformat(items[0])
+                converted.append(tuple(items))
+            self._rows = converted
+            return self
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return list(self._rows)
+
+    cur: Any = _SqliteCur()
+    try:
+        # 1. _verify_required_workbooks_loaded sees 'musterland_population', not 'other_dataset_source'.
+        _verify_required_workbooks_loaded(
+            cur,
+            area_id=1,
+            required_workbook_source_id="musterland_population",
+            required_workbook_dates=frozenset({date(2024, 12, 31)}),
+        )
+        # 2. _query_other_loaded_sources does not mistake the same source for an "other" source.
+        assert _query_other_loaded_sources(cur, area_id=1, source_id="musterland_population") == {}
+        # 3. _verify_stored_rows_against_timeline finds the stored row under 'musterland_population'.
+        mismatched_timeline = PopulationTimeline(
+            area_name="Musterstadt",
+            figures=(TimelineFigure(date(2024, 12, 31), 9999, "Zensus 2022"),),
+        )
+        with pytest.raises(LoadError, match=r"2024-12-31.*1000.*9999"):
+            _verify_stored_rows_against_timeline(
+                cur,
+                area_id=1,
+                workbook_source_id="musterland_population",
+                timeline=mismatched_timeline,
+                skip_dates=frozenset(),
+            )
+    finally:
+        conn.close()

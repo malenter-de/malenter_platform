@@ -2327,3 +2327,49 @@ def test_l5_broken_entry_point_fails_pipeline_before_running(
     assert captured.out == ""
     assert "dataset.toml" in captured.err
     assert "stale_ds" in captured.err
+
+
+def test_l6_plan_notes_load_only_dataset_without_release_command(tmp_path: Path) -> None:
+    """L6: a dataset declaring load without [commands.release] emits the one-line load-only note."""
+    archive_dir = tmp_path / "datasets" / "DEMO" / "SENSORS"
+    (archive_dir / "2026.csv").parent.mkdir(parents=True, exist_ok=True)
+    (archive_dir / "2026.csv").write_bytes(b"ts,val\n2026-01-01,1\n")
+
+    inst_dir = tmp_path / "instances" / "demo"
+    (inst_dir / "sources").mkdir(parents=True, exist_ok=True)
+    (inst_dir / "instance.toml").write_text(
+        f'state = "SH"\n\n[area]\nars = "990550028028"\nname = "Musterstadt"\nlevel = "municipality"\n\n'
+        f'[archives]\ndatasets = "{tmp_path / "datasets"}"\nsensors = "{archive_dir}"\n\n'
+        '[datasets.demo_load_only]\ntitle = "Demo sensors"\ndescription = "Load-only test."\n'
+        'licence = "CC-BY-4.0"\ncadence = "daily"\n',
+        encoding="utf-8",
+    )
+    (inst_dir / "sources" / "demo_sensors.toml").write_text(
+        'id = "demo_sensors"\ndataset = "demo_load_only"\ntitle = "Sensors"\n'
+        'publisher = "Demo Office"\naddress = "https://example.invalid/sensors"\n'
+        'licence = "CC-BY-4.0"\n\n[load]\narchive = "sensors"\norder = 10\n\n'
+        '[[load.documents]]\npath = "2026.csv"\nfetched_at = "2026-12-25"\n',
+        encoding="utf-8",
+    )
+
+    manifest_path = tmp_path / "demo_dataset.toml"
+    manifest_path.write_text(
+        'id = "demo_load_only"\norder = 10\n\n[commands.load]\n'
+        'module = "demo_load_only"\nsubcommand = ["load"]\nrecipe = "demo-load"\n'
+        'args = ["--instance", "{instance}", "{file}"]\n',
+        encoding="utf-8",
+    )
+    load_only_entry = datasets.load_dataset_manifest(manifest_path)
+    registry = datasets.build_registry([load_only_entry])
+
+    buf = io.StringIO()
+    res = pipeline.run_pipeline(
+        inst_dir,
+        out_dir=tmp_path / "out",
+        plan_only=True,
+        stream=buf,
+        registry=registry,
+    )
+    assert any(s.kind == "load" and s.dataset == "demo_load_only" for s in res.steps)
+    assert not any(s.kind == "release" and s.dataset == "demo_load_only" for s in res.steps)
+    assert "No release step declared (load only): demo_load_only" in buf.getvalue()

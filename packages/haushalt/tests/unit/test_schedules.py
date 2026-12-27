@@ -746,8 +746,8 @@ def test_freeze_refuses_pre_migration_release_without_release_summary_check(
     haushalt_openapi_spec: Path,
     tmp_path: Path,
 ) -> None:
-    """Finding 3 (C3): a release predating migration 0037 (empty tables AND empty checks) must fail freeze."""
-    pre_0037 = replace(
+    """Finding 3 (C3): a release predating migration 0039 (empty tables AND empty checks) must fail freeze."""
+    pre_0039 = replace(
         sample_release,
         schedule_tables=(),
         schedule_rows=(),
@@ -755,10 +755,10 @@ def test_freeze_refuses_pre_migration_release_without_release_summary_check(
         schedule_checks=(),
     )
     with pytest.raises(ProblemError) as exc:
-        freeze_release(pre_0037, tmp_path / "pre_0037_api", spec_path=haushalt_openapi_spec)
+        freeze_release(pre_0039, tmp_path / "pre_0037_api", spec_path=haushalt_openapi_spec)
     assert exc.value.code == "missing_schedule_check"
     assert "budget-release" in exc.value.detail
-    assert not (tmp_path / "pre_0037_api").exists()
+    assert not (tmp_path / "pre_0039_api").exists()
 
 
 def test_cross_document_stock_compares_closing_against_next_accounts_opening() -> None:

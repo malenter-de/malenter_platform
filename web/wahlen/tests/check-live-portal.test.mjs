@@ -240,6 +240,7 @@ function handlePortalRequest(req, res, activeOrigin) {
 					`${activeOrigin}/orte/`,
 					`${activeOrigin}/ort/oberdorf/`,
 					`${activeOrigin}/termine/`,
+					`${activeOrigin}/daten/`,
 					...(faults.foreignSitemapUrl ? ["https://other.example/foreign/"] : []),
 				];
 		const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`;
@@ -260,6 +261,35 @@ function handlePortalRequest(req, res, activeOrigin) {
 			"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n",
 		);
 	}
+	if (pathname === "/llms.txt" || pathname === "/en/llms.txt") {
+		if (faults.llms404 && pathname === "/llms.txt") return respond(404, sec, "missing");
+		const headers = { ...sec, "content-type": "text/plain; charset=utf-8", "cache-control": "no-cache" };
+		if (!faults.llmsNoCors) headers["access-control-allow-origin"] = "*";
+		return respond(200, headers, "# Elections guide\n");
+	}
+	if (pathname === "/openapi.yaml") {
+		if (faults.openApi404) return respond(404, sec, "missing");
+		const ct = faults.openApiBadCt ? "text/plain; charset=utf-8" : "application/yaml; charset=utf-8";
+		return respond(
+			200,
+			{ ...sec, "content-type": ct, "cache-control": "no-cache", "access-control-allow-origin": "*" },
+			"openapi: 3.1.0\n",
+		);
+	}
+	if (
+		pathname === "/daten/wahlen/2026-03-01.1/api/v1/elections.json" ||
+		pathname === "/daten/wahlen/2026-03-01.1/votes.csv"
+	) {
+		const isJson = pathname.endsWith(".json");
+		const cc = faults.releaseFileBadCache ? "no-cache" : "public, max-age=31536000, immutable";
+		const headers = {
+			...sec,
+			"content-type": isJson ? "application/json; charset=utf-8" : "text/csv; charset=utf-8",
+			"cache-control": cc,
+		};
+		if (!faults.releaseFileNoCors) headers["access-control-allow-origin"] = "*";
+		return respond(200, headers, isJson ? "{}\n" : "a,b\n");
+	}
 
 	const validRoutes = new Set([
 		"/",
@@ -271,6 +301,7 @@ function handlePortalRequest(req, res, activeOrigin) {
 		"/orte/",
 		"/ort/oberdorf/",
 		"/termine/",
+		"/daten/",
 		"/hinweis/",
 	]);
 	if (validRoutes.has(pathname)) {
@@ -296,7 +327,9 @@ function handlePortalRequest(req, res, activeOrigin) {
 					: '<a href="/wahlen/">Wahlen</a><a href="/orte/">Orte</a><a href="/hinweis/">Hinweis</a><a href="#top">Top</a><a href="https://external.example/">Ext</a>'
 				: pathname === "/termine/"
 					? '<a href="/termine/wahlen.ics">ICS</a>'
-					: `<h1>${pathname}</h1>`;
+					: pathname === "/daten/"
+						? '<a href="/llms.txt">llms</a><a href="/en/llms.txt">en</a><a href="/openapi.yaml">spec</a><a href="/daten/wahlen/2026-03-01.1/api/v1/elections.json">api</a><a href="/daten/wahlen/2026-03-01.1/votes.csv">csv</a>'
+						: `<h1>${pathname}</h1>`;
 		return respond(
 			200,
 			{ ...sec, "content-type": htmlCt, "cache-control": pageCache },
@@ -424,6 +457,20 @@ test("each injected fault causes check-live-portal.mjs to fail and name the faul
 		],
 		["wrong .ics Content-Type", () => (faults.badIcsCt = true), /Calendar \/termine\/wahlen\.ics.*text\/calendar/],
 		["404 on .ics calendar", () => (faults.ics404 = true), /Calendar \/termine\/wahlen\.ics.*got 404/],
+		["404 on /llms.txt", () => (faults.llms404 = true), /Guide \/llms\.txt.*got 404/],
+		["missing CORS on /llms.txt", () => (faults.llmsNoCors = true), /Guide \/llms\.txt.*Access-Control-Allow-Origin/],
+		["404 on /openapi.yaml", () => (faults.openApi404 = true), /OpenAPI \/openapi\.yaml.*got 404/],
+		["wrong Content-Type on /openapi.yaml", () => (faults.openApiBadCt = true), /OpenAPI \/openapi\.yaml.*yaml/],
+		[
+			"non-immutable cache on release file",
+			() => (faults.releaseFileBadCache = true),
+			/Release file \/daten\/wahlen\/2026-03-01\.1\/.*immutable/,
+		],
+		[
+			"missing CORS on release file",
+			() => (faults.releaseFileNoCors = true),
+			/Release file \/daten\/wahlen\/2026-03-01\.1\/.*CORS \*/,
+		],
 		["bad HSTS header", () => (faults.badHsts = true), /Strict-Transport-Security/],
 		[
 			"missing X-Content-Type-Options on / only",

@@ -101,3 +101,45 @@ export function sumSentence(
 	}
 	return fill(t.sumDetailRowsDiffer, { exactAmount, rowsExact: formatEuroExact(rowsTotal, locale) });
 }
+
+export interface UnitGapCheck {
+	status: string;
+	accounts_sum_eur: number | null;
+	printed_row_eur: number | null;
+	gap_eur: number | null;
+}
+
+/**
+ * Format the accuracy note when individual account items do not add up to the
+ * printed row total in their source units (hh-tax-home L-1: single owner beside `sumSentence`).
+ * Suppresses 1,000 € rounding gaps on preliminary-report tax-overview rows.
+ */
+export function unitGapSentence(
+	check: UnitGapCheck,
+	{
+		row,
+		hasTaxOverviewSource,
+		locale,
+	}: {
+		row: number | null;
+		hasTaxOverviewSource: boolean;
+		locale: Locale;
+	},
+): string | null {
+	if (
+		row === null ||
+		(hasTaxOverviewSource && check.status === "rounding") ||
+		check.accounts_sum_eur === null ||
+		check.printed_row_eur === null ||
+		check.gap_eur === null ||
+		check.gap_eur === 0
+	) {
+		return null;
+	}
+	return fill(copy[locale].income.unitGapNote, {
+		row,
+		accountsExact: formatEuroExact(check.accounts_sum_eur, locale),
+		unitRowExact: formatEuroExact(check.printed_row_eur, locale),
+		gapExact: formatEuroExact(Math.abs(check.gap_eur), locale),
+	});
+}

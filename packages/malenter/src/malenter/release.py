@@ -294,7 +294,13 @@ def insert_release_sources_for_documents(
     release_id: int,
     document_ids: Sequence[int],
 ) -> None:
-    """Copy the distinct ``core.source`` rows of ``document_ids`` into ``published.source``."""
+    """Copy the distinct ``core.source`` rows of ``document_ids`` into ``published.source``.
+
+    Prefers the source recorded for the releasing dataset in
+    ``core.dataset_document_source`` and falls back to ``core.document.source_id``
+    so a shared file loaded first by another dataset still cites the releasing
+    dataset's own source.
+    """
     unique_ids = sorted({int(doc_id) for doc_id in document_ids})
     if not unique_ids:
         return
@@ -303,15 +309,19 @@ def insert_release_sources_for_documents(
         INSERT INTO published.source
             (release_id, source_id, title, publisher, address, licence)
         SELECT DISTINCT
-            %s,
+            r.id,
             s.id,
             s.title,
             s.publisher,
             s.address,
             s.licence
         FROM core.document d
-        JOIN core.source s ON s.id = d.source_id
+        JOIN core.source s ON TRUE
+        JOIN core.release r ON r.id = %s
+        LEFT JOIN core.dataset_document_source ds
+          ON ds.document_id = d.id AND ds.dataset_id = r.dataset_id
         WHERE d.id = ANY(%s)
+          AND s.id = COALESCE(ds.source_id, d.source_id)
         """,
         (release_id, unique_ids),
     )
@@ -384,7 +394,7 @@ def stage_release_dir(
     staging_dir = Path(tempfile.mkdtemp(prefix=f".{label}.tmp-", dir=dataset_dir))
     try:
         populate(staging_dir)
-    except Exception:
+    except BaseException:
         shutil.rmtree(staging_dir, ignore_errors=True)
         raise
     return staging_dir, release_dir
@@ -568,6 +578,7 @@ class DatasetReleaseSpec[TPreState, TContext, TResult]:
         ]
         | None
     ) = None
+    after_stage: Callable[[Path, TPreState | None], None] | None = None
 
     def release(
         self,
@@ -1177,12 +1188,10 @@ def release_dataset[TPreState, TContext, TResult](
                     project_name=instance.project_name,
                     files=data_files,
                 )
-                staging_dir, target_dir = stage_release_dir(
-                    out_dir,
-                    spec.dataset_id,
-                    label,
-                    lambda staging_dir: _write_validated_release_dir(
-                        staging_dir,
+
+                def _populate_staging(sdir: Path) -> None:
+                    _write_validated_release_dir(
+                        sdir,
                         dataset_id=spec.dataset_id,
                         exports=exports,
                         table_specs=table_specs,
@@ -1195,9 +1204,17 @@ def release_dataset[TPreState, TContext, TResult](
                         note=note,
                         license_text=license_text,
                         manifest_extra=prepared.manifest_extra,
-                    ),
+                    )
+                    if spec.after_stage is not None:
+                        spec.after_stage(sdir, pre_state)
+
+                staging_dir, target_dir = stage_release_dir(
+                    out_dir,
+                    spec.dataset_id,
+                    label,
+                    _populate_staging,
                 )
-    except Exception:
+    except BaseException:
         if staging_dir is not None:
             shutil.rmtree(staging_dir, ignore_errors=True)
         raise

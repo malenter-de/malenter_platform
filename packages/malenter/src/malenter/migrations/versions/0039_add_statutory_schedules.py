@@ -1,7 +1,7 @@
 """Add statutory budget schedules tables and release checks.
 
-Revision ID: 0037
-Revises: 0036
+Revision ID: 0039
+Revises: 0038
 Create Date: 2026-12-26
 
 Creates dedicated internal and published tables for statutory budget schedules
@@ -23,8 +23,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0037"
-down_revision = "0036"
+revision = "0039"
+down_revision = "0038"
 branch_labels = None
 depends_on = None
 
@@ -32,7 +32,7 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
     # haushalt.load: schedules_unreadable
     "ALTER TABLE haushalt.load ADD COLUMN IF NOT EXISTS schedules_unreadable jsonb",
-    "COMMENT ON COLUMN haushalt.load.schedules_unreadable IS 'JSON array of `{page, schedule, reason}` entries reported in `Reading.schedules_unreadable` (statutory schedule pages without readable table text or with undecodable coded fonts); null for loads written before migration 0037.'",
+    "COMMENT ON COLUMN haushalt.load.schedules_unreadable IS 'JSON array of `{page, schedule, reason}` entries reported in `Reading.schedules_unreadable` (statutory schedule pages without readable table text or with undecodable coded fonts); null for loads written before migration 0039.'",
     # published.haushalt_document: schedules_unreadable
     "ALTER TABLE published.haushalt_document ADD COLUMN IF NOT EXISTS schedules_unreadable jsonb NOT NULL DEFAULT '[]'::jsonb",
     "COMMENT ON COLUMN published.haushalt_document.schedules_unreadable IS 'JSON array of `{page, schedule, reason}` entries where a statutory schedule page had no readable table text or undecodable coded fonts.'",
@@ -460,12 +460,12 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
 
 
 def upgrade() -> None:
-    """Apply revision 0037."""
+    """Apply revision 0039."""
     for statement in UPGRADE_STATEMENTS:
         op.execute(statement)
 
 
 def downgrade() -> None:
-    """Revert revision 0037."""
+    """Revert revision 0039."""
     for statement in DOWNGRADE_STATEMENTS:
         op.execute(statement)

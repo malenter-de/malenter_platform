@@ -1,0 +1,65 @@
+table: published.wahlen_date
+description: >-
+  One coming election read from the instance's checked `coming.toml` at release
+  time, omitting dates already due on or before the release date.
+primary_key: [release_id, ars, position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: position
+    type: integer
+    description: 1-based chronological order matching the frozen coming-elections answer.
+    unit: position
+  - name: kind
+    type: text
+    description: Kind of coming election.
+    codes: [federal, european, state, district_council, municipal_council, mayor, district_administrator, state_referendum, municipal_referendum]
+  - name: title_de
+    type: text
+    description: German title of the coming election.
+  - name: title_en
+    type: text
+    description: English title of the coming election.
+  - name: certainty
+    type: text
+    description: >-
+      How certain the date is (`fixed` one day, `window` legal period,
+      `calculated` from a term, `announced` year only).
+    codes: [fixed, window, calculated, announced]
+  - name: year
+    type: smallint
+    description: Expected calendar year of the election.
+    unit: year
+  - name: when_de
+    type: text
+    description: German reader-facing timing phrase.
+  - name: when_en
+    type: text
+    description: English reader-facing timing phrase.
+  - name: from_date
+    type: date
+    nullable: true
+    description: Election day or start of the legal window; null when `certainty` is `announced`.
+  - name: to_date
+    type: date
+    nullable: true
+    description: Election day or end of the legal window; null when `certainty` is `announced`.
+  - name: note_de
+    type: text
+    nullable: true
+    description: Optional German explanatory note on the date; null when none applies.
+  - name: note_en
+    type: text
+    nullable: true
+    description: Optional English explanatory note on the date; null when none applies.
+  - name: source_url
+    type: text
+    description: Official page or statute the date follows from.
+  - name: checked_on
+    type: date
+    description: Calendar day a person last checked `source_url`.

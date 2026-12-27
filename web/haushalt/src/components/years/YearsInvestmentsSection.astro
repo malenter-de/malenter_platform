@@ -6,6 +6,7 @@ import type { PreparedTrendInvestments } from "../../lib/investments.ts";
 import { formatSupplementShortTag, type SupplementNoticeData } from "../../lib/supplements.ts";
 import { fill } from "../../lib/text.ts";
 import { buildInvestmentsAnswerSentence, type YearsCopy } from "../../lib/years-overview.ts";
+import InlinePart from "../InlinePart.astro";
 import InvestmentsYearsChart from "../InvestmentsYearsChart.svelte";
 
 interface Props {
@@ -39,12 +40,16 @@ const invAnswerSentence = buildInvestmentsAnswerSentence(trendInvestments.rows, 
 >
 	<div class="wrap section-stack">
 		<h2 id="trend-investments-heading" class="display-md">
-			{tr.investmentsHeadingQuestion}
+			<InlinePart sep={Boolean(trendInvSupplementNotice && trendPageSupplementNotice)}>
+				{tr.investmentsHeadingQuestion}
+			</InlinePart>
 			{trendInvSupplementNotice && trendPageSupplementNotice && (
-				<span class="section-supp-tag" data-section-supplement-tag>
-					{" · "}
-					{formatSupplementShortTag(trendInvSupplementNotice.supplementNumber, locale)}
-				</span>
+				<>
+					{" "}
+					<span class="section-supp-tag" data-section-supplement-tag>
+						{formatSupplementShortTag(trendInvSupplementNotice.supplementNumber, locale)}
+					</span>
+				</>
 			)}
 		</h2>
 		{invAnswerSentence && (
@@ -71,17 +76,20 @@ const invAnswerSentence = buildInvestmentsAnswerSentence(trendInvestments.rows, 
 				/>
 
 				<p class="section-source-line" data-section-source="investments">
-					<span class="source-prefix">{tr.sectionSourcePrefix}</span> {budgetSourcesText}
+					<InlinePart sep>
+						<span class="source-prefix">{tr.sectionSourcePrefix}</span> {budgetSourcesText}
+					</InlinePart>
 					{newestPlanDoc && (
 						<>
-							{" · "}
-							<a class="source-link" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
-								{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
-							</a>{" "}
-							<span>{`(${t.source.leavingNotice})`}</span>
+							{" "}
+							<InlinePart sep>
+								<a class="source-link" href={newestPlanDoc.official_url} rel="noopener noreferrer external">
+									{fill(t.source.linkLabel, { host: urlHost(newestPlanDoc.official_url) })}
+								</a>{" "}
+								<span>{`(${t.source.leavingNotice})`}</span>
+							</InlinePart>
 						</>
-					)}
-					{" · "}
+					)}{" "}
 					<a class="source-link" href={routes.data[locale]}>
 						{t.nav.data}
 					</a>

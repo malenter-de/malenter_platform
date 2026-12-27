@@ -1150,3 +1150,72 @@ def test_render_license_text_names_csv_and_parquet_files() -> None:
     )
     assert "indicators.csv" in text
     assert "indicators.parquet" in text
+
+
+def test_release_select_names_the_source_each_row_was_loaded_under() -> None:
+    """The row's own source stands, also where one file was loaded under two finance sources."""
+    import sqlite3
+
+    from finanzstatistik.release import _SELECT_LOADED_SQL
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("ATTACH DATABASE ':memory:' AS core")
+    conn.execute("ATTACH DATABASE ':memory:' AS finanzstatistik")
+    conn.executescript(
+        """
+        CREATE TABLE core.area (id INTEGER PRIMARY KEY, ars TEXT NOT NULL, name TEXT NOT NULL);
+        CREATE TABLE core.source (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            publisher TEXT NOT NULL,
+            address TEXT NOT NULL,
+            licence TEXT
+        );
+        CREATE TABLE core.document (
+            id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            official_url TEXT NOT NULL,
+            sha256 TEXT NOT NULL
+        );
+        CREATE TABLE core.dataset_document_source (
+            document_id INTEGER NOT NULL,
+            dataset_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            PRIMARY KEY (document_id, dataset_id)
+        );
+        CREATE TABLE finanzstatistik.indicator (
+            area_id INTEGER NOT NULL,
+            fiscal_year INTEGER NOT NULL,
+            indicator TEXT NOT NULL,
+            value TEXT NOT NULL,
+            unit TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            document_id INTEGER NOT NULL,
+            page INTEGER
+        );
+
+        INSERT INTO core.area VALUES (1, '999950028028', 'Musterstadt');
+        INSERT INTO core.source VALUES
+            ('other_src', 'Other', 'Pub', 'https://other.example', 'CC-BY-4.0'),
+            ('fs_src', 'Finance Stats', 'Stats', 'https://stats.example', 'DL-DE-BY-2.0'),
+            ('fallback_src', 'Fallback', 'Stats', 'https://fallback.example', 'DL-DE-BY-2.0');
+        INSERT INTO core.document VALUES
+            (10, 'other_src', 'https://stats.example/2023.xlsx', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
+            (11, 'other_src', 'https://stats.example/2024.xlsx', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+        INSERT INTO core.dataset_document_source VALUES
+            (10, 'finanzstatistik', 'fs_src'),
+            (10, 'other_ds', 'other_src');
+        INSERT INTO finanzstatistik.indicator VALUES
+            (1, 2023, 'debt_core_total', '100', 'EUR', 'fs_src', 10, NULL),
+            (1, 2023, 'debt_core_total', '100', 'EUR', 'fallback_src', 10, NULL),
+            (1, 2024, 'debt_core_total', '200', 'EUR', 'fallback_src', 11, NULL);
+        """
+    )
+    sql = _SELECT_LOADED_SQL.replace("%s", "?")
+    rows = conn.execute(sql, ("999950028028",)).fetchall()
+    conn.close()
+    assert [(row[2], row[6]) for row in rows] == [
+        (2023, "fallback_src"),
+        (2023, "fs_src"),
+        (2024, "fallback_src"),
+    ]

@@ -125,3 +125,23 @@ export function formatGapPeriod(from: string, to: string, locale: Locale): strin
 export function readableUnitNumber(number: string): string {
 	return number.replace(/^0+(?=\d)/, "");
 }
+
+/**
+ * Format a byte count in decimal SI units (B, kB, MB) without arithmetic operators:
+ * shifts the decimal point via string slicing and lets Intl.NumberFormat round.
+ */
+export function formatBytes(bytes: number | null | undefined, locale: Locale): string {
+	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return DASH;
+	const digits = String(bytes).replace(/\..*$/, "");
+	if (digits.length <= 3) {
+		return `${formatters[locale].integer.format(Number(digits))}${NBSP}B`;
+	}
+	if (digits.length <= 6) {
+		const kb = Number(`${digits.slice(0, -3)}.${digits.slice(-3)}`);
+		const formatted =
+			digits.length === 6 ? formatters[locale].integer.format(kb) : formatters[locale].decimal.format(kb);
+		return `${formatted}${NBSP}kB`;
+	}
+	const mb = Number(`${digits.slice(0, -6)}.${digits.slice(-6)}`);
+	return `${formatters[locale].decimal.format(mb)}${NBSP}MB`;
+}

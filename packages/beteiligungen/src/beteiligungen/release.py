@@ -28,7 +28,7 @@ from beteiligungen.instance import load_instance_state
 from haushaltsrecht import StateProfile, get_state_profile
 from malenter.freeze import is_valid_uri
 from malenter.instance import InstanceConfig
-from malenter.organisations import load_organisations_config
+from malenter.organisations import load_organisations_config, periods_overlap
 from malenter.release import (
     DEFAULT_PROJECT_NAME,
     DatasetReleaseSpec,
@@ -97,6 +97,13 @@ FACT_COLUMNS: tuple[str, ...] = (
     "selected",
     "conflict_status",
     "basis_inferred",
+    "footnote",
+    "note",
+)
+
+# Public German note when a source table prints a year column without stating plan vs actual.
+_UNSTATED_BASIS_NOTE_DE = (
+    "Das Dokument gibt nicht an, ob es sich um einen Plan- oder einen Ist-Wert handelt."
 )
 
 CHECK_COLUMNS: tuple[str, ...] = (
@@ -209,7 +216,8 @@ _SELECT_LOADED_FACTS_SQL = """
         s.publisher,
         s.address,
         s.licence,
-        f.basis_inferred
+        f.basis_inferred,
+        f.footnote
     FROM beteiligungen.holding_fact f
     JOIN core.area a ON a.id = f.area_id
     JOIN core.organisation o ON o.id = f.organisation_id
@@ -272,14 +280,14 @@ _INSERT_PUBLISHED_FACT_SQL = """
         fiscal_year, metric, basis, value, unit, precision_eur,
         overview, printed_name, document_year, document_kind, document_title,
         official_url, document_sha256, page, source_line,
-        selected, conflict_status, basis_inferred
+        selected, conflict_status, basis_inferred, footnote, note
     )
     VALUES (
         %s, %s, %s, %s, %s,
         %s, %s, %s, %s, %s, %s,
         %s, %s, %s, %s, %s,
         %s, %s, %s, %s,
-        %s, %s, %s
+        %s, %s, %s, %s, %s
     )
 """
 
@@ -318,7 +326,7 @@ _SELECT_PUBLISHED_FACTS_SQL = """
         fiscal_year, metric, basis, value, unit, precision_eur,
         overview, printed_name, document_year, document_kind, document_title,
         official_url, document_sha256, page, source_line,
-        selected, conflict_status, basis_inferred
+        selected, conflict_status, basis_inferred, footnote, note
     FROM published.beteiligungen_fact
     WHERE release_id = %s
     ORDER BY
@@ -402,6 +410,7 @@ class _ReleasePreState:
     allowed_org_periods: tuple[tuple[str, date | None], ...]
     selected_by_id: dict[int, bool] = field(default_factory=dict)
     conflict_status_by_id: dict[int, str] = field(default_factory=dict)
+    note_by_id: dict[int, str | None] = field(default_factory=dict)
     conflict_checks: list[ConflictCheckRow] = field(default_factory=list)
     recomputed_sum_checks: dict[tuple[str, str, str, str], tuple[Decimal, str, str | None]] = field(
         default_factory=dict
@@ -471,39 +480,89 @@ def _selection_rank(item: FactSelectionInput) -> tuple[int, int, int, int, str, 
     return (explicit_prio, item.document_year, kind_prio, ov_prio, item.document_sha256, evidence)
 
 
+def _outside_period_note(
+    fiscal_year: int,
+    periods: Sequence[tuple[date | None, date | None]],
+) -> str | None:
+    """Return a German reader note when ``fiscal_year`` lies outside every validity period."""
+    if not periods:
+        return None
+    year_start = date(fiscal_year, 1, 1)
+    year_end = date(fiscal_year, 12, 31)
+    if any(periods_overlap(vf, vt, year_start, year_end) for vf, vt in periods):
+        return None
+    # German reader-facing notes per AGENTS.md (note fields are German).
+    if all(vt is not None and vt < year_start for _vf, vt in periods):
+        last_to = max(vt for _vf, vt in periods if vt is not None)
+        return (
+            f"Das Geschäftsjahr {fiscal_year} liegt nach dem Ende des Bestehenszeitraums "
+            f"der Organisation (beendet am {last_to.strftime('%d.%m.%Y')})."
+        )
+    if all(vf is not None and vf > year_end for vf, _vt in periods):
+        first_from = min(vf for vf, _vt in periods if vf is not None)
+        return (
+            f"Das Geschäftsjahr {fiscal_year} liegt vor dem Beginn des Bestehenszeitraums "
+            f"der Organisation (ab {first_from.strftime('%d.%m.%Y')})."
+        )
+    return (
+        f"Das Geschäftsjahr {fiscal_year} liegt außerhalb jedes Bestehenszeitraums "
+        "der Organisation."
+    )
+
+
+def _compose_fact_note(
+    *,
+    basis: str,
+    fiscal_year: int,
+    periods: Sequence[tuple[date | None, date | None]],
+) -> str | None:
+    """Combine reader-facing German notes for ``unstated`` basis and out-of-period years."""
+    parts: list[str] = []
+    if basis == "unstated":
+        parts.append(_UNSTATED_BASIS_NOTE_DE)
+    outside = _outside_period_note(fiscal_year, periods)
+    if outside is not None:
+        parts.append(outside)
+    return " ".join(parts) if parts else None
+
+
 def resolve_fact_selections(
     items: Sequence[FactSelectionInput],
 ) -> tuple[dict[int, bool], dict[int, str], list[ConflictCheckRow]]:
-    """Select one winning reading per ``(ars, organisation_key, holder_key, fiscal_year, metric, basis)``.
+    """Select winning readings per ``(ars, organisation_key, holder_key, fiscal_year, metric)``.
 
-    Actual and planned figures stay in separate groups. When multiple readings
-    exist for the same group, all stay readable; the winner receives
-    ``selected=True`` and a :class:`ConflictCheckRow` records whether they agree
-    (``agrees``) or differ (``differs``).
+    Actual and planned figures stay in separate groups. A printed ``actual`` or
+    printed ``plan`` (``basis_inferred=False``) beats ``unstated`` readings in
+    the same slot so ``unstated`` stays readable with ``selected=False`` and is
+    compared alongside the winning group. When neither a printed ``actual`` nor
+    a printed ``plan`` exists, ``unstated`` wins its own slot.
     """
-    groups: dict[tuple[str, str, str | None, int, str, str], list[FactSelectionInput]] = (
-        defaultdict(list)
-    )
+    slots: dict[tuple[str, str, str | None, int, str], list[FactSelectionInput]] = defaultdict(list)
     for item in items:
-        key = (
+        slot_key = (
             item.ars,
             item.organisation_key,
             item.holder_key,
             item.fiscal_year,
             item.metric,
-            item.basis,
         )
-        groups[key].append(item)
+        slots[slot_key].append(item)
 
     selected_by_id: dict[int, bool] = {}
     conflict_status_by_id: dict[int, str] = {}
     conflict_checks: list[ConflictCheckRow] = []
 
-    for (ars, org_key, holder_key, fiscal_year, metric, basis), members in sorted(
-        groups.items(),
-        key=lambda kv: (kv[0][0], kv[0][1], kv[0][2] or "", kv[0][3], kv[0][4], kv[0][5]),
-    ):
-        winner = max(members, key=_selection_rank)
+    def _record_group(
+        *,
+        ars: str,
+        org_key: str,
+        holder_key: str | None,
+        fiscal_year: int,
+        metric: str,
+        group_basis: str,
+        winner: FactSelectionInput,
+        members: Sequence[FactSelectionInput],
+    ) -> None:
         distinct_values = {m.value.normalize() for m in members}
         if len(members) == 1:
             status = "single"
@@ -518,7 +577,7 @@ def resolve_fact_selections(
 
         if len(members) > 1:
             holder_part = f"@{holder_key}" if holder_key is not None else ""
-            subject = f"{org_key}{holder_part}:{fiscal_year}:{metric}:{basis}"
+            subject = f"{org_key}{holder_part}:{fiscal_year}:{metric}:{group_basis}"
             distinct_docs = len({m.document_sha256 for m in members})
             if distinct_docs == 1:
                 subject_desc = f"{len(members)} readings in 1 document"
@@ -542,6 +601,64 @@ def resolve_fact_selections(
                     status=status,
                     note=note,
                 )
+            )
+
+    for (ars, org_key, holder_key, fiscal_year, metric), slot_items in sorted(
+        slots.items(),
+        key=lambda kv: (kv[0][0], kv[0][1], kv[0][2] or "", kv[0][3], kv[0][4]),
+    ):
+        actuals = [m for m in slot_items if m.basis == "actual"]
+        plans = [m for m in slot_items if m.basis == "plan"]
+        unstateds = [m for m in slot_items if m.basis == "unstated"]
+
+        has_printed_actual = any(not m.basis_inferred for m in actuals)
+        has_printed_plan = any(not m.basis_inferred for m in plans)
+
+        if actuals:
+            actual_winner = max(actuals, key=_selection_rank)
+            actual_members = (
+                [*actuals, *unstateds] if (unstateds and has_printed_actual) else actuals
+            )
+            _record_group(
+                ars=ars,
+                org_key=org_key,
+                holder_key=holder_key,
+                fiscal_year=fiscal_year,
+                metric=metric,
+                group_basis="actual",
+                winner=actual_winner,
+                members=actual_members,
+            )
+
+        if plans:
+            plan_winner = max(plans, key=_selection_rank)
+            plan_members = (
+                [*plans, *unstateds]
+                if (unstateds and not has_printed_actual and has_printed_plan)
+                else plans
+            )
+            _record_group(
+                ars=ars,
+                org_key=org_key,
+                holder_key=holder_key,
+                fiscal_year=fiscal_year,
+                metric=metric,
+                group_basis="plan",
+                winner=plan_winner,
+                members=plan_members,
+            )
+
+        if unstateds and not has_printed_actual and not has_printed_plan:
+            unstated_winner = max(unstateds, key=_selection_rank)
+            _record_group(
+                ars=ars,
+                org_key=org_key,
+                holder_key=holder_key,
+                fiscal_year=fiscal_year,
+                metric=metric,
+                group_basis="unstated",
+                winner=unstated_winner,
+                members=unstateds,
             )
 
     return selected_by_id, conflict_status_by_id, conflict_checks
@@ -647,6 +764,8 @@ def _norm_fact_row(row: Sequence[Any]) -> tuple[Any, ...]:
         bool(row[19]),
         str(row[20]),
         bool(row[21]),
+        None if row[22] is None else str(row[22]),
+        None if row[23] is None else str(row[23]),
     )
 
 
@@ -801,8 +920,13 @@ def _prepare_release(
         )
         raise ReleaseError(msg)
 
+    periods_by_org: dict[str, list[tuple[date | None, date | None]]] = defaultdict(list)
+    for org_row in org_rows:
+        periods_by_org[str(org_row[0])].append((org_row[10], org_row[11]))
+
     sources_by_id: dict[str, SourceRow] = {}
     selection_inputs: list[FactSelectionInput] = []
+    note_by_id: dict[int, str | None] = {}
     years: list[int] = []
     facts_by_doc_entity: dict[tuple[str, str, str, int], dict[str, Decimal]] = defaultdict(dict)
 
@@ -821,23 +945,39 @@ def _prepare_release(
                 licence=None if row[24] is None else str(row[24]),
                 require_licence=False,
             )
+        row_id = int(row[0])
+        org_key = str(row[3])
         fiscal_year = int(row[5])
         metric = str(row[6])
-        val = Decimal(str(row[8]))
+        basis = str(row[7])
+        basis_inferred = bool(row[25])
         overview = str(row[11])
+        if basis == "actual" and basis_inferred and overview != "nr16_investments":
+            msg = (
+                f"Loaded holdings facts still contain pre-upgrade inferred actual rows "
+                f"(e.g. {org_key} {fiscal_year} {metric} in {overview}); "
+                "load the holdings documents again before releasing."
+            )
+            raise ReleaseError(msg)
+        val = Decimal(str(row[8]))
         printed_name = str(row[12])
         doc_sha = str(row[17]).strip()
         facts_by_doc_entity[(doc_sha, overview, printed_name, fiscal_year)][metric] = val
         years.append(fiscal_year)
+        note_by_id[row_id] = _compose_fact_note(
+            basis=basis,
+            fiscal_year=fiscal_year,
+            periods=periods_by_org.get(org_key, ()),
+        )
         selection_inputs.append(
             FactSelectionInput(
-                row_id=int(row[0]),
+                row_id=row_id,
                 ars=str(row[1]).strip(),
-                organisation_key=str(row[3]),
+                organisation_key=org_key,
                 holder_key=None if row[4] is None else str(row[4]),
                 fiscal_year=fiscal_year,
                 metric=metric,
-                basis=str(row[7]),
+                basis=basis,
                 value=val,
                 overview=overview,
                 document_year=int(row[13]),
@@ -845,13 +985,14 @@ def _prepare_release(
                 document_sha256=doc_sha,
                 page=None if row[18] is None else int(row[18]),
                 source_line=None if row[19] is None else int(row[19]),
-                basis_inferred=bool(row[25]),
+                basis_inferred=basis_inferred,
             )
         )
 
     selected_by_id, status_by_id, conflict_checks = resolve_fact_selections(selection_inputs)
     pre_state.selected_by_id = selected_by_id
     pre_state.conflict_status_by_id = status_by_id
+    pre_state.note_by_id = note_by_id
     pre_state.conflict_checks = conflict_checks
 
     # Recompute printed-sum check verdicts (and fact-backed computed values) inside release().
@@ -1028,6 +1169,8 @@ def _make_release_spec() -> DatasetReleaseSpec[
             st.selected_by_id[row_id],
             st.conflict_status_by_id[row_id],
             bool(row[25]),
+            None if row[26] is None else str(row[26]),
+            st.note_by_id.get(row_id),
         )
 
     def _to_check_row(release_id: int, row: Sequence[Any]) -> tuple[Any, ...]:
