@@ -19,38 +19,35 @@ import re
 from collections import deque
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
-from statistics import median
 
 from budget_pdf._table_primitives import (
     _PURE_FOOTNOTE_MARKER_RE,
+    _SUPERSCRIPT_RE,
     _assign_row_cells_and_markers,
+    _assign_word_to_anchor,
+    _ColAnchor,
     _collect_header_column_markers,
     _detect_table_scale_eur,
     _extract_cell_markers,
     _extract_page_footnotes,
+    _filter_superscripts,
     _filter_superscripts_with_markers,
     _find_unit_scales_in_text,
+    _is_footer_line,
+    _is_footnote_line,
     _is_inline_numbered_footnote_start,
     _is_standalone_footnote_marker_line,
+    _join_adjacent_numeric_words,
     _match_unit_scale_in_text,
     _norm_fn_marker,
+    _norm_ws,
     _parse_cell_decimal,
+    _parse_german_decimal,
     _parse_year_token_with_markers,
+    _precision_from_token,
     _try_parse_mid_table_star_footnote,
-)
-from budget_pdf._table_primitives import (
-    _ColAnchor as _ColAnchor,
-)
-from budget_pdf._table_primitives import (
-    _is_footer_line as _tp_is_footer_line,
-)
-from budget_pdf._table_primitives import (
-    _is_footnote_line as _tp_is_footnote_line,
-)
-from budget_pdf._table_primitives import (
-    _join_adjacent_numeric_words as _tp_join_adjacent_numeric_words,
 )
 from budget_pdf.text import Line, Page, Word, read_pages, scan_pages_matching_tokens
 from haushaltsrecht import (
@@ -79,19 +76,12 @@ _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 _EXACT_YEAR_RE = re.compile(r"^(19\d{2}|20\d{2})$")
 _VE_YEAR_RE = re.compile(r"^(19\d{2}|20\d{2})(ff\.?)?$", re.IGNORECASE)
 _DATE_RE = re.compile(r"\b(\d{2})\.(\d{2})\.(19\d{2}|20\d{2})\b")
-_SUPERSCRIPT_RE = re.compile(r"^\d+\)$")
-_PAGE_NUMBER_ONLY_RE = re.compile(r"^(?:\d{1,3}|\d{1,3}\s*/\s*\d{1,3}|-\s*\d{1,3}\s*-)$")
 _FOOTNOTE_LINE_RE = re.compile(r"^(\d+)\)\s*(.+)$")
-_NUMERIC_TOKEN_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?[+-]?$")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _UNREADABLE_UNKNOWN_THRESHOLD = 20
 
 
 # --- Shared low-level helpers -----------------------------------------------
-
-
-def _norm_ws(text: str) -> str:
-    return " ".join(text.split())
 
 
 def _slugify(text: str) -> str:
@@ -102,148 +92,12 @@ def _slugify(text: str) -> str:
     return slug or "row"
 
 
-def _parse_german_decimal(
-    raw: str,
-    empty_markers: frozenset[str],
-    *,
-    allow_percent: bool = False,
-) -> Decimal | None:
-    """Parse a German-formatted number (including trailing ``-`` and ``€``/``%``)."""
-    cleaned = raw.strip().replace("\u00a0", "").replace(" ", "")
-    if not cleaned:
-        return None
-    low = cleaned.lower()
-    if low in empty_markers:
-        return None
-    if cleaned.endswith("€"):
-        cleaned = cleaned[:-1]
-    elif low.endswith("eur"):
-        cleaned = cleaned[:-3]
-    if allow_percent and cleaned.endswith("%"):
-        cleaned = cleaned[:-1]
-    # Strip footnote superscripts glued to the end like `123,45)` if safe
-    cleaned = cleaned.strip()
-    if not cleaned or cleaned.lower() in empty_markers:
-        return None
-    trailing_neg = False
-    if cleaned.endswith("-") and not cleaned.startswith("-"):
-        trailing_neg = True
-        cleaned = cleaned[:-1]
-    elif cleaned.endswith("+") and not cleaned.startswith("+"):
-        cleaned = cleaned[:-1]
-    if not _NUMERIC_TOKEN_RE.fullmatch(cleaned):
-        return None
-    if "," in cleaned:
-        int_part, frac_part = cleaned.split(",", 1)
-        int_part = int_part.replace(".", "")
-        norm = f"{int_part}.{frac_part}"
-    elif "." in cleaned:
-        # Distinguish German thousands separator (`1.234`) from decimal dot
-        parts = cleaned.lstrip("+-").split(".")
-        if len(parts) >= 2 and all(len(p) == 3 for p in parts[1:]):
-            norm = cleaned.replace(".", "")
-        else:
-            norm = cleaned
-    else:
-        norm = cleaned
-    try:
-        val = Decimal(norm)
-    except InvalidOperation:
-        return None
-    if trailing_neg:
-        val = -val
-    return val
-
-
 def _scale_amount(value: Decimal, scale_eur: int) -> Decimal:
     """Multiply ``value`` by ``scale_eur`` and normalize integer results cleanly."""
     scaled = value * Decimal(scale_eur)
     if scaled == scaled.to_integral_value():
         return scaled.quantize(Decimal("1"))
     return scaled.normalize()
-
-
-def _precision_from_token(raw_token: str, *, scale_eur: int) -> int:
-    """Return the rounding precision in euros implied by ``raw_token`` at ``scale_eur``."""
-    cleaned = raw_token.strip().replace("€", "").replace("%", "").rstrip("+-")
-    decimals = len(cleaned.split(",", 1)[1]) if "," in cleaned else 0
-    step = Decimal(scale_eur) / (Decimal(10) ** decimals)
-    return max(1, int(step))
-
-
-def _filter_superscripts(words: Sequence[Word]) -> list[Word]:
-    """Drop standalone superscript footnote markers such as ``1)`` or raised small digits."""
-    if not words:
-        return []
-    heights = [w.y1 - w.y0 for w in words if (w.y1 - w.y0) > 0]
-    med_h = median(heights) if heights else 0.0
-    base_y = median([w.y0 for w in words]) if len(words) >= 2 else 0.0
-    out: list[Word] = []
-    for w in words:
-        if _SUPERSCRIPT_RE.fullmatch(w.text):
-            continue
-        if len(words) >= 2 and med_h > 0:
-            h = w.y1 - w.y0
-            if h < 0.78 * med_h and w.y0 > base_y + 1.4 and re.fullmatch(r"[\d*)\]]+", w.text):
-                continue
-        out.append(w)
-    return out
-
-
-def _join_adjacent_numeric_words(words: Sequence[Word]) -> list[Word]:
-    """Re-join split numeric tokens (for example ``1`` + ``.234`` or ``-`` + ``50``)."""
-    out: list[Word] = []
-    for w in words:
-        if (
-            out
-            and w.x0 - out[-1].x1 <= 4.0
-            and abs(w.y0 - out[-1].y0) <= 2.5
-            and (
-                (out[-1].text in {"+", "-"} and w.text[0].isdigit())
-                or (out[-1].text.replace(".", "").isdigit() and w.text.startswith((".", ",")))
-                or (
-                    out[-1].text.isdigit()
-                    and len(out[-1].text) <= 2
-                    and re.fullmatch(r"\.\d{3}(?:,\d+)?", w.text)
-                )
-                or (
-                    out[-1].text.isdigit()
-                    and re.fullmatch(r"\d{3}(?:,\d+)?", w.text)
-                    and w.x0 - out[-1].x1 <= 2.2
-                )
-            )
-        ):
-            prev = out[-1]
-            out[-1] = Word(
-                text=prev.text + w.text,
-                x0=prev.x0,
-                x1=w.x1,
-                y0=min(prev.y0, w.y0),
-                y1=max(prev.y1, w.y1),
-            )
-            continue
-        out.append(w)
-    return out
-
-
-def _assign_word_to_anchor(
-    word: Word,
-    anchors: Sequence[_ColAnchor],
-    *,
-    max_dist: float,
-) -> str | None:
-    """Assign a word to the nearest column anchor within ``max_dist``."""
-    best_key: str | None = None
-    best_dist = max_dist
-    for anchor in anchors:
-        if anchor.x0 <= word.centre <= anchor.x1:
-            dist = abs(word.centre - anchor.centre)
-        else:
-            dist = min(abs(word.centre - anchor.centre), abs(word.x1 - anchor.x1))
-        if dist <= best_dist:
-            best_dist = dist
-            best_key = anchor.key
-    return best_key
 
 
 def _detect_explicit_scale_eur(
@@ -287,36 +141,6 @@ def _detect_scale_eur(
     )
 
 
-def _is_footer_line(line: Line, form: StatutoryScheduleForm) -> bool:
-    text = _norm_ws(line.text)
-    if not text:
-        return True
-    if _PAGE_NUMBER_ONLY_RE.fullmatch(text):
-        return True
-    if len(text) == 1 and text.isalpha():
-        # Vertical rotated margin text like `S e i t e 9 v o n 4 8`
-        return True
-    if re.match(r"^\(cid:\d+\)", text):
-        return True
-    return any(re.match(pat, text, re.IGNORECASE) for pat in form.footer_line_patterns)
-
-
-def _is_footnote_line(line: Line, form: StatutoryScheduleForm) -> bool:
-    text = _norm_ws(line.text)
-    low = text.lower()
-    if _FOOTNOTE_LINE_RE.match(text):
-        return any(hint in low for hint in form.footnote_hints)
-    if any(hint in low for hint in form.footnote_hints):
-        # Avoid flagging numeric table rows
-        has_decimal = any(
-            _parse_german_decimal(w.text, form.empty_cell_markers) is not None
-            for w in line.words[1:]
-        )
-        if not has_decimal:
-            return True
-    return False
-
-
 def _is_stop_heading(line: Line, form: StatutoryScheduleForm) -> bool:
     low = _norm_ws(line.text).lower()
     return any(tok in low for tok in form.stop_heading_tokens)
@@ -350,7 +174,7 @@ def _collect_footnotes(lines: Sequence[Line], form: StatutoryScheduleForm) -> di
     footnotes: dict[str, str] = {}
     current_mark: str | None = None
     for idx, line in enumerate(lines):
-        if _is_footer_line(line, form):
+        if _is_footer_line(line, form, drop_single_letter=True):
             continue
         text = _norm_ws(line.text)
         m = _FOOTNOTE_LINE_RE.match(text)
@@ -366,7 +190,7 @@ def _collect_footnotes(lines: Sequence[Line], form: StatutoryScheduleForm) -> di
                 next_text = _norm_ws(lines[idx + 1].text)
                 if (
                     next_text
-                    and not _is_footer_line(lines[idx + 1], form)
+                    and not _is_footer_line(lines[idx + 1], form, drop_single_letter=True)
                     and any(h in next_text.lower() for h in form.footnote_hints)
                 ):
                     footnotes[mark] = next_text
@@ -576,7 +400,7 @@ def _extract_column_headers(
             continue
         if any(all(tok in low for tok in group) for group in heading_all):
             continue
-        words = _filter_superscripts(line.words)
+        words = _filter_superscripts(line.words, drop_paren_markers=True)
         if not words:
             continue
         if _is_unit_only_header_line(words, form):
@@ -645,7 +469,9 @@ def _extract_column_headers(
                     y0=phrase[0].y0,
                     y1=phrase[0].y1,
                 )
-                ckey = _assign_word_to_anchor(mid_word, anchors, max_dist=max_dist)
+                ckey = _assign_word_to_anchor(
+                    mid_word, anchors, max_dist=max_dist, inside_margin=0.0
+                )
                 if ckey is not None:
                     per_col[ckey].append(ptext)
 
@@ -729,8 +555,8 @@ def _parse_nr17_horizontal(
         ):
             continue
         if (
-            _tp_is_footer_line(line, form)
-            or _tp_is_footnote_line(line, form)
+            _is_footer_line(line, form)
+            or _is_footnote_line(line, form)
             or _is_standalone_footnote_marker_line(body_lines, row_ord, form) is not None
             or _is_inline_numbered_footnote_start(
                 body_lines,
@@ -743,7 +569,7 @@ def _parse_nr17_horizontal(
             foot_start_idx = row_ord
             break
         kept_words, sup_markers = _filter_superscripts_with_markers(line.words)
-        clean_words = _tp_join_adjacent_numeric_words(kept_words)
+        clean_words = _join_adjacent_numeric_words(kept_words)
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         row_mks = [mk for mk, mw in sup_markers if mw.x0 < first_val_x]
@@ -985,8 +811,8 @@ def _parse_nr17_transposed(
         ):
             continue
         if (
-            _tp_is_footer_line(line, form)
-            or _tp_is_footnote_line(line, form)
+            _is_footer_line(line, form)
+            or _is_footnote_line(line, form)
             or _is_standalone_footnote_marker_line(body_lines, body_idx, form) is not None
             or _is_inline_numbered_footnote_start(
                 body_lines,
@@ -999,7 +825,7 @@ def _parse_nr17_transposed(
             foot_start_idx = body_idx
             break
         kept_words, sup_markers = _filter_superscripts_with_markers(line.words)
-        clean_words = _tp_join_adjacent_numeric_words(kept_words)
+        clean_words = _join_adjacent_numeric_words(kept_words)
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_mks = [mk for mk, mw in sup_markers if mw.x0 < first_val_x]
@@ -1305,9 +1131,13 @@ def _parse_year_rows_numbered_cols(
     for line in body_lines:
         if _is_stop_heading(line, form):
             break
-        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+        if _is_footer_line(line, form, drop_single_letter=True) or _is_footnote_line(
+            line, form, check_hints=True
+        ):
             continue
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        clean_words = _join_adjacent_numeric_words(
+            _filter_superscripts(line.words, drop_paren_markers=True), join_split_signs=True
+        )
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
@@ -1321,9 +1151,15 @@ def _parse_year_rows_numbered_cols(
 
         cells: dict[str, tuple[Decimal, str]] = {}
         for w in right_words:
-            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
             if ckey is not None and ckey not in cells:
-                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                parsed = _parse_german_decimal(
+                    w.text,
+                    form.empty_cell_markers,
+                    allow_percent=False,
+                    allow_currency=True,
+                    allow_trailing_sign=True,
+                )
                 if parsed is not None:
                     cells[ckey] = (parsed, w.text)
         if not cells:
@@ -1552,7 +1388,7 @@ def _parse_liabilities_maturity(
             has_flushed_in_section = True
 
     for line in body_lines:
-        if _is_footer_line(line, form):
+        if _is_footer_line(line, form, drop_single_letter=True):
             continue
         text = _norm_ws(line.text)
         low = text.lower()
@@ -1563,16 +1399,24 @@ def _parse_liabilities_maturity(
             pending_label_parts = []
             pending_code = None
             continue
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        clean_words = _join_adjacent_numeric_words(
+            _filter_superscripts(line.words, drop_paren_markers=True), join_split_signs=True
+        )
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
         cells: dict[str, tuple[Decimal, str]] = {}
         for w in right_words:
-            mkey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            mkey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
             if mkey is not None and mkey not in cells:
-                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                parsed = _parse_german_decimal(
+                    w.text,
+                    form.empty_cell_markers,
+                    allow_percent=False,
+                    allow_currency=True,
+                    allow_trailing_sign=True,
+                )
                 if parsed is not None:
                     cells[mkey] = (parsed, w.text)
 
@@ -1604,7 +1448,7 @@ def _parse_liabilities_maturity(
                 pending_label_parts = []
             if row_parts:
                 active_row = (row_code, row_parts, cells, page.number)
-        elif left_text and not _is_footnote_line(line, form):
+        elif left_text and not _is_footnote_line(line, form, check_hints=True):
             if active_row is not None and not (
                 form.total_row_token and left_text.lower().startswith(form.total_row_token)
             ):
@@ -1682,7 +1526,11 @@ def _parse_liabilities_maturity(
 
 def _find_empty_notice(lines: Sequence[Line], form: StatutoryScheduleForm) -> str | None:
     """Return explicit empty-notice text (e.g. ``Fehlanzeige``) if present in ``lines``."""
-    body_slice = [_norm_ws(line.text) for line in lines if not _is_footer_line(line, form)]
+    body_slice = [
+        _norm_ws(line.text)
+        for line in lines
+        if not _is_footer_line(line, form, drop_single_letter=True)
+    ]
     joined_low = " ".join(body_slice).lower()
     if not any(tok in joined_low for tok in form.empty_notice_tokens):
         return None
@@ -1762,7 +1610,14 @@ def _parse_dynamic_rows_year_cols(
     while body_start < len(lines):
         low = _norm_ws(lines[body_start].text).lower()
         if any(tok in low for tok in form.header_skip_tokens) and not any(
-            _parse_german_decimal(w.text, form.empty_cell_markers) is not None
+            _parse_german_decimal(
+                w.text,
+                form.empty_cell_markers,
+                allow_percent=False,
+                allow_currency=True,
+                allow_trailing_sign=True,
+            )
+            is not None
             for w in lines[body_start].words
             if w.x0 >= first_val_x
         ):
@@ -1782,11 +1637,17 @@ def _parse_dynamic_rows_year_cols(
     for line in body_lines:
         if _is_stop_heading(line, form):
             break
-        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+        if _is_footer_line(line, form, drop_single_letter=True) or _is_footnote_line(
+            line, form, check_hints=True
+        ):
             continue
         # Strip standalone `€` words while preserving numbers
-        filtered = [w for w in _filter_superscripts(line.words) if w.text not in {"€", "EUR"}]
-        clean_words = _join_adjacent_numeric_words(filtered)
+        filtered = [
+            w
+            for w in _filter_superscripts(line.words, drop_paren_markers=True)
+            if w.text not in {"€", "EUR"}
+        ]
+        clean_words = _join_adjacent_numeric_words(filtered, join_split_signs=True)
         left_words = [w for w in clean_words if w.x0 < label_max_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
@@ -1797,9 +1658,15 @@ def _parse_dynamic_rows_year_cols(
 
         vals: dict[int, tuple[Decimal, str]] = {}
         for w in right_words:
-            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
             if ckey is not None and int(ckey) not in vals:
-                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                parsed = _parse_german_decimal(
+                    w.text,
+                    form.empty_cell_markers,
+                    allow_percent=False,
+                    allow_currency=True,
+                    allow_trailing_sign=True,
+                )
                 if parsed is not None:
                     vals[int(ckey)] = (parsed, w.text)
 
@@ -2002,7 +1869,7 @@ def _parse_ve_matrix(
     for line in body_lines:
         if _is_stop_heading(line, form):
             break
-        if _is_footer_line(line, form):
+        if _is_footer_line(line, form, drop_single_letter=True):
             continue
         text = _norm_ws(line.text)
         low = text.lower()
@@ -2012,7 +1879,9 @@ def _parse_ve_matrix(
             if remainder:
                 memo_label_parts = [remainder]
             continue
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        clean_words = _join_adjacent_numeric_words(
+            _filter_superscripts(line.words, drop_paren_markers=True), join_split_signs=True
+        )
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
@@ -2021,9 +1890,15 @@ def _parse_ve_matrix(
         use_max_dist = max(32.0, max_dist) if (in_memo and has_supplement_cols) else max_dist
         cells: dict[str, tuple[Decimal, str]] = {}
         for w in right_words:
-            ckey = _assign_word_to_anchor(w, use_anchors, max_dist=use_max_dist)
+            ckey = _assign_word_to_anchor(w, use_anchors, max_dist=use_max_dist, inside_margin=0.0)
             if ckey is not None and ckey not in cells:
-                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                parsed = _parse_german_decimal(
+                    w.text,
+                    form.empty_cell_markers,
+                    allow_percent=False,
+                    allow_currency=True,
+                    allow_trailing_sign=True,
+                )
                 if parsed is not None:
                     cells[ckey] = (parsed, w.text)
         if not cells:
@@ -2197,7 +2072,7 @@ def _parse_numbered_section_rows_cols(
                 else (int(w.text) if _EXACT_YEAR_RE.fullmatch(w.text) else None)
             )
             if yr_val is not None:
-                cno = _assign_word_to_anchor(w, anchors, max_dist=max_dist * 1.4)
+                cno = _assign_word_to_anchor(w, anchors, max_dist=max_dist * 1.4, inside_margin=0.0)
                 if cno is not None and cno not in col_year_by_no:
                     col_year_by_no[cno] = yr_val
     for cno, cspec in col_spec_by_no.items():
@@ -2218,18 +2093,28 @@ def _parse_numbered_section_rows_cols(
     for line in body_lines:
         if _is_stop_heading(line, form):
             break
-        if _is_footer_line(line, form) or _is_footnote_line(line, form):
+        if _is_footer_line(line, form, drop_single_letter=True) or _is_footnote_line(
+            line, form, check_hints=True
+        ):
             continue
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        clean_words = _join_adjacent_numeric_words(
+            _filter_superscripts(line.words, drop_paren_markers=True), join_split_signs=True
+        )
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
         cells: dict[str, tuple[Decimal, str]] = {}
         for w in right_words:
-            cno = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            cno = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
             if cno is not None and cno not in cells:
-                parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                parsed = _parse_german_decimal(
+                    w.text,
+                    form.empty_cell_markers,
+                    allow_percent=False,
+                    allow_currency=True,
+                    allow_trailing_sign=True,
+                )
                 if parsed is not None:
                     cells[cno] = (parsed, w.text)
 
@@ -2460,7 +2345,14 @@ def _parse_date_cols_table(
     while body_start < len(lines):
         low = _norm_ws(lines[body_start].text).lower()
         if any(tok in low for tok in form.header_skip_tokens) and not any(
-            _parse_german_decimal(w.text, form.empty_cell_markers, allow_percent=True) is not None
+            _parse_german_decimal(
+                w.text,
+                form.empty_cell_markers,
+                allow_percent=True,
+                allow_currency=True,
+                allow_trailing_sign=True,
+            )
+            is not None
             for w in lines[body_start].words
             if w.x0 >= first_val_x
         ):
@@ -2479,23 +2371,29 @@ def _parse_date_cols_table(
     last_table_y: float | None = None
 
     for line in body_lines:
-        if _is_footer_line(line, form):
+        if _is_footer_line(line, form, drop_single_letter=True):
             continue
         # Stop when prose resumes below the table (large vertical gap after table lines)
         if last_table_y is not None and (last_table_y - line.y0) > 22.0:
             break
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        clean_words = _join_adjacent_numeric_words(
+            _filter_superscripts(line.words, drop_paren_markers=True), join_split_signs=True
+        )
         left_words = [w for w in clean_words if w.x0 < first_val_x]
         right_words = [w for w in clean_words if w.x0 >= first_val_x]
         left_text = _norm_ws(" ".join(w.text for w in left_words))
 
         cells: dict[str, tuple[Decimal, str]] = {}
         for w in right_words:
-            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+            ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
             if ckey is not None and ckey not in cells:
                 is_pct = col_meta[ckey][1] == "percent"
                 parsed = _parse_german_decimal(
-                    w.text, form.empty_cell_markers, allow_percent=is_pct
+                    w.text,
+                    form.empty_cell_markers,
+                    allow_percent=is_pct,
+                    allow_currency=True,
+                    allow_trailing_sign=True,
                 )
                 if parsed is not None:
                     cells[ckey] = (parsed, w.text)
@@ -2504,7 +2402,7 @@ def _parse_date_cols_table(
             # Stop once prose resumes after numeric rows have started
             if num_rows and len(left_text) > 55:
                 break
-            if left_text and not _is_footnote_line(line, form):
+            if left_text and not _is_footnote_line(line, form, check_hints=True):
                 standalone_labels.append((line.y0, left_text))
                 last_table_y = line.y0
             continue
@@ -2664,15 +2562,23 @@ def _parse_memo_rollforward(
     out_rows: list[ScheduleRow] = []
     by_key: dict[str, Decimal] = {}
     for line in lines:
-        if _is_footer_line(line, form):
+        if _is_footer_line(line, form, drop_single_letter=True):
             continue
-        clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+        clean_words = _join_adjacent_numeric_words(
+            _filter_superscripts(line.words, drop_paren_markers=True), join_split_signs=True
+        )
         # Find the rightmost numeric token on the line
         num_idx: int | None = None
         parsed_val: Decimal | None = None
         raw_tok = ""
         for idx_w in range(len(clean_words) - 1, -1, -1):
-            p = _parse_german_decimal(clean_words[idx_w].text, form.empty_cell_markers)
+            p = _parse_german_decimal(
+                clean_words[idx_w].text,
+                form.empty_cell_markers,
+                allow_percent=False,
+                allow_currency=True,
+                allow_trailing_sign=True,
+            )
             if p is not None:
                 num_idx = idx_w
                 parsed_val = p
@@ -3025,10 +2931,12 @@ def _parse_cash_flow_memo_pages(
         i = 0
         while i < len(lines):
             line = lines[i]
-            if _is_footer_line(line, form):
+            if _is_footer_line(line, form, drop_single_letter=True):
                 i += 1
                 continue
-            clean_words = _join_adjacent_numeric_words(_filter_superscripts(line.words))
+            clean_words = _join_adjacent_numeric_words(
+                _filter_superscripts(line.words, drop_paren_markers=True), join_split_signs=True
+            )
             left_words = [w for w in clean_words if w.x0 < first_val_x]
             right_words = [w for w in clean_words if w.x0 >= first_val_x]
             left_text = _norm_ws(" ".join(w.text for w in left_words))
@@ -3047,9 +2955,15 @@ def _parse_cash_flow_memo_pages(
 
             cells: dict[str, tuple[Decimal, str]] = {}
             for w in right_words:
-                ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist)
+                ckey = _assign_word_to_anchor(w, anchors, max_dist=max_dist, inside_margin=0.0)
                 if ckey is not None and ckey not in cells:
-                    parsed = _parse_german_decimal(w.text, form.empty_cell_markers)
+                    parsed = _parse_german_decimal(
+                        w.text,
+                        form.empty_cell_markers,
+                        allow_percent=False,
+                        allow_currency=True,
+                        allow_trailing_sign=True,
+                    )
                     if parsed is not None:
                         cells[ckey] = (parsed, w.text)
 
@@ -3117,7 +3031,7 @@ def _parse_cash_flow_memo_pages(
             (
                 _norm_ws(ln.text)
                 for ln in start_pg.lines
-                if _norm_ws(ln.text) and not _is_footer_line(ln, form)
+                if _norm_ws(ln.text) and not _is_footer_line(ln, form, drop_single_letter=True)
             ),
             form.legal_reference,
         )
@@ -3167,7 +3081,7 @@ def _parse_cash_flow_memo_pages(
         (
             _norm_ws(ln.text)
             for ln in start_pg.lines
-            if _norm_ws(ln.text) and not _is_footer_line(ln, form)
+            if _norm_ws(ln.text) and not _is_footer_line(ln, form, drop_single_letter=True)
         ),
         form.legal_reference,
     )
@@ -3221,7 +3135,7 @@ def _is_empty_body_page(page: Page, forms: Sequence[StatutoryScheduleForm]) -> b
     if not page.lines:
         return True
     sample_form = forms[0]
-    return all(_is_footer_line(ln, sample_form) for ln in page.lines)
+    return all(_is_footer_line(ln, sample_form, drop_single_letter=True) for ln in page.lines)
 
 
 def read_schedules_pages(

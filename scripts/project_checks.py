@@ -3640,6 +3640,7 @@ def check_core_dataset_names() -> None:
 
 
 _SCHEDULE_READER_REL = "packages/budget_pdf/src/budget_pdf/schedules.py"
+_TABLE_PRIMITIVES_REL = "packages/budget_pdf/src/budget_pdf/_table_primitives.py"
 
 # Function names that belong exclusively in budget_pdf.schedules so there is
 # only one Nr. 17 / statutory-schedule reader in the entire repository.
@@ -3806,6 +3807,7 @@ def find_schedule_form_violations(
     packages_dir = root / "packages"
     if packages_dir.is_dir():
         # 1. Refuse a second Nr. 17 or schedule parser anywhere outside budget_pdf/schedules.py
+        # (including nested functions and class methods).
         for py_file in sorted(packages_dir.glob("*/src/**/*.py")):
             rel_path = py_file.relative_to(root).as_posix()
             if rel_path == _SCHEDULE_READER_REL:
@@ -3814,7 +3816,7 @@ def find_schedule_form_violations(
                 tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
             except SyntaxError:
                 continue
-            for node in tree.body:
+            for node in ast.walk(tree):
                 if (
                     isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                     and node.name in _SCHEDULE_READER_EXCLUSIVE_FUNCS
@@ -3827,6 +3829,55 @@ def find_schedule_form_violations(
                             f"{rel_path}:{node.lineno}: defines {node.name!r} outside "
                             f"{_SCHEDULE_READER_REL}; keep one shared statutory schedule reader"
                         )
+
+        # 1b. Refuse duplicate definitions or redundant re-exports of symbols defined in
+        # budget_pdf/_table_primitives.py anywhere else inside budget_pdf.
+        prim_path = root / _TABLE_PRIMITIVES_REL
+        if prim_path.is_file():
+            try:
+                prim_tree = ast.parse(
+                    prim_path.read_text(encoding="utf-8"), filename=_TABLE_PRIMITIVES_REL
+                )
+            except SyntaxError:
+                prim_tree = None
+            if prim_tree is not None:
+                prim_defs: set[str] = {
+                    node.name
+                    for node in prim_tree.body
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                }
+                bpdf_dir = packages_dir / "budget_pdf" / "src" / "budget_pdf"
+                if bpdf_dir.is_dir():
+                    for py_file in sorted(bpdf_dir.rglob("*.py")):
+                        rel_path = py_file.relative_to(root).as_posix()
+                        if rel_path == _TABLE_PRIMITIVES_REL:
+                            continue
+                        try:
+                            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel_path)
+                        except SyntaxError:
+                            continue
+                        for node in ast.walk(tree):
+                            if (
+                                isinstance(
+                                    node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                                )
+                                and node.name in prim_defs
+                            ):
+                                violations.append(
+                                    f"{rel_path}:{node.lineno}: duplicates {node.name!r} from "
+                                    f"{_TABLE_PRIMITIVES_REL}; import the shared helper instead"
+                                )
+                            elif (
+                                isinstance(node, ast.ImportFrom)
+                                and node.module is not None
+                                and node.module.endswith("_table_primitives")
+                            ):
+                                for alias in node.names:
+                                    if alias.asname == alias.name:
+                                        violations.append(
+                                            f"{rel_path}:{node.lineno}: re-exports {alias.name!r} "
+                                            f"from {_TABLE_PRIMITIVES_REL}; import directly without re-export"
+                                        )
 
         # 2. Refuse hardcoded statutory schedule headings/legal refs in budget_pdf or haushalt,
         # and refuse state-form row codes / label tokens inside budget_pdf/schedules.py itself.
@@ -4236,8 +4287,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "Schedule Forms": [
         "scripts/project_checks.py",
         "packages/haushaltsrecht/src/haushaltsrecht/schedule_forms.py",
-        "packages/budget_pdf/src/**/*.py",
-        "packages/haushalt/src/**/*.py",
+        "packages/*/src/**/*.py",
     ],
     "Unit Heuristics": [
         "scripts/project_checks.py",

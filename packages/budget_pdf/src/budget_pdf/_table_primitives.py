@@ -26,6 +26,7 @@ __all__ = [
     "_NUMERIC_TOKEN_RE",
     "_PAGE_NUMBER_ONLY_RE",
     "_PURE_FOOTNOTE_MARKER_RE",
+    "_SUPERSCRIPT_RE",
     "_YEAR_RE",
     "_YEAR_WITH_STARS_RE",
     "TableFormProtocol",
@@ -71,7 +72,8 @@ _FOOTNOTE_DEF_STANDALONE_RE = re.compile(r"^(\*+|\d+\)|\d{1,2})$")
 _PURE_FOOTNOTE_MARKER_RE = re.compile(r"^(?:\*+|†+|[1-9]\)|[a-z]\)|[¹²³⁴⁵⁶⁷⁸⁹]\)?)$")
 _SUPERSCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 _MINUS_WORDS = frozenset({"-", "\u2013", "\u2212"})
-_PAGE_NUMBER_ONLY_RE = re.compile(r"^(?:\d{1,3}\s*/\s*\d{1,3}|\d{1,3})$")
+_SUPERSCRIPT_RE = re.compile(r"^\d+\)$")
+_PAGE_NUMBER_ONLY_RE = re.compile(r"^(?:\d{1,3}\s*/\s*\d{1,3}|\d{1,3}|-\s*\d{1,3}\s*-)$")
 _GARBLED_ONLY_RE = re.compile(r"^[\ufffd\s]+$")
 _NUMERIC_TOKEN_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?%?$")
 _UNKNOWN_ATTACHED_CURRENCY_RE = re.compile(
@@ -251,13 +253,19 @@ def _filter_superscripts_with_markers(
     return out, dropped
 
 
-def _filter_superscripts(words: Sequence[Word]) -> list[Word]:
+def _filter_superscripts(words: Sequence[Word], *, drop_paren_markers: bool = False) -> list[Word]:
     """Drop tiny raised footnote markers (e.g. superscript ``1``/``2``) from a line."""
+    if not words:
+        return []
     kept, _dropped = _filter_superscripts_with_markers(words)
+    if drop_paren_markers:
+        kept = [w for w in kept if not _SUPERSCRIPT_RE.fullmatch(w.text)]
     return kept
 
 
-def _join_adjacent_numeric_words(words: Sequence[Word]) -> list[Word]:
+def _join_adjacent_numeric_words(
+    words: Sequence[Word], *, join_split_signs: bool = False
+) -> list[Word]:
     """Merge split digits of one printed number (e.g. ``1`` + ``.300`` or ``1`` + ``33``)."""
     if not words:
         return []
@@ -265,11 +273,32 @@ def _join_adjacent_numeric_words(words: Sequence[Word]) -> list[Word]:
     for w in words[1:]:
         prev = merged[-1]
         gap = w.x0 - prev.x1
-        if (
-            -1.0 <= gap <= 2.2
-            and re.fullmatch(r"[+-]?[\d.,]+", prev.text)
-            and re.fullmatch(r"[\d.,]+%?\*?", w.text)
-        ):
+        if join_split_signs:
+            should_join = (
+                gap <= 4.0
+                and abs(w.y0 - prev.y0) <= 2.5
+                and (
+                    (prev.text in {"+", "-"} and bool(w.text) and w.text[0].isdigit())
+                    or (prev.text.replace(".", "").isdigit() and w.text.startswith((".", ",")))
+                    or (
+                        prev.text.isdigit()
+                        and len(prev.text) <= 2
+                        and re.fullmatch(r"\.\d{3}(?:,\d+)?", w.text) is not None
+                    )
+                    or (
+                        prev.text.isdigit()
+                        and re.fullmatch(r"\d{3}(?:,\d+)?", w.text) is not None
+                        and gap <= 2.2
+                    )
+                )
+            )
+        else:
+            should_join = (
+                -1.0 <= gap <= 2.2
+                and re.fullmatch(r"[+-]?[\d.,]+", prev.text) is not None
+                and re.fullmatch(r"[\d.,]+%?\*?", w.text) is not None
+            )
+        if should_join:
             merged[-1] = Word(
                 text=prev.text + w.text,
                 x0=prev.x0,
@@ -282,23 +311,58 @@ def _join_adjacent_numeric_words(words: Sequence[Word]) -> list[Word]:
     return merged
 
 
-def _parse_german_decimal(raw: str, empty_markers: frozenset[str]) -> Decimal | None:
-    """Parse a German formatted number (optional leading/trailing ``*`` or ``%``)."""
-    token = raw.strip()
+def _parse_german_decimal(
+    raw: str,
+    empty_markers: frozenset[str],
+    *,
+    allow_percent: bool = True,
+    allow_currency: bool = False,
+    allow_trailing_sign: bool = False,
+) -> Decimal | None:
+    """Parse a German formatted number (optional ``*``, ``%``, currency, or trailing sign)."""
+    token = raw.strip().replace("\u00a0", "")
+    if allow_currency:
+        token = token.replace(" ", "")
     if not token or token.lower() in empty_markers:
         return None
+    if allow_currency:
+        low = token.lower()
+        if token.endswith("€"):
+            token = token[:-1].strip()
+        elif low.endswith("eur"):
+            token = token[:-3].strip()
     token = token.lstrip("*").rstrip("*").strip()
     if not token or token.lower() in empty_markers:
         return None
-    if token.endswith("%"):
+    if allow_percent and token.endswith("%"):
         token = token[:-1].strip()
+    if not token or token.lower() in empty_markers:
+        return None
+    trailing_neg = False
+    if allow_trailing_sign:
+        if token.endswith("-") and not token.startswith("-"):
+            trailing_neg = True
+            token = token[:-1]
+        elif token.endswith("+") and not token.startswith("+"):
+            token = token[:-1]
     if not _NUMERIC_TOKEN_RE.fullmatch(token):
         return None
-    normalized = token.replace(".", "").replace(",", ".")
+    if "," in token:
+        int_part, frac_part = token.split(",", 1)
+        normalized = f"{int_part.replace('.', '')}.{frac_part}"
+    elif "." in token and allow_currency:
+        parts = token.lstrip("+-").split(".")
+        if len(parts) >= 2 and all(len(p) == 3 for p in parts[1:]):
+            normalized = token.replace(".", "")
+        else:
+            normalized = token
+    else:
+        normalized = token.replace(".", "")
     try:
-        return Decimal(normalized)
+        val = Decimal(normalized)
     except InvalidOperation:
         return None
+    return -val if trailing_neg else val
 
 
 def _parse_cell_decimal(
@@ -322,7 +386,9 @@ def _parse_cell_decimal(
     return parsed
 
 
-def _is_footer_line(line: Line, form: TableFormProtocol) -> bool:
+def _is_footer_line(
+    line: Line, form: TableFormProtocol, *, drop_single_letter: bool = False
+) -> bool:
     text = _norm_ws(line.text)
     if not text:
         return True
@@ -330,16 +396,37 @@ def _is_footer_line(line: Line, form: TableFormProtocol) -> bool:
         return True
     if _PAGE_NUMBER_ONLY_RE.fullmatch(text):
         return True
+    if drop_single_letter and len(text) == 1 and text.isalpha():
+        return True
     if any(re.match(pat, text, re.IGNORECASE) for pat in form.footer_line_patterns):
         return True
     return bool(re.match(r"^\(cid:\d+\)", text))
 
 
-def _is_footnote_line(line: Line, form: TableFormProtocol) -> bool:
+def _is_footnote_line(line: Line, form: TableFormProtocol, *, check_hints: bool = False) -> bool:
     text = _norm_ws(line.text)
     if not text:
         return False
     low = text.lower()
+    if check_hints:
+        hints = getattr(form, "footnote_hints", ())
+        if hints:
+            if _FOOTNOTE_LINE_RE.match(text) and any(h in low for h in hints):
+                return True
+            if any(h in low for h in hints):
+                has_decimal = any(
+                    _parse_german_decimal(
+                        w.text,
+                        _empty_markers_of(form),
+                        allow_currency=True,
+                        allow_trailing_sign=True,
+                    )
+                    is not None
+                    for w in line.words[1:]
+                )
+                if not has_decimal:
+                    return True
+        return False
     basis_tokens = form.actual_tokens | form.plan_tokens
     for prefix in _memo_prefixes_of(form):
         if low.startswith(prefix):
@@ -694,7 +781,7 @@ def _detect_table_scale_eur(
 
 def _precision_from_token(raw: str, *, scale_eur: int) -> int:
     """Derive the rounding step in euros from a printed numeric token and table scale."""
-    token = raw.strip().rstrip("*†¹²³⁴⁵⁶⁷⁸⁹⁰)").strip()
+    token = raw.strip().rstrip("*†¹²³⁴⁵⁶⁷⁸⁹⁰)€%+-").strip()
     if "," in token:
         decimals = len(token.split(",", 1)[1])
         return max(1, scale_eur // (10**decimals))
@@ -706,18 +793,31 @@ def _scale_to_eur(val: Decimal, scale_eur: int) -> Decimal:
 
 
 def _assign_word_to_anchor(
-    word: Word, anchors: Sequence[_ColAnchor], *, max_dist: float
+    word: Word,
+    anchors: Sequence[_ColAnchor],
+    *,
+    max_dist: float,
+    inside_margin: float = 8.0,
 ) -> str | None:
     """Assign a word to the closest column anchor within ``max_dist``."""
     best_key: str | None = None
     best_dist = max_dist
     for anchor in anchors:
-        dist = min(abs(word.centre - anchor.centre), abs(word.x1 - anchor.x1))
-        if anchor.x0 - 8.0 <= word.centre <= anchor.x1 + 8.0:
-            dist = min(dist, 0.5)
-        if dist < best_dist:
-            best_dist = dist
-            best_key = anchor.key
+        if inside_margin == 0.0:
+            if anchor.x0 <= word.centre <= anchor.x1:
+                dist = abs(word.centre - anchor.centre)
+            else:
+                dist = min(abs(word.centre - anchor.centre), abs(word.x1 - anchor.x1))
+            if dist <= best_dist:
+                best_dist = dist
+                best_key = anchor.key
+        else:
+            dist = min(abs(word.centre - anchor.centre), abs(word.x1 - anchor.x1))
+            if anchor.x0 - inside_margin <= word.centre <= anchor.x1 + inside_margin:
+                dist = min(dist, 0.5)
+            if dist < best_dist:
+                best_dist = dist
+                best_key = anchor.key
     return best_key
 
 
