@@ -54,4 +54,4 @@ columns:
   - name: schedules_unreadable
     type: jsonb
     nullable: true
-    description: "JSON array of `{page, schedule, reason}` entries reported in `Reading.schedules_unreadable` (statutory schedule pages without readable table text or with undecodable coded fonts); null for loads written before migration 0039."
+    description: "JSON array of `{page, page_end?, schedule, reason}` entries reported in `Reading.schedules_unreadable` (statutory schedule pages without readable table text or with undecodable coded fonts); null for loads written before migration 0039."

@@ -565,7 +565,7 @@ export interface components {
 		};
 		/** @description One statutory schedule page (or undecodable page span) that could not be read, naming its schedule key (or `unknown`) and reason. */
 		UnreadableSchedulePage: {
-			page: number;
+			page: number | null;
 			page_end?: number | null;
 			schedule: string;
 			reason: string;
@@ -3380,7 +3380,7 @@ export interface components {
 			supplement: number | null;
 			document_sha256: string;
 			title: string;
-			page: number;
+			page: number | null;
 			page_end?: number | null;
 			schedule: string;
 			reason: string;
@@ -3425,6 +3425,10 @@ export interface components {
 			denominator_rule: "prior_year_end";
 			/** @description One-sentence explanation of how budget schedule debt per resident differs from `finanzstatistik` per-resident debt. */
 			finanzstatistik_difference: string;
+			/** @description Optional German notice when no population answer was available at freeze time or earlier debt years predated the earliest released population figure. */
+			note?: string | null;
+			/** @description English rendering of `note`. */
+			note_en?: string | null;
 			series: components["schemas"]["DebtPerResidentSeries"][];
 		};
 		/** @description Read-API answer for `GET /v1/budget/{ars}/schedules`. */

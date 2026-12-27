@@ -334,11 +334,12 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   `getSchedules` (`/v1/budget/{ars}/schedules.json`) returns every schedule with oldest-first
   series per row key, stored checks, unreadable pages, and the
   `debt_per_resident` section citing the platform's population answer
-  (`GET /v1/population/{ars}`). `haushalt.freeze` refuses a release missing
-  `published.haushalt_schedule_check` or cut from pre-0039 loads lacking
-  schedule data (instructing the operator to load, release, and freeze again),
-  and the portal refuses to build from a frozen folder missing `schedules.json`
-  or its checks.
+  (`GET /v1/population/{ars}`). `haushalt.release` refuses to cut a release
+  from pre-0039 loads lacking `schedules_unreadable` (`schedules_unreadable IS
+  NULL`), `haushalt.freeze` refuses a release missing the `release_summary`
+  marker in `published.haushalt_schedule_check` (both instructing the operator
+  to load, release, and freeze again), and the portal refuses to build from a
+  frozen folder missing `schedules.json` or its checks.
 
 ## Versioning and address stability
 

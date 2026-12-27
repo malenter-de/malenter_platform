@@ -74,8 +74,7 @@ Providing both or neither raises `ValueError` at construction time.
 | `amount` | `str` (exact decimal) | Exact decimal value scaled to `unit` |
 | `unit` | `"EUR" \| "EUR_per_resident" \| "percent" \| "FTE"` | Unit of `amount` |
 | `precision_eur` | `int \| null` | Source rounding step in euros (`1`, `1000`, `10000`, etc.), or `null` for non-monetary units |
-| `page` | `int \| null` | 1-based PDF page (or first page of an undecodable coded-font span; mutually exclusive with `source_line`) |
-| `page_end` | `int \| null` | Optional 1-based end page when an undecodable coded-font span cannot be narrowed to one page; `null` for a single page |
+| `page` | `int \| null` | 1-based PDF page where the row stands (mutually exclusive with `source_line`) |
 | `source_line` | `int \| null` | 1-based file line (mutually exclusive with `page`) |
 | `section` | `str \| null` | Optional section heading under which the row stands |
 | `footnote_marks` | `str[]` | Footnote markers attached to the row or column |
@@ -92,8 +91,7 @@ Providing both or neither raises `ValueError` at construction time.
 | `computed_value` | `str` (exact decimal) | Value recomputed from printed component rows/columns |
 | `tolerance` | `str` (exact decimal) | Allowed rounding tolerance for the table's printed precision |
 | `status` | `"exact" \| "rounding" \| "failed"` | Arithmetic check verdict |
-| `page` | `int \| null` | 1-based PDF page (or first page of an undecodable coded-font span; mutually exclusive with `source_line`) |
-| `page_end` | `int \| null` | Optional 1-based end page when an undecodable coded-font span cannot be narrowed to one page; `null` for a single page |
+| `page` | `int \| null` | 1-based PDF page where the checked figure stands (mutually exclusive with `source_line`) |
 | `source_line` | `int \| null` | 1-based file line (mutually exclusive with `page`) |
 | `note` | `str \| null` | Optional diagnostic note |
 

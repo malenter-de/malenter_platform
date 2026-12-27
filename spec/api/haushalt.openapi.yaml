@@ -969,7 +969,7 @@ components:
       additionalProperties: false
       required: [page, schedule, reason]
       properties:
-        page: {type: integer, minimum: 1}
+        page: {type: [integer, "null"], minimum: 1}
         page_end: {type: [integer, "null"], minimum: 1}
         schedule: {type: string, minLength: 1}
         reason: {type: string, minLength: 1}
@@ -7226,7 +7226,7 @@ components:
         supplement: {type: [integer, "null"], minimum: 1}
         document_sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         title: {type: string, minLength: 1}
-        page: {type: integer, minimum: 1}
+        page: {type: [integer, "null"], minimum: 1}
         page_end: {type: [integer, "null"], minimum: 1}
         schedule: {type: string, minLength: 1}
         reason: {type: string, minLength: 1}
@@ -7312,6 +7312,12 @@ components:
           type: string
           minLength: 1
           description: One-sentence explanation of how budget schedule debt per resident differs from `finanzstatistik` per-resident debt.
+        note:
+          type: [string, "null"]
+          description: Optional German notice when no population answer was available at freeze time or earlier debt years predated the earliest released population figure.
+        note_en:
+          type: [string, "null"]
+          description: English rendering of `note`.
         series:
           type: array
           items: {$ref: "#/components/schemas/DebtPerResidentSeries"}
