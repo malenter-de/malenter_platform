@@ -214,7 +214,7 @@ summary, and exits 1 if any check fails:
 - Security, charset, cache, CORS, and compression headers match the build rules
   on a page, a `/_astro/` asset (preferring compressible `.css`/`.js`/`.svg`),
   and a release data file, `/glossar.json`, and all plain-text brief files
-  (`/haushalt-kompakt.txt`, `/haushalt-steuern.txt`, `/haushalt-aufgaben.txt`,
+  (`/haushalt-kompakt.txt`, `/haushalt-schulden.txt`, `/haushalt-steuern.txt`, `/haushalt-aufgaben.txt`,
   `/haushalt-themen.txt`, `/haushalt-einheiten*.txt`,
   `/haushalt-investitionen.txt`, `/haushalt-nachtrag.txt`,
   `/haushalt-begriffe.txt`, and their `/en/budget-*.txt` equivalents) carry
