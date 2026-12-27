@@ -32,10 +32,10 @@
 				"basis": "all",
 				"entitled": 5000,
 				"voters": 4100,
-				"turnout_percent": 82.0,
+				"turnout_percent": 82,
 				"ballot_box_percent": null,
 				"with_card": 1200,
-				"with_card_percent": 24.0,
+				"with_card_percent": 24,
 				"invalid": 40,
 				"valid": 4060
 			},
@@ -46,10 +46,10 @@
 					"kind": "list",
 					"party_key": "cdu",
 					"votes": 1260,
-					"share_percent": 31.0,
+					"share_percent": 31,
 					"comparison": {
 						"with": "bundestagswahl-2021",
-						"points": 3.0,
+						"points": 3,
 						"votes": 190,
 						"reason": null
 					},
@@ -157,7 +157,7 @@
 					"share_percent": 1.5,
 					"comparison": {
 						"with": "bundestagswahl-2021",
-						"points": 0.0,
+						"points": 0,
 						"votes": 5,
 						"reason": null
 					},
@@ -243,10 +243,10 @@
 				"basis": "all",
 				"entitled": 5000,
 				"voters": 4100,
-				"turnout_percent": 82.0,
+				"turnout_percent": 82,
 				"ballot_box_percent": null,
 				"with_card": 1200,
-				"with_card_percent": 24.0,
+				"with_card_percent": 24,
 				"invalid": 50,
 				"valid": 4050
 			},
@@ -257,10 +257,10 @@
 					"kind": "candidate",
 					"party_key": "cdu",
 					"votes": 1418,
-					"share_percent": 35.0,
+					"share_percent": 35,
 					"comparison": {
 						"with": "bundestagswahl-2021",
-						"points": 4.0,
+						"points": 4,
 						"votes": 236,
 						"reason": null
 					},
@@ -272,10 +272,10 @@
 					"kind": "candidate",
 					"party_key": "spd",
 					"votes": 1053,
-					"share_percent": 26.0,
+					"share_percent": 26,
 					"comparison": {
 						"with": "bundestagswahl-2021",
-						"points": -7.0,
+						"points": -7,
 						"votes": -205,
 						"reason": null
 					},
@@ -287,10 +287,10 @@
 					"kind": "candidate",
 					"party_key": "afd",
 					"votes": 608,
-					"share_percent": 15.0,
+					"share_percent": 15,
 					"comparison": {
 						"with": "bundestagswahl-2021",
-						"points": 7.0,
+						"points": 7,
 						"votes": 303,
 						"reason": null
 					},
@@ -302,10 +302,10 @@
 					"kind": "candidate",
 					"party_key": "gruene",
 					"votes": 527,
-					"share_percent": 13.0,
+					"share_percent": 13,
 					"comparison": {
 						"with": "bundestagswahl-2021",
-						"points": -2.0,
+						"points": -2,
 						"votes": -45,
 						"reason": null
 					},
@@ -317,10 +317,10 @@
 					"kind": "candidate",
 					"party_key": "fdp",
 					"votes": 243,
-					"share_percent": 6.0,
+					"share_percent": 6,
 					"comparison": {
 						"with": "bundestagswahl-2021",
-						"points": -4.0,
+						"points": -4,
 						"votes": -138,
 						"reason": null
 					},
@@ -332,7 +332,7 @@
 					"kind": "candidate",
 					"party_key": "die-linke",
 					"votes": 201,
-					"share_percent": 5.0,
+					"share_percent": 5,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -358,9 +358,9 @@
 				"entitled": 5000,
 				"voters": 2900,
 				"turnout_percent": null,
-				"ballot_box_percent": 58.0,
+				"ballot_box_percent": 58,
 				"with_card": 1200,
-				"with_card_percent": 24.0,
+				"with_card_percent": 24,
 				"invalid": 25,
 				"valid": 2875
 			},
@@ -557,9 +557,9 @@
 				"entitled": 5000,
 				"voters": 2900,
 				"turnout_percent": null,
-				"ballot_box_percent": 58.0,
+				"ballot_box_percent": 58,
 				"with_card": 1200,
-				"with_card_percent": 24.0,
+				"with_card_percent": 24,
 				"invalid": 33,
 				"valid": 2867
 			},
@@ -570,7 +570,7 @@
 					"kind": "candidate",
 					"party_key": "cdu",
 					"votes": 946,
-					"share_percent": 33.0,
+					"share_percent": 33,
 					"comparison": {
 						"with": null,
 						"points": null,
@@ -676,9 +676,9 @@
 						"entitled": 1000,
 						"voters": 600,
 						"turnout_percent": null,
-						"ballot_box_percent": 60.0,
+						"ballot_box_percent": 60,
 						"with_card": 220,
-						"with_card_percent": 22.0,
+						"with_card_percent": 22,
 						"invalid": 6,
 						"valid": 594
 					},
@@ -689,11 +689,11 @@
 							"kind": "list",
 							"party_key": "cdu",
 							"votes": 190,
-							"share_percent": 32.0,
+							"share_percent": 32,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 3.3,
+								"votes": 45,
 								"reason": null
 							},
 							"folded": false
@@ -704,11 +704,11 @@
 							"kind": "list",
 							"party_key": "spd",
 							"votes": 125,
-							"share_percent": 21.0,
+							"share_percent": 21,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -8.7,
+								"votes": -25,
 								"reason": null
 							},
 							"folded": false
@@ -721,9 +721,9 @@
 							"votes": 105,
 							"share_percent": 17.7,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 7.8,
+								"votes": 55,
 								"reason": null
 							},
 							"folded": false
@@ -736,9 +736,9 @@
 							"votes": 70,
 							"share_percent": 11.8,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -2.1,
+								"votes": 0,
 								"reason": null
 							},
 							"folded": false
@@ -751,9 +751,9 @@
 							"votes": 35,
 							"share_percent": 5.9,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -5.6,
+								"votes": -23,
 								"reason": null
 							},
 							"folded": false
@@ -769,7 +769,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -779,11 +782,11 @@
 							"kind": "list",
 							"party_key": "die-linke",
 							"votes": 18,
-							"share_percent": 3.0,
+							"share_percent": 3,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 0.2,
+								"votes": 4,
 								"reason": null
 							},
 							"folded": true
@@ -796,9 +799,9 @@
 							"votes": 9,
 							"share_percent": 1.5,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -0.3,
+								"votes": 0,
 								"reason": null
 							},
 							"folded": true
@@ -809,11 +812,11 @@
 							"kind": "list",
 							"party_key": "volt",
 							"votes": 6,
-							"share_percent": 1.0,
+							"share_percent": 1,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 0,
+								"votes": 1,
 								"reason": null
 							},
 							"folded": true
@@ -829,7 +832,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						},
@@ -844,7 +850,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						},
@@ -859,7 +868,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						}
@@ -875,9 +887,9 @@
 						"entitled": 1000,
 						"voters": 600,
 						"turnout_percent": null,
-						"ballot_box_percent": 60.0,
+						"ballot_box_percent": 60,
 						"with_card": 220,
-						"with_card_percent": 22.0,
+						"with_card_percent": 22,
 						"invalid": 8,
 						"valid": 592
 					},
@@ -893,7 +905,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -908,7 +923,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -923,7 +941,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -938,7 +959,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -953,7 +977,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -968,7 +995,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						}
@@ -1009,9 +1039,9 @@
 							"votes": 210,
 							"share_percent": 30.3,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 4.1,
+								"votes": 53,
 								"reason": null
 							},
 							"folded": false
@@ -1024,9 +1054,9 @@
 							"votes": 160,
 							"share_percent": 23.1,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -7,
+								"votes": -20,
 								"reason": null
 							},
 							"folded": false
@@ -1039,9 +1069,9 @@
 							"votes": 120,
 							"share_percent": 17.3,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 7.3,
+								"votes": 60,
 								"reason": null
 							},
 							"folded": false
@@ -1054,9 +1084,9 @@
 							"votes": 85,
 							"share_percent": 12.2,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -2.8,
+								"votes": -5,
 								"reason": null
 							},
 							"folded": false
@@ -1069,9 +1099,9 @@
 							"votes": 40,
 							"share_percent": 5.8,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -6.2,
+								"votes": -32,
 								"reason": null
 							},
 							"folded": false
@@ -1087,7 +1117,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1097,11 +1130,11 @@
 							"kind": "list",
 							"party_key": "die-linke",
 							"votes": 21,
-							"share_percent": 3.0,
+							"share_percent": 3,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 0,
+								"votes": 3,
 								"reason": null
 							},
 							"folded": true
@@ -1114,9 +1147,9 @@
 							"votes": 11,
 							"share_percent": 1.6,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -0.2,
+								"votes": 0,
 								"reason": null
 							},
 							"folded": true
@@ -1127,11 +1160,11 @@
 							"kind": "list",
 							"party_key": "volt",
 							"votes": 7,
-							"share_percent": 1.0,
+							"share_percent": 1,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -0.2,
+								"votes": 0,
 								"reason": null
 							},
 							"folded": true
@@ -1147,7 +1180,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						},
@@ -1162,7 +1198,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						},
@@ -1177,7 +1216,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						}
@@ -1211,7 +1253,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1226,7 +1271,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1241,7 +1289,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1256,7 +1307,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1271,7 +1325,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1286,7 +1343,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						}
@@ -1315,7 +1375,7 @@
 						"turnout_percent": null,
 						"ballot_box_percent": 57.1,
 						"with_card": 700,
-						"with_card_percent": 25.0,
+						"with_card_percent": 25,
 						"invalid": 13,
 						"valid": 1587
 					},
@@ -1328,9 +1388,9 @@
 							"votes": 440,
 							"share_percent": 27.7,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 2.8,
+								"votes": 105,
 								"reason": null
 							},
 							"folded": false
@@ -1341,11 +1401,11 @@
 							"kind": "list",
 							"party_key": "spd",
 							"votes": 365,
-							"share_percent": 23.0,
+							"share_percent": 23,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -7.1,
+								"votes": -40,
 								"reason": null
 							},
 							"folded": false
@@ -1358,9 +1418,9 @@
 							"votes": 275,
 							"share_percent": 17.3,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 7.3,
+								"votes": 140,
 								"reason": null
 							},
 							"folded": false
@@ -1373,9 +1433,9 @@
 							"votes": 215,
 							"share_percent": 13.5,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -2,
+								"votes": 7,
 								"reason": null
 							},
 							"folded": false
@@ -1386,11 +1446,11 @@
 							"kind": "list",
 							"party_key": "fdp",
 							"votes": 95,
-							"share_percent": 6.0,
+							"share_percent": 6,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -6.2,
+								"votes": -69,
 								"reason": null
 							},
 							"folded": false
@@ -1406,7 +1466,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1418,9 +1481,9 @@
 							"votes": 52,
 							"share_percent": 3.3,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": 0.2,
+								"votes": 10,
 								"reason": null
 							},
 							"folded": true
@@ -1433,9 +1496,9 @@
 							"votes": 25,
 							"share_percent": 1.6,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -0.6,
+								"votes": -4,
 								"reason": null
 							},
 							"folded": true
@@ -1448,9 +1511,9 @@
 							"votes": 19,
 							"share_percent": 1.2,
 							"comparison": {
-								"with": null,
-								"points": null,
-								"votes": null,
+								"with": "bundestagswahl-2021",
+								"points": -0.1,
+								"votes": 2,
 								"reason": null
 							},
 							"folded": true
@@ -1466,7 +1529,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						},
@@ -1481,7 +1547,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						},
@@ -1496,7 +1565,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						}
@@ -1514,7 +1586,7 @@
 						"turnout_percent": null,
 						"ballot_box_percent": 57.1,
 						"with_card": 700,
-						"with_card_percent": 25.0,
+						"with_card_percent": 25,
 						"invalid": 17,
 						"valid": 1583
 					},
@@ -1530,7 +1602,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1545,7 +1620,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1560,7 +1638,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1570,12 +1651,15 @@
 							"kind": "candidate",
 							"party_key": "gruene",
 							"votes": 205,
-							"share_percent": 13.0,
+							"share_percent": 13,
 							"comparison": {
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1590,7 +1674,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": false
 						},
@@ -1605,7 +1692,10 @@
 								"with": null,
 								"points": null,
 								"votes": null,
-								"reason": null
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							},
 							"folded": true
 						}
@@ -2018,7 +2108,7 @@
 							"kind": "list",
 							"party_key": "fdp",
 							"votes": 45,
-							"share_percent": 6.0,
+							"share_percent": 6,
 							"comparison": {
 								"with": null,
 								"points": null,
@@ -2157,7 +2247,7 @@
 							"kind": "candidate",
 							"party_key": "cdu",
 							"votes": 230,
-							"share_percent": 31.0,
+							"share_percent": 31,
 							"comparison": {
 								"with": null,
 								"points": null,
@@ -2273,7 +2363,7 @@
 							"kind": "list",
 							"party_key": "cdu",
 							"votes": 235,
-							"share_percent": 35.0,
+							"share_percent": 35,
 							"comparison": {
 								"with": null,
 								"points": null,
@@ -2333,7 +2423,7 @@
 							"kind": "list",
 							"party_key": "fdp",
 							"votes": 40,
-							"share_percent": 6.0,
+							"share_percent": 6,
 							"comparison": {
 								"with": null,
 								"points": null,
@@ -2393,7 +2483,7 @@
 							"kind": "list",
 							"party_key": "volt",
 							"votes": 7,
-							"share_percent": 1.0,
+							"share_percent": 1,
 							"comparison": {
 								"with": null,
 								"points": null,
