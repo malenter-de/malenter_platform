@@ -178,14 +178,14 @@ def join_bilingual_reasons(items: Sequence[BilingualText]) -> BilingualText | No
 
 
 def reason_accepted_failure(
-    reason_text: str,
+    stated: BilingualText,
     *,
     extra: BilingualText | None = None,
 ) -> BilingualText:
     """Bilingual reader-facing reason for a reviewed and accepted check failure."""
     base = BilingualText(
-        de=f"Abweichung geprüft und freigegeben: {reason_text}",
-        en=f"Difference reviewed and accepted: {reason_text}",
+        de=f"Abweichung geprüft und freigegeben: {stated.de}",
+        en=f"Difference reviewed and accepted: {stated.en}",
     )
     if extra is None:
         return base

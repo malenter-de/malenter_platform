@@ -1,0 +1,273 @@
+# How the recount (packages/wahlen/tests/system/recount.py) reads each election's
+# primary original. It is a second reading, written by hand from the file and
+# the publisher's data description, and it shares nothing with election_files.
+# Which file belongs to an election stands in sources.toml.
+
+[[election]]
+slug = "bundestagswahl-2002"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-2005"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-2009"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-2013"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-2017"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-2021"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-2025"
+reader = "federal_zip"
+
+[[election]]
+slug = "europawahl-2009"
+reader = "federal_zip"
+
+[[election]]
+slug = "europawahl-2014"
+reader = "federal_zip"
+
+[[election]]
+slug = "europawahl-2019"
+reader = "federal_zip"
+
+[[election]]
+slug = "europawahl-2024"
+reader = "federal_zip"
+
+# Columns as "Datensatzbeschreibung" of the publisher lists them (PDF beside the file).
+[[election]]
+slug = "landtagswahl-2005"
+reader = "letters"
+number = "A"
+name = "D"
+match = [{ column = "C", equals = "Malente" }]
+turnout = { entitled = "P", with_card = "N", voters = "T" }
+
+[[election.contest]]
+kind = "first_vote"
+invalid = "U"
+valid = "V"
+first = "W"
+options = ["SPD", "CDU", "FDP", "GRÜNE", "SSW", "PDS", "NPD", "DSP", "EzB"]
+
+[[election.contest]]
+kind = "second_vote"
+invalid = "AF"
+valid = "AG"
+first = "AH"
+options = ["SPD", "CDU", "FDP", "GRÜNE", "SSW", "PDS", "NPD", "GRAUE", "PBC", "DKP", "DSP", "FAMILIE", "Offensive D"]
+
+# Columns as InfodatL2009.pdf lists them.
+[[election]]
+slug = "landtagswahl-2009"
+reader = "letters"
+number = "A"
+name = "D"
+match = [{ column = "C", equals = "Malente" }]
+turnout = { entitled = "P", with_card = "N", voters = "T" }
+
+[[election.contest]]
+kind = "first_vote"
+invalid = "U"
+valid = "V"
+first = "W"
+options = ["CDU", "SPD", "FDP", "GRÜNE", "SSW", "NPD", "DIE LINKE", "FW-SH", "PIRATEN", "RRP", "RENTNER", "EzB 1", "EzB 2"]
+
+[[election.contest]]
+kind = "second_vote"
+invalid = "AJ"
+valid = "AK"
+first = "AL"
+options = ["CDU", "SPD", "FDP", "GRÜNE", "SSW", "NPD", "FAMILIE", "DIE LINKE", "FW-SH", "IPD", "PIRATEN", "RRP", "RENTNER"]
+
+# Columns as InfodatK2008.pdf lists them.
+[[election]]
+slug = "kreiswahl-2008"
+reader = "letters"
+number = "A"
+name = "D"
+match = [{ column = "C", equals = "Malente" }]
+turnout = { entitled = "R", with_card = "P", voters = "V" }
+
+[[election.contest]]
+kind = "single"
+invalid = "W"
+valid = "X"
+first = "Y"
+options = ["CDU", "SPD", "FDP", "GRÜNE", "SSW", "NPD", "DIE LINKE", "DEMOKRATEN", "VERBRAUCHERSCHUTZPARTEI", "ZENTRUM", "Wählergruppen", "EzB"]
+
+[[election]]
+slug = "gemeindewahl-2008"
+reader = "html_total"
+kind = "single"
+turnout = { entitled = "Wahlberechtigte", voters = "Wähler/-innen", invalid = "Ungültig", valid = "Gültig" }
+
+[[election]]
+slug = "landtagswahl-2012"
+reader = "pcwahl"
+row = "^Malente (\\d+) \\("
+
+[[election.contest]]
+kind = "first_vote"
+names = "pnamen"
+values = "erg"
+
+[[election.contest]]
+kind = "second_vote"
+names = "zwpnamen"
+values = "zwerg"
+
+[[election]]
+slug = "kreiswahl-2013"
+reader = "pcwahl"
+row = "^Malente GW WK"
+
+[[election.contest]]
+kind = "single"
+names = "pnamen"
+values = "erg"
+
+[[election]]
+slug = "buergermeisterwahl-2016"
+reader = "pcwahl"
+row = "\\(1\\.(\\d+)\\)$"
+
+[[election.contest]]
+kind = "single"
+names = "pnamen"
+values = "erg"
+
+[[election]]
+slug = "landtagswahl-2017"
+reader = "coded"
+number = "Statistische Kennziffer"
+name = "Name bzw. Bezeichnung des Wahlbezirkes"
+header_row = 1
+name_row = 1
+# The postal district's row names no municipality, only itself.
+match = [
+    { column = "Gemeindename", equals = "Malente" },
+    { column = "Name bzw. Bezeichnung des Wahlbezirkes", equals = "Malente Briefwahl" },
+]
+postal = { column = "Name bzw. Bezeichnung des Wahlbezirkes", contains = "Briefwahl" }
+turnout = { entitled = "A", with_card = "A2", voters = "B" }
+
+[[election.contest]]
+kind = "first_vote"
+invalid = "C"
+valid = "D"
+option_prefix = "D"
+
+[[election.contest]]
+kind = "second_vote"
+invalid = "E"
+valid = "F"
+option_prefix = "F"
+
+[[election]]
+slug = "kreiswahl-2018"
+reader = "coded"
+number = "Statistische Kennziffer"
+name = "Name bzw. Bezeichnung des Wahlbezirkes"
+header_row = 2
+name_row = 3
+match = [{ column = "Gemeindename", equals = "Malente" }]
+turnout = { entitled = "A", with_card = "A2", voters = "B" }
+
+[[election.contest]]
+kind = "single"
+invalid = "C"
+valid = "D"
+option_prefix = "D"
+
+[[election]]
+slug = "gemeindewahl-2018"
+reader = "pdf_table"
+kind = "single"
+# The columns as the table's head prints them; "=" marks an option.
+columns = [
+    "without_card", "with_card", "entitled", "voters", "at_box", "at_box_with_card",
+    "invalid", "valid", "=CDU", "=SPD", "=GRÜNE", "=FDP", "=Bürger-innen für Malente", "=FWM",
+]
+
+[[election.extra]]
+source = "sn-gw-2018"
+reader = "group_total"
+kind = "single"
+match = { column = "D" }
+equals = "1055028"
+name_row = 3
+first = "N"
+seats_regular = "F"
+seats_total = "G"
+turnout = { entitled = "I", voters = "J", invalid = "L", valid = "M" }
+
+[[election]]
+slug = "buergermeisterwahl-2022"
+reader = "pdf_table"
+kind = "single"
+columns = ["entitled", "voters", "invalid", "valid", "=Godow", "=Rönck"]
+
+[[election]]
+slug = "landtagswahl-2022"
+reader = "coded"
+number = "Wahlbezirk Nr."
+match = [{ column = "Gemeinde/Amt Nr.", prefix = "010550028028" }]
+postal = { column = "Erfassungsgebietsart", contains = "BRIEF" }
+turnout = { entitled = "Wahlberechtigte gesamt (A)", with_card = "Wahlberechtigte mit Wahlschein (A2)", voters = "Waehlende gesamt (B)" }
+companion = { sheet = "Feldbezeichnungen LTW 2022", name_row = 1, code_row = 2 }
+
+[[election.contest]]
+kind = "first_vote"
+invalid = "Direktstimmen ungueltige (C)"
+valid = "Direktstimmen gueltige (D)"
+option_prefix = "D"
+
+[[election.contest]]
+kind = "second_vote"
+invalid = "Listenstimmen ungueltige (E)"
+valid = "Listenstimmen gueltige (F)"
+option_prefix = "F"
+
+[[election]]
+slug = "kreiswahl-2023"
+reader = "coded"
+number = "Erfassungsgebietsnummer"
+match = [{ column = "Gemeinde", prefix = "010550028028" }]
+postal = { column = "Erfassungsgebietsart", contains = "BRIEF" }
+turnout = { entitled = "Wahlberechtigte gesamt (A)", with_card = "Wahlberechtigte mit Wahlschein (A2)", voters = "Waehlende gesamt (B)" }
+companion = { sheet = "Kreise", key = "1055" }
+
+[[election.contest]]
+kind = "single"
+invalid = "Stimmen ungueltige (C)"
+valid = "Stimmen gueltige (D)"
+option_prefix = "D"
+
+[[election]]
+slug = "gemeindewahl-2023"
+reader = "coded"
+number = "Erfassungsgebietsnummer"
+match = [{ column = "Gemeinde", equals = "010550028028" }]
+postal = { column = "Erfassungsgebietsart", contains = "BRIEF" }
+turnout = { entitled = "Wahlberechtigte gesamt (A)", with_card = "Wahlberechtigte mit Wahlschein (A2)", voters = "Waehlende gesamt (B)" }
+companion = { sheet = "Ostholstein", key = "10550028028" }
+
+[[election.contest]]
+kind = "single"
+invalid = "Stimmen ungueltige (C)"
+valid = "Stimmen gueltige (D)"
+option_prefix = "D"

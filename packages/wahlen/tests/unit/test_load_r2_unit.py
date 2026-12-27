@@ -105,8 +105,16 @@ def test_r2_l2_unchanged_reload_refreshes_place_evidence_party_key_and_checks(
     cfg1 = replace(
         bundle.cfg,
         accepted_checks=(
-            AcceptedCheck("buergerentscheid-2024", "votes_equal_valid", "Initial reason v1."),
-            AcceptedCheck("buergerentscheid-2024", "ballots_equal_voters", "Initial reason v1."),
+            AcceptedCheck(
+                "buergerentscheid-2024",
+                "votes_equal_valid",
+                BilingualText("Initial reason v1.", "Initial reason v1."),
+            ),
+            AcceptedCheck(
+                "buergerentscheid-2024",
+                "ballots_equal_voters",
+                BilingualText("Initial reason v1.", "Initial reason v1."),
+            ),
         ),
     )
     r1 = load_election_input(
@@ -140,8 +148,16 @@ def test_r2_l2_unchanged_reload_refreshes_place_evidence_party_key_and_checks(
         cfg1,
         places=replace(cfg1.places, places=updated_places),
         accepted_checks=(
-            AcceptedCheck("buergerentscheid-2024", "votes_equal_valid", "Revised reason v2."),
-            AcceptedCheck("buergerentscheid-2024", "ballots_equal_voters", "Revised reason v2."),
+            AcceptedCheck(
+                "buergerentscheid-2024",
+                "votes_equal_valid",
+                BilingualText("Revised reason v2.", "Revised reason v2."),
+            ),
+            AcceptedCheck(
+                "buergerentscheid-2024",
+                "ballots_equal_voters",
+                BilingualText("Revised reason v2.", "Revised reason v2."),
+            ),
         ),
     )
     r2 = load_election_input(
@@ -159,7 +175,9 @@ def test_r2_l2_unchanged_reload_refreshes_place_evidence_party_key_and_checks(
     ev_pairs = {(pu["evidence"], pu["evidence_en"]) for pu in conn.place_units.values()}
     assert ev_pairs == {("Neue Evidenz 2026.", "Updated evidence 2026.")}
     stored_checks = {c.name: c for c in read_checks_from_db(conn, load_id=r1.load_id)}
-    assert stored_checks["votes_equal_valid"].accepted_reason == "Revised reason v2."
+    assert stored_checks["votes_equal_valid"].accepted_reason == (
+        "Revised reason v2. | Revised reason v2."
+    )
 
     # Also verify option.party_key updates on unchanged reload when parties.toml changes.
     grw_decl = _decl_for(bundle.cfg, "ni-grw-2021")

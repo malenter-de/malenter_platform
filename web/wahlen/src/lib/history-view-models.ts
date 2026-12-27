@@ -272,17 +272,29 @@ function collectTurnoutTimelineDates(seriesList: readonly TurnoutSeries[]): stri
 	return out;
 }
 
+type OmittedWhy = "withoutPostal" | "unknownBasis" | "both" | "notStated";
+
+/** Why a kind has no overall turnout; "notStated" only where the counting basis explains nothing. */
+function omittedWhy(series: TurnoutSeries): OmittedWhy {
+	const bases = new Set(series.points.map((pt) => pt.turnout.basis));
+	const withoutPostal = bases.delete("without_postal");
+	const unknownBasis = bases.delete("unknown");
+	if (bases.size > 0) return "notStated";
+	if (withoutPostal && unknownBasis) return "both";
+	return withoutPostal ? "withoutPostal" : unknownBasis ? "unknownBasis" : "notStated";
+}
+
 function buildTurnoutChartSeries(
 	seriesList: readonly TurnoutSeries[],
 	mode: "turnout" | "postal",
 	locale: Locale,
 ): {
 	active: ChartSeriesInput[];
-	omittedKinds: { kind: ElectionKind; withoutPostal: boolean; unknownBasis: boolean }[];
+	omittedKinds: { kind: ElectionKind; why: OmittedWhy }[];
 } {
 	const t = copy[locale];
 	const active: ChartSeriesInput[] = [];
-	const omittedKinds: { kind: ElectionKind; withoutPostal: boolean; unknownBasis: boolean }[] = [];
+	const omittedKinds: { kind: ElectionKind; why: OmittedWhy }[] = [];
 
 	for (const s of seriesList) {
 		const pts = s.points.map((pt) => {
@@ -298,9 +310,7 @@ function buildTurnoutChartSeries(
 		});
 		const hasAny = pts.some((pt) => pt.value !== null);
 		if (!hasAny) {
-			const withoutPostal = s.points.length > 0 && s.points.every((pt) => pt.turnout.basis === "without_postal");
-			const unknownBasis = s.points.length > 0 && s.points.every((pt) => pt.turnout.basis === "unknown");
-			omittedKinds.push({ kind: s.kind, withoutPostal, unknownBasis });
+			omittedKinds.push({ kind: s.kind, why: omittedWhy(s) });
 			continue;
 		}
 		active.push({
@@ -415,23 +425,16 @@ export function buildTurnoutViewModel(
 		r.rawInvalid,
 	]);
 
-	const withoutPostalLabels = turnoutBuilt.omittedKinds.filter((k) => k.withoutPostal).map((k) => t.kinds[k.kind]);
-	const unknownBasisLabels = turnoutBuilt.omittedKinds
-		.filter((k) => !k.withoutPostal && k.unknownBasis)
-		.map((k) => t.kinds[k.kind]);
-	const otherOmittedLabels = turnoutBuilt.omittedKinds
-		.filter((k) => !k.withoutPostal && !k.unknownBasis)
-		.map((k) => t.kinds[k.kind]);
-	const omittedTurnoutNotes: string[] = [];
-	if (withoutPostalLabels.length > 0) {
-		omittedTurnoutNotes.push(fill(t.turnout.withoutOverallNote, { kinds: withoutPostalLabels.join(", ") }));
-	}
-	if (unknownBasisLabels.length > 0) {
-		omittedTurnoutNotes.push(fill(t.turnout.withheldUnknownBasisNote, { kinds: unknownBasisLabels.join(", ") }));
-	}
-	if (otherOmittedLabels.length > 0) {
-		omittedTurnoutNotes.push(fill(t.turnout.withoutTurnoutNote, { kinds: otherOmittedLabels.join(", ") }));
-	}
+	const omittedNotes: Record<OmittedWhy, string> = {
+		withoutPostal: t.turnout.withoutOverallNote,
+		unknownBasis: t.turnout.withheldUnknownBasisNote,
+		both: t.turnout.withheldMixedBasisNote,
+		notStated: t.turnout.withoutTurnoutNote,
+	};
+	const omittedTurnoutNotes = Object.entries(omittedNotes).flatMap(([why, note]) => {
+		const labels = turnoutBuilt.omittedKinds.filter((k) => k.why === why).map((k) => t.kinds[k.kind]);
+		return labels.length > 0 ? [fill(note, { kinds: labels.join(", ") })] : [];
+	});
 
 	return {
 		timelineDates,

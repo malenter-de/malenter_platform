@@ -74,17 +74,20 @@ def test_refuses_a_votes_per_voter_declared_after_the_load(
     assert "wahlen-load" in str(exc_info.value)
 
 
+@pytest.mark.parametrize(
+    "stated",
+    [
+        "Amtliche Berichtigung: gültige Stimmen um einen Zettel falsch.",
+        "Official erratum: printed valid total off by one ballot.",
+    ],
+)
 def test_refuses_an_accepted_reason_reworded_after_the_load(
-    tmp_path: Path, invented_municipality: Any
+    tmp_path: Path, invented_municipality: Any, stated: str
 ) -> None:
     """checks.csv and the answers would otherwise give two reasons for one failed check."""
     b = invented_municipality
     conn = _loaded(b)
-    _edit(
-        b.instance_dir / "elections" / "checks.toml",
-        "Official erratum: printed valid total off by one ballot.",
-        "Another reason.",
-    )
+    _edit(b.instance_dir / "elections" / "checks.toml", stated, "Another reason.")
 
     with pytest.raises(ReleaseError, match=r"checks\.toml.*Another reason") as exc_info:
         _release(conn, b, tmp_path / "out")

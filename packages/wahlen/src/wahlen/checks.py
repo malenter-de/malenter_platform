@@ -49,11 +49,14 @@ class AcceptedDifference:
 
 @dataclass(frozen=True)
 class AcceptedCheck:
-    """Instance declaration accepting a known red check with a stated reason."""
+    """Instance declaration accepting a known red check with a stated reason.
+
+    ``reason`` is a text for readers, so it is written in both languages.
+    """
 
     election: str
     check: str
-    reason: str
+    reason: BilingualText
     differences: tuple[AcceptedDifference, ...] = ()
 
 
@@ -360,10 +363,8 @@ def run_election_checks(
     )
     resolve_election_places(election, places_config)
 
-    matching_accepted = [
-        acc for acc in accepted_checks if acc.election == election.slug and acc.reason.strip()
-    ]
-    accepted_map: Mapping[str, str] = {acc.check: acc.reason for acc in matching_accepted}
+    matching_accepted = [acc for acc in accepted_checks if acc.election == election.slug]
+    accepted_map: Mapping[str, BilingualText] = {acc.check: acc.reason for acc in matching_accepted}
     second_acceptances = [acc for acc in matching_accepted if acc.check == "second_source"]
 
     second_result, second_outcome = _check_second_sources(election, party_registry)
@@ -398,11 +399,14 @@ def run_election_checks(
                 if not any(_diff_matches_acceptance(diff, acc_d) for acc_d in declared_diffs)
             ]
             if second_acceptances and declared_diffs and not unaccepted:
-                reason_text = "; ".join(dict.fromkeys(acc.reason for acc in second_acceptances))
+                reasons = tuple(dict.fromkeys(acc.reason for acc in second_acceptances))
+                stated = BilingualText(
+                    de="; ".join(r.de for r in reasons), en="; ".join(r.en for r in reasons)
+                )
                 combined_note = (
-                    f"{result.note} (accepted: {reason_text})"
+                    f"{result.note} (accepted: {stated.en})"
                     if result.note
-                    else f"accepted: {reason_text}"
+                    else f"accepted: {stated.en}"
                 )
                 final_results.append(
                     CheckResult(
@@ -410,7 +414,7 @@ def run_election_checks(
                         passed=False,
                         note=combined_note,
                         status="failed",
-                        reason=reason_accepted_failure(reason_text, extra=second_outcome.reason),
+                        reason=reason_accepted_failure(stated, extra=second_outcome.reason),
                     )
                 )
             else:
@@ -431,9 +435,9 @@ def run_election_checks(
         accepted_reason = accepted_map.get(result.name)
         if accepted_reason is not None:
             combined_note = (
-                f"{result.note} (accepted: {accepted_reason})"
+                f"{result.note} (accepted: {accepted_reason.en})"
                 if result.note
-                else f"accepted: {accepted_reason}"
+                else f"accepted: {accepted_reason.en}"
             )
             final_results.append(
                 CheckResult(

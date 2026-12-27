@@ -103,7 +103,7 @@ def test_l3_row1_accepted_difference_checks_second_figure(helpers: Any) -> None:
         AcceptedCheck(
             election="w1",
             check="second_source",
-            reason="Wrong second value accepted",
+            reason=BilingualText("Wrong second value accepted", "Wrong second value accepted"),
             differences=(
                 AcceptedDifference("unit 1", "second_vote", "cdu", 60, 65),
                 AcceptedDifference("unit 1", "second_vote", "spd", 580, 40),
@@ -156,7 +156,7 @@ def test_l3_row2_accepted_difference_checks_source_id(helpers: Any) -> None:
         AcceptedCheck(
             election="w1",
             check="second_source",
-            reason="Only s1 accepted",
+            reason=BilingualText("Only s1 accepted", "Only s1 accepted"),
             differences=(
                 AcceptedDifference("unit 1", "second_vote", "cdu", 60, 65, source="s1"),
                 AcceptedDifference("unit 1", "second_vote", "spd", 40, 35, source="s1"),
@@ -172,7 +172,7 @@ def test_l3_row2_accepted_difference_checks_source_id(helpers: Any) -> None:
         AcceptedCheck(
             election="w1",
             check="second_source",
-            reason="s2 accepted",
+            reason=BilingualText("s2 accepted", "s2 accepted"),
             differences=(
                 AcceptedDifference("unit 1", "second_vote", "cdu", 60, 65, source="s2"),
                 AcceptedDifference("unit 1", "second_vote", "spd", 40, 35, source="s2"),
@@ -404,7 +404,7 @@ def test_l3_row5_mixed_election_kinds_drops_notes_of_dropped_units(helpers: Any)
 def test_l1_checks_toml_rejects_bool_and_blank_string_diff_values(tmp_path: Path) -> None:
     bad_bool = tmp_path / "bool.toml"
     bad_bool.write_text(
-        '[[accepted]]\nelection = "w1"\ncheck = "second_source"\nreason = "r"\n'
+        '[[accepted]]\nelection = "w1"\ncheck = "second_source"\nreason = {de = "r", en = "r"}\n'
         '[[accepted.difference]]\nunit = "units"\ncontest = "second_vote"\n'
         'field = "unit_set"\nprimary = true\nsecond = "none"\n',
         encoding="utf-8",
@@ -414,7 +414,7 @@ def test_l1_checks_toml_rejects_bool_and_blank_string_diff_values(tmp_path: Path
 
     bad_blank = tmp_path / "blank.toml"
     bad_blank.write_text(
-        '[[accepted]]\nelection = "w1"\ncheck = "second_source"\nreason = "r"\n'
+        '[[accepted]]\nelection = "w1"\ncheck = "second_source"\nreason = {de = "r", en = "r"}\n'
         '[[accepted.difference]]\nunit = "units"\ncontest = "second_vote"\n'
         'field = "unit_set"\nprimary = "   "\nsecond = "none"\n',
         encoding="utf-8",

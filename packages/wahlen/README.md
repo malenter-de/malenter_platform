@@ -73,7 +73,9 @@ Every municipality instance declares its election metadata and overrides under
     (`"everything"`, `"votes"`, `"districts"` or `"places"`), and
     `note = { de = "...", en = "..." }`.
 - **`checks.toml`** (optional):
-  - `[[accepted]]` — `election`, `check`, `reason`.
+  - `[[accepted]]` — `election`, `check`, `reason = { de = "...", en = "..." }`.
+    The reason is a text for readers; the database and the released
+    `checks.csv` hold both languages in one column, `German | English`.
   - For `check = "second_source"`, a bare `reason` is refused: every concrete
     difference must be declared under `[[accepted.difference]]` with `unit`,
     `contest`, `field`, `primary` (`int` or non-empty `str`), `second` (`int`
@@ -117,3 +119,34 @@ uv run --locked python -m wahlen records --instance instances/malente
 Or via `just wahlen-data-release --instance instances/malente --out _workspace/releases --released-by <name>` (and `just elections-freeze --instance instances/malente --archive bundeswahlleiterin=<folder> --archive statistik_nord=<folder> --archive wahlen_sh=<folder> --out <folder>` for file-based freezing; for instances without named archive roots, a single `--archive <folder>` still works).
 Operator guide for maintaining `coming.toml`, `council.toml` and `votes.toml`:
 [docs/development/elections-records.md](../../docs/development/elections-records.md).
+
+## Recount
+
+`tests/system/recount.py` checks frozen answers against the originals with other
+means than `election_files`, and imports nothing of this project: `zipfile`,
+`csv` and `xml` for the archives and workbooks, `xls2csv` (catdoc) for `.xls`,
+`pdftotext` for PDFs. For every election it compares the municipality's figures
+(the printed total where the file has one, else the district rows added up) and
+five polling districts drawn with a fixed, printed seed: votes, valid, invalid,
+voters, entitled and polling cards. It recomputes the published percentages,
+adds the places and shared postal districts up to the municipality, holds the
+figures the history, turnout and place answers repeat against the election
+answers, and lists
+what it could not compare. It exits 1 on a difference. How each original is laid
+out stands in the instance's `elections/recount.toml`, so a new election needs an
+entry there. Not recounted: second sources other than a printed total named in
+that file, council members, coming elections, direct votes.
+
+```bash
+just elections-freeze --instance instances/malente --archive <name>=<folder> ... --out <answers>
+uv run --locked python packages/wahlen/tests/system/recount.py --answers <answers> \
+  --instance instances/malente \
+  --archive bundeswahlleiterin=~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
+  --archive statistik_nord=~/datasets/STATISTIK_NORD/WAHLEN_SH \
+  --archive wahlen_sh=~/datasets/WAHLEN_SH/WAHLBEZIRKE \
+  --archive kreis_oh=~/datasets/KREIS_OH/WAHLEN \
+  --archive kreis_ploen=~/datasets/KREIS_PLOEN/LANDTAGSWAHL \
+  --archive malente_de=~/datasets/MALENTE_DE/WAHLEN
+```
+
+`--districts 0` takes every district, `--seed` draws others.

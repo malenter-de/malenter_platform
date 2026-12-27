@@ -149,6 +149,31 @@ test("R2-F4: omitted turnout note blames missing postal votes only when basis is
 	assert.doesNotMatch(munNoteEn, /postal/i, `EN basis 'all' must not blame postal votes: ${munNoteEn}`);
 });
 
+test("a kind whose elections lack turnout for two different reasons names both, never 'the source states none'", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const mutated = structuredClone(turnoutHistory);
+	const european = mutated.series.find((s) => s.kind === "european");
+	assert.ok(european);
+	assert.equal(european.points[0].turnout.basis, "without_postal");
+	const unstated = structuredClone(european.points[0]);
+	unstated.election = "europawahl-2019";
+	unstated.date = "2019-05-26";
+	unstated.turnout.basis = "unknown";
+	european.points.unshift(unstated);
+
+	for (const [locale, kind, omitted, notStated, never] of [
+		["de", "Europawahl", /fehlt die Briefwahl/, /gibt die Quelle nicht an/, /keine Wahlbeteiligung/],
+		["en", "European election", /omits postal votes/, /does not state whether/, /states no turnout/],
+	]) {
+		const notes = buildTurnoutViewModel(mutated, catalogue, locale).omittedTurnoutNotes;
+		assert.equal(notes.length, 1, notes.join(" | "));
+		assert.match(notes[0], omitted);
+		assert.match(notes[0], notStated);
+		assert.ok(notes[0].includes(kind), notes[0]);
+		assert.doesNotMatch(notes[0], never);
+	}
+});
+
 test("R2-F8: history CSV always has a basis column and mixed-basis folded table/CSV label every election", async () => {
 	const { catalogue, federalHistory } = await loadFixture();
 	const single = buildHistoryViewModel(federalHistory, "second_vote", catalogue, "de");
