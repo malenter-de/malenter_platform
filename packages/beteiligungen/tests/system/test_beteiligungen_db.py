@@ -832,7 +832,7 @@ def test_upgrade_0037_to_0038_backfills_dataset_source_and_refuses_inferred_actu
                 document_ids_by_filename={},
             )
             verbund_id = next(
-                oid for (key, _vf), oid in org_ids.items() if key == "stadtwerke-verbund"
+                oid for (key, _vf), oid in org_ids.items() if key == "verbundwerk-gmbh"
             )
             nord_id = next(oid for (key, _vf), oid in org_ids.items() if key == "stadt-nord")
             cur.execute(

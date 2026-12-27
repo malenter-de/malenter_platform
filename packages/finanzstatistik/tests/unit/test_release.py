@@ -1152,8 +1152,8 @@ def test_render_license_text_names_csv_and_parquet_files() -> None:
     assert "indicators.parquet" in text
 
 
-def test_rv2_low5_release_select_uses_dataset_document_source_mapping() -> None:
-    """RV2 LOW-5: finanzstatistik release reads core.dataset_document_source before indicator.source_id."""
+def test_release_select_names_the_source_each_row_was_loaded_under() -> None:
+    """The row's own source stands, also where one file was loaded under two finance sources."""
     import sqlite3
 
     from finanzstatistik.release import _SELECT_LOADED_SQL
@@ -1206,15 +1206,16 @@ def test_rv2_low5_release_select_uses_dataset_document_source_mapping() -> None:
             (10, 'finanzstatistik', 'fs_src'),
             (10, 'other_ds', 'other_src');
         INSERT INTO finanzstatistik.indicator VALUES
-            (1, 2023, 'debt_core_total', '100', 'EUR', 'other_src', 10, NULL),
+            (1, 2023, 'debt_core_total', '100', 'EUR', 'fs_src', 10, NULL),
+            (1, 2023, 'debt_core_total', '100', 'EUR', 'fallback_src', 10, NULL),
             (1, 2024, 'debt_core_total', '200', 'EUR', 'fallback_src', 11, NULL);
         """
     )
     sql = _SELECT_LOADED_SQL.replace("%s", "?")
     rows = conn.execute(sql, ("999950028028",)).fetchall()
     conn.close()
-    by_year = {row[2]: row[6] for row in rows}
-    assert by_year == {
-        2023: "fs_src",
-        2024: "fallback_src",
-    }
+    assert [(row[2], row[6]) for row in rows] == [
+        (2023, "fallback_src"),
+        (2023, "fs_src"),
+        (2024, "fallback_src"),
+    ]
