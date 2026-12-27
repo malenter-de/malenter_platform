@@ -1268,3 +1268,255 @@ def test_reconcile_rejects_thousandfold_unit_mismatch_between_audited_stocks() -
     )
     with pytest.raises(ValueError, match=r"1000|unit"):
         reconcile_schedules((ja22, ja23), profile=profile)
+
+
+def test_audited_accounts_win_in_plan_loan_stock_series_and_keep_plan_in_others(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Finding 8: audited accounts win in loans_nr2.loans_closing series, keeping plan in others."""
+    from malenter.freeze import load_contract_validator
+
+    profile = get_state_profile("SH")
+    p26 = LoadedScheduleTable(
+        schedule="loans_nr2",
+        legal_reference=profile.schedule_form("loans_nr2").legal_reference,
+        title="Verbindlichkeiten aus Krediten 2026",
+        source_kind="budget_plan",
+        source_plan_year=2026,
+        source_supplement=None,
+        document_sha256="a" * 64,
+        pages=(14,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="loans_closing",
+                printed_label="Stand der Verbindlichkeiten am 31.12.",
+                section=None,
+                is_total=False,
+                page=14,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2024,
+                        as_of_date=date(2024, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("18159000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=14,
+                        source_line=None,
+                    ),
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2026,
+                        as_of_date=date(2026, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("21130000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=14,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    ja24 = LoadedScheduleTable(
+        schedule="liabilities_maturity",
+        legal_reference=profile.schedule_form("liabilities_maturity").legal_reference,
+        title="Verbindlichkeitenspiegel 2024",
+        source_kind="annual_accounts",
+        source_plan_year=2024,
+        source_supplement=None,
+        document_sha256="b" * 64,
+        pages=(36,),
+        source_lines=(),
+        unit_eur=1,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="investment_loans",
+                printed_label="4.2 Verbindlichkeiten aus Krediten für Investitionen",
+                section=None,
+                is_total=True,
+                page=36,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="actual",
+                        basis_inferred=False,
+                        fiscal_year=2024,
+                        as_of_date=date(2024, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("18159196.29"),
+                        unit="EUR",
+                        precision_eur=1,
+                        footnote_marks=(),
+                        page=36,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+
+    rec = reconcile_schedules((p26, ja24), profile=profile)
+    # The plan observation for 2024 is superseded by audited JA 2024 in published rows too
+    p26_2024 = next(a for a in rec.amounts if a.schedule == "loans_nr2" and a.fiscal_year == 2024)
+    assert p26_2024.selected is False
+
+    enriched = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    ars = sample_release.release.ars
+    answer = build_schedules_answer(enriched, ars, require_stored_checks=True)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", answer
+    )
+    nr2 = next(s for s in answer["schedules"] if s["key"] == "loans_nr2")
+    ser = next(s for s in nr2["series"] if s["row_key"] == "loans_closing")
+    pts_by_yr = {p["fiscal_year"]: p for p in ser["points"]}
+    assert pts_by_yr[2024]["status"] == "actual"
+    assert pts_by_yr[2024]["source_kind"] == "annual_accounts"
+    assert pts_by_yr[2024]["amount"] == "18159196.29"
+    assert any(
+        o["source_kind"] == "budget_plan"
+        and o["status"] == "preliminary"
+        and o["amount"] == "18159000"
+        for o in pts_by_yr[2024]["others"]
+    )
+    assert pts_by_yr[2026]["status"] == "plan"
+    assert pts_by_yr[2026]["amount"] == "21130000"
+
+
+def test_reconcile_classifies_multi_year_plan_revision_separately_from_diff() -> None:
+    """Finding 9: a planned stock revised by a later plan gets status='plan_revision', not 'diff'."""
+    profile = get_state_profile("SH")
+    p25 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=profile.schedule_form("total_debt_nr17").legal_reference,
+        title="Gesamtverschuldung 2025",
+        source_kind="budget_plan",
+        source_plan_year=2025,
+        source_supplement=None,
+        document_sha256="1" * 64,
+        pages=(21,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_debt_i",
+                printed_label="Gesamt I",
+                section=None,
+                is_total=True,
+                page=21,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2027,
+                        as_of_date=date(2027, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("40000000"),
+                        unit="EUR",
+                        precision_eur=10_000,
+                        footnote_marks=(),
+                        page=21,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    p26 = LoadedScheduleTable(
+        schedule="total_debt_nr17",
+        legal_reference=profile.schedule_form("total_debt_nr17").legal_reference,
+        title="Gesamtverschuldung 2026",
+        source_kind="budget_plan",
+        source_plan_year=2026,
+        source_supplement=None,
+        document_sha256="2" * 64,
+        pages=(22,),
+        source_lines=(),
+        unit_eur=1_000_000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="total_debt_i",
+                printed_label="Gesamt I",
+                section=None,
+                is_total=True,
+                page=22,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="stock_at_date",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2027,
+                        as_of_date=date(2027, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("50000000"),
+                        unit="EUR",
+                        precision_eur=10_000,
+                        footnote_marks=(),
+                        page=22,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    rec = reconcile_schedules((p25, p26), profile=profile)
+    cross = [c for c in rec.checks if c.check_kind == "cross_document_stock"]
+    assert len(cross) == 1
+    assert cross[0].status == "plan_revision"
+    assert cross[0].observed_basis == "plan"
+    assert cross[0].expected_basis == "plan"
