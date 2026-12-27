@@ -407,6 +407,166 @@ test("F3: adaptBudgetUnitStatement builds StatementTableView tables from UnitDet
 	}
 });
 
+test("L1: adaptBudgetUnitStatement handles provisional 2024, non-empty notices, and optional sources", async () => {
+	const fixture = await loadFixtureAnswers();
+	const ctx2024 = resolveYearContext(fixture.budget, 2024, "default");
+	const index = indexLensTree(fixture.task2026);
+	const unitNode = index.unitNodeBySlug.get("produktbudget-11101");
+	assert.ok(unitNode);
+	const fig = getColumnFigure(unitNode.figures, ctx2024.column);
+
+	const sampleDisclosure = {
+		summary: "Korrekturhinweis",
+		placement: "above",
+		groups: [],
+		plainNotes: ["Gedruckter Wert weicht ab."],
+		dataLinks: [],
+		tableHeaders: { row: "Zeile", printed: "Gedruckt", shown: "Gezeigt", page: "Seite" },
+		tableAriaLabel: "Korrekturen",
+		affectedUnitsPrefix: "Betroffen:",
+	};
+	const sampleBelowDisclosure = { ...sampleDisclosure, placement: "below" };
+	const sampleSupplement = {
+		planYear: 2026,
+		supplementNumber: 1,
+		lead: "1. Nachtrag 2026 berücksichtigt.",
+		topChanges: [],
+		allChanges: [],
+		links: [],
+	};
+	const sampleCensusBreak = {
+		summary: "Zensusbruch 2022",
+		beforeBases: "Basiswechsel ",
+		bases: "Zensus 2011 / 2022",
+		basesLang: undefined,
+		afterBases: ".",
+	};
+	const sampleSource = {
+		key: "budget-2026",
+		title: "Haushaltsplan 2026",
+		publisher: "Stadt Musterstadt",
+		address: "https://example.invalid/musterstadt/haushalt-2026.pdf",
+		host: "example.invalid",
+		licence: "CC-BY-4.0",
+		licenceInfo: {
+			id: "CC-BY-4.0",
+			name: "CC BY 4.0",
+			url: "https://creativecommons.org/licenses/by/4.0/",
+			isCc0: false,
+		},
+		isCc0: false,
+		linkLabel: "Haushaltsplan 2026 (example.invalid)",
+		licenceTemplate: "Lizenz: {licence}",
+		licenceNote: "CC BY 4.0",
+		files: [],
+		filesSummary: null,
+		changeNote: "",
+	};
+
+	const totals2024 = buildTotalsStripItems({
+		income: fig?.income ?? null,
+		expenses: fig?.expenses ?? null,
+		result: fig?.result ?? null,
+		fiscalYear: 2024,
+		isActual: true,
+		isProvisional: true,
+		locale: "de",
+	});
+
+	const provisionalUnit = adaptBudgetUnitStatement({
+		areaName: fixture.budget.area.name,
+		detail: fixture.unit11101,
+		isWholeBudget: false,
+		fiscalYear: 2024,
+		sourcePlanYear: ctx2024.source.plan_year,
+		slug: "produktbudget-11101",
+		column: ctx2024.column,
+		locale: "de",
+		isActual: true,
+		isProvisional: true,
+		totals: totals2024.items,
+		correctionsAbove: sampleDisclosure,
+		correctionsBelow: sampleBelowDisclosure,
+		supplementNotice: sampleSupplement,
+		censusBreak: sampleCensusBreak,
+		sources: [sampleSource],
+	});
+
+	assert.deepEqual({ year: provisionalUnit.year, basis: provisionalUnit.basis }, { year: 2024, basis: "provisional" });
+	assert.equal(provisionalUnit.notices?.correctionsAbove?.summary, "Korrekturhinweis");
+	assert.equal(provisionalUnit.notices?.correctionsBelow?.placement, "below");
+	assert.equal(provisionalUnit.notices?.supplement?.supplementNumber, 1);
+	assert.equal(provisionalUnit.notices?.censusBreak?.summary, "Zensusbruch 2022");
+	assert.equal(provisionalUnit.sources?.[0]?.key, "budget-2026");
+
+	const actualUnit = adaptBudgetUnitStatement({
+		areaName: fixture.budget.area.name,
+		detail: fixture.unit11101,
+		isWholeBudget: true,
+		fiscalYear: 2024,
+		sourcePlanYear: ctx2024.source.plan_year,
+		slug: "produktbudget-11101",
+		column: ctx2024.column,
+		locale: "de",
+		isActual: true,
+		isProvisional: false,
+		totals: totals2024.items,
+	});
+	assert.equal(actualUnit.basis, "actual");
+	assert.equal(actualUnit.subject.name, fixture.budget.area.name);
+
+	const compView = selectComparisonView(fixture.comparisons2024, ctx2024.view);
+	const partsCompare = preparePartsCompare(
+		compView,
+		index,
+		index.root,
+		ctx2024,
+		"task",
+		fixture.snapshots,
+		"de",
+		fixture.accountsDocsByYear,
+		new Map(),
+		fixture.caveats,
+		index,
+	);
+	const explorer = prepareLevelExplorer(
+		index,
+		index.root,
+		"de",
+		2024,
+		"task",
+		ctx2024.column,
+		ctx2024.subpageView,
+		true,
+		partsCompare.hasComparable ? partsCompare.rows : null,
+		ctx2024.view,
+		null,
+		new Map(),
+		index,
+		true,
+		false,
+		null,
+	);
+	const levelWithSources = adaptBudgetLevelStatement({
+		areaName: fixture.budget.area.name,
+		nodeLabel: "Gesamthaushalt",
+		isRoot: true,
+		fiscalYear: 2024,
+		lens: "task",
+		nodeId: index.root.id,
+		locale: "de",
+		isActual: true,
+		isProvisional: true,
+		totals: totals2024.items,
+		explorer,
+		hasInternalCharges: false,
+		hasMultipleLenses: true,
+		partsCompare,
+		sources: [sampleSource],
+	});
+	assert.equal(levelWithSources.sources?.[0]?.key, "budget-2026");
+});
+
 test("F5: prepareCashHistoryModel emits semantic cash-flow row fields, never municipal row44..row48 keys", () => {
 	const model = prepareCashHistoryModel(
 		{
