@@ -214,13 +214,19 @@ export function buildCompareTableRows(params: {
 	return rows;
 }
 
-const NEW_PARTY_DE_RE = /\btrat\b[^\n]*\bnicht\s+an\b|\bnicht\s+angetreten\b|\berstmals\s+angetreten\b/i;
-const NEW_PARTY_EN_RE = /\bdid\s+not\s+stand\b|\bfirst\s+time\b/i;
+// Conservative classification: only unambiguous "did not stand / first time"
+// reasons get the short "neu" / "new" label. Ambiguous reasons such as
+// "keine Stimmen ... oder nicht angetreten" ("no votes ... or did not stand")
+// stay "keine Angabe" / "not stated" so the short label never over-claims.
+const NEW_PARTY_DE_RE = /^(?:trat\b[^\n]*\bnicht\s+an|erstmals\s+angetreten)\b/i;
+const NEW_PARTY_EN_RE = /^(?:did\s+not\s+stand|stood\s+for\s+the\s+first\s+time|first\s+time)\b/i;
+const AMBIGUOUS_ZERO_RE = /\bkeine\s+stimmen\b|\bno\s+votes\b/i;
 
-/** Whether an API comparison.reason indicates the party did not stand in the previous election. */
+/** Whether an API comparison.reason unambiguously states the party did not stand previously. */
 export function isNewPartyReason(reason: Text | null | undefined): boolean {
 	if (!reason) return false;
-	return NEW_PARTY_DE_RE.test(reason.de) || NEW_PARTY_EN_RE.test(reason.en);
+	if (AMBIGUOUS_ZERO_RE.test(reason.de) || AMBIGUOUS_ZERO_RE.test(reason.en)) return false;
+	return NEW_PARTY_DE_RE.test(reason.de.trim()) || NEW_PARTY_EN_RE.test(reason.en.trim());
 }
 
 export interface HistoryChangesColumn {

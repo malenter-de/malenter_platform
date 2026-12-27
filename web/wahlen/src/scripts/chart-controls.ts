@@ -32,6 +32,7 @@ function initChartScope(scope: HTMLElement): void {
 
 	let activeYear =
 		readoutPanels.find((p) => p.classList.contains("is-active"))?.dataset.chartReadout ?? yearKeys.at(-1) ?? "";
+	let committedYear = activeYear;
 	let activeParty: string | null = null;
 	let lineUnit: "share" | "votes" = "share";
 
@@ -43,9 +44,10 @@ function initChartScope(scope: HTMLElement): void {
 		});
 	};
 
-	const selectYear = (key: string, shouldAnnounce: boolean, focusInSvg?: Element | null) => {
+	const selectYear = (key: string, shouldAnnounce: boolean, focusInSvg?: Element | null, commit = true) => {
 		if (!key || !yearKeys.includes(key)) return;
 		activeYear = key;
+		if (commit) committedYear = key;
 		const activeDate = dateByKey.get(key) ?? "";
 
 		for (const el of scope.querySelectorAll<SVGElement>("[data-chart-cursor]")) {
@@ -89,8 +91,15 @@ function initChartScope(scope: HTMLElement): void {
 
 		const prevBtn = scope.querySelector<HTMLButtonElement>("[data-chart-step='prev']");
 		const nextBtn = scope.querySelector<HTMLButtonElement>("[data-chart-step='next']");
-		if (prevBtn) prevBtn.disabled = key === yearKeys[0];
-		if (nextBtn) nextBtn.disabled = key === yearKeys.at(-1);
+		const prevWillDisable = key === yearKeys[0];
+		const nextWillDisable = key === yearKeys.at(-1);
+		if (prevBtn && prevWillDisable && document.activeElement === prevBtn && nextBtn && !nextWillDisable) {
+			nextBtn.focus();
+		} else if (nextBtn && nextWillDisable && document.activeElement === nextBtn && prevBtn && !prevWillDisable) {
+			prevBtn.focus();
+		}
+		if (prevBtn) prevBtn.disabled = prevWillDisable;
+		if (nextBtn) nextBtn.disabled = nextWillDisable;
 
 		if (shouldAnnounce && activePanel) {
 			announce(lineUnit === "votes" ? activePanel.dataset.announceVotes : activePanel.dataset.announceShare);
@@ -147,15 +156,23 @@ function initChartScope(scope: HTMLElement): void {
 		announce(announceText);
 	};
 
+	for (const svg of scope.querySelectorAll<SVGSVGElement>("svg.line-chart-svg")) {
+		svg.addEventListener("pointerleave", (ev) => {
+			if (ev.pointerType === "mouse" && activeYear !== committedYear) {
+				selectYear(committedYear, false, null, false);
+			}
+		});
+	}
+
 	for (const target of scope.querySelectorAll<SVGGElement>("[data-chart-year-target]")) {
 		const key = target.dataset.chartYearTarget ?? "";
 		target.addEventListener("pointerenter", (ev) => {
 			if (ev.pointerType === "mouse" && key !== activeYear) {
-				selectYear(key, false);
+				selectYear(key, false, null, false);
 			}
 		});
 		target.addEventListener("click", () => {
-			selectYear(key, true);
+			selectYear(key, true, null, true);
 		});
 		target.addEventListener("keydown", (ev) => {
 			const svg = target.closest("svg");

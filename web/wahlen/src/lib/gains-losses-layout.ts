@@ -167,12 +167,12 @@ export function computeGainsLossesLayout(
 		if (lbl.length > maxTickChars) maxTickChars = lbl.length;
 	}
 
-	const padLeft = Math.max(options.padLeft, Math.ceil(maxTickChars * 7.2 + 12));
+	const padLeft = Math.max(options.padLeft, Math.ceil(maxTickChars * 8.0 + 14));
 	const plotLeft = padLeft;
 	const plotRight = options.width - options.padRight;
 	const plotWidth = Math.max(20, plotRight - plotLeft);
 	const slotWidth = plotWidth / Math.max(1, maxBars);
-	const neededLabelWidth = maxValueChars * 7.2 + 6;
+	const neededLabelWidth = maxValueChars * 8.4 + 8;
 	const isDense = maxBars > 1 && slotWidth < neededLabelWidth;
 	const compactMissingWords = slotWidth < 46;
 

@@ -33,12 +33,12 @@ const ppLayout = $derived(
 		? computeGainsLossesLayout(model.pointsFields, {
 				width: 330,
 				height: 164,
-				padLeft: 36,
+				padLeft: 42,
 				padRight: 10,
-				padTop: 28,
-				padBottom: 32,
+				padTop: 30,
+				padBottom: 34,
 				scaleMode: "points",
-				minTickGap: 38,
+				minTickGap: 46,
 				formatTick: (v) => (v === 0 ? "0" : formatSignedDecimal(v, locale)),
 			})
 		: null,
@@ -49,12 +49,12 @@ const votesLayout = $derived(
 		? computeGainsLossesLayout(model.votesFields, {
 				width: 330,
 				height: 164,
-				padLeft: 44,
+				padLeft: 48,
 				padRight: 10,
-				padTop: 28,
-				padBottom: 32,
+				padTop: 30,
+				padBottom: 34,
 				scaleMode: "count",
-				minTickGap: 38,
+				minTickGap: 46,
 				formatTick: (v) => (v === 0 ? "0" : formatSignedCount(v, locale)),
 			})
 		: null,
