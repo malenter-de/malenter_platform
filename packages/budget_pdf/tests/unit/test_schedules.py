@@ -1301,15 +1301,17 @@ def test_debt_overview_without_unit_header_infers_thousand_eur_and_reads_abweich
     annex_pg = Page(
         number=52,
         lines=[
-            _line([_w(50, "4.2 Verbindlichkeitenübersicht", 760)]),
+            _line([_w(50, "4.2 Verbindlichkeitenspiegel", 760)]),
             _line([_w(240, "in EUR", 745)]),
             _line(
                 [
-                    _w(240, "1", 725),
-                    _w(300, "2", 725),
-                    _w(360, "3", 725),
-                    _w(420, "4", 725),
-                    _w(480, "5", 725),
+                    _w(50, "1", 725),
+                    _w(80, "2", 725),
+                    _w(240, "3", 725),
+                    _w(300, "4", 725),
+                    _w(360, "5", 725),
+                    _w(420, "6", 725),
+                    _w(480, "7", 725),
                 ]
             ),
             _line(

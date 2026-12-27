@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from collections import deque
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from statistics import median
@@ -240,12 +240,11 @@ def _match_unit_scale(text: str, form: StatutoryScheduleForm) -> int | None:
     return None
 
 
-def _detect_scale_eur(
+def _detect_explicit_scale_eur(
     lines: Sequence[Line],
     form: StatutoryScheduleForm,
-    *,
-    default_scale_eur: int | None = None,
-) -> int:
+) -> int | None:
+    """Return the explicit EUR scale printed in ``lines``, or ``None`` if no unit is printed."""
     header_text = " ".join(_norm_ws(line.text) for line in lines).lower()
     # Strip per-capita ratios (`EUR/Ew.`, `€/Ew.`) before scanning table-wide monetary unit
     cleaned = re.sub(r"(?:eur|€)\s*/\s*[a-zäöüß.]+", " ", header_text)
@@ -253,6 +252,18 @@ def _detect_scale_eur(
         pat = rf"(?:^|[^a-zäöüß])({re.escape(token)})(?:$|[^a-zäöüß])"
         if re.search(pat, cleaned):
             return scale
+    return None
+
+
+def _detect_scale_eur(
+    lines: Sequence[Line],
+    form: StatutoryScheduleForm,
+    *,
+    default_scale_eur: int | None = None,
+) -> int:
+    explicit = _detect_explicit_scale_eur(lines, form)
+    if explicit is not None:
+        return explicit
     if default_scale_eur is not None:
         return default_scale_eur
     return form.default_unit_eur or 1
@@ -1887,6 +1898,7 @@ def _parse_date_cols_table(
     start_idx: int,
     document_year: int,
     form: StatutoryScheduleForm,
+    implicit_scale_out: set[tuple[str, tuple[int, ...]]] | None = None,
 ) -> ScheduleTable | None:
     lines = page.lines[start_idx:]
 
@@ -1908,7 +1920,10 @@ def _parse_date_cols_table(
         return None
 
     header_window = lines[max(0, date_line_idx - 2) : date_line_idx + 2]
-    scale_eur = _detect_scale_eur(header_window, form, default_scale_eur=1)
+    explicit_scale = _detect_explicit_scale_eur(header_window, form)
+    scale_eur = explicit_scale if explicit_scale is not None else 1
+    if explicit_scale is None and implicit_scale_out is not None:
+        implicit_scale_out.add((form.key, (page.number,)))
 
     anchors: list[_ColAnchor] = []
     # col_meta[key] = (meaning, unit, as_of_date, fiscal_year)
@@ -2640,6 +2655,7 @@ def read_schedules_pages(
     table_order: list[str] = []
     candidate_unreadable: list[ScheduleUnreadable] = []
     consumed_by_schedule: dict[str, set[int]] = {}
+    implicit_scale_tables: set[tuple[str, tuple[int, ...]]] = set()
 
     for p_idx, page in enumerate(page_list):
         if page.outlined:
@@ -2710,7 +2726,11 @@ def read_schedules_pages(
                 )
             elif form.layout == "date_cols_table":
                 table = _parse_date_cols_table(
-                    page, start_idx=start_idx, document_year=document_year, form=form
+                    page,
+                    start_idx=start_idx,
+                    document_year=document_year,
+                    form=form,
+                    implicit_scale_out=implicit_scale_tables,
                 )
             elif form.layout == "memo_rollforward":
                 table = _parse_memo_rollforward(
@@ -2749,7 +2769,11 @@ def read_schedules_pages(
                     ScheduleUnreadable(schedule=form.key, page=page.number, reason=reason)
                 )
 
-    tables = [tables_by_key[k] for k in table_order]
+    tables = _reconcile_implicit_document_scales(
+        [tables_by_key[k] for k in table_order],
+        implicit_scale_tables=implicit_scale_tables,
+        profile=profile,
+    )
     found_keys = set(tables_by_key)
     unreadable: list[ScheduleUnreadable] = []
     seen_unreadable_keys: set[str] = set()
@@ -2827,6 +2851,121 @@ def read_schedules_pages(
         unreadable=tuple(unreadable),
         pages=len(page_list),
     )
+
+
+def _reconcile_implicit_document_scales(
+    tables: Sequence[ScheduleTable],
+    *,
+    implicit_scale_tables: set[tuple[str, tuple[int, ...]]],
+    profile: StateProfile,
+) -> list[ScheduleTable]:
+    """Infer T€ (1,000 EUR) scale for unlabelled whole-number tables proven against explicit tables.
+
+    When a schedule table (such as a report debt overview) prints no explicit unit header
+    and only whole numbers, cross-check its stock rows against any explicit-unit schedule
+    in the same document sharing ``semantic_role`` and ``as_of_date``. If every shared
+    non-zero stock matches ``1000x`` within 1 T€ rounding, rescale the unlabelled table
+    to ``unit_eur = 1000``.
+    """
+    if not implicit_scale_tables:
+        return list(tables)
+
+    role_by_key: dict[tuple[str, str], str] = {
+        (skey, spec.key): spec.semantic_role
+        for skey, form in profile.schedule_forms.items()
+        for spec in form.rows
+        if spec.semantic_role
+    }
+
+    # Build reference stocks from tables whose unit was explicitly printed
+    ref_stocks: dict[tuple[str, str], Decimal] = {}
+    for tbl in tables:
+        if (tbl.schedule, tbl.pages) in implicit_scale_tables:
+            continue
+        for r in tbl.rows:
+            if (
+                r.unit != "EUR"
+                or r.as_of_date is None
+                or r.column_meaning not in {"closing_stock", "opening_stock", "stock_at_date"}
+            ):
+                continue
+            role = role_by_key.get((tbl.schedule, r.row_key))
+            if role is not None and r.amount != 0:
+                ref_stocks[(role, r.as_of_date)] = r.amount
+
+    if not ref_stocks:
+        return list(tables)
+
+    out: list[ScheduleTable] = []
+    for tbl in tables:
+        if (tbl.schedule, tbl.pages) not in implicit_scale_tables or tbl.unit_eur != 1:
+            out.append(tbl)
+            continue
+        eur_rows = [r for r in tbl.rows if r.unit == "EUR"]
+        if not eur_rows or any(r.amount != r.amount.to_integral_value() for r in eur_rows):
+            out.append(tbl)
+            continue
+        matched_pairs: list[tuple[Decimal, Decimal]] = []
+        for r in eur_rows:
+            if r.as_of_date is None or r.column_meaning not in {
+                "closing_stock",
+                "opening_stock",
+                "stock_at_date",
+            }:
+                continue
+            role = role_by_key.get((tbl.schedule, r.row_key))
+            if role is None or r.amount == 0:
+                continue
+            ref_val = ref_stocks.get((role, r.as_of_date))
+            if ref_val is not None and ref_val != 0:
+                matched_pairs.append((r.amount, ref_val))
+        if not matched_pairs:
+            out.append(tbl)
+            continue
+        thousand = Decimal(1000)
+        if all(
+            abs(obs * thousand - ref) <= thousand and abs(obs - ref) > Decimal(100) * abs(obs)
+            for obs, ref in matched_pairs
+        ):
+            rescaled_rows = tuple(
+                replace(
+                    r,
+                    amount=_scale_amount(r.amount, 1000),
+                    precision_eur=1000,
+                )
+                if r.unit == "EUR"
+                else r
+                for r in tbl.rows
+            )
+            rescaled_checks: list[ScheduleCheck] = []
+            for chk in tbl.checks:
+                p_val = _scale_amount(chk.printed_value, 1000)
+                c_val = _scale_amount(chk.computed_value, 1000)
+                diff = abs(p_val - c_val)
+                st = "exact" if diff == 0 else ("rounding" if diff <= thousand else "failed")
+                rescaled_checks.append(
+                    replace(
+                        chk,
+                        printed_value=p_val,
+                        computed_value=c_val,
+                        tolerance=thousand,
+                        status=st,
+                    )
+                )
+            out.append(
+                replace(
+                    tbl,
+                    unit_eur=1000,
+                    rows=rescaled_rows,
+                    checks=tuple(rescaled_checks),
+                    check_status=_aggregate_check_status(
+                        rescaled_checks, has_rows=bool(rescaled_rows)
+                    ),
+                )
+            )
+        else:
+            out.append(tbl)
+    return out
 
 
 def _page_lower_text(page: Page) -> str:

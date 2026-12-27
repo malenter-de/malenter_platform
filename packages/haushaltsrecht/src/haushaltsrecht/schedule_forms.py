@@ -531,7 +531,12 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
             code="4.2.3",
             label_tokens=("privaten kreditmarkt",),
         ),
-        ScheduleRowSpec(key="cash_loans", code="4.3", label_tokens=("kassenkrediten",)),
+        ScheduleRowSpec(
+            key="cash_loans",
+            code="4.3",
+            label_tokens=("kassenkrediten",),
+            semantic_role="cash_loans",
+        ),
         ScheduleRowSpec(
             key="credit_like",
             code="4.4",
@@ -557,6 +562,7 @@ SH_LIABILITIES_MATURITY_FORM = StatutoryScheduleForm(
             code="summe",
             label_tokens=("summe",),
             is_total=True,
+            semantic_role="total_liabilities",
         ),
         ScheduleRowSpec(
             key="memo_credit_like_off_balance",
@@ -1004,6 +1010,7 @@ SH_DEBT_OVERVIEW_REPORT_FORM = StatutoryScheduleForm(
     unreadable_before_tokens=("ergebnisrechnung",),
     cross_schedule_priority=3,
     header_skip_tokens=("in eur", "in %", "in €", "buchwert", "bilanzposition"),
+    change_column_tokens=("+/-", "veränder", "abweichung"),
     default_unit_eur=1,
     unit_scale_tokens=_SH_UNIT_SCALE_TOKENS,
     rows=(
@@ -1011,6 +1018,7 @@ SH_DEBT_OVERVIEW_REPORT_FORM = StatutoryScheduleForm(
             key="total_liabilities",
             label_tokens=("verbindlichkeiten gesamt",),
             is_total=True,
+            semantic_role="total_liabilities",
         ),
         ScheduleRowSpec(
             key="investment_loans",
@@ -1020,6 +1028,7 @@ SH_DEBT_OVERVIEW_REPORT_FORM = StatutoryScheduleForm(
         ScheduleRowSpec(
             key="cash_loans",
             label_tokens=("kassenkrediten",),
+            semantic_role="cash_loans",
         ),
         ScheduleRowSpec(
             key="other_liabilities",

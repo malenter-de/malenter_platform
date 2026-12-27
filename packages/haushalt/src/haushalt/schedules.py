@@ -646,6 +646,44 @@ def _resolve_footnote(marks: Sequence[str], footnotes: Mapping[str, str]) -> str
     return "; ".join(parts) if parts else None
 
 
+def _check_audited_unit_scale_mismatch(
+    *,
+    schedule: str,
+    row_key: str,
+    as_of_date: date | None,
+    fiscal_year: int | None,
+    obs_source_kind: str,
+    obs_basis: str | None,
+    obs_amount: Decimal,
+    ref_source_kind: str,
+    ref_basis: str | None,
+    ref_amount: Decimal,
+) -> None:
+    """Refuse a ~1000x unit-scaling mismatch between two audited stock figures."""
+    if (
+        obs_source_kind != "annual_accounts"
+        or ref_source_kind != "annual_accounts"
+        or obs_basis != "actual"
+        or ref_basis != "actual"
+    ):
+        return
+    a = abs(obs_amount)
+    b = abs(ref_amount)
+    if a == 0 or b == 0:
+        return
+    hi = max(a, b)
+    lo = min(a, b)
+    if hi < Decimal("10000"):
+        return
+    ratio = hi / lo
+    if Decimal("900") <= ratio <= Decimal("1100"):
+        msg = (
+            f"Audited unit-scale mismatch (~1000x) on {schedule}.{row_key} "
+            f"({as_of_date or fiscal_year}): {obs_amount} vs {ref_amount} EUR"
+        )
+        raise ValueError(msg)
+
+
 def _cross_stock_status(
     diff: Decimal,
     tol: Decimal,
@@ -916,6 +954,18 @@ def reconcile_schedules(
                 and obs["source_supplement"] == ref["source_supplement"]
             ):
                 continue
+            _check_audited_unit_scale_mismatch(
+                schedule=ref["schedule"],
+                row_key=ref["row_key"],
+                as_of_date=ref["as_of_date"],
+                fiscal_year=ref["fiscal_year"],
+                obs_source_kind=obs["source_kind"],
+                obs_basis=obs["basis"],
+                obs_amount=obs["amount"],
+                ref_source_kind=ref["source_kind"],
+                ref_basis=ref["basis"],
+                ref_amount=ref["amount"],
+            )
             diff = obs["amount"] - ref["amount"]
             tol = Decimal(max(obs["precision_eur"] or 1, ref["precision_eur"] or 1))
             st = _cross_stock_status(diff, tol, obs["basis"], ref["basis"])
@@ -1025,6 +1075,18 @@ def reconcile_schedules(
         for obs in cands:
             if obs is ref:
                 continue
+            _check_audited_unit_scale_mismatch(
+                schedule=obs.schedule,
+                row_key=obs.row_key,
+                as_of_date=dt,
+                fiscal_year=dt.year,
+                obs_source_kind=obs.source_kind,
+                obs_basis=obs.basis,
+                obs_amount=obs.amount,
+                ref_source_kind=ref.source_kind,
+                ref_basis=ref.basis,
+                ref_amount=ref.amount,
+            )
             diff = obs.amount - ref.amount
             tol = Decimal(max(obs.precision_eur or 1, ref.precision_eur or 1))
             st = _cross_stock_status(diff, tol, obs.basis, ref.basis)
