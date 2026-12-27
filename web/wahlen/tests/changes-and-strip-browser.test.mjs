@@ -272,7 +272,9 @@ test("Req 2 & 3: Places strip chart above PlacesTable and pre-selected on /ort/<
 				for (const d of document.querySelectorAll("[data-election-changes-folded]")) d.open = true;
 				return [...document.querySelectorAll("[data-strip-select] option")].map((o) => o.value);
 			})()`);
+			assert.ok(placeOptions.length >= 2, `${route} @ ${width}px: expected place dropdown options`);
 
+			const expectedSvgs = route.startsWith("/ort/") ? 1 : 2;
 			for (const val of placeOptions) {
 				await browser.eval(`(() => {
 					const sel = document.querySelector("[data-strip-select]");
@@ -280,6 +282,11 @@ test("Req 2 & 3: Places strip chart above PlacesTable and pre-selected on /ort/<
 					sel.dispatchEvent(new Event("change", { bubbles: true }));
 				})()`);
 				const audit = await auditVisibleSvgTextAndCollisions("[data-election-changes] svg, [data-places-strip] svg");
+				assert.equal(
+					audit.svgCount,
+					expectedSvgs,
+					`${route} @ ${width}px (place="${val}"): expected ${expectedSvgs} visible chart SVG(s), got ${audit.svgCount}`,
+				);
 				assert.deepEqual(
 					audit.collisions,
 					[],
