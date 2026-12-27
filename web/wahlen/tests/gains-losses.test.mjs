@@ -213,7 +213,54 @@ test("16-election 50-year layout thins ticks cleanly, marks extremes in dense mo
 		"Adjacent chosen negative bar must not collide with maxLoss label",
 	);
 	for (const b of gl.fields[0].bars) {
-		assert.ok(b.hitWidth >= 24, `Expected Gains & Losses hitWidth >= 24, got ${b.hitWidth}`);
+		assert.ok(b.hitWidth > 0, `Expected positive Gains & Losses hitWidth, got ${b.hitWidth}`);
+	}
+	for (let i = 1; i < gl.fields[0].bars.length; i++) {
+		const prev = gl.fields[0].bars[i - 1];
+		const curr = gl.fields[0].bars[i];
+		assert.ok(
+			prev.hitX + prev.hitWidth <= curr.hitX + 0.1,
+			`H2: Gains & Losses hit rects must not overlap (${prev.key} ends at ${prev.hitX + prev.hitWidth}, ${curr.key} starts at ${curr.hitX})`,
+		);
+	}
+	// LineChart closely-spaced dates (e.g. June & September of same year) must also never overlap.
+	const tightDates = ["2008-05-25", "2009-06-07", "2009-09-27", "2012-05-06", "2013-05-26", "2013-09-22"];
+	const tightLayout = computeLineChartLayout(
+		[
+			{
+				id: "s",
+				label: "S",
+				colourClass: "party-cdu",
+				points: tightDates.map((d) => ({
+					election: d,
+					date: d,
+					value: 50,
+					valueText: "50 %",
+					joined: true,
+					breakReason: null,
+				})),
+			},
+		],
+		{
+			width: 300,
+			height: 244,
+			padLeft: 30,
+			padRight: 110,
+			padTop: 28,
+			padBottom: 32,
+			minLabelGap: 18,
+			minTickGap: 48,
+			yearTargets: tightDates.map((d) => ({ key: d, date: d, year: d.slice(0, 4), ariaLabel: d })),
+		},
+	);
+	for (let i = 1; i < tightLayout.yearTargets.length; i++) {
+		const prev = tightLayout.yearTargets[i - 1];
+		const curr = tightLayout.yearTargets[i];
+		assert.ok(
+			prev.hitX + prev.hitWidth <= curr.hitX + 0.1,
+			`H2: LineChart year target rects must not overlap (${prev.key} ends at ${prev.hitX + prev.hitWidth}, ${curr.key} starts at ${curr.hitX})`,
+		);
+		assert.ok(prev.x >= prev.hitX - 0.1 && prev.x <= prev.hitX + prev.hitWidth + 0.1);
 	}
 
 	// Unified tick thinning keeps first and last years and respects minGap.

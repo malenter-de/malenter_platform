@@ -89,3 +89,57 @@ test("H1: phone (375 px) with 7 unfolded parties keeps votes unit across all cha
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("H2: year targets never overlap (verified by elementFromPoint) and 44px steppers are advertised in hint", async () => {
+	await browser.setViewport(320, 900);
+	await browser.goto(`${server.origin}/wahlbeteiligung/`);
+
+	const check = await browser.eval(`(() => {
+		const scope = document.querySelector("[data-chart-scope]");
+		const svg = scope.querySelector("svg.chart-svg-narrow");
+		svg.scrollIntoView({ block: "center" });
+		const targets = [...svg.querySelectorAll("[data-chart-year-target]")];
+		const rects = targets.map((g) => {
+			const key = g.getAttribute("data-chart-year-target");
+			const r = g.querySelector("rect").getBoundingClientRect();
+			return { key, left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height };
+		});
+		const overlaps = [];
+		for (let i = 1; i < rects.length; i++) {
+			if (rects[i - 1].right > rects[i].left + 0.5) {
+				overlaps.push([rects[i - 1].key, rects[i].key, rects[i - 1].right - rects[i].left]);
+			}
+		}
+		// Verify real elementFromPoint at each target's center hits that exact target (never stolen by a neighbour).
+		const missedHits = [];
+		for (const r of rects) {
+			const cx = (r.left + r.right) / 2;
+			const cy = (r.top + r.bottom) / 2;
+			const hit = document.elementFromPoint(cx, cy)?.closest("[data-chart-year-target]");
+			const hitKey = hit?.getAttribute("data-chart-year-target") ?? null;
+			if (hitKey !== r.key) missedHits.push({ expected: r.key, got: hitKey });
+		}
+		const prevBox = scope.querySelector("[data-chart-step='prev']").getBoundingClientRect();
+		const nextBox = scope.querySelector("[data-chart-step='next']").getBoundingClientRect();
+		const hintText = scope.querySelector(".chart-hint")?.textContent?.trim() ?? "";
+		return {
+			count: rects.length,
+			overlaps,
+			missedHits,
+			prevSize: [Math.round(prevBox.width), Math.round(prevBox.height)],
+			nextSize: [Math.round(nextBox.width), Math.round(nextBox.height)],
+			hintText,
+		};
+	})()`);
+
+	assert.ok(check.count >= 3);
+	assert.deepEqual(check.overlaps, [], `H2: Year target rects must not overlap: ${JSON.stringify(check.overlaps)}`);
+	assert.deepEqual(
+		check.missedHits,
+		[],
+		`H2: Every year target must be directly reachable by elementFromPoint: ${JSON.stringify(check.missedHits)}`,
+	);
+	assert.ok(check.prevSize[0] >= 44 && check.prevSize[1] >= 44, `Prev stepper must be >= 44x44: ${check.prevSize}`);
+	assert.ok(check.nextSize[0] >= 44 && check.nextSize[1] >= 44, `Next stepper must be >= 44x44: ${check.nextSize}`);
+	assert.match(check.hintText, /‹.*›/, "Chart hint must tell readers about the ‹ / › steppers");
+});

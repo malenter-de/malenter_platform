@@ -265,33 +265,58 @@ test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thin
 			const lineXTicks = checkPairwise([...visibleSvg.querySelectorAll(".axis-x")]);
 			const endLabels = checkPairwise([...visibleSvg.querySelectorAll(".end-label")]);
 			const targets = [...visibleSvg.querySelectorAll("[data-chart-year-target]")];
+			visibleSvg.scrollIntoView({ block: "center" });
 			const targetMetrics = targets.map((g) => {
 				const r = g.querySelector("rect").getBoundingClientRect();
-				return { key: g.getAttribute("data-chart-year-target"), w: r.width, h: r.height };
+				return { key: g.getAttribute("data-chart-year-target"), left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height };
 			});
+			const targetOverlaps = [];
+			for (let i = 1; i < targetMetrics.length; i++) {
+				if (targetMetrics[i - 1].right > targetMetrics[i].left + 0.5) {
+					targetOverlaps.push([targetMetrics[i - 1].key, targetMetrics[i].key]);
+				}
+			}
+			const missedHits = [];
+			for (const tm of targetMetrics) {
+				const hit = document.elementFromPoint((tm.left + tm.right) / 2, (tm.top + tm.bottom) / 2)?.closest("[data-chart-year-target]");
+				const hitKey = hit?.getAttribute("data-chart-year-target") ?? null;
+				if (hitKey !== tm.key) missedHits.push({ expected: tm.key, got: hitKey });
+			}
+			const prevStep = scope.querySelector("[data-chart-step='prev']");
+			const prevBox = prevStep.getBoundingClientRect();
+			const nextBox = scope.querySelector("[data-chart-step='next']").getBoundingClientRect();
 
-			// Select all 16 elections in turn and check readout switches cleanly and keeps constant height.
-			const selectedKeys = [];
-			const heights = new Set();
+			// Select all 16 elections by stepping from last back to first via the 44px stepper (real click) + direct hit.
+			const selectedKeys = [scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout")];
+			const heights = new Set([Math.round(scope.querySelector("[data-chart-readout-box]").getBoundingClientRect().height)]);
 			const glOverlaps = [];
 			const sampleCheckYears = new Set(["bundestagswahl-1991", "bundestagswahl-2009", "bundestagswahl-2013", "bundestagswahl-2025"]);
-			for (const g of targets) {
-				const k = g.getAttribute("data-chart-year-target");
-				g.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+			while (!prevStep.disabled) {
+				prevStep.click();
 				const active = scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
 				selectedKeys.push(active);
 				heights.add(Math.round(scope.querySelector("[data-chart-readout-box]").getBoundingClientRect().height));
-				if (sampleCheckYears.has(k)) {
+				if (sampleCheckYears.has(active)) {
 					for (const fieldSvg of scope.querySelectorAll('[data-gl-unit-panel="pp"] svg.gl-svg')) {
 						const valCheck = checkPairwise([...fieldSvg.querySelectorAll(".gl-val")]);
-						if (valCheck.overlaps.length > 0) glOverlaps.push({ year: k, overlaps: valCheck.overlaps });
+						if (valCheck.overlaps.length > 0) glOverlaps.push({ year: active, overlaps: valCheck.overlaps });
 						const xCheck = checkPairwise([...fieldSvg.querySelectorAll(".gl-axis-x")]);
-						if (xCheck.overlaps.length > 0) glOverlaps.push({ year: k, xOverlaps: xCheck.overlaps });
+						if (xCheck.overlaps.length > 0) glOverlaps.push({ year: active, xOverlaps: xCheck.overlaps });
 					}
 				}
 			}
 
-			return { lineXTicks, endLabels, targetMetrics, selectedKeys, heights: [...heights], glOverlaps };
+			return {
+				lineXTicks,
+				endLabels,
+				targetMetrics,
+				targetOverlaps,
+				missedHits,
+				stepperSizes: [Math.round(prevBox.width), Math.round(prevBox.height), Math.round(nextBox.width), Math.round(nextBox.height)],
+				selectedKeys,
+				heights: [...heights],
+				glOverlaps,
+			};
 		})()`);
 
 		assert.deepEqual(
@@ -308,9 +333,24 @@ test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thin
 			`LineChart end labels overlapped at ${width}px: ${JSON.stringify(geom.endLabels.overlaps)}`,
 		);
 		assert.equal(geom.targetMetrics.length, 16, `All 16 election targets present at ${width}px`);
+		assert.deepEqual(
+			geom.targetOverlaps,
+			[],
+			`H2: 16-election year targets must not overlap at ${width}px: ${JSON.stringify(geom.targetOverlaps)}`,
+		);
+		assert.deepEqual(
+			geom.missedHits,
+			[],
+			`H2: Every one of 16 year targets must be directly hit by elementFromPoint at ${width}px: ${JSON.stringify(geom.missedHits)}`,
+		);
 		for (const tm of geom.targetMetrics) {
 			assert.ok(tm.h >= 44, `Target ${tm.key} height ${tm.h} < 44px at ${width}px`);
-			assert.ok(tm.w >= 24, `Target ${tm.key} width ${tm.w} < 24px at ${width}px`);
+			if (width >= 1280) {
+				assert.ok(tm.w >= 24, `Desktop target ${tm.key} width ${tm.w} < 24px at ${width}px`);
+			}
+		}
+		for (const s of geom.stepperSizes) {
+			assert.ok(s >= 44, `Stepper button size ${s} < 44px at ${width}px`);
 		}
 		assert.equal(new Set(geom.selectedKeys).size, 16, `Every one of 16 elections must be selectable at ${width}px`);
 		assert.equal(
