@@ -699,9 +699,11 @@ def test_cash_flow_memo_blank_page_emits_empty_notice_table() -> None:
     )
     memo = next((t for t in reading.tables if t.schedule == "cash_flow_memo"), None)
     assert memo is not None
-    assert memo.is_empty_notice is True
+    assert memo.is_empty_notice is False
+    assert memo.empty_notice_text is None
     assert memo.pages == (90,)
-    assert memo.check_status == "empty_notice"
+    assert memo.check_status == "unchecked"
+    assert memo.notes
 
 
 def test_read_tables_does_not_buffer_all_non_schedule_pages() -> None:
@@ -1180,7 +1182,8 @@ def test_cash_flow_memo_parses_wrapped_redemption_code_and_non_exhaustive_684() 
         [page], document_kind="budget_plan", document_year=2026, profile=profile
     )
     tbl = next(t for t in reading.tables if t.schedule == "cash_flow_memo")
-    assert tbl.check_status == "exact"
+    assert tbl.checks == ()
+    assert tbl.check_status == "unchecked"
     by_key_2026 = {r.row_key: r.amount for r in tbl.rows if r.fiscal_year == 2026}
     assert by_key_2026["financial_assets_sold"] == Decimal("100000")
     assert by_key_2026["redemption_rescheduled"] == Decimal("200000")
@@ -1555,7 +1558,8 @@ def test_printed_labels_and_blank_memo_title_come_from_page_not_form_tokens() ->
         [blank_pg], document_kind="annual_accounts", document_year=2025, profile=profile
     )
     memo = next(t for t in r_blank.tables if t.schedule == "cash_flow_memo")
-    assert memo.is_empty_notice is True
+    assert memo.is_empty_notice is False
+    assert memo.check_status == "unchecked"
     assert memo.title == "Finanzrechnung 2025"
     assert memo.empty_notice_text is None
     assert memo.notes

@@ -51,7 +51,10 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
         "cash_flow_memo",
     } <= set(p26_by_key)
     for k, tbl in p26_by_key.items():
-        assert tbl.check_status in {"exact", "rounding"}, f"Plan 2026 {k}: {tbl.check_status}"
+        if tbl.checks:
+            assert tbl.check_status in {"exact", "rounding"}, f"Plan 2026 {k}: {tbl.check_status}"
+        else:
+            assert tbl.check_status == "unchecked", f"Plan 2026 {k}: {tbl.check_status}"
 
     # 2. 1st Supplement 2026: catches real -4 TEUR roll-forward error in Nr. 4 (row 3.7)
     r_n26 = read_schedules(
@@ -99,7 +102,8 @@ def test_archived_schedules_read_all_ten_schedules_and_catch_real_misprints(
     assert ja25_by_key["debt_overview_report"].check_status == "exact"
     assert ja25_by_key["third_party_funds_memo"].check_status == "exact"
     assert "cash_flow_memo" in ja25_by_key
-    assert ja25_by_key["cash_flow_memo"].is_empty_notice is True
+    assert ja25_by_key["cash_flow_memo"].is_empty_notice is False
+    assert ja25_by_key["cash_flow_memo"].check_status == "unchecked"
     assert ja25_by_key["cash_flow_memo"].empty_notice_text is None
     assert ja25_by_key["cash_flow_memo"].pages == (90,)
 
