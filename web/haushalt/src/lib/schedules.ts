@@ -234,6 +234,25 @@ export interface ScheduleDebtEnterpriseRecord {
 export interface ScheduleEnterpriseFootnote {
 	target: "public_institutions_gt50" | "municipal_enterprises";
 	text: string;
+	years: readonly number[];
+}
+
+function formatFootnoteYears(years: readonly number[]): string {
+	const sorted = [...new Set(years)].sort((a, b) => a - b);
+	if (sorted.length === 0) return "";
+	const spans: string[] = [];
+	let start = sorted[0];
+	let end = sorted[0];
+	for (let i = 1; i < sorted.length; i += 1) {
+		if (sorted[i] === end + 1) {
+			end = sorted[i];
+		} else {
+			spans.push(start === end ? `${start}` : `${start}–${end}`);
+			start = end = sorted[i];
+		}
+	}
+	spans.push(start === end ? `${start}` : `${start}–${end}`);
+	return spans.join(", ");
 }
 
 export interface RawScheduleBreak {
@@ -343,15 +362,18 @@ export function extractScheduleDebtData(
 	const years: ScheduleDebtYearRecord[] = [];
 	const preAuditedEnterprises: ScheduleDebtEnterpriseRecord[] = [];
 	const footnoteSeen = new Set<string>();
-	const footnoteEntrySeen = new Set<string>();
+	const footnoteEntryMap = new Map<
+		string,
+		{ target: "public_institutions_gt50" | "municipal_enterprises"; text: string; years: Set<number> }
+	>();
 	const enterpriseFootnotes: string[] = [];
-	const enterpriseFootnoteEntries: ScheduleEnterpriseFootnote[] = [];
 	let hasPublicInstFootnote = false;
 	let hasMunicipalEntFootnote = false;
 
 	const collectFootnote = (
 		raw: string | null | undefined,
 		target: "public_institutions_gt50" | "municipal_enterprises",
+		year: number,
 	) => {
 		if (!raw?.trim()) return;
 		const norm = normalizeFootnoteText(raw);
@@ -359,9 +381,11 @@ export function extractScheduleDebtData(
 		if (target === "public_institutions_gt50") hasPublicInstFootnote = true;
 		else hasMunicipalEntFootnote = true;
 		const entryKey = `${target}:${norm}`;
-		if (!footnoteEntrySeen.has(entryKey)) {
-			footnoteEntrySeen.add(entryKey);
-			enterpriseFootnoteEntries.push({ target, text: norm });
+		const existing = footnoteEntryMap.get(entryKey);
+		if (existing) {
+			existing.years.add(year);
+		} else {
+			footnoteEntryMap.set(entryKey, { target, text: norm, years: new Set([year]) });
 		}
 		if (footnoteSeen.has(norm)) return;
 		footnoteSeen.add(norm);
@@ -373,8 +397,8 @@ export function extractScheduleDebtData(
 		const munPt = munEntMap.get(yr) ?? null;
 		const publicInstEur = isUsablePoint(pubPt) ? pubPt.amount_eur : null;
 		const municipalEntEur = isUsablePoint(munPt) ? munPt.amount_eur : null;
-		collectFootnote(munPt?.footnote, "municipal_enterprises");
-		collectFootnote(pubPt?.footnote, "public_institutions_gt50");
+		collectFootnote(munPt?.footnote, "municipal_enterprises", yr);
+		collectFootnote(pubPt?.footnote, "public_institutions_gt50", yr);
 		if (
 			publicInstEur !== null ||
 			municipalEntEur !== null ||
@@ -408,8 +432,8 @@ export function extractScheduleDebtData(
 		const publicInstEur = isUsablePoint(pubPt) ? pubPt.amount_eur : null;
 		const municipalEntEur = isUsablePoint(munPt) ? munPt.amount_eur : null;
 
-		collectFootnote(munPt?.footnote, "municipal_enterprises");
-		collectFootnote(pubPt?.footnote, "public_institutions_gt50");
+		collectFootnote(munPt?.footnote, "municipal_enterprises", yr);
+		collectFootnote(pubPt?.footnote, "public_institutions_gt50", yr);
 
 		if (
 			coreLoansEur !== null ||
@@ -433,6 +457,12 @@ export function extractScheduleDebtData(
 			});
 		}
 	}
+
+	const enterpriseFootnoteEntries: ScheduleEnterpriseFootnote[] = [...footnoteEntryMap.values()].map((e) => ({
+		target: e.target,
+		text: e.text,
+		years: [...e.years].sort((a, b) => a - b),
+	}));
 
 	const plannedYears = years.filter((r) => r.kind === "planned" && r.coreSumEur !== null).map((r) => r.year);
 	const rawScheduleBreaks = collectRawSeriesBreaks([coreSeries, cashSeries]);
@@ -460,18 +490,29 @@ export function extractScheduleDebtData(
 	};
 }
 
-/** Format enterprise footnotes with prefix and target column name (L8). */
-export function formatEnterpriseFootnotes(extracted: ExtractedScheduleDebt, locale: Locale): string[] {
+/** Format enterprise footnotes with prefix, target column name, and exact year span (L8, F1). */
+export function formatEnterpriseFootnotes(
+	extracted: ExtractedScheduleDebt,
+	locale: Locale,
+	includedYears?: ReadonlySet<number>,
+): string[] {
 	if (extracted.enterpriseFootnoteEntries.length === 0) return [];
 	const dc = copy[locale].schedules.debt;
 	const pubLabel = resolveScheduleRowLabel("public_institutions_gt50", extracted.publicInstPrintedLabel, locale).label;
 	const munLabel = resolveScheduleRowLabel("municipal_enterprises", extracted.municipalEntPrintedLabel, locale).label;
-	return extracted.enterpriseFootnoteEntries.map((entry) =>
-		fill(dc.enterpriseFootnoteWithColumn, {
-			column: entry.target === "public_institutions_gt50" ? pubLabel : munLabel,
-			note: entry.text,
-		}),
-	);
+	const out: string[] = [];
+	for (const entry of extracted.enterpriseFootnoteEntries) {
+		const matchedYears = includedYears ? entry.years.filter((yr) => includedYears.has(yr)) : entry.years;
+		if (matchedYears.length === 0) continue;
+		const column = entry.target === "public_institutions_gt50" ? pubLabel : munLabel;
+		const yearsText = formatFootnoteYears(matchedYears);
+		out.push(
+			yearsText
+				? fill(dc.enterpriseFootnoteWithColumnAndYears, { column, years: yearsText, note: entry.text })
+				: fill(dc.enterpriseFootnoteWithColumn, { column, note: entry.text }),
+		);
+	}
+	return out;
 }
 
 export interface CoreDebtPerResidentMatch {
@@ -1209,7 +1250,7 @@ export function prepareThirdPartyCashNote(
 	const isAudited = audited.length > 0;
 	const pool = isAudited ? audited : usable;
 	const newest = [...pool].sort((a, b) => b.fiscal_year - a.fiscal_year)[0];
-	if (!newest) return null;
+	if (!newest || newest.amount_eur <= 0) return null;
 
 	return fill(isAudited ? copy[locale].cash.thirdPartyNote : copy[locale].cash.thirdPartyNotePlanned, {
 		year: newest.fiscal_year,
@@ -1286,11 +1327,19 @@ export function prepareScheduleDebtSection(params: {
 
 	const preEntByYear = new Map(extracted.preAuditedEnterprises.map((r) => [r.year, r]));
 	const preEntFirstYear = extracted.preAuditedEnterprises.length > 0 ? extracted.preAuditedEnterprises[0].year : null;
-	const debtFirstYear = Math.min(
+	const plottedAuditedRows = extracted.years.filter((r) => r.kind === "audited" && r.coreSumEur !== null);
+	const firstPlottedAuditedYear = plottedAuditedRows[0]?.year ?? extracted.firstAuditedYear;
+	const plottedPlannedRows = extracted.years.filter((r) => r.kind === "planned" && r.coreSumEur !== null);
+	const firstPlottedPlanned = plottedPlannedRows[0] ?? null;
+	const lastPlottedPlanned = plottedPlannedRows[plottedPlannedRows.length - 1] ?? null;
+
+	const tableFirstYear = Math.min(
 		statFirstYear ?? extracted.firstAuditedYear,
 		preEntFirstYear ?? extracted.firstAuditedYear,
 	);
-	const debtLastYear = extracted.lastPlannedYear ?? extracted.lastAuditedYear;
+	const chartFirstYear = statFirstYear ?? firstPlottedAuditedYear;
+	const chartLastYear = lastPlottedPlanned?.year ?? extracted.lastAuditedYear;
+	const tableLastYear = Math.max(chartLastYear, ...extracted.years.map((r) => r.year));
 
 	// 2. Source-change break at `firstAuditedYear` + API-documented schedule breaks / definition changes (M2).
 	const sourceChangeBreaks: DocumentedSeriesBreak[] =
@@ -1309,7 +1358,7 @@ export function prepareScheduleDebtSection(params: {
 			: [];
 
 	const scheduleBreaks: DocumentedSeriesBreak[] = extracted.rawScheduleBreaks
-		.filter((b) => b.year >= extracted.firstAuditedYear && b.year > debtFirstYear && b.year <= debtLastYear)
+		.filter((b) => b.year >= extracted.firstAuditedYear && b.year > chartFirstYear && b.year <= chartLastYear)
 		.map((b) => ({
 			year: b.year,
 			kind: b.kind,
@@ -1346,12 +1395,14 @@ export function prepareScheduleDebtSection(params: {
 		if (r.coreSumEur !== null) allPlottedVals.push(r.coreSumEur);
 	}
 
-	const debtYearsAsc: number[] = [];
-	for (let y = debtFirstYear; y <= debtLastYear; y++) debtYearsAsc.push(y);
-	const axisYears = yearsAsc.length > 0 ? yearsAsc : debtYearsAsc;
+	const tableYearsAsc: number[] = [];
+	for (let y = tableFirstYear; y <= tableLastYear; y++) tableYearsAsc.push(y);
+	const chartYearsAsc: number[] = [];
+	for (let y = chartFirstYear; y <= chartLastYear; y++) chartYearsAsc.push(y);
+	const axisYears = yearsAsc.length > 0 ? yearsAsc : chartYearsAsc;
 
-	const axisMinYear = axisYears[0] ?? debtFirstYear;
-	const axisMaxYear = axisYears[axisYears.length - 1] ?? debtLastYear;
+	const axisMinYear = axisYears[0] ?? chartFirstYear;
+	const axisMaxYear = axisYears[axisYears.length - 1] ?? chartLastYear;
 	const panelSeries: HistorySeries[] = [];
 
 	if (hasStatSegment && debtTotalSeries) {
@@ -1431,7 +1482,7 @@ export function prepareScheduleDebtSection(params: {
 		points: auditedSeriesPoints,
 	});
 
-	const hasPlanned = extracted.firstPlannedYear !== null && extracted.lastPlannedYear !== null;
+	const hasPlanned = firstPlottedPlanned !== null && lastPlottedPlanned !== null;
 	if (hasPlanned) {
 		panelSeries.push({
 			id: "core-debt-planned",
@@ -1469,18 +1520,24 @@ export function prepareScheduleDebtSection(params: {
 		});
 	}
 
-	const altParts = [fill(dc.chartAltBase, { firstYear: debtFirstYear, lastYear: debtLastYear })];
+	const altParts = [fill(dc.chartAltBase, { firstYear: chartFirstYear, lastYear: chartLastYear })];
 	if (hasStatSegment && statLastYear !== null) {
 		altParts.push(fill(dc.chartAltBreak, { firstAuditedYear: extracted.firstAuditedYear, statLastYear }));
 	}
 	altParts.push(fill(dc.chartAltAudited, { auditedYear: summary.auditedYear, auditedAmount: summary.auditedShort }));
-	if (hasPlanned && extracted.firstPlannedYear !== null && extracted.lastPlannedYear !== null && summary.plannedShort) {
+	if (firstPlottedPlanned && lastPlottedPlanned && lastPlottedPlanned.coreSumEur !== null) {
+		const plannedAmount = formatEuroShort(lastPlottedPlanned.coreSumEur, locale);
 		altParts.push(
-			fill(dc.chartAltPlanned, {
-				plannedFirstYear: extracted.firstPlannedYear,
-				plannedLastYear: extracted.lastPlannedYear,
-				plannedAmount: summary.plannedShort,
-			}),
+			firstPlottedPlanned.year === lastPlottedPlanned.year
+				? fill(dc.chartAltPlannedSingle, {
+						plannedYear: lastPlottedPlanned.year,
+						plannedAmount,
+					})
+				: fill(dc.chartAltPlanned, {
+						plannedFirstYear: firstPlottedPlanned.year,
+						plannedLastYear: lastPlottedPlanned.year,
+						plannedAmount,
+					}),
 		);
 	}
 	const chartAltSentence = altParts.join("");
@@ -1578,7 +1635,7 @@ export function prepareScheduleDebtSection(params: {
 		return [{ num, label: fill(dc.tableBreakRef, { num }) }];
 	};
 
-	const tableRows: DebtHistoryTableRow[] = debtYearsAsc.map((year) => {
+	const tableRows: DebtHistoryTableRow[] = tableYearsAsc.map((year) => {
 		const isStatYear = year < extracted.firstAuditedYear;
 		if (isStatYear) {
 			const stPt = statPtMap.get(year);
@@ -1655,7 +1712,7 @@ export function prepareScheduleDebtSection(params: {
 		...(enterpriseColCount > 0 ? [dc.csvColEnterpriseSource] : []),
 		...(hasAnyBreaks ? [dev.colBreak] : []),
 	];
-	const csvRows = debtYearsAsc.map((year) => {
+	const csvRows = tableYearsAsc.map((year) => {
 		const isStatYear = year < extracted.firstAuditedYear;
 		if (isStatYear) {
 			const stPt = statPtMap.get(year);
@@ -1742,7 +1799,7 @@ export function prepareScheduleDebtSection(params: {
 		heading: dev.q1Heading,
 		sentence: summary.sentence,
 		chart: {
-			captionTitle: fill(dc.chartTitle, { firstYear: debtFirstYear, lastYear: debtLastYear }),
+			captionTitle: fill(dc.chartTitle, { firstYear: chartFirstYear, lastYear: chartLastYear }),
 			description: summary.sentence,
 			altSentence: chartAltSentence,
 			years: axisYears,
@@ -1770,7 +1827,7 @@ export function prepareScheduleDebtSection(params: {
 		columns,
 		columnGroups,
 		statusColLabel: statusHeaderLabel,
-		enterpriseFootnotes: formatEnterpriseFootnotes(extracted, locale),
+		enterpriseFootnotes: formatEnterpriseFootnotes(extracted, locale, new Set(tableYearsAsc)),
 		maturity,
 		scheduleSources: [...scheduleSourcesBySha.values()].sort((a, b) => a.sortKey - b.sortKey).map((e) => e.item),
 		...(enterpriseSources.length > 0 ? { enterpriseSourcesPrefix: dc.enterpriseSourcesPrefix, enterpriseSources } : {}),

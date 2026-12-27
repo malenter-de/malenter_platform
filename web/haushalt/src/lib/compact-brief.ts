@@ -576,11 +576,12 @@ function buildSectionSplittableFiles(
 	blocks: readonly SectionBlock[],
 	opts?: {
 		extraIndexLines?: readonly string[];
+		metaOverride?: { title: string; description: string; promptLabel: string };
 		promptLabelForPart?: (partNum: number, sectionLabels: readonly string[]) => string;
 		descriptionForPart?: (partNum: number, sectionLabels: readonly string[]) => string;
 	},
 ): CompactBriefFile[] {
-	const meta = ctx.cb.files[topic];
+	const meta = opts?.metaOverride ?? ctx.cb.files[topic];
 	const basePart = briefTopicPart[topic][ctx.locale];
 	const renderBlockSet = (subset: readonly SectionBlock[]): string[] =>
 		subset.flatMap((blk, idx) => (idx === 0 && blk.standaloneLines ? blk.standaloneLines : blk.lines));
@@ -716,15 +717,17 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 	const scheduleDebtSummary = buildCoreDebtSummary(ctx.inp.schedules, locale, budget.area.name);
 	const reservesModel = prepareReservesSectionModel(ctx.inp.schedules, documents, locale);
 	const thirdPartyCashNote = prepareThirdPartyCashNote(ctx.inp.schedules, locale);
+	const hasReserves = Boolean(reservesModel);
+	const overviewMeta = hasReserves ? cb.files.overview : cb.filesOverviewNoReserves;
 
 	const debtRoute = briefTopicRoute(locale, "debt");
 	const debtUrl = site ? new URL(debtRoute, site).href : debtRoute;
 	const debtSummaryLines: string[] = [
-		`## ${cb.secOverviewDebtSummaryHeading}`,
+		`## ${hasReserves ? cb.secOverviewDebtSummaryHeading : cb.secOverviewDebtOnlySummaryHeading}`,
 		"",
 		...(scheduleDebtSummary ? [clean(scheduleDebtSummary.sentence), ""] : []),
 		...(reservesModel ? [clean(reservesModel.answerSentence), ""] : []),
-		fill(cb.secOverviewDebtMoreLink, { path: debtUrl }),
+		fill(hasReserves ? cb.secOverviewDebtMoreLink : cb.secOverviewDebtOnlyMoreLink, { path: debtUrl }),
 		"",
 	];
 
@@ -830,7 +833,11 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 
 	const blocks: SectionBlock[] = [
 		{ label: cb.overviewSections.years, lines: yearsBlockLines, contentTags: ["years"] },
-		{ label: cb.overviewSections.debtSummary, lines: debtSummaryLines, contentTags: ["debt", "reserves"] },
+		{
+			label: hasReserves ? cb.overviewSections.debtSummary : cb.overviewSections.debtOnlySummary,
+			lines: debtSummaryLines,
+			contentTags: hasReserves ? ["debt", "reserves"] : ["debt"],
+		},
 		...cashBlock,
 		{ label: cb.overviewSections.gaps, lines: gapsBlockLines, contentTags: ["gaps"] },
 		{ label: cb.overviewSections.sources, lines: sourcesBlockLines, contentTags: ["sources"] },
@@ -841,7 +848,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 		{
 			topic: "overview",
 			part: briefTopicPart.overview[locale],
-			...cb.files.overview,
+			...overviewMeta,
 			bodyLines: blocks.flatMap((b) => b.lines),
 		},
 		false,
@@ -850,6 +857,7 @@ function renderOverviewFiles(ctx: BriefCtx, otherFiles: readonly CompactBriefFil
 
 	return buildSectionSplittableFiles(ctx, "overview", blocks, {
 		extraIndexLines: otherFileLinksLines,
+		metaOverride: overviewMeta,
 	});
 }
 
@@ -1038,7 +1046,8 @@ function renderDebtFiles(ctx: BriefCtx): CompactBriefFile[] {
 			...(extractedSchedDebt.hasMunicipalEnt ? [fmtEuro(rec.municipalEntEur, locale, dash)] : []),
 		]);
 		const maturityNotes = maturityModel?.diffDisclosure?.plainNotes ?? [];
-		const formattedFootnotes = formatEnterpriseFootnotes(extractedSchedDebt, locale);
+		const shownScheduleYears = new Set(extractedSchedDebt.years.map((rec) => rec.year));
+		const formattedFootnotes = formatEnterpriseFootnotes(extractedSchedDebt, locale, shownScheduleYears);
 		return [
 			clean(scheduleDebtSummary.sentence),
 			"",
@@ -1124,13 +1133,24 @@ function renderDebtFiles(ctx: BriefCtx): CompactBriefFile[] {
 		return blocks;
 	};
 
+	const hasScheduleDebt = Boolean(scheduleDebtBody);
+	const hasReserves = Boolean(reservesModel);
+	const debtMeta =
+		hasScheduleDebt && hasReserves
+			? cb.files.debt
+			: hasScheduleDebt
+				? cb.filesDebtScheduleNoReserves
+				: hasReserves
+					? cb.filesDebtNoScheduleWithReserves
+					: cb.filesDebtNoSchedules;
+
 	const fullBlocks = makeDebtBlocks({});
 	const fullSingle = wrapBriefFile(
 		ctx,
 		{
 			topic: "debt",
 			part: briefTopicPart.debt[locale],
-			...cb.files.debt,
+			...debtMeta,
 			bodyLines: fullBlocks.flatMap((b) => b.lines),
 		},
 		false,
@@ -1144,7 +1164,7 @@ function renderDebtFiles(ctx: BriefCtx): CompactBriefFile[] {
 			{
 				topic: "debt",
 				part: briefTopicPart.debt[locale],
-				...cb.files.debt,
+				...debtMeta,
 				bodyLines: compactBlocks.flatMap((b) => b.lines),
 			},
 			false,
@@ -1153,8 +1173,9 @@ function renderDebtFiles(ctx: BriefCtx): CompactBriefFile[] {
 	}
 
 	return buildSectionSplittableFiles(ctx, "debt", fullBlocks, {
+		metaOverride: debtMeta,
 		promptLabelForPart: (_partNum, sections) =>
-			fill(cb.splitPromptLabel, { label: cb.files.debt.promptLabel, areas: sections.join(", ") }),
+			fill(cb.splitPromptLabel, { label: debtMeta.promptLabel, areas: sections.join(", ") }),
 	});
 }
 

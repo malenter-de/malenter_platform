@@ -1,9 +1,9 @@
 <script lang="ts">
 // Unified build-time SVG line chart for `/verlauf/` and `/en/trend/`.
-// Supports one or two stacked zero-baseline panels on a shared year axis whose
-// geometry (`fixedWidth`, `fixedPadLeft`, `fixedPadRight`) matches
-// `StepSeriesChart.svelte` so every year stands directly below itself across
-// all four questions. Interrupts lines at every documented break and gap,
+// Supports one or two stacked zero-baseline panels on a year axis whose
+// frame geometry (`fixedWidth`, `fixedPadLeft`, `fixedPadRight`) matches
+// `StepSeriesChart.svelte`, so charts sharing the same year span align
+// vertically while each chart ends where its own data end. Interrupts lines at every documented break and gap,
 // labels gaps with a word (never 0), renders distinct shapes/dashes per series
 // and source (never joining two sources or connecting planned values to
 // results), and prints verbatim break sentences directly below the chart.

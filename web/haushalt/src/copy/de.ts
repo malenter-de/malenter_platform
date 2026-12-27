@@ -3388,6 +3388,26 @@ export const de = {
 				promptLabel: "Begriffe und Glossar",
 			},
 		} satisfies Record<BriefTopicId, { title: string; description: string; promptLabel: string }>,
+		filesOverviewNoReserves: {
+			title: "Überblick und alle Jahre",
+			description: "Alle Haushaltsjahre, Kassenbestand, Kurzstand Schulden, Lücken und weitere Dateien.",
+			promptLabel: "Überblick, alle Jahre, Kasse",
+		},
+		filesDebtNoSchedules: {
+			title: "Schulden, Kredite und Zinsen",
+			description: "Schuldenstand laut Statistik, neue Kredite, Tilgung und Zinsen.",
+			promptLabel: "Schulden, Kredite, Zinsen",
+		},
+		filesDebtScheduleNoReserves: {
+			title: "Schulden, Kredite und Zinsen",
+			description: "Schuldenstand (Abschluss/Plan und Statistik), neue Kredite, Tilgung und Zinsen.",
+			promptLabel: "Schulden, Kredite, Zinsen",
+		},
+		filesDebtNoScheduleWithReserves: {
+			title: "Schulden, Kredite, Zinsen und Rücklagen",
+			description: "Schuldenstand laut Statistik, neue Kredite, Tilgung, Zinsen, Eigenkapital und Rücklagen.",
+			promptLabel: "Schulden, Kredite, Zinsen, Rücklagen",
+		},
 		sec3Heading: "Wichtige Begriffe (je ein Satz)",
 		splitTitle: "{title} – Teil {partNum}",
 		splitDescription: "Bereiche: {areas}.",
@@ -3404,6 +3424,7 @@ export const de = {
 			years: "Jahre",
 			cash: "Kassenbestand",
 			debtSummary: "Schulden/Rücklagen (Kurzstand)",
+			debtOnlySummary: "Schulden (Kurzstand)",
 			reserves: "Rücklagen",
 			loans: "Kredite/Zinsen",
 			scheduleDebt: "Schulden (Abschluss/Plan)",
@@ -3412,8 +3433,10 @@ export const de = {
 			sources: "Quellen",
 		},
 		secOverviewDebtSummaryHeading: "Schulden und Rücklagen (Kurzstand)",
+		secOverviewDebtOnlySummaryHeading: "Schulden (Kurzstand)",
 		secOverviewDebtMoreLink:
 			"Alle Tabellen zu Schulden, neuen Krediten, Tilgung, Zinsen, Eigenkapital und Rücklagen: {path}",
+		secOverviewDebtOnlyMoreLink: "Alle Tabellen zu Schulden, neuen Krediten, Tilgung und Zinsen: {path}",
 		unassignedAreaLabel: "Ohne Zuordnung",
 		sourcesHeading: "Quellen, Lizenz und Begriffe",
 		metaStatus: "Hinweis",
@@ -3761,7 +3784,7 @@ export const de = {
 			equity_total: "Eigenkapital gesamt",
 			general_reserve: "Allgemeine Rücklage",
 			result_reserve: "Ergebnisrücklage",
-			carried_forward_deficit: "Vorgetragener Jahresfehlbetrag",
+			carried_forward_deficit: "Vorgetragener Fehlbetrag / Überschuss",
 			annual_result: "Jahresergebnis",
 			provisions_total: "Rückstellungen gesamt",
 			provisions_pensions: "Pensionsrückstellungen",
@@ -3805,6 +3828,8 @@ export const de = {
 			chartAltAudited: " Neuester geprüfter Stand Ende {auditedYear}: {auditedAmount}.",
 			chartAltPlanned:
 				" Zwischen Abschluss und Plan ist die Linie unterbrochen. Geplanter Verlauf {plannedFirstYear} bis {plannedLastYear} (gestrichelt, Plan und keine Prognose): Ende {plannedLastYear} {plannedAmount}.",
+			chartAltPlannedSingle:
+				" Zwischen Abschluss und Plan ist die Linie unterbrochen. Geplanter Stand Ende {plannedYear} (gestrichelt, Plan und keine Prognose): {plannedAmount}.",
 			colGroupCore: "Kernhaushalt",
 			colGroupEnterprises: "Ausgegliederte Betriebe (nicht addiert)",
 			colCoreSum: "Summe Kernhaushalt",
@@ -3824,6 +3849,7 @@ export const de = {
 				"Schulden im Kernhaushalt nach Jahren (Investitionskredite, Kassenkredite und deren Summe; ganze Euro, nicht preisbereinigt).",
 			enterpriseFootnotePrefix: "Fußnote aus dem Plan:",
 			enterpriseFootnoteWithColumn: "Fußnote aus dem Plan ({column}): {note}",
+			enterpriseFootnoteWithColumnAndYears: "Fußnote aus dem Plan ({column}, {years}): {note}",
 			maturityHeading: "Wann müssen die Kredite zurückgezahlt werden?",
 			maturityBarLead: "Von den {total} Investitionskrediten (Jahresabschluss {year}) werden fällig:",
 			maturitySentence:
