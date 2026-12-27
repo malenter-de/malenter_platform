@@ -30,8 +30,9 @@ utc_is_local = false
 ignore_end = false
 empty_page_text = ""
 refusal_texts = []
-# Research note (2026-12-25): "Strecke gesperrt" is a track-closure notice, not an event.
-skip_titles = ["Strecke gesperrt"]
+# Track-closure notices, not events: "gesperrt" in past entries (2026-12-25), "geschlossen" in
+# 87 of 107 coming ones (2026-12-27).
+skip_titles = ["Strecke gesperrt", "Strecke geschlossen"]
 cancelled_prefixes = []
 
 [original]
