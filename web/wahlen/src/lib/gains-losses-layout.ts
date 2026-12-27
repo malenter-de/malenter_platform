@@ -184,7 +184,6 @@ export function computeGainsLossesLayout(
 	const zeroY = round1((plotTop + plotBottom) / 2);
 	const halfPlot = Math.max(10, (plotBottom - plotTop) / 2);
 	const xTickLabelY = round1(finalHeight - 6);
-	const barWidth = round1(Math.max(4, Math.min(22, slotWidth * 0.56)));
 
 	const yTicks = [
 		{ value: yMax, y: plotTop, label: tickLabels[0] },
@@ -215,26 +214,16 @@ export function computeGainsLossesLayout(
 		}
 
 		const cxs = field.bars.map((_, i) => round1(plotLeft + localSlot * (i + 0.5)));
-		const baseLabelY = (bar: GainsLossesBarInput): { path: string; labelY: number; isZeroValue: boolean } => {
-			if (bar.status !== "value" || bar.value === null) {
-				return { path: "", labelY: round1(zeroY - 6), isZeroValue: false };
-			}
-			if (bar.value === 0) {
-				return { path: "", labelY: round1(zeroY - 6), isZeroValue: true };
+		const baseLabelY = (bar: GainsLossesBarInput): number => {
+			if (bar.status !== "value" || bar.value === null || bar.value === 0) {
+				return round1(zeroY - 6);
 			}
 			const h = Math.max(2, round1((Math.abs(bar.value) / yMax) * halfPlot));
-			const positive = bar.value > 0;
-			const cx = 0; // replaced below
-			void cx;
-			return {
-				path: "",
-				labelY: positive ? round1(zeroY - h - 5) : round1(zeroY + h + 13),
-				isZeroValue: false,
-			};
+			return bar.value > 0 ? round1(zeroY - h - 5) : round1(zeroY + h + 13);
 		};
 
-		const maxGainBaseY = maxGainIdx >= 0 ? baseLabelY(field.bars[maxGainIdx]).labelY : plotTop;
-		const maxLossBaseY = maxLossIdx >= 0 ? baseLabelY(field.bars[maxLossIdx]).labelY : plotBottom;
+		const maxGainBaseY = maxGainIdx >= 0 ? baseLabelY(field.bars[maxGainIdx]) : plotTop;
+		const maxLossBaseY = maxLossIdx >= 0 ? baseLabelY(field.bars[maxLossIdx]) : plotBottom;
 
 		const bars: LayoutGainsLossesBar[] = field.bars.map((bar, i) => {
 			const cx = cxs[i];
@@ -319,7 +308,6 @@ export function computeGainsLossesLayout(
 		};
 	});
 
-	void barWidth;
 	return {
 		width: options.width,
 		height: finalHeight,

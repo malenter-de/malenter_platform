@@ -245,10 +245,12 @@ the council's information system ("Kontakt im Ratsinformationssystem").
   can choose (year, share or votes, party focus, percentage points or votes)
   is built into the static HTML as finished SVG and markup. One bundled
   self-hosted module (below 4 KB compressed, no inline script, no library)
-  only toggles `hidden`, `aria-*`, `tabindex`, `inert`, and classes — it never
-  formats a number, computes a figure, or fetches data. Without script the
-  page is complete at the last election with no dead controls; print outputs
-  the current state on screen with folded tables open.
+  only toggles `hidden`, `disabled`, `aria-*`, `tabindex`, `inert`, `open` on
+  the phone extra-parties fold, CSS classes, and the polite live-region
+  announcement text copied from server-rendered attributes — it never formats
+  a number, computes a figure, or fetches data. Without script the page is
+  complete at the last election with no dead controls; print outputs the
+  current state on screen with folded tables open.
 - **No map in the first version.** There is no official outline of a
   polling district; a map drawn by us would claim a precision nobody has.
   It comes when the municipality delivers one.

@@ -306,9 +306,28 @@ test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thin
 				}
 			}
 
+			// L7: switch both LineChart and Gains & Losses to votes mode and verify zero overlaps there too.
+			scope.querySelector('[data-chart-unit-btn="votes"]').click();
+			scope.querySelector('[data-gl-unit-btn="votes"]').click();
+			const visibleVotesSvg = [...scope.querySelectorAll('[data-chart-unit-panel="votes"] svg.line-chart-svg')].find(
+				(s) => getComputedStyle(s).display !== "none",
+			);
+			const votesXTicks = checkPairwise([...visibleVotesSvg.querySelectorAll(".axis-x")]);
+			const votesEndLabels = checkPairwise([...visibleVotesSvg.querySelectorAll(".end-label")]);
+			const glVotesOverlaps = [];
+			for (const fieldSvg of scope.querySelectorAll('[data-gl-unit-panel="votes"] svg.gl-svg')) {
+				const valCheck = checkPairwise([...fieldSvg.querySelectorAll(".gl-val")]);
+				if (valCheck.overlaps.length > 0) glVotesOverlaps.push({ overlaps: valCheck.overlaps });
+				const xCheck = checkPairwise([...fieldSvg.querySelectorAll(".gl-axis-x")]);
+				if (xCheck.overlaps.length > 0) glVotesOverlaps.push({ xOverlaps: xCheck.overlaps });
+			}
+
 			return {
 				lineXTicks,
 				endLabels,
+				votesXTicks,
+				votesEndLabels,
+				glVotesOverlaps,
 				targetMetrics,
 				targetOverlaps,
 				missedHits,
@@ -324,6 +343,11 @@ test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thin
 			[],
 			`LineChart X-axis ticks overlapped at ${width}px: ${JSON.stringify(geom.lineXTicks.overlaps)}`,
 		);
+		assert.deepEqual(
+			geom.votesXTicks.overlaps,
+			[],
+			`L7: Votes LineChart X-axis ticks overlapped at ${width}px: ${JSON.stringify(geom.votesXTicks.overlaps)}`,
+		);
 		assert.equal(geom.lineXTicks.texts[0], "1975", `First year must stay at ${width}px`);
 		assert.equal(geom.lineXTicks.texts.at(-1), "2025", `Last year must stay at ${width}px`);
 		assert.ok(geom.lineXTicks.count < 16, `16 years must be thinned at ${width}px (got ${geom.lineXTicks.count})`);
@@ -331,6 +355,16 @@ test("16-election 50-year series at 320 px and 1280 px: zero label overlap, thin
 			geom.endLabels.overlaps,
 			[],
 			`LineChart end labels overlapped at ${width}px: ${JSON.stringify(geom.endLabels.overlaps)}`,
+		);
+		assert.deepEqual(
+			geom.votesEndLabels.overlaps,
+			[],
+			`L7: Votes LineChart end labels overlapped at ${width}px: ${JSON.stringify(geom.votesEndLabels.overlaps)}`,
+		);
+		assert.deepEqual(
+			geom.glVotesOverlaps,
+			[],
+			`L7: Votes Gains & Losses labels overlapped at ${width}px: ${JSON.stringify(geom.glVotesOverlaps)}`,
 		);
 		assert.equal(geom.targetMetrics.length, 16, `All 16 election targets present at ${width}px`);
 		assert.deepEqual(

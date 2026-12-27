@@ -1,7 +1,9 @@
 // Single bundled client module for interactive LineChart and GainsLossesChart.
 // The server draws every SVG, readout, and formatted number; this script only
-// toggles hidden, aria-*, tabindex, inert, and CSS classes. Zero arithmetic,
-// zero number formatting, zero fetches, zero dependencies.
+// toggles hidden, disabled, aria-*, tabindex, inert, open (extra-party fold),
+// CSS classes, and polite live-region announcements from server-rendered
+// data-announce* attributes. Zero arithmetic, zero number formatting, zero
+// fetches, zero dependencies.
 
 function adjacentKey(keys: readonly string[], current: string, direction: "prev" | "next"): string | null {
 	let prev: string | null = null;
@@ -108,8 +110,6 @@ function initChartScope(scope: HTMLElement): void {
 
 	const setParty = (partyKey: string | null, announceText?: string) => {
 		activeParty = partyKey;
-		if (partyKey) scope.dataset.activeParty = partyKey;
-		else delete scope.dataset.activeParty;
 
 		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-party-btn]")) {
 			btn.setAttribute("aria-pressed", btn.dataset.chartPartyBtn === partyKey ? "true" : "false");
