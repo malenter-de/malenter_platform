@@ -126,6 +126,7 @@ function makePopulatedSchedules({
 			source_kind: "supplementary_budget",
 			source_plan_year: 2026,
 			supplement: 1,
+			document_sha256: "b".repeat(64),
 			page: 20,
 		}),
 		makePoint({
@@ -137,6 +138,7 @@ function makePopulatedSchedules({
 			source_kind: "supplementary_budget",
 			source_plan_year: 2026,
 			supplement: 1,
+			document_sha256: "b".repeat(64),
 			page: 20,
 		}),
 		makePoint({
@@ -148,6 +150,7 @@ function makePopulatedSchedules({
 			source_kind: "supplementary_budget",
 			source_plan_year: 2026,
 			supplement: 1,
+			document_sha256: "b".repeat(64),
 			page: 20,
 		}),
 		makePoint({
@@ -159,6 +162,7 @@ function makePopulatedSchedules({
 			source_kind: "supplementary_budget",
 			source_plan_year: 2026,
 			supplement: 1,
+			document_sha256: "b".repeat(64),
 			page: 20,
 		}),
 	];
@@ -622,6 +626,7 @@ function makePopulatedSchedules({
 							source_kind: "supplementary_budget",
 							source_plan_year: 2026,
 							supplement: 1,
+							document_sha256: "b".repeat(64),
 							page: 15,
 						}),
 					],
@@ -973,6 +978,30 @@ test("Req 1, 3, 4, 5, 6, 7, 9, 10 (unit): development, maturity, reserves, third
 	assert.ok(devPop.debt.chart.altSentence.includes("2023"), "screen reader alt text names break year");
 	assert.ok(devPop.debt.chart.altSentence.includes("2029"), "screen reader alt text names planned end year");
 
+	// M3: verify per-series years, line styles, series kinds, and planned table sums (2026..2029)
+	const statSeries = debtPanel.series.find((s) => s.seriesKind === "stat");
+	const auditedSeries = debtPanel.series.find((s) => s.seriesKind === "accounts");
+	const plannedSeries = debtPanel.series.find((s) => s.seriesKind === "plan");
+	assert.ok(statSeries, "expected official statistics series before firstAuditedYear");
+	assert.ok(auditedSeries, "expected audited schedule series");
+	assert.ok(plannedSeries, "expected planned schedule series");
+	const statPlottedYears = statSeries.points.filter((p) => p.value !== null).map((p) => p.year);
+	const auditedPlottedYears = auditedSeries.points.filter((p) => p.value !== null).map((p) => p.year);
+	const plannedPlottedPoints = plannedSeries.points.filter((p) => p.value !== null);
+	const plannedPlottedYears = plannedPlottedPoints.map((p) => p.year);
+	assert.ok(
+		statPlottedYears.length > 0 && statPlottedYears.every((yr) => yr < 2023),
+		`statistics line must stop strictly before firstAuditedYear (2023), got ${statPlottedYears.join(",")}`,
+	);
+	assert.deepEqual(auditedPlottedYears, [2024, 2025], "audited series plots only audited years with complete sum");
+	assert.equal(auditedSeries.lineStyle, "solid");
+	assert.deepEqual(plannedPlottedYears, [2026, 2027, 2028, 2029], "planned series plots every planned year 2026..2029");
+	assert.equal(plannedSeries.lineStyle, "dashed", "planned series must be drawn dashed");
+	assert.ok(
+		plannedPlottedPoints.every((p) => p.isPlan === true),
+		"every planned point must carry isPlan=true",
+	);
+
 	// Missing part in 2023 => no sum cell in table!
 	const sumColIdx = devPop.debt.columns.findIndex((c) => c.key === "core_sum");
 	assert.ok(sumColIdx >= 0, "expected core_sum column");
@@ -980,10 +1009,23 @@ test("Req 1, 3, 4, 5, 6, 7, 9, 10 (unit): development, maturity, reserves, third
 	assert.ok(row2023);
 	assert.notEqual(row2023.cells[sumColIdx]?.state, "value", "2023 missing cash_loans must show no core sum");
 
-	// 2025 core sum = 17,906,829 (enterprises 6,780,000 NOT added!)
-	const row2025 = devPop.debt.tableRows.find((r) => r.year === 2025);
-	assert.equal(row2025?.cells[sumColIdx]?.state, "value");
-	assert.ok(row2025?.cells[sumColIdx]?.formatted.exact.includes("17.906.829"));
+	// 2024..2029 core sums in table (enterprises NEVER added!)
+	const expectedSums = {
+		2024: "19.659.196",
+		2025: "17.906.829",
+		2026: "22.240.000",
+		2027: "32.580.000",
+		2028: "53.260.000",
+		2029: "67.050.000",
+	};
+	for (const [yrStr, exactSub] of Object.entries(expectedSums)) {
+		const row = devPop.debt.tableRows.find((r) => r.year === Number(yrStr));
+		assert.equal(row?.cells[sumColIdx]?.state, "value", `year ${yrStr} must have core sum`);
+		assert.ok(
+			row?.cells[sumColIdx]?.formatted.exact.includes(exactSub),
+			`year ${yrStr} expected ${exactSub}, got ${row?.cells[sumColIdx]?.formatted.exact}`,
+		);
+	}
 	// Publisher-comparison per-resident columns removed from #schulden table.
 	assert.equal(
 		devPop.debt.columns.some((c) => c.key === "wegweiser_per_resident" || c.key === "stat_office_per_resident"),
@@ -1141,12 +1183,288 @@ test("Review 1 H1 (unit): provisions points from a plan or after the newest audi
 	assert.match(resAudDe?.provisionsSentence ?? "", /Jahresabschluss 2025/);
 });
 
-test("Req 1–11 (built site & browser): populated schedules render /verlauf/ & /fragen/ cleanly at 360px and 1280px, while empty schedules leave /verlauf/ unchanged", async (t) => {
+test("Review 1 M1 (unit): sub-row and vertical printed_sum checks must not trigger maturity notice or remove bar shares", () => {
+	const sched = makePopulatedSchedules({ maturityMismatch: false });
+	sched.checks.push(
+		{
+			schedule: "liabilities_maturity",
+			check_kind: "printed_sum",
+			subject: "horizontal_sum:investment_loans_private:horizontal",
+			fiscal_year: 2025,
+			as_of_date: null,
+			status: "failed",
+			expected_amount: "17218613.05",
+			observed_amount: "17200613.05",
+			diff_amount: "18000",
+			tolerance: "0.02",
+			unit: "EUR",
+			source_kind: "annual_accounts",
+			source_plan_year: 2025,
+			supplement: null,
+			document_sha256: "a".repeat(64),
+			page: 33,
+			source_line: null,
+			other_schedule: null,
+			other_document_sha256: null,
+			other_page: null,
+			observed_basis: null,
+			expected_basis: null,
+			note: "Privatsektor-Unterzeile weicht um 18.000 ab.",
+			note_en: "Private-lender sub-row differs by 18,000.",
+		},
+		{
+			schedule: "liabilities_maturity",
+			check_kind: "printed_sum",
+			subject: "vertical_sum:investment_loans:maturity_gt_5y",
+			fiscal_year: 2025,
+			as_of_date: null,
+			status: "failed",
+			expected_amount: "11958145",
+			observed_amount: "11940145",
+			diff_amount: "18000",
+			tolerance: "0.02",
+			unit: "EUR",
+			source_kind: "annual_accounts",
+			source_plan_year: 2025,
+			supplement: null,
+			document_sha256: "a".repeat(64),
+			page: 33,
+			source_line: null,
+			other_schedule: null,
+			other_document_sha256: null,
+			other_page: null,
+			observed_basis: null,
+			expected_basis: null,
+			note: "Vertikale Summe der Unterzeilen weicht ab.",
+			note_en: "Vertical sub-row sum differs.",
+		},
+	);
+	const maturity = prepareDebtMaturityModel(sched, [], "de");
+	assert.ok(maturity);
+	assert.equal(
+		maturity.diffDisclosure,
+		null,
+		"sub-row/vertical checks must not fire maturity horizontal-sum disclosure",
+	);
+	assert.ok(
+		maturity.buckets.every((b) => b.share !== null && b.shareLabel !== null),
+		"bar shares must stay populated when horizontal_sum:investment_loans is exact",
+	);
+});
+
+test("Review 1 M2 (unit): compact overview briefs retain official debt statistics (pre-audited years & publisher) and maturity discrepancy note alongside schedules", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const docList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/documents.json"), "utf8"),
+	);
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const population = JSON.parse(await readFile(path.join(popApiRoot, "v1/population/999990000000.json"), "utf8"));
+	const topicsList = JSON.parse(
+		await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/topics.json"), "utf8"),
+	);
+	const populated = makePopulatedSchedules({ maturityMismatch: true });
+
+	const briefsDe = renderCompactBriefs({
+		locale: "de",
+		site: new URL("https://haushalt.example.invalid"),
+		budget,
+		documents: docList.documents,
+		snapshots: new Map(),
+		accountsByYear: new Map(),
+		population,
+		financeStats,
+		topics: topicsList.topics,
+		schedules: populated,
+	});
+	const overviewText = briefsDe
+		.filter((b) => b.topic === "overview" && !b.isIndex)
+		.map((b) => b.text)
+		.join("\n");
+	assert.ok(overviewText.includes("2009"), "overview brief must retain pre-audited official statistics year 2009");
+	assert.ok(
+		overviewText.includes(financeStats.sources[0].publisher),
+		`overview brief must keep official statistics publisher (${financeStats.sources[0].publisher})`,
+	);
+	assert.ok(
+		overviewText.includes("18001") || overviewText.includes("17906829"),
+		"overview brief must carry the maturity printed-sum discrepancy note",
+	);
+});
+
+test("Review 1 L1 (unit): Q2 body does not repeat the planned total already shown in Q2 figure", () => {
+	const populated = makePopulatedSchedules();
+	for (const locale of ["de", "en"]) {
+		const summary = buildCoreDebtSummary(populated, locale, "Musterstadt");
+		assert.ok(summary?.plannedShort);
+		assert.ok(summary.questionFigure.includes(summary.plannedShort), `${locale}: Q2 figure states planned total`);
+		assert.ok(
+			!summary.questionBody.includes(summary.plannedShort),
+			`${locale}: Q2 body must not repeat planned total ${summary.plannedShort} already in Q2 figure`,
+		);
+	}
+});
+
+test("Review 1 L3 & L4 (unit): enterprise CSV names its own document, municipal_enterprises adds source, footnote mark matches its own column, and withdrawn cells say withdrawn", async () => {
+	const budget = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000.json"), "utf8"));
+	const series = JSON.parse(await readFile(path.join(fixtureApiRoot, "v1/budget/999990000000/series.json"), "utf8"));
+	const financeStats = JSON.parse(
+		await readFile(path.join(statsApiRoot, "v1/finance-stats/999990000000.json"), "utf8"),
+	);
+	const population = JSON.parse(await readFile(path.join(popApiRoot, "v1/population/999990000000.json"), "utf8"));
+
+	// Build fixture where:
+	// - 2025 core debt is from annual_accounts 2025 ("a".repeat(64)) while public_institutions_gt50 is from 1. Nachtrag 2026 ("b".repeat(64))
+	// - municipal_enterprises has a distinct document sha ("d".repeat(64)) and is withdrawn in 2024
+	// - footnote sits ONLY on public_institutions_gt50 (not on municipal_enterprises)
+	const sched = makePopulatedSchedules();
+	const debtSched = sched.schedules.find((s) => s.key === "total_debt_nr17");
+	const pubSer = debtSched.series.find((s) => s.row_key === "public_institutions_gt50");
+	const munSer = debtSched.series.find((s) => s.row_key === "municipal_enterprises");
+	for (const pt of pubSer.points) {
+		pt.document_sha256 = "b".repeat(64);
+	}
+	pubSer.points[0].footnote = "* Hinweis nur zu Kommunalunternehmen";
+	for (const pt of munSer.points) {
+		pt.document_sha256 = "d".repeat(64);
+		pt.source_kind = "budget_plan";
+		pt.source_plan_year = 2024;
+		pt.supplement = null;
+		pt.footnote = null;
+	}
+
+	const dev = prepareDevelopmentPageModel({
+		financeStats,
+		population,
+		budget,
+		series,
+		accountingSwitch: null,
+		locale: "de",
+		schedules: sched,
+	});
+	assert.ok(dev.debt);
+
+	// L3: CSV row for 2025 must explicitly name the enterprise figure's own document ("1. Nachtrag 2026")
+	const csvText = decodeURIComponent(dev.debt.csvHref.replace(/^data:text\/csv;charset=utf-8,/, ""));
+	const csvRow2025 = csvText.split(/\r?\n/).find((line) => line.startsWith("2025,"));
+	assert.ok(csvRow2025, "expected 2025 CSV row");
+	assert.ok(
+		csvRow2025.includes("1. Nachtrag 2026"),
+		`2025 CSV row must name the enterprise figure's own document (1. Nachtrag 2026), got: ${csvRow2025}`,
+	);
+
+	// L4a: municipal_enterprises distinct document ("d".repeat(64)) must appear in scheduleSources
+	assert.ok(
+		dev.debt.scheduleSources?.some((s) => s.sha256 === "d".repeat(64)),
+		"municipal_enterprises document must be included in scheduleSources",
+	);
+
+	// L4b: footnote mark "*" belongs ONLY on public_institutions_gt50, NOT on municipal_enterprises
+	const pubCol = dev.debt.columns.find((c) => c.key === "public_institutions_gt50");
+	const munCol = dev.debt.columns.find((c) => c.key === "municipal_enterprises");
+	assert.ok(pubCol?.label.includes("*"), `public_institutions_gt50 should carry footnote mark, got: ${pubCol?.label}`);
+	assert.ok(
+		!munCol?.label.includes("*"),
+		`municipal_enterprises must not carry footnote mark when footnote came from public_institutions_gt50, got: ${munCol?.label}`,
+	);
+
+	// L4c: withdrawn enterprise cell in 2024 carries withdrawn alt text instead of generic "nicht erhoben"
+	const munIdx = dev.debt.columns.findIndex((c) => c.key === "municipal_enterprises");
+	const row2024 = dev.debt.tableRows.find((r) => r.year === 2024);
+	assert.ok(row2024);
+	assert.equal(row2024.cells[munIdx]?.state, "not_collected");
+	assert.match(
+		row2024.cells[munIdx]?.alt ?? "",
+		/entfallen|aufgelöst|weggefallen/i,
+		"withdrawn enterprise cell must carry withdrawn accessible wording",
+	);
+});
+
+test("Review 1 L5 (unit): reserves honor ScheduleSeries.breaks and non-actual status, and third-party cash words non-actual points as planned", () => {
+	// Case A: equity_total has a documented break at 2024 => chart records break and answerSentence does not compare 2023 to 2025 across it.
+	const withBreak = makePopulatedSchedules();
+	const eqSched = withBreak.schedules.find((s) => s.key === "equity_reserves_5yr");
+	const eqTotal = eqSched.series.find((s) => s.row_key === "equity_total");
+	eqTotal.breaks = [
+		{
+			fiscal_year: 2024,
+			kind: "opening_balance_break",
+			note: "Neubewertung der Eröffnungsbilanz 2024.",
+			note_en: "Revaluation of opening balance sheet in 2024.",
+		},
+	];
+	const resBreakDe = prepareReservesSectionModel(withBreak, [], "de");
+	assert.ok(resBreakDe);
+	assert.ok(
+		resBreakDe.chart.panels[0].breaks.some((b) => b.year === 2024),
+		"reserves chart must mark documented break at 2024",
+	);
+	assert.ok(
+		resBreakDe.chart.panels[0].series[0].breakYears.includes(2024),
+		"reserves chart series must interrupt line at 2024",
+	);
+	assert.ok(
+		!resBreakDe.answerSentence.includes("2023"),
+		`reserves answer must not compare across 2024 break back to 2023: ${resBreakDe.answerSentence}`,
+	);
+
+	// Case B: equity_total has ONLY a planned/non-actual point => must not say "laut Jahresabschluss" / "annual accounts"
+	const plannedOnly = makePopulatedSchedules();
+	const eqPlanned = plannedOnly.schedules
+		.find((s) => s.key === "equity_reserves_5yr")
+		.series.find((s) => s.row_key === "equity_total");
+	eqPlanned.points = [
+		makePoint({
+			fiscal_year: 2026,
+			status: "plan",
+			basis: "plan",
+			amount_eur: 6_500_000,
+			source_schedule: "equity_reserves_5yr",
+			source_kind: "budget_plan",
+			source_plan_year: 2026,
+			page: 45,
+		}),
+	];
+	const resPlanDe = prepareReservesSectionModel(plannedOnly, [], "de");
+	assert.ok(resPlanDe);
+	assert.doesNotMatch(
+		resPlanDe.answerSentence,
+		/Jahresabschluss/i,
+		"non-actual equity point must not be called laut Jahresabschluss",
+	);
+
+	// Case C: third_party_closing has ONLY a planned/non-actual point => must not say "waren das" / "this stood at"
+	const tpPlanned = makePopulatedSchedules();
+	const tpSeries = tpPlanned.schedules
+		.find((s) => s.key === "third_party_funds_memo")
+		.series.find((s) => s.row_key === "third_party_closing");
+	tpSeries.points = [
+		makePoint({
+			fiscal_year: 2026,
+			status: "plan",
+			basis: "plan",
+			amount_eur: 120_000,
+			source_schedule: "third_party_funds_memo",
+			source_kind: "budget_plan",
+			source_plan_year: 2026,
+			page: 89,
+		}),
+	];
+	const tpDe = prepareThirdPartyCashNote(tpPlanned, "de");
+	const tpEn = prepareThirdPartyCashNote(tpPlanned, "en");
+	assert.ok(tpDe && tpEn);
+	assert.doesNotMatch(tpDe, /waren das/i, "DE planned third-party cash must not use past actuals wording");
+	assert.doesNotMatch(tpEn, /stood at/i, "EN planned third-party cash must not use past actuals wording");
+});
+
+test("Req 1–11 & Review 1 L1/L2/L6/M3 (built site & browser): populated schedules render /verlauf/ & /fragen/ cleanly at 360px and 1280px, while empty schedules omit #ruecklagen", async (t) => {
 	const tmpBase = path.join(pkgRoot, ".astro");
 	await mkdir(tmpBase, { recursive: true });
 	const tmpRoot = await mkdtemp(path.join(tmpBase, "test-hh-debt-ui-"));
 	const apiPop = path.join(tmpRoot, "api");
 	const distPop = path.join(tmpRoot, "dist");
+	const distEmpty = path.join(tmpRoot, "dist-empty");
 
 	try {
 		await cp(accountsApiRoot, apiPop, { recursive: true });
@@ -1163,11 +1481,20 @@ test("Req 1–11 (built site & browser): populated schedules render /verlauf/ & 
 			BEVOELKERUNG_API_DIR: popApiRoot,
 			FINANZSTATISTIK_API_DIR: statsApiRoot,
 		});
+		// M3: also build empty schedules fixture to verify no empty #ruecklagen or maturity block appears
+		buildSiteToOutDir(accountsApiRoot, distEmpty, {
+			BEVOELKERUNG_API_DIR: popApiRoot,
+			FINANZSTATISTIK_API_DIR: statsApiRoot,
+		});
 
 		const verlaufDe = await readFile(path.join(distPop, "verlauf/index.html"), "utf8");
 		const verlaufEn = await readFile(path.join(distPop, "en/trend/index.html"), "utf8");
 		const fragenDe = await readFile(path.join(distPop, "fragen/index.html"), "utf8");
 		const statistikDe = await readFile(path.join(distPop, "statistik/index.html"), "utf8");
+		const verlaufEmptyDe = await readFile(path.join(distEmpty, "verlauf/index.html"), "utf8");
+
+		assert.ok(!verlaufEmptyDe.includes('id="ruecklagen"'), "empty schedules must not render #ruecklagen");
+		assert.ok(!verlaufEmptyDe.includes("data-debt-maturity"), "empty schedules must not render maturity block");
 
 		// #ruecklagen sits after #kasse in DOM order
 		assert.ok(verlaufDe.includes('id="ruecklagen"'), "DE /verlauf/ must render #ruecklagen");
@@ -1193,16 +1520,59 @@ test("Req 1–11 (built site & browser): populated schedules render /verlauf/ & 
 		const server = await startDistServer(distPop);
 		const browser = await launchCdpBrowser(chromeBin);
 		try {
-			for (const route of ["/verlauf/", "/en/trend/", "/fragen/", "/en/questions/"]) {
-				await browser.setViewport(360, 800);
-				await browser.goto(`${server.origin}${route}`);
-				const overflow360 = await browser.eval(
-					"document.documentElement.scrollWidth - document.documentElement.clientWidth",
+			for (const width of [360, 1280]) {
+				for (const route of ["/verlauf/", "/en/trend/", "/fragen/", "/en/questions/"]) {
+					await browser.setViewport(width, 800);
+					await browser.goto(`${server.origin}${route}`);
+					const overflow = await browser.eval(
+						"document.documentElement.scrollWidth - document.documentElement.clientWidth",
+					);
+					assert.ok(
+						overflow <= 1,
+						`${route} at ${width}px must have zero sideways scroll outside tables (overflow=${overflow}px)`,
+					);
+				}
+			}
+
+			// L1, L2, L6 live DOM checks on /verlauf/ at 1280px and 360px
+			for (const width of [360, 1280]) {
+				await browser.setViewport(width, 900);
+				await browser.goto(`${server.origin}/verlauf/`);
+				await browser.eval(`document.querySelector('#schulden details[data-dev-table="debt"]').open = true`);
+				const checks = await browser.eval(`(() => {
+					const debtSrc = document.querySelector('[data-section-source="debt"]')?.innerText ?? "";
+					const resSrc = document.querySelector('[data-section-source="reserves"]')?.innerText ?? "";
+					const matText = document.querySelector('[data-debt-maturity]')?.innerText ?? "";
+					const statusLinkHeights = [...document.querySelectorAll('#schulden .dev-table .source-col a')].map(
+						(a) => Math.round(a.getBoundingClientRect().height * 10) / 10,
+					);
+					return { debtSrc, resSrc, matText, statusLinkHeights };
+				})()`);
+				// L2: no space before comma in rendered source lines
+				assert.ok(
+					!checks.debtSrc.includes(" ,"),
+					`L2 (${width}px): debt source line must have no space before comma, got: ${checks.debtSrc}`,
 				);
 				assert.ok(
-					overflow360 <= 1,
-					`${route} at 360px must have zero sideways scroll outside tables (overflow=${overflow360}px)`,
+					!checks.resSrc.includes(" ,"),
+					`L2 (${width}px): reserves source line must have no space before comma, got: ${checks.resSrc}`,
 				);
+				// L1: each maturity bucket amount appears only once in visible maturity block text
+				for (const bucketAmt of ["1,3\u00a0Mio.\u00a0€", "4,7\u00a0Mio.\u00a0€", "12,0\u00a0Mio.\u00a0€"]) {
+					const normalizedMat = checks.matText.replaceAll("\u00a0", " ");
+					const normalizedAmt = bucketAmt.replaceAll("\u00a0", " ");
+					const count = normalizedMat.split(normalizedAmt).length - 1;
+					assert.equal(
+						count,
+						1,
+						`L1 (${width}px): maturity amount "${normalizedAmt}" must appear once, got ${count} in: ${normalizedMat}`,
+					);
+				}
+				// L6: status column links must meet 44 px target height
+				assert.ok(checks.statusLinkHeights.length > 0, "expected status column links in #schulden table");
+				for (const h of checks.statusLinkHeights) {
+					assert.ok(h >= 44, `L6 (${width}px): status link height must be >= 44px, got ${h}px`);
+				}
 			}
 		} finally {
 			await browser.close();
