@@ -192,7 +192,7 @@ SHA-256 of every file, as served on 2026-12-25.
 | `BUNDESWAHLLEITERIN/WAHLBEZIRKE` | Bundestag 1980 to 2025, Europe 2009 to 2024, per district |
 | `STATISTIK_NORD/WAHLEN_SH` | the office's district tables and final reports, 2004 to 2024 |
 | `WAHLEN_SH/WAHLBEZIRKE` | the result portal's CSV files and their keys, 2021 to 2025 |
-| `STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH` | the printed reports of 2002 and 2003 |
+| `STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH` | the printed reports of 1954 to 2003, before 2002 as scans (recorded 2026-12-27) |
 | `KREIS_OH/WAHLEN` | the county's result pages that name Malente, 2005 to 2019 |
 | `KREIS_PLOEN/LANDTAGSWAHL` | the state elections of 2012 and 2017 per district |
 | `MALENTE_DE/WAHLEN` | the municipality's results, notices and street lists, 2012 to 2026 |

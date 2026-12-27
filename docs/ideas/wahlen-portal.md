@@ -320,7 +320,7 @@ streams looks precise and would, for Malente, be made up to a good part.
 
 | | Question | Proposal | Because |
 |---|---|---|---|
-| 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on;** older ones possibly later. The files back to 1980 are archived all the same | the years people remember, and one style of file; what is missing from 2000 on: [the gaps](../research/elections-2026-12.md) |
+| 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on. Widened 2026-12-27: as far back as official figures reach,** at the end of the queue: the federal files from 1980, then the printed reports from 1972 | first the years people remember, in one style of file; then the long view. What is missing: [the gaps](../research/elections-2026-12.md) |
 | 2 | Nine places, the centre as one? | **As proposed (Kyell, 2026-12-25):** yes | the only cut that carries a series; single districts open below it |
 | 3 | An estimate of transitions? | **As proposed (Kyell, 2026-12-25):** not in the first version; a study later | see above |
 | 4 | Members of the council by name? | **Decided 2026-12-25: yes, with what public documents say of the office:** name, group, functions, committees, term, each change with its notice. **Address, telephone and mail stay out;** whoever needs them follows the link to the member's page in the council's information system | it is a public office and the question residents ask; published is not the same as free to republish, and a private address answers no question about the council. (The rule "no person" of 2026-12-25 is about the bodies of enterprises) |
