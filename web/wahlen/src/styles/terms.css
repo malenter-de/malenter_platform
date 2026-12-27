@@ -6,6 +6,10 @@
 	display: inline;
 }
 
+.wa-term-keep {
+	white-space: nowrap;
+}
+
 .wa-term-btn {
 	appearance: none;
 	display: none;

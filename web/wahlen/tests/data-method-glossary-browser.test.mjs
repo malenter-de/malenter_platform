@@ -281,15 +281,19 @@ test("populated release build: folded <details data-more-files> opens without sc
 			const termSpan = btn.closest(".wa-term");
 			const next = termSpan?.nextSibling;
 			if (!next || next.nodeType !== Node.TEXT_NODE) return { ok: false, reason: "missing text sibling" };
-			const range = document.createRange();
-			range.setStart(next, 1);
-			range.setEnd(next, 2);
-			const btnRect = btn.getBoundingClientRect();
-			const numRect = range.getBoundingClientRect();
+			const btnRange = document.createRange();
+			btnRange.selectNodeContents(btn);
+			const numRange = document.createRange();
+			numRange.setStart(next, 1);
+			numRange.setEnd(next, 2);
+			const btnRect = btnRange.getBoundingClientRect();
+			const numRect = numRange.getBoundingClientRect();
 			return {
-				ok: Math.abs(btnRect.top - numRect.top) < 4,
+				ok: Math.abs(btnRect.top - numRect.top) < 4 && numRect.left >= btnRect.right - 1,
 				btnTop: btnRect.top,
 				numTop: numRect.top,
+				btnRight: btnRect.right,
+				numLeft: numRect.left,
 				keepParent: Boolean(termSpan.closest(".wa-term-keep")),
 			};
 		})()`);

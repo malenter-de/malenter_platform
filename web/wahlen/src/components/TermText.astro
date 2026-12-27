@@ -6,4 +6,4 @@ import Term from "./Term.astro";
 const { segments } = Astro.props as { segments: readonly TermTextSegment[] };
 ---
 
-{segments.map((item) => (item.kind === "text" ? item.value : <Term data={item.term} />))}
+{segments.map((item) => (item.kind === "text" ? item.value : <Term data={item.term} nbspSuffix={item.nbspSuffix} />))}

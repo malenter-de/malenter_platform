@@ -21,7 +21,9 @@ export interface TermPopoverData {
 	readonly lang?: string;
 }
 
-export type TermTextSegment = { kind: "text"; value: string } | { kind: "term"; term: TermPopoverData };
+export type TermTextSegment =
+	| { kind: "text"; value: string }
+	| { kind: "term"; term: TermPopoverData; nbspSuffix?: string };
 
 interface TermPattern {
 	readonly termId: GlossaryTermId;
@@ -229,11 +231,22 @@ export function annotateTextWithTerms(
 			}
 		}
 
+		let remaining = part;
 		const prev = segments.at(-1);
-		if (prev && prev.kind === "text") {
-			prev.value = `${prev.value}${part}`;
+		if (prev && prev.kind === "term" && prev.nbspSuffix === undefined) {
+			const nbspMatch = remaining.match(/^(\u00A0[^\s]+)/);
+			if (nbspMatch) {
+				prev.nbspSuffix = nbspMatch[1];
+				remaining = remaining.slice(nbspMatch[1].length);
+			}
+		}
+		if (!remaining) continue;
+
+		const tail = segments.at(-1);
+		if (tail && tail.kind === "text") {
+			tail.value = `${tail.value}${remaining}`;
 		} else {
-			segments.push({ kind: "text", value: part });
+			segments.push({ kind: "text", value: remaining });
 		}
 	}
 
