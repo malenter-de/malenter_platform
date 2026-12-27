@@ -142,7 +142,7 @@ could not be read, by name). The rest follows in this order:
 | Package | Holds |
 |---|---|
 | `bt-data` | **The municipality's own enterprises** (Kyell, 2026-12-25): their statements as a dataset of their own, `beteiligungen`, with readers that know no enterprise |
-| `bt-ui` | One neutral shape of a statement in the portal, then the pages of the enterprises on the budget's own components |
+| `bt-ui` | The pages of the enterprises on the budget's own components, through the shared shape of a statement (`web/haushalt/src/lib/statement.ts`) |
 | `hh-debt` | First, because it lays the path the other printed schedules take. Debt, reserves and maturities; the third-party money the municipality holds; loans repaid, by kind |
 | `hh-projects` | The single investments with their amounts per year |
 | `hh-grants` | Grants to associations and memberships by recipient, and which tax pays for what |
