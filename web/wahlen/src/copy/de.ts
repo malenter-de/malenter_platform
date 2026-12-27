@@ -313,8 +313,6 @@ export const de = {
 		notReported: "keine Angabe",
 		otherToggle: "Übrige ({count} weitere Wahlvorschläge) aufklappen",
 		otherAriaLabel: "Weitere Wahlvorschläge unter Übrige",
-		comparisonBanner: "Veränderungen gegenüber {title}",
-		comparedWith: "ggü. {title}",
 		turnoutHeading: "Wahlbeteiligung und Stimmabgabe",
 		turnoutPercentLabel: "Gewählt haben",
 		turnoutBallotBoxLabel: "An der Urne gewählt",

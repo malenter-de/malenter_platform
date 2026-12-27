@@ -309,8 +309,6 @@ export const en: Copy = {
 		notReported: "not stated",
 		otherToggle: "Expand other ({count} more options)",
 		otherAriaLabel: "Further options grouped under Other",
-		comparisonBanner: "Changes compared with {title}",
-		comparedWith: "vs. {title}",
 		turnoutHeading: "Turnout and ballots",
 		turnoutPercentLabel: "Turnout",
 		turnoutBallotBoxLabel: "At the ballot box",

@@ -11,7 +11,6 @@ import { chartBreakSignature } from "./chart-breaks.ts";
 import { type ChartLayoutOptions, type ChartSeriesInput, computeLineChartLayout } from "./chart-layout.ts";
 import { formatCount } from "./format.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
-import type { BarItem } from "./view-models.ts";
 
 export interface AnnotatedTurnout {
 	readonly hasTurnoutFigures: boolean;
@@ -91,11 +90,6 @@ export function annotateTurnout(turnout: Turnout | null, locale: Locale, tracker
 	};
 }
 
-export interface AnnotatedBarItem extends BarItem {
-	readonly comparisonTextSegments?: readonly TermTextSegment[];
-	readonly comparisonReasonSegments?: readonly TermTextSegment[];
-}
-
 export interface LineChartBreakAnnotations {
 	readonly breaksHeadingSegments?: readonly TermTextSegment[];
 	readonly ownReasonSegments: Readonly<Record<number, readonly TermTextSegment[]>>;
@@ -112,38 +106,6 @@ const BREAK_PROBE_OPTS: ChartLayoutOptions = {
 	minLabelGap: 18,
 	minTickGap: 36,
 };
-
-/**
- * Annotate comparison lines and comparison-reason sentences on BarItem entries
- * in ResultBars's rendered order (visible bars first, folded bars second).
- */
-export function annotateBarItems(items: readonly BarItem[], tracker: PageTermTracker): readonly AnnotatedBarItem[] {
-	const visible = items.filter((item) => !item.folded);
-	const folded = items.filter((item) => item.folded);
-	const textSegmentsById = new Map<string, readonly TermTextSegment[]>();
-	const reasonSegmentsById = new Map<string, readonly TermTextSegment[]>();
-
-	for (const group of [visible, folded]) {
-		for (const item of group) {
-			if (item.comparisonText) {
-				textSegmentsById.set(item.id, annotateTextWithTerms(item.comparisonText, tracker));
-			} else if (item.comparisonReason) {
-				reasonSegmentsById.set(item.id, annotateTextWithTerms(item.comparisonReason, tracker));
-			}
-		}
-	}
-
-	return items.map((item) => {
-		const comparisonTextSegments = textSegmentsById.get(item.id);
-		const comparisonReasonSegments = reasonSegmentsById.get(item.id);
-		if (!comparisonTextSegments && !comparisonReasonSegments) return item;
-		return {
-			...item,
-			...(comparisonTextSegments ? { comparisonTextSegments } : {}),
-			...(comparisonReasonSegments ? { comparisonReasonSegments } : {}),
-		};
-	});
-}
 
 export interface AnnotateLineChartBreaksInput {
 	readonly series: readonly ChartSeriesInput[];

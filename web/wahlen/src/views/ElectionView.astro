@@ -76,8 +76,7 @@ const activeIndex = activeContest
 	? (contestIndex ?? detail.result.indexOf(activeContest))
 	: pickLeadingContestIndex(detail.result);
 const titleIndex = buildElectionTitleIndex(catalogue.elections, locale);
-
-const bars = activeContest ? buildBarItems(activeContest, catalogue.parties, locale, titleIndex, false) : [];
+const bars = activeContest ? buildBarItems(activeContest, catalogue.parties, locale) : [];
 const foldedCount = bars.filter((item) => item.folded).length;
 const linkedPlaceSlugs = new Set((placeList?.places ?? []).map((p) => p.slug));
 const placesModel = activeContest

@@ -5,12 +5,7 @@ import { copy } from "../../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionRef } from "../../lib/api/client.ts";
 import { formatIsoDate } from "../../lib/format.ts";
 import { electionPath } from "../../lib/pages.ts";
-import {
-	buildBarItems,
-	buildElectionTitleIndex,
-	formatHomeTurnoutLine,
-	pickLeadingContest,
-} from "../../lib/view-models.ts";
+import { buildBarItems, formatHomeTurnoutLine, pickLeadingContest } from "../../lib/view-models.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
 import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
@@ -31,8 +26,7 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const latestContest = pickLeadingContest(latestDetail);
-const titleIndex = buildElectionTitleIndex(catalogue.elections, locale);
-const latestBars = latestContest ? buildBarItems(latestContest, catalogue.parties, locale, titleIndex, false) : [];
+const latestBars = latestContest ? buildBarItems(latestContest, catalogue.parties, locale) : [];
 const foldedCount = latestBars.filter((item) => item.folded).length;
 const latestTurnoutLine = latestContest ? formatHomeTurnoutLine(latestContest, locale) : null;
 const termTracker = sharedTracker ?? createPageTermTracker(locale, "home");

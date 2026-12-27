@@ -245,11 +245,11 @@ test("L2: null vote count emits no trailing Stimmen/votes unit in buildBarItems"
 	assert.ok(contest);
 	contest.options[0].votes = null;
 
-	const deBars = buildBarItems(contest, catalogue.parties, "de", new Map(), false);
+	const deBars = buildBarItems(contest, catalogue.parties, "de");
 	assert.equal(deBars[0].votesText, "keine Angabe");
 	assert.equal(deBars[0].votesUnit, "", "Null vote count must have empty votesUnit in DE");
 
-	const enBars = buildBarItems(contest, catalogue.parties, "en", new Map(), false);
+	const enBars = buildBarItems(contest, catalogue.parties, "en");
 	assert.equal(enBars[0].votesText, "not stated");
 	assert.equal(enBars[0].votesUnit, "", "Null vote count must have empty votesUnit in EN");
 });
@@ -344,7 +344,7 @@ test("0.0 share with positive votes displays '< 0,1 %' on bars and places table 
 	placeOpt.share_percent = 0;
 	placeOpt.votes = 1;
 
-	const bars = buildBarItems(contest, catalogue.parties, "de", new Map(), false);
+	const bars = buildBarItems(contest, catalogue.parties, "de");
 	const hitBar = bars.find((b) => b.fullName === opt.printed_name);
 	assert.equal(hitBar?.shareText, "<\u00A00,1\u00A0%");
 
