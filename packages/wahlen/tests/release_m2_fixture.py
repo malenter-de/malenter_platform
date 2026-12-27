@@ -79,7 +79,8 @@ checked_on = 2026-12-25
     )
     (elections_dir / "checks.toml").write_text(
         '[[accepted]]\nelection = "buergerentscheid-2024"\ncheck = "votes_equal_valid"\n'
-        'reason = "Official erratum: printed valid total off by one ballot."\n',
+        'reason = { de = "Amtliche Berichtigung: gültige Stimmen um einen Zettel falsch.", '
+        'en = "Official erratum: printed valid total off by one ballot." }\n',
         encoding="utf-8",
     )
 

@@ -109,7 +109,7 @@ def test_m2_acceptance_of_one_difference_does_not_hide_another(helpers: Any) -> 
         AcceptedCheck(
             election="w1",
             check="second_source",
-            reason="Only unit 1 accepted",
+            reason=BilingualText("Only unit 1 accepted", "Only unit 1 accepted"),
             differences=(
                 AcceptedDifference("unit 1", "second_vote", "cdu", 60, 61),
                 AcceptedDifference("unit 1", "second_vote", "spd", 40, 39),

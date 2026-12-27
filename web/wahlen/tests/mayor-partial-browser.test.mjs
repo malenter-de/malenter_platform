@@ -349,7 +349,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 		);
 		assert.match(
 			turnoutDeHtml,
-			/Briefwahl.*Bürgermeisterwahl|Bürgermeisterwahl/,
+			/die Quelle gibt nicht an, ob Briefwahl enthalten ist\): [^<]*Bürgermeisterwahl/,
 			"M2 DE: must explain unstated postal basis",
 		);
 

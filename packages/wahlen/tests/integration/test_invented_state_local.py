@@ -446,7 +446,7 @@ role = "primary"
 [[accepted]]
 election = "europawahl-2024"
 check = "second_source"
-reason = "Known district transposition in test fixture (unit 1 CDU primary 80 vs second 81)."
+reason = { de = "Bekannter Zahlendreher im Testbestand (Bezirk 1, CDU: 80 gegen 81).", en = "Known district transposition in test fixture (unit 1 CDU primary 80 vs second 81)." }
 
 [[accepted.difference]]
 unit = "unit 1"

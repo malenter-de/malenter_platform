@@ -401,7 +401,7 @@ def _parse_checks_toml(path: Path) -> tuple[AcceptedCheck, ...]:
             AcceptedCheck(
                 election=require_non_empty_str(item, "election", path, f"{prefix}.election"),
                 check=require_non_empty_str(item, "check", path, f"{prefix}.check"),
-                reason=require_non_empty_str(item, "reason", path, f"{prefix}.reason"),
+                reason=_parse_text(item.get("reason"), path, f"{prefix}.reason"),
                 differences=tuple(parsed_diffs),
             )
         )

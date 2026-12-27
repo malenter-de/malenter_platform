@@ -254,6 +254,8 @@ export const en: Copy = {
 		withoutOverallNote: "Without an overall turnout figure (postal votes omitted in source): {kinds}.",
 		withheldUnknownBasisNote:
 			"Without an overall turnout figure (the source does not state whether postal votes are included): {kinds}.",
+		withheldMixedBasisNote:
+			"Without an overall turnout figure (for some of these elections the source omits postal votes, for the others it does not state whether they are included): {kinds}.",
 		withoutTurnoutNote: "The source states no turnout figure for this election kind: {kinds}.",
 		noPostalSeries: "No polling-card figures are reported in this release.",
 		tableHeading: "All elections at a glance",

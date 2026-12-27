@@ -258,6 +258,8 @@ export const de = {
 		withoutOverallNote: "Ohne ausgewiesene Gesamtbeteiligung (Briefwahl fehlt in der Quelle): {kinds}.",
 		withheldUnknownBasisNote:
 			"Ohne ausgewiesene Gesamtbeteiligung (die Quelle gibt nicht an, ob Briefwahl enthalten ist): {kinds}.",
+		withheldMixedBasisNote:
+			"Ohne ausgewiesene Gesamtbeteiligung (bei einem Teil der Wahlen fehlt die Briefwahl in der Quelle, bei den anderen gibt die Quelle nicht an, ob sie enthalten ist): {kinds}.",
 		withoutTurnoutNote: "Für diese Wahlart weist die Quelle keine Wahlbeteiligung aus: {kinds}.",
 		noPostalSeries: "Für keine veröffentlichte Wahl liegen Angaben zu Wahlscheinen vor.",
 		tableHeading: "Alle Wahlen im Überblick",

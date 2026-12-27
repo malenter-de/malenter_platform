@@ -15,7 +15,10 @@ reading:
 - duplicate canonical district numbers on either side are reported as red;
 - when compared figures agree but parties, turnout figures, or the district
   level were omitted, ``passed`` stays ``True``, ``status`` is ``"partial"``,
-  and ``note`` / bilingual ``reason`` explicitly name every omitted item;
+  and ``note`` / bilingual ``reason`` name the omitted figures, the omitted
+  level and every omitted party with a vote in a compared area. A party without
+  one that an incomplete source lacks is not named: a statewide table carries
+  columns for parties that did not stand in the area;
 - every unshared contest on either side and every skipped source/contest is
   preserved as ``not_compared`` with its diagnostic note and bilingual reason;
 - every single mismatch is returned as a structured ``SecondSourceDiff`` without

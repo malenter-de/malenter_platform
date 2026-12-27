@@ -19,6 +19,7 @@ from wahlen._load_db import _place_comparability, _seat_totals_by_contest, write
 from wahlen._load_meta import _order_parties_for_fk
 from wahlen.checks import AcceptedCheck, CheckResult
 from wahlen.load import _run_checked
+from wahlen.model import BilingualText
 from wahlen.parties import PartyIdentity, build_party_registry
 
 pytestmark = pytest.mark.unit
@@ -182,7 +183,11 @@ def test_loader_helpers_and_error_sentences(invented_municipality: Any) -> None:
             CheckResult("ballots_equal_voters", False, "unit 003 (accepted: Official print)"),
         ),
         accepted_checks=(
-            AcceptedCheck("buergerentscheid-2024", "ballots_equal_voters", "Official print"),
+            AcceptedCheck(
+                "buergerentscheid-2024",
+                "ballots_equal_voters",
+                BilingualText("Official print", "Official print"),
+            ),
         ),
         election_slug="buergerentscheid-2024",
     )
@@ -195,7 +200,7 @@ def test_loader_helpers_and_error_sentences(invented_municipality: Any) -> None:
             False,
             "failed",
             True,
-            "Official print",
+            "Official print | Official print",
             "unit 003 (accepted: Official print)",
         ),
     ]
