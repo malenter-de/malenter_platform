@@ -1790,15 +1790,10 @@ def _parse_ve_matrix(
         page_number=page.number,
     )
 
-    # Extract maturity years from header using state-form supplement and open-ended tokens
+    # Extract maturity years from header using state-form open-ended tokens
     year_tokens: list[tuple[int, bool, Word]] = []
-    has_supplement_cols = False
-    for hline in header_lines:
-        hline_low = _norm_ws(hline.text).lower()
-        if form.supplement_heading_tokens and any(
-            tok in hline_low for tok in form.supplement_heading_tokens
-        ):
-            has_supplement_cols = True
+    year_line_idx: int | None = None
+    for idx_h, hline in enumerate(header_lines):
         found: list[tuple[int, bool, Word]] = []
         for w in hline.words:
             m = _VE_YEAR_RE.fullmatch(w.text)
@@ -1811,8 +1806,9 @@ def _parse_ve_matrix(
                 found.append((last_yr, True, w))
         if len(found) >= 2:
             year_tokens = sorted(found, key=lambda t: t[2].centre)
+            year_line_idx = idx_h
 
-    if not year_tokens:
+    if not year_tokens or year_line_idx is None:
         return None
 
     col_words = lines[col_num_idx].words
@@ -1820,28 +1816,101 @@ def _parse_ve_matrix(
     if not num_cols:
         return None
 
-    # Map each numeric column anchor to (maturity_year, open_ended, basis)
-    col_meta: dict[str, tuple[int, bool, str]] = {}
+    # Classify each numeric column anchor directly from the header words above it using the
+    # state form's supplement/change tokens rather than assuming fixed column positions.
+    col_header_band = header_lines[max(0, year_line_idx - 1) : col_num_idx]
+    num_col_centres = [cw.centre for cw in num_cols]
+    col_step = min(
+        (num_col_centres[i + 1] - num_col_centres[i] for i in range(len(num_col_centres) - 1)),
+        default=42.0,
+    )
+    col_hdr_words: list[list[str]] = [[] for _ in num_cols]
+    for hline in col_header_band:
+        for hw in hline.words:
+            best_i = min(
+                range(len(num_cols)),
+                key=lambda i: abs(hw.centre - num_col_centres[i]),
+            )
+            if abs(hw.centre - num_col_centres[best_i]) <= max(24.0, col_step * 0.65):
+                col_hdr_words[best_i].append(hw.text.lower())
+
+    change_tokens = tuple(
+        dict.fromkeys((*form.supplement_change_tokens, *form.change_column_tokens))
+    )
+
+    def _classify_ve_col(tokens: Sequence[str]) -> tuple[str, str]:
+        joined = " ".join(tokens)
+        if form.supplement_new_tokens and any(tok in joined for tok in form.supplement_new_tokens):
+            return "supplement_new", "maturity_year"
+        if change_tokens and any(tok in joined for tok in change_tokens):
+            return "supplement_change", "change"
+        if form.supplement_previous_tokens and any(
+            tok in joined for tok in form.supplement_previous_tokens
+        ):
+            return "supplement_previous", "maturity_year"
+        return "plan", "maturity_year"
+
+    # Map each column to its maturity year and classified (basis, column_meaning)
+    even_group = len(num_cols) % len(year_tokens) == 0
+    group_size = len(num_cols) // len(year_tokens) if even_group else 1
+    raw_cols: list[tuple[int, bool, str, str, Word]] = []
+    for idx_c, cw in enumerate(num_cols):
+        if even_group and group_size >= 1:
+            myr, is_open, _yw = year_tokens[idx_c // group_size]
+        else:
+            preceding = [t for t in year_tokens if t[2].x0 <= cw.centre + 12.0]
+            myr, is_open, _yw = (
+                preceding[-1]
+                if preceding
+                else min(year_tokens, key=lambda t: abs(t[2].centre - cw.centre))
+            )
+        basis, col_meaning = _classify_ve_col(col_hdr_words[idx_c])
+        raw_cols.append((myr, is_open, basis, col_meaning, cw))
+
+    # A maturity year with a sibling supplement_change / supplement_new column marks its plain
+    # year column as supplement_previous (the pre-supplement base), never as an amended total.
+    years_with_supp_delta = {
+        (myr, is_open)
+        for myr, is_open, basis, _cm, _cw in raw_cols
+        if basis in {"supplement_change", "supplement_new"}
+    }
+
+    col_meta: dict[str, tuple[int, bool, str, str]] = {}
     anchors: list[_ColAnchor] = []
-    if has_supplement_cols and len(num_cols) >= 2 * len(year_tokens):
-        for idx_y, (myr, is_open, _yw) in enumerate(year_tokens):
-            base_w = num_cols[2 * idx_y]
-            chg_w = num_cols[2 * idx_y + 1]
-            k_base = f"{myr}:plan"
-            k_chg = f"{myr}:chg"
-            col_meta[k_base] = (myr, is_open, "supplement_previous")
-            col_meta[k_chg] = (myr, is_open, "supplement_change")
-            anchors.append(_ColAnchor(k_base, base_w.x0 - 14.0, base_w.x1 + 14.0, base_w.centre))
-            anchors.append(_ColAnchor(k_chg, chg_w.x0 - 14.0, chg_w.x1 + 14.0, chg_w.centre))
-    else:
-        for (myr, is_open, _yw), cw in zip(year_tokens, num_cols, strict=False):
-            k_base = f"{myr}:plan"
-            col_meta[k_base] = (myr, is_open, "plan")
-            anchors.append(_ColAnchor(k_base, cw.x0 - 18.0, cw.x1 + 22.0, cw.centre))
+    has_supplement_cols = bool(years_with_supp_delta) or any(
+        basis != "plan" for _myr, _op, basis, _cm, _cw in raw_cols
+    )
+    anchor_pad_l = 14.0 if has_supplement_cols else 18.0
+    anchor_pad_r = 14.0 if has_supplement_cols else 22.0
+    for idx_c, (myr, is_open, basis, col_meaning, cw) in enumerate(raw_cols):
+        if basis == "plan" and (myr, is_open) in years_with_supp_delta:
+            basis = "supplement_previous"
+        suffix = {
+            "supplement_change": "chg",
+            "supplement_new": "new",
+            "supplement_previous": "prev",
+        }.get(basis, "plan")
+        ckey = f"{myr}:{suffix}"
+        if ckey in col_meta:
+            ckey = f"{myr}:{suffix}:{idx_c}"
+        col_meta[ckey] = (myr, is_open, basis, col_meaning)
+        anchors.append(_ColAnchor(ckey, cw.x0 - anchor_pad_l, cw.x1 + anchor_pad_r, cw.centre))
 
     # Separate anchors for the memo borrowing row, which aligns to the year headers
     memo_anchors = [
-        _ColAnchor(f"{myr}:plan", yw.x0 - 20.0, yw.x1 + 24.0, yw.centre)
+        _ColAnchor(
+            next(
+                (
+                    k
+                    for k, (m, _op, _b, cm) in col_meta.items()
+                    if m == myr and cm == "maturity_year"
+                ),
+                f"{myr}:plan",
+            ),
+            yw.x0 - 20.0,
+            yw.x1 + 24.0,
+            yw.centre,
+        )
         for myr, _open, yw in year_tokens
     ]
     first_val_x = anchors[0].x0 - 14.0
@@ -1910,7 +1979,6 @@ def _parse_ve_matrix(
         if in_memo:
             row_key = memo_row_key
             is_total = False
-            meaning = "memo_borrowing"
             section: str | None = form.memo_section_name
             printed_label = _norm_ws(" ".join([*memo_label_parts, left_text])) or (
                 form.memo_section_name or row_key
@@ -1919,7 +1987,6 @@ def _parse_ve_matrix(
         elif form.total_row_token and low.startswith(form.total_row_token):
             row_key = total_row_key
             is_total = True
-            meaning = "maturity_year"
             section = None
             printed_label = left_text or text
         else:
@@ -1929,14 +1996,13 @@ def _parse_ve_matrix(
             plan_yr = int(yr_m.group(1))
             row_key = f"{form.dynamic_row_key_prefix}{plan_yr}"
             is_total = False
-            meaning = "maturity_year"
             section = None
             printed_label = left_text
             if row_key not in non_total_keys:
                 non_total_keys.append(row_key)
 
         for ckey, (val_dec, raw_tok) in cells.items():
-            myr, is_open, basis = col_meta[ckey]
+            myr, is_open, basis, col_meaning = col_meta[ckey]
             scaled = _scale_amount(val_dec, scale_eur)
             row_matrix.setdefault(row_key, {})[ckey] = scaled
             out_rows.append(
@@ -1945,7 +2011,7 @@ def _parse_ve_matrix(
                     row_key=row_key,
                     printed_label=printed_label,
                     row_order=row_order_counter,
-                    column_meaning=meaning,
+                    column_meaning="memo_borrowing" if in_memo else col_meaning,
                     amount=scaled,
                     unit="EUR",
                     is_total=is_total,

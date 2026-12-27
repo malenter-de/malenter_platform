@@ -697,19 +697,24 @@ def _observation_rank(
     basis_inferred: bool,
     precision_eur: int | None,
 ) -> tuple[int, int, int, int, int, int, int]:
-    """Precedence: audited accounts > labelled over unstated > newest year > supplement within year."""
+    """Precedence: audited accounts > labelled over unstated > newest year > supplement new/plan over previous."""
     _ = basis_inferred
     is_accounts = 1 if source_kind == "annual_accounts" else 0
     is_labelled = 0 if basis in {None, "unstated"} else 1
-    is_supplement = (
-        1 if (source_kind == "supplementary_budget" or source_supplement is not None) else 0
+    # A supplement's repeated pre-supplement column (supplement_previous) or delta column
+    # (supplement_change) never outranks the original plan's own figure for that same year.
+    is_supplement_authoritative = (
+        1
+        if (source_kind == "supplementary_budget" or source_supplement is not None)
+        and basis not in {"supplement_previous", "supplement_change"}
+        else 0
     )
     return (
         is_accounts,
         is_labelled,
         source_plan_year,
-        is_supplement,
-        source_supplement or 0,
+        is_supplement_authoritative,
+        source_supplement or 0 if is_supplement_authoritative else 0,
         _BASIS_PRIORITY.get(basis, 0),
         -(precision_eur or 1),
     )
@@ -728,6 +733,9 @@ def _point_status(
     if basis == "actual":
         # Actual figures printed in a budget plan or supplement are preliminary until audited accounts exist
         return "preliminary"
+    if basis == "supplement_previous":
+        # Pre-supplement plan value repeated in a supplementary budget is still a plan figure, never an amended supplement total
+        return "plan"
     if (
         source_kind == "supplementary_budget"
         or source_supplement is not None
@@ -2114,8 +2122,53 @@ def build_schedules_answer(
 
         # Build series grouped by (row_key, column_meaning)
         by_series_key: dict[tuple[str, str], list[PublishedScheduleAmountRow]] = {}
+        supp_new_keys: set[tuple[str, int, int | None, int | None, bool, int | None]] = set()
         for amt in amounts_by_sched.get(skey, ()):
             by_series_key.setdefault((amt.row_key, amt.column_meaning), []).append(amt)
+            if amt.column_meaning == "maturity_year" and amt.basis == "supplement_new":
+                supp_new_keys.add(
+                    (
+                        amt.row_key,
+                        amt.source_plan_year,
+                        amt.fiscal_year,
+                        amt.maturity_year,
+                        amt.maturity_open_ended,
+                        amt.source_supplement,
+                    )
+                )
+
+        # Record non-zero supplement delta observations whose document prints no new total, so
+        # the pre-supplement plan point carries a plain bilingual note pointing to the change series.
+        unapplied_supp_changes: dict[
+            tuple[str, int, int | None, int | None, bool], PublishedScheduleAmountRow
+        ] = {}
+        for amt in amounts_by_sched.get(skey, ()):
+            if (
+                amt.column_meaning == "change"
+                and amt.basis == "supplement_change"
+                and amt.amount != 0
+            ):
+                new_key = (
+                    amt.row_key,
+                    amt.source_plan_year,
+                    amt.fiscal_year,
+                    amt.maturity_year,
+                    amt.maturity_open_ended,
+                    amt.source_supplement,
+                )
+                if new_key not in supp_new_keys:
+                    ck = (
+                        amt.row_key,
+                        amt.source_plan_year,
+                        amt.fiscal_year,
+                        amt.maturity_year,
+                        amt.maturity_open_ended,
+                    )
+                    prev = unapplied_supp_changes.get(ck)
+                    if prev is None or (amt.source_supplement or 0) >= (
+                        prev.source_supplement or 0
+                    ):
+                        unapplied_supp_changes[ck] = amt
 
         series_list: list[dict[str, Any]] = []
         for (rkey, cmean), obs_list in sorted(by_series_key.items()):
@@ -2398,8 +2451,21 @@ def build_schedules_answer(
                             }
                         )
 
-                # Dynamic / instance-mapped rows: emit definition_change when printed_label changes across years
-                if rkey not in fixed_form_row_keys and winner.printed_label:
+                # Dynamic / instance-mapped rows: emit definition_change when printed_label changes
+                # across years, excluding year-generated dynamic rows (e.g. ve_plan_2024 whose
+                # printed label shifts mechanically from "Haushaltsjahr 2024" to "2024").
+                dyn_prefix = sched_form.dynamic_row_key_prefix if sched_form is not None else ""
+                is_year_generated_row = bool(
+                    dyn_prefix
+                    and rkey.startswith(dyn_prefix)
+                    and len(rkey) == len(dyn_prefix) + 4
+                    and rkey[len(dyn_prefix) :].isdigit()
+                )
+                if (
+                    rkey not in fixed_form_row_keys
+                    and not is_year_generated_row
+                    and winner.printed_label
+                ):
                     cur_dyn_label = " ".join(winner.printed_label.split())
                     if prev_dynamic_label is not None and cur_dyn_label != prev_dynamic_label:
                         lbl_note_de = (
@@ -2525,6 +2591,41 @@ def build_schedules_answer(
                     winner.basis,
                     source_supplement=winner.source_supplement,
                 )
+                basis_note_de = _UNSTATED_BASIS_NOTE_DE if pt_status == "unstated" else None
+                basis_note_en = _UNSTATED_BASIS_NOTE_EN if pt_status == "unstated" else None
+                if pt_status == "plan" and cmean == "maturity_year":
+                    chg_obs = unapplied_supp_changes.get(
+                        (
+                            rkey,
+                            winner.source_plan_year,
+                            winner.fiscal_year,
+                            winner.maturity_year,
+                            winner.maturity_open_ended,
+                        )
+                    )
+                    if chg_obs is not None:
+                        s_de = _doc_label_de(
+                            chg_obs.source_kind,
+                            chg_obs.source_plan_year,
+                            chg_obs.source_supplement,
+                        )
+                        s_en = _doc_label_en(
+                            chg_obs.source_kind,
+                            chg_obs.source_plan_year,
+                            chg_obs.source_supplement,
+                        )
+                        amt_str = _fmt_decimal(chg_obs.amount) or "0"
+                        signed = f"+{amt_str}" if chg_obs.amount > 0 else amt_str
+                        basis_note_de = (
+                            f"{s_de} weist eine Veränderung von {signed} EUR ohne gedruckten "
+                            "neuen Gesamtbetrag aus; ausgewiesen ist der Ansatz vor Nachtrag "
+                            "(siehe Spalte Veränderung)."
+                        )
+                        basis_note_en = (
+                            f"{s_en} prints a change of {signed} EUR without printing a new "
+                            "total; the figure shown is the pre-supplement plan amount "
+                            "(see the change series)."
+                        )
                 points_out.append(
                     {
                         "fiscal_year": winner.fiscal_year,
@@ -2534,10 +2635,8 @@ def build_schedules_answer(
                         "status": pt_status,
                         "basis": winner.basis,
                         "basis_inferred": winner.basis_inferred,
-                        "basis_note": _UNSTATED_BASIS_NOTE_DE if pt_status == "unstated" else None,
-                        "basis_note_en": (
-                            _UNSTATED_BASIS_NOTE_EN if pt_status == "unstated" else None
-                        ),
+                        "basis_note": basis_note_de,
+                        "basis_note_en": basis_note_en,
                         "amount": _fmt_decimal(winner.amount) or "0",
                         "amount_eur": _int_eur(winner.amount, winner.unit),
                         "precision_eur": winner.precision_eur,
