@@ -172,28 +172,7 @@ const {
 
 		{correctionAbove && <CorrectionDisclosure disclosure={correctionAbove} scope="trend-above" />}
 
-		{course && (
-			<YearsOverviewChart
-				idPrefix={course.idPrefix}
-				captionTitle={course.captionTitle}
-				altSentence={course.altSentence}
-				legendActual={course.legendActual}
-				legendPlanned={course.legendPlanned}
-				legendPlanning={course.legendPlanning}
-				hasAnyPlanning={course.hasAnyPlanning}
-				legendHeldBack={course.legendHeldBack}
-				hasAnyHeldBack={course.hasAnyHeldBack}
-				colorSlot={course.colorSlot}
-				showIncomeAndResult={course.showIncomeAndResult}
-				panelIncomeExpensesLabel={course.panelIncomeExpensesLabel}
-				panelResultLabel={course.panelResultLabel}
-				legendIncome={course.legendIncome}
-				legendExpenses={course.legendExpenses}
-				legendSurplus={course.legendSurplus}
-				legendDeficit={course.legendDeficit}
-				slots={course.slots}
-			/>
-		)}
+		{course && <YearsOverviewChart {...course} />}
 
 		{planningNote && (
 			<p class="planning-note" data-planning-note>
