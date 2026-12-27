@@ -24,13 +24,13 @@ columns:
     nullable: true
     description: "Fiscal year checked, where applicable."
   - name: printed_value
-    type: numeric(18, 4)
+    type: numeric(18,4)
     description: "Value printed in the document, scaled to euros (or percent)."
   - name: computed_value
-    type: numeric(18, 4)
+    type: numeric(18,4)
     description: "Value recomputed from the printed component terms."
   - name: tolerance
-    type: numeric(18, 4)
+    type: numeric(18,4)
     description: "Rounding tolerance allowed for the table's printed precision."
   - name: status
     type: text

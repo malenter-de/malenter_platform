@@ -33,6 +33,26 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     # haushalt.load: schedules_unreadable
     "ALTER TABLE haushalt.load ADD COLUMN IF NOT EXISTS schedules_unreadable jsonb",
     "COMMENT ON COLUMN haushalt.load.schedules_unreadable IS 'JSON array of `{page, schedule, reason}` entries reported in `Reading.schedules_unreadable` (statutory schedule pages without readable table text or with undecodable coded fonts); null for loads written before migration 0039.'",
+    # The view lists its columns, so a new one of the table has to be named here as well.
+    """
+    CREATE OR REPLACE VIEW haushalt.current_load AS
+    SELECT DISTINCT ON (document_id, plan_year)
+        id,
+        document_id,
+        area_id,
+        plan_year,
+        loaded_at,
+        parser,
+        parser_version,
+        supplement,
+        amends_load_id,
+        skipped_pages,
+        outlined_pages,
+        tax_overview_unreadable,
+        schedules_unreadable
+    FROM haushalt.load
+    ORDER BY document_id, plan_year, loaded_at DESC, id DESC
+    """,
     # published.haushalt_document: schedules_unreadable
     "ALTER TABLE published.haushalt_document ADD COLUMN IF NOT EXISTS schedules_unreadable jsonb NOT NULL DEFAULT '[]'::jsonb",
     "COMMENT ON COLUMN published.haushalt_document.schedules_unreadable IS 'JSON array of `{page, schedule, reason}` entries where a statutory schedule page had no readable table text or undecodable coded fonts.'",
@@ -454,7 +474,29 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "DROP TABLE IF EXISTS haushalt.schedule_row",
     "DROP TABLE IF EXISTS haushalt.schedule_table",
     "ALTER TABLE published.haushalt_document DROP COLUMN IF EXISTS schedules_unreadable",
+    # A view cannot lose a column in place: drop it, build it anew and grant it again.
+    "DROP VIEW IF EXISTS haushalt.current_load",
     "ALTER TABLE haushalt.load DROP COLUMN IF EXISTS schedules_unreadable",
+    """
+    CREATE VIEW haushalt.current_load AS
+    SELECT DISTINCT ON (document_id, plan_year)
+        id,
+        document_id,
+        area_id,
+        plan_year,
+        loaded_at,
+        parser,
+        parser_version,
+        supplement,
+        amends_load_id,
+        skipped_pages,
+        outlined_pages,
+        tax_overview_unreadable
+    FROM haushalt.load
+    ORDER BY document_id, plan_year, loaded_at DESC, id DESC
+    """,
+    "COMMENT ON VIEW haushalt.current_load IS 'The latest load per (document_id, plan_year) from haushalt.load, so two plan years of one two-year budget document stand side by side.'",
+    "GRANT SELECT ON haushalt.current_load TO malenter_loader, malenter_release",
     "RESET ROLE",
 )
 

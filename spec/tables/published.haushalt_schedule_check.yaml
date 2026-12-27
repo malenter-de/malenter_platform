@@ -40,19 +40,19 @@ columns:
     description: "Outcome of the check: `exact`, `rounding`, `plan_vs_actual`, `plan_revision`, `diff`, `failed`, `break`, `ok`, or `empty`."
     codes: [exact, rounding, plan_vs_actual, plan_revision, diff, failed, break, ok, empty]
   - name: expected_amount
-    type: numeric(18, 4)
+    type: numeric(18,4)
     nullable: true
     description: "Reference amount (recomputed sum, winning audited stock, financial-statement figure, or prior year's closing balance)."
   - name: observed_amount
-    type: numeric(18, 4)
+    type: numeric(18,4)
     nullable: true
     description: "Observed printed amount being checked (printed total, preliminary plan figure, schedule figure, or current year's opening balance)."
   - name: diff_amount
-    type: numeric(18, 4)
+    type: numeric(18,4)
     nullable: true
     description: "Signed difference `observed_amount - expected_amount`."
   - name: tolerance
-    type: numeric(18, 4)
+    type: numeric(18,4)
     nullable: true
     description: "Allowed rounding tolerance for this comparison."
   - name: unit

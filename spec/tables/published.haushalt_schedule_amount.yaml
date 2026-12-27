@@ -60,7 +60,7 @@ columns:
     type: boolean
     description: "True when `maturity_year` denotes an open-ended bucket (`YYYYff`)."
   - name: amount
-    type: numeric(18, 4)
+    type: numeric(18,4)
     description: "Exact numeric value scaled to `unit`."
   - name: unit
     type: text
