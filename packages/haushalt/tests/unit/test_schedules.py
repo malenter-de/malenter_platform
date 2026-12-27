@@ -1206,6 +1206,219 @@ def test_schedule_sql_loader_release_and_answers_round_trip_validates_every_colu
     ]
 
 
+def test_debt_per_resident_reports_missing_population_and_skipped_years_with_stderr_warning(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Review 1 L5: missing population or omitted early years emit explicit notes and a freeze warning."""
+    from malenter.freeze import load_contract_validator
+
+    ars = sample_release.release.ars
+    # 1. Missing population at freeze time -> explicit note/note_en + stderr warning
+    freeze_release(sample_release, tmp_path / "frozen-no-pop", spec_path=haushalt_openapi_spec)
+    err = capsys.readouterr().err
+    assert "population" in err.lower(), err
+
+    ans_no_pop = build_schedules_answer(
+        sample_release, ars, require_stored_checks=True, population=None
+    )
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", ans_no_pop
+    )
+    dpr_missing = ans_no_pop["debt_per_resident"]
+    assert dpr_missing["series"] == []
+    assert dpr_missing.get("note") and "Bevölkerungsstand" in dpr_missing["note"]
+    assert dpr_missing.get("note_en") and "population" in dpr_missing["note_en"].lower()
+
+    # 2. Population starting later than a debt year -> explicit note naming skipped year
+    profile = get_state_profile("SH")
+    loans_tbl = LoadedScheduleTable(
+        schedule="loans_nr2",
+        legal_reference=profile.schedule_form("loans_nr2").legal_reference,
+        title="Kredite",
+        pages=(14,),
+        source_lines=(),
+        unit_eur=1000,
+        is_empty_notice=False,
+        empty_notice_text=None,
+        check_status="exact",
+        check_notes=None,
+        footnotes={},
+        source_kind="budget_plan",
+        source_plan_year=2025,
+        source_supplement=None,
+        document_sha256="c" * 64,
+        rows=(
+            LoadedScheduleRow(
+                position=1,
+                row_key="loans_closing",
+                printed_label="Stand am 31.12.",
+                section=None,
+                is_total=True,
+                page=14,
+                source_line=None,
+                amounts=(
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2019,
+                        as_of_date=date(2019, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("10000000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=14,
+                        source_line=None,
+                    ),
+                    LoadedScheduleAmount(
+                        column_meaning="closing_stock",
+                        basis="plan",
+                        basis_inferred=False,
+                        fiscal_year=2025,
+                        as_of_date=date(2025, 12, 31),
+                        maturity_year=None,
+                        maturity_open_ended=False,
+                        amount=Decimal("15000000"),
+                        unit="EUR",
+                        precision_eur=1000,
+                        footnote_marks=(),
+                        page=14,
+                        source_line=None,
+                    ),
+                ),
+            ),
+        ),
+        sum_checks=(),
+    )
+    rec = reconcile_schedules((loans_tbl,), profile=profile)
+    rel = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    pop_late = {
+        "release": {
+            "label": "2026-12-27.1",
+            "released_at": "2026-12-27T00:00:00Z",
+            "licence": "CC-BY-4.0",
+        },
+        "figures": [
+            {
+                "reference_date": "2024-12-31",
+                "residents": 10_000,
+                "basis": "official",
+                "official_url": "https://example.invalid/pop",
+                "sha256": "d" * 64,
+            }
+        ],
+    }
+    ans_partial = build_schedules_answer(rel, ars, require_stored_checks=True, population=pop_late)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", ans_partial
+    )
+    dpr_partial = ans_partial["debt_per_resident"]
+    assert len(dpr_partial["series"]) == 1
+    assert [p["fiscal_year"] for p in dpr_partial["series"][0]["points"]] == [2025]
+    assert dpr_partial.get("note") and "2019" in dpr_partial["note"]
+    assert dpr_partial.get("note_en") and "2019" in dpr_partial["note_en"]
+
+
+def test_instance_mapped_dynamic_row_emits_definition_change_when_printed_label_changes(
+    sample_release: PublishedRelease,
+    haushalt_openapi_spec: Path,
+) -> None:
+    """Review 1 L6: mapped dynamic rows (credit_like_nr9) emit definition_change when printed_label changes."""
+    from malenter.freeze import load_contract_validator
+
+    profile = get_state_profile("SH")
+    nr9_ref = profile.schedule_form("credit_like_nr9").legal_reference
+
+    def _nr9_tbl(plan_year: int, label: str, sha: str) -> LoadedScheduleTable:
+        return LoadedScheduleTable(
+            schedule="credit_like_nr9",
+            legal_reference=nr9_ref,
+            title=f"Kreditähnliche Rechtsgeschäfte {plan_year}",
+            pages=(55,),
+            source_lines=(),
+            unit_eur=1,
+            is_empty_notice=False,
+            empty_notice_text=None,
+            check_status="unchecked",
+            check_notes=None,
+            footnotes={},
+            source_kind="budget_plan",
+            source_plan_year=plan_year,
+            source_supplement=None,
+            document_sha256=sha,
+            rows=(
+                LoadedScheduleRow(
+                    position=1,
+                    row_key="leasing_kfz_oh_gm210",
+                    printed_label=label,
+                    section=None,
+                    is_total=False,
+                    page=55,
+                    source_line=None,
+                    amounts=(
+                        LoadedScheduleAmount(
+                            column_meaning="plan",
+                            basis="plan",
+                            basis_inferred=False,
+                            fiscal_year=plan_year,
+                            as_of_date=None,
+                            maturity_year=None,
+                            maturity_open_ended=False,
+                            amount=Decimal("1021.02"),
+                            unit="EUR",
+                            precision_eur=1,
+                            footnote_marks=(),
+                            page=55,
+                            source_line=None,
+                        ),
+                    ),
+                ),
+            ),
+            sum_checks=(),
+        )
+
+    rec = reconcile_schedules(
+        (
+            _nr9_tbl(2022, "Leasing KFZ Skoda Octavia OH-GM210", "1" * 64),
+            _nr9_tbl(2023, "Leasing PKW VW Polo Trendline GM 210", "2" * 64),
+            _nr9_tbl(2024, "Leasing KFZ GM 210", "3" * 64),
+        ),
+        profile=profile,
+    )
+    rel = replace(
+        sample_release,
+        schedule_tables=rec.tables,
+        schedule_rows=rec.rows,
+        schedule_amounts=rec.amounts,
+        schedule_checks=rec.checks,
+    )
+    ars = rel.release.ars
+    ans = build_schedules_answer(rel, ars, require_stored_checks=True)
+    load_contract_validator(haushalt_openapi_spec).validate(
+        "getSchedules", f"/v1/budget/{ars}/schedules", ans
+    )
+    nr9 = next(s for s in ans["schedules"] if s["key"] == "credit_like_nr9")
+    ser = next(s for s in nr9["series"] if s["row_key"] == "leasing_kfz_oh_gm210")
+    def_breaks = [b for b in ser["breaks"] if b["kind"] == "definition_change"]
+    assert [b["fiscal_year"] for b in def_breaks] == [2023, 2024], ser["breaks"]
+    assert "Skoda Octavia OH-GM210" in def_breaks[0]["note"]
+    assert "Polo Trendline GM 210" in def_breaks[0]["note"]
+    pt23 = next(p for p in ser["points"] if p["fiscal_year"] == 2023)
+    assert pt23["definition_change"] is not None
+    assert pt23["definition_change"]["kind"] == "definition_change"
+
+
 def test_load_format_summary_prints_unreadable_schedules() -> None:
     """Review 5 Finding 4: load CLI summary prints unreadable/refused schedules with page and reason."""
     from haushalt.__main__ import format_summary
@@ -2676,8 +2889,15 @@ def test_reconcile_rejects_thousandfold_unit_mismatch_between_audited_stocks() -
         ),
         sum_checks=(),
     )
-    with pytest.raises(ValueError, match=r"1000|unit"):
-        reconcile_schedules((ja22, ja23), profile=profile)
+    # Review 1 L4: a ~1000x unit-scale contradiction between two audited annual accounts
+    # must NOT crash the budget release with ValueError; it is stored as a diff check with a warning note.
+    rec = reconcile_schedules((ja22, ja23), profile=profile)
+    unit_chks = [
+        c for c in rec.checks if c.check_kind == "cross_document_stock" and c.status == "diff"
+    ]
+    assert len(unit_chks) == 1, rec.checks
+    assert unit_chks[0].note is not None and "1000" in unit_chks[0].note
+    assert unit_chks[0].note_en is not None and "1000" in unit_chks[0].note_en
 
 
 def test_audited_accounts_win_in_plan_loan_stock_series_and_keep_plan_in_others(
