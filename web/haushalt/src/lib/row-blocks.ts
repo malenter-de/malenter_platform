@@ -121,7 +121,7 @@ export const ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT =
 	"This data release predates `published.haushalt_accounts_column_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
 
 export const SCHEDULES_REFREEZE_HINT =
-	"This data release predates `getSchedules` answers or `published.haushalt_schedule_check`. Run `haushalt release` and `haushalt freeze` again before building the portal.";
+	"This data release predates `getSchedules` answers or `published.haushalt_schedule_check` (migration 0039). Run `just budget-load`, `just budget-release`, and `just budget-freeze` again before building the portal.";
 
 const VALID_CASH_CHECK_STATUSES: ReadonlySet<CashCheckStatus> = new Set<CashCheckStatus>([
 	"ok",

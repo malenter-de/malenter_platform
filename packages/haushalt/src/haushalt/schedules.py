@@ -45,8 +45,9 @@ __all__ = [
 ]
 
 SCHEDULE_CHECK_REFREEZE_HINT = (
-    "This release predates published.haushalt_schedule_check. "
-    "Re-run `just budget-release` and `just budget-freeze` before freezing or building."
+    "This release or its underlying loads predate published.haushalt_schedule_check "
+    "(migration 0039). Re-run `just budget-load`, `just budget-release`, and "
+    "`just budget-freeze` before freezing or building."
 )
 
 FINANZSTATISTIK_DIFFERENCE_SENTENCE = (

@@ -79,6 +79,7 @@ from haushalt.instance import (
 )
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.schedules import (
+    SCHEDULE_CHECK_REFREEZE_HINT,
     SCHEDULE_CHECKS_CSV_COLUMNS,
     SCHEDULE_TABLES_CSV_COLUMNS,
     SCHEDULES_CSV_COLUMNS,
@@ -771,6 +772,7 @@ class _LoadedPlan:
     tax_overview_unreadable: tuple[dict[str, Any], ...] = ()
     schedules_unreadable: tuple[dict[str, Any], ...] = ()
     diagnostics_recorded: bool = True
+    schedules_recorded: bool = True
     source_lines: int | None = None
 
 
@@ -1360,6 +1362,7 @@ def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
     diagnostics_recorded = (
         len(row) > 16 and row[14] is not None and row[15] is not None and row[16] is not None
     )
+    schedules_recorded = len(row) <= 18 or row[18] is not None
     return _LoadedPlan(
         load_id=int(row[0]),
         document_id=int(row[1]),
@@ -1380,8 +1383,29 @@ def _row_to_loaded_plan(row: Sequence[Any]) -> _LoadedPlan:
         tax_overview_unreadable=_parse_json_page_list(row[16]) if len(row) > 16 else (),
         schedules_unreadable=_parse_json_page_list(row[18]) if len(row) > 18 else (),
         diagnostics_recorded=diagnostics_recorded if len(row) > 16 else True,
+        schedules_recorded=schedules_recorded,
         source_lines=None if len(row) <= 17 or row[17] is None else int(row[17]),
     )
+
+
+def _require_post_0039_schedule_loads(
+    passing_loads: Sequence[_LoadedPlan],
+    applied_supplements: Sequence[_LoadedPlan],
+) -> None:
+    """Refuse to cut a release when any passing load predates migration 0039."""
+    stale = [
+        f"load {ld.load_id} ({ld.kind} {ld.plan_year}"
+        + (f" supplement {ld.supplement}" if ld.supplement is not None else "")
+        + ")"
+        for ld in (*passing_loads, *applied_supplements)
+        if not ld.schedules_recorded
+    ]
+    if stale:
+        msg = (
+            f"Cannot cut release from loads made before migration 0039 ({', '.join(stale)}). "
+            f"{SCHEDULE_CHECK_REFREEZE_HINT}"
+        )
+        raise ReleaseError(msg)
 
 
 def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan]:
@@ -5465,6 +5489,20 @@ def release(
                     plans=summaries,
                 )
 
+            applied_supp_loads = [
+                supp_item
+                for supp_item in loaded_supplements
+                if any(
+                    app.document_sha256 == supp_item.sha256
+                    for item in passing
+                    for app in item.summary.applied_supplements
+                )
+            ]
+            _require_post_0039_schedule_loads(
+                [item.loaded for item in passing],
+                applied_supp_loads,
+            )
+
             label = _next_release_label(cur, label_date)
             release_id = insert_release_rows(
                 cur,
@@ -5642,21 +5680,16 @@ def release(
                 )
                 for item in passing
             ]
-            for supp_item in loaded_supplements:
-                if any(
-                    app.document_sha256 == supp_item.sha256
-                    for item in passing
-                    for app in item.summary.applied_supplements
-                ):
-                    schedule_load_meta.append(
-                        (
-                            supp_item.load_id,
-                            "supplementary_budget",
-                            supp_item.plan_year,
-                            supp_item.supplement,
-                            supp_item.sha256,
-                        )
+            for supp_item in applied_supp_loads:
+                schedule_load_meta.append(
+                    (
+                        supp_item.load_id,
+                        "supplementary_budget",
+                        supp_item.plan_year,
+                        supp_item.supplement,
+                        supp_item.sha256,
                     )
+                )
             loaded_schedules = _fetch_loaded_schedules(cur, schedule_load_meta)
             fs_borrowing, fs_redemption = _extract_financial_statement_debt_flows(
                 snapshot, instance.profile
