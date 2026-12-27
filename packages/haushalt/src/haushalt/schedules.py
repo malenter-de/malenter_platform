@@ -23,6 +23,7 @@ __all__ = [
     "SCHEDULES_CSV_COLUMNS",
     "SCHEDULE_CHECKS_CSV_COLUMNS",
     "SCHEDULE_CHECK_REFREEZE_HINT",
+    "SCHEDULE_TABLES_CSV_COLUMNS",
     "LoadedScheduleAmount",
     "LoadedScheduleCheck",
     "LoadedScheduleRow",
@@ -40,6 +41,7 @@ __all__ = [
     "compute_debt_per_resident",
     "map_schedules",
     "reconcile_schedules",
+    "schedule_table_csv_row",
 ]
 
 SCHEDULE_CHECK_REFREEZE_HINT = (
@@ -52,6 +54,26 @@ FINANZSTATISTIK_DIFFERENCE_SENTENCE = (
     "(audited accounts before plan) by the platform's released bevoelkerung population on "
     "31 December of the preceding year, whereas finanzstatistik reports the external "
     "statistical office's own official debt scope and denominator."
+)
+
+SCHEDULE_TABLES_CSV_COLUMNS: tuple[str, ...] = (
+    "ars",
+    "position",
+    "schedule",
+    "legal_reference",
+    "title",
+    "source_kind",
+    "source_plan_year",
+    "source_supplement",
+    "document_sha256",
+    "pages",
+    "source_lines",
+    "unit_eur",
+    "is_empty_notice",
+    "empty_notice_text",
+    "check_status",
+    "check_notes",
+    "footnotes",
 )
 
 SCHEDULES_CSV_COLUMNS: tuple[str, ...] = (
@@ -110,6 +132,29 @@ SCHEDULE_CHECKS_CSV_COLUMNS: tuple[str, ...] = (
     "note",
     "note_en",
 )
+
+
+def schedule_table_csv_row(ars: str, row: PublishedScheduleTableRow) -> tuple[Any, ...]:
+    """Serialise one published schedule table in ``SCHEDULE_TABLES_CSV_COLUMNS`` order."""
+    return (
+        ars,
+        row.position,
+        row.schedule,
+        row.legal_reference,
+        row.title,
+        row.source_kind,
+        row.source_plan_year,
+        row.source_supplement,
+        row.document_sha256,
+        row.pages,
+        row.source_lines,
+        row.unit_eur,
+        row.is_empty_notice,
+        row.empty_notice_text,
+        row.check_status,
+        row.check_notes,
+        dict(row.footnotes) if row.footnotes else None,
+    )
 
 
 def schedule_amount_csv_row(ars: str, row: PublishedScheduleAmountRow) -> tuple[Any, ...]:

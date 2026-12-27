@@ -2372,6 +2372,8 @@ export const de = {
 					"Alle eingelesenen Originaldokumente (Haushaltspläne, Nachtragshaushalte mit den Spalten supplement und source_date sowie Jahresabschlüsse) mit offizieller Adresse, SHA-256-Prüfsumme, Umfang und Tabellenzahlen.",
 				"tax_overview.csv":
 					"Mehrjährige Übersicht über Steuereinnahmen, wichtigste Finanzzuweisungen und Umlagen (§ 6 Abs. 1 Nr. 1 GemHVO) aus den Vorberichten aller freigegebenen Pläne und Nachträge, geprüft gegen die Jahresabschlüsse.",
+				"schedule_tables.csv":
+					"Metadaten jeder eingelesenen gesetzlichen Übersicht (Titel, Rechtsgrundlage, Einheit, Prüfstatus, Fehlanzeigen und Fußnoten) je Dokument.",
 				"schedules.csv":
 					"Gesetzliche Übersichten zu Schulden, Rücklagen, Rückstellungen, Verpflichtungsermächtigungen und nachrichtlichen Finanzrechnungszeilen aus Plänen, Nachträgen und Jahresabschlüssen.",
 				"schedule_checks.csv":

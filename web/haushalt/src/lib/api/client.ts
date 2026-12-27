@@ -975,6 +975,7 @@ const RELEASE_FILE_ORDER = [
 	"units.csv",
 	"documents.csv",
 	"tax_overview.csv",
+	"schedule_tables.csv",
 	"schedules.csv",
 	"schedule_checks.csv",
 	"datapackage.json",

@@ -80,6 +80,7 @@ from haushalt.instance import (
 from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.schedules import (
     SCHEDULE_CHECKS_CSV_COLUMNS,
+    SCHEDULE_TABLES_CSV_COLUMNS,
     SCHEDULES_CSV_COLUMNS,
     LoadedScheduleAmount,
     LoadedScheduleCheck,
@@ -89,6 +90,7 @@ from haushalt.schedules import (
     reconcile_schedules,
     schedule_amount_csv_row,
     schedule_check_csv_row,
+    schedule_table_csv_row,
 )
 from haushalt.series import (
     _load_release_context,
@@ -918,6 +920,7 @@ def _populate_release_dir(
     tax_overview_corrections: Sequence[TaxOverviewCorrectionRecord] = (),
     tax_overview_accounts_diffs: Sequence[TaxOverviewAccountsDiff] = (),
     tax_overview_unreadable: Sequence[Mapping[str, Any]] = (),
+    schedule_tables_rows: Sequence[Sequence[Any]] = (),
     schedules_rows: Sequence[Sequence[Any]] = (),
     schedule_checks_rows: Sequence[Sequence[Any]] = (),
     schedules_unreadable: Sequence[Mapping[str, Any]] = (),
@@ -940,9 +943,10 @@ def _populate_release_dir(
         spec=table_specs["documents"],
     )
     tax_spec: TableSpec | None = None
+    schedule_tables_spec: TableSpec | None = None
     schedules_spec: TableSpec | None = None
     schedule_checks_spec: TableSpec | None = None
-    if tax_overview_rows or schedules_rows or schedule_checks_rows:
+    if tax_overview_rows or schedule_tables_rows or schedules_rows or schedule_checks_rows:
         tables_dir = resolve_spec_tables_dir(spec_tables_dir)
         if tax_overview_rows:
             tax_spec = load_table_spec(tables_dir / "published.haushalt_tax_overview.yaml")
@@ -951,6 +955,14 @@ def _populate_release_dir(
                 TAX_OVERVIEW_COLUMNS,
                 tax_overview_rows,
                 spec=tax_spec,
+            )
+        if schedule_tables_rows:
+            schedule_tables_spec = load_table_spec(tables_dir / "published.haushalt_schedule.yaml")
+            write_csv(
+                target_dir / "schedule_tables.csv",
+                SCHEDULE_TABLES_CSV_COLUMNS,
+                schedule_tables_rows,
+                spec=schedule_tables_spec,
             )
         if schedules_rows:
             schedules_spec = load_table_spec(tables_dir / "published.haushalt_schedule_amount.yaml")
@@ -997,6 +1009,18 @@ def _populate_release_dir(
         assert tax_spec is not None
         tax_bytes, tax_digest = file_digest_and_size(target_dir / "tax_overview.csv")
         csv_resources.append(("tax_overview", "tax_overview.csv", tax_spec, tax_bytes, tax_digest))
+    if schedule_tables_rows:
+        assert schedule_tables_spec is not None
+        st_bytes, st_digest = file_digest_and_size(target_dir / "schedule_tables.csv")
+        csv_resources.append(
+            (
+                "schedule_tables",
+                "schedule_tables.csv",
+                schedule_tables_spec,
+                st_bytes,
+                st_digest,
+            )
+        )
     if schedules_rows:
         assert schedules_spec is not None
         s_bytes, s_digest = file_digest_and_size(target_dir / "schedules.csv")
@@ -1036,6 +1060,8 @@ def _populate_release_dir(
     ]
     if tax_overview_rows:
         manifest_file_names.append("tax_overview.csv")
+    if schedule_tables_rows:
+        manifest_file_names.append("schedule_tables.csv")
     if schedules_rows:
         manifest_file_names.append("schedules.csv")
     if schedule_checks_rows:
@@ -1165,6 +1191,7 @@ def _stage_release_files(
     tax_overview_corrections: Sequence[TaxOverviewCorrectionRecord] = (),
     tax_overview_accounts_diffs: Sequence[TaxOverviewAccountsDiff] = (),
     tax_overview_unreadable: Sequence[Mapping[str, Any]] = (),
+    schedule_tables_rows: Sequence[Sequence[Any]] = (),
     schedules_rows: Sequence[Sequence[Any]] = (),
     schedule_checks_rows: Sequence[Sequence[Any]] = (),
     schedules_unreadable: Sequence[Mapping[str, Any]] = (),
@@ -1201,6 +1228,7 @@ def _stage_release_files(
             tax_overview_corrections=tax_overview_corrections,
             tax_overview_accounts_diffs=tax_overview_accounts_diffs,
             tax_overview_unreadable=tax_overview_unreadable,
+            schedule_tables_rows=schedule_tables_rows,
             schedules_rows=schedules_rows,
             schedule_checks_rows=schedule_checks_rows,
             schedules_unreadable=schedules_unreadable,
@@ -5896,6 +5924,10 @@ def release(
                         for u in supp.schedules_unreadable
                     ),
                 ]
+                schedule_tables_csv_rows = [
+                    schedule_table_csv_row(instance.area.ars, t)
+                    for t in reconciled_schedules.tables
+                ]
                 schedules_csv_rows = [
                     schedule_amount_csv_row(instance.area.ars, a)
                     for a in reconciled_schedules.amounts
@@ -5932,6 +5964,7 @@ def release(
                     tax_overview_corrections=tax_reconciled.corrections,
                     tax_overview_accounts_diffs=tax_reconciled.accounts_diffs,
                     tax_overview_unreadable=released_tax_unreadable,
+                    schedule_tables_rows=schedule_tables_csv_rows,
                     schedules_rows=schedules_csv_rows,
                     schedule_checks_rows=schedule_checks_csv_rows,
                     schedules_unreadable=released_schedules_unreadable,

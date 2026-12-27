@@ -2256,6 +2256,8 @@ export const en: Copy = {
 					"Every official source document read (budget plans, supplementary budgets with the supplement and source_date columns, and annual accounts), with publisher URL, SHA-256 hash, page count and table counts.",
 				"tax_overview.csv":
 					"Multi-year overview of taxes, key general financial grants and levies (section 6 (1) no. 1 GemHVO) from introductory reports of all released plans and supplementary budgets, verified against annual accounts.",
+				"schedule_tables.csv":
+					"Metadata of every statutory budget schedule table read per document (title, legal reference, unit, check status, empty notices, and footnotes).",
 				"schedules.csv":
 					"Statutory budget schedules covering debt, reserves, provisions, commitment maturities, and cash-flow memo lines across plans, supplementary budgets, and annual accounts.",
 				"schedule_checks.csv":
