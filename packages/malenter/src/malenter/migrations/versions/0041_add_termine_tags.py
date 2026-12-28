@@ -31,7 +31,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE published.termine_date ADD COLUMN tags text[] NOT NULL DEFAULT '{}'",
     (
         "COMMENT ON COLUMN published.termine_date.tags IS "
-        "'Tag slugs assigned to this event, in tags.toml order; empty when none.'"
+        "'Declared tag slugs from tags.toml assigned to this event, in tags.toml order; "
+        "empty when none. Undeclared editorial slugs are omitted from published rows.'"
     ),
     f"""
     CREATE TABLE published.termine_tag (
