@@ -194,6 +194,34 @@ describe("Backward compatibility, JSON-LD and licences", () => {
 		assert.equal(nd.url, "https://creativecommons.org/licenses/by-nc-nd/4.0/");
 	});
 
+	it("L3: links every known Creative Commons version/jurisdiction and DL-DE-ZERO-2.0", () => {
+		const expected = [
+			["CC-BY-4.0", "https://creativecommons.org/licenses/by/4.0/"],
+			["CC-BY-SA-4.0", "https://creativecommons.org/licenses/by-sa/4.0/"],
+			["CC-BY-NC-ND-4.0", "https://creativecommons.org/licenses/by-nc-nd/4.0/"],
+			["CC-BY-NC-SA-4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/"],
+			["CC-BY-NC-4.0", "https://creativecommons.org/licenses/by-nc/4.0/"],
+			["CC-BY-ND-4.0", "https://creativecommons.org/licenses/by-nd/4.0/"],
+			["CC-BY-SA-3.0-DE", "https://creativecommons.org/licenses/by-sa/3.0/de/"],
+			["CC-BY-NC-ND-3.0-DE", "https://creativecommons.org/licenses/by-nc-nd/3.0/de/"],
+			["CC BY-SA 3.0 DE", "https://creativecommons.org/licenses/by-sa/3.0/de/"],
+			["CC-BY-3.0", "https://creativecommons.org/licenses/by/3.0/"],
+			["CC BY-NC-ND 4.0 International", "https://creativecommons.org/licenses/by-nc-nd/4.0/"],
+			["CC-BY-2.0-DE", "https://creativecommons.org/licenses/by/2.0/de/"],
+			["CC0-1.0", "https://creativecommons.org/publicdomain/zero/1.0/"],
+			["CC-PDM-1.0", "https://creativecommons.org/publicdomain/mark/1.0/"],
+			["DL-DE-BY-2.0", "https://www.govdata.de/dl-de/by-2-0"],
+			["DL-DE-ZERO-2.0", "https://www.govdata.de/dl-de/zero-2-0"],
+			["ODbL-1.0", "https://opendatacommons.org/licenses/odbl/1-0/"],
+		];
+		for (const [id, url] of expected) {
+			const resolved = resolveCalendarLicence(id);
+			assert.equal(resolved.url, url, `expected link for ${id}`);
+		}
+		assert.equal(resolveCalendarLicence("CC BY 4.0 ND").url, null);
+		assert.equal(resolveCalendarLicence("Custom Club Licence").url, null);
+	});
+
 	it("M3: omits list excerpt when may_excerpt is false or omitted on a licensed text", () => {
 		const src = { id: "tour", name: "Tourismus", url: "https://tour.seedorf.invalid/" };
 		assert.equal(

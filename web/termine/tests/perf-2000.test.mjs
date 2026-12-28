@@ -21,12 +21,17 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmp, "instance.toml"));
 		const large = generateLargeFixture(FIXTURE_NOW, 2000);
 		assert.equal(large.dates.dates.length, 2000);
-		assert.ok(Array.isArray(large.dates.texts) && large.dates.texts.length >= 60);
+		assert.ok(
+			Array.isArray(large.dates.texts) && large.dates.texts.length >= 1950,
+			`L5: expected >= 1,950 distinct event texts for 2,000 dates (got ${large.dates.texts?.length ?? 0})`,
+		);
 		const thousandCharTexts = large.dates.texts.filter((t) => t.text.length === 1000);
 		assert.ok(
-			thousandCharTexts.length >= 60,
-			`expected >= 60 events with 1,000-character texts (got ${thousandCharTexts.length})`,
+			thousandCharTexts.length >= 1950,
+			`L5: expected >= 1,950 events with 1,000-character texts (got ${thousandCharTexts.length})`,
 		);
+		const totalTextChars = large.dates.texts.reduce((acc, t) => acc + t.text.length, 0);
+		assert.ok(totalTextChars >= 1_950_000, `L5: expected ~2 MB of distinct event texts (got ${totalTextChars} chars)`);
 		writeFixtureBundle(apiDir, large);
 
 		const buildRes = runTermineBuild(apiDir, outDir);

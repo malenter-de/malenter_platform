@@ -76,7 +76,11 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 			{
 				event: markt.event,
 				text: "Langer Einladungstext für die Startseiten-Vorschau. ".repeat(12).trim(),
-				source: markt.source,
+				source: {
+					id: "tourismus",
+					name: "Tourismus-Info Seedorf",
+					url: "https://tourismus.seedorf.invalid/markt",
+				},
 				licence: "CC-BY-SA-4.0",
 				may_excerpt: true,
 			},
@@ -158,6 +162,17 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 		assert.doesNotMatch(ndCardMatch[0], /data-card-excerpt/, "M3: -ND text must not render a cut list excerpt");
 		const ndEventHtml = await readFile(path.join(outDir, "termin", reparatur.event, "index.html"), "utf8");
 		assert.ok(ndEventHtml.includes(longNdText), "M3: event page must show the -ND text whole");
+
+		// 3c. M2: joined event whose excerpt comes from a further source names that source and its licence on the list card.
+		const joinedCardRe = new RegExp(`data-event-id="${markt.event}"[\\s\\S]*?<\\/li>`);
+		const joinedCardMatch = homeHtml.match(joinedCardRe);
+		assert.ok(joinedCardMatch, "joined event card must appear on start page");
+		assert.match(joinedCardMatch[0], /data-card-excerpt/);
+		assert.match(joinedCardMatch[0], /data-card-text-attribution/);
+		assert.match(joinedCardMatch[0], /Tourismus-Info Seedorf/);
+		assert.match(joinedCardMatch[0], /href="https:\/\/tourismus\.seedorf\.invalid\/markt"/);
+		assert.match(joinedCardMatch[0], /CC BY-SA 4\.0/);
+		assert.match(joinedCardMatch[0], /href="https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\/"/);
 
 		// 4. Chromium checks: 2-line clamp, zero layout jump gated on server HTML -> live hydration, title-first search, zero XSS.
 		const chromeBin = findHeadlessChrome();
