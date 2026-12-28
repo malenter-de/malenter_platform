@@ -21,6 +21,7 @@ from termine._match_views import JoinedEventRef, OccurrencePlace
 from termine._release_fields import (
     format_change_payload,
     in_feed_window,
+    resolve_event_tags,
     resolve_event_text,
     resolve_place_fields,
     start_key,
@@ -47,6 +48,7 @@ from termine.feeds import FeedsCatalog, match_occurrence_feeds
 from termine.licences import format_bilingual_terms, resolve_event_licence
 from termine.sources import CalendarSource
 from termine.status import STALE_AFTER_HOURS
+from termine.tags import TagsCatalog
 
 __all__ = [
     "ComputedReleaseRows",
@@ -84,8 +86,9 @@ def compute_published_rows(
     prior_max_sequence: Mapping[tuple[str, str], int],
     prior_feeds_history: Mapping[tuple[str, str], frozenset[str]],
     prior_texts: Mapping[str, PriorTextState] = {},
+    tags_catalog: TagsCatalog | None = None,
 ) -> ComputedReleaseRows:
-    """Compute deterministic rows for all six ``published.termine_*`` tables."""
+    """Compute deterministic rows for all seven ``published.termine_*`` tables."""
     tz = ZoneInfo(zone)
     as_of_local_date = as_of.astimezone(tz).date()
     window_start = as_of_local_date - timedelta(days=LOOKBACK_DAYS)
@@ -143,6 +146,11 @@ def compute_published_rows(
 
         council_source = src.id if ev.council_meeting is not None else None
         council_number = ev.council_meeting
+        resolved_tags = resolve_event_tags(
+            ev,
+            joined_children=joined_children_by_leader.get(ev.id, ()),
+            tags_catalog=tags_catalog,
+        )
         resolved_text = resolve_event_text(
             ev,
             src=src,
@@ -314,6 +322,7 @@ def compute_published_rows(
                     seq,
                     eff_updated,
                     eff_text_updated,
+                    list(resolved_tags),
                 )
             )
 
@@ -428,12 +437,19 @@ def compute_published_rows(
             )
         )
 
+    tag_rows: list[tuple[Any, ...]] = (
+        [(ars, tag.position, tag.slug, tag.name_de, tag.name_en) for tag in tags_catalog.tags]
+        if tags_catalog is not None
+        else []
+    )
+
     date_rows.sort(key=lambda r: (str(r[1]), str(r[2])))
     feed_rows.sort(key=lambda r: (int(r[1]), str(r[2])))
     source_rows.sort(key=lambda r: str(r[1]))
     redirect_rows.sort(key=lambda r: str(r[1]))
     tombstone_rows.sort(key=lambda r: (str(r[1]), str(r[2]), str(r[3])))
     text_rows.sort(key=lambda r: str(r[1]))
+    tag_rows.sort(key=lambda r: (int(r[1]), str(r[2])))
 
     return ComputedReleaseRows(
         dates=tuple(date_rows),
@@ -442,4 +458,5 @@ def compute_published_rows(
         redirects=tuple(redirect_rows),
         tombstones=tuple(tombstone_rows),
         texts=tuple(text_rows),
+        tags=tuple(tag_rows),
     )

@@ -21,7 +21,12 @@ from zoneinfo import ZoneInfo
 import icalendar
 
 from termine._ics_wire_parser import WireIcsError, parse_wire_ics
-from termine.answers import PublishedDateRow, PublishedTextRow, PublishedTombstoneRow
+from termine.answers import (
+    PublishedDateRow,
+    PublishedTagRow,
+    PublishedTextRow,
+    PublishedTombstoneRow,
+)
 from termine.ics import IcsEventSpec, normalize_ical_text
 
 _RAW_STATUS_TO_ICAL: dict[str, str] = {
@@ -49,6 +54,7 @@ class ParsedIcsEvent:
     summary: str
     description: str
     location: str | None
+    categories: tuple[str, ...] = ()
 
 
 def _normalize_temporal(value: date | datetime, tz: ZoneInfo) -> tuple[str, str]:
@@ -85,7 +91,22 @@ def _expected_to_parsed(ev: IcsEventSpec, tz: ZoneInfo) -> ParsedIcsEvent:
             if ev.location and ev.location.strip()
             else None
         ),
+        categories=tuple(normalize_ical_text(c) for c in ev.categories),
     )
+
+
+def _extract_icalendar_categories(raw_prop: object) -> tuple[str, ...]:
+    if raw_prop is None:
+        return ()
+    entries = raw_prop if isinstance(raw_prop, list) else [raw_prop]
+    cats: list[str] = []
+    for item in entries:
+        item_cats = getattr(item, "cats", None)
+        if item_cats is not None:
+            cats.extend(str(c) for c in item_cats)
+        else:
+            cats.append(str(item))
+    return tuple(cats)
 
 
 def parse_with_icalendar(ics_bytes: bytes, *, zone: str = "Europe/Berlin") -> list[ParsedIcsEvent]:
@@ -116,6 +137,7 @@ def parse_with_icalendar(ics_bytes: bytes, *, zone: str = "Europe/Berlin") -> li
         description = str(desc_prop) if desc_prop is not None else ""
         loc_prop = comp.get("LOCATION")
         location = str(loc_prop) if loc_prop is not None else None
+        categories = _extract_icalendar_categories(comp.get("CATEGORIES"))
         parsed.append(
             ParsedIcsEvent(
                 uid=uid,
@@ -127,6 +149,7 @@ def parse_with_icalendar(ics_bytes: bytes, *, zone: str = "Europe/Berlin") -> li
                 summary=summary,
                 description=description,
                 location=location,
+                categories=categories,
             )
         )
     return parsed
@@ -156,6 +179,7 @@ def parse_with_wire_parser(
             summary=ev.summary,
             description=ev.description,
             location=ev.location,
+            categories=ev.categories,
         )
         for ev in wire_events
     ]
@@ -213,6 +237,7 @@ class _RowExpectedEvent:
     sequence: int
     summary: str
     location: str | None
+    categories: tuple[str, ...] = ()
 
 
 def _row_uid(
@@ -251,6 +276,7 @@ def _published_date_to_expected(
     portal_domain: str,
     tz: ZoneInfo,
     path_label: str,
+    tags_by_slug: Mapping[str, PublishedTagRow] | None = None,
 ) -> _RowExpectedEvent:
     ical_status = _RAW_STATUS_TO_ICAL.get(row.status)
     if ical_status is None:
@@ -269,6 +295,11 @@ def _published_date_to_expected(
             f"{row.place_name}, {row.place_address}" if row.place_address else row.place_name
         ).strip()
         location = normalize_ical_text(raw_loc) if raw_loc else None
+    tag_labels = [
+        tags_by_slug[slug].name_de if (tags_by_slug and slug in tags_by_slug) else slug
+        for slug in row.tags
+    ]
+    categories = tuple(normalize_ical_text(c) for c in dict.fromkeys([row.category, *tag_labels]))
     return _RowExpectedEvent(
         uid=_row_uid(
             row.event_public_id, row.original_starts_on, row.original_start_time, portal_domain
@@ -280,6 +311,7 @@ def _published_date_to_expected(
         sequence=row.sequence,
         summary=normalize_ical_text(row.title),
         location=location,
+        categories=categories,
     )
 
 
@@ -333,6 +365,7 @@ def _compare_parsed_to_rows(
             sequence=ev.sequence,
             summary=ev.summary,
             location=ev.location,
+            categories=ev.categories,
         )
         for ev in actual
     ]
@@ -355,6 +388,7 @@ def verify_ics_against_published_rows(
     date_rows: Sequence[PublishedDateRow],
     tombstone_rows: Sequence[PublishedTombstoneRow],
     texts_by_event: Mapping[str, PublishedTextRow] | None = None,
+    tags_by_slug: Mapping[str, PublishedTagRow] | None = None,
     portal_domain: str,
     zone: str = "Europe/Berlin",
     path_label: str = "<ics>",
@@ -367,7 +401,13 @@ def verify_ics_against_published_rows(
     """
     tz = ZoneInfo(zone)
     expected = [
-        _published_date_to_expected(row, portal_domain=portal_domain, tz=tz, path_label=path_label)
+        _published_date_to_expected(
+            row,
+            portal_domain=portal_domain,
+            tz=tz,
+            path_label=path_label,
+            tags_by_slug=tags_by_slug,
+        )
         for row in date_rows
     ]
     expected.extend(

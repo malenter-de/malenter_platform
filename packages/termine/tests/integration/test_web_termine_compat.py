@@ -16,6 +16,7 @@ import pytest
 from malenter.freeze import ReleaseRow
 from malenter.instance import load_instance
 from malenter.release import declared_release_data_files, write_dataset_release_files
+from termine import answers as ans
 from termine._match_views import JoinedEventRef, OccurrencePlace
 from termine._release_compute import (
     ComputedReleaseRows,
@@ -23,15 +24,6 @@ from termine._release_compute import (
     RawOccurrenceRow,
     RawPlaceInfo,
     compute_published_rows,
-)
-from termine.answers import (
-    PublishedDateRow,
-    PublishedFeedRow,
-    PublishedRedirectRow,
-    PublishedSourceRow,
-    PublishedTermineRelease,
-    PublishedTextRow,
-    PublishedTombstoneRow,
 )
 from termine.catalog import load_optional_categories, validate_source_categories
 from termine.feeds import (
@@ -162,9 +154,9 @@ def _mk_source(
     )
 
 
-def _to_published(computed: ComputedReleaseRows) -> PublishedTermineRelease:
+def _to_published(computed: ComputedReleaseRows) -> ans.PublishedTermineRelease:
     dates = tuple(
-        PublishedDateRow(
+        ans.PublishedDateRow(
             *r[:4],
             time.fromisoformat(r[4]) if r[4] is not None else None,
             *r[5:21],
@@ -173,19 +165,20 @@ def _to_published(computed: ComputedReleaseRows) -> PublishedTermineRelease:
             tuple(r[25]),
             r[26],
             tuple(r[27]),
-            *r[28:],
+            *r[28:35],
+            tuple(r[35]) if len(r) > 35 and r[35] is not None else (),
         )
         for r in computed.dates
     )
     tombstones = tuple(
-        PublishedTombstoneRow(
+        ans.PublishedTombstoneRow(
             *r[:5],
             time.fromisoformat(r[5]) if r[5] is not None else None,
             *r[6:],
         )
         for r in computed.tombstones
     )
-    return PublishedTermineRelease(
+    return ans.PublishedTermineRelease(
         release=ReleaseRow(
             release_id=1,
             dataset_id="termine",
@@ -196,17 +189,18 @@ def _to_published(computed: ComputedReleaseRows) -> PublishedTermineRelease:
             area_name="Neubach",
         ),
         dates=dates,
-        feeds=tuple(PublishedFeedRow(*r) for r in computed.feeds),
-        sources=tuple(PublishedSourceRow(*r) for r in computed.sources),
-        redirects=tuple(PublishedRedirectRow(*r) for r in computed.redirects),
+        feeds=tuple(ans.PublishedFeedRow(*r) for r in computed.feeds),
+        sources=tuple(ans.PublishedSourceRow(*r) for r in computed.sources),
+        redirects=tuple(ans.PublishedRedirectRow(*r) for r in computed.redirects),
         tombstones=tombstones,
-        texts=tuple(PublishedTextRow(*r) for r in computed.texts),
+        texts=tuple(ans.PublishedTextRow(*r) for r in computed.texts),
+        tags=tuple(ans.PublishedTagRow(*r) for r in computed.tags),
     )
 
 
 def _build_neubach_release(
     inst_dir: Path,
-) -> tuple[ComputedReleaseRows, PublishedTermineRelease, dict[str, CalendarSource]]:
+) -> tuple[ComputedReleaseRows, ans.PublishedTermineRelease, dict[str, CalendarSource]]:
     feeds_cat = load_feeds_file(inst_dir / "calendar" / "feeds.toml")
     rat = _mk_source("neubach_rat", "Gemeinde Neubach – Ratsinfo", "rathaus")
     verein = _mk_source("neubach_verein", "Kulturverein Neubach", "vereine", licence="CC-BY-SA-4.0")
@@ -484,11 +478,12 @@ def test_dataset_release_files_and_malenter_freeze_match_specs(tmp_path: Path) -
             "redirects": computed.redirects,
             "feed_tombstones": computed.tombstones,
             "texts": computed.texts,
+            "tags": computed.tags,
         },
         license_text=lic_text,
         manifest_extra={"portal_site": PORTAL_SITE},
     )
-    for stem in ("dates", "feeds", "sources", "redirects", "feed_tombstones", "texts"):
+    for stem in ("dates", "feeds", "sources", "redirects", "feed_tombstones", "texts", "tags"):
         assert (rel_dir / f"{stem}.csv").is_file()
         assert (rel_dir / f"{stem}.parquet").is_file()
     for meta in ("datapackage.json", "LICENSE.txt", "manifest.json"):

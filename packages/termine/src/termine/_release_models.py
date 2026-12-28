@@ -46,6 +46,7 @@ class RawEventRow:
     source_url: str | None
     text: str | None = None
     text_updated_at: datetime | None = None
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +112,7 @@ class ComputedReleaseRows:
     redirects: tuple[tuple[Any, ...], ...]
     tombstones: tuple[tuple[Any, ...], ...]
     texts: tuple[tuple[Any, ...], ...] = ()
+    tags: tuple[tuple[Any, ...], ...] = ()
 
 
 def make_slot_key(original_starts_on: date, original_start_time: time | None) -> str:

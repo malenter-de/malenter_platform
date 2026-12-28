@@ -89,6 +89,10 @@ class _FakePublishedCursor:
             rel_id = int(params[0])
             comp = next(c for rid, *_rest, c in self._releases if rid == rel_id)
             self._rows = list(comp.texts)
+        elif "FROM published.termine_tag" in q and "WHERE release_id = %s" in q:
+            rel_id = int(params[0])
+            comp = next(c for rid, *_rest, c in self._releases if rid == rel_id)
+            self._rows = list(comp.tags)
         elif "SELECT DISTINCT slug FROM published.termine_feed" in q:
             ars, cur_rel = str(params[0]), int(params[1])
             slugs = sorted(

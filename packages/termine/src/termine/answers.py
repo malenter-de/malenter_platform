@@ -20,6 +20,7 @@ from termine._answer_models import (
     PublishedFeedRow,
     PublishedRedirectRow,
     PublishedSourceRow,
+    PublishedTagRow,
     PublishedTermineRelease,
     PublishedTextRow,
     PublishedTombstoneRow,
@@ -30,6 +31,7 @@ from termine._release_db import (
     SELECT_PUBLISHED_FEED_SQL,
     SELECT_PUBLISHED_REDIRECT_SQL,
     SELECT_PUBLISHED_SOURCE_SQL,
+    SELECT_PUBLISHED_TAG_SQL,
     SELECT_PUBLISHED_TEXT_SQL,
     SELECT_PUBLISHED_TOMBSTONE_SQL,
 )
@@ -40,6 +42,7 @@ __all__ = [
     "PublishedFeedRow",
     "PublishedRedirectRow",
     "PublishedSourceRow",
+    "PublishedTagRow",
     "PublishedTermineRelease",
     "PublishedTextRow",
     "PublishedTombstoneRow",
@@ -170,6 +173,7 @@ def load_release(
                 sequence=int(r[32]),
                 updated_at=r[33],
                 text_updated_at=r[34] if len(r) > 34 else None,
+                tags=tuple(str(t) for t in (r[35] or ())) if len(r) > 35 else (),
             )
             for r in raw_dates
         )
@@ -275,6 +279,21 @@ def load_release(
             for r in raw_texts
         )
 
+        raw_tags = cur.execute(
+            SELECT_PUBLISHED_TAG_SQL,
+            (rel_row.release_id,),
+        ).fetchall()
+        tags = tuple(
+            PublishedTagRow(
+                ars=str(r[0]).strip(),
+                position=int(r[1]),
+                slug=str(r[2]),
+                name_de=str(r[3]),
+                name_en=str(r[4]),
+            )
+            for r in raw_tags
+        )
+
     return PublishedTermineRelease(
         release=rel_row,
         dates=dates,
@@ -283,6 +302,7 @@ def load_release(
         redirects=redirects,
         tombstones=tombstones,
         texts=texts,
+        tags=tags,
     )
 
 
@@ -337,6 +357,8 @@ def _date_sort_key(d: PublishedDateRow) -> tuple[date, int, datetime, str, str]:
 def list_dates(data: PublishedTermineRelease) -> dict[str, Any]:
     """Build the ``/api/v1/dates.json`` (``DateList``) payload from ``data``."""
     ordered = sorted(data.dates, key=_date_sort_key)
+    ordered_tags = sorted(data.tags, key=lambda item: (item.position, item.slug))
+    tag_pos = {tag.slug: tag.position for tag in ordered_tags}
     entries: list[dict[str, Any]] = []
     for row in ordered:
         place: dict[str, Any] | None = None
@@ -355,38 +377,42 @@ def list_dates(data: PublishedTermineRelease) -> dict[str, Any]:
                 "source": row.council_meeting_source,
                 "number": row.council_meeting_number,
             }
-        entries.append(
-            {
-                "event": row.event_public_id,
-                "title": row.title,
-                "summary": row.summary,
-                "starts_on": row.starts_on.isoformat(),
-                "starts_at": format_iso_utc(row.starts_at) if row.starts_at is not None else None,
-                "ends_at": format_iso_utc(row.ends_at) if row.ends_at is not None else None,
-                "ends_on": row.ends_on.isoformat() if row.ends_on is not None else None,
-                "series": row.series,
-                "status": row.status,
-                "place": place,
-                "category": row.category,
-                "organiser": row.organiser,
-                "feeds": list(row.feeds),
-                "source": {
-                    "id": row.source_id,
-                    "name": row.source_name,
-                    "url": row.source_url,
-                },
-                "further_sources": [
-                    {"id": fs["id"], "name": fs["name"], "url": fs["url"]}
-                    for fs in row.further_sources
-                ],
-                "change": row.change,
-                "corrected": list(row.corrected),
-                "read_by_model": row.read_by_model,
-                "licence": row.licence,
-                "council_meeting": council,
-                "updated_at": format_iso_utc(row.updated_at),
-            }
-        )
+        entry: dict[str, Any] = {
+            "event": row.event_public_id,
+            "title": row.title,
+            "summary": row.summary,
+            "starts_on": row.starts_on.isoformat(),
+            "starts_at": format_iso_utc(row.starts_at) if row.starts_at is not None else None,
+            "ends_at": format_iso_utc(row.ends_at) if row.ends_at is not None else None,
+            "ends_on": row.ends_on.isoformat() if row.ends_on is not None else None,
+            "series": row.series,
+            "status": row.status,
+            "place": place,
+            "category": row.category,
+            "organiser": row.organiser,
+            "feeds": list(row.feeds),
+            "source": {
+                "id": row.source_id,
+                "name": row.source_name,
+                "url": row.source_url,
+            },
+            "further_sources": [
+                {"id": fs["id"], "name": fs["name"], "url": fs["url"]} for fs in row.further_sources
+            ],
+            "change": row.change,
+            "corrected": list(row.corrected),
+            "read_by_model": row.read_by_model,
+            "licence": row.licence,
+            "council_meeting": council,
+            "updated_at": format_iso_utc(row.updated_at),
+        }
+        if ordered_tags or row.tags:
+            sorted_row_tags = sorted(
+                dict.fromkeys(row.tags),
+                key=lambda s: (0, tag_pos[s], s) if s in tag_pos else (1, 0, s),
+            )
+            entry["tags"] = sorted_row_tags
+        entries.append(entry)
 
     payload: dict[str, Any] = {
         "written_at": format_iso_utc(data.release.released_at),
@@ -412,6 +438,11 @@ def list_dates(data: PublishedTermineRelease) -> dict[str, Any]:
                 "may_excerpt": text_may_be_excerpted(txt.licence),
             }
             for txt in sorted(data.texts, key=lambda item: item.event_public_id)
+        ]
+    if ordered_tags:
+        payload["tags"] = [
+            {"slug": tag.slug, "name": {"de": tag.name_de, "en": tag.name_en}}
+            for tag in ordered_tags
         ]
     return payload
 

@@ -51,6 +51,7 @@ DATE_COLUMNS: tuple[str, ...] = (
     "sequence",
     "updated_at",
     "text_updated_at",
+    "tags",
 )
 FEED_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -108,6 +109,13 @@ TEXT_COLUMNS: tuple[str, ...] = (
     "source_url",
     "licence",
 )
+TAG_COLUMNS: tuple[str, ...] = (
+    "ars",
+    "position",
+    "slug",
+    "name_de",
+    "name_en",
+)
 
 SELECT_PUBLISHED_DATE_BY_KEY_SQL: LiteralString = (
     "SELECT ars, event_public_id, slot_key, original_starts_on, original_start_time, "
@@ -115,7 +123,7 @@ SELECT_PUBLISHED_DATE_BY_KEY_SQL: LiteralString = (
     "place_name, place_address, place_village, place_outside, place_lat, place_lon, "
     "category, organiser, feeds, source_id, source_name, source_url, further_sources, "
     "change, corrected, read_by_model, licence, council_meeting_source, "
-    "council_meeting_number, sequence, updated_at, text_updated_at "
+    "council_meeting_number, sequence, updated_at, text_updated_at, tags "
     "FROM published.termine_date WHERE release_id = %s "
     "ORDER BY event_public_id ASC, slot_key ASC"
 )
@@ -125,7 +133,7 @@ SELECT_PUBLISHED_DATE_BY_START_SQL: LiteralString = (
     "place_name, place_address, place_village, place_outside, place_lat, place_lon, "
     "category, organiser, feeds, source_id, source_name, source_url, further_sources, "
     "change, corrected, read_by_model, licence, council_meeting_source, "
-    "council_meeting_number, sequence, updated_at, text_updated_at "
+    "council_meeting_number, sequence, updated_at, text_updated_at, tags "
     "FROM published.termine_date WHERE release_id = %s "
     "ORDER BY starts_on ASC, starts_at ASC NULLS FIRST, event_public_id ASC, slot_key ASC"
 )
@@ -154,6 +162,11 @@ SELECT_PUBLISHED_TEXT_SQL: LiteralString = (
     "SELECT ars, event_public_id, text, source_id, source_name, source_url, licence "
     "FROM published.termine_text WHERE release_id = %s "
     "ORDER BY event_public_id ASC"
+)
+SELECT_PUBLISHED_TAG_SQL: LiteralString = (
+    "SELECT ars, position, slug, name_de, name_en "
+    "FROM published.termine_tag WHERE release_id = %s "
+    "ORDER BY position ASC, slug ASC"
 )
 
 
@@ -203,6 +216,7 @@ def normalize_date_row(row: Sequence[Any]) -> tuple[Any, ...]:
         int(row[32]),
         row[33],
         row[34] if len(row) > 34 else None,
+        list(row[35]) if len(row) > 35 and row[35] is not None else [],
     )
 
 
@@ -279,4 +293,15 @@ def normalize_text_row(row: Sequence[Any]) -> tuple[Any, ...]:
         str(row[4]),
         str(row[5]),
         None if row[6] is None else str(row[6]),
+    )
+
+
+def normalize_tag_row(row: Sequence[Any]) -> tuple[Any, ...]:
+    """Normalize a ``published.termine_tag`` row for CSV/Parquet export."""
+    return (
+        str(row[0]).strip(),
+        int(row[1]),
+        str(row[2]),
+        str(row[3]),
+        str(row[4]),
     )

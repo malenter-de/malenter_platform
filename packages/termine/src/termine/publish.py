@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +23,7 @@ import psycopg
 from malenter.freeze import ContractValidator, resolve_published_release
 from termine.answers import (
     PublishedDateRow,
+    PublishedTagRow,
     PublishedTermineRelease,
     PublishedTextRow,
     PublishedTombstoneRow,
@@ -70,6 +71,7 @@ def _date_row_to_ics_spec(
     portal_site: str,
     portal_domain: str,
     text_row: PublishedTextRow | None = None,
+    tag_name_de_by_slug: Mapping[str, str] = {},
 ) -> IcsEventSpec:
     portal_event_url = f"{portal_site}/termin/{row.event_public_id}/"
     # Council meetings link to the council system's address (agenda publication status is not
@@ -106,6 +108,9 @@ def _date_row_to_ics_spec(
         if row.text_updated_at is not None
         else row.updated_at
     )
+    ics_categories = tuple(
+        dict.fromkeys([row.category, *(tag_name_de_by_slug.get(slug, slug) for slug in row.tags)])
+    )
     return IcsEventSpec(
         uid=date_uid(
             row.event_public_id, row.original_starts_on, row.original_start_time, portal_domain
@@ -120,7 +125,7 @@ def _date_row_to_ics_spec(
         summary=row.title,
         location=_location_for_ics(row),
         geo=geo,
-        categories=(row.category,),
+        categories=ics_categories,
         url=event_url,
         description=description,
     )
@@ -243,8 +248,10 @@ def build_published_files(
         effective_validator.validate(op_id, address, payload)
         files[address.lstrip("/")] = _encode_json(payload)
 
-    # Index dates by feed and by shown event, plus tombstones by feed and texts by event.
+    # Index dates by feed and by shown event, plus tombstones by feed, texts by event, tags by slug.
     texts_by_event: dict[str, PublishedTextRow] = {t.event_public_id: t for t in data.texts}
+    tags_by_slug: dict[str, PublishedTagRow] = {tag.slug: tag for tag in data.tags}
+    tag_name_de_by_slug: dict[str, str] = {tag.slug: tag.name_de for tag in data.tags}
     dates_by_feed: dict[str, list[PublishedDateRow]] = defaultdict(list)
     dates_by_event: dict[str, list[PublishedDateRow]] = defaultdict(list)
     for row in data.dates:
@@ -275,6 +282,7 @@ def build_published_files(
                 portal_site=portal_site,
                 portal_domain=portal_domain,
                 text_row=texts_by_event.get(row.event_public_id),
+                tag_name_de_by_slug=tag_name_de_by_slug,
             )
             for row in feed_dates
         ]
@@ -334,6 +342,7 @@ def build_published_files(
                 portal_site=portal_site,
                 portal_domain=portal_domain,
                 text_row=texts_by_event.get(row.event_public_id),
+                tag_name_de_by_slug=tag_name_de_by_slug,
             )
             for row in ev_rows
         ]
@@ -376,6 +385,7 @@ def build_published_files(
             date_rows=date_rows,
             tombstone_rows=tombstone_rows,
             texts_by_event=texts_by_event,
+            tags_by_slug=tags_by_slug,
             portal_domain=portal_domain,
             zone=zone,
             path_label=path_label,

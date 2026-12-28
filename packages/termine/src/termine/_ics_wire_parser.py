@@ -31,6 +31,7 @@ class WireVEvent:
     summary: str
     description: str
     location: str | None
+    categories: tuple[str, ...] = ()
 
 
 def _unescape_text(raw: str) -> str:
@@ -53,6 +54,31 @@ def _unescape_text(raw: str) -> str:
         out.append(ch)
         i += 1
     return "".join(out)
+
+
+def _split_unescaped_text_list(raw: str) -> tuple[str, ...]:
+    """Split an RFC 5545 comma-separated TEXT list on unescaped commas and unescape items."""
+    items: list[str] = []
+    buf: list[str] = []
+    i = 0
+    length = len(raw)
+    while i < length:
+        ch = raw[i]
+        if ch == "\\" and i + 1 < length:
+            buf.append(ch)
+            buf.append(raw[i + 1])
+            i += 2
+            continue
+        if ch == ",":
+            items.append(_unescape_text("".join(buf)))
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    if buf or items:
+        items.append(_unescape_text("".join(buf)))
+    return tuple(items)
 
 
 def _parse_dt_value(raw_val: str, params: dict[str, str], default_tz: ZoneInfo) -> date | datetime:
@@ -187,6 +213,11 @@ def _build_wire_vevent(
     summary = _unescape_text(props["SUMMARY"][1])
     description = _unescape_text(props["DESCRIPTION"][1]) if "DESCRIPTION" in props else ""
     location = _unescape_text(props["LOCATION"][1]) if "LOCATION" in props else None
+    categories = (
+        _split_unescaped_text_list(props["CATEGORIES"][1])
+        if "CATEGORIES" in props and props["CATEGORIES"][1]
+        else ()
+    )
     return WireVEvent(
         uid=uid,
         recurrence_id=rec_id,
@@ -197,4 +228,5 @@ def _build_wire_vevent(
         summary=summary,
         description=description,
         location=location,
+        categories=categories,
     )

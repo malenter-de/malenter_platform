@@ -83,6 +83,9 @@ class RoundReport:
     upload_skipped: bool
     dropped_pending_sources: tuple[str, ...] = ()
     bad_readings: tuple[BadReadingFinding, ...] = ()
+    events_with_tags: int = 0
+    events_without_tags: int = 0
+    tag_hits: tuple[tuple[str, int], ...] = ()
 
 
 _SAFE_OPERATIONAL_ERRORS = (
@@ -213,6 +216,17 @@ def format_round_report(report: RoundReport) -> str:
         extra = f" left_out={src.left_out_reason}" if src.left_out_reason else f" via={src.mode}"
         lines.append(
             f"source {src.source_id}: state={src.state} ahead={src.ahead} last_good={good}{extra}"
+        )
+
+    if report.tag_hits or report.events_with_tags or report.events_without_tags:
+        hits_part = (
+            " (" + ", ".join(f"{slug}={count}" for slug, count in report.tag_hits) + ")"
+            if report.tag_hits
+            else ""
+        )
+        lines.append(
+            f"tags: with_tags={report.events_with_tags} "
+            f"without_tags={report.events_without_tags}{hits_part}"
         )
 
     if report.release_created is not None:

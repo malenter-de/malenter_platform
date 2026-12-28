@@ -45,6 +45,7 @@ from termine.load import LoadReport
 from termine.match import MatchReport
 from termine.sources import CalendarSource
 from termine.status import SourceStatus
+from termine.tags import TagsCatalog, load_optional_tags
 
 __all__ = [
     "EXIT_LOCK",
@@ -194,12 +195,13 @@ def load_mutated_db(load_reports: list[LoadReport]) -> bool:
 
 
 def match_mutated_db(match_report: MatchReport) -> bool:
-    """Return True when ``match_instance`` updated places, events or joins."""
+    """Return True when ``match_instance`` updated places, events, joins or tags."""
     return (
         match_report.places_changed > 0
         or match_report.events_updated > 0
         or match_report.joins_created > 0
         or match_report.joins_undone > 0
+        or match_report.tags_changed > 0
     )
 
 
@@ -207,6 +209,7 @@ def compute_release_config_sha256(
     portal_site: str,
     feeds_catalog: FeedsCatalog,
     sources: Mapping[str, CalendarSource],
+    tags_catalog: TagsCatalog | None = None,
 ) -> str:
     """Compute a deterministic fingerprint over all release-relevant instance config."""
     released = {sid: src for sid, src in sorted(sources.items()) if src.release is not None}
@@ -241,6 +244,20 @@ def compute_release_config_sha256(
                 "texts": src.texts,
             }
             for src in released.values()
+        ],
+        "tags": [
+            {
+                "position": tag.position,
+                "slug": tag.slug,
+                "name_de": tag.name_de,
+                "name_en": tag.name_en,
+                "source_categories": list(tag.source_categories),
+                "title_words": list(tag.title_words),
+                "title_parts": list(tag.title_parts),
+                "categories": list(tag.categories),
+                "not_title": list(tag.not_title),
+            }
+            for tag in (tags_catalog.tags if tags_catalog is not None else ())
         ],
     }
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -333,14 +350,25 @@ def detect_changes_for_release(
         return True
 
     feeds_catalog = load_feeds(instance.root)
+    tags_catalog = load_optional_tags(instance.root)
     portal_site, _ = load_termine_portal_site(instance.root)
     base_site = portal_site.rstrip("/")
 
     if (
         last_released_config_sha256 is not None
-        and compute_release_config_sha256(portal_site, feeds_catalog, sources)
+        and compute_release_config_sha256(portal_site, feeds_catalog, sources, tags_catalog)
         != last_released_config_sha256
     ):
+        return True
+
+    desired_tags = [
+        (tag.position, tag.slug, tag.name_de, tag.name_en)
+        for tag in (tags_catalog.tags if tags_catalog is not None else ())
+    ]
+    published_tags = [
+        (tag.position, tag.slug, tag.name_de, tag.name_en) for tag in latest_release.tags
+    ]
+    if desired_tags != published_tags:
         return True
 
     desired_feeds = [
@@ -408,6 +436,31 @@ def detect_changes_for_release(
         )
         if expected_feeds != pub_date.feeds:
             return True
+
+    # Detect editorial tag corrections even when updated_at stayed unchanged.
+    published_tags_by_pub = {
+        pub_date.event_public_id: pub_date.tags for pub_date in latest_release.dates
+    }
+    if published_tags_by_pub:
+        try:
+            with conn.cursor() as cur:
+                ev_tag_rows = cur.execute(
+                    "SELECT public_id, tags FROM termine.event WHERE joined_into IS NULL"
+                ).fetchall()
+        finally:
+            ensure_idle_connection(conn)
+        for row in ev_tag_rows:
+            pub_str = str(row[0])
+            if pub_str not in published_tags_by_pub:
+                continue
+            cur_tags = tuple(str(t) for t in (row[1] or ()))
+            ordered_cur = (
+                tags_catalog.order_slugs(cur_tags)
+                if tags_catalog is not None
+                else tuple(dict.fromkeys(cur_tags))
+            )
+            if ordered_cur != published_tags_by_pub[pub_str]:
+                return True
 
     max_ev_ts = max_event_updated_at(conn)
     rel_at = latest_release.release.released_at

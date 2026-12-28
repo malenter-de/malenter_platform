@@ -28,6 +28,7 @@ from termine.answers import (
     PublishedFeedRow,
     PublishedRedirectRow,
     PublishedSourceRow,
+    PublishedTagRow,
     PublishedTermineRelease,
     PublishedTextRow,
     PublishedTombstoneRow,
@@ -184,6 +185,7 @@ def computed_to_published(
             sequence=r[32],
             updated_at=r[33],
             text_updated_at=r[34] if len(r) > 34 else None,
+            tags=tuple(r[35]) if len(r) > 35 and r[35] is not None else (),
         )
         for r in computed.dates
     )
@@ -229,6 +231,7 @@ def computed_to_published(
         redirects=redirects,
         tombstones=tombstones,
         texts=tuple(PublishedTextRow(*r) for r in computed.texts),
+        tags=tuple(PublishedTagRow(*r) for r in computed.tags),
     )
 
 

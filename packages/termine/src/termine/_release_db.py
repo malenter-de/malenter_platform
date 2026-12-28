@@ -38,15 +38,18 @@ from termine._release_sql import (
     SELECT_PUBLISHED_FEED_SQL,
     SELECT_PUBLISHED_REDIRECT_SQL,
     SELECT_PUBLISHED_SOURCE_SQL,
+    SELECT_PUBLISHED_TAG_SQL,
     SELECT_PUBLISHED_TEXT_SQL,
     SELECT_PUBLISHED_TOMBSTONE_SQL,
     SOURCE_COLUMNS,
+    TAG_COLUMNS,
     TEXT_COLUMNS,
     TOMBSTONE_COLUMNS,
     normalize_date_row,
     normalize_feed_row,
     normalize_redirect_row,
     normalize_source_row,
+    normalize_tag_row,
     normalize_text_row,
     normalize_tombstone_row,
 )
@@ -62,9 +65,11 @@ __all__ = [
     "SELECT_PUBLISHED_FEED_SQL",
     "SELECT_PUBLISHED_REDIRECT_SQL",
     "SELECT_PUBLISHED_SOURCE_SQL",
+    "SELECT_PUBLISHED_TAG_SQL",
     "SELECT_PUBLISHED_TEXT_SQL",
     "SELECT_PUBLISHED_TOMBSTONE_SQL",
     "SOURCE_COLUMNS",
+    "TAG_COLUMNS",
     "TEXT_COLUMNS",
     "TOMBSTONE_COLUMNS",
     "insert_computed_rows",
@@ -74,6 +79,7 @@ __all__ = [
     "normalize_feed_row",
     "normalize_redirect_row",
     "normalize_source_row",
+    "normalize_tag_row",
     "normalize_text_row",
     "normalize_tombstone_row",
 ]
@@ -92,7 +98,7 @@ def load_internal_state(
     ev_rows = cur.execute(
         "SELECT DISTINCT ON (e.id) e.id, e.public_id, e.title, e.summary, e.category, "
         "org.name, e.origin, e.read_by_model, e.council_meeting, e.corrected, e.licence, "
-        "e.updated_at, e.joined_into, sr.source_id, sr.url, e.text, e.text_updated_at "
+        "e.updated_at, e.joined_into, sr.source_id, sr.url, e.text, e.text_updated_at, e.tags "
         "FROM termine.event e "
         "JOIN termine.event_record er ON er.event_id = e.id "
         "JOIN termine.source_record sr ON sr.id = er.record_id "
@@ -118,6 +124,7 @@ def load_internal_state(
             source_url=None if r[14] is None else str(r[14]),
             text=None if r[15] is None else str(r[15]),
             text_updated_at=r[16] if len(r) > 16 else None,
+            tags=tuple(str(t) for t in (r[17] or ())) if len(r) > 17 else (),
         )
         for r in ev_rows
     ]
@@ -343,7 +350,7 @@ def insert_computed_rows(
     release_id: int,
     computed: ComputedReleaseRows,
 ) -> None:
-    """Insert computed snapshot rows into all six ``published.termine_*`` tables."""
+    """Insert computed snapshot rows into all seven ``published.termine_*`` tables."""
     if computed.dates:
         cur.executemany(
             """
@@ -356,11 +363,11 @@ def insert_computed_rows(
                 source_id, source_name, source_url, further_sources,
                 change, corrected, read_by_model, licence,
                 council_meeting_source, council_meeting_number, sequence,
-                updated_at, text_updated_at
+                updated_at, text_updated_at, tags
             ) VALUES (
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s, %s, %s, %s
+                %s, %s, %s, %s, %s, %s, %s, %s, %s
             )
             """,
             [
@@ -427,4 +434,13 @@ def insert_computed_rows(
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             """,
             [(release_id, *row) for row in computed.texts],
+        )
+    if computed.tags:
+        cur.executemany(
+            """
+            INSERT INTO published.termine_tag (
+                release_id, ars, position, slug, name_de, name_en
+            ) VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            [(release_id, *row) for row in computed.tags],
         )

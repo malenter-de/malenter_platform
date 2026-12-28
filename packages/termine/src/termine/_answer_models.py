@@ -50,6 +50,7 @@ class PublishedDateRow:
     sequence: int
     updated_at: datetime
     text_updated_at: datetime | None = None
+    tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +134,17 @@ class PublishedTextRow:
     licence: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class PublishedTagRow:
+    """One row read from ``published.termine_tag``."""
+
+    ars: str
+    position: int
+    slug: str
+    name_de: str
+    name_en: str
+
+
 @dataclass(frozen=True)
 class PublishedTermineRelease:
     """Complete published calendar snapshot loaded strictly from ``published.*``."""
@@ -144,6 +156,7 @@ class PublishedTermineRelease:
     redirects: tuple[PublishedRedirectRow, ...]
     tombstones: tuple[PublishedTombstoneRow, ...]
     texts: tuple[PublishedTextRow, ...] = ()
+    tags: tuple[PublishedTagRow, ...] = ()
 
     @property
     def portal_site(self) -> str:

@@ -383,8 +383,10 @@ def test_prior_release_state_isolated_by_municipality_ars(
                 else:
                     self._rows = []
             elif (
-                "FROM published.termine_feed_tombstone" in q and "WHERE release_id = %s" in q
-            ) or ("FROM published.termine_text" in q and "WHERE release_id = %s" in q):
+                ("FROM published.termine_feed_tombstone" in q and "WHERE release_id = %s" in q)
+                or ("FROM published.termine_text" in q and "WHERE release_id = %s" in q)
+                or ("FROM published.termine_tag" in q and "WHERE release_id = %s" in q)
+            ):
                 self._rows = []
             elif "max(sequence)" in q and "published.termine_date" in q:
                 self._rows = [(str(pub_id), "2027-04-01T18:00:00", 0)]

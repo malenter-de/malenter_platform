@@ -43,9 +43,11 @@ from termine._release_db import (
     SELECT_PUBLISHED_FEED_SQL,
     SELECT_PUBLISHED_REDIRECT_SQL,
     SELECT_PUBLISHED_SOURCE_SQL,
+    SELECT_PUBLISHED_TAG_SQL,
     SELECT_PUBLISHED_TEXT_SQL,
     SELECT_PUBLISHED_TOMBSTONE_SQL,
     SOURCE_COLUMNS,
+    TAG_COLUMNS,
     TEXT_COLUMNS,
     TOMBSTONE_COLUMNS,
     insert_computed_rows,
@@ -55,6 +57,7 @@ from termine._release_db import (
     normalize_feed_row,
     normalize_redirect_row,
     normalize_source_row,
+    normalize_tag_row,
     normalize_text_row,
     normalize_tombstone_row,
 )
@@ -66,6 +69,7 @@ from termine.feeds import (
     validate_feeds_against_instance,
 )
 from termine.sources import CalendarSource, load_all_calendar_sources
+from termine.tags import TagsCatalog, load_optional_tags, validate_tags_against_categories
 
 _EMPTY_SELECT_SQL = "SELECT 1 WHERE false"
 
@@ -89,6 +93,7 @@ class TermineReleaseResult:
     note: str | None
     out_dir: Path | None
     texts: int = 0
+    tags: int = 0
 
 
 @dataclass
@@ -100,6 +105,7 @@ class _ReleasePreState:
     portal_domain: str
     as_of: datetime
     zone: str
+    tags_catalog: TagsCatalog | None = None
 
 
 def render_license_text(
@@ -210,6 +216,17 @@ _EXPORTS: tuple[ReleaseTableExport, ...] = (
         parquet=True,
         allow_empty=True,
     ),
+    ReleaseTableExport(
+        name="tags",
+        table_spec_file="published.termine_tag.yaml",
+        file="tags.csv",
+        columns=TAG_COLUMNS,
+        key=("slug",),
+        normalize_row=normalize_tag_row,
+        sort_key=lambda r: (int(r[1]), str(r[2])),
+        parquet=True,
+        allow_empty=True,
+    ),
 )
 
 
@@ -221,7 +238,9 @@ def _build_release_spec(
     def before_transaction(instance: InstanceConfig) -> _ReleasePreState:
         all_sources = load_all_calendar_sources(instance.root)
         categories = load_optional_categories(instance.root)
+        tags_catalog = load_optional_tags(instance.root)
         validate_source_categories(all_sources, categories)
+        validate_tags_against_categories(tags_catalog, categories)
         feeds_catalog = load_feeds(instance.root)
         validate_feeds_against_instance(
             feeds_catalog,
@@ -244,6 +263,7 @@ def _build_release_spec(
             portal_domain=portal_domain,
             as_of=as_of,
             zone=zone,
+            tags_catalog=tags_catalog,
         )
 
     def prepare(
@@ -316,6 +336,7 @@ def _build_release_spec(
             prior_max_sequence=max_seq,
             prior_feeds_history=feeds_hist,
             prior_texts=prior_texts,
+            tags_catalog=pre_state.tags_catalog,
         )
         insert_computed_rows(cur, release_id, computed)
 
@@ -368,6 +389,14 @@ def _build_release_spec(
             to_published_row=lambda rel_id, row: (rel_id, *row),
             select_loaded_params=lambda _inst, _pre: (),
         ),
+        ReleaseTableSpec(
+            export=_EXPORTS[6],
+            select_loaded_sql=_EMPTY_SELECT_SQL,
+            insert_published_sql="SELECT 1",
+            select_published_sql=SELECT_PUBLISHED_TAG_SQL,
+            to_published_row=lambda rel_id, row: (rel_id, *row),
+            select_loaded_params=lambda _inst, _pre: (),
+        ),
     )
 
     return DatasetReleaseSpec(
@@ -402,6 +431,7 @@ def _build_release_spec(
                 note=note,
                 out_dir=out_dir,
                 texts=row_counts["texts"],
+                tags=row_counts["tags"],
             )
         ),
         before_transaction=before_transaction,
@@ -443,6 +473,6 @@ def format_release_summary(result: TermineReleaseResult) -> str:
         f"release {result.label} (id {result.release_id}): "
         f"{result.dates} date(s), {result.feeds} feed(s), {result.sources} source(s), "
         f"{result.redirects} redirect(s), {result.tombstones} tombstone(s), "
-        f"{result.texts} text(s) "
+        f"{result.texts} text(s), {result.tags} tag(s) "
         f"for {result.area_name} ({result.ars}){dest}"
     )

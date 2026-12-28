@@ -14,6 +14,7 @@ from termine.answers import (
     PublishedDateRow,
     PublishedFeedRow,
     PublishedSourceRow,
+    PublishedTagRow,
     PublishedTermineRelease,
 )
 from termine.feeds import load_feeds, load_termine_portal_site, match_occurrence_feeds
@@ -21,6 +22,7 @@ from termine.licences import format_bilingual_terms
 from termine.release import TermineReleaseResult
 from termine.sources import load_all_calendar_sources
 from termine.status import get_sources_status
+from termine.tags import load_optional_tags
 
 SECRET_TITLE = "Geheimer Vereinsabend 2027"
 SECRET_PERSON = "Dr. Erika Mustermann"
@@ -260,7 +262,7 @@ class FakeReleaseStore:
         rows = conn.execute(
             """
             SELECT e.public_id, e.title, e.category, o.starts_on, o.starts_at, o.original_starts_on,
-                   o.original_start_time, o.status, sr.source_id
+                   o.original_start_time, o.status, sr.source_id, e.tags
             FROM termine.event e
             JOIN termine.occurrence o ON o.event_id = e.id
             JOIN termine.event_record er ON er.event_id = e.id AND er.leads = true
@@ -272,6 +274,7 @@ class FakeReleaseStore:
         all_sources = load_all_calendar_sources(instance.root)
         released_sources = {sid: s for sid, s in all_sources.items() if s.release is not None}
         feeds_catalog = load_feeds(instance.root)
+        tags_catalog = load_optional_tags(instance.root)
         portal_site, _ = load_termine_portal_site(instance.root)
         base_site = portal_site.rstrip("/")
         statuses = {
@@ -323,6 +326,7 @@ class FakeReleaseStore:
                 council_meeting_number=None,
                 sequence=rel_id - 1,
                 updated_at=released_at,
+                tags=tuple(str(t) for t in (r[9] or ())) if len(r) > 9 else (),
             )
             for r in rows
             if str(r[8]) in released_sources and str(r[7]) != "withdrawn"
@@ -374,6 +378,20 @@ class FakeReleaseStore:
             area_name=instance.area.name,
             note=None,
         )
+        tags_rows = (
+            tuple(
+                PublishedTagRow(
+                    ars=instance.area.ars,
+                    position=tag.position,
+                    slug=tag.slug,
+                    name_de=tag.name_de,
+                    name_en=tag.name_en,
+                )
+                for tag in tags_catalog.tags
+            )
+            if tags_catalog is not None
+            else ()
+        )
         self.releases.append(
             PublishedTermineRelease(
                 release=info,
@@ -382,6 +400,7 @@ class FakeReleaseStore:
                 sources=sources,
                 redirects=(),
                 tombstones=(),
+                tags=tags_rows,
             )
         )
         return TermineReleaseResult(
@@ -399,6 +418,7 @@ class FakeReleaseStore:
             tombstones=0,
             note=None,
             out_dir=None,
+            tags=len(tags_rows),
         )
 
     def load_latest(self, _conn: Any, _ars: str) -> PublishedTermineRelease | None:

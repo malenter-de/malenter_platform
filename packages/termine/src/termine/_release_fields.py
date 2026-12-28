@@ -14,6 +14,7 @@ from termine._release_models import RawEventRow, RawOccurrenceRow, RawPlaceInfo
 from termine.checks import is_change_recent
 from termine.licences import resolve_event_licence, text_permitted_for_licence
 from termine.sources import CalendarSource
+from termine.tags import TagsCatalog
 
 
 def in_feed_window(
@@ -134,3 +135,21 @@ def resolve_event_text(
                 j_ev.text_updated_at or j_ev.updated_at,
             )
     return None
+
+
+def resolve_event_tags(
+    ev: RawEventRow,
+    *,
+    joined_children: Sequence[RawEventRow],
+    tags_catalog: TagsCatalog | None,
+) -> tuple[str, ...]:
+    """Return ordered tag slugs for a shown event, combining released joined sources unless corrected."""
+    if "tags" in ev.corrected:
+        combined: list[str] = list(ev.tags)
+    else:
+        combined = list(ev.tags)
+        for child in joined_children:
+            combined.extend(child.tags)
+    if tags_catalog is not None:
+        return tags_catalog.order_slugs(combined)
+    return tuple(dict.fromkeys(combined))

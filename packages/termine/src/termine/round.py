@@ -72,6 +72,7 @@ from termine.release import TermineReleaseResult
 from termine.release import release as release_calendar
 from termine.sources import CalendarSource, load_all_calendar_sources
 from termine.status import get_sources_status
+from termine.tags import load_optional_tags, validate_tags_against_categories
 from termine.upload import FileUploader
 
 __all__ = [
@@ -139,7 +140,9 @@ def run_round(
     )
     places = load_optional_places(instance.root)
     categories = load_optional_categories(instance.root)
+    tags = load_optional_tags(instance.root)
     validate_source_categories(sources, categories)
+    validate_tags_against_categories(tags, categories)
     feeds_catalog = load_feeds(instance.root)
     validate_feeds_against_instance(
         feeds_catalog,
@@ -350,6 +353,7 @@ def run_round(
                 sources=sources,
                 places=places,
                 categories=categories,
+                tags=tags,
                 as_of=now,
                 updated_at=now,
                 zone=zone,
@@ -371,7 +375,7 @@ def run_round(
             round_state = load_round_state(round_state_path)
             latest_before = load_latest(conn, instance.area.ars)
             ensure_idle_connection(conn)
-            config_sha = compute_release_config_sha256(portal_site, feeds_catalog, sources)
+            config_sha = compute_release_config_sha256(portal_site, feeds_catalog, sources, tags)
             has_changes = detect_changes_for_release(
                 conn,
                 instance=instance,
@@ -458,6 +462,9 @@ def run_round(
                     upload_skipped=True,
                     dropped_pending_sources=tuple(dropped_pending),
                     bad_readings=bad_readings,
+                    events_with_tags=match_rep.events_with_tags,
+                    events_without_tags=match_rep.events_without_tags,
+                    tag_hits=match_rep.tag_hits,
                 )
 
             do_build = publish_builder or build_published_files
@@ -514,4 +521,7 @@ def run_round(
             upload_skipped=False,
             dropped_pending_sources=tuple(dropped_pending),
             bad_readings=bad_readings,
+            events_with_tags=match_rep.events_with_tags,
+            events_without_tags=match_rep.events_without_tags,
+            tag_hits=match_rep.tag_hits,
         )
