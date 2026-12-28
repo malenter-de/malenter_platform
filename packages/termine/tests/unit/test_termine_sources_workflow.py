@@ -103,6 +103,8 @@ def test_termine_sources_workflow_structure_permissions_pins_and_no_originals() 
     read_runs = "\n".join(s.get("run", "") for s in read_job["steps"])
     assert "bwrap --unshare-all --ro-bind / / true" in read_runs
     assert "termine.collect_job read" in read_runs
+    # Only a run of the schedule may ask a little before the three hours are over.
+    assert '[ "$EVENT_NAME" != "schedule" ] || options+=(--scheduled)' in read_runs
 
     upload_steps = [
         s

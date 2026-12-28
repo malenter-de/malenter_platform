@@ -86,12 +86,13 @@ loaded for that source (older or equal is reported as `not_newer` and changes
 nothing). A missing, damaged,
 oversized, foreign, or future reading holds only that source and is reported
 with its source id and kind while every other source proceeds and the round
-exits `0`.
+exits `0`. What the round itself has read of that source is still loaded beside
+a bad `--readings` file, and a file there that is no `.json` holds nothing.
 Each source's `every` cadence allows a small timer-jitter grace window (up to
-60 seconds, capped at 10% of `every`, by default; the scheduled collection job
-passes `--grace-seconds 1800`, capped at 25% of `every`, so GitHub runner start
-drift does not skip the next three-hour slot while manual runs soon after still
-stay `not_due`).
+60 seconds, capped at 10% of `every`, by default; a run of the collection job's
+schedule passes `--grace-seconds 1800`, capped at 25% of `every`, so GitHub runner
+start drift does not skip the next three-hour slot; a run by hand passes none and
+asks nobody before the time is over).
 
 ## In a container
 

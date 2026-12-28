@@ -189,7 +189,7 @@ def run_read_job(
     as_of: datetime | None = None,
     zone: str = "Europe/Berlin",
     country: str = "DE",
-    grace_seconds: int = DEFAULT_SCHEDULE_GRACE_SECONDS,
+    scheduled: bool = False,
     fetch_runner: Callable[[list[str]], int] | None = None,
     read_runner: Callable[[list[str]], int] | None = None,
 ) -> ReadJobResult:
@@ -225,9 +225,10 @@ def run_read_job(
         str(state_path),
         "--report",
         str(fetch_report_path),
-        "--grace-seconds",
-        str(grace_seconds),
     ]
+    if scheduled:
+        # GitHub starts a schedule late, and by a different delay each time.
+        fetch_args.extend(["--grace-seconds", str(DEFAULT_SCHEDULE_GRACE_SECONDS)])
     if as_of is not None:
         fetch_args.extend(["--as-of", as_of.astimezone(UTC).isoformat()])
     if run_fetch(fetch_args) != 0:
@@ -402,6 +403,11 @@ def _build_parser() -> argparse.ArgumentParser:
     read_p.add_argument("--tag", default=DEFAULT_RELEASE_TAG)
     read_p.add_argument("--gh", default="gh")
     read_p.add_argument("--as-of", default=None)
+    read_p.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="The run comes from the schedule: allow for its late starts. By hand, leave it out.",
+    )
     read_p.add_argument("--zone", default="Europe/Berlin")
     read_p.add_argument("--country", default="DE")
 
@@ -432,6 +438,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 as_of=as_of,
                 zone=args.zone,
                 country=args.country,
+                scheduled=args.scheduled,
             )
             for row in res.rows:
                 count_str = str(row.count) if row.count is not None else "-"

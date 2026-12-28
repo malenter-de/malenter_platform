@@ -65,6 +65,7 @@ def test_m2_two_three_hour_runs_with_runner_drift_both_ask_and_manual_run_skips(
             handover_dir=tmp_path / "h1",
             gh_bin=str(gh_bin),
             as_of=t1,
+            scheduled=True,
             fetch_runner=fetch_runner,
             read_runner=read_runner,
         )
@@ -103,6 +104,7 @@ def test_m2_two_three_hour_runs_with_runner_drift_both_ask_and_manual_run_skips(
             handover_dir=tmp_path / "h2",
             gh_bin=str(gh_bin),
             as_of=t2,
+            scheduled=True,
             fetch_runner=fetch_runner,
             read_runner=read_runner,
         )

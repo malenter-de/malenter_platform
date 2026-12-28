@@ -62,9 +62,12 @@ jobs:
       - name: Fetch and read public council calendars
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          uv run --locked --no-dev python -m termine.collect_job read \
+          options=()
+          [ "$EVENT_NAME" != "schedule" ] || options+=(--scheduled)
+          uv run --locked --no-dev python -m termine.collect_job read "${options[@]}" \
             --instance instances/malente \
             --work-dir "$RUNNER_TEMP/termine-work" \
             --handover "$RUNNER_TEMP/termine-handover"

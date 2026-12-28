@@ -284,12 +284,9 @@ def run_round(
                     ensure_idle=ensure_idle_connection,
                 )
                 bad_findings_list: list[BadReadingFinding] = list(bad_readings)
-                held_bad_ids = {f.source_id for f in bad_findings_list if f.source_id in sources}
-
                 to_load: list[tuple[CalendarSource, Reading, int | None, bool]] = []
                 for src, _path, reading in discover_reading_files(read_out_dir, sources):
-                    if src.id not in held_bad_ids:
-                        to_load.append((src, reading, http_status_by_source.get(src.id), False))
+                    to_load.append((src, reading, http_status_by_source.get(src.id), False))
                 for src, reading, http_st in ext_to_load:
                     to_load.append((src, reading, http_st, True))
                 to_load.sort(key=lambda item: (item[0].id, item[1].fetched_at.astimezone(UTC)))
@@ -400,6 +397,9 @@ def run_round(
             )
             ensure_idle_connection(conn)
             if has_changes:
+                # Read before the release: a correction made while it runs belongs to the next one.
+                releasing_max_updated_at = max_event_updated_at(conn)
+                ensure_idle_connection(conn)
                 do_release = release_fn or release_calendar
                 release_created = do_release(
                     conn,
@@ -413,7 +413,7 @@ def run_round(
                     round_state,
                     release_pending=False,
                     last_released_config_sha256=config_sha,
-                    last_released_max_event_updated_at=max_event_updated_at(conn),
+                    last_released_max_event_updated_at=releasing_max_updated_at,
                 )
                 save_round_state(round_state_path, round_state)
         except Exception as exc:

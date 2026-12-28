@@ -531,9 +531,10 @@ state:
 
 - **Job `read` (`contents: read`):** loads the previous `fetch-state.json` from
   release `termine-readings` (when present), runs `python -m termine fetch
-  --collected-only --grace-seconds 1800` (a 30-minute jitter grace, capped at
-  25% of `every`, so a delayed scheduled run does not cause the next three-hour
-  slot to be skipped while a manual run soon after still asks nobody) and
+  --collected-only` (with `--grace-seconds 1800`, a 30-minute jitter grace, capped
+  at 25% of `every`, when the schedule started it, so a delayed run does not cause
+  the next three-hour slot to be skipped; a run by hand gets none and asks nobody
+  before `every` is over) and
   `python -m termine read` inside `bwrap` for sources with
   `original.public = true` and nothing else, and packages only the validated
   readings, cleaned `fetch-state.json` (no runner file paths), and privacy-safe
@@ -579,7 +580,9 @@ state:
   `address` or undeclared filename/entry in `--readings`), or future-dated
   (`future`) reading, whether collected or passed with `--readings`, holds only
   that source and is reported with its source id and kind; every other source
-  proceeds and the round exits `0`.
+  proceeds and the round exits `0`. A bad `--readings` file never throws away what
+  the round has read or collected of the same source itself, and an entry there
+  that is no `.json` file holds nothing.
 
 ### One round (`python -m termine round` / `just termine-round`)
 

@@ -372,7 +372,8 @@ def scan_external_readings_dir(
 
     Returns ``(valid_by_source, findings)``. Any source with at least one bad
     file is removed from ``valid_by_source`` so one bad file holds that source
-    alone while every other source proceeds.
+    alone while every other source proceeds. A file that is no ``.json``, such as
+    a note, is no reading and holds nothing.
     """
     valid_by_source: dict[str, list[Reading]] = {}
     findings: list[BadReadingFinding] = []
@@ -420,10 +421,6 @@ def scan_external_readings_dir(
                 else:
                     valid_by_source.setdefault(sid, []).append(reading)
             continue
-
-        findings.append(
-            BadReadingFinding(source_id=safe_report_source_id(entry.stem), kind="foreign")
-        )
 
     for bad_sid in held_sources:
         valid_by_source.pop(bad_sid, None)
@@ -490,10 +487,9 @@ def prepare_external_readings(
         ext_valid, ext_findings = scan_external_readings_dir(
             readings_dir, sources=sources, max_bytes=max_bytes, now=now
         )
-        for finding in ext_findings:
-            findings.append(finding)
-            if finding.source_id in sources:
-                held_sources.add(finding.source_id)
+        # A bad file holds back the files beside it (``scan_external_readings_dir``), never
+        # what the round itself has just read or collected for that source.
+        findings.extend(ext_findings)
         for sid, readings_list in ext_valid.items():
             if sid in held_sources:
                 continue
