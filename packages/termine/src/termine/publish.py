@@ -109,7 +109,12 @@ def _date_row_to_ics_spec(
         else row.updated_at
     )
     ics_categories = tuple(
-        dict.fromkeys([row.category, *(tag_name_de_by_slug.get(slug, slug) for slug in row.tags)])
+        dict.fromkeys(
+            [
+                row.category,
+                *(tag_name_de_by_slug[slug] for slug in row.tags if slug in tag_name_de_by_slug),
+            ]
+        )
     )
     return IcsEventSpec(
         uid=date_uid(

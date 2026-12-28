@@ -22,7 +22,6 @@ import {
 	formatDateTimeBerlin,
 	formatDayHeading,
 	formatMonthHeading,
-	formatTagLabel,
 	formatVillageLabel,
 } from "../lib/format.ts";
 import { buildEventTextMap } from "../lib/text-format.ts";
@@ -175,17 +174,11 @@ const tagOptions = $derived.by(() => {
 			for (const slug of d.tags) present.add(slug);
 		}
 	}
-	if (present.size === 0) return [];
+	if (present.size === 0 || allTags.length === 0) return [];
 	const out: { slug: string; label: string }[] = [];
-	const emitted = new Set<string>();
 	for (const meta of allTags) {
 		if (!present.has(meta.slug)) continue;
 		out.push({ slug: meta.slug, label: meta.name[locale] });
-		emitted.add(meta.slug);
-	}
-	const extra = [...present].filter((slug) => !emitted.has(slug)).sort((a, b) => a.localeCompare(b, locale));
-	for (const slug of extra) {
-		out.push({ slug, label: formatTagLabel(slug, locale, tagMap) });
 	}
 	return out;
 });

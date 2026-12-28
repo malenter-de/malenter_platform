@@ -58,7 +58,7 @@ const jsonLd = buildEventJsonLd(occurrences, canonicalUrl, primarySourceInfo, ev
 
 const categoryLabel = formatCategoryLabel(primary.category, locale, data.feeds.feeds);
 const tagMap = buildTagMap(data.dates.tags);
-const eventTagSlugs = [...new Set(occurrences.flatMap((occ) => occ.tags ?? []))];
+const eventTagSlugs = [...new Set(occurrences.flatMap((occ) => occ.tags ?? []))].filter((slug) => tagMap.has(slug));
 const eventTags = eventTagSlugs.map((slug) => ({
 	slug,
 	label: formatTagLabel(slug, locale, tagMap),

@@ -296,8 +296,9 @@ def _published_date_to_expected(
         ).strip()
         location = normalize_ical_text(raw_loc) if raw_loc else None
     tag_labels = [
-        tags_by_slug[slug].name_de if (tags_by_slug and slug in tags_by_slug) else slug
+        tags_by_slug[slug].name_de
         for slug in row.tags
+        if tags_by_slug is not None and slug in tags_by_slug
     ]
     categories = tuple(normalize_ical_text(c) for c in dict.fromkeys([row.category, *tag_labels]))
     return _RowExpectedEvent(

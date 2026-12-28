@@ -57,11 +57,13 @@ const multiDayLabel = $derived(formatMultiDayUntil(date, locale, referenceYear))
 const categoryLabel = $derived(formatCategoryLabel(date.category, locale, feeds));
 const villageLabel = $derived(formatVillageLabel(date.place?.village, villageLabels));
 const cardTags = $derived(
-	(date.tags ?? []).map((slug) => ({
-		slug,
-		label: formatTagLabel(slug, locale, tagMap),
-		href: tagFilterRoute(locale, slug),
-	})),
+	(date.tags ?? [])
+		.filter((slug) => tagMap?.has(slug) ?? false)
+		.map((slug) => ({
+			slug,
+			label: formatTagLabel(slug, locale, tagMap),
+			href: tagFilterRoute(locale, slug),
+		})),
 );
 const safeSourceUrl = $derived(safeHttpUrl(date.source.url));
 const sourceInfo = $derived(sourceMap[date.source.id]);

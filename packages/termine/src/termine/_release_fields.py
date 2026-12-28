@@ -143,13 +143,14 @@ def resolve_event_tags(
     joined_children: Sequence[RawEventRow],
     tags_catalog: TagsCatalog | None,
 ) -> tuple[str, ...]:
-    """Return ordered tag slugs for a shown event, combining released joined sources unless corrected."""
+    """Return ordered declared tag slugs for a shown event, omitting undeclared slugs."""
+    if tags_catalog is None:
+        return ()
     if "tags" in ev.corrected:
         combined: list[str] = list(ev.tags)
     else:
         combined = list(ev.tags)
         for child in joined_children:
             combined.extend(child.tags)
-    if tags_catalog is not None:
-        return tags_catalog.order_slugs(combined)
-    return tuple(dict.fromkeys(combined))
+    declared = tags_catalog.slugs
+    return tags_catalog.order_slugs(slug for slug in combined if slug in declared)

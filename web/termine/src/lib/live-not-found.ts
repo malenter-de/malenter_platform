@@ -192,9 +192,9 @@ function renderResolvedEvent(
 	if (allStruck) h1.append(el("s", {}, primary.title));
 	else h1.textContent = primary.title;
 	header.append(h1);
-	const eventTagSlugs = [...new Set(occurrences.flatMap((occ) => occ.tags ?? []))];
+	const tagMap = buildTagMap(tags);
+	const eventTagSlugs = [...new Set(occurrences.flatMap((occ) => occ.tags ?? []))].filter((slug) => tagMap.has(slug));
 	if (eventTagSlugs.length > 0) {
-		const tagMap = buildTagMap(tags);
 		const tagRow = el("div", { class: "cal-tags", "data-event-tags": "true" });
 		for (const slug of eventTagSlugs) {
 			tagRow.append(

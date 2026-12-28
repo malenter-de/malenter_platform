@@ -406,10 +406,10 @@ def list_dates(data: PublishedTermineRelease) -> dict[str, Any]:
             "council_meeting": council,
             "updated_at": format_iso_utc(row.updated_at),
         }
-        if ordered_tags or row.tags:
+        if ordered_tags:
             sorted_row_tags = sorted(
-                dict.fromkeys(row.tags),
-                key=lambda s: (0, tag_pos[s], s) if s in tag_pos else (1, 0, s),
+                (s for s in dict.fromkeys(row.tags) if s in tag_pos),
+                key=lambda s: (tag_pos[s], s),
             )
             entry["tags"] = sorted_row_tags
         entries.append(entry)
