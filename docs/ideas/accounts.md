@@ -7,9 +7,11 @@
 ## What it is for
 
 Whoever reads a contribution on `malenter.de` can rely on one thing: a real
-person, club or company from the region stands behind it, and someone has
-checked that. Bots, agents and trolls stay out because a person decides who
-gets in, not a puzzle.
+person, club or company from the region stands behind it with their name, and
+someone has checked that. The platform is meant as a counterweight to social
+networks that harm democracy: it is not anonymous, on purpose, and who posts
+here answers for it (Kyell). Bots, agents and trolls stay out because a person
+decides who gets in, not a puzzle.
 
 **Reading never needs an account.** No page, feed, file or answer of the API
 asks for one.
@@ -24,7 +26,10 @@ By Kyell, 2026-12-28.
 | Who gets one? | Real, confirmed people, clubs and companies only |
 | How? | An admin invites, or releases an application with personal contact details, once |
 | Who may invite and release? | Admins only, at first Kyell alone. No vouching, no roles in between |
-| Which region? | As a rule a tie to the districts of Plön or Ostholstein, which the applicant gives a reason for: a registered address, or the seat of the club or company, is enough as a rule |
+| Which name is shown? | Always the real one. For an organisation its name, and the person who keeps the account only if they want |
+| Which region? | A tie to the district of Plön or Ostholstein, which the applicant gives a reason for. Ideally home or seat in the municipality of Malente, or in one next to it with a legitimate interest in Malente |
+| Built or ready-made? | Ready-made, tested free software for signing in, accounts and all that belongs to them; nothing of it is invented here |
+| Where does it run? | From the start as a service of its own in containers, up to modern security demands and tested intensively |
 | Where is the personal data? | In a protected Postgres database, apart from the open data |
 | How does one sign in? | With a modern login |
 
@@ -32,75 +37,83 @@ By Kyell, 2026-12-28.
 
 ```mermaid
 flowchart LR
-  P[Applicant] -->|application| A[Application form]
-  A --> D[(People: protected Postgres)]
-  K[Admin console, tailnet only] --- D
-  K -->|released: invitation| L[Login service<br/>konto.malenter.de]
-  L --- E[(Login: same Postgres, own database and role)]
-  L -->|who, which permissions| C[Calendar]
+  P[Applicant] -->|application or invitation| L[Login service<br/>konto.malenter.de]
+  K[Admin, tailnet only] -->|release, refuse, block| L
+  L --- D[(Postgres of its own)]
+  L -->|who, which organisation, which permissions| C[Calendar]
   L --> B[Blog]
   L --> T[Participation]
 ```
-
-**Two parts, because one of them has a public door:**
-
-| Part | Knows | Reached from |
-|---|---|---|
-| **Login service**, ready-made | mail address, shown name, passkeys, groups | the internet, or nobody could sign in |
-| **People**, our own and small | real name, address, phone, reason for the tie to the region, how it was checked, who decided and when | the tailnet only |
-
-Whoever breaks into the public part finds no address, no phone number and no
-reason. The application form can add an application and read none.
 
 - **Signing in:** a passkey (fingerprint, face or device code), or a code by
   mail for whoever has none. No password exists that could be forgotten,
   guessed or stolen.
 - **Standard:** OpenID Connect. Every part of the platform asks the login
-  service, none keeps accounts of its own.
+  service, none keeps accounts of its own, and the service can be replaced.
+- **An application** is an account that exists and is locked: name, address,
+  phone, mail, the reason for the tie to the region. An admin unlocks it, once.
 - **Permissions are groups:** released; own calendars; later what a part needs.
-- **An account belongs to a person.** Clubs and companies are entries of their
-  own, checked once; a person is released to act for them, and the club's name
-  is what stands in public. **Why:** a shared account has nobody behind it, and
-  a new committee needs no new account.
+- **An account belongs to a person,** who is released to act for an organisation;
+  the organisation's name is what stands in public. **Why:** a shared account has
+  nobody behind it, and a new committee needs no new account.
+- **The name shown is the name checked:** nobody changes it but an admin.
 - **Blocking** ends every session and can take back everything the person
   entered, in every part.
+- **The admin's pages answer in the tailnet only,** the sign-in pages in public.
 - **A Postgres of its own,** not a schema beside the open data: other backups
   (encrypted), other roles, other deletion periods
   ([ARCHITECTURE.md](../../ARCHITECTURE.md), "What stays out of that database").
+- **A name is part of a contribution, not of the open data:** it stands on the page
+  and goes when the contribution goes, and is in no download. **Why:** what lies in
+  other people's copies nobody can delete.
 
-**Which login service?** Looked at on 2026-12-28, from the projects' own
-documentation, not tried:
+**Which software?** Looked at on 2026-12-28 in the projects' own documentation,
+not tried:
 
-| | Pocket ID 3.5 | Rauthy 0.38 | Keycloak, Zitadel, Authentik |
-|---|---|---|---|
-| Passkey, code by mail | yes, both | yes, both | not looked at |
-| Joining only by invitation | yes: a link with a use limit and an expiry date | an admin creates each account, or registration is open | not looked at |
-| All data in Postgres | yes | yes | not looked at |
-| Size | one container | one container, about 35 MB of memory by its own account | made for organisations with many systems |
+| | Authentik 2026.11 | Pocket ID 3.5 | Rauthy 0.38 | Keycloak 26.8 |
+|---|---|---|---|---|
+| Passkey, code by mail | yes, both | yes, both | yes, both | to be looked at |
+| Invitation | yes | yes | an admin creates the account | to be looked at |
+| Application with fields of our own | yes, its forms are put together in the console | no | no | to be looked at |
+| Locked until an admin releases | yes ("create users as inactive") | no | no | to be looked at |
+| Blocking ends the sessions | yes | not found | not found | to be looked at |
+| Data in Postgres | yes | yes | yes | yes |
+| Needs | 2 CPU cores, 2 GB of memory | little | about 35 MB of memory | to be looked at |
 
-**Pocket ID** is the proposal: an invitation is exactly its signup link, and it
-does little else. Because every part speaks OpenID Connect, it can be replaced;
-passkeys would then have to be registered again.
+Not looked at yet: Zitadel, Kanidm, Ory.
+
+**Authentik** is the proposal: it brings the application and the release, which
+with the two small ones would be code of ours. Its price is size, and that the
+contact details lie in the service that has the public door. So it asks for no
+more than the check needs, and keeps no copy of an identity card. Decided after a
+trial on the workstation with invented people, Keycloak and whatever else holds
+up on paper beside it, that goes through every line of "What is decided".
 
 ## Rules for releasing people
 
 The platform is independent, and one person decides who may speak on it. So the
 rules stand in public before the first application (proposal):
 
-- The same questions for everyone: a real person, a tie to the region, reachable.
+- The same questions for everyone: a real person with their real name, a tie to the
+  region, reachable.
   **What someone thinks is no question and no reason.**
 - A refusal names its reason, and can be answered.
 - An application that is refused or left alone is deleted after 30 days, a person's
   details with their account.
 - How a person was checked is noted in a word: known, called, visited, by letter.
-  No copy of an identity card is taken.
 
 ## What the public sees
 
-"Geprüft" beside a contribution, and the club, the company or the name the
-person shows. **Open:** must a private person show their real name, or may they
-choose one while the admins know who it is? The law asks for the second wherever
-it can reasonably be offered (§ 19 (2) TDDDG).
+"Geprüft" beside a contribution, with the person's real name or the
+organisation's. Reading stays anonymous.
+
+**To be checked by a lawyer before the first account:** § 19 (2) TDDDG asks a
+provider to offer use under a pseudonym where that is technically possible and
+reasonable. The case for real names is the purpose itself, and that reading, the
+greater part of the use, needs no name.
+
+**Whoever is threatened and must not be found** cannot post under these rules, or
+only through an organisation.
 
 ## Before it starts
 
@@ -117,7 +130,7 @@ it can reasonably be offered (§ 19 (2) TDDDG).
 
 | Step | Builds |
 |---|---|
-| 1. `ac-login` | The login service and its Postgres on the platform's host, mail, backup, signing in to one test page |
-| 2. `ac-people` | Application, console, release and refusal, clubs and companies, blocking, deletion |
+| 1. `ac-trial` | Authentik and Keycloak in containers on the workstation, invented people, the list above; the choice |
+| 2. `ac-login` | The chosen one with its Postgres on the platform's host: sign-in, application, release, organisations, blocking, deletion, mail, backup |
 | 3. `te-submit` | The first use: dates and calendars from released people |
 | 4. later | Blog and participation. A ready-made participation platform signs people in through the same login ([ARCHITECTURE.md](../../ARCHITECTURE.md)) |
