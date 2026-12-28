@@ -34,27 +34,40 @@ _MUNICIPALITIES = (
     "kiel",
     "münchen",
 )
-_MAJOR_PARTIES = (
-    "cdu",
-    "csu",
-    "cdu/csu",
-    "spd",
-    "fdp",
-    "afd",
-    "grüne",
-    "die linke",
-    "bsw",
-    "ssw",
-    "piraten",
+# Party abbreviations that collide with ordinary English/German words,
+# file extensions or single-letter SQL table aliases in source code.
+_NATURAL_WORD_COLLISIONS = frozenset(
+    {
+        "v",  # V-Partei³ vs single-letter SQL alias `v.votes`
+        "auf",  # AUF vs German preposition "auf"
+        "pdf",  # PdF vs `.pdf` file extension
+        "pass",  # PASS vs English verb "pass"
+    }
 )
+# Official licence name contains "Deutschland" (not a reference-area check).
+_ALLOWED_LICENCE_SUBSTRINGS = ("Datenlizenz Deutschland",)
 
 
 def _load_registry_names() -> set[str]:
-    names: set[str] = set(_MUNICIPALITIES) | set(_MAJOR_PARTIES)
+    names: set[str] = set(_MUNICIPALITIES)
     ref_raw = tomllib.loads((WAHLEN_SRC / "data" / "reference_areas.toml").read_text("utf-8"))
+    country_name = ref_raw.get("country", {}).get("name", {})
+    for lang in ("de", "en"):
+        if isinstance(country_name.get(lang), str):
+            names.add(country_name[lang].casefold())
     for st in ref_raw.get("states", ()):
         names.add(st["name"]["de"].casefold())
         names.add(st["name"]["en"].casefold())
+
+    parties_raw = tomllib.loads((WAHLEN_SRC / "data" / "national_parties.toml").read_text("utf-8"))
+    for section in ("parties", "alliances"):
+        for item in parties_raw.get(section, ()):
+            for field in ("key", "short_name", "name"):
+                val = item.get(field)
+                if isinstance(val, str):
+                    cleaned = val.strip().casefold()
+                    if cleaned and cleaned not in _NATURAL_WORD_COLLISIONS:
+                        names.add(cleaned)
     return names
 
 
@@ -84,6 +97,7 @@ def _find_violations(source: str, label: str) -> list[str]:
         re.IGNORECASE,
     )
     year_str_re = re.compile(r"\b(19[5-9]\d|20[0-3]\d)\b")
+    ars_re = re.compile(r"\b\d{12}\b")
     tree = ast.parse(source, filename=label)
     docs = _docstring_node_ids(tree)
     violations: list[str] = []
@@ -91,10 +105,17 @@ def _find_violations(source: str, label: str) -> list[str]:
         if not isinstance(node, ast.Constant):
             continue
         if isinstance(node.value, str) and id(node) not in docs:
-            for match in term_re.finditer(node.value):
+            cleaned_val = node.value
+            for allowed in _ALLOWED_LICENCE_SUBSTRINGS:
+                cleaned_val = cleaned_val.replace(allowed, "")
+            for match in term_re.finditer(cleaned_val):
                 violations.append(f"{label}:{node.lineno}: string names {match.group(0)!r}")
             for match in year_str_re.finditer(node.value):
                 violations.append(f"{label}:{node.lineno}: string names year {match.group(0)!r}")
+            for match in ars_re.finditer(node.value):
+                violations.append(
+                    f"{label}:{node.lineno}: string names 12-digit key {match.group(0)!r}"
+                )
         elif type(node.value) is int and 1949 <= node.value <= 2035:
             violations.append(f"{label}:{node.lineno}: integer literal names year {node.value}")
     return violations
