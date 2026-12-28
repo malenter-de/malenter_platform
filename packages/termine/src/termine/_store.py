@@ -117,12 +117,12 @@ def load_last_applied_fetched_at(cur: psycopg.Cursor[Any], source_id: str) -> da
 
 
 def load_last_loaded_fetched_at(cur: psycopg.Cursor[Any], source_id: str) -> datetime | None:
-    """Return ``fetched_at`` of the newest reading recorded in ``termine.run`` for ``source_id``."""
+    """Return ``fetched_at`` of the newest ``ok`` or ``empty`` reading in ``termine.run``."""
     row = cur.execute(
         """
         SELECT fetched_at
         FROM termine.run
-        WHERE source_id = %s
+        WHERE source_id = %s AND state IN ('ok', 'empty')
         ORDER BY fetched_at DESC, id DESC
         LIMIT 1
         """,

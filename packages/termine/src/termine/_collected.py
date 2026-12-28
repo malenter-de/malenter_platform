@@ -457,7 +457,8 @@ def prepare_external_readings(
     """Validate collected and ``--readings`` files, isolating bad files and filtering ``not_newer``."""
     findings: list[BadReadingFinding] = []
     held_sources: set[str] = set()
-    candidates: dict[str, list[tuple[Reading, int | None]]] = {}
+    collected_candidates: dict[str, list[tuple[Reading, int | None]]] = {}
+    manual_candidates: dict[str, list[Reading]] = {}
 
     collect_paths: dict[str, tuple[Path, int | None]] = {}
     for sid, path_str in sorted(pending_collected.items()):
@@ -484,7 +485,7 @@ def prepare_external_readings(
             findings.append(BadReadingFinding(source_id=sid, kind=bad_kind or "damaged"))
             held_sources.add(sid)
         else:
-            candidates.setdefault(sid, []).append((reading, http_status))
+            collected_candidates.setdefault(sid, []).append((reading, http_status))
 
     if readings_dir is not None:
         if not readings_dir.is_dir():
@@ -500,13 +501,12 @@ def prepare_external_readings(
         for sid, readings_list in ext_valid.items():
             if sid in held_sources:
                 continue
-            for reading in readings_list:
-                candidates.setdefault(sid, []).append((reading, None))
+            manual_candidates.setdefault(sid, []).extend(readings_list)
 
     to_load: list[tuple[CalendarSource, Reading, int | None]] = []
     not_newer: set[str] = set()
 
-    for sid, items in sorted(candidates.items()):
+    for sid, items in sorted(collected_candidates.items()):
         if sid in held_sources:
             continue
         src = sources[sid]
@@ -527,5 +527,12 @@ def prepare_external_readings(
         else:
             for reading, http_status in kept:
                 to_load.append((src, reading, http_status))
+
+    for sid, manual_list in sorted(manual_candidates.items()):
+        if sid in held_sources:
+            continue
+        src = sources[sid]
+        for reading in sorted(manual_list, key=lambda r: r.fetched_at.astimezone(UTC)):
+            to_load.append((src, reading, None))
 
     return (to_load, tuple(findings), frozenset(not_newer))

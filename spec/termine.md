@@ -560,12 +560,16 @@ state:
   up to `max_redirects`. Without `readings_address`, these sources stay
   `left_out`.
 - **Validation and freshness:** a collected or `--readings` file is loaded only
-  if its size is within `max_bytes`, the strict `event_feeds` codec accepts it,
-  its `address` equals the source's declared `address`, its `fetched_at` is not
-  more than 5 minutes in the future (`<= as_of + 5m`), and its `fetched_at` is
-  strictly newer than the last reading loaded in `termine.run` for that source.
-  An older or equal reading is reported as `not_newer`, which is no error and
-  changes nothing.
+  if its size is within `max_bytes`, the strict `event_feeds` codec accepts it
+  (with valid UTF-8 text, no NUL bytes or lone surrogates, and non-overflowing
+  timestamps), its `address` equals the source's declared `address`, and its
+  `fetched_at` is not more than 5 minutes in the future (`<= as_of + 5m`). A
+  collected reading must additionally be strictly newer than the last `ok` or
+  `empty` reading recorded in `termine.run` for that source (an older or equal
+  collected reading is reported as `not_newer`, which is no error and changes
+  nothing); `--readings` files use `load_reading`'s existing comparison against
+  the last applied reading so a manual reading still applies after a failed
+  fetch.
 - **One bad file holds one source:** a missing (`missing`), damaged
   (`damaged`), oversized (`oversized`), foreign (`foreign` — mismatched
   `address` or undeclared filename/entry in `--readings`), or future-dated

@@ -24,7 +24,7 @@ uv run --locked python -m termine round --instance instances/<name>
 |---|---|
 | `--dry-run [--out <dir>]` | Runs every step except the portal readiness check and FTPS upload, writing verified feeds and JSON files into `<dir>` (default `<state-dir>/dry-run`). Tracked per target folder so pointing `--out` at a new folder populates it even when no new release was created. Passing `--out` without `--dry-run` fails with exit `1` before opening the database or lock. |
 | `--first-upload` | Allowed until one live upload has completed (`last_uploaded_release_id` recorded in `round-state.json`): skips the portal `http://` -> `301 https://` and `text/calendar` readiness check for initial bootstrap before the portal page exists, and records that the check was skipped. Dry runs and failed upload attempts do not consume `--first-upload`, so a broken first upload can be retried. Once one live upload has completed, `--first-upload` is refused and the next changed round runs the portal readiness check; if the portal page is not yet live by then, that round stops with exit `16` (leaving previously uploaded files untouched) until the portal answers `301` and `text/calendar`. |
-| `--readings <dir>` | Loads pre-built `event_feeds` JSON readings alongside fetched sources (validated under the same size, codec, declared-address, +5-minute future grace, and strictly-newer rules; any missing, damaged, oversized, foreign, or future file holds only its own source while every other source proceeds and the round exits `0`). |
+| `--readings <dir>` | Loads pre-built `event_feeds` JSON readings alongside fetched sources (validated under the same size, codec, declared-address, and +5-minute future grace rules, using `load_reading`'s comparison against the last applied reading so a manual reading still applies after a failed fetch; any missing, damaged, oversized, foreign, or future file holds only its own source while every other source proceeds and the round exits `0`). |
 | `--state-dir <dir>` | Directory holding lock and persistent JSON state files (required via `--state-dir` or `TERMINE_STATE_DIR`; keep it outside the repository and `_workspace/`; the program does not check this). |
 | `--originals-dir <dir>` | Directory archiving timestamped fetched payloads and metadata (required via `--originals-dir` or `TERMINE_ORIGINALS_DIR`; keep it outside the repository and `_workspace/`; the program does not check this). |
 | `--released-by <actor>` | Sets the release actor identifier recorded in `published.release` (default `termine-round`). |
@@ -78,10 +78,12 @@ released, non-`page` source with `original.public = true`, at most once per
 `every`, with the same user agent, time and size limits, following `https://`
 redirects across hosts up to `max_redirects`. Without `readings_address`, these
 sources stay `left_out`. A collected or `--readings` file is loaded only if the
-strict `event_feeds` codec accepts it, its `address` matches the source's
-declared `address`, its `fetched_at` is not more than 5 minutes in the future,
-and it is strictly newer than the last reading loaded for that source (older or
-equal is reported as `not_newer` and changes nothing). A missing, damaged,
+strict `event_feeds` codec accepts it (without NUL bytes, lone surrogates, or
+overflowing timestamps), its `address` matches the source's declared `address`,
+and its `fetched_at` is not more than 5 minutes in the future. A collected
+reading must also be strictly newer than the last `ok` or `empty` reading
+loaded for that source (older or equal is reported as `not_newer` and changes
+nothing). A missing, damaged,
 oversized, foreign, or future reading holds only that source and is reported
 with its source id and kind while every other source proceeds and the round
 exits `0`.
