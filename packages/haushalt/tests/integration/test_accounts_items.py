@@ -39,6 +39,7 @@ from haushalt.caveats import compute_caveat_checks
 from haushalt.freeze import freeze_release, load_contract_validator
 from haushalt.income import compute_income_checks
 from haushalt.load import map_reading, read_pdf
+from haushalt.schedules import reconcile_schedules
 from haushalt.statement_checks import compute_accounts_column_checks, compute_cash_checks
 from haushaltsrecht import SCHLESWIG_HOLSTEIN
 from malenter.freeze import ReleaseRow
@@ -143,6 +144,7 @@ def _published_release_for_accounts(
         documents=tuple(docs),
         units=tuple(units),
         amounts=tuple(all_amounts),
+        schedule_checks=reconcile_schedules((), profile=SCHLESWIG_HOLSTEIN).checks,
         profile=SCHLESWIG_HOLSTEIN,
     )
     release = replace(release, income_checks=compute_income_checks(release))
