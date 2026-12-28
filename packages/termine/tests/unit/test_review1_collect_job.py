@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,8 @@ from typing import Any
 import pytest
 
 from termine import cli
-from termine.collect_job import run_read_job, run_store_job
+from termine.collect_job import DEFAULT_RELEASE_TAG, run_read_job, run_store_job
+from termine.fetch_state import load_fetch_state
 
 from .._http_test_server import LocalHttpServer, MockResponse, RecordedRequest, create_test_certs
 from .._round_fixtures import enable_worker_without_bwrap_if_needed
@@ -111,3 +113,133 @@ def test_m2_two_three_hour_runs_with_runner_drift_both_ask_and_manual_run_skips(
             "council_a": "ok",
             "council_b": "ok",
         }
+
+
+def test_l1_state_survives_failed_read_step(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L1: when servers refuse (429) and termine read exits non-zero, fetch-state pause is still stored."""
+    certs = create_test_certs(tmp_path / "certs")
+    release_dir = tmp_path / "releases"
+    gh_bin, _ = _write_fake_gh(tmp_path / "bin", release_dir)
+
+    with LocalHttpServer(lambda _req: MockResponse(429, b"rate limited"), certs=certs) as srv:
+        inst = _write_collect_instance(
+            tmp_path,
+            council_a_url=f"https://localhost:{srv.port}/a.ics",
+            council_b_url=f"https://127.0.0.1:{srv.port}/b.ics",
+            parish_url="https://parish.neubach.example/p.ics",
+        )
+        fetch_runner, _ = _make_cli_runners(monkeypatch, verify=srv.client_ssl_context())
+
+        def broken_read(_args: list[str]) -> int:
+            return 1
+
+        t1 = datetime(2026, 12, 28, 7, 23, tzinfo=UTC)
+        handover = tmp_path / "handover"
+        read_res = run_read_job(
+            instance_dir=inst,
+            work_dir=tmp_path / "work",
+            handover_dir=handover,
+            gh_bin=str(gh_bin),
+            as_of=t1,
+            fetch_runner=fetch_runner,
+            read_runner=broken_read,
+        )
+        assert (handover / "fetch-state.json").is_file()
+        assert not any(p.name.endswith(".ics") for p in handover.rglob("*") if p.is_file())
+        assert {r.source_id: r.state for r in read_res.rows} == {
+            "council_a": "refused",
+            "council_b": "refused",
+        }
+
+        store_res = run_store_job(
+            instance_dir=inst,
+            handover_dir=handover,
+            gh_bin=str(gh_bin),
+            summary_path=tmp_path / "summary.md",
+        )
+        assert store_res.ok is False
+        assert store_res.uploaded_assets == ("fetch-state.json",)
+        stored = load_fetch_state(release_dir / DEFAULT_RELEASE_TAG / "assets" / "fetch-state.json")
+        assert stored.hosts["localhost"].pause_seconds == 3600
+        assert stored.hosts["127.0.0.1"].pause_seconds == 3600
+
+
+def test_l1_state_and_good_sibling_survive_one_rejected_reading(tmp_path: Path) -> None:
+    """L1: one rejected reading in store still uploads fetch-state.json and valid sibling, then ends red."""
+    inst = _write_collect_instance(
+        tmp_path,
+        council_a_url="https://a.neubach.example/a.ics",
+        council_b_url="https://b.neubach.example/b.ics",
+        parish_url="https://parish.neubach.example/p.ics",
+    )
+    release_dir = tmp_path / "releases"
+    gh_bin, _ = _write_fake_gh(tmp_path / "bin", release_dir)
+
+    t = "2026-12-28T07:23:00+00:00"
+    h = tmp_path / "handover"
+    (h / "readings").mkdir(parents=True)
+    (h / "fetch-state.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "sources": {},
+                "hosts": {
+                    "b.neubach.example": {
+                        "pause_seconds": 3600,
+                        "backoff_until": "2026-12-28T08:23:00+00:00",
+                        "consecutive_refusals": 1,
+                        "last_refusal_at": t,
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (h / "report.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "run_at": t,
+                "sources": [
+                    {"source_id": "council_a", "state": "ok", "count": 0, "time": t},
+                    {"source_id": "council_b", "state": "ok", "count": 0, "time": t},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (h / "readings" / "council_a.json").write_text(
+        json.dumps(
+            {
+                "fetched_at": t,
+                "address": "https://a.neubach.example/a.ics",
+                "sha256": "a" * 64,
+                "state": "ok",
+                "complete": True,
+                "records": [],
+                "notes": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (h / "readings" / "council_b.json").write_text("{damaged json", encoding="utf-8")
+
+    summary = tmp_path / "summary.md"
+    res = run_store_job(
+        instance_dir=inst,
+        handover_dir=h,
+        gh_bin=str(gh_bin),
+        summary_path=summary,
+    )
+    assert res.ok is False
+    assert "fetch-state.json" in res.uploaded_assets
+    assert "council_a.json" in res.uploaded_assets
+    assert "council_b.json" not in res.uploaded_assets
+    stored = load_fetch_state(release_dir / DEFAULT_RELEASE_TAG / "assets" / "fetch-state.json")
+    assert stored.hosts["b.neubach.example"].pause_seconds == 3600
+    assert (release_dir / DEFAULT_RELEASE_TAG / "assets" / "council_a.json").is_file()
+    assert not (release_dir / DEFAULT_RELEASE_TAG / "assets" / "council_b.json").exists()
+    assert "`council_b` | `unreadable`" in summary.read_text("utf-8")
