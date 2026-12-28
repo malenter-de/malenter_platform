@@ -1,0 +1,116 @@
+name: Termine Sources
+
+# Every three hours by day (six runs between 04 and 20 UTC), fetch and read the
+# council calendars declared with original.public = true through the bwrap
+# sandbox (termine.collect_job read), hand only the validated event_feeds JSON
+# readings and cleaned fetch state to job store via a 1-day artifact, and
+# publish them as assets on pre-release termine-readings. No original file ever
+# leaves the runner.
+#
+# GitHub turns a schedule off in a public repository after 60 days without a
+# commit, and mails a warning first; a commit, or Actions -> Termine Sources ->
+# Enable workflow, turns it back on.
+on:
+  schedule:
+    # Six runs between 04 and 20 UTC, every three hours at an odd minute.
+    - cron: "23 4,7,10,13,16,19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: termine-sources
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install dependencies
+        run: uv sync --locked --no-dev
+
+      # Set up bubblewrap sandbox the same way scripts/ci-setup.sh does.
+      - name: Set up reader sandbox
+        run: |
+          set -euo pipefail
+          if ! command -v bwrap >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends bubblewrap
+          fi
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if ! bwrap --unshare-all --ro-bind / / true; then
+            echo "::error::bwrap cannot create a sandbox on this runner" >&2
+            exit 1
+          fi
+
+      - name: Fetch and read public council calendars
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          uv run --locked --no-dev python -m termine.collect_job read \
+            --instance instances/malente \
+            --work-dir "$RUNNER_TEMP/termine-work" \
+            --handover "$RUNNER_TEMP/termine-handover"
+
+      # Hand on ONLY the validated readings, cleaned fetch-state.json and
+      # privacy-safe report — never the fetched originals folder.
+      - name: Upload readings handover artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: termine-readings-handover
+          path: ${{ runner.temp }}/termine-handover
+          retention-days: 1
+          if-no-files-found: error
+
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: read
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install dependencies
+        run: uv sync --locked --no-dev
+
+      - name: Download readings handover artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: termine-readings-handover
+          path: ${{ runner.temp }}/termine-handover
+
+      - name: Validate and store readings on release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          uv run --locked --no-dev python -m termine.collect_job store \
+            --instance instances/malente \
+            --handover "$RUNNER_TEMP/termine-handover" \
+            --summary "$GITHUB_STEP_SUMMARY"
