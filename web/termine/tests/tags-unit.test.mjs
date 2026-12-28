@@ -1,7 +1,11 @@
 // Unit tests for topic tag filtering, URL state, bilingual tag search, and live-data guard.
 
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { copy } from "../src/copy/index.ts";
 import {
 	filterPreparedDates,
 	isValidLiveDateList,
@@ -144,4 +148,34 @@ test("tag formatting and filter routes work cleanly in DE and EN", () => {
 	assert.equal(tagFilterRoute("en", "musik"), "/en/?thema=musik");
 	assert.equal(formatCorrectedFields(["tags"], "de"), "Themen");
 	assert.equal(formatCorrectedFields(["tags"], "en"), "topics");
+});
+
+test("L4: every tag/topic copy key in de.ts and en.ts is used in web/termine/src", () => {
+	const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
+	const chunks = [];
+	const walk = (dir) => {
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) {
+				if (entry.name !== "copy") walk(full);
+			} else {
+				chunks.push(readFileSync(full, "utf8"));
+			}
+		}
+	};
+	walk(srcRoot);
+	const allSrc = chunks.join("\n");
+
+	for (const locale of ["de", "en"]) {
+		for (const [section, obj] of Object.entries(copy[locale])) {
+			if (typeof obj !== "object" || obj === null) continue;
+			for (const key of Object.keys(obj)) {
+				if (!/tag|topic/i.test(key)) continue;
+				assert.ok(
+					allSrc.includes(`.${key}`),
+					`Unused copy key copy.${locale}.${section}.${key} must be used or removed`,
+				);
+			}
+		}
+	}
 });
