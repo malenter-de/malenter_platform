@@ -1,7 +1,7 @@
 <script lang="ts">
 import { copy } from "../copy/index.ts";
 import { eventIcsRoute, eventRoute } from "../i18n/pages.ts";
-import type { CalendarDate, Feed, Source } from "../lib/api/types.ts";
+import type { CalendarDate, EventText, Feed, Source } from "../lib/api/types.ts";
 import { getEffectiveEndOn, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
 import {
 	describeChange,
@@ -11,11 +11,13 @@ import {
 	formatMultiDayUntil,
 	formatVillageLabel,
 } from "../lib/format.ts";
+import { buildTextPreview } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 
 interface Props {
 	date: CalendarDate;
+	eventText?: EventText | null;
 	locale: Locale;
 	feeds: readonly Feed[];
 	sourceMap: Readonly<Record<string, Source>>;
@@ -25,7 +27,17 @@ interface Props {
 	todayKey: string;
 }
 
-const { date, locale, feeds, sourceMap, villageLabels, builtEventSet, referenceYear, todayKey }: Props = $props();
+const {
+	date,
+	eventText = null,
+	locale,
+	feeds,
+	sourceMap,
+	villageLabels,
+	builtEventSet,
+	referenceYear,
+	todayKey,
+}: Props = $props();
 
 const t = $derived(copy[locale]);
 const isStruck = $derived(date.status === "cancelled" || date.status === "withdrawn");
@@ -37,6 +49,7 @@ const categoryLabel = $derived(formatCategoryLabel(date.category, locale, feeds)
 const villageLabel = $derived(formatVillageLabel(date.place?.village, villageLabels));
 const safeSourceUrl = $derived(safeHttpUrl(date.source.url));
 const sourceInfo = $derived(sourceMap[date.source.id]);
+const excerpt = $derived(eventText?.text ? buildTextPreview(eventText.text) : "");
 const changeItems = $derived(date.change ? describeChange(date, date.change, locale) : []);
 const statusLabel = $derived(
 	date.status === "cancelled"
@@ -116,6 +129,12 @@ const staleText = $derived(
 					<span aria-hidden="true">·</span>
 					<span>{t.home.outsideMunicipality}</span>
 				{/if}
+			</p>
+		{/if}
+
+		{#if excerpt}
+			<p class="cal-card-excerpt" lang={locale === "en" ? "de" : undefined} data-card-excerpt>
+				{excerpt}
 			</p>
 		{/if}
 

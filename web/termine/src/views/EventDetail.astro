@@ -20,6 +20,7 @@ import {
 	formatVillageLabel,
 } from "../lib/format.ts";
 import { resolveCalendarLicence } from "../lib/licences.ts";
+import { findEventText, linkifyPlainText } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -43,9 +44,14 @@ const sourceMap = Object.fromEntries(data.sources.sources.map((s) => [s.id, s]))
 const primarySourceInfo = sourceMap[primary.source.id];
 const anyStaleSource = seriesInfo.uniqueSources.map((s) => sourceMap[s.id]).find((s) => s?.stale);
 
+const eventText = findEventText(data.dates.texts, eventId);
+const descriptionParagraphs = eventText ? linkifyPlainText(eventText.text) : [];
+const safeTextSourceUrl = eventText ? safeHttpUrl(eventText.source.url) : null;
+const textLicence = eventText?.licence ? resolveCalendarLicence(eventText.licence) : null;
+
 const alternates = eventAlternates(eventId);
 const canonicalUrl = new URL(alternates[locale], Astro.site ?? portal.site).href;
-const jsonLd = buildEventJsonLd(occurrences, canonicalUrl, primarySourceInfo);
+const jsonLd = buildEventJsonLd(occurrences, canonicalUrl, primarySourceInfo, eventText);
 
 const categoryLabel = formatCategoryLabel(primary.category, locale, data.feeds.feeds);
 const commonVillageLabel = formatVillageLabel(seriesInfo.commonPlace?.village, villageLabels);
@@ -278,6 +284,56 @@ const moreSummary =
 			<span class="cal-meta-line">{t.event.icsHint}</span>
 		</div>
 	</section>
+
+	{eventText && descriptionParagraphs.length > 0 && (
+		<section class="arbo-surface cal-box" aria-labelledby="event-description-heading" data-event-description>
+			<h2 id="event-description-heading" class="display-md">
+				{t.event.descriptionHeading}
+			</h2>
+			<div class="cal-description-text" lang={locale === "en" ? "de" : undefined} data-event-description-body>
+				{descriptionParagraphs.map((para) => (
+					<p>
+						{para.lines.map((line, lineIdx) => (
+							<>
+								{lineIdx > 0 && <br />}
+								{line.map((seg) =>
+									seg.kind === "link" ? (
+										<a class="cal-source-link" href={seg.href} rel="nofollow noopener">
+											{seg.label}
+										</a>
+									) : (
+										seg.value
+									),
+								)}
+							</>
+						))}
+					</p>
+				))}
+			</div>
+			<p class="cal-meta-line cal-description-attribution" data-event-text-attribution>
+				{t.event.textSourcePrefix}{" "}
+				{safeTextSourceUrl ? (
+					<a class="cal-source-link" href={safeTextSourceUrl} rel="noopener noreferrer external">
+						{eventText.source.name} ({urlHost(safeTextSourceUrl)})
+					</a>
+				) : (
+					<span>{eventText.source.name}</span>
+				)}
+				{textLicence && (
+					<>
+						{" · "}
+						{textLicence.url ? (
+							<a class="cal-source-link" href={textLicence.url} rel="noopener noreferrer external">
+								{textLicence.name[locale]} ({urlHost(textLicence.url)})
+							</a>
+						) : (
+							<span>{textLicence.name[locale]}</span>
+						)}
+					</>
+				)}
+			</p>
+		</section>
+	)}
 
 	<section class="arbo-surface cal-box" aria-labelledby="event-report-heading">
 		<h2 id="event-report-heading" class="display-md">{t.event.reportHeading}</h2>

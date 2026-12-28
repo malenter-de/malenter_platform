@@ -118,14 +118,55 @@ export function generateFixture(nowIso = FIXTURE_NOW) {
 		ahead: countFeed(f.slug),
 	}));
 
+	const findByTitle = (needle) => dates.find((d) => d.title.includes(needle));
+	const texts = [];
+	const kino = findByTitle("Kult-Kino am Abend");
+	if (kino) {
+		texts.push({
+			event: kino.event,
+			text: "Filmabend mit Einführung im Bürgerhaus.\n\nDas aktuelle Programm steht auf https://kultur.seedorf.invalid/kino-programm und an der Abendkasse.",
+			source: kino.source,
+			licence: "CC-BY-SA-4.0",
+		});
+	}
+	const chor = findByTitle("Sonntagsgottesdienst mit Chor");
+	if (chor) {
+		texts.push({
+			event: chor.event,
+			text: "Festlicher Gottesdienst mit dem Seedorfer Kirchenchor.\nIm Anschluss gibt es Kirchenkaffee im Gemeindesaal.",
+			source: chor.source,
+			licence: null,
+		});
+	}
+	const gaerten = findByTitle("Tag der offenen Gärten");
+	if (gaerten) {
+		texts.push({
+			event: gaerten.event,
+			text: "Nachbarschaftliche Gärten öffnen ihre Tore für Besucherinnen und Besucher.\n\nFragen vorab an [Kontakt: siehe Quelle].",
+			source: gaerten.source,
+			licence: null,
+		});
+	}
+
 	return {
-		dates: { written_at: writtenAt, licence: "CC-BY-4.0", dates },
+		dates: { written_at: writtenAt, licence: "CC-BY-4.0", dates, texts },
 		feeds: { written_at: writtenAt, feeds },
 		sources: { written_at: writtenAt, sources: buildSources(freshReading, staleReading, countSource) },
 	};
 }
 
-/** Generate a large contract-valid fixture with `count` dates spanning 18 months (Requirement 17). */
+function buildThousandCharText(seedIdx, placeName) {
+	const topic = ["Kammermusik", "Naturschutz", "Heimatgeschichte", "Jugendsport", "Vorlesestunde", "Sternenwanderung"][
+		seedIdx % 6
+	];
+	const paragraph1 = `Ausführliche Beschreibung #${seedIdx + 1} zum Thema ${topic} am Ort ${placeName}. Die Veranstalterinnen und Veranstalter laden Bürgerinnen und Bürger aller Altersgruppen herzlich ein, gemeinsam einen abwechslungsreichen Termin mit Programm, Austausch und offenen Fragen zu erleben.`;
+	const paragraph2 = `Weitere Hinweise zur Anreise mit Bus und Fahrrad, zum barrierefreien Zugang sowie zu Wetterausweichorten finden Interessierte auf https://quellen.seedorf.invalid/info/${seedIdx + 1} vorab online. Für Getränke und kleine Speisen vor Ort sorgen örtliche Gruppen; eine vorherige Anmeldung ist nicht erforderlich, außer es ist im Aushang vermerkt.`;
+	const paragraph3 = `Dieser Einladungstext enthält gezielt rund eintausend Zeichen für den Leistungstest mit zweitausend Terminen, damit Suche, Vorschau und Seitengröße unter realistischen Textlängen gemessen werden. Ein besonderes Stichwort für die Volltextsuche lautet Mondscheinpfad-${seedIdx + 1} im Ortsteil Seedorf.`;
+	const combined = `${paragraph1}\n\n${paragraph2}\n\n${paragraph3}`;
+	return combined.length >= 1000 ? combined.slice(0, 1000) : combined.padEnd(1000, " .");
+}
+
+/** Generate a large contract-valid fixture with `count` dates spanning 18 months and 1,000-char texts (Req 10 & 17). */
 export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 	const base = generateFixture(nowIso);
 	const today = getBerlinDateStr(nowIso);
@@ -144,6 +185,7 @@ export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 
 	const dates = [...base.dates.dates];
 	const eventPool = Array.from({ length: 60 }, (_, i) => uuidFor(2000 + i));
+	const textByEvent = new Map((base.dates.texts ?? []).map((t) => [t.event, t]));
 	let idx = dates.length;
 	while (dates.length < count) {
 		const offset = Math.floor(((dates.length - base.dates.dates.length) * 520) / count);
@@ -154,8 +196,11 @@ export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 		const src = SOURCE_REFS[sourceId];
 		const time = times[idx % times.length];
 		const word = words[idx % words.length];
+		const eventId = eventPool[idx % eventPool.length];
+		const sourceRef = { ...src, url: `${src.url}/bulk-${idx + 1}` };
+		const licence = sourceId === "kultur" ? "CC-BY-SA-4.0" : null;
 		dates.push({
-			event: eventPool[idx % eventPool.length],
+			event: eventId,
 			title: `${word} #${idx + 1} in ${place.name.split(",")[0]}`,
 			summary: null,
 			starts_on: dayKey,
@@ -168,19 +213,31 @@ export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 			category,
 			organiser: src.name,
 			feeds: [...new Set(["alles", category, ...(place.village ? [place.village] : [])])],
-			source: { ...src, url: `${src.url}/bulk-${idx + 1}` },
+			source: sourceRef,
 			further_sources: [],
 			change: null,
 			corrected: [],
 			read_by_model: sourceId === "sport",
-			licence: sourceId === "kultur" ? "CC-BY-SA-4.0" : null,
+			licence,
 			council_meeting: null,
 			updated_at: nowIso,
 		});
+		if (!textByEvent.has(eventId)) {
+			textByEvent.set(eventId, {
+				event: eventId,
+				text: buildThousandCharText(idx, place.name.split(",")[0]),
+				source: sourceRef,
+				licence,
+			});
+		}
 		idx += 1;
 	}
 	dates.sort((a, b) => a.starts_on.localeCompare(b.starts_on) || (a.starts_at ?? "").localeCompare(b.starts_at ?? ""));
-	return { dates: { ...base.dates, dates }, feeds: base.feeds, sources: base.sources };
+	return {
+		dates: { ...base.dates, dates, texts: [...textByEvent.values()] },
+		feeds: base.feeds,
+		sources: base.sources,
+	};
 }
 
 /** Write a generated fixture bundle (`dates.json`, `feeds.json`, `sources.json`) to `outDir`. */

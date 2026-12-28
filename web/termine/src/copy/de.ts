@@ -29,7 +29,7 @@ export const de = {
 		lead: "Öffentliche Termine aus der Gemeinde und ihren Ortsteilen – immer mit Angabe der Quelle.",
 		lastUpdated: "Zuletzt aktualisiert: {time}",
 		searchLabel: "Termine durchsuchen",
-		searchPlaceholder: "Suchen (Titel, Ort, Veranstaltende, Quelle) …",
+		searchPlaceholder: "Suchen (Titel, Beschreibung, Ort, Veranstaltende, Quelle) …",
 		viewGroupLabel: "Ansicht wählen",
 		viewList: "Liste",
 		viewMonth: "Monat",
@@ -121,7 +121,7 @@ export const de = {
 	},
 	sources: {
 		heading: "Quellen",
-		lead: "Jeder Termin gehört den Veranstalterinnen und Veranstaltern, die ihn veröffentlicht haben. Hier stehen alle Quellen mit Bedingungen und letztem erfolgreichem Abruf.",
+		lead: "Jeder Termin gehört den Veranstalterinnen und Veranstaltern, die ihn veröffentlicht haben. Übernommen werden Titel, Zeit, Ort, Link und – wo für eine Quelle freigegeben – der Beschreibungstext ohne Kontaktdaten; Bilder werden nicht übernommen. Hier stehen alle Quellen mit Bedingungen und letztem erfolgreichem Abruf.",
 		staleWarning: "Veraltet: Seit mehr als zwei Tagen nicht mehr erfolgreich gelesen.",
 		kindLabel: "Art der Quelle",
 		kinds: {
@@ -133,7 +133,8 @@ export const de = {
 		licenceLabel: "Lizenz",
 		licenceNone: "keine genannt",
 		fileLicenceNoticeBefore: "Die Kalenderdatei dieses Projekts steht unter ",
-		fileLicenceNoticeAfter: ". Diese Lizenz gilt nicht für die eigenen Texte der genannten Quellen.",
+		fileLicenceNoticeAfter:
+			". Sie gilt nicht für die eigenen Texte der genannten Quellen – übernommene Beschreibungstexte bleiben unter der jeweiligen Lizenz ihrer Quelle (wo genannt).",
 		lastReadingLabel: "Zuletzt erfolgreich gelesen",
 		lastReadingNever: "Noch nicht gelesen",
 		aheadLabel: "Kommende Termine",
@@ -143,6 +144,8 @@ export const de = {
 	event: {
 		datesHeading: "Kommende Termine",
 		singleDateHeading: "Termin",
+		descriptionHeading: "Beschreibung",
+		textSourcePrefix: "Text:",
 		seriesBadge: "Terminreihe",
 		placeHeading: "Ort",
 		placeUnknown: "Kein Ort angegeben",

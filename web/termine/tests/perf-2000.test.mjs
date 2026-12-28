@@ -21,6 +21,12 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmp, "instance.toml"));
 		const large = generateLargeFixture(FIXTURE_NOW, 2000);
 		assert.equal(large.dates.dates.length, 2000);
+		assert.ok(Array.isArray(large.dates.texts) && large.dates.texts.length >= 60);
+		const thousandCharTexts = large.dates.texts.filter((t) => t.text.length === 1000);
+		assert.ok(
+			thousandCharTexts.length >= 60,
+			`expected >= 60 events with 1,000-character texts (got ${thousandCharTexts.length})`,
+		);
 		writeFixtureBundle(apiDir, large);
 
 		const buildRes = runTermineBuild(apiDir, outDir);
@@ -88,6 +94,32 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 				}
 				const fastest = Math.min(...runs.map((run) => run.elapsed));
 				assert.ok(fastest < 100, `typing a letter across 2,000 dates took ${fastest.toFixed(1)} ms (limit 100 ms)`);
+
+				// Also verify full-text search for a word appearing only inside the 1,000-character descriptions.
+				const textRuns = await browser.eval(`(async () => {
+					const input = document.getElementById('cal-search');
+					const count = () => document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
+					const type = (value) => new Promise((resolve) => {
+						const t0 = performance.now();
+						input.value = value;
+						input.dispatchEvent(new Event('input', { bubbles: true }));
+						requestAnimationFrame(() => resolve({ after: count(), elapsed: performance.now() - t0 }));
+					});
+					const out = [];
+					for (let i = 0; i < 3; i += 1) {
+						out.push(await type('Mondscheinpfad'));
+						await type('');
+					}
+					return out;
+				})()`);
+				for (const run of textRuns) {
+					assert.match(run.after, /Termine$/, "text search must find matching dates");
+				}
+				const fastestText = Math.min(...textRuns.map((run) => run.elapsed));
+				assert.ok(
+					fastestText < 100,
+					`searching 1,000-char texts across 2,000 dates took ${fastestText.toFixed(1)} ms (limit 100 ms)`,
+				);
 
 				// Req 18: also audit a built /monat/YYYY-MM/ archive page with axe-core.
 				if (axeBundle) {

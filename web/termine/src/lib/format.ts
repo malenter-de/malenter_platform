@@ -2,7 +2,7 @@
 
 import type { Locale } from "../shared/locales.ts";
 import { localeInfo } from "../shared/locales.ts";
-import type { CalendarDate, Change, Feed, Source } from "./api/types.ts";
+import type { CalendarDate, Change, EventText, Feed, Source } from "./api/types.ts";
 import {
 	addDaysToDateKey,
 	BERLIN_TIME_ZONE,
@@ -231,6 +231,7 @@ export function buildEventJsonLd(
 	occurrences: readonly CalendarDate[],
 	canonicalUrl: string,
 	source: Source | undefined,
+	eventText?: EventText | null,
 ): Record<string, unknown> {
 	const primary = occurrences[0];
 	const statusMap: Record<CalendarDate["status"], string> = {
@@ -251,7 +252,8 @@ export function buildEventJsonLd(
 		};
 		if (d.ends_at) obj.endDate = d.ends_at;
 		else if (d.ends_on) obj.endDate = d.ends_on;
-		if (d.summary) obj.description = d.summary;
+		const descParts = [d.summary, eventText?.text].filter((v): v is string => Boolean(v?.trim()));
+		if (descParts.length > 0) obj.description = descParts.join("\n\n");
 		if (d.place) {
 			obj.location = {
 				"@type": "Place",

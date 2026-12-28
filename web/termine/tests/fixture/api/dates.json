@@ -1447,5 +1447,37 @@
 			"council_meeting": null,
 			"updated_at": "2026-05-15T10:00:00+02:00"
 		}
+	],
+	"texts": [
+		{
+			"event": "10000000-0000-4000-8000-000000000004",
+			"text": "Filmabend mit Einführung im Bürgerhaus.\n\nDas aktuelle Programm steht auf https://kultur.seedorf.invalid/kino-programm und an der Abendkasse.",
+			"source": {
+				"id": "kultur",
+				"name": "Kulturverein Seedorf",
+				"url": "https://quellen.seedorf.invalid/kultur/programm/4"
+			},
+			"licence": "CC-BY-SA-4.0"
+		},
+		{
+			"event": "10000000-0000-4000-8000-000000000009",
+			"text": "Festlicher Gottesdienst mit dem Seedorfer Kirchenchor.\nIm Anschluss gibt es Kirchenkaffee im Gemeindesaal.",
+			"source": {
+				"id": "kirche",
+				"name": "Kirchengemeinde Seedorf",
+				"url": "https://quellen.seedorf.invalid/kirche/termine/9"
+			},
+			"licence": null
+		},
+		{
+			"event": "10000000-0000-4000-8000-000000000008",
+			"text": "Nachbarschaftliche Gärten öffnen ihre Tore für Besucherinnen und Besucher.\n\nFragen vorab an [Kontakt: siehe Quelle].",
+			"source": {
+				"id": "buergerforum",
+				"name": "Bürgerforum Waldhausen",
+				"url": "https://quellen.seedorf.invalid/forum/aktionen/8"
+			},
+			"licence": null
+		}
 	]
 }

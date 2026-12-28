@@ -14,6 +14,7 @@ export type {
 	CouncilMeeting,
 	DateList,
 	DateStatus,
+	EventText,
 	Feed,
 	FeedGroup,
 	FeedList,

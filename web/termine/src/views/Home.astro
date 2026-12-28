@@ -25,6 +25,8 @@ const { initialDates, moreMonths, totalUpcomingCount, remainingUpcomingCount, fu
 	data.dates.dates,
 	todayKey,
 );
+const initialEventIds = new Set(initialDates.map((d) => d.event));
+const initialTexts = (data.dates.texts ?? []).filter((entry) => initialEventIds.has(entry.event));
 
 const description = fill(entry.descriptions[locale], { municipality: portal.municipality });
 const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.length},sources=${data.sources.sources.length}`;
@@ -45,6 +47,7 @@ const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.le
 		{locale}
 		municipality={portal.municipality}
 		{initialDates}
+		{initialTexts}
 		initialWrittenAt={data.dates.written_at}
 		initialTodayKey={todayKey}
 		fixedNowIso={data.fixedNowIso}

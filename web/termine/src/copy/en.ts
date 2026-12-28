@@ -30,7 +30,7 @@ export const en: Copy = {
 		lead: "Public dates across the municipality and its villages — always naming the source.",
 		lastUpdated: "Last updated: {time}",
 		searchLabel: "Search dates",
-		searchPlaceholder: "Search (title, place, organiser, source) …",
+		searchPlaceholder: "Search (title, description, place, organiser, source) …",
 		viewGroupLabel: "Choose view",
 		viewList: "List",
 		viewMonth: "Month",
@@ -121,7 +121,7 @@ export const en: Copy = {
 	},
 	sources: {
 		heading: "Sources",
-		lead: "Every date belongs to the organiser who published it. Here are all sources with their terms and last successful reading.",
+		lead: "Every date belongs to the organiser who published it. We take over the title, time, place, link and — where enabled for a source — its plain description text without contact details; pictures are not taken over. Here are all sources with their terms and last successful reading.",
 		staleWarning: "Stale: not read successfully for more than two days.",
 		kindLabel: "Source kind",
 		kinds: {
@@ -133,7 +133,8 @@ export const en: Copy = {
 		licenceLabel: "Licence",
 		licenceNone: "none stated",
 		fileLicenceNoticeBefore: "This project's calendar file is published under ",
-		fileLicenceNoticeAfter: ". That licence does not cover the sources' own texts.",
+		fileLicenceNoticeAfter:
+			". That licence does not cover the sources' own texts — description texts taken over keep their source's licence (where stated).",
 		lastReadingLabel: "Last successful reading",
 		lastReadingNever: "Not yet read",
 		aheadLabel: "Upcoming dates",
@@ -143,6 +144,8 @@ export const en: Copy = {
 	event: {
 		datesHeading: "Upcoming dates",
 		singleDateHeading: "Date",
+		descriptionHeading: "Description",
+		textSourcePrefix: "Text:",
 		seriesBadge: "Series",
 		placeHeading: "Place",
 		placeUnknown: "No place stated",

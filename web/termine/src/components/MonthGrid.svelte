@@ -1,6 +1,6 @@
 <script lang="ts">
 import { copy } from "../copy/index.ts";
-import type { CalendarDate, Feed, Source } from "../lib/api/types.ts";
+import type { CalendarDate, EventText, Feed, Source } from "../lib/api/types.ts";
 import {
 	addMonthsToMonthKey,
 	buildMonthDayMap,
@@ -20,6 +20,7 @@ interface Props {
 	selectedDay: string;
 	todayKey: string;
 	dates: readonly CalendarDate[];
+	textMap?: ReadonlyMap<string, EventText>;
 	loading?: boolean;
 	locale: Locale;
 	feeds: readonly Feed[];
@@ -35,6 +36,7 @@ const {
 	selectedDay,
 	todayKey,
 	dates,
+	textMap,
 	loading = false,
 	locale,
 	feeds,
@@ -201,7 +203,17 @@ function entryPrefix(d: CalendarDate): string {
 		{#if selectedDayDates.length > 0}
 			<ul class="cal-date-list">
 				{#each selectedDayDates as d (d)}
-					<DateCard date={d} {locale} {feeds} {sourceMap} {villageLabels} {builtEventSet} {referenceYear} {todayKey} />
+					<DateCard
+						date={d}
+						eventText={textMap?.get(d.event)}
+						{locale}
+						{feeds}
+						{sourceMap}
+						{villageLabels}
+						{builtEventSet}
+						{referenceYear}
+						{todayKey}
+					/>
 				{/each}
 			</ul>
 		{:else}

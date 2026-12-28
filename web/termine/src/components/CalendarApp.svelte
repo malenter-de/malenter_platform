@@ -2,7 +2,7 @@
 import { onMount } from "svelte";
 import { copy } from "../copy/index.ts";
 import { monthArchiveRoute } from "../i18n/pages.ts";
-import type { CalendarDate, Feed, Source } from "../lib/api/types.ts";
+import type { CalendarDate, EventText, Feed, Source } from "../lib/api/types.ts";
 import {
 	countUpcomingByFeed,
 	fetchValidDateList,
@@ -23,6 +23,7 @@ import {
 	formatMonthHeading,
 	formatVillageLabel,
 } from "../lib/format.ts";
+import { buildEventTextMap } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import CalendarControls from "./CalendarControls.svelte";
@@ -37,6 +38,7 @@ interface Props {
 	locale: Locale;
 	municipality: string;
 	initialDates: readonly CalendarDate[];
+	initialTexts?: readonly EventText[];
 	initialWrittenAt: string;
 	initialTodayKey: string;
 	fixedNowIso: string | null;
@@ -54,6 +56,7 @@ const {
 	locale,
 	municipality,
 	initialDates,
+	initialTexts = [],
 	initialWrittenAt,
 	initialTodayKey,
 	fixedNowIso,
@@ -74,6 +77,8 @@ const builtEventSet = $derived(new Set(builtEventIds));
 
 // svelte-ignore state_referenced_locally
 let allDates = $state<readonly CalendarDate[]>(initialDates);
+// svelte-ignore state_referenced_locally
+let allTexts = $state<readonly EventText[]>(initialTexts);
 // svelte-ignore state_referenced_locally
 let writtenAt = $state<string>(initialWrittenAt);
 // svelte-ignore state_referenced_locally
@@ -99,8 +104,10 @@ let visibleLimit = $state(Math.max(PAGE_BATCH_SIZE, initialDates.length));
 const defaultMonth = $derived(todayKey.slice(0, 7));
 const referenceYear = $derived(Number.parseInt(todayKey.slice(0, 4), 10));
 
+const textMap = $derived(buildEventTextMap(allTexts));
+
 // Precompute search haystacks, Berlin end-dates and canonical sort order once per dataset load.
-const preparedIndex = $derived(prepareDateIndex(allDates, todayKey, villageLabels));
+const preparedIndex = $derived(prepareDateIndex(allDates, todayKey, villageLabels, allTexts));
 
 const allUpcomingDates = $derived(preparedIndex.filter((e) => e.displayDay !== null).map((e) => e.date));
 
@@ -283,6 +290,7 @@ onMount(() => {
 			const live = await fetchValidDateList("/api/v1/dates.json", controller.signal, LIVE_FETCH_TIMEOUT_MS);
 			if (live) {
 				allDates = live.dates;
+				allTexts = live.texts ?? [];
 				writtenAt = live.written_at;
 				fullDatasetLoaded = true;
 				return;
@@ -291,6 +299,7 @@ onMount(() => {
 				const built = await fetchValidDateList(builtDatesUrl, controller.signal);
 				if (built) {
 					allDates = built.dates;
+					allTexts = built.texts ?? [];
 					writtenAt = built.written_at;
 					fullDatasetLoaded = true;
 				}
@@ -368,6 +377,7 @@ onMount(() => {
 		selectedDay={tag}
 		{todayKey}
 		dates={monthFilteredDates}
+		{textMap}
 		loading={loadingFullData && !fullDatasetLoaded}
 		{locale}
 		{feeds}
@@ -402,7 +412,7 @@ onMount(() => {
 	</section>
 {:else}
 	<div class="cal-days" data-day-list>
-		{#each visibleDays as group (group.dayKey)}
+		{#each visibleDays as group (group.groupKey)}
 			<section class="cal-day-section" class:is-today={group.isToday} data-day={group.dayKey}>
 				<h2 class="cal-day-heading">
 					{#if group.isToday}
@@ -417,6 +427,7 @@ onMount(() => {
 					{#each group.dates as d (d)}
 						<DateCard
 							date={d}
+							eventText={textMap.get(d.event)}
 							{locale}
 							{feeds}
 							{sourceMap}

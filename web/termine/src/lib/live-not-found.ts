@@ -9,7 +9,7 @@ import { copy } from "../copy/index.ts";
 import { eventIcsRoute, eventRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type { CalendarDate, DateList } from "./api/types.ts";
+import type { CalendarDate, DateList, EventText } from "./api/types.ts";
 import {
 	compareDatesWithinDay,
 	fetchValidDateList,
@@ -19,6 +19,8 @@ import {
 	urlHost,
 } from "./calendar-logic.ts";
 import { formatDateTimeRange, formatDayHeading, formatMultiDayUntil } from "./format.ts";
+import { resolveCalendarLicence } from "./licences.ts";
+import { findEventText, linkifyPlainText } from "./text-format.ts";
 
 const DE_EVENT_RE = /^\/termin\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 const EN_EVENT_RE = /^\/en\/event\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
@@ -84,12 +86,74 @@ function renderNotFound(root: HTMLElement, locale: Locale): void {
 	root.append(section);
 }
 
+function buildDescriptionBox(locale: Locale, eventText: EventText): HTMLElement | null {
+	const paragraphs = linkifyPlainText(eventText.text);
+	if (paragraphs.length === 0) return null;
+	const t = copy[locale];
+	const box = el("section", { class: "arbo-surface cal-box", "data-event-description": "true" });
+	box.append(el("h2", { class: "display-md" }, t.event.descriptionHeading));
+	const bodyAttrs: Record<string, string> = { class: "cal-description-text", "data-event-description-body": "true" };
+	if (locale === "en") bodyAttrs.lang = "de";
+	const body = el("div", bodyAttrs);
+	for (const para of paragraphs) {
+		const p = el("p");
+		para.lines.forEach((line, lineIdx) => {
+			if (lineIdx > 0) p.append(el("br"));
+			for (const seg of line) {
+				if (seg.kind === "link") {
+					p.append(el("a", { class: "cal-source-link", href: seg.href, rel: "nofollow noopener" }, seg.label));
+				} else {
+					p.append(document.createTextNode(seg.value));
+				}
+			}
+		});
+		body.append(p);
+	}
+	box.append(body);
+
+	const attrP = el("p", {
+		class: "cal-meta-line cal-description-attribution",
+		"data-event-text-attribution": "true",
+	});
+	attrP.append(document.createTextNode(`${t.event.textSourcePrefix} `));
+	const safeSrc = safeHttpUrl(eventText.source.url);
+	if (safeSrc) {
+		attrP.append(
+			el(
+				"a",
+				{ class: "cal-source-link", href: safeSrc, rel: "noopener noreferrer external" },
+				`${eventText.source.name} (${urlHost(safeSrc)})`,
+			),
+		);
+	} else {
+		attrP.append(el("span", {}, eventText.source.name));
+	}
+	if (eventText.licence) {
+		const lic = resolveCalendarLicence(eventText.licence);
+		attrP.append(document.createTextNode(" · "));
+		if (lic.url) {
+			attrP.append(
+				el(
+					"a",
+					{ class: "cal-source-link", href: lic.url, rel: "noopener noreferrer external" },
+					`${lic.name[locale]} (${urlHost(lic.url)})`,
+				),
+			);
+		} else {
+			attrP.append(el("span", {}, lic.name[locale]));
+		}
+	}
+	box.append(attrP);
+	return box;
+}
+
 function renderResolvedEvent(
 	root: HTMLElement,
 	locale: Locale,
 	targetId: string,
 	redirected: boolean,
 	occurrences: readonly CalendarDate[],
+	eventText: EventText | null,
 ): void {
 	const t = copy[locale];
 	const primary = occurrences[0];
@@ -204,7 +268,12 @@ function renderResolvedEvent(
 	const backP = el("p");
 	backP.append(el("a", { class: "cal-source-link", href: PAGE_BY_KEY.home.paths[locale] }, `← ${t.event.backToList}`));
 
-	root.append(datesBox, sourceBox, backP);
+	const descBox = eventText ? buildDescriptionBox(locale, eventText) : null;
+	if (descBox) {
+		root.append(datesBox, descBox, sourceBox, backP);
+	} else {
+		root.append(datesBox, sourceBox, backP);
+	}
 	document.title = primary.title;
 }
 
@@ -234,5 +303,6 @@ export async function hydrateNotFoundEvent(): Promise<void> {
 		renderNotFound(root, locale);
 		return;
 	}
-	renderResolvedEvent(root, locale, resolved.targetId, resolved.redirected, resolved.occurrences);
+	const eventText = findEventText(dateList.texts, resolved.targetId);
+	renderResolvedEvent(root, locale, resolved.targetId, resolved.redirected, resolved.occurrences, eventText);
 }

@@ -2,7 +2,7 @@
 // the calendar portal. Re-exports date-keys and url-safety helpers so callers
 // keep one import point. Computes no rules about dates.
 
-import type { CalendarDate, Feed } from "./api/types.ts";
+import type { CalendarDate, EventText, Feed } from "./api/types.ts";
 import {
 	addDaysToDateKey,
 	addMonthsToMonthKey,
@@ -42,6 +42,7 @@ export interface UrlViewState extends CalendarFilters {
 }
 
 export interface DayGroup {
+	readonly groupKey: string;
 	readonly dayKey: string;
 	readonly isToday: boolean;
 	readonly isTomorrow: boolean;
@@ -57,7 +58,9 @@ export interface CoveringFeedMatch {
 
 export interface PreparedDate {
 	readonly date: CalendarDate;
+	readonly titleHaystack: string;
 	readonly haystack: string;
+	readonly textHaystack: string;
 	readonly effectiveEndOn: string;
 	readonly displayDay: string | null;
 	readonly startTimeHHMM: string;
@@ -101,12 +104,23 @@ export function buildSearchHaystack(d: CalendarDate, villageLabel?: string | nul
 /**
  * Precompute normalized search haystacks, Berlin end-dates, display days and
  * canonical sort order once per dataset load so interactive search stays < 10 ms.
+ * Each unique event description text is normalized once regardless of series length.
  */
 export function prepareDateIndex(
 	dates: readonly CalendarDate[],
 	todayKey: string,
 	villageLabels: Readonly<Record<string, string>>,
+	texts?: readonly EventText[],
 ): PreparedDate[] {
+	const normalizedTexts = new Map<string, string>();
+	if (texts) {
+		for (let i = 0; i < texts.length; i += 1) {
+			const entry = texts[i];
+			if (entry.text) {
+				normalizedTexts.set(entry.event, normalizeSearchText(entry.text));
+			}
+		}
+	}
 	const entries: PreparedDate[] = new Array(dates.length);
 	for (let i = 0; i < dates.length; i += 1) {
 		const d = dates[i];
@@ -114,7 +128,9 @@ export function prepareDateIndex(
 		const displayDay = effectiveEndOn < todayKey ? null : d.starts_on < todayKey ? todayKey : d.starts_on;
 		entries[i] = {
 			date: d,
+			titleHaystack: normalizeSearchText(d.title),
 			haystack: buildSearchHaystack(d, d.place?.village ? villageLabels[d.place.village] : null),
+			textHaystack: normalizedTexts.get(d.event) ?? "",
 			effectiveEndOn,
 			displayDay,
 			startTimeHHMM: d.starts_at ? getBerlinTimeHHMM(d.starts_at) : "",
@@ -136,7 +152,11 @@ export function prepareDateIndex(
 	return entries;
 }
 
-/** Filter a pre-indexed, pre-sorted date array in a single linear pass without Intl allocations. */
+/**
+ * Filter a pre-indexed, pre-sorted date array in a single linear pass without Intl allocations.
+ * When a search query is active, matches words in title, metadata and description text,
+ * ranking title hits strictly before non-title hits while preserving chronological order within each tier.
+ */
 export function filterPreparedDates(
 	entries: readonly PreparedDate[],
 	filters: CalendarFilters,
@@ -157,7 +177,23 @@ export function filterPreparedDates(
 		rangeStart = todayKey;
 		rangeEnd = getMonthRange(todayKey.slice(0, 7)).endKey;
 	}
-	const out: PreparedDate[] = [];
+	if (tokens.length === 0) {
+		const out: PreparedDate[] = [];
+		for (let i = 0; i < entries.length; i += 1) {
+			const entry = entries[i];
+			const d = entry.date;
+			if (!includePast && entry.displayDay === null) continue;
+			if (rangeStart && rangeEnd && (d.starts_on > rangeEnd || entry.effectiveEndOn < rangeStart)) continue;
+			if (filters.ort && d.place?.village !== filters.ort) continue;
+			if (filters.art && d.category !== filters.art) continue;
+			if (filters.quelle && d.source.id !== filters.quelle) continue;
+			out.push(entry);
+		}
+		return out;
+	}
+	const allTitleMatches: PreparedDate[] = [];
+	const someTitleMatches: PreparedDate[] = [];
+	const otherMatches: PreparedDate[] = [];
 	for (let i = 0; i < entries.length; i += 1) {
 		const entry = entries[i];
 		const d = entry.date;
@@ -166,19 +202,25 @@ export function filterPreparedDates(
 		if (filters.ort && d.place?.village !== filters.ort) continue;
 		if (filters.art && d.category !== filters.art) continue;
 		if (filters.quelle && d.source.id !== filters.quelle) continue;
-		if (tokens.length > 0) {
-			let matched = true;
-			for (let t = 0; t < tokens.length; t += 1) {
-				if (!entry.haystack.includes(tokens[t])) {
-					matched = false;
-					break;
-				}
+		let matched = true;
+		let titleHits = 0;
+		for (let t = 0; t < tokens.length; t += 1) {
+			const tok = tokens[t];
+			if (entry.titleHaystack.includes(tok)) {
+				titleHits += 1;
+			} else if (!entry.haystack.includes(tok) && !entry.textHaystack.includes(tok)) {
+				matched = false;
+				break;
 			}
-			if (!matched) continue;
 		}
-		out.push(entry);
+		if (!matched) continue;
+		if (titleHits === tokens.length) allTitleMatches.push(entry);
+		else if (titleHits > 0) someTitleMatches.push(entry);
+		else otherMatches.push(entry);
 	}
-	return out;
+	if (someTitleMatches.length === 0 && otherMatches.length === 0) return allTitleMatches;
+	if (allTitleMatches.length === 0 && someTitleMatches.length === 0) return otherMatches;
+	return [...allTitleMatches, ...someTitleMatches, ...otherMatches];
 }
 
 /** Group up to `limit` pre-sorted upcoming PreparedDate entries into day headings in O(limit). */
@@ -198,6 +240,7 @@ export function groupPreparedDatesLimited(
 		if (entry.displayDay !== currentDay) {
 			if (currentDay) {
 				groups.push({
+					groupKey: `${currentDay}#${groups.length}`,
 					dayKey: currentDay,
 					isToday: currentDay === todayKey,
 					isTomorrow: currentDay === tomorrowKey,
@@ -213,6 +256,7 @@ export function groupPreparedDatesLimited(
 	}
 	if (currentDay) {
 		groups.push({
+			groupKey: `${currentDay}#${groups.length}`,
 			dayKey: currentDay,
 			isToday: currentDay === todayKey,
 			isTomorrow: currentDay === tomorrowKey,

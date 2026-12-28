@@ -183,6 +183,23 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 			if (!isString(r.from) || !isString(r.to)) return false;
 		}
 	}
+	if (rec.texts !== undefined) {
+		if (!Array.isArray(rec.texts)) return false;
+		for (let i = 0; i < rec.texts.length; i += 1) {
+			const entry = rec.texts[i];
+			if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return false;
+			const t = entry as Record<string, unknown>;
+			if (
+				!isString(t.event) ||
+				!isString(t.text) ||
+				t.text.trim() === "" ||
+				!isValidSourceRef(t.source) ||
+				!isNullableString(t.licence)
+			) {
+				return false;
+			}
+		}
+	}
 	for (let i = 0; i < rec.dates.length; i += 1) {
 		const item = rec.dates[i];
 		if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
