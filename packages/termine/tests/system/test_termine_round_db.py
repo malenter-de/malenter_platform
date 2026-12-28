@@ -375,3 +375,22 @@ def test_termine_round_collected_readings_end_to_end_on_postgres(
                 fetch_verify=main_srv.client_ssl_context(),
             )
             assert "source council: state=missing(held)" in format_round_report(r3)
+
+            # +12h: NUL byte in collected title -> held as damaged without crashing PostgreSQL round.
+            nul_reading = reading_to_json(reading).replace(
+                "Hauptausschuss", "Haupt\\u0000ausschuss"
+            )
+            cdn_state["body"] = nul_reading.replace(
+                t0.isoformat(), (t0 + timedelta(hours=11)).isoformat()
+            ).encode("utf-8")
+            r4 = run_round(
+                conn,
+                instance_dir=inst,
+                state_dir=tmp_path / "state",
+                originals_dir=tmp_path / "originals",
+                dry_run=True,
+                dry_run_out=tmp_path / "out",
+                as_of=t0 + timedelta(hours=12),
+                fetch_verify=main_srv.client_ssl_context(),
+            )
+            assert "source council: state=damaged(held)" in format_round_report(r4)

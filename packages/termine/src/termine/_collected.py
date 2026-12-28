@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 import psycopg
 
-from event_feeds import Reading, ReadingValidationError, reading_from_json
+from event_feeds import EventTime, LocalDateTime, Reading, ReadingValidationError, reading_from_json
 from malenter.load import LoadError
 from termine._fetch_http import keep_prev_state, parse_retry_after
 from termine._fetch_transport import (
@@ -260,6 +260,55 @@ def collect_readings(
     return CollectRoundResult(fetched_at=now, outcomes=tuple(outcomes))
 
 
+def _is_valid_text(val: str | None) -> bool:
+    if val is None:
+        return True
+    if "\x00" in val:
+        return False
+    try:
+        val.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _is_valid_event_time(val: EventTime | None) -> bool:
+    if not isinstance(val, LocalDateTime):
+        return True
+    try:
+        val.at.astimezone(UTC)
+    except OverflowError, ValueError, OSError:
+        return False
+    return True
+
+
+def reading_data_is_safe(reading: Reading) -> bool:
+    """Return False when a codec-accepted reading contains NUL, lone surrogates or overflowing timestamps."""
+    try:
+        reading.fetched_at.astimezone(UTC)
+    except OverflowError, ValueError, OSError:
+        return False
+    if not _is_valid_text(reading.address) or not _is_valid_text(reading.sha256):
+        return False
+    for rec in reading.records:
+        for text in (
+            rec.key,
+            rec.event_key,
+            rec.title,
+            rec.location_text,
+            rec.url,
+            rec.rule,
+            rec.licence,
+            *rec.categories_text,
+        ):
+            if not _is_valid_text(text):
+                return False
+        for ev_time in (rec.start, rec.end, rec.recurrence_id, *rec.dates, *rec.exdates):
+            if not _is_valid_event_time(ev_time):
+                return False
+    return True
+
+
 def validate_reading_file(
     path: Path,
     *,
@@ -292,13 +341,21 @@ def validate_reading_file(
     try:
         text = raw_bytes.decode("utf-8")
         reading = reading_from_json(text)
-    except UnicodeDecodeError, ReadingValidationError:
+    except UnicodeDecodeError, ReadingValidationError, ValueError, OverflowError:
+        return (None, "damaged")
+
+    if not reading_data_is_safe(reading):
         return (None, "damaged")
 
     if reading.address != source.address:
         return (None, "foreign")
 
-    if reading.fetched_at.astimezone(UTC) > now.astimezone(UTC) + FUTURE_GRACE:
+    try:
+        fetched_utc = reading.fetched_at.astimezone(UTC)
+    except OverflowError, ValueError, OSError:
+        return (None, "damaged")
+
+    if fetched_utc > now.astimezone(UTC) + FUTURE_GRACE:
         return (None, "future")
 
     return (reading, None)

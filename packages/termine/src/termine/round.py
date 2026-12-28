@@ -25,6 +25,7 @@ import psycopg
 from event_feeds import Reading
 from malenter.config import ConfigError
 from malenter.instance import load_instance
+from malenter.load import LoadError
 from malenter.sandbox import DEFAULT_LIMITS, SandboxLimits
 from termine._collected import (
     BadReadingFinding,
@@ -282,13 +283,15 @@ def run_round(
                     now=now,
                     ensure_idle=ensure_idle_connection,
                 )
-                held_bad_ids = {f.source_id for f in bad_readings if f.source_id in sources}
+                bad_findings_list: list[BadReadingFinding] = list(bad_readings)
+                held_bad_ids = {f.source_id for f in bad_findings_list if f.source_id in sources}
 
-                to_load: list[tuple[CalendarSource, Reading, int | None]] = []
+                to_load: list[tuple[CalendarSource, Reading, int | None, bool]] = []
                 for src, _path, reading in discover_reading_files(read_out_dir, sources):
                     if src.id not in held_bad_ids:
-                        to_load.append((src, reading, http_status_by_source.get(src.id)))
-                to_load.extend(ext_to_load)
+                        to_load.append((src, reading, http_status_by_source.get(src.id), False))
+                for src, reading, http_st in ext_to_load:
+                    to_load.append((src, reading, http_st, True))
                 to_load.sort(key=lambda item: (item[0].id, item[1].fetched_at.astimezone(UTC)))
 
                 had_release_pending = round_state.release_pending
@@ -297,16 +300,45 @@ def run_round(
                     save_round_state(round_state_path, round_state)
 
                 load_reports: list[LoadReport] = []
-                for src, reading, http_st in to_load:
-                    load_reports.append(
-                        load_reading(
-                            conn,
-                            reading,
-                            source=src,
-                            http_status=http_st,
-                            zone=zone,
+                runtime_bad_ids: set[str] = set()
+                for src, reading, http_st, is_external in to_load:
+                    if is_external and src.id in runtime_bad_ids:
+                        continue
+                    if is_external:
+                        try:
+                            load_reports.append(
+                                load_reading(
+                                    conn,
+                                    reading,
+                                    source=src,
+                                    http_status=http_st,
+                                    zone=zone,
+                                )
+                            )
+                        except (
+                            OverflowError,
+                            UnicodeEncodeError,
+                            ValueError,
+                            TypeError,
+                            psycopg.DataError,
+                            LoadError,
+                        ):
+                            ensure_idle_connection(conn)
+                            runtime_bad_ids.add(src.id)
+                            bad_findings_list.append(
+                                BadReadingFinding(source_id=src.id, kind="damaged")
+                            )
+                    else:
+                        load_reports.append(
+                            load_reading(
+                                conn,
+                                reading,
+                                source=src,
+                                http_status=http_st,
+                                zone=zone,
+                            )
                         )
-                    )
+                bad_readings = tuple(bad_findings_list)
                 final_release_pending = had_release_pending or load_mutated_db(load_reports)
                 if (
                     round_state.pending_fetch_records
