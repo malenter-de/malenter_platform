@@ -16,6 +16,7 @@ members = [
     "finanzstatistik",
     "haushalt",
     "haushaltsrecht",
+    "kslplus",
     "malenter-platform",
     "termine",
     "wahlen",
@@ -1075,6 +1076,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/34/a2/750f1bbc5f022635b
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c9/bd/56c061ae28d90a062c6155a9a4932a2ecb6afb075674507344f2d1921be2/jupyterlab_server-2.29.0-py3-none-any.whl", hash = "sha256:d2d164e8bc14340afc1dfcc6bddfb31165800af41d94cbf6cae29d1ad96eb993", size = 60248, upload-time = "2026-12-08T11:23:08.192Z" },
 ]
+
+[[package]]
+name = "kslplus"
+version = "0.1.0"
+source = { editable = "packages/kslplus" }
+dependencies = [
+    { name = "malenter-platform" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "malenter-platform", editable = "packages/malenter" }]
 
 [[package]]
 name = "lark"

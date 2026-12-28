@@ -1131,7 +1131,7 @@ if (supplementedPlanYears.length > 0) {
 											)}
 									</th>
 									<td class="num">{doc.plan_year}</td>
-									<td class="num">{doc.pages}</td>
+									<td class="num">{doc.pages || "–"}</td>
 									<td class="doc-cell-counts">{joinInlineParts(countParts)}</td>
 									<td class="doc-cell-link">
 										<a class="source-doc-link doc-ext-link" href={doc.official_url} rel="noopener noreferrer external">

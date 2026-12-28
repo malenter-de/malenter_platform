@@ -188,7 +188,9 @@ def _run_load(args: argparse.Namespace) -> LoadResult:
     instance = load_instance(args.instance)
     source = load_source(args.instance, args.source)
     # Verify the file is known in the source state before spending time parsing.
-    source.find_document(args.pdf.name, file_bytes=args.pdf.stat().st_size)
+    declared = source.find_document(
+        args.pdf.name, file_bytes=args.pdf.stat().st_size, path=args.pdf
+    )
 
     url = config.database_url()
     conninfo = db.psycopg_url(url)
@@ -198,6 +200,7 @@ def _run_load(args: argparse.Namespace) -> LoadResult:
         reader=source.reader,
         profile=instance.profile,
         intake_exceptions=instance.intake_exceptions,
+        declared=declared,
     )
     with psycopg.connect(conninfo) as conn:
         return load_reading(
@@ -212,6 +215,7 @@ def _run_load(args: argparse.Namespace) -> LoadResult:
             fetched_at=fetched_at,
             parser=parser_name,
             parser_version=parser_version,
+            declared=declared,
         )
 
 

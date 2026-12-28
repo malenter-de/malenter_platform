@@ -3829,7 +3829,7 @@ def _build_unit_tables(
                     line_page = first_row.replaced_page
                 elif first_row.page is not None:
                     line_page = first_row.page
-                elif pages:
+                elif pages and all(r.source_line is None for r in pos_rows):
                     line_page = pages[0]
                 else:
                     line_page = None

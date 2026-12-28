@@ -192,8 +192,10 @@ class TestMalenteCalendarDeclarations:
 
         by_slug = places.by_slug()
         assert len(by_slug) == 25
-        # Bosau is outside (documented in calendar-2026-12.md); Timmdorf addresses carry area.
-        assert by_slug["st-petri-bosau"].outside is True
+        # Bosau is outside (documented in calendar-2026-12.md), as are the two towns on the
+        # coast whose own postcodes the parish prints; Timmdorf addresses carry area.
+        for slug in ("st-petri-bosau", "nicolaiblick", "gemeindehaus-scharbeutz"):
+            assert by_slug[slug].outside is True
         for slug in (
             "feuerwehrhaus-timmdorf",
             "landgasthof-kasch",

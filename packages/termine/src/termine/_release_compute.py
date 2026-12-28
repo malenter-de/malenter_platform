@@ -24,6 +24,7 @@ from termine._release_fields import (
     resolve_event_tags,
     resolve_event_text,
     resolve_place_fields,
+    split_shown_and_joined,
     start_key,
 )
 from termine._release_models import (
@@ -67,6 +68,10 @@ __all__ = [
 ]
 
 
+# The organiser's own calendar and an authority's: a date of theirs elsewhere is theirs.
+_OWN_CALENDAR_RANKS = frozenset({1, 2})
+
+
 def compute_published_rows(
     *,
     ars: str,
@@ -96,20 +101,10 @@ def compute_published_rows(
     base_site = portal_site.rstrip("/")
 
     # Only events belonging to released sources are eligible.
-    released_events = [ev for ev in events if ev.source_id in released_sources]
-    released_by_id = {ev.id: ev for ev in released_events}
-
-    # If a released event points to an unreleased leader, ignore the unreleased leader
-    # so nothing of the unreleased source leaks and the released event still stands.
-    shown_events: list[RawEventRow] = []
-    joined_events: list[RawEventRow] = []
-    joined_children_by_leader: dict[int, list[RawEventRow]] = defaultdict(list)
-    for ev in released_events:
-        if ev.joined_into is not None and ev.joined_into in released_by_id:
-            joined_events.append(ev)
-            joined_children_by_leader[ev.joined_into].append(ev)
-        else:
-            shown_events.append(ev)
+    shown_events, joined_events, joined_children_by_leader = split_shown_and_joined(
+        events, released_sources
+    )
+    released_by_id = {ev.id: ev for ev in (*shown_events, *joined_events)}
 
     date_rows: list[tuple[Any, ...]] = []
     text_rows: list[tuple[Any, ...]] = []
@@ -177,11 +172,13 @@ def compute_published_rows(
         for occ in ev_occs:
             if not in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
                 continue
-            emitted_any_date = True
-            slot_key = make_slot_key(occ.original_starts_on, occ.original_start_time)
             place_name, place_addr, place_village, place_outside, place_lat, place_lon = (
                 resolve_place_fields(occurrence_places.get(occ.id), places_by_id)
             )
+            if place_outside and src.rank not in _OWN_CALENDAR_RANKS:
+                continue
+            emitted_any_date = True
+            slot_key = make_slot_key(occ.original_starts_on, occ.original_start_time)
             matched_feeds = match_occurrence_feeds(
                 feeds_catalog,
                 category=ev.category,

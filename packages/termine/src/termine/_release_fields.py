@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
+from event_feeds.normalize import normalize_for_key
 from malenter.freeze import format_iso_utc
 from termine._match_views import OccurrencePlace
 from termine._release_models import RawEventRow, RawOccurrenceRow, RawPlaceInfo
@@ -137,10 +140,73 @@ def resolve_event_text(
     return None
 
 
+class EventView(Protocol):
+    """What decides whether an event is shown, and with which tags."""
+
+    @property
+    def id(self) -> int: ...
+    @property
+    def title(self) -> str: ...
+    @property
+    def source_id(self) -> str: ...
+    @property
+    def joined_into(self) -> int | None: ...
+    @property
+    def corrected(self) -> tuple[str, ...]: ...
+    @property
+    def tags(self) -> tuple[str, ...]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class EventTagRow:
+    """The few columns of ``termine.event`` that satisfy :class:`EventView`."""
+
+    id: int
+    public_id: str
+    title: str
+    source_id: str
+    joined_into: int | None
+    corrected: tuple[str, ...]
+    tags: tuple[str, ...]
+
+
+def split_shown_and_joined[E: EventView](
+    events: Iterable[E],
+    released_sources: Mapping[str, CalendarSource],
+) -> tuple[list[E], list[E], dict[int, list[E]]]:
+    """Return ``(shown, joined, joined events by leader id)`` of the released sources.
+
+    A released event under an unreleased leader is shown on its own, so nothing
+    of the unreleased source leaks and the released event still stands.
+    """
+    skipped_titles = {
+        source_id: {normalize_for_key(title) for title in src.quirks.skip_titles}
+        for source_id, src in released_sources.items()
+    }
+    released = [
+        ev
+        for ev in events
+        if ev.source_id in released_sources
+        # Read before its title was declared: gone at once, never a "withdrawn" date.
+        and normalize_for_key(ev.title) not in skipped_titles[ev.source_id]
+    ]
+    released_ids = {ev.id for ev in released}
+    shown: list[E] = []
+    joined: list[E] = []
+    children: dict[int, list[E]] = defaultdict(list)
+    for ev in released:
+        if ev.joined_into is not None and ev.joined_into in released_ids:
+            joined.append(ev)
+            children[ev.joined_into].append(ev)
+        else:
+            shown.append(ev)
+    return shown, joined, children
+
+
 def resolve_event_tags(
-    ev: RawEventRow,
+    ev: EventView,
     *,
-    joined_children: Sequence[RawEventRow],
+    joined_children: Sequence[EventView],
     tags_catalog: TagsCatalog | None,
 ) -> tuple[str, ...]:
     """Return ordered declared tag slugs for a shown event, omitting undeclared slugs."""

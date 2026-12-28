@@ -556,8 +556,8 @@ is still open stands there, "What is decided".)*
 | **K1** | **The dates flow** | Every feed of the [research note](docs/research/calendar-2026-12.md) is read on its schedule for two weeks; a date moved, one withdrawn and one broken source were each handled as the [draft contract](spec/draft/termine/README.md) says |
 | **K2** | **To subscribe to** | The fixed calendars lie at their final address and have been subscribed to on an iPhone, an Android phone, in Google, Outlook and Thunderbird; a change arrives in each |
 | **K3** | **The page** | A resident finds what is on this weekend in their village on the first screen of a phone, subscribes, and reaches the source of any date |
-| **K4** | **Proposals** | Pages without a feed and sent-in dates wait in the console with their source beside them and can be released there or through its API; the error rate of the model that reads and of the agent that releases is known and written down |
-| **K5** | **Organisers** | Decided on what K4 has shown: whether anyone needs an account |
+| **K4** | **Proposals** | Pages without a feed wait in the console with their source beside them and can be released there or through its API; the error rate of the model that reads and of the agent that releases is known and written down |
+| **K5** | **People** | Someone an admin has released enters a date in a few minutes and sees it in the calendar; someone else cannot |
 
 ### Before any package
 
@@ -582,7 +582,7 @@ is still open stands there, "What is decided".)*
 | `te-deploy` | The page's upload by one button and once a day (`.github/workflows/termine.yml`), beside the feeds in one folder; redirects, the 404 page, live check, sitemap | `te-web`, `wa-deploy` | `.github/workflows/`, `scripts/` | default | A full upload leaves every feed as it was; the live check passes |
 | `te-review` | The proposals in `intake`, the console and its API ([draft](spec/draft/termine/console.openapi.yaml)), in the tailnet, without a password | `te-match` | any migration | ux | A proposal is decided with one key, its source in view; an agent releases a clear one through the API and is refused the others; every decision can be undone |
 | `te-extract` | The labelled set, the model's call, the program's checks | `te-review` | | deep | Both models are measured on the set; a page that addresses the model yields at most a marked proposal |
-| `te-submit` | Form, link, picture, confirmation by mail, privacy statement | `te-extract` | | deep | A stranger's date reaches the review and nothing else |
+| `te-submit` | Dates and, with a permission, calendars entered by people an admin released once ([idea](docs/ideas/calendar.md), "Dates from people"), signed in with the platform's one account ([idea](docs/ideas/accounts.md): `ac-trial`, `ac-login`; Kyell, 2026-12-28) | `te-run`, `ac-login` | any migration, `deploy/` | deep | Nothing of a person who was not released appears anywhere; a released person's date does without a click; blocking takes all of it back |
 
 The subdomain, its certificate and two uploads limited to its directory stand
 since 2026-12-25. The order from here: `te-council`, `te-texts`, `te-tags`, `te-run`;

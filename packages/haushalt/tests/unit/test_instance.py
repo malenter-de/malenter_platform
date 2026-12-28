@@ -18,6 +18,8 @@ from haushalt.instance import (
     InstanceConfigError,
     PortalConfig,
     Refile,
+    SourceConfig,
+    StateDocument,
     load_corrections,
     load_instance,
     load_source,
@@ -2161,3 +2163,34 @@ def test_load_instance_requires_known_state_and_attaches_profile(tmp_path: Path)
     cfg = load_instance(tmp_path)
     assert cfg.state == "SH"
     assert cfg.profile is SCHLESWIG_HOLSTEIN
+
+
+def test_find_document_prefers_the_archived_path_over_shared_names(tmp_path: Path) -> None:
+    """Answers of one data interface share their file names and have no URL of their own."""
+    documents = tuple(
+        StateDocument(
+            url="https://example.invalid/?year=2026",
+            title=title,
+            kind="budget_plan",
+            year=2026,
+            bytes=10,
+            archive_path=f"2026-12-28/2026/{folder}/lines.json",
+        )
+        for folder, title in (("plan_1", "draft"), ("plan_4", "adopted"))
+    )
+    source = SourceConfig(
+        id="portal",
+        title="Portal",
+        publisher="Musterstadt",
+        address="https://example.invalid/",
+        licence=None,
+        terms=None,
+        documents=documents,
+        toml_path=tmp_path / "portal.toml",
+        state_path=tmp_path / "portal.state.json",
+        reader="kslplus",
+    )
+    path = tmp_path / "2026-12-28" / "2026" / "plan_4" / "lines.json"
+    assert source.find_document("lines.json", file_bytes=10, path=path).title == "adopted"
+    with pytest.raises(DocumentNotInStateError):
+        source.find_document("lines.json", path=tmp_path / "lines.json")

@@ -34,10 +34,10 @@ and the page says who that is.
 | Does it need a real service? | **A small one, always on, that nobody visits.** It takes in the sources' answers every few hours and writes files. The files are served by the webspace, like the budget portal |
 | Is sapling big enough? | **Yes** for the reader and the calendar's own data; measured, not guessed |
 | How fast are updates? | **Our page within a few hours; the reader's calendar when their app next looks,** which for Google is several hours more. No server can change that |
-| CalDAV? | **Not for reading.** A subscription address (iCalendar) works in every app without an account. CalDAV is for writing, and comes with organisers' accounts if at all |
+| CalDAV? | **Not for reading.** A subscription address (iCalendar) works in every app without an account. CalDAV is for writing, and released people enter their dates on a page |
 | Existing software or our own? | **Our own on the platform, with ready parts:** a parser for iCalendar, and a month table of our own in Svelte. The finished projects show dates well, but none keeps source, change and village, and that is the work |
-| Scraping Facebook? | **No.** Meta forbids it without permission, and the official way needs a verified business. Instead anyone can send in a link or a photo of the poster, and the model reads that |
-| Sign-in with Google, Apple, Meta? | **Not at first, and Meta never.** Sending in a date needs no account. A club with a calendar of its own gives us its address and is done |
+| Scraping Facebook? | **No.** Meta forbids it without permission, and the official way needs a verified business. A released person enters the date instead |
+| Sign-in with Google, Apple, Meta? | **No.** Who enters dates is released once by an admin and signs in with the platform's own account ([accounts.md](accounts.md)). A club with a calendar of its own gives us its address and is done |
 
 ## Two ways in
 
@@ -48,12 +48,11 @@ flowchart LR
   end
   subgraph proposed [Lane 2: proposals]
     H[Pages without a feed]
-    S[Sent in: form, link, photo]
     H --> M[Model reads]
-    S --> M
     M --> Q[Release: console or API]
   end
   F --> E[(termine)]
+  S[Entered by released people] --> E
   Q --> E
   E --> P[(published)]
   P --> I[.ics, .json, RSS]
@@ -68,8 +67,10 @@ noted. Its dates then flow by themselves and nobody confirms them (Kyell,
 calendar for the public is trusted to keep it well, and a council meeting
 cannot wait for someone to look.
 
-**Lane 2, proposals.** Whatever a model has read, and whatever a stranger
-has sent in, waits until it is released beside its source ("Releasing").
+**Lane 2, proposals.** Whatever a model has read waits until it is released
+beside its source ("Releasing").
+
+**People** are released once, not each of their dates ("Dates from people").
 
 A date never changes lanes by itself. An organiser whose dates were right
 for a while can be moved to lane 1 by a person.
@@ -338,8 +339,7 @@ make one.
 
 - **Only clear cases:** every check of the program passed, the source is a
   public page, no likely duplicate. Anything else is left for a person. **Why:**
-  a page can be written to talk a model round, and what a stranger sends
-  without a source nobody can check by reading it.
+  a page can be written to talk a model round.
 - **Never the reading that made it.** The agent sees source and proposal
   afresh, not the first model's reasons.
 
@@ -348,27 +348,39 @@ filtered in the console. First an agent works when Kyell tells it to; whether
 one runs by itself after each reading is decided when the labelled set shows
 how often it is wrong.
 
-A second way in, for a club or the municipality, comes with organisers'
-accounts and not before.
+Released people never reach the console; they enter their dates on a page of
+their own ("Dates from people").
 
 The table of proposals is made for every dataset; the console is built for
 the calendar and moves into the core package on the day the council's dataset
 uses it. Whether an agent may release there, too, is that dataset's question.
 
-## Dates from people, in steps
+## Dates from people
 
-| Step | Who | What it needs |
+**Entering is easy, and only people an admin knows can do it** (Kyell,
+2026-12-28). They sign in with the platform's one account, which says who gets
+one, how, and where personal data rests ([accounts.md](accounts.md)). What the
+calendar adds:
+
+| Who | Gets in by | May |
 |---|---|---|
-| 1. A calendar of their own | A club that uses Google, Apple or Nextcloud gives us its public address once | nothing: it becomes a source of lane 1 after a person's check |
-| 2. Sending one in | Anyone: form, link or photo of a poster; confirmed by a link sent by mail | a public endpoint, a mailbox, a privacy statement of its own |
-| 3. Organisers with an account | Confirmed clubs enter and change their own dates | sign-in by mail link or passkey; roles; a database apart from the open data |
-| 4. Sign-in with others | The same people, more comfortably | Google is possible. Apple needs its paid developer membership. Meta needs an app review and a verified business, and would tell Meta who takes part: left out |
+| Admin, at first Kyell alone | the console, in the tailnet | invite, release, refuse, block; everything below |
+| A released person | an admin's invitation, or an application with personal contact details that an admin releases, once | enter, change and cancel their own dates, which appear without another click |
+| A released person with the calendar permission | an admin sets it for that person | also add calendars of their own, which are then read like any other source |
+| Anyone else | | apply; nothing they send appears anywhere |
 
-**Step 1 is the one to advertise.** It costs a club five minutes, leaves the
-date where the club works anyway, and needs nothing of ours. Accounts
-come only when steps 1 and 2 have shown who asks for them. **Why:** an
-account is personal data, deletion periods, passwords forgotten and a door
-to guard, for perhaps a dozen clubs.
+- **Blocking a person** can take back all their dates and calendars in one
+  step; dates that were out go to subscribers as cancelled.
+- **The program still checks what is entered,** as it does for every source
+  ("What is checked"). A calendar's address may not lead into a private
+  network, and its dates are shown before it is added.
+- **Who enters a date stands beside it:** the organisation, or the person's real
+  name. Dates read from other calendars still never show a private person's name.
+
+A club with a public calendar needs none of this: it gives us the address
+once, an admin checks it, and it is a source of lane 1. It stays the first
+way to advertise, because the date stays where the club works anyway. Sign-in
+with Google, Apple or Meta is left out.
 
 ## What is checked
 
@@ -380,7 +392,7 @@ to guard, for perhaps a dozen clubs.
 | Start lies before end, and within two years | the end, or the date, is left out and reported |
 | The end lies no more than 30 days after the start | the end is left out and reported; it is mostly a wrong year, or a series entered as one long event |
 | Every feed can be read by a second, independent parser | nothing is uploaded |
-| Every place belongs to a village or says that it lies outside | shown without a village, reported |
+| Every place belongs to a village or says that it lies outside | shown without a village, reported; a date outside is shown where a club, a parish or an authority lists its own |
 | A source has not been read well for two days | the page says "zuletzt gelesen am …" at its dates |
 
 ## What is decided
@@ -394,15 +406,16 @@ By Kyell on 2026-12-25, unless it says otherwise.
 | 3 | The council's calendar? | Subscribed to |
 | 4 | Parties and voter groups? | Shown directly as far as they have a calendar; the others are asked by mail later |
 | 5 | The name? | `kalender.malenter.de` |
-| 6 | Who releases proposals? | Kyell in a console, and an agent through its API; the login as simple as it can be ("Releasing") |
+| 6 | Who may enter dates? (2026-12-28) | People an admin invited or released once, with their contact details; own calendars with a permission of their own. No other roles ("Dates from people") |
+| 7 | Who releases proposals? | Kyell in a console, and an agent through its API; the login as simple as it can be ("Releasing") |
 
 Three proposals stand without an objection and hold until there is one:
 
 | | Question | Proposal |
 |---|---|---|
-| 7 | The tourist office's dates? | Facts, link and CC BY-SA from the first day; a mail to them beside it |
-| 8 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not |
-| 9 | In what order? | The reader first, since it touches nothing of the budget or the elections; the page after `web-shared` |
+| 8 | The tourist office's dates? | Facts, link and CC BY-SA from the first day; a mail to them beside it |
+| 9 | How far around? | Malente and its villages; the district council as its own calendar; Eutin and Plön not |
+| 10 | In what order? | The reader first, since it touches nothing of the budget or the elections; the page after `web-shared` |
 
 **Open:** which machine fetches the other calendars until the home server
 stands, and whether an agent may release by itself after each reading. The

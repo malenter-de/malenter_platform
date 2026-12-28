@@ -63,7 +63,8 @@ council an instance keeps by hand and opens "Records due" when they need a look
      `archive_path` (starting with the version folder, e.g.
      `2027-02-20/Finanzen/Haushaltsplan_2027.pdf`), `fetched_at` and `order`
      for every document to load — or `archive_path` and `skip_reason` for one
-     left out on purpose. Unchanged entries keep these fields across future
+     left out on purpose. A skipped `archive_path` may name a folder; it then
+     accounts for every file below it. Unchanged entries keep these fields across future
      `--update` runs, even if the publisher later withdraws the file.
    - If the publisher **replaced a document under the same address**, `--update`
      marks the previously archived entry `withdrawn: true` with a `skip_reason`

@@ -1,6 +1,6 @@
 # Budget and statement reading
 
-Contract between every budget/statement format reader (such as `packages/budget_pdf`,
+Contract between every budget/statement format reader (`packages/budget_pdf`, `packages/kslplus`,
 and future spreadsheet or CSV readers) and the application loader (`packages/haushalt`,
 and future accounting applications). Defined once in the core package
 (`packages/malenter/src/malenter/reading.py`) and checked by
@@ -16,7 +16,7 @@ reader.
 Every read row, item, or sub-row carries **exactly one** source evidence field:
 
 - `page` (`int | None`, 1-based): PDF page number for page-based documents, or `null` for line-based files.
-- `source_line` (`int | None`, 1-based): physical line or row number for CSV, spreadsheet, or other line-based files, or `null` for page-based documents.
+- `source_line` (`int | None`, 1-based): physical line or row number for CSV, spreadsheet, or other line-based files, the position of the record for files without lines of their own (JSON), or `null` for page-based documents.
 
 Exactly one of `page` or `source_line` is a positive integer (`>= 1`); providing
 both or neither is a validation error at construction time (`ValueError`).
@@ -146,6 +146,10 @@ both or neither is a validation error at construction time (`ValueError`).
 | Form-free (`form_free = true`) | `incomplete` | Any of the seven form-free completeness failures — empty `columns`, empty `items`, attached model-form `rows`, attached model-form `subrows`, a column with an unknown `kind`, a `printed_totals` entry for an undeclared column, or an item amount for an undeclared column — or non-empty `table.problems` | no (held back) |
 
 Nothing without a checked model form is ever given `exact` or `rounding`.
+
+A supplementary table whose columns all carry `part = "change"` states the
+changes alone, without the figure before or after. It has no horizontal sum to
+prove; its columns are checked like a plan's.
 
 ## Reader selection from source configuration
 

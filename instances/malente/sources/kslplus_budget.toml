@@ -1,0 +1,28 @@
+# The municipality's public budget portal (KSLplus): the accounts below every
+# row of the printed plans. budget_documents.toml stays the source of the plans
+# themselves; these figures are attached to the released rows they add up to
+# (haushalt.account_figures), and without them the release is the printed plans.
+# What the interface serves, per state and year:
+# docs/research/sources-2026-12.md, "The budget portal's data interface (KSLplus)".
+id = "malente_kslplus_budget"
+dataset = "haushalt"
+# German title and publisher as named by the municipality.
+title = "Visualisierter Haushalt der Gemeinde Malente (KSLplus)"
+publisher = "Gemeinde Malente"
+address = "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4"
+
+[manual_check]
+reason = "The portal adds a state with every draft, supplementary budget, set of accounts and interim report. Compare the states it offers with kslplus_budget.state.json; archive new ones as a new version of KSLPLUS/HAUSHALT_MALENTE and load a plan state only once it equals the adopted plan."
+month = 1
+
+[ingest]
+file = "instances/malente/sources/kslplus_budget.state.json"
+entry = "documents[] (one per archived answer or, with a skip_reason, per folder)"
+catalogue = "KSLPLUS/HAUSHALT_MALENTE"
+
+[load]
+# After budget_documents: a supplementary budget amends a plan already loaded.
+archive = "kslplus"
+order = 15
+from_state = true
+reader = "kslplus"

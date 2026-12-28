@@ -27,6 +27,12 @@ if (selected.length === 0) {
 	process.exit(1);
 }
 
+// Parallel builds share Vite's cache in node_modules. Filled once before they start, none
+// writes to it; filled by two at once, one fails with ENOTEMPTY (CI, 2026-12-28).
+if (mode === "built") {
+	const warmUp = spawnSync(path.join(root, "node_modules/.bin/astro"), ["sync"], { cwd: root, stdio: "inherit" });
+	if (warmUp.status !== 0) process.exit(warmUp.status ?? 1);
+}
 const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-timeout=300000", ...selected], {
 	cwd: root,
 	stdio: "inherit",

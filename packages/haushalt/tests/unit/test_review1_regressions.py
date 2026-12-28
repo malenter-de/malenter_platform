@@ -217,6 +217,8 @@ class _MiniReleaseDB:
                     db._rows = [("CC-BY-4.0",)]
                 elif "FROM core.area" in sql:
                     db._rows = [(db._area_name,)]
+                elif "DISTINCT ON (pt.statement" in sql:
+                    db._rows = []  # no budget-portal answers are loaded
                 elif "FROM haushalt.current_load" in sql and "supplement IS NOT NULL" in sql:
                     db._rows = [m for m in db._load_meta if m[11] is not None]
                 elif "FROM haushalt.current_load" in sql:

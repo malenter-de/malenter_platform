@@ -169,9 +169,19 @@ class TaxOverviewVerdict:
     missing: list[str] = field(default_factory=list)
 
 
+def _holds_changes_only(table: Table) -> bool:
+    """Return whether every column of a supplementary table is a change on its own."""
+    return bool(table.columns) and all(column.part == "change" for column in table.columns)
+
+
 def _check_supplement(table: Table, findings: list[Finding], missing: list[str]) -> None:
-    """Check previous + more - less = new or previous + change = new per row."""
+    """Check previous + more - less = new or previous + change = new per row.
+
+    A table of changes only has no such sum; its columns are checked like a plan's.
+    """
     parts = [column.part for column in table.columns]
+    if _holds_changes_only(table):
+        return
     if parts == ["previous", "more", "less", "new"]:
         prev_col, more_col, less_col, new_col = table.columns
         for row in table.rows.values():
@@ -443,7 +453,7 @@ def check(table: Table, *, profile: StatementFormProfile | None = None) -> Verdi
     missing: list[str] = []
     vertical_columns: list[Column] = (
         table.columns
-        if table.supplement is None
+        if table.supplement is None or _holds_changes_only(table)
         else [column for column in table.columns if column.part in ("previous", "new")]
     )
     active_rules = profile.rules(

@@ -276,6 +276,18 @@ def make_release(folder: Path, leaf_taxes: int = 1200) -> Path:
     return folder
 
 
+def test_portal_data_is_no_printed_document_and_left_out(tmp_path: Path) -> None:
+    folder = make_release(tmp_path)
+    printed = load_release(folder, profile=SCHLESWIG_HOLSTEIN)
+    with (folder / "documents.csv").open("a", encoding="utf-8") as documents:
+        documents.write("2026,budget_data,b,Portal\n")
+    with (folder / "amounts.csv").open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+    account = rows[0] | {"item_no": "4011000", "document_sha256": "b", "page": ""}
+    _write(folder / "amounts.csv", _AMOUNT_FIELDS, [*rows, account])
+    assert load_release(folder, profile=SCHLESWIG_HOLSTEIN) == printed
+
+
 UNIT_TITLE = "Teilergebnisplan 2026\n     Produkt   11100 1.1.1.00 Name"
 
 

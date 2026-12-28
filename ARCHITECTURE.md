@@ -5,6 +5,7 @@
 > ([`packages/malenter/`](packages/malenter/)), the state municipal budget-law
 > package ([`packages/haushaltsrecht/`](packages/haushaltsrecht/README.md)),
 > the pure document readers ([`packages/budget_pdf/`](packages/budget_pdf/README.md),
+> [`packages/kslplus/`](packages/kslplus/README.md),
 > [`packages/election_files/`](packages/election_files/README.md),
 > [`packages/event_feeds/`](packages/event_feeds/README.md)),
 > the budget, population, official finance-statistics, calendar and elections
@@ -49,7 +50,7 @@ Inside this repository, a uv workspace under `packages/`:
 | `election_files` | Reads official election files into one neutral form ([`spec/readings/election_files.md`](spec/readings/election_files.md)); knows no database and no municipality |
 | `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
 | one per application (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`; later `rat`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
-| one per kind of document (`budget_pdf`) | A reader: documents in, core `malenter.reading` tables or `malenter.holdings_reading` readings out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
+| one per kind of document (`budget_pdf`, `kslplus`) | A reader: documents in, core `malenter.reading` tables or `malenter.holdings_reading` readings out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
 Sources are declared per instance under `instances/<instance>/sources/<id>.toml`
@@ -66,6 +67,7 @@ functions, and static dynamic imports):
 | `malenter` | *(none)* |
 | `haushaltsrecht` | *(none)* |
 | `budget_pdf` | `haushaltsrecht`, `malenter` |
+| `kslplus` | `malenter` |
 | `election_files` | *(none)* |
 | `event_feeds` | *(none)* |
 | `haushalt` | `malenter`, `haushaltsrecht` |
@@ -84,7 +86,7 @@ is empty): readers fill the core handover types in `malenter.reading`,
 ([budget contract](spec/readings/budget_reading.md),
 [schedule contract](spec/readings/schedule_reading.md),
 [holdings contract](spec/readings/holdings_reading.md)), which are the only
-`malenter` modules `budget_pdf` may import, and `haushalt load` /
+`malenter` modules `budget_pdf` and `kslplus` may import, and `haushalt load` /
 `beteiligungen load` dispatch the reader declared under `[load].reader` in the
 source's TOML via `malenter.sandbox`. Where two datasets need the same
 statutory schedule page (such as § 6 Abs. 1 Nr. 17 GemHVO for both `haushalt`
@@ -190,7 +192,7 @@ What makes both possible:
 sources (council system, feeds, PDFs, state portal, ...)
   │  declared per instance in instances/<instance>/sources/<id>.toml
   │  watched by malenter.discover → archived originals (immutable, SHA-256, never served)
-  ▼  readers (budget_pdf, election_files, event_feeds, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik, termine, wahlen)
+  ▼  readers (budget_pdf, kslplus, election_files, event_feeds, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik, termine, wahlen)
 Postgres + PostGIS        internal only: one schema per domain + `core`
   │  release: a person clears a dataset version
   ▼
@@ -213,7 +215,7 @@ chain runs one way; nothing reaches back or around.
 | Component | Does | Its contract to the next |
 |---|---|---|
 | **State budget law** (`haushaltsrecht`) | Defines a state's `StateProfile`: model forms, row semantics, product framework, chart of accounts and strict framework-code rules | Plain data and functions handed to readers and application packages; knows no PDF, database or municipality |
-| **Reader** (`budget_pdf`, later one per layout or format) | Turns a document into core `malenter.reading` tables (model-form or form-free) and checks them using `malenter.statement_checks` and the `StateProfile` it is given | [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md): units, tables, lines and amounts with their `page` or `source_line` evidence |
+| **Reader** (`budget_pdf`, `kslplus`, later one per layout or format) | Turns a document into core `malenter.reading` tables (model-form or form-free) and checks them using `malenter.statement_checks` and the `StateProfile` it is given | [`spec/readings/budget_reading.md`](spec/readings/budget_reading.md): units, tables, lines and amounts with their `page` or `source_line` evidence |
 | **Loader** (in the application package) | Dispatches the reader named in the source TOML (`[load].reader`) inside `malenter.sandbox` and writes any conforming reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
 | **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next, whether every unit shared across `task` and `department` lenses carries identical result and financial figures (`published.haushalt_lens_unit_check`), per-document release checks of correction counts, withheld-table counts, root-total impacts and confirmed-complete columns (`published.haushalt_caveat_check`), per-document cash roll-forward and post-supplement original-plan basis checks (`published.haushalt_cash_check`), annual-accounts column population checks flagging unfilled all-zero result columns (`published.haushalt_accounts_column_check`), statutory schedule printed-sum, cross-document stock, financial-statement borrowing/redemption and third-party-money roll-forward checks (`published.haushalt_schedule_check`), and official finance-statistics primary-series and cross-source overlap checks (`published.finanzstatistik_history_check`) | The same tables, with the result of each check beside the data |
 | **Release** (core, with the application's export) | Copies what a person released into `published` and writes the data files | `spec/tables/published.*.yaml`, `spec/release/<dataset>/` |
@@ -541,6 +543,7 @@ do not give already.
 | Part | Where | Why |
 |---|---|---|
 | **Participation** (accounts, votes, signatures, petitions) | An existing participation platform in its own database: Decidim, CONSUL Democracy or adhocracy+ | Personal data with deletion periods, identity checks, moderation and a different threat model. These platforms are used by German municipalities and bring all of it, multi-tenancy included (Decidim hosts several organisations). Results flow back as aggregates into the open data. |
+| **Accounts of residents, clubs and companies** (planned, [accounts.md](docs/ideas/accounts.md)) | A ready-made login service with the checked contact details, in a Postgres of its own | Personal data: other roles, backups and deletion periods. One account for every part that takes contributions; reading needs none (Kyell, 2026-12-28). |
 | **Editorial content** ("voices from local politics", explanations, news) | Markdown in the frontend's repository (Astro content collections) | Content, not data: versioned in git, changed by pull request, in the stack the landing page already has. |
 | **Discussion** | Not built: the participation platform's debates, or GitHub Discussions | The cost of a discussion page is moderation, not code. |
 | **The calendar's dates** | **In the open data store** (`termine`), published as iCalendar feeds and through the API | Public meeting dates are open data. Only the review queue of AI proposals is internal, in `intake`. |
@@ -579,12 +582,25 @@ and loaders in `packages/`**:
   catalogue (`~/code/infra/datasets`, see
   [docs/development/sources.md](docs/development/sources.md)) and referenced
   only by their official publisher URL when published.
-- **Reading and loading (`packages/`):** format readers (such as `budget_pdf`)
+- **Reading and loading (`packages/`):** format readers (`budget_pdf`, `kslplus`)
   and application packages (`haushalt`, `bevoelkerung`, `finanzstatistik`)
   read archived originals, validate their structure and totals, and load new
   versions into their domain schema. `just pipeline` (`malenter.pipeline`)
   rebuilds the database, releases, proof checks and frozen API answers from
   the archived originals.
+- **Budget figures: the portal's data first, the PDFs as proof and backup**
+  *(decided 2026-12-28)*. Where a municipality's budget portal serves its
+  figures as data (`kslplus`), the single accounts of a release come from
+  there; the adopted PDF stays loaded beside it, by its own reader, and
+  carries units, schedules, page evidence and everything the portal lacks.
+  - Accounts are attached to a released row only where they add up to it
+    (`haushalt.account_figures`). Where they do not, the adopted document's
+    figure stands, without accounts, and the release reports the difference.
+    **Why:** the portal does not say which of its states was adopted, and it
+    can change one after the fact; the PDF is what the council decided.
+  - A release without the portal's files is the PDF release, unchanged.
+    **Why:** the interface is undocumented and its operator can close it any
+    day; nothing may depend on it being there.
 - **Safe intake (`malenter.intake`, `malenter.sandbox`):** the parent process
   checks only file existence, size (≤ 500 MB in general; ≤ 5 MiB for `.html`,
   `.htm` and `.js`, `MAX_HTML_BYTES` / `MAX_JS_BYTES`, because official saved

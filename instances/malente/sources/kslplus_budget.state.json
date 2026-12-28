@@ -1,0 +1,741 @@
+{
+  "source": "malente_kslplus_budget",
+  "checked": "2026-12-28T00:00:00+00:00",
+  "documents": [
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025&plantyp=1&planstufe=1",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/plan_1",
+      "skip_reason": "\"Entwurf vom 21.08.2025\": filed under 2025, but equal in every figure to the first draft of 2026; there is no plan 2025 here."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=1",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_1",
+      "skip_reason": "\"ENTWURF VOM 21.08.2025\": draft that was not adopted."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=2",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_2",
+      "skip_reason": "\"Entwurf v. 11.09.2025 (Modell 4)\": draft that was not adopted."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=3",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_3",
+      "skip_reason": "\"Entwurf v. 11.09.2025 (Modell 5)\": draft that was not adopted."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "Haushaltsplan 2026, Ergebnisplan nach Produkten und Konten (KSLplus, „Entwurf für Finanzausschuss (Modell 6)“)",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": 1649271,
+      "archive_path": "2026-12-28/2026/plan_4/result_lines_by_account.json",
+      "fetched_at": "2026-12-28",
+      "order": 1
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "Haushaltsplan 2026, Finanzplan nach Produkten und Konten (KSLplus, „Entwurf für Finanzausschuss (Modell 6)“)",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": 1447160,
+      "archive_path": "2026-12-28/2026/plan_4/finance_lines_by_account.json",
+      "fetched_at": "2026-12-28",
+      "order": 2
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/state.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/result_by_product.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/finance_by_product.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/result_lines.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/finance_lines.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/result_products.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/result_accounts.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/finance_products.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/finance_accounts.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/investments.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/commitments.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/indicators.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/series.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/top_items.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/abc_analysis.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/settings.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/plan_4/documents.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027&plantyp=1&planstufe=1",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/plan_1",
+      "skip_reason": "\"Entwurf 1 Stand 07.05.2026\": draft; the plan is not adopted."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027&plantyp=1&planstufe=2",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/plan_2",
+      "skip_reason": "\"Entwurf 2 Stand 08.05.2026\": draft; the plan is not adopted."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027&plantyp=1&planstufe=3",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/plan_3",
+      "skip_reason": "\"Entwurf 3 Stand 27.07.2026\": draft; the plan is not adopted."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027&plantyp=1&planstufe=4",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/plan_4",
+      "skip_reason": "\"Entwurf 4 Stand 29.09.2026\": draft; the plan is not adopted."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027&plantyp=1&planstufe=5",
+      "title": "",
+      "kind": "budget_plan",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/plan_5",
+      "skip_reason": "\"Entwurf 5 Stand 06.10.2026\": draft; the plan is not adopted."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "1. Nachtragshaushalt 2026, Ergebnisplan nach Produkten und Konten (KSLplus, „Nachtrag 2026 Modell 1 Stand 01.12.2026“)",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": 1578631,
+      "archive_path": "2026-12-28/2026/supplement_1/result_lines_by_account.json",
+      "fetched_at": "2026-12-28",
+      "order": 3,
+      "supplement": 1
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "1. Nachtragshaushalt 2026, Finanzplan nach Produkten und Konten (KSLplus, „Nachtrag 2026 Modell 1 Stand 01.12.2026“)",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": 1371915,
+      "archive_path": "2026-12-28/2026/supplement_1/finance_lines_by_account.json",
+      "fetched_at": "2026-12-28",
+      "order": 4,
+      "supplement": 1
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/state.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/result_by_product.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/finance_by_product.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/result_lines.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/finance_lines.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/result_products.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/result_accounts.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/finance_products.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/finance_accounts.json",
+      "skip_reason": "Another view of the figures loaded from result_lines_by_account.json and finance_lines_by_account.json."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/investments.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/commitments.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/indicators.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/series.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/top_items.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/abc_analysis.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/settings.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=2&planstufe=1",
+      "title": "",
+      "kind": "supplementary_budget",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/supplement_1/documents.json",
+      "skip_reason": "Settings, series, texts or lists of the portal; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2024&plantyp=3&planstufe=1",
+      "title": "",
+      "kind": "annual_accounts",
+      "year": 2024,
+      "bytes": null,
+      "archive_path": "2026-12-28/2024/accounts_1",
+      "skip_reason": "\"BESCHLUSS\": the printed annual accounts are the source; the accounts per product are not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025&plantyp=3&planstufe=1",
+      "title": "",
+      "kind": "annual_accounts",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/accounts_1",
+      "skip_reason": "\"JA 2025 Stand 04.05.2026\": the printed annual accounts are the source; the accounts per product are not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2024&plantyp=4&planstufe=1",
+      "title": "",
+      "kind": "interim_report",
+      "year": 2024,
+      "bytes": null,
+      "archive_path": "2026-12-28/2024/interim_1",
+      "skip_reason": "\"UBW 2024\": interim report of the running year; not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025&plantyp=4&planstufe=1",
+      "title": "",
+      "kind": "interim_report",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/interim_1",
+      "skip_reason": "\"OKTOBER 2025\": interim report of the running year; not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025&plantyp=4&planstufe=2",
+      "title": "",
+      "kind": "interim_report",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/interim_2",
+      "skip_reason": "\"November 2025\": interim report of the running year; not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025&plantyp=4&planstufe=3",
+      "title": "",
+      "kind": "interim_report",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/interim_3",
+      "skip_reason": "\"31.12.2025\": interim report of the running year; not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=4&planstufe=1",
+      "title": "",
+      "kind": "interim_report",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/interim_1",
+      "skip_reason": "\"UBW 1. QT 2026 Stand 02.04.2026\": interim report of the running year; not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=4&planstufe=2",
+      "title": "",
+      "kind": "interim_report",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/interim_2",
+      "skip_reason": "\"UBW 2026 Stand 18.12.2026\": interim report of the running year; not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=4&planstufe=3",
+      "title": "",
+      "kind": "interim_report",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/interim_3",
+      "skip_reason": "\"UBW 2. QT 2026 Stand 01.07.2026\": interim report of the running year; not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026&plantyp=4&planstufe=4",
+      "title": "",
+      "kind": "interim_report",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/interim_4",
+      "skip_reason": "\"UBW 3. QT 2026 Stand 01.10.2026\": interim report of the running year; not read yet."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/texts_1.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/texts_3.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/investment_settings.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/states_offered.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/texts_1.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/texts_3.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/investment_settings.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/states_offered.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/texts_1.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/texts_3.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/investment_settings.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2027,
+      "bytes": null,
+      "archive_path": "2026-12-28/2027/states_offered.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2024",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2024,
+      "bytes": null,
+      "archive_path": "2026-12-28/2024/texts_3.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2024",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2024,
+      "bytes": null,
+      "archive_path": "2026-12-28/2024/texts_5.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2024",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2024,
+      "bytes": null,
+      "archive_path": "2026-12-28/2024/investment_settings.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2024",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2024,
+      "bytes": null,
+      "archive_path": "2026-12-28/2024/states_offered.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/texts_5.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2024",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2024,
+      "bytes": null,
+      "archive_path": "2026-12-28/2024/texts_7.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/texts_7.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2025",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2025,
+      "bytes": null,
+      "archive_path": "2026-12-28/2025/forecast_models.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/texts_7.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2026",
+      "title": "",
+      "kind": "portal_settings",
+      "year": 2026,
+      "bytes": null,
+      "archive_path": "2026-12-28/2026/forecast_models.json",
+      "skip_reason": "Settings and texts of the portal for the year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1",
+      "title": "",
+      "kind": "portal_settings",
+      "year": null,
+      "bytes": null,
+      "archive_path": "2026-12-28/investment_kinds.json",
+      "skip_reason": "A list of the portal without a year; not read."
+    },
+    {
+      "url": "https://app.kslplus.de/?kunde=163&gemeinde=1",
+      "title": "",
+      "kind": "portal_settings",
+      "year": null,
+      "bytes": null,
+      "archive_path": "2026-12-28/asset_kinds.json",
+      "skip_reason": "A list of the portal without a year; not read."
+    }
+  ]
+}

@@ -333,6 +333,7 @@ export const de = {
 		supplementary_budget: "Nachtragshaushalt",
 		supplement: "Nachtragshaushalt",
 		annual_accounts: "Jahresabschluss",
+		budget_data: "Daten des Haushaltsportals",
 	} as Record<string, string>,
 	statements: {
 		result: "Teilergebnisplan",
@@ -2235,6 +2236,7 @@ export const de = {
 		tablesHeading: "Tabellen aus dem Haushaltsplan",
 		tableJumpNav: "Zu einer Tabelle springen",
 		tableAmountsUnit: "Beträge in Euro",
+		tableAccountsFromPortal: "einzelne Konten aus den Daten des Haushaltsportals, nicht im PDF",
 		tableCaptionPart: "Teil {part}",
 		tableCaptionDetailed: "Teil {part}, aufgeschlüsselt",
 		tableRowHeader: "Zeile",

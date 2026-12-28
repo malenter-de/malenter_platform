@@ -690,6 +690,75 @@
           "reason": { "type": "string", "minLength": 1 }
         }
       }
+    },
+    "account_figures": {
+      "type": "array",
+      "description": "Single accounts a budget portal's data added to the rows of a released plan, one entry per plan year; absent when no portal data was loaded.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan_year",
+          "documents",
+          "account_lines",
+          "row_figures_matched",
+          "row_figures_matched_without_supplement",
+          "differences",
+          "left_out"
+        ],
+        "properties": {
+          "plan_year": { "type": "integer", "minimum": 1 },
+          "documents": {
+            "type": "array",
+            "description": "SHA-256 of the portal files the accounts come from.",
+            "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          },
+          "account_lines": { "type": "integer", "minimum": 0, "description": "Number of account lines attached." },
+          "row_figures_matched": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of released row figures whose accounts add up to them."
+          },
+          "row_figures_matched_without_supplement": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Of these, the figures of a later year that the printed supplementary budget leaves unchanged and only the plan's accounts add up to."
+          },
+          "differences": {
+            "type": "array",
+            "description": "Released row figures the accounts do not add up to; they stay as printed and carry no accounts.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "plan_year",
+                "statement",
+                "product",
+                "account_groups",
+                "kind",
+                "fiscal_year",
+                "released_eur",
+                "accounts_eur"
+              ],
+              "properties": {
+                "plan_year": { "type": "integer", "minimum": 1 },
+                "statement": { "type": "string", "enum": ["result", "financial"] },
+                "product": { "type": "string", "minLength": 1 },
+                "account_groups": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "kind": { "type": "string", "minLength": 1 },
+                "fiscal_year": { "type": "integer", "minimum": 1 },
+                "released_eur": { "type": "integer" },
+                "accounts_eur": { "type": "string", "pattern": "^-?[0-9]+\\.[0-9]{2}$" }
+              }
+            }
+          },
+          "left_out": {
+            "type": "array",
+            "description": "Loaded portal files left out, each with the reason: own totals that do not add up, or most figures not those of the released plan.",
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
     }
   },
   "$defs": {

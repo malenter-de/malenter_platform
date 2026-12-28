@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from functools import cache
 from itertools import pairwise
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
@@ -779,6 +779,8 @@ class StateDocument:
     bytes: int | None
     source_date: date | None = None
     skip_reason: str | None = None
+    archive_path: str | None = None
+    supplement: int | None = None
 
     @property
     def filename(self) -> str:
@@ -801,13 +803,18 @@ class SourceConfig:
     state_path: Path
     reader: str = "budget_pdf"
 
-    def find_document(self, filename: str, *, file_bytes: int | None = None) -> StateDocument:
-        """Find the state entry whose URL ends in ``filename``.
+    def find_document(
+        self, filename: str, *, file_bytes: int | None = None, path: Path | None = None
+    ) -> StateDocument:
+        """Find the state entry of an archived file, or the one whose URL ends in ``filename``.
 
         Args:
             filename: Base filename of the document (for example ``Haushaltsplan_2026.pdf``).
             file_bytes: Optional file size used to disambiguate if two URLs share
                 the same filename with different byte sizes.
+            path: Optional path of the archived file. An entry whose
+                ``archive_path`` it ends in wins over the filename: answers of a
+                data interface share their names and have no URL of their own.
 
         Returns:
             The matching :class:`StateDocument`.
@@ -816,6 +823,17 @@ class SourceConfig:
             DocumentNotInStateError: If no state entry matches ``filename`` or
                 multiple entries match ambiguously.
         """
+        if path is not None:
+            parts = path.resolve().parts
+            archived = [
+                doc
+                for doc in self.documents
+                if doc.archive_path is not None
+                and parts[-len(PurePosixPath(doc.archive_path).parts) :]
+                == PurePosixPath(doc.archive_path).parts
+            ]
+            if len(archived) == 1:
+                return archived[0]
         matches = [doc for doc in self.documents if doc.filename == filename]
         if not matches:
             msg = (
@@ -2867,6 +2885,16 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
         skip_reason = _optional_non_empty_str(
             entry, "skip_reason", state_path, f"{prefix}.skip_reason"
         )
+        archive_path = _optional_non_empty_str(
+            entry, "archive_path", state_path, f"{prefix}.archive_path"
+        )
+        supplement = (
+            _require_optional_int(
+                entry, "supplement", state_path, f"{prefix}.supplement", non_negative=True
+            )
+            if "supplement" in entry
+            else None
+        )
         documents.append(
             StateDocument(
                 url=url,
@@ -2876,6 +2904,8 @@ def load_source(instance_dir: Path, source_id: str) -> SourceConfig:
                 bytes=doc_bytes,
                 source_date=source_date,
                 skip_reason=skip_reason,
+                archive_path=archive_path,
+                supplement=supplement,
             )
         )
 

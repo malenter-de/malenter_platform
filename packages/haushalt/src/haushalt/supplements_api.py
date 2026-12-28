@@ -808,7 +808,10 @@ def _build_unit_detail_supplements(
                     if is_tov_rounded and within_prec:
                         continue
 
-                    table_change_reps.append(rep)
+                    # An account line from a budget portal has no printed page: it says
+                    # nothing about how the table's own figures were printed or derived.
+                    if item_str is None or is_der or supp_page is not None:
+                        table_change_reps.append(rep)
                     table_all_reps.append(rep)
                     diff_val = (
                         None
