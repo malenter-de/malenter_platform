@@ -14,7 +14,7 @@ address = "https://www.malente.de/veranstaltungen/feed"
 lane = "proposal"
 every = "6h"
 rank = 2
-feeds = ["alles", "veranstaltungen"]
+feeds = ["alles", "ohne-regelmaessiges", "veranstaltungen"]
 default_category = "veranstaltungen"
 
 [terms]

@@ -9,7 +9,7 @@ address = "https://www.malente.sitzung-online.de/public/ics/SiKalAbo.ics"
 lane = "direct"
 every = "3h"
 rank = 2
-feeds = ["alles", "rathaus"]
+feeds = ["alles", "ohne-regelmaessiges", "rathaus"]
 default_category = "rathaus"
 # ALLRIS DESCRIPTION holds only the export timestamp and an address, which would mark every
 # meeting as changed on every reading.

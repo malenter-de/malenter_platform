@@ -10,7 +10,7 @@ lane = "direct"
 # Once a day for now (Kyell, 2026-12-27).
 every = "1d"
 rank = 3
-feeds = ["alles", "veranstaltungen"]
+feeds = ["alles", "ohne-regelmaessiges", "veranstaltungen"]
 default_category = "veranstaltungen"
 texts = true
 

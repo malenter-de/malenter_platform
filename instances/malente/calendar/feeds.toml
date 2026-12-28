@@ -13,6 +13,14 @@ description = { de = "Alle öffentlichen Termine in der Gemeinde Malente und ihr
 exclude_feeds = ["kreistag"]
 
 [[feed]]
+slug = "ohne-regelmaessiges"
+group = "all"
+title = { de = "Alles ohne Regelmäßiges", en = "All but the regular dates" }
+description = { de = "Alle öffentlichen Termine in der Gemeinde Malente und ihren Dörfern, ohne den Kreistag und ohne wöchentliche oder häufigere Reihen.", en = "All public dates in the municipality of Malente and its villages, excluding the district council and weekly or more frequent series." }
+exclude_feeds = ["kreistag"]
+regular = false
+
+[[feed]]
 slug = "rathaus"
 group = "topic"
 title = { de = "Rathaus und Politik", en = "Town hall and politics" }
