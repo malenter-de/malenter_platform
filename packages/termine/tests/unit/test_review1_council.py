@@ -1,0 +1,231 @@
+"""Regression tests for review_1 findings on te-council."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+
+from termine import round as round_mod
+from termine.config import FetchSettings
+from termine.round import RoundStepError, format_round_report, run_round
+
+from .._http_test_server import LocalHttpServer, MockResponse, RecordedRequest, create_test_certs
+from .._round_fixtures import (
+    FakeReleaseStore,
+    enable_worker_without_bwrap_if_needed,
+    make_ics_body,
+    write_round_instance,
+)
+
+pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
+
+T0 = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
+COUNCIL_ADDR = "https://council.neubach.example/cal.ics"
+
+
+def _raw_reading_json(
+    *,
+    fetched_at: str = "2026-12-26T10:00:00+00:00",
+    title: str = "Sitzung",
+    key: str = "ALLRIS-Sitzung-1",
+    address: str = COUNCIL_ADDR,
+) -> str:
+    return json.dumps(
+        {
+            "fetched_at": fetched_at,
+            "address": address,
+            "sha256": "a" * 64,
+            "state": "ok",
+            "complete": True,
+            "records": [
+                {
+                    "key": key,
+                    "event_key": key,
+                    "title": title,
+                    "start": {"at": "2027-05-10T18:00:00+02:00", "zone": "Europe/Berlin"},
+                    "end": None,
+                    "location_text": "Gemeindehaus",
+                    "url": None,
+                    "categories_text": [],
+                    "rule": None,
+                    "dates": [],
+                    "exdates": [],
+                    "recurrence_id": None,
+                    "status": "confirmed",
+                    "licence": None,
+                }
+            ],
+            "notes": [],
+        },
+        ensure_ascii=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("case_name", "payload"),
+    [
+        ("overflow_min", _raw_reading_json(fetched_at="0001-01-01T00:00:00+05:00")),
+        ("overflow_max", _raw_reading_json(fetched_at="9999-12-31T23:59:59-05:00")),
+        ("lone_surrogate_title", _raw_reading_json(title="Sitzung \ud800 Eins")),
+        ("lone_surrogate_key", _raw_reading_json(key="ALLRIS-\ud800-1")),
+        ("nul_byte_title", _raw_reading_json(title="Sitzung \x00 Eins")),
+    ],
+)
+@pytest.mark.parametrize("via", ["readings_dir", "collected"])
+def test_h1_codec_passing_damaged_reading_holds_only_its_source(
+    tmp_path: Path,
+    make_termine_db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    case_name: str,
+    payload: str,
+    via: str,
+) -> None:
+    """H1: overflow fetched_at, lone surrogates, and NUL bytes hold only council and round exits 0."""
+    enable_worker_without_bwrap_if_needed(monkeypatch)
+    certs = create_test_certs(tmp_path / "certs")
+    parish_ics = make_ics_body("Kirchtermin", uid="p-1", day="20270501")
+
+    def route(req: RecordedRequest) -> MockResponse:
+        if req.path == "/parish.ics":
+            return MockResponse(200, parish_ics)
+        if req.path == "/readings/council.json":
+            return MockResponse(200, payload.encode("utf-8"))
+        return MockResponse(404)
+
+    with LocalHttpServer(route, certs=certs) as srv:
+        inst = write_round_instance(
+            tmp_path,
+            parish_url=f"{srv.base_url}/parish.ics",
+            portal_site="https://kalender.neubach.example",
+        )
+        db = make_termine_db()
+        store = FakeReleaseStore("https://kalender.neubach.example")
+        ext_dir: Path | None = None
+        readings_addr: str | None = None
+        if via == "readings_dir":
+            ext_dir = tmp_path / "ext"
+            ext_dir.mkdir()
+            (ext_dir / "council.json").write_text(payload, encoding="utf-8")
+        else:
+            readings_addr = f"{srv.base_url}/readings/"
+
+        rep = run_round(
+            db,  # type: ignore[arg-type]
+            instance_dir=inst,
+            state_dir=tmp_path / "state",
+            originals_dir=tmp_path / "orig",
+            readings_dir=ext_dir,
+            dry_run=True,
+            dry_run_out=tmp_path / "out",
+            as_of=T0,
+            fetch_verify=srv.client_ssl_context(),
+            fetch_settings_override=FetchSettings(
+                user_agent="Mozilla/5.0 (compatible; source-watcher/1.0)",
+                delay_seconds=0.0,
+                readings_address=readings_addr,
+            ),
+            release_fn=store.do_release,
+            latest_release_loader=store.load_latest,
+        )
+        assert rep.release_created is not None, (case_name, via)
+        assert [d.source_id for d in store.releases[-1].dates] == ["parish"], (case_name, via)
+        assert any(f.source_id == "council" and f.kind == "damaged" for f in rep.bad_readings)
+        text = format_round_report(rep)
+        assert "bad reading council: kind=damaged" in text
+        assert "source council: state=damaged(held)" in text
+        assert "source parish: state=ok" in text
+
+
+def test_h1_load_data_error_on_collected_source_isolated_and_does_not_block_later_rounds(
+    tmp_path: Path,
+    make_termine_db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """H1: a DataError in load_reading for council holds only council and clears pending so later rounds succeed."""
+    enable_worker_without_bwrap_if_needed(monkeypatch)
+    certs = create_test_certs(tmp_path / "certs")
+    parish_ics = make_ics_body("Kirchtermin", uid="p-1", day="20270501")
+    council_json = _raw_reading_json().encode("utf-8")
+
+    def route(req: RecordedRequest) -> MockResponse:
+        if req.path == "/parish.ics":
+            return MockResponse(200, parish_ics)
+        if req.path == "/readings/council.json":
+            return MockResponse(200, council_json)
+        return MockResponse(404)
+
+    orig_load = round_mod.load_reading
+
+    def fail_council_data_error(conn: Any, reading: Any, *, source: Any, **kw: Any) -> Any:
+        if source.id == "council":
+            raise psycopg.DataError("PostgreSQL text fields cannot contain NUL")
+        return orig_load(conn, reading, source=source, **kw)
+
+    monkeypatch.setattr(round_mod, "load_reading", fail_council_data_error)
+
+    with LocalHttpServer(route, certs=certs) as srv:
+        inst = write_round_instance(
+            tmp_path,
+            parish_url=f"{srv.base_url}/parish.ics",
+            portal_site="https://kalender.neubach.example",
+        )
+        db = make_termine_db()
+        store = FakeReleaseStore("https://kalender.neubach.example")
+        cfg = FetchSettings(
+            user_agent="Mozilla/5.0 (compatible; source-watcher/1.0)",
+            delay_seconds=0.0,
+            readings_address=f"{srv.base_url}/readings/",
+        )
+
+        # Round at +0h, +1h (not due), and +4h (due again) must all succeed with parish intact.
+        for offset_h in (0, 1, 4):
+            rep = run_round(
+                db,  # type: ignore[arg-type]
+                instance_dir=inst,
+                state_dir=tmp_path / "state",
+                originals_dir=tmp_path / "orig",
+                dry_run=True,
+                dry_run_out=tmp_path / "out",
+                as_of=T0 + timedelta(hours=offset_h),
+                fetch_verify=srv.client_ssl_context(),
+                fetch_settings_override=cfg,
+                release_fn=store.do_release,
+                latest_release_loader=store.load_latest,
+            )
+            if offset_h in (0, 4):
+                assert any(
+                    f.source_id == "council" and f.kind == "damaged" for f in rep.bad_readings
+                )
+            else:
+                assert rep.bad_readings == ()
+        assert len(store.releases) >= 1
+        assert [d.source_id for d in store.releases[-1].dates] == ["parish"]
+
+        # A lost DB connection (OperationalError) MUST still fail step 'load' with exit 12.
+        def fail_db_down(conn: Any, reading: Any, *, source: Any, **kw: Any) -> Any:
+            if source.id == "council":
+                raise psycopg.OperationalError("connection lost")
+            return orig_load(conn, reading, source=source, **kw)
+
+        monkeypatch.setattr(round_mod, "load_reading", fail_db_down)
+        with pytest.raises(RoundStepError) as exc_info:
+            run_round(
+                db,  # type: ignore[arg-type]
+                instance_dir=inst,
+                state_dir=tmp_path / "state",
+                originals_dir=tmp_path / "orig",
+                dry_run=True,
+                dry_run_out=tmp_path / "out",
+                as_of=T0 + timedelta(hours=8),
+                fetch_verify=srv.client_ssl_context(),
+                fetch_settings_override=cfg,
+                release_fn=store.do_release,
+                latest_release_loader=store.load_latest,
+            )
+        assert exc_info.value.step == "load"
+        assert exc_info.value.exit_code == 12
