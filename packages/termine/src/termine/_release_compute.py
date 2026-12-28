@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from dateutil.relativedelta import relativedelta
 
+from event_feeds.normalize import normalize_for_key
 from malenter.freeze import format_iso_utc
 from termine._match_views import JoinedEventRef, OccurrencePlace
 from termine._release_models import (
@@ -124,6 +125,10 @@ def _resolve_place_fields(
     return (None, None, None, None, None, None)
 
 
+# The organiser's own calendar and an authority's: a date of theirs elsewhere is theirs.
+_OWN_CALENDAR_RANKS = frozenset({1, 2})
+
+
 def _start_key(starts_on: date, starts_at: datetime | None) -> tuple[date, datetime | None]:
     return (starts_on, starts_at.astimezone(UTC) if starts_at is not None else None)
 
@@ -210,7 +215,17 @@ def compute_published_rows(
     base_site = portal_site.rstrip("/")
 
     # Only events belonging to released sources are eligible.
-    released_events = [ev for ev in events if ev.source_id in released_sources]
+    skipped_titles = {
+        source_id: {normalize_for_key(title) for title in src.quirks.skip_titles}
+        for source_id, src in released_sources.items()
+    }
+    released_events = [
+        ev
+        for ev in events
+        if ev.source_id in released_sources
+        # Read before its title was declared: gone at once, never a "withdrawn" date.
+        and normalize_for_key(ev.title) not in skipped_titles[ev.source_id]
+    ]
     released_by_id = {ev.id: ev for ev in released_events}
 
     # If a released event points to an unreleased leader, ignore the unreleased leader
@@ -289,7 +304,7 @@ def compute_published_rows(
             place_name, place_addr, place_village, place_outside, place_lat, place_lon = (
                 _resolve_place_fields(occurrence_places.get(occ.id), places_by_id)
             )
-            if place_outside:
+            if place_outside and src.rank not in _OWN_CALENDAR_RANKS:
                 continue
             emitted_any_date = True
             slot_key = make_slot_key(occ.original_starts_on, occ.original_start_time)

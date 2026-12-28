@@ -11,7 +11,8 @@
 #   states it (cited in a comment) or where the printed address names a village
 #   the core knows ("Timmdorf") or, for `outside`, another municipality; every
 #   other place carries `area_open = true` until verified.
-# - A date at a place with `outside = true` is not published.
+# - A date at a place with `outside = true` is published only from the calendar of
+#   an organiser or an authority (spec/termine.md, "Places").
 
 [[place]]
 slug = "hotel-gut-immenhof"

@@ -46,7 +46,7 @@ utc_is_local = false             # times labelled UTC that are local
 ignore_end = false               # end times that are defaults
 empty_page_text = ""             # a page with this text means: no dates now
 refusal_texts = []               # a page with one of these means: refused
-skip_titles = []
+skip_titles = []                 # whole titles that are no dates of this calendar, compared without case
 cancelled_prefixes = []          # "ENTFÄLLT - ": off, though the source states no status
 
 [original]                       # may the file itself be kept in public storage?
@@ -143,7 +143,7 @@ slug = "rathaus"
 name = "Rathaus"
 aliases = ["Rathaus, Bahnhofstr. 1"]   # optional; compared after normalising
 address = "Bahnhofstr. 1, 99999 Neubach" # optional
-area = "altbach"                       # exactly one of: area, outside = true (its dates are not published), area_open = true
+area = "altbach"                       # exactly one of: area, outside = true, area_open = true
 ```
 
 Validation refuses any unknown key, duplicate `slug`, spelling colliding
@@ -386,10 +386,15 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
 - **Places:** every date's place comes solely from `termine.get_occurrence_places`.
   A `not_found` result emits the printed text as `LOCATION` and as `place.name`
   in `dates.json`, with no address, no village, no `GEO`, no village-feed
-  membership, and never the event's place. **A date at a place declared
-  `outside = true` is not published**, neither in a feed nor in `dates.json`; the
-  event's other dates are. An unknown place is no such case: it is shown and
-  reported until `places.toml` names it.
+  membership, and never the event's place. **Who holds a date
+  decides, not where it is:** a date at a place declared `outside = true` is
+  published with `place.outside` where the source is an organiser's or an
+  authority's own calendar (`rank` 1 or 2), such as a club's outing, and is not
+  published where a tourist office or a collector lists it (`rank` 3 or 4). An
+  unknown place is shown and reported until `places.toml` names it.
+- **Titles left out:** an event whose title stands in its source's
+  `skip_titles` is not published from the next release on, though it was read
+  before, and does not go out as cancelled.
 - **Joined events:** an event with `joined_into` is never published as an entry
   of its own in any feed or JSON list. The shown event names every joined
   released source with its name and address in `dates.json` (`further_sources`)

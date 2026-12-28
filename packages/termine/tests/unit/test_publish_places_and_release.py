@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -193,15 +194,33 @@ def test_series_places_from_get_occurrence_places_known_and_not_found(tmp_path: 
     assert "Bürgerhaus Altbach" not in block_d3
 
 
-def test_a_date_outside_the_municipality_is_not_published(tmp_path: Path) -> None:
-    """A parish lists a workshop two towns away: that date goes, the same event at home stays."""
-    club = make_test_source("club", "Kirchengemeinde Neubach", default_category="vereine")
+@pytest.mark.parametrize(
+    ("rank", "skip_titles", "expected"),
+    [
+        # The organiser's or an authority's own calendar: a club's outing is a date of its own.
+        (1, (), ["2027-01-16", "2027-01-23", "2027-01-30"]),
+        (2, (), ["2027-01-16", "2027-01-23", "2027-01-30"]),
+        # A tourist office or a collector lists what others do elsewhere.
+        (3, (), ["2027-01-16"]),
+        (4, (), ["2027-01-16"]),
+        # A title left out by the operator goes at once, never as a cancelled date.
+        (1, ("WERKSTATT  in Fernau",), ["2027-01-16", "2027-01-23"]),
+    ],
+)
+def test_dates_outside_the_municipality(
+    tmp_path: Path, rank: int, skip_titles: tuple[str, ...], expected: list[str]
+) -> None:
+    """Who holds a date decides whether one outside the municipality is published."""
+    club = make_test_source("club", "Kulturverein Neubach", default_category="vereine")
+    club = replace(club, rank=rank, quirks=replace(club.quirks, skip_titles=skip_titles))
+
+    titles = {1: "Ausflug", 2: "Werkstatt in Fernau"}
 
     def event(number: int) -> RawEventRow:
         public_id = uuid.UUID(f"44444444-4444-5000-8000-0000000001{number:02d}")
         address = f"https://club.neubach.example/{number}"
         return RawEventRow(
-            number, public_id, "Werkstatt", None, "vereine", None, "feed", False, None, (), None,
+            number, public_id, titles[number], None, "vereine", None, "feed", False, None, (), None,
             T0, None, "club", address,
         )  # fmt: skip
 
@@ -243,11 +262,12 @@ def test_a_date_outside_the_municipality_is_not_published(tmp_path: Path) -> Non
     pub = computed_to_published(computed, label="2026-12-26.1", released_at=T0)
     files = build_published_files(pub, dtstamp=T0, as_of=T0).files
     dates = json.loads(files["api/v1/dates.json"])["dates"]
-    assert [d["starts_on"] for d in dates] == ["2027-01-16"]
-    assert f"termin/{events[1].public_id}.ics" not in files
-    assert all("Fernau" not in content.decode("utf-8") for content in files.values())
+    assert [d["starts_on"] for d in dates] == expected
+    assert [d["place"]["outside"] for d in dates] == [day != "2027-01-16" for day in expected]
+    assert (f"termin/{events[1].public_id}.ics" in files) is ("2027-01-30" in expected)
+    assert all(b"CANCELLED" not in content for content in files.values())
     sources = json.loads(files["api/v1/sources.json"])["sources"]
-    assert [s["ahead"] for s in sources if s["id"] == "club"] == [1]
+    assert [s["ahead"] for s in sources if s["id"] == "club"] == [len(expected)]
 
 
 def test_release_gating_excludes_unreleased_and_retraction_removes_rows_and_files(

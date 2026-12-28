@@ -380,7 +380,7 @@ to guard, for perhaps a dozen clubs.
 | Start lies before end, and within two years | the end, or the date, is left out and reported |
 | The end lies no more than 30 days after the start | the end is left out and reported; it is mostly a wrong year, or a series entered as one long event |
 | Every feed can be read by a second, independent parser | nothing is uploaded |
-| Every place belongs to a village or says that it lies outside | shown without a village, reported; a date at a place outside is not shown |
+| Every place belongs to a village or says that it lies outside | shown without a village, reported; a date outside is shown where a club, a parish or an authority lists its own |
 | A source has not been read well for two days | the page says "zuletzt gelesen am …" at its dates |
 
 ## What is decided

@@ -31,7 +31,8 @@ utc_is_local = false
 ignore_end = false
 empty_page_text = ""
 refusal_texts = []
-skip_titles = []
+# Workshops of other parishes in Grömitz and Scharbeutz (Kyell, 2026-12-28).
+skip_titles = ["Werkstätten zur Vorbereitung des Weltgebetstages in den Gemeinden"]
 cancelled_prefixes = []
 
 [original]
