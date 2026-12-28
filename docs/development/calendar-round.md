@@ -24,7 +24,7 @@ uv run --locked python -m termine round --instance instances/<name>
 |---|---|
 | `--dry-run [--out <dir>]` | Runs every step except the portal readiness check and FTPS upload, writing verified feeds and JSON files into `<dir>` (default `<state-dir>/dry-run`). Tracked per target folder so pointing `--out` at a new folder populates it even when no new release was created. Passing `--out` without `--dry-run` fails with exit `1` before opening the database or lock. |
 | `--first-upload` | Allowed until one live upload has completed (`last_uploaded_release_id` recorded in `round-state.json`): skips the portal `http://` -> `301 https://` and `text/calendar` readiness check for initial bootstrap before the portal page exists, and records that the check was skipped. Dry runs and failed upload attempts do not consume `--first-upload`, so a broken first upload can be retried. Once one live upload has completed, `--first-upload` is refused and the next changed round runs the portal readiness check; if the portal page is not yet live by then, that round stops with exit `16` (leaving previously uploaded files untouched) until the portal answers `301` and `text/calendar`. |
-| `--readings <dir>` | Loads pre-built `event_feeds` JSON readings alongside fetched sources (for example, readings produced by an external job for sources with `original.public = true`). |
+| `--readings <dir>` | Loads pre-built `event_feeds` JSON readings alongside fetched sources (validated under the same size, codec, declared-address, +5-minute future grace, and strictly-newer rules; any missing, damaged, oversized, foreign, or future file holds only its own source while every other source proceeds and the round exits `0`). |
 | `--state-dir <dir>` | Directory holding lock and persistent JSON state files (required via `--state-dir` or `TERMINE_STATE_DIR`; keep it outside the repository and `_workspace/`; the program does not check this). |
 | `--originals-dir <dir>` | Directory archiving timestamped fetched payloads and metadata (required via `--originals-dir` or `TERMINE_ORIGINALS_DIR`; keep it outside the repository and `_workspace/`; the program does not check this). |
 | `--released-by <actor>` | Sets the release actor identifier recorded in `published.release` (default `termine-round`). |
@@ -34,8 +34,18 @@ settings:
 
 ```bash
 uv run --locked python -m termine fetch --instance instances/<name> --out <dir> --state <fetch-state.json>
+uv run --locked python -m termine fetch --collected-only --instance instances/<name> --out <dir> --state <fetch-state.json>
 uv run --locked python -m termine read --instance instances/<name> --fetched <dir> --out <readings-dir>
 ```
+
+Passing `--collected-only` selects only released, non-`page` sources with
+`original.public = true` (leaving every other source out). The scheduled
+two-job workflow `.github/workflows/termine-sources.yml` runs
+`python -m termine.collect_job read` (with `contents: read`, `bwrap` sandbox,
+handing only validated readings and cleaned `fetch-state.json` via a 1-day
+artifact so no original leaves the runner) and `python -m termine.collect_job
+store` (the only job with `contents: write`, storing `ok`/`empty` readings and
+always `fetch-state.json` on pre-release `termine-readings`).
 
 ## Settings
 
@@ -60,7 +70,21 @@ passed as command-line arguments and never printed to logs or error output.
 
 Per-instance fetch settings (`user_agent`, `timeout_seconds`, `max_bytes`,
 `delay_seconds`, `max_redirects`, `initial_backoff_seconds`,
-`max_backoff_seconds`) live in `instances/<name>/calendar/fetch.toml`.
+`max_backoff_seconds`, and optional `readings_address`) live in
+`instances/<name>/calendar/fetch.toml`.
+When `readings_address` is set (an `https://` folder URL ending with `/`), the
+round's `fetch` step requests `<readings_address><source_id>.json` for every
+released, non-`page` source with `original.public = true`, at most once per
+`every`, with the same user agent, time and size limits, following `https://`
+redirects across hosts up to `max_redirects`. Without `readings_address`, these
+sources stay `left_out`. A collected or `--readings` file is loaded only if the
+strict `event_feeds` codec accepts it, its `address` matches the source's
+declared `address`, its `fetched_at` is not more than 5 minutes in the future,
+and it is strictly newer than the last reading loaded for that source (older or
+equal is reported as `not_newer` and changes nothing). A missing, damaged,
+oversized, foreign, or future reading holds only that source and is reported
+with its source id and kind while every other source proceeds and the round
+exits `0`.
 Each source's `every` cadence allows a small timer-jitter grace window (up to
 60 seconds, capped at 10% of `every`) so a periodic timer firing a few seconds
 early does not skip a full interval.
@@ -123,7 +147,8 @@ refused hosts to be contacted immediately), stale-file tracking
 | `<state-dir>/fetch-state.json` | Per-source `address`, ASCII `ETag`/`Last-Modified`, cached payload path, last attempt time (`every`), and per-host refusal backoff pauses (up to one day) |
 | `<state-dir>/upload-state.json` | Relative paths written to the live upload target by this program (used for stale-file deletion) |
 | `<state-dir>/dry-run-upload-state-<hash>.json` | Per-folder relative paths written by `--dry-run --out <dir>` (keyed by target directory) |
-| `<state-dir>/round-state.json` | Last completed live upload release id, per-folder dry-run release ids, portal verification state, unloaded fetch recovery markers, pending release marker, and last released configuration fingerprint |
+| `<state-dir>/collected/` | Latest downloaded collected reading JSON files (`<source_id>.json`) fetched from `readings_address` |
+| `<state-dir>/round-state.json` | Last completed live upload release id, per-folder dry-run release ids, portal verification state, unloaded fetch and collected recovery markers, pending release marker, last released configuration fingerprint, and event-update watermark |
 | `<originals-dir>/<YYYYMMDDTHHMMSSZ>/` | Per-round fetched payloads (`<id>.ics`, `<id>.rss`, `<id>.json`, `<id>.html`) and metadata (`<id>.fetch.json`) |
 
 ## Exit codes
@@ -150,7 +175,8 @@ place.
 
 On success, `stdout` prints one line per dropped pending record (naming only
 the source id if a previously pending source was removed or became left out),
-one line per declared source (state, coming-date count, last good reading
-timestamp, and `left_out=<reason>` where applicable), one `release:` line, and
-one `upload:` line. Event titles, person names, addresses and credentials are
-never logged.
+one line per held bad reading (`bad reading <id>: kind=<kind>`), one line per
+declared source (state, coming-date count, last good reading timestamp, and
+either `via=fetched` / `via=collected` or `left_out=<reason>`), one `release:`
+line, and one `upload:` line. Event titles, person names, addresses and
+credentials are never logged.

@@ -37,12 +37,12 @@ skip_titles = []
 cancelled_prefixes = ["ENTFÄLLT - "]
 
 [original]
-# Exception decided by Kyell (2026-12-25, AGENTS.md): council meeting calendars may be archived
-# in public GitHub storage once verified to contain no personal data (31 events read by hand).
+# Exception decided by Kyell (2026-12-25, AGENTS.md): .github/workflows/termine-sources.yml
+# fetches and reads this calendar and stores only the validated reading on release
+# termine-readings; no original leaves the runner for now.
 public = true
 checked_by_hand_on = 2026-12-25
-# Exact VEVENT property list is recorded when inspecting the live file for te-run so no unread
-# field is approved in advance (research notes name no full field inventory).
+# Guard for storing originals in public storage (not built yet); kept empty until then.
 known_fields = []
-# Maker's functional address in the file head awaits explicit approval before public archiving.
+# Guard for functional addresses when storing originals (not built yet); kept empty until then.
 allowed_contacts = []

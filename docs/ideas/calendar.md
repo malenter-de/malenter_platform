@@ -2,9 +2,11 @@
 
 > **Status: partially built (`event_feeds` readers, `termine` store, places,
 > categories, matching across sources, `published.termine_*` release, frozen
-> API answers, verified `.ics`/RSS feeds and contract-scoped upload, and the
-> `web/termine` static page exist; scheduled fetching, deployment container and
-> proposals remain TO-BE).** Kyell
+> API answers, verified `.ics`/RSS feeds and contract-scoped upload, the
+> `web/termine` static page, the containerised round `termine-round`, and the
+> scheduled council collection workflow `.github/workflows/termine-sources.yml`
+> exist; storing originals, live host operation/health (`te-run`) and proposals
+> remain TO-BE).** Kyell
 > answered its design questions on 2026-12-25; they stand in "What is decided",
 > with what is still open. What the sources deliver, and which tools were looked
 > at: [calendar-2026-12.md](../research/calendar-2026-12.md); their addresses:
@@ -250,9 +252,12 @@ steps with a file between them, and the reading step has no network. Until the
 home server stands:
 
 - **The two council calendars** are fetched and read in one scheduled GitHub job
-  of this repository. It keeps original and reading as files of a release, where
-  a file can be deleted again, and sapling collects them. Before anything is kept
-  the original is searched for persons (below).
+  of this repository (`.github/workflows/termine-sources.yml`). For now it
+  stores **only the validated readings and fetch state** as assets of
+  pre-release `termine-readings`, and keeps **no original** (no original leaves
+  the runner); the round collects the readings via `readings_address` in
+  `calendar/fetch.toml`. `known_fields` and `allowed_contacts` stay as they are
+  and guard the storing of originals once that is built.
 - **Every other calendar is not fetched there**, because its original may name
   people and everything a public repository keeps is public. Which machine
   fetches them is settled with `te-run`.
@@ -271,7 +276,7 @@ appears that was not there before.
 
 | Source | Read |
 |---|---|
-| Council, district council | every three hours by day, one request at a time |
+| Council, district council | every three hours by day (six runs between 04 and 20 UTC in `.github/workflows/termine-sources.yml`), one request at a time; the round collects the finished readings at most once per `every` |
 | Tourist office, parish, clubs with a feed | every six hours |
 | Structured pages | daily |
 | Pages read by the model | daily, and the model only when the text has changed |
