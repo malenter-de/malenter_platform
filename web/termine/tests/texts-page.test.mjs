@@ -135,47 +135,83 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 		assert.match(enSources, /plain description text without contact details/);
 		assert.match(enSources, /pictures are not taken over/);
 
-		// 4. Chromium checks: 2-line clamp, zero layout jump on live fetch, title-first search ranking, zero XSS.
+		// 4. Chromium checks: 2-line clamp, zero layout jump when live dates.json arrives, title-first search ranking, zero XSS.
 		const chromeBin = findHeadlessChrome();
 		if (chromeBin) {
-			const srv = await startTermineServer(outDir, { liveDatesFile: path.join(apiDir, "dates.json") });
+			// Delay /api/v1/dates.json so SSR + webfont load settle first, then live hydration runs cleanly under measurement.
+			const srv = await startTermineServer(outDir, {
+				liveDatesFile: path.join(apiDir, "dates.json"),
+				liveDatesDelayMs: 350,
+			});
 			const browser = await launchCdpBrowser(chromeBin);
 			try {
 				await browser.setViewport(1280, 900);
-				// Install a PerformanceObserver for layout-shift before page load to prove zero layout jump.
-				await browser.send("Page.addScriptToEvaluateOnNewDocument", {
-					source: `(() => {
-						window.__clsTotal = 0;
-						try {
-							new PerformanceObserver((list) => {
-								for (const entry of list.getEntries()) {
-									if (!entry.hadRecentInput) window.__clsTotal += entry.value;
-								}
-							}).observe({ type: "layout-shift", buffered: true });
-						} catch {}
-					})();`,
-				});
 				await browser.goto(`${srv.origin}/`);
 				await waitForSearch(browser);
 				await waitFor(browser, `Boolean(document.querySelector('[data-card-excerpt]'))`);
+				await browser.eval("document.fonts.ready");
 				await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 
-				const clampCheck = await browser.eval(`(() => {
+				// Snapshot every SSR card's vertical geometry before live /api/v1/dates.json finishes loading,
+				// and observe any layout shifts occurring when live data hydrates.
+				const beforeCards = await browser.eval(`(() => {
+					window.__hydrationCls = 0;
+					try {
+						new PerformanceObserver((list) => {
+							for (const entry of list.getEntries()) {
+								if (!entry.hadRecentInput) window.__hydrationCls += entry.value;
+							}
+						}).observe({ type: "layout-shift", buffered: false });
+					} catch {}
+					return [...document.querySelectorAll('.cal-card')].slice(0, 10).map((c) => {
+						const r = c.getBoundingClientRect();
+						return {
+							id: c.getAttribute('data-event-id'),
+							top: Math.round(r.top * 10) / 10,
+							height: Math.round(r.height * 10) / 10,
+						};
+					});
+				})()`);
+				assert.ok(beforeCards.length >= 3);
+
+				// Wait for live /api/v1/dates.json to finish hydrating (SSR-only more-months nav disappears).
+				await waitFor(browser, `!document.querySelector('[data-more-months]')`);
+				await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+
+				const afterCheck = await browser.eval(`(() => {
 					const el = document.querySelector('[data-card-excerpt]');
 					const style = getComputedStyle(el);
 					const lh = Number.parseFloat(style.lineHeight);
+					const cards = [...document.querySelectorAll('.cal-card')].slice(0, 10).map((c) => {
+						const r = c.getBoundingClientRect();
+						return {
+							id: c.getAttribute('data-event-id'),
+							top: Math.round(r.top * 10) / 10,
+							height: Math.round(r.height * 10) / 10,
+						};
+					});
 					return {
 						height: el.getBoundingClientRect().height,
 						lineHeight: lh,
-						cls: window.__clsTotal ?? 0,
+						hydrationCls: window.__hydrationCls ?? 0,
+						cards,
 						xss: window.__xss ?? null,
 					};
 				})()`);
-				assert.equal(clampCheck.xss, null);
-				assert.equal(clampCheck.cls, 0, `list with excerpts must have zero layout shift (got CLS=${clampCheck.cls})`);
+				assert.equal(afterCheck.xss, null);
+				assert.equal(
+					afterCheck.hydrationCls,
+					0,
+					`list with excerpts must have zero layout shift on live hydration (got CLS=${afterCheck.hydrationCls})`,
+				);
+				assert.deepEqual(
+					afterCheck.cards,
+					beforeCards,
+					"visible SSR cards must keep identical top and height when live dates.json arrives",
+				);
 				assert.ok(
-					clampCheck.height <= clampCheck.lineHeight * 2 + 4,
-					`list excerpt must be clamped to at most 2 lines (height=${clampCheck.height}, lh=${clampCheck.lineHeight})`,
+					afterCheck.height <= afterCheck.lineHeight * 2 + 4,
+					`list excerpt must be clamped to at most 2 lines (height=${afterCheck.height}, lh=${afterCheck.lineHeight})`,
 				);
 
 				// Search for "Sternenklang": later-day title hit MUST rank strictly before today's text-only hit.
