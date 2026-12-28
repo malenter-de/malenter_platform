@@ -67,7 +67,7 @@ class OptionAcc:
 
 @dataclass
 class ContestBucketAcc:
-    """Mutable accumulator for one contest inside one basis (``ballot_box`` or ``postal``)."""
+    """Mutable accumulator for one contest inside one basis (``all``, ``ballot_box``, ``postal``)."""
 
     districts: int
     entitled: TurnoutFieldAcc
@@ -171,6 +171,7 @@ def check_all_equals_parts(
 
 def finalize_contest(
     ccols: ContestColumns,
+    all_acc: ContestBucketAcc,
     bb: ContestBucketAcc,
     po: ContestBucketAcc,
     *,
@@ -178,14 +179,14 @@ def finalize_contest(
     notes: list[ReadingNote],
 ) -> tuple[Contest, ContestTotals]:
     """Emit remapped ``Contest``, verified ``ContestTotals`` and diagnostic notes."""
-    matched_any = (bb.districts + po.districts) > 0
+    matched_any = all_acc.districts > 0
     kept_options: list[Option] = []
     kept_indices: list[int] = []
 
     for idx, ocol in enumerate(ccols.options):
-        bb_opt, po_opt = bb.options[idx], po.options[idx]
-        seen = bb_opt.seen_non_null or po_opt.seen_non_null
-        missing = bb_opt.missing_count > 0 or po_opt.missing_count > 0
+        all_opt = all_acc.options[idx]
+        seen = all_opt.seen_non_null
+        missing = all_opt.missing_count > 0
         if matched_any and not seen and not missing:
             notes.append(
                 ReadingNote(
@@ -209,29 +210,28 @@ def finalize_contest(
                 source_column=ocol.option.source_column,
             )
         )
-        vz_total = bb_opt.verified_zero_count + po_opt.verified_zero_count
-        if vz_total > 0:
+        if all_opt.verified_zero_count > 0:
             notes.append(
                 ReadingNote(
                     code="empty_option_cell_verified_zero",
                     message=(
                         f"{ccols.kind} option {ocol.option.source_column!r} was left blank in "
-                        f"{vz_total} row(s) where remaining non-negative options summed to valid "
-                        "(counted as 0)"
+                        f"{all_opt.verified_zero_count} row(s) where remaining non-negative "
+                        "options summed to valid (counted as 0)"
                     ),
-                    source_ref=bb_opt.first_verified_zero_ref or po_opt.first_verified_zero_ref,
+                    source_ref=all_opt.first_verified_zero_ref,
                 )
             )
-        miss_total = bb_opt.missing_count + po_opt.missing_count
-        if miss_total > 0:
+        if all_opt.missing_count > 0:
             notes.append(
                 ReadingNote(
                     code="missing_option_votes",
                     message=(
                         f"{ccols.kind} option {ocol.option.source_column!r} was omitted in "
-                        f"{miss_total} row(s) without options summing to valid; total is null"
+                        f"{all_opt.missing_count} row(s) without options summing to valid; "
+                        "total is null"
                     ),
-                    source_ref=bb_opt.first_missing_ref or po_opt.first_missing_ref,
+                    source_ref=all_opt.first_missing_ref,
                 )
             )
 
@@ -243,18 +243,16 @@ def finalize_contest(
         "invalid",
         "valid",
     ):
-        bb_acc: TurnoutFieldAcc = getattr(bb, fname)
-        po_acc: TurnoutFieldAcc = getattr(po, fname)
-        miss = bb_acc.missing_count + po_acc.missing_count
-        if miss > 0:
+        all_field: TurnoutFieldAcc = getattr(all_acc, fname)
+        if all_field.missing_count > 0:
             notes.append(
                 ReadingNote(
                     code="missing_turnout_figure",
                     message=(
-                        f"{ccols.kind} turnout field {fname!r} was omitted in {miss} row(s); "
-                        "affected totals are null"
+                        f"{ccols.kind} turnout field {fname!r} was omitted in "
+                        f"{all_field.missing_count} row(s); affected totals are null"
                     ),
-                    source_ref=bb_acc.first_missing_ref or po_acc.first_missing_ref,
+                    source_ref=all_field.first_missing_ref,
                 )
             )
 
@@ -283,60 +281,9 @@ def finalize_contest(
             votes=votes,
         )
 
+    all_totals = _build_single_basis("all", all_acc)
     bb_totals = _build_single_basis("ballot_box", bb)
     po_totals = _build_single_basis("postal", po)
-    all_totals = BasisTotals(
-        basis="all",
-        districts=bb_totals.districts + po_totals.districts,
-        entitled=combine_optional_int(
-            bb_totals.entitled,
-            po_totals.entitled,
-            first_districts=bb_totals.districts,
-            second_districts=po_totals.districts,
-        ),
-        entitled_with_card=combine_optional_int(
-            bb_totals.entitled_with_card,
-            po_totals.entitled_with_card,
-            first_districts=bb_totals.districts,
-            second_districts=po_totals.districts,
-        ),
-        voters=combine_optional_int(
-            bb_totals.voters,
-            po_totals.voters,
-            first_districts=bb_totals.districts,
-            second_districts=po_totals.districts,
-        ),
-        voters_with_card=combine_optional_int(
-            bb_totals.voters_with_card,
-            po_totals.voters_with_card,
-            first_districts=bb_totals.districts,
-            second_districts=po_totals.districts,
-        ),
-        invalid=combine_optional_int(
-            bb_totals.invalid,
-            po_totals.invalid,
-            first_districts=bb_totals.districts,
-            second_districts=po_totals.districts,
-        ),
-        valid=combine_optional_int(
-            bb_totals.valid,
-            po_totals.valid,
-            first_districts=bb_totals.districts,
-            second_districts=po_totals.districts,
-        ),
-        votes=tuple(
-            BasisOptionTotal(
-                option_position=new_pos,
-                votes=combine_optional_int(
-                    bb_totals.votes[new_pos - 1].votes,
-                    po_totals.votes[new_pos - 1].votes,
-                    first_districts=bb_totals.districts,
-                    second_districts=po_totals.districts,
-                ),
-            )
-            for new_pos in range(1, len(kept_indices) + 1)
-        ),
-    )
     check_all_equals_parts(ccols.kind, all_totals, bb_totals, po_totals)
 
     contest = Contest(kind=ccols.kind, position=ccols.position, options=tuple(kept_options))

@@ -123,6 +123,15 @@ def _total_csv_member(
     voters_idx = roles["voters"]
     vot_card_idx = roles.get("voters_with_card")
 
+    all_accs = [
+        make_bucket(
+            has_entitled_with_card=ent_card_idx is not None,
+            has_voters_with_card=vot_card_idx is not None,
+            has_invalid=cc.invalid_index is not None,
+            option_count=len(cc.options),
+        )
+        for cc in header.contests
+    ]
     bb_accs = [
         make_bucket(
             has_entitled_with_card=ent_card_idx is not None,
@@ -197,13 +206,7 @@ def _total_csv_member(
 
         target_accs = po_accs if unit_kind == "postal" else bb_accs
         for c_idx, cc in enumerate(header.contests):
-            acc = target_accs[c_idx]
-            acc.districts += 1
-            acc.entitled.add(entitled, source_ref)
-            acc.entitled_with_card.add(ent_card, source_ref)
-            acc.voters.add(voters, source_ref)
-            acc.voters_with_card.add(vot_card, source_ref)
-
+            buckets = (all_accs[c_idx], target_accs[c_idx])
             inv_val = (
                 parse_optional_int(
                     row[cc.invalid_index],
@@ -218,8 +221,14 @@ def _total_csv_member(
                 column=headings[cc.valid_index],
                 source_ref=source_ref,
             )
-            acc.invalid.add(inv_val, source_ref)
-            acc.valid.add(val_val, source_ref)
+            for acc in buckets:
+                acc.districts += 1
+                acc.entitled.add(entitled, source_ref)
+                acc.entitled_with_card.add(ent_card, source_ref)
+                acc.voters.add(voters, source_ref)
+                acc.voters_with_card.add(vot_card, source_ref)
+                acc.invalid.add(inv_val, source_ref)
+                acc.valid.add(val_val, source_ref)
 
             present_sum = 0
             has_negative = False
@@ -247,7 +256,8 @@ def _total_csv_member(
                             )
                         )
                     present_sum += parsed
-                    acc.options[o_idx].add_present(parsed)
+                    for acc in buckets:
+                        acc.options[o_idx].add_present(parsed)
 
             if val_val is not None:
                 if not empty_opt_indices:
@@ -258,7 +268,8 @@ def _total_csv_member(
                         )
                 elif not has_negative and present_sum == val_val:
                     for o_idx in empty_opt_indices:
-                        acc.options[o_idx].add_verified_zero(source_ref)
+                        for acc in buckets:
+                            acc.options[o_idx].add_verified_zero(source_ref)
                 elif not has_negative and present_sum > val_val:
                     raise ElectionFileError(
                         f"Present option votes sum to {present_sum}, exceeding printed valid "
@@ -266,10 +277,12 @@ def _total_csv_member(
                     )
                 else:
                     for o_idx in empty_opt_indices:
-                        acc.options[o_idx].add_missing(source_ref)
+                        for acc in buckets:
+                            acc.options[o_idx].add_missing(source_ref)
             else:
                 for o_idx in empty_opt_indices:
-                    acc.options[o_idx].add_missing(source_ref)
+                    for acc in buckets:
+                        acc.options[o_idx].add_missing(source_ref)
 
     if not saw_data_row:
         raise ElectionFileError(f"Result CSV {member_name!r} contains headings but no data rows")
@@ -289,7 +302,12 @@ def _total_csv_member(
     totals_out: list[ContestTotals] = []
     for c_idx, cc in enumerate(header.contests):
         contest, c_totals = finalize_contest(
-            cc, bb_accs[c_idx], po_accs[c_idx], member_name=member_name, notes=notes
+            cc,
+            all_accs[c_idx],
+            bb_accs[c_idx],
+            po_accs[c_idx],
+            member_name=member_name,
+            notes=notes,
         )
         contests_out.append(contest)
         totals_out.append(c_totals)
