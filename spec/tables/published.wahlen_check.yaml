@@ -20,7 +20,7 @@ columns:
   - name: name
     type: text
     description: Name of the check.
-    codes: [votes_equal_valid, ballots_equal_voters, voters_within_entitled, units_equal_total, second_source, places_complete, options_mapped, election_kind, transcribed_twice]
+    codes: [votes_equal_valid, ballots_equal_voters, voters_within_entitled, units_equal_total, second_source, places_complete, options_mapped, election_kind, transcribed_twice, reference_official_total]
   - name: passed
     type: boolean
     nullable: true

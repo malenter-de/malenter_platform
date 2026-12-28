@@ -1,0 +1,78 @@
+table: published.wahlen_reference_turnout
+description: >-
+  Released turnout totals for a larger reference area (country or state) per
+  election, contest and counting basis.
+primary_key: [release_id, area_key, election_slug, contest_kind, contest_position, basis]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: area_level
+    type: text
+    description: Level of the reference area (`country` or `state`).
+    codes: [country, state]
+  - name: area_key
+    type: text
+    description: Official key of the reference area.
+  - name: area_name_de
+    type: text
+    description: German name of the reference area.
+  - name: area_name_en
+    type: text
+    description: English name of the reference area.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: contest_kind
+    type: text
+    description: Contest kind.
+    codes: [first_vote, second_vote, single, question]
+  - name: contest_position
+    type: smallint
+    unit: position
+    description: 1-based position of the contest.
+  - name: basis
+    type: text
+    description: Counting basis.
+    codes: [all, ballot_box, postal]
+  - name: districts
+    type: integer
+    unit: district
+    description: Number of district rows summed into this basis.
+  - name: entitled
+    type: integer
+    unit: person
+    nullable: true
+    description: Entitled voters (A); null when unstated or omitted in any district.
+  - name: with_card
+    type: integer
+    unit: person
+    nullable: true
+    description: Entitled voters with a polling card (A2); null when unstated or omitted.
+  - name: voters
+    type: integer
+    unit: person
+    nullable: true
+    description: Voters (B); null when omitted in any district.
+  - name: voters_with_card
+    type: integer
+    unit: person
+    nullable: true
+    description: Voters with a polling card (B1); null when omitted.
+  - name: invalid
+    type: integer
+    unit: ballot
+    nullable: true
+    description: Invalid ballots or votes; null when omitted in any district.
+  - name: valid
+    type: integer
+    unit: vote
+    nullable: true
+    description: Valid ballots or votes; null when omitted in any district.
+  - name: source_id
+    type: text
+    description: Source identifier matching `published.wahlen_source.source_id`.
+  - name: sha256
+    type: char(64)
+    description: SHA-256 hex digest of the source file summed.
