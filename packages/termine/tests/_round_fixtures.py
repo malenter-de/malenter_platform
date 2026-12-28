@@ -10,6 +10,8 @@ import pytest
 
 from malenter import sandbox
 from malenter.freeze import ReleaseRow
+from termine._release_fields import resolve_event_tags, split_shown_and_joined
+from termine._round_helpers import load_event_tag_rows
 from termine.answers import (
     PublishedDateRow,
     PublishedFeedRow,
@@ -262,17 +264,20 @@ class FakeReleaseStore:
         rows = conn.execute(
             """
             SELECT e.public_id, e.title, e.category, o.starts_on, o.starts_at, o.original_starts_on,
-                   o.original_start_time, o.status, sr.source_id, e.tags
+                   o.original_start_time, o.status, sr.source_id
             FROM termine.event e
             JOIN termine.occurrence o ON o.event_id = e.id
             JOIN termine.event_record er ON er.event_id = e.id AND er.leads = true
             JOIN termine.source_record sr ON sr.id = er.record_id
-            WHERE e.joined_into IS NULL
             ORDER BY e.public_id, o.starts_on
             """
         ).fetchall()
         all_sources = load_all_calendar_sources(instance.root)
         released_sources = {sid: s for sid, s in all_sources.items() if s.release is not None}
+        shown, _joined, children = split_shown_and_joined(
+            load_event_tag_rows(conn), released_sources
+        )
+        shown_by_pub = {ev.public_id: ev for ev in shown}
         feeds_catalog = load_feeds(instance.root)
         tags_catalog = load_optional_tags(instance.root)
         portal_site, _ = load_termine_portal_site(instance.root)
@@ -326,10 +331,14 @@ class FakeReleaseStore:
                 council_meeting_number=None,
                 sequence=rel_id - 1,
                 updated_at=released_at,
-                tags=tuple(str(t) for t in (r[9] or ())) if len(r) > 9 else (),
+                tags=resolve_event_tags(
+                    shown_by_pub[str(r[0])],
+                    joined_children=children.get(shown_by_pub[str(r[0])].id, ()),
+                    tags_catalog=tags_catalog,
+                ),
             )
             for r in rows
-            if str(r[8]) in released_sources and str(r[7]) != "withdrawn"
+            if str(r[0]) in shown_by_pub and str(r[7]) != "withdrawn"
         )
         feeds = tuple(
             PublishedFeedRow(

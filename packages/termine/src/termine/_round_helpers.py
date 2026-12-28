@@ -20,6 +20,7 @@ from malenter.freeze import FreezeError, ProblemError
 from malenter.instance import InstanceConfig
 from malenter.load import parse_fetched_at
 from termine._release_compute import source_kind_for_format
+from termine._release_fields import EventTagRow, resolve_event_tags, split_shown_and_joined
 from termine._round_report import (
     EXIT_LOCK,
     STEP_EXIT_CODES,
@@ -329,6 +330,36 @@ def max_event_updated_at(conn: psycopg.Connection[Any]) -> datetime | None:
     return datetime.fromisoformat(str(val)).astimezone(UTC)
 
 
+def load_event_tag_rows(conn: psycopg.Connection[Any]) -> list[EventTagRow]:
+    """Read what decides about each event's tags, with its leading record's source."""
+    try:
+        with conn.cursor() as cur:
+            rows = cur.execute(
+                "SELECT e.id, e.public_id, e.title, sr.source_id, e.joined_into, e.corrected, e.tags "
+                "FROM termine.event e "
+                "JOIN termine.event_record er ON er.event_id = e.id "
+                "JOIN termine.source_record sr ON sr.id = er.record_id "
+                "ORDER BY e.id ASC, er.leads DESC, sr.id ASC"
+            ).fetchall()
+    finally:
+        ensure_idle_connection(conn)
+    by_id: dict[int, EventTagRow] = {}
+    for r in rows:
+        by_id.setdefault(
+            int(r[0]),
+            EventTagRow(
+                id=int(r[0]),
+                public_id=str(r[1]),
+                title=str(r[2]),
+                source_id=str(r[3]),
+                joined_into=None if r[4] is None else int(r[4]),
+                corrected=tuple(str(c) for c in (r[5] or ())),
+                tags=tuple(str(t) for t in (r[6] or ())),
+            ),
+        )
+    return list(by_id.values())
+
+
 def detect_changes_for_release(
     conn: psycopg.Connection[Any],
     *,
@@ -438,28 +469,19 @@ def detect_changes_for_release(
             return True
 
     # Detect editorial tag corrections even when updated_at stayed unchanged.
+    # Resolved exactly as the release does, or a round that changed nothing never settles.
     published_tags_by_pub = {
         pub_date.event_public_id: pub_date.tags for pub_date in latest_release.dates
     }
     if published_tags_by_pub:
-        try:
-            with conn.cursor() as cur:
-                ev_tag_rows = cur.execute(
-                    "SELECT public_id, tags FROM termine.event WHERE joined_into IS NULL"
-                ).fetchall()
-        finally:
-            ensure_idle_connection(conn)
-        for row in ev_tag_rows:
-            pub_str = str(row[0])
-            if pub_str not in published_tags_by_pub:
-                continue
-            cur_tags = tuple(str(t) for t in (row[1] or ()))
-            ordered_cur = (
-                tags_catalog.order_slugs(cur_tags)
-                if tags_catalog is not None
-                else tuple(dict.fromkeys(cur_tags))
-            )
-            if ordered_cur != published_tags_by_pub[pub_str]:
+        shown, _joined, children = split_shown_and_joined(
+            load_event_tag_rows(conn), released_sources
+        )
+        for ev in shown:
+            published = published_tags_by_pub.get(ev.public_id)
+            if published is not None and published != resolve_event_tags(
+                ev, joined_children=children.get(ev.id, ()), tags_catalog=tags_catalog
+            ):
                 return True
 
     max_ev_ts = max_event_updated_at(conn)

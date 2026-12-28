@@ -11,7 +11,6 @@ from pathlib import Path
 from termine._round_helpers import (
     RoundState,
     RoundStepError,
-    load_round_state,
     sanitize_error_detail,
     save_round_state,
 )
@@ -68,8 +67,7 @@ def execute_upload_step(
                 LocalFolderUploader(dry_run_out),
                 state_path=dry_state_path,
             )
-            current_state = load_round_state(round_state_path)
-            updated_dry = dict(current_state.last_dry_run_by_dir)
+            updated_dry = dict(round_state.last_dry_run_by_dir)
             if latest_id is not None:
                 updated_dry[resolved_dry_dir] = latest_id
             save_round_state(
