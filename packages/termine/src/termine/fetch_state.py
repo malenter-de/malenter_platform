@@ -93,17 +93,22 @@ def is_source_due(
     every: str,
     *,
     now: datetime,
+    grace_seconds: int | None = None,
 ) -> bool:
     """Return True when the source has never been tried or its ``every`` interval elapsed.
 
-    Allows a small timer-jitter grace window (up to 60 seconds, capped at 10% of
-    the interval) so a periodic timer firing a few seconds early does not skip
-    an entire cadence window.
+    By default allows a small timer-jitter grace window (up to 60 seconds,
+    capped at 10% of the interval). Callers running on a coarser scheduler
+    (such as GitHub Actions cron) may pass ``grace_seconds`` (capped at 25% of
+    the interval) so runner start drift does not skip the following slot.
     """
     if source_state is None or source_state.last_attempt_at is None:
         return True
     interval = parse_every(every)
-    tolerance = min(timedelta(seconds=60), interval / 10)
+    if grace_seconds is None:
+        tolerance = min(timedelta(seconds=60), interval / 10)
+    else:
+        tolerance = min(timedelta(seconds=max(0, grace_seconds)), interval / 4)
     return now + tolerance >= source_state.last_attempt_at + interval
 
 

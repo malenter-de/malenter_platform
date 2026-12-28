@@ -276,7 +276,7 @@ appears that was not there before.
 
 | Source | Read |
 |---|---|
-| Council, district council | every three hours by day (six runs between 04 and 20 UTC in `.github/workflows/termine-sources.yml`), one request at a time; the round collects the finished readings at most once per `every` |
+| Council, district council | every three hours by day (six runs between 04 and 20 UTC in `.github/workflows/termine-sources.yml`, with 30 minutes of scheduler-drift grace), one request at a time; the round collects the finished readings at most once per `every` |
 | Tourist office, parish, clubs with a feed | every six hours |
 | Structured pages | daily |
 | Pages read by the model | daily, and the model only when the text has changed |

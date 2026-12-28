@@ -448,8 +448,9 @@ Fetch opens no database and holds no upload login. For each declared source in
   optional `--report <path>` writes a privacy-safe JSON summary of the fetch
   outcomes (source ids, actions, states, HTTP statuses, timestamp).
 - **Cadence (`every`):** a source whose last attempt in the fetch state is
-  newer than `now - every` (allowing a timer-jitter grace window of up to
-  60 seconds, capped at 10% of `every`) is not asked.
+  newer than `now - every` (allowing a default timer-jitter grace window of up
+  to 60 seconds, capped at 10% of `every`, or an explicit `--grace-seconds`
+  capped at 25% of `every`) is not asked.
 - **Transport:** requests run strictly over IPv4 with the configured neutral
   `User-Agent`, one request per host at a time, with ASCII `If-None-Match`
   (`ETag`) and `If-Modified-Since` (`Last-Modified`) sent only when the
@@ -530,11 +531,14 @@ state:
 
 - **Job `read` (`contents: read`):** loads the previous `fetch-state.json` from
   release `termine-readings` (when present), runs `python -m termine fetch
-  --collected-only` and `python -m termine read` inside `bwrap` for sources
-  with `original.public = true` and nothing else, and packages only the
-  validated readings, cleaned `fetch-state.json` (no runner file paths), and
-  privacy-safe run report into a 1-day Actions artifact. **No original leaves
-  the runner** — none in an artifact, cache, release, log or summary.
+  --collected-only --grace-seconds 1800` (a 30-minute jitter grace, capped at
+  25% of `every`, so a delayed scheduled run does not cause the next three-hour
+  slot to be skipped while a manual run soon after still asks nobody) and
+  `python -m termine read` inside `bwrap` for sources with
+  `original.public = true` and nothing else, and packages only the validated
+  readings, cleaned `fetch-state.json` (no runner file paths), and privacy-safe
+  run report into a 1-day Actions artifact. **No original leaves the runner** —
+  none in an artifact, cache, release, log or summary.
 - **Job `store` (`contents: write`, the only job with write permission):**
   validates every reading with the strict `event_feeds` codec, confirms its
   source is declared with `original.public = true` (and `[release]`,

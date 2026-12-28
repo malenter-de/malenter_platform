@@ -301,6 +301,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         if args.command == "fetch":
+            if args.grace_seconds is not None and args.grace_seconds < 0:
+                msg = "--grace-seconds must be a non-negative integer"
+                raise ValueError(msg)
             as_of = parse_fetched_at(args.as_of) if args.as_of is not None else None
             sources = load_all_calendar_sources(args.instance)
             fetch_settings = load_fetch_settings(args.instance)
@@ -311,6 +314,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 state_path=args.state,
                 as_of=as_of,
                 collected_only=args.collected_only,
+                grace_seconds=args.grace_seconds,
             )
             if args.report is not None:
                 write_fetch_report(args.report, res)

@@ -45,6 +45,7 @@ from termine.fetch_state import (
 )
 from termine.sources import CalendarSource, load_all_calendar_sources
 
+DEFAULT_SCHEDULE_GRACE_SECONDS = 1800
 _HANDOVER_ALLOWED_ENTRIES: frozenset[str] = frozenset(
     {"fetch-state.json", "report.json", "readings"}
 )
@@ -179,6 +180,7 @@ def run_read_job(
     as_of: datetime | None = None,
     zone: str = "Europe/Berlin",
     country: str = "DE",
+    grace_seconds: int = DEFAULT_SCHEDULE_GRACE_SECONDS,
     fetch_runner: Callable[[list[str]], int] | None = None,
     read_runner: Callable[[list[str]], int] | None = None,
 ) -> ReadJobResult:
@@ -214,6 +216,8 @@ def run_read_job(
         str(state_path),
         "--report",
         str(fetch_report_path),
+        "--grace-seconds",
+        str(grace_seconds),
     ]
     if as_of is not None:
         fetch_args.extend(["--as-of", as_of.astimezone(UTC).isoformat()])

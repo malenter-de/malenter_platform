@@ -88,8 +88,10 @@ oversized, foreign, or future reading holds only that source and is reported
 with its source id and kind while every other source proceeds and the round
 exits `0`.
 Each source's `every` cadence allows a small timer-jitter grace window (up to
-60 seconds, capped at 10% of `every`) so a periodic timer firing a few seconds
-early does not skip a full interval.
+60 seconds, capped at 10% of `every`, by default; the scheduled collection job
+passes `--grace-seconds 1800`, capped at 25% of `every`, so GitHub runner start
+drift does not skip the next three-hour slot while manual runs soon after still
+stay `not_due`).
 
 ## In a container
 

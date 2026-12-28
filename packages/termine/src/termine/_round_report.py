@@ -258,6 +258,12 @@ def register_round_subparsers(subparsers: argparse._SubParsersAction[Any]) -> No
         default=None,
         help="Optional path for a privacy-safe JSON summary of fetch outcomes.",
     )
+    fetch_p.add_argument(
+        "--grace-seconds",
+        type=int,
+        default=None,
+        help="Optional cadence jitter grace in seconds (capped at 25%% of every).",
+    )
 
     read_p = subparsers.add_parser(
         "read", help="Read fetched files through malenter.intake and malenter.sandbox."

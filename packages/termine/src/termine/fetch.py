@@ -209,6 +209,7 @@ def fetch_sources(
     sleep_fn: Callable[[float], None] = time.sleep,
     on_record_written: Callable[[str, Path], None] | None = None,
     collected_only: bool = False,
+    grace_seconds: int | None = None,
 ) -> FetchRoundResult:
     """Fetch all eligible, due calendar sources into ``out_dir`` and update ``state_path``.
 
@@ -267,7 +268,7 @@ def fetch_sources(
                 continue
 
             prev_source = store.sources.get(source_id)
-            if not is_source_due(prev_source, src.every, now=now):
+            if not is_source_due(prev_source, src.every, now=now, grace_seconds=grace_seconds):
                 outcomes.append(
                     FetchSourceOutcome(
                         source_id=source_id,
