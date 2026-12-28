@@ -426,15 +426,19 @@ def test_collect_job_store_rejects_bad_or_foreign_readings(tmp_path: Path) -> No
 
     h_bad = _seed("h_bad")
     (h_bad / "readings" / "council_a.json").write_text("{broken", encoding="utf-8")
-    with pytest.raises(CollectJobError, match="invalid reading"):
-        run_store_job(instance_dir=inst, handover_dir=h_bad, gh_bin=str(gh_bin))
+    res_bad = run_store_job(instance_dir=inst, handover_dir=h_bad, gh_bin=str(gh_bin))
+    assert res_bad.ok is False
+    assert res_bad.uploaded_assets == ("fetch-state.json",)
+    assert not (release_dir / DEFAULT_RELEASE_TAG / "assets" / "council_a.json").exists()
 
     h_addr = _seed("h_addr")
     (h_addr / "readings" / "council_a.json").write_text(
         json.dumps(dict(base, address="https://other.example/evil.ics"))
     )
-    with pytest.raises(CollectJobError, match="address"):
-        run_store_job(instance_dir=inst, handover_dir=h_addr, gh_bin=str(gh_bin))
+    res_addr = run_store_job(instance_dir=inst, handover_dir=h_addr, gh_bin=str(gh_bin))
+    assert res_addr.ok is False
+    assert res_addr.uploaded_assets == ("fetch-state.json",)
+    assert not (release_dir / DEFAULT_RELEASE_TAG / "assets" / "council_a.json").exists()
 
     h_priv = _seed("h_priv")
     (h_priv / "readings" / "council_a.json").write_text(json.dumps(base))

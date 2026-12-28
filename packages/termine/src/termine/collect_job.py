@@ -36,6 +36,7 @@ from termine._collect_gh import (
     upload_release_assets,
     write_report_json,
 )
+from termine._collected import reading_data_is_safe
 from termine.fetch import FetchError, read_fetch_report
 from termine.fetch_state import (
     FetchStateError,
@@ -95,6 +96,7 @@ def package_handover(
     state_path: Path,
     fetch_report_path: Path,
     handover_dir: Path,
+    read_failed: bool = False,
 ) -> ReadJobResult:
     """Package only validated readings, cleaned fetch state and report into ``handover_dir``."""
     fetched_at, fetch_outcomes = read_fetch_report(fetch_report_path)
@@ -137,13 +139,20 @@ def package_handover(
             rows.append(CollectReportRow(source_id=sid, state="refused", count=0, time=run_ts))
             continue
 
+        if read_failed:
+            failed_state = (
+                outcome.state if outcome.state in ("refused", "unreachable") else "unreadable"
+            )
+            rows.append(CollectReportRow(source_id=sid, state=failed_state, count=0, time=run_ts))
+            continue
+
         reading_file = readings_dir / f"{sid}.json"
         if not reading_file.is_file():
-            msg = f"expected reading file missing for source {sid!r}"
-            raise CollectJobError(msg)
+            rows.append(CollectReportRow(source_id=sid, state="unreadable", count=0, time=run_ts))
+            continue
         reading = reading_from_json(reading_file.read_text(encoding="utf-8"))
-        if reading.address != src.address:
-            msg = f"reading address mismatch for source {sid!r}"
+        if reading.address != src.address or not reading_data_is_safe(reading):
+            msg = f"reading validation failed for source {sid!r}"
             raise CollectJobError(msg)
         canonical = (reading_to_json(reading) + "\n").encode("utf-8")
         write_bytes_atomic(handover_readings_dir / f"{sid}.json", canonical)
@@ -238,59 +247,68 @@ def run_read_job(
         "--country",
         country,
     ]
-    if run_read(read_args) != 0:
-        msg = "termine read failed"
-        raise CollectJobError(msg)
-
-    return package_handover(
+    read_rc = run_read(read_args)
+    result = package_handover(
         eligible=eligible,
         readings_dir=readings_dir,
         state_path=state_path,
         fetch_report_path=fetch_report_path,
         handover_dir=handover_dir,
+        read_failed=(read_rc != 0),
     )
+    if read_rc != 0 and all(row.state in GREEN_STATES for row in result.rows):
+        msg = "termine read failed"
+        raise CollectJobError(msg)
+    return result
 
 
 def _validate_handover_readings(
     handover_dir: Path,
     *,
     eligible: Mapping[str, CalendarSource],
-) -> dict[str, tuple[Path, Reading]]:
+) -> tuple[dict[str, tuple[Path, Reading]], set[str], str | None]:
+    """Validate handover layout and readings per source.
+
+    Returns ``(validated_by_id, rejected_source_ids, fatal_structure_error)``.
+    Per-source reading failures isolate only that source so ``fetch-state.json``
+    and valid siblings still upload before the job exits red.
+    """
+    fatal_error: str | None = None
     for entry in sorted(handover_dir.iterdir()):
         if entry.name not in _HANDOVER_ALLOWED_ENTRIES:
-            msg = f"unexpected file in handover folder: {entry.name}"
-            raise CollectJobError(msg)
+            fatal_error = f"unexpected file in handover folder: {entry.name}"
+            break
         if entry.is_symlink():
-            msg = f"symlink refused in handover folder: {entry.name}"
-            raise CollectJobError(msg)
+            fatal_error = f"symlink refused in handover folder: {entry.name}"
+            break
 
     readings_dir = handover_dir / "readings"
-    if not readings_dir.exists():
-        return {}
+    if fatal_error is not None or not readings_dir.exists():
+        return ({}, set(), fatal_error)
     if not readings_dir.is_dir() or readings_dir.is_symlink():
-        msg = "handover 'readings' must be a directory"
-        raise CollectJobError(msg)
+        return ({}, set(), "handover 'readings' must be a directory")
 
     validated: dict[str, tuple[Path, Reading]] = {}
+    rejected: set[str] = set()
     for entry in sorted(readings_dir.iterdir()):
         if entry.is_symlink() or not entry.is_file() or entry.suffix != ".json":
-            msg = f"unexpected entry in handover readings: {entry.name}"
-            raise CollectJobError(msg)
+            fatal_error = f"unexpected entry in handover readings: {entry.name}"
+            continue
         sid = entry.stem
         src = eligible.get(sid)
         if src is None:
-            msg = f"reading for undeclared or non-public source {sid!r}"
-            raise CollectJobError(msg)
+            fatal_error = f"reading for undeclared or non-public source {sid!r}"
+            continue
         try:
             reading = reading_from_json(entry.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, ReadingValidationError) as exc:
-            msg = f"invalid reading for source {sid!r}: {type(exc).__name__}"
-            raise CollectJobError(msg) from exc
-        if reading.address != src.address:
-            msg = f"reading address does not match declared address for source {sid!r}"
-            raise CollectJobError(msg)
+        except OSError, UnicodeDecodeError, ReadingValidationError, ValueError, OverflowError:
+            rejected.add(sid)
+            continue
+        if not reading_data_is_safe(reading) or reading.address != src.address:
+            rejected.add(sid)
+            continue
         validated[sid] = (entry, reading)
-    return validated
+    return (validated, rejected, fatal_error)
 
 
 def run_store_job(
@@ -322,36 +340,47 @@ def run_store_job(
         raise CollectJobError(msg)
 
     rows = read_report_json(handover_dir / "report.json", eligible=eligible)
-    validated = _validate_handover_readings(handover_dir, eligible=eligible)
+    validated, rejected, fatal_error = _validate_handover_readings(handover_dir, eligible=eligible)
 
     row_by_id = {r.source_id: r for r in rows}
-    for sid, (_path, reading) in validated.items():
+    for sid, (_path, reading) in list(validated.items()):
         row = row_by_id[sid]
         if row.state != reading.state or row.count != len(reading.records):
-            msg = f"report mismatch for source {sid!r}"
-            raise CollectJobError(msg)
+            rejected.add(sid)
+            validated.pop(sid, None)
+
+    effective_rows = tuple(
+        CollectReportRow(source_id=r.source_id, state="unreadable", count=0, time=r.time)
+        if r.source_id in rejected
+        else r
+        for r in rows
+    )
 
     assets_to_upload: list[Path] = [state_path]
-    for sid in sorted(validated):
-        path, reading = validated[sid]
-        if reading.state in STORE_ASSET_STATES:
-            assets_to_upload.append(path)
+    if fatal_error is None:
+        for sid in sorted(validated):
+            path, reading = validated[sid]
+            if reading.state in STORE_ASSET_STATES:
+                assets_to_upload.append(path)
 
     created = ensure_release_exists(release_tag=release_tag, gh_bin=gh_bin, target=target)
     upload_release_assets(assets_to_upload, release_tag=release_tag, gh_bin=gh_bin)
 
-    summary_md = format_summary_markdown(rows)
+    summary_md = format_summary_markdown(effective_rows)
     if summary_path is not None:
         summary_path.parent.mkdir(parents=True, exist_ok=True)
         with summary_path.open("a", encoding="utf-8") as handle:
             handle.write(summary_md)
 
-    all_green = all(row.state in GREEN_STATES for row in rows)
+    if fatal_error is not None:
+        raise CollectJobError(fatal_error)
+
+    all_green = not rejected and all(row.state in GREEN_STATES for row in effective_rows)
     return StoreJobResult(
         release_tag=release_tag,
         release_created=created,
         uploaded_assets=tuple(p.name for p in assets_to_upload),
-        rows=rows,
+        rows=effective_rows,
         summary_markdown=summary_md,
         ok=all_green,
     )
