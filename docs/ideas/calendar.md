@@ -37,7 +37,7 @@ and the page says who that is.
 | CalDAV? | **Not for reading.** A subscription address (iCalendar) works in every app without an account. CalDAV is for writing, and released people enter their dates on a page |
 | Existing software or our own? | **Our own on the platform, with ready parts:** a parser for iCalendar, and a month table of our own in Svelte. The finished projects show dates well, but none keeps source, change and village, and that is the work |
 | Scraping Facebook? | **No.** Meta forbids it without permission, and the official way needs a verified business. A released person enters the date instead |
-| Sign-in with Google, Apple, Meta? | **No.** Who enters dates is released once by an admin and signs in with a code by mail ("Dates from people"). A club with a calendar of its own gives us its address and is done |
+| Sign-in with Google, Apple, Meta? | **No.** Who enters dates is released once by an admin and signs in with the platform's own account ([accounts.md](accounts.md)). A club with a calendar of its own gives us its address and is done |
 
 ## Two ways in
 
@@ -358,8 +358,9 @@ uses it. Whether an agent may release there, too, is that dataset's question.
 ## Dates from people
 
 **Entering is easy, and only people an admin knows can do it** (Kyell,
-2026-12-28). Bots, agents and trolls are kept out by a person who knows the
-applicant, not by a puzzle: no program tells an agent from a resident.
+2026-12-28). They sign in with the platform's one account, which says who gets
+one, how, and where personal data rests ([accounts.md](accounts.md)). What the
+calendar adds:
 
 | Who | Gets in by | May |
 |---|---|---|
@@ -368,24 +369,12 @@ applicant, not by a puzzle: no program tells an agent from a resident.
 | A released person with the calendar permission | an admin sets it for that person | also add calendars of their own, which are then read like any other source |
 | Anyone else | | apply; nothing they send appears anywhere |
 
-- **No other roles.** Nobody but an admin invites, releases or vouches.
-- **An invitation is for one person, once,** and expires unused.
-- **No password:** a code by mail, and the device stays signed in.
-- **Blocking a person** ends their access at once and can take back all their
-  dates and calendars in one step; dates that were out go to subscribers as
-  cancelled.
+- **Blocking a person** can take back all their dates and calendars in one
+  step; dates that were out go to subscribers as cancelled.
 - **The program still checks what is entered,** as it does for every source
   ("What is checked"). A calendar's address may not lead into a private
   network, and its dates are shown before it is added.
 - **Public is the club or "privat",** never the name of a private person.
-
-**Personal data rests in the protected backend only:** a database of its own,
-apart from the open data, reached through the tailnet, in no release, no log
-and no public file. The form needs a public door; what stands behind that
-door keeps no contact details in a readable form and cannot read the backend.
-An application that is refused or left alone is deleted after 30 days, a
-person's details with their access (proposal). Before the first application:
-a privacy statement of its own.
 
 A club with a public calendar needs none of this: it gives us the address
 once, an admin checks it, and it is a source of lane 1. It stays the first
