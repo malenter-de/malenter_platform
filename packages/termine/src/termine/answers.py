@@ -174,6 +174,7 @@ def load_release(
                 updated_at=r[33],
                 text_updated_at=r[34] if len(r) > 34 else None,
                 tags=tuple(str(t) for t in (r[35] or ())) if len(r) > 35 else (),
+                regular=None if len(r) <= 36 or r[36] is None else bool(r[36]),
             )
             for r in raw_dates
         )
@@ -406,6 +407,8 @@ def list_dates(data: PublishedTermineRelease) -> dict[str, Any]:
             "council_meeting": council,
             "updated_at": format_iso_utc(row.updated_at),
         }
+        if row.regular is not None:
+            entry["regular"] = row.regular
         if ordered_tags:
             sorted_row_tags = sorted(
                 (s for s in dict.fromkeys(row.tags) if s in tag_pos),

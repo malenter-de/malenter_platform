@@ -390,6 +390,13 @@ def test_prior_release_state_isolated_by_municipality_ars(
                 self._rows = []
             elif "max(sequence)" in q and "published.termine_date" in q:
                 self._rows = [(str(pub_id), "2027-04-01T18:00:00", 0)]
+            elif "unnest(feeds)" in q and "published.termine_date" in q:
+                self._rows = [
+                    (str(pub_id), "2027-04-01T18:00:00", "alles"),
+                    (str(pub_id), "2027-04-01T18:00:00", "vereine"),
+                ]
+            elif "FROM published.termine_feed" in q and "WHERE release_id = %s" in q:
+                self._rows = [("alles",), ("vereine",)]
             elif "max(sequence)" in q and "published.termine_feed_tombstone" in q:
                 self._rows = []
             else:

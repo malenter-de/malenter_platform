@@ -233,7 +233,8 @@ def format_round_report(report: RoundReport) -> str:
         rel = report.release_created
         lines.append(
             f"release: created {rel.label} id={rel.release_id} "
-            f"dates={rel.dates} feeds={rel.feeds} sources={rel.sources}"
+            f"dates={rel.dates} regular_events={rel.regular_events} "
+            f"regular_dates={rel.regular_dates} feeds={rel.feeds} sources={rel.sources}"
         )
     else:
         lines.append("release: skipped (no changes)")

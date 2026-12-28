@@ -19,6 +19,16 @@ from termine.licences import resolve_event_licence, text_permitted_for_licence
 from termine.sources import CalendarSource
 from termine.tags import TagsCatalog
 
+# At least eight active distinct days (past ones still in the database included) so a
+# two-month weekly series qualifies and stays regular until its last date rather than
+# spilling into the main list during its final seven weeks.
+REGULAR_MIN_DATES = 8
+
+# Median distance of at most eight days between neighbouring distinct active days captures
+# daily, twice-weekly and weekly series (even with an occasional holiday skip) while
+# keeping fortnightly courses (14 days), monthly evenings (~30 days) and single dates out.
+REGULAR_MAX_MEDIAN_GAP_DAYS = 8
+
 
 def in_feed_window(
     occ: RawOccurrenceRow,
@@ -168,6 +178,45 @@ class EventTagRow:
     joined_into: int | None
     corrected: tuple[str, ...]
     tags: tuple[str, ...]
+
+
+class OccurrenceDateView(Protocol):
+    """Minimal occurrence fields needed to decide whether a shown event is regular."""
+
+    @property
+    def starts_on(self) -> date: ...
+    @property
+    def status(self) -> str: ...
+
+
+@dataclass(frozen=True, slots=True)
+class OccurrenceDateRow:
+    """The few columns of ``termine.occurrence`` that satisfy :class:`OccurrenceDateView`."""
+
+    event_id: int
+    starts_on: date
+    status: str
+
+
+def is_regular_event(occurrences: Iterable[OccurrenceDateView]) -> bool:
+    """Return True when a shown event is regular per ``spec/termine.md``.
+
+    Counts all active occurrences the database still knows (including past ones),
+    ignores ``withdrawn`` and ``cancelled`` occurrences, collapses multiple dates
+    on the same local day into one day, and requires at least
+    :data:`REGULAR_MIN_DATES` distinct days with a median gap between neighbouring
+    days of at most :data:`REGULAR_MAX_MEDIAN_GAP_DAYS` days.
+    """
+    days = sorted(
+        {occ.starts_on for occ in occurrences if occ.status not in ("withdrawn", "cancelled")}
+    )
+    if len(days) < REGULAR_MIN_DATES:
+        return False
+    gaps = sorted((days[idx + 1] - days[idx]).days for idx in range(len(days) - 1))
+    mid = len(gaps) // 2
+    if len(gaps) % 2 == 1:
+        return gaps[mid] <= REGULAR_MAX_MEDIAN_GAP_DAYS
+    return gaps[mid - 1] + gaps[mid] <= 2 * REGULAR_MAX_MEDIAN_GAP_DAYS
 
 
 def split_shown_and_joined[E: EventView](

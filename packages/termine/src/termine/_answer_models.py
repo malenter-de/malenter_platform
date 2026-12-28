@@ -51,6 +51,7 @@ class PublishedDateRow:
     updated_at: datetime
     text_updated_at: datetime | None = None
     tags: tuple[str, ...] = ()
+    regular: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

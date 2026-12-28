@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
@@ -103,6 +103,19 @@ class PriorTextState:
 
 
 @dataclass(frozen=True, slots=True)
+class PriorReleaseState:
+    """Prior published snapshot state loaded for ``SEQUENCE``, feed re-entry and tombstones."""
+
+    dates: Mapping[tuple[str, str], PriorDateState]
+    tombstones: Mapping[tuple[str, str, str], PriorTombstoneState]
+    max_sequence: Mapping[tuple[str, str], int]
+    feeds_history: Mapping[tuple[str, str], frozenset[str]]
+    texts: Mapping[str, PriorTextState]
+    release_feeds: frozenset[str] | None = None
+    all_feeds: Mapping[tuple[str, str], frozenset[str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
 class ComputedReleaseRows:
     """Computed rows for every ``published.termine_*`` table."""
 
@@ -113,6 +126,8 @@ class ComputedReleaseRows:
     tombstones: tuple[tuple[Any, ...], ...]
     texts: tuple[tuple[Any, ...], ...] = ()
     tags: tuple[tuple[Any, ...], ...] = ()
+    regular_events: int = 0
+    regular_dates: int = 0
 
 
 def make_slot_key(original_starts_on: date, original_start_time: time | None) -> str:

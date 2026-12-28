@@ -94,6 +94,8 @@ class TermineReleaseResult:
     out_dir: Path | None
     texts: int = 0
     tags: int = 0
+    regular_events: int = 0
+    regular_dates: int = 0
 
 
 @dataclass
@@ -106,6 +108,8 @@ class _ReleasePreState:
     as_of: datetime
     zone: str
     tags_catalog: TagsCatalog | None = None
+    regular_events: int = 0
+    regular_dates: int = 0
 
 
 def render_license_text(
@@ -302,6 +306,8 @@ def _build_release_spec(
             context=ordered_sources,
         )
 
+    regular_counts: list[int] = [0, 0]
+
     def after_insert(
         cur: psycopg.Cursor[Any],
         release_id: int,
@@ -315,9 +321,7 @@ def _build_release_spec(
         # Call the two authoritative termine query views inside the release transaction.
         joined_map = get_joined_events(cur.connection, sources=pre_state.released_sources)
         occ_places = get_occurrence_places(cur.connection, zone=pre_state.zone)
-        prior_dates, prior_tombstones, max_seq, feeds_hist, prior_texts = load_prior_release_state(
-            cur, release_id, ars=pre_state.instance.area.ars
-        )
+        prior = load_prior_release_state(cur, release_id, ars=pre_state.instance.area.ars)
         computed = compute_published_rows(
             ars=pre_state.instance.area.ars,
             portal_site=pre_state.portal_site,
@@ -331,13 +335,19 @@ def _build_release_spec(
             occurrence_places=occ_places,
             joined_by_leader_pub=joined_map,
             last_good_by_source=last_good,
-            prior_dates=prior_dates,
-            prior_tombstones=prior_tombstones,
-            prior_max_sequence=max_seq,
-            prior_feeds_history=feeds_hist,
-            prior_texts=prior_texts,
+            prior_dates=prior.dates,
+            prior_tombstones=prior.tombstones,
+            prior_max_sequence=prior.max_sequence,
+            prior_feeds_history=prior.feeds_history,
+            prior_texts=prior.texts,
             tags_catalog=pre_state.tags_catalog,
+            prior_release_feeds=prior.release_feeds,
+            prior_all_feeds=prior.all_feeds,
         )
+        pre_state.regular_events = computed.regular_events
+        pre_state.regular_dates = computed.regular_dates
+        regular_counts[0] = computed.regular_events
+        regular_counts[1] = computed.regular_dates
         insert_computed_rows(cur, release_id, computed)
 
     tables = (
@@ -432,6 +442,8 @@ def _build_release_spec(
                 out_dir=out_dir,
                 texts=row_counts["texts"],
                 tags=row_counts["tags"],
+                regular_events=regular_counts[0],
+                regular_dates=regular_counts[1],
             )
         ),
         before_transaction=before_transaction,
@@ -473,6 +485,7 @@ def format_release_summary(result: TermineReleaseResult) -> str:
         f"release {result.label} (id {result.release_id}): "
         f"{result.dates} date(s), {result.feeds} feed(s), {result.sources} source(s), "
         f"{result.redirects} redirect(s), {result.tombstones} tombstone(s), "
-        f"{result.texts} text(s), {result.tags} tag(s) "
+        f"{result.texts} text(s), {result.tags} tag(s), "
+        f"{result.regular_events} regular event(s), {result.regular_dates} regular date(s) "
         f"for {result.area_name} ({result.ars}){dest}"
     )

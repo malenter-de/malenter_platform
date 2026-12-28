@@ -20,6 +20,7 @@ from psycopg.types.json import Jsonb
 from termine._release_models import (
     ComputedReleaseRows,
     PriorDateState,
+    PriorReleaseState,
     PriorTextState,
     PriorTombstoneState,
     RawEventRow,
@@ -206,13 +207,7 @@ def load_prior_release_state(
     current_release_id: int,
     *,
     ars: str,
-) -> tuple[
-    dict[tuple[str, str], PriorDateState],
-    dict[tuple[str, str, str], PriorTombstoneState],
-    dict[tuple[str, str], int],
-    dict[tuple[str, str], frozenset[str]],
-    dict[str, PriorTextState],
-]:
+) -> PriorReleaseState:
     """Read previous ``published.termine_*`` state for ``ars`` for SEQUENCE, texts and tombstones."""
     prev_rel = cur.execute(
         """
@@ -225,7 +220,15 @@ def load_prior_release_state(
         (DATASET_ID, ars, current_release_id),
     ).fetchone()
     if prev_rel is None:
-        return ({}, {}, {}, {}, {})
+        return PriorReleaseState(
+            dates={},
+            tombstones={},
+            max_sequence={},
+            feeds_history={},
+            texts={},
+            release_feeds=None,
+            all_feeds={},
+        )
 
     prev_release_id = int(prev_rel[0])
     prior_dates: dict[tuple[str, str], PriorDateState] = {}
@@ -313,10 +316,30 @@ def load_prior_release_state(
     ).fetchall():
         key = (str(r[0]), str(r[1]))
         max_seq[key] = max(max_seq.get(key, -1), int(r[2]))
+    all_feeds: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for r in cur.execute(
+        """
+        SELECT DISTINCT event_public_id, slot_key, unnest(feeds)
+        FROM published.termine_date
+        WHERE ars = %s AND release_id <> %s
+        """,
+        (ars, current_release_id),
+    ).fetchall():
+        all_feeds[(str(r[0]), str(r[1]))].add(str(r[2]))
     for key, st in prior_dates.items():
         feeds_hist[key].update(st.feeds)
+        all_feeds[key].update(st.feeds)
     for (f_slug, pub_id, slot_key), _tb in prior_tombstones.items():
         feeds_hist[(pub_id, slot_key)].add(f_slug)
+        all_feeds[(pub_id, slot_key)].add(f_slug)
+
+    prior_release_feeds = frozenset(
+        str(r[0])
+        for r in cur.execute(
+            "SELECT slug FROM published.termine_feed WHERE release_id = %s",
+            (prev_release_id,),
+        ).fetchall()
+    )
 
     prior_texts: dict[str, PriorTextState] = {}
     for r in cur.execute(
@@ -336,12 +359,14 @@ def load_prior_release_state(
             licence=None if r[4] is None else str(r[4]),
         )
 
-    return (
-        prior_dates,
-        prior_tombstones,
-        max_seq,
-        {k: frozenset(v) for k, v in feeds_hist.items()},
-        prior_texts,
+    return PriorReleaseState(
+        dates=prior_dates,
+        tombstones=prior_tombstones,
+        max_sequence=max_seq,
+        feeds_history={k: frozenset(v) for k, v in feeds_hist.items()},
+        texts=prior_texts,
+        release_feeds=prior_release_feeds or None,
+        all_feeds={k: frozenset(v) for k, v in all_feeds.items()},
     )
 
 
@@ -363,11 +388,11 @@ def insert_computed_rows(
                 source_id, source_name, source_url, further_sources,
                 change, corrected, read_by_model, licence,
                 council_meeting_source, council_meeting_number, sequence,
-                updated_at, text_updated_at, tags
+                updated_at, text_updated_at, tags, regular
             ) VALUES (
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s, %s, %s, %s, %s
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
             )
             """,
             [

@@ -50,6 +50,7 @@ __all__ = [
     "format_round_report",
     "load_event_tag_rows",
     "load_mutated_db",
+    "load_occurrence_date_rows",
     "load_round_state",
     "match_mutated_db",
     "max_event_updated_at",
@@ -220,6 +221,7 @@ from termine._round_changes import (  # noqa: E402
     detect_changes_for_release,
     load_event_tag_rows,
     load_mutated_db,
+    load_occurrence_date_rows,
     match_mutated_db,
     max_event_updated_at,
 )

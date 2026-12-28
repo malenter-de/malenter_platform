@@ -167,6 +167,7 @@ def _to_published(computed: ComputedReleaseRows) -> ans.PublishedTermineRelease:
             tuple(r[27]),
             *r[28:35],
             tuple(r[35]) if len(r) > 35 and r[35] is not None else (),
+            r[36] if len(r) > 36 else None,
         )
         for r in computed.dates
     )

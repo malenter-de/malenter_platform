@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import defaultdict
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -16,7 +17,13 @@ import psycopg
 
 from malenter.instance import InstanceConfig
 from termine._release_compute import source_kind_for_format
-from termine._release_fields import EventTagRow, resolve_event_tags, split_shown_and_joined
+from termine._release_fields import (
+    EventTagRow,
+    OccurrenceDateRow,
+    is_regular_event,
+    resolve_event_tags,
+    split_shown_and_joined,
+)
 from termine._round_helpers import ensure_idle_connection
 from termine.answers import PublishedTermineRelease
 from termine.feeds import (
@@ -37,6 +44,7 @@ __all__ = [
     "detect_changes_for_release",
     "load_event_tag_rows",
     "load_mutated_db",
+    "load_occurrence_date_rows",
     "match_mutated_db",
     "max_event_updated_at",
 ]
@@ -93,6 +101,7 @@ def compute_release_config_sha256(
                 "areas": list(f.areas),
                 "sources": list(f.sources),
                 "exclude_feeds": list(f.exclude_feeds),
+                "regular": f.regular,
             }
             for f in feeds_catalog.feeds
         ],
@@ -172,6 +181,24 @@ def load_event_tag_rows(conn: psycopg.Connection[Any]) -> list[EventTagRow]:
             ),
         )
     return list(by_id.values())
+
+
+def load_occurrence_date_rows(conn: psycopg.Connection[Any]) -> dict[int, list[OccurrenceDateRow]]:
+    """Read ``(event_id, starts_on, status)`` of every occurrence for regular-event detection."""
+    try:
+        with conn.cursor() as cur:
+            rows = cur.execute(
+                "SELECT event_id, starts_on, status "
+                "FROM termine.occurrence "
+                "ORDER BY event_id ASC, id ASC"
+            ).fetchall()
+    finally:
+        ensure_idle_connection(conn)
+    by_event: dict[int, list[OccurrenceDateRow]] = defaultdict(list)
+    for r in rows:
+        ev_id = int(r[0])
+        by_event[ev_id].append(OccurrenceDateRow(event_id=ev_id, starts_on=r[1], status=str(r[2])))
+    return dict(by_event)
 
 
 def detect_changes_for_release(
@@ -269,6 +296,9 @@ def detect_changes_for_release(
             return True
 
     for pub_date in latest_release.dates:
+        if pub_date.regular is None:
+            # Stored rows from before the regular flag existed trigger one release.
+            return True
         src = released_sources.get(pub_date.source_id)
         if src is None:
             return True
@@ -278,25 +308,38 @@ def detect_changes_for_release(
             village=pub_date.place_village,
             source_id=pub_date.source_id,
             source_feeds=src.feeds,
+            regular=pub_date.regular,
         )
         if expected_feeds != pub_date.feeds:
             return True
 
-    # Detect editorial tag corrections even when updated_at stayed unchanged.
-    # Resolved exactly as the release does, or a round that changed nothing never settles.
+    # Detect tag and regular-flag changes even when updated_at stayed unchanged.
+    # Resolved through the exact same functions as the release, or a round that
+    # changed nothing never settles.
     published_tags_by_pub = {
         pub_date.event_public_id: pub_date.tags for pub_date in latest_release.dates
     }
+    published_regular_by_pub: dict[str, bool | None] = {}
+    for pub_date in latest_release.dates:
+        prev_reg = published_regular_by_pub.get(pub_date.event_public_id)
+        if prev_reg is not None and prev_reg != pub_date.regular:
+            return True
+        published_regular_by_pub[pub_date.event_public_id] = pub_date.regular
     if published_tags_by_pub:
         shown, _joined, children = split_shown_and_joined(
             load_event_tag_rows(conn), released_sources
         )
+        occs_by_event = load_occurrence_date_rows(conn)
         for ev in shown:
-            published = published_tags_by_pub.get(ev.public_id)
-            if published is not None and published != resolve_event_tags(
+            published_tags = published_tags_by_pub.get(ev.public_id)
+            if published_tags is not None and published_tags != resolve_event_tags(
                 ev, joined_children=children.get(ev.id, ()), tags_catalog=tags_catalog
             ):
                 return True
+            if ev.public_id in published_regular_by_pub:
+                expected_regular = is_regular_event(occs_by_event.get(ev.id, ()))
+                if published_regular_by_pub[ev.public_id] != expected_regular:
+                    return True
 
     max_ev_ts = max_event_updated_at(conn)
     rel_at = latest_release.release.released_at

@@ -52,6 +52,7 @@ DATE_COLUMNS: tuple[str, ...] = (
     "updated_at",
     "text_updated_at",
     "tags",
+    "regular",
 )
 FEED_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -123,7 +124,7 @@ SELECT_PUBLISHED_DATE_BY_KEY_SQL: LiteralString = (
     "place_name, place_address, place_village, place_outside, place_lat, place_lon, "
     "category, organiser, feeds, source_id, source_name, source_url, further_sources, "
     "change, corrected, read_by_model, licence, council_meeting_source, "
-    "council_meeting_number, sequence, updated_at, text_updated_at, tags "
+    "council_meeting_number, sequence, updated_at, text_updated_at, tags, regular "
     "FROM published.termine_date WHERE release_id = %s "
     "ORDER BY event_public_id ASC, slot_key ASC"
 )
@@ -133,7 +134,7 @@ SELECT_PUBLISHED_DATE_BY_START_SQL: LiteralString = (
     "place_name, place_address, place_village, place_outside, place_lat, place_lon, "
     "category, organiser, feeds, source_id, source_name, source_url, further_sources, "
     "change, corrected, read_by_model, licence, council_meeting_source, "
-    "council_meeting_number, sequence, updated_at, text_updated_at, tags "
+    "council_meeting_number, sequence, updated_at, text_updated_at, tags, regular "
     "FROM published.termine_date WHERE release_id = %s "
     "ORDER BY starts_on ASC, starts_at ASC NULLS FIRST, event_public_id ASC, slot_key ASC"
 )
@@ -217,6 +218,7 @@ def normalize_date_row(row: Sequence[Any]) -> tuple[Any, ...]:
         row[33],
         row[34] if len(row) > 34 else None,
         list(row[35]) if len(row) > 35 and row[35] is not None else [],
+        None if len(row) <= 36 or row[36] is None else bool(row[36]),
     )
 
 

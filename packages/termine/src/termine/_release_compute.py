@@ -21,6 +21,7 @@ from termine._match_views import JoinedEventRef, OccurrencePlace
 from termine._release_fields import (
     format_change_payload,
     in_feed_window,
+    is_regular_event,
     resolve_event_tags,
     resolve_event_text,
     resolve_place_fields,
@@ -92,6 +93,8 @@ def compute_published_rows(
     prior_feeds_history: Mapping[tuple[str, str], frozenset[str]],
     prior_texts: Mapping[str, PriorTextState] = {},
     tags_catalog: TagsCatalog | None = None,
+    prior_release_feeds: frozenset[str] | None = None,
+    prior_all_feeds: Mapping[tuple[str, str], frozenset[str]] | None = None,
 ) -> ComputedReleaseRows:
     """Compute deterministic rows for all seven ``published.termine_*`` tables."""
     tz = ZoneInfo(zone)
@@ -115,11 +118,14 @@ def compute_published_rows(
     )
     feed_ahead_counts: dict[str, int] = defaultdict(int)
     source_ahead_counts: dict[str, int] = defaultdict(int)
+    regular_events_seen: set[str] = set()
+    regular_date_count = 0
 
     for ev in shown_events:
         src = released_sources[ev.source_id]
         ev_occs = list(occurrences_by_event.get(ev.id, ()))
         is_series = len(ev_occs) > 1
+        is_regular = is_regular_event(ev_occs)
         pub_str = str(ev.public_id)
         source_url = ev.source_url or src.homepage
         row_licence = resolve_event_licence(ev.licence, src.licence)
@@ -185,6 +191,7 @@ def compute_published_rows(
                 village=place_village,
                 source_id=src.id,
                 source_feeds=src.feeds,
+                regular=is_regular,
             )
             change_payload = format_change_payload(occ, as_of=as_of)
 
@@ -211,10 +218,17 @@ def compute_published_rows(
             key = (pub_str, slot_key)
             prev_active = prior_dates.get(key)
             max_seq = prior_max_sequence.get(key)
+            added_feeds = set(matched_feeds) - set(prev_active.feeds) if prev_active else set()
+            historical_feeds = (
+                prior_all_feeds.get(key, frozenset())
+                if prior_all_feeds is not None
+                else prior_feeds_history.get(key, frozenset())
+            )
+            reentered_feed = bool(prev_active is not None and (added_feeds & historical_feeds))
             if prev_active is not None:
                 seq = (
                     prev_active.sequence
-                    if prev_active.fingerprint == fp
+                    if prev_active.fingerprint == fp and not reentered_feed
                     else max(prev_active.sequence, max_seq if max_seq is not None else 0) + 1
                 )
             elif max_seq is not None:
@@ -226,7 +240,11 @@ def compute_published_rows(
                 seq = 0
 
             if prev_active is not None:
-                entered_new_feed = not set(matched_feeds).issubset(prev_active.feeds)
+                entered_new_feed = (
+                    bool(added_feeds & prior_release_feeds)
+                    if prior_release_feeds is not None
+                    else bool(added_feeds)
+                )
                 if (
                     prev_active.fingerprint == fp
                     and not entered_new_feed
@@ -320,8 +338,12 @@ def compute_published_rows(
                     eff_updated,
                     eff_text_updated,
                     list(resolved_tags),
+                    is_regular,
                 )
             )
+            if is_regular:
+                regular_events_seen.add(pub_str)
+                regular_date_count += 1
 
         if emitted_any_date and resolved_text is not None:
             text_val, t_src_id, t_src_name, t_src_url, t_lic, _t_upd = resolved_text
@@ -456,4 +478,6 @@ def compute_published_rows(
         tombstones=tuple(tombstone_rows),
         texts=tuple(text_rows),
         tags=tuple(tag_rows),
+        regular_events=len(regular_events_seen),
+        regular_dates=regular_date_count,
     )

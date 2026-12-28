@@ -41,6 +41,7 @@ _FEED_KEYS: frozenset[str] = frozenset(
         "areas",
         "sources",
         "exclude_feeds",
+        "regular",
     }
 )
 _BILINGUAL_KEYS: frozenset[str] = frozenset({"de", "en"})
@@ -61,6 +62,7 @@ class FeedDecl:
     areas: tuple[str, ...] = ()
     sources: tuple[str, ...] = ()
     exclude_feeds: tuple[str, ...] = ()
+    regular: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,6 +220,14 @@ def load_feeds_file(path: Path) -> FeedsCatalog:
         if slug in exclude_feeds:
             raise field_error(path, f"{label}.exclude_feeds", "cannot exclude itself")
 
+        if "regular" in entry:
+            raw_regular = entry["regular"]
+            if not isinstance(raw_regular, bool):
+                raise field_error(path, f"{label}.regular", "must be a boolean")
+            regular = raw_regular
+        else:
+            regular = True
+
         feeds.append(
             FeedDecl(
                 position=idx,
@@ -231,6 +241,7 @@ def load_feeds_file(path: Path) -> FeedsCatalog:
                 areas=areas,
                 sources=sources,
                 exclude_feeds=exclude_feeds,
+                regular=regular,
             )
         )
 
@@ -349,6 +360,7 @@ def match_occurrence_feeds(
     village: str | None,
     source_id: str,
     source_feeds: Collection[str] | None = None,
+    regular: bool = False,
 ) -> tuple[str, ...]:
     """Return feed slugs matching an occurrence, in ``feeds.toml`` declaration order.
 
@@ -356,6 +368,7 @@ def match_occurrence_feeds(
     provided, any ``group == "all"`` feed requires its slug to appear in
     ``source_feeds`` (so a district source declaring only ``["kreistag"]`` never
     enters ``alles`` even if a category rule reclassifies one of its items).
+    A feed declaring ``regular = false`` excludes occurrences of regular events.
     """
     by_slug = feeds_catalog.by_slug()
     allowed_source_feeds = frozenset(source_feeds) if source_feeds is not None else None
@@ -369,6 +382,8 @@ def match_occurrence_feeds(
             and feed.group == "all"
             and feed.slug not in allowed_source_feeds
         ):
+            ok = False
+        if ok and not feed.regular and regular:
             ok = False
         if ok and feed.categories and category not in feed.categories:
             ok = False

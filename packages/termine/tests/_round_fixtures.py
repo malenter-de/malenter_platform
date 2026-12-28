@@ -10,8 +10,8 @@ import pytest
 
 from malenter import sandbox
 from malenter.freeze import ReleaseRow
-from termine._release_fields import resolve_event_tags, split_shown_and_joined
-from termine._round_helpers import load_event_tag_rows
+from termine._release_fields import is_regular_event, resolve_event_tags, split_shown_and_joined
+from termine._round_helpers import load_event_tag_rows, load_occurrence_date_rows
 from termine.answers import (
     PublishedDateRow,
     PublishedFeedRow,
@@ -278,6 +278,10 @@ class FakeReleaseStore:
             load_event_tag_rows(conn), released_sources
         )
         shown_by_pub = {ev.public_id: ev for ev in shown}
+        occs_by_event = load_occurrence_date_rows(conn)
+        regular_by_pub = {
+            ev.public_id: is_regular_event(occs_by_event.get(ev.id, ())) for ev in shown
+        }
         feeds_catalog = load_feeds(instance.root)
         tags_catalog = load_optional_tags(instance.root)
         portal_site, _ = load_termine_portal_site(instance.root)
@@ -318,6 +322,7 @@ class FakeReleaseStore:
                     village="altbach",
                     source_id=str(r[8]),
                     source_feeds=released_sources[str(r[8])].feeds,
+                    regular=regular_by_pub[str(r[0])],
                 ),
                 source_id=str(r[8]),
                 source_name=released_sources[str(r[8])].name,
@@ -336,6 +341,7 @@ class FakeReleaseStore:
                     joined_children=children.get(shown_by_pub[str(r[0])].id, ()),
                     tags_catalog=tags_catalog,
                 ),
+                regular=regular_by_pub[str(r[0])],
             )
             for r in rows
             if str(r[0]) in shown_by_pub and str(r[7]) != "withdrawn"
@@ -412,6 +418,8 @@ class FakeReleaseStore:
                 tags=tags_rows,
             )
         )
+        regular_events = len({d.event_public_id for d in dates if d.regular})
+        regular_dates = sum(1 for d in dates if d.regular)
         return TermineReleaseResult(
             release_id=rel_id,
             label=label,
@@ -428,6 +436,8 @@ class FakeReleaseStore:
             note=None,
             out_dir=None,
             tags=len(tags_rows),
+            regular_events=regular_events,
+            regular_dates=regular_dates,
         )
 
     def load_latest(self, _conn: Any, _ars: str) -> PublishedTermineRelease | None:
