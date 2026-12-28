@@ -20,12 +20,10 @@ _LOCAL_PHONE_RE = re.compile(
     r"(?i)\b(?:telefon|telefax|fax|tel\.?)\s*:?\s*"
     r"(?P<num>\d{2,8}(?:(?:[ \t]*[-/\u2013][ \t]*|[ \t]+)\d{1,6}){0,3})(?!\d)"
 )
-_PRICE_RANGE_RE = re.compile(
-    r"(?i)(?<!\d)\d{1,4}(?:[.,](?:\d{1,2}|-))?\s*(?:[-\u2013/]|bis)\s*"
-    r"\d{1,4}(?:[.,](?:\d{1,2}|-))?\s*(?:€|eur\b|euro\b)"
-)
+_HTTP_URL_RE = re.compile(r"(?i)https?://[^\s<>\"']+")
 _PRICE_SPAN_RE = re.compile(
-    r"(?i)(?<!\d)\d{1,3}(?:[.,]\d{3})*(?:[.,](?:\d{1,2}|-))?\s*(?:€|eur\b|euro\b|cent\b|ct\.?)"
+    r"(?i)(?<!\d)(?:\d{1,3}(?:[.,]\d{3})+|\d{1,4})(?:[.,](?:\d{1,2}|-))?\s*"
+    r"(?:€|eur\b|euro\b|cent\b|ct\.?)"
 )
 _DATE_SPAN_RE = re.compile(
     r"(?<!\d)(?:"
@@ -73,12 +71,36 @@ def _is_year(digits: str) -> bool:
     return len(digits) == 4 and digits.isdigit() and 1900 <= int(digits) <= 2099
 
 
-def _mask_non_phones(text: str) -> str:
-    """Replace dates, times, prices, and paper numbers with length-preserving ``;``."""
+_URL_CLOSING_PAIRS: dict[str, str] = {")": "(", "]": "[", "}": "{"}
+
+
+def _http_url_spans(text: str) -> list[tuple[int, int]]:
+    """Return ``(start, end)`` spans of HTTP(S) URLs in ``text`` without trailing punctuation."""
+    spans: list[tuple[int, int]] = []
+    for match in _HTTP_URL_RE.finditer(text):
+        start, end = match.start(), match.end()
+        while end > start:
+            ch = text[end - 1]
+            opener = _URL_CLOSING_PAIRS.get(ch)
+            if ch in ".,;:!?" or (
+                opener is not None and text[start:end].count(ch) > text[start:end].count(opener)
+            ):
+                end -= 1
+            else:
+                break
+        if end > start:
+            spans.append((start, end))
+    return spans
+
+
+def _mask_non_phones(text: str, url_spans: list[tuple[int, int]]) -> str:
+    """Replace dates, times, prices, paper numbers and HTTP(S) URLs with ``;``."""
     chars = list(text)
-    for pattern in (_DATE_SPAN_RE, _TIME_SPAN_RE, _PRICE_RANGE_RE, _PRICE_SPAN_RE):
+    for pattern in (_DATE_SPAN_RE, _TIME_SPAN_RE, _PRICE_SPAN_RE):
         for match in pattern.finditer(text):
             chars[match.start() : match.end()] = [";"] * (match.end() - match.start())
+    for start, end in url_spans:
+        chars[start:end] = [";"] * (end - start)
     for match in _PAPER_NUM_RE.finditer(text):
         win = text[max(0, match.start() - 16) : match.start()]
         if _TEL_BEFORE_RE.search(win) is None:
@@ -117,7 +139,11 @@ def _find_contact_spans(text: str, country: str) -> list[tuple[int, int]]:
     for match in _WA_ME_RE.finditer(text):
         if _is_valid_phone(f"+{match.group('num')}", country):
             spans.append((match.start(), match.end()))
-    masked = _mask_non_phones(text)
+    url_spans = _http_url_spans(text)
+    for start, end in url_spans:
+        if url_has_contact(text[start:end], country=country):
+            spans.append((start, end))
+    masked = _mask_non_phones(text, url_spans)
     for match in PhoneNumberMatcher(masked, country, Leniency.VALID, max_tries=65535):
         spans.append((match.start, match.end))
     spans.extend(_prefixed_phone_spans(masked, country))
