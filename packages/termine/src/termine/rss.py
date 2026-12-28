@@ -21,6 +21,10 @@ RSS_LOOKBACK_DAYS = 30
 _ATOM_NS = "http://www.w3.org/2005/Atom"
 
 
+class RssVerificationError(ValueError):
+    """Raised when a rendered RSS 2.0 XML file fails XML read-back verification."""
+
+
 @dataclass(frozen=True, slots=True)
 class RssDateItem:
     """One published date candidate for a feed's RSS 2.0 news stream."""
@@ -177,3 +181,15 @@ def render_feed_rss(
     ET.indent(rss, space="  ")
     xml_bytes = ET.tostring(rss, encoding="utf-8", xml_declaration=True)
     return xml_bytes + b"\n"
+
+
+def verify_rss_bytes(rss_bytes: bytes, *, path_label: str = "<rss>") -> None:
+    """Parse rendered RSS XML back with ElementTree so malformed XML can never be published."""
+    try:
+        root = ET.fromstring(rss_bytes)
+    except ET.ParseError as exc:
+        msg = f"{path_label}: rendered RSS is not well-formed XML"
+        raise RssVerificationError(msg) from exc
+    if root.tag != "rss" or root.find("channel") is None:
+        msg = f"{path_label}: rendered RSS is missing <rss><channel>"
+        raise RssVerificationError(msg)

@@ -42,7 +42,7 @@ from termine.ics import (
     render_ics_calendar,
 )
 from termine.ics_verify import verify_ics_against_published_rows, verify_ics_bytes
-from termine.rss import RssDateItem, render_feed_rss
+from termine.rss import RssDateItem, render_feed_rss, verify_rss_bytes
 from termine.upload import FileUploader, UploadReport, sync_published_files
 
 
@@ -101,6 +101,11 @@ def _date_row_to_ics_spec(
         text_source=text_source,
         text_licence=text_row.licence if text_row is not None else None,
     )
+    effective_last_modified = (
+        max(row.updated_at, row.text_updated_at)
+        if row.text_updated_at is not None
+        else row.updated_at
+    )
     return IcsEventSpec(
         uid=date_uid(
             row.event_public_id, row.original_starts_on, row.original_start_time, portal_domain
@@ -111,7 +116,7 @@ def _date_row_to_ics_spec(
         ends_on=row.ends_on,
         status=ical_status_for_occurrence(row.status),
         sequence=row.sequence,
-        last_modified=row.updated_at,
+        last_modified=effective_last_modified,
         summary=row.title,
         location=_location_for_ics(row),
         geo=geo,
@@ -307,7 +312,7 @@ def build_published_files(
             _date_row_to_rss_item(row, text_row=texts_by_event.get(row.event_public_id))
             for row in feed_dates
         ]
-        files[rss_path] = render_feed_rss(
+        rss_bytes = render_feed_rss(
             slug=feed.slug,
             title=feed.title_de,
             description=bilingual_desc,
@@ -316,6 +321,8 @@ def build_published_files(
             as_of=ref_time,
             zone=zone,
         )
+        verify_rss_bytes(rss_bytes, path_label=rss_path)
+        files[rss_path] = rss_bytes
 
     # 3. Single-event .ics files for shown events and redirect aliases for joined events.
     event_ics_by_pub: dict[str, tuple[bytes, list[IcsEventSpec], list[PublishedDateRow]]] = {}

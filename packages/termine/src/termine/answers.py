@@ -33,6 +33,7 @@ from termine._release_db import (
     SELECT_PUBLISHED_TEXT_SQL,
     SELECT_PUBLISHED_TOMBSTONE_SQL,
 )
+from termine.licences import text_may_be_excerpted
 
 __all__ = [
     "PublishedDateRow",
@@ -168,6 +169,7 @@ def load_release(
                 council_meeting_number=None if r[31] is None else str(r[31]),
                 sequence=int(r[32]),
                 updated_at=r[33],
+                text_updated_at=r[34] if len(r) > 34 else None,
             )
             for r in raw_dates
         )
@@ -407,6 +409,7 @@ def list_dates(data: PublishedTermineRelease) -> dict[str, Any]:
                     "url": txt.source_url,
                 },
                 "licence": txt.licence,
+                "may_excerpt": text_may_be_excerpted(txt.licence),
             }
             for txt in sorted(data.texts, key=lambda item: item.event_public_id)
         ]

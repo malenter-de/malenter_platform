@@ -45,6 +45,7 @@ class RawEventRow:
     source_id: str
     source_url: str | None
     text: str | None = None
+    text_updated_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +75,7 @@ class PriorDateState:
     sequence: int
     fingerprint: tuple[Any, ...]
     updated_at: datetime | None = None
+    text_updated_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

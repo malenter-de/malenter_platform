@@ -113,7 +113,7 @@ def reconcile_event_group(
     public_id = compute_public_id(source.id, event_key)
     event_row = cur.execute(
         """
-        SELECT id, title, licence, council_meeting, corrected, updated_at, text
+        SELECT id, title, licence, council_meeting, corrected, updated_at, text, text_updated_at
         FROM termine.event
         WHERE public_id = %s
         """,
@@ -176,16 +176,17 @@ def reconcile_event_group(
         created = cur.execute(
             """
             INSERT INTO termine.event (
-                public_id, title, summary, text, category, organiser_id, place_id,
+                public_id, title, summary, text, text_updated_at, category, organiser_id, place_id,
                 origin, read_by_model, released_by, council_meeting,
                 corrected, licence, updated_at
-            ) VALUES (%s, %s, NULL, %s, %s, NULL, NULL, %s, false, 'source', %s, %s, %s, %s)
+            ) VALUES (%s, %s, NULL, %s, %s, %s, NULL, NULL, %s, false, 'source', %s, %s, %s, %s)
             RETURNING id
             """,
             (
                 public_id,
                 lead_rec.title,
                 lead_text,
+                fetched_at if lead_text is not None else None,
                 source.default_category,
                 origin,
                 council_meeting,
@@ -209,6 +210,9 @@ def reconcile_event_group(
             event_row[5] if isinstance(event_row[5], datetime) else None
         )
         cur_text = str(event_row[6]) if event_row[6] is not None else None
+        cur_text_updated_at: datetime | None = (
+            event_row[7] if len(event_row) > 7 and isinstance(event_row[7], datetime) else None
+        )
 
         if lead_rec is not None:
             new_title = cur_title if "title" in corrected else lead_rec.title
@@ -220,22 +224,39 @@ def reconcile_event_group(
             new_text = cur_text
         new_council = council_meeting if council_meeting is not None else cur_council
 
+        meta_changed = False
+        text_changed = new_text != cur_text
         if new_title != cur_title:
             event_title_changed = True
             old_event_title = cur_title
-            event_changed = True
-        if new_licence != cur_licence or new_council != cur_council or new_text != cur_text:
-            event_changed = True
+            meta_changed = True
+        if new_licence != cur_licence or new_council != cur_council:
+            meta_changed = True
+        event_changed = meta_changed or text_changed
 
         if event_changed:
-            cur_updated_at = monotonic_updated_at(cur_updated_at, fetched_at)
+            if meta_changed:
+                cur_updated_at = monotonic_updated_at(cur_updated_at, fetched_at)
+            if text_changed:
+                cur_text_updated_at = monotonic_updated_at(
+                    cur_text_updated_at or cur_updated_at, fetched_at
+                )
             cur.execute(
                 """
                 UPDATE termine.event
-                SET title = %s, licence = %s, council_meeting = %s, text = %s, updated_at = %s
+                SET title = %s, licence = %s, council_meeting = %s,
+                    text = %s, text_updated_at = %s, updated_at = %s
                 WHERE id = %s
                 """,
-                (new_title, new_licence, new_council, new_text, cur_updated_at, event_id),
+                (
+                    new_title,
+                    new_licence,
+                    new_council,
+                    new_text,
+                    cur_text_updated_at,
+                    cur_updated_at,
+                    event_id,
+                ),
             )
 
     has_leader = (

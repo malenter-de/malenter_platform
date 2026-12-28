@@ -239,6 +239,7 @@ def test_termine_texts_load_join_release_and_publish_on_postgres(
     assert dates_doc["texts"][0]["event"] == str(pub_club)
     assert dates_doc["texts"][0]["source"]["id"] == "tourism"
     assert dates_doc["texts"][0]["licence"] == "CC-BY-SA-4.0"
+    assert dates_doc["texts"][0]["may_excerpt"] is True
 
     parsed = parse_with_icalendar((pub_out / "abo/alles.ics").read_bytes())
     descs = [ev.description for ev in parsed]

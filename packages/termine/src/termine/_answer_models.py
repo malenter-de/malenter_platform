@@ -49,6 +49,7 @@ class PublishedDateRow:
     council_meeting_number: str | None
     sequence: int
     updated_at: datetime
+    text_updated_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

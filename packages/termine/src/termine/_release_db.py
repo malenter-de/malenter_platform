@@ -92,7 +92,7 @@ def load_internal_state(
     ev_rows = cur.execute(
         "SELECT DISTINCT ON (e.id) e.id, e.public_id, e.title, e.summary, e.category, "
         "org.name, e.origin, e.read_by_model, e.council_meeting, e.corrected, e.licence, "
-        "e.updated_at, e.joined_into, sr.source_id, sr.url, e.text "
+        "e.updated_at, e.joined_into, sr.source_id, sr.url, e.text, e.text_updated_at "
         "FROM termine.event e "
         "JOIN termine.event_record er ON er.event_id = e.id "
         "JOIN termine.source_record sr ON sr.id = er.record_id "
@@ -117,6 +117,7 @@ def load_internal_state(
             source_id=str(r[13]),
             source_url=None if r[14] is None else str(r[14]),
             text=None if r[15] is None else str(r[15]),
+            text_updated_at=r[16] if len(r) > 16 else None,
         )
         for r in ev_rows
     ]
@@ -225,7 +226,7 @@ def load_prior_release_state(
         "SELECT event_public_id, slot_key, feeds, sequence, series, title, summary, "
         "starts_on, starts_at, ends_at, ends_on, status, place_name, place_address, "
         "place_village, place_outside, place_lat, place_lon, category, organiser, "
-        "source_url, licence, updated_at, further_sources "
+        "source_url, licence, updated_at, further_sources, text_updated_at "
         "FROM published.termine_date WHERE release_id = %s",
         (prev_release_id,),
     ).fetchall():
@@ -259,6 +260,7 @@ def load_prior_release_state(
             sequence=int(r[3]),
             fingerprint=fp,
             updated_at=r[22] if len(r) > 22 else None,
+            text_updated_at=r[24] if len(r) > 24 else None,
         )
 
     prior_tombstones: dict[tuple[str, str, str], PriorTombstoneState] = {}
@@ -353,11 +355,12 @@ def insert_computed_rows(
                 place_lat, place_lon, category, organiser, feeds,
                 source_id, source_name, source_url, further_sources,
                 change, corrected, read_by_model, licence,
-                council_meeting_source, council_meeting_number, sequence, updated_at
+                council_meeting_source, council_meeting_number, sequence,
+                updated_at, text_updated_at
             ) VALUES (
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                 %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                %s, %s, %s, %s, %s, %s, %s
+                %s, %s, %s, %s, %s, %s, %s, %s
             )
             """,
             [

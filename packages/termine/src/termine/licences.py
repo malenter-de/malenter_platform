@@ -20,7 +20,6 @@ from event_feeds import EventRecord, Note
 from termine.sources import CalendarSource
 
 CONTACT_PLACEHOLDER = "[Kontakt: siehe Quelle]"
-_ND_TOKEN_RE = re.compile(r"-nd(?:-|$)", re.IGNORECASE)
 
 # Licences that waive copyright and require no attribution notice in feeds.
 _PUBLIC_DOMAIN_WAIVERS: frozenset[str] = frozenset({"CC0-1.0", "CC-PDM-1.0"})
@@ -44,22 +43,62 @@ _SPDX_ALIASES: dict[str, str] = {
     "cc-pdm-1.0": "CC-PDM-1.0",
     "dl-de-by-2.0": "DL-DE-BY-2.0",
     "dl-de-by-2-0": "DL-DE-BY-2.0",
+    "dl-de-zero-2.0": "DL-DE-ZERO-2.0",
+    "dl-de-zero-2-0": "DL-DE-ZERO-2.0",
     "odbl": "ODbL-1.0",
     "odbl-1.0": "ODbL-1.0",
 }
 
 _CC_URL_RE = re.compile(
-    r"^https?://(?:www\.)?creativecommons\.org/licenses/([a-z-]+)/(?:(\d+\.\d+)/)?$",
+    r"^https?://(?:www\.)?creativecommons\.org/licenses/([a-z-]+)"
+    r"(?:/(\d+\.\d+))?"
+    r"(?:/([a-z]{2}))?"
+    r"(?:/deed\.[a-z-]+)?"
+    r"/?$",
     re.IGNORECASE,
 )
-_CC_ZERO_URL_RE = re.compile(
-    r"^https?://(?:www\.)?creativecommons\.org/publicdomain/zero/(?:1\.0/)?$",
+_CC_PUBLICDOMAIN_URL_RE = re.compile(
+    r"^https?://(?:www\.)?creativecommons\.org/publicdomain/(zero|mark)"
+    r"(?:/(\d+\.\d+))?"
+    r"(?:/deed\.[a-z-]+)?"
+    r"/?$",
     re.IGNORECASE,
 )
 _DL_DE_URL_RE = re.compile(
-    r"^https?://(?:www\.)?govdata\.de/dl-de/by-2-0/?$",
+    r"^https?://(?:www\.)?govdata\.de/dl-de/(by|zero)-2-0/?$",
     re.IGNORECASE,
 )
+_ODBL_URL_RE = re.compile(
+    r"^https?://(?:www\.)?opendatacommons\.org/licenses/odbl/(?:1-0|1\.0)/?$",
+    re.IGNORECASE,
+)
+
+# Derivatives-permitting CC kinds (anything with "nd" is explicitly forbidden).
+_PERMISSIVE_CC_KINDS: frozenset[str] = frozenset({"by", "by-sa", "by-nc", "by-nc-sa"})
+_PERMISSIVE_OTHER_TOKENS: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("cc0",),
+        ("cc0", "1.0"),
+        ("cc", "0"),
+        ("cc", "0", "1.0"),
+        ("cc", "pdm"),
+        ("cc", "pdm", "1.0"),
+        ("dl", "de", "by", "2.0"),
+        ("dl", "de", "by", "2", "0"),
+        ("dl", "de", "by", "1.0"),
+        ("dl", "de", "by", "1", "0"),
+        ("dl", "de", "zero", "2.0"),
+        ("dl", "de", "zero", "2", "0"),
+        ("odbl",),
+        ("odbl", "1.0"),
+        ("mit",),
+        ("apache", "2.0"),
+        ("bsd", "2", "clause"),
+        ("bsd", "3", "clause"),
+        ("public", "domain"),
+    }
+)
+_CC_TRAILING_QUALIFIER_RE = re.compile(r"^(?:\d+\.\d+|[a-z]{2}|international|unported|ported)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,12 +183,18 @@ def normalize_licence_spdx(raw: str | None) -> str | None:
     if m_cc is not None:
         kind = m_cc.group(1).lower()
         ver = m_cc.group(2) or "4.0"
+        juris = m_cc.group(3)
         candidate = f"cc-{kind}-{ver}"
-        return _SPDX_ALIASES.get(candidate, f"CC-{kind.upper()}-{ver}")
-    if _CC_ZERO_URL_RE.match(cleaned):
-        return "CC0-1.0"
-    if _DL_DE_URL_RE.match(cleaned):
-        return "DL-DE-BY-2.0"
+        base = _SPDX_ALIASES.get(candidate, f"CC-{kind.upper()}-{ver}")
+        return f"{base}-{juris.upper()}" if juris else base
+    m_pd = _CC_PUBLICDOMAIN_URL_RE.match(cleaned)
+    if m_pd is not None:
+        return "CC0-1.0" if m_pd.group(1).lower() == "zero" else "CC-PDM-1.0"
+    m_dl = _DL_DE_URL_RE.match(cleaned)
+    if m_dl is not None:
+        return "DL-DE-BY-2.0" if m_dl.group(1).lower() == "by" else "DL-DE-ZERO-2.0"
+    if _ODBL_URL_RE.match(cleaned):
+        return "ODbL-1.0"
 
     compact = re.sub(r"[\s/_]+", "-", cleaned.lower())
     compact = re.sub(r"-+", "-", compact).strip("-")
@@ -182,12 +227,66 @@ def licence_requires_notice(spdx_id: str | None) -> bool:
     return spdx_id.strip() not in _PUBLIC_DOMAIN_WAIVERS
 
 
+def _is_recognised_derivatives_allowed_licence(raw: str) -> bool:
+    """Return True only when ``raw`` is a recognised licence that permits derivatives/excerpts."""
+    cleaned = raw.strip()
+    m_cc = _CC_URL_RE.match(cleaned)
+    if m_cc is not None:
+        return m_cc.group(1).lower() in _PERMISSIVE_CC_KINDS
+    if (
+        _CC_PUBLICDOMAIN_URL_RE.match(cleaned)
+        or _DL_DE_URL_RE.match(cleaned)
+        or _ODBL_URL_RE.match(cleaned)
+    ):
+        return True
+
+    tokens = tuple(t for t in re.split(r"[\s/_-]+", cleaned.lower()) if t)
+    if not tokens:
+        return False
+    if tokens in _PERMISSIVE_OTHER_TOKENS:
+        return True
+
+    # Recognise Creative Commons spellings: CC BY, CC BY-SA, CC BY-NC, CC BY-NC-SA
+    # with any version (e.g. 2.0, 3.0, 4.0), country code (DE, AT, ...), or "International".
+    if tokens[0] == "cc":
+        rest = tokens[1:]
+        kind_parts: list[str] = []
+        idx = 0
+        while idx < len(rest) and rest[idx] in {"by", "sa", "nc", "nd"}:
+            kind_parts.append(rest[idx])
+            idx += 1
+        if not kind_parts or "nd" in kind_parts:
+            return False
+        kind = "-".join(kind_parts)
+        if kind not in _PERMISSIVE_CC_KINDS:
+            return False
+        tail = rest[idx:]
+        return all(_CC_TRAILING_QUALIFIER_RE.match(part) is not None for part in tail)
+
+    return False
+
+
 def is_no_derivatives_licence(spdx_id: str | None) -> bool:
-    """Return True when ``spdx_id`` forbids modifications (for example ``CC-BY-ND-*`` or ``CC-BY-NC-ND-*``)."""
+    """Return True when ``spdx_id`` forbids modifications (``-ND``) or is stated but unrecognised.
+
+    Fails closed (decisions.md H2):
+    - No licence stated (``None``, ``""``, ``"none stated"``, ``"per-item"``) -> ``False``.
+    - Recognised derivatives-permitting licence (CC BY/BY-SA/BY-NC/BY-NC-SA in any
+      version/jurisdiction/URL, CC0, CC-PDM, DL-DE-BY/ZERO, ODbL, MIT, ...) -> ``False``.
+    - Any ``-ND`` licence in any spelling or Creative Commons URL, OR any stated
+      licence not recognised above -> ``True`` (whole and unchanged or not at all).
+    """
     normalized = normalize_licence_spdx(spdx_id)
     if normalized is None:
         return False
-    return _ND_TOKEN_RE.search(normalized) is not None
+    if spdx_id is not None and _is_recognised_derivatives_allowed_licence(spdx_id):
+        return False
+    return not _is_recognised_derivatives_allowed_licence(normalized)
+
+
+def text_may_be_excerpted(licence: str | None) -> bool:
+    """Return True when a published text may be shortened to a list excerpt (M3)."""
+    return not is_no_derivatives_licence(licence)
 
 
 def text_permitted_for_licence(

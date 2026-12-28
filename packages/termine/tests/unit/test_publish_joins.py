@@ -183,6 +183,7 @@ def computed_to_published(
             council_meeting_number=r[31],
             sequence=r[32],
             updated_at=r[33],
+            text_updated_at=r[34] if len(r) > 34 else None,
         )
         for r in computed.dates
     )

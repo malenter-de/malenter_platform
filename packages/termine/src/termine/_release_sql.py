@@ -50,15 +50,7 @@ DATE_COLUMNS: tuple[str, ...] = (
     "council_meeting_number",
     "sequence",
     "updated_at",
-)
-TEXT_COLUMNS: tuple[str, ...] = (
-    "ars",
-    "event_public_id",
-    "text",
-    "source_id",
-    "source_name",
-    "source_url",
-    "licence",
+    "text_updated_at",
 )
 FEED_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -123,7 +115,7 @@ SELECT_PUBLISHED_DATE_BY_KEY_SQL: LiteralString = (
     "place_name, place_address, place_village, place_outside, place_lat, place_lon, "
     "category, organiser, feeds, source_id, source_name, source_url, further_sources, "
     "change, corrected, read_by_model, licence, council_meeting_source, "
-    "council_meeting_number, sequence, updated_at "
+    "council_meeting_number, sequence, updated_at, text_updated_at "
     "FROM published.termine_date WHERE release_id = %s "
     "ORDER BY event_public_id ASC, slot_key ASC"
 )
@@ -133,7 +125,7 @@ SELECT_PUBLISHED_DATE_BY_START_SQL: LiteralString = (
     "place_name, place_address, place_village, place_outside, place_lat, place_lon, "
     "category, organiser, feeds, source_id, source_name, source_url, further_sources, "
     "change, corrected, read_by_model, licence, council_meeting_source, "
-    "council_meeting_number, sequence, updated_at "
+    "council_meeting_number, sequence, updated_at, text_updated_at "
     "FROM published.termine_date WHERE release_id = %s "
     "ORDER BY starts_on ASC, starts_at ASC NULLS FIRST, event_public_id ASC, slot_key ASC"
 )
@@ -210,6 +202,7 @@ def normalize_date_row(row: Sequence[Any]) -> tuple[Any, ...]:
         None if row[31] is None else str(row[31]),
         int(row[32]),
         row[33],
+        row[34] if len(row) > 34 else None,
     )
 
 

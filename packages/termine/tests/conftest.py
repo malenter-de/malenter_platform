@@ -238,6 +238,7 @@ class SqliteTermineDB:
                 corrected TEXT NOT NULL,
                 licence TEXT,
                 updated_at TEXT NOT NULL,
+                text_updated_at TEXT,
                 joined_into INTEGER REFERENCES termine_event(id),
                 CHECK (joined_into IS NULL OR joined_into <> id)
             );

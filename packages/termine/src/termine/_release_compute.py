@@ -146,7 +146,14 @@ def _resolve_event_text(
     if src.texts:
         lead_text = text_permitted_for_licence(ev.text, licence=row_licence)
         if lead_text is not None:
-            return (lead_text, src.id, src.name, source_url, row_licence, ev.updated_at)
+            return (
+                lead_text,
+                src.id,
+                src.name,
+                source_url,
+                row_licence,
+                ev.text_updated_at or ev.updated_at,
+            )
 
     ordered_children = sorted(
         joined_children,
@@ -164,7 +171,14 @@ def _resolve_event_text(
         j_text = text_permitted_for_licence(j_ev.text, licence=j_lic)
         if j_text is not None:
             j_url = j_ev.source_url or j_src.homepage
-            return (j_text, j_src.id, j_src.name, j_url, j_lic, j_ev.updated_at)
+            return (
+                j_text,
+                j_src.id,
+                j_src.name,
+                j_url,
+                j_lic,
+                j_ev.text_updated_at or j_ev.updated_at,
+            )
     return None
 
 
@@ -327,27 +341,41 @@ def compute_published_rows(
                 entered_new_feed = not set(matched_feeds).issubset(prev_active.feeds)
                 if (
                     prev_active.fingerprint == fp
-                    and not text_changed
                     and not entered_new_feed
                     and prev_active.updated_at is not None
                 ):
                     eff_updated = prev_active.updated_at
                 else:
-                    ts_candidates = [t for t in (ev.updated_at, occ.changed_at) if t is not None]
-                    if text_updated_at is not None:
-                        ts_candidates.append(text_updated_at)
-                    eff_updated = max(ts_candidates)
+                    eff_updated = max(t for t in (ev.updated_at, occ.changed_at) if t is not None)
                     if prev_active.updated_at is not None and eff_updated <= prev_active.updated_at:
                         eff_updated = as_of
+
+                if text_changed:
+                    prev_lm = max(
+                        (
+                            t
+                            for t in (prev_active.updated_at, prev_active.text_updated_at)
+                            if t is not None
+                        ),
+                        default=None,
+                    )
+                    text_cands = [t for t in (text_updated_at, ev.text_updated_at) if t is not None]
+                    eff_text_updated: datetime | None = max(text_cands) if text_cands else as_of
+                    if prev_lm is not None and eff_text_updated <= prev_lm:
+                        eff_text_updated = as_of
+                else:
+                    eff_text_updated = prev_active.text_updated_at
             elif max_seq is None and pub_str in prior_event_pubs:
                 # A series reaching the window's far edge: new as of the source's own change.
                 eff_updated = max(t for t in (ev.updated_at, occ.changed_at) if t is not None)
+                eff_text_updated = text_updated_at
             else:
                 # First published, or back after a join was undone: new to a subscriber today,
                 # however long ago the source changed it.
                 eff_updated = max(
                     t for t in (ev.updated_at, occ.changed_at, as_of) if t is not None
                 )
+                eff_text_updated = text_updated_at
 
             sk = _start_key(occ.starts_on, occ.starts_at)
             for f_slug in matched_feeds:
@@ -402,6 +430,7 @@ def compute_published_rows(
                     council_number,
                     seq,
                     eff_updated,
+                    eff_text_updated,
                 )
             )
 

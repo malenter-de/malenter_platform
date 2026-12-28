@@ -95,30 +95,42 @@ class TestTextsPerSourceAndIdentity:
         ).fetchone()
         assert occ_before == (None, None)
 
-        # First load with texts enabled must NOT mark dates as changed ("Geändert").
+        # First load with texts enabled must NOT mark dates as changed ("Geändert"),
+        # must report events_updated == 1 so rounds know to release, and must leave
+        # updated_at untouched (only text_updated_at advances).
         rec_t1 = replace(rec_no_text, text="Kammermusik bei Sonnenuntergang.")
         r_first = load_reading(
             db, termine_helpers.make_reading([rec_t1], fetched_at=_t(26)), source=src_on
         )
-        assert r_first.events_updated == 0 or db.execute(
-            "SELECT text FROM termine.event"
-        ).fetchone() == ("Kammermusik bei Sonnenuntergang.",)
+        assert r_first.events_updated == 1
+        assert db.execute("SELECT text FROM termine.event").fetchone() == (
+            "Kammermusik bei Sonnenuntergang.",
+        )
         assert db.execute("SELECT text FROM termine.source_record").fetchone() == (
             "Kammermusik bei Sonnenuntergang.",
         )
-        assert db.execute("SELECT updated_at FROM termine.event").fetchone() == (_t(26),)
+        assert db.execute("SELECT updated_at, text_updated_at FROM termine.event").fetchone() == (
+            _t(25),
+            _t(26),
+        )
         assert db.execute("SELECT changed_at, changed_from FROM termine.occurrence").fetchone() == (
             None,
             None,
         )
 
-        # Changing the text later updates updated_at without setting changed_from.
+        # Changing the text later updates text_updated_at without setting changed_from or moving updated_at.
         rec_t2 = replace(rec_no_text, text="Kammermusik mit neuem Programm.")
-        load_reading(db, termine_helpers.make_reading([rec_t2], fetched_at=_t(27)), source=src_on)
+        r_second = load_reading(
+            db, termine_helpers.make_reading([rec_t2], fetched_at=_t(27)), source=src_on
+        )
+        assert r_second.events_updated == 1
         assert db.execute("SELECT text FROM termine.event").fetchone() == (
             "Kammermusik mit neuem Programm.",
         )
-        assert db.execute("SELECT updated_at FROM termine.event").fetchone() == (_t(27),)
+        assert db.execute("SELECT updated_at, text_updated_at FROM termine.event").fetchone() == (
+            _t(25),
+            _t(27),
+        )
         assert db.execute("SELECT changed_at, changed_from FROM termine.occurrence").fetchone() == (
             None,
             None,
@@ -228,14 +240,40 @@ class TestNoDerivativesLicenceRule:
     """Requirement 5: under -ND licences, text is kept whole & unchanged or dropped."""
 
     def test_nd_detection_and_helper(self) -> None:
-        assert is_no_derivatives_licence("CC-BY-ND-4.0") is True
-        assert is_no_derivatives_licence("CC-BY-NC-ND-4.0") is True
-        assert (
-            is_no_derivatives_licence("https://creativecommons.org/licenses/by-nc-nd/4.0/") is True
-        )
-        assert is_no_derivatives_licence("CC-BY-SA-4.0") is False
-        assert is_no_derivatives_licence("CC-BY-4.0") is False
-        assert is_no_derivatives_licence(None) is False
+        # Every -ND spelling, version, jurisdiction, URL form, AND any unrecognised stated licence fails closed.
+        for strict_lic in (
+            "CC-BY-ND-4.0",
+            "CC-BY-NC-ND-4.0",
+            "CC BY-ND 4.0",
+            "CC BY-NC-ND 3.0",
+            "CC BY-ND 3.0 DE",
+            "CC-BY-NC-ND 4.0 International",
+            "cc by nd 3.0",
+            "https://creativecommons.org/licenses/by-nc-nd/3.0/de/",
+            "https://creativecommons.org/licenses/by-nd/4.0",
+            "https://creativecommons.org/licenses/by-nd/4.0/deed.de",
+            "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+            "All Rights Reserved",
+            "Custom Club Licence 1.0",
+        ):
+            assert is_no_derivatives_licence(strict_lic) is True, strict_lic
+
+        for permissive_lic in (
+            None,
+            "none stated",
+            "per-item",
+            "CC-BY-4.0",
+            "CC-BY-SA-4.0",
+            "CC BY 3.0 DE",
+            "CC BY-SA 4.0 International",
+            "https://creativecommons.org/licenses/by-sa/4.0/deed.de",
+            "https://creativecommons.org/licenses/by/3.0/de",
+            "CC0-1.0",
+            "CC-PDM-1.0",
+            "DL-DE-BY-2.0",
+            "ODbL-1.0",
+        ):
+            assert is_no_derivatives_licence(permissive_lic) is False, permissive_lic
 
         assert (
             text_permitted_for_licence("Klarer Text.", licence="CC-BY-NC-ND-4.0") == "Klarer Text."
@@ -252,10 +290,76 @@ class TestNoDerivativesLicenceRule:
         )
         assert (
             text_permitted_for_licence(
+                f"Fragen an {CONTACT_PLACEHOLDER}.", licence="Custom Club Licence 1.0"
+            )
+            is None
+        )
+        assert (
+            text_permitted_for_licence(
                 f"Fragen an {CONTACT_PLACEHOLDER}.", licence="CC-BY-SA-4.0", contact_removed=True
             )
             == f"Fragen an {CONTACT_PLACEHOLDER}."
         )
+
+    @pytest.mark.parametrize(
+        "licence",
+        [
+            "CC BY-ND 4.0",
+            "CC BY-NC-ND 3.0",
+            "CC BY-ND 3.0 DE",
+            "CC-BY-NC-ND 4.0 International",
+            "https://creativecommons.org/licenses/by-nc-nd/3.0/de/",
+            "https://creativecommons.org/licenses/by-nd/4.0",
+            "https://creativecommons.org/licenses/by-nd/4.0/deed.de",
+            "Unbekannte Lizenz 2.0",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "Fragen an info@neubach.example.",
+            "Fragen an <info@neubach.example> bitte.",
+            "Wort " * 1200,
+        ],
+    )
+    def test_h2_nd_and_unrecognised_licences_drop_changed_text_end_to_end(
+        self, licence: str, value: str, make_termine_db: Any, termine_helpers: Any
+    ) -> None:
+        raw = json.dumps(
+            {
+                "count": 1,
+                "items": [
+                    {
+                        "global_id": "a",
+                        "title": "Lesung",
+                        "license": licence,
+                        "timeIntervals": [{"start": "2027-06-01T18:00:00+02:00"}],
+                        "texts": [{"rel": "details", "type": "text/plain", "value": value}],
+                    }
+                ],
+            }
+        ).encode("utf-8")
+        reading = read_bytes(
+            raw,
+            fetch={
+                "fetched_at": _t(25),
+                "address": "https://tour.neubach.example/feed.json",
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "state": "ok",
+            },
+            fmt="destination_one",
+            options={"zone": "Europe/Berlin"},
+        )
+        src = replace(
+            termine_helpers.make_source(
+                "tour", fmt="destination_one", default_category="veranstaltungen"
+            ),
+            texts=True,
+        )
+        db = make_termine_db()
+        load_reading(db, reading, source=src)
+        got = db.execute("SELECT licence, text FROM termine.event").fetchone()
+        assert got[1] is None, (got[0], got[1])
 
     def test_nd_from_html_kept_when_unmodified_but_dropped_on_contact_or_truncation(
         self, make_termine_db: Any, termine_helpers: Any

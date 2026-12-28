@@ -220,6 +220,7 @@ def test_joined_event_uses_leader_text_or_falls_back_to_first_further_source(
             "url": "https://a_verein.neubach.example/1",
         },
         "licence": None,
+        "may_excerpt": True,
     }
     assert by_event[str(pub_lead_none)] == {
         "event": str(pub_lead_none),
@@ -230,6 +231,7 @@ def test_joined_event_uses_leader_text_or_falls_back_to_first_further_source(
             "url": "https://c_tour.neubach.example/2",
         },
         "licence": "CC-BY-SA-4.0",
+        "may_excerpt": True,
     }
 
     # Frozen JSON validates against OpenAPI; old answer without "texts" also validates!
@@ -370,8 +372,8 @@ def test_text_change_updates_last_modified_without_bumping_sequence_or_marking_c
         )
     }
 
-    # First release adding text: updated_at advances, SEQUENCE stays 0, change stays None.
-    ev2 = replace(ev1, text="Erste Beschreibung.", updated_at=t1)
+    # First release adding text: text_updated_at advances (LAST-MODIFIED), updated_at & RSS stay fixed.
+    ev2 = replace(ev1, text="Erste Beschreibung.", text_updated_at=t1)
     c1 = compute_published_rows(
         ars=ARS,
         portal_site=PORTAL_SITE,
@@ -395,7 +397,25 @@ def test_text_change_updates_last_modified_without_bumping_sequence_or_marking_c
     d1 = p1.dates[0]
     assert d1.sequence == 0
     assert d1.change is None
-    assert d1.updated_at == t1
+    assert d1.updated_at == d0.updated_at
+    assert d1.text_updated_at == t1
+
+    # RSS feed must NOT gain the date or change its pubDate when only text changes (L2).
+    b0 = build_published_files(
+        p0, dtstamp=T0, as_of=T0, zone="Europe/Berlin", spec_path=OPENAPI_PATH
+    )
+    b1 = build_published_files(
+        p1, dtstamp=t1, as_of=t1, zone="Europe/Berlin", spec_path=OPENAPI_PATH
+    )
+    rss0 = ET.fromstring(b0.files["abo/alles.xml"])
+    rss1 = ET.fromstring(b1.files["abo/alles.xml"])
+    assert [i.findtext("pubDate") for i in rss1.findall("./channel/item")] == [
+        i.findtext("pubDate") for i in rss0.findall("./channel/item")
+    ]
+    # Meanwhile .ics LAST-MODIFIED advances to t1 while SEQUENCE remains 0.
+    ics1 = parse_with_icalendar(b1.files["abo/alles.ics"])
+    assert ics1[0].sequence == 0
+    assert f"LAST-MODIFIED:{t1.strftime('%Y%m%dT%H%M%SZ')}".encode() in b1.files["abo/alles.ics"]
 
     # Second release changing text: updated_at advances again, SEQUENCE still 0.
     prior_dates_1 = {
@@ -417,7 +437,7 @@ def test_text_change_updates_last_modified_without_bumping_sequence_or_marking_c
             licence=None,
         )
     }
-    ev3 = replace(ev1, text="Geänderte Beschreibung mit Ümlauten.", updated_at=t2)
+    ev3 = replace(ev1, text="Geänderte Beschreibung mit Ümlauten.", text_updated_at=t2)
     c2 = compute_published_rows(
         ars=ARS,
         portal_site=PORTAL_SITE,
@@ -441,7 +461,18 @@ def test_text_change_updates_last_modified_without_bumping_sequence_or_marking_c
     d2 = p2.dates[0]
     assert d2.sequence == 0
     assert d2.change is None
-    assert d2.updated_at == t2
+    assert d2.updated_at == d0.updated_at
+    assert d2.text_updated_at == t2
+    b2 = build_published_files(
+        p2, dtstamp=t2, as_of=t2, zone="Europe/Berlin", spec_path=OPENAPI_PATH
+    )
+    rss2 = ET.fromstring(b2.files["abo/alles.xml"])
+    assert [i.findtext("pubDate") for i in rss2.findall("./channel/item")] == [
+        i.findtext("pubDate") for i in rss0.findall("./channel/item")
+    ]
+    ics2 = parse_with_icalendar(b2.files["abo/alles.ics"])
+    assert ics2[0].sequence == 0
+    assert f"LAST-MODIFIED:{t2.strftime('%Y%m%dT%H%M%SZ')}".encode() in b2.files["abo/alles.ics"]
 
 
 def test_long_utf8_text_in_ics_verifies_with_independent_parser(tmp_path: Path) -> None:
