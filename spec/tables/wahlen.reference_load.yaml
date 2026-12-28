@@ -49,7 +49,7 @@ columns:
   - name: version
     type: integer
     unit: version
-    description: Monotonic version number per election and reference area.
+    description: Monotonic version number per election, reference area and source file.
   - name: reader
     type: text
     description: Reader name and version that summed the archive.
@@ -59,7 +59,7 @@ columns:
     codes: [preliminary, final, corrected, unstated]
   - name: is_current
     type: boolean
-    description: True for the active reference total of this election and area.
+    description: True for the active reference total of this election, area and source file.
   - name: loaded_at
     type: timestamptz
     description: "When the row was written (`default now()`)."

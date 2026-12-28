@@ -2,9 +2,11 @@
 
 Writes each :class:`wahlen.references.ReferenceTotalInput` inside the owning
 election's transaction under ``SET LOCAL ROLE malenter_loader``. Reference
-totals belong to ``(election_kind, election_date, round, area_id)`` rather than
-to a municipality, so a second municipality loading the same archive reuses the
-existing current ``wahlen.reference_load`` row untouched.
+totals belong to ``(election_kind, election_date, round, area_id, sha256)``
+rather than to a municipality, so a second municipality loading the same
+archive reuses the existing current ``wahlen.reference_load`` row untouched
+while another municipality on a different archive edition or file format stays
+isolated.
 """
 
 from __future__ import annotations
@@ -94,10 +96,11 @@ def write_references_to_db(
               AND election_date = %s
               AND round = %s
               AND area_id = %s
+              AND sha256 = %s
               AND is_current
             FOR UPDATE
             """,
-            (ref.election_kind, ref.election_date, ref.round, ref_area_id),
+            (ref.election_kind, ref.election_date, ref.round, ref_area_id, ref.sha256),
         ).fetchone()
         if (
             current_row is not None
@@ -119,8 +122,9 @@ def write_references_to_db(
               AND election_date = %s
               AND round = %s
               AND area_id = %s
+              AND sha256 = %s
             """,
-            (ref.election_kind, ref.election_date, ref.round, ref_area_id),
+            (ref.election_kind, ref.election_date, ref.round, ref_area_id, ref.sha256),
         ).fetchone()
         next_version = int(ver_row[0]) + 1 if ver_row is not None else 1
 
@@ -132,9 +136,10 @@ def write_references_to_db(
               AND election_date = %s
               AND round = %s
               AND area_id = %s
+              AND sha256 = %s
               AND is_current
             """,
-            (ref.election_kind, ref.election_date, ref.round, ref_area_id),
+            (ref.election_kind, ref.election_date, ref.round, ref_area_id, ref.sha256),
         )
 
         inserted = cur.execute(

@@ -176,8 +176,9 @@ def read_references_for_election(
     election_date: date,
     round_no: int,
     ars: str,
+    source_sha256: str,
 ) -> tuple[ReferenceTotalInput, ...]:
-    """Read every current shared reference total applicable to ``(election, ars)``."""
+    """Read current shared reference totals matching ``(election, ars, source_sha256)``."""
     state_prefix = ars.strip()[:2]
     rows = cur.execute(
         """
@@ -186,11 +187,12 @@ def read_references_for_election(
         WHERE election_kind = %s
           AND election_date = %s
           AND round = %s
+          AND sha256 = %s
           AND is_current
           AND (area_level = 'country' OR LEFT(area_key, 2) = %s)
         ORDER BY CASE WHEN area_level = 'country' THEN 0 ELSE 1 END, area_key ASC
         """,
-        (election_kind, election_date, round_no, state_prefix),
+        (election_kind, election_date, round_no, source_sha256, state_prefix),
     ).fetchall()
     return tuple(read_reference_load(cur, reference_load_id=int(r[0])) for r in rows)
 

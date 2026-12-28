@@ -65,7 +65,8 @@ _DDL_STATEMENTS: tuple[str, ...] = (
     """,
     (
         "CREATE UNIQUE INDEX uq_wahlen_reference_load_current "
-        "ON wahlen.reference_load (election_kind, election_date, round, area_id) WHERE is_current"
+        "ON wahlen.reference_load (election_kind, election_date, round, area_id, sha256) "
+        "WHERE is_current"
     ),
     f"""
     CREATE TABLE wahlen.reference_turnout (
@@ -229,10 +230,10 @@ reference_load.area_name_en :: English name of the reference area.
 reference_load.document_id :: Source archive document in `core.document`.
 reference_load.source_key :: Source identifier of the load that supplied this reference total.
 reference_load.sha256 :: SHA-256 hex digest of the source file summed.
-reference_load.version :: Monotonic version number per election and reference area.
+reference_load.version :: Monotonic version number per election, reference area and source file.
 reference_load.reader :: Reader name and version that summed the archive.
 reference_load.result_status :: Result status reported by the source file.
-reference_load.is_current :: True for the active reference total of this election and area.
+reference_load.is_current :: True for the active reference total of this election, area and source file.
 reference_load.loaded_at :: When the row was written (`default now()`).
 reference_turnout :: Aggregated turnout counts per contest and counting basis (`all`, `ballot_box`, `postal`) for one loaded reference area.
 reference_turnout.reference_load_id :: The reference load.

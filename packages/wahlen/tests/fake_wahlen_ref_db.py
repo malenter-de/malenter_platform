@@ -54,13 +54,14 @@ def init_ref_state(conn: Any) -> None:
 def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: type[Any]) -> Any:
     """Handle SQL statements targeting ``wahlen.reference_*`` tables."""
     if (
-        "FROM wahlen.reference_load WHERE election_kind = %s AND election_date = %s AND round = %s AND area_id = %s AND is_current"
+        "FROM wahlen.reference_load WHERE election_kind = %s AND election_date = %s AND round = %s AND area_id = %s AND sha256 = %s AND is_current"
         in q
     ):
         rows = [
             (r["id"], r["sha256"], r["reader"], r["result_status"])
             for r in conn.reference_loads
-            if (r["election_kind"], r["election_date"], r["round"], r["area_id"]) == params[:4]
+            if (r["election_kind"], r["election_date"], r["round"], r["area_id"], r["sha256"])
+            == params[:5]
             and r["is_current"]
         ]
         return result_cls(rows)
@@ -69,15 +70,16 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
         vers = [
             r["version"]
             for r in conn.reference_loads
-            if (r["election_kind"], r["election_date"], r["round"], r["area_id"]) == params[:4]
+            if (r["election_kind"], r["election_date"], r["round"], r["area_id"], r["sha256"])
+            == params[:5]
         ]
         return result_cls([(max(vers) if vers else 0,)])
 
     if q.startswith("UPDATE wahlen.reference_load SET is_current = false"):
         for r in conn.reference_loads:
-            if (r["election_kind"], r["election_date"], r["round"], r["area_id"]) == params[
-                :4
-            ] and r["is_current"]:
+            if (r["election_kind"], r["election_date"], r["round"], r["area_id"], r["sha256"]) == (
+                params[:5]
+            ) and r["is_current"]:
                 r["is_current"] = False
         return result_cls([])
 
@@ -107,7 +109,14 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
                 existing["election_date"],
                 existing["round"],
                 existing["area_id"],
-            ) == (rec["election_kind"], rec["election_date"], rec["round"], rec["area_id"]):
+                existing["sha256"],
+            ) == (
+                rec["election_kind"],
+                rec["election_date"],
+                rec["round"],
+                rec["area_id"],
+                rec["sha256"],
+            ):
                 raise RuntimeError("uq_wahlen_reference_load_current unique violation")
         conn.reference_loads.append(rec)
         return result_cls([(rec["id"],)])
@@ -130,13 +139,14 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
         return result_cls(rows)
 
     if "SELECT id FROM wahlen.reference_load WHERE election_kind = %s" in q:
-        kind, el_date, rnd, prefix = params
+        kind, el_date, rnd, sha, prefix = params
         matched = [
             r
             for r in conn.reference_loads
             if r["election_kind"] == kind
             and r["election_date"] == el_date
             and r["round"] == rnd
+            and r["sha256"] == sha
             and r["is_current"]
             and (r["area_level"] == "country" or r["area_key"][:2] == prefix)
         ]

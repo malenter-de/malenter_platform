@@ -112,7 +112,7 @@ def _write_instance(
         (inst / "elections" / "checks.toml").unlink()
     (inst / "elections" / "sources.toml").write_text(
         '[[election]]\nslug = "bundestagswahl-2025"\nkind = "federal"\n'
-        'date = 2025-02-23\nround = 1\n'
+        "date = 2025-02-23\nround = 1\n"
         'title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }\n\n'
         f'[[election.source]]\nid = "{source_id}"\nformat = "{fmt}"\nfile = "{filename}"\n'
         'publisher = "Die Bundeswahlleiterin"\ntitle = "BTW 2025"\n'
@@ -179,8 +179,12 @@ def test_two_editions_of_same_election_stay_isolated_across_municipalities(
     arch = tmp_path / "archive"
     zp1 = arch / "first.zip"
     zp2 = arch / "corrected.zip"
-    sha1 = helpers.write_federal_zip(zp1, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_1)
-    sha2 = helpers.write_federal_zip(zp2, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_2)
+    sha1 = helpers.write_federal_zip(
+        zp1, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_1
+    )
+    sha2 = helpers.write_federal_zip(
+        zp2, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_2
+    )
 
     inst1 = _write_instance(
         tmp_path,
@@ -250,7 +254,9 @@ def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
 
     arch = tmp_path / "archive"
     zp1 = arch / "first.zip"
-    sha1 = helpers.write_federal_zip(zp1, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_1)
+    sha1 = helpers.write_federal_zip(
+        zp1, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_1
+    )
     sha_other = hashlib.sha256(b"non-zip-source-payload").hexdigest()
 
     inst1 = _write_instance(

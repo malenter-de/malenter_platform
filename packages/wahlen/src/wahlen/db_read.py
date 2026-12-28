@@ -183,6 +183,7 @@ def read_election_inputs_from_db(
                 election_date=el_date,
                 round_no=round_no,
                 ars=ars,
+                source_sha256=primary_meta.sha256,
             )
 
             results.append(
