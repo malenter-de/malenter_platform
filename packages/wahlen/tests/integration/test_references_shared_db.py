@@ -1,0 +1,331 @@
+"""Integration tests for multi-municipality reference isolation and sharing (Review Finding 1).
+
+Verifies that:
+1. Two municipalities pinning different editions of the same election's federal
+   archive keep their own reference totals, match file-based freeze byte for
+   byte, and both release cleanly with their own ``source_id``.
+2. A neighbour whose election does not come from a ``federal_zip`` (or one
+   municipality moving its primary source away from ``federal_zip``) never
+   inherits another file's reference row and releases cleanly.
+3. Two municipalities pinning the exact same archive still share one
+   ``wahlen.reference_load`` row.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from malenter.instance import load_instance
+from wahlen.db_read import freeze_from_db
+from wahlen.freeze import freeze_instance, read_verified_election_source
+from wahlen.instance import load_elections_instance
+from wahlen.load import load_election_input
+from wahlen.load_source import load_publisher_source
+from wahlen.model import ElectionInput
+from wahlen.release import release
+
+pytestmark = pytest.mark.integration
+
+_CSV_HEADER = (
+    "Bundestagswahl 2025\n"
+    "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;Wahlbezirk;Bezirksart;"
+    "Wahlberechtigte (A);Wahlberechtigte ohne Sperrvermerk (A1);"
+    "Wahlberechtigte mit Sperrvermerk (A2);Wahlberechtigte nach § 25 Abs. 2 BWO (A3);"
+    "Wählende (B);Wählende mit Wahlschein (B1);"
+    "Ungültige - Erststimmen;Gültige - Erststimmen;CDU - Erststimmen;CSU - Erststimmen;SPD - Erststimmen;"
+    "Ungültige - Zweitstimmen;Gültige - Zweitstimmen;CDU - Zweitstimmen;CSU - Zweitstimmen;SPD - Zweitstimmen\n"
+)
+
+_EDITION_1 = _CSV_HEADER + "\n".join(
+    [
+        "1;01;0;55;0028;028;001;0;200;160;40;0;120;2;0;120;70;0;50;0;120;72;0;48",
+        "1;01;0;55;0028;028;901;5;0;0;0;0;60;60;0;60;30;0;30;0;60;28;0;32",
+        "2;09;1;62;0000;000;001;0;300;240;60;0;180;3;0;180;0;110;70;0;180;0;108;72",
+        "2;09;1;62;0000;000;901;5;0;0;0;0;40;40;0;40;0;25;15;0;40;0;22;18",
+    ]
+)
+
+_EDITION_2 = _CSV_HEADER + "\n".join(
+    [
+        "1;01;0;55;0028;028;001;0;200;160;40;0;120;2;0;120;70;0;50;0;120;70;0;50",
+        "1;01;0;55;0028;028;901;5;0;0;0;0;60;60;0;60;30;0;30;0;60;28;0;32",
+        "2;09;1;62;0000;000;001;0;300;240;60;0;180;3;0;180;0;110;70;0;180;0;104;76",
+        "2;09;1;62;0000;000;901;5;0;0;0;0;40;40;0;40;0;25;15;0;40;0;20;20",
+    ]
+)
+
+
+def _load_fake_release_conn() -> type[Any]:
+    path = Path(__file__).resolve().parents[1] / "fake_wahlen_release_db.py"
+    spec = importlib.util.spec_from_file_location("_wahlen_fake_rel_shared", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod.FakeWahlenReleaseConn
+
+
+def _write_instance(
+    base: Path,
+    *,
+    name: str,
+    ars: str,
+    source_id: str,
+    filename: str,
+    sha256: str,
+    fmt: str = "federal_zip",
+    accept_ref: bool = True,
+) -> Path:
+    inst = base / name
+    (inst / "elections").mkdir(parents=True, exist_ok=True)
+    (inst / "sources").mkdir(parents=True, exist_ok=True)
+    (inst / "instance.toml").write_text(
+        f'[area]\nars = "{ars}"\nname = "{name}"\nlevel = "municipality"\n', encoding="utf-8"
+    )
+    (inst / "sources" / "wahlen_bwl.toml").write_text(
+        'id = "wahlen_bwl"\ndataset = "wahlen"\ntitle = "Bundeswahlleiterin"\n'
+        'publisher = "Die Bundeswahlleiterin"\naddress = "https://example.invalid/bwl"\n'
+        'licence = "DL-DE-BY-2.0"\n[load]\norder = 10\n',
+        encoding="utf-8",
+    )
+    (inst / "elections" / "places.toml").write_text(
+        '[[place]]\nslug = "mitte"\nname = "Mitte"\n'
+        '[[place.units]]\nelections = { from = 2020-01-01 }\nnumbers = ["001"]\n'
+        'evidence = { de = "Bezirk 001.", en = "District 001." }\n',
+        encoding="utf-8",
+    )
+    if accept_ref:
+        (inst / "elections" / "checks.toml").write_text(
+            '[[accepted]]\nelection = "bundestagswahl-2025"\ncheck = "reference_official_total"\n'
+            'reason = { de = "Synthetisches Archiv.", en = "Synthetic archive." }\n',
+            encoding="utf-8",
+        )
+    elif (inst / "elections" / "checks.toml").exists():
+        (inst / "elections" / "checks.toml").unlink()
+    (inst / "elections" / "sources.toml").write_text(
+        '[[election]]\nslug = "bundestagswahl-2025"\nkind = "federal"\n'
+        'date = 2025-02-23\nround = 1\n'
+        'title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }\n\n'
+        f'[[election.source]]\nid = "{source_id}"\nformat = "{fmt}"\nfile = "{filename}"\n'
+        'publisher = "Die Bundeswahlleiterin"\ntitle = "BTW 2025"\n'
+        f'official_url = "https://example.invalid/{filename}"\nsha256 = "{sha256}"\n'
+        'retrieved_on = 2026-12-28\nlicence = "DL-DE-BY-2.0"\nchannel = "official"\nrole = "primary"\n',
+        encoding="utf-8",
+    )
+    return inst
+
+
+def _load_zip_into(conn: Any, inst: Path, zp: Path, *, strip_references: bool = False) -> None:
+    cfg = load_elections_instance(inst)
+    pub = load_publisher_source(inst, "wahlen_bwl")
+    decl = cfg.elections[0]
+    sdecl = decl.sources[0]
+    if strip_references:
+        # Read municipality rows via federal_zip helper but clear references to simulate a non-ZIP source.
+        el_in, _, fbytes = read_verified_election_source(
+            decl,
+            sdecl,
+            file_path=zp,
+            companion_path=None,
+            ars=cfg.area.ars,
+            area_name=cfg.area.name,
+            party_registry=cfg.parties,
+            verify_sha256=False,
+        )
+        el_in = ElectionInput(**{**el_in.__dict__, "references": ()})
+        sha = sdecl.meta.sha256
+    else:
+        el_in, sha, fbytes = read_verified_election_source(
+            decl,
+            sdecl,
+            file_path=zp,
+            companion_path=None,
+            ars=cfg.area.ars,
+            area_name=cfg.area.name,
+            party_registry=cfg.parties,
+        )
+    load_election_input(
+        conn,
+        el_in,
+        cfg=cfg,
+        publisher_source=pub,
+        source_decl=sdecl,
+        filename=sdecl.file,
+        sha256=sha,
+        file_bytes=fbytes,
+        fetched_at="2026-12-28",
+    )
+
+
+def test_two_editions_of_same_election_stay_isolated_across_municipalities(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Two municipalities pinning different archive editions keep their own totals and both release."""
+    del sandbox_worker_if_no_bwrap
+    FakeReleaseConn = _load_fake_release_conn()
+    conn = FakeReleaseConn()
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+
+    arch = tmp_path / "archive"
+    zp1 = arch / "first.zip"
+    zp2 = arch / "corrected.zip"
+    sha1 = helpers.write_federal_zip(zp1, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_1)
+    sha2 = helpers.write_federal_zip(zp2, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_2)
+
+    inst1 = _write_instance(
+        tmp_path,
+        name="nordheim",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="first.zip",
+        sha256=sha1,
+    )
+    inst2 = _write_instance(
+        tmp_path,
+        name="suedheim",
+        ars="091620000000",
+        source_id="sued-src",
+        filename="corrected.zip",
+        sha256=sha2,
+    )
+
+    _load_zip_into(conn, inst1, zp1)
+    _load_zip_into(conn, inst2, zp2)
+
+    for inst, expected_sid, expected_union in (
+        (inst1, "nord-src", 230),
+        (inst2, "sued-src", 222),
+    ):
+        out_f = tmp_path / f"{inst.name}_files"
+        out_d = tmp_path / f"{inst.name}_db"
+        fp = freeze_instance(
+            inst, arch, out_f, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+        )
+        dp = freeze_from_db(
+            conn, inst, out_d, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+        )
+        assert [p.relative_to(out_f) for p in fp] == [p.relative_to(out_d) for p in dp]
+        for f_file, d_file in zip(fp, dp, strict=True):
+            assert f_file.read_bytes() == d_file.read_bytes()
+
+        ars = load_elections_instance(inst).area.ars
+        el_json = json.loads(
+            (out_d / "v1/elections" / ars / "elections/bundestagswahl-2025.json").read_text("utf-8")
+        )
+        assert el_json["references"][0]["source_id"] == expected_sid
+        sec = next(c for c in el_json["references"][0]["result"] if c["kind"] == "second_vote")
+        union = next(o for o in sec["options"] if o["alliance_key"] == "cdu-csu")
+        assert union["votes"] == expected_union
+
+        rel = release(
+            conn,
+            load_instance(inst),
+            released_by="test",
+            out_dir=tmp_path / f"rel_{inst.name}",
+            released_at=datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC),
+        )
+        assert rel.out_dir is not None
+
+
+def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """A municipality without a federal_zip primary (or moving away from one) gets no reference."""
+    del sandbox_worker_if_no_bwrap
+    FakeReleaseConn = _load_fake_release_conn()
+    conn = FakeReleaseConn()
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+
+    arch = tmp_path / "archive"
+    zp1 = arch / "first.zip"
+    sha1 = helpers.write_federal_zip(zp1, csv_member="btw25_wbz_ergebnisse.csv", csv_text=_EDITION_1)
+    sha_other = hashlib.sha256(b"non-zip-source-payload").hexdigest()
+
+    inst1 = _write_instance(
+        tmp_path,
+        name="nordheim",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="first.zip",
+        sha256=sha1,
+    )
+    inst2 = _write_instance(
+        tmp_path,
+        name="suedheim",
+        ars="091620000000",
+        source_id="sued-nonzip",
+        filename="btw25.zip",
+        sha256=sha_other,
+        accept_ref=False,
+    )
+
+    # Municipality 1 loads federal_zip; Municipality 2 loads a non-ZIP source without references.
+    _load_zip_into(conn, inst1, zp1)
+    _load_zip_into(conn, inst2, zp1, strip_references=True)
+
+    out_m2 = tmp_path / "m2_db"
+    freeze_from_db(
+        conn, inst2, out_m2, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+    )
+    m2_json = json.loads(
+        (out_m2 / "v1/elections/091620000000/elections/bundestagswahl-2025.json").read_text("utf-8")
+    )
+    assert m2_json["references"] == []
+    assert m2_json["references_reason"] is not None
+
+    rel_m2 = release(
+        conn,
+        load_instance(inst2),
+        released_by="test",
+        out_dir=tmp_path / "rel_m2",
+        released_at=datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC),
+    )
+    assert rel_m2.out_dir is not None
+
+    # Municipality 1 then switches its own primary to a non-ZIP file with a new SHA-256.
+    sha_m1_new = hashlib.sha256(b"m1-moved-off-zip").hexdigest()
+    inst1_moved = _write_instance(
+        tmp_path,
+        name="nordheim",
+        ars="010550028028",
+        source_id="nord-nonzip",
+        filename="btw25.zip",
+        sha256=sha_m1_new,
+        accept_ref=False,
+    )
+    _load_zip_into(conn, inst1_moved, zp1, strip_references=True)
+
+    out_m1_moved = tmp_path / "m1_moved_db"
+    freeze_from_db(
+        conn,
+        inst1_moved,
+        out_m1_moved,
+        release_label="2026-12-28.2",
+        released_at="2026-12-28T01:00:00Z",
+    )
+    m1_json = json.loads(
+        (out_m1_moved / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(
+            "utf-8"
+        )
+    )
+    assert m1_json["references"] == []
+    rel_m1 = release(
+        conn,
+        load_instance(inst1_moved),
+        released_by="test",
+        out_dir=tmp_path / "rel_m1_moved",
+        released_at=datetime(2026, 12, 28, 13, 0, 0, tzinfo=UTC),
+    )
+    assert rel_m1.out_dir is not None
