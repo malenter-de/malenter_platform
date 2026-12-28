@@ -11,8 +11,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -21,6 +20,18 @@ from dateutil.relativedelta import relativedelta
 
 from malenter.freeze import format_iso_utc
 from termine._match_views import JoinedEventRef, OccurrencePlace
+from termine._release_models import (
+    ComputedReleaseRows,
+    PriorDateState,
+    PriorTombstoneState,
+    RawEventRow,
+    RawOccurrenceRow,
+    RawPlaceInfo,
+    date_fingerprint,
+    make_slot_key,
+    quantize_coord,
+    source_kind_for_format,
+)
 from termine.checks import (
     HORIZON_MONTHS,
     LOOKBACK_DAYS,
@@ -32,163 +43,20 @@ from termine.licences import format_bilingual_terms, resolve_event_licence
 from termine.sources import CalendarSource
 from termine.status import STALE_AFTER_HOURS
 
-_COORD_QUANT = Decimal("0.000001")
-
-
-@dataclass(frozen=True, slots=True)
-class RawPlaceInfo:
-    """Declared place row joined with optional locality slug and coordinates."""
-
-    id: int
-    name: str
-    address: str | None
-    village: str | None
-    outside: bool
-    lat: Decimal | None
-    lon: Decimal | None
-
-
-@dataclass(frozen=True, slots=True)
-class RawEventRow:
-    """Internal ``termine.event`` row with its leading source metadata."""
-
-    id: int
-    public_id: uuid.UUID
-    title: str
-    summary: str | None
-    category: str
-    organiser: str | None
-    origin: str
-    read_by_model: bool
-    council_meeting: str | None
-    corrected: tuple[str, ...]
-    licence: str | None
-    updated_at: datetime
-    joined_into: int | None
-    source_id: str
-    source_url: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class RawOccurrenceRow:
-    """Internal ``termine.occurrence`` row."""
-
-    id: int
-    event_id: int
-    original_starts_on: date
-    original_start_time: time | None
-    starts_on: date
-    starts_at: datetime | None
-    ends_at: datetime | None
-    ends_on: date | None
-    status: str
-    changed_at: datetime | None
-    changed_from: Mapping[str, Any] | None
-
-
-@dataclass(frozen=True, slots=True)
-class PriorDateState:
-    """Snapshot of a previously published occurrence for monotonic ``SEQUENCE`` and tombstones."""
-
-    event_public_id: str
-    slot_key: str
-    feeds: tuple[str, ...]
-    sequence: int
-    fingerprint: tuple[Any, ...]
-    updated_at: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class PriorTombstoneState:
-    """Snapshot of a previously published feed tombstone."""
-
-    feed_slug: str
-    event_public_id: str
-    slot_key: str
-    shown_public_id: str
-    sequence: int
-    updated_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class ComputedReleaseRows:
-    """Computed rows for every ``published.termine_*`` table."""
-
-    dates: tuple[tuple[Any, ...], ...]
-    feeds: tuple[tuple[Any, ...], ...]
-    sources: tuple[tuple[Any, ...], ...]
-    redirects: tuple[tuple[Any, ...], ...]
-    tombstones: tuple[tuple[Any, ...], ...]
-
-
-def make_slot_key(original_starts_on: date, original_start_time: time | None) -> str:
-    """Format the non-null slot key ``YYYY-MM-DD`` or ``YYYY-MM-DDTHH:MM:SS``."""
-    if original_start_time is None:
-        return original_starts_on.isoformat()
-    return f"{original_starts_on.isoformat()}T{original_start_time.strftime('%H:%M:%S')}"
-
-
-def quantize_coord(value: float | Decimal | None) -> Decimal | None:
-    """Round a WGS84 coordinate to 6 decimal places for ``numeric(9,6)``."""
-    if value is None:
-        return None
-    dec = value if isinstance(value, Decimal) else Decimal(str(value))
-    return dec.quantize(_COORD_QUANT)
-
-
-def source_kind_for_format(fmt: str) -> str:
-    """Map a calendar source's ``format`` to the OpenAPI ``Source.kind`` enum."""
-    if fmt == "page":
-        return "page"
-    return "calendar"
-
-
-def date_fingerprint(
-    *,
-    title: str,
-    summary: str | None,
-    starts_on: date,
-    starts_at: datetime | None,
-    ends_at: datetime | None,
-    ends_on: date | None,
-    status: str,
-    place_name: str | None,
-    place_address: str | None,
-    place_village: str | None,
-    place_outside: bool | None,
-    place_lat: Decimal | None,
-    place_lon: Decimal | None,
-    category: str,
-    organiser: str | None,
-    source_url: str,
-    licence: str | None,
-    further_sources: Sequence[Mapping[str, str]] = (),
-) -> tuple[Any, ...]:
-    """Compute a comparable tuple of reader-visible fields that bump ``SEQUENCE`` on change."""
-    further_key = tuple(
-        (str(fs.get("id", "")), str(fs.get("name", "")), str(fs.get("url", "")))
-        for fs in further_sources
-    )
-    return (
-        title,
-        summary,
-        starts_on,
-        starts_at.astimezone(UTC) if starts_at is not None else None,
-        ends_at.astimezone(UTC) if ends_at is not None else None,
-        ends_on,
-        status,
-        place_name,
-        place_address,
-        place_village,
-        place_outside,
-        place_lat,
-        place_lon,
-        category,
-        organiser,
-        source_url,
-        licence,
-        further_key,
-    )
+__all__ = [
+    "ComputedReleaseRows",
+    "PriorDateState",
+    "PriorTombstoneState",
+    "RawEventRow",
+    "RawOccurrenceRow",
+    "RawPlaceInfo",
+    "compute_published_rows",
+    "date_fingerprint",
+    "format_bilingual_terms",
+    "make_slot_key",
+    "quantize_coord",
+    "source_kind_for_format",
+]
 
 
 def _in_feed_window(
