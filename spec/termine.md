@@ -238,7 +238,13 @@ Joined events carry the union of the tags of all their sources together, in
 `tags.toml` order. A person's editorial correction can set `termine.event.tags`
 (`corrections.py`, recording `"tags"` in `termine.event.corrected`), and wins
 over the rules and joined-source tag union. Tag computation runs during `match`
-(after category assignment and cross-source joining). A change of tags alone is
+(after category assignment and cross-source joining). Only slugs declared in
+`tags.toml` (and therefore present in `published.termine_tag`) are released
+into `published.termine_date.tags`, `dates.json` and `.ics` `CATEGORIES`; an
+editorial slug that `tags.toml` no longer declares (or when `tags.toml` is
+absent) stays on `termine.event` until cleared and is omitted from published
+outputs and portal displays so no tag is ever shown without a declared name. A
+change of tags alone is
 not a reader-visible event change: `termine.event.updated_at`, `.ics`
 `LAST-MODIFIED`, `SEQUENCE`, `changed_from` and RSS `pubDate`/membership stay
 unchanged. `match`'s report and the end-of-round report count shown events with
