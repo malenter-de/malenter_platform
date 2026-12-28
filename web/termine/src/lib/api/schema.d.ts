@@ -171,6 +171,11 @@ export interface components {
 			 */
 			to: string;
 		};
+		/** @description One declared topic tag with its bilingual name, in `tags.toml` order. */
+		Tag: {
+			slug: string;
+			name: components["schemas"]["Text"];
+		};
 		/** @description Plain description text of one shown event, taken from its leading or first further source. */
 		EventText: {
 			/**
@@ -222,6 +227,8 @@ export interface components {
 			status: "confirmed" | "tentative" | "cancelled" | "withdrawn";
 			place: components["schemas"]["Place"] | null;
 			category: string;
+			/** @description Optional topic tag slugs in `tags.toml` order. */
+			tags?: string[];
 			organiser: string | null;
 			/** @description Slugs of the calendars it is in. */
 			feeds: string[];
@@ -249,6 +256,8 @@ export interface components {
 			redirects?: components["schemas"]["EventRedirect"][];
 			/** @description Optional plain description texts, once per shown event that carries one. Optional so older answers and separately deployed portals stay compatible. */
 			texts?: components["schemas"]["EventText"][];
+			/** @description Optional list of declared topic tags and their names, in `tags.toml` order. Optional so older answers and separately deployed portals stay compatible. */
+			tags?: components["schemas"]["Tag"][];
 		};
 		Feed: {
 			slug: string;

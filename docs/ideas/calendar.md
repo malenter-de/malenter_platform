@@ -184,7 +184,7 @@ the question "what is on?"; the month is the second one.
 | `packages/event_feeds` | One module per format: iCalendar, RSS with dates, The Events Calendar, destination.one, `schema.org` in a page. Each returns the same reading | the database, a municipality's name, a guess |
 | `packages/termine` | Loader, comparison with the last reading, places, matching, checks, feeds, answers, the console and its API | another application |
 | `packages/termine`, module `extract` | Page, mail or picture in, proposals out | a tool, a decision, a way to publish |
-| `instances/malente/calendar/` | `sources/*.toml`, `places.toml`, `categories.toml`, `feeds.toml` | dates |
+| `instances/malente/calendar/` | `sources/*.toml`, `places.toml`, `categories.toml`, `tags.toml`, `feeds.toml` | dates |
 | `web/termine` | The portal | arithmetic, a rule about dates |
 
 The sources do not stand under `instances/malente/sources/`: the weekly

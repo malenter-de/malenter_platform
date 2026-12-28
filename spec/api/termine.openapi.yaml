@@ -134,6 +134,14 @@ components:
       properties:
         from: {type: string, format: uuid, description: "The joined event's `public_id`."}
         to: {type: string, format: uuid, description: "The shown event's `public_id`."}
+    Tag:
+      type: object
+      description: One declared topic tag with its bilingual name, in `tags.toml` order.
+      additionalProperties: false
+      required: [slug, name]
+      properties:
+        slug: {type: string, pattern: "^[a-z0-9][a-z0-9-]*$"}
+        name: {$ref: "#/components/schemas/Text"}
     EventText:
       type: object
       description: Plain description text of one shown event, taken from its leading or first further source.
@@ -171,6 +179,10 @@ components:
           description: "`withdrawn`: the source no longer lists it and does not say why."
         place: {anyOf: [{$ref: "#/components/schemas/Place"}, {type: "null"}]}
         category: {type: string}
+        tags:
+          type: array
+          items: {type: string}
+          description: Optional topic tag slugs in `tags.toml` order.
         organiser: {type: [string, "null"]}
         feeds: {type: array, items: {type: string}, description: Slugs of the calendars it is in.}
         source: {$ref: "#/components/schemas/SourceRef"}
@@ -202,6 +214,13 @@ components:
             one. Optional so older answers and separately deployed portals stay
             compatible.
           items: {$ref: "#/components/schemas/EventText"}
+        tags:
+          type: array
+          description: >-
+            Optional list of declared topic tags and their names, in `tags.toml`
+            order. Optional so older answers and separately deployed portals stay
+            compatible.
+          items: {$ref: "#/components/schemas/Tag"}
     Feed:
       type: object
       additionalProperties: false

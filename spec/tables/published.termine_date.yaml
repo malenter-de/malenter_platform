@@ -132,3 +132,6 @@ columns:
     type: timestamptz
     nullable: true
     description: Last change of the event's description text alone; raises `.ics` `LAST-MODIFIED` without affecting RSS `pubDate` or `SEQUENCE`.
+  - name: tags
+    type: "text[]"
+    description: Tag slugs assigned to this event, in tags.toml order; empty when none.

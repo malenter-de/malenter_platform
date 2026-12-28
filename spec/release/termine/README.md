@@ -18,6 +18,7 @@ termine/<release>/                   <release> is core.release.label, e.g. 2026-
   feed_tombstones.csv feed_tombstones.parquet
                                      published.termine_feed_tombstone of this release, without release_id
   texts.csv          texts.parquet   published.termine_text of this release, without release_id
+  tags.csv           tags.parquet    published.termine_tag of this release, without release_id
   datapackage.json                   a Frictionless Data Package describing the CSV files,
                                      with field descriptions and codes from spec/tables/
   api/                               the frozen JSON answers of spec/api/termine.openapi.yaml

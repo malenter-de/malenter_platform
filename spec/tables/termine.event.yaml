@@ -77,3 +77,6 @@ columns:
     type: timestamptz
     nullable: true
     description: Last change of the description text alone; moves `LAST-MODIFIED` in `.ics` without affecting RSS `pubDate`.
+  - name: tags
+    type: "text[]"
+    description: Tag slugs assigned from tags.toml rules or editorial correction, in tags.toml order; empty when none.

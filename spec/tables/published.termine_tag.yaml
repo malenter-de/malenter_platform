@@ -1,0 +1,27 @@
+table: published.termine_tag
+description: >-
+  One declared topic tag from tags.toml with its bilingual name and file order
+  for a calendar release, written by release and read by the API and feed
+  publisher without touching the internal termine schema.
+primary_key: [release_id, slug]
+unique: [[release_id, position]]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: position
+    type: integer
+    description: Zero-based declaration order from tags.toml.
+  - name: slug
+    type: text
+    description: Stable tag slug (`^[a-z0-9][a-z0-9-]*$`).
+  - name: name_de
+    type: text
+    description: German display name of the tag.
+  - name: name_en
+    type: text
+    description: English display name of the tag.

@@ -127,10 +127,10 @@ district count separately. This pair is the only thing the calendar and the
 council's dataset share: the calendar says when a meeting is, the council's
 dataset what it dealt with, and neither reads the other.
 
-## Places and categories
+## Places, categories and tags
 
-Both files under `instances/<instance>/calendar/` are optional; without them
-the calendar runs without place lookup or category rules.
+All three files under `instances/<instance>/calendar/` are optional; without
+them the calendar runs without place lookup, category rules or tags.
 
 ### `places.toml`
 
@@ -204,6 +204,45 @@ source `default_category` naming an undeclared category. The first matching
 `[[rule]]` entry in file order wins; otherwise the source's `default_category`
 applies. Neither place matching nor category mapping ever overwrites a field
 listed in `termine.event.corrected`.
+
+### `tags.toml`
+
+`instances/<instance>/calendar/tags.toml` declares the instance's ordered topic
+tags and fixed rules that assign zero, one or several tags to an event:
+
+```toml
+[[tag]]
+slug = "musik"
+name = { de = "Musik", en = "Music" }
+source_categories = ["Live Musik"]     # optional; equal after normalisation
+title_words = ["konzert"]              # optional; whole word or several in a row
+title_parts = ["musik", "konzert"]     # optional; piece within a word (>= 4 letters)
+categories = []                        # optional; slugs from categories.toml
+not_title = ["ausschuss"]              # optional; words or parts keeping this tag away
+```
+
+Validation refuses unknown keys, duplicate or malformed tag slugs, missing
+German/English names, empty/blank rule strings, `title_parts` entries with
+fewer than four letters or whitespace/multiple tokens, and `categories` entries
+naming a category not declared in `categories.toml` (when `categories.toml` is
+present), naming both the file and the entry.
+
+A tag applies when at least one positive rule (`source_categories`,
+`title_words`, `title_parts` or `categories`) hits and no `not_title` entry
+hits. Case, umlauts (`ä`/`ae`, `ö`/`oe`, `ü`/`ue`, `ß`/`ss`), combining
+diacritics and typographic quotes make no difference; matching runs in linear
+time over the title. Assigned tags are stored on `termine.event.tags` in
+`tags.toml` order. Without `tags.toml`, nothing receives tags from rules.
+
+Joined events carry the union of the tags of all their sources together, in
+`tags.toml` order. A person's editorial correction can set `termine.event.tags`
+(`corrections.py`, recording `"tags"` in `termine.event.corrected`), and wins
+over the rules and joined-source tag union. Tag computation runs during `match`
+(after category assignment and cross-source joining). A change of tags alone is
+not a reader-visible event change: `termine.event.updated_at`, `.ics`
+`LAST-MODIFIED`, `SEQUENCE`, `changed_from` and RSS `pubDate`/membership stay
+unchanged. `match`'s report and the end-of-round report count shown events with
+and without tags and hits per tag, never event titles.
 
 ## Normalising and matching across sources
 
@@ -315,10 +354,12 @@ feed's slug (so a district source with `feeds = ["kreistag"]` never enters
   files on the next upload.
 - Releases write `published.termine_date`, `published.termine_feed`,
   `published.termine_source`, `published.termine_redirect`,
-  `published.termine_feed_tombstone` and `published.termine_text` through
-  `malenter.release` under `malenter_release`; the read API, `malenter.freeze`,
-  and feed publishing read exclusively from `published.*` under `malenter_api`
-  rights and never touch `termine.*`.
+  `published.termine_feed_tombstone`, `published.termine_text` and
+  `published.termine_tag` through `malenter.release` under `malenter_release`;
+  the read API, `malenter.freeze`, and feed publishing read exclusively from
+  `published.*` under `malenter_api` rights and never touch `termine.*`. A
+  change of `tags.toml` alone leads to a new release in `round`, like a change
+  of `feeds.toml`.
 
 ### Published files
 
@@ -327,7 +368,7 @@ feed's slug (so a district source with `feeds = ["kreistag"]` never enters
 | `/abo/<feed>.ics` | the feed: 60 days back, 18 months ahead |
 | `/abo/<feed>.xml` | RSS 2.0: what was added or changed in the last 30 days |
 | `/termin/<public_id>.ics` | one event with all its published dates (for a joined event's `public_id`, holds the shown event's dates under their own `UID`) |
-| `/api/v1/dates.json` | every published date with event, place, village, feeds, source, further sources, change, licence, optional `redirects` pairs, and optional per-event `texts` entries |
+| `/api/v1/dates.json` | every published date with event, place, village, feeds, optional `tags`, source, further sources, change, licence, optional `redirects` pairs, optional per-event `texts` entries, and optional top-level `tags` list |
 | `/api/v1/feeds.json` | the feeds with upcoming counts |
 | `/api/v1/sources.json` | the released sources with terms, last good reading, staleness and upcoming counts |
 
@@ -356,7 +397,8 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   feed's window is no news.
 - **Properties:** `DTSTAMP`, `LAST-MODIFIED`, `SEQUENCE`, `SUMMARY`, `DTSTART`,
   `DTEND` only where known (exclusive `+1 day` for multi-day `VALUE=DATE`),
-  `LOCATION`, `GEO` where known, `STATUS`, `CATEGORIES`, `URL` (the event's
+  `LOCATION`, `GEO` where known, `STATUS`, `CATEGORIES` (holding the event's
+  category and the German names of its tags, in `tags.toml` order), `URL` (the event's
   portal page `/termin/<public_id>/`; a council meeting links to its
   `source.url` in the council system because agenda-publication status is not
   yet tracked by the calendar dataset), and `DESCRIPTION` carrying the event's
@@ -650,7 +692,8 @@ into a local folder, tracked per target folder so a dry run into a new folder
 always populates it. The end-of-round report lists every source's state, count
 of coming dates, time of the last good reading, whether it was fetched or
 collected (`via=fetched` / `via=collected`, or `left_out=<reason>` when left
-out), any held bad-reading findings (source id and kind), one line for the
+out), any held bad-reading findings (source id and kind), tag counts (events
+with/without tags and hits per tag, never titles), one line for the
 release, and one line for the upload; error lines strip PostgreSQL
 `DETAIL:`/`Failing row contains` dumps, `.ics` verification payloads, and
 arbitrary foreign exception text so no event title, person name,
