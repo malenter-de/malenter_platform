@@ -75,8 +75,7 @@ def _docstring_node_ids(tree: ast.AST) -> set[int]:
     return ids
 
 
-def test_no_package_code_names_municipality_state_year_or_party() -> None:
-    """No Python module in ``wahlen`` or federal totals hardcodes area/state/year/party names."""
+def _find_violations(source: str, label: str) -> list[str]:
     forbidden_terms = sorted(_load_registry_names(), key=len, reverse=True)
     term_re = re.compile(
         r"(?<![A-Za-zÄÖÜäöüß0-9_])("
@@ -85,23 +84,43 @@ def test_no_package_code_names_municipality_state_year_or_party() -> None:
         re.IGNORECASE,
     )
     year_str_re = re.compile(r"\b(19[5-9]\d|20[0-3]\d)\b")
+    tree = ast.parse(source, filename=label)
+    docs = _docstring_node_ids(tree)
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Constant):
+            continue
+        if isinstance(node.value, str) and id(node) not in docs:
+            for match in term_re.finditer(node.value):
+                violations.append(f"{label}:{node.lineno}: string names {match.group(0)!r}")
+            for match in year_str_re.finditer(node.value):
+                violations.append(f"{label}:{node.lineno}: string names year {match.group(0)!r}")
+        elif type(node.value) is int and 1949 <= node.value <= 2035:
+            violations.append(f"{label}:{node.lineno}: integer literal names year {node.value}")
+    return violations
 
+
+def test_no_package_code_names_municipality_state_year_or_party() -> None:
+    """No Python module in ``wahlen`` or federal totals hardcodes area/state/year/party names."""
     files = [*sorted(WAHLEN_SRC.rglob("*.py")), *ELECTION_FILES_TOTALS]
     violations: list[str] = []
-
     for path in files:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        docs = _docstring_node_ids(tree)
-        rel = path.relative_to(REPO_ROOT)
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Constant):
-                continue
-            if isinstance(node.value, str) and id(node) not in docs:
-                for match in term_re.finditer(node.value):
-                    violations.append(f"{rel}:{node.lineno}: string names {match.group(0)!r}")
-                for match in year_str_re.finditer(node.value):
-                    violations.append(f"{rel}:{node.lineno}: string names year {match.group(0)!r}")
-            elif type(node.value) is int and 1949 <= node.value <= 2035:
-                violations.append(f"{rel}:{node.lineno}: integer literal names year {node.value}")
-
+        violations.extend(
+            _find_violations(path.read_text(encoding="utf-8"), str(path.relative_to(REPO_ROOT)))
+        )
     assert not violations, "\n".join(violations)
+
+
+def test_guard_catches_all_registry_parties_country_and_twelve_digit_ars() -> None:
+    """Guard loads every party/alliance from ``national_parties.toml`` and refuses 12-digit ARS."""
+    names = _load_registry_names()
+    for expected in ("volt", "die-linke", "freie-waehler", "cdu-csu", "deutschland", "germany"):
+        assert expected in names, f"Registry term {expected!r} missing from guard"
+    for snippet in (
+        'X = "volt"',
+        'X = "die-linke"',
+        'X = "freie-waehler"',
+        'X = "010550028028"',
+        'X = "000000000000"',
+    ):
+        assert _find_violations(snippet, "<snippet>"), f"Guard missed {snippet}"
