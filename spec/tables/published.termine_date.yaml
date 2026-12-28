@@ -127,4 +127,8 @@ columns:
     description: Monotonic RFC 5545 SEQUENCE counter incremented on change, withdrawal, cancellation or revive.
   - name: updated_at
     type: timestamptz
-    description: Last reader-visible change timestamp (`LAST-MODIFIED` in feeds).
+    description: Last reader-visible non-text change timestamp (drives RSS 30-day window and `pubDate`).
+  - name: text_updated_at
+    type: timestamptz
+    nullable: true
+    description: Last change of the event's description text alone; raises `.ics` `LAST-MODIFIED` without affecting RSS `pubDate` or `SEQUENCE`.

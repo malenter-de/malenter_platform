@@ -73,3 +73,7 @@ columns:
     type: text
     nullable: true
     description: Plain description text from the leading source when `texts = true` and permitted by licence; null otherwise.
+  - name: text_updated_at
+    type: timestamptz
+    nullable: true
+    description: Last change of the description text alone; moves `LAST-MODIFIED` in `.ics` without affecting RSS `pubDate`.

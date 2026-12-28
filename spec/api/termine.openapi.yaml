@@ -144,6 +144,13 @@ components:
         text: {type: string, minLength: 1, description: "Plain text without markup or contacts; paragraphs separated by blank lines."}
         source: {$ref: "#/components/schemas/SourceRef"}
         licence: {type: [string, "null"], description: "SPDX id of the record the text came from; null when none is stated."}
+        may_excerpt:
+          type: boolean
+          description: >-
+            Whether the portal may shorten this text to a list excerpt. False under
+            no-derivatives (-ND) or unrecognised licences (where the text must only
+            be shown whole on the event page); true when no licence is stated or the
+            licence permits derivatives.
     CalendarDate:
       type: object
       description: One single date. A series is one entry per date, all with the same `event`.

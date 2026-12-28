@@ -102,9 +102,21 @@ Each entry in `notes[]` has three fields and **never quotes the file**:
   leftover separators (`contact_removed`). In `text`, the same contact spans are
   visibly replaced by `[Kontakt: siehe Quelle]` (`contact_removed`, with
   neighbouring marks collapsed to one) while keeping dates, times, prices,
-  years and paragraph breaks intact; `text` is converted from HTML to plain text
-  first (no markup is ever returned) and cut at a word boundary to at most
-  5,000 characters with `…` (`text_truncated`). A URL holding one is dropped with
+  years and paragraph breaks intact; `text` is cleaned via two distinct paths
+  before contact replacement: HTML sources (`destination.one` `text/html`, RSS
+  `description`, `tribe`, `jsonld`, or plain sources containing a tag from the
+  fixed HTML element list) parse HTML once (decoding entities once, turning
+  source newlines into spaces, `<br>` into one line break, block/list tags into
+  paragraph breaks, and dropping `<script>`/`<style>` with their contents),
+  while plain sources (`iCalendar` `DESCRIPTION`, `destination.one` `text/plain`
+  without HTML tags) keep their line breaks and literal `<` characters and
+  decode only semicolon-terminated entities once. Angle-bracketed HTTP(S) URLs
+  and mail addresses are unwrapped rather than dropped so links stay and mail
+  addresses leave `[Kontakt: siehe Quelle]` with `contact_removed`. After
+  decoding, any tag of the fixed HTML element list is stripped until a fixed
+  point (no pass cap), XML 1.0 forbidden characters (`U+FFFE`, `U+FFFF`, lone
+  surrogates, C0 controls except tab/LF) are removed, and the result is cut at
+  a word boundary to at most 5,000 characters with `…` (`text_truncated`). A URL holding one is dropped with
   `contact_removed` (opaque hex/UUID/hyphenated query IDs are not searched for
   phone numbers; a `wa.me` link is one); non-RFC-5545 `RRULE` parts are stripped (with
   `contact_removed` if they held a contact, else `invalid_rule`). Source keys (`UID`, `guid`, `id`, `@id`)

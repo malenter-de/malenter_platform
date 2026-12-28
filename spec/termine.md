@@ -94,7 +94,7 @@ shortened/dropped rules never withdraw a date on its first missing reading.
 |---|---|
 | New record | event and occurrences are made in lane `direct` (once `[release]` is recorded); deferred without events in lane `proposal` |
 | Title, time or place differ | occurrence is updated; old value kept in `changed_from`, shown for 14 days (a second change within 14 days preserves earlier still-recent fields) |
-| Description text differs (`texts = true`) | `termine.source_record.text`, `termine.event.text` and `termine.event.updated_at` (`LAST-MODIFIED`) are updated; `SEQUENCE` is not raised and `changed_from` ("Geändert") is not set (including on the first load with texts) |
+| Description text differs (`texts = true`) | `termine.source_record.text`, `termine.event.text` and `termine.event.text_updated_at` (`.ics` `LAST-MODIFIED`) are updated; `SEQUENCE`, `changed_from` ("Geändert"), and RSS `pubDate`/membership are not affected (including on the first load with texts) |
 | Source says cancelled | `cancelled` |
 | Coming date missing in two good readings in a row, the later at least 6 hours after the first | `withdrawn` |
 | It comes back | `confirmed` again, same identity |
@@ -363,21 +363,26 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   plain text (where present) before our own bilingual lines naming the source
   and address, every joined source with its name and address, details link, and
   the licence where required. RSS items likewise include the event's plain text
-  before our own lines (source, details, licence).
+  before our own lines (source, details, licence), and every rendered RSS file
+  is parsed back as XML before publishing.
 - **Description texts (`texts` and `-ND` licences):** when a source sets
   `texts = false` (the default), its record text enters neither the database
   nor `content_sha256`. When `texts = true`, the plain text is stored on
   `termine.source_record` and `termine.event` and published once per shown
   event in `published.termine_text` and the optional top-level `texts` list of
-  `dates.json` (`{event, text, source, licence}`). A joined event shows the
-  leading source's text; if it has none, the text of the first further released
-  source that has one, naming that source and its record licence. **A text
-  under a no-derivatives licence (`-ND`, such as `CC-BY-ND-4.0` or
-  `CC-BY-NC-ND-4.0`) is shown whole and unchanged or not at all:** if a contact
-  was taken out (`contact_removed`) or the text was cut (`text_truncated`), it
-  is left out; turning HTML or white space into plain text is no change in this
-  sense. A changed text updates `updated_at` and `LAST-MODIFIED`, raises
-  `SEQUENCE` for nobody, and never triggers `"Geändert"`.
+  `dates.json` (`{event, text, source, licence, may_excerpt}`). A joined event
+  shows the leading source's text; if it has none, the text of the first
+  further released source that has one, naming that source and its record
+  licence. **A text under a no-derivatives licence (`-ND`, in any spelling or
+  Creative Commons URL) or any stated licence that is not recognised fails
+  closed and is shown whole and unchanged or not at all:** if a contact was
+  taken out (`contact_removed`) or the text was cut (`text_truncated`), it is
+  left out, and `may_excerpt` is `false` so list views omit the excerpt while
+  the event page prints it whole; turning HTML or white space into plain text
+  is no change in this sense. A change of the text alone (the first load
+  included) updates `text_updated_at` and `.ics` `LAST-MODIFIED`, raises
+  `SEQUENCE` for nobody, never triggers `"Geändert"`, and brings no date into
+  RSS feeds or changes any RSS `pubDate`.
 - **Places:** every date's place comes solely from `termine.get_occurrence_places`.
   A `not_found` result emits the printed text as `LOCATION` and as `place.name`
   in `dates.json`, with no address, no village, no `GEO`, no village-feed

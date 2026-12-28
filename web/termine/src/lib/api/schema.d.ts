@@ -183,6 +183,8 @@ export interface components {
 			source: components["schemas"]["SourceRef"];
 			/** @description SPDX id of the record the text came from; null when none is stated. */
 			licence: string | null;
+			/** @description Whether the portal may shorten this text to a list excerpt. False under no-derivatives (-ND) or unrecognised licences (where the text must only be shown whole on the event page); true when no licence is stated or the licence permits derivatives. */
+			may_excerpt?: boolean;
 		};
 		/** @description One single date. A series is one entry per date, all with the same `event`. */
 		CalendarDate: {
