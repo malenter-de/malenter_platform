@@ -100,6 +100,10 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 		assert.match(homeHtml, /<span[^>]*data-event-tag="kino"[^>]*>Kino<\/span>/);
 		assert.doesNotMatch(homeHtml, /<a[^>]*data-event-tag=/);
 		assert.doesNotMatch(homeHtml, /data-topic-filter="ausstellungen"/);
+		const homeEnHtml = await readFile(path.join(outDir, "en/index.html"), "utf8");
+		const legend = (html) => html.match(/<fieldset[^>]*data-topic-filters[^>]*>\s*<legend[^>]*>([^<]*)</)?.[1];
+		assert.equal(legend(homeHtml), "Thema");
+		assert.equal(legend(homeEnHtml), "Topic");
 		assert.doesNotMatch(homeHtml, /data-topic-filter="altes-thema"/);
 		assert.doesNotMatch(homeHtml, /data-event-tag="altes-thema"/);
 
