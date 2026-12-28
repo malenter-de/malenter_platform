@@ -116,6 +116,21 @@ def load_last_applied_fetched_at(cur: psycopg.Cursor[Any], source_id: str) -> da
     return row[0] if row is not None else None
 
 
+def load_last_loaded_fetched_at(cur: psycopg.Cursor[Any], source_id: str) -> datetime | None:
+    """Return ``fetched_at`` of the newest reading recorded in ``termine.run`` for ``source_id``."""
+    row = cur.execute(
+        """
+        SELECT fetched_at
+        FROM termine.run
+        WHERE source_id = %s
+        ORDER BY fetched_at DESC, id DESC
+        LIMIT 1
+        """,
+        (source_id,),
+    ).fetchone()
+    return row[0] if row is not None else None
+
+
 def load_existing_records(cur: psycopg.Cursor[Any], source_id: str) -> dict[str, ExistingRecord]:
     """Fetch all existing ``termine.source_record`` rows for ``source_id`` keyed by ``key``."""
     rows = cur.execute(

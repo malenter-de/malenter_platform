@@ -41,6 +41,10 @@ def test_malente_calendar_fetch_settings_match_neutral_platform_user_agent() -> 
     assert "http" not in low
     assert "@" not in low
 
+    inst_raw = tomllib.loads((MALENTE_INSTANCE / "instance.toml").read_text(encoding="utf-8"))
+    source_code = str(inst_raw["portal"]["source_code"]).rstrip("/")
+    assert cal_settings.readings_address == f"{source_code}/releases/download/termine-readings/"
+
 
 def test_calendar_round_doc_names_exit_codes_settings_and_no_machine_or_login() -> None:
     """Req 9: docs/development/calendar-round.md covers usage, codes, paths, settings without hostnames or logins."""

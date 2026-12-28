@@ -26,6 +26,11 @@ from event_feeds import Reading
 from malenter.config import ConfigError
 from malenter.instance import load_instance
 from malenter.sandbox import DEFAULT_LIMITS, SandboxLimits
+from termine._collected import (
+    BadReadingFinding,
+    collect_readings,
+    prepare_external_readings,
+)
 from termine._round_helpers import (
     EXIT_LOCK,
     STEP_EXIT_CODES,
@@ -44,6 +49,7 @@ from termine._round_helpers import (
     load_mutated_db,
     load_round_state,
     match_mutated_db,
+    max_event_updated_at,
     sanitize_error_detail,
     save_round_state,
     try_load_latest_release,
@@ -181,6 +187,15 @@ def run_round(
                     round_state = replace(round_state, pending_fetch_records=updated_pending)
                     save_round_state(round_state_path, round_state)
 
+            def _record_pending_collected(source_id: str, reading_path: Path) -> None:
+                nonlocal round_state
+                resolved = str(reading_path.resolve())
+                if round_state.pending_collected_readings.get(source_id) != resolved:
+                    updated_col = dict(round_state.pending_collected_readings)
+                    updated_col[source_id] = resolved
+                    round_state = replace(round_state, pending_collected_readings=updated_col)
+                    save_round_state(round_state_path, round_state)
+
             fetch_res = fetch_sources(
                 sources,
                 settings=fetch_settings,
@@ -191,11 +206,23 @@ def run_round(
                 sleep_fn=sleep_fn,
                 on_record_written=_record_pending,
             )
+            collect_res = collect_readings(
+                sources,
+                settings=fetch_settings,
+                out_dir=state_dir / "collected",
+                state_path=fetch_state_path,
+                as_of=now,
+                verify=fetch_verify,
+                sleep_fn=sleep_fn,
+                on_file_written=_record_pending_collected,
+            )
         except Exception as exc:
             raise RoundStepError("fetch", sanitize_error_detail(exc)) from None
 
         # Step 2: read (sandboxed via malenter.intake + malenter.sandbox)
         dropped_pending: list[str] = []
+        bad_readings: tuple[BadReadingFinding, ...] = ()
+        not_newer_sources: frozenset[str] = frozenset()
         with tempfile.TemporaryDirectory(prefix="termine-read-") as tmp_read_dir:
             read_out_dir = Path(tmp_read_dir)
             try:
@@ -206,8 +233,23 @@ def run_round(
                         dropped_pending.append(sid)
                     elif rec_path_str:
                         active_pending[sid] = rec_path_str
+                active_collected: dict[str, str] = {}
+                for sid, col_path_str in sorted(round_state.pending_collected_readings.items()):
+                    src_decl = sources.get(sid)
+                    if (
+                        src_decl is None
+                        or fetch_settings.readings_address is None
+                        or left_out_reason(src_decl, collected_only=True) is not None
+                    ):
+                        dropped_pending.append(sid)
+                    elif col_path_str:
+                        active_collected[sid] = col_path_str
                 if dropped_pending:
-                    round_state = replace(round_state, pending_fetch_records=active_pending)
+                    round_state = replace(
+                        round_state,
+                        pending_fetch_records=active_pending,
+                        pending_collected_readings=active_collected,
+                    )
                     save_round_state(round_state_path, round_state)
 
                 extra_records = tuple(Path(p) for p in active_pending.values())
@@ -228,15 +270,26 @@ def run_round(
                 o.source_id: o.http_status for o in read_res.outcomes
             }
 
-            # Step 3: load (combine fetched readings + optional external --readings uniformly)
+            # Step 3: load (fetched readings + validated collected / --readings with per-source isolation)
             try:
+                ext_to_load, bad_readings, not_newer_sources = prepare_external_readings(
+                    conn,
+                    sources=sources,
+                    collect_res=collect_res,
+                    pending_collected=active_collected,
+                    readings_dir=readings_dir,
+                    max_bytes=fetch_settings.max_bytes,
+                    now=now,
+                    ensure_idle=ensure_idle_connection,
+                )
+                held_bad_ids = {f.source_id for f in bad_readings if f.source_id in sources}
+
                 to_load: list[tuple[CalendarSource, Reading, int | None]] = []
                 for src, _path, reading in discover_reading_files(read_out_dir, sources):
-                    to_load.append((src, reading, http_status_by_source.get(src.id)))
-                if readings_dir is not None:
-                    for src, _path, reading in discover_reading_files(readings_dir, sources):
-                        to_load.append((src, reading, None))
-                to_load.sort(key=lambda item: (item[0].id, item[1].fetched_at))
+                    if src.id not in held_bad_ids:
+                        to_load.append((src, reading, http_status_by_source.get(src.id)))
+                to_load.extend(ext_to_load)
+                to_load.sort(key=lambda item: (item[0].id, item[1].fetched_at.astimezone(UTC)))
 
                 had_release_pending = round_state.release_pending
                 if to_load and not had_release_pending:
@@ -257,15 +310,18 @@ def run_round(
                 final_release_pending = had_release_pending or load_mutated_db(load_reports)
                 if (
                     round_state.pending_fetch_records
+                    or round_state.pending_collected_readings
                     or round_state.release_pending != final_release_pending
                 ):
                     round_state = replace(
                         round_state,
                         pending_fetch_records={},
+                        pending_collected_readings={},
                         release_pending=final_release_pending,
                     )
                     save_round_state(round_state_path, round_state)
             except Exception as exc:
+                ensure_idle_connection(conn)
                 raise RoundStepError("load", sanitize_error_detail(exc)) from None
 
         # Step 4: match
@@ -308,6 +364,7 @@ def run_round(
                 latest_release=latest_before,
                 release_pending=round_state.release_pending,
                 last_released_config_sha256=round_state.last_released_config_sha256,
+                last_released_max_event_updated_at=round_state.last_released_max_event_updated_at,
             )
             ensure_idle_connection(conn)
             if has_changes:
@@ -324,13 +381,23 @@ def run_round(
                     round_state,
                     release_pending=False,
                     last_released_config_sha256=config_sha,
+                    last_released_max_event_updated_at=max_event_updated_at(conn),
                 )
                 save_round_state(round_state_path, round_state)
         except Exception as exc:
             ensure_idle_connection(conn)
             raise RoundStepError("release", sanitize_error_detail(exc)) from None
 
-        source_reports = build_source_reports(sources, fetch_res, read_res, load_reports, statuses)
+        source_reports = build_source_reports(
+            sources,
+            fetch_res,
+            read_res,
+            load_reports,
+            statuses,
+            collect_res=collect_res,
+            bad_readings=bad_readings,
+            not_newer_sources=not_newer_sources,
+        )
 
         # Step 6: publish (load latest release, build, OpenAPI-validate, independent .ics verify)
         try:
@@ -369,6 +436,7 @@ def run_round(
                     release_skipped=not has_changes,
                     upload_skipped=True,
                     dropped_pending_sources=tuple(dropped_pending),
+                    bad_readings=bad_readings,
                 )
 
             do_build = publish_builder or build_published_files
@@ -479,4 +547,5 @@ def run_round(
             release_skipped=not has_changes,
             upload_skipped=False,
             dropped_pending_sources=tuple(dropped_pending),
+            bad_readings=bad_readings,
         )

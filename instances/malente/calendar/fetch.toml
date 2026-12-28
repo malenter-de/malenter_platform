@@ -8,3 +8,6 @@ delay_seconds = 1.0
 max_redirects = 5
 initial_backoff_seconds = 3600
 max_backoff_seconds = 86400
+# Pre-release asset folder of this repository where the scheduled workflow
+# stores validated readings for sources with original.public = true.
+readings_address = "https://github.com/malenter-de/malenter_platform/releases/download/termine-readings/"

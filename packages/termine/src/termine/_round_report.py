@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import psycopg
 
@@ -18,6 +18,7 @@ from malenter.instance import InstanceConfigError
 from malenter.load import LoadError
 from malenter.release import ReleaseError
 from malenter.sandbox import SandboxUnavailableError
+from termine._collected import BadReadingFinding, CollectRoundResult
 from termine.fetch import FetchError, FetchRoundResult
 from termine.fetch_state import FetchStateError
 from termine.ftps import FtpsUploadError
@@ -65,6 +66,7 @@ class SourceRoundReport:
     ahead: int
     last_good_at: datetime | None
     left_out_reason: str | None = None
+    mode: Literal["fetched", "collected", "left_out"] = "fetched"
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +82,7 @@ class RoundReport:
     release_skipped: bool
     upload_skipped: bool
     dropped_pending_sources: tuple[str, ...] = ()
+    bad_readings: tuple[BadReadingFinding, ...] = ()
 
 
 _SAFE_OPERATIONAL_ERRORS = (
@@ -137,25 +140,47 @@ def build_source_reports(
     read_res: ReadRoundResult,
     load_reports: list[LoadReport],
     statuses: tuple[SourceStatus, ...],
+    *,
+    collect_res: CollectRoundResult | None = None,
+    bad_readings: tuple[BadReadingFinding, ...] = (),
+    not_newer_sources: frozenset[str] = frozenset(),
 ) -> tuple[SourceRoundReport, ...]:
-    """Assemble per-source privacy-safe report rows from fetch, read, load and status."""
+    """Assemble per-source privacy-safe report rows from fetch, collect, read, load and status."""
     fetch_by_id = {o.source_id: o for o in fetch_res.outcomes}
+    collect_by_id = {o.source_id: o for o in (collect_res.outcomes if collect_res else ())}
     read_by_id = {o.source_id: o for o in read_res.outcomes}
     load_by_id: dict[str, LoadReport] = {rep.source_id: rep for rep in load_reports}
+    bad_by_id: dict[str, str] = {f.source_id: f.kind for f in bad_readings}
     status_by_id = {st.source_id: st for st in statuses}
 
     rows: list[SourceRoundReport] = []
     for sid in sorted(sources):
         fo = fetch_by_id.get(sid)
+        co = collect_by_id.get(sid)
         ro = read_by_id.get(sid)
         lr = load_by_id.get(sid)
         st = status_by_id.get(sid)
 
-        left_out = fo.reason if fo is not None and fo.action == "left_out" else None
-        if lr is not None:
+        if co is not None:
+            mode: Literal["fetched", "collected", "left_out"] = "collected"
+            left_out = None
+        elif fo is not None and fo.action == "left_out":
+            mode = "left_out"
+            left_out = fo.reason
+        else:
+            mode = "fetched"
+            left_out = None
+
+        if sid in bad_by_id:
+            state = f"{bad_by_id[sid]}(held)"
+        elif lr is not None:
             state = f"{lr.state}(held)" if lr.held else lr.state
+        elif sid in not_newer_sources:
+            state = "not_newer"
         elif ro is not None:
             state = ro.state
+        elif co is not None:
+            state = co.state
         elif fo is not None:
             state = fo.state
         elif st is not None and st.last_state is not None:
@@ -170,6 +195,7 @@ def build_source_reports(
                 ahead=st.ahead if st is not None else 0,
                 last_good_at=st.last_good_at if st is not None else None,
                 left_out_reason=left_out,
+                mode=mode,
             )
         )
     return tuple(rows)
@@ -180,9 +206,11 @@ def format_round_report(report: RoundReport) -> str:
     lines: list[str] = []
     for dropped_sid in report.dropped_pending_sources:
         lines.append(f"dropped pending record: {dropped_sid}")
+    for finding in report.bad_readings:
+        lines.append(f"bad reading {finding.source_id}: kind={finding.kind}")
     for src in report.sources:
         good = src.last_good_at.astimezone(UTC).isoformat() if src.last_good_at else "-"
-        extra = f" left_out={src.left_out_reason}" if src.left_out_reason else ""
+        extra = f" left_out={src.left_out_reason}" if src.left_out_reason else f" via={src.mode}"
         lines.append(
             f"source {src.source_id}: state={src.state} ahead={src.ahead} last_good={good}{extra}"
         )

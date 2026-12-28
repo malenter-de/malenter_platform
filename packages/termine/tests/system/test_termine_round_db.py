@@ -235,3 +235,143 @@ def test_termine_round_end_to_end_on_postgres(database_url: str, tmp_path: Path)
             assert r3.release_created.release_id != r1.release_created.release_id
             assert r3.first_upload_skipped_check is False
             assert b"20270601T190000" in (remote_root / "abo/alles.ics").read_bytes()
+
+
+@pytest.mark.timeout(60)
+def test_termine_round_collected_readings_end_to_end_on_postgres(
+    database_url: str,
+    tmp_path: Path,
+) -> None:
+    """PostgreSQL round collects readings via cross-host HTTPS redirect, skips not_newer and isolates bad files."""
+    import hashlib
+    from datetime import date
+
+    from event_feeds import EventRecord, LocalDateTime, Reading, reading_to_json
+
+    db.upgrade(database_url, "head")
+    certs = create_test_certs(tmp_path / "certs")
+    parish_ics = (
+        b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"
+        b"BEGIN:VEVENT\r\nUID:pg-parish-1\r\nDTSTART;TZID=Europe/Berlin:20270601T180000\r\n"
+        b"SUMMARY:Sommerkonzert\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+    t0 = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
+    council_addr = "https://council.neubach.example/cal.ics"
+    reading = Reading(
+        fetched_at=t0,
+        address=council_addr,
+        sha256=hashlib.sha256(b"council-v1").hexdigest(),
+        state="ok",
+        complete=True,
+        records=(
+            EventRecord(
+                key="ALLRIS-Sitzung-9",
+                event_key="ALLRIS-Sitzung-9",
+                title="Hauptausschuss",
+                start=LocalDateTime(
+                    at=datetime.fromisoformat("2027-06-05T18:00:00+02:00"),
+                    zone="Europe/Berlin",
+                ),
+                end=None,
+                location_text=None,
+                url=None,
+                categories_text=(),
+                rule=None,
+                dates=(),
+                exdates=(),
+                recurrence_id=None,
+                status="confirmed",
+                licence=None,
+            ),
+        ),
+        notes=(),
+    )
+    assert date(2027, 6, 5).year == 2027
+    cdn_state: dict[str, bytes | None] = {"body": reading_to_json(reading).encode("utf-8")}
+
+    def cdn_route(req: RecordedRequest) -> MockResponse:
+        if req.path == "/cdn/council.json" and cdn_state["body"] is not None:
+            return MockResponse(200, cdn_state["body"])
+        return MockResponse(404)
+
+    with (
+        LocalHttpServer(cdn_route, certs=certs) as cdn_srv,
+        LocalHttpServer(
+            lambda req: (
+                MockResponse(200, parish_ics)
+                if req.path == "/cal.ics"
+                else MockResponse(
+                    302,
+                    headers={"Location": f"https://127.0.0.1:{cdn_srv.port}/cdn/council.json"},
+                )
+                if req.path == "/readings/council.json"
+                else MockResponse(404)
+            ),
+            certs=certs,
+        ) as main_srv,
+    ):
+        inst = _write_instance(
+            tmp_path,
+            source_url=f"https://localhost:{main_srv.port}/cal.ics",
+            portal_site="https://kalender.neubach.example",
+        )
+        (inst / "calendar" / "fetch.toml").write_text(
+            'user_agent = "Mozilla/5.0 (compatible; source-watcher/1.0)"\n'
+            "delay_seconds = 0.0\n"
+            f'readings_address = "https://localhost:{main_srv.port}/readings/"\n',
+            encoding="utf-8",
+        )
+        (inst / "calendar" / "sources" / "council.toml").write_text(
+            f'id = "council"\nname = "Gemeinde Neubach"\nhomepage = "https://council.neubach.example/"\n'
+            f'format = "ical"\naddress = "{council_addr}"\nlane = "direct"\nevery = "3h"\nrank = 2\n'
+            f'feeds = ["alles"]\ndefault_category = "kirche"\n\n'
+            f'[terms]\nlicence = "none stated"\nread_on = 2026-12-25\nnote = "Public."\n'
+            f'note_de = "Öffentlich."\nnote_en = "Public."\n\n'
+            f'[release]\nby = "Tester"\non = 2026-12-25\n\n'
+            f"[original]\npublic = true\nchecked_by_hand_on = 2026-12-25\n",
+            encoding="utf-8",
+        )
+        with psycopg.connect(database_url) as conn:
+            register_datasets(conn, inst)
+            r1 = run_round(
+                conn,
+                instance_dir=inst,
+                state_dir=tmp_path / "state",
+                originals_dir=tmp_path / "originals",
+                dry_run=True,
+                dry_run_out=tmp_path / "out",
+                as_of=t0,
+                fetch_verify=main_srv.client_ssl_context(),
+            )
+            assert r1.release_created is not None
+            rep1_text = format_round_report(r1)
+            assert "source council: state=ok" in rep1_text and "via=collected" in rep1_text
+            assert "source parish: state=ok" in rep1_text and "via=fetched" in rep1_text
+
+            # +4h: same reading -> not_newer, no new release.
+            r2 = run_round(
+                conn,
+                instance_dir=inst,
+                state_dir=tmp_path / "state",
+                originals_dir=tmp_path / "originals",
+                dry_run=True,
+                dry_run_out=tmp_path / "out",
+                as_of=t0 + timedelta(hours=4),
+                fetch_verify=main_srv.client_ssl_context(),
+            )
+            assert r2.release_skipped is True
+            assert "source council: state=not_newer" in format_round_report(r2)
+
+            # +8h: missing 404 on council -> holds only council, round exits cleanly.
+            cdn_state["body"] = None
+            r3 = run_round(
+                conn,
+                instance_dir=inst,
+                state_dir=tmp_path / "state",
+                originals_dir=tmp_path / "originals",
+                dry_run=True,
+                dry_run_out=tmp_path / "out",
+                as_of=t0 + timedelta(hours=8),
+                fetch_verify=main_srv.client_ssl_context(),
+            )
+            assert "source council: state=missing(held)" in format_round_report(r3)

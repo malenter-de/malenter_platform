@@ -18,6 +18,7 @@ from psycopg.pq import TransactionStatus
 
 from malenter.freeze import FreezeError, ProblemError
 from malenter.instance import InstanceConfig
+from malenter.load import parse_fetched_at
 from termine._release_compute import source_kind_for_format
 from termine._round_report import (
     EXIT_LOCK,
@@ -63,6 +64,7 @@ __all__ = [
     "load_mutated_db",
     "load_round_state",
     "match_mutated_db",
+    "max_event_updated_at",
     "register_round_subparsers",
     "sanitize_error_detail",
     "save_round_state",
@@ -78,8 +80,10 @@ class RoundState:
     last_dry_run_by_dir: dict[str, int] = field(default_factory=dict)
     portal_verified: bool = False
     pending_fetch_records: dict[str, str] = field(default_factory=dict)
+    pending_collected_readings: dict[str, str] = field(default_factory=dict)
     release_pending: bool = False
     last_released_config_sha256: str | None = None
+    last_released_max_event_updated_at: datetime | None = None
 
 
 @contextlib.contextmanager
@@ -124,8 +128,19 @@ def load_round_state(path: Path) -> RoundState:
         for k, v in raw_pending.items():
             if isinstance(k, str) and isinstance(v, str):
                 pending[k] = v
+    raw_pending_collected = raw.get("pending_collected_readings")
+    pending_collected: dict[str, str] = {}
+    if isinstance(raw_pending_collected, dict):
+        for k, v in raw_pending_collected.items():
+            if isinstance(k, str) and isinstance(v, str):
+                pending_collected[k] = v
     rel_pending = bool(raw.get("release_pending", False))
     cfg_sha = raw.get("last_released_config_sha256")
+    raw_max_ev = raw.get("last_released_max_event_updated_at")
+    max_ev_dt: datetime | None = None
+    if isinstance(raw_max_ev, str):
+        with contextlib.suppress(ValueError):
+            max_ev_dt = parse_fetched_at(raw_max_ev).astimezone(UTC)
     return RoundState(
         last_uploaded_release_id=(
             int(last_up) if isinstance(last_up, int) and not isinstance(last_up, bool) else None
@@ -133,8 +148,10 @@ def load_round_state(path: Path) -> RoundState:
         last_dry_run_by_dir=dry_by_dir,
         portal_verified=verified,
         pending_fetch_records=pending,
+        pending_collected_readings=pending_collected,
         release_pending=rel_pending,
         last_released_config_sha256=cfg_sha if isinstance(cfg_sha, str) else None,
+        last_released_max_event_updated_at=max_ev_dt,
     )
 
 
@@ -146,8 +163,14 @@ def save_round_state(path: Path, state: RoundState) -> None:
         "last_dry_run_by_dir": dict(sorted(state.last_dry_run_by_dir.items())),
         "portal_verified": state.portal_verified,
         "pending_fetch_records": dict(sorted(state.pending_fetch_records.items())),
+        "pending_collected_readings": dict(sorted(state.pending_collected_readings.items())),
         "release_pending": state.release_pending,
         "last_released_config_sha256": state.last_released_config_sha256,
+        "last_released_max_event_updated_at": (
+            state.last_released_max_event_updated_at.astimezone(UTC).isoformat()
+            if state.last_released_max_event_updated_at is not None
+            else None
+        ),
     }
     raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
     write_bytes_atomic(path, raw)
@@ -273,7 +296,8 @@ def try_load_latest_release(
         ensure_idle_connection(conn)
 
 
-def _max_event_updated_at(conn: psycopg.Connection[Any]) -> datetime | None:
+def max_event_updated_at(conn: psycopg.Connection[Any]) -> datetime | None:
+    """Return the newest ``termine.event.updated_at`` in UTC, or ``None`` if empty."""
     try:
         with conn.cursor() as cur:
             row = cur.execute("SELECT max(updated_at) FROM termine.event").fetchone()
@@ -298,6 +322,7 @@ def detect_changes_for_release(
     latest_release: PublishedTermineRelease | None,
     release_pending: bool = False,
     last_released_config_sha256: str | None = None,
+    last_released_max_event_updated_at: datetime | None = None,
 ) -> bool:
     """Return True when a new ``published.termine_*`` release is needed."""
     if latest_release is None or release_pending:
@@ -383,11 +408,16 @@ def detect_changes_for_release(
         if expected_feeds != pub_date.feeds:
             return True
 
-    max_ev_ts = _max_event_updated_at(conn)
+    max_ev_ts = max_event_updated_at(conn)
     rel_at = latest_release.release.released_at
     if max_ev_ts is not None and isinstance(rel_at, datetime):
         rel_utc = rel_at.astimezone(UTC) if rel_at.tzinfo else rel_at.replace(tzinfo=UTC)
-        if max_ev_ts > rel_utc:
+        watermark = (
+            max(rel_utc, last_released_max_event_updated_at.astimezone(UTC))
+            if last_released_max_event_updated_at is not None
+            else rel_utc
+        )
+        if max_ev_ts > watermark:
             return True
 
     return False
