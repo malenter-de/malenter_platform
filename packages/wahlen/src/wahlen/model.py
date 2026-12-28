@@ -291,6 +291,7 @@ class ElectionInput:
     seats: SeatsRow | None = None
     reader_notes: tuple[BilingualText, ...] = ()
     references: tuple[ReferenceTotalInput, ...] = ()
+    reference_error: str | None = None
 
 
 class _ReadingOptionProto(Protocol):

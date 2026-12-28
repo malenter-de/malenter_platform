@@ -21,6 +21,8 @@ from wahlen.references import (
 
 ReferenceCheckStatus = Literal["passed", "partial", "failed", "not_compared"]
 
+REFERENCE_ROW_ERROR_PREFIX = "Reference archive row check failed: "
+
 REASON_NO_OFFICIAL_REFERENCE = BilingualText(
     de="Kein amtliches Gesamtergebnis zum Abgleich hinterlegt.",
     en="No published official overall result on file for cross-check.",
@@ -146,6 +148,7 @@ def evaluate_reference_official_totals(
 
 __all__ = [
     "REASON_NO_OFFICIAL_REFERENCE",
+    "REFERENCE_ROW_ERROR_PREFIX",
     "ReferenceCheckStatus",
     "ReferenceOfficialCheckOutcome",
     "evaluate_reference_official_totals",

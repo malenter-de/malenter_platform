@@ -26,7 +26,10 @@ from typing import Literal
 from election_files import ElectionKind
 from wahlen.aggregate import active_positions_map
 from wahlen.checks_reasons import reason_accepted_failure
-from wahlen.checks_reference import evaluate_reference_official_totals
+from wahlen.checks_reference import (
+    REFERENCE_ROW_ERROR_PREFIX,
+    evaluate_reference_official_totals,
+)
 from wahlen.checks_second import SecondSourceCheckOutcome, SecondSourceDiff, evaluate_second_sources
 from wahlen.math_rules import ElectionAnomalies, inspect_anomalies
 from wahlen.model import BilingualText, ContestRow, ElectionInput, UnitContestRow, UnitRow
@@ -348,6 +351,13 @@ def _check_reference_official_total(
     election: ElectionInput,
     official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
 ) -> CheckResult | None:
+    if election.reference_error is not None:
+        return CheckResult(
+            name="reference_official_total",
+            passed=False,
+            note=f"{REFERENCE_ROW_ERROR_PREFIX}{election.reference_error}",
+            status="failed",
+        )
     outcome = evaluate_reference_official_totals(
         election.references, official_totals=official_totals
     )

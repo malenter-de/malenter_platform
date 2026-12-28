@@ -14,9 +14,11 @@ from __future__ import annotations
 import sys
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from election_files import ElectionFileError
 from malenter.freeze import (
     ContractValidationError,
     ContractValidator,
@@ -240,29 +242,34 @@ def read_verified_election_source(
         )
 
     references: list[ReferenceTotalInput] = []
+    reference_error: str | None = None
     if source_decl.format == "federal_zip" and source_decl.meta.role == "primary":
         ref_reg = load_reference_registry() if reference_registry is None else reference_registry
         expected_area, _ = ref_reg.expected_for(decl.kind, ars)
         if expected_area is not None and expected_area.level == "country":
-            area_totals = total_federal_zip_sandboxed(
-                file_path,
-                area_key_prefix=expected_area.prefix,
-                publisher_url=source_decl.meta.official_url,
-                intake_exceptions=intake_exceptions,
-            )
-            eff_parties = load_party_registry() if party_registry is None else party_registry
-            references.append(
-                area_totals_to_reference_input(
-                    area_totals,
-                    area=expected_area,
-                    election_kind=decl.kind,
-                    election_date=decl.election_date,
-                    round_no=decl.round,
-                    source_key=source_decl.meta.id,
-                    party_registry=eff_parties,
-                    reader=default_reader_label("federal_zip_totals"),
+            try:
+                area_totals = total_federal_zip_sandboxed(
+                    file_path,
+                    area_key_prefix=expected_area.prefix,
+                    publisher_url=source_decl.meta.official_url,
+                    intake_exceptions=intake_exceptions,
                 )
-            )
+            except ElectionFileError as exc:
+                reference_error = str(exc)
+            else:
+                eff_parties = load_party_registry() if party_registry is None else party_registry
+                references.append(
+                    area_totals_to_reference_input(
+                        area_totals,
+                        area=expected_area,
+                        election_kind=decl.kind,
+                        election_date=decl.election_date,
+                        round_no=decl.round,
+                        source_key=source_decl.meta.id,
+                        party_registry=eff_parties,
+                        reader=default_reader_label("federal_zip_totals"),
+                    )
+                )
 
     election_input = reading_to_election_input(
         reading,
@@ -275,23 +282,11 @@ def read_verified_election_source(
         votes_per_voter=decl.votes_per_voter,
         reader_notes=(decl.note,) if decl.note is not None else (),
     )
-    if references:
-        election_input = ElectionInput(
-            slug=election_input.slug,
-            kind=election_input.kind,
-            election_date=election_input.election_date,
-            round=election_input.round,
-            title=election_input.title,
-            result_status=election_input.result_status,
-            contests=election_input.contests,
-            units=election_input.units,
-            printed_totals=election_input.printed_totals,
-            notes=election_input.notes,
-            sources=election_input.sources,
-            second_sources=election_input.second_sources,
-            seats=election_input.seats,
-            reader_notes=election_input.reader_notes,
+    if references or reference_error is not None:
+        election_input = replace(
+            election_input,
             references=tuple(references),
+            reference_error=reference_error,
         )
     return election_input, actual_sha, file_bytes
 
@@ -381,6 +376,7 @@ def load_election_inputs_from_archive(
                 second_sources=tuple(second_inputs),
                 reader_notes=primary_in.reader_notes,
                 references=primary_in.references,
+                reference_error=primary_in.reference_error,
             )
         )
     return tuple(inputs)
