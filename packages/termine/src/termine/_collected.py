@@ -283,7 +283,8 @@ def validate_reading_file(
         return (None, "oversized")
 
     try:
-        raw_bytes = path.read_bytes()
+        with path.open("rb") as handle:
+            raw_bytes = handle.read(max_bytes + 1)
     except OSError:
         return (None, "damaged")
     if len(raw_bytes) > max_bytes:
