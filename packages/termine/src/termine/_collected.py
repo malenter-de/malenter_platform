@@ -408,15 +408,8 @@ def scan_external_readings_dir(
                     BadReadingFinding(source_id=safe_report_source_id(sid), kind="foreign")
                 )
                 continue
-            children = [c for c in sorted(entry.iterdir()) if not c.name.startswith(".")]
-            if not children:
-                findings.append(BadReadingFinding(source_id=sid, kind="missing"))
-                held_sources.add(sid)
-                continue
-            for child in children:
-                if child.suffix != ".json" or child.is_dir():
-                    findings.append(BadReadingFinding(source_id=sid, kind="foreign"))
-                    held_sources.add(sid)
+            for child in sorted(entry.glob("*.json")):
+                if child.name.startswith("."):
                     continue
                 reading, bad_kind = validate_reading_file(
                     child, source=src, max_bytes=max_bytes, now=now
@@ -466,6 +459,9 @@ def prepare_external_readings(
             collect_paths[sid] = (Path(path_str), None)
 
     for outcome in collect_res.outcomes:
+        if outcome.state == "missing" and outcome.source_id in collect_paths:
+            # Keep an unloaded pending collected reading across a transient 404 (e.g. --clobber).
+            continue
         if outcome.state in ("missing", "oversized"):
             kind: BadReadingKind = "missing" if outcome.state == "missing" else "oversized"
             findings.append(BadReadingFinding(source_id=outcome.source_id, kind=kind))
