@@ -250,6 +250,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			area: cat.area,
 			kind: "mayor",
 			series: [],
+			reference_series: [],
 			turnout: {
 				kind: "mayor",
 				points: [
@@ -292,6 +293,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			kind: "mayor",
 			series: [],
 			municipality_series: [],
+			reference_series: [],
 			turnout: {
 				kind: "mayor",
 				points: [

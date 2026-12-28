@@ -1181,6 +1181,7 @@
 					]
 				}
 			],
+			"reference_series": [],
 			"turnout": {
 				"kind": "federal",
 				"points": [
@@ -1496,6 +1497,7 @@
 					]
 				}
 			],
+			"reference_series": [],
 			"turnout": {
 				"kind": "municipal_council",
 				"points": [

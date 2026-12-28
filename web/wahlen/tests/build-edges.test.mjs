@@ -130,6 +130,7 @@ test("M1, M2 & M3: multi-question referendum, units without places, and coverage
 			area: cat.area,
 			kind,
 			series: [],
+			reference_series: [],
 			turnout: { kind, points: [] },
 			seats: [],
 			gaps: cat.gaps.filter((g) => g.kind === kind),
