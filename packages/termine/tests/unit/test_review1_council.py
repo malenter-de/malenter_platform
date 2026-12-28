@@ -304,3 +304,129 @@ def test_m1_handmade_readings_file_applies_after_failed_fetch(
         assert rep2.release_created is not None
         assert any(d.title == "Gottesdienst" for d in store.releases[-1].dates)
         assert "source parish: state=ok" in format_round_report(rep2)
+
+
+def test_l2_empty_subfolder_and_stray_note_in_readings_do_not_hold_source(
+    tmp_path: Path,
+    make_termine_db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L2: empty <readings>/<id>/ or non-.json note inside it must not hold a fetched source."""
+    enable_worker_without_bwrap_if_needed(monkeypatch)
+    certs = create_test_certs(tmp_path / "certs")
+    parish_ics = make_ics_body("Kirchtermin", uid="p-1", day="20270501")
+
+    with LocalHttpServer(lambda _r: MockResponse(200, parish_ics), certs=certs) as srv:
+        inst = write_round_instance(
+            tmp_path,
+            parish_url=f"{srv.base_url}/parish.ics",
+            portal_site="https://kalender.neubach.example",
+        )
+        for case_name, setup_fn in (
+            ("empty_dir", lambda d: (d / "parish").mkdir()),
+            (
+                "stray_note",
+                lambda d: ((d / "parish").mkdir(), (d / "parish" / "README.txt").write_text("hi")),
+            ),
+        ):
+            ext = tmp_path / case_name / "ext"
+            ext.mkdir(parents=True)
+            setup_fn(ext)
+            db = make_termine_db()
+            store = FakeReleaseStore("https://kalender.neubach.example")
+            rep = run_round(
+                db,  # type: ignore[arg-type]
+                instance_dir=inst,
+                state_dir=tmp_path / case_name / "state",
+                originals_dir=tmp_path / case_name / "orig",
+                readings_dir=ext,
+                dry_run=True,
+                dry_run_out=tmp_path / case_name / "out",
+                as_of=T0,
+                fetch_verify=srv.client_ssl_context(),
+                release_fn=store.do_release,
+                latest_release_loader=store.load_latest,
+            )
+            assert rep.bad_readings == (), case_name
+            assert rep.release_created is not None, case_name
+            assert [d.source_id for d in store.releases[-1].dates] == ["parish"], case_name
+
+
+def test_l2_transient_404_keeps_pending_good_collected_reading(
+    tmp_path: Path,
+    make_termine_db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L2: a good collected reading pending from an interrupted round survives a transient 404."""
+    enable_worker_without_bwrap_if_needed(monkeypatch)
+    certs = create_test_certs(tmp_path / "certs")
+    parish_ics = make_ics_body("Kirchtermin", uid="p-1", day="20270501")
+    council_payload = _raw_reading_json(title="Hauptausschuss").encode("utf-8")
+    council_status = {"code": 200}
+
+    def route(req: RecordedRequest) -> MockResponse:
+        if req.path == "/parish.ics":
+            return MockResponse(200, parish_ics)
+        if req.path == "/readings/council.json":
+            if council_status["code"] == 200:
+                return MockResponse(200, council_payload)
+            return MockResponse(404, b"not found")
+        return MockResponse(404)
+
+    with LocalHttpServer(route, certs=certs) as srv:
+        inst = write_round_instance(
+            tmp_path,
+            parish_url=f"{srv.base_url}/parish.ics",
+            portal_site="https://kalender.neubach.example",
+        )
+        db = make_termine_db()
+        store = FakeReleaseStore("https://kalender.neubach.example")
+        cfg = FetchSettings(
+            user_agent="Mozilla/5.0 (compatible; source-watcher/1.0)",
+            delay_seconds=0.0,
+            readings_address=f"{srv.base_url}/readings/",
+        )
+
+        # Round 1: fetches council.json cleanly into pending_collected_readings, then fails in read step.
+        orig_read = round_mod.read_fetched_folder
+        monkeypatch.setattr(
+            round_mod,
+            "read_fetched_folder",
+            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("read interrupted")),
+        )
+        with pytest.raises(RoundStepError) as exc_info:
+            run_round(
+                db,  # type: ignore[arg-type]
+                instance_dir=inst,
+                state_dir=tmp_path / "state",
+                originals_dir=tmp_path / "orig",
+                dry_run=True,
+                dry_run_out=tmp_path / "out",
+                as_of=T0,
+                fetch_verify=srv.client_ssl_context(),
+                fetch_settings_override=cfg,
+                release_fn=store.do_release,
+                latest_release_loader=store.load_latest,
+            )
+        assert exc_info.value.step == "read"
+        monkeypatch.setattr(round_mod, "read_fetched_folder", orig_read)
+
+        # Round 2 (+4h, due again): release asset transiently returns 404 during --clobber.
+        # The pending good council.json from Round 1 MUST still load!
+        council_status["code"] = 404
+        rep2 = run_round(
+            db,  # type: ignore[arg-type]
+            instance_dir=inst,
+            state_dir=tmp_path / "state",
+            originals_dir=tmp_path / "orig",
+            dry_run=True,
+            dry_run_out=tmp_path / "out",
+            as_of=T0 + timedelta(hours=4),
+            fetch_verify=srv.client_ssl_context(),
+            fetch_settings_override=cfg,
+            release_fn=store.do_release,
+            latest_release_loader=store.load_latest,
+        )
+        assert rep2.release_created is not None
+        assert {d.source_id for d in store.releases[-1].dates} == {"parish", "council"}
+        assert any(d.title == "Hauptausschuss" for d in store.releases[-1].dates)
