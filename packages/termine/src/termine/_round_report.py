@@ -219,6 +219,17 @@ def register_round_subparsers(subparsers: argparse._SubParsersAction[Any]) -> No
     fetch_p.add_argument("--out", type=Path, required=True, help="Folder for fetched payloads.")
     fetch_p.add_argument("--state", type=Path, required=True, help="Persistent fetch-state JSON.")
     fetch_p.add_argument("--as-of", default=None, help="Optional ISO 8601 timestamp.")
+    fetch_p.add_argument(
+        "--collected-only",
+        action="store_true",
+        help="Fetch only released non-page sources with original.public = true.",
+    )
+    fetch_p.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help="Optional path for a privacy-safe JSON summary of fetch outcomes.",
+    )
 
     read_p = subparsers.add_parser(
         "read", help="Read fetched files through malenter.intake and malenter.sandbox."

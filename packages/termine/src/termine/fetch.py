@@ -11,9 +11,11 @@ on refusal while doubling its persistent pause up to one day.
 from __future__ import annotations
 
 import hashlib
+import json
 import ssl
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,6 +23,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from event_feeds import decode_for_scan, has_refusal_marker
+from malenter.load import parse_fetched_at
 from termine._fetch_http import (
     FetchRoundResult,
     FetchSourceOutcome,
@@ -72,6 +75,7 @@ __all__ = [
     "_REDIRECT_STATUSES",
     "_REFUSAL_STATUSES",
     "FetchError",
+    "FetchReportEntry",
     "FetchRoundResult",
     "FetchSourceOutcome",
     "_build_ipv4_client",
@@ -79,22 +83,103 @@ __all__ = [
     "_fetch_one_url",
     "fetch_sources",
     "left_out_reason",
+    "read_fetch_report",
+    "write_fetch_report",
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class FetchReportEntry:
+    """One privacy-safe per-source outcome entry in a fetch report JSON."""
+
+    source_id: str
+    action: str
+    state: str
+    http_status: int | None
 
 
 class FetchError(RuntimeError):
     """Raised on an unrecoverable setup or I/O error in the fetch step."""
 
 
-def left_out_reason(source: CalendarSource) -> str | None:
-    """Return why a source is left out of local fetching, or ``None`` if eligible."""
+def left_out_reason(source: CalendarSource, *, collected_only: bool = False) -> str | None:
+    """Return why a source is left out of fetching, or ``None`` if eligible."""
     if source.release is None:
         return "no [release]"
     if source.format == "page":
         return "format is page"
+    if collected_only:
+        if not source.original.public:
+            return "original.public is false"
+        return None
     if source.original.public:
         return "original.public is true"
     return None
+
+
+def write_fetch_report(path: Path, result: FetchRoundResult) -> None:
+    """Write a privacy-safe JSON summary of ``result`` (ids, actions, states, statuses)."""
+    payload = {
+        "version": 1,
+        "fetched_at": result.fetched_at.astimezone(UTC).isoformat(),
+        "outcomes": [
+            {
+                "source_id": o.source_id,
+                "action": o.action,
+                "state": o.state,
+                "http_status": o.http_status,
+            }
+            for o in result.outcomes
+        ],
+    }
+    raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    write_bytes_atomic(path, raw)
+
+
+def read_fetch_report(path: Path) -> tuple[datetime, dict[str, FetchReportEntry]]:
+    """Read a privacy-safe fetch report written by :func:`write_fetch_report`."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        msg = f"{path.name}: could not parse fetch report JSON: {exc}"
+        raise FetchError(msg) from exc
+    if not isinstance(raw, dict):
+        msg = f"{path.name}: fetch report must be a JSON object"
+        raise FetchError(msg)
+    fetched_raw = raw.get("fetched_at")
+    outcomes_raw = raw.get("outcomes")
+    if not isinstance(fetched_raw, str) or not isinstance(outcomes_raw, list):
+        msg = f"{path.name}: fetch report missing 'fetched_at' or 'outcomes'"
+        raise FetchError(msg)
+    try:
+        fetched_at = parse_fetched_at(fetched_raw).astimezone(UTC)
+    except ValueError as exc:
+        msg = f"{path.name}: invalid fetched_at: {exc}"
+        raise FetchError(msg) from exc
+    entries: dict[str, FetchReportEntry] = {}
+    for item in outcomes_raw:
+        if not isinstance(item, dict):
+            msg = f"{path.name}: outcome entry must be an object"
+            raise FetchError(msg)
+        sid = item.get("source_id")
+        action = item.get("action")
+        state = item.get("state")
+        http_status = item.get("http_status")
+        if not isinstance(sid, str) or not isinstance(action, str) or not isinstance(state, str):
+            msg = f"{path.name}: outcome entry missing string source_id/action/state"
+            raise FetchError(msg)
+        if http_status is not None and (
+            isinstance(http_status, bool) or not isinstance(http_status, int)
+        ):
+            msg = f"{path.name}: outcome http_status must be an integer or null"
+            raise FetchError(msg)
+        entries[sid] = FetchReportEntry(
+            source_id=sid,
+            action=action,
+            state=state,
+            http_status=http_status,
+        )
+    return (fetched_at, entries)
 
 
 def _cached_payload_bytes(prev_source: SourceFetchState | None) -> bytes | None:
@@ -123,6 +208,7 @@ def fetch_sources(
     verify: bool | ssl.SSLContext = True,
     sleep_fn: Callable[[float], None] = time.sleep,
     on_record_written: Callable[[str, Path], None] | None = None,
+    collected_only: bool = False,
 ) -> FetchRoundResult:
     """Fetch all eligible, due calendar sources into ``out_dir`` and update ``state_path``.
 
@@ -140,7 +226,7 @@ def fetch_sources(
     with client:
         for source_id in sorted(sources):
             src = sources[source_id]
-            skip_why = left_out_reason(src)
+            skip_why = left_out_reason(src, collected_only=collected_only)
             if skip_why is not None:
                 outcomes.append(
                     FetchSourceOutcome(

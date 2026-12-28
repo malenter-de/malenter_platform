@@ -38,7 +38,7 @@ from termine.catalog import (
     validate_source_categories,
 )
 from termine.config import load_fetch_settings, load_ftps_settings, load_round_env_settings
-from termine.fetch import FetchError, fetch_sources
+from termine.fetch import FetchError, fetch_sources, write_fetch_report
 from termine.freeze import freeze_release
 from termine.ics_verify import IcsVerificationError
 from termine.load import LoadReport, discover_reading_files, load_reading
@@ -310,7 +310,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 out_dir=args.out,
                 state_path=args.state,
                 as_of=as_of,
+                collected_only=args.collected_only,
             )
+            if args.report is not None:
+                write_fetch_report(args.report, res)
             for o in res.outcomes:
                 extra = f" ({o.reason})" if o.reason else ""
                 print(f"fetch {o.source_id}: action={o.action} state={o.state}{extra}")

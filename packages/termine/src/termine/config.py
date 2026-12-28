@@ -53,6 +53,7 @@ _FETCH_TOML_KEYS: frozenset[str] = frozenset(
         "max_redirects",
         "initial_backoff_seconds",
         "max_backoff_seconds",
+        "readings_address",
     }
 )
 
@@ -90,6 +91,7 @@ class FetchSettings:
     max_redirects: int = DEFAULT_FETCH_MAX_REDIRECTS
     initial_backoff_seconds: int = DEFAULT_INITIAL_BACKOFF_SECONDS
     max_backoff_seconds: int = DEFAULT_MAX_BACKOFF_SECONDS
+    readings_address: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -322,6 +324,38 @@ def load_fetch_settings(instance_dir: Path) -> FetchSettings:
             "must not exceed max_backoff_seconds",
         )
 
+    readings_address: str | None = None
+    if "readings_address" in raw:
+        candidate = require_non_empty_str(raw, "readings_address", path, "readings_address")
+        if any(ch.isspace() or ch == "\x00" for ch in candidate):
+            raise field_error(
+                path,
+                "readings_address",
+                "must be an https folder URL without whitespace or control characters",
+            )
+        try:
+            parsed_addr = urlsplit(candidate)
+            _ = parsed_addr.port
+        except ValueError:
+            raise field_error(
+                path, "readings_address", "must be a valid https folder URL"
+            ) from None
+        if (
+            parsed_addr.scheme.lower() != "https"
+            or not parsed_addr.hostname
+            or parsed_addr.username is not None
+            or parsed_addr.password is not None
+            or parsed_addr.query
+            or parsed_addr.fragment
+            or not candidate.endswith("/")
+        ):
+            raise field_error(
+                path,
+                "readings_address",
+                "must be an https:// folder URL ending with '/' and without credentials, query or fragment",
+            )
+        readings_address = candidate
+
     return FetchSettings(
         user_agent=user_agent,
         timeout_seconds=timeout_seconds,
@@ -330,4 +364,5 @@ def load_fetch_settings(instance_dir: Path) -> FetchSettings:
         max_redirects=max_redirects,
         initial_backoff_seconds=initial_backoff,
         max_backoff_seconds=max_backoff,
+        readings_address=readings_address,
     )
