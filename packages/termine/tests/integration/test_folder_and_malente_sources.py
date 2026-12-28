@@ -330,6 +330,13 @@ class TestMalenteCalendarDeclarations:
             "Transport von Spenden",
             "Chorizo grillen",
             "Messe Bauen und Wohnen",
+            "Vorgelesen im Dorfhaus",
+            "Schornsteinfeger zu Gast",
+            "Apfelschorle selbst gemacht",
+            "Choreografie für Einsteiger",
+            "Wahl der Wehrführung",
+            "Haushaltsführung für Vereine",
+            "Zuwanderung im Kreis",
         ):
             assert evaluate_event_tags(tags, title=non_tour_title, category="vereine") == (), (
                 f"Unexpected tag for {non_tour_title!r}"
@@ -350,6 +357,29 @@ class TestMalenteCalendarDeclarations:
             category="veranstaltungen",
             source_categories=("Kino",),
         ) == ("kino",)
+
+        # A source's own label holds whatever the compound looks like; without a label
+        # the known compounds are enough.
+        for title, label, tag in (
+            ("Rathausführung", "Themenführungen", "fuehrungen-natur"),
+            ("Hausführung im alten Gutshaus", "historische Führungen", "fuehrungen-natur"),
+            ("Gewächshausführung", "naturkundliche Führungen", "fuehrungen-natur"),
+            ("Weinführung durch den Keller", "Themenführungen", "fuehrungen-natur"),
+            ("Einführung in die Pilzkunde", "naturkundliche Führungen", "fuehrungen-natur"),
+            ("Abend der Bürgervereinigung", "Kino", "kino"),
+            ("Hofführung", None, "fuehrungen-natur"),
+            ("Führungen durch das Moor", None, "fuehrungen-natur"),
+            ("Laternenwanderung am See", None, "fuehrungen-natur"),
+            ("Gospelchor singt", None, "musik"),
+            ("Offene Chorprobe", None, "musik"),
+            ("Orgel und Trompete", None, "musik"),
+        ):
+            assert tag in evaluate_event_tags(
+                tags,
+                title=title,
+                category="veranstaltungen",
+                source_categories=(label,) if label else (),
+            ), title
 
     def test_f10_generic_malente_place_names_require_full_spelling(self) -> None:
         """F10: bare generic names stay unmatched; disambiguated names and full addresses resolve."""

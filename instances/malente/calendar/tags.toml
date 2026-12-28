@@ -3,24 +3,55 @@
 # Fixed, deterministic rules assigning zero, one or several tags per event.
 # A category (categories.toml) decides the subscription feeds; tags exist only
 # for searching and filtering. Rules match case-, umlaut- and quote-insensitively.
+#
+# A `title_parts` entry hits anywhere inside a word, so a short or common piece does not
+# belong there: "chor" stands in "Schornstein", "fuehrung" in "Buchfuehrung", "wanderung"
+# in "Zuwanderung". Such a word stands in `title_words`, its compounds one by one in
+# `title_parts`. A `not_title` entry beats the source's own label: only what never fits.
 
 [[tag]]
 slug = "musik"
 name = { de = "Musik", en = "Music" }
 source_categories = ["Live Musik"]
-title_words = ["jazz", "band", "singen", "mitsingen", "liederabend", "jam"]
+title_words = [
+  "jazz",
+  "band",
+  "singen",
+  "mitsingen",
+  "liederabend",
+  "jam",
+  "chor",
+  "choere",
+  "orgel",
+]
 title_parts = [
   "musik",
   "konzert",
   "folk",
   "karaoke",
-  "chor",
   "orchester",
   "blasmusik",
-  "orgel",
   "gesang",
+  "chorprobe",
+  "chorabend",
+  "chorfest",
+  "chortreffen",
+  "kinderchor",
+  "jugendchor",
+  "frauenchor",
+  "maennerchor",
+  "gospelchor",
+  "shantychor",
+  "kirchenchor",
+  "posaunenchor",
+  "volkschor",
+  "projektchor",
+  "orgelabend",
+  "orgelandacht",
+  "orgelvesper",
+  "orgelspiel",
 ]
-not_title = ["ausschuss", "chorizo", "choreo"]
+not_title = ["ausschuss"]
 
 [[tag]]
 slug = "kultur"
@@ -56,7 +87,7 @@ name = { de = "Kino", en = "Cinema" }
 source_categories = ["Kino"]
 title_words = ["kino"]
 title_parts = ["kino", "filmvorfuehrung"]
-not_title = ["reinigung", "ausschuss"]
+not_title = ["ausschuss", "kinosaal reinigung", "reinigung des kinosaals"]
 
 [[tag]]
 slug = "fuehrungen-natur"
@@ -67,37 +98,75 @@ source_categories = [
   "naturkundliche Führungen",
   "Naturpark-Veranstaltungen",
 ]
-title_words = ["naturpark", "exkursion", "spaziergang", "vogelbeobachtung"]
-title_parts = [
+title_words = [
   "fuehrung",
+  "fuehrungen",
   "wanderung",
+  "wanderungen",
+  "naturpark",
+  "exkursion",
+  "spaziergang",
+  "vogelbeobachtung",
+]
+title_parts = [
+  "stadtfuehrung",
+  "ortsfuehrung",
+  "dorffuehrung",
+  "nachtfuehrung",
+  "abendfuehrung",
+  "hausfuehrung",
+  "hoffuehrung",
+  "gutsfuehrung",
+  "schlossfuehrung",
+  "kirchenfuehrung",
+  "muehlenfuehrung",
+  "museumsfuehrung",
+  "ausstellungsfuehrung",
+  "parkfuehrung",
+  "gartenfuehrung",
+  "waldfuehrung",
+  "naturfuehrung",
+  "kraeuterfuehrung",
+  "pilzfuehrung",
+  "moorfuehrung",
+  "seefuehrung",
+  "friedhofsfuehrung",
+  "brauereifuehrung",
+  "kellerfuehrung",
+  "weinfuehrung",
+  "themenfuehrung",
+  "kinderfuehrung",
+  "erlebnisfuehrung",
+  "kostuemfuehrung",
+  "nachtwanderung",
+  "abendwanderung",
+  "morgenwanderung",
+  "rundwanderung",
+  "tageswanderung",
+  "naturwanderung",
+  "waldwanderung",
+  "seewanderung",
+  "moorwanderung",
+  "pilzwanderung",
+  "kraeuterwanderung",
+  "vogelwanderung",
+  "winterwanderung",
+  "fruehjahrswanderung",
+  "fruehlingswanderung",
+  "sommerwanderung",
+  "herbstwanderung",
+  "adventswanderung",
+  "neujahrswanderung",
+  "fackelwanderung",
+  "laternenwanderung",
+  "familienwanderung",
+  "kinderwanderung",
   "naturpark",
   "exkursion",
   "wildpark",
   "waldbaden",
 ]
-not_title = [
-  "ausschuss",
-  "vorfuehrung",
-  "auffuehrung",
-  "einfuehrung",
-  "rueckfuehrung",
-  "durchfuehrung",
-  "ausfuehrung",
-  "fortfuehrung",
-  "weiterfuehrung",
-  "geschaeftsfuehrung",
-  "buchfuehrung",
-  "haushaltsfuehrung",
-  "rechnungsfuehrung",
-  "ueberfuehrung",
-  "zusammenfuehrung",
-  "heranfuehrung",
-  "hinfuehrung",
-  "anfuehrung",
-  "entfuehrung",
-  "verfuehrung",
-]
+not_title = ["ausschuss"]
 
 [[tag]]
 slug = "kinder"
