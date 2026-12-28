@@ -3,7 +3,7 @@
 Publishes checked current election readings from ``wahlen.*`` together with the
 instance's checked records (``gaps.toml``, ``coming.toml``, ``council.toml``)
 into ``published.wahlen_*`` under ``SET LOCAL ROLE malenter_release``, writes
-the twelve CSVs, Parquet files for ``turnout`` and ``votes``,
+the fourteen CSVs, Parquet files for ``turnout`` and ``votes``,
 ``datapackage.json``, ``LICENSE.txt``, ``manifest.json``, and validated frozen
 read-API answers under ``api/`` matching file-based freeze byte for byte.
 Knows no municipality.
