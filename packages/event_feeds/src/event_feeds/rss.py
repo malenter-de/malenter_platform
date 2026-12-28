@@ -405,7 +405,11 @@ def _parse_rss_item(
         _children_texts(item, "category"), record_idx=idx, notes=notes, country=country
     )
     text = clean_event_text(
-        _child_text(item, "description"), record_idx=idx, notes=notes, country=country
+        _child_text(item, "description"),
+        record_idx=idx,
+        notes=notes,
+        country=country,
+        is_html=True,
     )
 
     return (

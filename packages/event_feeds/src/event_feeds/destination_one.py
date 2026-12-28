@@ -136,7 +136,11 @@ def _extract_text(
         for candidate in buckets[key]:
             cand_notes: list[Note] = []
             cleaned = clean_event_text(
-                candidate, record_idx=record_idx, notes=cand_notes, country=country
+                candidate,
+                record_idx=record_idx,
+                notes=cand_notes,
+                country=country,
+                is_html=(key[1] == "html"),
             )
             if cleaned is not None:
                 notes.extend(cand_notes)

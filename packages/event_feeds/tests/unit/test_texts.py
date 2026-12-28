@@ -282,3 +282,145 @@ class TestContactReplacementInTexts:
         assert "[Kontakt:" not in got or CONTACT_PLACEHOLDER in got
         assert Note(code="contact_removed", record=0, field="text") in notes
         assert Note(code="text_truncated", record=0, field="text") in notes
+
+
+class TestReview2CleaningDefects:
+    """Red-first regressions for H1, M1, M2, L1 and L3 in text_clean."""
+
+    def test_h1_ampersands_and_query_urls_in_html_and_plain(self) -> None:
+        notes: list[Note] = []
+        assert (
+            clean_event_text(
+                "<p>Rock&amp;Roll im Park, AT&amp;T, Q&amp;A</p>",
+                record_idx=0,
+                notes=notes,
+                is_html=True,
+            )
+            == "Rock&Roll im Park, AT&T, Q&A"
+        )
+        assert (
+            clean_event_text(
+                "<p>https://t.example/buy?id=7&amp;date=3</p>",
+                record_idx=0,
+                notes=notes,
+                is_html=True,
+            )
+            == "https://t.example/buy?id=7&date=3"
+        )
+        assert (
+            clean_event_text(
+                "<p>Rock&amp;Roll</p>",
+                record_idx=0,
+                notes=notes,
+            )
+            == "Rock&Roll"
+        )
+        # Plain text without semicolons must NOT decode legacy entity names like &section or &copy.
+        assert (
+            clean_event_text(
+                "https://t.example/buy?id=7&section=4&copy=2",
+                record_idx=0,
+                notes=notes,
+                is_html=False,
+            )
+            == "https://t.example/buy?id=7&section=4&copy=2"
+        )
+        assert (
+            clean_event_text(
+                "<p>https://t.example/buy?id=7&section=4&copy=2</p>",
+                record_idx=0,
+                notes=notes,
+                is_html=True,
+            )
+            == "https://t.example/buy?id=7&section=4&copy=2"
+        )
+
+    def test_m1_angle_brackets_preserve_lt_urls_and_mark_mail_contacts(self) -> None:
+        notes_mail: list[Note] = []
+        got_mail = clean_event_text(
+            "Anmeldung bei Erika <erika@neubach.example> bis Freitag",
+            record_idx=0,
+            notes=notes_mail,
+        )
+        assert got_mail == f"Anmeldung bei Erika {CONTACT_PLACEHOLDER} bis Freitag"
+        assert Note(code="contact_removed", record=0, field="text") in notes_mail
+
+        # Same inside HTML text.
+        notes_html_mail: list[Note] = []
+        got_html_mail = clean_event_text(
+            "<p>Anmeldung bei Erika <erika@neubach.example> bis Freitag</p>",
+            record_idx=0,
+            notes=notes_html_mail,
+            is_html=True,
+        )
+        assert got_html_mail == f"Anmeldung bei Erika {CONTACT_PLACEHOLDER} bis Freitag"
+        assert Note(code="contact_removed", record=0, field="text") in notes_html_mail
+
+        # Mailto link stripped by HTML cleaning also leaves mark and note.
+        notes_mailto: list[Note] = []
+        got_mailto = clean_event_text(
+            '<p>Anmeldung <a href="mailto:erika@neubach.example">hier</a>.</p>',
+            record_idx=0,
+            notes=notes_mailto,
+            is_html=True,
+        )
+        assert got_mailto is not None and CONTACT_PLACEHOLDER in got_mailto
+        assert Note(code="contact_removed", record=0, field="text") in notes_mailto
+
+        # Angle-bracketed URL stays intact in plain and HTML modes.
+        notes_url: list[Note] = []
+        assert (
+            clean_event_text("Infos: <https://verein.example/fest>", record_idx=0, notes=notes_url)
+            == "Infos: https://verein.example/fest"
+        )
+        assert (
+            clean_event_text(
+                "<p>Infos: <https://verein.example/fest></p>",
+                record_idx=0,
+                notes=notes_url,
+                is_html=True,
+            )
+            == "Infos: https://verein.example/fest"
+        )
+
+        # Literal '<' in plain text keeps the rest of the text intact.
+        plain_lt = "Alter <zwölf Jahre frei.\n\nAbsatz zwei.\n\nAbsatz drei."
+        assert clean_event_text(plain_lt, record_idx=0, notes=[]) == plain_lt
+
+    def test_m2_html_source_newlines_become_spaces_and_br_newline_is_one_break(self) -> None:
+        assert (
+            clean_event_text("<p>Zeile 1<br />\nZeile 2</p>", record_idx=0, notes=[], is_html=True)
+            == "Zeile 1\nZeile 2"
+        )
+        assert (
+            clean_event_text("<p>Zeile 1<br />\nZeile 2</p>", record_idx=0, notes=[])
+            == "Zeile 1\nZeile 2"
+        )
+        assert (
+            clean_event_text(
+                "<p>Fließtext über\nzwei Quellzeilen.</p>\n<p>Zweiter Absatz.</p>",
+                record_idx=0,
+                notes=[],
+                is_html=True,
+            )
+            == "Fließtext über zwei Quellzeilen.\n\nZweiter Absatz."
+        )
+        # Plain text keeps source line breaks as written.
+        assert (
+            clean_event_text("Zeile 1\nZeile 2\n\nAbsatz 2", record_idx=0, notes=[], is_html=False)
+            == "Zeile 1\nZeile 2\n\nAbsatz 2"
+        )
+
+    def test_l1_deeply_nested_html_tags_stripped_without_pass_limit(self) -> None:
+        nested = "<" * 15 + "b>" * 15 + "Sichtbar"
+        assert clean_event_text(nested, record_idx=0, notes=[]) == "Sichtbar"
+        nested_script = "<" * 12 + "script>" * 12 + "x</script>Ende"
+        got = clean_event_text(nested_script, record_idx=0, notes=[])
+        assert got is not None and "<script" not in got.lower()
+
+    def test_l3_xml10_forbidden_chars_stripped_by_reader(self) -> None:
+        for ch in ("\ufffe", "\uffff", "\x00", "\x07", "\x0b", "\x0c", "\x1c"):
+            got = clean_event_text(f"a{ch}b", record_idx=0, notes=[])
+            assert got == "ab", f"forbidden XML 1.0 char {ch!r} survived in {got!r}"
+        # Tab and LF are legal XML 1.0 characters (tab normalized to space, LF preserved in plain).
+        assert clean_event_text("a\tb\nc", record_idx=0, notes=[], is_html=False) == "a b\nc"

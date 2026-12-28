@@ -24,6 +24,7 @@ from event_feeds.times import event_time_date_iso
 
 _WS_RE = re.compile(r"\s+")
 _SURROGATE_RE = re.compile(r"[\ud800-\udfff]")
+_XML10_FORBIDDEN_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
 _JSON_UNICODE_ESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _MAX_INT_DIGITS = 18
 MAX_TEXT_LENGTH = 2000
@@ -45,10 +46,10 @@ def sanitize_surrogates(
 
 
 def collapse_whitespace(text: str | None) -> str | None:
-    """Collapse internal whitespace to single spaces and strip ends."""
+    """Strip XML 1.0 forbidden characters, collapse internal whitespace, and strip ends."""
     if text is None:
         return None
-    cleaned = _WS_RE.sub(" ", text).strip()
+    cleaned = _WS_RE.sub(" ", _XML10_FORBIDDEN_RE.sub("", text)).strip()
     return cleaned or None
 
 

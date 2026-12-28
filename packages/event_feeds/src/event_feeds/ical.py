@@ -456,7 +456,9 @@ def _parse_vevent(
     text = (
         None
         if raw_desc is None or isinstance(raw_desc, vBroken)
-        else clean_event_text(str(raw_desc), record_idx=idx, notes=notes, country=country)
+        else clean_event_text(
+            str(raw_desc), record_idx=idx, notes=notes, country=country, is_html=False
+        )
     )
     raw_uid = _first_prop(ev, "UID", record_idx=idx, field="key", notes=notes)
     uid = (

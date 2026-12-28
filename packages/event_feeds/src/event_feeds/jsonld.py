@@ -285,7 +285,7 @@ def _parse_jsonld_event(
     )
     raw_desc = obj.get("description")
     text = (
-        clean_event_text(raw_desc, record_idx=idx, notes=notes, country=country)
+        clean_event_text(raw_desc, record_idx=idx, notes=notes, country=country, is_html=True)
         if isinstance(raw_desc, str)
         else None
     )
