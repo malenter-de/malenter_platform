@@ -1,0 +1,258 @@
+# Topic tags for Malente.
+#
+# Fixed, deterministic rules assigning zero, one or several tags per event.
+# A category (categories.toml) decides the subscription feeds; tags exist only
+# for searching and filtering. Rules match case-, umlaut- and quote-insensitively.
+
+[[tag]]
+slug = "musik"
+name = { de = "Musik", en = "Music" }
+source_categories = ["Live Musik"]
+title_words = ["jazz", "band", "singen", "mitsingen", "liederabend", "jam"]
+title_parts = [
+  "musik",
+  "konzert",
+  "folk",
+  "karaoke",
+  "chor",
+  "orchester",
+  "blasmusik",
+  "orgel",
+  "gesang",
+]
+not_title = ["ausschuss"]
+
+[[tag]]
+slug = "kultur"
+name = { de = "Kultur und Bühne", en = "Culture and stage" }
+source_categories = ["Theater", "Vorträge & Lesungen"]
+title_words = [
+  "comedy",
+  "kabarett",
+  "poetry",
+  "lesung",
+  "vortrag",
+  "ausstellung",
+  "vernissage",
+  "kleinkunst",
+  "schauspiel",
+  "buehne",
+]
+title_parts = [
+  "theater",
+  "lesung",
+  "vortrag",
+  "ausstellung",
+  "kabarett",
+  "comedy",
+  "literatur",
+  "museum",
+]
+not_title = ["ausschuss", "gottesdienst", "andacht", "vesper"]
+
+[[tag]]
+slug = "kino"
+name = { de = "Kino", en = "Cinema" }
+source_categories = ["Kino"]
+title_words = ["kino"]
+title_parts = ["kino"]
+not_title = ["kinosaal", "reinigung", "ausschuss"]
+
+[[tag]]
+slug = "fuehrungen-natur"
+name = { de = "Führungen und Natur", en = "Guided tours and nature" }
+source_categories = [
+  "Themenführungen",
+  "historische Führungen",
+  "naturkundliche Führungen",
+  "Naturpark-Veranstaltungen",
+]
+title_words = ["naturpark", "exkursion", "spaziergang", "vogelbeobachtung"]
+title_parts = [
+  "fuehrung",
+  "wanderung",
+  "naturpark",
+  "exkursion",
+  "wildpark",
+  "waldbaden",
+]
+not_title = ["ausschuss"]
+
+[[tag]]
+slug = "kinder"
+name = { de = "Kinder und Familie", en = "Children and family" }
+source_categories = ["Kinderveranstaltungen", "Kinderführungen"]
+title_words = [
+  "kinder",
+  "familie",
+  "familien",
+  "laterne",
+  "basteln",
+  "puppentheater",
+  "maerchen",
+]
+title_parts = [
+  "kinder",
+  "familie",
+  "jugend",
+  "laterne",
+  "maerchen",
+  "ferienpass",
+]
+not_title = ["ausschuss"]
+
+[[tag]]
+slug = "sport-gesundheit"
+name = { de = "Sport und Gesundheit", en = "Sport and health" }
+source_categories = [
+  "Gesundheit & Wellness",
+  "Sport & Wettbewerbe",
+  "Jugendtraining",
+]
+title_words = [
+  "sport",
+  "cross",
+  "enduro",
+  "cup",
+  "bowling",
+  "anbaden",
+  "yoga",
+  "pilates",
+  "turnier",
+  "lauf",
+  "laufen",
+  "schwimmen",
+  "radtour",
+  "qi gong",
+]
+title_parts = [
+  "sport",
+  "training",
+  "turnier",
+  "wellness",
+  "gesundheit",
+  "gymnastik",
+  "fitness",
+  "motocross",
+  "klangbaden",
+  "anbaden",
+  "bowling",
+  "fussball",
+  "handball",
+  "tennis",
+  "segeln",
+  "rudern",
+]
+not_title = ["ausschuss"]
+
+[[tag]]
+slug = "essen-maerkte"
+name = { de = "Essen und Märkte", en = "Food and markets" }
+source_categories = [
+  "Kochevents",
+  "Wochenmärkte",
+  "Erlebnisgastronomie",
+  "Picknick Veranstaltungen",
+]
+title_words = [
+  "wochenmarkt",
+  "flohmarkt",
+  "bauernmarkt",
+  "brunch",
+  "dinner",
+  "picknick",
+  "kochkurs",
+  "weinprobe",
+]
+title_parts = [
+  "wochenmarkt",
+  "flohmarkt",
+  "bauernmarkt",
+  "weihnachtsmarkt",
+  "brunch",
+  "dinner",
+  "kochkurs",
+  "picknick",
+  "buffet",
+  "gastronomie",
+]
+not_title = ["ausschuss"]
+
+[[tag]]
+slug = "feste"
+name = { de = "Feste", en = "Festivals and celebrations" }
+source_categories = ["Feste & Events", "Weihnachtsevents"]
+title_words = [
+  "fest",
+  "feste",
+  "silvester",
+  "fasching",
+  "karneval",
+  "gala",
+  "ball",
+  "feier",
+  "jubilaeum",
+]
+title_parts = [
+  "osterfeuer",
+  "maibaum",
+  "laternenumzug",
+  "weihnachtsbaum",
+  "weihnachtsfeier",
+  "adventskalender",
+  "dorffest",
+  "stadtfest",
+  "sommerfest",
+  "strassenfest",
+  "weinfest",
+  "herbstfest",
+  "erntefest",
+  "schuetzenfest",
+  "oktoberfest",
+  "kinderfest",
+  "silvestergala",
+]
+not_title = [
+  "festlegung",
+  "befestigung",
+  "manifest",
+  "feststellung",
+  "ausschuss",
+  "feierabend",
+]
+
+[[tag]]
+slug = "gottesdienste"
+name = { de = "Gottesdienste", en = "Church services" }
+source_categories = ["Gottesdienste"]
+title_words = [
+  "gottesdienst",
+  "andacht",
+  "christvesper",
+  "christnacht",
+  "messe",
+  "vesper",
+  "konfirmation",
+  "taufgottesdienst",
+]
+title_parts = ["gottesdienst", "andacht", "vesper", "christnacht"]
+not_title = ["ausschuss"]
+
+[[tag]]
+slug = "politik"
+name = { de = "Politik", en = "Politics" }
+categories = ["rathaus", "kreistag", "parteien"]
+title_words = [
+  "gemeindevertretung",
+  "kreistag",
+  "buergerversammlung",
+  "einwohnerversammlung",
+  "wahlversammlung",
+  "podiumsdiskussion",
+]
+title_parts = [
+  "ausschuss",
+  "gemeindevertretung",
+  "buergerversammlung",
+  "einwohnerversammlung",
+]

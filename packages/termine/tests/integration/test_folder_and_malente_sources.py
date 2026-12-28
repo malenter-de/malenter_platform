@@ -25,6 +25,7 @@ from termine.load import load_readings_folder
 from termine.match import match_instance
 from termine.sources import find_unexpected_public_originals, load_all_calendar_sources
 from termine.status import get_sources_status
+from termine.tags import evaluate_event_tags, load_optional_tags, validate_tags_against_categories
 
 pytestmark = pytest.mark.integration
 
@@ -223,6 +224,90 @@ class TestMalenteCalendarDeclarations:
             "Lütjenburg",
         ):
             assert resolve_place_text(town_alone, lookup) is None
+
+    def test_malente_tags_catalog_order_and_traps(self) -> None:
+        """Malente's tags.toml validates strictly, preserves tag order and passes all trap titles."""
+        categories = load_optional_categories(MALENTE_INSTANCE)
+        tags = load_optional_tags(MALENTE_INSTANCE)
+        assert categories is not None
+        assert tags is not None
+        validate_tags_against_categories(tags, categories)
+
+        assert [tag.slug for tag in tags.tags] == [
+            "musik",
+            "kultur",
+            "kino",
+            "fuehrungen-natur",
+            "kinder",
+            "sport-gesundheit",
+            "essen-maerkte",
+            "feste",
+            "gottesdienste",
+            "politik",
+        ]
+        assert [tag.name_de for tag in tags.tags] == [
+            "Musik",
+            "Kultur und Bühne",
+            "Kino",
+            "Führungen und Natur",
+            "Kinder und Familie",
+            "Sport und Gesundheit",
+            "Essen und Märkte",
+            "Feste",
+            "Gottesdienste",
+            "Politik",
+        ]
+        assert all(tag.name_en for tag in tags.tags)
+
+        # Invented trap titles from Requirement 3.
+        assert (
+            evaluate_event_tags(
+                tags,
+                title="Kinosaal-Reinigung",
+                category="veranstaltungen",
+                source_categories=("Kino",),
+            )
+            == ()
+        )
+        assert evaluate_event_tags(tags, title="Kirchenkino", category="kirche") == ("kino",)
+        assert (
+            evaluate_event_tags(tags, title="Festlegung der Gebühren", category="veranstaltungen")
+            == ()
+        )
+        assert (
+            evaluate_event_tags(tags, title="Befestigung am Ufer", category="veranstaltungen") == ()
+        )
+        assert evaluate_event_tags(tags, title="Sportausschuss", category="rathaus") == ("politik",)
+        assert evaluate_event_tags(
+            tags,
+            title="Sportausschuss",
+            category="veranstaltungen",
+            source_categories=("Sport & Wettbewerbe",),
+        ) == ("politik",)
+        assert evaluate_event_tags(
+            tags,
+            title="Jugendausschuss",
+            category="veranstaltungen",
+            source_categories=("Kinderveranstaltungen",),
+        ) == ("politik",)
+        assert evaluate_event_tags(
+            tags,
+            title="Musikausschuss",
+            category="veranstaltungen",
+            source_categories=("Live Musik",),
+        ) == ("politik",)
+
+        # Generic non-content labels must give no tag on a neutral title.
+        for empty_label in ("Vereine & Verbände", "Aktionstag", "ostseecard", "Kurse & Workshops"):
+            assert (
+                evaluate_event_tags(
+                    tags,
+                    title="Treffen im Gemeindehaus",
+                    category="veranstaltungen",
+                    source_categories=(empty_label,),
+                )
+                == ()
+            )
 
     def test_f10_generic_malente_place_names_require_full_spelling(self) -> None:
         """F10: bare generic names stay unmatched; disambiguated names and full addresses resolve."""
