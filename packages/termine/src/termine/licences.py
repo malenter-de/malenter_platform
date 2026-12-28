@@ -146,6 +146,11 @@ KNOWN_LICENCES: dict[str, LicenceMeta] = {
         title="Datenlizenz Deutschland – Namensnennung – Version 2.0",
         url="https://www.govdata.de/dl-de/by-2-0",
     ),
+    "DL-DE-ZERO-2.0": LicenceMeta(
+        spdx="DL-DE-ZERO-2.0",
+        title="Datenlizenz Deutschland – Zero – Version 2.0",
+        url="https://www.govdata.de/dl-de/zero-2-0",
+    ),
     "CC0-1.0": LicenceMeta(
         spdx="CC0-1.0",
         title="CC0 1.0",
@@ -232,7 +237,8 @@ def _is_recognised_derivatives_allowed_licence(raw: str) -> bool:
     cleaned = raw.strip()
     m_cc = _CC_URL_RE.match(cleaned)
     if m_cc is not None:
-        return m_cc.group(1).lower() in _PERMISSIVE_CC_KINDS
+        juris = (m_cc.group(3) or "").lower()
+        return m_cc.group(1).lower() in _PERMISSIVE_CC_KINDS and juris != "nd"
     if (
         _CC_PUBLICDOMAIN_URL_RE.match(cleaned)
         or _DL_DE_URL_RE.match(cleaned)
@@ -241,7 +247,7 @@ def _is_recognised_derivatives_allowed_licence(raw: str) -> bool:
         return True
 
     tokens = tuple(t for t in re.split(r"[\s/_-]+", cleaned.lower()) if t)
-    if not tokens:
+    if not tokens or "nd" in tokens:
         return False
     if tokens in _PERMISSIVE_OTHER_TOKENS:
         return True

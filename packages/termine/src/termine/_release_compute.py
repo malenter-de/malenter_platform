@@ -2,7 +2,7 @@
 
 Transforms internal ``termine.*`` snapshots, ``get_joined_events`` and
 ``get_occurrence_places`` outputs, ``feeds.toml`` rules, and prior-release
-state into normalized rows for all five ``published.termine_*`` tables.
+state into normalized rows for all six ``published.termine_*`` tables.
 Knows no municipality.
 """
 
