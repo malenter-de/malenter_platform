@@ -77,7 +77,7 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 			starts_on: "2026-05-18",
 			starts_at: "2026-05-18T19:30:00+02:00",
 			ends_at: null,
-			tags: ["musik"],
+			tags: ["musik", "altes-thema"],
 		});
 		// Tag "ausstellungen" is declared in TAG_DEFS but has only a past event -> must NOT be offered.
 		const pastOnly = {
@@ -100,6 +100,8 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 		assert.match(homeHtml, /<span[^>]*data-event-tag="kino"[^>]*>Kino<\/span>/);
 		assert.doesNotMatch(homeHtml, /<a[^>]*data-event-tag=/);
 		assert.doesNotMatch(homeHtml, /data-topic-filter="ausstellungen"/);
+		assert.doesNotMatch(homeHtml, /data-topic-filter="altes-thema"/);
+		assert.doesNotMatch(homeHtml, /data-event-tag="altes-thema"/);
 
 		const eventDeHtml = await readFile(path.join(outDir, "termin", concertId, "index.html"), "utf8");
 		assert.match(
@@ -107,6 +109,7 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 			/<span[^>]*data-event-tag="musik"[^>]*data-tag-href="\/\?thema=musik"[^>]*>\s*Musik\s*<\/span>/,
 		);
 		assert.doesNotMatch(eventDeHtml, /<a[^>]*data-event-tag=/);
+		assert.doesNotMatch(eventDeHtml, /data-event-tag="altes-thema"/);
 
 		const eventEnHtml = await readFile(path.join(outDir, "en/event", concertId, "index.html"), "utf8");
 		assert.match(
@@ -130,11 +133,12 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 			await browser.goto(`${srv.origin}/`);
 			await waitFor(browser, `Boolean(document.querySelector('a[data-event-tag="musik"]'))`);
 
-			// Tag without coming date ("ausstellungen") is not offered.
+			// Tag without coming date ("ausstellungen") and undeclared slug ("altes-thema") are not offered.
 			const offeredSlugs = await browser.eval(
 				`[...document.querySelectorAll('[data-topic-filter]')].map(el => el.getAttribute('data-topic-filter'))`,
 			);
 			assert.equal(offeredSlugs.includes("ausstellungen"), false);
+			assert.equal(offeredSlugs.includes("altes-thema"), false);
 			assert.equal(offeredSlugs.includes("musik"), true);
 			assert.equal(offeredSlugs.includes("kino"), true);
 
