@@ -46,7 +46,6 @@ export const en: Copy = {
 		sourceLabel: "Source",
 		sourceAll: "All sources",
 		topicLabel: "Topic",
-		tagsAriaLabel: "Topics",
 		filtersSummary: "Filters",
 		filtersSummaryActive: "Filters ({count})",
 		hitCountZero: "No dates",

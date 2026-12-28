@@ -45,7 +45,6 @@ export const de = {
 		sourceLabel: "Quelle",
 		sourceAll: "Alle Quellen",
 		topicLabel: "Thema",
-		tagsAriaLabel: "Themen",
 		filtersSummary: "Filter",
 		filtersSummaryActive: "Filter ({count})",
 		hitCountZero: "Keine Termine",
