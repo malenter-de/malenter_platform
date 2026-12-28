@@ -426,20 +426,27 @@ delay_seconds = 1.0             # optional; pause between consecutive requests t
 max_redirects = 5               # optional; maximum redirect hops within https + declared host
 initial_backoff_seconds = 3600  # optional; first refusal pause (1 hour)
 max_backoff_seconds = 86400     # optional; maximum refusal pause (1 day)
+readings_address = "https://.../releases/download/termine-readings/"  # optional; https folder URL
 ```
 
 `user_agent` is required, must be neutral (no URL, e-mail address, control
 character, person, or project/municipality name), and unknown keys are refused
-naming the file.
+naming the file. When set, `readings_address` must be an `https://` folder URL
+ending with `/` (no credentials, query or fragment); without it, sources with
+`original.public = true` stay left out in `round`.
 
 ### Fetch step (`python -m termine fetch`)
 
 Fetch opens no database and holds no upload login. For each declared source in
 `calendar/sources/*.toml`:
 
-- **Left out:** a source without `[release]`, with `format = "page"`, or with
-  `original.public = true` is not fetched; the report names each left-out
-  source and why.
+- **Left out:** by default, a source without `[release]`, with `format = "page"`,
+  or with `original.public = true` is not fetched; the report names each left-out
+  source and why. Passing `--collected-only` inverts the `original.public`
+  filter so only released, non-`page` sources with `original.public = true` are
+  fetched from their declared addresses (leaving every other source out). An
+  optional `--report <path>` writes a privacy-safe JSON summary of the fetch
+  outcomes (source ids, actions, states, HTTP statuses, timestamp).
 - **Cadence (`every`):** a source whose last attempt in the fetch state is
   newer than `now - every` (allowing a timer-jitter grace window of up to
   60 seconds, capped at 10% of `every`) is not asked.
@@ -513,6 +520,59 @@ sandbox aborts the `read` step.
   uploads refuse `--first-upload` and run the portal readiness check (failing
   with exit `16` if the portal is not yet live).
 
+### Scheduled collection job (`python -m termine.collect_job` / `.github/workflows/termine-sources.yml`)
+
+For sources declared with `original.public = true` and `[release]`, a scheduled
+two-job workflow on `main` (every three hours by day — six runs between 04 and
+20 UTC — and `workflow_dispatch`, one non-cancelling concurrency group) fetches
+and reads those sources and publishes only their validated readings and fetch
+state:
+
+- **Job `read` (`contents: read`):** loads the previous `fetch-state.json` from
+  release `termine-readings` (when present), runs `python -m termine fetch
+  --collected-only` and `python -m termine read` inside `bwrap` for sources
+  with `original.public = true` and nothing else, and packages only the
+  validated readings, cleaned `fetch-state.json` (no runner file paths), and
+  privacy-safe run report into a 1-day Actions artifact. **No original leaves
+  the runner** — none in an artifact, cache, release, log or summary.
+- **Job `store` (`contents: write`, the only job with write permission):**
+  validates every reading with the strict `event_feeds` codec, confirms its
+  source is declared with `original.public = true` (and `[release]`,
+  non-`page`) and that `reading.address` equals the declared `address`, ensures
+  the lasting pre-release `termine-readings` (`--prerelease --latest=false`)
+  exists, uploads `<source_id>.json` only when `state` is `ok` or `empty`, and
+  always uploads `fetch-state.json` (including when a source refused or failed,
+  so host backoff pauses and `every` timestamps persist across runs).
+- **Exit and summary:** the summary table lists `id`, `state`, `count` and
+  `time` (never titles, texts, names or addresses). The job exits `0` when
+  every collected source is `ok`, `empty`, `not_due` or `paused`, and `1` when
+  any source was newly `refused`, `unreachable`, `unreadable` or
+  `not_a_calendar`, after storing `fetch-state.json` and writing the summary.
+
+### Collected readings and per-source isolation in `round`
+
+- **Collecting:** when `readings_address` is set in `calendar/fetch.toml`, the
+  round's `fetch` step requests `<readings_address><source_id>.json` for every
+  released, non-`page` source with `original.public = true` at most once per
+  `every`, with the same `user_agent`, `timeout_seconds`, `max_bytes`,
+  `delay_seconds`, `max_redirects` and host refusal backoff. Redirects across
+  hosts (such as GitHub release downloads) are followed over `https://` only,
+  up to `max_redirects`. Without `readings_address`, these sources stay
+  `left_out`.
+- **Validation and freshness:** a collected or `--readings` file is loaded only
+  if its size is within `max_bytes`, the strict `event_feeds` codec accepts it,
+  its `address` equals the source's declared `address`, its `fetched_at` is not
+  more than 5 minutes in the future (`<= as_of + 5m`), and its `fetched_at` is
+  strictly newer than the last reading loaded in `termine.run` for that source.
+  An older or equal reading is reported as `not_newer`, which is no error and
+  changes nothing.
+- **One bad file holds one source:** a missing (`missing`), damaged
+  (`damaged`), oversized (`oversized`), foreign (`foreign` — mismatched
+  `address` or undeclared filename/entry in `--readings`), or future-dated
+  (`future`) reading, whether collected or passed with `--readings`, holds only
+  that source and is reported with its source id and kind; every other source
+  proceeds and the round exits `0`.
+
 ### One round (`python -m termine round` / `just termine-round`)
 
 Runs the seven steps in order under both an exclusive non-blocking file lock
@@ -551,9 +611,11 @@ after it runs and the last good published files remain in place. A round with
 no changes creates no new release and uploads nothing. `--dry-run` runs every
 step except the portal check and FTPS upload and writes the verified bundle
 into a local folder, tracked per target folder so a dry run into a new folder
-always populates it. The end-of-round report lists every source's state (and
-left-out reason where applicable), count of coming dates, time of the last good
-reading, one line for the release, and one line for the upload; error lines
-strip PostgreSQL `DETAIL:`/`Failing row contains` dumps, `.ics` verification
-payloads, and arbitrary foreign exception text so no event title, person name,
+always populates it. The end-of-round report lists every source's state, count
+of coming dates, time of the last good reading, whether it was fetched or
+collected (`via=fetched` / `via=collected`, or `left_out=<reason>` when left
+out), any held bad-reading findings (source id and kind), one line for the
+release, and one line for the upload; error lines strip PostgreSQL
+`DETAIL:`/`Failing row contains` dumps, `.ics` verification payloads, and
+arbitrary foreign exception text so no event title, person name,
 street/e-mail/URL address, or password appears in the log.
