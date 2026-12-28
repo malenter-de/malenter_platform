@@ -309,6 +309,46 @@ class TestMalenteCalendarDeclarations:
                 == ()
             )
 
+        # Review 1 M1: German -führung compounds that are not guided tours, plus
+        # Transport / Chorizo / trade-fair Messe / Kino im Kinosaal traps.
+        assert evaluate_event_tags(
+            tags,
+            title="Filmvorführung im Dorfhaus",
+            category="vereine",
+        ) == ("kino",)
+        assert evaluate_event_tags(
+            tags,
+            title="Theateraufführung der Laienspielgruppe",
+            category="vereine",
+        ) == ("kultur",)
+        for non_tour_title in (
+            "Einführung in die Buchhaltung",
+            "Vorführung der Rettungshunde",
+            "Rückführung der Leihbücher",
+            "Transport von Spenden",
+            "Chorizo grillen",
+            "Messe Bauen und Wohnen",
+        ):
+            assert evaluate_event_tags(tags, title=non_tour_title, category="vereine") == (), (
+                f"Unexpected tag for {non_tour_title!r}"
+            )
+        assert evaluate_event_tags(
+            tags,
+            title="Nachtführung durch den Kurpark",
+            category="vereine",
+        ) == ("fuehrungen-natur",)
+        assert evaluate_event_tags(
+            tags,
+            title="Heilige Messe am Sonntag",
+            category="kirche",
+        ) == ("gottesdienste",)
+        assert evaluate_event_tags(
+            tags,
+            title="Kino im Kinosaal",
+            category="veranstaltungen",
+            source_categories=("Kino",),
+        ) == ("kino",)
+
     def test_f10_generic_malente_place_names_require_full_spelling(self) -> None:
         """F10: bare generic names stay unmatched; disambiguated names and full addresses resolve."""
         places = load_optional_places(MALENTE_INSTANCE)
