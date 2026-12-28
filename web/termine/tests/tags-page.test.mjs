@@ -119,6 +119,7 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 		assert.doesNotMatch(eventEnHtml, /<a[^>]*data-event-tag=/);
 
 		const archiveHtml = await readFile(path.join(outDir, "monat/2026-08/index.html"), "utf8");
+		assert.match(archiveHtml, /<span[^>]*data-event-tag="[a-z0-9-]+"[^>]*>[^<]+<\/span>/);
 		assert.doesNotMatch(archiveHtml, /<a[^>]*data-event-tag=/);
 
 		// 2. Headless Chromium: with script, tags become links; multi-select Thema (OR) persists in URL;
@@ -239,6 +240,17 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 				afterMonthTag.listTop >= 0 && afterMonthTag.listTop < afterMonthTag.vh,
 				`M2: list start from month view must be inside viewport, got top=${afterMonthTag.listTop}`,
 			);
+
+			// Review 1 L3: month archive renders plain-text spans without script and upgrades them to links with script.
+			await browser.goto(`${srv.origin}/monat/2026-08/`);
+			await waitFor(browser, `document.querySelectorAll('a[data-event-tag]').length > 0`);
+			const archiveTagState = await browser.eval(`(() => ({
+				links: [...document.querySelectorAll('a[data-event-tag]')].map(a => a.getAttribute('href')),
+				spans: document.querySelectorAll('span[data-event-tag]').length,
+			}))()`);
+			assert.ok(archiveTagState.links.length > 0);
+			assert.equal(archiveTagState.spans, 0);
+			assert.ok(archiveTagState.links.every((href) => typeof href === "string" && href.startsWith("/?thema=")));
 
 			// Event page upgrades tags to links to the filtered list (DE & EN).
 			await browser.goto(`${srv.origin}/termin/${concertId}/`);
