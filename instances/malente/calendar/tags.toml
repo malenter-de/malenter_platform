@@ -20,7 +20,7 @@ title_parts = [
   "orgel",
   "gesang",
 ]
-not_title = ["ausschuss"]
+not_title = ["ausschuss", "chorizo", "choreo"]
 
 [[tag]]
 slug = "kultur"
@@ -55,8 +55,8 @@ slug = "kino"
 name = { de = "Kino", en = "Cinema" }
 source_categories = ["Kino"]
 title_words = ["kino"]
-title_parts = ["kino"]
-not_title = ["kinosaal", "reinigung", "ausschuss"]
+title_parts = ["kino", "filmvorfuehrung"]
+not_title = ["reinigung", "ausschuss"]
 
 [[tag]]
 slug = "fuehrungen-natur"
@@ -76,7 +76,28 @@ title_parts = [
   "wildpark",
   "waldbaden",
 ]
-not_title = ["ausschuss"]
+not_title = [
+  "ausschuss",
+  "vorfuehrung",
+  "auffuehrung",
+  "einfuehrung",
+  "rueckfuehrung",
+  "durchfuehrung",
+  "ausfuehrung",
+  "fortfuehrung",
+  "weiterfuehrung",
+  "geschaeftsfuehrung",
+  "buchfuehrung",
+  "haushaltsfuehrung",
+  "rechnungsfuehrung",
+  "ueberfuehrung",
+  "zusammenfuehrung",
+  "heranfuehrung",
+  "hinfuehrung",
+  "anfuehrung",
+  "entfuehrung",
+  "verfuehrung",
+]
 
 [[tag]]
 slug = "kinder"
@@ -143,7 +164,7 @@ title_parts = [
   "segeln",
   "rudern",
 ]
-not_title = ["ausschuss"]
+not_title = ["ausschuss", "transport"]
 
 [[tag]]
 slug = "essen-maerkte"
@@ -230,7 +251,12 @@ title_words = [
   "andacht",
   "christvesper",
   "christnacht",
-  "messe",
+  "heilige messe",
+  "hl messe",
+  "vorabendmesse",
+  "werktagsmesse",
+  "familienmesse",
+  "festmesse",
   "vesper",
   "konfirmation",
   "taufgottesdienst",
