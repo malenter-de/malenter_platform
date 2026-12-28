@@ -13,7 +13,7 @@ import {
 	overlapsRange,
 	prepareDateIndex,
 } from "../lib/calendar-logic.ts";
-import { buildVillageLabelMap, formatDayHeading, formatMonthHeading } from "../lib/format.ts";
+import { buildTagMap, buildVillageLabelMap, formatDayHeading, formatMonthHeading } from "../lib/format.ts";
 import { buildEventTextMap } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -40,6 +40,8 @@ const villageLabels = buildVillageLabelMap(data.feeds.feeds, locale);
 const sourceMap = Object.fromEntries(data.sources.sources.map((s) => [s.id, s])) as Record<string, Source>;
 const builtEventSet = new Set(builtEventIds);
 const textMap = buildEventTextMap(data.dates.texts);
+const tagMap = buildTagMap(data.dates.tags);
+const hasAnyTags = data.dates.dates.some((d) => Boolean(d.tags && d.tags.length > 0));
 
 const { startKey, endKey } = getMonthRange(monthKey);
 const effectiveStart = startKey.localeCompare(todayKey) < 0 ? todayKey : startKey;
@@ -82,6 +84,7 @@ const trailItems = [
 								feeds={data.feeds.feeds}
 								{sourceMap}
 								{villageLabels}
+								{tagMap}
 								{builtEventSet}
 								{referenceYear}
 								{todayKey}
@@ -105,4 +108,6 @@ const trailItems = [
 			</div>
 		</nav>
 	)}
+
+	{hasAnyTags && <script>import { enhanceTagLinks } from "../lib/tag-links.ts"; enhanceTagLinks();</script>}
 </Layout>

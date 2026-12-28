@@ -21,9 +21,11 @@ interface Props {
 	ort: string;
 	art: string;
 	quelle: string;
+	thema: readonly string[];
 	villageOptions: readonly SlugOption[];
 	categoryOptions: readonly SlugOption[];
 	sourceOptions: readonly SourceOption[];
+	tagOptions: readonly SlugOption[];
 	filterDetailsOpen: boolean;
 	filterSummaryText: string;
 	isWideScreen: boolean;
@@ -35,6 +37,7 @@ interface Props {
 	onVillageChange: (next: string) => void;
 	onCategoryChange: (next: string) => void;
 	onSourceChange: (next: string) => void;
+	onToggleTopic: (slug: string) => void;
 	onToggleMobileFilters: (open: boolean) => void;
 	onResetFilters: () => void;
 }
@@ -47,9 +50,11 @@ const {
 	ort,
 	art,
 	quelle,
+	thema,
 	villageOptions,
 	categoryOptions,
 	sourceOptions,
+	tagOptions,
 	filterDetailsOpen,
 	filterSummaryText,
 	isWideScreen,
@@ -61,6 +66,7 @@ const {
 	onVillageChange,
 	onCategoryChange,
 	onSourceChange,
+	onToggleTopic,
 	onToggleMobileFilters,
 	onResetFilters,
 }: Props = $props();
@@ -204,6 +210,25 @@ const t = $derived(copy[locale]);
 				</select>
 			</div>
 		</div>
+
+		{#if tagOptions.length > 0}
+			<fieldset class="cal-topic-filter" data-topic-filters>
+				<legend>{t.home.topicLabel}</legend>
+				<div class="cal-topic-list">
+					{#each tagOptions as opt (opt.slug)}
+						<button
+							type="button"
+							class="cal-topic-btn"
+							aria-pressed={thema.includes(opt.slug)}
+							data-topic-filter={opt.slug}
+							onclick={() => onToggleTopic(opt.slug)}
+						>
+							{opt.label}
+						</button>
+					{/each}
+				</div>
+			</fieldset>
+		{/if}
 	</details>
 
 	<div class="cal-status-bar">

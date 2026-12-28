@@ -76,6 +76,19 @@ export const SOURCE_REFS = {
 	buergerforum: { id: "buergerforum", name: "Bürgerforum Waldhausen", url: `${SRC_ORIGIN}/forum/aktionen` },
 };
 
+export const TAG_DEFS = [
+	{ slug: "musik", name: { de: "Musik", en: "Music" } },
+	{ slug: "kultur", name: { de: "Kultur und Bühne", en: "Culture and stage" } },
+	{ slug: "kino", name: { de: "Kino", en: "Cinema" } },
+	{ slug: "kinder", name: { de: "Kinder und Familie", en: "Children and family" } },
+	{ slug: "sport-gesundheit", name: { de: "Sport und Gesundheit", en: "Sport and health" } },
+	{ slug: "essen-maerkte", name: { de: "Essen und Märkte", en: "Food and markets" } },
+	{ slug: "feste", name: { de: "Feste", en: "Festivals and celebrations" } },
+	{ slug: "gottesdienste", name: { de: "Gottesdienste", en: "Church services" } },
+	{ slug: "politik", name: { de: "Politik", en: "Politics" } },
+	{ slug: "ausstellungen", name: { de: "Ausstellungen", en: "Exhibitions" } },
+];
+
 export const FEED_DEFS = [
 	{
 		slug: "alles",

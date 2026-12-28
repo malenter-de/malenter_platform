@@ -5,7 +5,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BASE_ORIGIN, buildSources, FEED_DEFS, PLACES, SOURCE_REFS, TITLE_150_CHARS } from "./fixture-data.mjs";
+import {
+	BASE_ORIGIN,
+	buildSources,
+	FEED_DEFS,
+	PLACES,
+	SOURCE_REFS,
+	TAG_DEFS,
+	TITLE_150_CHARS,
+} from "./fixture-data.mjs";
 import { buildDateSpecs } from "./fixture-specs.mjs";
 
 export { TITLE_150_CHARS };
@@ -53,6 +61,26 @@ function firstDayOfMonthOffset(dateKey, monthDelta) {
 	return `${String(dt.getUTCFullYear()).padStart(4, "0")}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
 
+function deriveFixtureTags(spec) {
+	if (Array.isArray(spec.tags)) return spec.tags;
+	const out = [];
+	const low = spec.title.toLowerCase();
+	if (low.includes("konzert") || low.includes("chor") || low.includes("musik")) out.push("musik");
+	if (low.includes("lesung") || low.includes("theater") || low.includes("vortrag")) out.push("kultur");
+	if (low.includes("kino")) out.push("kino");
+	if (low.includes("kinder") || low.includes("familie") || low.includes("jugend")) out.push("kinder");
+	if (low.includes("sport") || low.includes("lauf") || low.includes("turnier") || low.includes("training")) {
+		out.push("sport-gesundheit");
+	}
+	if (low.includes("markt") || low.includes("brunch") || low.includes("koch")) out.push("essen-maerkte");
+	if (low.includes("fest") || low.includes("sommerfest")) out.push("feste");
+	if (low.includes("gottesdienst") || low.includes("andacht")) out.push("gottesdienste");
+	if (spec.category === "rathaus" || spec.category === "kreistag" || spec.category === "parteien") {
+		out.push("politik");
+	}
+	return out;
+}
+
 /** Generate contract-valid DateList, FeedList and SourceList relative to `nowIso`. */
 export function generateFixture(nowIso = FIXTURE_NOW) {
 	const today = getBerlinDateStr(nowIso);
@@ -81,6 +109,7 @@ export function generateFixture(nowIso = FIXTURE_NOW) {
 			status: spec.status ?? "confirmed",
 			place: spec.place ?? null,
 			category: spec.category,
+			tags: deriveFixtureTags(spec),
 			organiser: spec.organiser ?? src.name,
 			feeds: baseFeeds,
 			source: { ...src, url: `${src.url}/${idx}` },
@@ -152,7 +181,7 @@ export function generateFixture(nowIso = FIXTURE_NOW) {
 	}
 
 	return {
-		dates: { written_at: writtenAt, licence: "CC-BY-4.0", dates, texts },
+		dates: { written_at: writtenAt, licence: "CC-BY-4.0", dates, texts, tags: TAG_DEFS },
 		feeds: { written_at: writtenAt, feeds },
 		sources: { written_at: writtenAt, sources: buildSources(freshReading, staleReading, countSource) },
 	};

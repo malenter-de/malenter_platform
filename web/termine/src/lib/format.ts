@@ -2,7 +2,7 @@
 
 import type { Locale } from "../shared/locales.ts";
 import { localeInfo } from "../shared/locales.ts";
-import type { CalendarDate, Change, EventText, Feed, Source } from "./api/types.ts";
+import type { CalendarDate, Change, EventText, Feed, Source, Tag } from "./api/types.ts";
 import {
 	addDaysToDateKey,
 	BERLIN_TIME_ZONE,
@@ -140,6 +140,33 @@ export function formatCategoryLabel(slug: string, locale: Locale, feeds?: readon
 		.join(" ");
 }
 
+/** Build a lookup map of tag slug -> Tag metadata from `DateList.tags`. */
+export function buildTagMap(tags?: readonly Tag[]): ReadonlyMap<string, Tag> {
+	const map = new Map<string, Tag>();
+	if (!tags) return map;
+	for (const tag of tags) {
+		map.set(tag.slug, tag);
+	}
+	return map;
+}
+
+/** Format a tag slug using `DateList.tags` metadata or a clean title-cased fallback. */
+export function formatTagLabel(slug: string, locale: Locale, tagMap?: ReadonlyMap<string, Tag>): string {
+	const entry = tagMap?.get(slug);
+	if (entry) return entry.name[locale];
+	return slug
+		.split("-")
+		.filter(Boolean)
+		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+		.join(" ");
+}
+
+/** Build the filtered list URL for one tag slug in the active locale. */
+export function tagFilterRoute(locale: Locale, slug: string): string {
+	const base = locale === "de" ? "/" : "/en/";
+	return `${base}?thema=${encodeURIComponent(slug)}`;
+}
+
 /** Build a lookup map of village slug -> display name from village feeds. */
 export function buildVillageLabelMap(feeds: readonly Feed[], locale: Locale): Record<string, string> {
 	const map: Record<string, string> = {};
@@ -181,6 +208,7 @@ const FIELD_LABELS: Readonly<Record<string, Record<Locale, string>>> = {
 	place: { de: "Ort", en: "place" },
 	organiser: { de: "Veranstaltende", en: "organiser" },
 	category: { de: "Art", en: "category" },
+	tags: { de: "Themen", en: "topics" },
 	status: { de: "Status", en: "status" },
 };
 

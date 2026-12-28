@@ -45,6 +45,18 @@ function isStringArray(value: unknown): value is string[] {
 	return true;
 }
 
+function isValidText(value: unknown): boolean {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const rec = value as Record<string, unknown>;
+	return isString(rec.de) && isString(rec.en);
+}
+
+function isValidTag(value: unknown): boolean {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const rec = value as Record<string, unknown>;
+	return isString(rec.slug) && rec.slug.trim() !== "" && isValidText(rec.name);
+}
+
 function isValidSourceRef(value: unknown): boolean {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
 	const rec = value as Record<string, unknown>;
@@ -134,6 +146,12 @@ export function parseFilterStateFromUrl(search: string, defaultMonth: string): U
 	const monat = isValidMonthKey(rawMonat) ? rawMonat : defaultMonth;
 	const rawTag = (params.get("tag") ?? "").trim();
 	const tag = isValidDateKey(rawTag) ? rawTag : "";
+	const rawThema = params
+		.getAll("thema")
+		.flatMap((v) => v.split(","))
+		.map((v) => v.trim())
+		.filter(Boolean);
+	const thema = [...new Set(rawThema)];
 
 	return {
 		q: params.get("q") ?? "",
@@ -141,6 +159,7 @@ export function parseFilterStateFromUrl(search: string, defaultMonth: string): U
 		ort: (params.get("ort") ?? "").trim(),
 		art: (params.get("art") ?? "").trim(),
 		quelle: (params.get("quelle") ?? "").trim(),
+		thema,
 		ansicht,
 		monat,
 		tag,
@@ -160,6 +179,8 @@ export function serializeFilterStateToUrl(state: UrlViewState, defaultMonth: str
 	if (state.ort) params.set("ort", state.ort);
 	if (state.art) params.set("art", state.art);
 	if (state.quelle) params.set("quelle", state.quelle);
+	const cleanThema = [...new Set((state.thema ?? []).map((v) => v.trim()).filter(Boolean))];
+	if (cleanThema.length > 0) params.set("thema", cleanThema.join(","));
 	const qs = params.toString();
 	return qs ? `?${qs}` : "";
 }
@@ -201,6 +222,9 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 			}
 		}
 	}
+	if (rec.tags !== undefined) {
+		if (!Array.isArray(rec.tags) || !rec.tags.every(isValidTag)) return false;
+	}
 	for (let i = 0; i < rec.dates.length; i += 1) {
 		const item = rec.dates[i];
 		if (typeof item !== "object" || item === null || Array.isArray(item)) return false;
@@ -218,6 +242,7 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 			!VALID_STATUSES.has(d.status) ||
 			!isValidPlace(d.place) ||
 			!isString(d.category) ||
+			(d.tags !== undefined && !isStringArray(d.tags)) ||
 			!isNullableString(d.organiser) ||
 			!isStringArray(d.feeds) ||
 			!isValidSourceRef(d.source) ||

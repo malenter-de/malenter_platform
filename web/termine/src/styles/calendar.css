@@ -5,6 +5,7 @@
 @import "./controls.css";
 @import "./month.css";
 @import "./texts.css";
+@import "./tags.css";
 
 .cal-page {
 	padding-block: clamp(1.25rem, 3vw, 2.25rem) clamp(2rem, 4.5vw, 3.5rem);

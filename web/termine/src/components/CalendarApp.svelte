@@ -2,7 +2,7 @@
 import { onMount } from "svelte";
 import { copy } from "../copy/index.ts";
 import { monthArchiveRoute } from "../i18n/pages.ts";
-import type { CalendarDate, EventText, Feed, Source } from "../lib/api/types.ts";
+import type { CalendarDate, EventText, Feed, Source, Tag } from "../lib/api/types.ts";
 import {
 	countUpcomingByFeed,
 	fetchValidDateList,
@@ -16,11 +16,13 @@ import {
 	type ViewMode,
 } from "../lib/calendar-logic.ts";
 import {
+	buildTagMap,
 	buildVillageLabelMap,
 	formatCategoryLabel,
 	formatDateTimeBerlin,
 	formatDayHeading,
 	formatMonthHeading,
+	formatTagLabel,
 	formatVillageLabel,
 } from "../lib/format.ts";
 import { buildEventTextMap } from "../lib/text-format.ts";
@@ -39,6 +41,8 @@ interface Props {
 	municipality: string;
 	initialDates: readonly CalendarDate[];
 	initialTexts?: readonly EventText[];
+	initialTags?: readonly Tag[];
+	initialUpcomingTagSlugs?: readonly string[];
 	initialWrittenAt: string;
 	initialTodayKey: string;
 	fixedNowIso: string | null;
@@ -57,6 +61,8 @@ const {
 	municipality,
 	initialDates,
 	initialTexts = [],
+	initialTags = [],
+	initialUpcomingTagSlugs = [],
 	initialWrittenAt,
 	initialTodayKey,
 	fixedNowIso,
@@ -80,11 +86,14 @@ let allDates = $state<readonly CalendarDate[]>(initialDates);
 // svelte-ignore state_referenced_locally
 let allTexts = $state<readonly EventText[]>(initialTexts);
 // svelte-ignore state_referenced_locally
+let allTags = $state<readonly Tag[]>(initialTags);
+// svelte-ignore state_referenced_locally
 let writtenAt = $state<string>(initialWrittenAt);
 // svelte-ignore state_referenced_locally
 let todayKey = $state<string>(initialTodayKey);
 let fullDatasetLoaded = $state(false);
 let loadingFullData = $state(false);
+let jsEnabled = $state(false);
 let isWideScreen = $state(false);
 let userToggledFilters = $state<boolean | null>(null);
 
@@ -93,6 +102,7 @@ let zeit = $state<TimeFilter>("all");
 let ort = $state("");
 let art = $state("");
 let quelle = $state("");
+let thema = $state<string[]>([]);
 let ansicht = $state<ViewMode>("liste");
 // svelte-ignore state_referenced_locally
 let monat = $state<string>(initialTodayKey.slice(0, 7));
@@ -105,9 +115,10 @@ const defaultMonth = $derived(todayKey.slice(0, 7));
 const referenceYear = $derived(Number.parseInt(todayKey.slice(0, 4), 10));
 
 const textMap = $derived(buildEventTextMap(allTexts));
+const tagMap = $derived(buildTagMap(allTags));
 
 // Precompute search haystacks, Berlin end-dates and canonical sort order once per dataset load.
-const preparedIndex = $derived(prepareDateIndex(allDates, todayKey, villageLabels, allTexts));
+const preparedIndex = $derived(prepareDateIndex(allDates, todayKey, villageLabels, allTexts, allTags));
 
 const allUpcomingDates = $derived(preparedIndex.filter((e) => e.displayDay !== null).map((e) => e.date));
 
@@ -150,6 +161,35 @@ const sourceOptions = $derived.by(() => {
 	return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, locale));
 });
 
+const tagOptions = $derived.by(() => {
+	const present = new Set<string>();
+	if (fullDatasetLoaded) {
+		for (const d of allUpcomingDates) {
+			if (!d.tags) continue;
+			for (const slug of d.tags) present.add(slug);
+		}
+	} else {
+		for (const slug of initialUpcomingTagSlugs) present.add(slug);
+		for (const d of allUpcomingDates) {
+			if (!d.tags) continue;
+			for (const slug of d.tags) present.add(slug);
+		}
+	}
+	if (present.size === 0) return [];
+	const out: { slug: string; label: string }[] = [];
+	const emitted = new Set<string>();
+	for (const meta of allTags) {
+		if (!present.has(meta.slug)) continue;
+		out.push({ slug: meta.slug, label: meta.name[locale] });
+		emitted.add(meta.slug);
+	}
+	const extra = [...present].filter((slug) => !emitted.has(slug)).sort((a, b) => a.localeCompare(b, locale));
+	for (const slug of extra) {
+		out.push({ slug, label: formatTagLabel(slug, locale, tagMap) });
+	}
+	return out;
+});
+
 const filteredPrepared = $derived(
 	filterPreparedDates(
 		preparedIndex,
@@ -159,6 +199,7 @@ const filteredPrepared = $derived(
 			ort,
 			art,
 			quelle,
+			thema,
 		},
 		todayKey,
 		false,
@@ -169,7 +210,9 @@ const filteredDates = $derived(filteredPrepared.map((e) => e.date));
 
 const monthFilteredDates = $derived(
 	ansicht === "monat"
-		? filterPreparedDates(preparedIndex, { q: query, zeit: "all", ort, art, quelle }, todayKey, true).map((e) => e.date)
+		? filterPreparedDates(preparedIndex, { q: query, zeit: "all", ort, art, quelle, thema }, todayKey, true).map(
+				(e) => e.date,
+			)
 		: [],
 );
 
@@ -179,9 +222,11 @@ const visibleDays = $derived(
 
 const remainingCount = $derived(Math.max(0, filteredPrepared.length - visibleLimit));
 
-const hasActiveFilter = $derived(query.trim() !== "" || zeit !== "all" || ort !== "" || art !== "" || quelle !== "");
+const hasActiveFilter = $derived(
+	query.trim() !== "" || zeit !== "all" || ort !== "" || art !== "" || quelle !== "" || thema.length > 0,
+);
 
-const activeSelectCount = $derived((ort ? 1 : 0) + (art ? 1 : 0) + (quelle ? 1 : 0));
+const activeSelectCount = $derived((ort ? 1 : 0) + (art ? 1 : 0) + (quelle ? 1 : 0) + thema.length);
 
 const filterDetailsOpen = $derived(isWideScreen || activeSelectCount > 0 || userToggledFilters === true);
 
@@ -209,7 +254,10 @@ const hitCountText = $derived.by(() => {
 
 function syncUrl(push = false) {
 	if (typeof window === "undefined") return;
-	const nextQs = serializeFilterStateToUrl({ q: query, zeit, ort, art, quelle, ansicht, monat, tag }, defaultMonth);
+	const nextQs = serializeFilterStateToUrl(
+		{ q: query, zeit, ort, art, quelle, thema, ansicht, monat, tag },
+		defaultMonth,
+	);
 	const nextUrl = `${window.location.pathname}${nextQs}${window.location.hash}`;
 	if (nextUrl === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
 	if (push) {
@@ -227,6 +275,7 @@ function applyFromUrl() {
 	ort = state.ort;
 	art = state.art;
 	quelle = state.quelle;
+	thema = [...state.thema];
 	ansicht = state.ansicht;
 	monat = state.monat;
 	tag = state.tag;
@@ -239,9 +288,33 @@ function resetFilters() {
 	ort = "";
 	art = "";
 	quelle = "";
+	thema = [];
 	userToggledFilters = null;
 	visibleLimit = PAGE_BATCH_SIZE;
 	syncUrl(false);
+}
+
+function toggleTopic(slug: string) {
+	if (thema.includes(slug)) {
+		thema = thema.filter((s) => s !== slug);
+	} else {
+		thema = [...thema, slug];
+	}
+	visibleLimit = PAGE_BATCH_SIZE;
+	syncUrl(false);
+}
+
+function selectSingleTag(slug: string) {
+	query = "";
+	zeit = "all";
+	ort = "";
+	art = "";
+	quelle = "";
+	thema = [slug];
+	ansicht = "liste";
+	tag = "";
+	visibleLimit = PAGE_BATCH_SIZE;
+	syncUrl(true);
 }
 
 function setTimeFilter(next: TimeFilter) {
@@ -260,6 +333,7 @@ function setViewMode(next: ViewMode) {
 }
 
 onMount(() => {
+	jsEnabled = true;
 	// Resolve browser "now" strictly in Europe/Berlin (with optional test-clock override).
 	const runtimeOverride = (globalThis as { __TERMINE_NOW__?: unknown }).__TERMINE_NOW__;
 	const activeNow =
@@ -291,6 +365,7 @@ onMount(() => {
 			if (live) {
 				allDates = live.dates;
 				allTexts = live.texts ?? [];
+				allTags = live.tags ?? [];
 				writtenAt = live.written_at;
 				fullDatasetLoaded = true;
 				return;
@@ -300,6 +375,7 @@ onMount(() => {
 				if (built) {
 					allDates = built.dates;
 					allTexts = built.texts ?? [];
+					allTags = built.tags ?? [];
 					writtenAt = built.written_at;
 					fullDatasetLoaded = true;
 				}
@@ -335,9 +411,11 @@ onMount(() => {
 	{ort}
 	{art}
 	{quelle}
+	{thema}
 	{villageOptions}
 	{categoryOptions}
 	{sourceOptions}
+	{tagOptions}
 	{filterDetailsOpen}
 	{filterSummaryText}
 	{isWideScreen}
@@ -365,6 +443,7 @@ onMount(() => {
 		visibleLimit = PAGE_BATCH_SIZE;
 		syncUrl(false);
 	}}
+	onToggleTopic={toggleTopic}
 	onToggleMobileFilters={(open) => {
 		userToggledFilters = open;
 	}}
@@ -383,6 +462,9 @@ onMount(() => {
 		{feeds}
 		{sourceMap}
 		{villageLabels}
+		{tagMap}
+		{jsEnabled}
+		onSelectTag={selectSingleTag}
 		{builtEventSet}
 		onChangeMonth={(next) => {
 			monat = next;
@@ -432,6 +514,9 @@ onMount(() => {
 							{feeds}
 							{sourceMap}
 							{villageLabels}
+							{tagMap}
+							{jsEnabled}
+							onSelectTag={selectSingleTag}
 							{builtEventSet}
 							{referenceYear}
 							{todayKey}

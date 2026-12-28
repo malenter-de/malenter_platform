@@ -1,7 +1,7 @@
 <script lang="ts">
 import { copy } from "../copy/index.ts";
 import { eventIcsRoute, eventRoute } from "../i18n/pages.ts";
-import type { CalendarDate, EventText, Feed, Source } from "../lib/api/types.ts";
+import type { CalendarDate, EventText, Feed, Source, Tag } from "../lib/api/types.ts";
 import { getEffectiveEndOn, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
 import {
 	describeChange,
@@ -9,7 +9,9 @@ import {
 	formatDateTimeBerlin,
 	formatDateTimeRange,
 	formatMultiDayUntil,
+	formatTagLabel,
 	formatVillageLabel,
+	tagFilterRoute,
 } from "../lib/format.ts";
 import { resolveCalendarLicence } from "../lib/licences.ts";
 import { buildTextPreview, mayExcerptEventText } from "../lib/text-format.ts";
@@ -23,6 +25,9 @@ interface Props {
 	feeds: readonly Feed[];
 	sourceMap: Readonly<Record<string, Source>>;
 	villageLabels: Readonly<Record<string, string>>;
+	tagMap?: ReadonlyMap<string, Tag>;
+	jsEnabled?: boolean;
+	onSelectTag?: (slug: string) => void;
 	builtEventSet: ReadonlySet<string>;
 	referenceYear: number;
 	todayKey: string;
@@ -35,6 +40,9 @@ const {
 	feeds,
 	sourceMap,
 	villageLabels,
+	tagMap,
+	jsEnabled = false,
+	onSelectTag,
 	builtEventSet,
 	referenceYear,
 	todayKey,
@@ -48,6 +56,13 @@ const timeLabel = $derived(formatDateTimeRange(date, locale));
 const multiDayLabel = $derived(formatMultiDayUntil(date, locale, referenceYear));
 const categoryLabel = $derived(formatCategoryLabel(date.category, locale, feeds));
 const villageLabel = $derived(formatVillageLabel(date.place?.village, villageLabels));
+const cardTags = $derived(
+	(date.tags ?? []).map((slug) => ({
+		slug,
+		label: formatTagLabel(slug, locale, tagMap),
+		href: tagFilterRoute(locale, slug),
+	})),
+);
 const safeSourceUrl = $derived(safeHttpUrl(date.source.url));
 const sourceInfo = $derived(sourceMap[date.source.id]);
 const excerpt = $derived(eventText && mayExcerptEventText(eventText) ? buildTextPreview(eventText.text) : "");
@@ -184,6 +199,29 @@ const staleText = $derived(
 				{/if}
 			{/if}
 		</p>
+
+		{#if cardTags.length > 0}
+			<div class="cal-tags" data-card-tags>
+				{#each cardTags as tag (tag.slug)}
+					{#if jsEnabled}
+						<a
+							class="cal-tag cal-tag-link"
+							href={tag.href}
+							data-event-tag={tag.slug}
+							onclick={(e) => {
+								if (!onSelectTag || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+								e.preventDefault();
+								onSelectTag(tag.slug);
+							}}
+						>
+							{tag.label}
+						</a>
+					{:else}
+						<span class="cal-tag" data-event-tag={tag.slug} data-tag-href={tag.href}>{tag.label}</span>
+					{/if}
+				{/each}
+			</div>
+		{/if}
 
 		{#if staleText}
 			<p class="cal-stale-inline" data-stale-source>{staleText}</p>

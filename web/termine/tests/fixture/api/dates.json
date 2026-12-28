@@ -21,6 +21,7 @@
 				"lon": 10.55
 			},
 			"category": "rathaus",
+			"tags": ["politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "seedorf"],
 			"source": {
@@ -55,6 +56,7 @@
 				"lon": 10.552
 			},
 			"category": "veranstaltungen",
+			"tags": ["essen-maerkte"],
 			"organiser": "Kulturverein Seedorf",
 			"feeds": ["alles", "veranstaltungen", "seedorf"],
 			"source": {
@@ -89,6 +91,7 @@
 				"lon": 10.552
 			},
 			"category": "vereine",
+			"tags": [],
 			"organiser": "Bürgerforum Waldhausen",
 			"feeds": ["alles", "vereine", "seedorf"],
 			"source": {
@@ -123,6 +126,7 @@
 				"lon": 10.552
 			},
 			"category": "veranstaltungen",
+			"tags": ["kino"],
 			"organiser": "Kulturverein Seedorf",
 			"feeds": ["alles", "veranstaltungen", "seedorf"],
 			"source": {
@@ -163,6 +167,7 @@
 				"lon": 10.55
 			},
 			"category": "rathaus",
+			"tags": ["politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "seedorf"],
 			"source": {
@@ -205,6 +210,7 @@
 				"lon": 10.58
 			},
 			"category": "vereine",
+			"tags": [],
 			"organiser": "Bürgerforum Waldhausen",
 			"feeds": ["alles", "vereine", "kuestenblick"],
 			"source": {
@@ -239,6 +245,7 @@
 				"lon": 10.56
 			},
 			"category": "vereine",
+			"tags": ["kinder", "sport-gesundheit"],
 			"organiser": "Sportverein Nordbach",
 			"feeds": ["alles", "vereine", "nordbach"],
 			"source": {
@@ -273,6 +280,7 @@
 				"lon": 10.54
 			},
 			"category": "veranstaltungen",
+			"tags": [],
 			"organiser": "Bürgerforum Waldhausen",
 			"feeds": ["alles", "veranstaltungen", "waldhausen"],
 			"source": {
@@ -307,6 +315,7 @@
 				"lon": 10.548
 			},
 			"category": "kirche",
+			"tags": ["musik", "gottesdienste"],
 			"organiser": "Kirchengemeinde Seedorf",
 			"feeds": ["alles", "kirche", "seedorf"],
 			"source": {
@@ -341,6 +350,7 @@
 				"lon": 10.54
 			},
 			"category": "vereine",
+			"tags": ["kultur"],
 			"organiser": "Bürgerforum Waldhausen",
 			"feeds": ["alles", "vereine", "waldhausen"],
 			"source": {
@@ -375,6 +385,7 @@
 				"lon": 10.548
 			},
 			"category": "kirche",
+			"tags": ["musik"],
 			"organiser": "Kirchengemeinde Seedorf",
 			"feeds": ["alles", "kirche", "seedorf"],
 			"source": {
@@ -409,6 +420,7 @@
 				"lon": 10.56
 			},
 			"category": "rathaus",
+			"tags": ["politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "nordbach"],
 			"source": {
@@ -443,6 +455,7 @@
 				"lon": 10.61
 			},
 			"category": "kreistag",
+			"tags": ["politik"],
 			"organiser": "Kreistag Nordkreis",
 			"feeds": ["kreistag"],
 			"source": {
@@ -480,6 +493,7 @@
 				"lon": 10.55
 			},
 			"category": "rathaus",
+			"tags": ["essen-maerkte", "politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "seedorf"],
 			"source": {
@@ -514,6 +528,7 @@
 				"lon": 10.552
 			},
 			"category": "veranstaltungen",
+			"tags": ["essen-maerkte"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "veranstaltungen", "seedorf"],
 			"source": {
@@ -548,6 +563,7 @@
 				"lon": 10.552
 			},
 			"category": "veranstaltungen",
+			"tags": ["kino"],
 			"organiser": "Kulturverein Seedorf",
 			"feeds": ["alles", "veranstaltungen", "seedorf"],
 			"source": {
@@ -582,6 +598,7 @@
 				"lon": 10.58
 			},
 			"category": "kirche",
+			"tags": [],
 			"organiser": "Kirchengemeinde Seedorf",
 			"feeds": ["alles", "kirche", "kuestenblick"],
 			"source": {
@@ -616,6 +633,7 @@
 				"lon": 10.56
 			},
 			"category": "vereine",
+			"tags": ["sport-gesundheit"],
 			"organiser": "Sportverein Nordbach",
 			"feeds": ["alles", "vereine", "nordbach"],
 			"source": {
@@ -650,6 +668,7 @@
 				"lon": 10.54
 			},
 			"category": "parteien",
+			"tags": ["politik"],
 			"organiser": "Bürgerforum Waldhausen",
 			"feeds": ["alles", "parteien", "waldhausen"],
 			"source": {
@@ -684,6 +703,7 @@
 				"lon": 10.55
 			},
 			"category": "rathaus",
+			"tags": ["politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "seedorf"],
 			"source": {
@@ -718,6 +738,7 @@
 				"lon": 10.56
 			},
 			"category": "vereine",
+			"tags": ["kinder"],
 			"organiser": "Sportverein Nordbach",
 			"feeds": ["alles", "vereine", "nordbach"],
 			"source": {
@@ -752,6 +773,7 @@
 				"lon": 10.58
 			},
 			"category": "veranstaltungen",
+			"tags": ["musik"],
 			"organiser": "Kulturverein Seedorf",
 			"feeds": ["alles", "veranstaltungen", "kuestenblick"],
 			"source": {
@@ -786,6 +808,7 @@
 				"lon": 10.54
 			},
 			"category": "veranstaltungen",
+			"tags": [],
 			"organiser": "Kulturverein Seedorf",
 			"feeds": ["alles", "veranstaltungen", "waldhausen"],
 			"source": {
@@ -820,6 +843,7 @@
 				"lon": 10.548
 			},
 			"category": "kirche",
+			"tags": ["musik"],
 			"organiser": "Kirchengemeinde Seedorf",
 			"feeds": ["alles", "kirche", "seedorf"],
 			"source": {
@@ -854,6 +878,7 @@
 				"lon": 10.55
 			},
 			"category": "rathaus",
+			"tags": ["politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "seedorf"],
 			"source": {
@@ -888,6 +913,7 @@
 				"lon": 10.552
 			},
 			"category": "parteien",
+			"tags": ["politik"],
 			"organiser": "Bürgerforum Waldhausen",
 			"feeds": ["alles", "parteien", "seedorf"],
 			"source": {
@@ -922,6 +948,7 @@
 				"lon": 10.552
 			},
 			"category": "vereine",
+			"tags": [],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "vereine", "seedorf"],
 			"source": {
@@ -956,6 +983,7 @@
 				"lon": 10.548
 			},
 			"category": "kirche",
+			"tags": ["musik"],
 			"organiser": "Kirchengemeinde Seedorf",
 			"feeds": ["alles", "kirche", "seedorf"],
 			"source": {
@@ -990,6 +1018,7 @@
 				"lon": 10.55
 			},
 			"category": "rathaus",
+			"tags": ["politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "seedorf"],
 			"source": {
@@ -1024,6 +1053,7 @@
 				"lon": 10.56
 			},
 			"category": "veranstaltungen",
+			"tags": ["kinder", "feste"],
 			"organiser": "Sportverein Nordbach",
 			"feeds": ["alles", "veranstaltungen", "nordbach"],
 			"source": {
@@ -1058,6 +1088,7 @@
 				"lon": 10.58
 			},
 			"category": "veranstaltungen",
+			"tags": ["essen-maerkte"],
 			"organiser": "Kulturverein Seedorf",
 			"feeds": ["alles", "veranstaltungen", "kuestenblick"],
 			"source": {
@@ -1092,6 +1123,7 @@
 				"lon": 10.548
 			},
 			"category": "kirche",
+			"tags": ["musik"],
 			"organiser": "Kirchengemeinde Seedorf",
 			"feeds": ["alles", "kirche", "seedorf"],
 			"source": {
@@ -1126,6 +1158,7 @@
 				"lon": 10.54
 			},
 			"category": "rathaus",
+			"tags": ["politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "waldhausen"],
 			"source": {
@@ -1160,6 +1193,7 @@
 				"lon": 10.58
 			},
 			"category": "kirche",
+			"tags": ["gottesdienste"],
 			"organiser": "Kirchengemeinde Seedorf",
 			"feeds": ["alles", "kirche", "kuestenblick"],
 			"source": {
@@ -1194,6 +1228,7 @@
 				"lon": 10.61
 			},
 			"category": "kreistag",
+			"tags": ["politik"],
 			"organiser": "Kreistag Nordkreis",
 			"feeds": ["kreistag"],
 			"source": {
@@ -1228,6 +1263,7 @@
 				"lon": 10.552
 			},
 			"category": "veranstaltungen",
+			"tags": ["kultur"],
 			"organiser": "Kulturverein Seedorf",
 			"feeds": ["alles", "veranstaltungen", "seedorf"],
 			"source": {
@@ -1262,6 +1298,7 @@
 				"lon": 10.56
 			},
 			"category": "vereine",
+			"tags": [],
 			"organiser": "Bürgerforum Waldhausen",
 			"feeds": ["alles", "vereine", "nordbach"],
 			"source": {
@@ -1296,6 +1333,7 @@
 				"lon": 10.58
 			},
 			"category": "veranstaltungen",
+			"tags": ["kinder"],
 			"organiser": "Kulturverein Seedorf",
 			"feeds": ["alles", "veranstaltungen", "kuestenblick"],
 			"source": {
@@ -1330,6 +1368,7 @@
 				"lon": 10.548
 			},
 			"category": "kirche",
+			"tags": ["musik"],
 			"organiser": "Kirchengemeinde Seedorf",
 			"feeds": ["alles", "kirche", "seedorf"],
 			"source": {
@@ -1364,6 +1403,7 @@
 				"lon": 10.54
 			},
 			"category": "veranstaltungen",
+			"tags": ["feste"],
 			"organiser": "Bürgerforum Waldhausen",
 			"feeds": ["alles", "veranstaltungen", "waldhausen"],
 			"source": {
@@ -1398,6 +1438,7 @@
 				"lon": 10.55
 			},
 			"category": "rathaus",
+			"tags": ["politik"],
 			"organiser": "Gemeinde Seedorf",
 			"feeds": ["alles", "rathaus", "seedorf"],
 			"source": {
@@ -1432,6 +1473,7 @@
 				"lon": 10.58
 			},
 			"category": "vereine",
+			"tags": [],
 			"organiser": "Sportverein Nordbach",
 			"feeds": ["alles", "vereine", "kuestenblick"],
 			"source": {
@@ -1481,6 +1523,78 @@
 			},
 			"licence": null,
 			"may_excerpt": true
+		}
+	],
+	"tags": [
+		{
+			"slug": "musik",
+			"name": {
+				"de": "Musik",
+				"en": "Music"
+			}
+		},
+		{
+			"slug": "kultur",
+			"name": {
+				"de": "Kultur und Bühne",
+				"en": "Culture and stage"
+			}
+		},
+		{
+			"slug": "kino",
+			"name": {
+				"de": "Kino",
+				"en": "Cinema"
+			}
+		},
+		{
+			"slug": "kinder",
+			"name": {
+				"de": "Kinder und Familie",
+				"en": "Children and family"
+			}
+		},
+		{
+			"slug": "sport-gesundheit",
+			"name": {
+				"de": "Sport und Gesundheit",
+				"en": "Sport and health"
+			}
+		},
+		{
+			"slug": "essen-maerkte",
+			"name": {
+				"de": "Essen und Märkte",
+				"en": "Food and markets"
+			}
+		},
+		{
+			"slug": "feste",
+			"name": {
+				"de": "Feste",
+				"en": "Festivals and celebrations"
+			}
+		},
+		{
+			"slug": "gottesdienste",
+			"name": {
+				"de": "Gottesdienste",
+				"en": "Church services"
+			}
+		},
+		{
+			"slug": "politik",
+			"name": {
+				"de": "Politik",
+				"en": "Politics"
+			}
+		},
+		{
+			"slug": "ausstellungen",
+			"name": {
+				"de": "Ausstellungen",
+				"en": "Exhibitions"
+			}
 		}
 	]
 }

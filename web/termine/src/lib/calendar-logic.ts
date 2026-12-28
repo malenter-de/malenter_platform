@@ -2,7 +2,7 @@
 // the calendar portal. Re-exports date-keys and url-safety helpers so callers
 // keep one import point. Computes no rules about dates.
 
-import type { CalendarDate, EventText, Feed } from "./api/types.ts";
+import type { CalendarDate, EventText, Feed, Tag } from "./api/types.ts";
 import {
 	addDaysToDateKey,
 	addMonthsToMonthKey,
@@ -33,9 +33,11 @@ export interface CalendarFilters {
 	readonly ort: string;
 	readonly art: string;
 	readonly quelle: string;
+	readonly thema?: readonly string[];
 }
 
 export interface UrlViewState extends CalendarFilters {
+	readonly thema: readonly string[];
 	readonly ansicht: ViewMode;
 	readonly monat: string;
 	readonly tag: string;
@@ -86,7 +88,11 @@ export function normalizeSearchText(input: string): string {
 }
 
 /** Precompute a single normalized search haystack per CalendarDate for O(n) fast search. */
-export function buildSearchHaystack(d: CalendarDate, villageLabel?: string | null): string {
+export function buildSearchHaystack(
+	d: CalendarDate,
+	villageLabel?: string | null,
+	tagMap?: ReadonlyMap<string, Tag>,
+): string {
 	const parts: string[] = [d.title, d.source.name];
 	if (d.place) {
 		parts.push(d.place.name);
@@ -97,6 +103,15 @@ export function buildSearchHaystack(d: CalendarDate, villageLabel?: string | nul
 	if (d.organiser) parts.push(d.organiser);
 	for (const fs of d.further_sources) {
 		parts.push(fs.name);
+	}
+	if (d.tags) {
+		for (const slug of d.tags) {
+			parts.push(slug);
+			const meta = tagMap?.get(slug);
+			if (meta) {
+				parts.push(meta.name.de, meta.name.en);
+			}
+		}
 	}
 	return normalizeSearchText(parts.join(" "));
 }
@@ -111,6 +126,7 @@ export function prepareDateIndex(
 	todayKey: string,
 	villageLabels: Readonly<Record<string, string>>,
 	texts?: readonly EventText[],
+	tags?: readonly Tag[],
 ): PreparedDate[] {
 	const normalizedTexts = new Map<string, string>();
 	if (texts) {
@@ -121,6 +137,7 @@ export function prepareDateIndex(
 			}
 		}
 	}
+	const tagMap = tags && tags.length > 0 ? new Map(tags.map((t) => [t.slug, t])) : undefined;
 	const entries: PreparedDate[] = new Array(dates.length);
 	for (let i = 0; i < dates.length; i += 1) {
 		const d = dates[i];
@@ -129,7 +146,7 @@ export function prepareDateIndex(
 		entries[i] = {
 			date: d,
 			titleHaystack: normalizeSearchText(d.title),
-			haystack: buildSearchHaystack(d, d.place?.village ? villageLabels[d.place.village] : null),
+			haystack: buildSearchHaystack(d, d.place?.village ? villageLabels[d.place.village] : null, tagMap),
 			textHaystack: normalizedTexts.get(d.event) ?? "",
 			effectiveEndOn,
 			displayDay,
@@ -164,6 +181,7 @@ export function filterPreparedDates(
 	includePast = false,
 ): PreparedDate[] {
 	const tokens = filters.q.trim() ? normalizeSearchText(filters.q).split(" ").filter(Boolean) : [];
+	const selectedTags = filters.thema && filters.thema.length > 0 ? new Set(filters.thema) : null;
 	let rangeStart: string | null = null;
 	let rangeEnd: string | null = null;
 	if (filters.zeit === "heute") {
@@ -177,6 +195,15 @@ export function filterPreparedDates(
 		rangeStart = todayKey;
 		rangeEnd = getMonthRange(todayKey.slice(0, 7)).endKey;
 	}
+	const matchesSelectedTags = (d: CalendarDate): boolean => {
+		if (!selectedTags) return true;
+		const eventTags = d.tags;
+		if (!eventTags || eventTags.length === 0) return false;
+		for (let k = 0; k < eventTags.length; k += 1) {
+			if (selectedTags.has(eventTags[k])) return true;
+		}
+		return false;
+	};
 	if (tokens.length === 0) {
 		const out: PreparedDate[] = [];
 		for (let i = 0; i < entries.length; i += 1) {
@@ -187,6 +214,7 @@ export function filterPreparedDates(
 			if (filters.ort && d.place?.village !== filters.ort) continue;
 			if (filters.art && d.category !== filters.art) continue;
 			if (filters.quelle && d.source.id !== filters.quelle) continue;
+			if (!matchesSelectedTags(d)) continue;
 			out.push(entry);
 		}
 		return out;
@@ -202,6 +230,7 @@ export function filterPreparedDates(
 		if (filters.ort && d.place?.village !== filters.ort) continue;
 		if (filters.art && d.category !== filters.art) continue;
 		if (filters.quelle && d.source.id !== filters.quelle) continue;
+		if (!matchesSelectedTags(d)) continue;
 		let matched = true;
 		let titleHits = 0;
 		for (let t = 0; t < tokens.length; t += 1) {
@@ -286,6 +315,8 @@ export interface InitialSsrWindow {
 	readonly remainingUpcomingCount: number;
 	/** Whole-file upcoming counts per feed slug so SSR SubscribeBox never undercounts cut feeds (M3). */
 	readonly fullFeedCounts: Readonly<Record<string, number>>;
+	/** Whole-file upcoming tag slugs so SSR Thema filter matches live hydration without CLS. */
+	readonly fullUpcomingTagSlugs: readonly string[];
 }
 
 /**
@@ -306,6 +337,13 @@ export function selectInitialSsrWindow(
 	const allUpcoming = allGroups.flatMap((g) => g.dates);
 	const totalUpcomingCount = allUpcoming.length;
 	const fullFeedCounts = Object.fromEntries(countUpcomingByFeed(allUpcoming));
+	const upcomingTagSlugSet = new Set<string>();
+	for (const d of allUpcoming) {
+		if (!d.tags) continue;
+		for (const slug of d.tags) {
+			upcomingTagSlugSet.add(slug);
+		}
+	}
 
 	const initialDates: CalendarDate[] = [];
 	let includedGroupCount = 0;
@@ -334,6 +372,7 @@ export function selectInitialSsrWindow(
 		totalUpcomingCount,
 		remainingUpcomingCount: totalUpcomingCount - initialDates.length,
 		fullFeedCounts,
+		fullUpcomingTagSlugs: [...upcomingTagSlugSet],
 	};
 }
 

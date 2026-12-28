@@ -21,12 +21,11 @@ interface Props {
 const { locale, data, portal, builtEventIds } = Astro.props;
 const entry = PAGE_BY_KEY.home;
 const todayKey = getBerlinDateKey(data.buildNowIso);
-const { initialDates, moreMonths, totalUpcomingCount, remainingUpcomingCount, fullFeedCounts } = selectInitialSsrWindow(
-	data.dates.dates,
-	todayKey,
-);
+const { initialDates, moreMonths, totalUpcomingCount, remainingUpcomingCount, fullFeedCounts, fullUpcomingTagSlugs } =
+	selectInitialSsrWindow(data.dates.dates, todayKey);
 const initialEventIds = new Set(initialDates.map((d) => d.event));
 const initialTexts = (data.dates.texts ?? []).filter((entry) => initialEventIds.has(entry.event));
+const initialTags = data.dates.tags ?? [];
 
 const description = fill(entry.descriptions[locale], { municipality: portal.municipality });
 const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.length},sources=${data.sources.sources.length}`;
@@ -48,6 +47,8 @@ const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.le
 		municipality={portal.municipality}
 		{initialDates}
 		{initialTexts}
+		{initialTags}
+		initialUpcomingTagSlugs={fullUpcomingTagSlugs}
 		initialWrittenAt={data.dates.written_at}
 		initialTodayKey={todayKey}
 		fixedNowIso={data.fixedNowIso}

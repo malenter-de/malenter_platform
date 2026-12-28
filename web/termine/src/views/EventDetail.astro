@@ -12,12 +12,15 @@ import { getBerlinDateKey, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts
 import { analyzeEventSeries } from "../lib/event-series.ts";
 import {
 	buildEventJsonLd,
+	buildTagMap,
 	buildVillageLabelMap,
 	formatCategoryLabel,
 	formatCorrectedFields,
 	formatDateTimeBerlin,
 	formatDayHeading,
+	formatTagLabel,
 	formatVillageLabel,
+	tagFilterRoute,
 } from "../lib/format.ts";
 import { resolveCalendarLicence } from "../lib/licences.ts";
 import { findEventText, linkifyPlainText } from "../lib/text-format.ts";
@@ -54,6 +57,13 @@ const canonicalUrl = new URL(alternates[locale], Astro.site ?? portal.site).href
 const jsonLd = buildEventJsonLd(occurrences, canonicalUrl, primarySourceInfo, eventText);
 
 const categoryLabel = formatCategoryLabel(primary.category, locale, data.feeds.feeds);
+const tagMap = buildTagMap(data.dates.tags);
+const eventTagSlugs = [...new Set(occurrences.flatMap((occ) => occ.tags ?? []))];
+const eventTags = eventTagSlugs.map((slug) => ({
+	slug,
+	label: formatTagLabel(slug, locale, tagMap),
+	href: tagFilterRoute(locale, slug),
+}));
 const commonVillageLabel = formatVillageLabel(seriesInfo.commonPlace?.village, villageLabels);
 const safeCommonSourceUrl = safeHttpUrl(seriesInfo.commonSource.url);
 const feedbackUrl = portal.feedback[locale];
@@ -89,6 +99,15 @@ const moreSummary =
 			{seriesInfo.allTentative && <span class="cal-badge cal-badge-warning">{t.home.statusTentative}</span>}
 		</div>
 		<h1 class="display-lg">{seriesInfo.allStruck ? <s>{primary.title}</s> : primary.title}</h1>
+		{eventTags.length > 0 && (
+			<div class="cal-tags" data-event-tags>
+				{eventTags.map((tag) => (
+					<span class="cal-tag" data-event-tag={tag.slug} data-tag-href={tag.href}>
+						{tag.label}
+					</span>
+				))}
+			</div>
+		)}
 		{primary.summary && <p class="lead">{primary.summary}</p>}
 	</header>
 
@@ -349,4 +368,6 @@ const moreSummary =
 	<p>
 		<a class="cal-source-link" href={PAGE_BY_KEY.home.paths[locale]}>← {t.event.backToList}</a>
 	</p>
+
+	{eventTags.length > 0 && <script>import { enhanceTagLinks } from "../lib/tag-links.ts"; enhanceTagLinks();</script>}
 </Layout>

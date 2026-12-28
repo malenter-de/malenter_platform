@@ -10,6 +10,7 @@ export type Change = components["schemas"]["Change"];
 export type CouncilMeeting = components["schemas"]["CouncilMeeting"];
 export type CalendarDate = components["schemas"]["CalendarDate"];
 export type EventText = components["schemas"]["EventText"];
+export type Tag = components["schemas"]["Tag"];
 export type DateList = components["schemas"]["DateList"];
 export type Feed = components["schemas"]["Feed"];
 export type FeedList = components["schemas"]["FeedList"];

@@ -23,5 +23,6 @@ export type {
 	SourceKind,
 	SourceList,
 	SourceRef,
+	Tag,
 	Text,
 } from "./types.ts";

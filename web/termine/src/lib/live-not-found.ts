@@ -9,7 +9,7 @@ import { copy } from "../copy/index.ts";
 import { eventIcsRoute, eventRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type { CalendarDate, DateList, EventText } from "./api/types.ts";
+import type { CalendarDate, DateList, EventText, Tag } from "./api/types.ts";
 import {
 	compareDatesWithinDay,
 	fetchValidDateList,
@@ -18,7 +18,14 @@ import {
 	safeHttpUrl,
 	urlHost,
 } from "./calendar-logic.ts";
-import { formatDateTimeRange, formatDayHeading, formatMultiDayUntil } from "./format.ts";
+import {
+	buildTagMap,
+	formatDateTimeRange,
+	formatDayHeading,
+	formatMultiDayUntil,
+	formatTagLabel,
+	tagFilterRoute,
+} from "./format.ts";
 import { resolveCalendarLicence } from "./licences.ts";
 import { findEventText, linkifyPlainText } from "./text-format.ts";
 
@@ -156,6 +163,7 @@ function renderResolvedEvent(
 	redirected: boolean,
 	occurrences: readonly CalendarDate[],
 	eventText: EventText | null,
+	tags?: readonly Tag[],
 ): void {
 	const t = copy[locale];
 	const primary = occurrences[0];
@@ -184,6 +192,25 @@ function renderResolvedEvent(
 	if (allStruck) h1.append(el("s", {}, primary.title));
 	else h1.textContent = primary.title;
 	header.append(h1);
+	const eventTagSlugs = [...new Set(occurrences.flatMap((occ) => occ.tags ?? []))];
+	if (eventTagSlugs.length > 0) {
+		const tagMap = buildTagMap(tags);
+		const tagRow = el("div", { class: "cal-tags", "data-event-tags": "true" });
+		for (const slug of eventTagSlugs) {
+			tagRow.append(
+				el(
+					"a",
+					{
+						class: "cal-tag cal-tag-link",
+						href: tagFilterRoute(locale, slug),
+						"data-event-tag": slug,
+					},
+					formatTagLabel(slug, locale, tagMap),
+				),
+			);
+		}
+		header.append(tagRow);
+	}
 	if (primary.summary) header.append(el("p", { class: "lead" }, primary.summary));
 
 	const notice = el(
@@ -306,5 +333,13 @@ export async function hydrateNotFoundEvent(): Promise<void> {
 		return;
 	}
 	const eventText = findEventText(dateList.texts, resolved.targetId);
-	renderResolvedEvent(root, locale, resolved.targetId, resolved.redirected, resolved.occurrences, eventText);
+	renderResolvedEvent(
+		root,
+		locale,
+		resolved.targetId,
+		resolved.redirected,
+		resolved.occurrences,
+		eventText,
+		dateList.tags,
+	);
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
 import { copy } from "../copy/index.ts";
-import type { CalendarDate, EventText, Feed, Source } from "../lib/api/types.ts";
+import type { CalendarDate, EventText, Feed, Source, Tag } from "../lib/api/types.ts";
 import {
 	addMonthsToMonthKey,
 	buildMonthDayMap,
@@ -26,6 +26,9 @@ interface Props {
 	feeds: readonly Feed[];
 	sourceMap: Readonly<Record<string, Source>>;
 	villageLabels: Readonly<Record<string, string>>;
+	tagMap?: ReadonlyMap<string, Tag>;
+	jsEnabled?: boolean;
+	onSelectTag?: (slug: string) => void;
 	builtEventSet: ReadonlySet<string>;
 	onChangeMonth: (nextMonth: string) => void;
 	onSelectDay: (dayKey: string) => void;
@@ -42,6 +45,9 @@ const {
 	feeds,
 	sourceMap,
 	villageLabels,
+	tagMap,
+	jsEnabled = false,
+	onSelectTag,
 	builtEventSet,
 	onChangeMonth,
 	onSelectDay,
@@ -210,6 +216,9 @@ function entryPrefix(d: CalendarDate): string {
 						{feeds}
 						{sourceMap}
 						{villageLabels}
+						{tagMap}
+						{jsEnabled}
+						{onSelectTag}
 						{builtEventSet}
 						{referenceYear}
 						{todayKey}
