@@ -124,6 +124,7 @@ def test_termine_texts_load_join_release_and_publish_on_postgres(
     termine_helpers: Any,
 ) -> None:
     """Migration 0040 stores, releases, freezes and publishes texts with joined fallback."""
+    db.upgrade(database_url, "head")
     inst_dir = _write_instance(tmp_path)
     t0 = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
     t1 = t0 + timedelta(hours=2)
@@ -193,7 +194,11 @@ def test_termine_texts_load_join_release_and_publish_on_postgres(
     pub_club = compute_public_id("club", "club-1")
     pub_tour = compute_public_id("tourism", "tour-1")
     with psycopg.connect(db.psycopg_url(database_url)) as conn:
-        set_event_join(conn, child_public_id=pub_tour, leader_public_id=pub_club, by="Tester")
+        ids = {
+            str(public_id): event_id
+            for public_id, event_id in conn.execute("SELECT public_id, id FROM termine.event")
+        }
+        set_event_join(conn, ids[str(pub_tour)], ids[str(pub_club)], updated_at=t0)
         conn.commit()
         council_text = conn.execute(
             "SELECT text FROM termine.event WHERE title = 'Sitzung Rat'"
@@ -206,6 +211,8 @@ def test_termine_texts_load_join_release_and_publish_on_postgres(
             "release",
             "--instance",
             str(inst_dir),
+            "--released-by",
+            "Tester",
             "--out",
             str(rel_out),
             "--as-of",

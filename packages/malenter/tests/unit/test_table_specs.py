@@ -2397,7 +2397,8 @@ def test_migration_0030_adds_termine_event_joined_into_and_updates_comments(
     """Revision 0030 adds termine.event.joined_into, non-self check and single-source comments."""
     specs_by_table = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
     event_cols = [c["name"] for c in specs_by_table["termine.event"]["columns"]]
-    assert event_cols[-1] == "joined_into"
+    assert "joined_into" in event_cols
+    assert event_cols.index("joined_into") < event_cols.index("text")
     joined_col = next(
         c for c in specs_by_table["termine.event"]["columns"] if c["name"] == "joined_into"
     )

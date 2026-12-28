@@ -19,10 +19,6 @@ columns:
     type: text
     nullable: true
     description: A short text of our own; never the source's.
-  - name: text
-    type: text
-    nullable: true
-    description: Plain description text from the leading source when `texts = true` and permitted by licence; null otherwise.
   - name: category
     type: text
     description: The one category that decides its feeds, from the instance's list.
@@ -73,3 +69,7 @@ columns:
       null for a shown event. Never references itself or an event that is itself
       joined.
     references: termine.event.id
+  - name: text
+    type: text
+    nullable: true
+    description: Plain description text from the leading source when `texts = true` and permitted by licence; null otherwise.
