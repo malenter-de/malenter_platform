@@ -324,3 +324,167 @@ def test_points_rounding_ties_half_up_and_from_exact_counts() -> None:
     assert str(round_diff_percent(1000, 100000, 1001, 100000)) == "0.0"
     # Pre-rounded shares would give 10.1 - 10.0 = 0.1, but exact diff is 10.06 - 10.04 = 0.02 -> 0.0!
     assert round_diff_percent(1006, 10000, 1004, 10000) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("field_name", "override"),
+    [
+        ("entitled", 301),
+        ("voters", 211),
+        ("invalid", 11),
+        ("valid", 201),
+    ],
+)
+def test_reference_official_total_check_catches_every_turnout_field_mismatch(
+    field_name: str,
+    override: int,
+) -> None:
+    """Every turnout field (entitled, voters, invalid, valid) fails the official-total check."""
+    ref = _sample_ref_input()
+    kwargs = {
+        "area_key": "900000000000",
+        "election_kind": "federal",
+        "year": 2025,
+        "contest_kind": "second_vote",
+        "official_url": "https://example.invalid/official",
+        "entitled": 300,
+        "voters": 210,
+        "invalid": 10,
+        "valid": 200,
+        "votes_by_party": {"partei-a": 100, "partei-b": 80, "partei-c": 20},
+    }
+    kwargs[field_name] = override
+    expected = {("900000000000", "federal", 2025): OfficialExpectedTotal(**kwargs)}  # type: ignore[arg-type]
+    outcome = evaluate_reference_official_totals((ref,), official_totals=expected)
+    assert outcome is not None
+    assert outcome.passed is False
+    assert outcome.status == "failed"
+    assert outcome.note is not None and f"{field_name}: got" in outcome.note
+
+
+def test_place_counted_with_other_refuses_comparison_against_municipality_and_country() -> None:
+    """A place counted with another ballot box refuses comparison against both municipality and country."""
+    from malenter.instance import AreaConfig
+    from wahlen.answers import get_election, prepare_wahlen_data
+    from wahlen.math_rules import REASON_COUNTED_WITH_OTHER
+    from wahlen.model import NoteRow, ReleaseMeta
+
+    p_a = PartyIdentity("partei-a", "A", "Partei A", "party", ("A",))
+    p_b = PartyIdentity("partei-b", "B", "Partei B", "party", ("B",))
+    reg = build_party_registry([p_a, p_b])
+    ref = _sample_ref_input(a_votes=100, b_votes=80, c_votes=20, valid=200)
+    election = ElectionInput(
+        slug="test-2025",
+        kind="federal",
+        election_date=date(2025, 2, 23),
+        round=1,
+        title=BilingualText(de="Test 2025", en="Test 2025"),
+        result_status="final",
+        contests=(
+            ContestRow(
+                "second_vote",
+                2,
+                (
+                    OptionRow(1, "list", "Partei A", "A", "A"),
+                    OptionRow(2, "list", "Partei B", "B", "B"),
+                ),
+            ),
+        ),
+        units=(
+            UnitRow(
+                area_key="910010001001",
+                number="001",
+                printed_name=None,
+                kind="ballot_box",
+                postal_mode="separate",
+                source_ref="line 2",
+                contests=(
+                    UnitContestRow(
+                        "second_vote",
+                        2,
+                        TurnoutRow(entitled=100, voters=60, invalid=0, valid=60),
+                        (VoteRow(1, 40), VoteRow(2, 20)),
+                    ),
+                ),
+            ),
+            UnitRow(
+                area_key="910010001001",
+                number="901",
+                printed_name=None,
+                kind="postal",
+                postal_mode="separate",
+                source_ref="line 3",
+                contests=(
+                    UnitContestRow(
+                        "second_vote",
+                        2,
+                        TurnoutRow(entitled=0, voters=40, invalid=0, valid=40),
+                        (VoteRow(1, 20), VoteRow(2, 20)),
+                    ),
+                ),
+            ),
+        ),
+        printed_totals=(),
+        notes=(
+            NoteRow(
+                code="merged_ballot_box",
+                message="Unit 001 counted together with another district.",
+                source_ref="line 2",
+            ),
+        ),
+        sources=(
+            SourceMeta(
+                id="ref-src",
+                publisher="Test",
+                title="Test",
+                official_url="https://example.invalid/ref",
+                sha256="a" * 64,
+                retrieved_on=date(2026, 1, 1),
+                licence="CC-BY-4.0",
+                channel="official",
+                role="primary",
+            ),
+        ),
+        references=(ref,),
+    )
+    places_cfg = PlacesConfig(
+        places=(
+            PlaceDef(
+                slug="ort",
+                name="Ort",
+                periods=(
+                    PlacePeriod(
+                        from_date=date(2020, 1, 1),
+                        to_date=None,
+                        numbers=("001",),
+                        evidence=BilingualText(de="Bezirk 001.", en="District 001."),
+                        comparable_with_next=True,
+                        break_reason=None,
+                    ),
+                ),
+            ),
+        ),
+        unresolved=(),
+    )
+    data = prepare_wahlen_data(
+        release=ReleaseMeta(
+            label="2026-01-01.1",
+            released_at="2026-01-01T00:00:00Z",
+            licence="CC-BY-4.0",
+        ),
+        area=AreaConfig(ars="910010001001", name="Testdorf", level="municipality"),
+        elections=(election,),
+        places_config=places_cfg,
+        party_registry=reg,
+        official_totals={},
+    )
+    detail = get_election(data, "910010001001", "test-2025")
+    place_entry = detail["places"][0]
+    for opt in place_entry["contests"][0]["options"]:
+        against_by_area = {a["area_key"]: a for a in opt["against"]}
+        assert set(against_by_area) == {"910010001001", "900000000000"}
+        for key in ("910010001001", "900000000000"):
+            entry = against_by_area[key]
+            assert entry["points"] is None
+            assert entry["share_percent"] is None
+            assert entry["reason"] == REASON_COUNTED_WITH_OTHER.to_dict()

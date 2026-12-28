@@ -76,6 +76,9 @@ def test_total_federal_zip_all_bases_bezirksart_and_prefix_filter(tmp_path: Path
     assert by_b["ballot_box"].voters_with_card == 19
     assert by_b["postal"].voters == 100
     assert by_b["all"].voters == 500
+    assert by_b["ballot_box"].invalid == 4
+    assert by_b["postal"].invalid == 1
+    assert by_b["all"].invalid == 5
     assert by_b["ballot_box"].valid == 396
     assert by_b["postal"].valid == 99
     assert by_b["all"].valid == 495
@@ -86,6 +89,7 @@ def test_total_federal_zip_all_bases_bezirksart_and_prefix_filter(tmp_path: Path
     # First vote is totalled too
     first_ct = next(c for c in whole.totals if c.contest_kind == "first_vote")
     f_all = next(b for b in first_ct.bases if b.basis == "all")
+    assert f_all.invalid == 4
     assert f_all.valid == 496
     assert [v.votes for v in f_all.votes] == [245, 251]
 
@@ -97,6 +101,7 @@ def test_total_federal_zip_all_bases_bezirksart_and_prefix_filter(tmp_path: Path
     assert st_all.districts == 3
     assert st_all.entitled == 400
     assert st_all.voters == 310
+    assert st_all.invalid == 2
     assert st_all.valid == 308
     assert [v.votes for v in st_all.votes] == [184, 124]
 

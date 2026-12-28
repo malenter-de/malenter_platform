@@ -2,7 +2,8 @@
 
 Holds whole-country totals across all eleven archived federal and European
 elections (2002–2025) against the independently summed expected figures in
-``national_totals_expected.json`` across ``all``, ``ballot_box`` and ``postal``.
+``national_totals_expected.json`` across ``all``, ``ballot_box`` and ``postal``,
+and verifies ``invalid == voters - valid`` on every basis.
 Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` is unset.
 """
 
@@ -88,6 +89,8 @@ def test_total_federal_zip_matches_expected_national_totals_all_eleven_elections
             assert got.entitled == exp["entitled"], f"{key} {basis_name} entitled"
             assert got.voters == exp["voters"], f"{key} {basis_name} voters"
             assert got.valid == exp["valid_votes"], f"{key} {basis_name} valid"
+            assert got.invalid is not None, f"{key} {basis_name} invalid missing"
+            assert got.invalid == exp["voters"] - exp["valid_votes"], f"{key} {basis_name} invalid"
 
             got_opts = {pos_to_name[v.option_position]: v.votes for v in got.votes}
             exp_opts = {k: v for k, v in exp.items() if k not in _META_KEYS}
