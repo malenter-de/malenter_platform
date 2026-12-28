@@ -66,10 +66,10 @@ def _deduplicate_records(
     *,
     source_id: str,
     findings: list[CheckFinding],
-) -> list[tuple[int, EventRecord]]:
+) -> list[EventRecord]:
     seen: set[str] = set()
-    unique: list[tuple[int, EventRecord]] = []
-    for idx, rec in enumerate(records):
+    unique: list[EventRecord] = []
+    for rec in records:
         if rec.key in seen:
             findings.append(
                 CheckFinding(
@@ -81,7 +81,7 @@ def _deduplicate_records(
             )
             continue
         seen.add(rec.key)
-        unique.append((idx, rec))
+        unique.append(rec)
     return unique
 
 
@@ -187,13 +187,9 @@ def load_reading(
                 findings=tuple(findings),
             )
 
-        deduped_indexed = _deduplicate_records(
-            reading.records, source_id=source.id, findings=findings
-        )
-        deduped = [rec for _idx, rec in deduped_indexed]
+        deduped = _deduplicate_records(reading.records, source_id=source.id, findings=findings)
         effective_texts = {
-            rec.key: resolve_record_text(rec, record_idx=idx, source=source, notes=reading.notes)
-            for idx, rec in deduped_indexed
+            rec.key: resolve_record_text(rec, source=source, notes=reading.notes) for rec in deduped
         }
         grouped: dict[str, list[EventRecord]] = defaultdict(list)
         for rec in deduped:

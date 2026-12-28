@@ -6,8 +6,8 @@ Splits cleaning into two explicit paths:
   ``<`` characters, decodes only semicolon-terminated entities once.
 - HTML (destination.one ``text/html``, RSS ``description``, Tribe, JSON-LD, or
   plain text containing a tag from the fixed HTML element list): parses HTML
-  once with source line breaks treated as spaces, ``<br>`` as a single line
-  break, block/list tags as paragraph/line breaks, and ``<script>``/``<style>``
+  once with source line breaks treated as spaces (kept where the text holds no
+  tag that breaks a line), ``<br>`` as a single line break, block/list tags as paragraph/line breaks, and ``<script>``/``<style>``
   dropped with their contents.
 
 Both paths unwrap angle-bracketed HTTP(S) URLs and mail addresses, strip any
@@ -23,6 +23,13 @@ import html
 import re
 from html.parser import HTMLParser
 
+from event_feeds._html_tags import (
+    CELL_TAGS,
+    HTML_TAG_NAMES,
+    LINE_BREAK_TAGS,
+    PARAGRAPH_TAGS,
+    SKIP_CONTENT_TAGS,
+)
 from event_feeds.contacts import find_contact_spans, url_has_contact
 from event_feeds.models import Note
 from event_feeds.normalize import sanitize_surrogates
@@ -31,170 +38,21 @@ MAX_EVENT_TEXT_LENGTH = 5000
 _PRE_SCAN_LIMIT = 50_000
 CONTACT_PLACEHOLDER = "[Kontakt: siehe Quelle]"
 
-# Fixed list of HTML element names stripped by the reader and used to recognise
-# HTML embedded inside plain-text fields (decisions.md: H1/M1/M2/L1).
-HTML_TAG_NAMES: frozenset[str] = frozenset(
-    {
-        "a",
-        "abbr",
-        "address",
-        "applet",
-        "area",
-        "article",
-        "aside",
-        "audio",
-        "b",
-        "base",
-        "bdi",
-        "bdo",
-        "blockquote",
-        "body",
-        "br",
-        "button",
-        "canvas",
-        "caption",
-        "center",
-        "cite",
-        "code",
-        "col",
-        "colgroup",
-        "data",
-        "datalist",
-        "dd",
-        "del",
-        "details",
-        "dfn",
-        "dialog",
-        "div",
-        "dl",
-        "dt",
-        "em",
-        "embed",
-        "fieldset",
-        "figcaption",
-        "figure",
-        "font",
-        "footer",
-        "form",
-        "frame",
-        "frameset",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "head",
-        "header",
-        "hr",
-        "html",
-        "i",
-        "iframe",
-        "img",
-        "input",
-        "ins",
-        "kbd",
-        "label",
-        "legend",
-        "li",
-        "link",
-        "main",
-        "map",
-        "mark",
-        "marquee",
-        "math",
-        "menu",
-        "meta",
-        "meter",
-        "nav",
-        "noscript",
-        "object",
-        "ol",
-        "optgroup",
-        "option",
-        "output",
-        "p",
-        "param",
-        "picture",
-        "pre",
-        "progress",
-        "q",
-        "rp",
-        "rt",
-        "ruby",
-        "s",
-        "samp",
-        "script",
-        "search",
-        "section",
-        "select",
-        "small",
-        "source",
-        "span",
-        "strike",
-        "strong",
-        "style",
-        "sub",
-        "summary",
-        "sup",
-        "svg",
-        "table",
-        "tbody",
-        "td",
-        "template",
-        "textarea",
-        "tfoot",
-        "th",
-        "thead",
-        "time",
-        "title",
-        "tr",
-        "track",
-        "tt",
-        "u",
-        "ul",
-        "var",
-        "video",
-        "wbr",
-    }
-)
-
-_SKIP_CONTENT_TAGS: frozenset[str] = frozenset({"script", "style"})
-_PARAGRAPH_TAGS: frozenset[str] = frozenset(
-    {
-        "p",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "blockquote",
-        "pre",
-        "ul",
-        "ol",
-        "dl",
-        "table",
-        "section",
-        "article",
-        "header",
-        "footer",
-        "hr",
-    }
-)
-_LINE_BREAK_TAGS: frozenset[str] = frozenset({"li", "div", "tr", "dt", "dd", "thead", "tbody"})
-_CELL_TAGS: frozenset[str] = frozenset({"td", "th"})
-
 _TAG_ALT = "|".join(sorted(HTML_TAG_NAMES, key=len, reverse=True))
 _CLOSED_KNOWN_TAG_SRC = rf"</?(?:{_TAG_ALT})(?:[\s/][^>]*)?>"
-_UNCLOSED_ATTR_TAG_SRC = rf"<(?:{_TAG_ALT})\s+[^<>\n]*=[^<>]*$"
-_HTML_TAG_DETECT_RE = re.compile(rf"(?i)(?:{_CLOSED_KNOWN_TAG_SRC}|{_UNCLOSED_ATTR_TAG_SRC}|<!--)")
-_UNCLOSED_EOF_ATTR_TAG_RE = re.compile(rf"(?i){_UNCLOSED_ATTR_TAG_SRC}")
+_CLOSED_KNOWN_TAG_RE = re.compile(rf"(?i){_CLOSED_KNOWN_TAG_SRC}")
+_OPEN_ATTR_TAG_RE = re.compile(rf"(?i)<(?:{_TAG_ALT})\s+[^\n=]*=")
+_BREAKING_TAG_RE = re.compile(
+    rf"(?i)</?(?:br|{'|'.join(sorted(PARAGRAPH_TAGS | LINE_BREAK_TAGS))})(?=[\s/>])"
+)
+# What a cut may leave of a phone number or a word at the end of the text.
+_CUT_REST_LENGTH = 80
+_CUT_REST_RE = re.compile(r"(?:\s\S*|[\s\d()+/.-]+)$")
 _HTML_COMMENT_RE = re.compile(r"<!--[\s\S]*?(?:-->|$)")
 _ANGLE_TOKEN_RE = re.compile(r"[<>]")
 _TAG_HEAD_RE = re.compile(r"^(/?)([A-Za-z][A-Za-z0-9]*)([\s/>]|$)")
 _END_SKIP_TAG_RES: dict[str, re.Pattern[str]] = {
-    tag: re.compile(rf"(?i)</{tag}\s*>") for tag in _SKIP_CONTENT_TAGS
+    tag: re.compile(rf"(?i)</{tag}\s*>") for tag in SKIP_CONTENT_TAGS
 }
 
 # Semicolon-terminated HTML character references only (prevents ?id=7&section=4&copy=2 corruption).
@@ -217,6 +75,23 @@ _NEIGHBOURING_CONTACTS_RE = re.compile(
     r"\[Kontakt: siehe Quelle\])+",
     re.IGNORECASE,
 )
+
+
+def _unclosed_tag_start(text: str, end: int) -> int | None:
+    """Return where a known tag with an attribute opens that ``text[:end]`` never closes."""
+    start = text.rfind("<", 0, end)
+    if start < 0 or text.find(">", start, end) >= 0:
+        return None
+    return start if _OPEN_ATTR_TAG_RE.match(text, start, end) else None
+
+
+def _holds_html(text: str) -> bool:
+    """Return True if ``text`` holds a tag of the fixed list or a comment, in linear time."""
+    if "<" not in text:
+        return False
+    # Without a ">" behind it no tag is closed; the search would run to the end from each "<".
+    closed = _CLOSED_KNOWN_TAG_RE.search(text, 0, text.rfind(">") + 1) is not None
+    return closed or "<!--" in text or _unclosed_tag_start(text, len(text)) is not None
 
 
 def _decode_semicolon_entities_once(text: str) -> str:
@@ -248,8 +123,9 @@ def _href_is_contact(href: str, *, country: str) -> bool:
 class _HtmlToPlainParser(HTMLParser):
     """Parse HTML once into plain text: source newlines -> spaces, br/p/li -> breaks."""
 
-    def __init__(self, *, country: str) -> None:
+    def __init__(self, *, country: str, keep_lines: bool = False) -> None:
         super().__init__(convert_charrefs=True)
+        self._keep_lines = keep_lines
         self._country = country
         self._parts: list[str] = []
         self._emitted_len = 0
@@ -269,11 +145,13 @@ class _HtmlToPlainParser(HTMLParser):
         if self._emitted_len > _PRE_SCAN_LIMIT:
             self.pre_truncated = True
             return
-        # In HTML mode, source line breaks are ordinary whitespace, never line breaks.
-        chunk = chunk.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+        chunk = chunk.replace("\r\n", "\n").replace("\r", "\n")
+        if not self._keep_lines:
+            # In HTML, source line breaks are ordinary whitespace, never line breaks.
+            chunk = chunk.replace("\n", " ")
         if not chunk.strip():
             if self._parts and self._pending_breaks == 0:
-                self._append_part(" ")
+                self._append_part(chunk if self._keep_lines else " ")
             return
         if self._pending_breaks > 0:
             if self._parts:
@@ -301,7 +179,7 @@ class _HtmlToPlainParser(HTMLParser):
         low = tag.lower()
         if self._skip_tag is not None:
             return
-        if low in _SKIP_CONTENT_TAGS:
+        if low in SKIP_CONTENT_TAGS:
             self._skip_tag = low
             return
         if low == "a":
@@ -317,9 +195,9 @@ class _HtmlToPlainParser(HTMLParser):
             if self._parts:
                 self._pending_breaks = min(self._pending_breaks + 1, 2)
             return
-        if low in _PARAGRAPH_TAGS:
+        if low in PARAGRAPH_TAGS:
             self._pending_breaks = max(self._pending_breaks, 2)
-        elif low in _LINE_BREAK_TAGS:
+        elif low in LINE_BREAK_TAGS:
             self._pending_breaks = max(self._pending_breaks, 1)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -330,9 +208,9 @@ class _HtmlToPlainParser(HTMLParser):
             if self._parts:
                 self._pending_breaks = min(self._pending_breaks + 1, 2)
             return
-        if low in _PARAGRAPH_TAGS:
+        if low in PARAGRAPH_TAGS:
             self._pending_breaks = max(self._pending_breaks, 2)
-        elif low in _LINE_BREAK_TAGS:
+        elif low in LINE_BREAK_TAGS:
             self._pending_breaks = max(self._pending_breaks, 1)
 
     def handle_endtag(self, tag: str) -> None:
@@ -345,11 +223,11 @@ class _HtmlToPlainParser(HTMLParser):
             had_contact, start_idx = self._anchor_contacts.pop()
             self._flush_anchor_contact(had_contact, start_idx)
             return
-        if low in _PARAGRAPH_TAGS:
+        if low in PARAGRAPH_TAGS:
             self._pending_breaks = max(self._pending_breaks, 2)
-        elif low in _LINE_BREAK_TAGS:
+        elif low in LINE_BREAK_TAGS:
             self._pending_breaks = max(self._pending_breaks, 1)
-        elif low in _CELL_TAGS:
+        elif low in CELL_TAGS:
             self._emit_text(" ")
 
     def handle_data(self, data: str) -> None:
@@ -362,12 +240,16 @@ class _HtmlToPlainParser(HTMLParser):
         return "".join(self._parts)
 
 
-def _parse_html_once(raw: str, *, country: str) -> tuple[str, bool, bool]:
-    """Parse HTML once, protecting bare non-entity ampersands and angle-bracketed links/mails."""
+def _parse_html_once(raw: str, *, country: str, keep_lines: bool = False) -> tuple[str, bool, bool]:
+    """Parse HTML once, protecting bare non-entity ampersands and angle-bracketed links/mails.
+
+    ``keep_lines`` is for a text without a tag that breaks a line: its own line breaks are
+    the only ones it has, whether the source calls the field plain or HTML.
+    """
     prepared = _unwrap_angle_links_and_mails(raw)
     # Protect bare '&' not starting a semicolon-terminated entity so ?id=7&section=4&copy=2 stays intact.
     prepared = _BARE_AMP_RE.sub("&amp;", prepared)
-    parser = _HtmlToPlainParser(country=country)
+    parser = _HtmlToPlainParser(country=country, keep_lines=keep_lines)
     parser.feed(prepared)
     parser.close()
     text = parser.result()
@@ -448,7 +330,7 @@ def _strip_known_html_tags_to_fixpoint(text: str) -> str:
         is_self_closing = _buf_tail_ends_with(buf, start + 1, "/")
         open_lt.pop()
         del buf[start:]
-        if not is_closing and name in _SKIP_CONTENT_TAGS and not is_self_closing:
+        if not is_closing and name in SKIP_CONTENT_TAGS and not is_self_closing:
             end_match = _END_SKIP_TAG_RES[name].search(text, cursor)
             if end_match is None:
                 cursor = len(text)
@@ -459,9 +341,10 @@ def _strip_known_html_tags_to_fixpoint(text: str) -> str:
     result = "".join(buf)
     if "<!--" in result:
         result = _HTML_COMMENT_RE.sub("", result)
-    if "<" in result:
-        result = _UNCLOSED_EOF_ATTR_TAG_RE.sub("", result)
-    return result
+    end = len(result)
+    while (start := _unclosed_tag_start(result, end)) is not None:
+        end = start
+    return result[:end]
 
 
 def _normalize_lines(text: str) -> str | None:
@@ -538,11 +421,14 @@ def clean_event_text(
         return None
     safe = sanitize_surrogates(raw, record_idx=record_idx, field="text", notes=notes)
 
-    use_html = is_html or (_HTML_TAG_DETECT_RE.search(safe) is not None)
+    use_html = is_html or _holds_html(safe)
     html_removed_contact = False
     pre_truncated = False
     if use_html:
-        plain, html_removed_contact, pre_truncated = _parse_html_once(safe, country=country)
+        keep_lines = _BREAKING_TAG_RE.search(safe) is None
+        plain, html_removed_contact, pre_truncated = _parse_html_once(
+            safe, country=country, keep_lines=keep_lines
+        )
     else:
         plain = _decode_semicolon_entities_once(safe)
         plain = _unwrap_angle_links_and_mails(plain)
@@ -553,7 +439,9 @@ def clean_event_text(
         return None
 
     if len(normalized) > _PRE_SCAN_LIMIT:
-        normalized = normalized[:_PRE_SCAN_LIMIT]
+        edge = _PRE_SCAN_LIMIT - _CUT_REST_LENGTH
+        rest = _CUT_REST_RE.sub("", normalized[edge:_PRE_SCAN_LIMIT])
+        normalized = normalized[:edge] + rest
         pre_truncated = True
 
     replaced, contact_removed = _replace_contacts(normalized, country=country)
@@ -565,9 +453,10 @@ def clean_event_text(
             return None
         replaced = renormalized
 
-    final_text, truncated = _truncate_at_word(replaced, max_length=MAX_EVENT_TEXT_LENGTH)
+    limit = MAX_EVENT_TEXT_LENGTH - 1 if pre_truncated else MAX_EVENT_TEXT_LENGTH
+    final_text, truncated = _truncate_at_word(replaced, max_length=limit)
     if truncated or pre_truncated:
         if not truncated:
-            final_text, _ = _truncate_at_word(f"{final_text} ", max_length=MAX_EVENT_TEXT_LENGTH)
+            final_text = f"{final_text.rstrip()}…"
         notes.append(Note(code="text_truncated", record=record_idx, field="text"))
     return final_text or None

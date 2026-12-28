@@ -105,10 +105,11 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 					const input = document.getElementById('cal-search');
 					const count = () => document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
 					const type = (value) => new Promise((resolve) => {
+						const before = count();
 						const t0 = performance.now();
 						input.value = value;
 						input.dispatchEvent(new Event('input', { bubbles: true }));
-						requestAnimationFrame(() => resolve({ after: count(), elapsed: performance.now() - t0 }));
+						requestAnimationFrame(() => resolve({ before, after: count(), elapsed: performance.now() - t0 }));
 					});
 					const out = [];
 					for (let i = 0; i < 3; i += 1) {
@@ -118,6 +119,7 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 					return out;
 				})()`);
 				for (const run of textRuns) {
+					assert.notEqual(run.after, run.before, "hit count must update after searching the texts");
 					assert.match(run.after, /^\d[\d.]* Termine$/, `expected numeric hit count, got ${run.after}`);
 					const hitNum = Number.parseInt(run.after.replaceAll(".", ""), 10);
 					assert.ok(hitNum >= 1500, `expected >= 1500 text-search hits for Mondscheinpfad (got ${hitNum})`);

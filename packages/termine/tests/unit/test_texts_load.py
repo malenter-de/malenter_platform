@@ -437,6 +437,41 @@ class TestNoDerivativesLicenceRule:
         assert rows["Führung mit Anmeldung"] is None
         assert rows["Großes Programm"] is None
 
+    def test_clean_nd_text_survives_the_note_of_another_item(self, termine_helpers: Any) -> None:
+        """One record per interval: the item number of a note is not the record's position."""
+
+        def item(key: str, licence: str, value: str, days: tuple[int, ...]) -> dict[str, Any]:
+            return {
+                "global_id": key,
+                "title": f"Termin {key}",
+                "license": licence,
+                "timeIntervals": [{"start": f"2027-06-{day:02d}T18:00:00+02:00"} for day in days],
+                "texts": [{"rel": "details", "type": "text/plain", "value": value}],
+            }
+
+        items = [
+            item("a", "CC-BY-SA-4.0", "Schöner Abend.", (1, 2)),
+            item("b", "CC-BY-NC-ND-4.0", "Ganzer Text.", (3,)),
+            item("c", "CC-BY-SA-4.0", "Mail an info@neubach.example", (4,)),
+            item("d", "CC-BY-NC-ND-4.0", "Mail an info@neubach.example", (5,)),
+        ]
+        raw = json.dumps({"count": 4, "overallcount": 4, "items": items}).encode()
+        reading = read_bytes(
+            raw,
+            fetch={
+                "fetched_at": datetime(2026, 12, 25, tzinfo=UTC),
+                "address": "https://tourismus.neubach.example/feed.json",
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "state": "ok",
+            },
+            fmt="destination_one",
+            options={"zone": "Europe/Berlin"},
+        )
+        src = replace(termine_helpers.make_source("tour", fmt="destination_one"), texts=True)
+        got = [resolve_record_text(r, source=src, notes=reading.notes) for r in reading.records]
+        assert got[2] == "Ganzer Text."
+        assert got[4] is None
+
     def test_resolve_record_text_honours_source_level_nd_licence(
         self, termine_helpers: Any
     ) -> None:
@@ -451,5 +486,5 @@ class TestNoDerivativesLicenceRule:
             text="Gekürzter Text…",
         )
         notes = (Note(code="text_truncated", record=0, field="text"),)
-        assert resolve_record_text(rec, record_idx=0, source=src, notes=notes) is None
-        assert resolve_record_text(rec, record_idx=0, source=src, notes=()) == "Gekürzter Text…"
+        assert resolve_record_text(rec, source=src, notes=notes) is None
+        assert resolve_record_text(rec, source=src, notes=()) == "Gekürzter Text…"

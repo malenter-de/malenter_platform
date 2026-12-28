@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_left
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 import phonenumbers
@@ -20,10 +21,15 @@ _LOCAL_PHONE_RE = re.compile(
     r"(?i)\b(?:telefon|telefax|fax|tel\.?)\s*:?\s*"
     r"(?P<num>\d{2,8}(?:(?:[ \t]*[-/\u2013][ \t]*|[ \t]+)\d{1,6}){0,3})(?!\d)"
 )
-_HTTP_URL_RE = re.compile(r"(?i)https?://[^\s<>\"']+")
+_HTTP_URL_RE = re.compile(r"(?i)(?:https?://|(?<![\w.@/-])www\.)[^\s<>\"']+")
+# Amount and sign stand on one line: in "04523 1234\n€ 12" the sign belongs to the 12.
 _PRICE_SPAN_RE = re.compile(
-    r"(?i)(?<!\d)(?:\d{1,3}(?:[.,]\d{3})+|\d{1,4})(?:[.,](?:\d{1,2}|-))?\s*"
-    r"(?:€|eur\b|euro\b|cent\b|ct\.?)"
+    r"(?i)(?<!\d)(?P<amount>\d{1,3}(?:[.,]\d{3})+|\d{1,4})(?:[.,](?:\d{1,2}|-))?[^\S\n]*"
+    r"(?:€|eur\b|euro\b|cent\b|ct\.?)(?P<next>\s*\d)?"
+)
+# "€ 12-04523 1234": hidden, the amount no longer hides that a number starts behind it.
+_SIGN_FIRST_PRICE_RE = re.compile(
+    r"(?i)(?:€|\beur|\beuro)\s?\d{1,4}(?:[.,]\d{1,2})?(?=\s?[-/.,\u2013]\s?\(?0\d)"
 )
 _DATE_SPAN_RE = re.compile(
     r"(?<!\d)(?:"
@@ -44,6 +50,7 @@ _PAPER_NUM_RE = re.compile(r"(?<!\d)\d{2,4}[/-](?:19|20)\d{2}(?:/\d{1,3})?(?!\d)
 _PHONE_START_RE = re.compile(r"(?<![\d+(])(?<!\d[.,/-])(?=\+\d|\((?:0|\+\d)|0)")
 _PHONE_GROUPS_RE = re.compile(r"[(+]{0,2}\d{1,15}(?:[ \t./()\u2013-]{1,4}\d{1,15}){0,8}")
 _GROUP_END_RE = re.compile(r"(?<=\d)(?!\d)")
+_MAX_RUN_LOOKBACK = 40
 _MIN_PHONE_DIGITS = 7
 _MAX_PHONE_DIGITS = 17
 _CHAT_HOSTS: frozenset[str] = frozenset({"wa.me", "www.wa.me"})
@@ -75,7 +82,7 @@ _URL_CLOSING_PAIRS: dict[str, str] = {")": "(", "]": "[", "}": "{"}
 
 
 def _http_url_spans(text: str) -> list[tuple[int, int]]:
-    """Return ``(start, end)`` spans of HTTP(S) URLs in ``text`` without trailing punctuation."""
+    """Return ``(start, end)`` spans of web addresses in ``text`` without trailing punctuation."""
     spans: list[tuple[int, int]] = []
     for match in _HTTP_URL_RE.finditer(text):
         start, end = match.start(), match.end()
@@ -93,10 +100,34 @@ def _http_url_spans(text: str) -> list[tuple[int, int]]:
     return spans
 
 
-def _mask_non_phones(text: str, url_spans: list[tuple[int, int]]) -> str:
-    """Replace dates, times, prices, paper numbers and HTTP(S) URLs with ``;``."""
+def _is_tail_of_phone(masked: str, price: re.Match[str], starts: list[int], country: str) -> bool:
+    """Tell whether the amount before a currency sign is the last group of a phone number.
+
+    In "04523 1234 € 5" it is, in "04523 1234 - 12 €" it is not. Where both can be meant,
+    the number wins: a lost price does less harm than a published phone number.
+    """
+    amount_end = price.end("amount")
+    if price["next"] is not None:
+        # "Tel. 1234 € 5": a local number has no prefix to know it by, only the word before it.
+        window = masked[max(0, price.start() - _MAX_RUN_LOOKBACK) : amount_end]
+        if any(local.end() == len(window) for local in _LOCAL_PHONE_RE.finditer(window)):
+            return True
+    first = bisect_left(starts, price.start() - _MAX_RUN_LOOKBACK)
+    for start in starts[first : bisect_left(starts, price.start())]:
+        run = _PHONE_GROUPS_RE.match(masked, start)
+        if run is None or run.end() < amount_end:
+            continue
+        if price["next"] is None and _is_valid_phone(masked[start : price.start()], country):
+            continue
+        if _is_valid_phone(masked[start:amount_end], country):
+            return True
+    return False
+
+
+def _mask_non_phones(text: str, url_spans: list[tuple[int, int]], country: str) -> str:
+    """Replace dates, times, prices, paper numbers and web addresses with ``;``."""
     chars = list(text)
-    for pattern in (_DATE_SPAN_RE, _TIME_SPAN_RE, _PRICE_SPAN_RE):
+    for pattern in (_DATE_SPAN_RE, _TIME_SPAN_RE, _SIGN_FIRST_PRICE_RE):
         for match in pattern.finditer(text):
             chars[match.start() : match.end()] = [";"] * (match.end() - match.start())
     for start, end in url_spans:
@@ -105,6 +136,13 @@ def _mask_non_phones(text: str, url_spans: list[tuple[int, int]]) -> str:
         win = text[max(0, match.start() - 16) : match.start()]
         if _TEL_BEFORE_RE.search(win) is None:
             chars[match.start() : match.end()] = [";"] * (match.end() - match.start())
+    masked = "".join(chars)
+    starts = [match.start() for match in _PHONE_START_RE.finditer(masked)]
+    for match in _PRICE_SPAN_RE.finditer(text):
+        if _is_tail_of_phone(masked, match, starts, country):
+            continue
+        end = match.end() if match["next"] is None else match.start("next")
+        chars[match.start() : end] = [";"] * (end - match.start())
     return "".join(chars)
 
 
@@ -143,7 +181,7 @@ def _find_contact_spans(text: str, country: str) -> list[tuple[int, int]]:
     for start, end in url_spans:
         if url_has_contact(text[start:end], country=country):
             spans.append((start, end))
-    masked = _mask_non_phones(text, url_spans)
+    masked = _mask_non_phones(text, url_spans, country)
     for match in PhoneNumberMatcher(masked, country, Leniency.VALID, max_tries=65535):
         spans.append((match.start, match.end))
     spans.extend(_prefixed_phone_spans(masked, country))
@@ -222,6 +260,8 @@ def key_has_contact(cleaned: str, *, allow_uid_at_host: bool, country: str = "DE
 
 def url_has_contact(url: str, *, country: str = "DE") -> bool:
     """Return True if a URL holds a mail address or phone number."""
+    if url[:4].lower() == "www.":
+        url = f"https://{url}"
     for candidate in (url, unquote(url)):
         if _MAIL_RE.search(candidate) is not None:
             return True

@@ -275,7 +275,7 @@ def _is_recognised_derivatives_allowed_licence(raw: str) -> bool:
 def is_no_derivatives_licence(spdx_id: str | None) -> bool:
     """Return True when ``spdx_id`` forbids modifications (``-ND``) or is stated but unrecognised.
 
-    Fails closed (decisions.md H2):
+    Fails closed:
     - No licence stated (``None``, ``""``, ``"none stated"``, ``"per-item"``) -> ``False``.
     - Recognised derivatives-permitting licence (CC BY/BY-SA/BY-NC/BY-NC-SA in any
       version/jurisdiction/URL, CC0, CC-PDM, DL-DE-BY/ZERO, ODbL, MIT, ...) -> ``False``.
@@ -319,32 +319,27 @@ def text_permitted_for_licence(
 def resolve_record_text(
     rec: EventRecord,
     *,
-    record_idx: int,
     source: CalendarSource,
     notes: Sequence[Note],
 ) -> str | None:
-    """Resolve the storable text for ``rec`` respecting ``source.texts`` and ``-ND`` licences."""
+    """Resolve the storable text for ``rec`` respecting ``source.texts`` and ``-ND`` licences.
+
+    A removed contact and a cut both leave their mark in the text itself. The number of a
+    note is no help: it counts the items of the file, not the records read from them.
+    """
     if not source.texts or rec.text is None or not rec.text.strip():
         return None
     eff_licence = resolve_event_licence(rec.licence, source.licence)
     if not is_no_derivatives_licence(eff_licence):
         return rec.text
-    contact_removed = CONTACT_PLACEHOLDER in rec.text or any(
-        n.field == "text" and n.code == "contact_removed" and n.record == record_idx for n in notes
-    )
-    trunc_here = any(
-        n.field == "text" and n.code == "text_truncated" and n.record == record_idx for n in notes
-    )
-    trunc_shifted = (
-        rec.text.endswith("…")
-        and len(rec.text) >= 1000
-        and any(n.field == "text" and n.code == "text_truncated" for n in notes)
+    truncated = rec.text.endswith("…") and any(
+        n.field == "text" and n.code == "text_truncated" for n in notes
     )
     return text_permitted_for_licence(
         rec.text,
         licence=eff_licence,
-        contact_removed=contact_removed,
-        truncated=trunc_here or trunc_shifted,
+        contact_removed=CONTACT_PLACEHOLDER in rec.text,
+        truncated=truncated,
     )
 
 

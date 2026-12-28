@@ -102,11 +102,15 @@ Each entry in `notes[]` has three fields and **never quotes the file**:
   leftover separators (`contact_removed`). In `text`, the same contact spans are
   visibly replaced by `[Kontakt: siehe Quelle]` (`contact_removed`, with
   neighbouring marks collapsed to one) while keeping dates, times, prices,
-  years and paragraph breaks intact; `text` is cleaned via two distinct paths
+  years and paragraph breaks intact. Where an amount beside a currency sign can
+  also be the end of a number (`04523 1234 € 5`), it counts as the number: a lost
+  price does less harm than a published phone number. `text` is cleaned via two
+  distinct paths
   before contact replacement: HTML sources (`destination.one` `text/html`, RSS
   `description`, `tribe`, `jsonld`, or plain sources containing a tag from the
   fixed HTML element list) parse HTML once (decoding entities once, turning
-  source newlines into spaces, `<br>` into one line break, block/list tags into
+  source newlines into spaces unless the text holds no tag that breaks a line,
+  `<br>` into one line break, block/list tags into
   paragraph breaks, and dropping `<script>`/`<style>` with their contents),
   while plain sources (`iCalendar` `DESCRIPTION`, `destination.one` `text/plain`
   without HTML tags) keep their line breaks and literal `<` characters and
