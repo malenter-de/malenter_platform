@@ -181,3 +181,69 @@ def test_total_federal_zip_rejects_option_sum_mismatch(tmp_path: Path) -> None:
     zp_bad = _write_zip(tmp_path / "bad.zip", {"btw25_wbz_ergebnisse.csv": csv_bad})
     with pytest.raises(ElectionFileError, match="Option votes sum"):
         total_federal_zip(zp_bad)
+
+
+def test_total_federal_zip_accumulates_all_independently_and_rejects_drift(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``all`` is accumulated independently of ``ballot_box`` and ``postal`` and checked."""
+    from election_files import federal_totals as ft_mod
+    from election_files._federal_totals_acc import ContestBucketAcc, make_bucket
+
+    csv_text = "\n".join(
+        [
+            "Bundestagswahl 2025",
+            _BTW_HEADER,
+            "1;91;0;01;0001;001;001;0;200;160;40;0;100;2;0;100;60;40;0;100;60;40",
+            "1;91;0;01;0001;001;901;5;0;0;0;0;50;50;0;50;30;20;0;50;30;20",
+        ]
+    )
+    zp = _write_zip(tmp_path / "drift.zip", {"btw25_wbz_ergebnisse.csv": csv_text})
+
+    created: list[ContestBucketAcc] = []
+
+    def _spy_make_bucket(
+        *,
+        has_entitled_with_card: bool,
+        has_voters_with_card: bool,
+        has_invalid: bool,
+        option_count: int,
+    ) -> ContestBucketAcc:
+        bucket = make_bucket(
+            has_entitled_with_card=has_entitled_with_card,
+            has_voters_with_card=has_voters_with_card,
+            has_invalid=has_invalid,
+            option_count=option_count,
+        )
+        created.append(bucket)
+        return bucket
+
+    monkeypatch.setattr(ft_mod, "make_bucket", _spy_make_bucket)
+    total_federal_zip(zp)
+    # Two contests (first_vote, second_vote) x 3 independent accumulators (all, ballot_box, postal)
+    assert len(created) == 6
+
+    # Corrupting the first bucket (all_accs[0]) must trigger check_all_equals_parts
+    created.clear()
+
+    def _drift_make_bucket(
+        *,
+        has_entitled_with_card: bool,
+        has_voters_with_card: bool,
+        has_invalid: bool,
+        option_count: int,
+    ) -> ContestBucketAcc:
+        bucket = _spy_make_bucket(
+            has_entitled_with_card=has_entitled_with_card,
+            has_voters_with_card=has_voters_with_card,
+            has_invalid=has_invalid,
+            option_count=option_count,
+        )
+        if len(created) == 1:
+            bucket.valid.total += 1
+        return bucket
+
+    monkeypatch.setattr(ft_mod, "make_bucket", _drift_make_bucket)
+    with pytest.raises(ElectionFileError, match="does not equal"):
+        total_federal_zip(zp)
