@@ -62,6 +62,7 @@ class DbEvent:
     corrected: frozenset[str]
     joined_into: int | None
     updated_at: datetime
+    tags: tuple[str, ...] = ()
 
 
 def _decode_starts_slot(raw: Any, tz: ZoneInfo) -> tuple[date, time | None] | None:
@@ -384,7 +385,7 @@ def load_db_state(
     ev_rows = cur.execute(
         f"""
         SELECT id, public_id, title, category, place_id, council_meeting,
-               corrected, joined_into, updated_at
+               corrected, joined_into, updated_at, tags
         FROM termine.event
         ORDER BY id ASC{lock_clause}
         """
@@ -400,6 +401,7 @@ def load_db_state(
             corrected=frozenset(str(c) for c in (r[6] or ())),
             joined_into=int(r[7]) if r[7] is not None else None,
             updated_at=r[8],
+            tags=tuple(str(t) for t in (r[9] or ())) if len(r) > 9 else (),
         )
         for r in ev_rows
     ]

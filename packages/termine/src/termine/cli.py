@@ -62,6 +62,7 @@ from termine.status import (
     get_sources_status,
     statuses_to_json,
 )
+from termine.tags import load_optional_tags, validate_tags_against_categories
 from termine.upload import LocalFolderUploader, UploadScopeError
 
 
@@ -449,11 +450,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sources,
                 source_filter=args.source,
             )
-            places = categories = None
+            places = categories = tags = None
             if not args.no_match:
                 places = load_optional_places(instance.root)
                 categories = load_optional_categories(instance.root)
+                tags = load_optional_tags(instance.root)
                 validate_source_categories(sources, categories)
+                validate_tags_against_categories(tags, categories)
             url = config.database_url()
             conninfo = db.psycopg_url(url)
             with psycopg.connect(conninfo) as conn:
@@ -479,6 +482,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         sources=sources,
                         places=places,
                         categories=categories,
+                        tags=tags,
                         as_of=match_as_of,
                         zone=zone,
                     )

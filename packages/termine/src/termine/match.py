@@ -7,7 +7,7 @@ invariants, and re-exports :func:`get_joined_events` for ``te-publish``.
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,6 +18,8 @@ import psycopg
 
 from malenter.instance import InstanceConfig
 from termine._match_store import (
+    DbEvent,
+    DbSourceRecord,
     apply_checked_join,
     event_key_from_records,
     load_db_state,
@@ -53,6 +55,12 @@ from termine.rules import (
     decide_matches,
 )
 from termine.sources import CalendarSource
+from termine.tags import (
+    TagsCatalog,
+    evaluate_event_tags,
+    load_optional_tags,
+    validate_tags_against_categories,
+)
 
 __all__ = [
     "JoinedEventRef",
@@ -92,6 +100,90 @@ class MatchReport:
     unmatched_places: tuple[UnmatchedPlace, ...]
     unjoined: tuple[UnjoinEvent, ...]
     likely_duplicates: tuple[LikelyDuplicate, ...]
+    tags_changed: int = 0
+    events_with_tags: int = 0
+    events_without_tags: int = 0
+    tag_hits: tuple[tuple[str, int], ...] = ()
+
+
+def _compute_event_tags(
+    db_events: list[DbEvent],
+    records_by_event: Mapping[int, list[DbSourceRecord]],
+    new_event_category: Mapping[int, str],
+    joins: Mapping[int, int],
+    *,
+    sources: Mapping[str, CalendarSource],
+    tags_catalog: TagsCatalog | None,
+) -> tuple[dict[int, tuple[str, ...]], int, int, int, tuple[tuple[str, int], ...]]:
+    """Compute per-event tags (combining joined sources on leaders) and privacy-safe counts."""
+    own_tags: dict[int, tuple[str, ...]] = {}
+    source_id_by_event: dict[int, str | None] = {}
+    for ev in db_events:
+        recs = records_by_event.get(ev.id, [])
+        leading_rec = next((r for r in recs if r.leads), recs[0]) if recs else None
+        source_id_by_event[ev.id] = leading_rec.source_id if leading_rec is not None else None
+        if "tags" in ev.corrected:
+            own_tags[ev.id] = ev.tags
+        else:
+            src_cats = [cat for rec in recs for cat in rec.categories_text]
+            own_tags[ev.id] = evaluate_event_tags(
+                tags_catalog,
+                title=ev.title,
+                category=new_event_category[ev.id],
+                source_categories=src_cats,
+            )
+
+    children_by_leader: dict[int, list[int]] = defaultdict(list)
+    for child_id, leader_id in joins.items():
+        children_by_leader[leader_id].append(child_id)
+
+    resolved: dict[int, tuple[str, ...]] = {}
+    for ev in db_events:
+        if "tags" in ev.corrected:
+            resolved[ev.id] = ev.tags
+            continue
+        if ev.id in joins:
+            resolved[ev.id] = own_tags[ev.id]
+            continue
+        leader_sid = source_id_by_event.get(ev.id)
+        leader_src = sources.get(leader_sid) if leader_sid is not None else None
+        leader_released = leader_src is not None and leader_src.release is not None
+        combined = list(own_tags[ev.id])
+        for child_id in children_by_leader.get(ev.id, ()):
+            child_sid = source_id_by_event.get(child_id)
+            child_src = sources.get(child_sid) if child_sid is not None else None
+            if leader_released and (child_src is None or child_src.release is None):
+                continue
+            combined.extend(own_tags[child_id])
+        if tags_catalog is not None:
+            resolved[ev.id] = tags_catalog.order_slugs(combined)
+        else:
+            resolved[ev.id] = tuple(dict.fromkeys(combined))
+
+    tags_changed = sum(1 for ev in db_events if resolved[ev.id] != ev.tags)
+    shown_events = [ev for ev in db_events if ev.id not in joins]
+    events_with_tags = sum(1 for ev in shown_events if resolved[ev.id])
+    events_without_tags = len(shown_events) - events_with_tags
+    hit_counter: Counter[str] = Counter()
+    for ev in shown_events:
+        hit_counter.update(resolved[ev.id])
+
+    tag_hits_list: list[tuple[str, int]] = []
+    declared_slugs: set[str] = set()
+    if tags_catalog is not None:
+        for decl in tags_catalog.tags:
+            declared_slugs.add(decl.slug)
+            tag_hits_list.append((decl.slug, hit_counter.get(decl.slug, 0)))
+    for extra_slug in sorted(set(hit_counter) - declared_slugs):
+        tag_hits_list.append((extra_slug, hit_counter[extra_slug]))
+
+    return (
+        resolved,
+        tags_changed,
+        events_with_tags,
+        events_without_tags,
+        tuple(tag_hits_list),
+    )
 
 
 def match_instance(
@@ -101,12 +193,13 @@ def match_instance(
     sources: Mapping[str, CalendarSource],
     places: PlacesCatalog | None = None,
     categories: CategoriesCatalog | None = None,
+    tags: TagsCatalog | None = None,
     as_of: datetime | None = None,
     updated_at: datetime | None = None,
     zone: str = "Europe/Berlin",
     dry_run: bool = False,
 ) -> MatchReport:
-    """Run items 1 to 10 (places, categories and cross-source matching) in one transaction.
+    """Run places, categories, cross-source matching and tag assignment in one transaction.
 
     When ``dry_run=True``, executes zero database writes and returns the exact
     same :class:`MatchReport` a live run would produce.
@@ -115,7 +208,9 @@ def match_instance(
     categories_catalog = (
         categories if categories is not None else load_optional_categories(instance.root)
     )
+    tags_catalog = tags if tags is not None else load_optional_tags(instance.root)
     validate_source_categories(sources, categories_catalog)
+    validate_tags_against_categories(tags_catalog, categories_catalog)
 
     ref_time = as_of if as_of is not None else datetime.now(UTC)
     if ref_time.tzinfo is None or ref_time.utcoffset() is None:
@@ -279,6 +374,16 @@ def match_instance(
             )
 
         decision = decide_matches(match_events, as_of=ref_time, zone=zone)
+        new_event_tags, tags_changed, events_with_tags, events_without_tags, tag_hits = (
+            _compute_event_tags(
+                db_events,
+                records_by_event,
+                new_event_category,
+                decision.joins,
+                sources=sources,
+                tags_catalog=tags_catalog,
+            )
+        )
 
         joins_created = 0
         joins_undone = 0
@@ -338,10 +443,12 @@ def match_instance(
             for ev in db_events:
                 desired_pid = new_event_place[ev.id]
                 desired_cat = new_event_category[ev.id]
+                desired_tags = new_event_tags[ev.id]
                 pid_changed = desired_pid != ev.place_id
                 cat_changed = desired_cat != ev.category
+                ev_tags_changed = desired_tags != ev.tags
                 live_corrected: frozenset[str] = ev.corrected
-                if pid_changed or cat_changed:
+                if pid_changed or cat_changed or ev_tags_changed:
                     corr_row = cur.execute(
                         "SELECT corrected FROM termine.event WHERE id = %s",
                         (ev.id,),
@@ -357,6 +464,11 @@ def match_instance(
                     cur.execute(
                         "UPDATE termine.event SET category = %s WHERE id = %s",
                         (desired_cat, ev.id),
+                    )
+                if ev_tags_changed and "tags" not in live_corrected:
+                    cur.execute(
+                        "UPDATE termine.event SET tags = %s WHERE id = %s",
+                        (list(desired_tags), ev.id),
                     )
                 if not (pid_changed and "place_id" in live_corrected):
                     for occ in occs_by_event.get(ev.id, []):
@@ -392,6 +504,10 @@ def match_instance(
         unmatched_places=unmatched_places,
         unjoined=decision.unjoined,
         likely_duplicates=decision.likely_duplicates,
+        tags_changed=tags_changed,
+        events_with_tags=events_with_tags,
+        events_without_tags=events_without_tags,
+        tag_hits=tag_hits,
     )
 
 
@@ -404,6 +520,16 @@ def format_match_report(report: MatchReport) -> str:
         f"unmatched_places={len(report.unmatched_places)} "
         f"likely_duplicates={len(report.likely_duplicates)}"
     ]
+    if report.tag_hits or report.events_with_tags or report.events_without_tags:
+        hits_part = (
+            " hits=" + ", ".join(f"{slug}={count}" for slug, count in report.tag_hits)
+            if report.tag_hits
+            else ""
+        )
+        lines.append(
+            f"tags: with_tags={report.events_with_tags} "
+            f"without_tags={report.events_without_tags}{hits_part}"
+        )
     if report.open_area_places:
         lines.append(
             f"  open area places ({len(report.open_area_places)}): "

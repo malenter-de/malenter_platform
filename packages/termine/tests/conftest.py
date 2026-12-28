@@ -113,7 +113,7 @@ def _decode_cell(val: Any, col_name: str) -> Any:
         return bool(val)
     if col_name in ("starts", "changed_from") and isinstance(val, str):
         return json.loads(val)
-    if col_name in ("corrected", "categories_text", "aliases") and isinstance(val, str):
+    if col_name in ("corrected", "categories_text", "aliases", "tags") and isinstance(val, str):
         return json.loads(val)
     if col_name == "public_id" and isinstance(val, str) and _UUID_RE.fullmatch(val):
         return uuid.UUID(val)
@@ -239,6 +239,7 @@ class SqliteTermineDB:
                 licence TEXT,
                 updated_at TEXT NOT NULL,
                 text_updated_at TEXT,
+                tags TEXT NOT NULL DEFAULT '[]',
                 joined_into INTEGER REFERENCES termine_event(id),
                 CHECK (joined_into IS NULL OR joined_into <> id)
             );

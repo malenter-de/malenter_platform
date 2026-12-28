@@ -8,16 +8,21 @@ readings from the source leave corrected fields intact.
 
 from __future__ import annotations
 
+import re
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
 
+from termine.tags import TagsCatalog
+
+_TAG_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
 CORRECTABLE_EVENT_FIELDS: frozenset[str] = frozenset(
-    {"title", "summary", "category", "organiser_id", "place_id", "licence"}
+    {"title", "summary", "category", "organiser_id", "place_id", "licence", "tags"}
 )
 
 
@@ -46,6 +51,7 @@ class CorrectedEvent:
     licence: str | None
     corrected: tuple[str, ...]
     updated_at: datetime
+    tags: tuple[str, ...] = ()
 
 
 def _ensure_aware(value: datetime | None) -> datetime:
@@ -68,12 +74,16 @@ def correct_event(
     organiser_id: int | _UnsetType | None = _UNSET,
     place_id: int | _UnsetType | None = _UNSET,
     licence: str | _UnsetType | None = _UNSET,
+    tags: Sequence[str] | _UnsetType = _UNSET,
+    tags_catalog: TagsCatalog | None = None,
 ) -> CorrectedEvent:
     """Set one or more fields of ``termine.event`` against its leading source.
 
     ``termine.source_record`` is never touched. Each updated field name is
     recorded in ``termine.event.corrected`` so subsequent readings from the
-    source preserve the correction.
+    source preserve the correction. Changing only ``tags`` leaves
+    ``termine.event.updated_at`` untouched so subscriber ``LAST-MODIFIED`` and
+    ``SEQUENCE`` stay unchanged.
     """
     event_uuid = uuid.UUID(public_id) if isinstance(public_id, str) else public_id
     when = _ensure_aware(corrected_at)
@@ -103,15 +113,40 @@ def correct_event(
             msg = "corrected licence must be None or a non-empty string"
             raise CorrectionError(msg)
         updates["licence"] = licence.strip() if isinstance(licence, str) else None
+    if not isinstance(tags, _UnsetType):
+        if isinstance(tags, (str, bytes)) or not isinstance(tags, Sequence):
+            msg = "corrected tags must be a sequence of tag slugs"
+            raise CorrectionError(msg)
+        cleaned_tags: list[str] = []
+        for raw_slug in tags:
+            if not isinstance(raw_slug, str) or _TAG_SLUG_RE.fullmatch(raw_slug.strip()) is None:
+                msg = f"corrected tag must be a valid slug, got {raw_slug!r}"
+                raise CorrectionError(msg)
+            cleaned_tags.append(raw_slug.strip())
+        if tags_catalog is not None:
+            undeclared = [s for s in cleaned_tags if s not in tags_catalog.slugs]
+            if undeclared:
+                allowed = ", ".join(sorted(tags_catalog.slugs))
+                msg = (
+                    f"corrected tag {undeclared[0]!r} is not declared in "
+                    f"{tags_catalog.path} (declared: {allowed})"
+                )
+                raise CorrectionError(msg)
+            updates["tags"] = list(tags_catalog.order_slugs(cleaned_tags))
+        else:
+            updates["tags"] = list(dict.fromkeys(cleaned_tags))
 
     if not updates:
         msg = "at least one field must be supplied to correct_event"
         raise CorrectionError(msg)
 
+    non_tag_update = any(key != "tags" for key in updates)
+
     with conn.transaction(), conn.cursor() as cur:
         row = cur.execute(
             """
-            SELECT id, title, summary, category, organiser_id, place_id, licence, corrected
+            SELECT id, title, summary, category, organiser_id, place_id, licence,
+                   corrected, updated_at, tags
             FROM termine.event
             WHERE public_id = %s
             """,
@@ -130,6 +165,10 @@ def correct_event(
         new_licence = updates.get("licence", row[6])
         existing_corrected = set(row[7] or ())
         new_corrected = sorted(existing_corrected | set(updates))
+        existing_updated_at: datetime = row[8]
+        existing_tags = [str(t) for t in (row[9] or ())]
+        new_tags = updates.get("tags", existing_tags)
+        effective_updated_at = when if non_tag_update else existing_updated_at
 
         cur.execute(
             """
@@ -140,6 +179,7 @@ def correct_event(
                 organiser_id = %s,
                 place_id = %s,
                 licence = %s,
+                tags = %s,
                 corrected = %s,
                 updated_at = %s
             WHERE id = %s
@@ -151,8 +191,9 @@ def correct_event(
                 new_organiser_id,
                 new_place_id,
                 new_licence,
+                new_tags,
                 new_corrected,
-                when,
+                effective_updated_at,
                 event_id,
             ),
         )
@@ -167,7 +208,8 @@ def correct_event(
         place_id=int(new_place_id) if new_place_id is not None else None,
         licence=str(new_licence) if new_licence is not None else None,
         corrected=tuple(new_corrected),
-        updated_at=when,
+        updated_at=effective_updated_at,
+        tags=tuple(str(t) for t in new_tags),
     )
 
 
@@ -187,10 +229,11 @@ def clear_event_correction(
         raise CorrectionError(msg)
     event_uuid = uuid.UUID(public_id) if isinstance(public_id, str) else public_id
     when = _ensure_aware(updated_at)
+    non_tag_clear = any(f != "tags" for f in field_set)
 
     with conn.transaction(), conn.cursor() as cur:
         row = cur.execute(
-            "SELECT id, corrected FROM termine.event WHERE public_id = %s",
+            "SELECT id, corrected, updated_at FROM termine.event WHERE public_id = %s",
             (event_uuid,),
         ).fetchone()
         if row is None:
@@ -198,8 +241,9 @@ def clear_event_correction(
             raise CorrectionError(msg)
         event_id = int(row[0])
         remaining = sorted(set(row[1] or ()) - field_set)
+        effective_updated_at = when if non_tag_clear else row[2]
         cur.execute(
             "UPDATE termine.event SET corrected = %s, updated_at = %s WHERE id = %s",
-            (remaining, when, event_id),
+            (remaining, effective_updated_at, event_id),
         )
     return tuple(remaining)
