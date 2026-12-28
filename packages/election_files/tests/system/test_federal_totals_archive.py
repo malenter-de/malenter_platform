@@ -1,0 +1,94 @@
+"""Archive proof test for ``election_files.total_federal_zip``.
+
+Holds whole-country totals across all eleven archived federal and European
+elections (2002–2025) against the independently summed expected figures in
+``national_totals_expected.json`` across ``all``, ``ballot_box`` and ``postal``.
+Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` is unset.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from election_files import (
+    area_totals_from_json,
+    area_totals_to_json,
+    total_federal_zip,
+)
+
+pytestmark = pytest.mark.system
+
+EXPECTED_PATH = Path(__file__).resolve().parent / "national_totals_expected.json"
+
+_ARCHIVE_REL: dict[str, tuple[str, str]] = {
+    "federal-2002": ("bundestag-2002/btw02_wbz.zip", "second_vote"),
+    "federal-2005": ("bundestag-2005/btw05_wbz.zip", "second_vote"),
+    "federal-2009": ("bundestag-2009/btw09_wbz.zip", "second_vote"),
+    "federal-2013": ("bundestag-2013/btw13_wbz.zip", "second_vote"),
+    "federal-2017": ("bundestag-2017/btw17_wbz.zip", "second_vote"),
+    "federal-2021": ("bundestag-2021/btw21_wbz.zip", "second_vote"),
+    "federal-2025": ("bundestag-2025/btw25_wbz.zip", "second_vote"),
+    "european-2009": ("europa-2009/ew09_wbz.zip", "single"),
+    "european-2014": ("europa-2014/ew14_wbz.zip", "single"),
+    "european-2019": ("europa-2019/ew19_wbz.zip", "single"),
+    "european-2024": ("europa-2024/ew24_wbz.zip", "single"),
+}
+
+_META_KEYS = frozenset({"rows", "entitled", "voters", "valid_votes"})
+
+
+def _sum_kinds(by_art: dict[str, dict[str, int]], kinds: tuple[str, ...]) -> dict[str, int]:
+    merged: dict[str, int] = {}
+    for kind_key in kinds:
+        block = by_art.get(kind_key)
+        if not block:
+            continue
+        for k, v in block.items():
+            merged[k] = merged.get(k, 0) + v
+    return merged
+
+
+@pytest.mark.timeout(180)
+def test_total_federal_zip_matches_expected_national_totals_all_eleven_elections(
+    federal_archive: Path,
+) -> None:
+    expected_all: dict[str, Any] = json.loads(EXPECTED_PATH.read_text(encoding="utf-8"))
+    assert set(expected_all) == set(_ARCHIVE_REL)
+
+    for key, (rel_path, lead_contest) in _ARCHIVE_REL.items():
+        zip_path = federal_archive / rel_path
+        assert zip_path.is_file(), f"Missing archive file: {zip_path}"
+
+        t0 = time.monotonic()
+        totals = total_federal_zip(zip_path)
+        elapsed = time.monotonic() - t0
+        assert elapsed < 30.0, f"{key}: total_federal_zip took {elapsed:.2f}s (>= 30s limit)"
+        assert area_totals_from_json(area_totals_to_json(totals)) == totals
+
+        contest_def = next(c for c in totals.contests if c.kind == lead_contest)
+        contest_tot = next(c for c in totals.totals if c.contest_kind == lead_contest)
+        by_basis = {b.basis: b for b in contest_tot.bases}
+        pos_to_name = {o.position: (o.printed_short or o.printed_name) for o in contest_def.options}
+
+        by_art = expected_all[key]["by_bezirksart"]
+        expected_bases = {
+            "all": by_art["all"],
+            "ballot_box": _sum_kinds(by_art, ("kind0", "kind6", "kind8")),
+            "postal": by_art.get("kind5", {}),
+        }
+
+        for basis_name, exp in expected_bases.items():
+            got = by_basis[basis_name]
+            assert got.districts == exp["rows"], f"{key} {basis_name} districts"
+            assert got.entitled == exp["entitled"], f"{key} {basis_name} entitled"
+            assert got.voters == exp["voters"], f"{key} {basis_name} voters"
+            assert got.valid == exp["valid_votes"], f"{key} {basis_name} valid"
+
+            got_opts = {pos_to_name[v.option_position]: v.votes for v in got.votes}
+            exp_opts = {k: v for k, v in exp.items() if k not in _META_KEYS}
+            assert got_opts == exp_opts, f"{key} {basis_name} option votes mismatch"

@@ -13,6 +13,7 @@ import lzma
 import struct
 import zipfile
 import zlib
+from collections.abc import Iterator
 from compression import zstd
 from pathlib import Path
 
@@ -156,16 +157,16 @@ def split_preamble_and_header(
     raise ElectionFileError(f"Could not locate column header row in {member_name!r}")
 
 
-def parse_csv_with_line_numbers(
+def open_csv_with_line_numbers(
     text: str,
     delimiter: str,
     *,
     member_name: str,
-) -> tuple[list[str], int, list[str], list[tuple[int, list[str]]]]:
-    """Parse CSV text preserving quoted line breaks and 1-based physical starting line numbers.
+) -> tuple[list[str], int, list[str], Iterator[tuple[int, list[str]]]]:
+    """Stream CSV rows preserving quoted line breaks and 1-based physical starting line numbers.
 
-    Returns ``(preamble_lines, header_line_number_1based, header_cells, data_rows)``
-    where each entry in ``data_rows`` is ``(start_line_1based, cells)``.
+    Returns ``(preamble_lines, header_line_number_1based, header_cells, row_iterator)``
+    where ``row_iterator`` yields ``(start_line_1based, cells)`` one row at a time.
     """
     stream = io.StringIO(text, newline="")
     reader = csv.reader(stream, delimiter=delimiter)
@@ -194,21 +195,43 @@ def parse_csv_with_line_numbers(
 
         if header_line is None or header_cells is None:
             raise ElectionFileError(f"Could not locate column header row in {member_name!r}")
-
-        data_rows: list[tuple[int, list[str]]] = []
-        while True:
-            start_line = reader.line_num + 1
-            try:
-                row = next(reader)
-            except StopIteration:
-                break
-            data_rows.append((start_line, row))
     except csv.Error as exc:
         raise ElectionFileError(
             f"Malformed CSV near line {reader.line_num + 1} in {member_name!r}: {exc}"
         ) from exc
 
-    return preamble, header_line, header_cells, data_rows
+    def _iter_rows() -> Iterator[tuple[int, list[str]]]:
+        try:
+            while True:
+                start_line = reader.line_num + 1
+                try:
+                    row = next(reader)
+                except StopIteration:
+                    break
+                yield start_line, row
+        except csv.Error as exc:
+            raise ElectionFileError(
+                f"Malformed CSV near line {reader.line_num + 1} in {member_name!r}: {exc}"
+            ) from exc
+
+    return preamble, header_line, header_cells, _iter_rows()
+
+
+def parse_csv_with_line_numbers(
+    text: str,
+    delimiter: str,
+    *,
+    member_name: str,
+) -> tuple[list[str], int, list[str], list[tuple[int, list[str]]]]:
+    """Parse CSV text preserving quoted line breaks and 1-based physical starting line numbers.
+
+    Returns ``(preamble_lines, header_line_number_1based, header_cells, data_rows)``
+    where each entry in ``data_rows`` is ``(start_line_1based, cells)``.
+    """
+    preamble, header_line, header_cells, row_iter = open_csv_with_line_numbers(
+        text, delimiter, member_name=member_name
+    )
+    return preamble, header_line, header_cells, list(row_iter)
 
 
 def extract_remark_text(raw: bytes, *, member_name: str) -> str:
