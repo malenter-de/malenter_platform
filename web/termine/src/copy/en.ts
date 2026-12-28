@@ -146,6 +146,8 @@ export const en: Copy = {
 		singleDateHeading: "Date",
 		descriptionHeading: "Description",
 		textSourcePrefix: "Text:",
+		textNoLicence: "no licence stated, rights stay with the source",
+		dataLicenceLabel: "Licence of the event data",
 		seriesBadge: "Series",
 		placeHeading: "Place",
 		placeUnknown: "No place stated",

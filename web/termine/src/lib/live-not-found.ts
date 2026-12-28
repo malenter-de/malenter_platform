@@ -142,6 +142,8 @@ function buildDescriptionBox(locale: Locale, eventText: EventText): HTMLElement 
 		} else {
 			attrP.append(el("span", {}, lic.name[locale]));
 		}
+	} else {
+		attrP.append(document.createTextNode(` · ${t.event.textNoLicence}`));
 	}
 	box.append(attrP);
 	return box;

@@ -203,7 +203,7 @@ const moreSummary =
 
 			{effectiveLicence ? (
 				<p class="cal-meta-line">
-					{t.event.licenceLabel}:{" "}
+					{seriesInfo.commonLicence ? t.event.licenceLabel : t.event.dataLicenceLabel}:{" "}
 					{effectiveLicence.url ? (
 						<a class="cal-source-link" href={effectiveLicence.url} rel="noopener noreferrer external">
 							{effectiveLicence.name[locale]} ({urlHost(effectiveLicence.url)})
@@ -319,6 +319,7 @@ const moreSummary =
 				) : (
 					<span>{eventText.source.name}</span>
 				)}
+				{textLicence === null && ` · ${t.event.textNoLicence}`}
 				{textLicence && (
 					<>
 						{" · "}

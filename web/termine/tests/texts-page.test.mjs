@@ -138,6 +138,12 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 		const jsonLd = JSON.parse(ldMatch[1]);
 		assert.equal(jsonLd.description, xssPayload);
 
+		// 1b. A text without a stated licence says so; the licence of the date data is named as such.
+		const chorHtml = await readFile(path.join(outDir, "termin", chor.event, "index.html"), "utf8");
+		assert.match(chorHtml, /data-event-text-attribution[^>]*>[^§]*?keine Lizenz angegeben, Rechte bei der Quelle/);
+		assert.match(chorHtml, /Lizenz der Termindaten:/);
+		assert.doesNotMatch(deHtml, /keine Lizenz angegeben/);
+
 		// 2. English event page: heading "Description", text marked lang="de".
 		const enHtml = await readFile(path.join(outDir, "en/event", kino.event, "index.html"), "utf8");
 		assert.match(enHtml, /<h2 id="event-description-heading"[^>]*>\s*Description\s*<\/h2>/);

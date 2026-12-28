@@ -9,10 +9,13 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 import phonenumbers
 from phonenumbers import Leniency, NumberParseException, PhoneNumberMatcher
 
-_AT_SEP = r"(?:@|\s*[\(\[]\s*at\s*[\)\]]\s*)"
-_DOT_SEP = r"(?:\.|\s*[\(\[]\s*(?:dot|punkt)\s*[\)\]]\s*)"
+_AT_SEP = r"(?:@|\s*[(\[{]\s*(?:at|ät)\s*[)\]}]\s*)"
+_SPELLED_DOT = r"\s*[(\[{]\s*(?:dot|punkt|\.)\s*[)\]}]\s*"
+_DOT_SEP = rf"(?:\.|{_SPELLED_DOT})"
+# Before the "@" only a spelled-out dot parts the address: a plain one is one of its characters.
 _MAIL_RE = re.compile(
-    rf"(?i)(?<![\w.%+-])[^\W_][\w.%+-]*{_AT_SEP}[^\W_][\w-]*(?:{_DOT_SEP}[^\W_][\w-]*)+"
+    rf"(?i)(?<![\w.%+-])[^\W_][\w.%+-]*(?:{_SPELLED_DOT}[^\W_][\w.%+-]*){{0,6}}{_AT_SEP}"
+    rf"[^\W_][\w-]*(?:{_DOT_SEP}[^\W_][\w-]*)+"
 )
 _WA_ME_RE = re.compile(
     r"(?i)(?:https?://)?(?:www\.)?wa\.me/\+?(?P<num>\d{7,17})(?:\?[^\s<>\"\)\]]*)?"

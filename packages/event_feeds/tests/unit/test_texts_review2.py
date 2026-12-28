@@ -88,6 +88,29 @@ def test_prices_alone_stay(raw: str) -> None:
     assert strip_contacts(raw) == (raw, False)
 
 
+@pytest.mark.parametrize(
+    "address",
+    [
+        "erika [PUNKT] muster [AT] neubach [PUNKT] example",
+        "e (punkt) m (punkt) muster (at) neubach (dot) example",
+        "erika[.]muster{ät}neubach[.]example",
+        "erika [dot] muster@neubach.example",
+    ],
+)
+def test_spelled_out_address_leaves_no_part(address: str) -> None:
+    raw = f"Bei Frau Berg oder per E-Mail: {address}\nBis bald"
+    text, notes = _clean(raw)
+    assert text == f"Bei Frau Berg oder {CONTACT_PLACEHOLDER}\nBis bald"
+    assert [note.code for note in notes] == ["contact_removed"]
+    title, changed = strip_contacts(f"Bowling, {address}")
+    assert (title, changed) == ("Bowling", True)
+
+
+def test_a_spelled_out_dot_alone_is_no_address() -> None:
+    raw = "Erster Satz (Punkt) zweiter Satz [Punkt] Ende"
+    assert _clean(raw) == (raw, [])
+
+
 def test_web_address_without_scheme_stays_whole() -> None:
     raw = "Karten: www.tickets.example/event/0452320260715."
     assert _clean(raw) == (raw, [])

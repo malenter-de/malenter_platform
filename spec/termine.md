@@ -405,7 +405,9 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
 - **Licences:** every event whose row or source carries an explicit licence
   keeps that licence on the row and in `DESCRIPTION` / RSS whenever attribution
   or share-alike applies. A row under `CC-BY-SA-4.0` or `CC-BY-NC-ND-4.0`
-  never receives the dataset's licence (`CC-BY-4.0`).
+  never receives the dataset's licence (`CC-BY-4.0`). A text without a stated
+  licence (`texts[].licence` is `null`) is not covered by the dataset's licence
+  either: the event page says so beside the text's source.
 
 ### Verification and upload
 

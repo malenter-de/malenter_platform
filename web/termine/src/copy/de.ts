@@ -146,6 +146,8 @@ export const de = {
 		singleDateHeading: "Termin",
 		descriptionHeading: "Beschreibung",
 		textSourcePrefix: "Text:",
+		textNoLicence: "keine Lizenz angegeben, Rechte bei der Quelle",
+		dataLicenceLabel: "Lizenz der Termindaten",
 		seriesBadge: "Terminreihe",
 		placeHeading: "Ort",
 		placeUnknown: "Kein Ort angegeben",
