@@ -220,6 +220,8 @@ export interface components {
 			ends_on: string | null;
 			/** @description True when the event has more than one date. */
 			series: boolean;
+			/** @description Optional flag: true when the shown event has at least 8 active distinct days (past ones in the store included) and a median distance of at most 8 days between neighbouring days; false otherwise. Optional so older answers and separately deployed portals stay compatible. */
+			regular?: boolean;
 			/**
 			 * @description `withdrawn`: the source no longer lists it and does not say why.
 			 * @enum {string}

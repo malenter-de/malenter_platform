@@ -323,6 +323,7 @@ group = "all"                    # all | topic | village
 title = { de = "Alles in Neubach", en = "All in Neubach" }
 description = { de = "...", en = "..." }
 exclude_feeds = ["kreistag"]     # optional; evaluated in topological order (cycles refused)
+regular = true                   # optional boolean, default true; false leaves regular events out
 
 [[feed]]
 slug = "rathaus"
@@ -341,15 +342,39 @@ sources = []                     # optional; source ids from calendar/sources/*.
 ```
 
 Validation refuses unknown keys, duplicate slugs, invalid slugs or groups,
-missing German/English titles or descriptions, references to undeclared
-categories, areas, sources or feeds, self-exclusion, cycles in
-`exclude_feeds`, and any source whose `feeds` list contains no feed able to
-match its `default_category`. A feed matches an occurrence when every
+missing German/English titles or descriptions, non-boolean `regular`,
+references to undeclared categories, areas, sources or feeds, self-exclusion,
+cycles in `exclude_feeds`, and any source whose `feeds` list contains no feed
+able to match its `default_category`. A feed matches an occurrence when every
 non-empty positive selector (`categories`, `areas`, `sources`) matches (or all
-occurrences when none is set), no feed listed in `exclude_feeds` matches, and
+occurrences when none is set), `regular = false` is not violated by a regular
+event, no feed listed in `exclude_feeds` matches, and
 — for `group = "all"` feeds — the source's own `feeds` declaration lists that
 feed's slug (so a district source with `feeds = ["kreistag"]` never enters
 `alles` even if a category rule reclassifies one of its items).
+
+### Regular events
+
+An event is **regular** when the shown event has at least `8` active distinct
+local days (`REGULAR_MIN_DATES = 8`) in the database — past dates the database
+still knows included, `withdrawn` and `cancelled` dates excluded, two dates on
+one day counted as one day — and the median distance between consecutive active
+days is at most `8` days (`REGULAR_MAX_MEDIAN_GAP_DAYS = 8`). Counting past
+dates keeps a series regular until its last date so it does not spill into the
+main list during its final weeks; fortnightly courses, monthly evenings and
+single dates are not regular. Joined events are judged by the shown event.
+
+The flag is computed during `release`, stored in `published.termine_date.regular`
+(the same value on every published date of a shown event, including cancelled
+or withdrawn occurrences of a regular event), and emitted in `dates.json` as an
+optional boolean `regular` so portals and feeds deployed apart stay compatible.
+Becoming or ceasing to be regular is not a reader-visible event change:
+`updated_at`, `.ics` `LAST-MODIFIED` and `SEQUENCE` stay unchanged on feeds the
+event remains in. When an event becomes regular, its dates leave a feed with
+`regular = false` without emitting `STATUS:CANCELLED` (they are not cancelled);
+if the event later stops being regular and its dates re-enter that feed, they
+return with a higher `SEQUENCE`. The release report counts regular events and
+their published dates, never titles.
 
 ### Release gating and `published.termine_*`
 
@@ -374,7 +399,7 @@ feed's slug (so a district source with `feeds = ["kreistag"]` never enters
 | `/abo/<feed>.ics` | the feed: 60 days back, 18 months ahead |
 | `/abo/<feed>.xml` | RSS 2.0: what was added or changed in the last 30 days |
 | `/termin/<public_id>.ics` | one event with all its published dates (for a joined event's `public_id`, holds the shown event's dates under their own `UID`) |
-| `/api/v1/dates.json` | every published date with event, place, village, feeds, optional `tags`, source, further sources, change, licence, optional `redirects` pairs, optional per-event `texts` entries, and optional top-level `tags` list |
+| `/api/v1/dates.json` | every published date with event, place, village, feeds, optional `regular`, optional `tags`, source, further sources, change, licence, optional `redirects` pairs, optional per-event `texts` entries, and optional top-level `tags` list |
 | `/api/v1/feeds.json` | the feeds with upcoming counts |
 | `/api/v1/sources.json` | the released sources with terms, last good reading, staleness and upcoming counts |
 

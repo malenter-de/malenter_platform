@@ -173,6 +173,14 @@ components:
         ends_at: {type: [string, "null"], format: date-time}
         ends_on: {type: [string, "null"], format: date, description: "Last day, included, of a date without times that takes several days."}
         series: {type: boolean, description: True when the event has more than one date.}
+        regular:
+          type: boolean
+          description: >-
+            Optional flag: true when the shown event has at least 8 active
+            distinct days (past ones in the store included) and a median
+            distance of at most 8 days between neighbouring days; false
+            otherwise. Optional so older answers and separately deployed portals
+            stay compatible.
         status:
           type: string
           enum: [confirmed, tentative, cancelled, withdrawn]

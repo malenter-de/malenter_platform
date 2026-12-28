@@ -135,3 +135,7 @@ columns:
   - name: tags
     type: "text[]"
     description: Declared tag slugs from tags.toml assigned to this event, in tags.toml order; empty when none. Undeclared editorial slugs are omitted from published rows.
+  - name: regular
+    type: boolean
+    nullable: true
+    description: True when the shown event is regular (at least 8 active distinct days and a median gap of at most 8 days); false otherwise; null on releases created before this column existed.
