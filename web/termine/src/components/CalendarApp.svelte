@@ -20,7 +20,6 @@ import {
 	buildVillageLabelMap,
 	formatCategoryLabel,
 	formatDateTimeBerlin,
-	formatDayHeading,
 	formatMonthHeading,
 	formatVillageLabel,
 } from "../lib/format.ts";
@@ -28,7 +27,7 @@ import { buildEventTextMap } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import CalendarControls from "./CalendarControls.svelte";
-import DateCard from "./DateCard.svelte";
+import CalendarDayList from "./CalendarDayList.svelte";
 import MonthGrid from "./MonthGrid.svelte";
 import SubscribeBox from "./SubscribeBox.svelte";
 
@@ -482,71 +481,30 @@ onMount(() => {
 			syncUrl(false);
 		}}
 	/>
-{:else if showLoadingState}
-	<section class="arbo-surface cal-empty" data-loading-dates>
-		<p>{t.home.loadingDates}</p>
-	</section>
-{:else if visibleDays.length === 0 && !hasActiveFilter && !fullDatasetLoaded && remainingUpcomingCount > 0}
-	<p class="cal-notice" data-later-dates-only>{t.home.laterDatesOnlyNote}</p>
-{:else if visibleDays.length === 0}
-	<section class="arbo-surface cal-empty" data-no-hits>
-		<h2 class="display-md">{t.home.noHitsHeading}</h2>
-		<p>{t.home.noHitsBody}</p>
-		{#if hasActiveFilter}
-			<button type="button" class="cal-btn cal-btn-primary" onclick={resetFilters}>
-				{t.home.resetFilters}
-			</button>
-		{/if}
-	</section>
 {:else}
-	<div class="cal-days" data-day-list>
-		{#each visibleDays as group (group.groupKey)}
-			<section class="cal-day-section" class:is-today={group.isToday} data-day={group.dayKey}>
-				<h2 class="cal-day-heading">
-					{#if group.isToday}
-						<span class="cal-day-tag is-today">{t.home.today}</span>
-					{:else if group.isTomorrow}
-						<span class="cal-day-tag is-tomorrow">{t.home.tomorrow}</span>
-					{/if}
-					<span>{formatDayHeading(group.dayKey, locale, referenceYear)}</span>
-				</h2>
-
-				<ul class="cal-date-list">
-					{#each group.dates as d (d)}
-						<DateCard
-							date={d}
-							eventText={textMap.get(d.event)}
-							{locale}
-							{feeds}
-							{sourceMap}
-							{villageLabels}
-							{tagMap}
-							{jsEnabled}
-							onSelectTag={selectSingleTag}
-							{builtEventSet}
-							{referenceYear}
-							{todayKey}
-						/>
-					{/each}
-				</ul>
-			</section>
-		{/each}
-
-		{#if remainingCount > 0}
-			<div class="cal-more-wrap">
-				<button
-					type="button"
-					class="cal-btn"
-					onclick={() => {
-						visibleLimit += PAGE_BATCH_SIZE;
-					}}
-					data-show-more
-				>
-					{fill(t.home.showMore, { remaining: remainingCount })}
-				</button>
-			</div>
-		{/if}
-	</div>
+	<CalendarDayList
+		{locale}
+		{visibleDays}
+		{remainingCount}
+		{showLoadingState}
+		{hasActiveFilter}
+		{fullDatasetLoaded}
+		{remainingUpcomingCount}
+		{textMap}
+		{feeds}
+		{sourceMap}
+		{villageLabels}
+		{tagMap}
+		{jsEnabled}
+		onSelectTag={selectSingleTag}
+		{builtEventSet}
+		{referenceYear}
+		{todayKey}
+		onResetFilters={resetFilters}
+		onShowMore={() => {
+			visibleLimit += PAGE_BATCH_SIZE;
+		}}
+	/>
 {/if}
 
 <SubscribeBox selectedDates={filteredDates} {allUpcomingDates} {feeds} feedCounts={upcomingFeedCounts} {locale} />
