@@ -309,8 +309,6 @@ export const en: Copy = {
 		notReported: "not stated",
 		otherToggle: "Expand other ({count} more options)",
 		otherAriaLabel: "Further options grouped under Other",
-		comparisonBanner: "Changes compared with {title}",
-		comparedWith: "vs. {title}",
 		turnoutHeading: "Turnout and ballots",
 		turnoutPercentLabel: "Turnout",
 		turnoutBallotBoxLabel: "At the ballot box",
@@ -393,7 +391,7 @@ export const en: Copy = {
 		methodWithoutPostalNote:
 			"The official source for this election omits postal votes. Comparing it against a full total with postal votes would mislead and is omitted.",
 		methodComparisonNote:
-			"Changes are shown only where both elections share a comparable basis; otherwise the reason is stated beside the figure.",
+			"Changes are shown only where both elections share a comparable basis; otherwise the reason is stated in the section on gains and losses.",
 		checksPassed: "Arithmetic checks: all {count} checks passed.",
 		checksPassedWithPartial:
 			"Arithmetic checks: {passed} of {count} checks fully passed; {partial} partially compared.",

@@ -435,8 +435,13 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 	const btw25Html = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
 	assert.match(
 		btw25Html,
-		/data-comparison-banner[^>]*>[\s\S]*Bundestagswahl 2021/,
-		"Comparison election named once above bars",
+		/data-election-changes[^>]*>[\s\S]*Gewinne und Verluste gegenüber 2021/,
+		"Comparison year named once in the dedicated gains/losses block",
+	);
+	assert.doesNotMatch(
+		btw25Html,
+		/data-bar-comparison/,
+		"Result bars must not repeat the grey comparison line underneath",
 	);
 	assert.doesNotMatch(
 		btw25Html,

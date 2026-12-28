@@ -16,7 +16,16 @@ import {
 
 test("web/wahlen/src/ passes AST zero-arithmetic check with only the documented geometry exceptions", () => {
 	assert.equal(ALLOWED_GEOMETRY_FILE, "src/lib/chart-layout.ts");
-	assert.deepEqual([...ALLOWED_GEOMETRY_FILES.keys()], ["src/lib/chart-layout.ts", "src/lib/gains-losses-layout.ts"]);
+	assert.deepEqual(
+		[...ALLOWED_GEOMETRY_FILES.keys()],
+		[
+			"src/lib/chart-layout.ts",
+			"src/lib/gains-losses-layout.ts",
+			"src/lib/election-changes-layout.ts",
+			"src/lib/places-strip-layout.ts",
+			"src/lib/nearest-dot.ts",
+		],
+	);
 	for (const [file, reason] of ALLOWED_GEOMETRY_FILES) {
 		assert.ok(reason.length > 20, `Expected non-empty reason for geometry file ${file}`);
 	}

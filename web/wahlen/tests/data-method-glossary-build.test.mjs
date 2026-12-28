@@ -453,12 +453,12 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			["en/election/gemeindewahl-2023/index.html", "stichwahl"],
 		]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
-			const reasonBlock = html.match(/<p[^>]*data-bar-comparison-reason[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
-			assert.ok(reasonBlock.length > 0, `${rel}: missing data-bar-comparison-reason`);
+			const reasonBlock = html.match(/<p[^>]*data-election-changes-empty[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
+			assert.ok(reasonBlock.length > 0, `${rel}: missing data-election-changes-empty`);
 			assert.match(
 				reasonBlock,
 				new RegExp(`data-term="${expectedTerm}"`),
-				`${rel}: ResultBars comparison reason must link ${expectedTerm}`,
+				`${rel}: ElectionChangesChart comparison reason must link ${expectedTerm}`,
 			);
 		}
 

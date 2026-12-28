@@ -5,6 +5,8 @@
 // data-announce* attributes. Zero arithmetic, zero number formatting, zero
 // fetches, zero dependencies.
 
+import { nearestDot } from "../lib/nearest-dot.ts";
+
 function adjacentKey(keys: readonly string[], current: string, direction: "prev" | "next"): string | null {
 	let prev: string | null = null;
 	let returnNext = false;
@@ -233,6 +235,119 @@ function initChartScope(scope: HTMLElement): void {
 	}
 }
 
+function initPlacesStrip(root: HTMLElement): void {
+	const select = root.querySelector<HTMLSelectElement>("[data-strip-select]");
+	const liveEl = root.querySelector<HTMLElement>("[data-strip-live]");
+	const summaries = [...root.querySelectorAll<HTMLElement>("[data-strip-summary]")];
+	const placeSlugs = summaries.map((el) => el.dataset.stripSummary ?? "").filter((s) => s.length > 0);
+	let activeSlug = root.dataset.stripDefault ?? "";
+
+	const announce = (text: string | undefined) => {
+		if (!liveEl || !text) return;
+		liveEl.textContent = "";
+		requestAnimationFrame(() => {
+			liveEl.textContent = text;
+		});
+	};
+
+	const selectPlace = (slug: string, shouldAnnounce: boolean, focusInSvg?: Element | null, preferredRowId?: string) => {
+		const nextSlug = slug && placeSlugs.includes(slug) ? slug : "";
+		activeSlug = nextSlug;
+		if (select && select.value !== nextSlug) select.value = nextSlug;
+
+		for (const overlay of root.querySelectorAll<SVGElement>("[data-strip-overlay]")) {
+			const isMatch = Boolean(nextSlug && overlay.dataset.stripOverlay === nextSlug);
+			overlay.classList.toggle("is-selected", isMatch);
+		}
+
+		let activeSummary: HTMLElement | null = null;
+		for (const summary of summaries) {
+			const isMatch = Boolean(nextSlug && summary.dataset.stripSummary === nextSlug);
+			summary.hidden = !isMatch;
+			if (isMatch) activeSummary = summary;
+		}
+
+		const tabTargetSlug = nextSlug || placeSlugs[0] || "";
+		for (const svg of root.querySelectorAll<SVGSVGElement>("svg.strip-svg")) {
+			const dots = [...svg.querySelectorAll<SVGGElement>("[data-strip-dot]")];
+			const preferredMatch = preferredRowId
+				? dots.find((d) => d.dataset.stripRow === preferredRowId && d.dataset.stripDot === tabTargetSlug)
+				: undefined;
+			const tabDot = preferredMatch ?? dots.find((d) => d.dataset.stripDot === tabTargetSlug) ?? dots[0];
+			for (const dot of dots) {
+				const isMatch = Boolean(nextSlug && dot.dataset.stripDot === nextSlug);
+				dot.setAttribute("aria-pressed", isMatch ? "true" : "false");
+				dot.setAttribute("tabindex", dot === tabDot ? "0" : "-1");
+			}
+			if (tabDot && focusInSvg === svg) tabDot.focus();
+		}
+
+		if (shouldAnnounce) {
+			announce(activeSummary ? activeSummary.dataset.announce : root.dataset.announceClear);
+		}
+	};
+
+	select?.addEventListener("change", () => {
+		selectPlace(select.value, true);
+	});
+
+	// Clearing the choice must not move the keyboard to another place's dot.
+	const keepTabStop = (dot: SVGGElement) => {
+		for (const other of dot.closest("svg")?.querySelectorAll("[data-strip-dot]") ?? []) {
+			other.setAttribute("tabindex", other === dot ? "0" : "-1");
+		}
+	};
+
+	// The dots of a row lie closer together than a finger is wide, so no dot has an
+	// area of its own: a tap chooses the nearest one within 24 px.
+	for (const svg of root.querySelectorAll<SVGSVGElement>("svg.strip-svg")) {
+		svg.classList.add("is-live");
+		svg.addEventListener("click", (ev) => {
+			const direct = ev.detail === 0 && ev.target instanceof Element ? ev.target.closest("[data-strip-dot]") : null;
+			const dot = direct instanceof SVGGElement ? direct : nearestDot(svg, ev.clientX, ev.clientY);
+			if (!dot) return;
+			const slug = dot.dataset.stripDot ?? "";
+			selectPlace(activeSlug === slug ? "" : slug, true, null, dot.dataset.stripRow);
+		});
+	}
+
+	for (const dot of root.querySelectorAll<SVGGElement>("[data-strip-dot]")) {
+		const slug = dot.dataset.stripDot ?? "";
+		const rowId = dot.dataset.stripRow;
+		dot.addEventListener("keydown", (ev) => {
+			const svg = dot.closest("svg");
+			if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
+				ev.preventDefault();
+				const prev = adjacentKey(placeSlugs, activeSlug || slug, "prev") ?? placeSlugs.at(-1) ?? "";
+				if (prev) selectPlace(prev, true, svg, rowId);
+			} else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
+				ev.preventDefault();
+				const next = adjacentKey(placeSlugs, activeSlug || slug, "next") ?? placeSlugs[0] ?? "";
+				if (next) selectPlace(next, true, svg, rowId);
+			} else if (ev.key === "Home") {
+				ev.preventDefault();
+				if (placeSlugs[0]) selectPlace(placeSlugs[0], true, svg, rowId);
+			} else if (ev.key === "End") {
+				ev.preventDefault();
+				const last = placeSlugs.at(-1);
+				if (last) selectPlace(last, true, svg, rowId);
+			} else if (ev.key === "Escape") {
+				ev.preventDefault();
+				selectPlace("", true, null, rowId);
+				keepTabStop(dot);
+			} else if (ev.key === "Enter" || ev.key === " ") {
+				ev.preventDefault();
+				selectPlace(activeSlug === slug ? "" : slug, true, null, rowId);
+				keepTabStop(dot);
+			}
+		});
+	}
+}
+
 for (const scope of document.querySelectorAll<HTMLElement>("[data-chart-scope]")) {
 	initChartScope(scope);
+}
+
+for (const strip of document.querySelectorAll<HTMLElement>("[data-places-strip]")) {
+	initPlacesStrip(strip);
 }

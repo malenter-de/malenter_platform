@@ -40,6 +40,18 @@ export const ALLOWED_GEOMETRY_FILES = new Map([
 		"src/lib/gains-losses-layout.ts",
 		"Computes shared symmetric Y-axis scale, diverging bar paths, thinned year ticks, and non-overlapping bar value positions for GainsLossesChart.",
 	],
+	[
+		"src/lib/election-changes-layout.ts",
+		"Computes symmetric horizontal diverging bar scale, ticks, bar paths, and non-overlapping label positions for ElectionChangesChart.",
+	],
+	[
+		"src/lib/places-strip-layout.ts",
+		"Computes shared horizontal percent scale, beeswarm dot positions for coinciding values, municipality stroke geometry, and non-overlapping selected-place value labels for PlacesStripChart.",
+	],
+	[
+		"src/lib/nearest-dot.ts",
+		"Measures the distance on the screen from a tap to the dots of PlacesStripChart, so the nearest one is chosen.",
+	],
 ]);
 
 const GEOMETRY_FORBIDDEN_FIELDS = new Set([

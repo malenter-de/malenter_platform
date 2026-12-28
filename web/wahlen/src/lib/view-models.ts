@@ -17,14 +17,7 @@ import type {
 	UnitResult,
 } from "./api/client.ts";
 import { csvDataHref, electionCsvFileName, serializeCsv } from "./csv.ts";
-import {
-	formatCount,
-	formatPercent,
-	formatPoints,
-	formatSharePercent,
-	formatSignedCount,
-	readableUnitNumber,
-} from "./format.ts";
+import { formatCount, formatPercent, formatSharePercent, readableUnitNumber } from "./format.ts";
 import { contestOrdinalInKind, pickLeadingContestIndex, placePath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
@@ -37,8 +30,6 @@ export interface BarItem {
 	shareText: string;
 	votesText: string;
 	votesUnit: string;
-	comparisonText: string | null;
-	comparisonReason: string | null;
 	folded: boolean;
 }
 
@@ -143,35 +134,7 @@ export function optionLookupKey(option: Pick<OptionResult, "kind" | "party_key" 
 	return `${option.kind}\0${option.party_key ?? ""}\0${option.printed_name}`;
 }
 
-/** Resolve a single comparison banner above the bars when options share one reference election. */
-export function resolveComparisonBanner(
-	contest: ContestResult,
-	locale: Locale,
-	electionTitlesBySlug: ReadonlyMap<string, string>,
-): { slug: string; text: string } | null {
-	const slugs = new Set<string>();
-	for (const opt of contest.options) {
-		if (opt.comparison.reason === null && opt.comparison.with) {
-			slugs.add(opt.comparison.with);
-		}
-	}
-	if (slugs.size !== 1) return null;
-	const [slug] = slugs;
-	const title = electionTitlesBySlug.get(slug) ?? slug;
-	return {
-		slug,
-		text: fill(copy[locale].election.comparisonBanner, { title }),
-	};
-}
-
-export function buildBarItems(
-	contest: ContestResult,
-	parties: readonly Party[],
-	locale: Locale,
-	electionTitlesBySlug: ReadonlyMap<string, string>,
-	includeComparison: boolean,
-	omitComparisonRefSlug?: string | null,
-): BarItem[] {
+export function buildBarItems(contest: ContestResult, parties: readonly Party[], locale: Locale): BarItem[] {
 	const t = copy[locale];
 	const partyMap = indexParties(parties);
 
@@ -179,25 +142,6 @@ export function buildBarItems(
 		const shortName = opt.printed_short ?? opt.printed_name;
 		const votesText = opt.votes !== null ? formatCount(opt.votes, locale) : t.election.notReported;
 		const votesUnit = opt.votes === null ? "" : opt.votes === 1 ? t.election.voteSingular : t.election.votesUnit;
-		let comparisonText: string | null = null;
-		let comparisonReason: string | null = null;
-
-		if (includeComparison) {
-			if (opt.comparison.reason !== null) {
-				comparisonReason = opt.comparison.reason[locale];
-			} else if (opt.comparison.points !== null || opt.comparison.votes !== null) {
-				const parts: string[] = [];
-				if (opt.comparison.points !== null) parts.push(formatPoints(opt.comparison.points, locale));
-				if (opt.comparison.votes !== null) {
-					parts.push(`${formatSignedCount(opt.comparison.votes, locale)} ${t.election.votesUnit}`);
-				}
-				const refSlug = opt.comparison.with;
-				const showSuffix = Boolean(refSlug) && refSlug !== omitComparisonRefSlug;
-				const refTitle = showSuffix && refSlug ? (electionTitlesBySlug.get(refSlug) ?? refSlug) : null;
-				const suffix = refTitle ? ` (${fill(t.election.comparedWith, { title: refTitle })})` : "";
-				comparisonText = `${parts.join(" · ")}${suffix}`;
-			}
-		}
 
 		return {
 			id: `opt-${idx}`,
@@ -208,8 +152,6 @@ export function buildBarItems(
 			shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
 			votesText,
 			votesUnit,
-			comparisonText,
-			comparisonReason,
 			folded: opt.folded,
 		};
 	});

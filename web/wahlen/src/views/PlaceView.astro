@@ -11,6 +11,7 @@ import ChartControlsScript from "../components/ChartControlsScript.astro";
 import GainsLossesChart from "../components/GainsLossesChart.svelte";
 import LineChart from "../components/LineChart.svelte";
 import PlaceCompareSection from "../components/PlaceCompareSection.astro";
+import PlacesStripChart from "../components/PlacesStripChart.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
@@ -27,6 +28,7 @@ import { buildPlaceInteractiveModel } from "../lib/chart-readout-models.ts";
 import { formatCount, isoYear } from "../lib/format.ts";
 import { buildPlaceGainsLossesModel } from "../lib/gains-losses-models.ts";
 import { homePath, placePath, placesPath, turnoutPath } from "../lib/pages.ts";
+import { buildPlacesStripModel, pickLatestPlaceStripElection } from "../lib/places-strip-models.ts";
 import {
 	buildMunicipalityPostalContext,
 	buildPlaceElectionRows,
@@ -160,6 +162,20 @@ const placeChangesTable =
 				locale,
 			})
 		: null;
+const latestStripTarget = pickLatestPlaceStripElection(placeDetail, undefined, undefined, detailsBySlug);
+const placesStripModel = latestStripTarget
+	? buildPlacesStripModel({
+			detail: latestStripTarget.detail,
+			activeContest: latestStripTarget.contest,
+			activeContestIndex: latestStripTarget.contestIndex,
+			catalogue,
+			locale,
+			defaultPlaceSlug: placeDetail.slug,
+			showElectionContext: true,
+			showPostalBelowNote: false,
+			termTracker,
+		})
+	: null;
 ---
 
 <section class="section" data-place-detail={placeDetail.slug}>
@@ -309,6 +325,14 @@ const placeChangesTable =
 		)}
 	</div>
 </section>
+
+{placesStripModel && (
+	<section class="section rule-top" data-place-strip-section>
+		<div class="wrap section-stack">
+			<PlacesStripChart model={placesStripModel} locale={locale} dataLang={dataLang} />
+		</div>
+	</section>
+)}
 
 {seriesModel && seriesModel.pairedComparisons.length > 0 && (
 	<PlaceCompareSection

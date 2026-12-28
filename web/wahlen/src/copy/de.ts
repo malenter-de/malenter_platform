@@ -313,8 +313,6 @@ export const de = {
 		notReported: "keine Angabe",
 		otherToggle: "Übrige ({count} weitere Wahlvorschläge) aufklappen",
 		otherAriaLabel: "Weitere Wahlvorschläge unter Übrige",
-		comparisonBanner: "Veränderungen gegenüber {title}",
-		comparedWith: "ggü. {title}",
 		turnoutHeading: "Wahlbeteiligung und Stimmabgabe",
 		turnoutPercentLabel: "Gewählt haben",
 		turnoutBallotBoxLabel: "An der Urne gewählt",
@@ -399,7 +397,7 @@ export const de = {
 		methodWithoutPostalNote:
 			"Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen. Ein Vergleich mit einer Gesamtzahl mit Briefwahl wäre irreführend und unterbleibt.",
 		methodComparisonNote:
-			"Veränderungen werden nur ausgewiesen, wenn beide Wahlen auf derselben Grundlage vergleichbar sind; andernfalls steht der Grund direkt am Ergebnis.",
+			"Veränderungen werden nur ausgewiesen, wenn beide Wahlen auf derselben Grundlage vergleichbar sind; andernfalls steht der Grund im Abschnitt „Gewinne und Verluste“.",
 		checksPassed: "Rechnerische Prüfungen: alle {count} Prüfungen bestanden.",
 		checksPassedWithPartial:
 			"Rechnerische Prüfungen: {passed} von {count} Prüfungen vollständig bestanden; {partial} teilweise verglichen.",

@@ -209,6 +209,7 @@ function buildContestInteractiveModel(params: {
 	readonly foldedSeries?: readonly PartySeries[];
 	readonly turnoutPoints: TurnoutSeries["points"];
 	readonly activeContest: PartySeries["contest"];
+	readonly selectedElectionSlug?: string;
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
 	readonly placeSlug?: string;
@@ -220,6 +221,7 @@ function buildContestInteractiveModel(params: {
 		foldedSeries,
 		turnoutPoints,
 		activeContest,
+		selectedElectionSlug,
 		catalogue,
 		detailsBySlug,
 		placeSlug,
@@ -254,65 +256,71 @@ function buildContestInteractiveModel(params: {
 		};
 	});
 
-	const defaultKey = turnoutPoints.at(-1)?.election ?? "";
+	const defaultKey =
+		selectedElectionSlug && turnoutPoints.some((pt) => pt.election === selectedElectionSlug)
+			? selectedElectionSlug
+			: (turnoutPoints.at(-1)?.election ?? "");
 
-	// Build panels newest-first so the default-visible panel comes first in DOM order
-	// for document-order glossary term linking (auditBuiltSiteGlossaryOrder).
-	const panels: ReadoutPanel[] = turnoutPoints
-		.slice()
-		.reverse()
-		.map((pt) => {
-			const ref = electionBySlug.get(pt.election);
-			const detail = detailsBySlug?.get(pt.election);
-			const title = ref ? ref.title[locale] : pt.election;
-			const contestContainer = placeSlug ? detail?.places.find((p) => p.slug === placeSlug)?.contests : detail?.result;
-			const contestResult = contestContainer?.find((c) => c.kind === activeContest);
-			const detailContestIdx = detail ? detail.result.findIndex((c) => c.kind === activeContest) : -1;
-			const href =
-				detail && detailContestIdx >= 0
-					? electionContestPath(locale, pt.election, detail.result, detailContestIdx)
-					: ref
-						? electionPath(locale, ref.slug)
-						: null;
+	// Build panels with the default-visible panel first in DOM order (followed by
+	// remaining elections newest-first) so document-order glossary term linking
+	// (auditBuiltSiteGlossaryOrder) attaches first-use links to the visible panel.
+	const newestFirst = turnoutPoints.slice().reverse();
+	const orderedPoints = [
+		...newestFirst.filter((pt) => pt.election === defaultKey),
+		...newestFirst.filter((pt) => pt.election !== defaultKey),
+	];
+	const panels: ReadoutPanel[] = orderedPoints.map((pt) => {
+		const ref = electionBySlug.get(pt.election);
+		const detail = detailsBySlug?.get(pt.election);
+		const title = ref ? ref.title[locale] : pt.election;
+		const contestContainer = placeSlug ? detail?.places.find((p) => p.slug === placeSlug)?.contests : detail?.result;
+		const contestResult = contestContainer?.find((c) => c.kind === activeContest);
+		const detailContestIdx = detail ? detail.result.findIndex((c) => c.kind === activeContest) : -1;
+		const href =
+			detail && detailContestIdx >= 0
+				? electionContestPath(locale, pt.election, detail.result, detailContestIdx)
+				: ref
+					? electionPath(locale, ref.slug)
+					: null;
 
-			const to = contestResult?.turnout ?? pt.turnout;
-			const turnoutText =
-				to.basis === "ballot_box" && to.ballot_box_percent !== null && to.ballot_box_percent !== undefined
-					? fill(t.charts.readoutBallotBox, { percent: formatPercent(to.ballot_box_percent, locale) })
-					: to.turnout_percent !== null
-						? fill(t.charts.readoutTurnout, { percent: formatPercent(to.turnout_percent, locale) })
-						: null;
-			const comparedYear = contestResult ? findComparedWithYear(contestResult.options, electionBySlug) : null;
-			const comparedText = comparedYear ? fill(t.charts.readoutComparedWith, { year: comparedYear }) : null;
-			const metaParts = [turnoutText, comparedText].filter((x): x is string => Boolean(x));
-			const metaText = metaParts.length > 0 ? metaParts.join(" · ") : null;
-			const metaSegments = termTracker && metaText ? annotateTextWithTerms(metaText, termTracker) : undefined;
+		const to = contestResult?.turnout ?? pt.turnout;
+		const turnoutText =
+			to.basis === "ballot_box" && to.ballot_box_percent !== null && to.ballot_box_percent !== undefined
+				? fill(t.charts.readoutBallotBox, { percent: formatPercent(to.ballot_box_percent, locale) })
+				: to.turnout_percent !== null
+					? fill(t.charts.readoutTurnout, { percent: formatPercent(to.turnout_percent, locale) })
+					: null;
+		const comparedYear = contestResult ? findComparedWithYear(contestResult.options, electionBySlug) : null;
+		const comparedText = comparedYear ? fill(t.charts.readoutComparedWith, { year: comparedYear }) : null;
+		const metaParts = [turnoutText, comparedText].filter((x): x is string => Boolean(x));
+		const metaText = metaParts.length > 0 ? metaParts.join(" · ") : null;
+		const metaSegments = termTracker && metaText ? annotateTextWithTerms(metaText, termTracker) : undefined;
 
-			const rows = buildPartyReadoutRows({
-				contestResult,
-				unfoldedSeries,
-				electionSlug: pt.election,
-				partyMap,
-				locale,
-				termTracker,
-			});
-
-			return {
-				key: pt.election,
-				date: pt.date,
-				year: isoYear(pt.date),
-				title,
-				metaText,
-				metaSegments,
-				href,
-				rows,
-				omitsParties: (foldedSeries ?? []).some((s) =>
-					s.points.some((p) => p.election === pt.election && (p.share_percent !== null || p.votes !== null)),
-				),
-				announceShare: buildAnnouncement(title, metaText, rows, "share", locale),
-				announceVotes: buildAnnouncement(title, metaText, rows, "votes", locale),
-			};
+		const rows = buildPartyReadoutRows({
+			contestResult,
+			unfoldedSeries,
+			electionSlug: pt.election,
+			partyMap,
+			locale,
+			termTracker,
 		});
+
+		return {
+			key: pt.election,
+			date: pt.date,
+			year: isoYear(pt.date),
+			title,
+			metaText,
+			metaSegments,
+			href,
+			rows,
+			omitsParties: (foldedSeries ?? []).some((s) =>
+				s.points.some((p) => p.election === pt.election && (p.share_percent !== null || p.votes !== null)),
+			),
+			announceShare: buildAnnouncement(title, metaText, rows, "share", locale),
+			announceVotes: buildAnnouncement(title, metaText, rows, "votes", locale),
+		};
+	});
 
 	return {
 		defaultKey,
@@ -332,6 +340,7 @@ function buildContestInteractiveModel(params: {
 export function buildHistoryInteractiveModel(params: {
 	readonly history: History;
 	readonly activeContest: PartySeries["contest"];
+	readonly selectedElectionSlug?: string;
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
 	readonly locale: Locale;
@@ -344,6 +353,7 @@ export function buildHistoryInteractiveModel(params: {
 		foldedSeries,
 		turnoutPoints: params.history.turnout.points,
 		activeContest: params.activeContest,
+		selectedElectionSlug: params.selectedElectionSlug,
 		catalogue: params.catalogue,
 		detailsBySlug: params.detailsBySlug,
 		locale: params.locale,

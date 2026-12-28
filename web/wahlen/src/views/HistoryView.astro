@@ -15,7 +15,14 @@ import type { Catalogue, ElectionDetail, History, PartySeries } from "../lib/api
 import { buildHistoryInteractiveModel } from "../lib/chart-readout-models.ts";
 import { buildHistoryGainsLossesModel } from "../lib/gains-losses-models.ts";
 import { buildHistoryViewModel } from "../lib/history-view-models.ts";
-import { electionsPath, historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
+import {
+	electionsPath,
+	historyPath,
+	historyYearToken,
+	homePath,
+	publishedElectionKinds,
+	turnoutPath,
+} from "../lib/pages.ts";
 import { buildHistoryChangesTableModel } from "../lib/series-tables.ts";
 import { annotateLineChartBreaks } from "../lib/term-annotations.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
@@ -29,9 +36,10 @@ interface Props {
 	history: History;
 	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	activeContest?: PartySeries["contest"];
+	selectedElectionSlug?: string;
 }
 
-const { locale, catalogue, history, detailsBySlug, activeContest } = Astro.props;
+const { locale, catalogue, history, detailsBySlug, activeContest, selectedElectionSlug } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const termTracker = createPageTermTracker(locale, `history-${history.kind}`);
@@ -59,11 +67,20 @@ const allKindLabel = fill(t.history.allElectionsOfKindLink, { kind: t.kinds[hist
 
 // Annotate running text strictly in DOM order so glossary first-use linking stays exact.
 const leadSegments = annotateTextWithTerms(t.history.lead, termTracker);
+const selectedYearToken =
+	selectedElectionSlug &&
+	history.turnout.points.length > 1 &&
+	history.turnout.points.at(-1)?.election !== selectedElectionSlug &&
+	history.turnout.points.some((pt) => pt.election === selectedElectionSlug)
+		? historyYearToken(history.turnout.points, selectedElectionSlug)
+		: undefined;
+
 const interactiveModel =
 	model.unfoldedSeries.length > 0
 		? buildHistoryInteractiveModel({
 				history,
 				activeContest: model.contest,
+				selectedElectionSlug,
 				catalogue,
 				detailsBySlug,
 				locale,
@@ -87,6 +104,7 @@ const gainsLossesModel =
 		? buildHistoryGainsLossesModel({
 				history,
 				activeContest: model.contest,
+				selectedElectionSlug,
 				catalogue,
 				detailsBySlug,
 				locale,
@@ -131,15 +149,24 @@ const changesTable = buildHistoryChangesTableModel({
 
 		{model.availableContests.length > 1 && (
 			<nav class="contest-switch" aria-label={t.history.contestSwitchLabel} data-history-contest-switch>
-				{model.availableContests.map((contest, idx) => (
-					<a
-						class="contest-link"
-						href={historyPath(locale, history.kind, contest, idx === 0)}
-						aria-current={contest === model.contest ? "page" : undefined}
-					>
-						{t.contests[contest] ?? contest}
-					</a>
-				))}
+				{model.availableContests.map((contest, idx) => {
+					const targetHasUnfolded = history.series.some((s) => s.contest === contest && !s.folded);
+					return (
+						<a
+							class="contest-link"
+							href={historyPath(
+								locale,
+								history.kind,
+								contest,
+								idx === 0,
+								targetHasUnfolded ? selectedYearToken : undefined,
+							)}
+							aria-current={contest === model.contest ? "page" : undefined}
+						>
+							{t.contests[contest] ?? contest}
+						</a>
+					);
+				})}
 			</nav>
 		)}
 
