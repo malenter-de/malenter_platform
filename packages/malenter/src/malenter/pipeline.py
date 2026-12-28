@@ -788,6 +788,8 @@ def validate_archives(
     - a referenced archive directory is missing;
     - any listed document (loaded or skipped with an archive path) is absent from disk;
     - any archived file on disk is absent from the instance's source lists.
+
+    A skipped entry may name a folder; it then accounts for every file below it.
     """
     missing_dirs: list[str] = []
     checked_keys: set[str] = set()
@@ -834,7 +836,12 @@ def validate_archives(
         for skip in spec.skipped:
             if skip.resolved_path is None:
                 continue
-            if not skip.resolved_path.is_file():
+            if skip.resolved_path.is_dir():
+                # A folder left out as a whole, such as a draft nobody adopted.
+                accounted_by_dir[archive_root].update(
+                    path.resolve() for path in _archive_data_files(skip.resolved_path)
+                )
+            elif not skip.resolved_path.is_file():
                 missing_files.append(
                     f"{spec.stem}: listed skipped document absent from archive: {skip.resolved_path}"
                 )

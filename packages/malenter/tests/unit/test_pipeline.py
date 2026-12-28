@@ -2373,3 +2373,36 @@ def test_l6_plan_notes_load_only_dataset_without_release_command(tmp_path: Path)
     assert any(s.kind == "load" and s.dataset == "demo_load_only" for s in res.steps)
     assert not any(s.kind == "release" and s.dataset == "demo_load_only" for s in res.steps)
     assert "No release step declared (load only): demo_load_only" in buf.getvalue()
+
+
+def test_a_folder_left_out_as_a_whole_accounts_for_every_file_below_it(tmp_path: Path) -> None:
+    """A skipped folder covers its files; a file beside it is still reported as unlisted."""
+    root = tmp_path / "portal"
+    draft = root / "2026-12-28" / "draft"
+    (draft / "indicators").mkdir(parents=True)
+    (draft / "lines.json").write_text("{}", encoding="utf-8")
+    (draft / "indicators" / "1.json").write_text("{}", encoding="utf-8")
+    spec = pipeline.SourceLoadSpec(
+        stem="portal",
+        source_id="portal",
+        dataset="haushalt",
+        archive_key="portal",
+        order=1,
+        toml_path=tmp_path / "portal.toml",
+        state_path=tmp_path / "portal.state.json",
+        documents=(),
+        skipped=(
+            pipeline.SkippedDocument(
+                source_stem="portal",
+                archive_key="portal",
+                archive_path="2026-12-28/draft",
+                resolved_path=draft,
+                skip_reason="Draft that was not adopted.",
+            ),
+        ),
+    )
+    pipeline.validate_archives([spec], {"portal": root})
+
+    (root / "2026-12-28" / "new.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(pipeline.ArchiveError, match=r"new\.json"):
+        pipeline.validate_archives([spec], {"portal": root})
