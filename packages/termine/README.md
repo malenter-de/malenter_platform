@@ -1,7 +1,8 @@
 # `termine`
 
 Transactional calendar storage, comparison, unfolding, checks, place/category
-assignment, cross-source matching, corrections, source-status reporting,
+assignment, cross-source matching, per-source plain description texts (with
+`-ND` licence checks), corrections, source-status reporting,
 `published.termine_*` releases, OpenAPI-validated frozen answers, independently
 verified `.ics`/RSS feeds and contract-scoped atomic uploads.
 

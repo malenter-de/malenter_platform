@@ -55,9 +55,12 @@ date in.**
   contact is a functional address of the software's maker in each file's head.
   The district's file holds a meeting of a "Testgremium".
 - **Facts are free, texts and pictures are not.** Title, time and place can
-  be taken over; a description is written anew or left out. Taking over a
-  substantial part of someone's collection touches the database right
-  (§ 87b UrhG) whatever the texts are.
+  be taken over; taking over a substantial part of someone's collection touches
+  the database right (§ 87b UrhG) whatever the texts are. *(Updated 2026-12-28,
+  Kyell: where a source gives a text with its date and is enabled for texts,
+  the calendar takes it over as plain text without contacts, with source and
+  licence attribution — leaving `-ND` texts out if anything had to be cut or
+  stripped. Pictures stay out.)*
 - **The tourist office's events are CC BY-SA**, which does not go into a
   dataset under CC BY. They keep their licence on every row.
 - **Facebook.** Meta's terms, 3.2.3, forbid collecting data by automated

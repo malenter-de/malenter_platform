@@ -23,6 +23,7 @@ every = "6h"
 rank = 1                         # 1 organiser, 2 municipality, 3 tourist office, 4 collector
 feeds = ["kirche"]               # at least one feed slug
 default_category = "kirche"
+texts = false                    # optional, default false; take over plain description texts
 
 [terms]
 licence = "none stated"          # SPDX identifier, "none stated", or "per-item" (last two map to NULL in core.source.licence)
@@ -93,6 +94,7 @@ shortened/dropped rules never withdraw a date on its first missing reading.
 |---|---|
 | New record | event and occurrences are made in lane `direct` (once `[release]` is recorded); deferred without events in lane `proposal` |
 | Title, time or place differ | occurrence is updated; old value kept in `changed_from`, shown for 14 days (a second change within 14 days preserves earlier still-recent fields) |
+| Description text differs (`texts = true`) | `termine.source_record.text`, `termine.event.text` and `termine.event.updated_at` (`LAST-MODIFIED`) are updated; `SEQUENCE` is not raised and `changed_from` ("Geändert") is not set (including on the first load with texts) |
 | Source says cancelled | `cancelled` |
 | Coming date missing in two good readings in a row, the later at least 6 hours after the first | `withdrawn` |
 | It comes back | `confirmed` again, same identity |
@@ -312,11 +314,11 @@ feed's slug (so a district source with `feeds = ["kreistag"]` never enters
   back removes the source's rows on the next release and removes its managed
   files on the next upload.
 - Releases write `published.termine_date`, `published.termine_feed`,
-  `published.termine_source`, `published.termine_redirect` and
-  `published.termine_feed_tombstone` through `malenter.release` under
-  `malenter_release`; the read API, `malenter.freeze`, and feed publishing read
-  exclusively from `published.*` under `malenter_api` rights and never touch
-  `termine.*`.
+  `published.termine_source`, `published.termine_redirect`,
+  `published.termine_feed_tombstone` and `published.termine_text` through
+  `malenter.release` under `malenter_release`; the read API, `malenter.freeze`,
+  and feed publishing read exclusively from `published.*` under `malenter_api`
+  rights and never touch `termine.*`.
 
 ### Published files
 
@@ -325,7 +327,7 @@ feed's slug (so a district source with `feeds = ["kreistag"]` never enters
 | `/abo/<feed>.ics` | the feed: 60 days back, 18 months ahead |
 | `/abo/<feed>.xml` | RSS 2.0: what was added or changed in the last 30 days |
 | `/termin/<public_id>.ics` | one event with all its published dates (for a joined event's `public_id`, holds the shown event's dates under their own `UID`) |
-| `/api/v1/dates.json` | every published date with event, place, village, feeds, source, further sources, change, licence and optional `redirects` pairs |
+| `/api/v1/dates.json` | every published date with event, place, village, feeds, source, further sources, change, licence, optional `redirects` pairs, and optional per-event `texts` entries |
 | `/api/v1/feeds.json` | the feeds with upcoming counts |
 | `/api/v1/sources.json` | the released sources with terms, last good reading, staleness and upcoming counts |
 
@@ -357,9 +359,25 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   `LOCATION`, `GEO` where known, `STATUS`, `CATEGORIES`, `URL` (the event's
   portal page `/termin/<public_id>/`; a council meeting links to its
   `source.url` in the council system because agenda-publication status is not
-  yet tracked by the calendar dataset), and a bilingual `DESCRIPTION` of our
-  own naming the source and address, every joined source with its name and
-  address, and the licence where required.
+  yet tracked by the calendar dataset), and `DESCRIPTION` carrying the event's
+  plain text (where present) before our own bilingual lines naming the source
+  and address, every joined source with its name and address, details link, and
+  the licence where required. RSS items likewise include the event's plain text
+  before our own lines (source, details, licence).
+- **Description texts (`texts` and `-ND` licences):** when a source sets
+  `texts = false` (the default), its record text enters neither the database
+  nor `content_sha256`. When `texts = true`, the plain text is stored on
+  `termine.source_record` and `termine.event` and published once per shown
+  event in `published.termine_text` and the optional top-level `texts` list of
+  `dates.json` (`{event, text, source, licence}`). A joined event shows the
+  leading source's text; if it has none, the text of the first further released
+  source that has one, naming that source and its record licence. **A text
+  under a no-derivatives licence (`-ND`, such as `CC-BY-ND-4.0` or
+  `CC-BY-NC-ND-4.0`) is shown whole and unchanged or not at all:** if a contact
+  was taken out (`contact_removed`) or the text was cut (`text_truncated`), it
+  is left out; turning HTML or white space into plain text is no change in this
+  sense. A changed text updates `updated_at` and `LAST-MODIFIED`, raises
+  `SEQUENCE` for nobody, and never triggers `"Geändert"`.
 - **Places:** every date's place comes solely from `termine.get_occurrence_places`.
   A `not_found` result emits the printed text as `LOCATION` and as `place.name`
   in `dates.json`, with no address, no village, no `GEO`, no village-feed

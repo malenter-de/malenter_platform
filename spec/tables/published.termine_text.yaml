@@ -1,0 +1,34 @@
+table: published.termine_text
+description: >-
+  Plain description text of a shown calendar event within the feed window,
+  stored once per event (not per occurrence) with its attributing source and
+  record licence, written by release and read by the API and feed publisher
+  without touching the internal termine schema.
+primary_key: [release_id, event_public_id]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: event_public_id
+    type: text
+    description: Lasting UUID of the shown event (RFC 4122 lowercase hex).
+  - name: text
+    type: text
+    description: Plain description text without markup or contacts; paragraphs separated by blank lines.
+  - name: source_id
+    type: text
+    description: Identifier of the released source the text came from (leading or first further source).
+  - name: source_name
+    type: text
+    description: Display name of the source the text came from.
+  - name: source_url
+    type: text
+    description: The source's own page for this event, or its homepage.
+  - name: licence
+    type: text
+    nullable: true
+    description: SPDX licence identifier of the record the text came from; null when none is stated.

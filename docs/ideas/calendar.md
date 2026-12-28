@@ -93,8 +93,11 @@ for a while can be moved to lane 1 by a person.
 6. **Same event, one entry.** The organiser's own announcement leads, the
    others stand below as further sources. Only certain matches are joined by
    the program; doubtful ones stay two entries and are listed in the console.
-7. **Title, time and place are taken over; texts are our own or left out,**
-   pictures are not taken over. Contact persons are not taken over either.
+7. **Title, time, place and — where enabled for a source — its text are taken over**
+   as plain text without contact details, always naming source and licence
+   (decided by Kyell, 2026-12-28). Pictures are still not taken over.
+   `summary` stays a short text of our own. Contact persons are not taken over
+   either.
 8. **An identity that survives.** A date's identifier is computed from
    source and the source's own key, so that rebuilding the database gives
    the same one and nobody's calendar shows it twice.

@@ -41,6 +41,10 @@ columns:
     type: text
     nullable: true
     description: The licence the source gives this event; null where it gives none.
+  - name: text
+    type: text
+    nullable: true
+    description: Plain description text from the source when `texts = true` and permitted by licence; null otherwise.
   - name: content_sha256
     type: char(64)
     description: Hash over the compared fields, without what differs on every fetch.

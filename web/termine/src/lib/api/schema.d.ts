@@ -171,6 +171,19 @@ export interface components {
 			 */
 			to: string;
 		};
+		/** @description Plain description text of one shown event, taken from its leading or first further source. */
+		EventText: {
+			/**
+			 * Format: uuid
+			 * @description The shown event's `public_id`.
+			 */
+			event: string;
+			/** @description Plain text without markup or contacts; paragraphs separated by blank lines. */
+			text: string;
+			source: components["schemas"]["SourceRef"];
+			/** @description SPDX id of the record the text came from; null when none is stated. */
+			licence: string | null;
+		};
 		/** @description One single date. A series is one entry per date, all with the same `event`. */
 		CalendarDate: {
 			/**
@@ -232,6 +245,8 @@ export interface components {
 			dates: components["schemas"]["CalendarDate"][];
 			/** @description Optional redirect pairs for joined events whose lasting identifier leads to a shown event. */
 			redirects?: components["schemas"]["EventRedirect"][];
+			/** @description Optional plain description texts, once per shown event that carries one. Optional so older answers and separately deployed portals stay compatible. */
+			texts?: components["schemas"]["EventText"][];
 		};
 		Feed: {
 			slug: string;

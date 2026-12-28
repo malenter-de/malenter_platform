@@ -134,6 +134,16 @@ components:
       properties:
         from: {type: string, format: uuid, description: "The joined event's `public_id`."}
         to: {type: string, format: uuid, description: "The shown event's `public_id`."}
+    EventText:
+      type: object
+      description: Plain description text of one shown event, taken from its leading or first further source.
+      additionalProperties: false
+      required: [event, text, source, licence]
+      properties:
+        event: {type: string, format: uuid, description: "The shown event's `public_id`."}
+        text: {type: string, minLength: 1, description: "Plain text without markup or contacts; paragraphs separated by blank lines."}
+        source: {$ref: "#/components/schemas/SourceRef"}
+        licence: {type: [string, "null"], description: "SPDX id of the record the text came from; null when none is stated."}
     CalendarDate:
       type: object
       description: One single date. A series is one entry per date, all with the same `event`.
@@ -178,6 +188,13 @@ components:
             Optional redirect pairs for joined events whose lasting identifier
             leads to a shown event.
           items: {$ref: "#/components/schemas/EventRedirect"}
+        texts:
+          type: array
+          description: >-
+            Optional plain description texts, once per shown event that carries
+            one. Optional so older answers and separately deployed portals stay
+            compatible.
+          items: {$ref: "#/components/schemas/EventText"}
     Feed:
       type: object
       additionalProperties: false

@@ -27,6 +27,7 @@ it is plain data and is written to and read from JSON without loss.
 | `records[].recurrence_id` | time, date, or `null` | `RECURRENCE-ID` identifying a single modified or cancelled occurrence of a series |
 | `records[].status` | `"confirmed"` \| `"cancelled"` \| `"tentative"` \| `"unstated"` | Event status as stated or inferred from `cancelled_prefixes` |
 | `records[].licence` | string or `null` | Per-event licence where the source gives one |
+| `records[].text` | string or `null` (optional on reading back) | Plain description text from iCalendar `DESCRIPTION`, destination.one `texts` (`details` as `text/plain`; else `teaser` as `text/plain`; `text/html` only where no plain form exists, preferring `details` over `teaser`), RSS `<description>`, Tribe `description`, or JSON-LD `description`. HTML is converted to plain text (tags out, entities decoded once, `script` and `style` with their content removed, `p`, `br` and list items turned into line breaks), lines are trimmed, more than one empty line becomes one, contacts are visibly replaced by `[Kontakt: siehe Quelle]` (neighbouring marks collapsed to one, `contact_removed`), and text longer than 5,000 characters is cut at a word boundary with `…` (`text_truncated`). Empty or whitespace-only text is `null`. Optional when decoding JSON so readings written before this field still load as `null` |
 | `notes[]` | array of objects | What the reader saw and could not place, stripped, or normalised: `{code, record, field}` |
 
 ## Time and date encoding in JSON
@@ -74,7 +75,7 @@ Each entry in `notes[]` has three fields and **never quotes the file**:
   (including for `duplicate_key`), or `null` for a file-level note.
 - `field`: one of the fixed field names (`file`, `event`, `key`, `title`,
   `start`, `end`, `dates`, `exdates`, `recurrence_id`, `rule`, `status`,
-  `location_text`, `url`, `categories_text`, `licence`).
+  `location_text`, `url`, `categories_text`, `licence`, `text`).
 
 ## Rules
 
@@ -86,18 +87,24 @@ Each entry in `notes[]` has three fields and **never quotes the file**:
 - **A reader reads and decides nothing:** no village, no category of ours,
   no merging, no series expansion.
 - **Contact removal is a safety net over sources maintained for the public,
-  not a proof.** Descriptions, organisers, and contact fields are never read.
+  not a proof.** Organisers and contact fields are never read.
   In `title`, `location_text`, `categories_text`, and `licence`, text longer
   than 2,000 characters is truncated first (`text_truncated`), then ordinary
   mail addresses (`@`, `(at)`, `[at]`, also with `(dot)`, `[dot]`, `(punkt)`,
   `[punkt]`) and phone numbers — matched via `phonenumbers` (`Leniency.VALID`)
   for the reader's `country` option (default `"DE"`) after masking written
-  dates, clock times (`HH:MM`, `HH.MM`), and year-suffixed document numbers
+  dates, clock times (`HH:MM`, `HH.MM`), prices (`€`, `EUR`, `Euro`, `Cent`),
+  and year-suffixed document numbers
   (`0.../YYYY`), also directly beside another number (a house number, a price,
   a second phone number) when they open with `0`, `+`, `(0`, or `(+`, plus
   local numbers following `Tel`, `Tel.`, `Telefon`, `Telefax`, or `Fax` (excluding
   bare years 1900–2099) — are removed together with their introducing word and
-  leftover separators (`contact_removed`). A URL holding one is dropped with
+  leftover separators (`contact_removed`). In `text`, the same contact spans are
+  visibly replaced by `[Kontakt: siehe Quelle]` (`contact_removed`, with
+  neighbouring marks collapsed to one) while keeping dates, times, prices,
+  years and paragraph breaks intact; `text` is converted from HTML to plain text
+  first (no markup is ever returned) and cut at a word boundary to at most
+  5,000 characters with `…` (`text_truncated`). A URL holding one is dropped with
   `contact_removed` (opaque hex/UUID/hyphenated query IDs are not searched for
   phone numbers; a `wa.me` link is one); non-RFC-5545 `RRULE` parts are stripped (with
   `contact_removed` if they held a contact, else `invalid_rule`). Source keys (`UID`, `guid`, `id`, `@id`)

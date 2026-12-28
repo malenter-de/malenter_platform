@@ -28,13 +28,17 @@ contract (`spec/readings/event_feeds.md`).
   - SHA-256 verification against fetch metadata before parsing.
   - Refused and unreachable fetches return their state without opening a file.
   - XML rejects external entities and entity expansion.
-  - Descriptions, organisers, and contact fields are never read. Contact
-    removal from free-text fields (`title`, `location_text`, `categories_text`,
-    `licence`) is a safety net over sources maintained for the public, not a
-    proof: phone numbers are matched via `phonenumbers` (`Leniency.VALID`,
-    configurable via `--country`, default `DE`) plus one local-number pattern
-    for `Tel`/`Telefon`/`Fax`/`Telefax`, and ordinary mail addresses (`@`,
-    `(at)`, `[at]`) are stripped.
+  - Organisers and contact fields are never read. Descriptions are read into
+    `records[].text` as plain text (HTML stripped, entities decoded once,
+    `script`/`style` removed, paragraph/list line breaks kept, word-truncated
+    to 5,000 characters). Contact removal is a safety net over sources
+    maintained for the public, not a proof: phone numbers are matched via
+    `phonenumbers` (`Leniency.VALID`, configurable via `--country`, default
+    `DE`) plus one local-number pattern for `Tel`/`Telefon`/`Fax`/`Telefax`,
+    and ordinary mail addresses (`@`, `(at)`, `[at]`) are stripped from
+    `title`, `location_text`, `categories_text` and `licence` and visibly
+    replaced by `[Kontakt: siehe Quelle]` in `text` (neighbouring marks
+    collapsed to one; dates, times, prices and years preserved).
   - Parser library warnings and logging are silenced during reading; no note,
     error message, warning, or log quotes content from the input file.
 
