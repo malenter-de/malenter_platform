@@ -340,6 +340,11 @@ haushalt/<release>/                  <release> is core.release.label, e.g. 2026-
   marker in `published.haushalt_schedule_check` (both instructing the operator
   to load, release, and freeze again), and the portal refuses to build from a
   frozen folder missing `schedules.json` or its checks.
+- **Single accounts from a budget portal** stand in `amounts.csv` as item rows
+  (`item_no`, `account`, `product`) below the row they add up to, with the
+  portal file's SHA-256 and `source_line`; `documents.csv` lists that file with
+  the kind `budget_data`. They never change a row figure, and rows they do not
+  add up to are named in `manifest.json` (`account_figures`).
 
 ## Versioning and address stability
 

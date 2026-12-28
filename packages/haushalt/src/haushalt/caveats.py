@@ -27,6 +27,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Any
 
+from haushalt.account_figures import PUBLISHED_KIND as ACCOUNT_FIGURES_KIND
 from haushaltsrecht import StateProfile
 
 # Blocks and memo rows that no summary or kind figure uses (answered with document & unit only).
@@ -3094,6 +3095,9 @@ def build_caveats_answer_from_loaders(
         if not sha or (py, sha) in caveat_docs_by_key:
             continue
         doc_kind = str(raw_doc.get("kind") or "supplementary_budget")
+        if doc_kind == ACCOUNT_FIGURES_KIND:
+            # A portal answer adds accounts to checked rows; it has no printed row to correct.
+            continue
         supp_num = raw_doc.get("supplement")
         raw_corrs = [c for c in (raw_doc.get("corrections") or ()) if isinstance(c, Mapping)]
         enriched_corrs, groups = _assign_document_groups(raw_corrs, doc_sha256=sha, profile=profile)

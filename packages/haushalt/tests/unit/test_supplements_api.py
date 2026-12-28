@@ -1513,7 +1513,31 @@ def test_review_1_m3_derived_status_and_derived_page_suppression() -> None:
                                 "derived": True,
                             }
                         ],
-                    }
+                    },
+                    {
+                        # An account a budget portal's data adds: exact, on no printed page.
+                        "row": 18,
+                        "block": "ordinary_expenses_total",
+                        "item": "5211000",
+                        "breakdown": True,
+                        "total": False,
+                        "groups": [],
+                        "label": "Unterhaltung",
+                        "display_label": "Unterhaltung",
+                        "label_truncated": False,
+                        "page": None,
+                        "amounts": [120_000],
+                        "replaced": [
+                            {
+                                "amount_eur": 100_000,
+                                "supplement": 1,
+                                "supplement_document_sha256": "3" * 64,
+                                "supplement_page": None,
+                                "document_sha256": "4" * 64,
+                                "page": None,
+                            }
+                        ],
+                    },
                 ],
             }
         ]
@@ -1556,6 +1580,10 @@ def test_review_1_m3_derived_status_and_derived_page_suppression() -> None:
     tbl_changes = summary["units"][0]["tables"][0]["changes"]
     assert tbl_changes[0]["derived"] is True
     assert tbl_changes[0]["supplement_page"] is None
+    # The account is listed, but the table's figures stay derived and cite the supplement.
+    assert (tbl_changes[1]["item"], tbl_changes[1]["derived"]) == ("5211000", False)
+    assert summary["units"][0]["tables"][0]["all_derived"] is True
+    assert summary["units"][0]["tables"][0]["supplement_document_sha256"] == "2" * 64
     assert ars == "999990000000"
 
 

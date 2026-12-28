@@ -395,7 +395,16 @@ export function adaptBudgetUnitStatement(input: BudgetUnitStatementInput): State
 		const pagesText = formatPagesOrDerived(table.pages, locale, formatPages, tableHasDerived);
 		const statementName = isWholeBudget ? t.overallStatements[table.statement] : t.statements[table.statement];
 		const captionTitle = unitTableCaptionTitle(table, isWholeBudget, locale);
-		const captionMeta = pagesText ? `${pagesText} · ${t.unitView.tableAmountsUnit}` : t.unitView.tableAmountsUnit;
+		// Accounts a budget portal's data adds stand on none of the PDF pages the caption names.
+		const hasPortalAccounts =
+			table.pages.length > 0 && table.lines.some((line) => line.item !== null && line.source_line != null);
+		const captionMeta = [
+			pagesText,
+			hasPortalAccounts ? t.unitView.tableAccountsFromPortal : null,
+			t.unitView.tableAmountsUnit,
+		]
+			.filter(Boolean)
+			.join(" · ");
 		const glossaryId = table.statement === "result" ? "ergebnisplan" : "finanzplan";
 		const glossaryTerm = t.pages.glossary.terms.find((entry) => entry.id === glossaryId)?.term ?? statementName;
 		const validPages = table.pages.filter((p): p is number => typeof p === "number" && p > 0);

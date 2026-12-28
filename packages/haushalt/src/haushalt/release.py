@@ -24,6 +24,7 @@ from typing import Any
 
 import psycopg
 
+from haushalt.account_figures import AccountFiguresSummary, attach_account_figures
 from haushalt.answers import (
     ACCOUNTS_UNIT_SLUG,
     AmountRow,
@@ -77,7 +78,7 @@ from haushalt.instance import (
     load_topics_config,
     validate_corrections,
 )
-from haushalt.load import ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
+from haushalt.load import ACCOUNT_FIGURE_READERS, ACCOUNTS_UNIT, OVERALL_PLAN_UNIT
 from haushalt.schedules import (
     SCHEDULE_CHECK_REFREEZE_HINT,
     SCHEDULE_CHECKS_CSV_COLUMNS,
@@ -675,6 +676,7 @@ class ReleaseResult:
     tax_overview_classified_unlabeled: tuple[tuple[int, int | None, int, int, str], ...] = ()
     schedule_tables: int = 0
     schedule_checks: int = 0
+    account_figures: tuple[AccountFiguresSummary, ...] = ()
 
 
 def compute_accounts_checks(
@@ -926,6 +928,7 @@ def _populate_release_dir(
     schedules_rows: Sequence[Sequence[Any]] = (),
     schedule_checks_rows: Sequence[Sequence[Any]] = (),
     schedules_unreadable: Sequence[Mapping[str, Any]] = (),
+    account_figures: Sequence[AccountFiguresSummary] = (),
     skipped_pages: Sequence[Mapping[str, Any]] = (),
     outlined_pages: Sequence[Mapping[str, Any]] = (),
     tax_overview_omitted: Sequence[Mapping[str, Any]] = (),
@@ -1148,6 +1151,8 @@ def _populate_release_dir(
         manifest_extra["tax_overview_unreadable"] = [dict(item) for item in tax_overview_unreadable]
     if schedules_unreadable:
         manifest_extra["schedules_unreadable"] = [dict(item) for item in schedules_unreadable]
+    if account_figures:
+        manifest_extra["account_figures"] = [item.to_manifest_dict() for item in account_figures]
     if skipped_pages:
         manifest_extra["skipped_pages"] = [dict(item) for item in skipped_pages]
     if outlined_pages:
@@ -1197,6 +1202,7 @@ def _stage_release_files(
     schedules_rows: Sequence[Sequence[Any]] = (),
     schedule_checks_rows: Sequence[Sequence[Any]] = (),
     schedules_unreadable: Sequence[Mapping[str, Any]] = (),
+    account_figures: Sequence[AccountFiguresSummary] = (),
     skipped_pages: Sequence[Mapping[str, Any]] = (),
     outlined_pages: Sequence[Mapping[str, Any]] = (),
     tax_overview_omitted: Sequence[Mapping[str, Any]] = (),
@@ -1234,6 +1240,7 @@ def _stage_release_files(
             schedules_rows=schedules_rows,
             schedule_checks_rows=schedule_checks_rows,
             schedules_unreadable=schedules_unreadable,
+            account_figures=account_figures,
             skipped_pages=skipped_pages,
             outlined_pages=outlined_pages,
             tax_overview_omitted=tax_overview_omitted,
@@ -1436,13 +1443,14 @@ def _fetch_current_plans(cur: psycopg.Cursor[Any], ars: str) -> list[_LoadedPlan
         JOIN core.document d ON d.id = cl.document_id
         WHERE a.ars = %s
           AND cl.supplement IS NULL
+          AND NOT (cl.parser = ANY(%s))
         ORDER BY
             cl.plan_year ASC,
             (d.kind = 'annual_accounts') ASC,
             cl.loaded_at DESC,
             cl.id DESC
         """,
-        (ars,),
+        (ars, list(ACCOUNT_FIGURE_READERS)),
     ).fetchall()
     return [plan for plan in (_row_to_loaded_plan(row) for row in rows) if plan.supplement is None]
 
@@ -1475,13 +1483,14 @@ def _fetch_current_supplements(cur: psycopg.Cursor[Any], ars: str) -> list[_Load
         JOIN core.document d ON d.id = cl.document_id
         WHERE a.ars = %s
           AND cl.supplement IS NOT NULL
+          AND NOT (cl.parser = ANY(%s))
         ORDER BY
             cl.plan_year ASC,
             cl.supplement ASC,
             cl.loaded_at DESC,
             cl.id DESC
         """,
-        (ars,),
+        (ars, list(ACCOUNT_FIGURE_READERS)),
     ).fetchall()
     return [
         plan for plan in (_row_to_loaded_plan(row) for row in rows) if plan.supplement is not None
@@ -5637,12 +5646,7 @@ def release(
             source_doc_ids = [item.loaded.document_id for item in passing] + [
                 supp.document_id for item in passing for supp in item.summary.applied_supplements
             ]
-            insert_release_sources_for_documents(
-                cur,
-                release_id,
-                source_doc_ids,
-            )
-
+            account_figures: list[AccountFiguresSummary] = []
             for item in passing:
                 _insert_published_plan(
                     cur,
@@ -5651,6 +5655,29 @@ def release(
                     instance=instance,
                     evaluated=item,
                 )
+                if item.loaded.kind == "annual_accounts":
+                    continue
+                figures, figure_doc_ids = attach_account_figures(
+                    cur,
+                    release_id=release_id,
+                    ars=instance.area.ars,
+                    plan_year=item.loaded.plan_year,
+                    plan_sha256s=[
+                        item.loaded.sha256,
+                        *(app.document_sha256 for app in item.summary.applied_supplements),
+                    ],
+                    applied_supplements=[
+                        app.supplement for app in item.summary.applied_supplements
+                    ],
+                )
+                if figures is not None:
+                    account_figures.append(figures)
+                    source_doc_ids.extend(figure_doc_ids)
+            insert_release_sources_for_documents(
+                cur,
+                release_id,
+                source_doc_ids,
+            )
 
             accounts_by_year = {
                 item.loaded.plan_year: (
@@ -6125,6 +6152,7 @@ def release(
                     schedules_rows=schedules_csv_rows,
                     schedule_checks_rows=schedule_checks_csv_rows,
                     schedules_unreadable=released_schedules_unreadable,
+                    account_figures=account_figures,
                     skipped_pages=released_skipped_pages,
                     outlined_pages=released_outlined_pages,
                     tax_overview_omitted=released_tax_omitted,
@@ -6175,6 +6203,7 @@ def release(
         tax_overview_classified_unlabeled=tax_reconciled.classified_unlabeled,
         schedule_tables=len(reconciled_schedules.tables),
         schedule_checks=len(reconciled_schedules.checks),
+        account_figures=tuple(account_figures),
     )
 
 
@@ -6536,6 +6565,20 @@ def format_release_summary(result: ReleaseResult) -> str:
         status = "validated" if result.topics_validated else "not checked"
         lines.append(f"curated topics: {result.topics_count} {status}")
 
+    for figures in result.account_figures:
+        lines.append(
+            f"account figures {figures.plan_year}: {figures.lines} account lines attached, "
+            f"{figures.cells_matched} row figures matched "
+            f"({figures.cells_without_supplement} without the supplement's change), "
+            f"{len(figures.differences)} left to the printed plan"
+        )
+        for diff in figures.differences:
+            lines.append(
+                f"    - {diff.product} {diff.statement} {'/'.join(diff.account_groups)} "
+                f"{diff.kind} {diff.fiscal_year}: released {diff.released_eur} EUR, "
+                f"accounts {diff.accounts_cents / 100:.2f} EUR"
+            )
+        lines.extend(f"    - left out: {name}" for name in figures.left_out)
     return "\n".join(lines)
 
 
@@ -6545,6 +6588,11 @@ def incomplete_release_reasons(result: ReleaseResult) -> list[str]:
     if not result.released or not result.plans:
         reasons.append(f"no plans were released (0 of {len(result.plans)} plan(s) released)")
         return reasons
+    reasons.extend(
+        f"account figures {figures.plan_year} left out: {name}"
+        for figures in result.account_figures
+        for name in figures.left_out
+    )
     unreleased = [plan for plan in result.plans if not plan.released]
     if unreleased:
         released_count = len(result.plans) - len(unreleased)

@@ -16,9 +16,11 @@ postcode 23714. **Sielbeck belongs to Eutin**, not Malente, and
 
 ## What Malente publishes itself
 
-The municipality runs no open data portal and offers no API. Everything
-below is a feed of its website or council system, or someone else's data
-that covers it.
+The municipality runs no open data portal and offers no documented API.
+Its budget portal answers in JSON all the same, down to the single
+account: [KSLplus](#the-budget-portals-data-interface-kslplus). Everything
+else below is a feed of its website or council system, or someone else's
+data that covers it.
 
 | Source | Address | Format | Notes |
 |---|---|---|---|
@@ -79,9 +81,69 @@ whom.
 
 ## Budget data as data
 
-Malente publishes its budget as PDF, but it holds the same figures as
-data and reports part of them every year. Checked 2026-12-17; not legal
-advice.
+Malente publishes its budget as PDF and, since the budget portal, as
+the data behind that portal; it also reports part of the figures every
+year. Checked 2026-12-17, the portal on 2026-12-28; not legal advice.
+
+### The budget portal's data interface (KSLplus)
+
+Asked for CSV or Excel files, the finance office answered on 2026-12-28
+that none are planned and the PDFs stay, and pointed to the portal
+linked in the council paper `VO/21/2026/0368-01`:
+`https://app.kslplus.de/?kunde=163&gemeinde=1&jahr=2027&plantyp=1&planstufe=5`
+(KSL Softwerk GmbH). The page loads its figures as JSON from
+`https://api.kslplus.de/api/api/`, without a login. Archived whole as
+`KSLPLUS/HAUSHALT_MALENTE` in the dataset catalogue; its record lists
+every request with method, path and body *(verified)*.
+
+A state is a year, a `plantyp` and a `planstufe`. All of these carry
+`oeffentlich: true`:
+
+| `plantyp` | States | Fiscal years the columns cover |
+|---|---|---|
+| 1 plan | 2025: one draft, in truth the first of 2026; 2026: four drafts; 2027: five drafts, the last of 2026-10-06 | the plan year; the year before, as planned and as booked when the state was drawn up; the result two years before; three years of financial planning |
+| 2 supplementary budget | 2026, the changes only | 2026 to 2029 |
+| 3 annual accounts | 2024, 2025 | results 2021 to 2025, with the balance sheet |
+| 4 interim report | 2024: one; 2025: three; 2026: four, the last of 2026-12-18 | the running year: budget, booked, available, forecast |
+
+- **Depth.** Product (five digits) by account (seven digits), for the
+  result and the finance budget, some rows with the office's own
+  explanation; investments by measure; commitment appropriations;
+  loans and debt service. The PDF plans stop at product by row of the
+  model form, and the PDF accounts come "ohne Teilrechnungen". The
+  draft 2027 has 107 products and 998 account rows, 311 explained.
+- **Used as.** The single accounts of plan 2026 and its supplementary
+  budget (`instances/malente/sources/kslplus_budget.toml`); the PDFs stay
+  loaded as proof and backup (ARCHITECTURE.md, "Sources").
+- **Checked against the adopted PDFs.** Accounts of plan 2026
+  (`planstufe` 4) plus the supplementary budget add up to nearly every
+  printed row of every product; the annual results 2021 to 2025 equal
+  the PDF accounts to the cent. The rows that differ are named by each
+  release. Known causes: the PDF plan 2026 prints the disaster control
+  (`12810`) inside the fire brigade (`12600`), and the financial plan
+  books the burial forest (`55310`) under the cemeteries (`55300`);
+  for 2024 three products split goods and other expenses differently.
+- **What it does not hold.** Any plan before 2026: the one state filed
+  under 2025 ("Entwurf vom 21.08.2025") is the first draft of 2026, equal in
+  every figure. Also missing: the supplementary budget 2025, statutes with
+  tax rates and credit limits, the staff plan, the preliminary report, the
+  notes to the accounts.
+- **Which state was adopted is not said.** The adopted plan 2026 is
+  still called "Entwurf für Finanzausschuss (Modell 6)"; only the
+  statute's totals show that it is the one.
+- **What kind of interface.** HTTP with JSON, described by an OpenAPI
+  file (`KSLPlusAPI1`, v1) beside it: the web application's own backend,
+  not an open-data interface. It also knows operations that write, for
+  the office's staff. The archive uses only the reading calls the public
+  page itself makes, many of them `POST` with a filter as body; no other
+  call was tried, and none may be.
+- **It can go away.** Nobody promises the interface to third parties. The
+  portal's links offer the plans; the annual accounts and interim reports
+  are marked public but reached only by changing the address, and the
+  office calls a view of the accounts "perspektivisch angedacht". No
+  licence is stated. The row ids are made up by the server, so compare
+  figures, never bytes.
+
 
 **What the municipality reports.** Under the Finanz- und
 Personalstatistikgesetz (FPStatG) it sends the Statistikamt Nord its
@@ -114,7 +176,7 @@ API needs a free account.
 | Holder | What it holds | How to get it |
 |---|---|---|
 | Statistikamt Nord, Sachgebiet 142 (Finanzen) | Malente's annual accounts by product and account, every year in one layout; its cash results | Ask informally for the municipality's results as a file; the contact is in the Hinweise named above. § 15 FPStatG allows publishing results "auf der Ebene der Erhebungseinheit", so statistical secrecy (§ 16 BStatG) does not bar it (`https://www.gesetze-im-internet.de/fpstatg/BJNR021190992.html`). Not checked: whether the office charges for a special evaluation, and which freedom of information act binds this joint institution of Hamburg and Schleswig-Holstein |
-| Gemeinde Malente | The delivery files it mailed to the office; plan figures and results by product and account in its finance software | A request under the IZG-SH, see below. Not known: which software it runs, and how long it keeps old delivery files |
+| Gemeinde Malente | The delivery files it mailed to the office; plan figures and results before the states of [KSLplus](#the-budget-portals-data-interface-kslplus) by product and account in its finance software | Asked informally on 2026-12-17; the answer of 2026-12-28 plans no files and points to KSLplus. A request under the IZG-SH stays open, see below. Not known: which finance software it runs, and how long it keeps old delivery files |
 | Kreis Ostholstein, Kommunalaufsicht | The budget statute and plan as submitted | Nothing to gain: a document, not data *(unverified)* |
 
 ### Asking the municipality under the IZG-SH

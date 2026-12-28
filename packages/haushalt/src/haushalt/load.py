@@ -21,7 +21,7 @@ from typing import Any
 
 import psycopg
 
-from haushalt.instance import InstanceConfig, SourceConfig
+from haushalt.instance import InstanceConfig, SourceConfig, StateDocument
 from haushalt.schedules import MappedScheduleTable, map_schedules
 from haushalt.tax_overview import MappedTaxOverviewTable, map_tax_overviews
 from haushaltsrecht import StateProfile
@@ -64,6 +64,12 @@ class ReaderSpec:
     intake_kind: str
     distribution: str
     passes_state: bool = True
+    # The document does not say what it is: kind, year and supplement number are
+    # handed to the reader as the source state declares them.
+    passes_declaration: bool = False
+    # Reads the accounts below a plan's rows. Such a load adds detail to a release
+    # (haushalt.account_figures) and is never the year's plan or supplement itself.
+    account_figures: bool = False
 
 
 READER_SPECS: Mapping[str, ReaderSpec] = {
@@ -74,7 +80,19 @@ READER_SPECS: Mapping[str, ReaderSpec] = {
         distribution="budget_pdf",
         passes_state=True,
     ),
+    "kslplus": ReaderSpec(
+        name="kslplus",
+        entry_point="kslplus.statements:read_statement",
+        intake_kind="json",
+        distribution="kslplus",
+        passes_state=False,
+        passes_declaration=True,
+        account_figures=True,
+    ),
 }
+ACCOUNT_FIGURE_READERS: tuple[str, ...] = tuple(
+    sorted(name for name, spec in READER_SPECS.items() if spec.account_figures)
+)
 
 
 def resolve_reader(reader: str) -> ReaderSpec:
@@ -304,12 +322,15 @@ def read_document(
     reader: str,
     profile: StateProfile,
     intake_exceptions: Sequence[IntakeException] = (),
+    declared: StateDocument | None = None,
 ) -> tuple[Reading, str, int, str, str]:
     """Read a budget document using the configured sandboxed reader.
 
     Dispatches by ``reader`` (declared in the source's ``[load].reader``),
     hashes ``path`` in the parent, and runs structural intake checks and parsing
-    inside :func:`malenter.sandbox.run_reader_in_sandbox`.
+    inside :func:`malenter.sandbox.run_reader_in_sandbox`. ``declared`` is the
+    file's entry in the source state; a reader of documents that do not name
+    their own kind and year needs it.
 
     Returns:
         ``(reading, sha256, file_bytes, parser_name, parser_version)``.
@@ -321,6 +342,15 @@ def read_document(
     file_bytes = path.stat().st_size
     digest = sha256_file(path)
     kwargs: dict[str, Any] = {"state": profile.code} if spec.passes_state else {}
+    if spec.passes_declaration:
+        if declared is None:
+            msg = f"{path}: reader {spec.name!r} needs the document's entry in the source state"
+            raise LoadError(msg)
+        kwargs |= {
+            "kind": declared.kind,
+            "year": declared.year,
+            "supplement": declared.supplement,
+        }
     try:
         reading = run_reader_in_sandbox(
             path,
@@ -861,10 +891,11 @@ def _find_base_plan_load_id(
           AND cl.plan_year = %s
           AND cl.supplement IS NULL
           AND d.kind <> 'annual_accounts'
+          AND NOT (cl.parser = ANY(%s))
         ORDER BY cl.loaded_at DESC, cl.id DESC
         LIMIT 1
         """,
-        (area_id, plan_year),
+        (area_id, plan_year, list(ACCOUNT_FIGURE_READERS)),
     ).fetchone()
     return None if row is None else int(row[0])
 
@@ -1204,6 +1235,7 @@ def load_reading(
     fetched_at: datetime | date | str,
     parser: str = "budget_pdf",
     parser_version: str | None = None,
+    declared: StateDocument | None = None,
 ) -> LoadResult:
     """Write one budget reading into PostgreSQL in a single transaction.
 
@@ -1225,6 +1257,8 @@ def load_reading(
         parser: Declared reader name (default ``"budget_pdf"``).
         parser_version: Reader version string; defaults to the installed
             distribution version of ``parser`` when it is a declared reader.
+        declared: The file's entry in the source state; looked up by
+            ``filename`` when omitted.
 
     Returns:
         A :class:`LoadResult` with the new load id and counts.
@@ -1250,7 +1284,7 @@ def load_reading(
         raise LoadError(msg)
 
     fetched_dt = parse_fetched_at(fetched_at)
-    state_doc = source.find_document(filename, file_bytes=file_bytes)
+    state_doc = declared or source.find_document(filename, file_bytes=file_bytes)
     if reading.document_kind == "annual_accounts":
         if state_doc.kind != "annual_accounts":
             msg = (

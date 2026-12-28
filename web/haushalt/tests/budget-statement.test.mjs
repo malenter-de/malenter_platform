@@ -407,6 +407,32 @@ test("F3: adaptBudgetUnitStatement builds StatementTableView tables from UnitDet
 	}
 });
 
+test("a table with accounts from a budget portal says that the PDF does not print them", async () => {
+	const fixture = await loadFixtureAnswers();
+	const ctx = resolveYearContext(fixture.budget, 2026, "default");
+	const [table] = fixture.unit11101.tables;
+	const row = table.lines.find((line) => line.item === null);
+	const account = { ...row, item: "5211000", item_kind: "account", breakdown: true, page: null, source_line: 12 };
+	const captionOf = (lines, locale) =>
+		adaptBudgetUnitStatement({
+			areaName: fixture.budget.area.name,
+			detail: { ...fixture.unit11101, tables: [{ ...table, lines }] },
+			isWholeBudget: false,
+			fiscalYear: 2026,
+			sourcePlanYear: ctx.source.plan_year,
+			slug: "produktbudget-11101",
+			column: ctx.column,
+			locale,
+			isActual: false,
+			isProvisional: false,
+			totals: [],
+		}).tables[0].captionMeta;
+
+	assert.match(captionOf([row, account], "de"), /PDF-Seite.* · einzelne Konten aus den Daten des Haushaltsportals/);
+	assert.match(captionOf([row, account], "en"), /single accounts from the budget portal's data, not in the PDF/);
+	assert.doesNotMatch(captionOf([row], "de"), /Haushaltsportal/);
+});
+
 test("L1: adaptBudgetUnitStatement handles provisional 2024, non-empty notices, and optional sources", async () => {
 	const fixture = await loadFixtureAnswers();
 	const ctx2024 = resolveYearContext(fixture.budget, 2024, "default");

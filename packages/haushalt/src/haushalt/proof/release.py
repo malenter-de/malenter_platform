@@ -13,6 +13,9 @@ from haushaltsrecht import StateProfile
 
 ACCOUNTS_KIND = "annual_accounts"
 SUPPLEMENT_KIND = "supplementary_budget"
+# Written by haushalt.account_figures; named here because the proof imports none of
+# the release's own arithmetic.
+PORTAL_DATA_KIND = "budget_data"
 COMMITMENT = "commitment"
 _SUB_ROW = re.compile(r"\d{1,2}[a-f]")
 
@@ -233,11 +236,17 @@ def _rows(path: Path) -> Iterable[dict[str, str]]:
 
 
 def load_release(folder: Path, *, profile: StateProfile) -> Release:
-    """Read ``documents.csv``, ``units.csv`` and ``amounts.csv`` of a release folder."""
-    documents = [
+    """Read ``documents.csv``, ``units.csv`` and ``amounts.csv`` of a release folder.
+
+    A budget portal's data files and the account lines citing them are left out:
+    the proof compares what a document prints, and no document prints those.
+    """
+    listed = [
         Document(int(line["plan_year"]), line["kind"], line["sha256"], line["title"])
         for line in _rows(folder / "documents.csv")
     ]
+    documents = [doc for doc in listed if doc.kind != PORTAL_DATA_KIND]
+    portal_data = {doc.sha256 for doc in listed} - {doc.sha256 for doc in documents}
     accounts_documents = {doc.sha256 for doc in documents if doc.kind == ACCOUNTS_KIND}
     supplements = {doc.sha256 for doc in documents if doc.kind == SUPPLEMENT_KIND}
     units = {
@@ -253,6 +262,8 @@ def load_release(folder: Path, *, profile: StateProfile) -> Release:
     }
     statements: dict[Key, dict[int, Statement]] = {}
     for line in _rows(folder / "amounts.csv"):
+        if line["document_sha256"] in portal_data:
+            continue
         statement = line["statement"]
         key: Key = (
             int(line["plan_year"]),

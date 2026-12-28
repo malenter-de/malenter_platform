@@ -63,6 +63,12 @@ document requires:
 - `[load]` `reader` (optional, default `"budget_pdf"`): name of the sandboxed
   reader that turns archived files from this source into the neutral
   `malenter.reading.Reading` format ([`spec/readings/budget_reading.md`](../../spec/readings/budget_reading.md)).
+  `"kslplus"` reads the archived answers of a KSLplus budget portal; its
+  loads are account figures, never a plan of their own ("Account figures from
+  a budget portal" below).
+- A state entry may carry `supplement` (the number of the supplementary
+  budget) where the file itself does not say it, and its `archive_path` tells
+  apart files that share a name.
 
 ### `corrections.toml` (optional)
 
@@ -607,6 +613,30 @@ uv run --locked python -m haushalt.release \
     re-run.
   - Check other-year structure differences to distinguish expected departmental
     reorganisations from real reader problems.
+
+#### Account figures from a budget portal
+
+A printed plan stops at product and row of the model form. Where a loaded
+source's reader is `kslplus`, the release adds the single accounts below:
+
+- For every row of a product (first part, without a printed breakdown) it sums
+  the portal's accounts of that product, row and year: the plan's, plus the
+  changes of its supplementary budgets.
+- Where the sum is the released figure, the accounts become the row's items in
+  `published.haushalt_amount`, each with the portal file's SHA-256 and
+  `source_line`. The file is listed in `published.haushalt_document` with the
+  kind `budget_data`.
+- Where it is not, the released figure stands without accounts, and the
+  release log and `manifest.json` (`account_figures`) name the cell with both
+  figures.
+- A file whose own totals do not add up, or most of whose figures are not the
+  released plan's, is left out whole and named; `--require-complete` then
+  fails, because the source declares the wrong file.
+- A later year the printed supplementary budget leaves alone takes the plan's
+  accounts without the portal's change (`cells_without_supplement`).
+
+Rows, totals, checks and every other figure are the printed documents' in both
+cases. To release from the PDFs alone, load no `kslplus` source.
 
 ### 4. Freeze read-API answers
 

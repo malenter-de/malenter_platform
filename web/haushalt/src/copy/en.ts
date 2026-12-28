@@ -277,6 +277,7 @@ export const en: Copy = {
 		supplementary_budget: "Supplementary budget",
 		supplement: "Supplementary budget",
 		annual_accounts: "Annual accounts",
+		budget_data: "Budget portal data",
 	},
 	statements: {
 		result: "Partial result plan",
@@ -2127,6 +2128,7 @@ export const en: Copy = {
 		tablesHeading: "Tables from the budget plan",
 		tableJumpNav: "Jump to a table",
 		tableAmountsUnit: "amounts in euros",
+		tableAccountsFromPortal: "single accounts from the budget portal's data, not in the PDF",
 		tableCaptionPart: "Part {part}",
 		tableCaptionDetailed: "Part {part}, detailed",
 		tableRowHeader: "Row",

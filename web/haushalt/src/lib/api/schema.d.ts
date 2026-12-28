@@ -515,7 +515,7 @@ export interface components {
 		Document: {
 			/** @description The fiscal year the document plans or, for annual accounts, closes. */
 			plan_year: number;
-			/** @description What the document is: `budget_plan` for a budget plan, `supplementary_budget` for a supplementary budget, `annual_accounts` for annual accounts. */
+			/** @description What the document is: `budget_plan` for a budget plan, `supplementary_budget` for a supplementary budget, `annual_accounts` for annual accounts, `budget_data` for a budget portal's data file that adds single accounts to the adopted documents' rows. */
 			kind: string;
 			/** @description The title the publisher gives it. */
 			title: string;
@@ -1248,9 +1248,9 @@ export interface components {
 			cash_effect_code?: string | null;
 			/** @description Citation of the state chart-of-accounts entry that classified or expanded this account, or null when no chart entry matched. */
 			chart_source?: string | null;
-			/** @description 1-based PDF page this line stands on; null for line-based source files. */
+			/** @description 1-based PDF page this line stands on; null for line-based source files and for an account a budget portal's data adds to a printed row. */
 			page: number | null;
-			/** @description 1-based line number in a line-based source file; null for PDF documents. */
+			/** @description 1-based line number in a line-based source file, or the record's position in a budget portal's data file; null for PDF documents. */
 			source_line?: number | null;
 			/** @description Whole euros, one per entry of the table's `columns`; null for a blank cell. */
 			amounts: (number | null)[];

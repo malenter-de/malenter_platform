@@ -70,6 +70,8 @@ def test_budget_release_writes_published_source_for_released_documents(tmp_path:
                 self._one = ("CC-BY-4.0",)
             elif q.startswith("SELECT name FROM core.area"):
                 self._one = ("Musterstadt",)
+            elif "DISTINCT ON (pt.statement" in q:
+                self._all = []  # no budget-portal answers are loaded
             elif "FROM haushalt.current_load" in q:
                 self._all = (
                     [

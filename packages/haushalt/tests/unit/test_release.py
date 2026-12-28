@@ -35,6 +35,16 @@ from malenter import config
 
 pytestmark = pytest.mark.unit
 
+
+@pytest.fixture(autouse=True)
+def _no_portal_loaded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Release from printed documents alone: the fake cursors here know no portal answers.
+
+    ``tests/system/test_account_figures.py`` releases with them, on PostgreSQL.
+    """
+    monkeypatch.setattr(release_mod, "attach_account_figures", lambda *_args, **_kwargs: (None, ()))
+
+
 SPEC_TABLES_DIR = Path(__file__).resolve().parents[4] / "spec" / "tables"
 
 
