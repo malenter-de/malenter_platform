@@ -11,6 +11,7 @@ import {
 	formatMultiDayUntil,
 	formatVillageLabel,
 } from "../lib/format.ts";
+import { resolveCalendarLicence } from "../lib/licences.ts";
 import { buildTextPreview, mayExcerptEventText } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -50,6 +51,9 @@ const villageLabel = $derived(formatVillageLabel(date.place?.village, villageLab
 const safeSourceUrl = $derived(safeHttpUrl(date.source.url));
 const sourceInfo = $derived(sourceMap[date.source.id]);
 const excerpt = $derived(eventText && mayExcerptEventText(eventText) ? buildTextPreview(eventText.text) : "");
+const textFromOtherSource = $derived(Boolean(excerpt && eventText && eventText.source.id !== date.source.id));
+const textLicence = $derived(excerpt && eventText?.licence ? resolveCalendarLicence(eventText.licence) : null);
+const safeTextSourceUrl = $derived(textFromOtherSource && eventText ? safeHttpUrl(eventText.source.url) : null);
 const changeItems = $derived(date.change ? describeChange(date, date.change, locale) : []);
 const statusLabel = $derived(
 	date.status === "cancelled"
@@ -136,6 +140,28 @@ const staleText = $derived(
 			<p class="cal-card-excerpt" lang={locale === "en" ? "de" : undefined} data-card-excerpt>
 				{excerpt}
 			</p>
+			{#if textFromOtherSource && eventText}
+				<p class="cal-meta-row" data-card-text-attribution>
+					<span>{t.event.textSourcePrefix}</span>
+					{#if safeTextSourceUrl}
+						<a class="cal-source-link" href={safeTextSourceUrl} rel="noopener noreferrer external">
+							{eventText.source.name} ({urlHost(safeTextSourceUrl)})
+						</a>
+					{:else}
+						<span>{eventText.source.name}</span>
+					{/if}
+					{#if textLicence}
+						<span aria-hidden="true">·</span>
+						{#if textLicence.url}
+							<a class="cal-source-link" href={textLicence.url} rel="noopener noreferrer external">
+								{textLicence.name[locale]} ({urlHost(textLicence.url)})
+							</a>
+						{:else}
+							<span>{textLicence.name[locale]}</span>
+						{/if}
+					{/if}
+				</p>
+			{/if}
 		{/if}
 
 		<p class="cal-meta-row">
@@ -146,6 +172,16 @@ const staleText = $derived(
 				</a>
 			{:else}
 				<span>{date.source.name}</span>
+			{/if}
+			{#if !textFromOtherSource && textLicence}
+				<span aria-hidden="true">·</span>
+				{#if textLicence.url}
+					<a class="cal-source-link" href={textLicence.url} rel="noopener noreferrer external" data-card-text-licence>
+						{textLicence.name[locale]} ({urlHost(textLicence.url)})
+					</a>
+				{:else}
+					<span data-card-text-licence>{textLicence.name[locale]}</span>
+				{/if}
 			{/if}
 		</p>
 

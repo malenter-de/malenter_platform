@@ -187,7 +187,6 @@ export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 	const words = ["Treffen", "Konzert", "Ausschuss", "Markt", "Vortrag", "Übungsabend", "Führung", "Lesung"];
 
 	const dates = [...base.dates.dates];
-	const eventPool = Array.from({ length: 60 }, (_, i) => uuidFor(2000 + i));
 	const textByEvent = new Map((base.dates.texts ?? []).map((t) => [t.event, t]));
 	let idx = dates.length;
 	while (dates.length < count) {
@@ -199,7 +198,7 @@ export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 		const src = SOURCE_REFS[sourceId];
 		const time = times[idx % times.length];
 		const word = words[idx % words.length];
-		const eventId = eventPool[idx % eventPool.length];
+		const eventId = uuidFor(2000 + idx);
 		const sourceRef = { ...src, url: `${src.url}/bulk-${idx + 1}` };
 		const licence = sourceId === "kultur" ? "CC-BY-SA-4.0" : null;
 		dates.push({
@@ -210,7 +209,7 @@ export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 			starts_at: time ? atTime(dayKey, time) : null,
 			ends_at: null,
 			ends_on: null,
-			series: true,
+			series: false,
 			status: "confirmed",
 			place,
 			category,
@@ -225,15 +224,13 @@ export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 			council_meeting: null,
 			updated_at: nowIso,
 		});
-		if (!textByEvent.has(eventId)) {
-			textByEvent.set(eventId, {
-				event: eventId,
-				text: buildThousandCharText(idx, place.name.split(",")[0]),
-				source: sourceRef,
-				licence,
-				may_excerpt: true,
-			});
-		}
+		textByEvent.set(eventId, {
+			event: eventId,
+			text: buildThousandCharText(idx, place.name.split(",")[0]),
+			source: sourceRef,
+			licence,
+			may_excerpt: true,
+		});
 		idx += 1;
 	}
 	dates.sort((a, b) => a.starts_on.localeCompare(b.starts_on) || (a.starts_at ?? "").localeCompare(b.starts_at ?? ""));

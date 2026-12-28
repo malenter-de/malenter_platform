@@ -62,6 +62,14 @@ const REGISTRY: Readonly<Record<string, CalendarLicenceInfo>> = {
 		},
 		url: "https://www.govdata.de/dl-de/by-2-0",
 	},
+	"DL-DE-ZERO-2.0": {
+		id: "DL-DE-ZERO-2.0",
+		name: {
+			de: "Datenlizenz Deutschland – Zero – Version 2.0",
+			en: "Data licence Germany – Zero – Version 2.0",
+		},
+		url: "https://www.govdata.de/dl-de/zero-2-0",
+	},
 	MIT: {
 		id: "MIT",
 		name: { de: "MIT-Lizenz", en: "MIT License" },
@@ -69,10 +77,44 @@ const REGISTRY: Readonly<Record<string, CalendarLicenceInfo>> = {
 	},
 };
 
+const VALID_CC_KINDS = new Set(["by", "by-sa", "by-nd", "by-nc", "by-nc-sa", "by-nc-nd"]);
+const CC_FAMILY_RE =
+	/^CC[\s-]+(BY(?:[\s-]+(?:NC|SA|ND))*)[\s-]+(\d+\.\d+)(?:[\s-]+([A-Za-z]{2}|International|Unported|Ported))?$/i;
+
 /** Resolve an SPDX licence identifier to a display name and optional official URL. */
 export function resolveCalendarLicence(spdxId: string): CalendarLicenceInfo {
-	const known = REGISTRY[spdxId];
+	const trimmed = spdxId.trim();
+	const known = REGISTRY[trimmed];
 	if (known) return known;
+
+	if (/^CC[\s-]*0(?:[\s-]+1\.0)?$/i.test(trimmed)) return REGISTRY["CC0-1.0"];
+	if (/^CC[\s-]+PDM(?:[\s-]+1\.0)?$/i.test(trimmed)) return REGISTRY["CC-PDM-1.0"];
+	if (/^DL[\s-]+DE[\s-]+BY[\s-]+2[.-]0$/i.test(trimmed)) return REGISTRY["DL-DE-BY-2.0"];
+	if (/^DL[\s-]+DE[\s-]+ZERO[\s-]+2[.-]0$/i.test(trimmed)) return REGISTRY["DL-DE-ZERO-2.0"];
+	if (/^ODbL(?:[\s-]+1\.0)?$/i.test(trimmed)) return REGISTRY["ODbL-1.0"];
+
+	const ccMatch = CC_FAMILY_RE.exec(trimmed);
+	if (ccMatch) {
+		const kind = ccMatch[1].toLowerCase().replace(/[\s]+/g, "-");
+		const version = ccMatch[2];
+		const rawQual = ccMatch[3]?.toLowerCase() ?? null;
+		// Reject "nd" as a trailing 2-letter qualifier so "CC BY 4.0 ND" never fabricates an "/nd/" URL.
+		if (VALID_CC_KINDS.has(kind) && rawQual !== "nd") {
+			const isJurisdiction = rawQual !== null && rawQual.length === 2;
+			const url = isJurisdiction
+				? `https://creativecommons.org/licenses/${kind}/${version}/${rawQual}/`
+				: `https://creativecommons.org/licenses/${kind}/${version}/`;
+			const label = isJurisdiction
+				? `CC ${kind.toUpperCase()} ${version} ${rawQual.toUpperCase()}`
+				: `CC ${kind.toUpperCase()} ${version}`;
+			return {
+				id: trimmed,
+				name: { de: label, en: label },
+				url,
+			};
+		}
+	}
+
 	return {
 		id: spdxId,
 		name: { de: spdxId, en: spdxId },
