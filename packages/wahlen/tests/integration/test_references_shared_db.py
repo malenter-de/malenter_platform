@@ -335,3 +335,104 @@ def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
         released_at=datetime(2026, 12, 28, 13, 0, 0, tzinfo=UTC),
     )
     assert rel_m1.out_dir is not None
+
+
+def test_foreign_reference_row_error_becomes_checkable_failure_not_lost_election(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """A row-sum error in another municipality fails ``reference_official_total``, not the load."""
+    del sandbox_worker_if_no_bwrap
+    from wahlen.checks import CheckFailureError
+    from wahlen.load import load_election_file
+
+    # Nordheim (010550028028) rows are completely valid; Suedheim (091620000000) row 1
+    # has a printed option-sum error (107 + 72 = 179 != valid 180), mirroring btw80_wbz.zip.
+    bad_foreign_csv = _CSV_HEADER + "\n".join(
+        [
+            "1;01;0;55;0028;028;001;0;200;160;40;0;120;2;0;120;70;0;50;0;120;72;0;48",
+            "1;01;0;55;0028;028;901;5;0;0;0;0;60;60;0;60;30;0;30;0;60;28;0;32",
+            "2;09;1;62;0000;000;001;0;300;240;60;0;180;3;0;180;0;110;70;0;180;0;107;72",
+            "2;09;1;62;0000;000;901;5;0;0;0;0;40;40;0;40;0;25;15;0;40;0;22;18",
+        ]
+    )
+    arch = tmp_path / "archive"
+    zp = arch / "foreign_bad.zip"
+    sha = helpers.write_federal_zip(
+        zp, csv_member="btw25_wbz_ergebnisse.csv", csv_text=bad_foreign_csv
+    )
+
+    # Without accepting reference_official_total, freeze_instance blocks with CheckFailureError
+    # (never crashes with ElectionFileError, and never hides the error silently).
+    inst_unaccepted = _write_instance(
+        tmp_path,
+        name="nordheim_strict",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="foreign_bad.zip",
+        sha256=sha,
+        accept_ref=False,
+    )
+    with pytest.raises(CheckFailureError, match="reference_official_total"):
+        freeze_instance(
+            inst_unaccepted,
+            arch,
+            tmp_path / "out_strict",
+            release_label="2026-12-28.1",
+            released_at="2026-12-28T00:00:00Z",
+        )
+
+    # With reference_official_total explicitly accepted in checks.toml, Nordheim's own valid
+    # election loads into DB and freezes with byte-for-byte parity, passed=False check, and
+    # empty references with a bilingual reason.
+    inst_accepted = _write_instance(
+        tmp_path,
+        name="nordheim_accepted",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="foreign_bad.zip",
+        sha256=sha,
+        accept_ref=True,
+    )
+    out_files = tmp_path / "out_files"
+    fp = freeze_instance(
+        inst_accepted,
+        arch,
+        out_files,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+    )
+
+    conn = _load_fake_release_conn()()
+    load_election_file(
+        conn,
+        instance_dir=inst_accepted,
+        source_id="wahlen_bwl",
+        file_path=zp,
+        fetched_at="2026-12-28",
+    )
+    out_db = tmp_path / "out_db"
+    dp = freeze_from_db(
+        conn,
+        inst_accepted,
+        out_db,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+    )
+    assert [p.relative_to(out_files) for p in fp] == [p.relative_to(out_db) for p in dp]
+    for f_file, d_file in zip(fp, dp, strict=True):
+        assert f_file.read_bytes() == d_file.read_bytes()
+
+    detail = json.loads(
+        (out_files / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(
+            "utf-8"
+        )
+    )
+    assert detail["references"] == []
+    assert detail["references_reason"] is not None
+    assert detail["references_reason"]["de"]
+    assert detail["references_reason"]["en"]
+    ref_chk = next(c for c in detail["checks"] if c["name"] == "reference_official_total")
+    assert ref_chk["passed"] is False
+    assert "Option votes sum" in (ref_chk["note"] or "")
