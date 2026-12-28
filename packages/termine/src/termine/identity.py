@@ -76,13 +76,19 @@ def build_starts_payload(record: EventRecord) -> dict[str, Any]:
     }
 
 
-def compute_content_sha256(record: EventRecord) -> str:
+def compute_content_sha256(
+    record: EventRecord,
+    *,
+    include_text: bool = False,
+    text: str | None = None,
+) -> str:
     """Compute a deterministic SHA-256 hex digest over the compared fields of ``record``.
 
     Excludes transport/fetch metadata such as ``DTSTAMP`` that changes on every
-    export.
+    export. When ``include_text`` is ``False`` (``texts = false`` on the source),
+    the record's text never enters the hash.
     """
-    canonical_payload = {
+    canonical_payload: dict[str, Any] = {
         "title": record.title,
         "location_text": record.location_text,
         "url": record.url,
@@ -91,6 +97,8 @@ def compute_content_sha256(record: EventRecord) -> str:
         "status": record.status,
         "licence": record.licence,
     }
+    if include_text and text is not None:
+        canonical_payload["text"] = text
     encoded = json.dumps(
         canonical_payload,
         ensure_ascii=False,

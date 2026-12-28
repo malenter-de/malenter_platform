@@ -20,6 +20,7 @@ from psycopg.types.json import Jsonb
 from termine._release_models import (
     ComputedReleaseRows,
     PriorDateState,
+    PriorTextState,
     PriorTombstoneState,
     RawEventRow,
     RawOccurrenceRow,
@@ -37,13 +38,16 @@ from termine._release_sql import (
     SELECT_PUBLISHED_FEED_SQL,
     SELECT_PUBLISHED_REDIRECT_SQL,
     SELECT_PUBLISHED_SOURCE_SQL,
+    SELECT_PUBLISHED_TEXT_SQL,
     SELECT_PUBLISHED_TOMBSTONE_SQL,
     SOURCE_COLUMNS,
+    TEXT_COLUMNS,
     TOMBSTONE_COLUMNS,
     normalize_date_row,
     normalize_feed_row,
     normalize_redirect_row,
     normalize_source_row,
+    normalize_text_row,
     normalize_tombstone_row,
 )
 from termine.sources import CalendarSource
@@ -58,8 +62,10 @@ __all__ = [
     "SELECT_PUBLISHED_FEED_SQL",
     "SELECT_PUBLISHED_REDIRECT_SQL",
     "SELECT_PUBLISHED_SOURCE_SQL",
+    "SELECT_PUBLISHED_TEXT_SQL",
     "SELECT_PUBLISHED_TOMBSTONE_SQL",
     "SOURCE_COLUMNS",
+    "TEXT_COLUMNS",
     "TOMBSTONE_COLUMNS",
     "insert_computed_rows",
     "load_internal_state",
@@ -68,6 +74,7 @@ __all__ = [
     "normalize_feed_row",
     "normalize_redirect_row",
     "normalize_source_row",
+    "normalize_text_row",
     "normalize_tombstone_row",
 ]
 
@@ -85,7 +92,7 @@ def load_internal_state(
     ev_rows = cur.execute(
         "SELECT DISTINCT ON (e.id) e.id, e.public_id, e.title, e.summary, e.category, "
         "org.name, e.origin, e.read_by_model, e.council_meeting, e.corrected, e.licence, "
-        "e.updated_at, e.joined_into, sr.source_id, sr.url "
+        "e.updated_at, e.joined_into, sr.source_id, sr.url, e.text "
         "FROM termine.event e "
         "JOIN termine.event_record er ON er.event_id = e.id "
         "JOIN termine.source_record sr ON sr.id = er.record_id "
@@ -109,6 +116,7 @@ def load_internal_state(
             joined_into=None if r[12] is None else int(r[12]),
             source_id=str(r[13]),
             source_url=None if r[14] is None else str(r[14]),
+            text=None if r[15] is None else str(r[15]),
         )
         for r in ev_rows
     ]
@@ -195,8 +203,9 @@ def load_prior_release_state(
     dict[tuple[str, str, str], PriorTombstoneState],
     dict[tuple[str, str], int],
     dict[tuple[str, str], frozenset[str]],
+    dict[str, PriorTextState],
 ]:
-    """Read previous ``published.termine_*`` state for ``ars`` for SEQUENCE and tombstones."""
+    """Read previous ``published.termine_*`` state for ``ars`` for SEQUENCE, texts and tombstones."""
     prev_rel = cur.execute(
         """
         SELECT release_id
@@ -208,7 +217,7 @@ def load_prior_release_state(
         (DATASET_ID, ars, current_release_id),
     ).fetchone()
     if prev_rel is None:
-        return ({}, {}, {}, {})
+        return ({}, {}, {}, {}, {})
 
     prev_release_id = int(prev_rel[0])
     prior_dates: dict[tuple[str, str], PriorDateState] = {}
@@ -300,11 +309,30 @@ def load_prior_release_state(
     for (f_slug, pub_id, slot_key), _tb in prior_tombstones.items():
         feeds_hist[(pub_id, slot_key)].add(f_slug)
 
+    prior_texts: dict[str, PriorTextState] = {}
+    for r in cur.execute(
+        """
+        SELECT event_public_id, text, source_id, source_url, licence
+        FROM published.termine_text
+        WHERE release_id = %s
+        """,
+        (prev_release_id,),
+    ).fetchall():
+        pub_id = str(r[0])
+        prior_texts[pub_id] = PriorTextState(
+            event_public_id=pub_id,
+            text=str(r[1]),
+            source_id=str(r[2]),
+            source_url=str(r[3]),
+            licence=None if r[4] is None else str(r[4]),
+        )
+
     return (
         prior_dates,
         prior_tombstones,
         max_seq,
         {k: frozenset(v) for k, v in feeds_hist.items()},
+        prior_texts,
     )
 
 
@@ -313,7 +341,7 @@ def insert_computed_rows(
     release_id: int,
     computed: ComputedReleaseRows,
 ) -> None:
-    """Insert computed snapshot rows into all five ``published.termine_*`` tables."""
+    """Insert computed snapshot rows into all six ``published.termine_*`` tables."""
     if computed.dates:
         cur.executemany(
             """
@@ -386,4 +414,14 @@ def insert_computed_rows(
             )
             """,
             [(release_id, *row) for row in computed.tombstones],
+        )
+    if computed.texts:
+        cur.executemany(
+            """
+            INSERT INTO published.termine_text (
+                release_id, ars, event_public_id, text,
+                source_id, source_name, source_url, licence
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [(release_id, *row) for row in computed.texts],
         )

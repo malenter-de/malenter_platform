@@ -42,6 +42,9 @@ class RssDateItem:
     licence: str | None
     sequence: int
     updated_at: datetime
+    text: str | None = None
+    text_source: SourceAttribution | None = None
+    text_licence: str | None = None
 
 
 def _format_when(item: RssDateItem, tz: ZoneInfo) -> str:
@@ -86,11 +89,30 @@ def _item_description(item: RssDateItem, tz: ZoneInfo) -> str:
             f"{item.place_name}, {item.place_address}" if item.place_address else item.place_name
         )
         lines.append(f"Ort / Place: {place_line}")
+    if item.text and item.text.strip():
+        lines.append("")
+        lines.append(item.text.strip())
+        lines.append("")
     lines.append(f"Quelle / Source: {item.source.name} ({item.source.url})")
     for extra in item.further_sources:
         lines.append(f"Weitere Quelle / Further source: {extra.name} ({extra.url})")
+    if (
+        item.text
+        and item.text.strip()
+        and item.text_source is not None
+        and item.text_source.id != item.source.id
+    ):
+        lines.append(f"Text: {item.text_source.name} ({item.text_source.url})")
     if licence_requires_notice(item.licence) and item.licence is not None:
         lines.append(format_licence_notice(item.licence))
+    if (
+        item.text
+        and item.text.strip()
+        and item.text_licence is not None
+        and item.text_licence != item.licence
+        and licence_requires_notice(item.text_licence)
+    ):
+        lines.append(f"Text-{format_licence_notice(item.text_licence)}")
     return "\n".join(lines)
 
 

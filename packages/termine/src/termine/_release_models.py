@@ -44,6 +44,7 @@ class RawEventRow:
     joined_into: int | None
     source_id: str
     source_url: str | None
+    text: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +89,17 @@ class PriorTombstoneState:
 
 
 @dataclass(frozen=True, slots=True)
+class PriorTextState:
+    """Snapshot of a previously published event text for ``LAST-MODIFIED`` change detection."""
+
+    event_public_id: str
+    text: str
+    source_id: str
+    source_url: str
+    licence: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class ComputedReleaseRows:
     """Computed rows for every ``published.termine_*`` table."""
 
@@ -96,6 +108,7 @@ class ComputedReleaseRows:
     sources: tuple[tuple[Any, ...], ...]
     redirects: tuple[tuple[Any, ...], ...]
     tombstones: tuple[tuple[Any, ...], ...]
+    texts: tuple[tuple[Any, ...], ...] = ()
 
 
 def make_slot_key(original_starts_on: date, original_start_time: time | None) -> str:

@@ -238,6 +238,7 @@ def compute_release_config_sha256(
                 "terms": list(format_bilingual_terms(src)),
                 "feeds": list(src.feeds),
                 "default_category": src.default_category,
+                "texts": src.texts,
             }
             for src in released.values()
         ],

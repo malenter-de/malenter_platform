@@ -12,7 +12,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from event_feeds import (
@@ -90,6 +90,17 @@ def _build_reader_options(
     if source.rss_title_pattern is not None:
         opts["rss_title_pattern"] = source.rss_title_pattern
     return opts
+
+
+def _strip_disallowed_texts(reading: Reading, source: CalendarSource) -> Reading:
+    """Drop record texts and text notes when ``source.texts`` is false."""
+    if source.texts:
+        return reading
+    stripped_records = tuple(
+        replace(rec, text=None) if rec.text is not None else rec for rec in reading.records
+    )
+    stripped_notes = tuple(note for note in reading.notes if note.field != "text")
+    return replace(reading, records=stripped_records, notes=stripped_notes)
 
 
 def _write_reading(out_dir: Path, source_id: str, reading: Reading) -> Path:
@@ -246,6 +257,7 @@ def _read_one_record(
             note="reader failed",
         )
 
+    reading = _strip_disallowed_texts(reading, source)
     out_path = _write_reading(out_dir, source.id, reading)
     return ReadSourceOutcome(
         source_id=source.id,

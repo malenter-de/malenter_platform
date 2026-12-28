@@ -43,8 +43,10 @@ from termine._release_db import (
     SELECT_PUBLISHED_FEED_SQL,
     SELECT_PUBLISHED_REDIRECT_SQL,
     SELECT_PUBLISHED_SOURCE_SQL,
+    SELECT_PUBLISHED_TEXT_SQL,
     SELECT_PUBLISHED_TOMBSTONE_SQL,
     SOURCE_COLUMNS,
+    TEXT_COLUMNS,
     TOMBSTONE_COLUMNS,
     insert_computed_rows,
     load_internal_state,
@@ -53,6 +55,7 @@ from termine._release_db import (
     normalize_feed_row,
     normalize_redirect_row,
     normalize_source_row,
+    normalize_text_row,
     normalize_tombstone_row,
 )
 from termine.catalog import load_optional_categories, validate_source_categories
@@ -85,6 +88,7 @@ class TermineReleaseResult:
     tombstones: int
     note: str | None
     out_dir: Path | None
+    texts: int = 0
 
 
 @dataclass
@@ -195,6 +199,17 @@ _EXPORTS: tuple[ReleaseTableExport, ...] = (
         parquet=True,
         allow_empty=True,
     ),
+    ReleaseTableExport(
+        name="texts",
+        table_spec_file="published.termine_text.yaml",
+        file="texts.csv",
+        columns=TEXT_COLUMNS,
+        key=("event_public_id",),
+        normalize_row=normalize_text_row,
+        sort_key=lambda r: str(r[1]),
+        parquet=True,
+        allow_empty=True,
+    ),
 )
 
 
@@ -280,7 +295,7 @@ def _build_release_spec(
         # Call the two authoritative termine query views inside the release transaction.
         joined_map = get_joined_events(cur.connection, sources=pre_state.released_sources)
         occ_places = get_occurrence_places(cur.connection, zone=pre_state.zone)
-        prior_dates, prior_tombstones, max_seq, feeds_hist = load_prior_release_state(
+        prior_dates, prior_tombstones, max_seq, feeds_hist, prior_texts = load_prior_release_state(
             cur, release_id, ars=pre_state.instance.area.ars
         )
         computed = compute_published_rows(
@@ -300,6 +315,7 @@ def _build_release_spec(
             prior_tombstones=prior_tombstones,
             prior_max_sequence=max_seq,
             prior_feeds_history=feeds_hist,
+            prior_texts=prior_texts,
         )
         insert_computed_rows(cur, release_id, computed)
 
@@ -344,6 +360,14 @@ def _build_release_spec(
             to_published_row=lambda rel_id, row: (rel_id, *row),
             select_loaded_params=lambda _inst, _pre: (),
         ),
+        ReleaseTableSpec(
+            export=_EXPORTS[5],
+            select_loaded_sql=_EMPTY_SELECT_SQL,
+            insert_published_sql="SELECT 1",
+            select_published_sql=SELECT_PUBLISHED_TEXT_SQL,
+            to_published_row=lambda rel_id, row: (rel_id, *row),
+            select_loaded_params=lambda _inst, _pre: (),
+        ),
     )
 
     return DatasetReleaseSpec(
@@ -377,6 +401,7 @@ def _build_release_spec(
                 tombstones=row_counts["feed_tombstones"],
                 note=note,
                 out_dir=out_dir,
+                texts=row_counts["texts"],
             )
         ),
         before_transaction=before_transaction,
@@ -417,6 +442,7 @@ def format_release_summary(result: TermineReleaseResult) -> str:
     return (
         f"release {result.label} (id {result.release_id}): "
         f"{result.dates} date(s), {result.feeds} feed(s), {result.sources} source(s), "
-        f"{result.redirects} redirect(s), {result.tombstones} tombstone(s) "
+        f"{result.redirects} redirect(s), {result.tombstones} tombstone(s), "
+        f"{result.texts} text(s) "
         f"for {result.area_name} ({result.ars}){dest}"
     )

@@ -51,6 +51,15 @@ DATE_COLUMNS: tuple[str, ...] = (
     "sequence",
     "updated_at",
 )
+TEXT_COLUMNS: tuple[str, ...] = (
+    "ars",
+    "event_public_id",
+    "text",
+    "source_id",
+    "source_name",
+    "source_url",
+    "licence",
+)
 FEED_COLUMNS: tuple[str, ...] = (
     "ars",
     "position",
@@ -98,6 +107,15 @@ TOMBSTONE_COLUMNS: tuple[str, ...] = (
     "sequence",
     "updated_at",
 )
+TEXT_COLUMNS: tuple[str, ...] = (
+    "ars",
+    "event_public_id",
+    "text",
+    "source_id",
+    "source_name",
+    "source_url",
+    "licence",
+)
 
 SELECT_PUBLISHED_DATE_BY_KEY_SQL: LiteralString = (
     "SELECT ars, event_public_id, slot_key, original_starts_on, original_start_time, "
@@ -139,6 +157,11 @@ SELECT_PUBLISHED_TOMBSTONE_SQL: LiteralString = (
     "shown_public_id, source_id, source_name, source_url, sequence, updated_at "
     "FROM published.termine_feed_tombstone WHERE release_id = %s "
     "ORDER BY feed_slug ASC, event_public_id ASC, slot_key ASC"
+)
+SELECT_PUBLISHED_TEXT_SQL: LiteralString = (
+    "SELECT ars, event_public_id, text, source_id, source_name, source_url, licence "
+    "FROM published.termine_text WHERE release_id = %s "
+    "ORDER BY event_public_id ASC"
 )
 
 
@@ -250,4 +273,17 @@ def normalize_tombstone_row(row: Sequence[Any]) -> tuple[Any, ...]:
         str(row[15]),
         int(row[16]),
         row[17],
+    )
+
+
+def normalize_text_row(row: Sequence[Any]) -> tuple[Any, ...]:
+    """Normalize a ``published.termine_text`` row for CSV/Parquet export."""
+    return (
+        str(row[0]).strip(),
+        str(row[1]),
+        str(row[2]),
+        str(row[3]),
+        str(row[4]),
+        str(row[5]),
+        None if row[6] is None else str(row[6]),
     )

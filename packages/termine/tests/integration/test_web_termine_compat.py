@@ -30,6 +30,7 @@ from termine.answers import (
     PublishedRedirectRow,
     PublishedSourceRow,
     PublishedTermineRelease,
+    PublishedTextRow,
     PublishedTombstoneRow,
 )
 from termine.catalog import load_optional_categories, validate_source_categories
@@ -199,6 +200,7 @@ def _to_published(computed: ComputedReleaseRows) -> PublishedTermineRelease:
         sources=tuple(PublishedSourceRow(*r) for r in computed.sources),
         redirects=tuple(PublishedRedirectRow(*r) for r in computed.redirects),
         tombstones=tombstones,
+        texts=tuple(PublishedTextRow(*r) for r in computed.texts),
     )
 
 
@@ -481,11 +483,12 @@ def test_dataset_release_files_and_malenter_freeze_match_specs(tmp_path: Path) -
             "sources": computed.sources,
             "redirects": computed.redirects,
             "feed_tombstones": computed.tombstones,
+            "texts": computed.texts,
         },
         license_text=lic_text,
         manifest_extra={"portal_site": PORTAL_SITE},
     )
-    for stem in ("dates", "feeds", "sources", "redirects", "feed_tombstones"):
+    for stem in ("dates", "feeds", "sources", "redirects", "feed_tombstones", "texts"):
         assert (rel_dir / f"{stem}.csv").is_file()
         assert (rel_dir / f"{stem}.parquet").is_file()
     for meta in ("datapackage.json", "LICENSE.txt", "manifest.json"):

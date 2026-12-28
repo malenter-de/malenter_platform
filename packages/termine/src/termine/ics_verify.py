@@ -13,7 +13,7 @@ is written or uploaded.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 import icalendar
 
 from termine._ics_wire_parser import WireIcsError, parse_wire_ics
-from termine.answers import PublishedDateRow, PublishedTombstoneRow
+from termine.answers import PublishedDateRow, PublishedTextRow, PublishedTombstoneRow
 from termine.ics import IcsEventSpec, normalize_ical_text
 
 _RAW_STATUS_TO_ICAL: dict[str, str] = {
@@ -354,6 +354,7 @@ def verify_ics_against_published_rows(
     *,
     date_rows: Sequence[PublishedDateRow],
     tombstone_rows: Sequence[PublishedTombstoneRow],
+    texts_by_event: Mapping[str, PublishedTextRow] | None = None,
     portal_domain: str,
     zone: str = "Europe/Berlin",
     path_label: str = "<ics>",
@@ -373,9 +374,35 @@ def verify_ics_against_published_rows(
         _published_tombstone_to_expected(row, portal_domain=portal_domain, tz=tz)
         for row in tombstone_rows
     )
+    expected_text_by_uid: dict[str, str] = {}
+    if texts_by_event:
+        for row in date_rows:
+            txt = texts_by_event.get(row.event_public_id)
+            if txt is not None:
+                uid = _row_uid(
+                    row.event_public_id,
+                    row.original_starts_on,
+                    row.original_start_time,
+                    portal_domain,
+                )
+                expected_text_by_uid[uid] = normalize_ical_text(txt.text.strip())
 
     ical_parsed = parse_with_icalendar(ics_bytes, zone=zone)
     _compare_parsed_to_rows("icalendar", ical_parsed, expected, path_label)
 
     wire_parsed = parse_with_wire_parser(ics_bytes, zone=zone)
     _compare_parsed_to_rows("wire-rfc5545", wire_parsed, expected, path_label)
+
+    if expected_text_by_uid:
+        for parser_name, parsed_events in (
+            ("icalendar", ical_parsed),
+            ("wire-rfc5545", wire_parsed),
+        ):
+            for ev in parsed_events:
+                want_text = expected_text_by_uid.get(ev.uid)
+                if want_text and want_text not in ev.description:
+                    msg = (
+                        f"{path_label}: {parser_name} missing published event text "
+                        f"in DESCRIPTION for UID={ev.uid!r}"
+                    )
+                    raise IcsVerificationError(msg)

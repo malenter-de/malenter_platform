@@ -36,6 +36,7 @@ from termine.checks import (
     is_coming_occurrence,
 )
 from termine.identity import compute_public_id
+from termine.licences import resolve_record_text
 from termine.sources import CalendarSource
 from termine.unfold import unfold_event_group
 
@@ -65,10 +66,10 @@ def _deduplicate_records(
     *,
     source_id: str,
     findings: list[CheckFinding],
-) -> list[EventRecord]:
+) -> list[tuple[int, EventRecord]]:
     seen: set[str] = set()
-    unique: list[EventRecord] = []
-    for rec in records:
+    unique: list[tuple[int, EventRecord]] = []
+    for idx, rec in enumerate(records):
         if rec.key in seen:
             findings.append(
                 CheckFinding(
@@ -80,7 +81,7 @@ def _deduplicate_records(
             )
             continue
         seen.add(rec.key)
-        unique.append(rec)
+        unique.append((idx, rec))
     return unique
 
 
@@ -186,7 +187,14 @@ def load_reading(
                 findings=tuple(findings),
             )
 
-        deduped = _deduplicate_records(reading.records, source_id=source.id, findings=findings)
+        deduped_indexed = _deduplicate_records(
+            reading.records, source_id=source.id, findings=findings
+        )
+        deduped = [rec for _idx, rec in deduped_indexed]
+        effective_texts = {
+            rec.key: resolve_record_text(rec, record_idx=idx, source=source, notes=reading.notes)
+            for idx, rec in deduped_indexed
+        }
         grouped: dict[str, list[EventRecord]] = defaultdict(list)
         for rec in deduped:
             grouped[rec.event_key].append(rec)
@@ -352,6 +360,8 @@ def load_reading(
                     run_id=run_id,
                     fetched_at=reading.fetched_at,
                     existing=existing_records.get(rec.key),
+                    include_text=source.texts,
+                    effective_text=effective_texts.get(rec.key),
                 )
             findings.append(
                 CheckFinding(
@@ -377,6 +387,7 @@ def load_reading(
                     complete=reading.complete,
                     lists_dropped_dates=(compute_public_id(source.id, event_key) in dropped_pubs),
                     counters=counters,
+                    effective_texts=effective_texts,
                 )
                 if event_id is not None:
                     reconciled_events[event_id] = has_uncovered_coming

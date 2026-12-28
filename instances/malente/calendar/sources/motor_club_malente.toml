@@ -12,14 +12,15 @@ every = "1d"
 rank = 1
 feeds = ["alles", "vereine"]
 default_category = "vereine"
+texts = true
 
 [terms]
 licence = "none stated"
 read_on = 2026-12-25
-note = "Public club iCalendar feed; facts only, no descriptions or contacts copied."
+note = "Public club iCalendar feed; facts and plain description texts (without contacts or pictures)."
 # Reader-facing German/English terms shown on the public sources page.
-note_de = "Öffentlicher Vereinskalender; es werden nur Fakten (Titel, Zeit, Ort und Link) übernommen."
-note_en = "Public club calendar feed; facts only (title, time, place and link)."
+note_de = "Öffentlicher Vereinskalender; übernommen werden Titel, Zeit, Ort, Link sowie Beschreibungstexte als reiner Text ohne Kontaktdaten und Bilder."
+note_en = "Public club calendar feed; title, time, place, link and plain description texts (without contact details or pictures) are taken over."
 
 [release]
 by = "Kyell"

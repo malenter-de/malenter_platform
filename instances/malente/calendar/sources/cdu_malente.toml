@@ -12,14 +12,15 @@ every = "1d"
 rank = 1
 feeds = ["alles", "parteien"]
 default_category = "parteien"
+texts = true
 
 [terms]
 licence = "none stated"
 read_on = 2026-12-25
-note = "Public party events calendar (robots.txt Crawl-delay: 10); no UID and no LOCATION in feed, times verified as true UTC against the web page. Facts only."
+note = "Public party events calendar (robots.txt Crawl-delay: 10); no UID and no LOCATION in feed, times verified as true UTC against the web page. Facts and plain description texts (without contacts or pictures)."
 # Reader-facing German/English terms shown on the public sources page.
-note_de = "Öffentlicher Veranstaltungskalender; es werden nur Fakten (Titel, Zeit und Link) übernommen."
-note_en = "Public events calendar; facts only (title, time and link)."
+note_de = "Öffentlicher Veranstaltungskalender; übernommen werden Titel, Zeit, Link sowie Beschreibungstexte als reiner Text ohne Kontaktdaten und Bilder."
+note_en = "Public events calendar; title, time, link and plain description texts (without contact details or pictures) are taken over."
 
 [release]
 by = "Kyell"

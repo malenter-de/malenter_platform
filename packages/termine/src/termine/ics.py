@@ -273,12 +273,20 @@ def build_event_description(
     change: dict[str, object] | None = None,
     merged_into_url: str | None = None,
     portal_event_url: str | None = None,
+    text: str | None = None,
+    text_source: SourceAttribution | None = None,
+    text_licence: str | None = None,
 ) -> str:
-    """Build our own bilingual DE/EN ``DESCRIPTION`` text (never copying third-party descriptions)."""
+    """Build ``DESCRIPTION`` with plain event text (where present) before our own bilingual lines."""
     # Reader-facing German/English text per calendar contract (spec/termine.md).
     parts: list[str] = []
     if summary and summary.strip():
         parts.append(summary.strip())
+    if text and text.strip():
+        if parts:
+            parts.append("")
+        parts.append(text.strip())
+        parts.append("")
     if merged_into_url is not None:
         parts.append(
             f"Hinweis: Dieser Termin wurde mit einem anderen Eintrag zusammengeführt "
@@ -305,10 +313,20 @@ def build_event_description(
     parts.append(f"Quelle / Source: {source.name} ({source.url})")
     for extra in further_sources:
         parts.append(f"Weitere Quelle / Further source: {extra.name} ({extra.url})")
+    if text and text.strip() and text_source is not None and text_source.id != source.id:
+        parts.append(f"Text: {text_source.name} ({text_source.url})")
     if portal_event_url is not None and merged_into_url is None:
         parts.append(f"Details: {portal_event_url}")
     if licence_requires_notice(licence) and licence is not None:
         parts.append(format_licence_notice(licence))
+    if (
+        text
+        and text.strip()
+        and text_licence is not None
+        and text_licence != licence
+        and licence_requires_notice(text_licence)
+    ):
+        parts.append(f"Text-{format_licence_notice(text_licence)}")
     return "\n".join(parts)
 
 

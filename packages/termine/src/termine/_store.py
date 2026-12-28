@@ -30,6 +30,7 @@ class ExistingRecord:
     last_seen_run_id: int
     last_seen_fetched_at: datetime | None
     missing_since: datetime | None
+    text: str | None = None
 
 
 @dataclass(slots=True)
@@ -143,7 +144,8 @@ def load_existing_records(cur: psycopg.Cursor[Any], source_id: str) -> dict[str,
             sr.content_sha256,
             sr.last_seen_run_id,
             r.fetched_at,
-            sr.missing_since
+            sr.missing_since,
+            sr.text
         FROM termine.source_record sr
         LEFT JOIN termine.run r ON r.id = sr.last_seen_run_id
         WHERE sr.source_id = %s
@@ -160,6 +162,7 @@ def load_existing_records(cur: psycopg.Cursor[Any], source_id: str) -> dict[str,
             last_seen_run_id=int(row[5]),
             last_seen_fetched_at=row[6],
             missing_since=row[7],
+            text=str(row[8]) if row[8] is not None else None,
         )
         for row in rows
     }
@@ -234,9 +237,12 @@ def upsert_source_record(
     run_id: int,
     fetched_at: datetime,
     existing: ExistingRecord | None,
+    include_text: bool = False,
+    effective_text: str | None = None,
 ) -> tuple[int, bool, str | None, str | None]:
     """Insert or update ``termine.source_record``; leaves identical re-loads untouched."""
-    content_hash = compute_content_sha256(rec)
+    stored_text = effective_text if include_text else None
+    content_hash = compute_content_sha256(rec, include_text=include_text, text=stored_text)
     starts_payload = build_starts_payload(rec)
     cats = list(rec.categories_text) if rec.categories_text else None
 
@@ -245,9 +251,9 @@ def upsert_source_record(
             """
             INSERT INTO termine.source_record (
                 source_id, key, title, location_text, url, starts,
-                categories_text, status, licence, content_sha256,
+                categories_text, status, licence, text, content_sha256,
                 first_seen_run_id, last_seen_run_id, missing_since
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NULL)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NULL)
             RETURNING id
             """,
             (
@@ -260,6 +266,7 @@ def upsert_source_record(
                 cats,
                 rec.status,
                 rec.licence,
+                stored_text,
                 content_hash,
                 run_id,
                 run_id,
@@ -270,7 +277,7 @@ def upsert_source_record(
             raise RuntimeError(msg)
         return (int(row[0]), True, None, None)
 
-    content_changed = existing.content_sha256 != content_hash
+    content_changed = existing.content_sha256 != content_hash or existing.text != stored_text
     was_missing = existing.missing_since is not None
     is_newer_run = (
         existing.last_seen_fetched_at is None or fetched_at > existing.last_seen_fetched_at
@@ -287,6 +294,7 @@ def upsert_source_record(
                 categories_text = %s,
                 status = %s,
                 licence = %s,
+                text = %s,
                 content_sha256 = %s,
                 last_seen_run_id = %s,
                 missing_since = NULL
@@ -300,6 +308,7 @@ def upsert_source_record(
                 cats,
                 rec.status,
                 rec.licence,
+                stored_text,
                 content_hash,
                 run_id,
                 existing.id,

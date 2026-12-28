@@ -53,6 +53,7 @@ _TOP_LEVEL_KEYS: frozenset[str] = frozenset(
         "rank",
         "feeds",
         "default_category",
+        "texts",
         "terms",
         "release",
         "quirks",
@@ -127,6 +128,7 @@ class CalendarSource:
     default_category: str
     terms_info: SourceTerms
     toml_path: Path
+    texts: bool = False
     release: SourceRelease | None = None
     quirks: Quirks = field(default_factory=Quirks)
     rss_title_pattern: str | None = None
@@ -419,6 +421,7 @@ def load_calendar_source_file(toml_path: Path) -> CalendarSource:
             )
 
     default_category = require_non_empty_str(raw, "default_category", toml_path, "default_category")
+    texts = _require_bool(raw, "texts", toml_path, "texts", False)
     terms_info = _parse_terms(raw, toml_path)
     release = _parse_release(raw, toml_path)
     quirks = _parse_quirks(raw, toml_path)
@@ -438,6 +441,7 @@ def load_calendar_source_file(toml_path: Path) -> CalendarSource:
         default_category=default_category,
         terms_info=terms_info,
         toml_path=toml_path,
+        texts=texts,
         release=release,
         quirks=quirks,
         rss_title_pattern=rss_title_pattern,

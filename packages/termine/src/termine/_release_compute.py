@@ -23,6 +23,7 @@ from termine._match_views import JoinedEventRef, OccurrencePlace
 from termine._release_models import (
     ComputedReleaseRows,
     PriorDateState,
+    PriorTextState,
     PriorTombstoneState,
     RawEventRow,
     RawOccurrenceRow,
@@ -39,13 +40,18 @@ from termine.checks import (
     is_coming_occurrence,
 )
 from termine.feeds import FeedsCatalog, match_occurrence_feeds
-from termine.licences import format_bilingual_terms, resolve_event_licence
+from termine.licences import (
+    format_bilingual_terms,
+    resolve_event_licence,
+    text_permitted_for_licence,
+)
 from termine.sources import CalendarSource
 from termine.status import STALE_AFTER_HOURS
 
 __all__ = [
     "ComputedReleaseRows",
     "PriorDateState",
+    "PriorTextState",
     "PriorTombstoneState",
     "RawEventRow",
     "RawOccurrenceRow",
@@ -122,6 +128,46 @@ def _start_key(starts_on: date, starts_at: datetime | None) -> tuple[date, datet
     return (starts_on, starts_at.astimezone(UTC) if starts_at is not None else None)
 
 
+def _resolve_event_text(
+    ev: RawEventRow,
+    *,
+    src: CalendarSource,
+    source_url: str,
+    row_licence: str | None,
+    joined_children: Sequence[RawEventRow],
+    released_sources: Mapping[str, CalendarSource],
+) -> tuple[str, str, str, str, str | None, datetime] | None:
+    """Resolve ``(text, source_id, source_name, source_url, licence, updated_at)`` for a shown event.
+
+    Uses the leading source's text when enabled and permitted; otherwise falls
+    back to the first joined released source (in ``further_sources`` order)
+    that carries a permitted text.
+    """
+    if src.texts:
+        lead_text = text_permitted_for_licence(ev.text, licence=row_licence)
+        if lead_text is not None:
+            return (lead_text, src.id, src.name, source_url, row_licence, ev.updated_at)
+
+    ordered_children = sorted(
+        joined_children,
+        key=lambda j_ev: (
+            j_ev.source_id,
+            j_ev.source_url or released_sources[j_ev.source_id].homepage,
+            str(j_ev.public_id),
+        ),
+    )
+    for j_ev in ordered_children:
+        j_src = released_sources.get(j_ev.source_id)
+        if j_src is None or not j_src.texts:
+            continue
+        j_lic = resolve_event_licence(j_ev.licence, j_src.licence)
+        j_text = text_permitted_for_licence(j_ev.text, licence=j_lic)
+        if j_text is not None:
+            j_url = j_ev.source_url or j_src.homepage
+            return (j_text, j_src.id, j_src.name, j_url, j_lic, j_ev.updated_at)
+    return None
+
+
 def compute_published_rows(
     *,
     ars: str,
@@ -140,8 +186,9 @@ def compute_published_rows(
     prior_tombstones: Mapping[tuple[str, str, str], PriorTombstoneState],
     prior_max_sequence: Mapping[tuple[str, str], int],
     prior_feeds_history: Mapping[tuple[str, str], frozenset[str]],
+    prior_texts: Mapping[str, PriorTextState] = {},
 ) -> ComputedReleaseRows:
-    """Compute deterministic rows for all five ``published.termine_*`` tables."""
+    """Compute deterministic rows for all six ``published.termine_*`` tables."""
     tz = ZoneInfo(zone)
     as_of_local_date = as_of.astimezone(tz).date()
     window_start = as_of_local_date - timedelta(days=LOOKBACK_DAYS)
@@ -156,13 +203,16 @@ def compute_published_rows(
     # so nothing of the unreleased source leaks and the released event still stands.
     shown_events: list[RawEventRow] = []
     joined_events: list[RawEventRow] = []
+    joined_children_by_leader: dict[int, list[RawEventRow]] = defaultdict(list)
     for ev in released_events:
         if ev.joined_into is not None and ev.joined_into in released_by_id:
             joined_events.append(ev)
+            joined_children_by_leader[ev.joined_into].append(ev)
         else:
             shown_events.append(ev)
 
     date_rows: list[tuple[Any, ...]] = []
+    text_rows: list[tuple[Any, ...]] = []
     prior_event_pubs: frozenset[str] = frozenset(pub for pub, _slot in prior_dates)
     # Map (shown_pub, feed_slug) -> set of start keys for suppressing duplicate join cancellations.
     shown_starts_in_feed: dict[tuple[str, str], set[tuple[date, datetime | None]]] = defaultdict(
@@ -196,9 +246,33 @@ def compute_published_rows(
 
         council_source = src.id if ev.council_meeting is not None else None
         council_number = ev.council_meeting
+        resolved_text = _resolve_event_text(
+            ev,
+            src=src,
+            source_url=source_url,
+            row_licence=row_licence,
+            joined_children=joined_children_by_leader.get(ev.id, ()),
+            released_sources=released_sources,
+        )
+        prev_text = prior_texts.get(pub_str)
+        cur_text_fp = (
+            (resolved_text[0], resolved_text[1], resolved_text[3], resolved_text[4])
+            if resolved_text is not None
+            else None
+        )
+        prev_text_fp = (
+            (prev_text.text, prev_text.source_id, prev_text.source_url, prev_text.licence)
+            if prev_text is not None
+            else None
+        )
+        text_changed = cur_text_fp != prev_text_fp
+        text_updated_at = resolved_text[5] if resolved_text is not None else None
+        emitted_any_date = False
+
         for occ in ev_occs:
             if not _in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
                 continue
+            emitted_any_date = True
             slot_key = make_slot_key(occ.original_starts_on, occ.original_start_time)
             place_name, place_addr, place_village, place_outside, place_lat, place_lon = (
                 _resolve_place_fields(occurrence_places.get(occ.id), places_by_id)
@@ -253,12 +327,16 @@ def compute_published_rows(
                 entered_new_feed = not set(matched_feeds).issubset(prev_active.feeds)
                 if (
                     prev_active.fingerprint == fp
+                    and not text_changed
                     and not entered_new_feed
                     and prev_active.updated_at is not None
                 ):
                     eff_updated = prev_active.updated_at
                 else:
-                    eff_updated = max(t for t in (ev.updated_at, occ.changed_at) if t is not None)
+                    ts_candidates = [t for t in (ev.updated_at, occ.changed_at) if t is not None]
+                    if text_updated_at is not None:
+                        ts_candidates.append(text_updated_at)
+                    eff_updated = max(ts_candidates)
                     if prev_active.updated_at is not None and eff_updated <= prev_active.updated_at:
                         eff_updated = as_of
             elif max_seq is None and pub_str in prior_event_pubs:
@@ -326,6 +404,10 @@ def compute_published_rows(
                     eff_updated,
                 )
             )
+
+        if emitted_any_date and resolved_text is not None:
+            text_val, t_src_id, t_src_name, t_src_url, t_lic, _t_upd = resolved_text
+            text_rows.append((ars, pub_str, text_val, t_src_id, t_src_name, t_src_url, t_lic))
 
     # Redirects & cancelled-on-join feed tombstones (only for released joined + released shown).
     redirect_rows: list[tuple[Any, ...]] = []
@@ -439,6 +521,7 @@ def compute_published_rows(
     source_rows.sort(key=lambda r: str(r[1]))
     redirect_rows.sort(key=lambda r: str(r[1]))
     tombstone_rows.sort(key=lambda r: (str(r[1]), str(r[2]), str(r[3])))
+    text_rows.sort(key=lambda r: str(r[1]))
 
     return ComputedReleaseRows(
         dates=tuple(date_rows),
@@ -446,4 +529,5 @@ def compute_published_rows(
         sources=tuple(source_rows),
         redirects=tuple(redirect_rows),
         tombstones=tuple(tombstone_rows),
+        texts=tuple(text_rows),
     )

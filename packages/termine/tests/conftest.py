@@ -211,6 +211,7 @@ class SqliteTermineDB:
                     status IN ('confirmed', 'cancelled', 'tentative', 'unstated')
                 ),
                 licence TEXT,
+                text TEXT,
                 content_sha256 TEXT NOT NULL,
                 first_seen_run_id INTEGER NOT NULL REFERENCES termine_run(id),
                 last_seen_run_id INTEGER NOT NULL REFERENCES termine_run(id),
@@ -222,6 +223,7 @@ class SqliteTermineDB:
                 public_id TEXT NOT NULL UNIQUE,
                 title TEXT NOT NULL,
                 summary TEXT,
+                text TEXT,
                 category TEXT NOT NULL,
                 organiser_id INTEGER REFERENCES termine_organiser(id),
                 place_id INTEGER REFERENCES termine_place(id),

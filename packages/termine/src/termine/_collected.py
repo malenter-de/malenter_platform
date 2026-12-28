@@ -295,6 +295,7 @@ def reading_data_is_safe(reading: Reading) -> bool:
             rec.key,
             rec.event_key,
             rec.title,
+            rec.text,
             rec.location_text,
             rec.url,
             rec.rule,

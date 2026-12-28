@@ -57,6 +57,16 @@ RELEASED_SOURCES: set[str] = {
     "tourismus_hs",
 }
 EXPECTED_PUBLIC_ORIGINAL_SOURCES: frozenset[str] = frozenset({"gemeinde_rat", "kreis_oh_rat"})
+EXPECTED_TEXT_SOURCES: frozenset[str] = frozenset(
+    {
+        "kirche",
+        "dorfverein_timmdorf",
+        "landfrauen",
+        "motor_club_malente",
+        "cdu_malente",
+        "tourismus_hs",
+    }
+)
 COUNCIL_REFUSAL_TEXT = "Zu viele Zugriffe aus Ihrem Netzwerk"
 
 
@@ -119,6 +129,11 @@ class TestMalenteCalendarDeclarations:
         # Who has released a source is a person's decision: a new `[release]` shows here too.
         released = {sid for sid, src in sources.items() if src.release is not None}
         assert released == RELEASED_SOURCES
+
+        text_sources = {sid for sid, src in sources.items() if src.texts}
+        assert text_sources == EXPECTED_TEXT_SOURCES
+        for council_id in ("gemeinde_rat", "kreis_oh_rat"):
+            assert sources[council_id].texts is False
 
         for sid, src in sources.items():
             if sid in EXPECTED_PUBLIC_ORIGINAL_SOURCES:

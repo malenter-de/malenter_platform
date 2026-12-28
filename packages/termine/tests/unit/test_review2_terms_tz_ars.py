@@ -293,6 +293,8 @@ def test_cli_publish_with_instance_selects_that_municipality_release(
                 self._rows = list(next(r[5] for r in releases if r[0] == int(params[0])).sources)
             elif "FROM published.termine_redirect" in q and "WHERE release_id = %s" in q:
                 self._rows = list(next(r[5] for r in releases if r[0] == int(params[0])).redirects)
+            elif "FROM published.termine_text" in q and "WHERE release_id = %s" in q:
+                self._rows = list(next(r[5] for r in releases if r[0] == int(params[0])).texts)
             elif "SELECT DISTINCT" in q:
                 self._rows = []
             else:

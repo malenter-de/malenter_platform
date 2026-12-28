@@ -151,7 +151,11 @@ def package_handover(
             rows.append(CollectReportRow(source_id=sid, state="unreadable", count=0, time=run_ts))
             continue
         reading = reading_from_json(reading_file.read_text(encoding="utf-8"))
-        if reading.address != src.address or not reading_data_is_safe(reading):
+        if (
+            reading.address != src.address
+            or not reading_data_is_safe(reading)
+            or (not src.texts and any(rec.text is not None for rec in reading.records))
+        ):
             msg = f"reading validation failed for source {sid!r}"
             raise CollectJobError(msg)
         canonical = (reading_to_json(reading) + "\n").encode("utf-8")
@@ -305,7 +309,11 @@ def _validate_handover_readings(
         except OSError, UnicodeDecodeError, ReadingValidationError, ValueError, OverflowError:
             rejected.add(sid)
             continue
-        if not reading_data_is_safe(reading) or reading.address != src.address:
+        if (
+            not reading_data_is_safe(reading)
+            or reading.address != src.address
+            or (not src.texts and any(rec.text is not None for rec in reading.records))
+        ):
             rejected.add(sid)
             continue
         validated[sid] = (entry, reading)

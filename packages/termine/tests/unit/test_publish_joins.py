@@ -29,6 +29,7 @@ from termine.answers import (
     PublishedRedirectRow,
     PublishedSourceRow,
     PublishedTermineRelease,
+    PublishedTextRow,
     PublishedTombstoneRow,
 )
 from termine.feeds import FeedsCatalog, load_feeds_file
@@ -226,6 +227,7 @@ def computed_to_published(
         sources=sources,
         redirects=redirects,
         tombstones=tombstones,
+        texts=tuple(PublishedTextRow(*r) for r in computed.texts),
     )
 
 

@@ -119,6 +119,19 @@ class PublishedTombstoneRow:
     updated_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class PublishedTextRow:
+    """One row read from ``published.termine_text``."""
+
+    ars: str
+    event_public_id: str
+    text: str
+    source_id: str
+    source_name: str
+    source_url: str
+    licence: str | None
+
+
 @dataclass(frozen=True)
 class PublishedTermineRelease:
     """Complete published calendar snapshot loaded strictly from ``published.*``."""
@@ -129,6 +142,7 @@ class PublishedTermineRelease:
     sources: tuple[PublishedSourceRow, ...]
     redirects: tuple[PublishedRedirectRow, ...]
     tombstones: tuple[PublishedTombstoneRow, ...]
+    texts: tuple[PublishedTextRow, ...] = ()
 
     @property
     def portal_site(self) -> str:

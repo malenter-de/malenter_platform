@@ -11,6 +11,9 @@ every = "3h"
 rank = 2
 feeds = ["alles", "rathaus"]
 default_category = "rathaus"
+# ALLRIS DESCRIPTION holds only the export timestamp and an address, which would mark every
+# meeting as changed on every reading.
+texts = false
 
 [terms]
 licence = "none stated"

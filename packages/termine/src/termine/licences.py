@@ -13,9 +13,14 @@ Rules:
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
+from event_feeds import EventRecord, Note
 from termine.sources import CalendarSource
+
+CONTACT_PLACEHOLDER = "[Kontakt: siehe Quelle]"
+_ND_TOKEN_RE = re.compile(r"-nd(?:-|$)", re.IGNORECASE)
 
 # Licences that waive copyright and require no attribution notice in feeds.
 _PUBLIC_DOMAIN_WAIVERS: frozenset[str] = frozenset({"CC0-1.0", "CC-PDM-1.0"})
@@ -175,6 +180,67 @@ def licence_requires_notice(spdx_id: str | None) -> bool:
     if spdx_id is None or not spdx_id.strip():
         return False
     return spdx_id.strip() not in _PUBLIC_DOMAIN_WAIVERS
+
+
+def is_no_derivatives_licence(spdx_id: str | None) -> bool:
+    """Return True when ``spdx_id`` forbids modifications (for example ``CC-BY-ND-*`` or ``CC-BY-NC-ND-*``)."""
+    normalized = normalize_licence_spdx(spdx_id)
+    if normalized is None:
+        return False
+    return _ND_TOKEN_RE.search(normalized) is not None
+
+
+def text_permitted_for_licence(
+    text: str | None,
+    *,
+    licence: str | None,
+    contact_removed: bool = False,
+    truncated: bool = False,
+) -> str | None:
+    """Return ``text`` or ``None`` under the no-derivatives (``-ND``) rule.
+
+    A text under a ``-ND`` licence is shown whole and unchanged or not at all:
+    if a contact was removed or the text was truncated, it is left out.
+    """
+    if text is None or not text.strip():
+        return None
+    if not is_no_derivatives_licence(licence):
+        return text
+    if contact_removed or truncated or CONTACT_PLACEHOLDER in text:
+        return None
+    return text
+
+
+def resolve_record_text(
+    rec: EventRecord,
+    *,
+    record_idx: int,
+    source: CalendarSource,
+    notes: Sequence[Note],
+) -> str | None:
+    """Resolve the storable text for ``rec`` respecting ``source.texts`` and ``-ND`` licences."""
+    if not source.texts or rec.text is None or not rec.text.strip():
+        return None
+    eff_licence = resolve_event_licence(rec.licence, source.licence)
+    if not is_no_derivatives_licence(eff_licence):
+        return rec.text
+    contact_removed = CONTACT_PLACEHOLDER in rec.text or any(
+        n.field == "text" and n.code == "contact_removed" and n.record == record_idx for n in notes
+    )
+    trunc_here = any(
+        n.field == "text" and n.code == "text_truncated" and n.record == record_idx for n in notes
+    )
+    trunc_shifted = (
+        rec.text.endswith("…")
+        and len(rec.text) >= 1000
+        and any(n.field == "text" and n.code == "text_truncated" for n in notes)
+    )
+    return text_permitted_for_licence(
+        rec.text,
+        licence=eff_licence,
+        contact_removed=contact_removed,
+        truncated=trunc_here or trunc_shifted,
+    )
 
 
 def format_bilingual_terms(source: CalendarSource) -> tuple[str, str]:

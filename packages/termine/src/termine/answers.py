@@ -21,6 +21,7 @@ from termine._answer_models import (
     PublishedRedirectRow,
     PublishedSourceRow,
     PublishedTermineRelease,
+    PublishedTextRow,
     PublishedTombstoneRow,
 )
 from termine._release_db import (
@@ -29,6 +30,7 @@ from termine._release_db import (
     SELECT_PUBLISHED_FEED_SQL,
     SELECT_PUBLISHED_REDIRECT_SQL,
     SELECT_PUBLISHED_SOURCE_SQL,
+    SELECT_PUBLISHED_TEXT_SQL,
     SELECT_PUBLISHED_TOMBSTONE_SQL,
 )
 
@@ -38,6 +40,7 @@ __all__ = [
     "PublishedRedirectRow",
     "PublishedSourceRow",
     "PublishedTermineRelease",
+    "PublishedTextRow",
     "PublishedTombstoneRow",
     "list_dates",
     "list_feeds",
@@ -253,6 +256,23 @@ def load_release(
             for r in raw_tombstones
         )
 
+        raw_texts = cur.execute(
+            SELECT_PUBLISHED_TEXT_SQL,
+            (rel_row.release_id,),
+        ).fetchall()
+        texts = tuple(
+            PublishedTextRow(
+                ars=str(r[0]).strip(),
+                event_public_id=str(r[1]),
+                text=str(r[2]),
+                source_id=str(r[3]),
+                source_name=str(r[4]),
+                source_url=str(r[5]),
+                licence=None if r[6] is None else str(r[6]),
+            )
+            for r in raw_texts
+        )
+
     return PublishedTermineRelease(
         release=rel_row,
         dates=dates,
@@ -260,6 +280,7 @@ def load_release(
         sources=sources,
         redirects=redirects,
         tombstones=tombstones,
+        texts=texts,
     )
 
 
@@ -374,6 +395,20 @@ def list_dates(data: PublishedTermineRelease) -> dict[str, Any]:
         payload["redirects"] = [
             {"from": red.joined_public_id, "to": red.shown_public_id}
             for red in sorted(data.redirects, key=lambda item: item.joined_public_id)
+        ]
+    if data.texts:
+        payload["texts"] = [
+            {
+                "event": txt.event_public_id,
+                "text": txt.text,
+                "source": {
+                    "id": txt.source_id,
+                    "name": txt.source_name,
+                    "url": txt.source_url,
+                },
+                "licence": txt.licence,
+            }
+            for txt in sorted(data.texts, key=lambda item: item.event_public_id)
         ]
     return payload
 

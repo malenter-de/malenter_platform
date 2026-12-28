@@ -24,6 +24,7 @@ from malenter.freeze import ContractValidator, resolve_published_release
 from termine.answers import (
     PublishedDateRow,
     PublishedTermineRelease,
+    PublishedTextRow,
     PublishedTombstoneRow,
     list_dates,
     list_feeds,
@@ -68,6 +69,7 @@ def _date_row_to_ics_spec(
     *,
     portal_site: str,
     portal_domain: str,
+    text_row: PublishedTextRow | None = None,
 ) -> IcsEventSpec:
     portal_event_url = f"{portal_site}/termin/{row.event_public_id}/"
     # Council meetings link to the council system's address (agenda publication status is not
@@ -82,6 +84,11 @@ def _date_row_to_ics_spec(
         if row.place_lat is not None and row.place_lon is not None
         else None
     )
+    text_source = (
+        SourceAttribution(id=text_row.source_id, name=text_row.source_name, url=text_row.source_url)
+        if text_row is not None
+        else None
+    )
     description = build_event_description(
         summary=row.summary,
         status=row.status,
@@ -90,6 +97,9 @@ def _date_row_to_ics_spec(
         licence=row.licence,
         change=row.change,
         portal_event_url=portal_event_url,
+        text=text_row.text if text_row is not None else None,
+        text_source=text_source,
+        text_licence=text_row.licence if text_row is not None else None,
     )
     return IcsEventSpec(
         uid=date_uid(
@@ -145,7 +155,16 @@ def _tombstone_to_ics_spec(
     )
 
 
-def _date_row_to_rss_item(row: PublishedDateRow) -> RssDateItem:
+def _date_row_to_rss_item(
+    row: PublishedDateRow,
+    *,
+    text_row: PublishedTextRow | None = None,
+) -> RssDateItem:
+    text_source = (
+        SourceAttribution(id=text_row.source_id, name=text_row.source_name, url=text_row.source_url)
+        if text_row is not None
+        else None
+    )
     return RssDateItem(
         event_public_id=row.event_public_id,
         slot_key=row.slot_key,
@@ -167,6 +186,9 @@ def _date_row_to_rss_item(row: PublishedDateRow) -> RssDateItem:
         licence=row.licence,
         sequence=row.sequence,
         updated_at=row.updated_at,
+        text=text_row.text if text_row is not None else None,
+        text_source=text_source,
+        text_licence=text_row.licence if text_row is not None else None,
     )
 
 
@@ -216,7 +238,8 @@ def build_published_files(
         effective_validator.validate(op_id, address, payload)
         files[address.lstrip("/")] = _encode_json(payload)
 
-    # Index dates by feed and by shown event, plus tombstones by feed.
+    # Index dates by feed and by shown event, plus tombstones by feed and texts by event.
+    texts_by_event: dict[str, PublishedTextRow] = {t.event_public_id: t for t in data.texts}
     dates_by_feed: dict[str, list[PublishedDateRow]] = defaultdict(list)
     dates_by_event: dict[str, list[PublishedDateRow]] = defaultdict(list)
     for row in data.dates:
@@ -242,7 +265,12 @@ def build_published_files(
         feed_dates = dates_by_feed.get(feed.slug, [])
         feed_tombs = tombstones_by_feed.get(feed.slug, [])
         specs: list[IcsEventSpec] = [
-            _date_row_to_ics_spec(row, portal_site=portal_site, portal_domain=portal_domain)
+            _date_row_to_ics_spec(
+                row,
+                portal_site=portal_site,
+                portal_domain=portal_domain,
+                text_row=texts_by_event.get(row.event_public_id),
+            )
             for row in feed_dates
         ]
         specs.extend(
@@ -275,7 +303,10 @@ def build_published_files(
         files[ics_path] = ics_bytes
 
         rss_path = f"abo/{feed.slug}.xml"
-        rss_items = [_date_row_to_rss_item(row) for row in feed_dates]
+        rss_items = [
+            _date_row_to_rss_item(row, text_row=texts_by_event.get(row.event_public_id))
+            for row in feed_dates
+        ]
         files[rss_path] = render_feed_rss(
             slug=feed.slug,
             title=feed.title_de,
@@ -291,7 +322,12 @@ def build_published_files(
     for event_pub in sorted(dates_by_event):
         ev_rows = dates_by_event[event_pub]
         ev_specs = [
-            _date_row_to_ics_spec(row, portal_site=portal_site, portal_domain=portal_domain)
+            _date_row_to_ics_spec(
+                row,
+                portal_site=portal_site,
+                portal_domain=portal_domain,
+                text_row=texts_by_event.get(row.event_public_id),
+            )
             for row in ev_rows
         ]
         ev_specs.sort(
@@ -332,6 +368,7 @@ def build_published_files(
             ics_bytes,
             date_rows=date_rows,
             tombstone_rows=tombstone_rows,
+            texts_by_event=texts_by_event,
             portal_domain=portal_domain,
             zone=zone,
             path_label=path_label,

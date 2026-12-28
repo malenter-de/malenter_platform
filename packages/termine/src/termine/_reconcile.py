@@ -106,13 +106,14 @@ def reconcile_event_group(
     complete: bool,
     lists_dropped_dates: bool,
     counters: LoadCounters,
+    effective_texts: Mapping[str, str | None] = {},
 ) -> tuple[int | None, bool]:
     """Persist one ``event_key`` group across source_record, event, event_record and occurrence."""
     tz = ZoneInfo(zone)
     public_id = compute_public_id(source.id, event_key)
     event_row = cur.execute(
         """
-        SELECT id, title, licence, council_meeting, corrected, updated_at
+        SELECT id, title, licence, council_meeting, corrected, updated_at, text
         FROM termine.event
         WHERE public_id = %s
         """,
@@ -146,6 +147,8 @@ def reconcile_event_group(
             run_id=run_id,
             fetched_at=fetched_at,
             existing=prev,
+            include_text=source.texts,
+            effective_text=effective_texts.get(rec.key),
         )
         rec_ids.append(rec_id)
         if prev is not None:
@@ -164,20 +167,25 @@ def reconcile_event_group(
     old_event_title: str | None = None
     cur_updated_at: datetime | None = None
 
+    lead_text = (
+        effective_texts.get(lead_rec.key) if (lead_rec is not None and source.texts) else None
+    )
+
     if event_row is None:
         assert lead_rec is not None
         created = cur.execute(
             """
             INSERT INTO termine.event (
-                public_id, title, summary, category, organiser_id, place_id,
+                public_id, title, summary, text, category, organiser_id, place_id,
                 origin, read_by_model, released_by, council_meeting,
                 corrected, licence, updated_at
-            ) VALUES (%s, %s, NULL, %s, NULL, NULL, %s, false, 'source', %s, %s, %s, %s)
+            ) VALUES (%s, %s, NULL, %s, %s, NULL, NULL, %s, false, 'source', %s, %s, %s, %s)
             RETURNING id
             """,
             (
                 public_id,
                 lead_rec.title,
+                lead_text,
                 source.default_category,
                 origin,
                 council_meeting,
@@ -200,20 +208,23 @@ def reconcile_event_group(
         cur_updated_at: datetime | None = (
             event_row[5] if isinstance(event_row[5], datetime) else None
         )
+        cur_text = str(event_row[6]) if event_row[6] is not None else None
 
         if lead_rec is not None:
             new_title = cur_title if "title" in corrected else lead_rec.title
             new_licence = cur_licence if "licence" in corrected else lead_rec.licence
+            new_text = cur_text if "text" in corrected else lead_text
         else:
             new_title = cur_title
             new_licence = cur_licence
+            new_text = cur_text
         new_council = council_meeting if council_meeting is not None else cur_council
 
         if new_title != cur_title:
             event_title_changed = True
             old_event_title = cur_title
             event_changed = True
-        if new_licence != cur_licence or new_council != cur_council:
+        if new_licence != cur_licence or new_council != cur_council or new_text != cur_text:
             event_changed = True
 
         if event_changed:
@@ -221,10 +232,10 @@ def reconcile_event_group(
             cur.execute(
                 """
                 UPDATE termine.event
-                SET title = %s, licence = %s, council_meeting = %s, updated_at = %s
+                SET title = %s, licence = %s, council_meeting = %s, text = %s, updated_at = %s
                 WHERE id = %s
                 """,
-                (new_title, new_licence, new_council, cur_updated_at, event_id),
+                (new_title, new_licence, new_council, new_text, cur_updated_at, event_id),
             )
 
     has_leader = (
