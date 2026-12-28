@@ -51,10 +51,13 @@ from common import PROJECT_ROOT
 
 # Packages under packages/ that are not dataset application packages:
 # malenter owns the shared mechanics; haushaltsrecht owns state budget law;
-# budget_pdf, election_files and event_feeds are pure readers.
+# budget_pdf, kslplus, election_files and event_feeds are pure readers.
 _NON_APPLICATION_PACKAGES = frozenset(
-    {"malenter", "budget_pdf", "haushaltsrecht", "election_files", "event_feeds"}
+    {"malenter", "budget_pdf", "kslplus", "haushaltsrecht", "election_files", "event_feeds"}
 )
+
+# Readers that hand over malenter.reading tables and may import nothing else of malenter.
+_HANDOVER_READER_PACKAGES = frozenset({"budget_pdf", "kslplus"})
 
 # Similarity threshold matching the review's AST duplication audit (kiss_dup.py).
 _AST_SIMILARITY_THRESHOLD = 0.80
@@ -2472,6 +2475,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "malenter": frozenset(),
     "haushaltsrecht": frozenset(),
     "budget_pdf": frozenset({"haushaltsrecht", "malenter"}),
+    "kslplus": frozenset({"malenter"}),
     "election_files": frozenset(),
     "event_feeds": frozenset(),
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
@@ -2482,7 +2486,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "wahlen": frozenset({"malenter", "election_files"}),
 }
 
-# Core handover modules that pure reader packages (budget_pdf) may import
+# Core handover modules that pure reader packages (budget_pdf, kslplus) may import
 # from malenter. Readers must never import malenter.db, malenter.config,
 # malenter.load, malenter.sandbox, or any other platform module.
 ALLOWED_READER_CORE_MODULES: frozenset[str] = frozenset(
@@ -2841,7 +2845,7 @@ def find_package_import_violations(
        state-specific globals (``SCHLESWIG_HOLSTEIN``), wildcard imports, or
        internal law submodules (``haushaltsrecht.state_forms``, ``.forms``,
        ``.account_chart``, ``.profiles``).
-    5. Pure reader packages (``budget_pdf``) may import only
+    5. Pure reader packages (``budget_pdf``, ``kslplus``) may import only
        ``malenter.reading`` and ``malenter.statement_checks`` from
        ``malenter`` — never ``malenter.db``, ``malenter.config``,
        ``malenter.sandbox``, or bare/wildcard ``malenter``.
@@ -2955,7 +2959,7 @@ def find_package_import_violations(
             rel_path = py_file.relative_to(root).as_posix()
             source_text = py_file.read_text(encoding="utf-8")
             tree = ast.parse(source_text, filename=rel_path)
-            if pkg == "budget_pdf":
+            if pkg in _HANDOVER_READER_PACKAGES:
                 for top_node in tree.body:
                     if (
                         isinstance(top_node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
@@ -3006,7 +3010,7 @@ def find_package_import_violations(
                                 f"{rel_path}:{lineno}: importing {symbol!r} from 'haushaltsrecht' "
                                 "bypasses StateProfile; read state rules through a handed StateProfile"
                             )
-                    elif pkg == "budget_pdf" and target == "malenter":
+                    elif pkg in _HANDOVER_READER_PACKAGES and target == "malenter":
                         allowed_direct = (
                             full_module in ALLOWED_READER_CORE_MODULES and symbol != "*"
                         )
@@ -3019,7 +3023,7 @@ def find_package_import_violations(
                             desc = f"{full_module}.{symbol}" if symbol else full_module
                             allowed_mods = ", ".join(sorted(ALLOWED_READER_CORE_MODULES))
                             violations.append(
-                                f"{rel_path}:{lineno}: reader 'budget_pdf' may import only "
+                                f"{rel_path}:{lineno}: reader {pkg!r} may import only "
                                 f"{allowed_mods} from 'malenter', not {desc!r}"
                             )
                     continue
@@ -3220,6 +3224,7 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.holdings": frozenset({"read_holdings_overviews"}),
     "budget_pdf.schedules": frozenset({"read_schedules"}),
     "budget_pdf.__main__": frozenset({"inspect_document"}),
+    "kslplus.statements": frozenset({"read_statement"}),
     "bevoelkerung.reader": frozenset({"read_workbook", "read_timeline_csv"}),
     "finanzstatistik.debt_reader": frozenset({"read_debt_workbook"}),
     "finanzstatistik.debt_pdf_reader": frozenset({"read_debt_pdf"}),

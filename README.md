@@ -21,7 +21,9 @@ repository at [malenter.de](https://malenter.de).
   of accounts, code rules, one `StateProfile` per state),
   [`packages/budget_pdf/`](packages/budget_pdf/README.md) (reads budget
   plans, supplementary budgets and pages drawn as outlines using the
-  `StateProfile` it is given; checks every total), `packages/haushalt/` (load,
+  `StateProfile` it is given; checks every total),
+  [`packages/kslplus/`](packages/kslplus/README.md) (reads the single accounts
+  a KSLplus budget portal answers with), `packages/haushalt/` (load,
   register, release, freeze, answers), `packages/bevoelkerung/` and
   `packages/finanzstatistik/` (load, release, answers), the budget portal
   `web/haushalt/`, its deploy and its daily check
@@ -69,7 +71,7 @@ How to run the database, pipelines, sources and tests:
 
 ## Structure
 
-- `packages/` — Python uv workspace: `malenter` (core), `haushaltsrecht` (state municipal budget law), `budget_pdf` (PDF reader), `election_files` (election-file reader), `event_feeds` (calendar and event-list reader), `haushalt` (budget pipeline), `bevoelkerung` (population pipeline), `finanzstatistik` (official finance-statistics pipeline), `termine` (calendar storage and checks); see [docs/monorepo.md](docs/monorepo.md)
+- `packages/` — Python uv workspace: `malenter` (core), `haushaltsrecht` (state municipal budget law), `budget_pdf` (PDF reader), `kslplus` (budget-portal reader), `election_files` (election-file reader), `event_feeds` (calendar and event-list reader), `haushalt` (budget pipeline), `bevoelkerung` (population pipeline), `finanzstatistik` (official finance-statistics pipeline), `termine` (calendar storage and checks); see [docs/monorepo.md](docs/monorepo.md)
 - `web/haushalt/` — static Astro budget portal for `haushalt.malenter.de`
 - `instances/malente/` — municipality configuration, source definitions and public `corrections.toml`
 - `spec/` — database table declarations, OpenAPI contracts and release folder specifications

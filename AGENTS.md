@@ -26,6 +26,8 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   [`budget_pdf`](packages/budget_pdf/README.md) (reads plans,
   supplementary budgets and pages drawn as outlines using the state profile it
   is given; checks every total);
+  [`kslplus`](packages/kslplus/README.md) (pure reader for a KSLplus budget
+  portal's answers: every account of a plan or supplementary budget);
   [`election_files`](packages/election_files/README.md) (pure reader for
   official federal, state, county, municipal and `wahlen-sh.de` election files
   into the neutral JSON reading);
