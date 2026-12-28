@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime, time
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from malenter.freeze import ReleaseRow
+from malenter.instance import load_instance
 from termine._release_fields import resolve_event_tags
 from termine._release_models import RawEventRow
 from termine.answers import (
@@ -21,7 +24,11 @@ from termine.answers import (
     PublishedTermineRelease,
     list_dates,
 )
+from termine.corrections import CorrectionError, correct_event
 from termine.ics_verify import parse_with_icalendar, parse_with_wire_parser
+from termine.identity import compute_public_id
+from termine.load import load_reading
+from termine.match import match_instance
 from termine.publish import build_published_files
 from termine.tags import load_tags_file
 
@@ -204,3 +211,205 @@ def test_l2_undeclared_tag_slugs_omitted_from_release_api_and_ics(tmp_path: Path
     assert parse_with_wire_parser(bundle_empty.files["abo/alles.ics"])[0].categories == (
         "veranstaltungen",
     )
+
+
+def test_l1_release_fields_corrected_leader_ignores_joined_child_tags(tmp_path: Path) -> None:
+    """L1: resolve_event_tags keeps a corrected leader's tags and ignores joined child tags."""
+    catalog = _sample_tags_catalog(tmp_path)
+    leader_corrected = _raw_event(1, tags=("kino",), corrected=("tags",), source_id="club")
+    child = _raw_event(2, tags=("musik",), joined_into=1, source_id="tour")
+
+    assert resolve_event_tags(leader_corrected, joined_children=(child,), tags_catalog=catalog) == (
+        "kino",
+    )
+
+    leader_uncorrected = _raw_event(1, tags=("kino",), corrected=(), source_id="club")
+    assert resolve_event_tags(
+        leader_uncorrected, joined_children=(child,), tags_catalog=catalog
+    ) == ("musik", "kino")
+
+
+def _write_l1_instance(tmp_path: Path) -> Path:
+    inst = tmp_path / "neubach"
+    cal = inst / "calendar"
+    cal.mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        'state = "SH"\n\n[area]\nars = "990550028028"\nname = "Neubach"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    (cal / "categories.toml").write_text(
+        """
+[[category]]
+slug = "veranstaltungen"
+name = { de = "Veranstaltungen", en = "Events" }
+
+[[category]]
+slug = "vereine"
+name = { de = "Vereine", en = "Clubs" }
+""",
+        encoding="utf-8",
+    )
+    (cal / "tags.toml").write_text(
+        """
+[[tag]]
+slug = "musik"
+name = { de = "Musik", en = "Music" }
+source_categories = ["Live Musik"]
+title_parts = ["konzert"]
+
+[[tag]]
+slug = "kino"
+name = { de = "Kino", en = "Cinema" }
+source_categories = ["Kino"]
+title_parts = ["kino"]
+""",
+        encoding="utf-8",
+    )
+    return inst
+
+
+def test_l1_unreleased_joined_source_tags_never_leak_and_unknown_correction_rejected(
+    make_termine_db: Any,
+    termine_helpers: Any,
+    tmp_path: Path,
+) -> None:
+    """L1: unreleased joined sources never leak tags into released leaders; unknown catalog tags fail."""
+    inst = _write_l1_instance(tmp_path)
+    cfg = load_instance(inst)
+    catalog = load_tags_file(inst / "calendar" / "tags.toml")
+    db = make_termine_db()
+
+    src_club = termine_helpers.make_source("club", rank=1, default_category="vereine")
+    src_draft = replace(
+        termine_helpers.make_source("draft_src", rank=4, default_category="veranstaltungen"),
+        lane="review",
+        release=None,
+    )
+    sources = {"club": src_club, "draft_src": src_draft}
+
+    dt1 = termine_helpers.berlin_dt(2027, 3, 10, 19, 0)
+    load_reading(
+        db,
+        termine_helpers.make_reading(
+            [
+                termine_helpers.make_record(
+                    "c-1",
+                    "Abend am See",
+                    dt1,
+                    location_text="Dorfhaus Neubach",
+                    categories_text=("Live Musik",),
+                ),
+            ],
+            fetched_at=T0,
+            address=src_club.address,
+        ),
+        source=src_club,
+    )
+    # Unreleased draft_src joins the same event with a distinct label ("Kino").
+    load_reading(
+        db,
+        termine_helpers.make_reading(
+            [
+                termine_helpers.make_record(
+                    "d-1",
+                    "Abend am See",
+                    dt1,
+                    location_text="Dorfhaus Neubach",
+                    categories_text=("Kino",),
+                ),
+            ],
+            fetched_at=T0,
+            address=src_draft.address,
+        ),
+        source=src_draft,
+    )
+
+    rep = match_instance(db, instance=cfg, sources=sources, as_of=T0, updated_at=T0)
+    assert rep.joined_events == 1
+
+    pub_c1 = compute_public_id("club", "c-1")
+    row = db.execute("SELECT tags FROM termine.event WHERE public_id = %s", (pub_c1,)).fetchone()
+    assert row is not None
+    # Only the released leader's "musik" tag applies; draft_src's "kino" MUST NOT leak!
+    assert tuple(row[0]) == ("musik",)
+
+    # L1: correct_event with tags_catalog rejects undeclared slugs loudly.
+    with pytest.raises(CorrectionError, match="unbekannt") as exc_info:
+        correct_event(db, pub_c1, tags=["unbekannt"], tags_catalog=catalog)
+    assert "tags.toml" in str(exc_info.value)
+
+
+def test_l1_concurrent_tag_correction_survives_match_writeback(
+    make_termine_db: Any,
+    termine_helpers: Any,
+    tmp_path: Path,
+) -> None:
+    """L1: a tag correction applied while match runs is not overwritten by match's write-back."""
+    inst = _write_l1_instance(tmp_path)
+    cfg = load_instance(inst)
+    db = make_termine_db()
+
+    src_club = termine_helpers.make_source("club", rank=1, default_category="vereine")
+    sources = {"club": src_club}
+
+    dt1 = termine_helpers.berlin_dt(2027, 3, 10, 19, 0)
+    load_reading(
+        db,
+        termine_helpers.make_reading(
+            [
+                termine_helpers.make_record(
+                    "c-1",
+                    "Abendkonzert im Dorfhaus",
+                    dt1,
+                    location_text="Dorfhaus Neubach",
+                ),
+            ],
+            fetched_at=T0,
+            address=src_club.address,
+        ),
+        source=src_club,
+    )
+    pub_c1 = compute_public_id("club", "c-1")
+
+    # Intercept match's live_corrected SELECT to simulate an operator correcting tags mid-run.
+    injected = False
+
+    class _RaceCursorProxy:
+        def __init__(self, inner: Any) -> None:
+            self._inner = inner
+
+        def execute(self, sql: str, params: Any = ()) -> Any:
+            nonlocal injected
+            if not injected and "SELECT corrected FROM termine.event WHERE id = %s" in sql:
+                injected = True
+                self._inner.execute(
+                    "UPDATE termine.event SET tags = %s, corrected = %s WHERE public_id = %s",
+                    (["kino"], ["tags"], pub_c1),
+                )
+            return self._inner.execute(sql, params)
+
+        def __enter__(self) -> Any:
+            self._inner.__enter__()
+            return self
+
+        def __exit__(self, *args: Any) -> Any:
+            return self._inner.__exit__(*args)
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._inner, name)
+
+    orig_cursor = db.cursor
+    db.cursor = lambda: _RaceCursorProxy(orig_cursor())  # type: ignore[method-assign]
+    try:
+        match_instance(db, instance=cfg, sources=sources, as_of=T0, updated_at=T0)
+    finally:
+        db.cursor = orig_cursor  # type: ignore[method-assign]
+
+    assert injected is True
+    row = db.execute(
+        "SELECT tags, corrected FROM termine.event WHERE public_id = %s", (pub_c1,)
+    ).fetchone()
+    assert row is not None
+    # Match wanted ("musik",), but the concurrent correction ("kino",) MUST win!
+    assert tuple(row[0]) == ("kino",)
+    assert "tags" in row[1]

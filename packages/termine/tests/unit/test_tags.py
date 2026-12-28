@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -260,11 +259,7 @@ def test_match_joined_tags_corrections_updated_at_and_report(
 
     src_club = termine_helpers.make_source("club", rank=1, default_category="vereine")
     src_tour = termine_helpers.make_source("tourism", rank=3, default_category="veranstaltungen")
-    src_unrel = replace(
-        termine_helpers.make_source("draft_src", rank=4, default_category="veranstaltungen"),
-        release=None,
-    )
-    sources = {"club": src_club, "tourism": src_tour, "draft_src": src_unrel}
+    sources = {"club": src_club, "tourism": src_tour}
 
     dt1 = termine_helpers.berlin_dt(2027, 3, 10, 19, 0)
     dt2 = termine_helpers.berlin_dt(2027, 3, 12, 18, 0)
