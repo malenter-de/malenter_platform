@@ -229,3 +229,78 @@ def test_h1_load_data_error_on_collected_source_isolated_and_does_not_block_late
             )
         assert exc_info.value.step == "load"
         assert exc_info.value.exit_code == 12
+
+
+def test_m1_handmade_readings_file_applies_after_failed_fetch(
+    tmp_path: Path,
+    make_termine_db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """M1: a valid --readings file made at 09:30 still loads after an unreachable fetch at 10:00."""
+    enable_worker_without_bwrap_if_needed(monkeypatch)
+    certs = create_test_certs(tmp_path / "certs")
+    parish_mode = {"status": 503}
+
+    def route(req: RecordedRequest) -> MockResponse:
+        if req.path == "/parish.ics":
+            return MockResponse(parish_mode["status"], b"unavailable")
+        return MockResponse(404)
+
+    with LocalHttpServer(route, certs=certs) as srv:
+        parish_url = f"{srv.base_url}/parish.ics"
+        inst = write_round_instance(
+            tmp_path,
+            parish_url=parish_url,
+            portal_site="https://kalender.neubach.example",
+        )
+        db = make_termine_db()
+        store = FakeReleaseStore("https://kalender.neubach.example")
+
+        # Round 1 at 10:00: parish server fails -> records unreachable run at 10:00.
+        run_round(
+            db,  # type: ignore[arg-type]
+            instance_dir=inst,
+            state_dir=tmp_path / "state",
+            originals_dir=tmp_path / "orig",
+            dry_run=True,
+            dry_run_out=tmp_path / "out",
+            as_of=T0,
+            fetch_verify=srv.client_ssl_context(),
+            release_fn=store.do_release,
+            latest_release_loader=store.load_latest,
+        )
+        assert (
+            db.execute(
+                "SELECT state FROM termine.run WHERE source_id = 'parish' ORDER BY id DESC LIMIT 1"
+            ).fetchone()[0]
+            == "unreachable"
+        )
+
+        # Round 2 at 10:30: operator hands in a good reading made at 09:30 via --readings.
+        ext_dir = tmp_path / "ext"
+        ext_dir.mkdir()
+        (ext_dir / "parish.json").write_text(
+            _raw_reading_json(
+                fetched_at="2026-12-26T09:30:00+00:00",
+                title="Gottesdienst",
+                key="parish-1",
+                address=parish_url,
+            ),
+            encoding="utf-8",
+        )
+        rep2 = run_round(
+            db,  # type: ignore[arg-type]
+            instance_dir=inst,
+            state_dir=tmp_path / "state",
+            originals_dir=tmp_path / "orig",
+            readings_dir=ext_dir,
+            dry_run=True,
+            dry_run_out=tmp_path / "out",
+            as_of=T0 + timedelta(minutes=30),
+            fetch_verify=srv.client_ssl_context(),
+            release_fn=store.do_release,
+            latest_release_loader=store.load_latest,
+        )
+        assert rep2.release_created is not None
+        assert any(d.title == "Gottesdienst" for d in store.releases[-1].dates)
+        assert "source parish: state=ok" in format_round_report(rep2)
