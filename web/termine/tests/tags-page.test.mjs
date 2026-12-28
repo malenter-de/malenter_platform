@@ -213,8 +213,12 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 
 			// Also from month view: activating a card tag switches to list view with valid focus & viewport.
 			await browser.goto(`${srv.origin}/?ansicht=monat&monat=2026-05&tag=2026-05-18`);
-			await waitFor(browser, `Boolean(document.querySelector('.cal-month-detail a[data-event-tag="musik"]'))`);
-			await browser.eval(`document.querySelector('.cal-month-detail a[data-event-tag="musik"]')?.focus()`);
+			await waitFor(
+				browser,
+				`Boolean(document.querySelector('[data-selected-day-panel] a[data-event-tag="musik"]')) && !document.querySelector('[data-loading-dates]')`,
+			);
+			await browser.eval("new Promise(r => setTimeout(r, 100))");
+			await browser.eval(`document.querySelector('[data-selected-day-panel] a[data-event-tag="musik"]')?.focus()`);
 			await pressKey(browser, "Enter", "Enter", 13, "\r");
 			await waitFor(
 				browser,

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onMount } from "svelte";
+import { onMount, tick } from "svelte";
 import { copy } from "../copy/index.ts";
 import { monthArchiveRoute } from "../i18n/pages.ts";
 import type { CalendarDate, EventText, Feed, Source, Tag } from "../lib/api/types.ts";
@@ -315,6 +315,19 @@ function selectSingleTag(slug: string) {
 	tag = "";
 	visibleLimit = PAGE_BATCH_SIZE;
 	syncUrl(true);
+	if (typeof document !== "undefined") {
+		void tick().then(() => {
+			const target =
+				document.querySelector<HTMLElement>("[data-hit-count]") ??
+				document.querySelector<HTMLElement>("[data-day-list], [data-no-hits]");
+			if (target) {
+				target.scrollIntoView({ block: "start", behavior: "instant" });
+				target.focus({ preventScroll: true });
+			} else if (typeof window !== "undefined") {
+				window.scrollTo({ top: 0 });
+			}
+		});
+	}
 }
 
 function setTimeFilter(next: TimeFilter) {

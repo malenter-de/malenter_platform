@@ -232,7 +232,7 @@ const t = $derived(copy[locale]);
 	</details>
 
 	<div class="cal-status-bar">
-		<p class="cal-hit-count" role="status" aria-live="polite" aria-atomic="true" data-hit-count>
+		<p class="cal-hit-count" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" data-hit-count>
 			{hitCountText}
 		</p>
 		{#if hasActiveFilter}
