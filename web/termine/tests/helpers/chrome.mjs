@@ -32,6 +32,7 @@ export async function startTermineServer(
 		liveDatesStatus = 404,
 		liveDatesFile = null,
 		liveDatesDelayMs = 0,
+		liveDatesGate = null,
 		builtDataDelayMs = 0,
 	} = {},
 ) {
@@ -44,6 +45,7 @@ export async function startTermineServer(
 			const pathname = decodeURIComponent(urlObj.pathname);
 
 			if (pathname === "/api/v1/dates.json") {
+				if (liveDatesGate) await Promise.resolve(liveDatesGate);
 				if (liveDatesDelayMs > 0) await sleep(liveDatesDelayMs);
 				if (liveDatesFile) {
 					const buf = await readFile(liveDatesFile);

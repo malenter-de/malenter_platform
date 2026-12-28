@@ -194,7 +194,8 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 				!isString(t.text) ||
 				t.text.trim() === "" ||
 				!isValidSourceRef(t.source) ||
-				!isNullableString(t.licence)
+				!isNullableString(t.licence) ||
+				(t.may_excerpt !== undefined && typeof t.may_excerpt !== "boolean")
 			) {
 				return false;
 			}

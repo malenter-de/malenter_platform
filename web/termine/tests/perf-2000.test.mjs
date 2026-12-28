@@ -113,7 +113,9 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 					return out;
 				})()`);
 				for (const run of textRuns) {
-					assert.match(run.after, /Termine$/, "text search must find matching dates");
+					assert.match(run.after, /^\d[\d.]* Termine$/, `expected numeric hit count, got ${run.after}`);
+					const hitNum = Number.parseInt(run.after.replaceAll(".", ""), 10);
+					assert.ok(hitNum >= 1500, `expected >= 1500 text-search hits for Mondscheinpfad (got ${hitNum})`);
 				}
 				const fastestText = Math.min(...textRuns.map((run) => run.elapsed));
 				assert.ok(

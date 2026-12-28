@@ -73,6 +73,17 @@ export function findEventText(texts: readonly EventText[] | undefined, eventId: 
 }
 
 /**
+ * Whether an EventText entry may be shortened to a list excerpt (M3).
+ * Trusts the authoritative boolean emitted by the calendar API; when omitted
+ * (for example in a minimal synthetic fixture), fails closed whenever any licence
+ * is stated so no separate licence list exists in TypeScript.
+ */
+export function mayExcerptEventText(entry: EventText | null | undefined): boolean {
+	if (!entry || entry.text.trim() === "") return false;
+	return entry.may_excerpt ?? entry.licence === null;
+}
+
+/**
  * Build a compact single-paragraph plain-text preview for list cards so
  * `-webkit-line-clamp: 2` renders stably without placing 5,000 chars in every card.
  */

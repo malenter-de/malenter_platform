@@ -127,6 +127,7 @@ export function generateFixture(nowIso = FIXTURE_NOW) {
 			text: "Filmabend mit Einführung im Bürgerhaus.\n\nDas aktuelle Programm steht auf https://kultur.seedorf.invalid/kino-programm und an der Abendkasse.",
 			source: kino.source,
 			licence: "CC-BY-SA-4.0",
+			may_excerpt: true,
 		});
 	}
 	const chor = findByTitle("Sonntagsgottesdienst mit Chor");
@@ -136,6 +137,7 @@ export function generateFixture(nowIso = FIXTURE_NOW) {
 			text: "Festlicher Gottesdienst mit dem Seedorfer Kirchenchor.\nIm Anschluss gibt es Kirchenkaffee im Gemeindesaal.",
 			source: chor.source,
 			licence: null,
+			may_excerpt: true,
 		});
 	}
 	const gaerten = findByTitle("Tag der offenen Gärten");
@@ -145,6 +147,7 @@ export function generateFixture(nowIso = FIXTURE_NOW) {
 			text: "Nachbarschaftliche Gärten öffnen ihre Tore für Besucherinnen und Besucher.\n\nFragen vorab an [Kontakt: siehe Quelle].",
 			source: gaerten.source,
 			licence: null,
+			may_excerpt: true,
 		});
 	}
 
@@ -228,6 +231,7 @@ export function generateLargeFixture(nowIso = FIXTURE_NOW, count = 2000) {
 				text: buildThousandCharText(idx, place.name.split(",")[0]),
 				source: sourceRef,
 				licence,
+				may_excerpt: true,
 			});
 		}
 		idx += 1;

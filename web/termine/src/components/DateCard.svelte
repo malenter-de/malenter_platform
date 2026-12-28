@@ -11,7 +11,7 @@ import {
 	formatMultiDayUntil,
 	formatVillageLabel,
 } from "../lib/format.ts";
-import { buildTextPreview } from "../lib/text-format.ts";
+import { buildTextPreview, mayExcerptEventText } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 
@@ -49,7 +49,7 @@ const categoryLabel = $derived(formatCategoryLabel(date.category, locale, feeds)
 const villageLabel = $derived(formatVillageLabel(date.place?.village, villageLabels));
 const safeSourceUrl = $derived(safeHttpUrl(date.source.url));
 const sourceInfo = $derived(sourceMap[date.source.id]);
-const excerpt = $derived(eventText?.text ? buildTextPreview(eventText.text) : "");
+const excerpt = $derived(eventText && mayExcerptEventText(eventText) ? buildTextPreview(eventText.text) : "");
 const changeItems = $derived(date.change ? describeChange(date, date.change, locale) : []);
 const statusLabel = $derived(
 	date.status === "cancelled"

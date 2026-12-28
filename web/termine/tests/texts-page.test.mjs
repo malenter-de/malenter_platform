@@ -44,7 +44,8 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 		const kino = bundle.dates.dates.find((d) => d.title.includes("Kult-Kino"));
 		const chor = bundle.dates.dates.find((d) => d.title.includes("Sonntagsgottesdienst"));
 		const markt = bundle.dates.dates.find((d) => d.title.includes("Frühlingsmarkt"));
-		assert.ok(kino && chor && markt);
+		const reparatur = bundle.dates.dates.find((d) => d.title.includes("Reparatur-Café"));
+		assert.ok(kino && chor && markt && reparatur);
 
 		const xssPayload = [
 			"Erster Absatz mit sicherem Link https://kultur.seedorf.invalid/programm und Stichwort Sternenklang.",
@@ -52,6 +53,10 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 			"",
 			"Zweiter Absatz: javascript:alert(1) <scr<script>ipt> &#60;script&#62; [Kontakt: siehe Quelle].",
 		].join("\n");
+		const longNdText =
+			"Unveränderlicher Text unter CC BY-NC-ND 4.0, der auf der Terminseite vollständig stehen muss und in der Liste nicht gekürzt werden darf. "
+				.repeat(12)
+				.trim();
 
 		bundle.dates.texts = [
 			{
@@ -59,18 +64,28 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 				text: xssPayload,
 				source: { id: "kultur", name: "Kulturverein Seedorf", url: "https://kultur.seedorf.invalid/kino" },
 				licence: "CC-BY-SA-4.0",
+				may_excerpt: true,
 			},
 			{
 				event: chor.event,
 				text: "Chormusik am Sonntagmorgen.\n\nIm Anschluss Kirchenkaffee im Gemeindesaal.",
 				source: chor.source,
 				licence: null,
+				may_excerpt: true,
 			},
 			{
 				event: markt.event,
 				text: "Langer Einladungstext für die Startseiten-Vorschau. ".repeat(12).trim(),
 				source: markt.source,
 				licence: "CC-BY-SA-4.0",
+				may_excerpt: true,
+			},
+			{
+				event: reparatur.event,
+				text: longNdText,
+				source: reparatur.source,
+				licence: "CC-BY-NC-ND-4.0",
+				may_excerpt: false,
 			},
 		];
 
@@ -135,13 +150,26 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 		assert.match(enSources, /plain description text without contact details/);
 		assert.match(enSources, /pictures are not taken over/);
 
-		// 4. Chromium checks: 2-line clamp, zero layout jump when live dates.json arrives, title-first search ranking, zero XSS.
+		// 3b. M3: -ND text (may_excerpt=false) has NO excerpt on the list page, while its event page shows it whole.
+		const homeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
+		const ndCardRe = new RegExp(`data-event-id="${reparatur.event}"[\\s\\S]*?<\\/li>`);
+		const ndCardMatch = homeHtml.match(ndCardRe);
+		assert.ok(ndCardMatch, "ND event card must appear on start page");
+		assert.doesNotMatch(ndCardMatch[0], /data-card-excerpt/, "M3: -ND text must not render a cut list excerpt");
+		const ndEventHtml = await readFile(path.join(outDir, "termin", reparatur.event, "index.html"), "utf8");
+		assert.ok(ndEventHtml.includes(longNdText), "M3: event page must show the -ND text whole");
+
+		// 4. Chromium checks: 2-line clamp, zero layout jump gated on server HTML -> live hydration, title-first search, zero XSS.
 		const chromeBin = findHeadlessChrome();
 		if (chromeBin) {
-			// Delay /api/v1/dates.json so SSR + webfont load settle first, then live hydration runs cleanly under measurement.
+			// Gate /api/v1/dates.json behind an explicit Promise so the first snapshot is guaranteed to be SSR HTML.
+			let releaseLiveDates;
+			const liveDatesGate = new Promise((resolve) => {
+				releaseLiveDates = resolve;
+			});
 			const srv = await startTermineServer(outDir, {
 				liveDatesFile: path.join(apiDir, "dates.json"),
-				liveDatesDelayMs: 350,
+				liveDatesGate,
 			});
 			const browser = await launchCdpBrowser(chromeBin);
 			try {
@@ -152,7 +180,11 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 				await browser.eval("document.fonts.ready");
 				await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 
-				// Snapshot every SSR card's vertical geometry before live /api/v1/dates.json finishes loading,
+				// Prove live data has NOT arrived yet (SSR-only more-months nav is still present).
+				const stillSsr = await browser.eval(`Boolean(document.querySelector('[data-more-months]'))`);
+				assert.equal(stillSsr, true, "L6: first snapshot must run strictly before /api/v1/dates.json is released");
+
+				// Snapshot every SSR card's vertical geometry before releasing /api/v1/dates.json,
 				// and observe any layout shifts occurring when live data hydrates.
 				const beforeCards = await browser.eval(`(() => {
 					window.__hydrationCls = 0;
@@ -174,7 +206,8 @@ test("Event texts render safely on DE/EN pages, JSON-LD, Sources page and Chromi
 				})()`);
 				assert.ok(beforeCards.length >= 3);
 
-				// Wait for live /api/v1/dates.json to finish hydrating (SSR-only more-months nav disappears).
+				// Now release /api/v1/dates.json and wait for live hydration to finish.
+				releaseLiveDates();
 				await waitFor(browser, `!document.querySelector('[data-more-months]')`);
 				await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 

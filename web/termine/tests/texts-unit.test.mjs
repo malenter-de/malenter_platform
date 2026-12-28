@@ -11,7 +11,13 @@ import {
 } from "../src/lib/calendar-logic.ts";
 import { buildEventJsonLd } from "../src/lib/format.ts";
 import { resolveCalendarLicence } from "../src/lib/licences.ts";
-import { buildEventTextMap, buildTextPreview, findEventText, linkifyPlainText } from "../src/lib/text-format.ts";
+import {
+	buildEventTextMap,
+	buildTextPreview,
+	findEventText,
+	linkifyPlainText,
+	mayExcerptEventText,
+} from "../src/lib/text-format.ts";
 import { FIXTURE_NOW, generateFixture } from "./helpers/fixture.mjs";
 
 describe("Event description plain-text linkifier and preview", () => {
@@ -186,5 +192,21 @@ describe("Backward compatibility, JSON-LD and licences", () => {
 
 		const nd = resolveCalendarLicence("CC-BY-NC-ND-4.0");
 		assert.equal(nd.url, "https://creativecommons.org/licenses/by-nc-nd/4.0/");
+	});
+
+	it("M3: omits list excerpt when may_excerpt is false or omitted on a licensed text", () => {
+		const src = { id: "tour", name: "Tourismus", url: "https://tour.seedorf.invalid/" };
+		assert.equal(
+			mayExcerptEventText({ event: "e-1", text: "Text", source: src, licence: "CC-BY-NC-ND-4.0", may_excerpt: false }),
+			false,
+		);
+		assert.equal(
+			mayExcerptEventText({ event: "e-2", text: "Text", source: src, licence: "CC-BY-SA-4.0", may_excerpt: true }),
+			true,
+		);
+		// Fail closed when may_excerpt is absent on a text carrying any licence (e.g. hand-built -ND fixture).
+		assert.equal(mayExcerptEventText({ event: "e-3", text: "Text", source: src, licence: "CC-BY-NC-ND-4.0" }), false);
+		assert.equal(mayExcerptEventText({ event: "e-4", text: "Text", source: src, licence: null }), true);
+		assert.equal(mayExcerptEventText(null), false);
 	});
 });
