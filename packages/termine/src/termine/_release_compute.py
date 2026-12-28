@@ -11,15 +11,20 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from dateutil.relativedelta import relativedelta
 
-from malenter.freeze import format_iso_utc
 from termine._match_views import JoinedEventRef, OccurrencePlace
+from termine._release_fields import (
+    format_change_payload,
+    in_feed_window,
+    resolve_event_text,
+    resolve_place_fields,
+    start_key,
+)
 from termine._release_models import (
     ComputedReleaseRows,
     PriorDateState,
@@ -36,15 +41,10 @@ from termine._release_models import (
 from termine.checks import (
     HORIZON_MONTHS,
     LOOKBACK_DAYS,
-    is_change_recent,
     is_coming_occurrence,
 )
 from termine.feeds import FeedsCatalog, match_occurrence_feeds
-from termine.licences import (
-    format_bilingual_terms,
-    resolve_event_licence,
-    text_permitted_for_licence,
-)
+from termine.licences import format_bilingual_terms, resolve_event_licence
 from termine.sources import CalendarSource
 from termine.status import STALE_AFTER_HOURS
 
@@ -63,123 +63,6 @@ __all__ = [
     "quantize_coord",
     "source_kind_for_format",
 ]
-
-
-def _in_feed_window(
-    occ: RawOccurrenceRow,
-    *,
-    window_start: date,
-    window_end: date,
-    tz: ZoneInfo,
-) -> bool:
-    eff_end = occ.starts_on
-    if occ.ends_on is not None and occ.ends_on > eff_end:
-        eff_end = occ.ends_on
-    elif occ.ends_at is not None:
-        end_local = occ.ends_at.astimezone(tz).date()
-        if end_local > eff_end:
-            eff_end = end_local
-    return occ.starts_on <= window_end and eff_end >= window_start
-
-
-def _format_change_payload(
-    occ: RawOccurrenceRow,
-    *,
-    as_of: datetime,
-) -> dict[str, Any] | None:
-    if not is_change_recent(occ.changed_at, as_of=as_of):
-        return None
-    if not isinstance(occ.changed_from, Mapping) or occ.changed_at is None:
-        return None
-    starts_on = occ.changed_from.get("starts_on")
-    starts_at = occ.changed_from.get("starts_at")
-    place = occ.changed_from.get("place")
-    if starts_on is None and starts_at is None and place is None:
-        return None
-    return {
-        "at": format_iso_utc(occ.changed_at),
-        "starts_on": str(starts_on) if starts_on is not None else None,
-        "starts_at": str(starts_at) if starts_at is not None else None,
-        "place": str(place) if place is not None else None,
-    }
-
-
-def _resolve_place_fields(
-    occ_place: OccurrencePlace | None,
-    places_by_id: Mapping[int, RawPlaceInfo],
-) -> tuple[str | None, str | None, str | None, bool | None, Decimal | None, Decimal | None]:
-    """Map ``get_occurrence_places`` output strictly per Requirement 11."""
-    if occ_place is None:
-        return (None, None, None, None, None, None)
-    if occ_place.not_found:
-        printed = (occ_place.printed_text or "").strip() or None
-        if printed is None:
-            return (None, None, None, None, None, None)
-        # Printed text only: no address, no village, no GEO, never the event's place.
-        return (printed, None, None, False, None, None)
-    if occ_place.place_id is not None and occ_place.place_id in places_by_id:
-        pl = places_by_id[occ_place.place_id]
-        village = None if pl.outside else pl.village
-        return (pl.name, pl.address, village, pl.outside, pl.lat, pl.lon)
-    return (None, None, None, None, None, None)
-
-
-def _start_key(starts_on: date, starts_at: datetime | None) -> tuple[date, datetime | None]:
-    return (starts_on, starts_at.astimezone(UTC) if starts_at is not None else None)
-
-
-def _resolve_event_text(
-    ev: RawEventRow,
-    *,
-    src: CalendarSource,
-    source_url: str,
-    row_licence: str | None,
-    joined_children: Sequence[RawEventRow],
-    released_sources: Mapping[str, CalendarSource],
-) -> tuple[str, str, str, str, str | None, datetime] | None:
-    """Resolve ``(text, source_id, source_name, source_url, licence, updated_at)`` for a shown event.
-
-    Uses the leading source's text when enabled and permitted; otherwise falls
-    back to the first joined released source (in ``further_sources`` order)
-    that carries a permitted text.
-    """
-    if src.texts:
-        lead_text = text_permitted_for_licence(ev.text, licence=row_licence)
-        if lead_text is not None:
-            return (
-                lead_text,
-                src.id,
-                src.name,
-                source_url,
-                row_licence,
-                ev.text_updated_at or ev.updated_at,
-            )
-
-    ordered_children = sorted(
-        joined_children,
-        key=lambda j_ev: (
-            j_ev.source_id,
-            j_ev.source_url or released_sources[j_ev.source_id].homepage,
-            str(j_ev.public_id),
-        ),
-    )
-    for j_ev in ordered_children:
-        j_src = released_sources.get(j_ev.source_id)
-        if j_src is None or not j_src.texts:
-            continue
-        j_lic = resolve_event_licence(j_ev.licence, j_src.licence)
-        j_text = text_permitted_for_licence(j_ev.text, licence=j_lic)
-        if j_text is not None:
-            j_url = j_ev.source_url or j_src.homepage
-            return (
-                j_text,
-                j_src.id,
-                j_src.name,
-                j_url,
-                j_lic,
-                j_ev.text_updated_at or j_ev.updated_at,
-            )
-    return None
 
 
 def compute_published_rows(
@@ -260,7 +143,7 @@ def compute_published_rows(
 
         council_source = src.id if ev.council_meeting is not None else None
         council_number = ev.council_meeting
-        resolved_text = _resolve_event_text(
+        resolved_text = resolve_event_text(
             ev,
             src=src,
             source_url=source_url,
@@ -284,12 +167,12 @@ def compute_published_rows(
         emitted_any_date = False
 
         for occ in ev_occs:
-            if not _in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
+            if not in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
                 continue
             emitted_any_date = True
             slot_key = make_slot_key(occ.original_starts_on, occ.original_start_time)
             place_name, place_addr, place_village, place_outside, place_lat, place_lon = (
-                _resolve_place_fields(occurrence_places.get(occ.id), places_by_id)
+                resolve_place_fields(occurrence_places.get(occ.id), places_by_id)
             )
             matched_feeds = match_occurrence_feeds(
                 feeds_catalog,
@@ -298,7 +181,7 @@ def compute_published_rows(
                 source_id=src.id,
                 source_feeds=src.feeds,
             )
-            change_payload = _format_change_payload(occ, as_of=as_of)
+            change_payload = format_change_payload(occ, as_of=as_of)
 
             fp = date_fingerprint(
                 title=ev.title,
@@ -377,7 +260,7 @@ def compute_published_rows(
                 )
                 eff_text_updated = text_updated_at
 
-            sk = _start_key(occ.starts_on, occ.starts_at)
+            sk = start_key(occ.starts_on, occ.starts_at)
             for f_slug in matched_feeds:
                 shown_starts_in_feed[(pub_str, f_slug)].add(sk)
 
@@ -455,13 +338,13 @@ def compute_published_rows(
         is_series = len(ev_occs) > 1
 
         for occ in ev_occs:
-            if not _in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
+            if not in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
                 continue
             slot_key = make_slot_key(occ.original_starts_on, occ.original_start_time)
             prior_feeds = prior_feeds_history.get((joined_pub, slot_key), frozenset())
             if not prior_feeds:
                 continue
-            sk = _start_key(occ.starts_on, occ.starts_at)
+            sk = start_key(occ.starts_on, occ.starts_at)
             orig_time_str = (
                 occ.original_start_time.strftime("%H:%M:%S")
                 if occ.original_start_time is not None

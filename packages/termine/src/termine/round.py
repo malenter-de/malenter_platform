@@ -10,7 +10,6 @@ person name, address or password.
 
 from __future__ import annotations
 
-import hashlib
 import ssl
 import tempfile
 import time
@@ -55,6 +54,7 @@ from termine._round_helpers import (
     save_round_state,
     try_load_latest_release,
 )
+from termine._round_upload import execute_upload_step
 from termine.answers import PublishedTermineRelease, load_previously_published_paths
 from termine.catalog import (
     load_optional_categories,
@@ -64,17 +64,15 @@ from termine.catalog import (
 from termine.config import FetchSettings, FtpsSettings, load_fetch_settings
 from termine.feeds import load_feeds, load_termine_portal_site, validate_feeds_against_instance
 from termine.fetch import fetch_sources, left_out_reason
-from termine.ftps import FtpsUploader
 from termine.load import LoadReport, discover_reading_files, load_reading
 from termine.match import match_instance
-from termine.probe import PortalCheckError, check_portal_ready
 from termine.publish import PublishedBundle, build_published_files
 from termine.read import read_fetched_folder, record_to_keep
 from termine.release import TermineReleaseResult
 from termine.release import release as release_calendar
 from termine.sources import CalendarSource, load_all_calendar_sources
 from termine.status import get_sources_status
-from termine.upload import FileUploader, LocalFolderUploader, sync_published_files
+from termine.upload import FileUploader
 
 __all__ = [
     "EXIT_LOCK",
@@ -88,15 +86,6 @@ __all__ = [
     "format_round_report",
     "run_round",
 ]
-
-
-def _choose_probe_path(bundle: PublishedBundle) -> str:
-    ics_feeds = sorted(p for p in bundle.files if p.startswith("abo/") and p.endswith(".ics"))
-    if "abo/alles.ics" in ics_feeds:
-        return "/abo/alles.ics"
-    if ics_feeds:
-        return f"/{ics_feeds[0]}"
-    return "/abo/alles.ics"
 
 
 def run_round(
@@ -494,80 +483,25 @@ def run_round(
             raise RoundStepError("publish", sanitize_error_detail(exc)) from None
 
         # Step 7: upload (dry-run local folder OR portal check + explicit FTPS)
-        first_upload_skipped = False
-        if dry_run:
-            assert dry_run_out is not None and resolved_dry_dir is not None
-            try:
-                dir_hash = hashlib.sha256(resolved_dry_dir.encode("utf-8")).hexdigest()[:12]
-                dry_state_path = state_dir / f"dry-run-upload-state-{dir_hash}.json"
-                if not dry_run_out.is_dir():
-                    dry_state_path.unlink(missing_ok=True)
-                upload_rep = sync_published_files(
-                    bundle.files,
-                    LocalFolderUploader(dry_run_out),
-                    state_path=dry_state_path,
-                )
-                updated_dry = dict(round_state.last_dry_run_by_dir)
-                if latest_id is not None:
-                    updated_dry[resolved_dry_dir] = latest_id
-                save_round_state(
-                    round_state_path,
-                    replace(round_state, last_dry_run_by_dir=updated_dry),
-                )
-            except Exception as exc:
-                raise RoundStepError("upload", sanitize_error_detail(exc)) from None
-        else:
-            ftps_settings = preloaded_ftps
-            try:
-                has_prior_upload = round_state.last_uploaded_release_id is not None
-                if first_upload and has_prior_upload:
-                    msg = (
-                        "--first-upload is only allowed before the first live upload; "
-                        "run without --first-upload so the portal readiness check runs"
-                    )
-                    raise PortalCheckError(msg)
-                assert ftps_settings is not None
-                make_uploader = uploader_factory or (lambda cfg: FtpsUploader(cfg))
-                active_uploader = make_uploader(ftps_settings)
-                try:
-                    portal_verified = round_state.portal_verified
-                    if not portal_verified:
-                        if first_upload:
-                            first_upload_skipped = True
-                        else:
-                            probe_target = probe_portal_site_override or portal_site
-                            check_portal_ready(
-                                probe_target,
-                                probe_path=_choose_probe_path(bundle),
-                                uploader=active_uploader,
-                                http_base_override=probe_http_base_override,
-                                verify=probe_verify,
-                            )
-                            portal_verified = True
-                    upload_rep = sync_published_files(
-                        bundle.files,
-                        active_uploader,
-                        state_path=upload_state_path,
-                        previously_managed=effective_prior,
-                    )
-                finally:
-                    close_fn = getattr(active_uploader, "close", None)
-                    if callable(close_fn):
-                        close_fn()
-                save_round_state(
-                    round_state_path,
-                    replace(
-                        round_state,
-                        last_uploaded_release_id=latest_id,
-                        portal_verified=portal_verified,
-                    ),
-                )
-            except Exception as exc:
-                secrets_tuple = (ftps_settings.password,) if ftps_settings is not None else ()
-                raise RoundStepError(
-                    "upload",
-                    sanitize_error_detail(exc, secrets_to_scrub=secrets_tuple),
-                ) from None
+        upload_rep, first_upload_skipped = execute_upload_step(
+            bundle=bundle,
+            dry_run=dry_run,
+            dry_run_out=dry_run_out,
+            resolved_dry_dir=resolved_dry_dir,
+            state_dir=state_dir,
+            round_state_path=round_state_path,
+            upload_state_path=upload_state_path,
+            round_state=round_state,
+            latest_id=latest_id,
+            first_upload=first_upload,
+            preloaded_ftps=preloaded_ftps,
+            portal_site=portal_site,
+            probe_portal_site_override=probe_portal_site_override,
+            probe_http_base_override=probe_http_base_override,
+            probe_verify=probe_verify,
+            uploader_factory=uploader_factory,
+            effective_prior=effective_prior,
+        )
 
         return RoundReport(
             as_of=now,
