@@ -244,7 +244,7 @@ def test_termine_round_collected_readings_end_to_end_on_postgres(
 ) -> None:
     """PostgreSQL round collects readings via cross-host HTTPS redirect, skips not_newer and isolates bad files."""
     import hashlib
-    from datetime import date
+    from zoneinfo import ZoneInfo
 
     from event_feeds import EventRecord, LocalDateTime, Reading, reading_to_json
 
@@ -269,7 +269,7 @@ def test_termine_round_collected_readings_end_to_end_on_postgres(
                 event_key="ALLRIS-Sitzung-9",
                 title="Hauptausschuss",
                 start=LocalDateTime(
-                    at=datetime.fromisoformat("2027-06-05T18:00:00+02:00"),
+                    at=datetime(2027, 6, 5, 18, 0, tzinfo=ZoneInfo("Europe/Berlin")),
                     zone="Europe/Berlin",
                 ),
                 end=None,
@@ -286,7 +286,6 @@ def test_termine_round_collected_readings_end_to_end_on_postgres(
         ),
         notes=(),
     )
-    assert date(2027, 6, 5).year == 2027
     cdn_state: dict[str, bytes | None] = {"body": reading_to_json(reading).encode("utf-8")}
 
     def cdn_route(req: RecordedRequest) -> MockResponse:
