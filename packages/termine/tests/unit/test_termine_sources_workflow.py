@@ -129,24 +129,29 @@ def test_termine_sources_workflow_structure_permissions_pins_and_no_originals() 
     assert "termine.collect_job store" in store_runs
 
 
-def test_termine_sources_workflow_passes_actionlint_and_zizmor() -> None:
-    """Req 6: termine-sources.yml passes actionlint and zizmor --offline cleanly."""
-    if shutil.which("actionlint") is not None:
-        al = subprocess.run(
-            ["actionlint", str(WF_PATH)],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert al.returncode == 0, f"actionlint failed:\n{al.stdout}\n{al.stderr}"
+def test_termine_sources_workflow_passes_actionlint() -> None:
+    """Req 6 & L5: termine-sources.yml passes actionlint, skipping explicitly when absent."""
+    if shutil.which("actionlint") is None:
+        pytest.skip("actionlint not on PATH")
+    al = subprocess.run(
+        ["actionlint", str(WF_PATH)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert al.returncode == 0, f"actionlint failed:\n{al.stdout}\n{al.stderr}"
 
-    if shutil.which("zizmor") is not None:
-        zz = subprocess.run(
-            ["zizmor", "--offline", "--quiet", str(WF_PATH)],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert zz.returncode == 0, f"zizmor failed:\n{zz.stdout}\n{zz.stderr}"
+
+def test_termine_sources_workflow_passes_zizmor() -> None:
+    """Req 6 & L5: termine-sources.yml passes zizmor --offline, skipping explicitly when absent."""
+    if shutil.which("zizmor") is None:
+        pytest.skip("zizmor not on PATH")
+    zz = subprocess.run(
+        ["zizmor", "--offline", "--quiet", str(WF_PATH)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert zz.returncode == 0, f"zizmor failed:\n{zz.stdout}\n{zz.stderr}"

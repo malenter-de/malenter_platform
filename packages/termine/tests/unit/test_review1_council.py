@@ -430,3 +430,96 @@ def test_l2_transient_404_keeps_pending_good_collected_reading(
         assert rep2.release_created is not None
         assert {d.source_id for d in store.releases[-1].dates} == {"parish", "council"}
         assert any(d.title == "Hauptausschuss" for d in store.releases[-1].dates)
+
+
+def test_l4_release_watermark_prevents_spurious_release_after_future_grace_reading(
+    tmp_path: Path,
+    make_termine_db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L4: a reading +4m ahead of as_of records last_released_max_event_updated_at and skips idle releases."""
+    enable_worker_without_bwrap_if_needed(monkeypatch)
+    certs = create_test_certs(tmp_path / "certs")
+    parish_ics = make_ics_body("Kirchtermin", uid="p-1", day="20270501")
+    ahead_ts = T0 + timedelta(minutes=4)
+    council_json = _raw_reading_json(fetched_at=ahead_ts.isoformat(), title="Ausschuss").encode()
+
+    def route(req: RecordedRequest) -> MockResponse:
+        if req.path == "/parish.ics":
+            return MockResponse(200, parish_ics)
+        if req.path == "/readings/council.json":
+            return MockResponse(200, council_json)
+        return MockResponse(404)
+
+    with LocalHttpServer(route, certs=certs) as srv:
+        inst = write_round_instance(
+            tmp_path,
+            parish_url=f"{srv.base_url}/parish.ics",
+            portal_site="https://kalender.neubach.example",
+        )
+        db = make_termine_db()
+        store = FakeReleaseStore("https://kalender.neubach.example")
+        state_dir = tmp_path / "state"
+        cfg = FetchSettings(
+            user_agent="Mozilla/5.0 (compatible; source-watcher/1.0)",
+            delay_seconds=0.0,
+            readings_address=f"{srv.base_url}/readings/",
+        )
+
+        # Round 1 (T0): reading fetched_at is T0+4m -> Release 1 records watermark = T0+4m.
+        rep1 = run_round(
+            db,  # type: ignore[arg-type]
+            instance_dir=inst,
+            state_dir=state_dir,
+            originals_dir=tmp_path / "orig",
+            dry_run=True,
+            dry_run_out=tmp_path / "out",
+            as_of=T0,
+            fetch_verify=srv.client_ssl_context(),
+            fetch_settings_override=cfg,
+            release_fn=store.do_release,
+            latest_release_loader=store.load_latest,
+        )
+        assert rep1.release_created is not None
+        raw_state = json.loads((state_dir / "round-state.json").read_text("utf-8"))
+        assert datetime.fromisoformat(raw_state["last_released_max_event_updated_at"]) == ahead_ts
+
+        # Round 2 (T0+2m) and Round 3 (T0+1h): idle -> MUST skip release and upload.
+        for delta in (timedelta(minutes=2), timedelta(hours=1)):
+            rep_idle = run_round(
+                db,  # type: ignore[arg-type]
+                instance_dir=inst,
+                state_dir=state_dir,
+                originals_dir=tmp_path / "orig",
+                dry_run=True,
+                dry_run_out=tmp_path / "out",
+                as_of=T0 + delta,
+                fetch_verify=srv.client_ssl_context(),
+                fetch_settings_override=cfg,
+                release_fn=store.do_release,
+                latest_release_loader=store.load_latest,
+            )
+            assert rep_idle.release_skipped is True
+            assert rep_idle.upload_skipped is True
+        assert len(store.releases) == 1
+
+        # A manual DB edit newer than the watermark (T0+10m > T0+4m) DOES trigger Release 2.
+        db.execute(
+            "UPDATE termine.event SET updated_at = %s WHERE title = %s",
+            (T0 + timedelta(minutes=10), "Ausschuss"),
+        )
+        rep_edit = run_round(
+            db,  # type: ignore[arg-type]
+            instance_dir=inst,
+            state_dir=state_dir,
+            originals_dir=tmp_path / "orig",
+            dry_run=True,
+            dry_run_out=tmp_path / "out",
+            as_of=T0 + timedelta(hours=1, minutes=5),
+            fetch_verify=srv.client_ssl_context(),
+            fetch_settings_override=cfg,
+            release_fn=store.do_release,
+            latest_release_loader=store.load_latest,
+        )
+        assert rep_edit.release_created is not None
+        assert len(store.releases) == 2

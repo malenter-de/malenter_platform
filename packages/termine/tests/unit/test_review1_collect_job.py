@@ -15,7 +15,7 @@ from termine.fetch_state import load_fetch_state
 
 from .._http_test_server import LocalHttpServer, MockResponse, RecordedRequest, create_test_certs
 from .._round_fixtures import enable_worker_without_bwrap_if_needed
-from .test_collect_job import _make_marker_ics, _write_collect_instance, _write_fake_gh
+from .test_collect_job import MARKER, _make_marker_ics, _write_collect_instance, _write_fake_gh
 
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
 
@@ -243,3 +243,61 @@ def test_l1_state_and_good_sibling_survive_one_rejected_reading(tmp_path: Path) 
     assert (release_dir / DEFAULT_RELEASE_TAG / "assets" / "council_a.json").is_file()
     assert not (release_dir / DEFAULT_RELEASE_TAG / "assets" / "council_b.json").exists()
     assert "`council_b` | `unreadable`" in summary.read_text("utf-8")
+
+
+def test_l3_real_read_cli_prints_no_marker_on_good_and_broken_calendar(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """L3: real termine read CLI emits no marker word on either a valid or a broken ICS."""
+    enable_worker_without_bwrap_if_needed(monkeypatch)
+    inst = _write_collect_instance(
+        tmp_path,
+        council_a_url="https://a.neubach.example/a.ics",
+        council_b_url="https://b.neubach.example/b.ics",
+        parish_url="https://parish.neubach.example/p.ics",
+    )
+    fetched = tmp_path / "fetched"
+    readings = tmp_path / "readings"
+    fetched.mkdir()
+
+    good_ics = _make_marker_ics("ALLRIS-1", "Gemeinderat")
+    broken_ics = f"BEGIN:VCALENDAR\r\nPRODID:-//{MARKER}//Broken\r\nBEGIN:VEVENT\r\nDESCRIPTION:{MARKER}\r\n".encode()
+    (fetched / "council_a.ics").write_bytes(good_ics)
+    (fetched / "council_b.ics").write_bytes(broken_ics)
+
+    import hashlib
+
+    for sid, url, raw in (
+        ("council_a", "https://a.neubach.example/a.ics", good_ics),
+        ("council_b", "https://b.neubach.example/b.ics", broken_ics),
+    ):
+        (fetched / f"{sid}.fetch.json").write_text(
+            json.dumps(
+                {
+                    "source_id": sid,
+                    "fetched_at": "2026-12-28T07:23:00+00:00",
+                    "address": url,
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "state": "ok",
+                    "http_status": 200,
+                    "etag": None,
+                    "last_modified": None,
+                    "file": f"{sid}.ics",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    rc = cli.main(
+        ["read", "--instance", str(inst), "--fetched", str(fetched), "--out", str(readings)]
+    )
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "read council_a: state=ok" in captured.out
+    assert "read council_b: state=" in captured.out
+    assert MARKER not in captured.out
+    assert MARKER not in captured.err
+    for out_file in readings.glob("*.json"):
+        assert MARKER not in out_file.read_text("utf-8")

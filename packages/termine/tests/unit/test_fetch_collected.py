@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from malenter.instance import InstanceConfigError
+from termine._fetch_transport import build_ipv4_client, fetch_one_url
 from termine.config import FetchSettings, load_fetch_settings
 from termine.fetch import fetch_sources
 from termine.sources import load_all_calendar_sources
@@ -156,3 +158,48 @@ def test_fetch_collected_only_selects_only_released_public_sources(tmp_path: Pat
         left_col = {o.source_id: o.reason for o in res_col.left_out}
         assert left_col["parish"] == "original.public is false"
         assert left_col["draft_council"] == "no [release]"
+
+
+def test_cross_host_redirect_strips_conditional_headers(tmp_path: Path) -> None:
+    """Cross-host https redirects drop origin-scoped If-None-Match / If-Modified-Since headers."""
+    certs = create_test_certs(tmp_path / "certs")
+    origin_headers: list[dict[str, str]] = []
+    cdn_headers: list[dict[str, str]] = []
+
+    def cdn_route(req: RecordedRequest) -> MockResponse:
+        cdn_headers.append(dict(req.headers))
+        return MockResponse(200, b"{}")
+
+    with (
+        LocalHttpServer(cdn_route, certs=certs) as cdn_srv,
+        LocalHttpServer(
+            lambda req: (
+                origin_headers.append(dict(req.headers))
+                or MockResponse(302, headers={"Location": f"https://127.0.0.1:{cdn_srv.port}/a"})
+            ),
+            certs=certs,
+        ) as origin_srv,
+    ):
+        settings = FetchSettings(
+            user_agent="Mozilla/5.0 (compatible; source-watcher/1.0)", delay_seconds=0.0
+        )
+        client, box = build_ipv4_client(settings, verify=origin_srv.client_ssl_context())
+        with client:
+            kind, status, body, _hdrs, _detail = fetch_one_url(
+                client,
+                box,
+                f"https://localhost:{origin_srv.port}/start",
+                declared_host="localhost",
+                declared_port=origin_srv.port,
+                etag='"v1"',
+                last_modified="Mon, 28 Dec 2026 07:00:00 GMT",
+                max_bytes=1024,
+                max_redirects=2,
+                timeout_seconds=10.0,
+                now=datetime(2026, 12, 28, 7, 23, tzinfo=UTC),
+                allow_cross_host_redirects=True,
+            )
+        assert kind == "ok" and status == 200 and body == b"{}"
+        assert origin_headers[0].get("if-none-match") == '"v1"'
+        assert "if-none-match" not in cdn_headers[0]
+        assert "if-modified-since" not in cdn_headers[0]

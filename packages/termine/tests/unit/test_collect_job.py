@@ -11,7 +11,6 @@ from typing import Any
 
 import pytest
 
-from malenter.instance import load_instance
 from termine import cli, collect_job
 from termine.collect_job import (
     DEFAULT_RELEASE_TAG,
@@ -19,11 +18,7 @@ from termine.collect_job import (
     run_read_job,
     run_store_job,
 )
-from termine.config import load_fetch_settings
-from termine.fetch import fetch_sources, write_fetch_report
 from termine.fetch_state import load_fetch_state
-from termine.read import read_fetched_folder
-from termine.sources import load_all_calendar_sources
 
 from .._http_test_server import LocalHttpServer, MockResponse, RecordedRequest, create_test_certs
 from .._round_fixtures import enable_worker_without_bwrap_if_needed
@@ -147,39 +142,20 @@ def _make_marker_ics(uid: str, summary: str, day: str = "20270510") -> bytes:
     ).encode()
 
 
-def _make_in_process_runners(*, verify: Any) -> tuple[Any, Any]:
-    def fetch_runner(args: list[str]) -> int:
-        parsed = cli.build_parser().parse_args(args)
-        assert parsed.command == "fetch" and parsed.collected_only is True
-        sources = load_all_calendar_sources(parsed.instance)
-        settings = load_fetch_settings(parsed.instance)
-        as_of = datetime.fromisoformat(parsed.as_of) if parsed.as_of else None
-        res = fetch_sources(
-            sources,
-            settings=settings,
-            out_dir=parsed.out,
-            state_path=parsed.state,
-            as_of=as_of,
-            verify=verify,
-            collected_only=True,
-        )
-        if parsed.report is not None:
-            write_fetch_report(parsed.report, res)
-        return 0
+def _make_in_process_runners(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    verify: Any,
+) -> tuple[Any, Any]:
+    """Run real ``termine.cli.main`` for fetch and read so CLI stdout/stderr are tested."""
+    orig_fetch = cli.fetch_sources
 
-    def read_runner(args: list[str]) -> int:
-        parsed = cli.build_parser().parse_args(args)
-        read_fetched_folder(
-            parsed.fetched,
-            parsed.out,
-            instance=load_instance(parsed.instance),
-            sources=load_all_calendar_sources(parsed.instance),
-            zone=parsed.zone,
-            country=parsed.country,
-        )
-        return 0
+    def patched_fetch(*args: Any, **kwargs: Any) -> Any:
+        kwargs["verify"] = verify
+        return orig_fetch(*args, **kwargs)
 
-    return (fetch_runner, read_runner)
+    monkeypatch.setattr(cli, "fetch_sources", patched_fetch)
+    return (cli.main, cli.main)
 
 
 def test_collect_job_no_original_marker_leaks_anywhere(
@@ -213,7 +189,9 @@ def test_collect_job_no_original_marker_leaks_anywhere(
             council_b_url=f"{srv.base_url}/b.ics",
             parish_url=f"{srv.base_url}/parish.ics",
         )
-        fetch_runner, read_runner = _make_in_process_runners(verify=srv.client_ssl_context())
+        fetch_runner, read_runner = _make_in_process_runners(
+            monkeypatch, verify=srv.client_ssl_context()
+        )
         t0 = datetime(2026, 12, 28, 7, 23, tzinfo=UTC)
         handover = tmp_path / "handover"
         summary = tmp_path / "summary.md"
@@ -246,6 +224,8 @@ def test_collect_job_no_original_marker_leaks_anywhere(
         assert meta["prerelease"] is True and meta["latest_false"] is True
 
         captured = capsys.readouterr()
+        assert "fetch council_a:" in captured.out
+        assert "read council_a:" in captured.out
         for text in (
             captured.out,
             captured.err,
@@ -301,7 +281,9 @@ def test_collect_job_refusal_persists_state_doubles_pause_and_skips_within_3h(
             council_b_url=f"https://127.0.0.1:{srv_b.port}/b.ics",
             parish_url="https://parish.neubach.example/p.ics",
         )
-        fetch_runner, read_runner = _make_in_process_runners(verify=srv_a.client_ssl_context())
+        fetch_runner, read_runner = _make_in_process_runners(
+            monkeypatch, verify=srv_a.client_ssl_context()
+        )
 
         # Run 1 (07:23): both ok -> green.
         t1 = datetime(2026, 12, 28, 7, 23, tzinfo=UTC)
