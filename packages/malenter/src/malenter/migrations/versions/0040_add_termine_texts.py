@@ -34,6 +34,22 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
         "'Plain description text from the leading source when `texts = true` and "
         "permitted by licence; null otherwise.'"
     ),
+    "ALTER TABLE termine.event ADD COLUMN text_updated_at timestamptz",
+    (
+        "COMMENT ON COLUMN termine.event.text_updated_at IS "
+        "'Last change of the description text alone; moves `LAST-MODIFIED` in `.ics` "
+        "without affecting RSS `pubDate`.'"
+    ),
+    "ALTER TABLE published.termine_date ADD COLUMN text_updated_at timestamptz",
+    (
+        "COMMENT ON COLUMN published.termine_date.updated_at IS "
+        "'Last reader-visible non-text change timestamp (drives RSS 30-day window and `pubDate`).'"
+    ),
+    (
+        "COMMENT ON COLUMN published.termine_date.text_updated_at IS "
+        "'Last change of the event''s description text alone; raises `.ics` `LAST-MODIFIED` "
+        "without affecting RSS `pubDate` or `SEQUENCE`.'"
+    ),
     f"""
     CREATE TABLE published.termine_text (
         release_id integer NOT NULL REFERENCES core.release (id),
@@ -90,6 +106,12 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
     "DROP TABLE IF EXISTS published.termine_text",
+    (
+        "COMMENT ON COLUMN published.termine_date.updated_at IS "
+        "'Last reader-visible change timestamp (`LAST-MODIFIED` in feeds).'"
+    ),
+    "ALTER TABLE published.termine_date DROP COLUMN IF EXISTS text_updated_at",
+    "ALTER TABLE termine.event DROP COLUMN IF EXISTS text_updated_at",
     "ALTER TABLE termine.event DROP COLUMN IF EXISTS text",
     "ALTER TABLE termine.source_record DROP COLUMN IF EXISTS text",
     "RESET ROLE",
