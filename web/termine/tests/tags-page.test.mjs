@@ -180,6 +180,58 @@ test("Tags render as plain text without script, upgrade to filter links with scr
 				`location.search === '?thema=musik' && document.querySelector('[data-topic-filter="musik"]')?.getAttribute('aria-pressed') === 'true'`,
 			);
 
+			// Review 1 M2: activating a tag link on a card below the fold keeps keyboard focus
+			// (never drops to BODY) and brings the top of the filtered list into the viewport.
+			await browser.goto(`${srv.origin}/`);
+			await waitFor(browser, `document.querySelectorAll('[data-day-list] a[data-event-tag]').length >= 8`);
+			const deepTagInfo = await browser.eval(`(() => {
+				const links = [...document.querySelectorAll('[data-day-list] a[data-event-tag]')];
+				const target = links[links.length - 1];
+				target.scrollIntoView({ block: 'center' });
+				target.focus();
+				return {
+					slug: target.getAttribute('data-event-tag'),
+					scrollYBefore: window.scrollY,
+					listTopBefore: document.querySelector('[data-day-list]').getBoundingClientRect().top,
+				};
+			})()`);
+			assert.ok(deepTagInfo.scrollYBefore > 200, "target card must be below the fold");
+			assert.ok(deepTagInfo.listTopBefore < 0, "list top must start above viewport before activating tag");
+			await pressKey(browser, "Enter", "Enter", 13, "\r");
+			await waitFor(browser, `location.search === '?thema=' + ${JSON.stringify(deepTagInfo.slug)}`);
+			await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+			const afterDeepTag = await browser.eval(`(() => ({
+				activeTag: document.activeElement?.tagName ?? '',
+				listTop: document.querySelector('[data-day-list]')?.getBoundingClientRect().top ?? -9999,
+				vh: window.innerHeight,
+			}))()`);
+			assert.notEqual(afterDeepTag.activeTag, "BODY", "M2: focus must not drop to BODY after card tag activation");
+			assert.ok(
+				afterDeepTag.listTop >= 0 && afterDeepTag.listTop < afterDeepTag.vh,
+				`M2: list start must be inside viewport, got top=${afterDeepTag.listTop} (vh=${afterDeepTag.vh})`,
+			);
+
+			// Also from month view: activating a card tag switches to list view with valid focus & viewport.
+			await browser.goto(`${srv.origin}/?ansicht=monat&monat=2026-05&tag=2026-05-18`);
+			await waitFor(browser, `Boolean(document.querySelector('.cal-month-detail a[data-event-tag="musik"]'))`);
+			await browser.eval(`document.querySelector('.cal-month-detail a[data-event-tag="musik"]')?.focus()`);
+			await pressKey(browser, "Enter", "Enter", 13, "\r");
+			await waitFor(
+				browser,
+				`location.search === '?thema=musik' && Boolean(document.querySelector('[data-day-list]'))`,
+			);
+			await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+			const afterMonthTag = await browser.eval(`(() => ({
+				activeTag: document.activeElement?.tagName ?? '',
+				listTop: document.querySelector('[data-day-list]')?.getBoundingClientRect().top ?? -9999,
+				vh: window.innerHeight,
+			}))()`);
+			assert.notEqual(afterMonthTag.activeTag, "BODY", "M2: focus must not drop to BODY from month view");
+			assert.ok(
+				afterMonthTag.listTop >= 0 && afterMonthTag.listTop < afterMonthTag.vh,
+				`M2: list start from month view must be inside viewport, got top=${afterMonthTag.listTop}`,
+			);
+
 			// Event page upgrades tags to links to the filtered list (DE & EN).
 			await browser.goto(`${srv.origin}/termin/${concertId}/`);
 			await waitFor(browser, `Boolean(document.querySelector('a[data-event-tag="musik"]'))`);
