@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,7 +22,7 @@ from malenter.instance import (
     read_toml,
     require_non_empty_str,
 )
-from wahlen.model import ContestRow, ElectionKind, OptionRow, PartyKind
+from wahlen.model import BilingualText, ContestRow, ElectionKind, OptionRow, PartyKind
 
 _NATIONAL_PARTIES_PATH = Path(__file__).resolve().parent / "data" / "national_parties.toml"
 _PARTY_KINDS = frozenset({"party", "voter_group"})
@@ -115,6 +115,17 @@ class PartyIdentity:
         }
 
 
+@dataclass(frozen=True)
+class PartyAlliance:
+    """Alliance of parties whose votes are summed in a reference area when multiple members stand."""
+
+    key: str
+    printed_short: str
+    name: str
+    members: tuple[str, ...]
+    reason: BilingualText
+
+
 def _normalize_label(label: str) -> str:
     return " ".join(label.strip().split())
 
@@ -127,6 +138,18 @@ class PartyRegistry:
     alias_to_key: Mapping[str, str]
     unaligned_labels: frozenset[str] = frozenset()
     names_persons: bool = False
+    alliances_by_key: Mapping[str, PartyAlliance] = field(default_factory=dict)
+    member_to_alliance: Mapping[str, PartyAlliance] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.alliances_by_key, Mapping):
+            object.__setattr__(self, "alliances_by_key", {})
+        if not isinstance(self.member_to_alliance, Mapping):
+            object.__setattr__(self, "member_to_alliance", {})
+
+    def alliance_for_party(self, party_key: str) -> PartyAlliance | None:
+        """Return the alliance containing ``party_key``, or ``None``."""
+        return self.member_to_alliance.get(party_key)
 
     def for_election(self, kind: ElectionKind) -> PartyRegistry:
         """Return the registry as it applies to an election of ``kind``."""
@@ -221,7 +244,7 @@ class PartyRegistry:
 def _parse_party_entries(
     raw: Mapping[str, Any],
     path: Path,
-) -> tuple[list[PartyIdentity], set[str]]:
+) -> tuple[list[PartyIdentity], set[str], list[PartyAlliance]]:
     entries_raw = raw.get("parties")
     if entries_raw is None:
         entries_raw = raw.get("party", [])
@@ -274,7 +297,49 @@ def _parse_party_entries(
             raise field_error(path, f"no_party[{idx}]", "must be a non-empty string")
         unaligned.add(_normalize_label(label))
 
-    return identities, unaligned
+    alliances: list[PartyAlliance] = []
+    alliances_raw = raw.get("alliances", [])
+    if not isinstance(alliances_raw, list):
+        raise field_error(path, "alliances", "must be a list of tables")
+    for idx, item in enumerate(alliances_raw):
+        prefix = f"alliances[{idx}]"
+        if not isinstance(item, Mapping):
+            raise field_error(path, prefix, "must be a table")
+        key = require_non_empty_str(item, "key", path, f"{prefix}.key")
+        printed_short = require_non_empty_str(
+            item, "printed_short", path, f"{prefix}.printed_short"
+        )
+        name = require_non_empty_str(item, "name", path, f"{prefix}.name")
+        members_raw = item.get("members")
+        if not isinstance(members_raw, list) or len(members_raw) < 2:
+            raise field_error(
+                path, f"{prefix}.members", "must be a list of at least two party keys"
+            )
+        members: list[str] = []
+        for m_idx, member in enumerate(members_raw):
+            if not isinstance(member, str) or not member.strip():
+                raise field_error(path, f"{prefix}.members[{m_idx}]", "must be a non-empty string")
+            members.append(member.strip())
+        if len(set(members)) != len(members):
+            raise field_error(path, f"{prefix}.members", "must not contain duplicate party keys")
+        reason_raw = item.get("reason")
+        if not isinstance(reason_raw, Mapping):
+            raise field_error(path, f"{prefix}.reason", "must be a table with 'de' and 'en'")
+        reason = BilingualText(
+            de=require_non_empty_str(reason_raw, "de", path, f"{prefix}.reason.de"),
+            en=require_non_empty_str(reason_raw, "en", path, f"{prefix}.reason.en"),
+        )
+        alliances.append(
+            PartyAlliance(
+                key=key,
+                printed_short=printed_short,
+                name=name,
+                members=tuple(members),
+                reason=reason,
+            )
+        )
+
+    return identities, unaligned, alliances
 
 
 def build_party_registry(
@@ -282,6 +347,7 @@ def build_party_registry(
     instance_parties: Sequence[PartyIdentity] = (),
     unaligned_labels: frozenset[str] = frozenset(),
     *,
+    alliances: Sequence[PartyAlliance] = (),
     source_path: Path | None = None,
 ) -> PartyRegistry:
     """Combine national and instance party identities into one ``PartyRegistry``."""
@@ -301,32 +367,56 @@ def build_party_registry(
                 )
             alias_to_key[alias] = identity.key
 
+    alliances_by_key: dict[str, PartyAlliance] = {}
+    member_to_alliance: dict[str, PartyAlliance] = {}
+    for alliance in alliances:
+        if alliance.key in alliances_by_key:
+            raise InstanceConfigError(f"{where}: duplicate alliance key {alliance.key!r}")
+        for member in alliance.members:
+            if member not in parties_by_key:
+                raise InstanceConfigError(
+                    f"{where}: alliance {alliance.key!r} references unknown member {member!r}"
+                )
+            if member in member_to_alliance:
+                raise InstanceConfigError(
+                    f"{where}: party {member!r} belongs to multiple alliances"
+                )
+            member_to_alliance[member] = alliance
+        alliances_by_key[alliance.key] = alliance
+
     return PartyRegistry(
         parties_by_key=parties_by_key,
         alias_to_key=alias_to_key,
         unaligned_labels=frozenset(_normalize_label(lbl) for lbl in unaligned_labels),
+        alliances_by_key=alliances_by_key,
+        member_to_alliance=member_to_alliance,
     )
 
 
 def load_national_parties() -> list[PartyIdentity]:
     """Load the national party list shipped with ``packages/wahlen``."""
     raw = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
-    identities, _ = _parse_party_entries(raw, _NATIONAL_PARTIES_PATH)
+    identities, _, _ = _parse_party_entries(raw, _NATIONAL_PARTIES_PATH)
     return identities
 
 
 def load_party_registry(instance_parties_path: Path | None = None) -> PartyRegistry:
     """Load the national party list and merge optional instance ``parties.toml``."""
     nat_raw = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
-    national, nat_unaligned = _parse_party_entries(nat_raw, _NATIONAL_PARTIES_PATH)
+    national, nat_unaligned, nat_alliances = _parse_party_entries(nat_raw, _NATIONAL_PARTIES_PATH)
     if instance_parties_path is None or not instance_parties_path.is_file():
-        return build_party_registry(national, unaligned_labels=frozenset(nat_unaligned))
+        return build_party_registry(
+            national,
+            unaligned_labels=frozenset(nat_unaligned),
+            alliances=nat_alliances,
+        )
 
     raw = read_toml(instance_parties_path)
-    instance_parties, unaligned = _parse_party_entries(raw, instance_parties_path)
+    instance_parties, unaligned, inst_alliances = _parse_party_entries(raw, instance_parties_path)
     return build_party_registry(
         national,
         instance_parties,
         frozenset(nat_unaligned | unaligned),
+        alliances=(*nat_alliances, *inst_alliances),
         source_path=instance_parties_path,
     )

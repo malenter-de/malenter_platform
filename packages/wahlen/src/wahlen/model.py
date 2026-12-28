@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from election_files import (
     ContestKind,
@@ -20,6 +20,9 @@ from election_files import (
     ResultStatus,
     UnitKind,
 )
+
+if TYPE_CHECKING:
+    from wahlen.references import ReferenceTotalInput
 
 Basis = Literal["all", "ballot_box", "postal", "without_postal", "unknown"]
 SourceChannel = Literal["official", "archived", "mirror", "transcribed"]
@@ -287,6 +290,7 @@ class ElectionInput:
     second_sources: tuple[ElectionInput, ...] = ()
     seats: SeatsRow | None = None
     reader_notes: tuple[BilingualText, ...] = ()
+    references: tuple[ReferenceTotalInput, ...] = ()
 
 
 class _ReadingOptionProto(Protocol):

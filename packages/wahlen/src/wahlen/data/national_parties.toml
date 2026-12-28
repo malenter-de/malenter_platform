@@ -171,3 +171,14 @@ parties = [
   { key = "v", short_name = "V", name = "Volksfront gegen Reaktion, Faschismus und Krieg", kind = "party", aliases = ["V"] },
   { key = "vaa", short_name = "VAA", name = "Vereinigung der Arbeitskreise für Arbeitnehmerpolitik und Demokratie", kind = "party", aliases = ["VAA"] },
 ]
+
+# Alliances whose member parties never stand in the same state: in a reference
+# area whose totals contain further members, their votes are summed once and
+# compared under the alliance name. Applied to the reference area only, never
+# to a municipality's own result.
+[[alliances]]
+key = "cdu-csu"
+printed_short = "CDU/CSU"
+name = "Christlich Demokratische Union / Christlich-Soziale Union"
+members = ["cdu", "csu"]
+reason = { de = "CDU und CSU treten nie im selben Bundesland an; im übergeordneten Vergleich werden ihre Stimmen zusammen als CDU/CSU gezählt.", en = "CDU and CSU never stand in the same state; in the larger-area comparison their votes are counted together as CDU/CSU." }

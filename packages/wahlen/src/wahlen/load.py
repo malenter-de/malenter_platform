@@ -39,6 +39,7 @@ from wahlen._load_meta import (
     upsert_election_to_db,
     upsert_parties_to_db,
 )
+from wahlen._load_ref_db import collect_reference_party_keys, write_references_to_db
 from wahlen.aggregate import active_positions_map
 from wahlen.checks import CheckFailureError, CheckResult, run_election_checks
 from wahlen.db_read import read_load_as_election_input
@@ -341,12 +342,11 @@ def load_election_input(
             ars=cfg.area.ars,
             places_config=cfg.places,
         )
-        used_party_keys = {k for k in option_party_map.values() if k is not None}
-        upsert_parties_to_db(
-            cur,
-            party_registry=cfg.parties,
-            party_keys=used_party_keys,
-        )
+        used_party_keys = {
+            k for k in option_party_map.values() if k is not None
+        } | collect_reference_party_keys(election_input.references)
+        upsert_parties_to_db(cur, party_registry=cfg.parties, party_keys=used_party_keys)
+        write_references_to_db(cur, references=election_input.references, document_id=document_id)
 
         if is_unchanged and current_same is not None:
             existing_load_id = int(current_same[0])
@@ -538,6 +538,7 @@ def load_election_file(
         area_name=cfg.area.name,
         intake_exceptions=cfg.intake_exceptions,
         verify_sha256=verify_sha256,
+        party_registry=cfg.parties,
     )
     return load_election_input(
         connection,

@@ -8,46 +8,26 @@ and rollback behaviour without a live PostgreSQL server.
 from __future__ import annotations
 
 import copy
-import re
-from collections.abc import Generator
+import importlib.util
+import sys
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager, nullcontext
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import yaml
+_ref_spec = importlib.util.spec_from_file_location(
+    "_wahlen_fake_ref_db", Path(__file__).resolve().parent / "fake_wahlen_ref_db.py"
+)
+assert _ref_spec is not None and _ref_spec.loader is not None
+_ref_mod = importlib.util.module_from_spec(_ref_spec)
+sys.modules[_ref_spec.name] = _ref_mod
+_ref_spec.loader.exec_module(_ref_mod)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-VOTE_SPEC_PATH = REPO_ROOT / "spec" / "tables" / "wahlen.vote.yaml"
-
-
-def _vote_share_scale() -> int | None:
-    raw = yaml.safe_load(VOTE_SPEC_PATH.read_text(encoding="utf-8"))
-    for col in raw["columns"]:
-        if col["name"] == "printed_share":
-            m = re.fullmatch(r"numeric\(\d+,(\d+)\)", str(col["type"]))
-            return int(m.group(1)) if m else None
-    return None
-
-
-def _rec(cols: str, vals: tuple[Any, ...], **extra: Any) -> dict[str, Any]:
-    return {**extra, **dict(zip(cols.split(), vals, strict=True))}
-
-
-def _proj(rows: list[dict[str, Any]], cols: str) -> list[tuple[Any, ...]]:
-    keys = cols.split()
-    return [tuple(r[k] for k in keys) for r in rows]
-
-
-class _FakeResult:
-    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
-        self._rows = rows
-
-    def fetchone(self) -> tuple[Any, ...] | None:
-        return self._rows[0] if self._rows else None
-
-    def fetchall(self) -> list[tuple[Any, ...]]:
-        return list(self._rows)
+_FakeResult = _ref_mod.FakeResult
+_proj = _ref_mod.proj_rows
+_rec = _ref_mod.rec_from
+_vote_share_scale = _ref_mod.vote_share_scale
 
 
 class FakeWahlenConn:
@@ -72,6 +52,11 @@ class FakeWahlenConn:
         self.places: list[dict[str, Any]] = []
         self.place_units: dict[tuple[int, int], dict[str, Any]] = {}
         self.checks: dict[tuple[int, str], dict[str, Any]] = {}
+        _ref_mod.init_ref_state(self)
+
+    def executemany(self, sql: str, params_seq: Iterable[Sequence[Any]]) -> None:
+        for params in params_seq:
+            self.execute(sql, tuple(params))
 
     def _next_id(self, table: str) -> int:
         self._seq[table] = self._seq.get(table, 0) + 1
@@ -115,13 +100,14 @@ class FakeWahlenConn:
         if "FROM core.area_relation" in q or q.startswith("WITH RECURSIVE"):
             if "WHERE parent_id = %s AND child_id = %s" in q:
                 p, c, h, vf = params[:4]
-                rows = [
-                    (r["valid_from"], r["valid_to"])
-                    for r in self.area_relations
-                    if (r["parent_id"], r["child_id"], r["hierarchy"], r["valid_from"])
-                    == (p, c, h, vf)
-                ]
-                return _FakeResult(rows)
+                return _FakeResult(
+                    [
+                        (r["valid_from"], r["valid_to"])
+                        for r in self.area_relations
+                        if (r["parent_id"], r["child_id"], r["hierarchy"], r["valid_from"])
+                        == (p, c, h, vf)
+                    ]
+                )
             return _FakeResult([])
         if q.startswith("INSERT INTO core.area_relation "):
             self.area_relations.append(
@@ -584,7 +570,8 @@ class FakeWahlenConn:
         if q.startswith("SET LOCAL ROLE") or q.startswith("SELECT pg_advisory_xact_lock"):
             return _FakeResult([])
         for handler in (self._exec_core, self._exec_election, self._exec_load, self._exec_payload):
-            res = handler(q, params)
-            if res is not None:
+            if (res := handler(q, params)) is not None:
                 return res
+        if (ref_res := _ref_mod.exec_reference_sql(self, q, params, _FakeResult)) is not None:
+            return ref_res
         raise NotImplementedError(f"Unhandled fake SQL: {q}")

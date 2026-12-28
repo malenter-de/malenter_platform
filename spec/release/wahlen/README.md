@@ -21,7 +21,9 @@ wahlen/<release>/                    <release> is core.release.label, e.g. 2026-
   council.csv                        published.wahlen_council of this release, without release_id
   sources.csv                        published.wahlen_source of this release, without release_id
   checks.csv                         published.wahlen_check of this release, without release_id
-  datapackage.json                   a Frictionless Data Package describing all twelve CSV files,
+  reference_turnout.csv              published.wahlen_reference_turnout of this release, without release_id
+  references.csv                     published.wahlen_reference of this release, without release_id
+  datapackage.json                   a Frictionless Data Package describing all fourteen CSV files,
                                      field descriptions, units and codes from spec/tables/
   api/                               the frozen read-API answers of spec/api/wahlen.openapi.yaml,
                                      one JSON file per address, matching file-based freeze byte for byte
@@ -305,12 +307,58 @@ One row per check on each current reading. Key: `(ars, election_slug, source_id,
 | `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
 | `election_slug` | `text` | — | Election slug matching `elections.csv`. |
 | `source_id` | `text` | — | Source identifier matching `sources.csv`. |
-| `name` | `text` | — | Name of the check (`votes_equal_valid`, `ballots_equal_voters`, `voters_within_entitled`, `units_equal_total`, `second_source`, `places_complete`, `options_mapped`, `election_kind`, `transcribed_twice`). |
+| `name` | `text` | — | Name of the check (`votes_equal_valid`, `ballots_equal_voters`, `voters_within_entitled`, `units_equal_total`, `second_source`, `reference_official_total`, `places_complete`, `options_mapped`, `election_kind`, `transcribed_twice`). |
 | `passed` | `boolean` | — | `true` when passed, `false` when failed, empty when not compared. |
 | `status` | `text` | — | Explicit check outcome (`passed`, `failed`, `not_compared`). A comparison made only in part counts as `passed`, where the answers say `partial`; `note` says what was left out. |
 | `accepted` | `boolean` | — | True when a failed check was accepted by the instance with a reason. |
 | `accepted_reason` | `text` | — | Instance's stated reason when `accepted` is true; empty otherwise. |
 | `note` | `text` | — | Diagnostic details, mismatches or omitted comparisons; empty when none. |
+
+### `reference_turnout.csv` ([`published.wahlen_reference_turnout.yaml`](../../tables/published.wahlen_reference_turnout.yaml))
+
+One row per larger reference area, election, contest and counting basis. Kept
+separate from `references.csv` for the same reason `turnout.csv` stands beside
+`votes.csv`: turnout figures and district counts are not repeated on every
+party row, and `references.csv` remains strictly additive (`SUM(votes) == valid`
+when no district omitted a count). Key: `(area_key, election_slug, contest_kind, contest_position, basis)`. Order: same as key.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `area_level` | `text` | — | Level of the reference area (`country` or `state`). |
+| `area_key` | `text` | — | Official key of the reference area (for example `000000000000`). |
+| `area_name_de` | `text` | — | German name of the reference area. |
+| `area_name_en` | `text` | — | English name of the reference area. |
+| `election_slug` | `text` | — | Election slug matching `elections.csv`. |
+| `contest_kind` | `text` | — | Contest kind (`first_vote`, `second_vote`, `single`, `question`). |
+| `contest_position` | `smallint` | `position` | 1-based position of the contest. |
+| `basis` | `text` | — | Counting basis (`all`, `ballot_box`, `postal`). |
+| `districts` | `integer` | `district` | Number of district rows summed into this basis. |
+| `entitled` | `integer` | `person` | Entitled voters (A); empty when unstated or omitted in any district. |
+| `with_card` | `integer` | `person` | Entitled voters with a polling card (A2); empty when unstated or omitted. |
+| `voters` | `integer` | `person` | Voters (B); empty when omitted in any district. |
+| `voters_with_card` | `integer` | `person` | Voters with a polling card (B1); empty when omitted. |
+| `invalid` | `integer` | `ballot` | Invalid ballots or votes; empty when omitted in any district. |
+| `valid` | `integer` | `vote` | Valid ballots or votes; empty when omitted in any district. |
+| `source_id` | `text` | — | Source identifier matching `sources.csv`. |
+| `sha256` | `char(64)` | — | SHA-256 hex digest of the source file summed. |
+
+### `references.csv` ([`published.wahlen_reference.yaml`](../../tables/published.wahlen_reference.yaml))
+
+One row per larger reference area, election, contest, counting basis and
+resolved option or alliance (long form, alliances summed once). Key: `(area_key, election_slug, contest_kind, contest_position, basis, option_position)`. Order: same as key.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `area_key` | `text` | — | Official key of the reference area matching `reference_turnout.csv`. |
+| `election_slug` | `text` | — | Election slug matching `elections.csv`. |
+| `contest_kind` | `text` | — | Contest kind (`first_vote`, `second_vote`, `single`, `question`). |
+| `contest_position` | `smallint` | `position` | 1-based position of the contest. |
+| `basis` | `text` | — | Counting basis (`all`, `ballot_box`, `postal`). |
+| `option_position` | `smallint` | `position` | 1-based display rank within this contest and basis (most votes first). |
+| `party_key` | `text` | — | Stable party key; empty for an alliance or a party-less option. |
+| `alliance_key` | `text` | — | Stable alliance key when member parties are summed once; empty otherwise. |
+| `printed_short` | `text` | — | Short name of the party or alliance as printed (for example `CDU/CSU`). |
+| `votes` | `integer` | `vote` | Total votes across the reference area on this basis; empty when omitted in any district. |
 
 ## Deploy archive (`wahlen-release.tar.gz`)
 
@@ -319,7 +367,7 @@ One row per check on each current reading. Key: `(ars, election_slug, source_id,
 
 - `api/v1/...` — the validated frozen read-API JSON answers;
 - `daten/...` — `manifest.json` and every open release file listed in it (the
-  twelve CSVs, `turnout.parquet`, `votes.parquet`, `datapackage.json`,
+  fourteen CSVs, `turnout.parquet`, `votes.parquet`, `datapackage.json`,
   `LICENSE.txt`);
 - `SHA256SUMS` — sorted `<sha256>  <path>` lines covering every `api/v1/...`
   and `daten/...` member.

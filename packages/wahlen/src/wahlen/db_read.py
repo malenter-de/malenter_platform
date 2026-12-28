@@ -19,6 +19,7 @@ from election_files import ElectionKind
 from malenter.areas import find_area
 from malenter.freeze import format_iso_utc
 from wahlen._db_read_load import read_load_as_election_input, read_single_load
+from wahlen._db_read_ref import read_references_for_election
 from wahlen.answers import prepare_wahlen_data
 from wahlen.checks import CheckStatus
 from wahlen.freeze import freeze_prepared_data
@@ -176,6 +177,14 @@ def read_election_inputs_from_db(
                 second_inputs.append(sec_in)
                 second_metas.append(sec_meta)
 
+            refs = read_references_for_election(
+                cur,
+                election_kind=kind,
+                election_date=el_date,
+                round_no=round_no,
+                ars=ars,
+            )
+
             results.append(
                 ElectionInput(
                     slug=primary_in.slug,
@@ -192,6 +201,7 @@ def read_election_inputs_from_db(
                     second_sources=tuple(second_inputs),
                     seats=primary_in.seats,
                     reader_notes=primary_in.reader_notes,
+                    references=refs,
                 )
             )
         return tuple(results)

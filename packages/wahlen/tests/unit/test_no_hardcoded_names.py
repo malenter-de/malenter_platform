@@ -1,0 +1,107 @@
+"""Guard test (Req. 14): no package code names a municipality, state, year, or party.
+
+All reference areas, federal states, parties, alliances and official totals
+live in ``packages/wahlen/src/wahlen/data/*.toml`` (or an instance directory),
+never in Python source code.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+WAHLEN_SRC = REPO_ROOT / "packages" / "wahlen" / "src" / "wahlen"
+ELECTION_FILES_TOTALS = (
+    REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "area_totals.py",
+    REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "_federal_totals_acc.py",
+    REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "federal_totals.py",
+)
+
+_MUNICIPALITIES = (
+    "malente",
+    "timmdorf",
+    "eutin",
+    "plön",
+    "ostholstein",
+    "lübeck",
+    "kiel",
+    "münchen",
+)
+_MAJOR_PARTIES = (
+    "cdu",
+    "csu",
+    "cdu/csu",
+    "spd",
+    "fdp",
+    "afd",
+    "grüne",
+    "die linke",
+    "bsw",
+    "ssw",
+    "piraten",
+)
+
+
+def _load_registry_names() -> set[str]:
+    names: set[str] = set(_MUNICIPALITIES) | set(_MAJOR_PARTIES)
+    ref_raw = tomllib.loads((WAHLEN_SRC / "data" / "reference_areas.toml").read_text("utf-8"))
+    for st in ref_raw.get("states", ()):
+        names.add(st["name"]["de"].casefold())
+        names.add(st["name"]["en"].casefold())
+    return names
+
+
+def _docstring_node_ids(tree: ast.AST) -> set[int]:
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.body
+        ):
+            first = node.body[0]
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                ids.add(id(first.value))
+    return ids
+
+
+def test_no_package_code_names_municipality_state_year_or_party() -> None:
+    """No Python module in ``wahlen`` or federal totals hardcodes area/state/year/party names."""
+    forbidden_terms = sorted(_load_registry_names(), key=len, reverse=True)
+    term_re = re.compile(
+        r"(?<![A-Za-zÄÖÜäöüß0-9_])("
+        + "|".join(re.escape(t) for t in forbidden_terms)
+        + r")(?![A-Za-zÄÖÜäöüß0-9_])",
+        re.IGNORECASE,
+    )
+    year_str_re = re.compile(r"\b(19[5-9]\d|20[0-3]\d)\b")
+
+    files = [*sorted(WAHLEN_SRC.rglob("*.py")), *ELECTION_FILES_TOTALS]
+    violations: list[str] = []
+
+    for path in files:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        docs = _docstring_node_ids(tree)
+        rel = path.relative_to(REPO_ROOT)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Constant):
+                continue
+            if isinstance(node.value, str) and id(node) not in docs:
+                for match in term_re.finditer(node.value):
+                    violations.append(f"{rel}:{node.lineno}: string names {match.group(0)!r}")
+                for match in year_str_re.finditer(node.value):
+                    violations.append(f"{rel}:{node.lineno}: string names year {match.group(0)!r}")
+            elif type(node.value) is int and 1949 <= node.value <= 2035:
+                violations.append(f"{rel}:{node.lineno}: integer literal names year {node.value}")
+
+    assert not violations, "\n".join(violations)

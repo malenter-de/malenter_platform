@@ -42,6 +42,7 @@ from wahlen._release_rows import (
     build_council_rows,
     build_date_rows,
     build_gap_rows,
+    build_reference_rows,
     build_unit_keys,
     collect_publisher_sources,
     render_wahlen_license,
@@ -306,6 +307,11 @@ def _build_release_spec(
                     for r in active_seats
                 ],
             )
+        ref_turnout_rows, ref_opt_rows = build_reference_rows(release_id, prepared_data)
+        if ref_turnout_rows:
+            cur.executemany(sql.INSERT_REFERENCE_TURNOUT_SQL, ref_turnout_rows)
+        if ref_opt_rows:
+            cur.executemany(sql.INSERT_REFERENCE_SQL, ref_opt_rows)
 
     def after_stage(staging_dir: Path, pre_state: _WahlenPreState | None) -> None:
         assert pre_state is not None
@@ -469,6 +475,22 @@ def _build_release_spec(
                 pre.declared_slugs if pre else [],
                 pre.declared_source_keys if pre else [],
             ),
+        ),
+        ReleaseTableSpec(
+            export=_EXPORTS_BY_NAME["reference_turnout"],
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
+            insert_published_sql=sql.INSERT_REFERENCE_TURNOUT_SQL,
+            select_published_sql=sql.SELECT_PUB_REFERENCE_TURNOUT_SQL,
+            to_published_row=lambda rid, r: (rid, *r),
+            select_loaded_params=lambda _inst, _pre: (),
+        ),
+        ReleaseTableSpec(
+            export=_EXPORTS_BY_NAME["references"],
+            select_loaded_sql=sql.EMPTY_SELECT_SQL,
+            insert_published_sql=sql.INSERT_REFERENCE_SQL,
+            select_published_sql=sql.SELECT_PUB_REFERENCE_SQL,
+            to_published_row=lambda rid, r: (rid, *r),
+            select_loaded_params=lambda _inst, _pre: (),
         ),
     )
 

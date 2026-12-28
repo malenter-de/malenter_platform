@@ -23,13 +23,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from election_files import ElectionKind
 from wahlen.aggregate import active_positions_map
 from wahlen.checks_reasons import reason_accepted_failure
+from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.checks_second import SecondSourceCheckOutcome, SecondSourceDiff, evaluate_second_sources
 from wahlen.math_rules import ElectionAnomalies, inspect_anomalies
 from wahlen.model import BilingualText, ContestRow, ElectionInput, UnitContestRow, UnitRow
 from wahlen.parties import PartyMappingError, PartyRegistry
 from wahlen.places import PlaceAssignmentError, PlacesConfig, resolve_election_places
+from wahlen.references import OfficialExpectedTotal
 
 CheckStatus = Literal["passed", "partial", "failed", "not_compared"]
 
@@ -341,12 +344,38 @@ def _check_second_sources(
     )
 
 
+def _check_reference_official_total(
+    election: ElectionInput,
+    official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
+) -> CheckResult | None:
+    outcome = evaluate_reference_official_totals(
+        election.references, official_totals=official_totals
+    )
+    if outcome is None:
+        return None
+    status: CheckStatus | None = (
+        "not_compared"
+        if outcome.status == "not_compared"
+        else "partial"
+        if outcome.status == "partial"
+        else None
+    )
+    return CheckResult(
+        name="reference_official_total",
+        passed=outcome.passed,
+        note=outcome.note,
+        status=status,
+        reason=outcome.reason,
+    )
+
+
 def run_election_checks(
     election: ElectionInput,
     *,
     places_config: PlacesConfig,
     party_registry: PartyRegistry,
     accepted_checks: Sequence[AcceptedCheck] = (),
+    official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
 ) -> tuple[CheckResult, ...]:
     """Run every applicable check on ``election`` and enforce acceptance rules.
 
@@ -383,6 +412,7 @@ def run_election_checks(
         _check_voters_within_entitled(election, anomalies),
         _check_units_equal_total(election),
         second_result,
+        _check_reference_official_total(election, official_totals),
     ):
         if maybe is not None:
             raw_results.append(maybe)

@@ -370,3 +370,55 @@ def to_published_vote_row(
         normalize_printed_share(row[7]),
         None if row[8] is None else str(row[8]),
     )
+
+
+def build_reference_rows(
+    release_id: int,
+    prepared_data: Any,
+) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+    """Build ``published.wahlen_reference_turnout`` and ``published.wahlen_reference`` rows."""
+    turnout_rows: list[tuple[Any, ...]] = []
+    option_rows: list[tuple[Any, ...]] = []
+    for pe in prepared_data.elections:
+        slug = pe.election.slug
+        for ref in pe.references:
+            for rc in (*ref.result_contests, *ref.ballot_box_contests, *ref.postal_contests):
+                turnout_rows.append(
+                    (
+                        release_id,
+                        ref.area.level,
+                        ref.area.key,
+                        ref.area.name.de,
+                        ref.area.name.en,
+                        slug,
+                        rc.kind,
+                        rc.position,
+                        rc.basis,
+                        rc.districts,
+                        rc.turnout["entitled"],
+                        rc.turnout["with_card"],
+                        rc.turnout["voters"],
+                        rc.voters_with_card,
+                        rc.turnout["invalid"],
+                        rc.turnout["valid"],
+                        ref.source_id,
+                        ref.sha256,
+                    )
+                )
+                for idx, opt in enumerate(rc.options, start=1):
+                    option_rows.append(
+                        (
+                            release_id,
+                            ref.area.key,
+                            slug,
+                            rc.kind,
+                            rc.position,
+                            rc.basis,
+                            idx,
+                            opt.party_key,
+                            opt.alliance_key,
+                            opt.printed_short,
+                            opt.votes,
+                        )
+                    )
+    return turnout_rows, option_rows

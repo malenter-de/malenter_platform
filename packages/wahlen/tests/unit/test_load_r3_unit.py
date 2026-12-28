@@ -333,6 +333,13 @@ role = "primary"
         encoding="utf-8",
     )
 
+    (inst / "elections" / "checks.toml").write_text(
+        '[[accepted]]\nelection = "bundestagswahl-2025"\ncheck = "reference_official_total"\n'
+        'reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", '
+        'en = "Synthetic test archive without nationwide districts." }\n',
+        encoding="utf-8",
+    )
+
     conn = fake_wahlen_conn_factory()
     res = load_election_file(
         conn,
