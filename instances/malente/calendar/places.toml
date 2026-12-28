@@ -9,8 +9,9 @@
 #   differs between the calendar programs of the sources.
 # - `area` or `outside = true` is set only where a document of this repository
 #   states it (cited in a comment) or where the printed address names a village
-#   the core knows ("Timmdorf"); every other place carries `area_open = true`
-#   until verified.
+#   the core knows ("Timmdorf") or, for `outside`, another municipality; every
+#   other place carries `area_open = true` until verified.
+# - A date at a place with `outside = true` is not published.
 
 [[place]]
 slug = "hotel-gut-immenhof"
@@ -187,8 +188,8 @@ aliases = [
     "Nicolaiblick, Schulstr. 1, Grömitz, Schulstrasse 1, Grömitz, Schleswig-Holstein, 23743",
 ]
 address = "Schulstr. 1, Grömitz, Schulstrasse 1, 23743"
-# Grömitz is not stated as outside in repository documents; kept open until verified.
-area_open = true
+# Grömitz, 23743: another municipality.
+outside = true
 
 [[place]]
 slug = "gemeindehaus-scharbeutz"
@@ -198,8 +199,8 @@ aliases = [
     "Gemeindehaus, Strandallee 111, Scharbeutz, Strandallee 111, Scharbeutz, Schleswig-Holstein, 23683, Germany",
 ]
 address = "Strandallee 111, Scharbeutz, 23683"
-# Scharbeutz is not stated as outside in repository documents; kept open until verified.
-area_open = true
+# Scharbeutz, 23683: another municipality.
+outside = true
 
 [[place]]
 slug = "boots-haus-am-dieksee"

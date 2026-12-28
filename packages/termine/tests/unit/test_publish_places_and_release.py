@@ -193,6 +193,63 @@ def test_series_places_from_get_occurrence_places_known_and_not_found(tmp_path: 
     assert "Bürgerhaus Altbach" not in block_d3
 
 
+def test_a_date_outside_the_municipality_is_not_published(tmp_path: Path) -> None:
+    """A parish lists a workshop two towns away: that date goes, the same event at home stays."""
+    club = make_test_source("club", "Kirchengemeinde Neubach", default_category="vereine")
+
+    def event(number: int) -> RawEventRow:
+        public_id = uuid.UUID(f"44444444-4444-5000-8000-0000000001{number:02d}")
+        address = f"https://club.neubach.example/{number}"
+        return RawEventRow(
+            number, public_id, "Werkstatt", None, "vereine", None, "feed", False, None, (), None,
+            T0, None, "club", address,
+        )  # fmt: skip
+
+    def occurrence(number: int, event_id: int, day: date) -> RawOccurrenceRow:
+        start = datetime(day.year, day.month, day.day, 10, 0, tzinfo=BERLIN)
+        return RawOccurrenceRow(
+            number, event_id, day, time(10, 0), day, start, None, None, "confirmed", None, None
+        )
+
+    events = [event(1), event(2)]
+    computed = compute_published_rows(
+        ars=ARS,
+        portal_site=PORTAL_SITE,
+        as_of=T0,
+        zone="Europe/Berlin",
+        released_sources={"club": club},
+        feeds_catalog=make_test_feeds_catalog(tmp_path),
+        events=events,
+        occurrences_by_event={
+            1: [occurrence(301, 1, date(2027, 1, 16)), occurrence(302, 1, date(2027, 1, 23))],
+            2: [occurrence(303, 2, date(2027, 1, 30))],
+        },
+        places_by_id={
+            1: RawPlaceInfo(1, "Bürgerhaus Altbach", "Dorfstr. 1", "altbach", False, None, None),
+            2: RawPlaceInfo(2, "Gemeindehaus Fernau", "Kai 4, Fernau", None, True, None, None),
+        },
+        occurrence_places={
+            301: OccurrencePlace(301, 1, 1, "Bürgerhaus Altbach", False),
+            302: OccurrencePlace(302, 1, 2, "Gemeindehaus Fernau", False),
+            303: OccurrencePlace(303, 2, 2, "Gemeindehaus Fernau", False),
+        },
+        joined_by_leader_pub={},
+        last_good_by_source={"club": T0},
+        prior_dates={},
+        prior_tombstones={},
+        prior_max_sequence={},
+        prior_feeds_history={},
+    )
+    pub = computed_to_published(computed, label="2026-12-26.1", released_at=T0)
+    files = build_published_files(pub, dtstamp=T0, as_of=T0).files
+    dates = json.loads(files["api/v1/dates.json"])["dates"]
+    assert [d["starts_on"] for d in dates] == ["2027-01-16"]
+    assert f"termin/{events[1].public_id}.ics" not in files
+    assert all("Fernau" not in content.decode("utf-8") for content in files.values())
+    sources = json.loads(files["api/v1/sources.json"])["sources"]
+    assert [s["ahead"] for s in sources if s["id"] == "club"] == [1]
+
+
 def test_release_gating_excludes_unreleased_and_retraction_removes_rows_and_files(
     tmp_path: Path,
 ) -> None:

@@ -143,7 +143,7 @@ slug = "rathaus"
 name = "Rathaus"
 aliases = ["Rathaus, Bahnhofstr. 1"]   # optional; compared after normalising
 address = "Bahnhofstr. 1, 99999 Neubach" # optional
-area = "altbach"                       # exactly one of: area, outside = true, area_open = true
+area = "altbach"                       # exactly one of: area, outside = true (its dates are not published), area_open = true
 ```
 
 Validation refuses any unknown key, duplicate `slug`, spelling colliding
@@ -386,7 +386,10 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
 - **Places:** every date's place comes solely from `termine.get_occurrence_places`.
   A `not_found` result emits the printed text as `LOCATION` and as `place.name`
   in `dates.json`, with no address, no village, no `GEO`, no village-feed
-  membership, and never the event's place.
+  membership, and never the event's place. **A date at a place declared
+  `outside = true` is not published**, neither in a feed nor in `dates.json`; the
+  event's other dates are. An unknown place is no such case: it is shown and
+  reported until `places.toml` names it.
 - **Joined events:** an event with `joined_into` is never published as an entry
   of its own in any feed or JSON list. The shown event names every joined
   released source with its name and address in `dates.json` (`further_sources`)

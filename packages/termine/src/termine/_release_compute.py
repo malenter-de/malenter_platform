@@ -286,11 +286,13 @@ def compute_published_rows(
         for occ in ev_occs:
             if not _in_feed_window(occ, window_start=window_start, window_end=window_end, tz=tz):
                 continue
-            emitted_any_date = True
-            slot_key = make_slot_key(occ.original_starts_on, occ.original_start_time)
             place_name, place_addr, place_village, place_outside, place_lat, place_lon = (
                 _resolve_place_fields(occurrence_places.get(occ.id), places_by_id)
             )
+            if place_outside:
+                continue
+            emitted_any_date = True
+            slot_key = make_slot_key(occ.original_starts_on, occ.original_start_time)
             matched_feeds = match_occurrence_feeds(
                 feeds_catalog,
                 category=ev.category,
