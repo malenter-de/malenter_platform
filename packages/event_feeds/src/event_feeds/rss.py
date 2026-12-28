@@ -23,6 +23,7 @@ from event_feeds.normalize import (
     make_fallback_key,
     sanitize_surrogates,
 )
+from event_feeds.text_clean import clean_event_text
 from event_feeds.times import anchor_wall_time, convert_datetime
 
 _DMY_DATE_RE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$")
@@ -403,6 +404,9 @@ def _parse_rss_item(
     categories = clean_categories(
         _children_texts(item, "category"), record_idx=idx, notes=notes, country=country
     )
+    text = clean_event_text(
+        _child_text(item, "description"), record_idx=idx, notes=notes, country=country
+    )
 
     return (
         EventRecord(
@@ -420,6 +424,7 @@ def _parse_rss_item(
             recurrence_id=None,
             status=final_status,
             licence=None,
+            text=text,
         ),
         False,
     )

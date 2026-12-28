@@ -38,6 +38,7 @@ from event_feeds.normalize import (
     finalize_records,
     make_fallback_key,
 )
+from event_feeds.text_clean import clean_event_text
 from event_feeds.times import (
     InvalidTimeCode,
     anchor_wall_time,
@@ -451,6 +452,12 @@ def _parse_vevent(
         ev.get("CATEGORIES"), record_idx=idx, notes=notes, country=country
     )
 
+    raw_desc = _first_prop(ev, "DESCRIPTION", record_idx=idx, field="text", notes=notes)
+    text = (
+        None
+        if raw_desc is None or isinstance(raw_desc, vBroken)
+        else clean_event_text(str(raw_desc), record_idx=idx, notes=notes, country=country)
+    )
     raw_uid = _first_prop(ev, "UID", record_idx=idx, field="key", notes=notes)
     uid = (
         None
@@ -487,6 +494,7 @@ def _parse_vevent(
             recurrence_id=recurrence_id,
             status=final_status,
             licence=None,
+            text=text,
         ),
         False,
     )

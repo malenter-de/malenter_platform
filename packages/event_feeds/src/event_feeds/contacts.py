@@ -13,9 +13,19 @@ _DOT_SEP = r"(?:\.|\s*[\(\[]\s*(?:dot|punkt)\s*[\)\]]\s*)"
 _MAIL_RE = re.compile(
     rf"(?i)(?<![\w.%+-])[^\W_][\w.%+-]*{_AT_SEP}[^\W_][\w-]*(?:{_DOT_SEP}[^\W_][\w-]*)+"
 )
+_WA_ME_RE = re.compile(
+    r"(?i)(?:https?://)?(?:www\.)?wa\.me/\+?(?P<num>\d{7,17})(?:\?[^\s<>\"\)\]]*)?"
+)
 _LOCAL_PHONE_RE = re.compile(
     r"(?i)\b(?:telefon|telefax|fax|tel\.?)\s*:?\s*"
     r"(?P<num>\d{2,8}(?:(?:[ \t]*[-/\u2013][ \t]*|[ \t]+)\d{1,6}){0,3})(?!\d)"
+)
+_PRICE_RANGE_RE = re.compile(
+    r"(?i)(?<!\d)\d{1,4}(?:[.,](?:\d{1,2}|-))?\s*(?:[-\u2013/]|bis)\s*"
+    r"\d{1,4}(?:[.,](?:\d{1,2}|-))?\s*(?:€|eur\b|euro\b)"
+)
+_PRICE_SPAN_RE = re.compile(
+    r"(?i)(?<!\d)\d{1,3}(?:[.,]\d{3})*(?:[.,](?:\d{1,2}|-))?\s*(?:€|eur\b|euro\b|cent\b|ct\.?)"
 )
 _DATE_SPAN_RE = re.compile(
     r"(?<!\d)(?:"
@@ -42,7 +52,7 @@ _CHAT_HOSTS: frozenset[str] = frozenset({"wa.me", "www.wa.me"})
 _TEL_BEFORE_RE = re.compile(r"(?i)\b(?:telefon|telefax|fax|tel\.?)\s*:?\s*$")
 _INTRO_PREFIX_RE = re.compile(
     r"(?i)(?:^|(?<=[\s(,;/|-]))(?:(?:auskunft|kontakt|anmeldung)\s+)?"
-    r"(?:(?:per\s+)?e-?mail|mail|tel\.-?nr\.?|telefonnummer|telefon|telefax|"
+    r"(?:(?:per\s+)?e-?mail|mailto|mail|tel\.-?nr\.?|telefonnummer|telefon|telefax|"
     r"mobil|handy|rufnummer|ruf|fon|fax|phone|tel\.?)\s*:?\s*$"
 )
 _PHONE_KEY_RE = re.compile(r"^[+\d\s()./\u2013\u2014-]+$")
@@ -64,9 +74,9 @@ def _is_year(digits: str) -> bool:
 
 
 def _mask_non_phones(text: str) -> str:
-    """Replace dates, times, and paper numbers with length-preserving ``;``."""
+    """Replace dates, times, prices, and paper numbers with length-preserving ``;``."""
     chars = list(text)
-    for pattern in (_DATE_SPAN_RE, _TIME_SPAN_RE):
+    for pattern in (_DATE_SPAN_RE, _TIME_SPAN_RE, _PRICE_RANGE_RE, _PRICE_SPAN_RE):
         for match in pattern.finditer(text):
             chars[match.start() : match.end()] = [";"] * (match.end() - match.start())
     for match in _PAPER_NUM_RE.finditer(text):
@@ -104,6 +114,9 @@ def _prefixed_phone_spans(masked: str, country: str) -> list[tuple[int, int]]:
 
 def _find_contact_spans(text: str, country: str) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = [(m.start(), m.end()) for m in _MAIL_RE.finditer(text)]
+    for match in _WA_ME_RE.finditer(text):
+        if _is_valid_phone(f"+{match.group('num')}", country):
+            spans.append((match.start(), match.end()))
     masked = _mask_non_phones(text)
     for match in PhoneNumberMatcher(masked, country, Leniency.VALID, max_tries=65535):
         spans.append((match.start, match.end))
@@ -154,6 +167,11 @@ def strip_contacts(text: str, *, country: str = "DE") -> tuple[str | None, bool]
     cleaned = _EDGE_SEP_RE.sub("", _WS_RE.sub(" ", cleaned).strip()).strip()
     cleaned = _SPACE_PUNCT_RE.sub(r"\1", cleaned)
     return cleaned or None, True
+
+
+def find_contact_spans(text: str, *, country: str = "DE") -> list[tuple[int, int]]:
+    """Return merged ``(start, end)`` spans of mail addresses and phone numbers in ``text``."""
+    return _find_contact_spans(text, country)
 
 
 def has_contact(text: str, *, country: str = "DE") -> bool:

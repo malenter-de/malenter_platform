@@ -28,7 +28,7 @@ from event_feeds.models import (
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
-_RECORD_KEYS: frozenset[str] = frozenset(
+_REQUIRED_RECORD_KEYS: frozenset[str] = frozenset(
     {
         "key",
         "event_key",
@@ -46,6 +46,7 @@ _RECORD_KEYS: frozenset[str] = frozenset(
         "licence",
     }
 )
+_RECORD_KEYS: frozenset[str] = _REQUIRED_RECORD_KEYS | frozenset({"text"})
 _NOTE_KEYS: frozenset[str] = frozenset({"code", "record", "field"})
 _READING_KEYS: frozenset[str] = frozenset(
     {"fetched_at", "address", "sha256", "state", "complete", "records", "notes"}
@@ -132,13 +133,15 @@ def _encode_record(record: EventRecord) -> dict[str, Any]:
         ),
         "status": record.status,
         "licence": record.licence,
+        "text": record.text,
     }
 
 
 def _decode_record(raw: object) -> EventRecord:
     if not isinstance(raw, Mapping):
         raise ReadingValidationError("record must be a JSON object")
-    if set(raw.keys()) != _RECORD_KEYS:
+    raw_keys = set(raw.keys())
+    if not (_REQUIRED_RECORD_KEYS <= raw_keys <= _RECORD_KEYS):
         raise ReadingValidationError("record has missing or unexpected fields")
     categories_raw = raw["categories_text"]
     if not isinstance(categories_raw, list) or not all(isinstance(c, str) for c in categories_raw):
@@ -174,6 +177,7 @@ def _decode_record(raw: object) -> EventRecord:
         ),
         status=cast(Status, status_raw),
         licence=_optional_str(raw["licence"], "record.licence"),
+        text=_optional_str(raw.get("text"), "record.text"),
     )
 
 

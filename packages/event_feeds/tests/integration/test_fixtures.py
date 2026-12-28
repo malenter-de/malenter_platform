@@ -143,7 +143,7 @@ class TestInventedNeubachFixtures:
             r"^(?P<location>.+?)\s+am\s+(?P<date>\d{2}\.\d{2}\.\d{4}),\s+"
             r"(?P<start_time>\d{2}:\d{2})\s+Uhr\s+bis\s+(?P<end_time>\d{2}:\d{2})\s+Uhr$"
         )
-        reading, raw_json = _read_fixture(
+        reading, _raw_json = _read_fixture(
             "donation.rss",
             "rss",
             options={"zone": "Europe/Berlin", "rss": {"title_pattern": pattern}},
@@ -157,7 +157,7 @@ class TestInventedNeubachFixtures:
             at=datetime(2027, 1, 14, 19, 0, tzinfo=BERLIN), zone="Europe/Berlin"
         )
         assert reading.records[0].location_text == "12345 Neubach"
-        assert "Mehrzweckhalle" not in raw_json
+        assert reading.records[0].text == "- Schulstraße 2 - Mehrzweckhalle"
 
     def test_tourism_destination_one_multi_interval_series_and_licences(self) -> None:
         reading, raw_json = _read_fixture("tourism.json", "destination_one")
@@ -180,6 +180,7 @@ class TestInventedNeubachFixtures:
         assert by_key["e_2003#2027-02-25T19:30:00+01:00"].licence is None
         assert "tourismus@neubach.example" not in raw_json
         assert "orga@neubach.example" not in raw_json
+        # Unlabelled destination.one texts entry (no rel="details"/"teaser") is ignored.
         assert "Werbebeschreibung" not in raw_json
 
     def test_tribe_paginated_fixture(self) -> None:

@@ -62,6 +62,7 @@ type NoteField = Literal[
     "url",
     "categories_text",
     "licence",
+    "text",
 ]
 
 VALID_STATES: frozenset[str] = frozenset(
@@ -117,6 +118,7 @@ VALID_NOTE_FIELDS: frozenset[str] = frozenset(
         "url",
         "categories_text",
         "licence",
+        "text",
     }
 )
 
@@ -211,6 +213,7 @@ class EventRecord:
     status: Status = "unstated"
     licence: str | None = None
     event_key: str = ""
+    text: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.key, str) or not self.key:
@@ -248,6 +251,8 @@ class EventRecord:
             raise ReadingValidationError("record.status is not valid")
         if self.licence is not None and not isinstance(self.licence, str):
             raise ReadingValidationError("record.licence must be a string or null")
+        if self.text is not None and (not isinstance(self.text, str) or not self.text.strip()):
+            raise ReadingValidationError("record.text must be a non-empty string or null")
 
 
 @dataclass(frozen=True, slots=True)

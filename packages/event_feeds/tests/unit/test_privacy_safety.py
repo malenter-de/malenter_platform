@@ -31,15 +31,15 @@ def _fetch(data: bytes) -> FetchMeta:
 
 @pytest.mark.unit
 class TestPrivacyAndNoQuotedContent:
-    """Req 10: no description, organiser, contact, mail, phone, or quoted file content."""
+    """Req 10: no organiser, contact, mail, phone, or quoted file content; text strips contacts."""
 
-    def test_no_description_organiser_contact_mail_or_phone_reaches_reading(self) -> None:
+    def test_no_organiser_contact_mail_or_phone_reaches_reading(self) -> None:
         desc_tok = "DESC_MARKER_ALPHA"
         org_tok = "ORGANISER_MARKER_BETA"
         contact_tok = "CONTACT_MARKER_GAMMA"
         mail_tok = "secret.person@neubach.example"
         phone_tok = "+49 555 0192837"
-        forbidden = (desc_tok, org_tok, contact_tok, mail_tok, phone_tok)
+        forbidden = (org_tok, contact_tok, mail_tok, phone_tok)
 
         ical_raw = (
             f"BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:p1\n"
@@ -58,7 +58,7 @@ class TestPrivacyAndNoQuotedContent:
             f"<managingEditor>{mail_tok} ({org_tok})</managingEditor>"
             f"<item><guid>p2</guid><title>Public Concert</title>"
             f"<pubDate>Sat, 01 May 2027 18:00:00 +0000</pubDate>"
-            f"<description>{desc_tok} {contact_tok} {phone_tok} {mail_tok}</description>"
+            f"<description>{desc_tok} {phone_tok} {mail_tok}</description>"
             f"<author>{mail_tok} ({org_tok})</author>"
             f"<link>mailto:{mail_tok}</link>"
             f"</item></channel></rss>"
@@ -103,7 +103,13 @@ class TestPrivacyAndNoQuotedContent:
                         "id": 1,
                         "title": "Public Concert",
                         "name": "Town Hall",
-                        "texts": [{"value": desc_tok}],
+                        "texts": [
+                            {
+                                "rel": "details",
+                                "type": "text/plain",
+                                "value": f"{desc_tok} {phone_tok}",
+                            }
+                        ],
                         "author": org_tok,
                         "email": mail_tok,
                         "phone": phone_tok,
@@ -169,6 +175,7 @@ class TestPrivacyAndNoQuotedContent:
         ):
             reading = read_bytes(raw, fetch=_fetch(raw), fmt=fmt)
             assert reading.state == "ok", f"unexpected state for {fmt}"
+            assert reading.records[0].text == f"{desc_tok} [Kontakt: siehe Quelle]", fmt
             dumped = reading_to_json(reading)
             for token in forbidden:
                 assert token not in dumped, f"leaked {token!r} in {fmt}"

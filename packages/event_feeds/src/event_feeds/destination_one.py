@@ -22,6 +22,7 @@ from event_feeds.normalize import (
     make_fallback_key,
     parse_int_count,
 )
+from event_feeds.text_clean import clean_event_text
 from event_feeds.times import event_time_sort_iso, parse_iso_event_time
 
 _FREQ_MAP: dict[str, str] = {
@@ -94,6 +95,52 @@ def _extract_licence(
                 )
                 if cleaned:
                     return cleaned
+    return None
+
+
+def _extract_text(
+    item: Mapping[str, Any], *, record_idx: int, notes: list[Note], country: str
+) -> str | None:
+    """Pick description from destination.one ``texts``: details plain > teaser plain > html."""
+    raw_texts = item.get("texts")
+    if not isinstance(raw_texts, list):
+        return None
+    buckets: dict[tuple[str, str], list[str]] = {
+        ("details", "plain"): [],
+        ("teaser", "plain"): [],
+        ("details", "html"): [],
+        ("teaser", "html"): [],
+    }
+    for entry in raw_texts:
+        if not isinstance(entry, Mapping):
+            continue
+        raw_val = entry.get("value")
+        if not isinstance(raw_val, str) or not raw_val.strip():
+            continue
+        raw_rel = entry.get("rel")
+        rel = raw_rel.strip().lower() if isinstance(raw_rel, str) else ""
+        if rel not in ("details", "teaser"):
+            continue
+        raw_type = entry.get("type")
+        mime = raw_type.split(";", 1)[0].strip().lower() if isinstance(raw_type, str) else ""
+        if mime in ("text/plain", ""):
+            buckets[(rel, "plain")].append(raw_val)
+        elif mime == "text/html":
+            buckets[(rel, "html")].append(raw_val)
+    for key in (
+        ("details", "plain"),
+        ("teaser", "plain"),
+        ("details", "html"),
+        ("teaser", "html"),
+    ):
+        for candidate in buckets[key]:
+            cand_notes: list[Note] = []
+            cleaned = clean_event_text(
+                candidate, record_idx=record_idx, notes=cand_notes, country=country
+            )
+            if cleaned is not None:
+                notes.extend(cand_notes)
+                return cleaned
     return None
 
 
@@ -325,6 +372,7 @@ def _parse_d1_item(
         item.get("categories"), record_idx=idx, notes=notes, country=country
     )
     licence = _extract_licence(item, record_idx=idx, notes=notes, country=country)
+    text = _extract_text(item, record_idx=idx, notes=notes, country=country)
     item_exdates = _extract_exceptions(
         item,
         target_zone=target_zone,
@@ -437,6 +485,7 @@ def _parse_d1_item(
                 recurrence_id=None,
                 status=final_status,
                 licence=licence,
+                text=text,
             )
         )
 

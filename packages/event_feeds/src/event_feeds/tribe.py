@@ -21,6 +21,7 @@ from event_feeds.normalize import (
     make_fallback_key,
     parse_int_count,
 )
+from event_feeds.text_clean import clean_event_text
 from event_feeds.times import parse_iso_event_time
 
 _TRIBE_STATUS_MAP: dict[str, Status] = {
@@ -227,6 +228,12 @@ def _parse_tribe_event(
     categories = _extract_categories(
         item.get("categories"), record_idx=idx, notes=notes, country=country
     )
+    raw_desc = item.get("description")
+    text = (
+        clean_event_text(raw_desc, record_idx=idx, notes=notes, country=country)
+        if isinstance(raw_desc, str)
+        else None
+    )
 
     return (
         EventRecord(
@@ -244,6 +251,7 @@ def _parse_tribe_event(
             recurrence_id=None,
             status=final_status,
             licence=None,
+            text=text,
         ),
         False,
     )

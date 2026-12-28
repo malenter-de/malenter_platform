@@ -22,6 +22,7 @@ from event_feeds.normalize import (
     finalize_records,
     make_fallback_key,
 )
+from event_feeds.text_clean import clean_event_text
 from event_feeds.times import parse_iso_event_time
 
 _EVENT_TYPES: frozenset[str] = frozenset(
@@ -282,6 +283,12 @@ def _parse_jsonld_event(
         if isinstance(raw_lic, str)
         else None
     )
+    raw_desc = obj.get("description")
+    text = (
+        clean_event_text(raw_desc, record_idx=idx, notes=notes, country=country)
+        if isinstance(raw_desc, str)
+        else None
+    )
 
     return (
         EventRecord(
@@ -299,6 +306,7 @@ def _parse_jsonld_event(
             recurrence_id=None,
             status=final_status,
             licence=licence,
+            text=text,
         ),
         False,
     )
