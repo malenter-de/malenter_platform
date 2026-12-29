@@ -32,11 +32,18 @@
 > Share, Change from three comparisons and All in one picture with one year
 > stepper, folded full table holding reference areas and their counting basis,
 > folded changes table, and compact list of all elections of the kind),
-> Turnout (`/wahlbeteiligung/`, with year selection on the line charts),
-> Municipal council, Coming elections with the `.ics` calendar, Direct votes
-> (`/abstimmungen/`), Data (`/daten/`), Method (`/methode/`), Glossary
-> (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. Still to
-> come: council/turnout rebuild (`P3`), shared web package extraction
+> Turnout (`/wahlbeteiligung/`, opening with headline sentences per kind,
+> neutral-colour TrendPanels for overall turnout 0–100 % and polling-card
+> share in its own card with shared stepper, dotted larger-area lines, break
+> reasons, and a folded table carrying reference rows and CSV download),
+> Municipal council (`/gemeindevertretung/`, opening with the majority
+> sentence, half circle with unified party marker shapes, comparison table
+> against the previous council including groups that lost all seats,
+> proportional seat strips for all councils, compact grouped member lines,
+> seats filled anew, and official links elsewhere), Coming elections with the
+> `.ics` calendar, Direct votes (`/abstimmungen/`), Data (`/daten/`), Method
+> (`/methode/`), Glossary (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and
+> `/openapi.yaml`. Still to come: shared web package extraction
 > (`web-shared`), mirrored copies (`wa-history-mirrors`), the state beside
 > state elections (`wa-reference-state`) and printed reports back to 1972
 > (`wa-history-reports`). What is decided already stands in
@@ -187,8 +194,8 @@ three groups as on the budget portal.
 │ │ Jedes Jahr ansehen ›  Landtag  Europa  Kreistag  Gemeinde│ │
 │ └──────────────────────────────────────────────────────────┘ │
 │                                                              │
-│ Wahlbeteiligung seit 1983      Gemeindevertretung            │
-│ [eine Linie je Wahlart]        [Satz + 25 Sitze]             │
+│ Wie viele gehen wählen?        Wer sitzt in der Gemeindevertretung?│
+│ [kompakte 0–100 %-Zeilen]      [Satz + Halbkreis mit 25 Sitzen]    │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -280,15 +287,22 @@ in another order ([the evidence](../research/elections-2026-12.md)).
 
 ### Council
 
-Twenty-five seats as a half circle of labelled groups with its table,
-the majority marked at thirteen; below it what changed since the election,
-each change with its official notice. Then four cards that lead to the
-official pages of Kreistag, Landtag, Bundestag and European Parliament.
-Nothing is copied from those.
+Opens with a headline sentence answering whether one party can decide alone.
+Below it stand the twenty-five seats as a half circle using each party's
+unified marker shape (so neutral local voter groups are told apart by shape as
+well as text, with the majority marked at thirteen) beside the comparison
+table against the previous council (including groups that lost all seats, and
+marking combined earlier groups truthfully as not stated). Next follow all
+councils as proportional seat strips whose width reflects the seat count with
+a majority notch (folding older councils once more than eight exist).
 
-The table names every member with group, functions and term. Address,
-telephone and mail are not shown; each name links to the member's page in
-the council's information system ("Kontakt im Ratsinformationssystem").
+Members are grouped by seat group in one compact line each — name, functions
+and entry date where different from election day. Address, telephone and mail
+are not shown; each name links to the member's page in the council's
+information system ("Kontakt im Ratsinformationssystem"). Below the members
+stand the seats filled anew since the election, each with its official notice,
+followed by four official links to Kreistag, Landtag, Bundestag and European
+Parliament. Nothing is copied from those.
 
 ## How it looks
 
