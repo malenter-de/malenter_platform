@@ -432,3 +432,144 @@ def test_midterm_change_without_election_group_stops_with_clear_error(helpers: A
         ("cdu", 3),
         ("spd", 2),
     ]
+
+
+def test_reference_leader_and_top_two_preserve_alliance_printed_name(helpers: Any) -> None:
+    """Review 2 Finding 3 & 8: alliance name (CDU/CSU) stays on led[].elections[], led[] and top_two."""
+    reg = load_party_registry()
+    ref_area = load_reference_registry().country
+    muni_opts = (helpers.make_option(1, "CDU"), helpers.make_option(2, "SPD"))
+
+    def _ref(el_date: date, filename: str, *, with_csu: bool) -> ReferenceTotalInput:
+        opts = [
+            ReferenceOptionInput(1, "CDU", "CDU", "list", 100),
+            ReferenceOptionInput(2, "SPD", "SPD", "list", 80),
+        ]
+        if with_csu:
+            opts.append(ReferenceOptionInput(3, "CSU", "CSU", "list", 40))
+        valid = sum(o.votes or 0 for o in opts)
+        return ReferenceTotalInput(
+            area=ref_area,
+            election_kind="federal",
+            election_date=el_date,
+            round=1,
+            source_key=f"src-{filename}",
+            sha256="b" * 64,
+            result_status="final",
+            contests=(
+                ReferenceContestInput(
+                    contest_kind="second_vote",
+                    contest_position=1,
+                    bases=(
+                        ReferenceBasisInput(
+                            basis="all",
+                            districts=2,
+                            entitled=valid * 2,
+                            entitled_with_card=0,
+                            voters=valid,
+                            voters_with_card=0,
+                            invalid=0,
+                            valid=valid,
+                            options=tuple(opts),
+                        ),
+                    ),
+                ),
+            ),
+            notes=(),
+            reader="test",
+            filename=filename,
+        )
+
+    def _fed(slug: str, dt: date, ref_in: ReferenceTotalInput) -> Any:
+        return replace(
+            helpers.make_election(
+                slug,
+                kind="federal",
+                election_date=dt,
+                contests=(ContestRow(kind="second_vote", position=1, options=muni_opts),),
+                units=(
+                    helpers.make_unit(
+                        "001",
+                        contest_kind="second_vote",
+                        postal_mode="included",
+                        entitled=200,
+                        voters=100,
+                        invalid=0,
+                        valid=100,
+                        votes=((1, 60), (2, 40)),
+                    ),
+                ),
+            ),
+            references=(ref_in,),
+        )
+
+    ars = "039990009043"
+    acc = (
+        AcceptedCheck(
+            election="bundestagswahl-2021",
+            check="reference_official_total",
+            reason=BilingualText(de="Test", en="Test"),
+        ),
+        AcceptedCheck(
+            election="bundestagswahl-2025",
+            check="reference_official_total",
+            reason=BilingualText(de="Test", en="Test"),
+        ),
+    )
+    # 1. Both elections carry CDU/CSU alliance: led, led.elections and top_two all name "CDU/CSU".
+    data_both = prepare_wahlen_data(
+        area=AreaConfig(ars=ars, name="Allianzort", level="municipality"),
+        elections=(
+            _fed(
+                "bundestagswahl-2021",
+                date(2021, 9, 26),
+                _ref(date(2021, 9, 26), "b21.zip", with_csu=True),
+            ),
+            _fed(
+                "bundestagswahl-2025",
+                date(2025, 2, 23),
+                _ref(date(2025, 2, 23), "b25.zip", with_csu=True),
+            ),
+        ),
+        party_registry=reg,
+        places_config=_one_place_cfg(),
+        release=helpers.test_release,
+        accepted_checks=acc,
+    )
+    for rf in (
+        get_history(data_both, ars, "federal")["reference_series"][0]["findings"][0],
+        next(k for k in get_place(data_both, ars, "mitte")["kinds"] if k["kind"] == "federal")[
+            "reference_series"
+        ][0]["findings"][0],
+    ):
+        assert rf["led"][0]["party"]["key"] == "cdu"
+        assert rf["led"][0].get("printed_name") == "CDU/CSU"
+        assert [e.get("printed_name") for e in rf["led"][0]["elections"]] == ["CDU/CSU", "CDU/CSU"]
+        assert rf["first"]["top_two"][0]["printed_name"] == "CDU/CSU"
+        assert rf["last"]["top_two"][0]["printed_name"] == "CDU/CSU"
+
+    # 2. Mixed: 2021 alliance "CDU/CSU", 2025 CDU alone -> per-election printed_name distinguishes them.
+    data_mix = prepare_wahlen_data(
+        area=AreaConfig(ars=ars, name="Allianzort", level="municipality"),
+        elections=(
+            _fed(
+                "bundestagswahl-2021",
+                date(2021, 9, 26),
+                _ref(date(2021, 9, 26), "b21.zip", with_csu=True),
+            ),
+            _fed(
+                "bundestagswahl-2025",
+                date(2025, 2, 23),
+                _ref(date(2025, 2, 23), "b25.zip", with_csu=False),
+            ),
+        ),
+        party_registry=reg,
+        places_config=_one_place_cfg(),
+        release=helpers.test_release,
+        accepted_checks=acc,
+    )
+    rf_mix = get_history(data_mix, ars, "federal")["reference_series"][0]["findings"][0]
+    assert rf_mix["led"][0].get("printed_name") is None
+    assert [e.get("printed_name") for e in rf_mix["led"][0]["elections"]] == ["CDU/CSU", None]
+    assert rf_mix["first"]["top_two"][0]["printed_name"] == "CDU/CSU"
+    assert rf_mix["last"]["top_two"][0]["printed_name"] is None
