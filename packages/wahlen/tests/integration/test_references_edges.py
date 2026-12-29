@@ -288,3 +288,115 @@ def test_non_numeric_foreign_count_reports_general_read_error_not_row_sum(
     assert "row check" not in note.lower()
     assert "could not be read completely" in note.lower()
     assert "abc" in note
+
+
+def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour(
+    tmp_path: Path,
+    helpers: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """A later reader error on the same SHA hides stale references for that municipality only."""
+    del sandbox_worker_if_no_bwrap
+    import csv
+    from datetime import UTC, datetime
+
+    from election_files import ElectionFileError
+    from malenter.instance import load_instance
+    from wahlen import freeze as freeze_mod
+    from wahlen.release import release
+
+    csv_text = _CSV_HEADER_BASE + "\n".join(
+        [
+            "1;01;0;55;0028;028;001;0;200;160;40;0;120;2;0;120;70;0;50;0;120;72;0;48",
+            "1;01;0;55;0028;028;901;5;0;0;0;0;60;60;0;60;30;0;30;0;60;28;0;32",
+            "2;09;1;62;0000;000;001;0;300;240;60;0;180;3;0;180;0;110;70;0;180;0;108;72",
+            "2;09;1;62;0000;000;901;5;0;0;0;0;40;40;0;40;0;25;15;0;40;0;22;18",
+        ]
+    )
+    arch = tmp_path / "archive"
+    zp = arch / "shared_ok.zip"
+    sha = helpers.write_federal_zip(zp, csv_member="btw25_wbz_ergebnisse.csv", csv_text=csv_text)
+
+    inst1 = _write_instance(
+        tmp_path,
+        name="nordheim",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="shared_ok.zip",
+        sha256=sha,
+        accept_ref=True,
+    )
+    inst2 = _write_instance(
+        tmp_path,
+        name="suedheim",
+        ars="091620000000",
+        source_id="sued-src",
+        filename="shared_ok.zip",
+        sha256=sha,
+        accept_ref=True,
+    )
+
+    conn = _load_fake_release_conn()()
+    for inst in (inst1, inst2):
+        load_election_file(
+            conn,
+            instance_dir=inst,
+            source_id="wahlen_bwl",
+            file_path=zp,
+            fetched_at="2026-12-28",
+        )
+    assert len(conn.reference_loads) == 1
+
+    # Now a stricter reader fails while summing the same archive for inst1.
+    def _fail_totals(*args: Any, **kwargs: Any) -> Any:
+        del args, kwargs
+        raise ElectionFileError("stricter reader rejected foreign row")
+
+    monkeypatch.setattr(freeze_mod, "total_federal_zip_sandboxed", _fail_totals)
+    load_election_file(
+        conn,
+        instance_dir=inst1,
+        source_id="wahlen_bwl",
+        file_path=zp,
+        fetched_at="2026-12-28",
+    )
+
+    out_f1 = tmp_path / "m1_files"
+    out_d1 = tmp_path / "m1_db"
+    fp1 = freeze_instance(
+        inst1, arch, out_f1, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+    )
+    dp1 = freeze_from_db(
+        conn, inst1, out_d1, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+    )
+    assert [p.relative_to(out_f1) for p in fp1] == [p.relative_to(out_d1) for p in dp1]
+    for f_file, d_file in zip(fp1, dp1, strict=True):
+        assert f_file.read_bytes() == d_file.read_bytes()
+
+    d1_detail = json.loads(
+        (out_d1 / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text("utf-8")
+    )
+    assert d1_detail["references"] == []
+    assert d1_detail["references_reason"] is not None
+
+    rel1 = release(
+        conn,
+        load_instance(inst1),
+        released_by="test",
+        out_dir=tmp_path / "rel1",
+        released_at=datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC),
+    )
+    assert rel1.out_dir is not None
+    assert list(csv.DictReader((rel1.out_dir / "references.csv").open(encoding="utf-8"))) == []
+
+    # Neighbour inst2 (whose load succeeded) still keeps its shared reference row untouched.
+    out_d2 = tmp_path / "m2_db"
+    freeze_from_db(
+        conn, inst2, out_d2, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+    )
+    d2_detail = json.loads(
+        (out_d2 / "v1/elections/091620000000/elections/bundestagswahl-2025.json").read_text("utf-8")
+    )
+    assert len(d2_detail["references"]) == 1
+    assert d2_detail["references_reason"] is None
