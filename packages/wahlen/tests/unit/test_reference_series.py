@@ -8,6 +8,7 @@ import pytest
 
 from malenter.instance import AreaConfig
 from wahlen.answers import get_history, get_place, prepare_wahlen_data
+from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.math_rules import REASON_MISSING_ELECTION_BETWEEN, reason_zero_or_not_on_ballot
 from wahlen.model import (
     BilingualText,
@@ -386,3 +387,81 @@ def test_refused_basis_against_area_speaks_of_areas_not_elections() -> None:
         assert "elections" not in reason["en"].lower()
         assert "Gebiet" in reason["de"]
         assert "area" in reason["en"].lower()
+
+
+def test_place_reference_series_respects_declared_gap_without_middle_election() -> None:
+    """Finding 0(d): ``get_place`` breaks ``reference_series.joined`` across a declared gap."""
+    reg = _make_registry()
+    gap_note = BilingualText(de="Wahl 2025 fehlt im Archiv.", en="2025 election missing.")
+    gap = GapDef(
+        kind="federal",
+        from_date=date(2025, 1, 1),
+        to_date=date(2025, 12, 31),
+        missing="everything",
+        note=gap_note,
+    )
+    elections_gap = (
+        _make_election("test-2021", date(2021, 9, 26), local_c_votes=5),
+        _make_election("test-2029", date(2029, 9, 23), local_c_votes=6),
+    )
+    data_gap = prepare_wahlen_data(
+        release=ReleaseMeta("2026-01-01.1", "2026-01-01T00:00:00Z", "CC-BY-4.0"),
+        area=AreaConfig(ars="910010001001", name="Testdorf", level="municipality"),
+        elections=elections_gap,
+        places_config=_places_cfg(),
+        party_registry=reg,
+        gaps=(gap,),
+        official_totals={},
+    )
+    place = get_place(data_gap, "910010001001", "ort")
+    p_ref_a = next(
+        s
+        for s in place["kinds"][0]["reference_series"][0]["series"]
+        if s["party"]["key"] == "partei-a"
+    )
+    assert [p["election"] for p in p_ref_a["points"]] == ["test-2021", "test-2029"]
+    assert p_ref_a["points"][1]["joined"] is False
+    assert p_ref_a["points"][1]["break_reason"] == gap_note.to_dict()
+
+
+def test_unknown_reference_label_with_votes_fails_without_official_totals() -> None:
+    """Finding 0(d): unknown reference label with votes fails even when official_totals is empty."""
+    reg = _make_registry()
+    area = ReferenceAreaDef(
+        level="country",
+        key="900000000000",
+        name=BilingualText(de="Testland", en="Testland"),
+    )
+    basis_all = ReferenceBasisInput(
+        basis="all",
+        districts=2,
+        entitled=200,
+        entitled_with_card=10,
+        voters=150,
+        voters_with_card=10,
+        invalid=0,
+        valid=150,
+        options=(
+            ReferenceOptionInput(1, "Partei A", "A", "list", 138),
+            ReferenceOptionInput(2, "Unbekannte Liste", "UL", "list", 12),
+        ),
+    )
+    ref = ReferenceTotalInput(
+        area=area,
+        election_kind="federal",
+        election_date=date(2029, 9, 23),
+        round=1,
+        source_key="new-src",
+        sha256="1" * 64,
+        result_status="final",
+        contests=(ReferenceContestInput("second_vote", 2, (basis_all,)),),
+        filename="btw29_wbz.zip",
+    )
+    outcome = evaluate_reference_official_totals((ref,), party_registry=reg, official_totals={})
+    assert outcome is not None
+    assert outcome.passed is False
+    assert outcome.status == "failed"
+    assert outcome.note is not None
+    assert "UL" in outcome.note
+    assert "btw29_wbz.zip" in outcome.note
+    assert "900000000000" in outcome.note

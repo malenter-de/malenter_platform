@@ -337,3 +337,123 @@ def test_duplicate_reference_party_columns_reported_and_never_overwritten(
     assert against_de["points"] is None
     assert against_de["share_percent"] is None
     assert against_de["reason"] is not None
+
+
+def test_reference_reload_with_changed_vote_count_creates_new_version(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Finding 0(d): same SHA and reader label with a changed reference vote count writes version 2."""
+    del sandbox_worker_if_no_bwrap
+    from dataclasses import replace
+
+    from wahlen.freeze import read_verified_election_source
+    from wahlen.instance import load_elections_instance
+    from wahlen.load import load_election_input
+    from wahlen.load_source import load_publisher_source
+
+    hdr = _CSV_HEADER_WITH_UNKNOWN.replace(";Nur Sued - Erststimmen", "").replace(
+        ";Nur Sued - Zweitstimmen", ""
+    )
+    rows = [
+        "1;01;0;55;0028;028;001;0;200;160;40;0;120;2;0;120;70;0;50;0;120;72;0;48",
+        "1;01;0;55;0028;028;901;5;0;0;0;0;60;60;0;60;30;0;30;0;60;28;0;32",
+        "2;09;1;62;0000;000;001;0;300;240;60;0;180;3;0;180;0;110;70;0;180;0;108;72",
+        "2;09;1;62;0000;000;901;5;0;0;0;0;40;40;0;40;0;25;15;0;40;0;22;18",
+    ]
+    arch = tmp_path / "arch"
+    zp = arch / "ref_change.zip"
+    sha = helpers.write_federal_zip(
+        zp, csv_member="btw25_wbz_ergebnisse.csv", csv_text=hdr + "\n".join(rows)
+    )
+    inst = _write_instance(
+        tmp_path,
+        name="nord_payload_change",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="ref_change.zip",
+        sha256=sha,
+        accept_ref=True,
+    )
+    cfg = load_elections_instance(inst)
+    pub = load_publisher_source(inst, "wahlen_bwl")
+    decl = cfg.elections[0]
+    src_decl = decl.sources[0]
+    elec_in, actual_sha, file_bytes = read_verified_election_source(
+        decl,
+        src_decl,
+        file_path=zp,
+        companion_path=None,
+        ars=cfg.area.ars,
+        area_name=cfg.area.name,
+    )
+
+    conn = _load_fake_release_conn()()
+    conn.register_dataset()
+    load_election_input(
+        conn,
+        elec_in,
+        cfg=cfg,
+        publisher_source=pub,
+        source_decl=src_decl,
+        filename=zp.name,
+        sha256=actual_sha,
+        file_bytes=file_bytes,
+        fetched_at="2026-12-28",
+    )
+    assert len(conn.reference_loads) == 1
+    assert conn.reference_loads[0]["version"] == 1
+    assert conn.reference_loads[0]["is_current"] is True
+
+    # Mutate one option vote count in the reference payload while keeping SHA and reader identical.
+    orig_ref = elec_in.references[0]
+    updated_contests = []
+    for c in orig_ref.contests:
+        updated_bases = []
+        for b in c.bases:
+            if c.contest_kind == "second_vote" and b.basis == "all":
+                new_opts = tuple(
+                    replace(o, votes=(o.votes + 1 if o.votes is not None else None))
+                    if o.option_position == 1
+                    else o
+                    for o in b.options
+                )
+                updated_bases.append(replace(b, options=new_opts))
+            else:
+                updated_bases.append(b)
+        updated_contests.append(replace(c, bases=tuple(updated_bases)))
+    changed_ref = replace(orig_ref, contests=tuple(updated_contests))
+    elec_in_v2 = replace(elec_in, references=(changed_ref,))
+
+    load_election_input(
+        conn,
+        elec_in_v2,
+        cfg=cfg,
+        publisher_source=pub,
+        source_decl=src_decl,
+        filename=zp.name,
+        sha256=actual_sha,
+        file_bytes=file_bytes,
+        fetched_at="2026-12-28",
+    )
+    assert len(conn.reference_loads) == 2
+    assert conn.reference_loads[0]["is_current"] is False
+    assert conn.reference_loads[1]["version"] == 2
+    assert conn.reference_loads[1]["is_current"] is True
+
+    out_db = tmp_path / "out_v2"
+    freeze_from_db(
+        conn,
+        inst,
+        out_db,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+    )
+    detail = json.loads(
+        (out_db / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text("utf-8")
+    )
+    cdu_csu = next(
+        o for o in detail["references"][0]["result"][0]["options"] if o["alliance_key"] == "cdu-csu"
+    )
+    assert cdu_csu["votes"] == 231  # 72 + 28 + 108 + 22 + 1
