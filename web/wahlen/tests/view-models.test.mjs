@@ -15,11 +15,9 @@ import { parse as parseToml } from "smol-toml";
 import { getElection, getElections } from "../src/lib/api/client.ts";
 import { loadWahlenPortalConfigSync } from "../src/lib/portal-config.ts";
 import {
-	buildBarItems,
 	buildOverallResultsCsv,
 	buildPlacesTable,
 	buildSeatsCsv,
-	formatHomeTurnoutLine,
 	gapMissingLabel,
 	pickContest,
 	pickLeadingContest,
@@ -236,24 +234,6 @@ test("L1: two options sharing one party_key keep distinct figures in buildPlaces
 	assert.equal(oberdorf.cells[1].rawVotes, 145, "Candidate 1 must keep 145 votes");
 });
 
-test("L2: null vote count emits no trailing Stimmen/votes unit in buildBarItems", async () => {
-	const { catalogue, detail } = await withFixtureApi(async () => ({
-		catalogue: await getElections(FIXTURE_ARS),
-		detail: structuredClone(await getElection(FIXTURE_ARS, "europawahl-2024")),
-	}));
-	const contest = pickLeadingContest(detail);
-	assert.ok(contest);
-	contest.options[0].votes = null;
-
-	const deBars = buildBarItems(contest, catalogue.parties, "de");
-	assert.equal(deBars[0].votesText, "keine Angabe");
-	assert.equal(deBars[0].votesUnit, "", "Null vote count must have empty votesUnit in DE");
-
-	const enBars = buildBarItems(contest, catalogue.parties, "en");
-	assert.equal(enBars[0].votesText, "not stated");
-	assert.equal(enBars[0].votesUnit, "", "Null vote count must have empty votesUnit in EN");
-});
-
 test("L6: German CSVs use localised headers and basis labels without raw English tokens", async () => {
 	const { catalogue, btw, eu, gem } = await withFixtureApi(async () => ({
 		catalogue: await getElections(FIXTURE_ARS),
@@ -326,7 +306,7 @@ test("only a council's gap says that its seats are known", () => {
 	assert.equal(gapMissingLabel("mayor", "everything", "de"), "Keine amtlichen Zahlen vorliegend");
 });
 
-test("0.0 share with positive votes displays '< 0,1 %' on bars and places table while CSV keeps raw 0", async () => {
+test("0.0 share with positive votes displays '< 0,1 %' on places table while CSV keeps raw 0", async () => {
 	const { catalogue, detail } = await withFixtureApi(async () => ({
 		catalogue: await getElections(FIXTURE_ARS),
 		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
@@ -335,18 +315,12 @@ test("0.0 share with positive votes displays '< 0,1 %' on bars and places table 
 	assert.ok(contest);
 	const opt = contest.options.find((o) => !o.folded);
 	assert.ok(opt);
-	opt.share_percent = 0;
-	opt.votes = 2;
 	const placeContest = detail.places[0].contests.find((c) => c.kind === contest.kind);
 	assert.ok(placeContest);
 	const placeOpt = placeContest.options.find((o) => o.party_key === opt.party_key);
 	assert.ok(placeOpt);
 	placeOpt.share_percent = 0;
 	placeOpt.votes = 1;
-
-	const bars = buildBarItems(contest, catalogue.parties, "de");
-	const hitBar = bars.find((b) => b.fullName === opt.printed_name);
-	assert.equal(hitBar?.shareText, "<\u00A00,1\u00A0%");
 
 	const table = buildPlacesTable(detail, contest, catalogue.parties, "de");
 	assert.ok(table);
@@ -358,49 +332,152 @@ test("0.0 share with positive votes displays '< 0,1 %' on bars and places table 
 	assert.ok(csv.includes(",0,1,"), "Places CSV must keep raw 0 share figure");
 });
 
-test("L5: removed bar comparison line leaves no dead comparison exports or fields", async () => {
+test("removed bar exports leave no dead comparison or home-turnout exports", async () => {
 	const viewModels = await import("../src/lib/view-models.ts");
 	const termAnnotations = await import("../src/lib/term-annotations.ts");
-	assert.equal("resolveComparisonBanner" in viewModels, false, "resolveComparisonBanner must be removed");
-	assert.equal("annotateBarItems" in termAnnotations, false, "annotateBarItems must be removed");
-
-	const { catalogue, detail } = await withFixtureApi(async () => ({
-		catalogue: await getElections(FIXTURE_ARS),
-		detail: await getElection(FIXTURE_ARS, "bundestagswahl-2025"),
-	}));
-	const contest = pickLeadingContest(detail);
-	assert.ok(contest);
-	const bars = buildBarItems(contest, catalogue.parties, "de");
-	assert.equal("comparisonText" in bars[0], false, "BarItem must not carry comparisonText");
-	assert.equal("comparisonReason" in bars[0], false, "BarItem must not carry comparisonReason");
+	assert.equal("resolveComparisonBanner" in viewModels, false);
+	assert.equal("buildBarItems" in viewModels, false);
+	assert.equal("formatHomeTurnoutLine" in viewModels, false);
+	assert.equal("annotateBarItems" in termAnnotations, false);
 });
 
-test("M2 & L3: formatHomeTurnoutLine with basis=unknown and null turnout_percent reports voters and unstated postal basis", () => {
-	const contest = {
-		kind: "single",
-		leads: true,
-		question: null,
-		votes_per_voter: 1,
-		turnout: {
-			basis: "unknown",
-			entitled: 9260,
-			voters: 5523,
-			turnout_percent: null,
-			ballot_box_percent: null,
-			with_card: null,
-			with_card_percent: null,
-			valid: 5398,
-			invalid: 125,
-		},
-		options: [],
+test("buildPlacesTable appends reference area rows on matching counting basis and preserves alliance subLabels", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+	const active = pickLeadingContest(detail);
+	assert.ok(active);
+	// Attach two invented larger areas (state + country) on ballot_box basis, with an alliance alias on CDU.
+	const allianceReason = {
+		de: "CDU und CSU bundesweit gemeinsam.",
+		en: "CDU and CSU combined nationally.",
 	};
-	const deLine = formatHomeTurnoutLine(contest, "de");
-	assert.doesNotMatch(deLine, /laut amtlicher Datei nicht ausgewiesen/);
-	assert.match(deLine, /5\.523/);
-	assert.match(deLine, /Briefwahl/);
+	const stateOpts = active.options.map((opt) => ({
+		party_key: opt.party_key,
+		printed_name: opt.printed_name,
+		printed_short: opt.printed_short,
+		votes: opt.votes,
+		share_percent: opt.share_percent,
+		folded: opt.folded,
+		against: [],
+	}));
+	const countryOpts = active.options.map((opt) => ({
+		party_key: opt.party_key,
+		printed_name: opt.party_key === "cdu" ? "CDU/CSU" : opt.printed_name,
+		printed_short: opt.party_key === "cdu" ? "CDU/CSU" : opt.printed_short,
+		votes: opt.votes,
+		share_percent: opt.share_percent,
+		folded: opt.folded,
+		against: [],
+	}));
+	const bbActive = detail.ballot_box_result.find((c) => c.kind === active.kind);
+	if (bbActive) {
+		for (const opt of bbActive.options) {
+			opt.against = [
+				{
+					area_key: "990000000000",
+					name: opt.printed_short ?? opt.printed_name,
+					share_percent: opt.share_percent,
+					points: 0,
+					reason: null,
+				},
+				{
+					area_key: "000000000000",
+					name: opt.party_key === "cdu" ? "CDU/CSU" : (opt.printed_short ?? opt.printed_name),
+					share_percent: opt.share_percent,
+					points: 0,
+					reason: opt.party_key === "cdu" ? allianceReason : null,
+				},
+			];
+		}
+	}
+	detail.references = [
+		{
+			area: { level: "state", key: "990000000000", name: { de: "Nordland", en: "Nordland" } },
+			result: [],
+			ballot_box_result: [
+				{
+					kind: active.kind,
+					leads: active.leads,
+					turnout: {
+						basis: "ballot_box",
+						entitled: 100000,
+						voters: 55000,
+						turnout_percent: null,
+						ballot_box_percent: 55.0,
+						with_card: null,
+						with_card_percent: null,
+						valid: 54000,
+						invalid: 1000,
+					},
+					options: stateOpts,
+				},
+			],
+			reason: null,
+			source_id: "s-nordland",
+		},
+		{
+			area: { level: "country", key: "000000000000", name: { de: "Republik", en: "Republic" } },
+			result: [],
+			ballot_box_result: [
+				{
+					kind: active.kind,
+					leads: active.leads,
+					turnout: {
+						basis: "ballot_box",
+						entitled: 500000,
+						voters: 270000,
+						turnout_percent: null,
+						ballot_box_percent: 54.0,
+						with_card: null,
+						with_card_percent: null,
+						valid: 268000,
+						invalid: 2000,
+					},
+					options: countryOpts,
+				},
+			],
+			reason: allianceReason,
+			source_id: "s-republic",
+		},
+	];
 
-	const enLine = formatHomeTurnoutLine(contest, "en");
-	assert.doesNotMatch(enLine, /not stated in the official source/i);
-	assert.match(enLine, /5,523/);
-	assert.match(enLine, /postal votes/i);
+	const tableDe = buildPlacesTable(detail, active, catalogue.parties, "de");
+	assert.ok(tableDe);
+	const refRows = tableDe.rows.filter((r) => r.kind === "reference");
+	assert.equal(refRows.length, 2);
+	assert.equal(refRows[0].label, "Nordland, Urne");
+	assert.equal(refRows[1].label, "Republik, Urne");
+	const cduIdx = tableDe.parties.findIndex((p) => p.shortName === "CDU");
+	assert.ok(cduIdx >= 0);
+	assert.equal(refRows[1].cells[cduIdx].subLabel, "CDU/CSU");
+	assert.equal(refRows[0].cells[cduIdx].subLabel, undefined);
+
+	const csvDe = decodeURIComponent(tableDe.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const [csvHeaderLine, ...csvBodyLines] = csvDe.split("\r\n");
+	const csvCols = csvHeaderLine.split(",");
+	assert.match(csvDe, /"Nordland, Urne",,an der Urne gezählt,/);
+	assert.match(csvDe, /"Republik, Urne",,an der Urne gezählt,/);
+
+	// H2: Alliance reference (CDU/CSU) must appear under its own named CSV columns, never under plain "CDU".
+	const cduColIdx = csvCols.indexOf("CDU (%)");
+	const allianceColIdx = csvCols.indexOf("CDU/CSU (%)");
+	assert.ok(allianceColIdx >= 0, `Places CSV header must name CDU/CSU (%): ${csvHeaderLine}`);
+	assert.ok(csvCols.includes("CDU/CSU (Stimmen)"), `Places CSV header must name CDU/CSU (Stimmen): ${csvHeaderLine}`);
+	const repLine = csvBodyLines.find((line) => line.startsWith('"Republik, Urne",'));
+	assert.ok(repLine, "Expected Republik CSV row");
+	// Simple CSV split for quoted first field ("Republik, Urne",...)
+	const repCells = [repLine.slice(1, repLine.indexOf('",')), ...repLine.slice(repLine.indexOf('",') + 2).split(",")];
+	assert.equal(repCells[cduColIdx], "", "Republik row must leave plain CDU (%) blank when figure is CDU/CSU");
+	assert.equal(repCells[cduColIdx + 1], "", "Republik row must leave plain CDU (Stimmen) blank when figure is CDU/CSU");
+	assert.ok(repCells[allianceColIdx].length > 0, "Republik row must place share under CDU/CSU (%)");
+	assert.ok(repCells[allianceColIdx + 1].length > 0, "Republik row must place votes under CDU/CSU (Stimmen)");
+
+	const tableEn = buildPlacesTable(detail, active, catalogue.parties, "en");
+	assert.ok(tableEn);
+	const refRowsEn = tableEn.rows.filter((r) => r.kind === "reference");
+	assert.equal(refRowsEn[1].label, "Republic, ballot box");
+	const csvEn = decodeURIComponent(tableEn.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(csvEn.split("\r\n")[0], /CDU\/CSU \(%\),CDU\/CSU \(votes\)/);
 });

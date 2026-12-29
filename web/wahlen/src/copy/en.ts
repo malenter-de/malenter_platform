@@ -4,6 +4,7 @@
 import { chartsEn } from "./charts-en.ts";
 import { dataEn } from "./data-en.ts";
 import type { Copy } from "./de.ts";
+import { findingsEn } from "./findings-en.ts";
 import { glossaryEn } from "./glossary-en.ts";
 import { methodEn } from "./method-en.ts";
 
@@ -131,25 +132,14 @@ export const en: Copy = {
 	missingVotesOnly: "No vote counts",
 	home: {
 		heading: "How did {municipality} vote?",
-		subtitle: "Official election results only. No forecasts, no commentary.",
+		subtitle: "Official results. No forecasts, no commentary.",
 		latestLabel: "Latest election · {date}",
 		fullResultLink: "Full result",
-		earlierHeading: "Earlier elections",
 		earlierEmpty: "No earlier elections are included in this release yet.",
-		allElectionsLink: "View all elections and gaps",
 		noElections: "No election results are included in this release yet.",
 		latestNoVotes: "No vote counts are included in this release for this election.",
-		turnoutAll: "{percent} voted: {voters} of {entitled} entitled voters.",
-		turnoutUnknown:
-			"{voters} voters counted; overall turnout is withheld because the source does not state whether postal votes are included.",
-		turnoutWithoutPostal: "{voters} voters counted ({basis}); overall turnout cannot be stated.",
-		turnoutBallotBox: "{percent} voted at the ballot box ({voters} of {entitled} entitled voters).",
-		turnoutFallback: "Turnout is not stated in the official source.",
-		strongestThreeLabel: "Strongest three",
 		seatsSummary: "{total} seats",
 		placesHeading: "How did your place vote?",
-		placesLead: "Choose your village or district to see its results over the years alongside the whole municipality.",
-		allPlacesLink: "All places and polling districts",
 		turnoutHeading: "Turnout",
 		turnoutHeadingSince: "Turnout since {year}",
 		turnoutDetailLink: "Full turnout and postal-voting history",
@@ -157,8 +147,6 @@ export const en: Copy = {
 		turnoutLastWithoutOverall: "{kind} ({year}): {voters} voters ({basis})",
 		turnoutMiniAria: "Turnout by election kind over the years in {municipality}",
 		nextElectionHeading: "Next election",
-		nextElectionCalendar: "Add to calendar (ICS)",
-		nextElectionAllDates: "All dates",
 		councilHeading: "Municipal council",
 		councilLink: "Members and changes",
 		councilMoreGroups: "and more",
@@ -298,18 +286,12 @@ export const en: Copy = {
 	election: {
 		subtitle: "How {municipality} voted",
 		navLabel: "Switch between elections",
-		previousLink: "Previous: {title}",
-		nextLink: "Next: {title}",
 		allLink: "All elections",
 		contestSwitchLabel: "Choose vote type",
 		votesPerVoterNote: "Each entitled voter could cast up to {count} votes.",
-		basisPrefix: "Counting basis:",
 		votesUnit: "votes",
 		voteSingular: "vote",
 		notReported: "not stated",
-		otherToggle: "Expand other ({count} more options)",
-		otherAriaLabel: "Further options grouped under Other",
-		turnoutHeading: "Turnout and ballots",
 		turnoutPercentLabel: "Turnout",
 		turnoutBallotBoxLabel: "At the ballot box",
 		turnoutVotersOf: "{voters} of {entitled} entitled voters",
@@ -391,7 +373,7 @@ export const en: Copy = {
 		methodWithoutPostalNote:
 			"The official source for this election omits postal votes. Comparing it against a full total with postal votes would mislead and is omitted.",
 		methodComparisonNote:
-			"Changes are shown only where both elections share a comparable basis; otherwise the reason is stated in the section on gains and losses.",
+			"Changes are shown only where both elections share a comparable basis; otherwise the official reason stands directly below the result.",
 		checksPassed: "Arithmetic checks: all {count} checks passed.",
 		checksPassedWithPartial:
 			"Arithmetic checks: {passed} of {count} checks fully passed; {partial} partially compared.",
@@ -419,6 +401,7 @@ export const en: Copy = {
 			voters_within_entitled: "Voters within entitled voters",
 			places_complete: "Place coverage",
 			options_mapped: "Party mapping",
+			reference_official_total: "Official reference total",
 		},
 	},
 	sources: {
@@ -591,6 +574,7 @@ export const en: Copy = {
 	},
 	charts: chartsEn,
 	data: dataEn,
+	findings: findingsEn,
 	method: methodEn,
 	glossary: glossaryEn,
 };

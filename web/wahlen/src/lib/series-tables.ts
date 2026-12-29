@@ -220,6 +220,9 @@ export function buildCompareTableRows(params: {
 // stay "keine Angabe" / "not stated" so the short label never over-claims.
 const NEW_PARTY_DE_RE = /^(?:trat\b[^\n]*\bnicht\s+an|erstmals\s+angetreten)\b/i;
 const NEW_PARTY_EN_RE = /^(?:did\s+not\s+stand|stood\s+for\s+the\s+first\s+time|first\s+time)\b/i;
+const PLAIN_NEW_PARTY_DE_RE = /^(?:trat\s+bei\s+der\s+[^.,;:\n]+\s+nicht\s+an|erstmals\s+angetreten)\.?$/i;
+const PLAIN_NEW_PARTY_EN_RE =
+	/^(?:did\s+not\s+stand\s+(?:in|at)\s+the\s+[^.,;:\n]+|stood\s+for\s+the\s+first\s+time)\.?$/i;
 const AMBIGUOUS_ZERO_RE = /\bkeine\s+stimmen\b|\bno\s+votes\b/i;
 
 /** Whether an API comparison.reason unambiguously states the party did not stand previously. */
@@ -227,6 +230,12 @@ export function isNewPartyReason(reason: Text | null | undefined): boolean {
 	if (!reason) return false;
 	if (AMBIGUOUS_ZERO_RE.test(reason.de) || AMBIGUOUS_ZERO_RE.test(reason.en)) return false;
 	return NEW_PARTY_DE_RE.test(reason.de.trim()) || NEW_PARTY_EN_RE.test(reason.en.trim());
+}
+
+/** Whether a new-party reason says nothing beyond "did not stand in that previous election". */
+export function isPlainNewPartyReason(reason: Text | null | undefined): boolean {
+	if (!isNewPartyReason(reason) || !reason) return false;
+	return PLAIN_NEW_PARTY_DE_RE.test(reason.de.trim()) && PLAIN_NEW_PARTY_EN_RE.test(reason.en.trim());
 }
 
 export interface HistoryChangesColumn {

@@ -6,7 +6,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildPageList, headerNavItems, pathToRouteParam } from "../src/lib/pages.ts";
+import { buildPageList, headerNavItems, historyYearToken, pathToRouteParam } from "../src/lib/pages.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
@@ -130,4 +130,16 @@ test("headerNavItems includes elections, places and the council, and omits a cou
 		headerNavItems("en", { council: false }).map((item) => item.key),
 		["elections", "places"],
 	);
+});
+
+test("L3: historyYearToken returns 4-digit year normally and falls back to slug on same-year collisions or missing points", () => {
+	const points = [
+		{ election: "buergermeisterwahl-2016", date: "2016-05-08" },
+		{ election: "buergermeisterwahl-2016-stichwahl", date: "2016-05-29" },
+		{ election: "buergermeisterwahl-2022", date: "2022-05-08" },
+	];
+	assert.equal(historyYearToken(points, "buergermeisterwahl-2022"), "2022");
+	assert.equal(historyYearToken(points, "buergermeisterwahl-2016"), "buergermeisterwahl-2016");
+	assert.equal(historyYearToken(points, "buergermeisterwahl-2016-stichwahl"), "buergermeisterwahl-2016-stichwahl");
+	assert.equal(historyYearToken(points, "unknown-slug"), "unknown-slug");
 });

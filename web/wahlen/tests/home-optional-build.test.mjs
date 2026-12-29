@@ -86,19 +86,23 @@ test("Start page renders next election (with fixed-day ICS link) and council car
 		},
 	]) {
 		const html = await readFile(path.join(distDir, file), "utf8");
-		const nextCard = html.match(/<section[^>]*data-home-next-election[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.ok(nextCard.length > 0, `${locale}: Start missing next election card`);
+		const nextStrip = html.match(/<aside[^>]*data-home-next-election[\s\S]*?<\/aside>/)?.[0] ?? "";
+		assert.ok(nextStrip.length > 0, `${locale}: Start missing next election strip`);
 		const firstComing = coming.coming[0];
-		assert.ok(stripTags(nextCard).includes(firstComing.title[locale]), `${locale}: missing next title`);
-		assert.ok(stripTags(nextCard).includes(firstComing.when[locale]), `${locale}: missing next when`);
+		assert.ok(stripTags(nextStrip).includes(firstComing.title[locale]), `${locale}: missing next title`);
+		assert.ok(stripTags(nextStrip).includes(firstComing.when[locale]), `${locale}: missing next when`);
 		assert.match(
-			nextCard,
+			nextStrip,
 			new RegExp(`<time[^>]*datetime="${firstComing.from}"`),
 			`${locale}: fixed date must use <time>`,
 		);
-		assert.ok(stripTags(nextCard).includes(certaintyText), `${locale}: missing certainty label`);
-		assert.ok(nextCard.includes(`href="${datesHref}"`), `${locale}: missing dates link`);
-		assert.ok(nextCard.includes(`href="${icsHref}"`), `${locale}: fixed next election must link to ICS`);
+		assert.match(nextStrip, /data-certainty="fixed"/, `${locale}: strip carries certainty attribute`);
+		assert.ok(nextStrip.includes(`href="${datesHref}"`), `${locale}: missing dates link`);
+		// Full certainty label and ICS calendar download live on the Dates page.
+		const datesFile = locale === "de" ? "termine/index.html" : "en/dates/index.html";
+		const datesHtml = await readFile(path.join(distDir, datesFile), "utf8");
+		assert.ok(stripTags(datesHtml).includes(certaintyText), `${locale}: Dates page missing certainty label`);
+		assert.ok(datesHtml.includes(`href="${icsHref}"`), `${locale}: Dates page missing ICS link`);
 
 		const councilCard = html.match(/<section[^>]*data-home-council[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.ok(councilCard.length > 0, `${locale}: Start missing council card`);
@@ -112,7 +116,7 @@ test("Start page renders next election (with fixed-day ICS link) and council car
 		}
 		assert.ok(councilCard.includes(`href="${councilHref}"`), `${locale}: missing council link`);
 
-		assert.match(html, /class="home-pair home-pair-two"[^>]*data-home-top-pair/, `${locale}: top pair 2-col class`);
+		assert.match(html, /class="home-main-grid home-main-two"[^>]*data-home-main-grid/, `${locale}: main 2-col class`);
 		assert.match(
 			html,
 			/class="home-pair home-pair-two"[^>]*data-home-bottom-pair/,
@@ -156,14 +160,17 @@ test("Start page omits calendar ICS link when the next election has no fixed day
 			},
 		]) {
 			const html = await readFile(path.join(outDir, file), "utf8");
-			const nextCard = html.match(/<section[^>]*data-home-next-election[\s\S]*?<\/section>/)?.[0] ?? "";
-			assert.ok(nextCard.length > 0, `${locale}: expected next election card`);
-			assert.ok(stripTags(nextCard).includes(coming.coming[0].title[locale]), `${locale}: missing title`);
-			assert.ok(stripTags(nextCard).includes(coming.coming[0].when[locale]), `${locale}: missing when`);
-			assert.ok(stripTags(nextCard).includes(certaintyText), `${locale}: missing certainty label`);
-			assert.doesNotMatch(nextCard, /<time\b/, `${locale}: non-fixed date must not use <time>`);
-			assert.doesNotMatch(nextCard, /data-home-next-ics|\.ics/, `${locale}: non-fixed next election must omit ICS`);
-			assert.ok(nextCard.includes(`href="${datesHref}"`), `${locale}: must still link to dates page`);
+			const nextStrip = html.match(/<aside[^>]*data-home-next-election[\s\S]*?<\/aside>/)?.[0] ?? "";
+			assert.ok(nextStrip.length > 0, `${locale}: expected next election strip`);
+			assert.ok(stripTags(nextStrip).includes(coming.coming[0].title[locale]), `${locale}: missing title`);
+			assert.ok(stripTags(nextStrip).includes(coming.coming[0].when[locale]), `${locale}: missing when`);
+			assert.match(nextStrip, /data-certainty="calculated"/, `${locale}: non-fixed strip carries calculated certainty`);
+			assert.doesNotMatch(nextStrip, /<time\b/, `${locale}: non-fixed date must not use <time>`);
+			assert.doesNotMatch(nextStrip, /data-home-next-ics|\.ics/, `${locale}: non-fixed next election must omit ICS`);
+			assert.ok(nextStrip.includes(`href="${datesHref}"`), `${locale}: must still link to dates page`);
+			const datesFile = locale === "de" ? "termine/index.html" : "en/dates/index.html";
+			const datesHtml = await readFile(path.join(outDir, datesFile), "utf8");
+			assert.ok(stripTags(datesHtml).includes(certaintyText), `${locale}: Dates page missing certainty label`);
 		}
 
 		await assertAllInternalLinksResolve(outDir, "non-fixed next election");
@@ -268,21 +275,11 @@ test("Req 5: instance builds cleanly without each optional file and without all 
 				for (const marker of sc.absentStartMarkers) {
 					assert.ok(!html.includes(marker), `${sc.name} (${file}): unexpected marker "${marker}"`);
 				}
-				if (!sc.expectTopPair) {
-					assert.ok(!html.includes("data-home-top-pair"), `${sc.name} (${file}): top pair wrapper must be omitted`);
-				} else if (sc.expectTopTwoCol) {
-					assert.match(
-						html,
-						/class="home-pair home-pair-two"[^>]*data-home-top-pair/,
-						`${sc.name} (${file}): top 2col`,
-					);
-				} else {
-					assert.doesNotMatch(
-						html,
-						/class="home-pair home-pair-two"[^>]*data-home-top-pair/,
-						`${sc.name} (${file}): top pair must close up to 1 column`,
-					);
-				}
+				assert.match(
+					html,
+					/class="home-main-grid home-main-two"[^>]*data-home-main-grid/,
+					`${sc.name} (${file}): main grid keeps 2-col layout while other elections exist`,
+				);
 
 				if (sc.expectBottomTwoCol) {
 					assert.match(

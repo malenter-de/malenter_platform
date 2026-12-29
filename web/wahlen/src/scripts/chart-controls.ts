@@ -240,7 +240,7 @@ function initPlacesStrip(root: HTMLElement): void {
 	const liveEl = root.querySelector<HTMLElement>("[data-strip-live]");
 	const summaries = [...root.querySelectorAll<HTMLElement>("[data-strip-summary]")];
 	const placeSlugs = summaries.map((el) => el.dataset.stripSummary ?? "").filter((s) => s.length > 0);
-	let activeSlug = root.dataset.stripDefault ?? "";
+	let activeSlug = "";
 
 	const announce = (text: string | undefined) => {
 		if (!liveEl || !text) return;
@@ -265,6 +265,10 @@ function initPlacesStrip(root: HTMLElement): void {
 			const isMatch = Boolean(nextSlug && summary.dataset.stripSummary === nextSlug);
 			summary.hidden = !isMatch;
 			if (isMatch) activeSummary = summary;
+		}
+
+		for (const valEl of root.querySelectorAll<HTMLElement>("[data-strip-row-val]")) {
+			valEl.hidden = !nextSlug || valEl.dataset.stripRowVal !== nextSlug;
 		}
 
 		const tabTargetSlug = nextSlug || placeSlugs[0] || "";

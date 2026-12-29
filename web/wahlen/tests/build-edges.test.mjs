@@ -231,6 +231,12 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 		}
 		await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
 
+		// L1 (review_1): unknown basis on a Start other-elections row must also state its basis.
+		const gemPath = path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
+		const gem = JSON.parse(await readFile(gemPath, "utf8"));
+		gem.result[0].turnout.basis = "unknown";
+		await writeFile(gemPath, JSON.stringify(gem, null, 2), "utf8");
+
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `L2/L5/L6/L8 build failed:\n${res.stdout}\n${res.stderr}`);
 
@@ -244,7 +250,16 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 		// L5: Summary rows on / and /wahlen/ must state the counting basis beside their figures.
 		const homeDeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
 		const homeEuRow = homeDeHtml.match(/data-earlier-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.match(homeEuRow, /ohne Briefwahl/, "L5: start page earlier row must state without_postal basis");
+		const homeEuText = homeEuRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+		assert.match(homeEuText, /ohne Briefwahl/, "L5: start page earlier row must state without_postal basis");
+		const homeGemRow = homeDeHtml.match(/data-earlier-row="gemeindewahl-2023"[\s\S]*?<\/li>/)?.[0] ?? "";
+		const homeGemText = homeGemRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+		assert.match(homeGemText, /Briefwahl unklar/, "L1: start page earlier row must state unknown basis");
+
+		const homeEnHtml = await readFile(path.join(outDir, "en/index.html"), "utf8");
+		const homeEnGemRow = homeEnHtml.match(/data-earlier-row="gemeindewahl-2023"[\s\S]*?<\/li>/)?.[0] ?? "";
+		const homeEnGemText = homeEnGemRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+		assert.match(homeEnGemText, /postal votes unclear/i, "L1 EN: start page earlier row must state unknown basis");
 
 		const listDeHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
 		const listEuRow = listDeHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
@@ -341,16 +356,18 @@ test("L4 & L5: partial and not_compared checks render bilingual reasons in DE an
 
 		const deHtml = await readFile(path.join(outDir, "wahl/europawahl-2024/index.html"), "utf8");
 		const deMethod = deHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		const deMethodText = deMethod.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 		assert.doesNotMatch(deMethod, /nicht bestanden/, "L5 DE: must not count not_compared as failed");
 		assert.match(deMethod, /nicht verglichen/i, "L5 DE: must say nicht verglichen");
-		assert.match(deMethod, /unterschiedliche Zählgrundlage/, "L4 DE: must render German reason");
+		assert.match(deMethodText, /unterschiedliche Zählgrundlage/, "L4 DE: must render German reason");
 		assert.doesNotMatch(deMethod, /different counting basis/, "L4 DE: must not leak English note when reason exists");
 
 		const enHtml = await readFile(path.join(outDir, "en/election/europawahl-2024/index.html"), "utf8");
 		const enMethod = enHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		const enMethodText = enMethod.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 		assert.doesNotMatch(enMethod, /\bfailed\b/i, "L5 EN: must not count not_compared as failed");
 		assert.match(enMethod, /not compared/i, "L5 EN: must say not compared");
-		assert.match(enMethod, /different counting basis/, "L4 EN: must render English reason");
+		assert.match(enMethodText, /different counting basis/, "L4 EN: must render English reason");
 
 		const btwDe = await readFile(path.join(outDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
 		const btwDeMethod = btwDe.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
@@ -368,6 +385,58 @@ test("L4 & L5: partial and not_compared checks render bilingual reasons in DE an
 		assert.match(btwEnMethod, /municipality-total level only/, "L4 EN: must show English partial reason");
 		assert.match(btwEnMethod, /data-checks-failed/, "L1 EN: must render accepted failed check list");
 		assert.match(btwEnMethod, /Difference reviewed and accepted/, "L1 EN: must show English failed check reason");
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("Review 2 L4 & L5: Start shows references_reason for local latest election, and CountingBasis stays direct sibling of bars with votes_per_voter > 1", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-r2-l4-l5-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+		const catPath = path.join(apiDir, "v1/elections/039990001001.json");
+		const cat = JSON.parse(await readFile(catPath, "utf8"));
+		const gemIdx = cat.elections.findIndex((e) => e.slug === "gemeindewahl-2023");
+		assert.ok(gemIdx >= 0);
+		const [gemRef] = cat.elections.splice(gemIdx, 1);
+		cat.elections.unshift(gemRef);
+		await writeFile(catPath, JSON.stringify(cat, null, 2), "utf8");
+
+		const gemPath = path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
+		const gem = JSON.parse(await readFile(gemPath, "utf8"));
+		gem.references = [];
+		gem.references_reason = {
+			de: "Eine Gemeindewahl hat kein übergeordnetes Vergleichsgebiet.",
+			en: "A municipal election has no larger comparison area.",
+		};
+		gem.result[0].votes_per_voter = 3;
+		await writeFile(gemPath, JSON.stringify(gem, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `L4/L5 build failed:\n${res.stdout}\n${res.stderr}`);
+
+		for (const [rel, expectedReason] of [
+			["index.html", "Eine Gemeindewahl hat kein übergeordnetes Vergleichsgebiet."],
+			["en/index.html", "A municipal election has no larger comparison area."],
+		]) {
+			const html = await readFile(path.join(outDir, rel), "utf8");
+			const latestCard = html.match(/data-latest-election[\s\S]*?<\/article>/)?.[0] ?? "";
+			assert.match(latestCard, /data-references-reason/, `${rel}: L4 Start must print references_reason`);
+			assert.ok(latestCard.includes(expectedReason), `${rel}: L4 Start must include "${expectedReason}"`);
+			// L5: CountingBasis must be the immediate previous sibling of .pr-grid-wrap even when votes_per_voter > 1.
+			const basisEnd = latestCard.indexOf("</details>", latestCard.indexOf("data-counting-basis"));
+			const gridStart = latestCard.indexOf('<div class="pr-grid-wrap', basisEnd);
+			assert.ok(basisEnd > 0 && gridStart > basisEnd, `${rel}: missing basis or pr-grid-wrap`);
+			const between = latestCard.slice(basisEnd + "</details>".length, gridStart).trim();
+			assert.equal(between, "", `${rel}: L5 CountingBasis must stand directly above .pr-grid-wrap, found: ${between}`);
+			assert.match(latestCard, /3\s+Stimmen|3\s+votes/, `${rel}: votes_per_voter note must still appear in the card`);
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

@@ -1,17 +1,18 @@
 ---
 // Single place view rendered at `/ort/<slug>/`, `/ort/<slug>/<kind>/`,
 // `/en/place/<slug>/`, `/en/place/<slug>/<kind>/` (and non-leading contests).
-// Zero-JS place switcher, kind & contest link switches, interactive party line
-// chart with readout/party focus/share-votes switch, gains and losses from
-// election to election, place-vs-municipality paired lines on the same basis,
-// every election as a row, year-by-year district membership with evidence, and
-// official sources.
+// Result part rebuilt per Concept section 2 (Village) & 3.1/3.8/3.9:
+// opens with headline sentences comparing the place to the municipality and
+// larger reference area(s), followed by the latest result card with unified
+// PartyRows (municipality tick + reference triangle(s) + change), one turnout
+// & small-numbers paragraph, and a link to all places of that election.
 import ChangesTableFold from "../components/ChangesTableFold.astro";
 import ChartControlsScript from "../components/ChartControlsScript.astro";
 import GainsLossesChart from "../components/GainsLossesChart.svelte";
 import LineChart from "../components/LineChart.svelte";
+import PartyRows from "../components/PartyRows.svelte";
 import PlaceCompareSection from "../components/PlaceCompareSection.astro";
-import PlacesStripChart from "../components/PlacesStripChart.svelte";
+import SentenceText from "../components/SentenceText.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
@@ -25,10 +26,12 @@ import type {
 	TurnoutHistory,
 } from "../lib/api/client.ts";
 import { buildPlaceInteractiveModel } from "../lib/chart-readout-models.ts";
+import { buildPlaceResultSentences, buildPlaceTurnoutParagraph } from "../lib/finding-sentences.ts";
 import { formatCount, isoYear } from "../lib/format.ts";
 import { buildPlaceGainsLossesModel } from "../lib/gains-losses-models.ts";
 import { homePath, placePath, placesPath, turnoutPath } from "../lib/pages.ts";
-import { buildPlacesStripModel, pickLatestPlaceStripElection } from "../lib/places-strip-models.ts";
+import { buildPartyRowsModel } from "../lib/party-rows-models.ts";
+import { pickLatestPlaceResultForKind } from "../lib/place-latest-result.ts";
 import {
 	buildMunicipalityPostalContext,
 	buildPlaceElectionRows,
@@ -57,6 +60,7 @@ interface Props {
 const { locale, catalogue, detailsBySlug, placeList, placeDetail, turnoutHistory, activeKind, activeContest } =
 	Astro.props;
 const t = copy[locale];
+const fr = t.findings.rows;
 const dataLang = locale === "de" ? undefined : "de";
 const termTracker = createPageTermTracker(locale, `place-${placeDetail.slug}`);
 
@@ -83,6 +87,17 @@ const seriesModel = resolvedKind
 	? buildPlaceSeriesModel(placeDetail, resolvedKind, activeContest, catalogue.parties, locale)
 	: null;
 
+const latestResult = resolvedKind
+	? pickLatestPlaceResultForKind({
+			placeDetail,
+			kind: resolvedKind,
+			activeContest: seriesModel?.contest ?? activeContest,
+			catalogue,
+			detailsBySlug,
+			locale,
+		})
+	: null;
+
 const postalContext = seriesModel?.usesBallotBox
 	? buildMunicipalityPostalContext(turnoutHistory, seriesModel.kind, locale)
 	: null;
@@ -107,6 +122,47 @@ const narrowMoreLabel =
 
 // Annotate running text strictly in DOM order so glossary first-use linking stays exact.
 const entitledMetaSegments = entitledMetaLine ? annotateTextWithTerms(entitledMetaLine, termTracker) : undefined;
+
+const latestSentences = latestResult
+	? buildPlaceResultSentences({
+			electionTitle: latestResult.detail.election.title[locale],
+			findings: latestResult.placeContest.findings,
+			basis: latestResult.placeContest.turnout.basis,
+			municipalityName: latestResult.detail.area.name,
+			municipalityFindings: latestResult.municipalityContest?.findings,
+			currentDate: latestResult.detail.election.date,
+			elections: catalogue.elections,
+			references: latestResult.detail.references,
+			locale,
+			termTracker,
+		})
+	: null;
+
+const latestPartyRowsModel = latestResult
+	? buildPartyRowsModel({
+			contest: latestResult.placeContest,
+			areaName: latestResult.detail.area.name,
+			areaArs: latestResult.detail.area.ars,
+			references: latestResult.detail.references,
+			referencesReason: latestResult.detail.references_reason,
+			parties: catalogue.parties,
+			elections: catalogue.elections,
+			currentDate: latestResult.detail.election.date,
+			locale,
+			isPlaceResult: true,
+			termTracker,
+		})
+	: null;
+
+const latestTurnoutParagraph = latestResult
+	? buildPlaceTurnoutParagraph({
+			turnout: latestResult.placeContest.turnout,
+			oneVoteMatters: latestResult.placeContest.findings?.one_vote_matters ?? false,
+			locale,
+			termTracker,
+		})
+	: null;
+
 const interactiveModel =
 	seriesModel && seriesModel.unfoldedSeries.length > 0
 		? buildPlaceInteractiveModel({
@@ -162,20 +218,6 @@ const placeChangesTable =
 				locale,
 			})
 		: null;
-const latestStripTarget = pickLatestPlaceStripElection(placeDetail, undefined, undefined, detailsBySlug);
-const placesStripModel = latestStripTarget
-	? buildPlacesStripModel({
-			detail: latestStripTarget.detail,
-			activeContest: latestStripTarget.contest,
-			activeContestIndex: latestStripTarget.contestIndex,
-			catalogue,
-			locale,
-			defaultPlaceSlug: placeDetail.slug,
-			showElectionContext: true,
-			showPostalBelowNote: false,
-			termTracker,
-		})
-	: null;
 ---
 
 <section class="section" data-place-detail={placeDetail.slug}>
@@ -240,6 +282,43 @@ const placesStripModel = latestStripTarget
 					</a>
 				))}
 			</nav>
+		)}
+
+		{latestSentences && (latestSentences.lead || latestSentences.change || latestSentences.against.length > 0) && (
+			<div class="place-findings" data-place-findings>
+				{latestSentences.lead && (
+					<p class="wa-finding">
+						<SentenceText sentence={latestSentences.lead} />
+					</p>
+				)}
+				{latestSentences.change && (
+					<p class="wa-finding">
+						<SentenceText sentence={latestSentences.change} />
+					</p>
+				)}
+				{latestSentences.against.map((sent) => (
+					<p class="wa-finding" data-place-against-finding>
+						<SentenceText sentence={sent} />
+					</p>
+				))}
+			</div>
+		)}
+
+		{latestResult && latestPartyRowsModel && (
+			<section class="chart-card arbo-surface" data-place-latest-result={latestResult.detail.election.slug}>
+				<h2 class="display-md">{latestResult.detail.election.title[locale]}</h2>
+				<PartyRows model={latestPartyRowsModel} locale={locale} dataLang={dataLang} />
+				{latestTurnoutParagraph && (
+					<p class="pr-note tnum" data-place-turnout-note>
+						<SentenceText sentence={latestTurnoutParagraph} />
+					</p>
+				)}
+				<div>
+					<a class="text-link" href={latestResult.electionHref} data-place-all-places-link>
+						{fr.placeAllPlacesLink}&#x2060;<span aria-hidden="true">›</span>
+					</a>
+				</div>
+			</section>
 		)}
 
 		{seriesModel ? (
@@ -325,14 +404,6 @@ const placesStripModel = latestStripTarget
 		)}
 	</div>
 </section>
-
-{placesStripModel && (
-	<section class="section rule-top" data-place-strip-section>
-		<div class="wrap section-stack">
-			<PlacesStripChart model={placesStripModel} locale={locale} dataLang={dataLang} />
-		</div>
-	</section>
-)}
 
 {seriesModel && seriesModel.pairedComparisons.length > 0 && (
 	<PlaceCompareSection

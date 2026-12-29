@@ -1,0 +1,194 @@
+---
+// Compact 2-column (phone) / 4-column (desktop) turnout & ballot facts block
+// embedded inside the single result card on ElectionView.astro (Concept section 2).
+import { copy } from "../copy/index.ts";
+import type { Turnout } from "../lib/api/client.ts";
+import { formatCount, formatPercent } from "../lib/format.ts";
+import type { AnnotatedTurnout } from "../lib/term-annotations.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import TermText from "./TermText.astro";
+
+interface Props {
+	locale: Locale;
+	turnout: Turnout;
+	prevTurnout?: { readonly year: string; readonly turnout: Turnout } | null;
+	validAddedUp: boolean;
+	annotated: AnnotatedTurnout;
+}
+
+const { locale, turnout, prevTurnout = null, validAddedUp, annotated } = Astro.props;
+const t = copy[locale];
+const fr = t.findings.rows;
+
+const showPrevTurnout =
+	prevTurnout !== null &&
+	turnout.basis === "all" &&
+	prevTurnout.turnout.basis === "all" &&
+	prevTurnout.turnout.turnout_percent !== null;
+---
+
+{annotated.hasTurnoutFigures && (
+	<div class="election-facts-wrap" data-turnout-strip>
+		<dl class="election-facts tnum">
+			{turnout.turnout_percent !== null && annotated.primaryLabel ? (
+				<div class="ef-item">
+					<dt>
+						<TermText segments={annotated.primaryLabel} />
+					</dt>
+					<dd class="ef-val">{formatPercent(turnout.turnout_percent, locale)}</dd>
+					{annotated.primarySub && (
+						<dd class="ef-sub">
+							<TermText segments={annotated.primarySub} />
+						</dd>
+					)}
+				</div>
+			) : turnout.ballot_box_percent !== null && annotated.primaryLabel ? (
+				<div class="ef-item">
+					<dt>
+						<TermText segments={annotated.primaryLabel} />
+					</dt>
+					<dd class="ef-val">{formatPercent(turnout.ballot_box_percent, locale)}</dd>
+					{annotated.primarySub && (
+						<dd class="ef-sub">
+							<TermText segments={annotated.primarySub} />
+						</dd>
+					)}
+				</div>
+			) : turnout.voters !== null && annotated.primaryLabel ? (
+				<div class="ef-item">
+					<dt>
+						<TermText segments={annotated.primaryLabel} />
+					</dt>
+					<dd class="ef-val">{fill(t.election.turnoutVotersOnly, { voters: formatCount(turnout.voters, locale) })}</dd>
+					{annotated.primarySub && (
+						<dd class="ef-sub">
+							<TermText segments={annotated.primarySub} />
+						</dd>
+					)}
+				</div>
+			) : null}
+
+			{showPrevTurnout && prevTurnout && (
+				<div class="ef-item" data-prev-turnout>
+					<dt>{fill(fr.factsPrevTurnout, { year: prevTurnout.year })}</dt>
+					<dd class="ef-val">{formatPercent(prevTurnout.turnout.turnout_percent, locale)}</dd>
+					{prevTurnout.turnout.voters !== null && prevTurnout.turnout.entitled !== null && (
+						<dd class="ef-sub">
+							{fill(t.election.turnoutVotersOf, {
+								voters: formatCount(prevTurnout.turnout.voters, locale),
+								entitled: formatCount(prevTurnout.turnout.entitled, locale),
+							})}
+						</dd>
+					)}
+				</div>
+			)}
+
+			{annotated.withCardLabel && (
+				<div class="ef-item">
+					<dt>
+						<TermText segments={annotated.withCardLabel} />
+					</dt>
+					<dd class="ef-val">
+						{turnout.with_card_percent !== null
+							? formatPercent(turnout.with_card_percent, locale)
+							: formatCount(turnout.with_card, locale)}
+					</dd>
+					{annotated.withCardDetail && (
+						<dd class="ef-sub">
+							<TermText segments={annotated.withCardDetail} />
+						</dd>
+					)}
+				</div>
+			)}
+
+			{turnout.invalid !== null && annotated.invalidLabel ? (
+				<div class="ef-item" data-turnout-valid={turnout.valid !== null ? "" : undefined}>
+					<dt>
+						<TermText segments={annotated.invalidLabel} />
+					</dt>
+					<dd class="ef-val">{formatCount(turnout.invalid, locale)}</dd>
+					{turnout.valid !== null && (
+						<dd class="ef-sub" data-valid-derived={validAddedUp ? "" : undefined}>
+							{fill(validAddedUp ? fr.factsInvalidValidSummedSub : fr.factsInvalidValidSub, {
+								valid: formatCount(turnout.valid, locale),
+							})}
+						</dd>
+					)}
+				</div>
+			) : turnout.valid !== null && annotated.validLabel ? (
+				<div class="ef-item" data-turnout-valid>
+					<dt>
+						<TermText segments={annotated.validLabel} />
+					</dt>
+					<dd class="ef-val">{formatCount(turnout.valid, locale)}</dd>
+					{validAddedUp && (
+						<dd class="ef-sub ef-derived" data-valid-derived>
+							{t.election.validAddedUpNote}
+						</dd>
+					)}
+				</div>
+			) : null}
+		</dl>
+
+		{annotated.withoutPostalNote && (
+			<p class="pr-note">
+				<TermText segments={annotated.withoutPostalNote} />
+			</p>
+		)}
+	</div>
+)}
+
+<style>
+.election-facts-wrap {
+	display: grid;
+	gap: 0.3rem;
+	border-top: 1px solid var(--arbo-hairline);
+	padding-top: 0.45rem;
+}
+
+.election-facts {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.35rem 0.75rem;
+}
+
+@media (min-width: 48rem) {
+	.election-facts {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+
+.ef-item {
+	display: grid;
+	gap: 0.04rem;
+	align-content: start;
+}
+
+.ef-item dt {
+	font-size: 0.78rem;
+	color: var(--muted);
+	line-height: 1.25;
+}
+
+.ef-val {
+	margin: 0;
+	font-size: 1.04rem;
+	font-weight: 660;
+	color: var(--ink);
+	line-height: 1.2;
+}
+
+.ef-sub {
+	margin: 0;
+	font-size: 0.78rem;
+	color: var(--muted);
+	line-height: 1.25;
+}
+
+.ef-derived {
+	color: var(--area-text);
+	font-weight: 560;
+}
+</style>
