@@ -60,4 +60,5 @@ columns:
     nullable: true
     description: >-
       Verbatim reader error message when summing the reference area of this
-      file failed; null when no reference reader error occurred.
+      file failed; null when no reference reader error occurred. Rows loaded
+      before migration 0043 carry null until the election file is loaded again.

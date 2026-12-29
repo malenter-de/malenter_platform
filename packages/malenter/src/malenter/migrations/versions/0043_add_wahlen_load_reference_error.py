@@ -1,5 +1,11 @@
 """Store reference-area reader error directly on wahlen.load.
 
+Upgrade note: existing rows receive ``reference_error = NULL``. Any election
+loaded before migration 0043 whose reference archive failed to read must be
+loaded again so ``wahlen.load.reference_error`` is populated and database
+freezes emit the ``reference_official_total`` failure without slicing check
+notes.
+
 Revision ID: 0043
 Revises: 0042
 Create Date: 2026-12-29
@@ -22,7 +28,8 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
     (
         "COMMENT ON COLUMN wahlen.load.reference_error IS "
         "'Verbatim reader error message when summing the reference area of this file "
-        "failed; null when no reference reader error occurred.'"
+        "failed; null when no reference reader error occurred. Rows loaded before "
+        "migration 0043 carry null until the election file is loaded again.'"
     ),
     "RESET ROLE",
 )

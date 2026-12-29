@@ -398,11 +398,11 @@ components:
       additionalProperties: false
       required: [party_key, printed_name, printed_short, votes, share_percent]
       properties:
-        party_key: {type: [string, "null"]}
-        printed_name: {type: string}
-        printed_short: {type: [string, "null"]}
-        votes: {type: [integer, "null"]}
-        share_percent: {type: [number, "null"]}
+        party_key: {type: [string, "null"], description: "Canonical party or voter-group key when mapped; null for party-less candidates or unmapped labels."}
+        printed_name: {type: string, description: "Full ballot name as printed in the source."}
+        printed_short: {type: [string, "null"], description: "Short ballot label as printed in the source, or null when unstated."}
+        votes: {type: [integer, "null"], description: "Vote count for this option in the contest, or null when unstated."}
+        share_percent: {type: [number, "null"], description: "Share of valid votes rounded once half up to one decimal, or null when suppressed or unstated."}
     FindingChange:
       type: object
       description: One option with its signed percentage-point change against the previous election.
@@ -496,7 +496,7 @@ components:
         election: {type: string}
         date: {type: string, format: date}
         year: {type: integer}
-        tied: {type: boolean, description: "True when two or more parties shared first place in this election."}
+        tied: {type: boolean, description: "True when two or more options shared first place in this election."}
     SeriesLeader:
       type: object
       description: How often and in which elections an option (party or party-less candidate/list) finished first in a contest series.
@@ -544,7 +544,7 @@ components:
         contest: {type: string, enum: [first_vote, second_vote, single, question]}
         elections_count: {type: integer, minimum: 1, description: "Number of elections with a counted result in this contest series."}
         compared_elections_count: {type: integer, minimum: 0, description: "Number of elections in this contest series carrying at least one valid comparison (a portal shows the change view from 3 on)."}
-        led: {type: array, description: "Parties that placed first at least once, most elections first; ties counted for each and marked.", items: {$ref: "#/components/schemas/SeriesLeader"}}
+        led: {type: array, description: "Options (parties or party-less candidates/lists) that placed first at least once, most elections first; ties counted for each and marked.", items: {$ref: "#/components/schemas/SeriesLeader"}}
         first: {$ref: "#/components/schemas/SeriesElectionSnapshot"}
         last: {$ref: "#/components/schemas/SeriesElectionSnapshot"}
     PlacesLeaderPlace:
@@ -562,21 +562,21 @@ components:
       additionalProperties: false
       required: [party_key, printed_name, printed_short, count, places]
       properties:
-        party_key: {type: [string, "null"]}
-        printed_name: {type: string}
-        printed_short: {type: [string, "null"]}
-        count: {type: integer, minimum: 1}
-        places: {type: array, items: {$ref: "#/components/schemas/PlacesLeaderPlace"}}
+        party_key: {type: [string, "null"], description: "Canonical party or voter-group key when mapped; null for party-less options."}
+        printed_name: {type: string, description: "Full ballot name as printed in the source."}
+        printed_short: {type: [string, "null"], description: "Short ballot label as printed in the source, or null when unstated."}
+        count: {type: integer, minimum: 1, description: "Number of places in which this option placed first (ties counted for each tied leader)."}
+        places: {type: array, description: "Places led by this option, ordered by place slug.", items: {$ref: "#/components/schemas/PlacesLeaderPlace"}}
     PlaceShareRef:
       type: object
       description: One place's share and votes for a party at the low or high end of the spread.
       additionalProperties: false
       required: [slug, name, share_percent, votes]
       properties:
-        slug: {type: string}
-        name: {type: string}
-        share_percent: {type: [number, "null"]}
-        votes: {type: [integer, "null"]}
+        slug: {type: string, description: "Stable slug of the place matching `ElectionDetail.places[].slug`."}
+        name: {type: string, description: "Display name of the place."}
+        share_percent: {type: [number, "null"], description: "Option's share of valid votes in this place rounded once half up to one decimal; equal across all tied entries in `lowest` or `highest`."}
+        votes: {type: [integer, "null"], description: "Option's vote count in this place, or null when unstated."}
     AreaShareRef:
       type: object
       description: The municipality's share and votes on the same counting basis as the places.
@@ -683,7 +683,7 @@ components:
               direct_seats: {type: [integer, "null"]}
               women: {type: [integer, "null"], description: "Elected women as printed in the official seat table; null when unstated."}
               men: {type: [integer, "null"], description: "Elected men as printed in the official seat table; null when unstated."}
-              seat_change: {type: [integer, "null"], description: "Change in seats relative to the council term immediately before (present in `getCouncil`); null for the oldest term, for unseparated groups (`party_key` is null), or when absent from an earlier term that contains an unseparated group."}
+              seat_change: {type: [integer, "null"], description: "Change in seats relative to the council term immediately before (present in `getCouncil`): `seats - prev_seats` when `party_key` stood before, `+seats` (full seat count) when absent from a preceding term whose groups all carry a `party_key`, or null for the oldest term, for unseparated groups (`party_key` is null), or when absent from a preceding term that contains an unseparated group."}
     AreaList:
       type: object
       additionalProperties: false

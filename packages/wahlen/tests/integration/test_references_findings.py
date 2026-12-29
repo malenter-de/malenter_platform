@@ -457,3 +457,88 @@ def test_reference_reload_with_changed_vote_count_creates_new_version(
         o for o in detail["references"][0]["result"][0]["options"] if o["alliance_key"] == "cdu-csu"
     )
     assert cdu_csu["votes"] == 231  # 72 + 28 + 108 + 22 + 1
+
+
+def test_upgrade_0043_empty_reference_error_repaired_by_reload(
+    tmp_path: Path,
+    helpers: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Review 1 Finding 6: pre-0043 loads have NULL reference_error until reloaded."""
+    del sandbox_worker_if_no_bwrap
+    arch = tmp_path / "arch"
+    csv_text = _CSV_HEADER_WITH_UNKNOWN + "\n".join(_CSV_ROWS_WITH_UNKNOWN)
+    zp = arch / "btw25_bad.zip"
+    sha = helpers.write_federal_zip(zp, csv_member="btw25_wbz.csv", csv_text=csv_text)
+    inst = _write_instance(
+        tmp_path,
+        name="Upgradeort",
+        ars="010550028028",
+        source_id="src-up",
+        filename="btw25_bad.zip",
+        sha256=sha,
+        accept_ref=True,
+    )
+
+    def _boom(*_args: Any, **_kwargs: Any) -> Any:
+        from election_files import ElectionFileError
+
+        raise ElectionFileError("corrupt reference total")
+
+    monkeypatch.setattr("wahlen.freeze.total_federal_zip_sandboxed", _boom)
+
+    conn = _load_fake_release_conn()()
+    load_election_file(
+        conn,
+        instance_dir=inst,
+        source_id="wahlen_bwl",
+        election_source_id="src-up",
+        file_path=zp,
+        fetched_at="2026-12-28",
+    )
+    assert conn.loads[0]["reference_error"] == "corrupt reference total"
+
+    # Simulate a pre-0043 row where migration 0043 added reference_error as NULL.
+    conn.loads[0]["reference_error"] = None
+    out_before = tmp_path / "out_before_reload"
+    freeze_from_db(
+        conn,
+        inst,
+        out_before,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+    )
+    d_before = json.loads(
+        (out_before / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(
+            "utf-8"
+        )
+    )
+    assert d_before["references_reason"] is not None
+    assert not any(c["name"] == "reference_official_total" for c in d_before["checks"])
+
+    # Reloading the same file repairs reference_error and restores the check.
+    load_election_file(
+        conn,
+        instance_dir=inst,
+        source_id="wahlen_bwl",
+        election_source_id="src-up",
+        file_path=zp,
+        fetched_at="2026-12-28",
+    )
+    assert conn.loads[-1]["reference_error"] == "corrupt reference total"
+    out_after = tmp_path / "out_after_reload"
+    freeze_from_db(
+        conn,
+        inst,
+        out_after,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+    )
+    d_after = json.loads(
+        (out_after / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(
+            "utf-8"
+        )
+    )
+    ref_chk = next(c for c in d_after["checks"] if c["name"] == "reference_official_total")
+    assert "corrupt reference total" in ref_chk["note"]

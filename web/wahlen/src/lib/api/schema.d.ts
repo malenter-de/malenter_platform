@@ -377,10 +377,15 @@ export interface components {
 		};
 		/** @description Compact option summary carried by headline findings so a page never joins back into `options[]`. */
 		FindingOption: {
+			/** @description Canonical party or voter-group key when mapped; null for party-less candidates or unmapped labels. */
 			party_key: string | null;
+			/** @description Full ballot name as printed in the source. */
 			printed_name: string;
+			/** @description Short ballot label as printed in the source, or null when unstated. */
 			printed_short: string | null;
+			/** @description Vote count for this option in the contest, or null when unstated. */
 			votes: number | null;
+			/** @description Share of valid votes rounded once half up to one decimal, or null when suppressed or unstated. */
 			share_percent: number | null;
 		};
 		/** @description One option with its signed percentage-point change against the previous election. */
@@ -447,7 +452,7 @@ export interface components {
 			/** Format: date */
 			date: string;
 			year: number;
-			/** @description True when two or more parties shared first place in this election. */
+			/** @description True when two or more options shared first place in this election. */
 			tied: boolean;
 		};
 		/** @description How often and in which elections an option (party or party-less candidate/list) finished first in a contest series. */
@@ -486,7 +491,7 @@ export interface components {
 			elections_count: number;
 			/** @description Number of elections in this contest series carrying at least one valid comparison (a portal shows the change view from 3 on). */
 			compared_elections_count: number;
-			/** @description Parties that placed first at least once, most elections first; ties counted for each and marked. */
+			/** @description Options (parties or party-less candidates/lists) that placed first at least once, most elections first; ties counted for each and marked. */
 			led: components["schemas"]["SeriesLeader"][];
 			first: components["schemas"]["SeriesElectionSnapshot"];
 			last: components["schemas"]["SeriesElectionSnapshot"];
@@ -500,17 +505,26 @@ export interface components {
 		};
 		/** @description An option that placed first in one or more places of an election. */
 		PlacesLeader: {
+			/** @description Canonical party or voter-group key when mapped; null for party-less options. */
 			party_key: string | null;
+			/** @description Full ballot name as printed in the source. */
 			printed_name: string;
+			/** @description Short ballot label as printed in the source, or null when unstated. */
 			printed_short: string | null;
+			/** @description Number of places in which this option placed first (ties counted for each tied leader). */
 			count: number;
+			/** @description Places led by this option, ordered by place slug. */
 			places: components["schemas"]["PlacesLeaderPlace"][];
 		};
 		/** @description One place's share and votes for a party at the low or high end of the spread. */
 		PlaceShareRef: {
+			/** @description Stable slug of the place matching `ElectionDetail.places[].slug`. */
 			slug: string;
+			/** @description Display name of the place. */
 			name: string;
+			/** @description Option's share of valid votes in this place rounded once half up to one decimal; equal across all tied entries in `lowest` or `highest`. */
 			share_percent: number | null;
+			/** @description Option's vote count in this place, or null when unstated. */
 			votes: number | null;
 		};
 		/** @description The municipality's share and votes on the same counting basis as the places. */
@@ -599,7 +613,7 @@ export interface components {
 				women?: number | null;
 				/** @description Elected men as printed in the official seat table; null when unstated. */
 				men?: number | null;
-				/** @description Change in seats relative to the council term immediately before (present in `getCouncil`); null for the oldest term, for unseparated groups (`party_key` is null), or when absent from an earlier term that contains an unseparated group. */
+				/** @description Change in seats relative to the council term immediately before (present in `getCouncil`): `seats - prev_seats` when `party_key` stood before, `+seats` (full seat count) when absent from a preceding term whose groups all carry a `party_key`, or null for the oldest term, for unseparated groups (`party_key` is null), or when absent from a preceding term that contains an unseparated group. */
 				seat_change?: number | null;
 			}[];
 		};
