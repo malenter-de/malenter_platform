@@ -423,3 +423,66 @@ def test_party_name_permutation_invariance() -> None:
     assert [x["party"]["key"] for x in sf_orig["last"]["top_two"]] == [
         inv[x["party"]["key"]] for x in sf_perm["last"]["top_two"]
     ]
+
+    # Ties under permutation: exact ties keep the same set and sort neutrally by the permuted label,
+    # while a printed-point tie with unequal exact diffs keeps the exact leader first even when renamed last.
+    tie_prev = _contest(
+        [
+            _opt("p-alpha", "Alpha", 3000, 30.0, short="ALP"),
+            _opt("p-beta", "Beta", 3000, 30.0, short="BET"),
+        ],
+        valid=10000,
+    )
+    tie_curr = _contest(
+        [
+            _opt(
+                "p-alpha",
+                "Alpha",
+                4029,
+                40.3,
+                short="ALP",
+                comp_with="e1",
+                comp_points=10.3,
+                comp_votes=1029,
+            ),
+            _opt(
+                "p-beta",
+                "Beta",
+                4026,
+                40.3,
+                short="BET",
+                comp_with="e1",
+                comp_points=10.3,
+                comp_votes=1026,
+            ),
+        ],
+        valid=10000,
+    )
+    exact_tie_top = _contest(
+        [
+            _opt("p-alpha", "Alpha", 5000, 50.0, short="ALP"),
+            _opt("p-beta", "Beta", 5000, 50.0, short="BET"),
+        ],
+        valid=10000,
+    )
+    tie_prev_p = {**tie_prev, "options": [_remap_opt(o) for o in tie_prev["options"]]}
+    tie_curr_p = {**tie_curr, "options": [_remap_opt(o) for o in tie_curr["options"]]}
+    exact_tie_top_p = {
+        **exact_tie_top,
+        "options": [_remap_opt(o) for o in exact_tie_top["options"]],
+    }
+
+    ft_orig = compute_contest_findings(tie_curr, prev_contest=tie_prev)
+    ft_perm = compute_contest_findings(tie_curr_p, prev_contest=tie_prev_p)
+    assert ft_orig is not None and ft_perm is not None
+    # p-alpha -> p-zulu ("ZUL" > "YAN") STILL ranks first on exact diff (+10.29 > +10.26).
+    assert [g["option"]["party_key"] for g in ft_orig["largest_gain"]] == ["p-alpha", "p-beta"]
+    assert [inv[g["option"]["party_key"]] for g in ft_perm["largest_gain"]] == ["p-alpha", "p-beta"]
+
+    et_orig = compute_contest_findings(exact_tie_top)
+    et_perm = compute_contest_findings(exact_tie_top_p)
+    assert et_orig is not None and et_perm is not None
+    # Exact tie on votes: same set, neutrally ordered by current label ("ALP"<"BET" vs "YAN"<"ZUL").
+    assert [o["party_key"] for o in et_orig["most_votes"]] == ["p-alpha", "p-beta"]
+    assert [o["party_key"] for o in et_perm["most_votes"]] == ["p-yankee", "p-zulu"]
+    assert {inv[o["party_key"]] for o in et_perm["most_votes"]} == {"p-alpha", "p-beta"}

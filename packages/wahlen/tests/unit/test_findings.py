@@ -158,12 +158,12 @@ def test_folded_rest_exact_sum_and_share() -> None:
 
 
 def test_contest_findings_tie_at_top_and_tie_in_gains() -> None:
-    """Ties at the top and printed-point ties in gains/losses name all tied options."""
+    """Ties at the top and printed-point ties in gains/losses name all tied options in exact order."""
     # Previous election: valid = 10000; current: valid = 10000.
-    # Alpha: 3000 -> 4029 (+10.29 pp, printed +10.3)
-    # Beta:  3000 -> 4026 (+10.26 pp, printed +10.3) -> printed tie, Alpha ranks first by exact diff
-    # Gamma: 2000 -> 1000 (-10.00 pp, printed -10.0)
-    # Delta: 1945 ->  945 (-10.00 pp, printed -10.0) -> exact tie on loss
+    # Alpha: 3000 -> 4029 (+10.29 pp, printed +10.3) -> ties Beta at printed +10.3; Alpha first by exact diff.
+    # Beta:  3000 -> 4026 (+10.26 pp, printed +10.3)
+    # Gamma: 2000 -> 1000 (-10.00 pp, printed -10.0) -> exact tie with Delta; Gamma before Delta alphabetically.
+    # Delta: 1945 ->  945 (-10.00 pp, printed -10.0)
     prev = _contest(
         [
             _opt("a", "Alpha", 3000, 30.0),
@@ -176,15 +176,15 @@ def test_contest_findings_tie_at_top_and_tie_in_gains() -> None:
     curr = _contest(
         [
             _opt("b", "Beta", 4026, 40.3, comp_with="prev-1", comp_points=10.3, comp_votes=1026),
-            _opt("a", "Alpha", 4026, 40.3, comp_with="prev-1", comp_points=10.3, comp_votes=1029),
+            _opt("a", "Alpha", 4029, 40.3, comp_with="prev-1", comp_points=10.3, comp_votes=1029),
             _opt("c", "Gamma", 1000, 10.0, comp_with="prev-1", comp_points=-10.0, comp_votes=-1000),
-            _opt("d", "Delta", 948, 9.5, comp_with="prev-1", comp_points=-10.0, comp_votes=-1000),
+            _opt("d", "Delta", 945, 9.5, comp_with="prev-1", comp_points=-10.0, comp_votes=-1000),
         ],
         valid=10000,
     )
     f = compute_contest_findings(curr, prev_contest=prev)
     assert f is not None
-    assert [o["party_key"] for o in f["most_votes"]] == ["a", "b"]
+    assert [o["party_key"] for o in f["most_votes"]] == ["a"]
     assert f["change_state"] == "compared"
     assert f["compared_with"] == "prev-1"
     # Alpha had exact +10.29, Beta +10.26 -> both tied at printed +10.3, Alpha first.
@@ -192,13 +192,20 @@ def test_contest_findings_tie_at_top_and_tie_in_gains() -> None:
         ("a", 10.3),
         ("b", 10.3),
     ]
+    # Exact tie on -10.00 pp: Delta ("Delta") sorts strictly before Gamma ("Gamma").
     assert [(g["option"]["party_key"], g["points"]) for g in f["largest_loss"]] == [
         ("d", -10.0),
         ("c", -10.0),
-    ] or [(g["option"]["party_key"], g["points"]) for g in f["largest_loss"]] == [
-        ("c", -10.0),
-        ("d", -10.0),
     ]
+
+    # Exact tie at the top names both tied leaders in alphabetical order.
+    curr_tie_top = _contest(
+        [_opt("b", "Beta", 5000, 50.0), _opt("a", "Alpha", 5000, 50.0)],
+        valid=10000,
+    )
+    ft = compute_contest_findings(curr_tie_top)
+    assert ft is not None
+    assert [o["party_key"] for o in ft["most_votes"]] == ["a", "b"]
 
 
 def test_contest_findings_no_gain_no_loss_and_not_compared() -> None:
