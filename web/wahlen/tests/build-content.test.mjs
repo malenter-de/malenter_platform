@@ -71,6 +71,13 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 			`${rel}: start latest card missing turnout figure`,
 		);
 		assert.match(latestCard, /data-counting-basis/, `${rel}: start latest card missing counting basis`);
+		if (latest.result.length > 1) {
+			const expectedContest = locale === "de" ? "Zweitstimme" : "Second vote";
+			assert.ok(
+				latestText.includes(expectedContest),
+				`${rel}: start latest card must name active contest "${expectedContest}" when >1 contest exists`,
+			);
+		}
 
 		// Other elections: latest election of each other kind with strongest three, followed by the all-elections link.
 		const earlierMatches = [...html.matchAll(/data-earlier-row="([^"]+)"/g)].map((m) => m[1]);
@@ -96,6 +103,10 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 				assert.ok(
 					rowHtml.includes(formatPercent(opt.share_percent, locale)),
 					`${rel} ${slug}: missing chip share for ${shortName}`,
+				);
+				assert.ok(
+					rowHtml.includes(formatCount(opt.votes, locale)),
+					`${rel} ${slug}: missing chip vote count for ${shortName}`,
 				);
 			}
 		}

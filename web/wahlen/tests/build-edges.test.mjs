@@ -231,6 +231,12 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 		}
 		await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
 
+		// L1 (review_1): unknown basis on a Start other-elections row must also state its basis.
+		const gemPath = path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
+		const gem = JSON.parse(await readFile(gemPath, "utf8"));
+		gem.result[0].turnout.basis = "unknown";
+		await writeFile(gemPath, JSON.stringify(gem, null, 2), "utf8");
+
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `L2/L5/L6/L8 build failed:\n${res.stdout}\n${res.stderr}`);
 
@@ -246,6 +252,14 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 		const homeEuRow = homeDeHtml.match(/data-earlier-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
 		const homeEuText = homeEuRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 		assert.match(homeEuText, /ohne Briefwahl/, "L5: start page earlier row must state without_postal basis");
+		const homeGemRow = homeDeHtml.match(/data-earlier-row="gemeindewahl-2023"[\s\S]*?<\/li>/)?.[0] ?? "";
+		const homeGemText = homeGemRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+		assert.match(homeGemText, /Briefwahl unklar/, "L1: start page earlier row must state unknown basis");
+
+		const homeEnHtml = await readFile(path.join(outDir, "en/index.html"), "utf8");
+		const homeEnGemRow = homeEnHtml.match(/data-earlier-row="gemeindewahl-2023"[\s\S]*?<\/li>/)?.[0] ?? "";
+		const homeEnGemText = homeEnGemRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+		assert.match(homeEnGemText, /postal votes unclear/i, "L1 EN: start page earlier row must state unknown basis");
 
 		const listDeHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
 		const listEuRow = listDeHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
