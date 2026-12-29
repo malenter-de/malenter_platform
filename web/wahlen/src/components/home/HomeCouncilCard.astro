@@ -5,6 +5,7 @@
 // members and earlier councils.
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, Council, History } from "../../lib/api/client.ts";
+import type { MarkerShape } from "../../lib/chart-types.ts";
 import { buildCouncilViewModel } from "../../lib/council-models.ts";
 import { formatCount } from "../../lib/format.ts";
 import { councilPath } from "../../lib/pages.ts";
@@ -18,12 +19,13 @@ interface Props {
 	catalogue: Catalogue;
 	council: Council;
 	municipalHistory?: History;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
-const { locale, catalogue, council, municipalHistory } = Astro.props;
+const { locale, catalogue, council, municipalHistory, releasePartyMarkers } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
-const vm = buildCouncilViewModel(council, catalogue, locale, { municipalHistory });
+const vm = buildCouncilViewModel(council, catalogue, locale, { municipalHistory, releasePartyMarkers });
 const majorityLabel = fill(t.council.majorityLabel, { majority: formatCount(vm.seatsMajority, locale) });
 ---
 

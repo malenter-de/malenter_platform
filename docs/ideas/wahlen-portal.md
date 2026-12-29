@@ -348,9 +348,13 @@ Parliament. Nothing is copied from those.
     values and true years on the x axis; once more than ten panels would
     appear, parties that no longer stood move into the folded table). Each
     panel draws at most three lines — solid with a stable party marker shape
-    (assigned deterministically by party key across Start, History, Place,
-    Council and Election seats, including kind-wide assignment for place-only
-    parties) for the page's area, dashed for the municipality on place pages,
+    (assigned once for the whole release across all election kinds, Start,
+    History, Place, Council and Election seats: parties appearing in panels or
+    the council are ordered by how many distinct elections across all kinds
+    they stand in, then by key, taking the next collision-free shape whenever
+    two parties appear together in any picture, while parties that never stand
+    in a panel or council share the last shape) for the page's area, dashed for
+    the municipality on place pages,
     dotted grey (or wide-dotted for a second larger area) for a reference
     area — each stopping at its own comparability breaks, with a legend in
     words below (naming the years whenever a reference area's printed party

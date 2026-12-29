@@ -24,6 +24,7 @@ import type {
 	PlaceList,
 	TurnoutHistory,
 } from "../lib/api/client.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildHomeTurnoutSummary } from "../lib/history-view-models.ts";
 import { createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -38,9 +39,20 @@ interface Props {
 	turnoutHistory: TurnoutHistory;
 	council: Council | null;
 	coming: ComingList | null;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
-const { locale, catalogue, detailsBySlug, historiesByKind, placeList, turnoutHistory, council, coming } = Astro.props;
+const {
+	locale,
+	catalogue,
+	detailsBySlug,
+	historiesByKind,
+	placeList,
+	turnoutHistory,
+	council,
+	coming,
+	releasePartyMarkers,
+} = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
@@ -102,6 +114,7 @@ const termTracker = createPageTermTracker(locale, "home");
 					latestRef={latestRef}
 					latestDetail={latestDetail}
 					municipalHistory={municipalHistory}
+					releasePartyMarkers={releasePartyMarkers}
 					termTracker={termTracker}
 				/>
 			) : (
@@ -132,6 +145,7 @@ const termTracker = createPageTermTracker(locale, "home");
 				catalogue={catalogue}
 				history={latestHistory}
 				detailsBySlug={detailsBySlug}
+				releasePartyMarkers={releasePartyMarkers}
 				termTracker={termTracker}
 			/>
 		)}
@@ -145,6 +159,7 @@ const termTracker = createPageTermTracker(locale, "home");
 						catalogue={catalogue}
 						council={council}
 						municipalHistory={municipalHistory}
+						releasePartyMarkers={releasePartyMarkers}
 					/>
 				)}
 			</div>

@@ -6,6 +6,7 @@
 
 import { copy } from "../copy/index.ts";
 import type { History, Party, Seats } from "../lib/api/client.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
 import { formatSeatGroupWords, resolveSeatGroupMarkers } from "../lib/council-models.ts";
 import { computeSeatStripLayouts } from "../lib/hemicycle-geometry.ts";
 import { indexParties, resolvePartyColourClass } from "../lib/party-colours.ts";
@@ -19,6 +20,7 @@ interface Props {
 	parties: readonly Party[];
 	locale: Locale;
 	municipalHistory?: History;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	heading: string;
 	summaryLine: string;
 	municipalNote?: string | null;
@@ -39,6 +41,7 @@ const {
 	parties,
 	locale,
 	municipalHistory,
+	releasePartyMarkers,
 	heading,
 	summaryLine,
 	municipalNote = null,
@@ -63,6 +66,7 @@ const shapes = $derived(
 		groups: seats.groups,
 		partyMap,
 		municipalHistory,
+		releasePartyMarkers,
 		extraCanonicalActive: seats.groups.map((g) => g.party_key ?? `unmapped:${g.name}`),
 	}),
 );

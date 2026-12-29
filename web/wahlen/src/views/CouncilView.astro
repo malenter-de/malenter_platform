@@ -16,6 +16,7 @@ import SentenceText from "../components/SentenceText.svelte";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, Council, History } from "../lib/api/client.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildCouncilViewModel, memberSinceLinkLabel } from "../lib/council-models.ts";
 import { formatCount } from "../lib/format.ts";
 import { councilPath, homePath } from "../lib/pages.ts";
@@ -29,14 +30,15 @@ interface Props {
 	catalogue: Catalogue;
 	council: Council;
 	municipalHistory?: History;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
-const { locale, catalogue, council, municipalHistory } = Astro.props;
+const { locale, catalogue, council, municipalHistory, releasePartyMarkers } = Astro.props;
 const t = copy[locale];
 const c = t.council;
 const dataLang = locale === "de" ? undefined : "de";
 const termTracker = createPageTermTracker(locale, "council");
-const vm = buildCouncilViewModel(council, catalogue, locale, { municipalHistory, termTracker });
+const vm = buildCouncilViewModel(council, catalogue, locale, { municipalHistory, releasePartyMarkers, termTracker });
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },

@@ -42,6 +42,8 @@ import HomeView from "../views/HomeView.astro";
 import MethodView from "../views/MethodView.astro";
 import PlacesView from "../views/PlacesView.astro";
 import PlaceView from "../views/PlaceView.astro";
+import type { MarkerShape } from "../lib/chart-types.ts";
+import { buildReleasePartyMarkers } from "../lib/release-party-markers.ts";
 import TurnoutView from "../views/TurnoutView.astro";
 
 interface Props {
@@ -57,6 +59,7 @@ interface Props {
 	coming: ComingList | null;
 	directVotes: DirectVotes | null;
 	releaseFiles: readonly ReleaseDataFile[];
+	releasePartyMarkers: ReadonlyMap<string, MarkerShape>;
 }
 
 export async function getStaticPaths() {
@@ -81,6 +84,13 @@ export async function getStaticPaths() {
 	const detailsBySlug = new Map(details.map((detail) => [detail.election.slug, detail]));
 	const placesBySlug = new Map(placeDetails.map((detail) => [detail.slug, detail]));
 	const historiesByKind = new Map(histories.map((history) => [history.kind, history]));
+	const releasePartyMarkers = buildReleasePartyMarkers({
+		catalogue,
+		historiesByKind,
+		placesBySlug,
+		detailsBySlug,
+		council,
+	});
 	const pages = buildPageList(catalogue, detailsBySlug, {
 		placeList,
 		placesBySlug,
@@ -107,6 +117,7 @@ export async function getStaticPaths() {
 				coming,
 				directVotes,
 				releaseFiles,
+				releasePartyMarkers,
 			},
 		})),
 	);
@@ -125,6 +136,7 @@ const {
 	coming,
 	directVotes,
 	releaseFiles,
+	releasePartyMarkers,
 } = Astro.props;
 const activeDetail = page.electionSlug ? detailsBySlug.get(page.electionSlug) : undefined;
 const activePlace = page.placeSlug ? placesBySlug.get(page.placeSlug) : undefined;
@@ -228,6 +240,7 @@ const methodModel =
 			turnoutHistory={turnoutHistory}
 			council={council}
 			coming={coming}
+			releasePartyMarkers={releasePartyMarkers}
 		/>
 	)}
 	{page.view === "elections" && (
@@ -250,6 +263,7 @@ const methodModel =
 			contestKind={page.contestKind}
 			contestIndex={page.contestIndex}
 			hasDirectVotes={hasDirectVotes}
+			releasePartyMarkers={releasePartyMarkers}
 		/>
 	)}
 	{page.view === "places" && placeList && <PlacesView locale={locale} catalogue={catalogue} placeList={placeList} />}
@@ -264,6 +278,7 @@ const methodModel =
 			activeKind={page.seriesKind}
 			activeContest={activeSeriesContest}
 			kindExtraKeys={placeKindExtraKeys}
+			releasePartyMarkers={releasePartyMarkers}
 		/>
 	)}
 	{page.view === "history" && activeHistory && (
@@ -274,6 +289,7 @@ const methodModel =
 			detailsBySlug={detailsBySlug}
 			activeContest={activeSeriesContest}
 			selectedElectionSlug={page.selectedElectionSlug}
+			releasePartyMarkers={releasePartyMarkers}
 		/>
 	)}
 	{page.view === "turnout" && (
@@ -285,6 +301,7 @@ const methodModel =
 			catalogue={catalogue}
 			council={council}
 			municipalHistory={historiesByKind.get("municipal_council")}
+			releasePartyMarkers={releasePartyMarkers}
 		/>
 	)}
 	{page.view === "dates" && coming && <DatesView locale={locale} coming={coming} />}

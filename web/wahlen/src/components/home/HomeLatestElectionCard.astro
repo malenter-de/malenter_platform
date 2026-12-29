@@ -4,6 +4,7 @@
 // unified PartyRows component, and link to the full result.
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionRef, History } from "../../lib/api/client.ts";
+import type { MarkerShape } from "../../lib/chart-types.ts";
 import { buildContestSentences } from "../../lib/finding-sentences.ts";
 import { formatIsoDate } from "../../lib/format.ts";
 import { contestDisplayLabel, electionPath, pickLeadingContestIndex } from "../../lib/pages.ts";
@@ -22,10 +23,19 @@ interface Props {
 	latestRef: ElectionRef;
 	latestDetail: ElectionDetail;
 	municipalHistory?: History;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	termTracker?: PageTermTracker;
 }
 
-const { locale, catalogue, latestRef, latestDetail, municipalHistory, termTracker: sharedTracker } = Astro.props;
+const {
+	locale,
+	catalogue,
+	latestRef,
+	latestDetail,
+	municipalHistory,
+	releasePartyMarkers,
+	termTracker: sharedTracker,
+} = Astro.props;
 const t = copy[locale];
 const fr = t.findings.rows;
 const dataLang = locale === "de" ? undefined : "de";
@@ -124,6 +134,7 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 			parties={catalogue.parties}
 			locale={locale}
 			municipalHistory={municipalHistory}
+			releasePartyMarkers={releasePartyMarkers}
 			heading={t.election.seatsHeading}
 			summaryLine={fill(t.election.seatsSummary, {
 				total: latestDetail.seats.total,

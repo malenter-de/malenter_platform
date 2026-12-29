@@ -65,6 +65,7 @@ export function resolveSeatGroupMarkers(params: {
 	readonly groups: readonly { readonly party_key: string | null; readonly name: string }[];
 	readonly partyMap: ReadonlyMap<string, Party>;
 	readonly municipalHistory?: History;
+	readonly releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	readonly kindExtraKeys?: readonly string[];
 	readonly extraCanonicalActive?: readonly string[];
 	readonly extraCanonicalEnded?: readonly string[];
@@ -73,6 +74,7 @@ export function resolveSeatGroupMarkers(params: {
 		groups,
 		partyMap,
 		municipalHistory,
+		releasePartyMarkers,
 		kindExtraKeys = [],
 		extraCanonicalActive = [],
 		extraCanonicalEnded = [],
@@ -88,13 +90,14 @@ export function resolveSeatGroupMarkers(params: {
 			neutralKeys.add(key);
 		}
 	}
-	return assignStablePartyMarkers({
+	const fallback = assignStablePartyMarkers({
 		panelKeys,
 		canonicalActiveKeys,
 		canonicalEndedKeys,
 		kindExtraKeys,
 		neutralKeys,
-	}).map((item) => item.markerShape);
+	});
+	return panelKeys.map((key, idx) => releasePartyMarkers?.get(key) ?? fallback[idx]?.markerShape ?? "circle");
 }
 
 /** Format one seat group in plain words (e.g. "CDU 11 Sitze, alle direkt gewählt"). */
@@ -228,7 +231,11 @@ export function buildCouncilViewModel(
 	council: Council,
 	catalogue: Catalogue,
 	locale: Locale,
-	options?: { readonly municipalHistory?: History; readonly termTracker?: PageTermTracker },
+	options?: {
+		readonly municipalHistory?: History;
+		readonly releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+		readonly termTracker?: PageTermTracker;
+	},
 ): CouncilViewModel {
 	const t = copy[locale];
 	const c = t.council;
@@ -249,6 +256,7 @@ export function buildCouncilViewModel(
 		groups: allCouncilGroups,
 		partyMap,
 		municipalHistory: options?.municipalHistory,
+		releasePartyMarkers: options?.releasePartyMarkers,
 		kindExtraKeys: canonicalActiveFallback,
 		extraCanonicalActive: canonicalActiveFallback,
 		extraCanonicalEnded: canonicalEndedFallback,

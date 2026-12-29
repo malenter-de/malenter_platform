@@ -4,6 +4,7 @@
 // fixed at the latest election, with leader sentence, legend, and history links.
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionKind, History } from "../../lib/api/client.ts";
+import type { MarkerShape } from "../../lib/chart-types.ts";
 import { distinctSeriesContests, historyPath, publishedElectionKinds } from "../../lib/pages.ts";
 import type { PageTermTracker } from "../../lib/terms.ts";
 import { buildHistoryTrendModel } from "../../lib/trend-panels-models.ts";
@@ -19,10 +20,11 @@ interface Props {
 	catalogue: Catalogue;
 	history: History;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	termTracker?: PageTermTracker;
 }
 
-const { locale, catalogue, history, detailsBySlug, termTracker } = Astro.props;
+const { locale, catalogue, history, detailsBySlug, releasePartyMarkers, termTracker } = Astro.props;
 const t = copy[locale];
 const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
@@ -32,6 +34,7 @@ const trendModel = buildHistoryTrendModel({
 	history,
 	activeContest: leadingContest,
 	mode: "start",
+	releasePartyMarkers,
 	catalogue,
 	detailsBySlug,
 	locale,
