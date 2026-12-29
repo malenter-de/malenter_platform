@@ -27,7 +27,7 @@ test("PartyRows states: with change, new, uncompared reason, vanished parties, a
 	const btw25 = structuredClone(await loadFixtureJson("elections/bundestagswahl-2025.json"));
 	const contest = btw25.result[0];
 
-	// Inject a new party, an uncompared party with official reason, and a vanished party.
+	// Inject a plain new party, a new party with extra context, an uncompared party with official reason, and a vanished party.
 	contest.options[2].comparison = {
 		with: null,
 		points: null,
@@ -39,6 +39,15 @@ test("PartyRows states: with change, new, uncompared reason, vanished parties, a
 		points: null,
 		votes: null,
 		reason: { de: "Zählgrundlage der Vorwahl unklar.", en: "Previous election basis unclear." },
+	};
+	contest.options[4].comparison = {
+		with: null,
+		points: null,
+		votes: null,
+		reason: {
+			de: "Trat bei der vorherigen Wahl nicht an; neu gegründet aus Abspaltung.",
+			en: "Did not stand in the previous election; newly formed after a split.",
+		},
 	};
 	// Force folded row 0 to be uncompared with its own official reason (M1).
 	const firstFolded = contest.options.find((o) => o.folded);
@@ -77,15 +86,21 @@ test("PartyRows states: with change, new, uncompared reason, vanished parties, a
 	assert.equal(model.visibleRows[2].changeSecondary, "trat 2021 nicht an");
 	assert.equal(model.visibleRows[3].changeStatus, "not_stated");
 	assert.equal(model.visibleRows[3].changePrimary, "keine Angabe");
-	// M1: both visible `new` and `not_stated` rows carry the answer's full reason below the rows,
-	// and folded uncompared rows carry their official reasons inside the folded rest.
+	assert.equal(model.visibleRows[4].changeStatus, "new");
+	// M1 & Round-3 #10: visible not_stated rows and new-party rows whose reason adds more than the row
+	// itself carry their official reason below the rows; plain "did not stand" is not repeated.
 	assert.ok(
 		model.uncomparedReasons.some((r) => r.reason === "Zählgrundlage der Vorwahl unklar."),
 		"visible not_stated reason must be recorded",
 	);
-	assert.ok(
+	assert.equal(
 		model.uncomparedReasons.some((r) => r.reason === "Trat bei der vorherigen Wahl nicht an."),
-		"visible new-party row must carry the answer's own reason",
+		false,
+		"plain new-party reason already stated by the row must not be repeated beneath the rows",
+	);
+	assert.ok(
+		model.uncomparedReasons.some((r) => r.reason.includes("neu gegründet aus Abspaltung")),
+		"new-party reason carrying extra information must still be printed beneath the rows",
 	);
 	assert.ok(
 		(model.foldedUncomparedReasons ?? []).some((r) =>

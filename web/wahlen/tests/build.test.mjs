@@ -454,10 +454,11 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 		"Party rows must not repeat (ggü. Bundestagswahl 2021)",
 	);
 	assert.match(btw25Html, /data-change-status="new"/, "New party row renders explicit new-party status");
-	assert.match(
+	assert.match(btw25Html, /trat 2021 nicht an/, "New party row explains why directly on the row");
+	assert.doesNotMatch(
 		btw25Html,
-		/Trat bei der Bundestagswahl 2021 nicht an/,
-		"M1: new/uncomparable row keeps the answer's full official reason in the card",
+		/data-uncompared-reasons[\s\S]*Trat bei der Bundestagswahl 2021 nicht an/,
+		"Round 3 #10: plain new-party reason already stated by the row must not repeat below the rows",
 	);
 
 	const leavingMatches = [...btw25Html.matchAll(/Verlässt dieses Portal/g)].length;
