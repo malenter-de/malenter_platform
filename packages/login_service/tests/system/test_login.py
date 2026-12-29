@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import time
-from base64 import urlsafe_b64decode
+from base64 import b64encode, urlsafe_b64decode
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -80,12 +81,13 @@ def test_a_new_account_enters_applications_only_with_a_confirmed_address(running
 
 def test_a_sign_up_cannot_bring_its_own_rights(running: Running) -> None:
     group = running.admin.api("GET", "/admin/user-groups").json["data"][0]["id"]
-    _sign_up(running.visitor(), "mallory", isAdmin=True, userGroupIds=[group], emailVerified=True)
+    wanted = {"isAdmin": True, "userGroupIds": [group], "emailVerified": True}
+    assert _sign_up(running.visitor(), "mallory", **wanted) == 201
     found = running.sql(
         "SELECT is_admin, email_verified, (SELECT count(*) FROM user_groups_users g "
         "WHERE g.user_id = u.id) FROM users u WHERE username = 'mallory'"
     )
-    assert found in {"", "f|f|0"}
+    assert found == "f|f|0"
 
 
 def test_sign_ups_from_one_address_are_limited_whatever_it_claims(running: Running) -> None:
@@ -93,10 +95,20 @@ def test_sign_ups_from_one_address_are_limited_whatever_it_claims(running: Runni
     answers = [_sign_up(first, f"flood{number}") for number in range(12)]
     assert answers[0] == 201
     assert answers[-1] == 429
-    # The reverse proxy appends the true address to whatever the visitor sent along.
-    pretender = running.visitor(address=f"198.51.100.7, {first.address}")
-    assert _sign_up(pretender, "pretender") == 429
+    # The reverse proxy replaces X-Forwarded-For; X-Real-IP may still be the visitor's own.
+    form = {"username": "pretender", "email": "pretender@example.test"}
+    pretender = first.request("POST", "/api/signup", form, X_Real_IP="198.51.100.7")
+    assert pretender.status == 429
     assert _sign_up(running.visitor(), "neighbour") == 201
+
+
+def test_a_solved_task_counts_for_one_address_only(running: Running) -> None:
+    solver = running.visitor()
+    assert solver.request("GET", "/login").status == 200
+    accomplice = running.visitor(passed=False)
+    accomplice.cookies = dict(solver.cookies)
+    for forged in ({}, {"X_Real_IP": solver.address}):
+        assert accomplice.request("GET", "/login", **forged).status == 401
 
 
 # --- codes --------------------------------------------------------------------------------
@@ -195,7 +207,8 @@ def test_nobody_gives_themselves_a_right_or_another_name(running: Running) -> No
     "path",
     [
         *("/api/admin/users", "//api/admin/users", "/api//admin/users", "/%61pi/admin/users"),
-        *("/api/x/../admin/users", "/api/%61dmin/users", "/api/signup/setup", "/setup"),
+        *("/api/x/../admin/users", "/api/%61dmin/users", "/api/admin/users%0A"),
+        *("/api/signup/setup", "/signup/setup", "/api/api-keys"),
     ],
 )
 def test_the_public_door_never_leads_to_the_admins_interface(running: Running, path: str) -> None:
@@ -206,11 +219,29 @@ def test_the_public_door_never_leads_to_the_admins_interface(running: Running, p
     assert "@example.test" not in answer.text
 
 
+def test_a_line_break_does_not_open_the_admins_interface(running: Running) -> None:
+    visitor = running.visitor()
+    visitor.cookies |= running.admin.cookies
+    person = running.person()
+    # Pocket ID reads `~` and base64 as an id, and base64 may hold line breaks.
+    name = b64encode(person.id.encode()).decode().rstrip("=")
+    assert running.admin.request("GET", f"/api/admin/users/~{name}%0A/groups").status == 200
+    assert visitor.request("GET", f"/api/admin/users/~{name}%0A/groups").status == 403
+
+
+def test_nobody_makes_a_key_for_programs_or_signs_in_another_device(running: Running) -> None:
+    browser = running.signed_in(running.person())
+    key = {"name": "robot", "expiresAt": "2099-01-01T00:00:00Z"}
+    assert browser.api("POST", "/api-keys", key).status == 403
+    assert browser.api("POST", "/device-login/requests", {}).status in {400, 403, 404}
+
+
 def test_the_setup_key_is_gone_once_the_service_runs(running: Running) -> None:
     assert (running.service.settings.secrets_dir / "setup_key").read_text() == ""
     stranger = running.visitor(passed=False)
     stranger.door = running.admin.door
-    for key in ("", "x" * 64):
+    assert running.service.used_keys
+    for key in ("", *running.service.used_keys):
         assert stranger.request("GET", "/api/admin/users", X_API_Key=key).status == 401
 
 
@@ -307,7 +338,12 @@ def test_an_application_gets_nothing_with_half_a_proof(running: Running) -> None
 def test_logs_hold_no_contact_details_and_no_codes(running: Running) -> None:
     person = running.person()
     code = running.code_for(person)
-    assert running.visitor().use_code(code).status == 200
+    # As a link is opened: without having passed the robot check yet, then with it.
+    running.visitor(passed=False).request("GET", f"/lc/{code}")
+    visitor = running.visitor()
+    visitor.request("GET", f"/lc/{code}")
+    visitor.request("GET", f"/login/alternative/code?code={code}")
+    assert visitor.use_code(code).status == 200
     written = "".join(running.logs(name) for name in ("pocket-id", "anubis", "db"))
     assert written
     for secret in ("@example.test", code, running.app.secret):
@@ -315,6 +351,13 @@ def test_logs_hold_no_contact_details_and_no_codes(running: Running) -> None:
 
 
 def test_the_database_is_out_of_reach(running: Running) -> None:
+    network = f"{running.project}_data"
+    inspect = ["podman", "network", "inspect", network, "--format", "{{.Internal}}"]
+    done = subprocess.run(inspect, capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "true"
+    try_it = ["podman", "exec", f"{running.project}-app-1", "nc", "-z", "-w", "2"]
+    assert subprocess.run([*try_it, "pocket-id", "1411"], check=False).returncode == 0
+    assert subprocess.run([*try_it, "db", "5432"], check=False).returncode != 0
     ports = running.service.compose("ps", "--format", "{{.Service}} {{.Ports}}")
     line = next(line for line in ports.splitlines() if line.startswith("db"))
     assert "->" not in line

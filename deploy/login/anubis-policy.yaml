@@ -1,18 +1,23 @@
 # What the public door lets through (docs/development/login-service.md). The first rule that fits decides.
+# A DENY has no end on purpose: `.` and `$` miss a line break in the path, and so would the rule.
 bots:
   # The admin's interface has a door of its own.
   - name: admin-interface
-    path_regex: ^/+api/+admin(/.*)?$
+    path_regex: ^/+api/+admin
     action: DENY
   # Creating the first admin is done before this door opens, and never through it.
   - name: first-admin
-    path_regex: ^/+(api/+signup/+setup|setup)(/.*)?$
+    path_regex: ^/+(api/+)?signup/+setup
+    action: DENY
+  # Keys for programs outlive a sign-out, and nobody here needs one.
+  - name: api-keys
+    path_regex: ^/+api/+api-keys
     action: DENY
   # Every page, the sign-up and whatever sends a mail: a browser has to solve a task first.
   # All pages and not the sign-up alone, because the link on the sign-in page opens it
   # without loading a page, and the form would then fail.
   - name: pages-and-forms
-    path_regex: ^/+($|authorize|interaction|login|lc|signup|verify-email|settings|logout|device|api/+signup|api/+one-time-access-email)
+    path_regex: ^/+($|authorize|interaction|login|lc|signup|verify-email|settings|logout|api/+signup|api/+one-time-access-email)
     action: CHALLENGE
     challenge: {difficulty: 4, algorithm: fast}
   # Token endpoint, keys, discovery and the calls of a loaded page.

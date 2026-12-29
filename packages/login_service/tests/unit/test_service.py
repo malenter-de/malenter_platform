@@ -64,6 +64,8 @@ def answers(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
                 return state["clients"][0]
             case "POST", "/clients":
                 return {"id": "id-1", "createdSecret": {"secret": "s" * 32}}
+            case "POST", "/clients/id-1/secrets":
+                return {"secret": "n" * 32}
         return {}
 
     monkeypatch.setattr(PocketId, "_call", call)
@@ -120,13 +122,16 @@ def test_a_changed_label_is_corrected_and_extras_are_only_named(
         {"id": "g1", "name": "enter-dates", "friendlyName": "Old"},
         {"id": "g2", "name": "forgotten", "friendlyName": "Forgotten"},
     ]
-    answers["clients"] = [{"id": "c1", "name": "Kalender", "pkceEnabled": False}]
-    report = _Recorder(tmp_path).up(_INSTANCE)
+    answers["clients"] = [{"id": "id-1", "name": "Kalender", "pkceEnabled": False}]
+    service = _Recorder(tmp_path)
+    service._prepare_secrets()
+    service._keep_client_secret("calendar", "kept")
+    report = service.up(_INSTANCE)
     assert report is not None
     assert report.updated == ("right enter-dates", "client calendar")
     assert report.undeclared == ("right forgotten",)
     changes = [(method, path) for method, path, _ in answers["calls"] if method != "GET"]
-    assert changes == [("PUT", "/user-groups/g1"), ("PATCH", "/clients/c1")]
+    assert changes == [("PUT", "/user-groups/g1"), ("PATCH", "/clients/id-1")]
 
 
 @pytest.mark.unit
@@ -176,3 +181,40 @@ def test_old_backups_go(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         "notes",
     ]
     assert made.stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.unit
+def test_a_lost_client_secret_is_replaced(tmp_path: Path, answers: dict[str, Any]) -> None:
+    answers["users"] = [{"isAdmin": True, "disabled": False}]
+    service = _Recorder(tmp_path)
+    service.up(_INSTANCE)
+    kept = service.settings.secrets_dir / "client_calendar"
+    kept.unlink()
+    body = next(
+        body for method, path, body in answers["calls"] if (method, path) == ("POST", "/clients")
+    )
+    answers["clients"] = [{"id": "id-1", **body}]
+    report = service.up(_INSTANCE)
+    assert report is not None
+    assert "secret of client calendar" in report.updated
+    assert kept.read_text().split() == ["id-1", "n" * 32]
+
+
+@pytest.mark.unit
+def test_a_key_left_by_a_killed_run_is_emptied(tmp_path: Path) -> None:
+    service = _Recorder(tmp_path)
+    service._prepare_secrets()
+    key = service.settings.secrets_dir / "setup_key"
+    key.write_text("left behind")
+    service._prepare_secrets()
+    assert key.read_text() == ""
+
+
+@pytest.mark.unit
+def test_a_restore_needs_the_key_of_its_backup(tmp_path: Path) -> None:
+    backup = tmp_path / "backup"
+    backup.touch()
+    service = _Recorder(tmp_path)
+    with pytest.raises(ServiceError, match="encryption_key"):
+        service.restore(backup)
+    assert service.steps == []

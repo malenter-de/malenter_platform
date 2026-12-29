@@ -5,23 +5,21 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import os
+import signal
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from login_service.pocket_id import PocketIdError
+from login_service.pocket_id import Admin, PocketIdError
 from login_service.service import Service, ServiceError
 from login_service.settings import SettingsError, load_instance, load_settings
 
 _FOLDER = Path("deploy/login")
+_PROJECT = "malenter-login"
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="just login-service", description=__doc__)
-    parser.add_argument(
-        "--env-file", type=Path, help="default: deploy/login/.env, else .env.example"
-    )
-    parser.add_argument("--project", default="malenter-login", help="names containers and volume")
     parser.add_argument("--instance", type=Path, default=Path("instances/malente"))
     steps = parser.add_subparsers(dest="step", required=True)
     steps.add_parser("up", help="start it, in the state the instance declares")
@@ -38,8 +36,8 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _up(service: Service, instance: Path) -> int:
-    report = service.up(load_instance(instance / "login.toml"))
+def _up(service: Service, instance: Path, admin: Admin | None = None) -> int:
+    report = service.up(load_instance(instance / "login.toml"), admin)
     if report is None:
         print("There is no admin yet, so the public door stays shut. Create one:")
         print("  just login-service admin <username> <mail address> <first name> <last name>")
@@ -64,17 +62,20 @@ def _print_link(service: Service, username: str) -> None:
 
 def _run(args: argparse.Namespace) -> int:
     root = Path.cwd()
-    env_file = args.env_file or _FOLDER / ".env"
-    if args.env_file is None and not env_file.exists():
+    env_file = _FOLDER / ".env"
+    if not env_file.exists():
         env_file = _FOLDER / ".env.example"
     settings = load_settings(env_file, root)
-    service = Service(settings, root / _FOLDER / "compose.yml", args.project, dict(os.environ))
+    service = Service(settings, root / _FOLDER / "compose.yml", _PROJECT, dict(os.environ))
     match args.step:
         case "up":
             return _up(service, args.instance)
         case "admin":
-            service.create_admin(args.username, args.email, args.first_name, args.last_name)
-            _up(service, args.instance)
+            _up(
+                service,
+                args.instance,
+                Admin(args.username, args.email, args.first_name, args.last_name),
+            )
             _print_link(service, args.username)
         case "link":
             _print_link(service, args.username)
@@ -86,12 +87,17 @@ def _run(args: argparse.Namespace) -> int:
             print(service.backup(dt.datetime.now(dt.UTC)))
         case "restore":
             service.restore(args.file)
+            print("Restored; the public door is shut. Whoever was blocked, deleted or lost a right")
+            print("since the backup has it all back. Put that right, then: just login-service up")
     return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Runs one step; a refusal is one line, not a traceback."""
     args = _parser().parse_args(argv)
+    # Ended from outside, it still has to take the admin key away.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda received, _: sys.exit(128 + received))
     try:
         return _run(args)
     except (SettingsError, ServiceError, PocketIdError) as error:

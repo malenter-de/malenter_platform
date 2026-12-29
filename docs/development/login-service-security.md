@@ -3,7 +3,9 @@
 > **Status:** 2026-12-30, for Pocket ID 3.5.0 and Anubis 1.29.1 as configured in
 > [`deploy/login/`](../../deploy/login/compose.yml) · **This is our own assessment**,
 > from documentation, source code and [tests](../../packages/login_service/tests/system/test_login.py).
-> No independent audit of Pocket ID was found, and none was made of this set-up.
+> No independent audit of Pocket ID was found, and none was made of this set-up. A second
+> AI model run read code and claims against the products' sources on 2026-12-30; its 15
+> findings are worked in.
 
 ## What is to be protected
 
@@ -19,22 +21,22 @@
 |---|---|---|
 | Robots make accounts by the thousand | A browser must solve a task before sign-up and mail; ten sign-ups at once and two a minute per address; unconfirmed accounts are deleted after 24 hours | Test |
 | A robot that drives a real browser and reads a mailbox | **Nothing at the door.** An account without a right does nothing anyone sees; that is the application's duty | [Contract](../../spec/login/README.md), rule 1 |
-| Someone claims another address to get round the limits | Pocket ID believes Anubis only, Anubis the last address the proxy added | Test |
+| Someone claims another address to get round the limits | Pocket ID believes Anubis only, Anubis only the header the reverse proxy replaces. A solved task counts for one address | Test; the proxy itself on a host |
 | Someone gives themselves a right, a name or admin | Rights, names and the organisation are set by admins only; extra fields in a request are ignored | Test |
-| Password guessing, stolen passwords, phishing | There are no passwords; a passkey works at the true address only | By design |
+| Password guessing, stolen passwords, phishing | There are no passwords; a passkey works at the true address only. Confirming a sign-in for another device is switched off, as it could be asked for by a stranger | By design; test |
 | Guessed or reused codes | Once, 15 minutes, five tries at once; a mailed code only in the browser that asked | Test |
 | A mailbox is broken into | Whoever reads it can sign in by code. Admins cannot use mailed codes | Open point 1 |
 | Finding out who has an account | Asking for a code answers the same for every address. **The sign-up does tell** | Test; open point 2 |
 | The admin's interface from the internet | A door of its own; the public door denies it in every spelling tried; still needs an admin's sign-in | Test |
 | Whoever comes first makes themselves admin | The public door stays shut until there is an admin, and never leads to that page | Test |
-| A stolen admin key | It exists for seconds, with the public door shut | Test |
+| A stolen admin key | It exists for seconds, with the public door shut; one left by a killed run is emptied by the next command. Keys for programs cannot be made at the public door; an admin could at their own | Test |
 | A blocked person carries on | Sessions, codes and refresh tokens end at once, applications are told | Test |
 | An application is imitated or a code intercepted | One exact callback, client secret, PKCE demanded, code valid once | Test |
 | An application leaks contact details | It never gets any: none in tokens or user info | Test |
-| Contact details in logs | None in the containers' logs. Network addresses are there: 5 MB a container; in Pocket ID's audit log 30 days | Test for contact details |
+| Contact details in logs | None in the containers' logs in normal use, and no sign-in codes. **When a mail cannot be sent, Pocket ID logs the address.** Network addresses are there: 5 MB a container; in Pocket ID's audit log 30 days | Test, but for failed mails |
 | Break-in through the open data or another service | A Postgres of its own in a network without a way in or out; its role is no superuser | Test |
 | Break-in into a container | Read-only, no capabilities, no root, limited memory and processes | Setting |
-| A lost disk, a deleted database | Encrypted backups; restore brings accounts and passkeys back | Test |
+| A lost disk, a deleted database | Encrypted backups; restore brings accounts and passkeys back, and the old database if the backup does not work. It brings back blocked people, too, so the public door stays shut | Test |
 | A stolen backup | Encrypted for a key that is not on the host | Test |
 | A manipulated image | Pinned by digest | Test |
 | **The makers:** one person writes most of Pocket ID | Pinned versions, tests before every update, OpenID Connect so that it can be replaced; Keycloak is the runner-up | Accepted by Kyell on 2026-12-30 |

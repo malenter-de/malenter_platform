@@ -10,7 +10,7 @@ import urllib.parse
 from collections.abc import Generator, Mapping, Sequence
 from pathlib import Path
 
-from login_service.pocket_id import PocketId, Report
+from login_service.pocket_id import Admin, PocketId, Report
 from login_service.settings import Instance, Settings
 
 BACKUP_DAYS = 30
@@ -64,8 +64,12 @@ class Service:
         )
         return done.returncode == 0
 
-    def up(self, instance: Instance) -> Report | None:
+    def up(self, instance: Instance, admin: Admin | None = None) -> Report | None:
         """Starts the service in its declared state; the public door opens last.
+
+        Args:
+            instance: the rights and applications to have.
+            admin: someone to create who may administer the service.
 
         Returns:
             What changed, or None while there is no admin. Until then the public door stays
@@ -73,18 +77,14 @@ class Service:
         """
         self._prepare_secrets()
         with self._admin_interface() as pocket_id:
-            report = pocket_id.apply(instance, self._keep_client_secret)
+            if admin:
+                pocket_id.create_admin(admin)
+            report = pocket_id.apply(instance, self._client_file_exists, self._keep_client_secret)
             has_admin = pocket_id.has_admin()
         if not has_admin:
             return None
         self.compose("up", "-d", "--wait")
         return report
-
-    def create_admin(self, username: str, email: str, first_name: str, last_name: str) -> None:
-        """Creates an account that may administer the service."""
-        self._prepare_secrets()
-        with self._admin_interface() as pocket_id:
-            pocket_id.create_admin(username, email, first_name, last_name)
 
     def sign_in_path(self, username: str) -> str:
         """Returns the path that signs this person in once, at either door."""
@@ -133,6 +133,9 @@ class Service:
         # Readable for the container's own user; the folder keeps everybody else out.
         path.chmod(0o644)
 
+    def _client_file_exists(self, client: str) -> bool:
+        return (self.settings.secrets_dir / f"client_{client}").exists()
+
     def _keep_client_secret(self, client: str, value: str) -> None:
         path = self.settings.secrets_dir / f"client_{client}"
         path.touch(mode=0o600)
@@ -158,7 +161,6 @@ class Service:
             ),
             "anubis_key": secrets.token_hex(32),
             "smtp_password": "",
-            _SETUP_KEY: "",
             # Last: its presence says that the others are there, too.
             "encryption_key": secrets.token_urlsafe(48),
         }
@@ -167,6 +169,8 @@ class Service:
         for name, value in made.items():
             if not (folder / name).exists():
                 self._write_secret(name, value)
+        # A run that was killed may have left one behind.
+        self._write_secret(_SETUP_KEY, "")
 
     # --- backup ---------------------------------------------------------------------------
 
@@ -210,23 +214,43 @@ class Service:
         return target
 
     def restore(self, backup: Path) -> None:
-        """Replaces the database by a backup; the old one goes only once the new one is whole."""
+        """Replaces the database by a backup and leaves the public door shut.
+
+        The old database goes only once Pocket ID runs on the new one; if it does not, the old
+        one is put back.
+        """
         if not backup.is_file():
             raise ServiceError(f"no such backup: {backup}")
+        if not (self.settings.secrets_dir / "encryption_key").exists():
+            raise ServiceError(
+                "put the encryption_key that belongs to this backup into "
+                f"{self.settings.secrets_dir} first; nothing in it can be used without"
+            )
         self._prepare_secrets()
         self.compose("up", "-d", "--wait", "db")
         self._sql("DROP DATABASE IF EXISTS pocketid_restored")
         self._sql("CREATE DATABASE pocketid_restored OWNER pocketid")
+        self._sql("REVOKE ALL ON DATABASE pocketid_restored FROM PUBLIC")
         load = self._in_database(
             *("pg_restore", "-U", "postgres", "--dbname=pocketid_restored"),
             *("--no-owner", "--role=pocketid", "--exit-on-error", "--single-transaction"),
         )
         self._pipe(["gpg", "--batch", "--quiet", "--decrypt", str(backup)], load)
         self.compose("stop", "anubis", "pocket-id")
-        self._sql("DROP DATABASE IF EXISTS pocketid WITH (FORCE)")
+        self._sql("DROP DATABASE IF EXISTS pocketid_old")
+        self._sql("ALTER DATABASE pocketid RENAME TO pocketid_old")
         self._sql("ALTER DATABASE pocketid_restored RENAME TO pocketid")
-        self._sql("REVOKE ALL ON DATABASE pocketid FROM PUBLIC")
-        self.compose("up", "-d", "--wait")
+        try:
+            self._start_pocket_id()
+        except ServiceError as error:
+            self.compose("stop", "pocket-id")
+            self._sql("ALTER DATABASE pocketid RENAME TO pocketid_restored")
+            self._sql("ALTER DATABASE pocketid_old RENAME TO pocketid")
+            raise ServiceError(
+                "Pocket ID does not start on this backup; the database from before is back in "
+                "place. Does the encryption_key belong to the backup?"
+            ) from error
+        self._sql("DROP DATABASE pocketid_old")
 
     def _sql(self, statement: str) -> None:
         self.compose(

@@ -30,6 +30,7 @@ import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from login_service.pocket_id import Admin
 from login_service.service import Service
 from login_service.settings import load_instance, load_settings
 
@@ -300,15 +301,26 @@ class Person:
     email: str
 
 
+class KeyKeeper(Service):
+    """Remembers every admin key Pocket ID was given, to try them again later."""
+
+    def __init__(self, *args: Any) -> None:
+        super().__init__(*args)
+        self.used_keys: list[str] = []
+
+    def _write_secret(self, name: str, value: str) -> None:
+        if name == "setup_key" and value:
+            self.used_keys.append(value)
+        super()._write_secret(name, value)
+
+
 @dataclass
 class Running:
     """The service under test and everyone who has to do with it."""
 
-    service: Service
+    service: KeyKeeper
     project: str
-    env_file: Path
     instance: Path
-    gpg_home: Path
     public: str
     admin: Visitor
     admin_passkey: Passkey
@@ -465,19 +477,19 @@ backchannel_logout = "http://app:9090/logout"
     )
     environ = {**os.environ, "GNUPGHOME": str(folder / "gpg")}
     settings = load_settings(env_file, _ROOT)
-    service = Service(settings, _ROOT / "deploy/login/compose.yml", project, environ)
+    service = KeyKeeper(settings, _ROOT / "deploy/login/compose.yml", project, environ)
     try:
         assert service.up(load_instance(instance)) is None, "nobody is an admin yet"
         with pytest.raises(ConnectionError):
             Visitor(settings.url, f"127.0.0.1:{public}").request("GET", "/")
-        service.create_admin("admin", "admin@example.test", "Eva", "Beispiel")
-        path = service.sign_in_path("admin")
-        admin = Visitor(settings.url, f"127.0.0.1:{admin_port}")
-        assert admin.use_code(path.rsplit("/", 1)[-1]).status == 200
-        passkey = admin.add_passkey()
-        report = service.up(load_instance(instance))
+        eva = Admin("admin", "admin@example.test", "Eva", "Beispiel")
+        report = service.up(load_instance(instance), eva)
         assert report is not None
         assert report.created == report.updated == report.undeclared == ()
+        admin = Visitor(settings.url, f"127.0.0.1:{admin_port}")
+        path = service.sign_in_path("admin")
+        assert admin.use_code(path.rsplit("/", 1)[-1]).status == 200
+        passkey = admin.add_passkey()
         subprocess.run(
             [
                 *("podman", "run", "--detach", "--name", f"{project}-app-1"),
@@ -494,9 +506,7 @@ backchannel_logout = "http://app:9090/logout"
         yield Running(
             service=service,
             project=project,
-            env_file=env_file,
             instance=instance,
-            gpg_home=folder / "gpg",
             public=door,
             admin=admin,
             admin_passkey=passkey,

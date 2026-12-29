@@ -41,23 +41,29 @@ The authorization code flow, run by the application's server and never by the br
 | `organisation` | The organisation the person acts for; missing where there is none. Set by an admin only |
 | `groups` | The rights, by `name` from `login.toml`. Empty or missing means none |
 
-No mail address, phone number or street is in any token or answer.
-
-`preferred_username` and the like may be there; an application ignores them.
+No phone number or street is in any token or answer, and no mail address, with one
+exception: `preferred_username` is what the person typed as a user name, and some type their
+address. An application neither uses, stores nor logs it.
 
 ## What an application must do
 
 1. **Without the right it needs, a person can do nothing that anyone else sees.** An
    account alone proves nothing: everyone can make one, and a patient robot too. Show
    neither a name nor a text of someone without a right.
-2. **Ask for the rights again before saving something,** when they are older than 15
-   minutes: the same request with `prompt=none` answers without a page. If it fails, the
-   person signs in again. **Why:** taking a right away ends no session.
+2. **Ask for the rights again before saving something or showing something not public,**
+   when they are older than 15 minutes: the same request with `prompt=none` answers without
+   a page. If it fails, or answers with another `sub` than the session's, the session ends
+   and the person signs in again. **Why:** taking a right away ends no session, and
+   somebody else may use the same browser by now.
 3. **End the session when the service says so.** It sends a `logout_token` to
    `backchannel_logout` ([the standard](https://openid.net/specs/openid-connect-backchannel-1_0.html))
-   when an account is blocked, deleted or signed out. Check it like an ID token, and end
-   every session of its `sub`.
+   when an account is blocked, deleted or signed out. Check signature, `iss`, `aud` and
+   `exp`, and that it is a logout token: type `logout+jwt`, the logout event in `events`,
+   no `nonce`. Then end every session of its `sub`.
 4. **Keep a session of its own for 12 hours at most.** The message of rule 3 can get lost.
 5. **Discard the refresh token** and the access token once the ID token is read.
 6. **Take a blocked person's contributions back** where the part of the platform says so.
-7. **Hold no name in the open data** (ARCHITECTURE.md, "What stays out of that database").
+7. **Protect its own session:** `state`, `nonce` and the PKCE verifier belong to the browser
+   that started the sign-in; a new session id after it; cookies with `Secure`, `HttpOnly`
+   and `SameSite=Lax`; every form that changes something refuses requests from other sites.
+8. **Hold no name in the open data** (ARCHITECTURE.md, "What stays out of that database").

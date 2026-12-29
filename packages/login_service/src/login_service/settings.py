@@ -12,6 +12,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 _NAME = re.compile(r"[a-z][a-z0-9-]{1,62}")
+# Tailscale's ranges: https://tailscale.com/kb/1033/ip-and-dns-addresses
+_TAILNET = tuple(map(ipaddress.ip_network, ("100.64.0.0/10", "fd7a:115c:a1e0::/48")))
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _PASSED_ON = (
     "LOGIN_URL",
@@ -109,16 +111,26 @@ def _check_web_address(url: str, what: str) -> None:
     raise SettingsError(f"{what} must be https; http is for localhost only: {url!r}")
 
 
-def _check_admin_bind(bind: str) -> None:
+def _bind_address(key: str, bind: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     host, _, port = bind.rpartition(":")
     try:
-        address = ipaddress.ip_address(host.strip("[]"))
+        if not port.isdigit():
+            raise ValueError(port)
+        return ipaddress.ip_address(host.strip("[]"))
     except ValueError as error:
-        raise SettingsError(f"LOGIN_ADMIN_BIND needs an IP address and a port: {bind!r}") from error
-    if not port.isdigit():
-        raise SettingsError(f"LOGIN_ADMIN_BIND needs an IP address and a port: {bind!r}")
-    if address.is_unspecified or address.is_global:
-        raise SettingsError(f"the admin's door must not be public: {bind!r}")
+        raise SettingsError(f"{key} needs an IP address and a port: {bind!r}") from error
+
+
+def _check_doors(admin: str, public: str, *, no_proxy: bool) -> None:
+    address = _bind_address("LOGIN_ADMIN_BIND", admin)
+    if not address.is_loopback and not any(address in net for net in _TAILNET):
+        raise SettingsError(f"the admin's door is for loopback or the tailnet only: {admin!r}")
+    address = _bind_address("LOGIN_PUBLIC_BIND", public)
+    # Whoever got past the proxy could claim any address, and the limits count by address.
+    if not no_proxy and (address.is_unspecified or address.is_global):
+        raise SettingsError(f"only the reverse proxy may reach LOGIN_PUBLIC_BIND: {public!r}")
+    if no_proxy and not address.is_loopback:
+        raise SettingsError(f"without a reverse proxy LOGIN_PUBLIC_BIND is loopback: {public!r}")
 
 
 def load_settings(path: Path, root: Path) -> Settings:
@@ -137,10 +149,10 @@ def load_settings(path: Path, root: Path) -> Settings:
     _check_web_address(url, "LOGIN_URL")
     if urlsplit(url).path:
         raise SettingsError(f"LOGIN_URL must not have a path: {url!r}")
-    _check_admin_bind(values["LOGIN_ADMIN_BIND"])
     no_proxy = _flag(values, "LOGIN_NO_PROXY")
     if no_proxy and not _is_local(url):
         raise SettingsError("a public address needs a reverse proxy: LOGIN_NO_PROXY=false")
+    _check_doors(values["LOGIN_ADMIN_BIND"], values["LOGIN_PUBLIC_BIND"], no_proxy=no_proxy)
     local_mail = _flag(values, "LOGIN_LOCAL_MAIL")
     if not _is_local(url) and (local_mail or values["LOGIN_SMTP_TLS"] == "none"):
         raise SettingsError("a public address needs real mail, sent over an encrypted connection")
@@ -159,6 +171,7 @@ def load_settings(path: Path, root: Path) -> Settings:
         "LOGIN_URL": url,
         "LOGIN_HTTPS": "true" if url.startswith("https://") else "false",
         "LOGIN_ANUBIS_IP": str(subnet[-2]),
+        "LOGIN_REAL_IP_HEADER": "" if no_proxy else "X-Forwarded-For",
         "LOGIN_REDIRECT_DOMAINS": urlsplit(url).netloc,
         "LOGIN_SMTP_USER": values.get("LOGIN_SMTP_USER", ""),
         "LOGIN_SECRETS_DIR": str(secrets_dir),

@@ -62,9 +62,12 @@ def test_public_settings(tmp_path: Path) -> None:
     [
         ({"LOGIN_URL": "http://konto.example.test"}, "must be https"),
         ({"LOGIN_URL": "https://konto.example.test/login"}, "path"),
-        ({"LOGIN_ADMIN_BIND": "0.0.0.0:8471"}, "must not be public"),
-        ({"LOGIN_ADMIN_BIND": "[::]:8471"}, "must not be public"),
-        ({"LOGIN_ADMIN_BIND": "8.8.8.8:8471"}, "must not be public"),
+        ({"LOGIN_ADMIN_BIND": "0.0.0.0:8471"}, "tailnet only"),
+        ({"LOGIN_ADMIN_BIND": "[::]:8471"}, "tailnet only"),
+        ({"LOGIN_ADMIN_BIND": "8.8.8.8:8471"}, "tailnet only"),
+        ({"LOGIN_ADMIN_BIND": "10.0.0.4:8471"}, "tailnet only"),
+        ({"LOGIN_PUBLIC_BIND": "0.0.0.0:8470"}, "only the reverse proxy"),
+        ({"LOGIN_PUBLIC_BIND": "8.8.8.8:8470"}, "only the reverse proxy"),
         ({"LOGIN_ADMIN_BIND": "8471"}, "IP address"),
         ({"LOGIN_NO_PROXY": "true"}, "reverse proxy"),
         ({"LOGIN_NO_PROXY": "yes"}, "true or false"),
@@ -130,3 +133,10 @@ def test_an_instance_that_is_refused(tmp_path: Path, text: str, reason: str) -> 
     path.write_text(text)
     with pytest.raises(SettingsError, match=reason):
         load_instance(path)
+
+
+@pytest.mark.unit
+def test_without_a_proxy_only_this_machine_reaches_the_public_door(tmp_path: Path) -> None:
+    values = _LOCAL | {"LOGIN_PUBLIC_BIND": "192.168.1.5:8470"}
+    with pytest.raises(SettingsError, match="is loopback"):
+        load_settings(_file(tmp_path, values), tmp_path)

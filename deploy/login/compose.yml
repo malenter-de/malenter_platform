@@ -59,7 +59,8 @@ services:
       FILE_BACKEND: database
       # What follows is the whole configuration; the admin's pages can only read it.
       UI_CONFIG_DISABLED: "true"
-      # customClaims: the organisation. Nothing else, so no API keys and no client registration.
+      # customClaims: the organisation. This only decides which pages are shown; API keys are
+      # refused at the public door.
       ENABLED_FEATURES: '["customClaims"]'
       ALLOW_USER_SIGNUPS: open
       ALLOW_OWN_ACCOUNT_EDIT: "false"
@@ -67,6 +68,8 @@ services:
       EMAIL_VERIFICATION: required
       EMAIL_LOGIN_CODES: enabled
       EMAIL_LOGIN_CODES_FOR_ADMINS: "false"
+      # Someone could send a person the genuine page and get the session they confirm there.
+      DEVICE_LOGIN_ENABLED: "false"
       WEBAUTHN_USER_VERIFICATION: required
       SESSION_DURATION: "1440"
       AUDIT_LOG_RETENTION_DAYS: "30"
@@ -118,6 +121,10 @@ services:
       COOKIE_PARTITIONED: ${LOGIN_HTTPS:?}
       # true only where no reverse proxy stands in front to name the visitor's address.
       USE_REMOTE_ADDRESS: ${LOGIN_NO_PROXY:?}
+      # Otherwise Anubis would believe an X-Real-IP the visitor sent.
+      CUSTOM_REAL_IP_HEADER: ${LOGIN_REAL_IP_HEADER?}
+      # At INFO it logs the path of a page, and with it a sign-in code not used yet.
+      SLOG_LEVEL: WARN
       METRICS_BIND: "127.0.0.1:9090"
     volumes:
       - ./anubis-policy.yaml:/etc/anubis/policy.yaml:ro,z

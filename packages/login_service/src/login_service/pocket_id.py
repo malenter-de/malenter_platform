@@ -20,6 +20,16 @@ class PocketIdError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Admin:
+    """Someone who is to administer the service."""
+
+    username: str
+    email: str
+    first_name: str
+    last_name: str
+
+
+@dataclass(frozen=True)
 class Report:
     """What bringing the service to its declared state changed, and what it found beside it."""
 
@@ -69,29 +79,35 @@ class PocketId:
         """Whether someone exists who can administer the service."""
         return any(user["isAdmin"] and not user["disabled"] for user in self._all("/users"))
 
-    def create_admin(self, username: str, email: str, first_name: str, last_name: str) -> None:
+    def create_admin(self, admin: Admin) -> None:
         """Creates an account that may administer the service."""
         self._call(
             "POST",
             "/users",
             {
-                "username": username,
-                "email": email,
+                "username": admin.username,
+                "email": admin.email,
                 "emailVerified": True,
-                "firstName": first_name,
-                "lastName": last_name,
-                "displayName": f"{first_name} {last_name}",
+                "firstName": admin.first_name,
+                "lastName": admin.last_name,
+                "displayName": f"{admin.first_name} {admin.last_name}",
                 "isAdmin": True,
                 "disabled": False,
                 "userGroupIds": [],
             },
         )
 
-    def apply(self, instance: Instance, keep_secret: Callable[[str, str], None]) -> Report:
+    def apply(
+        self,
+        instance: Instance,
+        has_secret: Callable[[str], bool],
+        keep_secret: Callable[[str, str], None],
+    ) -> Report:
         """Creates or corrects rights and applications; deletes nothing, reports what is extra.
 
         Args:
             instance: what is declared.
+            has_secret: whether an application's secret is still there; if not, it gets a new one.
             keep_secret: takes an application's name and its new secret; the only place the
                 secret goes.
         """
@@ -117,9 +133,13 @@ class PocketId:
                 answer = self._call("POST", "/clients", wanted)
                 keep_secret(client.name, f"{answer['id']}\n{self._secret(answer)}\n")
                 created.append(f"client {client.name}")
-            elif not _matches(self._call("GET", f"/clients/{known['id']}"), wanted):
+                continue
+            if not _matches(self._call("GET", f"/clients/{known['id']}"), wanted):
                 self._call("PATCH", f"/clients/{known['id']}", wanted)
                 updated.append(f"client {client.name}")
+            if not has_secret(client.name):
+                keep_secret(client.name, f"{known['id']}\n{self._secret(known)}\n")
+                updated.append(f"secret of client {client.name}")
         undeclared = [f"right {name}" for name in groups] + [f"client {name}" for name in clients]
         return Report(tuple(created), tuple(updated), tuple(undeclared))
 
