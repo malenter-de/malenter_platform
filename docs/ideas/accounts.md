@@ -34,7 +34,7 @@ By Kyell, 2026-12-28, changed where a later date stands.
 | Built or ready-made? | Ready-made, tested free software for signing in, accounts and all that belongs to them; nothing of it is invented here |
 | Where does it run? | From the start as a service of its own in containers, up to modern security demands and tested intensively |
 | Where is the personal data? | In a protected Postgres database, apart from the open data |
-| How does one sign in? | With a modern login |
+| How does one sign in? | With a passkey, or a code by mail for whoever has none. No password, with or without TOTP (2026-12-30): it can be guessed, stolen and phished, and resetting it would rest on the mailbox anyway |
 | With which software? | Pocket ID, with Anubis in front against robots (2026-12-30) |
 
 ## How it is built

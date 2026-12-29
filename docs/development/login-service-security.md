@@ -44,8 +44,8 @@
 ## Open points
 
 1. **A mailed code is a single, weaker proof** (ASVS 6.3.3 asks for two factors or a
-   passkey). It is there for people without a passkey device. It could be switched off
-   (`EMAIL_LOGIN_CODES`) once it is known whether anybody needs it.
+   passkey). Kyell keeps it for people without a passkey (2026-12-30), rather than adding
+   passwords. `EMAIL_LOGIN_CODES` switches it off.
 2. **The sign-up says "already in use"** for a known address. Not adjustable in Pocket ID;
    the limit per address slows down whoever tries a list.
 3. **First and last name are optional at the sign-up.** The admin completes them before
