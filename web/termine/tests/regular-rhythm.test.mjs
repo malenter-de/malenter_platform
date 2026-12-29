@@ -4,7 +4,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseFilterStateFromUrl, serializeFilterStateToUrl } from "../src/lib/calendar-logic.ts";
+import {
+	parseFilterStateFromUrl,
+	selectInitialSsrWindow,
+	serializeFilterStateToUrl,
+} from "../src/lib/calendar-logic.ts";
 import {
 	buildRegularEventSummaries,
 	formatRegularHitCount,
@@ -318,4 +322,48 @@ test("L2: a regular date moved from inside 14 days to beyond them is still an ex
 		change: { at: "2026-05-14T10:00:00Z", starts_on: "2026-05-18", starts_at: null, place: null },
 	});
 	assert.equal(isRegularException(movedOut, today), true);
+});
+
+function weekly(firstDay, count, startHHMM = "08:00", endHHMM = "12:00", extra = {}) {
+	const [y, m, d] = firstDay.split("-").map(Number);
+	return Array.from({ length: count }, (_, i) =>
+		mkDate(new Date(Date.UTC(y, m - 1, d + 7 * i)).toISOString().slice(0, 10), startHHMM, endHHMM, extra),
+	);
+}
+
+test("the month links lead to every month after the window, also where only regular dates are left", () => {
+	const market = weekly("2026-05-21", 40);
+	const single = (day, i) =>
+		mkDate(day, "19:00", null, { event: `2000000${i}-0000-4000-8000-000000000001`, regular: false });
+	const others = [single("2026-05-20", 1), single("2026-06-02", 2)];
+
+	const window = selectInitialSsrWindow([...others, ...market], "2026-05-15");
+	// Window: 60 days, to 2026-07-14. The market runs to 2027-02-18.
+	assert.deepEqual(window.moreMonths, [
+		"2026-07",
+		"2026-08",
+		"2026-09",
+		"2026-10",
+		"2026-11",
+		"2026-12",
+		"2027-01",
+		"2027-02",
+	]);
+	assert.equal(window.remainingUpcomingCount, 0);
+	assert.equal(window.laterDateCount, market.filter((d) => d.starts_on > "2026-07-14").length);
+	assert.equal(window.totalDateCount, 42);
+
+	// A window cut after few days: list, regular dates and links share its last day.
+	const crowded = Array.from({ length: 90 }, (_, i) =>
+		single(new Date(Date.UTC(2026, 4, 16 + Math.floor(i / 5))).toISOString().slice(0, 10), i),
+	);
+	const cut = selectInitialSsrWindow([...crowded, ...market], "2026-05-15");
+	const lastDay = "2026-05-27";
+	assert.equal(cut.initialDates.filter((d) => !d.regular).at(-1).starts_on, lastDay);
+	assert.deepEqual(
+		cut.initialDates.filter((d) => d.regular).map((d) => d.starts_on),
+		["2026-05-21"],
+	);
+	assert.equal(cut.moreMonths[0], "2026-05");
+	assert.equal(cut.laterDateCount, 90 - 60 + 39);
 });

@@ -163,17 +163,22 @@
 	font-size: 0.9rem;
 }
 
+/* One row as high as the reset button, with or without it: the button and a longer count
+   appear while the page loads and must not move the list below. */
 .cal-status-bar {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.5rem 1rem;
+	min-height: calc(var(--arbo-target) + 0.35rem);
 	padding-top: 0.35rem;
 	border-top: 1px solid var(--arbo-hairline);
 }
 
 .cal-hit-count {
+	flex: 1 1 0;
+	min-width: 0;
+	line-height: 1.4;
 	margin: 0;
 	font-size: 0.92rem;
 	font-weight: 620;
@@ -183,6 +188,7 @@
 
 .cal-reset-btn {
 	display: inline-flex;
+	flex: none;
 	align-items: center;
 	justify-content: center;
 	min-height: var(--arbo-target);

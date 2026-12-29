@@ -28,6 +28,8 @@ const {
 	totalUpcomingCount,
 	totalRegularEventCount,
 	remainingUpcomingCount,
+	totalDateCount,
+	laterDateCount,
 	fullFeedCounts,
 	fullUpcomingTagSlugs,
 } = selectInitialSsrWindow(data.dates.dates, todayKey);
@@ -53,8 +55,12 @@ const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.le
 	(() => {
 		const p = new URLSearchParams(location.search);
 		const z = p.get("zeit");
-		if (z === "heute" || z === "wochenende" || p.get("regelmaessig") === "1" || p.get("ansicht") === "monat") {
+		const month = p.get("ansicht") === "monat";
+		if (z === "heute" || z === "wochenende" || p.get("regelmaessig") === "1" || month) {
 			document.documentElement.dataset.calNoRegularBlock = "1";
+		}
+		if (month) {
+			document.documentElement.dataset.calMonthView = "1";
 		}
 	})();
 	</script>
@@ -74,6 +80,8 @@ const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.le
 		{totalUpcomingCount}
 		{totalRegularEventCount}
 		{remainingUpcomingCount}
+		{totalDateCount}
+		{laterDateCount}
 		initialFeedCounts={fullFeedCounts}
 		feeds={data.feeds.feeds}
 		sources={data.sources.sources}

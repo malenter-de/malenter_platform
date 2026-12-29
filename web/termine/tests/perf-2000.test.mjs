@@ -60,7 +60,7 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 			try {
 				await browser.setViewport(1280, 900);
 				await browser.goto(`${srv.origin}/`);
-				// M5: wait for the exact full-dataset count (never the SSR "60 von 1.999 kommenden Terminen" prefix).
+				// M5: wait for the exact full-dataset count (never the SSR "60 von 1.999 Terminen" prefix).
 				const loadedText = await browser.eval(`new Promise((resolve, reject) => {
 					const start = Date.now();
 					const check = () => {

@@ -1,7 +1,8 @@
 /* Regular events block, compact Heute/Wochenende lines, switch control, and quieter month cards. */
 
 /* Hide SSR regular block before first paint when URL selects a view without it (zero CLS). */
-html[data-cal-no-regular-block="1"] [data-regular-block] {
+html[data-cal-no-regular-block="1"] [data-regular-block],
+html[data-cal-month-view="1"] .cal-regular-switch {
 	display: none;
 }
 
@@ -143,9 +144,10 @@ html[data-cal-no-regular-block="1"] [data-regular-block] {
 	overflow-wrap: anywhere;
 }
 
-/* Switch in controls */
+/* Switch in controls: on a line of its own, so that no change of the count beside it moves it. */
 .cal-regular-switch {
-	display: inline-flex;
+	display: flex;
+	justify-self: start;
 	align-items: center;
 	gap: 0.45rem;
 	min-height: var(--arbo-target);
@@ -185,6 +187,11 @@ html[data-cal-no-regular-block="1"] [data-regular-block] {
 }
 
 @media (max-width: 639.98px) {
+	/* Two lines before and after the data file arrives, whatever the first one says. */
+	.cal-hit-rest {
+		display: block;
+	}
+
 	.cal-regular-block {
 		padding: 0.7rem 0.8rem;
 		gap: 0.5rem;

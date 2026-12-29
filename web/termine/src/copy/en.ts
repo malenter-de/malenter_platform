@@ -51,7 +51,6 @@ export const en: Copy = {
 		hitCountZero: "No dates",
 		hitCountOne: "1 date",
 		hitCountMany: "{count} dates",
-		hitCountWindow: "{shown} of {total} upcoming dates",
 		loadingDates: "Loading dates …",
 		today: "Today",
 		tomorrow: "Tomorrow",

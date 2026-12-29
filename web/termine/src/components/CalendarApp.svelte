@@ -20,11 +20,11 @@ import { buildTagMap, buildVillageLabelMap, formatDateTimeBerlin, formatMonthHea
 import {
 	buildRegularEventSummaries,
 	countCompactViewItems,
-	formatRegularHitCount,
 	groupUpcomingByEventId,
 	isRegularDate,
 	isRegularException,
 	type RegularEventSummary,
+	regularHitCountParts,
 } from "../lib/regular-events.ts";
 import { buildEventTextMap } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -53,6 +53,8 @@ interface Props {
 	totalUpcomingCount: number;
 	totalRegularEventCount?: number;
 	remainingUpcomingCount: number;
+	totalDateCount: number;
+	laterDateCount: number;
 	initialFeedCounts: Readonly<Record<string, number>>;
 	feeds: readonly Feed[];
 	sources: readonly Source[];
@@ -75,6 +77,8 @@ const {
 	totalUpcomingCount,
 	totalRegularEventCount = 0,
 	remainingUpcomingCount,
+	totalDateCount,
+	laterDateCount,
 	initialFeedCounts,
 	feeds,
 	sources,
@@ -184,15 +188,11 @@ const compactRegularMode = $derived(
 
 const searchActive = $derived(query.trim() !== "");
 
-const hasActiveFilter = $derived(
-	query.trim() !== "" ||
-		zeit !== "all" ||
-		ort !== "" ||
-		art !== "" ||
-		quelle !== "" ||
-		thema.length > 0 ||
-		regelmaessig,
+const hasNarrowingFilter = $derived(
+	query.trim() !== "" || zeit !== "all" || ort !== "" || art !== "" || quelle !== "" || thema.length > 0,
 );
+
+const hasActiveFilter = $derived(hasNarrowingFilter || regelmaessig);
 
 const filteredRegularDates = $derived(filteredDates.filter(isRegularDate));
 
@@ -255,34 +255,17 @@ const showLoadingState = $derived(
 		((listPrepared.length === 0 && regularSummaries.length === 0) || ansicht === "monat"),
 );
 
-const hitCountText = $derived.by(() => {
-	if (showLoadingState) return t.home.loadingDates;
-	const activeRegularCount = showRegularBlock
-		? regularSummaries.length
-		: compactRegularMode
-			? compactCounts.regularEvents
-			: 0;
-	const listCardCount = showRegularBlock ? listPrepared.length : compactCounts.cards;
-	if (!fullDatasetLoaded && !hasActiveFilter && remainingUpcomingCount > 0) {
-		return formatRegularHitCount({
-			locale,
-			otherCount: listCardCount,
-			regularEventCount: activeRegularCount,
-			windowed: { shown: listPrepared.length, total: totalUpcomingCount },
-		});
-	}
-	if (ansicht === "liste" && !regelmaessig && activeRegularCount > 0) {
-		return formatRegularHitCount({
-			locale,
-			otherCount: listCardCount,
-			regularEventCount: activeRegularCount,
-		});
-	}
-	return formatRegularHitCount({
-		locale,
-		otherCount: filteredDates.length,
-		regularEventCount: 0,
-	});
+const hitCount = $derived.by(() => {
+	if (showLoadingState) return { main: t.home.loadingDates, rest: "" };
+	const grouped = showRegularBlock || compactRegularMode;
+	const cards = showRegularBlock ? listPrepared.length : compactCounts.cards;
+	const otherCount = grouped ? cards : filteredDates.length;
+	const regularEventCount = showRegularBlock ? regularSummaries.length : compactCounts.regularEvents;
+	// Until the data file is there, only the build's window of dates is: never count it as all.
+	const cut = grouped ? remainingUpcomingCount > 0 : initialDates.length < totalDateCount;
+	const total = grouped ? totalUpcomingCount : totalDateCount;
+	const windowed = cut && !fullDatasetLoaded && !hasNarrowingFilter ? { shown: otherCount, total } : null;
+	return regularHitCountParts({ locale, otherCount, regularEventCount, windowed });
 });
 
 function syncUrl(push = false) {
@@ -393,6 +376,7 @@ onMount(() => {
 
 	applyFromUrl();
 	delete document.documentElement.dataset.calNoRegularBlock;
+	delete document.documentElement.dataset.calMonthView;
 
 	const mq = window.matchMedia("(min-width: 640px)");
 	isWideScreen = mq.matches;
@@ -468,7 +452,7 @@ onMount(() => {
 	{filterDetailsOpen}
 	{filterSummaryText}
 	{isWideScreen}
-	{hitCountText}
+	{hitCount}
 	{hasActiveFilter}
 	{hasRegularEvents}
 	showRegularIndividually={regelmaessig}
@@ -585,7 +569,7 @@ onMount(() => {
 {#if moreMonths.length > 0 && !fullDatasetLoaded}
 	<nav class="arbo-surface cal-box" aria-label={t.home.moreMonthsNavLabel} data-more-months>
 		<h2 class="display-md">{t.home.moreMonthsHeading}</h2>
-		<p class="cal-meta-line">{fill(t.home.moreMonthsIntro, { remaining: remainingUpcomingCount })}</p>
+		<p class="cal-meta-line">{fill(t.home.moreMonthsIntro, { remaining: laterDateCount })}</p>
 		<div class="cal-month-links">
 			{#each moreMonths as monthKey}
 				<a href={monthArchiveRoute(locale, monthKey)}>{formatMonthHeading(monthKey, locale)}</a>

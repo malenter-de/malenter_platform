@@ -323,6 +323,10 @@ export interface InitialSsrWindow {
 	readonly totalUpcomingCount: number;
 	readonly totalRegularEventCount: number;
 	readonly remainingUpcomingCount: number;
+	/** Every coming date, regular ones included. */
+	readonly totalDateCount: number;
+	/** Every date after the window's last day, regular ones included: what the month links lead to. */
+	readonly laterDateCount: number;
 	/** Whole-file upcoming counts per feed slug so SSR SubscribeBox never undercounts cut feeds (M3). */
 	readonly fullFeedCounts: Readonly<Record<string, number>>;
 	/** Whole-file upcoming tag slugs so SSR Thema filter matches live hydration without CLS. */
@@ -334,7 +338,9 @@ export interface InitialSsrWindow {
  * day boundary up to `maxItems` non-regular/exception dates so start HTML stays
  * well under 1 MB and no date is stranded in hydration props), plus summaries of
  * all regular events (so SSR shows the exact same block without layout shift)
- * and every sorted YYYY-MM month key beyond the initial window (F1, Req 11, 17).
+ * and every sorted YYYY-MM month key that holds a date after the window's last
+ * day, regular dates included: without script the month pages are the way to
+ * each of them (F1, Req 11, 17).
  */
 export function selectInitialSsrWindow(
 	dates: readonly CalendarDate[],
@@ -379,23 +385,29 @@ export function selectInitialSsrWindow(
 	const totalUpcomingCount = listUpcomingPrepared.length;
 
 	const initialListDates: CalendarDate[] = [];
-	let includedGroupCount = 0;
+	let lastWindowDay = cutoff;
+	let previousDay = todayKey;
 	for (const group of listGroups) {
 		if (group.dayKey > cutoff) break;
-		if (initialListDates.length > 0 && initialListDates.length + group.dates.length > maxItems) break;
+		if (initialListDates.length > 0 && initialListDates.length + group.dates.length > maxItems) {
+			lastWindowDay = previousDay;
+			break;
+		}
 		initialListDates.push(...group.dates);
-		includedGroupCount += 1;
+		previousDay = group.dayKey;
 	}
 
-	// Include regular dates within the SSR window (always covering the next 7 days for
+	// Include regular dates up to the window's last day (always covering the next 7 days for
 	// "Heute"/"Wochenende", then whole days up to maxItems) so those views and ?regelmaessig=1
 	// stay complete before dates.json arrives or when fetches fail, while HTML stays < 1 MB.
 	const includedSet = new Set<CalendarDate>(initialListDates);
 	const nearCutoff = addDaysToDateKey(todayKey, 7);
+	let lastRegularDay = nearCutoff;
+	if (lastWindowDay > nearCutoff) lastRegularDay = lastWindowDay;
 	const extraRegularPrepared: PreparedDate[] = [];
 	for (let i = 0; i < prepared.length; i += 1) {
 		const entry = prepared[i];
-		if (entry.displayDay === null || entry.displayDay > cutoff) continue;
+		if (entry.displayDay === null || entry.displayDay > lastRegularDay) continue;
 		if (isRegularDate(entry.date) && !includedSet.has(entry.date)) {
 			extraRegularPrepared.push(entry);
 		}
@@ -412,8 +424,10 @@ export function selectInitialSsrWindow(
 	const initialDates = [...initialListDates, ...extraRegularDates];
 
 	const remainingMonths = new Set<string>();
-	for (let i = includedGroupCount; i < listGroups.length; i += 1) {
-		const group = listGroups[i];
+	let laterDateCount = 0;
+	for (const group of allGroups) {
+		if (group.dayKey <= lastWindowDay) continue;
+		laterDateCount += group.dates.length;
 		remainingMonths.add(group.dayKey.slice(0, 7));
 		for (const d of group.dates) {
 			const endMonth = getEffectiveEndOn(d).slice(0, 7);
@@ -430,6 +444,8 @@ export function selectInitialSsrWindow(
 		totalUpcomingCount,
 		totalRegularEventCount: initialRegularSummaries.length,
 		remainingUpcomingCount: totalUpcomingCount - initialListDates.length,
+		totalDateCount: allUpcoming.length,
+		laterDateCount,
 		fullFeedCounts,
 		fullUpcomingTagSlugs: [...upcomingTagSlugSet],
 	};

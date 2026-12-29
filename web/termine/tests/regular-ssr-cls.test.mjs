@@ -118,8 +118,17 @@ test("M4: /?zeit=heute and /?regelmaessig=1 show regular dates without data file
 				const switchOffline = await browser.eval(`({
 					marketCards: document.querySelectorAll('[data-day-list] .cal-card[data-event-id="${marketId}"]').length,
 					hasBlock: Boolean(document.querySelector('[data-regular-block]')),
+					hitCount: document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '',
+					cards: document.querySelectorAll('[data-day-list] .cal-card').length,
 				})`);
 				assert.equal(switchOffline.hasBlock, false);
+				const upcoming = bundle.dates.dates.filter((d) => (d.ends_on ?? d.starts_on) >= "2026-05-15").length;
+				assert.ok(switchOffline.cards < upcoming, "the fixture must hold dates beyond the window");
+				assert.equal(
+					switchOffline.hitCount,
+					`${switchOffline.cards} von ${upcoming} Terminen`,
+					"the build's window must not be counted as if it were all",
+				);
 				assert.ok(
 					switchOffline.marketCards >= 6,
 					`/?regelmaessig=1 offline must show the 60-day market dates (>= 6), got ${switchOffline.marketCards}`,

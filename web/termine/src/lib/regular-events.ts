@@ -171,17 +171,36 @@ export function buildRegularEventSummaries(
 	return summaries;
 }
 
+export interface HitCountOptions {
+	readonly locale: Locale;
+	readonly otherCount: number;
+	readonly regularEventCount: number;
+	readonly windowed?: { readonly shown: number; readonly total: number } | null;
+}
+
+export interface HitCountParts {
+	readonly main: string;
+	/** "und 3 regelmäßige Angebote"; empty where `main` says it all. */
+	readonly rest: string;
+}
+
 /**
  * Format the list hit count with exact singular/plural forms in DE and EN (Requirement 10):
  * e.g. "99 Termine und 3 regelmäßige Angebote" / "1 Termin und 1 regelmäßiges Angebot".
  */
-export function formatRegularHitCount(opts: {
-	locale: Locale;
-	otherCount: number;
-	regularEventCount: number;
-	windowed?: { shown: number; total: number } | null;
-}): string {
+export function formatRegularHitCount(opts: HitCountOptions): string {
+	const { main, rest } = regularHitCountParts(opts);
+	return rest ? `${main} ${rest}` : main;
+}
+
+/**
+ * The hit count in two parts, so that a narrow screen can give each its own line: the
+ * length of the first part changes when the data file arrives, and wrapping would move
+ * the list below.
+ */
+export function regularHitCountParts(opts: HitCountOptions): HitCountParts {
 	const { locale, otherCount, regularEventCount, windowed = null } = opts;
+	const conjunction = locale === "de" ? "und" : "and";
 	const numLocale = locale === "de" ? "de-DE" : "en-GB";
 
 	const regularPart =
@@ -198,23 +217,10 @@ export function formatRegularHitCount(opts: {
 	if (windowed) {
 		const shownStr = windowed.shown.toLocaleString(numLocale);
 		const totalStr = windowed.total.toLocaleString(numLocale);
-		const base =
-			locale === "de" ? `${shownStr} von ${totalStr} kommenden Terminen` : `${shownStr} of ${totalStr} upcoming dates`;
-		if (!regularPart) return base;
-		return locale === "de" ? `${base} und ${regularPart}` : `${base} and ${regularPart}`;
+		const base = locale === "de" ? `${shownStr} von ${totalStr} Terminen` : `${shownStr} of ${totalStr} dates`;
+		return { main: base, rest: regularPart && `${conjunction} ${regularPart}` };
 	}
 
-	if (regularEventCount <= 0) {
-		if (otherCount === 0) return locale === "de" ? "Keine Termine" : "No dates";
-		if (otherCount === 1) return locale === "de" ? "1 Termin" : "1 date";
-		return locale === "de"
-			? `${otherCount.toLocaleString(numLocale)} Termine`
-			: `${otherCount.toLocaleString(numLocale)} dates`;
-	}
-
-	if (otherCount === 0) {
-		return regularPart;
-	}
 	const otherPart =
 		otherCount === 1
 			? locale === "de"
@@ -223,5 +229,9 @@ export function formatRegularHitCount(opts: {
 			: locale === "de"
 				? `${otherCount.toLocaleString(numLocale)} Termine`
 				: `${otherCount.toLocaleString(numLocale)} dates`;
-	return locale === "de" ? `${otherPart} und ${regularPart}` : `${otherPart} and ${regularPart}`;
+	if (regularEventCount <= 0) {
+		return { main: otherCount === 0 ? (locale === "de" ? "Keine Termine" : "No dates") : otherPart, rest: "" };
+	}
+	if (otherCount === 0) return { main: regularPart, rest: "" };
+	return { main: otherPart, rest: `${conjunction} ${regularPart}` };
 }

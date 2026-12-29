@@ -1,6 +1,7 @@
 <script lang="ts">
 import { copy } from "../copy/index.ts";
 import type { TimeFilter, ViewMode } from "../lib/calendar-logic.ts";
+import type { HitCountParts } from "../lib/regular-events.ts";
 import type { Locale } from "../shared/locales.ts";
 
 interface SlugOption {
@@ -29,7 +30,7 @@ interface Props {
 	filterDetailsOpen: boolean;
 	filterSummaryText: string;
 	isWideScreen: boolean;
-	hitCountText: string;
+	hitCount: HitCountParts;
 	hasActiveFilter: boolean;
 	hasRegularEvents?: boolean;
 	showRegularIndividually?: boolean;
@@ -61,7 +62,7 @@ const {
 	filterDetailsOpen,
 	filterSummaryText,
 	isWideScreen,
-	hitCountText,
+	hitCount,
 	hasActiveFilter,
 	hasRegularEvents = false,
 	showRegularIndividually = false,
@@ -237,21 +238,24 @@ const t = $derived(copy[locale]);
 		{/if}
 	</details>
 
+	{#if ansicht === "liste" && hasRegularEvents}
+		<label class="cal-regular-switch">
+			<input
+				type="checkbox"
+				checked={showRegularIndividually}
+				onchange={(e) => onToggleShowRegular?.(e.currentTarget.checked)}
+				data-toggle-regular
+			>
+			<span>{t.regular.showIndividually}</span>
+		</label>
+	{/if}
+
 	<div class="cal-status-bar">
 		<p class="cal-hit-count" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" data-hit-count>
-			{hitCountText}
+			{hitCount.main}{#if hitCount.rest}
+				{" "}<span class="cal-hit-rest">{hitCount.rest}</span>
+			{/if}
 		</p>
-		{#if ansicht === "liste" && hasRegularEvents}
-			<label class="cal-regular-switch">
-				<input
-					type="checkbox"
-					checked={showRegularIndividually}
-					onchange={(e) => onToggleShowRegular?.(e.currentTarget.checked)}
-					data-toggle-regular
-				>
-				<span>{t.regular.showIndividually}</span>
-			</label>
-		{/if}
 		{#if hasActiveFilter}
 			<button type="button" class="cal-reset-btn" onclick={onResetFilters} data-reset-filters>
 				{t.home.resetFilters}

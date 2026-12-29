@@ -50,7 +50,6 @@ export const de = {
 		hitCountZero: "Keine Termine",
 		hitCountOne: "1 Termin",
 		hitCountMany: "{count} Termine",
-		hitCountWindow: "{shown} von {total} kommenden Terminen",
 		loadingDates: "Termine werden geladen …",
 		today: "Heute",
 		tomorrow: "Morgen",
