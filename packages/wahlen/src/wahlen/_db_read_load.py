@@ -64,7 +64,8 @@ def read_single_load(
     load_row = cur.execute(
         """
         SELECT l.source_key, l.role, l.result_status, l.channel, l.licence,
-               s.publisher, d.title, d.official_url, d.sha256, d.fetched_at
+               s.publisher, d.title, d.official_url, d.sha256, d.fetched_at,
+               l.reference_error
         FROM wahlen.load l
         JOIN core.document d ON d.id = l.document_id
         JOIN core.source s ON s.id = d.source_id
@@ -87,6 +88,7 @@ def read_single_load(
         role=cast("SourceRole", str(load_row[1])),
     )
     result_status = cast("ResultStatus", str(load_row[2]))
+    reference_error = None if len(load_row) <= 10 or load_row[10] is None else str(load_row[10])
 
     note_rows = cur.execute(
         "SELECT code, message, source_ref FROM wahlen.note WHERE load_id = %s ORDER BY position ASC",
@@ -339,6 +341,7 @@ def read_single_load(
         sources=(source_meta,),
         seats=election_seats,
         reader_notes=reader_notes,
+        reference_error=reference_error,
     )
     return election_input, source_meta
 

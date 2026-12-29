@@ -266,7 +266,16 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
 
     gw23 = json.loads((base / "elections" / "gemeindewahl-2023.json").read_text(encoding="utf-8"))
     assert gw23["result"][0]["votes_per_voter"] == 1
-    assert gw23["seats"] is None
+    assert gw23["seats"] is not None
+    assert gw23["seats"]["total"] == 25
+    assert gw23["seats"]["majority"] == 13
+    assert [(g["name"], g["party_key"], g["seats"]) for g in gw23["seats"]["groups"]] == [
+        ("CDU", "cdu", 11),
+        ("SPD", "spd", 6),
+        ("FWM", "fwm", 3),
+        ("für Malente", "fuer-malente", 3),
+        ("FDP", "fdp", 2),
+    ]
     gw23_keys = {o["party_key"] for o in gw23["result"][0]["options"]}
     assert {"cdu", "spd", "fdp", "fwm", "fuer-malente"} <= gw23_keys
     assert "buerger-innen-fuer-malente" not in gw23_keys

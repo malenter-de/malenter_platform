@@ -7,16 +7,18 @@ from datetime import date, datetime
 from typing import Any
 
 from malenter.freeze import ProblemError, area_dict
-from wahlen.council import ELSEWHERE_LEVEL_ORDER
+from wahlen.council import ELSEWHERE_LEVEL_ORDER, EarlierCouncil
+from wahlen.findings import annotate_council_seat_changes
 from wahlen.math_rules import round_percent
 from wahlen.model import ReleaseMeta
-from wahlen.prepare import PreparedWahlenData
+from wahlen.prepare import PreparedElection, PreparedWahlenData
 from wahlen.records import (
     ComingConfig,
     ComingElection,
     is_coming_due_by,
     latest_possible_day,
 )
+from wahlen.seats import _find_printed_seat_allocation
 from wahlen.votes import DirectVote, DirectVotesConfig, validate_votes_against_gaps
 
 
@@ -117,6 +119,15 @@ def build_coming_elections(
     }
 
 
+def _seat_source_url(pe: PreparedElection) -> str:
+    if _find_printed_seat_allocation(pe.election) is not None:
+        return pe.election.sources[0].official_url
+    for sec in pe.election.second_sources:
+        if _find_printed_seat_allocation(sec) is not None and sec.sources:
+            return sec.sources[0].official_url
+    return pe.election.sources[0].official_url
+
+
 def build_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
     """Build ``getCouncil`` (``/v1/elections/{ars}/council``)."""
     area = data.require_area(ars)
@@ -139,19 +150,33 @@ def build_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
             ),
         )
     ]
-    ordered_earlier = [
-        item
-        for _, item in sorted(
-            enumerate(council.earlier),
-            key=lambda pair: (-pair[1].election_date.toordinal(), pair[0]),
+
+    current_pe = data.elections_by_slug.get(council.election)
+    current_date = None if current_pe is None else current_pe.election.election_date
+    earlier_by_slug: dict[str, EarlierCouncil] = {item.election: item for item in council.earlier}
+    for pe in data.elections:
+        if pe.election.kind != "municipal_council" or pe.seats is None:
+            continue
+        if pe.election.slug == council.election or pe.election.slug in earlier_by_slug:
+            continue
+        if current_date is not None and pe.election.election_date >= current_date:
+            continue
+        earlier_by_slug[pe.election.slug] = EarlierCouncil(
+            election=pe.election.slug,
+            election_date=pe.election.election_date,
+            source_url=_seat_source_url(pe),
+            seats=pe.seats,
         )
-    ]
+    ordered_earlier = sorted(
+        earlier_by_slug.values(),
+        key=lambda item: (-item.election_date.toordinal(), item.election),
+    )
     ordered_elsewhere = sorted(
         council.elsewhere,
         key=lambda item: (ELSEWHERE_LEVEL_ORDER.get(item.level, 99), item.level),
     )
 
-    return {
+    payload: dict[str, Any] = {
         "release": data.release.to_dict(),
         "area": area_dict(area.ars, area.name),
         "election": council.election,
@@ -196,6 +221,7 @@ def build_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
             for link in ordered_elsewhere
         ],
     }
+    return annotate_council_seat_changes(payload)
 
 
 def _serialize_direct_vote(vote: DirectVote) -> dict[str, Any]:

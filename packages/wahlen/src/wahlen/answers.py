@@ -20,6 +20,7 @@ from typing import Any
 
 from election_files import ElectionKind
 from malenter.freeze import ProblemError, area_dict
+from wahlen._answers_contest import serialize_contest as _serialize_contest
 from wahlen.answers_places import build_get_place, build_list_places
 from wahlen.answers_records import build_coming_elections, build_council, build_direct_votes
 from wahlen.answers_series import (
@@ -27,33 +28,22 @@ from wahlen.answers_series import (
     build_turnout_history_payload,
     to_series_slice,
 )
+from wahlen.findings import compute_places_findings
 from wahlen.math_rules import (
     REASON_COUNTED_WITH_OTHER,
     REASON_FIRST_ELECTION,
-    REASON_MISSING_CONTEST,
-    REASON_MISSING_VOTES,
-    REASON_NO_PARTY_IDENTITY,
-    REASON_NOT_ON_BALLOT,
     REASON_PLACE_MISSING_PREV,
     REASON_UNIT_NOT_COMPARED,
     comparison_refusal_reason,
-    is_option_folded,
-    reason_zero_or_not_on_ballot,
-    round_diff_percent,
 )
-from wahlen.model import BilingualText, SourceMeta
-from wahlen.parties import is_printed_sum_group_label
+from wahlen.model import SourceMeta
 from wahlen.places import place_break_between
 from wahlen.prepare import (
-    AggContest,
-    AggOption,
     PreparedElection,
     PreparedWahlenData,
     prepare_wahlen_data,
 )
-from wahlen.references import PreparedReference
 from wahlen.references_compare import (
-    build_against_for_option,
     build_reference_series,
     collect_reference_areas,
 )
@@ -91,120 +81,6 @@ def _dedup_sources(elections: Sequence[PreparedElection]) -> list[dict[str, Any]
         for src in pe.election.sources:
             by_id[src.id] = src
     return [by_id[sid].to_dict() for sid in sorted(by_id)]
-
-
-def _no_comparison(reason: BilingualText) -> dict[str, Any]:
-    return {"with": None, "points": None, "votes": None, "reason": reason.to_dict()}
-
-
-def _compare_option(
-    curr_opt: AggOption,
-    curr_contest: AggContest,
-    *,
-    area_name: str,
-    prev_slug: str | None,
-    prev_contest: AggContest | None,
-    refusal: BilingualText | None,
-    missing_prev_reason: BilingualText,
-) -> dict[str, Any]:
-    if prev_slug is None:
-        return _no_comparison(missing_prev_reason)
-    if refusal is not None:
-        return _no_comparison(refusal)
-    if prev_contest is None:
-        return _no_comparison(REASON_MISSING_CONTEST)
-    if curr_opt.party_key is None:
-        return _no_comparison(REASON_NO_PARTY_IDENTITY)
-    prev_opt = prev_contest.by_party.get(curr_opt.party_key)
-    if prev_opt is None:
-        if curr_opt.party_key in prev_contest.declared_party_keys:
-            return _no_comparison(reason_zero_or_not_on_ballot(area_name))
-        return _no_comparison(REASON_NOT_ON_BALLOT)
-    if (
-        curr_opt.votes is None
-        or prev_opt.votes is None
-        or curr_contest.valid is None
-        or prev_contest.valid is None
-        or curr_contest.valid <= 0
-        or prev_contest.valid <= 0
-    ):
-        return _no_comparison(REASON_MISSING_VOTES)
-    return {
-        "with": prev_slug,
-        "points": round_diff_percent(
-            curr_opt.votes,
-            curr_contest.valid,
-            prev_opt.votes,
-            prev_contest.valid,
-        ),
-        "votes": curr_opt.votes - prev_opt.votes,
-        "reason": None,
-    }
-
-
-def _serialize_contest(
-    agg: AggContest,
-    *,
-    area_name: str,
-    prev_slug: str | None,
-    prev_contest: AggContest | None,
-    refusal: BilingualText | None,
-    missing_prev_reason: BilingualText,
-    fixed_refusal: BilingualText | None = None,
-    include_against: bool = False,
-    references: Sequence[PreparedReference] = (),
-    municipality_ars: str | None = None,
-    municipality_contest: AggContest | None = None,
-    own_against_refusal: BilingualText | None = None,
-    municipality_against_refusal: BilingualText | None = None,
-) -> dict[str, Any]:
-    options_out: list[dict[str, Any]] = []
-    for opt in agg.options:
-        comp = (
-            _no_comparison(fixed_refusal)
-            if fixed_refusal is not None
-            else _compare_option(
-                opt,
-                agg,
-                area_name=area_name,
-                prev_slug=prev_slug,
-                prev_contest=prev_contest,
-                refusal=refusal,
-                missing_prev_reason=missing_prev_reason,
-            )
-        )
-        eff_kind = (
-            "group" if is_printed_sum_group_label(opt.option.printed_name) else opt.option.kind
-        )
-        opt_payload: dict[str, Any] = {
-            "printed_name": opt.option.printed_name,
-            "printed_short": opt.option.printed_short,
-            "kind": eff_kind,
-            "party_key": opt.party_key,
-            "votes": opt.votes,
-            "share_percent": opt.share_percent,
-            "comparison": comp,
-            "folded": is_option_folded(eff_kind, opt.share_percent),
-        }
-        if include_against:
-            opt_payload["against"] = build_against_for_option(
-                opt,
-                agg,
-                references=references,
-                municipality_ars=municipality_ars,
-                municipality_contest=municipality_contest,
-                own_refusal=own_against_refusal,
-                municipality_refusal=municipality_against_refusal,
-            )
-        options_out.append(opt_payload)
-    return {
-        "kind": agg.contest.kind,
-        "leads": agg.leads,
-        "question": agg.contest.question,
-        "votes_per_voter": agg.contest.votes_per_voter,
-        "turnout": agg.turnout,
-        "options": options_out,
-    }
 
 
 def _elections_of_kind(data: PreparedWahlenData, kind: ElectionKind) -> list[PreparedElection]:
@@ -466,6 +342,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
         "checks": [chk.to_dict() for chk in pe.checks],
         "sources": _dedup_sources([pe]),
     }
+    payload["places_findings"] = compute_places_findings(payload)
     if pe.reader_notes:
         payload["notes"] = [note.to_dict() for note in pe.reader_notes]
     return payload

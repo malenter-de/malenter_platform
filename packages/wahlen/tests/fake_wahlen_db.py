@@ -237,8 +237,16 @@ class FakeWahlenConn:
                         row = (*row, ld["channel"], ld["licence"])
                     if "l.role" in q:
                         row = (*row, ld["role"])
+                    if "l.reference_error" in q:
+                        row = (*row, ld.get("reference_error"))
                     out.append(row)
             return _FakeResult(out)
+        if q.startswith(
+            "UPDATE wahlen.load SET channel = %s, licence = %s, reference_error = %s WHERE id = %s"
+        ):
+            ld = next(x for x in self.loads if x["id"] == params[3])
+            ld["channel"], ld["licence"], ld["reference_error"] = params[0], params[1], params[2]
+            return _FakeResult([])
         if q.startswith("UPDATE wahlen.load SET channel = %s, licence = %s WHERE id = %s"):
             ld = next(x for x in self.loads if x["id"] == params[2])
             ld["channel"], ld["licence"] = params[0], params[1]
@@ -267,8 +275,14 @@ class FakeWahlenConn:
                     out_ids.append((ld["id"],))
             return _FakeResult(out_ids)
         if q.startswith("INSERT INTO wahlen.load "):
-            cols = "election_id document_id source_key version reader role result_status channel licence"
+            cols = (
+                "election_id document_id source_key version reader role result_status "
+                "channel licence reference_error"
+                if "reference_error" in q
+                else "election_id document_id source_key version reader role result_status channel licence"
+            )
             rec = _rec(cols, params, id=self._next_id("wahlen.load"), is_current=True)
+            rec.setdefault("reference_error", None)
             for ld in self.loads:
                 if not ld["is_current"] or ld["election_id"] != rec["election_id"]:
                     continue
@@ -331,6 +345,8 @@ class FakeWahlenConn:
                 doc["sha256"],
                 doc["fetched_at"],
             )
+            if "l.reference_error" in q:
+                row = (*row, ld.get("reference_error"))
             return _FakeResult([row])
         if "SELECT e.slug, e.kind, e.election_date, e.round" in q and "FROM wahlen.load l" in q:
             ld = next(x for x in self.loads if x["id"] == params[0])

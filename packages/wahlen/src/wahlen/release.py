@@ -39,6 +39,7 @@ from malenter.release import (
 from wahlen import _release_sql as sql
 from wahlen._release_rows import (
     PublisherLicenseSummary,
+    build_council_backfilled_seat_rows,
     build_council_rows,
     build_date_rows,
     build_gap_rows,
@@ -196,10 +197,14 @@ def _build_release_spec(
         if council_rows:
             cur.executemany(sql.INSERT_COUNCIL_SQL, council_rows)
 
+        declared_filenames = {
+            s.meta.id: Path(s.file).name for d in cfg.elections for s in d.sources
+        }
         inputs = read_election_inputs_from_db(
             cur.connection,
             ars=ars,
             source_order=pre_state.declared_order,
+            source_filenames=declared_filenames,
         )
         if not inputs:
             raise ReleaseError(f"No loaded primary elections found in database for ARS {ars!r}.")
@@ -290,23 +295,30 @@ def _build_release_spec(
                 sql.INSERT_VOTE_SQL,
                 [to_published_vote_row(release_id, r, pre_state.unit_keys) for r in active_votes],
             )
-        if active_seats:
-            cur.executemany(
-                sql.INSERT_SEAT_SQL,
-                [
-                    (
-                        release_id,
-                        str(r[1]).strip(),
-                        str(r[2]),
-                        str(r[3]),
-                        int(r[4]),
-                        int(r[5]),
-                        _opt_unit_key(r[0]),
-                        *r[6:12],
-                    )
-                    for r in active_seats
-                ],
+        seat_insert_rows = [
+            (
+                release_id,
+                str(r[1]).strip(),
+                str(r[2]),
+                str(r[3]),
+                int(r[4]),
+                int(r[5]),
+                _opt_unit_key(r[0]),
+                *r[6:12],
             )
+            for r in active_seats
+        ]
+        seat_insert_rows.extend(
+            build_council_backfilled_seat_rows(
+                release_id,
+                ars,
+                prepared_data,
+                active_options,
+                frozenset(str(r[2]) for r in active_seats),
+            )
+        )
+        if seat_insert_rows:
+            cur.executemany(sql.INSERT_SEAT_SQL, seat_insert_rows)
         ref_turnout_rows, ref_opt_rows = build_reference_rows(release_id, prepared_data)
         if ref_turnout_rows:
             cur.executemany(sql.INSERT_REFERENCE_TURNOUT_SQL, ref_turnout_rows)

@@ -19,37 +19,43 @@
 				"name": "CDU",
 				"party_key": "cdu",
 				"seats": 6,
-				"direct_seats": 4
+				"direct_seats": 4,
+				"seat_change": -1
 			},
 			{
 				"name": "SPD",
 				"party_key": "spd",
 				"seats": 5,
-				"direct_seats": 3
+				"direct_seats": 3,
+				"seat_change": 0
 			},
 			{
 				"name": "Bürgerforum Erlenhagen",
 				"party_key": null,
 				"seats": 3,
-				"direct_seats": 1
+				"direct_seats": 1,
+				"seat_change": null
 			},
 			{
 				"name": "UBE",
 				"party_key": "ube",
 				"seats": 2,
-				"direct_seats": 1
+				"direct_seats": 1,
+				"seat_change": -2
 			},
 			{
 				"name": "GRÜNE",
 				"party_key": "gruene",
 				"seats": 2,
-				"direct_seats": 0
+				"direct_seats": 0,
+				"seat_change": 0
 			},
 			{
 				"name": "FDP",
 				"party_key": "fdp",
 				"seats": 1,
-				"direct_seats": null
+				"direct_seats": null,
+				"seat_change": 0
 			}
 		]
 	},
@@ -255,31 +261,36 @@
 						"name": "CDU",
 						"party_key": "cdu",
 						"seats": 7,
-						"direct_seats": 5
+						"direct_seats": 5,
+						"seat_change": 0
 					},
 					{
 						"name": "SPD",
 						"party_key": "spd",
 						"seats": 5,
-						"direct_seats": 3
+						"direct_seats": 3,
+						"seat_change": 0
 					},
 					{
 						"name": "UBE",
 						"party_key": "ube",
 						"seats": 4,
-						"direct_seats": 1
+						"direct_seats": 1,
+						"seat_change": null
 					},
 					{
 						"name": "GRÜNE",
 						"party_key": "gruene",
 						"seats": 2,
-						"direct_seats": 0
+						"direct_seats": 0,
+						"seat_change": 0
 					},
 					{
 						"name": "FDP",
 						"party_key": "fdp",
 						"seats": 1,
-						"direct_seats": 0
+						"direct_seats": 0,
+						"seat_change": null
 					}
 				]
 			}
@@ -296,25 +307,29 @@
 						"name": "CDU",
 						"party_key": "cdu",
 						"seats": 7,
-						"direct_seats": null
+						"direct_seats": null,
+						"seat_change": null
 					},
 					{
 						"name": "SPD",
 						"party_key": "spd",
 						"seats": 5,
-						"direct_seats": null
+						"direct_seats": null,
+						"seat_change": null
 					},
 					{
 						"name": "Wählergruppen",
 						"party_key": null,
 						"seats": 3,
-						"direct_seats": null
+						"direct_seats": null,
+						"seat_change": null
 					},
 					{
 						"name": "GRÜNE",
 						"party_key": "gruene",
 						"seats": 2,
-						"direct_seats": null
+						"direct_seats": null,
+						"seat_change": null
 					}
 				]
 			}

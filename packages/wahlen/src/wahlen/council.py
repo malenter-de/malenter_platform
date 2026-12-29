@@ -20,11 +20,12 @@ from malenter.instance import read_toml
 from wahlen.model import (
     BilingualText,
     ElectionInput,
+    OptionRow,
     SeatGroupRow,
     SeatsRow,
     compute_majority,
 )
-from wahlen.parties import PartyRegistry
+from wahlen.parties import PartyMappingError, PartyRegistry, is_printed_sum_group_label
 from wahlen.records import (
     normalize_name,
     optional_str,
@@ -54,6 +55,7 @@ _COUNCIL_TOP_KEYS = frozenset(
         "source_url",
         "election_notice_url",
         "group",
+        "election_group",
         "member",
         "change",
         "earlier",
@@ -122,6 +124,11 @@ class CouncilConfig:
     changes: tuple[CouncilChange, ...]
     earlier: tuple[EarlierCouncil, ...]
     elsewhere: tuple[ElsewhereLink, ...]
+    election_seats: SeatsRow | None = None
+
+    def seats_for_election(self) -> SeatsRow:
+        """Return election-day seat distribution (``election_group`` when set, else ``seats``)."""
+        return self.election_seats if self.election_seats is not None else self.seats
 
 
 _DEFAULT_PORTS: Mapping[str, int] = {"http": 80, "https": 443}
@@ -161,12 +168,22 @@ def _parse_seat_groups(
         seen_names.add(norm)
 
         party_key = optional_str(g_raw, "party", path, g_label)
-        if (
-            party_key is not None
-            and party_registry is not None
-            and party_key not in party_registry.parties_by_key
-        ):
-            raise rec_error(path, g_label, f"references unknown party key {party_key!r}.")
+        if party_key is not None:
+            if party_registry is not None and party_key not in party_registry.parties_by_key:
+                raise rec_error(path, g_label, f"references unknown party key {party_key!r}.")
+        elif party_registry is not None and not is_printed_sum_group_label(name):
+            try:
+                party_key = party_registry.for_election("municipal_council").lookup(
+                    OptionRow(
+                        position=idx + 1,
+                        kind="list",
+                        printed_name=name,
+                        printed_short=name,
+                        source_column=name,
+                    )
+                )
+            except PartyMappingError:
+                party_key = None
 
         if "seats" not in g_raw:
             raise rec_error(path, g_label, "field 'seats' is missing.")
@@ -420,6 +437,18 @@ def parse_council_config(
         group_prefix="group",
         party_registry=party_registry,
     )
+    election_seats = (
+        _parse_seat_groups(
+            raw["election_group"],
+            total=total,
+            path=path,
+            owner_label="council",
+            group_prefix="election_group",
+            party_registry=party_registry,
+        )
+        if "election_group" in raw
+        else None
+    )
     members = _parse_members(raw.get("member"), seats=seats, source_url=source_url, path=path)
     known_groups = frozenset(g.name for g in seats.groups)
     changes = _parse_changes(raw.get("change", []), known_groups=known_groups, path=path)
@@ -442,6 +471,7 @@ def parse_council_config(
         changes=changes,
         earlier=earlier,
         elsewhere=elsewhere,
+        election_seats=election_seats,
     )
 
 
@@ -549,7 +579,7 @@ def validate_council_seats_against_elections(
     """Verify council and earlier-council seats against any matching election carrying seats."""
     by_slug = {el.slug: el for el in elections}
     checks: list[tuple[str, str, SeatsRow]] = [
-        (f"council ({council.election})", council.election, council.seats),
+        (f"council ({council.election})", council.election, council.seats_for_election()),
         *((f"earlier ({item.election})", item.election, item.seats) for item in council.earlier),
     ]
     for entry_label, slug, council_seats in checks:

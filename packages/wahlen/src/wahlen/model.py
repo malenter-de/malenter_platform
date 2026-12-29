@@ -259,6 +259,7 @@ class SeatsRow:
     majority: int
     groups: tuple[SeatGroupRow, ...]
     regular: int | None = None
+    source_url: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Serialise to the OpenAPI ``Seats`` schema."""
@@ -269,6 +270,8 @@ class SeatsRow:
         }
         if self.regular is not None:
             out["regular"] = self.regular
+        if self.source_url is not None:
+            out["source_url"] = self.source_url
         return out
 
 
@@ -576,12 +579,10 @@ def reading_to_election_input(
             if n.source_ref is None or n.source_ref not in dropped_refs
         )
     else:
-        kept_units = all_units
-        kept_totals = all_totals
+        kept_units, kept_totals = all_units, all_totals
         kept_notes = tuple(
             NoteRow(code=n.code, message=n.message, source_ref=n.source_ref) for n in reading.notes
         )
-
     return ElectionInput(
         slug=slug,
         kind=kind,

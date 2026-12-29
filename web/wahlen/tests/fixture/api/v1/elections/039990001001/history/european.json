@@ -27,7 +27,16 @@
 					"votes": 730,
 					"share_percent": 32.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					}
 				}
 			]
 		},
@@ -48,7 +57,16 @@
 					"votes": 456,
 					"share_percent": 20.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					}
 				}
 			]
 		},
@@ -69,7 +87,16 @@
 					"votes": 365,
 					"share_percent": 16.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					}
 				}
 			]
 		},
@@ -90,7 +117,16 @@
 					"votes": 342,
 					"share_percent": 15.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					}
 				}
 			]
 		},
@@ -111,7 +147,16 @@
 					"votes": 160,
 					"share_percent": 7.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					}
 				}
 			]
 		},
@@ -132,7 +177,16 @@
 					"votes": 137,
 					"share_percent": 6.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					}
 				}
 			]
 		},
@@ -153,7 +207,16 @@
 					"votes": 90,
 					"share_percent": 3.9,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+							"en": "Counted without postal votes – cannot be compared with a full total."
+						}
+					}
 				}
 			]
 		}
@@ -194,6 +257,90 @@
 			"licence": "DL-DE-BY-2.0",
 			"channel": "official",
 			"role": "primary"
+		}
+	],
+	"findings": [
+		{
+			"contest": "single",
+			"elections_count": 1,
+			"compared_elections_count": 0,
+			"led": [
+				{
+					"party": {
+						"key": "cdu",
+						"short_name": "CDU",
+						"name": "Christlich Demokratische Union Deutschlands",
+						"kind": "party"
+					},
+					"count": 1,
+					"elections": [
+						{
+							"election": "europawahl-2024",
+							"date": "2024-06-09",
+							"year": 2024,
+							"tied": false
+						}
+					]
+				}
+			],
+			"first": {
+				"election": "europawahl-2024",
+				"date": "2024-06-09",
+				"year": 2024,
+				"top_two": [
+					{
+						"party": {
+							"key": "cdu",
+							"short_name": "CDU",
+							"name": "Christlich Demokratische Union Deutschlands",
+							"kind": "party"
+						},
+						"printed_name": null,
+						"votes": 730,
+						"share_percent": 32.0
+					},
+					{
+						"party": {
+							"key": "spd",
+							"short_name": "SPD",
+							"name": "Sozialdemokratische Partei Deutschlands",
+							"kind": "party"
+						},
+						"printed_name": null,
+						"votes": 456,
+						"share_percent": 20.0
+					}
+				]
+			},
+			"last": {
+				"election": "europawahl-2024",
+				"date": "2024-06-09",
+				"year": 2024,
+				"top_two": [
+					{
+						"party": {
+							"key": "cdu",
+							"short_name": "CDU",
+							"name": "Christlich Demokratische Union Deutschlands",
+							"kind": "party"
+						},
+						"printed_name": null,
+						"votes": 730,
+						"share_percent": 32.0
+					},
+					{
+						"party": {
+							"key": "spd",
+							"short_name": "SPD",
+							"name": "Sozialdemokratische Partei Deutschlands",
+							"kind": "party"
+						},
+						"printed_name": null,
+						"votes": 456,
+						"share_percent": 20.0
+					}
+				]
+			}
 		}
 	]
 }

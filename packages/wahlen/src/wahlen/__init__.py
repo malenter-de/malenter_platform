@@ -39,6 +39,16 @@ from wahlen.db_read import (
     read_election_inputs_from_db,
     read_load_as_election_input,
 )
+from wahlen.findings import (
+    ONE_VOTE_MATTERS_VALID_LIMIT,
+    annotate_council_seat_changes,
+    compute_contest_findings,
+    compute_folded_rest,
+    compute_places_findings,
+    compute_series_findings,
+    round_whole_percent,
+    turnout_of_100,
+)
 from wahlen.freeze import (
     DEFAULT_SPEC_PATH,
     SourceHashMismatchError,
@@ -124,6 +134,7 @@ from wahlen.votes import (
 
 __all__ = [
     "DEFAULT_SPEC_PATH",
+    "ONE_VOTE_MATTERS_VALID_LIMIT",
     "AcceptedCheck",
     "CheckFailureError",
     "CheckResult",
@@ -168,12 +179,17 @@ __all__ = [
     "SourceHashMismatchError",
     "StoredCheckRow",
     "UnresolvedElection",
+    "annotate_council_seat_changes",
     "area_totals_to_reference_input",
     "build_frozen_answers",
     "build_party_registry",
     "canonical_unit_number",
     "check_records_freshness",
+    "compute_contest_findings",
+    "compute_folded_rest",
     "compute_majority",
+    "compute_places_findings",
+    "compute_series_findings",
     "find_stale_or_past_records",
     "freeze_from_db",
     "freeze_instance",
@@ -215,8 +231,10 @@ __all__ = [
     "read_load_as_election_input",
     "read_verified_election_source",
     "resolve_election_places",
+    "round_whole_percent",
     "run_election_checks",
     "total_federal_zip_sandboxed",
+    "turnout_of_100",
     "validate_council_seats_against_elections",
     "validate_votes_against_gaps",
     "validate_votes_dates",

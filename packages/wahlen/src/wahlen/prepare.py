@@ -435,6 +435,33 @@ def prepare_wahlen_data(
 
     if council is not None:
         validate_council_seats_against_elections(council, elections_with_seats)
+        council_seats_by_slug: dict[str, SeatsRow] = {
+            council.election: replace(
+                council.seats_for_election(),
+                source_url=council.election_notice_url or council.source_url,
+            )
+        }
+        for earlier_item in council.earlier:
+            council_seats_by_slug.setdefault(
+                earlier_item.election,
+                replace(earlier_item.seats, source_url=earlier_item.source_url),
+            )
+        for idx, pe in enumerate(prepared_list):
+            if (
+                pe.seats is None
+                and pe.election.kind == "municipal_council"
+                and pe.election.slug in council_seats_by_slug
+            ):
+                pub_seats = council_seats_by_slug[pe.election.slug]
+                seat_keys = frozenset(
+                    g.party_key for g in pub_seats.groups if g.party_key is not None
+                )
+                used_party_keys.update(seat_keys)
+                prepared_list[idx] = replace(
+                    pe,
+                    seats=pub_seats,
+                    active_party_keys=pe.active_party_keys | seat_keys,
+                )
 
     parties_used = tuple(
         party_registry.parties_by_key[k]

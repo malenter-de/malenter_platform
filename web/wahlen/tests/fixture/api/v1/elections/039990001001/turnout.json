@@ -27,7 +27,8 @@
 						"valid": 3682
 					},
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"turnout_of_100": null
 				},
 				{
 					"election": "bundestagswahl-2021",
@@ -44,7 +45,8 @@
 						"valid": 3820
 					},
 					"joined": true,
-					"break_reason": null
+					"break_reason": null,
+					"turnout_of_100": null
 				},
 				{
 					"election": "bundestagswahl-2025",
@@ -61,7 +63,8 @@
 						"valid": 4060
 					},
 					"joined": true,
-					"break_reason": null
+					"break_reason": null,
+					"turnout_of_100": null
 				}
 			]
 		},
@@ -83,7 +86,8 @@
 						"valid": 2280
 					},
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"turnout_of_100": null
 				}
 			]
 		},
@@ -105,7 +109,8 @@
 						"valid": 7380
 					},
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"turnout_of_100": null
 				}
 			]
 		}

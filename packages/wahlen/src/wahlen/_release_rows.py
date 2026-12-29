@@ -422,3 +422,75 @@ def build_reference_rows(
                         )
                     )
     return turnout_rows, option_rows
+
+
+def build_council_backfilled_seat_rows(
+    release_id: int,
+    ars: str,
+    prepared_data: Any,
+    active_options: Sequence[Sequence[Any]],
+    existing_seat_slugs: frozenset[str],
+) -> list[tuple[Any, ...]]:
+    """Build ``published.wahlen_seat`` rows for elections whose seats came from ``council.toml``."""
+    opt_positions_by_slug: dict[str, dict[tuple[str, int], set[int]]] = {}
+    for r in active_options:
+        slug, c_kind, c_pos, opt_pos = str(r[1]), str(r[2]), int(r[3]), int(r[7])
+        opt_positions_by_slug.setdefault(slug, {}).setdefault((c_kind, c_pos), set()).add(opt_pos)
+
+    rows: list[tuple[Any, ...]] = []
+    for pe in prepared_data.elections:
+        slug = pe.election.slug
+        if pe.seats is None or slug in existing_seat_slugs or pe.seats.source_url is None:
+            continue
+        lead_agg = next((c for c in pe.result_contests if c.leads), None)
+        if lead_agg is None:
+            continue
+        c_kind, c_pos = lead_agg.contest.kind, lead_agg.contest.position
+        valid_positions = opt_positions_by_slug.get(slug, {}).get((c_kind, c_pos), set())
+        if not valid_positions:
+            continue
+        pos_by_party = {
+            opt.party_key: opt.option.position
+            for opt in lead_agg.options
+            if opt.party_key is not None and opt.option.position in valid_positions
+        }
+        pos_by_name = {
+            (opt.option.printed_short or opt.option.printed_name)
+            .strip()
+            .casefold(): opt.option.position
+            for opt in lead_agg.options
+            if opt.option.position in valid_positions
+        }
+        candidate_rows: list[tuple[Any, ...]] = []
+        seen_pos: set[int] = set()
+        all_matched = True
+        for group in pe.seats.groups:
+            pos = (
+                pos_by_party.get(group.party_key)
+                if group.party_key is not None
+                else pos_by_name.get(group.name.strip().casefold())
+            )
+            if pos is None or pos in seen_pos:
+                all_matched = False
+                break
+            seen_pos.add(pos)
+            candidate_rows.append(
+                (
+                    release_id,
+                    ars,
+                    slug,
+                    c_kind,
+                    c_pos,
+                    pos,
+                    None,
+                    pe.seats.regular,
+                    pe.seats.total,
+                    group.seats,
+                    group.direct_seats,
+                    group.women,
+                    group.men,
+                )
+            )
+        if all_matched:
+            rows.extend(candidate_rows)
+    return rows

@@ -55,3 +55,10 @@ columns:
   - name: loaded_at
     type: timestamptz
     description: "When the row was written (`default now()`)."
+  - name: reference_error
+    type: text
+    nullable: true
+    description: >-
+      Verbatim reader error message when summing the reference area of this
+      file failed; null when no reference reader error occurred. Rows loaded
+      before this column carry null until the election file is loaded again.

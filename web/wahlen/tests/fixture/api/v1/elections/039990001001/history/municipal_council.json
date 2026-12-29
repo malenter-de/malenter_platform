@@ -27,7 +27,16 @@
 					"votes": 2214,
 					"share_percent": 30.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+							"en": "No vote counts are available for the 2018 municipal election."
+						}
+					}
 				}
 			]
 		},
@@ -48,7 +57,16 @@
 					"votes": 1771,
 					"share_percent": 24.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+							"en": "No vote counts are available for the 2018 municipal election."
+						}
+					}
 				}
 			]
 		},
@@ -69,7 +87,16 @@
 					"votes": 1476,
 					"share_percent": 20.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+							"en": "No vote counts are available for the 2018 municipal election."
+						}
+					}
 				}
 			]
 		},
@@ -90,7 +117,16 @@
 					"votes": 886,
 					"share_percent": 12.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+							"en": "No vote counts are available for the 2018 municipal election."
+						}
+					}
 				}
 			]
 		},
@@ -111,7 +147,16 @@
 					"votes": 738,
 					"share_percent": 10.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Erstmals angetreten – kein Vorwert vorhanden.",
+							"en": "Stood for the first time – no previous result exists."
+						}
+					}
 				}
 			]
 		},
@@ -132,7 +177,16 @@
 					"votes": 295,
 					"share_percent": 4.0,
 					"joined": false,
-					"break_reason": null
+					"break_reason": null,
+					"comparison": {
+						"with": null,
+						"points": null,
+						"votes": null,
+						"reason": {
+							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+							"en": "No vote counts are available for the 2018 municipal election."
+						}
+					}
 				}
 			]
 		}
@@ -224,6 +278,90 @@
 			"licence": "other-open",
 			"channel": "official",
 			"role": "primary"
+		}
+	],
+	"findings": [
+		{
+			"contest": "single",
+			"elections_count": 1,
+			"compared_elections_count": 0,
+			"led": [
+				{
+					"party": {
+						"key": "cdu",
+						"short_name": "CDU",
+						"name": "Christlich Demokratische Union Deutschlands",
+						"kind": "party"
+					},
+					"count": 1,
+					"elections": [
+						{
+							"election": "gemeindewahl-2023",
+							"date": "2023-05-14",
+							"year": 2023,
+							"tied": false
+						}
+					]
+				}
+			],
+			"first": {
+				"election": "gemeindewahl-2023",
+				"date": "2023-05-14",
+				"year": 2023,
+				"top_two": [
+					{
+						"party": {
+							"key": "cdu",
+							"short_name": "CDU",
+							"name": "Christlich Demokratische Union Deutschlands",
+							"kind": "party"
+						},
+						"printed_name": null,
+						"votes": 2214,
+						"share_percent": 30.0
+					},
+					{
+						"party": {
+							"key": "spd",
+							"short_name": "SPD",
+							"name": "Sozialdemokratische Partei Deutschlands",
+							"kind": "party"
+						},
+						"printed_name": null,
+						"votes": 1771,
+						"share_percent": 24.0
+					}
+				]
+			},
+			"last": {
+				"election": "gemeindewahl-2023",
+				"date": "2023-05-14",
+				"year": 2023,
+				"top_two": [
+					{
+						"party": {
+							"key": "cdu",
+							"short_name": "CDU",
+							"name": "Christlich Demokratische Union Deutschlands",
+							"kind": "party"
+						},
+						"printed_name": null,
+						"votes": 2214,
+						"share_percent": 30.0
+					},
+					{
+						"party": {
+							"key": "spd",
+							"short_name": "SPD",
+							"name": "Sozialdemokratische Partei Deutschlands",
+							"kind": "party"
+						},
+						"printed_name": null,
+						"votes": 1771,
+						"share_percent": 24.0
+					}
+				]
+			}
 		}
 	]
 }

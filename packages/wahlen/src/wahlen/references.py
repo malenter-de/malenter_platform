@@ -213,6 +213,7 @@ class ResolvedReferenceContest:
     by_lookup_party: Mapping[str, ResolvedReferenceOption]
     applied_alliances: tuple[PartyAlliance, ...] = ()
     voters_with_card: int | None = None
+    ambiguous_party_keys: frozenset[str] = frozenset()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise to the OpenAPI ``ReferenceContestResult`` schema."""
@@ -448,6 +449,7 @@ def area_totals_to_reference_input(
     round_no: int,
     source_key: str,
     reader: str | None = None,
+    filename: str | None = None,
 ) -> ReferenceTotalInput:
     """Convert :class:`election_files.AreaTotals` into a :class:`ReferenceTotalInput`."""
     meta = totals.election
@@ -521,5 +523,5 @@ def area_totals_to_reference_input(
         contests=tuple(contests_out),
         notes=tuple(NoteRow(n.code, n.message, n.source_ref) for n in totals.notes),
         reader=reader,
-        filename=totals.document.filename,
+        filename=filename if filename is not None else totals.document.filename,
     )

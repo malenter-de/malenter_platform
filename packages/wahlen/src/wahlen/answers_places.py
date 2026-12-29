@@ -11,8 +11,10 @@ from malenter.instance import AreaConfig
 from wahlen.answers_series import (
     SeriesElectionSlice,
     build_party_series,
+    build_series_contest_entries,
     build_turnout_series,
 )
+from wahlen.findings import compute_series_findings
 from wahlen.math_rules import REASON_COUNTED_WITH_OTHER
 from wahlen.model import Basis, BilingualText
 from wahlen.places import PlaceDef, place_break_between
@@ -229,6 +231,7 @@ def build_get_place(
             place_break_lookup=break_lookup,
             area_name=area.name,
             place_level=True,
+            include_comparison=True,
         )
         allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in place_series)
         allowed_points = frozenset(
@@ -277,6 +280,12 @@ def build_get_place(
             {
                 "kind": kind,
                 "series": place_series,
+                "findings": compute_series_findings(
+                    place_series,
+                    contest_entries=build_series_contest_entries(
+                        place_slices, data.party_registry.parties_by_key
+                    ),
+                ),
                 "municipality_series": build_party_series(
                     muni_slices,
                     parties_by_key=data.party_registry.parties_by_key,

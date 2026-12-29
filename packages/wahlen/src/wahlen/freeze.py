@@ -266,6 +266,7 @@ def read_verified_election_source(
                         round_no=decl.round,
                         source_key=source_decl.meta.id,
                         reader=default_reader_label("federal_zip_totals"),
+                        filename=Path(source_decl.file).name,
                     )
                 )
 

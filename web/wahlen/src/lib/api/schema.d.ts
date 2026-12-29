@@ -375,6 +375,196 @@ export interface components {
 			/** @description True if `kind` is `group`, or `share_percent` is null or < 5.0; false otherwise. */
 			folded: boolean;
 		};
+		/** @description Compact option summary carried by headline findings so a page never joins back into `options[]`. */
+		FindingOption: {
+			/** @description Canonical party or voter-group key when mapped; null for party-less candidates or unmapped labels. */
+			party_key: string | null;
+			/** @description Full ballot name as printed in the source. */
+			printed_name: string;
+			/** @description Short ballot label as printed in the source, or null when unstated. */
+			printed_short: string | null;
+			/** @description Vote count for this option in the contest, or null when unstated. */
+			votes: number | null;
+			/** @description Share of valid votes rounded once half up to one decimal, or null when suppressed or unstated. */
+			share_percent: number | null;
+		};
+		/** @description One option with its signed percentage-point change against the previous election. */
+		FindingChange: {
+			option: components["schemas"]["FindingOption"];
+			/** @description Signed percentage-point change, rounded once half up to one decimal. */
+			points: number;
+		};
+		/** @description One option standing furthest above or below a comparison area in percentage points. */
+		FindingAgainstItem: {
+			option: components["schemas"]["FindingOption"];
+			/** @description Printed short name of the party or alliance in the comparison area. */
+			against_name: string | null;
+			/** @description Share in the comparison area on the same counting basis. */
+			against_share_percent: number | null;
+			/** @description Own share minus comparison share in percentage points, rounded once half up to one decimal. */
+			points: number;
+		};
+		/** @description Largest positive and negative percentage-point differences against one comparison area among non-`group` options reaching at least 5.0 % here or in the comparison area. Ranked by exact rational difference; ties include every option sharing the top or bottom printed points. */
+		FindingAgainstArea: {
+			/** @description Official key of the area compared against. */
+			area_key: string;
+			/** @description Option(s) furthest above the comparison area (`points > 0`); empty when none. */
+			most_above: components["schemas"]["FindingAgainstItem"][];
+			/** @description Option(s) furthest below the comparison area (`points < 0`); empty when none. */
+			most_below: components["schemas"]["FindingAgainstItem"][];
+		};
+		/** @description Combined count, exact summed votes and exact share of all options with `folded: true` in one contest. */
+		FoldedRest: {
+			/** @description Number of folded options combined. */
+			count: number;
+			/** @description Exact sum of folded option votes; null if any folded option omits integer votes. */
+			votes: number | null;
+			/** @description Share of `votes` in valid votes, rounded once half up to one decimal; null when votes or valid are missing or percentages are suppressed. */
+			share_percent: number | null;
+		};
+		/** @description Ready-to-print headline facts for one contest result. Computed purely from the contest's own counts and comparison models; null on a contest where nothing is counted. */
+		ContestFindings: {
+			/** @description All non-`group` options tied on first place by votes (or share when votes are unstated). */
+			most_votes: components["schemas"]["FindingOption"][];
+			/** @description Slug of the previous election compared against when at least one non-`group` option has a comparison; null otherwise. */
+			compared_with: string | null;
+			/**
+			 * @description `not_compared` when no non-`group` option has a comparison; `no_gain` when compared with at least one loss and no gain; `no_loss` when compared with at least one gain and no loss; `compared` otherwise (both gain and loss present, or all compared options unchanged at 0.0 points).
+			 * @enum {string}
+			 */
+			change_state: "compared" | "no_gain" | "no_loss" | "not_compared";
+			/** @description Non-`group` compared option(s) (folded included) with the largest positive change, ranked by exact difference with ties on equal printed points. */
+			largest_gain: components["schemas"]["FindingChange"][];
+			/** @description Non-`group` compared option(s) (folded included) with the largest negative change, ranked by exact difference with ties on equal printed points. */
+			largest_loss: components["schemas"]["FindingChange"][];
+			/** @description Non-`group` options of the previous comparable election with `share_percent >= 5.0` that did not stand this time (matched by `party_key` when present, otherwise by `printed_name`), with their votes and share then. Empty when comparison is refused. */
+			gone: components["schemas"]["FindingOption"][];
+			/** @description Per comparison area (municipality for places, plus larger reference areas), options furthest above and below. */
+			against: components["schemas"]["FindingAgainstArea"][];
+			/** @description True when valid votes are strictly between 0 and 1,000, where a single vote shifts the printed one-decimal share (100 / 1,000 = 0.1). */
+			one_vote_matters: boolean;
+			/** @description Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes (`basis != all` or `turnout_percent` is null). */
+			turnout_of_100: number | null;
+		};
+		/** @description One election in which a party led a contest series. */
+		SeriesLeaderElection: {
+			election: string;
+			/** Format: date */
+			date: string;
+			year: number;
+			/** @description True when two or more options shared first place in this election. */
+			tied: boolean;
+		};
+		/** @description How often and in which elections an option (party or party-less candidate/list) finished first in a contest series. */
+		SeriesLeader: {
+			/** @description Party identity, or null when the leading option has no party key (e.g. an independent candidate). */
+			party: components["schemas"]["Party"] | null;
+			/** @description Printed ballot name when `party` is null. */
+			printed_name?: string | null;
+			/** @description Number of elections in which this option placed first (ties counted for each tied leader). */
+			count: number;
+			/** @description Oldest first. */
+			elections: components["schemas"]["SeriesLeaderElection"][];
+		};
+		/** @description One option's figure in the top-two snapshot of the first or last election of a series. */
+		SeriesSnapshotOption: {
+			/** @description Party identity, or null when the option has no party key (e.g. an independent candidate). */
+			party: components["schemas"]["Party"] | null;
+			/** @description Ballot or alliance name when `party` is null or when it differs from `party.short_name` and `party.name`; null otherwise. */
+			printed_name: string | null;
+			votes: number | null;
+			share_percent: number | null;
+		};
+		/** @description The top two (including ties at the second-place cutoff) of one election in a series. */
+		SeriesElectionSnapshot: {
+			election: string;
+			/** Format: date */
+			date: string;
+			year: number;
+			top_two: components["schemas"]["SeriesSnapshotOption"][];
+		};
+		/** @description Headline findings over all elections of one contest in a history, place or reference series. */
+		SeriesContestFindings: {
+			/** @enum {string} */
+			contest: "first_vote" | "second_vote" | "single" | "question";
+			/** @description Number of elections with a counted result in this contest series. */
+			elections_count: number;
+			/** @description Number of elections in this contest series carrying at least one valid comparison (a portal shows the change view from 3 on). */
+			compared_elections_count: number;
+			/** @description Options (parties or party-less candidates/lists) that placed first at least once, most elections first; ties counted for each and marked. */
+			led: components["schemas"]["SeriesLeader"][];
+			first: components["schemas"]["SeriesElectionSnapshot"];
+			last: components["schemas"]["SeriesElectionSnapshot"];
+		};
+		/** @description One place in which an option placed first. */
+		PlacesLeaderPlace: {
+			slug: string;
+			name: string;
+			/** @description True when two or more options tied for first place in this place. */
+			tied: boolean;
+		};
+		/** @description An option that placed first in one or more places of an election. */
+		PlacesLeader: {
+			/** @description Canonical party or voter-group key when mapped; null for party-less options. */
+			party_key: string | null;
+			/** @description Full ballot name as printed in the source. */
+			printed_name: string;
+			/** @description Short ballot label as printed in the source, or null when unstated. */
+			printed_short: string | null;
+			/** @description Number of places in which this option placed first (ties counted for each tied leader). */
+			count: number;
+			/** @description Places led by this option, ordered by place slug. */
+			places: components["schemas"]["PlacesLeaderPlace"][];
+		};
+		/** @description One place's share and votes for a party at the low or high end of the spread. */
+		PlaceShareRef: {
+			/** @description Stable slug of the place matching `ElectionDetail.places[].slug`. */
+			slug: string;
+			/** @description Display name of the place. */
+			name: string;
+			/** @description Option's share of valid votes in this place rounded once half up to one decimal; equal across all tied entries in `lowest` or `highest`. */
+			share_percent: number | null;
+			/** @description Option's vote count in this place, or null when unstated. */
+			votes: number | null;
+		};
+		/** @description The municipality's share and votes on the same counting basis as the places. */
+		AreaShareRef: {
+			share_percent: number | null;
+			votes: number | null;
+		};
+		/** @description A larger reference area's share and votes on the same counting basis as the places. */
+		PlaceReferenceShareRef: {
+			area_key: string;
+			name: string;
+			share_percent: number | null;
+			votes: number | null;
+		};
+		/** @description Lowest and highest place(s) (ties name all), municipality and reference area(s) on the same counting basis for one unfolded party. */
+		PlacesPartySpread: {
+			party_key: string | null;
+			printed_name: string;
+			printed_short: string | null;
+			/** @description Place(s) with the lowest printed share on the shared basis (ties name all); empty when basis is unknown or mixed. */
+			lowest: components["schemas"]["PlaceShareRef"][];
+			/** @description Place(s) with the highest printed share on the shared basis (ties name all); empty when basis is unknown or mixed. */
+			highest: components["schemas"]["PlaceShareRef"][];
+			/** @description Municipality result on the same counting basis as the places, or null when bases are mixed or unknown. */
+			municipality: components["schemas"]["AreaShareRef"] | null;
+			/** @description Reference area result(s) on the same counting basis as the places; empty when none applies or basis is unknown/mixed. */
+			references: components["schemas"]["PlaceReferenceShareRef"][];
+		};
+		/** @description Headline findings across all places for one contest of an election. */
+		PlacesContestFindings: {
+			/** @enum {string} */
+			contest: "first_vote" | "second_vote" | "single" | "question";
+			basis: components["schemas"]["Basis"];
+			/** @description Number of places with a counted result in this contest. */
+			places_count: number;
+			/** @description Options that placed first in at least one place, most places first. */
+			led: components["schemas"]["PlacesLeader"][];
+			/** @description Spread across places for every unfolded option (`folded: false`) of the contest, in result order. */
+			parties: components["schemas"]["PlacesPartySpread"][];
+		};
 		ContestResult: {
 			/** @enum {string} */
 			kind: "first_vote" | "second_vote" | "single" | "question";
@@ -384,6 +574,10 @@ export interface components {
 			turnout: components["schemas"]["Turnout"];
 			/** @description By votes, most first. */
 			options: components["schemas"]["OptionResult"][];
+			/** @description Combined count, exact votes and exact share of folded options; null when no options are folded or nothing is counted; omitted on `units`. */
+			folded_rest?: components["schemas"]["FoldedRest"] | null;
+			/** @description Headline findings for this contest on `result`, `ballot_box_result` and `places`; null where nothing is counted; omitted on `units`. */
+			findings?: components["schemas"]["ContestFindings"] | null;
 		};
 		/** @description One polling or postal district as it was counted. */
 		UnitResult: {
@@ -405,6 +599,11 @@ export interface components {
 			majority: number;
 			/** @description Regular council seats by statute as printed, or null when unstated. */
 			regular?: number | null;
+			/**
+			 * Format: uri
+			 * @description Official election notice or council page URL when seats are supplied from council records rather than the election's own result files.
+			 */
+			source_url?: string | null;
 			groups: {
 				name: string;
 				party_key: string | null;
@@ -414,6 +613,8 @@ export interface components {
 				women?: number | null;
 				/** @description Elected men as printed in the official seat table; null when unstated. */
 				men?: number | null;
+				/** @description Change in seats relative to the council term immediately before (present in `getCouncil`): `seats - prev_seats` when `party_key` stood before, `+seats` (full seat count) when absent from a preceding term whose groups all carry a `party_key`, or null for the oldest term, for unseparated groups (`party_key` is null), or when absent from a preceding term that contains an unseparated group. */
+				seat_change?: number | null;
 			}[];
 		};
 		AreaList: {
@@ -442,6 +643,8 @@ export interface components {
 			/** @description Why `references` is empty, in both languages; null when `references` is non-empty. */
 			references_reason: components["schemas"]["Text"] | null;
 			places: components["schemas"]["PlaceResult"][];
+			/** @description Headline findings across all places per contest; empty when `places` is empty or no place has a counted result. */
+			places_findings?: components["schemas"]["PlacesContestFindings"][];
 			/** @description Postal districts included. */
 			units: components["schemas"]["UnitResult"][];
 			seats: components["schemas"]["Seats"] | null;
@@ -472,6 +675,8 @@ export interface components {
 			share_percent: number | null;
 			/** @description Name printed on the ballot in this election when it differs from the party identity's `short_name` and `name`; null when it equals the series name. */
 			printed_name?: string | null;
+			/** @description Change against the election before on the same contest and basis, or null fields with a bilingual reason across a break, gap, different basis or first appearance. Present on `History.series` and `PlaceDetail.kinds[].series`; omitted on `municipality_series` and `reference_series`. */
+			comparison?: components["schemas"]["Comparison"];
 			/** @description Whether a line may join it to the point before. */
 			joined: boolean;
 			break_reason: components["schemas"]["Text"] | null;
@@ -489,6 +694,8 @@ export interface components {
 		ReferenceSeries: {
 			area: components["schemas"]["ReferenceArea"];
 			series: components["schemas"]["PartySeries"][];
+			/** @description Headline findings over elections for this reference area's series, per contest. */
+			findings?: components["schemas"]["SeriesContestFindings"][];
 		};
 		TurnoutSeries: {
 			kind: components["schemas"]["ElectionKind"];
@@ -497,6 +704,8 @@ export interface components {
 				/** Format: date */
 				date: string;
 				turnout: components["schemas"]["Turnout"];
+				/** @description Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes. */
+				turnout_of_100?: number | null;
 				joined: boolean;
 				break_reason: components["schemas"]["Text"] | null;
 			}[];
@@ -506,6 +715,8 @@ export interface components {
 			area: components["schemas"]["Area"];
 			kind: components["schemas"]["ElectionKind"];
 			series: components["schemas"]["PartySeries"][];
+			/** @description Headline findings over all elections of this kind, per contest. */
+			findings?: components["schemas"]["SeriesContestFindings"][];
 			/** @description Per reference area, the same parties as `series`, point by point on the same counting basis. Empty when no reference area applies. */
 			reference_series: components["schemas"]["ReferenceSeries"][];
 			turnout: components["schemas"]["TurnoutSeries"];
@@ -558,6 +769,8 @@ export interface components {
 			kinds: {
 				kind: components["schemas"]["ElectionKind"];
 				series: components["schemas"]["PartySeries"][];
+				/** @description Headline findings over all elections of this kind for this place, per contest. */
+				findings?: components["schemas"]["SeriesContestFindings"][];
 				/** @description The municipality on the same basis as the place, point by point. */
 				municipality_series: components["schemas"]["PartySeries"][];
 				/** @description Per reference area, the same parties as `series`, point by point on the same counting basis as the place (ballot box only where postal votes are pooled). Empty when no reference area applies. */
