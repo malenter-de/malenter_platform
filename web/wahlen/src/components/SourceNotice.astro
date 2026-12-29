@@ -32,13 +32,29 @@ for (const src of sources) {
 const countText = formatCount(sources.length, locale);
 const publishersText = publishers.join(", ");
 
-const renderedSources = sources.map((src) => ({
-	src,
-	host: urlHost(src.official_url),
-	lic: licenceSummary(src.licence, locale),
-	roleLabel: src.role === "second_source" ? t.secondSource : t.primary,
-	channelLabel: t.channels[src.channel] ?? src.channel,
-}));
+const renderedSources = sources.map((src) => {
+	const host = urlHost(src.official_url);
+	const archived = src.channel !== "mirror" && isArchiveHost(host);
+	const baseLabel = formatSourceLinkLabel(
+		src.official_url,
+		locale,
+		fill(t.openOfficial, { host }),
+		src.channel,
+	);
+	const fileName = fileNameFromUrl(src.official_url);
+	const visibleLabel = archived ? `${baseLabel} – ${fileName}` : `${baseLabel} (${fileName})`;
+	return {
+		src,
+		archived,
+		baseLabel,
+		fileName,
+		visibleLabel,
+		lic: licenceSummary(src.licence, locale),
+		roleLabel: src.role === "second_source" ? t.secondSource : t.primary,
+		channelLabel: t.channels[src.channel] ?? src.channel,
+		noteText: src.note ? src.note[locale] : null,
+	};
+});
 ---
 
 <aside id="quelle" class="source-box arbo-surface" data-source-notice aria-label={t.heading}>
@@ -63,7 +79,7 @@ const renderedSources = sources.map((src) => ({
 				</span>
 			</summary>
 			<ul class="source-list">
-				{renderedSources.map(({ src, host, lic, roleLabel, channelLabel }) => (
+				{renderedSources.map(({ src, archived, baseLabel, fileName, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
 					<li class="source-item">
 						<p class="source-title">
 							<strong lang={dataLang}>{src.title}</strong>
@@ -88,15 +104,18 @@ const renderedSources = sources.map((src) => ({
 								)}
 							</span>
 						</p>
+						{noteText && <p class="source-note" data-source-note>{noteText}</p>}
 						<p class="source-hash mono">SHA-256: {src.sha256}</p>
 						<p class="source-link-row">
 							<a
 								class="text-link source-ext"
 								href={src.official_url}
 								rel="noopener noreferrer external"
-								aria-label={`${fill(t.openOfficial, { host })}: ${src.title}`}
+								aria-label={`${visibleLabel}: ${src.title}`}
 							>
-								{fill(t.openOfficial, { host })} <span class="source-file">({fileNameFromUrl(src.official_url)})</span>
+								{baseLabel}
+								{archived ? " – " : " "}
+								<span class="source-file">{archived ? fileName : `(${fileName})`}</span>
 							</a>
 						</p>
 					</li>
@@ -105,7 +124,7 @@ const renderedSources = sources.map((src) => ({
 		</details>
 	) : (
 		<ul class="source-list">
-			{renderedSources.map(({ src, host, lic, roleLabel, channelLabel }) => (
+			{renderedSources.map(({ src, archived, baseLabel, fileName, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
 				<li class="source-item">
 					<p class="source-title">
 						<strong lang={dataLang}>{src.title}</strong>
@@ -130,26 +149,19 @@ const renderedSources = sources.map((src) => ({
 							)}
 						</span>
 					</p>
+					{noteText && <p class="source-note" data-source-note>{noteText}</p>}
 					<p class="source-hash mono">SHA-256: {src.sha256}</p>
 					<p class="source-link-row">
-						{(() => {
-							const archived = isArchiveHost(host);
-							const baseLabel = formatSourceLinkLabel(src.official_url, locale, fill(t.openOfficial, { host }));
-							const fileName = fileNameFromUrl(src.official_url);
-							const visibleLabel = archived ? `${baseLabel} – ${fileName}` : `${baseLabel} (${fileName})`;
-							return (
-								<a
-									class="text-link source-ext"
-									href={src.official_url}
-									rel="noopener noreferrer external"
-									aria-label={`${visibleLabel}: ${src.title}`}
-								>
-									{baseLabel}
-									{archived ? " – " : " "}
-									<span class="source-file">{archived ? fileName : `(${fileName})`}</span>
-								</a>
-							);
-						})()}
+						<a
+							class="text-link source-ext"
+							href={src.official_url}
+							rel="noopener noreferrer external"
+							aria-label={`${visibleLabel}: ${src.title}`}
+						>
+							{baseLabel}
+							{archived ? " – " : " "}
+							<span class="source-file">{archived ? fileName : `(${fileName})`}</span>
+						</a>
 					</p>
 				</li>
 			))}
@@ -252,6 +264,11 @@ const renderedSources = sources.map((src) => ({
 
 .source-meta {
 	font-size: 0.8rem;
+}
+
+.source-note {
+	font-size: 0.82rem;
+	color: var(--ink);
 }
 
 .source-hash {

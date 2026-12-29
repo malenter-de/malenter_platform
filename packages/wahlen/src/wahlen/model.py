@@ -72,10 +72,11 @@ class SourceMeta:
     licence: str | None
     channel: SourceChannel
     role: SourceRole
+    note: BilingualText | None = None
 
-    def to_dict(self) -> dict[str, str | None]:
+    def to_dict(self) -> dict[str, object]:
         """Serialise to the OpenAPI ``Source`` schema."""
-        return {
+        out: dict[str, object] = {
             "id": self.id,
             "publisher": self.publisher,
             "title": self.title,
@@ -86,6 +87,9 @@ class SourceMeta:
             "channel": self.channel,
             "role": self.role,
         }
+        if self.note is not None:
+            out["note"] = self.note.to_dict()
+        return out
 
 
 @dataclass(frozen=True)

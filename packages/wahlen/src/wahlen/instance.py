@@ -264,6 +264,11 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                 )
             if role_raw == "primary":
                 primary_count += 1
+            s_note = (
+                _parse_text(s_raw["note"], path, f"{sp}.note")
+                if "note" in s_raw and s_raw["note"] is not None
+                else None
+            )
 
             parsed_sources.append(
                 ElectionSourceDecl(
@@ -277,6 +282,7 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                         licence=licence,
                         channel=cast("SourceChannel", channel_raw),
                         role=cast("SourceRole", role_raw),
+                        note=s_note,
                     ),
                     format=cast("SourceFormat", fmt_raw),
                     file=rel_file,

@@ -546,6 +546,17 @@ test("formatSourceLinkLabel and memberSinceLinkLabel label web.archive.org as ar
 		"Amtliche Quelle 2018 auf erlenhagen.example öffnen",
 	);
 
+	// Mirrored copy must never be labelled as an official original file.
+	const mirrorUrl = "https://github.com/example/election_data/blob/deadbeef/ltw_2000.xls";
+	assert.equal(
+		formatSourceLinkLabel(mirrorUrl, "de", "Amtliche Originaldatei auf github.com öffnen", "mirror"),
+		"Aufbewahrte Kopie auf github.com öffnen",
+	);
+	assert.equal(
+		formatSourceLinkLabel(mirrorUrl, "en", "Open official file on github.com", "mirror"),
+		"Open kept copy on github.com",
+	);
+
 	// Member `since_url` hosted on web.archive.org must announce archived official page, not official notice on archive.
 	assert.equal(
 		memberSinceLinkLabel("Katrin Albrecht", "14. Mai 2023", archivedUrl, "de"),

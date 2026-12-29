@@ -421,7 +421,7 @@ export const de = {
 		channels: {
 			official: "Amtliche Veröffentlichung",
 			archived: "Archivierte amtliche Datei",
-			mirror: "Gespiegelte amtliche Datei",
+			mirror: "Aufbewahrte Kopie einer amtlichen Datei",
 			transcribed: "Doppelt transkribierter Bericht",
 		} as Record<string, string>,
 		retrievedOn: "Abgerufen am {date}",
@@ -430,7 +430,8 @@ export const de = {
 		licenceOtherOpen: "offen nutzbar nach den Bedingungen des Herausgebers",
 		licenceOtherClosed: "keine freie Lizenz (Rechte beim Herausgeber)",
 		openOfficial: "Amtliche Originaldatei auf {host} öffnen",
-		foldSummary: "{count} amtliche Quellen ({publishers})",
+		openMirror: "Aufbewahrte Kopie auf {host} öffnen",
+		foldSummary: "{count} Quellen ({publishers})",
 		archivedPageLink: "Archivierte amtliche Seite ({host})",
 		leavingNotice: "Verlässt dieses Portal – es werden keine Kopien von Originaldateien ausgeliefert.",
 	},

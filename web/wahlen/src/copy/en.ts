@@ -412,7 +412,7 @@ export const en: Copy = {
 		channels: {
 			official: "Official publication",
 			archived: "Archived official file",
-			mirror: "Mirrored official file",
+			mirror: "Kept copy of an official file",
 			transcribed: "Double-transcribed report",
 		},
 		retrievedOn: "Retrieved {date}",
@@ -421,7 +421,8 @@ export const en: Copy = {
 		licenceOtherOpen: "open to use on the terms of the publisher",
 		licenceOtherClosed: "no open licence (rights reserved by the publisher)",
 		openOfficial: "Open official file on {host}",
-		foldSummary: "{count} official sources ({publishers})",
+		openMirror: "Open kept copy on {host}",
+		foldSummary: "{count} sources ({publishers})",
 		archivedPageLink: "Archived official page ({host})",
 		leavingNotice: "Leaves this portal – copies of original documents are never served here.",
 	},

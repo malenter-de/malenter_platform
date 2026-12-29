@@ -33,6 +33,7 @@ from wahlen.anomalies import (
     READER_NOTE_AREA_KEY_MISMATCH,
     READER_NOTE_COLLECTS_OTHER_POSTAL,
     READER_NOTE_INCLUDED_WITH_POSTAL,
+    READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
     READER_NOTE_MIXED_ELECTION_KINDS,
     READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL,
     READER_NOTE_OTHER_MUNICIPALITY_POSTAL,
@@ -40,6 +41,7 @@ from wahlen.anomalies import (
     READER_NOTE_UNSTATED_POSTAL_MODE,
     REASON_AREA_KEY_MISMATCH,
     REASON_INCLUDED_WITH_POSTAL,
+    REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
     REASON_MIXED_POSTAL_WITHOUT_POSTAL,
     REASON_OTHER_MUNICIPALITY_POSTAL,
     REASON_POSTAL_IN_BALLOT_BOX,
@@ -256,6 +258,15 @@ def resolve_postal_basis(
 
     if bb_units:
         modes = {u.postal_mode for u in bb_units}
+        if (
+            municipality
+            and anomalies is not None
+            and anomalies.has_intra_municipality_postal_overflow
+            and not postal_units
+            and not joint_postal
+            and not other_muni_postal
+        ):
+            return PostalBasisResolution(basis="all", units=bb_units)
         if not municipality:
             if postal_units or total_units or part_units:
                 return PostalBasisResolution(basis="unknown", units=tuple(units))
@@ -530,6 +541,7 @@ __all__ = [
     "READER_NOTE_AREA_KEY_MISMATCH",
     "READER_NOTE_COLLECTS_OTHER_POSTAL",
     "READER_NOTE_INCLUDED_WITH_POSTAL",
+    "READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW",
     "READER_NOTE_MIXED_ELECTION_KINDS",
     "READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL",
     "READER_NOTE_OTHER_MUNICIPALITY_POSTAL",
@@ -542,6 +554,7 @@ __all__ = [
     "REASON_DIFFERENT_KIND",
     "REASON_FIRST_ELECTION",
     "REASON_INCLUDED_WITH_POSTAL",
+    "REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW",
     "REASON_JOINT_POSTAL",
     "REASON_MISSING_CONTEST",
     "REASON_MISSING_ELECTION_BETWEEN",

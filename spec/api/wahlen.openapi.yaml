@@ -291,6 +291,12 @@ components:
             `other-open` / `other-closed`); null when none is named.
         channel: {type: string, enum: [official, archived, mirror, transcribed]}
         role: {type: string, enum: [primary, second_source]}
+        note:
+          description: >-
+            Optional reader-facing note on provenance (for example why a kept
+            copy of the office's file is used and which printed official figure
+            it agrees with); null or omitted when none applies.
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
     Basis:
       type: string
       description: |

@@ -292,6 +292,8 @@ export interface components {
 			channel: "official" | "archived" | "mirror" | "transcribed";
 			/** @enum {string} */
 			role: "primary" | "second_source";
+			/** @description Optional reader-facing note on provenance (for example why a kept copy of the office's file is used and which printed official figure it agrees with); null or omitted when none applies. */
+			note?: components["schemas"]["Text"] | null;
 		};
 		/**
 		 * @description What a figure counts. `all`: everything. `ballot_box`: at the
