@@ -1,20 +1,9 @@
-// German interface text for interactive line charts (Turnout), folded history
-// changes table, and the places strip chart.
+// German interface text for folded history changes table and places strip chart.
 // Written in short, neutral "du" form matching the rest of the portal.
 
 export const chartsDe = {
-	hintKinds: "Tippe auf ein Jahr oder eine Wahlart.",
-	hintYearsOnly: "Tippe auf ein Jahr.",
-	kindFilterLabel: "Wahlart hervorheben",
-	selectYearAria: "{title} auswählen",
-	prevElection: "Vorherige Wahl",
-	nextElection: "Nächste Wahl",
-	readoutFullResult: "Ganzes Ergebnis",
-	readoutVotersOf: "{voters} von {entitled}",
 	readoutNoChange: "–",
 	announceYear: "{title}: {summary}",
-	announcePartySelected: "{party} hervorgehoben",
-	announceAllParties: "Alle Parteien sichtbar",
 	glSlotNew: "neu",
 	glSlotReturned: "wieder dabei",
 	glSlotNotStated: "keine Angabe",

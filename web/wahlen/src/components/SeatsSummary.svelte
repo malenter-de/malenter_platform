@@ -1,15 +1,24 @@
 <script lang="ts">
-// Seat distribution bar and table for elections with seats (e.g. municipal council).
-// Proportional widths use CSS flex-grow from group.seats: zero arithmetic.
+// Seat distribution picture, seats in words, and folded table for elections
+// with seats (e.g. municipal council). Uses each party's unified MarkerShape
+// from trend-marker-shapes.ts so neutral (grey) voter groups are told apart
+// inside the seat bar by shape as well as text. Zero arithmetic.
 
-import type { Party, Seats } from "../lib/api/client.ts";
+import { copy } from "../copy/index.ts";
+import type { History, Party, Seats } from "../lib/api/client.ts";
+import { formatSeatGroupWords, resolveSeatGroupMarkers } from "../lib/council-models.ts";
+import { computeSeatStripLayouts } from "../lib/hemicycle-geometry.ts";
 import { indexParties, resolvePartyColourClass } from "../lib/party-colours.ts";
 import type { TermTextSegment } from "../lib/terms.ts";
+import type { Locale } from "../shared/locales.ts";
+import PartyShapeMark from "./PartyShapeMark.svelte";
 import TermText from "./TermText.svelte";
 
 interface Props {
 	seats: Seats;
 	parties: readonly Party[];
+	locale: Locale;
+	municipalHistory?: History;
 	heading: string;
 	summaryLine: string;
 	municipalNote?: string | null;
@@ -28,6 +37,8 @@ interface Props {
 const {
 	seats,
 	parties,
+	locale,
+	municipalHistory,
 	heading,
 	summaryLine,
 	municipalNote = null,
@@ -43,11 +54,49 @@ const {
 	dataLang,
 }: Props = $props();
 
+const te = $derived(copy[locale].election);
 const partyMap = $derived(indexParties(parties));
 const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null));
+
+const shapes = $derived(
+	resolveSeatGroupMarkers({
+		groups: seats.groups,
+		partyMap,
+		municipalHistory,
+		extraCanonicalActive: seats.groups.map((g) => g.party_key ?? `unmapped:${g.name}`),
+	}),
+);
+
+const stripLayout = $derived(
+	computeSeatStripLayouts([
+		{
+			id: "election-seats",
+			total: seats.total,
+			majority: seats.majority,
+			segments: seats.groups.map((g) => ({ key: g.party_key ?? `unmapped:${g.name}`, seats: g.seats })),
+		},
+	])[0],
+);
+
+const groupItems = $derived(
+	seats.groups.map((group, idx) => {
+		const colourClass = resolvePartyColourClass(group.party_key, partyMap);
+		const shape = shapes[idx] ?? "circle";
+		const seg = stripLayout?.segments[idx];
+		return {
+			group,
+			colourClass,
+			isNeutral: colourClass === "party-neutral",
+			shape,
+			showIcon: seg?.showIcon ?? false,
+			showCount: seg?.showCount ?? true,
+			words: formatSeatGroupWords(group, locale),
+		};
+	}),
+);
 </script>
 
-<div class="seats-block" data-seats-summary>
+<section class="seats-card arbo-surface" data-seats-summary>
 	<div class="seats-head">
 		{#if subHeading}
 			<h3 class="display-md">{heading}</h3>
@@ -57,49 +106,37 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 		<p class="seats-meta tnum">{summaryLine}</p>
 	</div>
 
-	<div class="seat-bar" role="presentation" aria-hidden="true">
-		{#each seats.groups as group (group.name)}
-			<span
-				class={`seat-segment ${resolvePartyColourClass(group.party_key, partyMap)}`}
-				style={`flex-grow: ${group.seats}`}
-				title={`${group.name}: ${group.seats}`}
-			></span>
-		{/each}
+	<div class="seat-bar-wrap" aria-hidden="true">
+		<div class="seat-bar" role="presentation">
+			{#each groupItems as item (item.group.name)}
+				<span
+					class={`seat-segment ${item.colourClass}`}
+					class:is-neutral={item.isNeutral}
+					data-seat-bar-shape={item.shape}
+					style={`flex: ${item.group.seats} 1 0`}
+				>
+					{#if item.showIcon}
+						<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={11} inverted={true} />
+					{/if}
+					{#if item.showCount}
+						<span class="seat-seg-count tnum">{item.group.seats}</span>
+					{/if}
+				</span>
+			{/each}
+			{#if stripLayout}
+				<span class="seat-bar-majority" style={`left:${stripLayout.majorityLeftPct}%`}></span>
+			{/if}
+		</div>
 	</div>
 
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
-	<section class="table-wrap" tabindex="0" aria-label={heading}>
-		<table class="seats-table tnum">
-			<caption class="sr-only">
-				{heading} – {summaryLine}
-			</caption>
-			<thead>
-				<tr>
-					<th scope="col" class="col-group">{colGroup}</th>
-					<th scope="col" class="col-num">{colSeats}</th>
-					{#if hasDirectSeats}
-						<th scope="col" class="col-num">{colDirectSeats}</th>
-					{/if}
-				</tr>
-			</thead>
-			<tbody>
-				{#each seats.groups as group (group.name)}
-					{@const colourClass = resolvePartyColourClass(group.party_key, partyMap)}
-					<tr>
-						<th scope="row" class="cell-group">
-							<span class={`seat-swatch ${colourClass}`} aria-hidden="true"></span>
-							<span lang={dataLang}>{group.name}</span>
-						</th>
-						<td class="cell-num cell-seats">{group.seats}</td>
-						{#if hasDirectSeats}
-							<td class="cell-num">{group.direct_seats ?? "–"}</td>
-						{/if}
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</section>
+	<ul class="seats-words-list tnum" data-seats-words>
+		{#each groupItems as item (item.group.name)}
+			<li class="seats-words-item" data-seat-words-group={item.group.name}>
+				<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={13} />
+				<span lang={dataLang}>{item.words}</span>
+			</li>
+		{/each}
+	</ul>
 
 	{#if municipalNote}
 		<p class="seats-note">
@@ -111,20 +148,60 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 		</p>
 	{/if}
 
-	{#if csvHref && csvFileName && csvLabel}
-		<p class="csv-bar">
-			<a class="text-link" href={csvHref} download={csvFileName} data-csv-download>{csvLabel}</a>
-			{#if csvMeta}
-				<span class="csv-meta">{csvMeta}</span>
+	<details class="wa-fold seats-table-fold" data-seats-table-fold>
+		<summary class="wa-fold-summary">{te.seatsTableFoldSummary}</summary>
+		<div class="wa-fold-body seats-fold-body">
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+			<section class="table-wrap" tabindex="0" aria-label={heading}>
+				<table class="seats-table tnum">
+					<caption class="sr-only">
+						{heading} – {summaryLine}
+					</caption>
+					<thead>
+						<tr>
+							<th scope="col" class="col-group">{colGroup}</th>
+							<th scope="col" class="col-num">{colSeats}</th>
+							{#if hasDirectSeats}
+								<th scope="col" class="col-num">{colDirectSeats}</th>
+							{/if}
+						</tr>
+					</thead>
+					<tbody>
+						{#each groupItems as item (item.group.name)}
+							<tr>
+								<th scope="row" class="cell-group">
+									<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={13} />
+									<span lang={dataLang}>{item.group.name}</span>
+								</th>
+								<td class="cell-num cell-seats">{item.group.seats}</td>
+								{#if hasDirectSeats}
+									<td class="cell-num">{item.group.direct_seats ?? "–"}</td>
+								{/if}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
+
+			{#if csvHref && csvFileName && csvLabel}
+				<p class="csv-bar">
+					<a class="text-link" href={csvHref} download={csvFileName} data-csv-download>{csvLabel}</a>
+					{#if csvMeta}
+						<span class="csv-meta">{csvMeta}</span>
+					{/if}
+				</p>
 			{/if}
-		</p>
-	{/if}
-</div>
+		</div>
+	</details>
+</section>
 
 <style>
-.seats-block {
+.seats-card {
+	padding: clamp(0.75rem, 2vw, 1.3rem);
 	display: grid;
-	gap: 0.85rem;
+	gap: 0.7rem;
+	min-width: 0;
 }
 
 .seats-head {
@@ -132,30 +209,86 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 	flex-wrap: wrap;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 0.25rem 0.75rem;
+	gap: 0.2rem 0.75rem;
 }
 
 .seats-meta {
 	margin: 0;
-	font-size: 0.9rem;
+	font-size: 0.88rem;
 	font-weight: 560;
 	color: var(--muted);
 }
 
+.seat-bar-wrap {
+	padding-block: 5px;
+}
+
 .seat-bar {
+	position: relative;
 	display: flex;
 	gap: 2px;
 	width: 100%;
-	height: 1.25rem;
-	border-radius: 6px;
-	overflow: hidden;
-	background: var(--surface-2);
-	border: 1px solid var(--arbo-border-strong);
+	height: 1.7rem;
 }
 
 .seat-segment {
-	min-width: 4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.22rem;
+	min-width: 0;
 	background: var(--wa-party-color);
+	color: var(--surface);
+	font-weight: 680;
+	font-size: 0.82rem;
+	border-radius: 3px;
+	overflow: hidden;
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
+}
+
+.seat-seg-count {
+	line-height: 1;
+}
+
+.seat-bar-majority {
+	position: absolute;
+	top: -5px;
+	bottom: -5px;
+	width: 3px;
+	margin-left: -1.5px;
+	background: linear-gradient(var(--ink) 0 5px, transparent 5px calc(100% - 5px), var(--ink) calc(100% - 5px));
+	pointer-events: none;
+}
+
+.seats-words-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem 1.1rem;
+	font-size: 0.9rem;
+	color: var(--ink);
+}
+
+.seats-words-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.seats-note {
+	margin: 0;
+	font-size: 0.84rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+.seats-fold-body {
+	display: grid;
+	gap: 0.55rem;
+	padding-top: 0.55rem;
 }
 
 .table-wrap {
@@ -173,7 +306,7 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 
 .seats-table th,
 .seats-table td {
-	padding: 0.5rem 0.7rem;
+	padding: 0.45rem 0.65rem;
 	border-top: 1px solid var(--arbo-hairline);
 }
 
@@ -192,17 +325,9 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 .cell-group {
 	display: flex;
 	align-items: center;
-	gap: 0.5rem;
+	gap: 0.45rem;
 	font-weight: 560;
 	color: var(--ink);
-}
-
-.seat-swatch {
-	flex: none;
-	width: 0.8rem;
-	height: 0.8rem;
-	border-radius: 3px;
-	background: var(--wa-party-color);
 }
 
 .col-num,
@@ -216,24 +341,29 @@ const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null
 	color: var(--ink);
 }
 
-.seats-note {
-	margin: 0;
-	font-size: 0.88rem;
-	color: var(--muted);
-	max-width: 68ch;
-}
-
 .csv-bar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 0.25rem 0.65rem;
 	margin: 0;
-	font-size: 0.9rem;
+	font-size: 0.88rem;
 }
 
 .csv-meta {
-	font-size: 0.82rem;
+	font-size: 0.8rem;
 	color: var(--muted);
+}
+
+@media (forced-colors: active) {
+	.seat-segment {
+		background: CanvasText;
+		color: Canvas;
+		forced-color-adjust: none;
+	}
+
+	.seat-bar-majority {
+		background: CanvasText;
+	}
 }
 </style>

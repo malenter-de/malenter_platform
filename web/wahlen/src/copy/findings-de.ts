@@ -73,7 +73,7 @@ export const findingsDe = {
 		placeTurnoutWithCard: "{percent} hatten einen Wahlschein, meist für die Briefwahl.",
 		councilMostSeats: "Die meisten Sitze: {party} mit {seats} von {total}.",
 		councilMostSeatsTie: "Die meisten Sitze: {parties} mit je {seats} von {total}.",
-		councilMajorityNeeded: "Für eine Mehrheit braucht es {majority}.",
+		councilMajorityNeeded: "Für eine Mehrheit der Sitze braucht es {majority}.",
 		councilNoSingleMajority: "Keine Partei hat allein die Mehrheit.",
 		councilSingleMajority: "{party} hat allein die Mehrheit.",
 		seriesLedAll: "Die meisten Stimmen: {party} bei allen {total} Wahlen.",

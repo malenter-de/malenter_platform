@@ -50,11 +50,13 @@ const hasPlaces = placeList !== null && placeList.places.length > 0;
 const latestRef = catalogue.elections[0] ?? null;
 const latestDetail = latestRef ? (detailsBySlug.get(latestRef.slug) ?? null) : null;
 const latestHistory = latestRef ? (historiesByKind?.get(latestRef.kind) ?? null) : null;
+const municipalHistory = historiesByKind?.get("municipal_council");
 const hasOtherElections = catalogue.elections.length > 1;
 const hasRightRail = hasPlaces || hasOtherElections;
 
-const turnoutSummary = buildHomeTurnoutSummary(turnoutHistory, locale);
-const hasTurnout = turnoutSummary.series.length > 0 || turnoutSummary.lastValues.length > 0;
+const turnoutSummary = buildHomeTurnoutSummary(turnoutHistory, locale, { catalogue, detailsBySlug });
+const hasTurnout =
+	turnoutSummary.rows.length > 0 || turnoutSummary.ballotBoxLines.length > 0 || turnoutSummary.omittedNotes.length > 0;
 const hasCouncil = council !== null;
 const hasBottomPair = hasTurnout || hasCouncil;
 const hasBothBottom = hasTurnout && hasCouncil;
@@ -99,6 +101,7 @@ const termTracker = createPageTermTracker(locale, "home");
 					catalogue={catalogue}
 					latestRef={latestRef}
 					latestDetail={latestDetail}
+					municipalHistory={municipalHistory}
 					termTracker={termTracker}
 				/>
 			) : (
@@ -106,7 +109,10 @@ const termTracker = createPageTermTracker(locale, "home");
 			)}
 
 			{hasRightRail && (
-				<div class="home-right-rail" data-home-right-rail>
+				<div
+					class={`home-right-rail ${hasPlaces && hasOtherElections ? "home-right-rail-two" : ""}`}
+					data-home-right-rail
+				>
 					{hasPlaces && placeList && <HomePlacesCard locale={locale} placeList={placeList} />}
 					{hasOtherElections && (
 						<HomeEarlierElections
@@ -132,15 +138,15 @@ const termTracker = createPageTermTracker(locale, "home");
 
 		{hasBottomPair && (
 			<div class={`home-pair ${hasBothBottom ? "home-pair-two" : ""}`} data-home-bottom-pair>
-				{hasTurnout && (
-					<HomeTurnoutCard
+				{hasTurnout && <HomeTurnoutCard locale={locale} turnoutSummary={turnoutSummary} termTracker={termTracker} />}
+				{hasCouncil && council && (
+					<HomeCouncilCard
 						locale={locale}
-						municipality={catalogue.area.name}
-						turnoutSummary={turnoutSummary}
-						termTracker={termTracker}
+						catalogue={catalogue}
+						council={council}
+						municipalHistory={municipalHistory}
 					/>
 				)}
-				{hasCouncil && council && <HomeCouncilCard locale={locale} catalogue={catalogue} council={council} />}
 			</div>
 		)}
 	</div>
@@ -156,16 +162,16 @@ const termTracker = createPageTermTracker(locale, "home");
 
 <style>
 .home-hero {
-	padding-block: clamp(0.85rem, 2.2vw, 1.8rem) clamp(1rem, 2.6vw, 2.2rem);
+	padding-block: clamp(0.7rem, 2vw, 1.65rem) clamp(0.9rem, 2.4vw, 2rem);
 }
 
 .home-stack {
-	gap: clamp(0.7rem, 1.8vw, 1.15rem);
+	gap: clamp(0.6rem, 1.6vw, 1.1rem);
 }
 
 .hero-head {
 	display: grid;
-	gap: 0.25rem;
+	gap: 0.2rem;
 }
 
 .home-lead {
@@ -175,14 +181,14 @@ const termTracker = createPageTermTracker(locale, "home");
 .home-main-grid {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: clamp(0.7rem, 1.8vw, 1.15rem);
+	gap: clamp(0.6rem, 1.6vw, 1.1rem);
 	align-items: start;
 }
 
 .home-right-rail {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: clamp(0.7rem, 1.8vw, 1.15rem);
+	gap: clamp(0.6rem, 1.6vw, 1.1rem);
 	align-content: start;
 	min-width: 0;
 }
@@ -190,16 +196,23 @@ const termTracker = createPageTermTracker(locale, "home");
 .home-pair {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: clamp(0.7rem, 1.8vw, 1.15rem);
+	gap: clamp(0.6rem, 1.6vw, 1.1rem);
 }
 
 .home-sources-section {
-	padding-block: clamp(0.95rem, 2.4vw, 1.75rem);
+	padding-block: clamp(0.85rem, 2.2vw, 1.6rem);
 }
 
 @media (min-width: 60rem) {
 	.home-main-two {
-		grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+		align-items: stretch;
+	}
+	.home-right-rail {
+		align-content: stretch;
+	}
+	.home-right-rail-two {
+		grid-template-rows: auto 1fr;
 	}
 }
 

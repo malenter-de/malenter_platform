@@ -1,7 +1,8 @@
 <script lang="ts">
-// Small decorative SVG swatch pairing a series' non-colour MarkerShape with
-// its party colour token, ensuring two neutral (grey) groups are always told
-// apart by shape as well as text across panels, focus chips, and line charts.
+// Small decorative SVG swatch pairing a series' or seat group's non-colour
+// MarkerShape with its party colour token, ensuring two neutral (grey) groups
+// are always told apart by shape as well as text across panels, focus chips,
+// line charts, the council half circle, seat strips, and election seat bars.
 
 import type { MarkerShape } from "../lib/chart-types.ts";
 
@@ -9,14 +10,16 @@ interface Props {
 	shape: MarkerShape;
 	colourClass: string;
 	size?: number;
+	inverted?: boolean;
 }
 
-const { shape, colourClass, size = 12 }: Props = $props();
+const { shape, colourClass, size = 12, inverted = false }: Props = $props();
 const hollow = $derived(shape.startsWith("hollow-"));
 </script>
 
 <svg
 	class={`party-shape-mark ${colourClass}`}
+	class:is-inverted={inverted}
 	data-marker-shape={shape}
 	viewBox="0 0 14 14"
 	width={size}
@@ -56,6 +59,17 @@ const hollow = $derived(shape.startsWith("hollow-"));
 	stroke-width: 2.3;
 }
 
+.party-shape-mark.is-inverted .psm-mark {
+	fill: var(--surface);
+	stroke: none;
+}
+
+.party-shape-mark.is-inverted .psm-mark.is-hollow {
+	fill: none;
+	stroke: var(--surface);
+	stroke-width: 2.3;
+}
+
 @media (forced-colors: active) {
 	.psm-mark {
 		fill: CanvasText;
@@ -65,6 +79,15 @@ const hollow = $derived(shape.startsWith("hollow-"));
 	.psm-mark.is-hollow {
 		fill: Canvas;
 		stroke: CanvasText;
+	}
+
+	.party-shape-mark.is-inverted .psm-mark {
+		fill: Canvas;
+	}
+
+	.party-shape-mark.is-inverted .psm-mark.is-hollow {
+		fill: none;
+		stroke: Canvas;
 	}
 }
 </style>

@@ -33,7 +33,7 @@ const shareLayout = $derived(
 	computeTrendShareLayout(
 		model.panels.map((p) => p.shareGeometry),
 		model.timeline,
-		{ percentSuffix: locale === "de" ? "\u00A0%" : "%" },
+		{ percentSuffix: locale === "de" ? "\u00A0%" : "%", forceScaleMax: model.forceScaleMax },
 	),
 );
 const shareById = $derived(new Map(shareLayout.panels.map((p) => [p.id, p])));
@@ -170,7 +170,14 @@ function isSquare(shape: MarkerShape): boolean {
 			<p class="tp-chosen-year tnum" data-trend-chosen-year>
 				{#each model.steps as step (step.key)}
 					<span data-trend-year={step.key} hidden={step.key !== model.defaultKey}>
-						{fill(tr.chosenYearLabel, { year: step.label })}
+						{step.key === "latest"
+							? copy[locale].turnout.chosenLatestLabel
+							: fill(
+									model.mode === "turnout" || model.mode === "postal"
+										? copy[locale].turnout.chosenYearLabel
+										: tr.chosenYearLabel,
+									{ year: step.label },
+								)}
 					</span>
 				{/each}
 			</p>
@@ -286,11 +293,15 @@ function isSquare(shape: MarkerShape): boolean {
 								{/each}
 
 								{#each geom.own.points as pt (pt.key)}
-									{#if model.showControls || pt.key === model.defaultKey}
+									{#if model.showControls ||
+										pt.key === model.defaultKey ||
+										(model.defaultKey === "latest" && pt.key === panel.latestPointKey)}
 										<circle
 											class={`tp-sel-ring ${panel.colourClass}`}
-											class:is-selected-year={pt.key === model.defaultKey}
+											class:is-selected-year={pt.key === model.defaultKey ||
+												(model.defaultKey === "latest" && pt.key === panel.latestPointKey)}
 											data-trend-svg-year={pt.key}
+											data-trend-svg-latest={pt.key === panel.latestPointKey ? "true" : undefined}
 											cx={pt.x}
 											cy={pt.y}
 											r={shareLayout.selectedRingR}

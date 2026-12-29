@@ -58,10 +58,20 @@ interface Props {
 	turnoutHistory: TurnoutHistory;
 	activeKind?: ElectionKind;
 	activeContest?: PartySeries["contest"];
+	kindExtraKeys?: readonly string[];
 }
 
-const { locale, catalogue, detailsBySlug, placeList, placeDetail, turnoutHistory, activeKind, activeContest } =
-	Astro.props;
+const {
+	locale,
+	catalogue,
+	detailsBySlug,
+	placeList,
+	placeDetail,
+	turnoutHistory,
+	activeKind,
+	activeContest,
+	kindExtraKeys,
+} = Astro.props;
 const t = copy[locale];
 const fr = t.findings.rows;
 const tr = t.findings.trends;
@@ -178,6 +188,7 @@ const trendModel = resolvedKind
 			placeDetail,
 			activeKind: resolvedKind,
 			activeContest: resolvedContest,
+			kindExtraKeys,
 			catalogue,
 			detailsBySlug,
 			locale,

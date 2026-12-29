@@ -337,6 +337,8 @@ const resultCardHeading =
 				<SeatsSummary
 					seats={detail.seats}
 					parties={catalogue.parties}
+					locale={locale}
+					municipalHistory={detail.election.kind === "municipal_council" ? history : undefined}
 					heading={t.election.seatsHeading}
 					summaryLine={fill(t.election.seatsSummary, {
 						total: detail.seats.total,

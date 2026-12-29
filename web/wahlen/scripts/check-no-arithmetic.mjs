@@ -60,6 +60,10 @@ export const ALLOWED_GEOMETRY_FILES = new Map([
 		"src/lib/nearest-dot.ts",
 		"Measures the distance on the screen from a tap to the dots of PlacesStripChart, so the nearest one is chosen.",
 	],
+	[
+		"src/lib/turnout-sparkline-layout.ts",
+		"Computes proportional date-to-X and 0-to-100%-to-Y SVG sparkline coordinates for the Start page turnout rows.",
+	],
 ]);
 
 const GEOMETRY_FORBIDDEN_FIELDS = new Set([

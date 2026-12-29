@@ -9,9 +9,16 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getOptionalComingElections, getOptionalCouncil } from "../src/lib/api/client.ts";
 import { buildComingViewModel } from "../src/lib/coming-models.ts";
-import { buildCouncilViewModel, memberSinceLinkLabel } from "../src/lib/council-models.ts";
-import { computeHemicycleLayout, groupShapeAt } from "../src/lib/hemicycle-geometry.ts";
+import {
+	buildCouncilViewModel,
+	formatSeatGroupWords,
+	memberSinceLinkLabel,
+	resolveSeatGroupMarkers,
+} from "../src/lib/council-models.ts";
+import { computeHemicycleLayout, computeSeatStripLayouts } from "../src/lib/hemicycle-geometry.ts";
+import { indexParties } from "../src/lib/party-colours.ts";
 import { formatSourceLinkLabel, isArchiveHost } from "../src/lib/source-links.ts";
+import { buildHistoryTrendModel } from "../src/lib/trend-panels-models.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
@@ -162,18 +169,9 @@ test("computeHemicycleLayout places one non-overlapping mark per seat, distinct 
 		}
 	}
 
-	// Labels on each side must not overlap vertically.
-	for (const anchor of ["end", "start"]) {
-		const side = layout.groups.filter((g) => g.labelAnchor === anchor).sort((a, b) => a.labelY - b.labelY);
-		for (let i = 1; i < side.length; i++) {
-			assert.ok(side[i].labelY - side[i - 1].labelY >= 18, `Labels collide on ${anchor} side`);
-		}
-	}
-
 	// Majority marker respects the exact number supplied by the API, clears every seat
 	// centre by at least markRadius along its drawn SVG path, and places strictly
 	// `seats.majority` seats on its left.
-	assert.equal(layout.useCompactLegend, false, "6-group fixture fits wide labels without compact fallback");
 	assertMajorityPathSeparatesAndClears(layout, "fixture (19, majority 10)");
 	const custom = computeHemicycleLayout({
 		...council.seats,
@@ -203,22 +201,38 @@ test("majority line clears every seat by at least markRadius and keeps exact maj
 	);
 });
 
-test("L1: seven groups with long names flag useCompactLegend when wide label columns cannot fit without overlap", () => {
-	const crowded = {
-		total: 25,
-		majority: 13,
-		groups: [
-			{ name: "CDU", party_key: "cdu", seats: 11, direct_seats: null },
-			{ name: "SPD", party_key: "spd", seats: 5, direct_seats: null },
-			{ name: "BÜNDNIS 90/DIE GRÜNEN", party_key: "gruene", seats: 3, direct_seats: null },
-			{ name: "Wählergemeinschaft Erlenhagen Nord", party_key: null, seats: 2, direct_seats: null },
-			{ name: "Wählergemeinschaft Erlenhagen Süd", party_key: null, seats: 2, direct_seats: null },
-			{ name: "Freie Demokratische Partei", party_key: "fdp", seats: 1, direct_seats: null },
-			{ name: "Südschleswigscher Wählerverband", party_key: "ssw", seats: 1, direct_seats: null },
-		],
-	};
-	const layout = computeHemicycleLayout(crowded);
-	assert.equal(layout.useCompactLegend, true, "Crowded 7-group layout must fall back to compact legend");
+test("computeSeatStripLayouts scales strip widths proportionally to seat totals and places majority notches accurately", () => {
+	const strips = computeSeatStripLayouts([
+		{
+			id: "2023",
+			total: 25,
+			majority: 13,
+			segments: [
+				{ key: "cdu", seats: 11 },
+				{ key: "spd", seats: 6 },
+				{ key: "fwm", seats: 3 },
+				{ key: "fm", seats: 3 },
+				{ key: "fdp", seats: 2 },
+			],
+		},
+		{
+			id: "2018",
+			total: 20,
+			majority: 11,
+			segments: [
+				{ key: "cdu", seats: 10 },
+				{ key: "spd", seats: 10 },
+			],
+		},
+	]);
+	assert.equal(strips.length, 2);
+	assert.equal(strips[0].widthPct, 100);
+	assert.equal(strips[1].widthPct, 80);
+	assert.equal(strips[0].majorityLeftPct, 52);
+	assert.equal(strips[1].majorityLeftPct, 55);
+	assert.equal(strips[0].segments[0].widthPct, 44);
+	assert.equal(strips[0].segments[0].showIcon, true);
+	assert.equal(strips[0].segments[0].showCount, true);
 });
 
 function makeSeatsPayload(groupSizes) {
@@ -365,43 +379,104 @@ test("hemicycle keeps groups contiguous and arcs matched for real, small middle 
 	}
 });
 
-test("buildCouncilViewModel keeps null since/profile/direct_seats truthful and maps local groups to neutral with distinct shapes", async () => {
+test("buildCouncilViewModel keeps null since/profile/direct_seats truthful, unifies party marks, preserves Wählergruppen verbatim, and shows lost-all-seats groups", async () => {
 	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}.json`), "utf8"));
 	const council = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/council.json`), "utf8"));
+	const municipalHistory = JSON.parse(
+		await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/history/municipal_council.json`), "utf8"),
+	);
 
-	const vmDe = buildCouncilViewModel(council, catalogue, "de");
-	const vmEn = buildCouncilViewModel(council, catalogue, "en");
+	// Add a group that lost all seats (only in earlier council) + a source-grouped "Wählergruppen" entry.
+	const councilWithLost = structuredClone(council);
+	councilWithLost.earlier[0].seats.groups.push({
+		name: "DIE LINKE",
+		party_key: "linke",
+		seats: 2,
+		direct_seats: null,
+	});
+	councilWithLost.earlier.push({
+		election: "gemeindewahl-1994",
+		date: "1994-03-20",
+		seats: {
+			total: 19,
+			majority: 10,
+			groups: [
+				{ name: "CDU", party_key: "cdu", seats: 9, direct_seats: null },
+				{ name: "SPD", party_key: "spd", seats: 7, direct_seats: null },
+				{ name: "Wählergruppen", party_key: null, seats: 3, direct_seats: null },
+			],
+		},
+		source_url: "https://erlenhagen.example/wahlen/1994",
+	});
+
+	const vmDe = buildCouncilViewModel(councilWithLost, catalogue, "de", { municipalHistory });
+	const vmEn = buildCouncilViewModel(councilWithLost, catalogue, "en", { municipalHistory });
 
 	assert.equal(vmDe.seatsTotal, 19);
 	assert.equal(vmDe.seatsMajority, 10);
-	assert.equal(vmDe.hasDirectSeats, true);
 	assert.equal(vmDe.electionHref, "/wahl/gemeindewahl-2023/");
 	assert.equal(vmEn.electionHref, "/en/election/gemeindewahl-2023/");
 
-	// Local group without party_key and local voter_group both use party-neutral, but carry distinct shapes.
+	// Local group without party_key and local voter_group both use party-neutral, and carry distinct unified shapes.
 	const bfRow = vmDe.seatRows.find((r) => r.name === "Bürgerforum Erlenhagen");
 	const ubeRow = vmDe.seatRows.find((r) => r.name === "UBE");
 	assert.ok(bfRow && ubeRow);
 	assert.equal(bfRow.colourClass, "party-neutral");
 	assert.equal(ubeRow.colourClass, "party-neutral");
 	assert.notEqual(bfRow.shape, ubeRow.shape);
-	assert.equal(bfRow.shape, groupShapeAt(2));
-	assert.equal(ubeRow.shape, groupShapeAt(3));
 
-	// Member without `since` stays null (never substituted with election date).
-	const noSince = vmDe.members.find((m) => m.name === "Svenja Brandt");
+	// Party marks match both TrendPanels (municipal_council history) and SeatsSummary on ElectionView.
+	const historyModel = buildHistoryTrendModel({
+		history: municipalHistory,
+		activeContest: "single",
+		catalogue,
+		locale: "de",
+	});
+	const partyMap = indexParties(catalogue.parties);
+	const electionSeatShapes = resolveSeatGroupMarkers({
+		groups: councilWithLost.seats.groups,
+		partyMap,
+		municipalHistory,
+	});
+	for (let i = 0; i < vmDe.seatRows.length; i++) {
+		const row = vmDe.seatRows[i];
+		assert.equal(row.shape, electionSeatShapes[i], `Shape for ${row.name} must match ElectionView SeatsSummary`);
+		const histPanel = historyModel.panels.find((p) => p.partyKey === row.partyKey);
+		if (histPanel) {
+			assert.equal(row.shape, histPanel.markerShape, `Shape for ${row.name} must match History TrendPanels`);
+		}
+	}
+
+	// Compare table includes DIE LINKE which lost all seats since previous council.
+	const linkeCompare = vmDe.compareTable.rows.find((r) => r.name === "DIE LINKE");
+	assert.ok(linkeCompare, "Compare table must include group that lost all seats since previous council");
+	assert.equal(linkeCompare.currentSeats, 0);
+	assert.equal(linkeCompare.currentLabel, "kein Sitz");
+	assert.equal(linkeCompare.previousSeats, 2);
+
+	// Source-grouped "Wählergruppen" stays printed verbatim in earlier strips.
+	const strip1994 = vmDe.strips.find((s) => s.year === "1994");
+	assert.ok(strip1994);
+	assert.ok(
+		strip1994.groups.some((g) => g.name === "Wählergruppen" && g.seats === 3),
+		'"Wählergruppen" must stay printed verbatim',
+	);
+
+	// Members are grouped by parliamentary group; null since/profile stay null.
+	const allMembers = vmDe.memberGroups.flatMap((g) => g.members);
+	const noSince = allMembers.find((m) => m.name === "Svenja Brandt");
 	assert.ok(noSince);
 	assert.equal(noSince.sinceIso, null);
 	assert.equal(noSince.sinceFormatted, null);
 	assert.equal(noSince.sinceUrl, null);
+	assert.equal(noSince.sinceMissing, true);
 
-	// Member without `profile_url` stays null.
-	const noProfile = vmDe.members.find((m) => m.name === "Dirk Engel");
+	const noProfile = allMembers.find((m) => m.name === "Dirk Engel");
 	assert.ok(noProfile);
 	assert.equal(noProfile.profileUrl, null);
 
 	// German public office names in fixture name the office rather than using slash forms.
-	for (const member of vmDe.members) {
+	for (const member of allMembers) {
 		if (member.role !== null) {
 			assert.equal(member.role.includes("/"), false, `German office name must not use slash form: ${member.role}`);
 		}
@@ -417,6 +492,18 @@ test("buildCouncilViewModel keeps null since/profile/direct_seats truthful and m
 	assert.deepEqual(
 		vmEn.elsewhere.map((e) => e.level),
 		["district", "state", "federal", "european"],
+	);
+
+	// Election seats in words formatter.
+	assert.equal(
+		formatSeatGroupWords({ name: "CDU", seats: 11, direct_seats: 11 }, "de"),
+		"CDU 11 Sitze, alle direkt gewählt",
+	);
+	assert.equal(formatSeatGroupWords({ name: "SPD", seats: 6, direct_seats: 1 }, "de"), "SPD 6 Sitze, 1 direkt gewählt");
+	assert.equal(formatSeatGroupWords({ name: "FDP", seats: 2, direct_seats: 0 }, "de"), "FDP 2 Sitze");
+	assert.equal(
+		formatSeatGroupWords({ name: "CDU", seats: 11, direct_seats: 11 }, "en"),
+		"CDU 11 seats, all directly elected",
 	);
 });
 

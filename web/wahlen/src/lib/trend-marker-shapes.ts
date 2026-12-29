@@ -42,17 +42,24 @@ function cmpKeys(a: string, b: string): number {
  * Assign a stable marker shape per party key, independent of rank or locale:
  * Tier 1: active canonical municipality keys for this kind (sorted by key).
  * Tier 2: ended canonical municipality keys for this kind (sorted by key).
- * Tier 3: extra page-local keys (sorted by key), picking unused slots on this page.
- * Guarantees identical marks across Start, History, and Place pages and distinct
- * marks for every party shown together in one picture (up to 10 panels).
+ * Tier 3: extra unfolded keys across all places of this kind (sorted by key),
+ *         claimed against the same canonical slot set so every page of the kind
+ *         assigns the exact same mark to every party (even one shown by only
+ *         some places).
+ * Tier 4: any remaining page-local keys (sorted by key), claimed against the
+ *         canonical slot set so missing canonical parties on a single page never
+ *         shift another party's mark.
+ * Guarantees identical marks across Start, History, Place, Council, and Election
+ * seats, and distinct marks for every party shown together in one picture.
  */
 export function assignStablePartyMarkers(params: {
 	readonly panelKeys: readonly string[];
 	readonly canonicalActiveKeys: readonly string[];
 	readonly canonicalEndedKeys: readonly string[];
+	readonly kindExtraKeys?: readonly string[];
 	readonly neutralKeys: ReadonlySet<string>;
 }): { readonly markerShape: MarkerShape; readonly styleIndex: number }[] {
-	const { panelKeys, canonicalActiveKeys, canonicalEndedKeys, neutralKeys } = params;
+	const { panelKeys, canonicalActiveKeys, canonicalEndedKeys, kindExtraKeys = [], neutralKeys } = params;
 	const n = TREND_MARKER_SHAPES.length;
 	const assigned = new Map<string, number>();
 	const usedCanonical = new Set<number>();
@@ -88,20 +95,13 @@ export function assignStablePartyMarkers(params: {
 	for (const key of tier2) {
 		assigned.set(key, claim(key, usedCanonical, usedCanonicalNeutral));
 	}
-
-	const usedOnPage = new Set<number>();
-	const usedNeutralOnPage = new Set<number>();
-	for (const key of panelKeys) {
-		const slot = assigned.get(key);
-		if (slot !== undefined) {
-			usedOnPage.add(slot);
-			if (neutralKeys.has(key)) usedNeutralOnPage.add(slot);
-		}
-	}
-
-	const tier3 = [...new Set(panelKeys)].filter((k) => !assigned.has(k)).sort(cmpKeys);
+	const tier3 = [...new Set(kindExtraKeys)].filter((k) => !assigned.has(k)).sort(cmpKeys);
 	for (const key of tier3) {
-		assigned.set(key, claim(key, usedOnPage, usedNeutralOnPage));
+		assigned.set(key, claim(key, usedCanonical, usedCanonicalNeutral));
+	}
+	const tier4 = [...new Set(panelKeys)].filter((k) => !assigned.has(k)).sort(cmpKeys);
+	for (const key of tier4) {
+		assigned.set(key, claim(key, usedCanonical, usedCanonicalNeutral));
 	}
 
 	return panelKeys.map((key) => trendMarkerShapeAt(assigned.get(key) ?? 0));

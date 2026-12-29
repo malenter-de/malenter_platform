@@ -1,22 +1,11 @@
-// British English interface text for interactive line charts (Turnout), folded
-// history changes table, and the places strip chart.
-// Must satisfy the exact shape of charts-de.ts.
+// British English interface text for folded history changes table and places
+// strip chart. Must satisfy the exact shape of charts-de.ts.
 
 import type { ChartsCopy } from "./charts-de.ts";
 
 export const chartsEn: ChartsCopy = {
-	hintKinds: "Tap a year or an election kind.",
-	hintYearsOnly: "Tap a year.",
-	kindFilterLabel: "Highlight an election kind",
-	selectYearAria: "Select {title}",
-	prevElection: "Previous election",
-	nextElection: "Next election",
-	readoutFullResult: "Full result",
-	readoutVotersOf: "{voters} of {entitled}",
 	readoutNoChange: "–",
 	announceYear: "{title}: {summary}",
-	announcePartySelected: "{party} highlighted",
-	announceAllParties: "All parties shown",
 	glSlotNew: "new",
 	glSlotReturned: "back",
 	glSlotNotStated: "not stated",

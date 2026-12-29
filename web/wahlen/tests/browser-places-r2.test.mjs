@@ -262,7 +262,7 @@ test("H1: printing a place page with a multi-page folded table draws no overlapp
 	}
 });
 
-test("L1: no kind end label on Start or Turnout contains an ellipsis in DE or EN", async (t) => {
+test("L1: no kind label on Start or Turnout contains an ellipsis or clips in DE or EN", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
@@ -274,20 +274,17 @@ test("L1: no kind end label on Start or Turnout contains an ellipsis in DE or EN
 			await browser.goto(`${server.origin}${route}`);
 			const labels = await browser.eval(`(() => {
 				const out = [];
-				for (const svg of document.querySelectorAll("svg.line-chart-svg")) {
-					const svgRect = svg.getBoundingClientRect();
-					if (svgRect.width <= 0 || getComputedStyle(svg).display === "none") continue;
-					for (const el of svg.querySelectorAll("text.end-label")) {
-						const r = el.getBoundingClientRect();
-						out.push({
-							text: el.textContent.replace(/\\s+/g, " ").trim(),
-							clipped: r.right > svgRect.right + 2 || r.left < svgRect.left - 2,
-						});
-					}
+				for (const el of document.querySelectorAll("[data-home-turnout-rows] .ht-kind, [data-turnout-chart] .tp-name, [data-postal-chart] .tp-name")) {
+					const r = el.getBoundingClientRect();
+					if (r.width <= 0 || r.height <= 0) continue;
+					out.push({
+						text: el.textContent.replace(/\\s+/g, " ").trim(),
+						clipped: el.scrollWidth > el.clientWidth + 2,
+					});
 				}
 				return out;
 			})()`);
-			assert.ok(labels.length > 0, `${route} @ ${width}px: expected chart end labels`);
+			assert.ok(labels.length > 0, `${route} @ ${width}px: expected turnout kind labels`);
 			for (const lbl of labels) {
 				assert.doesNotMatch(lbl.text, /…/, `${route} @ ${width}px: kind label must not truncate: "${lbl.text}"`);
 				assert.equal(lbl.clipped, false, `${route} @ ${width}px: kind label must not clip: "${lbl.text}"`);

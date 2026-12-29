@@ -1,4 +1,4 @@
-/* Styles for the shared LineChart.svelte component.
+/* Styles for the shared LineChartSvg.svelte component (used by TrendAllInOne).
    Scoped under .line-chart-block so styles stay isolated across views. */
 
 .line-chart-block {
@@ -13,10 +13,6 @@
 	width: 100%;
 	height: auto;
 	overflow: hidden;
-}
-
-.line-chart-block.is-compact .chart-svg-wide {
-	max-width: 28rem;
 }
 
 .line-chart-block .chart-svg-narrow {

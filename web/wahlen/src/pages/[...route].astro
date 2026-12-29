@@ -133,6 +133,18 @@ const activeSeriesContest =
 	page.contestKind === "first_vote" || page.contestKind === "second_vote" || page.contestKind === "single"
 		? page.contestKind
 		: undefined;
+const activePlaceKind = page.seriesKind ?? activePlace?.kinds[0]?.kind;
+const placeKindExtraKeys = activePlaceKind
+	? [
+			...new Set(
+				[...placesBySlug.values()].flatMap((pd) =>
+					(pd.kinds.find((k) => k.kind === activePlaceKind)?.series ?? [])
+						.filter((s) => !s.folded)
+						.map((s) => s.party.key),
+				),
+			),
+		]
+	: undefined;
 const footerKinds = publishedElectionKinds(catalogue);
 const hasPlaces = placeList !== null;
 const hasDirectVotes = directVotes !== null;
@@ -251,6 +263,7 @@ const methodModel =
 			turnoutHistory={turnoutHistory}
 			activeKind={page.seriesKind}
 			activeContest={activeSeriesContest}
+			kindExtraKeys={placeKindExtraKeys}
 		/>
 	)}
 	{page.view === "history" && activeHistory && (
@@ -266,7 +279,14 @@ const methodModel =
 	{page.view === "turnout" && (
 		<TurnoutView locale={locale} catalogue={catalogue} turnoutHistory={turnoutHistory} detailsBySlug={detailsBySlug} />
 	)}
-	{page.view === "council" && council && <CouncilView locale={locale} catalogue={catalogue} council={council} />}
+	{page.view === "council" && council && (
+		<CouncilView
+			locale={locale}
+			catalogue={catalogue}
+			council={council}
+			municipalHistory={historiesByKind.get("municipal_council")}
+		/>
+	)}
 	{page.view === "dates" && coming && <DatesView locale={locale} coming={coming} />}
 	{page.view === "directVotes" && directVotes && (
 		<DirectVotesView locale={locale} catalogue={catalogue} directVotes={directVotes} />

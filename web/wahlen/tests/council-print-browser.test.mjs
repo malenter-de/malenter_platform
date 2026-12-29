@@ -37,20 +37,20 @@ test("Council M1: printing from dark theme renders light ground and >= 4.5:1 SVG
 		{
 			route: "/gemeindevertretung/",
 			textSelectors: [
-				".hemicycle-wide .group-label",
-				".hemicycle-wide .majority-label",
-				".hemicycle-wide .center-total",
-				".hemicycle-wide .center-caption",
+				".hemicycle-svg .majority-label",
+				".hemicycle-svg .center-total",
+				".hemicycle-svg .center-caption",
 			],
+			htmlTextSelectors: [".hemicycle-legend .legend-name"],
 			checkRing: true,
 		},
 		{
 			route: "/wahlbeteiligung/",
-			textSelectors: [
-				".chart-svg-wide .axis-label",
-				".chart-svg-wide .axis-unit",
-				".chart-svg-wide .end-label",
-				".chart-svg-wide .end-label-val",
+			textSelectors: [],
+			htmlTextSelectors: [
+				"[data-trend-panels] .tp-name",
+				"[data-trend-panels] .tp-val:not([hidden])",
+				"[data-trend-panels] .tp-xax span",
 			],
 			checkRing: false,
 		},
@@ -126,7 +126,7 @@ test("Council M1: printing from dark theme renders light ground and >= 4.5:1 SVG
 				}
 				let ringLight = true;
 				if (${JSON.stringify(spec.checkRing)}) {
-					const rings = [...document.querySelectorAll(".hemicycle-wide .seat-mark-ring, .swatch-ring")];
+					const rings = [...document.querySelectorAll(".hemicycle-svg .seat-mark-hollow, .party-shape-mark .psm-mark.is-hollow")];
 					ringLight = rings.length > 0 && rings.every((el) => lum(rgb(getComputedStyle(el).fill)) > 0.85);
 				}
 				return { bodyBgLum: +bodyBgLum.toFixed(3), bodyTextRatio, svgIssues, ringLight };

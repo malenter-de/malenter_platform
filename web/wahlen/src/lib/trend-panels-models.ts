@@ -76,6 +76,7 @@ function buildCoreTrendModel(params: {
 	readonly findings: SeriesContestFindings | undefined;
 	readonly selectedElectionSlug?: string;
 	readonly placeSlug?: string;
+	readonly kindExtraKeys?: readonly string[];
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	readonly locale: Locale;
@@ -94,6 +95,7 @@ function buildCoreTrendModel(params: {
 		findings,
 		selectedElectionSlug,
 		placeSlug,
+		kindExtraKeys,
 		catalogue,
 		detailsBySlug,
 		locale,
@@ -231,14 +233,17 @@ function buildCoreTrendModel(params: {
 	const canonicalActiveKeys = canonicalUnfolded.filter(hasLatestPoint).map((s) => s.party.key);
 	const canonicalEndedKeys = canonicalUnfolded.filter((s) => !hasLatestPoint(s)).map((s) => s.party.key);
 	const neutralKeys = new Set(
-		[...canonicalUnfolded, ...panelSeries]
-			.filter((s) => resolvePartyColourClass(s.party.key, partyMap) === "party-neutral")
-			.map((s) => s.party.key),
+		[
+			...canonicalUnfolded.map((s) => s.party.key),
+			...panelSeries.map((s) => s.party.key),
+			...(kindExtraKeys ?? []),
+		].filter((key) => resolvePartyColourClass(key, partyMap) === "party-neutral"),
 	);
 	const shapes = assignStablePartyMarkers({
 		panelKeys: panelSeries.map((s) => s.party.key),
 		canonicalActiveKeys,
 		canonicalEndedKeys,
+		kindExtraKeys,
 		neutralKeys,
 	});
 	const changeReasonAcc = new Map<string, { slug: string; year: string; reason: string; partyLabels: string[] }>();
@@ -530,12 +535,14 @@ export function buildPlaceTrendModel(params: {
 	readonly placeDetail: PlaceDetail;
 	readonly activeKind: ElectionKind;
 	readonly activeContest: PartySeries["contest"];
+	readonly kindExtraKeys?: readonly string[];
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
 }): TrendPanelsModel | null {
-	const { placeDetail, activeKind, activeContest, catalogue, detailsBySlug, locale, termTracker } = params;
+	const { placeDetail, activeKind, activeContest, kindExtraKeys, catalogue, detailsBySlug, locale, termTracker } =
+		params;
 	const kindEntry = placeDetail.kinds.find((k) => k.kind === activeKind) ?? placeDetail.kinds[0];
 	if (!kindEntry) return null;
 	return buildCoreTrendModel({
@@ -550,6 +557,7 @@ export function buildPlaceTrendModel(params: {
 		turnoutPoints: kindEntry.turnout.points,
 		findings: kindEntry.findings?.find((f) => f.contest === activeContest),
 		placeSlug: placeDetail.slug,
+		kindExtraKeys,
 		catalogue,
 		detailsBySlug,
 		locale,

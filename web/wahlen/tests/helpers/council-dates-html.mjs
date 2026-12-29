@@ -86,9 +86,9 @@ export function parseCsv(rawText) {
 	return rows;
 }
 
-/** Read the council seats table rows and decoded CSV rows from built council HTML. */
+/** Read the council comparison table rows and decoded CSV rows from built council HTML. */
 export function parseCouncilSeatsSection(html) {
-	const section = html.match(/data-council-seats[\s\S]*?<p[^>]*class="[^"]*\bcsv-bar\b[^"]*"[\s\S]*?<\/p>/)?.[0] ?? "";
+	const section = html.match(/data-council-compare[\s\S]*?<\/section>/)?.[0] ?? "";
 	const tbody = section.match(/<table[^>]*data-council-seats-table[\s\S]*?<tbody[^>]*>([\s\S]*?)<\/tbody>/)?.[1] ?? "";
 	const rows = [...tbody.matchAll(/<tr\b[^>]*data-council-seat-row="([^"]*)"[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => {
 		const body = m[2];
@@ -96,8 +96,8 @@ export function parseCouncilSeatsSection(html) {
 		const tds = [...body.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((td) => visibleText(td[1]));
 		return {
 			group: visibleText(th),
-			seats: tds[0] ?? "",
-			directSeats: tds.length > 1 ? tds[1] : null,
+			currentSeats: tds[0] ?? "",
+			previousSeats: tds.length > 1 ? tds[1] : null,
 		};
 	});
 
@@ -108,68 +108,73 @@ export function parseCouncilSeatsSection(html) {
 	return { rows, csvHref, csvRows };
 }
 
-/** Read every member row from the built council page's members table. */
-export function parseCouncilMembersTable(html) {
-	const section = html.match(/data-council-members[\s\S]*?<\/section>\s*<\/div>\s*<\/section>/)?.[0] ?? "";
-	const tbody = section.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/)?.[1] ?? "";
-	return [...tbody.matchAll(/<tr\b[^>]*data-council-member="([^"]*)"[^>]*>([\s\S]*?)<\/tr>/g)].map((m) => {
-		const body = m[2];
-		const th = body.match(/<th\b[^>]*>([\s\S]*?)<\/th>/)?.[1] ?? "";
-		const tds = [...body.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((td) => td[1]);
-		return {
-			name: visibleText(th),
-			profileHref: firstAttr(th, "a", "href"),
-			group: visibleText(tds[0] ?? ""),
-			role: visibleText(tds[1] ?? ""),
-			sinceText: visibleText(tds[2] ?? ""),
-			sinceIso: firstAttr(tds[2] ?? "", "time", "datetime"),
-			sinceHref: firstAttr(tds[2] ?? "", "a", "href"),
-		};
-	});
+/** Read every grouped member line from the built council page. */
+export function parseCouncilMembersList(html) {
+	const section = html.match(/data-council-members[\s\S]*?<\/section>/)?.[0] ?? "";
+	const out = [];
+	const groupBlocks = [
+		...section.matchAll(
+			/<div[^>]*class="[^"]*\bmember-group\b[^"]*"[^>]*data-member-group="([^"]*)"[^>]*>([\s\S]*?)<\/ul>\s*<\/div>/g,
+		),
+	];
+	for (const [, groupName, block] of groupBlocks) {
+		for (const m of block.matchAll(/<li\b[^>]*data-council-member="([^"]*)"[^>]*>([\s\S]*?)<\/li>/g)) {
+			const body = m[2];
+			const nameSpan = body.match(/<span[^>]*class="[^"]*\bmember-name\b[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
+			const subSpan = body.match(/<span[^>]*class="[^"]*\bmember-sub\b[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
+			out.push({
+				name: visibleText(nameSpan),
+				profileHref: firstAttr(nameSpan, "a", "href"),
+				group: decodeHtml(groupName),
+				subText: visibleText(subSpan),
+				sinceIso: firstAttr(subSpan, "time", "datetime"),
+				sinceHref: firstAttr(subSpan, "a", "href"),
+			});
+		}
+	}
+	return out;
 }
 
-/** Read every change item from the built council page. */
+/** Read every compact change item from the built council page. */
 export function parseCouncilChanges(html) {
 	const section = html.match(/data-council-changes[\s\S]*?<\/section>/)?.[0] ?? "";
 	return [...section.matchAll(/<li\b[^>]*data-council-change="[^"]*"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => {
 		const body = m[1];
-		const dateSpan = body.match(/<span[^>]*class="[^"]*\bchange-date\b[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
-		const groupSpan = body.match(/<span[^>]*class="[^"]*\bgroup-pill\b[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
-		const noteP = body.match(/<p[^>]*class="[^"]*\bchange-note\b[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? null;
+		const noteSpan =
+			body.match(/<span[^>]*class="[^"]*\bchange-inline-note\b[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? null;
 		return {
-			dateText: visibleText(dateSpan),
-			dateIso: firstAttr(dateSpan, "time", "datetime"),
-			group: visibleText(groupSpan),
+			text: visibleText(body),
+			dateIso: firstAttr(body, "time", "datetime"),
 			sourceHref: firstAttr(body, "a", "href"),
-			note: noteP ? visibleText(noteP) : null,
+			note: noteSpan ? visibleText(noteSpan).replace(/^—\s*/, "") : null,
 		};
 	});
 }
 
-/** Read every earlier council entry and its group chips from the built council page. */
+/** Read every earlier council strip and its group footnotes from the built council page. */
 export function parseEarlierCouncils(html) {
 	const section = html.match(/data-council-earlier[\s\S]*?<\/section>/)?.[0] ?? "";
-	return [
-		...section.matchAll(
-			/<li\b[^>]*data-earlier-council="([^"]*)"[^>]*>([\s\S]*?)<\/li>(?=\s*(?:<li\b[^>]*data-earlier-council|<\/ol>))/g,
-		),
-	].map((m) => {
+	return [...section.matchAll(/<li\b[^>]*data-earlier-council="([^"]*)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => {
 		const body = m[2];
-		const totalSpan = body.match(/<span[^>]*class="[^"]*\bearlier-total\b[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
-		const groups = [...body.matchAll(/<li\b[^>]*class="[^"]*\bearlier-group-chip\b[^"]*"[^>]*>([\s\S]*?)<\/li>/g)].map(
-			(gm) => {
-				const chip = gm[1];
-				const seats = visibleText(chip.match(/<strong[^>]*>([\s\S]*?)<\/strong>/)?.[1] ?? "");
-				const withoutStrong = chip.replace(/<strong[^>]*>[\s\S]*?<\/strong>/g, "");
-				return { name: visibleText(withoutStrong), seats };
-			},
-		);
-		const sourceP = body.match(/<p[^>]*class="[^"]*\bearlier-source\b[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "";
+		const titleP = body.match(/<p[^>]*class="[^"]*\bstrip-title\b[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "";
+		const groups = [
+			...body.matchAll(
+				/<span[^>]*class="[^"]*\bstrip-foot-item\b[^"]*"[^>]*>([\s\S]*?)<\/span>\s*(?=<span class="strip-sep"|<\/div>)/g,
+			),
+		].map((gm) => {
+			const inner = gm[1];
+			const nameHtml =
+				inner.match(/<span[^>]*data-strip-group-name[^>]*>([\s\S]*)<\/span>\s*<span[^>]*data-strip-group-seats/)?.[1] ??
+				"";
+			const seatsHtml = inner.match(/<span[^>]*data-strip-group-seats[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
+			return { name: visibleText(nameHtml), seats: visibleText(seatsHtml) };
+		});
+		const sourceA = body.match(/<a\b[^>]*class="[^"]*\bstrip-source-link\b[^"]*"[^>]*>/)?.[0] ?? "";
 		return {
 			year: m[1],
-			totalText: visibleText(totalSpan),
+			titleText: visibleText(titleP),
 			groups,
-			sourceHref: firstAttr(sourceP, "a", "href"),
+			sourceHref: firstAttr(sourceA, "a", "href"),
 		};
 	});
 }
@@ -185,13 +190,13 @@ export function parseCouncilElsewhere(html) {
 	const section = html.match(/data-council-elsewhere[\s\S]*?<\/section>/)?.[0] ?? "";
 	return [...section.matchAll(/<li\b[^>]*data-elsewhere-level="([^"]*)"[^>]*>([\s\S]*?)<\/li>/g)].map((m) => {
 		const body = m[2];
-		const levelP = body.match(/<p[^>]*class="[^"]*\belsewhere-level\b[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "";
-		const titleH3 = body.match(/<h3[^>]*class="[^"]*\belsewhere-title\b[^"]*"[^>]*>([\s\S]*?)<\/h3>/)?.[1] ?? "";
+		const levelSpan = body.match(/<span[^>]*class="[^"]*\belsewhere-level\b[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1] ?? "";
+		const linkA = body.match(/<a\b[^>]*class="[^"]*\belsewhere-link\b[^"]*"[^>]*>([\s\S]*?)<\/a>/)?.[0] ?? "";
 		return {
 			level: m[1],
-			levelLabel: visibleText(levelP),
-			title: visibleText(titleH3),
-			href: firstAttr(body, "a", "href"),
+			levelLabel: visibleText(levelSpan),
+			title: visibleText(linkA),
+			href: firstAttr(linkA, "a", "href"),
 		};
 	});
 }

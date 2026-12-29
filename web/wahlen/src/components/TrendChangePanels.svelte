@@ -110,19 +110,19 @@ const hasMobileOnlyHollowDot = $derived(
 								{#if layout.showDesktopBarLabels && bar.valueText}
 									{#if bar.labelBottomPct !== null}
 										<span
-											class="tp-clabel tnum"
+											class={`tp-clabel is-${bar.labelAlign} tnum`}
 											class:is-selected-year={bar.key === model.defaultKey}
 											data-trend-bar-year={bar.key}
-											style={`left:${bar.xCenterPct}%;bottom:${bar.labelBottomPct}%`}
+											style={`left:${bar.labelXPct}%;bottom:${bar.labelBottomPct}%`}
 										>
 											{bar.valueText}
 										</span>
 									{:else if bar.labelTopPct !== null}
 										<span
-											class="tp-clabel tnum"
+											class={`tp-clabel is-${bar.labelAlign} tnum`}
 											class:is-selected-year={bar.key === model.defaultKey}
 											data-trend-bar-year={bar.key}
-											style={`left:${bar.xCenterPct}%;top:${bar.labelTopPct}%`}
+											style={`left:${bar.labelXPct}%;top:${bar.labelTopPct}%`}
 										>
 											{bar.valueText}
 										</span>

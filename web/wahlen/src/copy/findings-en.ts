@@ -75,7 +75,7 @@ export const findingsEn: FindingsCopy = {
 		placeTurnoutWithCard: "{percent} had a polling card, mostly for postal voting.",
 		councilMostSeats: "Most seats: {party} with {seats} of {total}.",
 		councilMostSeatsTie: "Most seats: {parties} with {seats} of {total} each.",
-		councilMajorityNeeded: "A majority requires {majority}.",
+		councilMajorityNeeded: "A majority of seats requires {majority}.",
 		councilNoSingleMajority: "No group holds a majority alone.",
 		councilSingleMajority: "{party} holds a majority alone.",
 		seriesLedAll: "Most votes: {party} in all {total} elections.",

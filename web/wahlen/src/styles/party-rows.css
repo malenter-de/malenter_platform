@@ -471,12 +471,6 @@
 		stroke-linecap: round;
 	}
 
-	.pr-key-line.is-dashed,
-	.pr-spark-ref.is-dashed {
-		stroke-dasharray: 4 3;
-		stroke-linecap: butt;
-	}
-
 	.pr-grid-wrap.has-spark .pr-spark {
 		display: block;
 		grid-column: -2 / -1;

@@ -58,6 +58,8 @@ export interface LayoutTrendChangeBar {
 	readonly heightPct: number;
 	readonly xCenterPct: number;
 	readonly valueText: string;
+	readonly labelXPct: number;
+	readonly labelAlign: "start" | "center" | "end";
 	readonly labelTopPct: number | null;
 	readonly labelBottomPct: number | null;
 }
@@ -139,8 +141,13 @@ function buildChangeGridLabels(
 			if (showDesktopBarLabels && bar.valueText) {
 				const lw = bar.valueText.length * 3.3 + 4.5;
 				const lh = 13.5;
-				const x1 = bar.xCenterPct - lw / 2;
-				const x2 = bar.xCenterPct + lw / 2;
+				const x1 =
+					bar.labelAlign === "start"
+						? bar.labelXPct
+						: bar.labelAlign === "end"
+							? bar.labelXPct - lw
+							: bar.labelXPct - lw / 2;
+				const x2 = x1 + lw;
 				if (bar.labelBottomPct !== null) {
 					const y2 = 100 - bar.labelBottomPct;
 					desktopObstacles.push([x1, y2 - lh, x2, y2 + 1]);
@@ -322,6 +329,10 @@ export function computeTrendChangeLayout(
 		const bars: LayoutTrendChangeBar[] = panel.bars.map((bar) => {
 			const xCenterPct = xCenterForDate(bar.date);
 			const leftPct = round2(xCenterPct - halfBar);
+			// Clamp outermost bar value labels inside [0%, 100%] so they stay inside
+			// the panel from 600 px on (container >= 15 rem) without sticking out.
+			const labelAlign: "start" | "center" | "end" = xCenterPct <= 11 ? "start" : xCenterPct >= 89 ? "end" : "center";
+			const labelXPct = labelAlign === "start" ? 0 : labelAlign === "end" ? 100 : xCenterPct;
 
 			if (bar.status !== "value" || bar.value === null) {
 				return {
@@ -334,6 +345,8 @@ export function computeTrendChangeLayout(
 					heightPct: 0,
 					xCenterPct,
 					valueText: bar.valueText,
+					labelXPct,
+					labelAlign,
 					labelTopPct: null,
 					labelBottomPct: null,
 				};
@@ -350,6 +363,8 @@ export function computeTrendChangeLayout(
 					heightPct: 2.0,
 					xCenterPct,
 					valueText: bar.valueText,
+					labelXPct,
+					labelAlign,
 					labelTopPct: null,
 					labelBottomPct: round2(50 + 2 + labelGapPct),
 				};
@@ -367,6 +382,8 @@ export function computeTrendChangeLayout(
 					heightPct,
 					xCenterPct,
 					valueText: bar.valueText,
+					labelXPct,
+					labelAlign,
 					labelTopPct: null,
 					labelBottomPct: round2(50 + heightPct + labelGapPct),
 				};
@@ -382,6 +399,8 @@ export function computeTrendChangeLayout(
 				heightPct,
 				xCenterPct,
 				valueText: bar.valueText,
+				labelXPct,
+				labelAlign,
 				labelTopPct: round2(50 + heightPct + labelGapPct),
 				labelBottomPct: null,
 			};

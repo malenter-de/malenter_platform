@@ -26,6 +26,7 @@ test("web/wahlen/src/ passes AST zero-arithmetic check with only the documented 
 			"src/lib/party-rows-layout.ts",
 			"src/lib/places-strip-layout.ts",
 			"src/lib/nearest-dot.ts",
+			"src/lib/turnout-sparkline-layout.ts",
 		],
 	);
 	for (const [file, reason] of ALLOWED_GEOMETRY_FILES) {

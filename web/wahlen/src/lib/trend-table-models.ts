@@ -272,14 +272,22 @@ export function collectSeriesBreaks(
 	return [...acc.entries()].map(([key, item]) => {
 		const fromY = isoYear(item.fromDate);
 		const toY = isoYear(item.toDate);
-		const spanningEntries = entryDateSpans.filter(
-			(span) => span !== null && span.first <= item.fromDate && span.last >= item.toDate,
-		).length;
+		let hasSpanning = false;
+		let allSpanningBroke = true;
+		for (const [idx, span] of entryDateSpans.entries()) {
+			if (span !== null && span.first <= item.fromDate && span.last >= item.toDate) {
+				hasSpanning = true;
+				if (!item.entryIndices.has(idx)) {
+					allSpanningBroke = false;
+					break;
+				}
+			}
+		}
 		return {
 			key,
 			period: fromY === toY ? fromY : `${fromY}–${toY}`,
 			labels: item.labels,
-			isShared: spanningEntries > 0 && item.entryIndices.size >= spanningEntries,
+			isShared: hasSpanning && allSpanningBroke,
 			reason: item.reason,
 			reasonSegments: termTracker ? annotateTextWithTerms(item.reason, termTracker) : undefined,
 		};

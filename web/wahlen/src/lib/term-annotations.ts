@@ -1,5 +1,5 @@
 // Synchronous document-order glossary annotation helpers for Svelte components
-// (ResultBars, LineChart). Calling these right where the component sits in an
+// (ElectionTurnoutCard). Calling these right where the component sits in an
 // Astro template ensures first-use tracking follows strict DOM order across
 // Astro and Svelte boundaries without arithmetic.
 
@@ -7,7 +7,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { Turnout } from "./api/client.ts";
-import { type ChartLayoutOptions, type ChartSeriesInput, computeLineChartLayout } from "./chart-layout.ts";
 import { formatCount } from "./format.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 
@@ -87,46 +86,4 @@ export function annotateTurnout(turnout: Turnout | null, locale: Locale, tracker
 		invalidLabel,
 		withoutPostalNote,
 	};
-}
-
-export interface LineChartBreakAnnotations {
-	readonly breaksHeadingSegments?: readonly TermTextSegment[];
-	readonly ownReasonSegments: Readonly<Record<number, readonly TermTextSegment[]>>;
-}
-
-const BREAK_PROBE_OPTS: ChartLayoutOptions = {
-	width: 680,
-	height: 284,
-	padLeft: 34,
-	padRight: 224,
-	padTop: 28,
-	padBottom: 32,
-	minLabelGap: 18,
-	minTickGap: 36,
-};
-
-export interface AnnotateLineChartBreaksInput {
-	readonly series: readonly ChartSeriesInput[];
-	readonly compact?: boolean;
-	readonly timelineDates?: readonly string[];
-	readonly breaksHeading?: string;
-	readonly tracker: PageTermTracker;
-}
-
-/** Annotate LineChart's break heading and break reasons in exact DOM order. */
-export function annotateLineChartBreaks(input: AnnotateLineChartBreaksInput): LineChartBreakAnnotations {
-	const { series, timelineDates, breaksHeading = "", tracker } = input;
-	const ownBreaks = computeLineChartLayout(series, { ...BREAK_PROBE_OPTS, timelineDates }).breaks;
-
-	let breaksHeadingSegments: readonly TermTextSegment[] | undefined;
-	const ownReasonSegments: Record<number, readonly TermTextSegment[]> = {};
-
-	if (ownBreaks.length > 0) {
-		if (breaksHeading) breaksHeadingSegments = annotateTextWithTerms(breaksHeading, tracker);
-		for (const brk of ownBreaks) {
-			ownReasonSegments[brk.number] = annotateTextWithTerms(brk.reason, tracker);
-		}
-	}
-
-	return { breaksHeadingSegments, ownReasonSegments };
 }

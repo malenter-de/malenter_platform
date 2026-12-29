@@ -14,10 +14,11 @@
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { ensureFixtureDist } from "./helpers/build.mjs";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import {
 	findHeadlessChrome,
 	launchCdpBrowser,
@@ -88,20 +89,64 @@ test("chart controls compile to one self-hosted module below 4 KB compressed wit
 	}
 });
 
-test("Turnout (/wahlbeteiligung/): year selection, party focus, no-JS completeness, and print state", async () => {
+test("Turnout (/wahlbeteiligung/): TrendPanels stepper, default latest highlight, focus preservation, no-JS completeness, and >= 44 px controls", async () => {
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/wahlbeteiligung/`);
 
-	const turnout = await browser.eval(`(() => {
-		const block = document.querySelector("[data-line-chart]");
-		const targets = [...block.querySelectorAll("[data-chart-year-target]")];
-		const initialKey = block.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
-		targets[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		const afterKey = block.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
-		return { targetCount: targets.length, initialKey, afterKey };
+	const flow = await browser.eval(`(() => {
+		const scope = document.querySelector("[data-turnout-chart] [data-trend-scope]");
+		const select = scope.querySelector("[data-trend-select]");
+		const prevBtn = scope.querySelector('[data-trend-step="prev"]');
+		const nextBtn = scope.querySelector('[data-trend-step="next"]');
+		const initialVal = select.value;
+		const options = [...select.options].map((o) => o.value);
+		const visibleVals = () =>
+			[...scope.querySelectorAll(".tp-val:not([hidden])")].map((el) => el.textContent.trim());
+		const initialShown = visibleVals();
+
+		// Step backward to an earlier year and verify caption values update.
+		prevBtn.click();
+		const afterPrevVal = select.value;
+		const afterPrevShown = visibleVals();
+
+		// Step all the way forward until next disables -> focus moves to prevBtn (not body).
+		nextBtn.focus();
+		for (let i = 0; i < options.length + 2 && !nextBtn.disabled; i++) nextBtn.click();
+		const focusMovedToPrev = document.activeElement === prevBtn;
+		const nextDisabled = nextBtn.disabled;
+
+		return {
+			initialVal,
+			optionCount: options.length,
+			initialShown,
+			afterPrevVal,
+			afterPrevShown,
+			focusMovedToPrev,
+			nextDisabled,
+		};
 	})()`);
-	assert.ok(turnout.targetCount >= 2);
-	assert.notEqual(turnout.afterKey, turnout.initialKey, "Turnout line chart switches readout on year selection");
+	assert.equal(flow.initialVal, "latest", "Turnout stepper defaults to 'latest' across kinds");
+	assert.ok(flow.optionCount >= 3);
+	assert.notEqual(flow.afterPrevVal, flow.initialVal);
+	assert.notDeepEqual(flow.afterPrevShown, flow.initialShown, "Stepping year must update panel captions");
+	assert.equal(flow.nextDisabled, true, "Next button must disable at last step");
+	assert.equal(flow.focusMovedToPrev, true, "Focus must move to enabled prev button when next disables");
+
+	for (const width of [320, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/wahlbeteiligung/`);
+		const smallControls = await browser.eval(`(() => {
+			const bad = [];
+			for (const el of document.querySelectorAll("[data-trend-scope] button:not(.wa-term-btn), [data-trend-scope] select")) {
+				if (el.closest("[hidden]")) continue;
+				const r = el.getBoundingClientRect();
+				if (r.width <= 0 && r.height <= 0) continue;
+				if (r.height < 44) bad.push({ tag: el.tagName, text: el.textContent.trim(), h: Number(r.height.toFixed(1)) });
+			}
+			return bad;
+		})()`);
+		assert.deepEqual(smallControls, [], `Turnout @ ${width}px: controls below 44 px high`);
+	}
 
 	await withoutScript(browser, async (page) => {
 		await page.setViewport(1280, 900);
@@ -109,114 +154,134 @@ test("Turnout (/wahlbeteiligung/): year selection, party focus, no-JS completene
 		const noJs = await page.eval(`(() => {
 			const controls = [...document.querySelectorAll("[data-chart-control]")];
 			const visibleControls = controls.filter((el) => getComputedStyle(el).display !== "none").length;
-			const layers = [...document.querySelectorAll("[data-chart-year-layer]")];
-			const visibleLayers = layers.filter((el) => getComputedStyle(el).display !== "none").length;
-			const activePanel = document.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
-			return { controlCount: controls.length, visibleControls, visibleLayers, activePanel };
+			const chosenVisible = [...document.querySelectorAll("[data-trend-chosen-year]")].some(
+				(el) => getComputedStyle(el).display !== "none",
+			);
+			const panels = document.querySelectorAll("[data-turnout-chart] .tp-panel").length;
+			return { controlCount: controls.length, visibleControls, chosenVisible, panels };
 		})()`);
 		assert.ok(noJs.controlCount > 0);
 		assert.equal(noJs.visibleControls, 0, "No dead interactive controls shown without script");
-		assert.equal(noJs.visibleLayers, 0, "Hit layers hidden without script");
-		assert.ok(noJs.activePanel, "Default turnout readout shown without script");
+		assert.equal(noJs.chosenVisible, true, "Chosen-year note visible without script");
+		assert.ok(noJs.panels >= 2, "Turnout panels rendered complete without script");
 	});
 });
 
-test("Review 1 L5: Turnout year targets (>= 24 px when spaced, >= 44 px tall, zero overlap) and >= 44 px controls at 320 & 1280 px", async () => {
-	for (const width of [320, 1280]) {
-		await browser.setViewport(width, 900);
-		await browser.goto(`${server.origin}/wahlbeteiligung/`);
+test("Invented 16-election / 50-year turnout series has no overlapping labels and every election selectable at 320 and 1280 px", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-turnout-16-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let longServer;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const turnoutPath = path.join(apiDir, "v1/elections/039990001001/turnout.json");
+		const turnout = JSON.parse(await readFile(turnoutPath, "utf8"));
+		const years = [1976, 1980, 1983, 1987, 1990, 1994, 1998, 2002, 2005, 2009, 2013, 2017, 2021, 2025, 2029, 2033];
+		turnout.series[0].points = years.map((yr, idx) => ({
+			election: `bundestagswahl-${yr}`,
+			date: `${yr}-09-22`,
+			turnout: {
+				basis: "all",
+				entitled: 5000,
+				voters: 3700 + idx * 40,
+				turnout_percent: 74 + (idx % 12),
+				ballot_box_percent: null,
+				with_card: 400 + idx * 80,
+				with_card_percent: 8 + idx * 2,
+				valid: 3650 + idx * 40,
+				invalid: 50,
+			},
+			joined: idx > 0,
+			break_reason: null,
+		}));
+		await writeFile(turnoutPath, JSON.stringify(turnout, null, 2), "utf8");
 
-		const turnoutTargets = await browser.eval(`(() => {
-			const scope = document.querySelector("[data-chart-scope]");
-			const svg = [...scope.querySelectorAll("svg.line-chart-svg")].find((s) => getComputedStyle(s).display !== "none");
-			const vb = svg.viewBox.baseVal;
-			const sr = svg.getBoundingClientRect();
-			const scale = sr.width / vb.width;
-			return [...svg.querySelectorAll("[data-chart-year-target]")].map((g) => {
-				const r = g.querySelector("rect").getBoundingClientRect();
-				const key = g.getAttribute("data-chart-year-target");
-				const cursor = svg.querySelector('[data-chart-cursor="' + key + '"]');
-				const x = sr.left + parseFloat(cursor.getAttribute("x1")) * scale;
-				return { key, x, left: r.left, right: r.right, w: r.width, h: r.height };
-			});
-		})()`);
-		assert.ok(turnoutTargets.length >= 2, `L5 (${width}px): expected turnout year targets`);
-		for (let i = 0; i < turnoutTargets.length; i++) {
-			const curr = turnoutTargets[i];
-			assert.ok(curr.h >= 44, `L5 turnout (${width}px): ${curr.key} height ${curr.h} < 44px`);
-			if (i > 0) {
-				assert.ok(turnoutTargets[i - 1].right <= curr.left + 0.5, `L5 turnout (${width}px): target overlap`);
-			}
-			const prevGap = i > 0 ? curr.x - turnoutTargets[i - 1].x : Infinity;
-			const nextGap = i + 1 < turnoutTargets.length ? turnoutTargets[i + 1].x - curr.x : Infinity;
-			if (Math.min(prevGap, nextGap) >= 24) {
-				assert.ok(
-					curr.w >= 23.8,
-					`L5 turnout (${width}px): ${curr.key} has >= 24px neighbour gap but width ${curr.w.toFixed(1)}px`,
-				);
-			}
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `16-election turnout build failed:\n${res.stdout}\n${res.stderr}`);
+		longServer = await startStaticServer(outDir);
+
+		for (const width of [320, 1280]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${longServer.origin}/wahlbeteiligung/`);
+			const audit = await browser.eval(`(() => {
+				const scope = document.querySelector("[data-turnout-chart] [data-trend-scope]");
+				const select = scope.querySelector("[data-trend-select]");
+				const options = [...select.options].map((o) => o.value);
+				const selectable = [];
+				for (const val of options) {
+					select.value = val;
+					select.dispatchEvent(new Event("change", { bubbles: true }));
+					const activeText = scope.querySelector(".tp-panel .tp-val:not([hidden])")?.textContent.trim() ?? "";
+					selectable.push({ val, activeText });
+				}
+				const overlaps = [];
+				for (const panel of scope.querySelectorAll(".tp-panel")) {
+					const xLabels = [...panel.querySelectorAll(".tp-xax span")].map((el) => {
+						const r = el.getBoundingClientRect();
+						return { text: el.textContent.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+					});
+					for (let i = 0; i < xLabels.length; i++) {
+						for (let j = i + 1; j < xLabels.length; j++) {
+							const a = xLabels[i];
+							const b = xLabels[j];
+							if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
+								overlaps.push([a.text, b.text]);
+							}
+						}
+					}
+				}
+				return {
+					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+					optionCount: options.length,
+					selectableCount: selectable.filter((s) => s.activeText.length > 0).length,
+					overlaps,
+				};
+			})()`);
+			assert.equal(audit.overflow, false, `16-election turnout @ ${width}px must not overflow`);
+			assert.ok(audit.optionCount >= 17, `Expected >= 17 steps (16+ elections + latest), got ${audit.optionCount}`);
+			assert.equal(audit.selectableCount, audit.optionCount, `Every election must be selectable @ ${width}px`);
+			assert.deepEqual(audit.overlaps, [], `16-election turnout @ ${width}px must have zero overlapping axis labels`);
 		}
-
-		const smallControls = await browser.eval(`(() => {
-			const bad = [];
-			for (const el of document.querySelectorAll("[data-chart-scope] button:not(.wa-term-btn), [data-chart-scope] [data-chart-readout].is-active a.readout-link")) {
-				if (el.closest("[hidden]") || el.closest("[inert]")) continue;
-				const r = el.getBoundingClientRect();
-				if (r.width <= 0 && r.height <= 0) continue;
-				if (r.height < 44) bad.push({ text: el.textContent.trim(), h: Number(r.height.toFixed(1)) });
-			}
-			return bad;
-		})()`);
-		assert.deepEqual(smallControls, [], `L5 (${width}px): Turnout controls below 44 px high`);
+	} finally {
+		if (longServer) await longServer.close();
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
 
-test("Decision 5 (L4): Turnout restores clicked year on pointerleave, keeps focus when step button disables, and never cuts readout names", async () => {
-	await browser.setViewport(1280, 900);
-	await browser.goto(`${server.origin}/wahlbeteiligung/`);
-
-	const flow = await browser.eval(`(() => {
-		const scope = document.querySelector("[data-chart-scope]");
-		const svg = [...scope.querySelectorAll("svg.line-chart-svg")].find((s) => getComputedStyle(s).display !== "none");
-		const targets = [...svg.querySelectorAll("[data-chart-year-target]")];
-		const activeKey = () => scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
-
-		// Click first year, hover last year, then leave SVG -> clicked first year must be restored.
-		const firstKey = targets[0].getAttribute("data-chart-year-target");
-		const lastKey = targets[targets.length - 1].getAttribute("data-chart-year-target");
-		targets[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		const afterClick = activeKey();
-		targets[targets.length - 1].dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: false }));
-		const duringHover = activeKey();
-		svg.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", bubbles: false }));
-		const afterLeave = activeKey();
-
-		// Focus next button, step to last year until next disables -> focus must move to prev (not body).
-		const prevBtn = scope.querySelector('[data-chart-step="prev"]');
-		const nextBtn = scope.querySelector('[data-chart-step="next"]');
-		nextBtn.focus();
-		for (let i = 0; i < targets.length + 2 && !nextBtn.disabled; i++) nextBtn.click();
-		const focusMovedToPrev = document.activeElement === prevBtn;
-		const nextDisabled = nextBtn.disabled;
-
-		return { firstKey, lastKey, afterClick, duringHover, afterLeave, focusMovedToPrev, nextDisabled };
+test("L5 (trends_review): change-view bar values stay inside their panel at 600 px and 'Wie wird gezählt?' has no stray space before colon", async () => {
+	await browser.setViewport(600, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	const overflowLabels = await browser.eval(`(() => {
+		const btn = document.querySelector('[data-trend-view-btn="change"]');
+		if (btn) btn.click();
+		const out = [];
+		for (const panel of document.querySelectorAll('[data-trend-view="change"] .tp-panel')) {
+			const pr = panel.getBoundingClientRect();
+			for (const lbl of panel.querySelectorAll(".tp-clabel")) {
+				if (getComputedStyle(lbl).display === "none") continue;
+				const lr = lbl.getBoundingClientRect();
+				if (lr.width <= 0) continue;
+				if (lr.left < pr.left - 1 || lr.right > pr.right + 1) {
+					out.push({ text: lbl.textContent.trim(), left: lr.left, right: lr.right, pLeft: pr.left, pRight: pr.right });
+				}
+			}
+		}
+		return out;
 	})()`);
-	assert.equal(flow.afterClick, flow.firstKey);
-	assert.equal(flow.duringHover, flow.lastKey, "Hovering another year must preview it");
-	assert.equal(flow.afterLeave, flow.firstKey, "Leaving chart must restore clicked year");
-	assert.equal(flow.nextDisabled, true, "Next button must disable at last election");
-	assert.equal(flow.focusMovedToPrev, true, "Focus must move to enabled opposite step button when button disables");
+	assert.deepEqual(overflowLabels, [], "L5 @ 600px: change-view bar labels must stay inside their panel");
 
-	// Readout names must not be clipped horizontally at 320 px or 1280 px.
-	for (const width of [320, 1280]) {
-		await browser.setViewport(width, 900);
-		await browser.goto(`${server.origin}/wahlbeteiligung/`);
-		const clipped = await browser.eval(`(() =>
-			[...document.querySelectorAll("[data-chart-readout].is-active .readout-name")]
-				.filter((el) => el.getBoundingClientRect().width > 0 && el.scrollWidth > el.clientWidth + 1)
-				.map((el) => el.textContent.trim())
-		)()`);
-		assert.deepEqual(clipped, [], `Turnout @ ${width}px: clipped readout names`);
+	// Check stray space before colon in "Wie wird gezählt?" / "What does this mean?"
+	for (const route of ["/wahl/bundestagswahl-2025/", "/en/election/bundestagswahl-2025/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		const badColons = await browser.eval(`(() => {
+			return [...document.querySelectorAll(".method-checks-notes li")]
+				.map((li) => li.textContent.replace(/\\s+/g, " ").trim())
+				.filter((txt) => /\\)\\s+:/.test(txt));
+		})()`);
+		assert.deepEqual(badColons, [], `${route}: no stray space before colon in method check notes`);
 	}
 });
 
