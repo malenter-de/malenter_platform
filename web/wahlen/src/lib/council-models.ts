@@ -262,11 +262,9 @@ export function buildCouncilViewModel(
 	const currentShapes = council.seats.groups.map((g) => shapeByKey.get(stableGroupKey(g)) ?? "circle");
 	const hemicycle = computeHemicycleLayout(council.seats, currentShapes);
 
-	const styleByName = new Map<string, { readonly colourClass: string; readonly shape: MarkerShape }>();
 	const seatRows: CouncilSeatRow[] = council.seats.groups.map((group, idx) => {
 		const colourClass = resolvePartyColourClass(group.party_key, partyMap);
 		const shape = currentShapes[idx] ?? "circle";
-		styleByName.set(group.name, { colourClass, shape });
 		return {
 			name: group.name,
 			partyKey: group.party_key,
@@ -415,7 +413,6 @@ export function buildCouncilViewModel(
 	const memberProfileHost = firstProfile ? urlHost(firstProfile) : urlHost(council.source_url);
 
 	const changes: CouncilChangeRow[] = council.changes.map((change) => {
-		const style = styleByName.get(change.group);
 		const dateFormatted = change.date ? formatIsoDate(change.date, locale) : null;
 		const sourceHost = change.source_url ? urlHost(change.source_url) : null;
 		const noticeLabel =
@@ -431,8 +428,6 @@ export function buildCouncilViewModel(
 			dateFormatted,
 			dateIso: change.date,
 			group: change.group,
-			colourClass: style?.colourClass ?? "party-neutral",
-			shape: style?.shape ?? null,
 			sourceUrl: change.source_url,
 			noticeLabel,
 			noticeAria,

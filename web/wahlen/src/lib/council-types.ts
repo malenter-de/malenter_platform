@@ -88,8 +88,6 @@ export interface CouncilChangeRow {
 	readonly dateFormatted: string | null;
 	readonly dateIso: string | null;
 	readonly group: string;
-	readonly colourClass: string;
-	readonly shape: MarkerShape | null;
 	readonly sourceUrl: string | null;
 	readonly noticeLabel: string | null;
 	readonly noticeAria: string | null;

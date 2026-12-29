@@ -14,7 +14,7 @@ import { hasSummedValidVotes } from "./election-notes.ts";
 import { formatCount, formatIsoDate, formatPercent, isoYear } from "./format.ts";
 import { electionPath, isReferendumKind } from "./pages.ts";
 import { TURNOUT_KIND_COLOUR_CLASS } from "./party-colours.ts";
-import type { PageTermTracker, TermTextSegment } from "./terms.ts";
+import type { PageTermTracker } from "./terms.ts";
 import { trendMarkerShapeAt } from "./trend-marker-shapes.ts";
 import {
 	type LayoutTurnoutSparkline,
@@ -528,5 +528,3 @@ export function buildHomeTurnoutSummary(
 		omittedNotes,
 	};
 }
-
-export type TurnoutSentenceAnnotated = readonly (readonly TermTextSegment[])[];

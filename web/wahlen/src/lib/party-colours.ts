@@ -21,8 +21,6 @@ export const KNOWN_PARTY_KEYS = [
 	"die-partei",
 ] as const;
 
-export type KnownPartyKey = (typeof KNOWN_PARTY_KEYS)[number];
-
 const KNOWN_PARTY_SET: ReadonlySet<string> = new Set(KNOWN_PARTY_KEYS);
 
 export function indexParties(parties: readonly Party[]): ReadonlyMap<string, Party> {
