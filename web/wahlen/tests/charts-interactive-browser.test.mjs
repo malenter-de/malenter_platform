@@ -121,6 +121,56 @@ test("Turnout (/wahlbeteiligung/): year selection, party focus, no-JS completene
 	});
 });
 
+test("Review 1 L5: Turnout year targets (>= 24 px when spaced, >= 44 px tall, zero overlap) and >= 44 px controls at 320 & 1280 px", async () => {
+	for (const width of [320, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/wahlbeteiligung/`);
+
+		const turnoutTargets = await browser.eval(`(() => {
+			const scope = document.querySelector("[data-chart-scope]");
+			const svg = [...scope.querySelectorAll("svg.line-chart-svg")].find((s) => getComputedStyle(s).display !== "none");
+			const vb = svg.viewBox.baseVal;
+			const sr = svg.getBoundingClientRect();
+			const scale = sr.width / vb.width;
+			return [...svg.querySelectorAll("[data-chart-year-target]")].map((g) => {
+				const r = g.querySelector("rect").getBoundingClientRect();
+				const key = g.getAttribute("data-chart-year-target");
+				const cursor = svg.querySelector('[data-chart-cursor="' + key + '"]');
+				const x = sr.left + parseFloat(cursor.getAttribute("x1")) * scale;
+				return { key, x, left: r.left, right: r.right, w: r.width, h: r.height };
+			});
+		})()`);
+		assert.ok(turnoutTargets.length >= 2, `L5 (${width}px): expected turnout year targets`);
+		for (let i = 0; i < turnoutTargets.length; i++) {
+			const curr = turnoutTargets[i];
+			assert.ok(curr.h >= 44, `L5 turnout (${width}px): ${curr.key} height ${curr.h} < 44px`);
+			if (i > 0) {
+				assert.ok(turnoutTargets[i - 1].right <= curr.left + 0.5, `L5 turnout (${width}px): target overlap`);
+			}
+			const prevGap = i > 0 ? curr.x - turnoutTargets[i - 1].x : Infinity;
+			const nextGap = i + 1 < turnoutTargets.length ? turnoutTargets[i + 1].x - curr.x : Infinity;
+			if (Math.min(prevGap, nextGap) >= 24) {
+				assert.ok(
+					curr.w >= 23.8,
+					`L5 turnout (${width}px): ${curr.key} has >= 24px neighbour gap but width ${curr.w.toFixed(1)}px`,
+				);
+			}
+		}
+
+		const smallControls = await browser.eval(`(() => {
+			const bad = [];
+			for (const el of document.querySelectorAll("[data-chart-scope] button:not(.wa-term-btn), [data-chart-scope] [data-chart-readout].is-active a.readout-link")) {
+				if (el.closest("[hidden]") || el.closest("[inert]")) continue;
+				const r = el.getBoundingClientRect();
+				if (r.width <= 0 && r.height <= 0) continue;
+				if (r.height < 44) bad.push({ text: el.textContent.trim(), h: Number(r.height.toFixed(1)) });
+			}
+			return bad;
+		})()`);
+		assert.deepEqual(smallControls, [], `L5 (${width}px): Turnout controls below 44 px high`);
+	}
+});
+
 test("Chart text stays at 11 px or more at 320 px with every fold open", async () => {
 	await browser.setViewport(320, 800);
 	for (const route of ["/verlauf/bundestag/", "/ort/oberdorf/", "/wahlbeteiligung/"]) {

@@ -532,3 +532,48 @@ test("Review 1 M7: view switch and year stepper operate by keyboard and keep foc
 	assert.equal(kbAfterSelect.selected, "bundestagswahl-2017", "ArrowUp on year <select> must move to 2017");
 	assert.equal(kbAfterSelect.isSelectFocused, true, "Focus must remain on year <select>");
 });
+
+test("Review 1 L4: Start trend card includes CountingBasis above dotted reference lines", async () => {
+	await browser.setViewport(320, 844);
+	await browser.goto(`${server.origin}/`);
+	const hasBasis = await browser.eval(
+		`Boolean(document.querySelector("[data-home-trend-card] [data-counting-basis]"))`,
+	);
+	assert.equal(hasBasis, true, "L4: Start trend card must include [data-counting-basis]");
+});
+
+test("Review 1 L3: Start, Place, and All-in-one chart text stays >= 11 px at 320 px", async () => {
+	await browser.setViewport(320, 844);
+
+	await browser.goto(`${server.origin}/`);
+	const startSmall = await browser.eval(`(() =>
+		[...document.querySelectorAll("[data-home-trend-card] .tp-xax span, [data-home-trend-card] .tp-first-lb, [data-home-trend-card] .tp-name, [data-home-trend-card] .tp-val:not([hidden])")]
+			.filter((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0)
+			.map((el) => ({ cls: el.className, text: el.textContent.trim(), px: parseFloat(getComputedStyle(el).fontSize) }))
+			.filter((x) => x.px < 10.99)
+	)()`);
+	assert.deepEqual(startSmall, [], `L3: Start trend text < 11 px: ${JSON.stringify(startSmall)}`);
+
+	await browser.goto(`${server.origin}/ort/oberdorf/`);
+	const placeSmall = await browser.eval(`(() =>
+		[...document.querySelectorAll("[data-trend-panels] .tp-ref-item, [data-trend-panels] .tp-xax span, [data-trend-panels] .tp-first-lb")]
+			.filter((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0)
+			.map((el) => ({ cls: el.className, text: el.textContent.trim(), px: parseFloat(getComputedStyle(el).fontSize) }))
+			.filter((x) => x.px < 10.99)
+	)()`);
+	assert.deepEqual(placeSmall, [], `L3: Place trend text < 11 px: ${JSON.stringify(placeSmall)}`);
+
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	await browser.eval(`document.querySelector('[data-trend-view-btn="all"]')?.click()`);
+	const allInOneSmall = await browser.eval(`(() =>
+		[...document.querySelectorAll('[data-trend-view="all"] svg.line-chart-svg text')]
+			.filter((el) => el.getClientRects().length > 0 && el.textContent.trim().length > 1)
+			.map((el) => ({ text: el.textContent.trim(), px: +(parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a).toFixed(2) }))
+			.filter((x) => x.px < 10.99)
+	)()`);
+	assert.deepEqual(
+		allInOneSmall,
+		[],
+		`L3: History all-in-one SVG text < 11 px at 320px: ${JSON.stringify(allInOneSmall)}`,
+	);
+});

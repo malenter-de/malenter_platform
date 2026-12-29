@@ -3,13 +3,14 @@
 // rows in folded tables & CSV (Concept 3.2, 3.3, 3.4, 3.9, 5).
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildFewElectionsSentence, buildSeriesFindingsSentences } from "../src/lib/series-finding-sentences.ts";
 import { computeTrendChangeLayout, computeTrendShareLayout } from "../src/lib/trend-panels-layout.ts";
 import { buildHistoryTrendModel, buildPlaceTrendModel } from "../src/lib/trend-panels-models.ts";
+import { buildTrendTableNote } from "../src/lib/trend-table-models.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001");
@@ -536,4 +537,61 @@ test("buildPlaceTrendModel caps lines per panel at 3 (place + municipality + at 
 	// Yet ALL reference areas remain in the folded full table!
 	const cduRefsInTable = model.table.rows.filter((r) => r.partyKey === "cdu" && r.level === "reference");
 	assert.equal(cduRefsInTable.length, 2, "Folded table keeps every reference area even when chart caps at 3 lines");
+});
+
+test("Review 1 L2: buildTrendTableNote uses grammatically singular wording when ended or folded count is 1 (DE & EN)", () => {
+	assert.match(buildTrendTableNote(1, 3, "de") ?? "", /^1 früher angetretener Wahlvorschlag und 3 weitere/);
+	assert.match(buildTrendTableNote(1, 1, "de") ?? "", /^1 früher angetretener Wahlvorschlag und 1 weiterer/);
+	assert.match(buildTrendTableNote(2, 1, "de") ?? "", /^2 früher angetretene Wahlvorschläge und 1 weiterer/);
+	assert.match(buildTrendTableNote(1, 3, "en") ?? "", /^1 earlier option that no longer stood and 3 further options/);
+	assert.match(buildTrendTableNote(1, 1, "en") ?? "", /^1 earlier option that no longer stood and 1 further option/);
+	assert.match(buildTrendTableNote(2, 1, "en") ?? "", /^2 earlier options that no longer stood and 1 further option/);
+});
+
+test("Review 1 L1: zero leftover dead chart selectors/props and zero unused copy keys in charts/findings", async () => {
+	const srcRoot = path.join(pkgRoot, "src");
+	const files = [];
+	async function walk(dir) {
+		for (const entry of await readdir(dir, { withFileTypes: true })) {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) await walk(full);
+			else if (/\.(ts|svelte|astro|css)$/.test(entry.name)) files.push(full);
+		}
+	}
+	await walk(srcRoot);
+	const forbidden = [
+		"data-gl-party",
+		"data-chart-unit-btn",
+		"data-chart-unit-panel",
+		"data-narrow-extra-series",
+		"hasVotesSwitch",
+		"narrowMoreToggleLabel",
+		".folded-box",
+		".chip-bar",
+		"chart-svg-narrow-extra",
+	];
+	const hits = [];
+	const nonCopyContents = [];
+	for (const file of files) {
+		const txt = await readFile(file, "utf8");
+		const rel = path.relative(pkgRoot, file);
+		if (!rel.startsWith(`src${path.sep}copy${path.sep}`)) nonCopyContents.push(txt);
+		for (const token of forbidden) {
+			if (txt.includes(token)) hits.push(`${rel}: ${token}`);
+		}
+	}
+	assert.deepEqual(hits, [], `Dead chart code/selectors remain:\n${hits.join("\n")}`);
+
+	const joinedSrc = nonCopyContents.join("\n");
+	const unusedCopy = [];
+	for (const copyRel of ["src/copy/charts-de.ts", "src/copy/findings-de.ts"]) {
+		const txt = await readFile(path.join(pkgRoot, copyRel), "utf8");
+		const keys = [...txt.matchAll(/^\t+([a-zA-Z0-9_]+):/gm)]
+			.map((m) => m[1])
+			.filter((k) => !["basis", "sentences", "trends", "rows"].includes(k));
+		for (const key of keys) {
+			if (!new RegExp(`\\b${key}\\b`).test(joinedSrc)) unusedCopy.push(`${copyRel}: ${key}`);
+		}
+	}
+	assert.deepEqual(unusedCopy, [], `Unused copy keys:\n${unusedCopy.join("\n")}`);
 });
