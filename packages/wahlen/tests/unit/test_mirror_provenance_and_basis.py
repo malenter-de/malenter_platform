@@ -315,7 +315,7 @@ def test_intra_municipality_postal_overflow_keeps_municipality_all_and_withholds
     d_cross = prepare_wahlen_data(
         release=h.test_release,
         area=h.invented_area,
-        elections=(e_cross,),
+        elections=(e_prev, e_cross),
         places_config=pl,
         party_registry=REG,
     )
@@ -323,10 +323,10 @@ def test_intra_municipality_postal_overflow_keeps_municipality_all_and_withholds
     assert det_cross["result"][0]["turnout"]["basis"] == "unknown"
     assert det_cross["result"][0]["turnout"]["turnout_percent"] is None
     assert READER_NOTE_COLLECTS_OTHER_POSTAL.to_dict() in det_cross["notes"]
+    assert det_cross["places"][0]["basis"] == "unknown"
     assert (
         det_cross["places"][0]["contests"][0]["options"][0]["comparison"]["reason"]
         == REASON_OTHER_MUNICIPALITY_POSTAL.to_dict()
-        or det_cross["places"][0]["basis"] == "unknown"
     )
 
 

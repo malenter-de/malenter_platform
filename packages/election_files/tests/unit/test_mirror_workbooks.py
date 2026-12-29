@@ -377,3 +377,91 @@ def test_county_summary_table_header_override_renames_and_refuses_mismatch(tmp_p
             state_prefix="990",
             extra_overrides={digest: bad_override},
         )
+
+
+def test_county_summary_table_refuses_malformed_int_missing_prefix_duplicate_heading_and_notes_unstated_postal(
+    tmp_path: Path,
+) -> None:
+    """Finding 5: malformed int ('36?'), missing prefix, duplicate heading, and unstated postal."""
+    # 1. Malformed integer ('36?') is refused, never silently turned into None.
+    rows_bad_int = _summary_rows()
+    rows_bad_int[2][8] = "36?"
+    p_bad_int = _write_xlsx(
+        tmp_path / "summary_bad_int.xlsx",
+        rows_bad_int,
+        merges=["A1:B1", "D1:E1", "H1:L1"],
+    )
+    with pytest.raises(ElectionFileError, match="Malformed integer"):
+        read_election_file(p_bad_int, key=TARGET_ARS, state_prefix="990")
+
+    # 2. 5-digit municipality key without state_prefix is refused.
+    p_no_prefix = _write_xlsx(
+        tmp_path / "summary_no_prefix.xlsx",
+        _summary_rows(),
+        merges=["A1:B1", "D1:E1", "H1:L1"],
+    )
+    with pytest.raises(ElectionFileError, match="state_prefix"):
+        read_election_file(p_no_prefix, key=TARGET_ARS, state_prefix=None)
+
+    # 3. Duplicate option heading is refused.
+    rows_dup = _summary_rows()
+    rows_dup[1][9] = "ALP"
+    p_dup = _write_xlsx(
+        tmp_path / "summary_dup_heading.xlsx",
+        rows_dup,
+        merges=["A1:B1", "D1:E1", "H1:L1"],
+    )
+    with pytest.raises(ElectionFileError, match="Duplicate option heading"):
+        read_election_file(p_dup, key=TARGET_ARS, state_prefix="990")
+
+    # 4. Omitting 'darunter Briefwahl' leaves postal_mode=None with a postal_mode_unstated note.
+    rows_no_postal = [
+        [
+            "Gemeinde",
+            None,
+            "Wahlberechtigte",
+            "Wählerinnen/Wähler",
+            "Ungültige Stimmen",
+            "Gültige Stimmen",
+            "Von den gültigen Stimmen entfallen auf",
+            None,
+        ],
+        ["Nr.", "Name", "insgesamt", "insgesamt", None, None, "ALP", "BLP"],
+        ["77 042", "Neuburg am See", 1000, 650, 10, 640, 400, 240],
+    ]
+    p_no_postal = _write_xlsx(
+        tmp_path / "summary_no_postal.xlsx",
+        rows_no_postal,
+        merges=["A1:B1", "G1:H1"],
+    )
+    reading = read_election_file(p_no_postal, key=TARGET_ARS, state_prefix="990")
+    assert reading.printed_totals[0].postal_mode is None
+    assert any(n.code == "postal_mode_unstated" for n in reading.notes)
+
+
+def test_headerless_spec_refuses_unknown_expected_totals_code() -> None:
+    """Finding 5: unknown code in expected_totals fails loudly rather than silently disabling proof."""
+    from election_files.state_workbook_spec import spec_from_headerless
+
+    layout = HeaderlessLayout(
+        sha256="a" * 64,
+        description_document="Test spec",
+        description_page=1,
+        election_kind="state",
+        mixed_kreisfreie=False,
+        election_date=date(1996, 3, 24),
+        year=1996,
+        result_status="final",
+        state_prefix="990",
+        note=None,
+        columns=(
+            HeaderlessColumn("statistical_key", "K", "Key"),
+            HeaderlessColumn("entitled", "A", "Wahlberechtigte"),
+            HeaderlessColumn("voters", "B", "Wähler"),
+            HeaderlessColumn("single_valid", "D", "Gültige"),
+            HeaderlessColumn("single_option", "D1", "ALP"),
+        ),
+        expected_totals={"ZZZ": 100},
+    )
+    with pytest.raises(ElectionFileError, match="ZZZ"):
+        spec_from_headerless(layout, filename="invented.xlsx")

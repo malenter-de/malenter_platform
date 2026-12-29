@@ -155,6 +155,38 @@ def test_gerda_county_summaries_compare_against_duplicate_copies_and_2012_2013_d
         "Wählergruppen": 342,
     }
 
+    # Pin known statewide transcription differences in sh_1994.xlsx vs printed B_VII_3_-_5_2003_T1.pdf
+    # table 1.1 (entitled 2,095,095 vs 2,093,895; voters 1,476,239 vs 1,476,237; SPD 572,475 vs
+    # 572,455; STATT 12,405 vs 11,961; WAELERGRUPPEN 55,072 vs 55,516) and unkeyed OCR refusal of
+    # sh_1998.xlsx (row 72 key '51 077 -'), while sh_2003.xlsx matches table 1.1 statewide.
+    r94_all = read_election_file(
+        gerda_archive / "kommunal/sh_1994.xlsx",
+        key=None,
+        state_prefix="010",
+    )
+    assert sum(u.contests[0].turnout.entitled or 0 for u in r94_all.printed_totals) == 2_095_095
+    assert sum(u.contests[0].turnout.voters or 0 for u in r94_all.printed_totals) == 1_476_239
+    opts94_all = _sum_options(r94_all, "single")
+    assert opts94_all["SPD"] == 572_475
+    assert opts94_all["STATT PARTEI"] == 12_405
+    assert opts94_all["WAELERGRUPPEN"] == 55_072
+
+    with pytest.raises(ElectionFileError, match="51 077 -"):
+        read_election_file(
+            gerda_archive / "kommunal/sh_1998.xlsx",
+            key=None,
+            state_prefix="010",
+        )
+
+    r03_all = read_election_file(
+        gerda_archive / "kommunal/sh_2003.xlsx",
+        key=None,
+        state_prefix="010",
+    )
+    assert sum(u.contests[0].turnout.entitled or 0 for u in r03_all.printed_totals) == 2_252_072
+    assert sum(u.contests[0].turnout.voters or 0 for u in r03_all.printed_totals) == 1_226_469
+    assert sum(u.contests[0].turnout.valid or 0 for u in r03_all.printed_totals) == 1_207_975
+
     # State 2012 & County 2013 full-file vote-sum checks + Malente totals.
     for rel, sp, exp_units, exp_tot in (
         ("landtag/Schleswig-Holstein_2012_Landtag.xls", None, 16, (8885, 5443, 698, 89, 5354)),

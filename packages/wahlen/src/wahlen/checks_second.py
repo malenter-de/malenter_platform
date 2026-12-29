@@ -206,7 +206,6 @@ def evaluate_second_sources(
                 and not s_postal
                 and (bool(s_bb) or bool(s_part))
                 and all(u.postal_mode is None for u in (*s_bb, *s_part))
-                and all(u.kind != "total" for u in s_resolved)
             )
             if not local_included_cross:
                 if p_basis == "unknown" or s_basis == "unknown":
