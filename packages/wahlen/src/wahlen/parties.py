@@ -31,27 +31,11 @@ _PARTY_KINDS = frozenset({"party", "voter_group"})
 # Ballots that name persons. Everywhere else a reader's "candidate" carries a
 # party label (the first votes of a federal election), so an unknown one stops.
 _PERSON_ELECTIONS: frozenset[ElectionKind] = frozenset({"mayor", "district_administrator"})
-_PRINTED_SUM_GROUP_LABELS = frozenset(
-    {
-        "einzelbewerber",
-        "einzelbewerb.",
-        "einzelbewerber/-in",
-        "einzelbewerber/-innen",
-        "einzelbewerber/in",
-        "einzelbewerber:in",
-        "einzelbewerber:innen",
-        "einzelbewerber/einzelbewerberinnen",
-        "wählergruppen",
-        "waehlergruppen",
-        "waehlergrupp.",
-        "waelergruppen",
-        "waehler-gruppen",
-        "andere",
-        "son",
-        "sonstige",
-        "uebrige",
-        "übrige",
-    }
+_PRINTED_SUM_GROUP_LABELS: frozenset[str] = frozenset(
+    lbl.casefold()
+    for lbl in tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8")).get(
+        "printed_sum_group_labels", ()
+    )
 )
 
 

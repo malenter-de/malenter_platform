@@ -86,6 +86,7 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         ("ELECTION_FILES_KREIS_PLOEN_ARCHIVE", ("kreis_ploen",)),
         ("ELECTION_FILES_MALENTE_ARCHIVE", ("malente_de",)),
         ("ELECTION_FILES_GERDA_ARCHIVE", ("gerda",)),
+        ("ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE", ("statistische_bibliothek",)),
     )
     assert registry.archive_fixtures() == frozenset(
         {
@@ -100,6 +101,7 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
             "kreis_ploen_archive",
             "malente_archive",
             "gerda_archive",
+            "statistische_bibliothek_archive",
         }
     )
     assert registry.workspace_package_dirs(REPO_ROOT) == (
@@ -143,7 +145,7 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
         "beteiligungen",
     ]
     assert payload["imported"] == []
-    assert payload["env_count"] == 11
+    assert payload["env_count"] == 12
 
 
 def test_duplicate_dataset_id_rejected_naming_both_files(tmp_path: Path) -> None:

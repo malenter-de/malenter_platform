@@ -141,19 +141,20 @@ def _resolve_companion_path(
     )
 
 
-def resolve_election_file(
+def resolve_election_file_all(
     cfg: ElectionsInstanceConfig,
     publisher_source: PublisherSourceConfig,
     file_path: Path,
     *,
     companion: Path | None = None,
     source_id: str | None = None,
-) -> ResolvedElectionFile:
-    """Match ``file_path`` against ``elections/sources.toml`` for ``publisher_source``.
+) -> tuple[ResolvedElectionFile, ...]:
+    """Match ``file_path`` against ``elections/sources.toml``; allows multi-election report PDFs.
 
-    Matches by explicit ``source_id`` when given, otherwise by archive-relative
-    path suffix (and unique filename fallback) filtered by
-    ``publisher_source.archive`` when declared.
+    When a single printed report PDF carries multiple distinct ``report_transcription``
+    elections (e.g. county votes and municipal council seats in one volume) and
+    ``source_id`` is omitted, returns all matching declarations in declaration order.
+    Any other ambiguous match raises :class:`LoadError`.
     """
     candidates: list[tuple[ElectionDecl, ElectionSourceDecl]] = [
         (decl, src)
@@ -186,32 +187,66 @@ def resolve_election_file(
             f"{file_path}: does not match any source declared in "
             f"{cfg.root / 'elections' / 'sources.toml'} for source {publisher_source.id!r}"
         )
-    if len(matched) > 1:
+    if len(matched) > 1 and not all(s.format == "report_transcription" for _, s in matched):
         ids = ", ".join(s.meta.id for _, s in matched)
         raise LoadError(
             f"{file_path}: matches multiple declarations in elections/sources.toml ({ids}); "
             "pass an archive-relative path or --election-source <id>"
         )
 
-    decl, source_decl = matched[0]
-    companion_path = _resolve_companion_path(
+    out: list[ResolvedElectionFile] = []
+    for decl, source_decl in matched:
+        companion_path = _resolve_companion_path(
+            file_path,
+            source_decl,
+            explicit_companion=companion,
+        )
+        transcription_path = (
+            cfg.root / "elections" / source_decl.transcription
+            if source_decl.transcription is not None
+            else None
+        )
+        out.append(
+            ResolvedElectionFile(
+                publisher_source=publisher_source,
+                election_decl=decl,
+                source_decl=source_decl,
+                file_path=file_path,
+                companion_path=companion_path,
+                transcription_path=transcription_path,
+            )
+        )
+    return tuple(out)
+
+
+def resolve_election_file(
+    cfg: ElectionsInstanceConfig,
+    publisher_source: PublisherSourceConfig,
+    file_path: Path,
+    *,
+    companion: Path | None = None,
+    source_id: str | None = None,
+) -> ResolvedElectionFile:
+    """Match ``file_path`` against ``elections/sources.toml`` for ``publisher_source``.
+
+    Matches by explicit ``source_id`` when given, otherwise by archive-relative
+    path suffix (and unique filename fallback) filtered by
+    ``publisher_source.archive`` when declared.
+    """
+    matched = resolve_election_file_all(
+        cfg,
+        publisher_source,
         file_path,
-        source_decl,
-        explicit_companion=companion,
+        companion=companion,
+        source_id=source_id,
     )
-    transcription_path = (
-        cfg.root / "elections" / source_decl.transcription
-        if source_decl.transcription is not None
-        else None
-    )
-    return ResolvedElectionFile(
-        publisher_source=publisher_source,
-        election_decl=decl,
-        source_decl=source_decl,
-        file_path=file_path,
-        companion_path=companion_path,
-        transcription_path=transcription_path,
-    )
+    if len(matched) > 1:
+        ids = ", ".join(item.source_decl.meta.id for item in matched)
+        raise LoadError(
+            f"{file_path}: matches multiple declarations in elections/sources.toml ({ids}); "
+            "pass an archive-relative path or --election-source <id>"
+        )
+    return matched[0]
 
 
 __all__ = [
@@ -220,4 +255,5 @@ __all__ = [
     "default_reader_label",
     "load_publisher_source",
     "resolve_election_file",
+    "resolve_election_file_all",
 ]

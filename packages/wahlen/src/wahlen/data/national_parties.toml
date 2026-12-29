@@ -30,6 +30,29 @@ no_party = [
   "Übrige",
 ]
 
+# Residual sum labels treated as option_kind="group" even when a file's column
+# metadata labels them as candidate or list (matched case-insensitively).
+printed_sum_group_labels = [
+  "einzelbewerber",
+  "einzelbewerb.",
+  "einzelbewerber/-in",
+  "einzelbewerber/-innen",
+  "einzelbewerber/in",
+  "einzelbewerber:in",
+  "einzelbewerber:innen",
+  "einzelbewerber/einzelbewerberinnen",
+  "wählergruppen",
+  "waehlergruppen",
+  "waehlergrupp.",
+  "waelergruppen",
+  "waehler-gruppen",
+  "andere",
+  "son",
+  "sonstige",
+  "uebrige",
+  "übrige",
+]
+
 parties = [
   { key = "cdu", short_name = "CDU", name = "Christlich Demokratische Union Deutschlands", kind = "party", aliases = ["CDU"] },
   { key = "csu", short_name = "CSU", name = "Christlich-Soziale Union in Bayern", kind = "party", aliases = ["CSU"] },

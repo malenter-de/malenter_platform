@@ -106,6 +106,7 @@ entitled = 2035382
 voters = 1559330
 invalid = 9294
 valid = 1550036
+independent_votes = 30
 
 [official_total.votes]
 "cdu" = 660484
@@ -114,8 +115,9 @@ valid = 1550036
 "fdp" = 81113
 "ssw" = 23316
 "dkp" = 2338
-"uwsh" = 20603
-"oedp" = 650
+"fsu" = 39
+"oedp" = 556
+"uwsh" = 20628
 
 # --- 1988 (single vote) ---
 # Source: B_VII_2_5_1988.pdf, Table 1.1 Wahlberechtigte, Wähler, Stimmen (PDF p. 5, printed p. 5).
@@ -162,6 +164,7 @@ entitled = 2091342
 voters = 1500410
 invalid = 12501
 valid = 1487909
+independent_votes = 230
 
 [official_total.votes]
 "spd" = 687427
@@ -171,7 +174,6 @@ valid = 1487909
 "ssw" = 28245
 "rep" = 18225
 "dvu" = 93295
-"fsu" = 230
 
 # --- 1996 (single vote) ---
 # Source: B_VII_2_5_05_S.pdf, Table 1.2 (p. 7), footnote a ("Stimmen").
