@@ -194,7 +194,7 @@ def test_total_federal_zip_accumulates_all_independently_and_rejects_drift(
 ) -> None:
     """``all`` is accumulated independently of ``ballot_box`` and ``postal`` and checked."""
     from election_files import federal_totals as ft_mod
-    from election_files._federal_totals_acc import ContestBucketAcc, make_bucket
+    from election_files._totals_acc import ContestBucketAcc, make_bucket
 
     csv_text = "\n".join(
         [

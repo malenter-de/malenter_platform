@@ -268,7 +268,6 @@ class PreparedReference:
     postal_contests: tuple[ResolvedReferenceContest, ...]
     reason: BilingualText | None = None
     mixed_postal_contests: frozenset[ContestKind] = frozenset()
-    postal_included_only: bool = False
 
     def contest_for(
         self, contest_kind: ContestKind, basis: Basis
