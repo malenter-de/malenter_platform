@@ -11,6 +11,7 @@ import pytest
 from malenter.instance import AreaConfig
 from wahlen.answers import get_election, get_history, get_place, prepare_wahlen_data
 from wahlen.checks import AcceptedCheck
+from wahlen.findings import compute_contest_findings
 from wahlen.model import BilingualText, ContestRow, GapDef
 from wahlen.parties import load_party_registry
 from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
@@ -440,3 +441,92 @@ def test_series_point_comparison_matches_option_result_including_reasons(helpers
                     if o["party_key"] == pk
                 )
                 assert pt["comparison"] == opt["comparison"], (k["kind"], pt["election"], pk)
+
+
+def test_gone_includes_partyless_options() -> None:
+    """Review 1 Finding 8: ``gone[]`` includes party-less non-group options >= 5% that left."""
+    no_comp = {"with": None, "points": None, "votes": None, "reason": {"de": "Neu.", "en": "New."}}
+    turnout = {
+        "basis": "all",
+        "entitled": 2000,
+        "voters": 1000,
+        "valid": 1000,
+        "invalid": 0,
+        "turnout_percent": 50.0,
+    }
+    prev = {
+        "kind": "single",
+        "leads": True,
+        "votes_per_voter": 1,
+        "turnout": turnout,
+        "options": [
+            {
+                "party_key": None,
+                "kind": "candidate",
+                "printed_name": "Alt, A",
+                "printed_short": "Alt, A",
+                "votes": 600,
+                "share_percent": 60.0,
+                "folded": False,
+                "comparison": no_comp,
+                "against": [],
+            },
+            {
+                "party_key": "spd",
+                "kind": "candidate",
+                "printed_name": "SPD",
+                "printed_short": "SPD",
+                "votes": 400,
+                "share_percent": 40.0,
+                "folded": False,
+                "comparison": no_comp,
+                "against": [],
+            },
+        ],
+    }
+    curr = {
+        "kind": "single",
+        "leads": True,
+        "votes_per_voter": 1,
+        "turnout": turnout,
+        "options": [
+            {
+                "party_key": None,
+                "kind": "candidate",
+                "printed_name": "Neu, N",
+                "printed_short": "Neu, N",
+                "votes": 1000,
+                "share_percent": 100.0,
+                "folded": False,
+                "comparison": no_comp,
+                "against": [],
+            },
+        ],
+    }
+    f = compute_contest_findings(curr, prev_contest=prev, comparison_allowed=True)
+    assert f is not None
+    assert [(o["printed_name"], o["share_percent"]) for o in f["gone"]] == [
+        ("Alt, A", 60.0),
+        ("SPD", 40.0),
+    ]
+
+    # When "Alt, A" stands again, only "SPD" is gone.
+    curr_same = {
+        **curr,
+        "options": [
+            {
+                "party_key": None,
+                "kind": "candidate",
+                "printed_name": "Alt, A",
+                "printed_short": "Alt, A",
+                "votes": 1000,
+                "share_percent": 100.0,
+                "folded": False,
+                "comparison": no_comp,
+                "against": [],
+            },
+        ],
+    }
+    f2 = compute_contest_findings(curr_same, prev_contest=prev, comparison_allowed=True)
+    assert f2 is not None
+    assert [o["printed_name"] for o in f2["gone"]] == ["SPD"]
