@@ -286,6 +286,52 @@ test("Req 7, Review 2 L8 & Round 3 #7/#8: At 320 px, zero marks overlap ANY visi
 		assert.equal(geom.sparkScaleHidden, true, `${route} @ 320px: sparkline scale must stay hidden on phones`);
 		assert.equal(geom.sparkLegendHidden, true, `${route} @ 320px: sparkline legend must stay hidden on phones`);
 	}
+
+	// Review 3 H1: folded "Übrige" rows must share the exact bar and change track width & x-alignment
+	// of the visible rows above them across 320..1280 px (including desktop with sparklines).
+	for (const route of ["/wahl/bundestagswahl-2025/", "/ort/oberdorf/"]) {
+		for (const width of [320, 390, 768, 1280]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${server.origin}${route}`);
+			const tracks = await browser.eval(`(() => {
+				const block = document.querySelector("[data-party-rows]");
+				const fold = block.querySelector("[data-folded-options]");
+				if (!fold) return null;
+				fold.open = true;
+				const box = (sel) => {
+					const el = block.querySelector(sel);
+					if (!el) return null;
+					const r = el.getBoundingClientRect();
+					return { left: +r.left.toFixed(1), width: +r.width.toFixed(1) };
+				};
+				return {
+					mainBar: box(".pr-row:not([data-folded-row]) .pr-bar-rail"),
+					foldedBar: box("[data-folded-row] .pr-bar-rail"),
+					mainDiv: box(".pr-row:not([data-folded-row]) .pr-div-svg"),
+					foldedDiv: box("[data-folded-row] .pr-div-svg"),
+				};
+			})()`);
+			assert.ok(tracks?.mainBar && tracks?.foldedBar, `${route} @ ${width}px: expected main and folded bar rails`);
+			assert.ok(
+				Math.abs(tracks.mainBar.width - tracks.foldedBar.width) <= 1,
+				`${route} @ ${width}px: folded bar width ${tracks.foldedBar.width}px != main ${tracks.mainBar.width}px`,
+			);
+			assert.ok(
+				Math.abs(tracks.mainBar.left - tracks.foldedBar.left) <= 1,
+				`${route} @ ${width}px: folded bar left ${tracks.foldedBar.left}px != main ${tracks.mainBar.left}px`,
+			);
+			if (tracks.mainDiv && tracks.foldedDiv) {
+				assert.ok(
+					Math.abs(tracks.mainDiv.width - tracks.foldedDiv.width) <= 1,
+					`${route} @ ${width}px: folded change track width ${tracks.foldedDiv.width}px != main ${tracks.mainDiv.width}px`,
+				);
+				assert.ok(
+					Math.abs(tracks.mainDiv.left - tracks.foldedDiv.left) <= 1,
+					`${route} @ ${width}px: folded change track left ${tracks.foldedDiv.left}px != main ${tracks.mainDiv.left}px`,
+				);
+			}
+		}
+	}
 });
 
 test("Req 9 & Picture rules: 390 px default heights (< 4700 / < 5200), axe-core light/dark, and without-script completeness", async () => {
