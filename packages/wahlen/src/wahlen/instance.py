@@ -51,6 +51,7 @@ SourceFormat = Literal[
     "pcwahl_html",
     "html_table",
     "pdf_table",
+    "report_transcription",
 ]
 _SOURCE_FORMATS = frozenset(
     {
@@ -62,6 +63,7 @@ _SOURCE_FORMATS = frozenset(
         "pcwahl_html",
         "html_table",
         "pdf_table",
+        "report_transcription",
     }
 )
 _SOURCE_CHANNELS = frozenset({"official", "archived", "mirror", "transcribed"})
@@ -83,6 +85,7 @@ class ElectionSourceDecl:
     companion_sha256: str | None = None
     state_prefix: str | None = None
     area_name: str | None = None
+    transcription: str | None = None
 
 
 @dataclass(frozen=True)
@@ -238,6 +241,19 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                 )
             state_prefix = optional_non_empty_str(s_raw, "state_prefix", path, f"{sp}.state_prefix")
             area_name = optional_non_empty_str(s_raw, "area_name", path, f"{sp}.area_name")
+            transcription = optional_non_empty_str(
+                s_raw, "transcription", path, f"{sp}.transcription"
+            )
+            if fmt_raw == "report_transcription" and transcription is None:
+                raise field_error(
+                    path, f"{sp}.transcription", "is required for format 'report_transcription'"
+                )
+            if fmt_raw != "report_transcription" and transcription is not None:
+                raise field_error(
+                    path,
+                    f"{sp}.transcription",
+                    "is only valid for format 'report_transcription'",
+                )
             publisher = require_non_empty_str(s_raw, "publisher", path, f"{sp}.publisher")
             s_title = require_non_empty_str(s_raw, "title", path, f"{sp}.title")
             official_url = validate_url(s_raw.get("official_url"), path, f"{sp}.official_url")
@@ -291,6 +307,7 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                     companion_sha256=companion_sha256,
                     state_prefix=state_prefix,
                     area_name=area_name,
+                    transcription=transcription,
                 )
             )
 

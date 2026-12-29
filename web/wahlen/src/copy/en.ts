@@ -407,6 +407,7 @@ export const en: Copy = {
 		openOfficial: "Open official file on {host}",
 		openMirror: "Open kept copy on {host}",
 		openTranscribed: "Open transcription on {host}",
+		openPrintedReport: "Open printed official report on {host}",
 		foldSummary: "{count} official sources ({publishers})",
 		foldSummaryMixed: "{count} sources ({publishers})",
 		archivedPageLink: "Archived official page ({host})",

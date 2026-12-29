@@ -3,7 +3,7 @@
 // official address, and formatting its link label accordingly.
 
 import { copy } from "../copy/index.ts";
-import { resolveLicence } from "../shared/licences.ts";
+import { fileNameFromUrl, resolveLicence } from "../shared/licences.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import { urlHost } from "./portal-config.ts";
@@ -35,6 +35,9 @@ export function formatSourceLinkLabel(
 		return fill(copy[locale].sources.openMirror, { host });
 	}
 	if (channel === "transcribed") {
+		if (fileNameFromUrl(rawUrl).toLowerCase().endsWith(".pdf")) {
+			return fill(copy[locale].sources.openPrintedReport, { host });
+		}
 		return fill(copy[locale].sources.openTranscribed, { host });
 	}
 	if (isArchiveHost(host)) {

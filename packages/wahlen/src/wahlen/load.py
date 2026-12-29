@@ -535,6 +535,7 @@ def load_election_file(
         resolved.source_decl,
         file_path=resolved.file_path,
         companion_path=resolved.companion_path,
+        transcription_path=resolved.transcription_path,
         ars=cfg.area.ars,
         area_name=cfg.area.name,
         intake_exceptions=cfg.intake_exceptions,

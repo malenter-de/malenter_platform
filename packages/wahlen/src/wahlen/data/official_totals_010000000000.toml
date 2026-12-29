@@ -1,11 +1,177 @@
 # Published official final overall results for Schleswig-Holstein (area key 010000000000),
-# Landtag elections 1996, 2000, 2005, 2009, 2012 and 2017.
-# Every figure is read from the Statistikamt Nord final reports in the dataset catalogue
-# (~/datasets/STATISTIK_NORD/WAHLEN_SH/), with report filename, page and SHA-256 recorded
-# per entry. Both first and second votes (or single votes in 1996) and every party plus
-# independent candidates are checked.
+# Landtag elections 1954, 1979, 1983, 1987, 1988, 1992, 1996, 2000, 2005, 2009, 2012 and 2017.
+# Figures from 1954–1992 are read from the printed Statistische Berichte of the
+# Statistisches Landesamt Schleswig-Holstein in the dataset catalogue
+# (~/datasets/STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH/); figures from 1996–2017
+# are read from the Statistikamt Nord final reports (~/datasets/STATISTIK_NORD/WAHLEN_SH/),
+# with report filename, page and SHA-256 recorded per entry.
 # Landtag 2022 is intentionally omitted (no printed final report on file; the check reports
 # 'not_compared' with the reason).
+
+# --- 1954 (single vote) ---
+# Source: 1226-1-7-80-9-54.pdf, Table A.1 / A.2a (PDF pp. 9-10, 15-16; printed pp. 49-50, 55-56).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 1954
+contest_kind = "single"
+report = "1226-1-7-80-9-54.pdf"
+page = 9
+sha256 = "559adc9bc0f78babb181fa43bbc4fd398e0949ba1df55637376fccc0509f6908"
+entitled = 1548832
+voters = 1217519
+invalid = 23231
+valid = 1194288
+
+[official_total.votes]
+"spd" = 396073
+"gb-bhe" = 167320
+"cdu" = 384875
+"fdp" = 89415
+"ssw" = 42242
+"drp" = 17318
+"kpd" = 24731
+"bdd" = 10009
+"shb" = 61277
+"shlp" = 1028
+
+# --- 1979 (single vote) ---
+# Source: B_VII_2_5_1979.pdf, Table 1.1 Gesamtergebnis (PDF p. 6, printed p. 5).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 1979
+contest_kind = "single"
+report = "B_VII_2_5_1979.pdf"
+page = 6
+sha256 = "f38cf68b9a6a168a82177962c777a363ab98967d7b8d06aa21051844f762f507"
+entitled = 1893242
+voters = 1576769
+invalid = 7936
+valid = 1568833
+
+[official_total.votes]
+"cdu" = 757664
+"spd" = 653982
+"fdp" = 90131
+"ssw" = 22293
+"heimat" = 2825
+"dkp" = 3123
+"grl" = 38009
+"kbw" = 806
+
+# --- 1983 (single vote) ---
+# Source: B_VII_2_5_1983.pdf, Table 1.1 Gesamtergebnis (PDF p. 5, printed p. 5).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 1983
+contest_kind = "single"
+report = "B_VII_2_5_1983.pdf"
+page = 5
+sha256 = "c8bcb1d7a0b1090048a0f321a4d23c96e5036f29ba36f9fb453f8331dce140ed"
+entitled = 1965881
+voters = 1667294
+invalid = 4822
+valid = 1662472
+independent_votes = 56
+
+[official_total.votes]
+"cdu" = 814557
+"spd" = 726632
+"fdp" = 35832
+"ssw" = 21807
+"dkp" = 2199
+"dgl" = 1506
+"gruene" = 59358
+"frauenpartei" = 409
+"fsu" = 8
+"llsh" = 108
+
+# --- 1987 (single vote) ---
+# Source: B_VII_2_5_1987.pdf, Table 1.1 Gesamtergebnis (PDF p. 7, printed p. 5).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 1987
+contest_kind = "single"
+report = "B_VII_2_5_1987.pdf"
+page = 7
+sha256 = "89f539cbab96f13abcf91210b1c998ecc28e7478f657e82eb70c4bc0caf9e874"
+entitled = 2035382
+voters = 1559330
+invalid = 9294
+valid = 1550036
+
+[official_total.votes]
+"cdu" = 660484
+"spd" = 701124
+"gruene" = 60408
+"fdp" = 81113
+"ssw" = 23316
+"dkp" = 2338
+"uwsh" = 20603
+"oedp" = 650
+
+# --- 1988 (single vote) ---
+# Source: B_VII_2_5_1988.pdf, Table 1.1 Wahlberechtigte, Wähler, Stimmen (PDF p. 5, printed p. 5).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 1988
+contest_kind = "single"
+report = "B_VII_2_5_1988.pdf"
+page = 5
+sha256 = "e224ad7dad69fc4dbfbaeb5b5618e47564fad5e294860a94cddafda89490d571"
+entitled = 2041062
+voters = 1580465
+invalid = 13628
+valid = 1566837
+
+[official_total.votes]
+"spd" = 857956
+"cdu" = 521264
+"fdp" = 69620
+"gruene" = 44898
+"ssw" = 26643
+"uwsh" = 12791
+"dkp" = 2253
+"oedp" = 1170
+"fsu" = 170
+"rep" = 8673
+"heimat" = 19154
+"s-h-p" = 2245
+
+# --- 1992 (single vote) ---
+# Source: B_VII_2_5_1992.pdf, Table 1.1 Wahlberechtigte, Wähler, Stimmen (PDF p. 5, printed p. 5).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 1992
+contest_kind = "single"
+report = "B_VII_2_5_1992.pdf"
+page = 5
+sha256 = "0f8ede7d28a4563c3219c1ed30eb8a3da90de5f0f20a2cf0b1b0d891bcf39e7c"
+entitled = 2091342
+voters = 1500410
+invalid = 12501
+valid = 1487909
+
+[official_total.votes]
+"spd" = 687427
+"cdu" = 503510
+"fdp" = 82963
+"gruene" = 74014
+"ssw" = 28245
+"rep" = 18225
+"dvu" = 93295
+"fsu" = 230
 
 # --- 1996 (single vote) ---
 # Source: B_VII_2_5_05_S.pdf, Table 1.2 (p. 7), footnote a ("Stimmen").

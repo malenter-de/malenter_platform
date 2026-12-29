@@ -416,6 +416,7 @@ export const de = {
 		openOfficial: "Amtliche Originaldatei auf {host} öffnen",
 		openMirror: "Aufbewahrte Kopie auf {host} öffnen",
 		openTranscribed: "Übertragung auf {host} öffnen",
+		openPrintedReport: "Gedruckten amtlichen Bericht auf {host} öffnen",
 		foldSummary: "{count} amtliche Quellen ({publishers})",
 		foldSummaryMixed: "{count} Quellen ({publishers})",
 		archivedPageLink: "Archivierte amtliche Seite ({host})",

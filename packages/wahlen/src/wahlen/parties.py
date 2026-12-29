@@ -34,6 +34,7 @@ _PERSON_ELECTIONS: frozenset[ElectionKind] = frozenset({"mayor", "district_admin
 _PRINTED_SUM_GROUP_LABELS = frozenset(
     {
         "einzelbewerber",
+        "einzelbewerb.",
         "einzelbewerber/-in",
         "einzelbewerber/-innen",
         "einzelbewerber/in",
@@ -41,9 +42,15 @@ _PRINTED_SUM_GROUP_LABELS = frozenset(
         "einzelbewerber:innen",
         "einzelbewerber/einzelbewerberinnen",
         "wählergruppen",
+        "waehlergruppen",
+        "waehlergrupp.",
         "waelergruppen",
         "waehler-gruppen",
         "andere",
+        "son",
+        "sonstige",
+        "uebrige",
+        "übrige",
     }
 )
 

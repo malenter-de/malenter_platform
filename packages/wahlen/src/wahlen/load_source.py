@@ -71,6 +71,7 @@ class ResolvedElectionFile:
     source_decl: ElectionSourceDecl
     file_path: Path
     companion_path: Path | None
+    transcription_path: Path | None = None
 
 
 def default_reader_label(source_format: str) -> str:
@@ -198,12 +199,18 @@ def resolve_election_file(
         source_decl,
         explicit_companion=companion,
     )
+    transcription_path = (
+        cfg.root / "elections" / source_decl.transcription
+        if source_decl.transcription is not None
+        else None
+    )
     return ResolvedElectionFile(
         publisher_source=publisher_source,
         election_decl=decl,
         source_decl=source_decl,
         file_path=file_path,
         companion_path=companion_path,
+        transcription_path=transcription_path,
     )
 
 
