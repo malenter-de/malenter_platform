@@ -213,6 +213,7 @@ class ResolvedReferenceContest:
     by_lookup_party: Mapping[str, ResolvedReferenceOption]
     applied_alliances: tuple[PartyAlliance, ...] = ()
     voters_with_card: int | None = None
+    ambiguous_party_keys: frozenset[str] = frozenset()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise to the OpenAPI ``ReferenceContestResult`` schema."""

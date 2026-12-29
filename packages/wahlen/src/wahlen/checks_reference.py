@@ -59,31 +59,67 @@ def _collect_unmapped_with_votes(
     return sorted(seen)
 
 
+def _collect_duplicate_party_mappings(
+    ref_input: ReferenceTotalInput,
+    reg: PartyRegistry,
+) -> dict[str, tuple[str, ...]]:
+    duplicates: dict[str, set[str]] = {}
+    for contest in ref_input.contests:
+        for basis in contest.bases:
+            if basis.districts == 0:
+                continue
+            seen_in_basis: dict[str, list[str]] = {}
+            for opt in basis.options:
+                if opt.votes == 0:
+                    continue
+                pkey, mapped = resolve_reference_option_key(opt, reg)
+                if mapped and pkey is not None:
+                    seen_in_basis.setdefault(pkey, []).append(opt.printed_short or opt.printed_name)
+            for pkey, labels in seen_in_basis.items():
+                if len(labels) >= 2:
+                    duplicates.setdefault(pkey, set()).update(labels)
+    return {pkey: tuple(sorted(labels)) for pkey, labels in sorted(duplicates.items())}
+
+
 def _check_one_reference(
     ref_input: ReferenceTotalInput,
     catalogue: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal],
     party_registry: PartyRegistry,
 ) -> ReferenceOfficialCheckOutcome:
     reg = party_registry.for_election(ref_input.election_kind)
+    file_label = ref_input.filename or ref_input.source_key
+    structural_notes: list[str] = []
+
     unmapped = _collect_unmapped_with_votes(ref_input, reg)
-    unmapped_note: str | None = None
     if unmapped:
         labels_str = ", ".join(repr(lbl) for lbl in unmapped)
-        file_label = ref_input.filename or ref_input.source_key
-        unmapped_note = (
+        structural_notes.append(
             f"unmapped reference option(s) {labels_str} in file {file_label!r} "
             f"for {ref_input.area.name.en} ({ref_input.area.key})"
         )
+
+    duplicates = _collect_duplicate_party_mappings(ref_input, reg)
+    if duplicates:
+        dup_str = ", ".join(
+            f"{pkey} ({', '.join(repr(lbl) for lbl in labels)})"
+            for pkey, labels in duplicates.items()
+        )
+        structural_notes.append(
+            f"duplicate reference option(s) mapping to one party: {dup_str} "
+            f"in file {file_label!r} for {ref_input.area.name.en} ({ref_input.area.key})"
+        )
+
+    structural_note: str | None = "; ".join(structural_notes) if structural_notes else None
 
     expected = catalogue.get(
         (ref_input.area.key, ref_input.election_kind, ref_input.election_date.year)
     )
     if expected is None:
-        if unmapped_note is not None:
+        if structural_note is not None:
             return ReferenceOfficialCheckOutcome(
                 passed=False,
                 status="failed",
-                note=unmapped_note,
+                note=structural_note,
             )
         return ReferenceOfficialCheckOutcome(
             passed=None,
@@ -101,8 +137,8 @@ def _check_one_reference(
             f"Reference total for {ref_input.area.key} missing contest "
             f"{expected.contest_kind!r} (official source: {expected.official_url})"
         )
-        if unmapped_note is not None:
-            msg = f"{unmapped_note}; {msg}"
+        if structural_note is not None:
+            msg = f"{structural_note}; {msg}"
         return ReferenceOfficialCheckOutcome(passed=False, status="failed", note=msg)
     all_basis = contest.by_basis("all")
     if all_basis is None:
@@ -110,11 +146,11 @@ def _check_one_reference(
             f"Reference total for {ref_input.area.key} missing 'all' basis for "
             f"{expected.contest_kind!r} (official source: {expected.official_url})"
         )
-        if unmapped_note is not None:
-            msg = f"{unmapped_note}; {msg}"
+        if structural_note is not None:
+            msg = f"{structural_note}; {msg}"
         return ReferenceOfficialCheckOutcome(passed=False, status="failed", note=msg)
 
-    mismatches: list[str] = [unmapped_note] if unmapped_note is not None else []
+    mismatches: list[str] = list(structural_notes)
     for fname in ("entitled", "voters", "invalid", "valid"):
         got = getattr(all_basis, fname)
         want = getattr(expected, fname)
@@ -124,7 +160,11 @@ def _check_one_reference(
     got_by_party: dict[str, int | None] = {}
     for opt in all_basis.options:
         pkey, _mapped = resolve_reference_option_key(opt, reg)
-        if pkey is not None:
+        if pkey is None or pkey in duplicates:
+            continue
+        if opt.votes == 0 and pkey in got_by_party:
+            continue
+        if pkey not in got_by_party or got_by_party[pkey] == 0:
             got_by_party[pkey] = opt.votes
 
     all_party_keys = sorted(

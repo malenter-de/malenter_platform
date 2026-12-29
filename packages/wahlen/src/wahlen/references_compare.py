@@ -55,6 +55,10 @@ REASON_DIFFERENT_AREA_BASIS = BilingualText(
     de="Unterschiedliche Zählgrundlage zwischen beiden Gebieten.",
     en="Different counting basis between the two areas.",
 )
+REASON_REFERENCE_AMBIGUOUS_PARTY = BilingualText(
+    de="Im Vergleichsgebiet ordnen sich mehrere Spalten dieser Partei zu.",
+    en="Multiple columns in the comparison area map to this party.",
+)
 
 
 def resolve_reference_contest(
@@ -71,9 +75,18 @@ def resolve_reference_contest(
     resolved_keys: list[tuple[ReferenceOptionInput, str | None]] = [
         (opt, resolve_reference_option_key(opt, reg)[0]) for opt in basis_input.options
     ]
-    standing_by_alliance: dict[str, list[tuple[ReferenceOptionInput, str]]] = {}
+    active_party_counts: dict[str, int] = {}
     for opt, pkey in resolved_keys:
         if pkey is None:
+            continue
+        if opt.votes == 0 and basis_input.districts > 0:
+            continue
+        active_party_counts[pkey] = active_party_counts.get(pkey, 0) + 1
+    ambiguous_pkeys = frozenset(pk for pk, cnt in active_party_counts.items() if cnt >= 2)
+
+    standing_by_alliance: dict[str, list[tuple[ReferenceOptionInput, str]]] = {}
+    for opt, pkey in resolved_keys:
+        if pkey is None or pkey in ambiguous_pkeys:
             continue
         alliance = reg.alliance_for_party(pkey)
         if alliance is None:
@@ -92,7 +105,7 @@ def resolve_reference_contest(
     emitted_alliances: set[str] = set()
 
     for opt, pkey in resolved_keys:
-        if pkey is not None:
+        if pkey is not None and pkey not in ambiguous_pkeys:
             alliance = reg.alliance_for_party(pkey)
             if alliance is not None and alliance.key in active_alliances:
                 if alliance.key in emitted_alliances:
@@ -122,16 +135,17 @@ def resolve_reference_contest(
         if opt.votes == 0 and basis_input.districts > 0:
             continue
         short = opt.printed_short or opt.printed_name
+        eff_pkey = None if pkey in ambiguous_pkeys else pkey
         r_opt = ResolvedReferenceOption(
-            party_key=pkey,
+            party_key=eff_pkey,
             alliance_key=None,
             printed_short=short,
             votes=opt.votes,
             share_percent=round_percent(opt.votes, basis_input.valid),
         )
         resolved_opts.append(r_opt)
-        if pkey is not None:
-            by_lookup[pkey] = r_opt
+        if eff_pkey is not None:
+            by_lookup[eff_pkey] = r_opt
 
     resolved_opts.sort(
         key=lambda o: (
@@ -159,6 +173,7 @@ def resolve_reference_contest(
         by_lookup_party=by_lookup,
         applied_alliances=tuple(active_alliances.values()),
         voters_with_card=basis_input.voters_with_card,
+        ambiguous_party_keys=ambiguous_pkeys,
     )
 
 
@@ -390,6 +405,8 @@ def _compare_against_reference(
         return _against_entry(area_key, None, None, None, reason)
     if own_opt.party_key is None:
         return _against_entry(area_key, None, None, None, REASON_NO_PARTY_IDENTITY)
+    if own_opt.party_key in ref_contest.ambiguous_party_keys:
+        return _against_entry(area_key, None, None, None, REASON_REFERENCE_AMBIGUOUS_PARTY)
     ref_opt = ref_contest.by_lookup_party.get(own_opt.party_key)
     if ref_opt is None:
         return _against_entry(area_key, None, None, None, REASON_NOT_IN_REFERENCE)

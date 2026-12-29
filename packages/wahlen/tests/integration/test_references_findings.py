@@ -6,16 +6,22 @@ import csv
 import importlib.util
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from election_files import total_federal_zip
 from malenter.instance import load_instance
+from wahlen.checks import CheckFailureError
+from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.db_read import freeze_from_db
 from wahlen.freeze import freeze_instance
 from wahlen.load import load_election_file
+from wahlen.parties import load_party_registry
+from wahlen.references import area_totals_to_reference_input, load_reference_registry
+from wahlen.references_compare import prepare_reference
 from wahlen.release import release
 
 pytestmark = pytest.mark.integration
@@ -235,3 +241,99 @@ def test_reference_error_with_bar_in_reason_and_reason_change_without_reload(
     assert [p.relative_to(out_f2) for p in fp2] == [p.relative_to(out_d2) for p in dp2]
     for f_file, d_file in zip(fp2, dp2, strict=True):
         assert f_file.read_bytes() == d_file.read_bytes()
+
+
+def test_duplicate_reference_party_columns_reported_and_never_overwritten(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Finding 0(c): two active reference columns for one party fail reference_official_total."""
+    del sandbox_worker_if_no_bwrap
+    hdr = _CSV_HEADER_WITH_UNKNOWN.replace("Nur Sued", "PDS").replace("SPD", "DIE LINKE")
+    csv_text = hdr + "\n".join(_CSV_ROWS_WITH_UNKNOWN[:4])
+    arch = tmp_path / "arch"
+    zp = arch / "dup_party.zip"
+    sha = helpers.write_federal_zip(zp, csv_member="btw25_wbz_ergebnisse.csv", csv_text=csv_text)
+
+    # 1. Direct evaluation with no official totals still fails (not not_compared).
+    party_reg = load_party_registry()
+    ref_in = area_totals_to_reference_input(
+        total_federal_zip(zp),
+        area=load_reference_registry().country,
+        election_kind="federal",
+        election_date=date(2025, 2, 23),
+        round_no=1,
+        source_key="dup-src",
+        filename="dup_party.zip",
+    )
+    outcome = evaluate_reference_official_totals(
+        (ref_in,), party_registry=party_reg, official_totals={}
+    )
+    assert outcome is not None
+    assert outcome.passed is False
+    assert outcome.status == "failed"
+    assert outcome.note is not None
+    assert "die-linke" in outcome.note
+    assert "DIE LINKE" in outcome.note
+    assert "PDS" in outcome.note
+    assert "dup_party.zip" in outcome.note
+    assert "000000000000" in outcome.note
+
+    # 2. prepare_reference must never silently overwrite die-linke with the 15-vote PDS column.
+    prepared = prepare_reference(ref_in, party_reg)
+    c_all = prepared.contest_for("second_vote", "all")
+    assert c_all is not None
+    assert "die-linke" not in c_all.by_lookup_party
+    assert "die-linke" in c_all.ambiguous_party_keys
+
+    # 3. Unaccepted freeze raises CheckFailureError; accepted freeze refuses against[] cleanly.
+    inst_strict = _write_instance(
+        tmp_path,
+        name="nord_dup_strict",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="dup_party.zip",
+        sha256=sha,
+        accept_ref=False,
+    )
+    with pytest.raises(CheckFailureError) as exc_info:
+        freeze_instance(
+            inst_strict,
+            arch,
+            tmp_path / "out_strict",
+            release_label="2026-12-28.1",
+            released_at="2026-12-28T00:00:00Z",
+        )
+    err_msg = str(exc_info.value)
+    assert "reference_official_total" in err_msg
+    assert "die-linke" in err_msg
+    assert "dup_party.zip" in err_msg
+
+    inst_acc = _write_instance(
+        tmp_path,
+        name="nord_dup_acc",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="dup_party.zip",
+        sha256=sha,
+        accept_ref=True,
+    )
+    out_acc = tmp_path / "out_acc"
+    freeze_instance(
+        inst_acc,
+        arch,
+        out_acc,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+    )
+    detail = json.loads(
+        (out_acc / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(
+            "utf-8"
+        )
+    )
+    linke_opt = next(o for o in detail["result"][0]["options"] if o["party_key"] == "die-linke")
+    against_de = next(a for a in linke_opt["against"] if a["area_key"] == "000000000000")
+    assert against_de["points"] is None
+    assert against_de["share_percent"] is None
+    assert against_de["reason"] is not None
