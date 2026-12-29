@@ -215,6 +215,7 @@ def _extract_prior(
             fingerprint=fp,
             updated_at=d.updated_at,
             text_updated_at=d.text_updated_at,
+            regular=d.regular,
         )
     max_seq: dict[tuple[str, str], int] = {}
     all_feeds: dict[tuple[str, str], set[str]] = {}

@@ -118,6 +118,7 @@ def compute_published_rows(
     )
     feed_ahead_counts: dict[str, int] = defaultdict(int)
     source_ahead_counts: dict[str, int] = defaultdict(int)
+    feeds_by_slug = {feed.slug: feed for feed in feeds_catalog.feeds}
     regular_events_seen: set[str] = set()
     regular_date_count = 0
 
@@ -240,10 +241,21 @@ def compute_published_rows(
                 seq = 0
 
             if prev_active is not None:
+                # Ceasing to be regular is not a reader-visible change: entering a
+                # ``regular = false`` feed for that reason must not renew ``updated_at``
+                # or flood RSS feeds the event already stood in.
+                regular_ceased = prev_active.regular is not False and not is_regular
+                update_trigger_feeds = {
+                    slug
+                    for slug in added_feeds
+                    if not (
+                        regular_ceased and slug in feeds_by_slug and not feeds_by_slug[slug].regular
+                    )
+                }
                 entered_new_feed = (
-                    bool(added_feeds & prior_release_feeds)
+                    bool(update_trigger_feeds & prior_release_feeds)
                     if prior_release_feeds is not None
-                    else bool(added_feeds)
+                    else bool(update_trigger_feeds)
                 )
                 if (
                     prev_active.fingerprint == fp

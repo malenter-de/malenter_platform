@@ -236,7 +236,7 @@ def load_prior_release_state(
         "SELECT event_public_id, slot_key, feeds, sequence, series, title, summary, "
         "starts_on, starts_at, ends_at, ends_on, status, place_name, place_address, "
         "place_village, place_outside, place_lat, place_lon, category, organiser, "
-        "source_url, licence, updated_at, further_sources, text_updated_at "
+        "source_url, licence, updated_at, further_sources, text_updated_at, regular "
         "FROM published.termine_date WHERE release_id = %s",
         (prev_release_id,),
     ).fetchall():
@@ -271,6 +271,7 @@ def load_prior_release_state(
             fingerprint=fp,
             updated_at=r[22] if len(r) > 22 else None,
             text_updated_at=r[24] if len(r) > 24 else None,
+            regular=None if len(r) <= 25 or r[25] is None else bool(r[25]),
         )
 
     prior_tombstones: dict[tuple[str, str, str], PriorTombstoneState] = {}

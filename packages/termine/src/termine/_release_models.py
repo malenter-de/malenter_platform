@@ -77,6 +77,7 @@ class PriorDateState:
     fingerprint: tuple[Any, ...]
     updated_at: datetime | None = None
     text_updated_at: datetime | None = None
+    regular: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

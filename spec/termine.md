@@ -369,12 +369,15 @@ The flag is computed during `release`, stored in `published.termine_date.regular
 or withdrawn occurrences of a regular event), and emitted in `dates.json` as an
 optional boolean `regular` so portals and feeds deployed apart stay compatible.
 Becoming or ceasing to be regular is not a reader-visible event change:
-`updated_at`, `.ics` `LAST-MODIFIED` and `SEQUENCE` stay unchanged on feeds the
-event remains in. When an event becomes regular, its dates leave a feed with
-`regular = false` without emitting `STATUS:CANCELLED` (they are not cancelled);
-if the event later stops being regular and its dates re-enter that feed, they
-return with a higher `SEQUENCE`. The release report counts regular events and
-their published dates, never titles.
+`updated_at` and `.ics` `LAST-MODIFIED` stay unchanged on untouched dates. When
+an event becomes regular, its dates leave a feed with `regular = false` without
+emitting `STATUS:CANCELLED` (they are not cancelled) and keep their `SEQUENCE`
+on the remaining feeds. If the event later stops being regular and its dates
+return to a feed they had left, the store raises each returning date's
+`SEQUENCE` (shared across feeds, since each published date carries one
+`SEQUENCE`); dates that were never in that feed before keep their `SEQUENCE`.
+The release report counts regular events and their published dates, never
+titles.
 
 ### Release gating and `published.termine_*`
 

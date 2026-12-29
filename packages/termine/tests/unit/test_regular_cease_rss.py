@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import uuid
 import xml.etree.ElementTree as ET
-from datetime import UTC, date, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 from termine._release_compute import RawEventRow, compute_published_rows
-from termine.ics_verify import parse_with_icalendar
 from termine.publish import build_published_files
 
 from .test_regular_events import (
@@ -157,10 +156,9 @@ def test_ceasing_regular_after_leaving_keeps_updated_at_and_avoids_rss_flood(
 
     # Only the 2 cancelled dates are recent news in alles.xml; the 6 untouched dates are not!
     assert _rss_item_count(b3.files["abo/alles.xml"]) == 2
-    alles_ics = parse_with_icalendar(b3.files["abo/alles.ics"])
-    confirmed_ics = [item for item in alles_ics if item.status == "CONFIRMED"]
-    assert len(confirmed_ics) == 6
-    assert all(item.last_modified == T0.astimezone(UTC) for item in confirmed_ics)
+    alles_ics_text = b3.files["abo/alles.ics"].decode("utf-8")
+    assert alles_ics_text.count("LAST-MODIFIED:20261226T100000Z") == 6
+    assert alles_ics_text.count(f"LAST-MODIFIED:{T_LATER.strftime('%Y%m%dT%H%M%SZ')}") == 2
 
 
 def test_ceasing_regular_first_entry_keeps_sequence_and_updated_at(tmp_path: Path) -> None:
