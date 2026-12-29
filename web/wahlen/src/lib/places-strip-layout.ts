@@ -149,13 +149,15 @@ export function computePlacesStripLayout(
 	const plotWidth = Math.max(60, plotRight - plotLeft);
 	const xForValue = (v: number): number => round1(plotLeft + (Math.max(0, Math.min(xMax, v)) / xMax) * plotWidth);
 
-	const dotR = 5;
-	const selectedR = 7.5;
-	const focusR = 11.5;
+	const isNarrow = options.width <= 420;
+	const dotR = isNarrow ? 5.2 : 5.6;
+	const selectedR = round1(dotR * 1.45);
+	const focusR = round1(dotR * 2.15);
 	const minSep = dotR * 2.15;
 	const slotStep = dotR * 0.62;
-	const topHeadroom = anyRefMarks ? 10 : 3;
-	const bottomPad = 3;
+	const topHeadroom = anyRefMarks ? 11 : 4;
+	const bottomPad = 4;
+	const minHeight = isNarrow ? 54 : 58;
 
 	const defaultSlug = options.defaultPlaceSlug ?? "";
 
@@ -193,10 +195,12 @@ export function computePlacesStripLayout(
 			placed.push({ dot, dy: finalDy });
 		}
 
-		const halfBody = round1(Math.max(11, maxAbsDy + selectedR + 1));
-		const centerY = round1(topHeadroom + halfBody);
-		const height = round1(centerY + halfBody + bottomPad);
-		const strokeHalf = round1(Math.max(11, maxAbsDy + dotR + 2));
+		const halfBody = round1(Math.max(12, maxAbsDy + selectedR + 1));
+		const naturalHeight = round1(topHeadroom + halfBody * 2 + bottomPad);
+		const height = round1(Math.max(minHeight, naturalHeight));
+		const extraY = round1((height - naturalHeight) / 2);
+		const centerY = round1(topHeadroom + halfBody + extraY);
+		const strokeHalf = round1(Math.max(12, maxAbsDy + dotR + 2));
 		const strokeTop = round1(centerY - strokeHalf);
 		const strokeBottom = round1(centerY + strokeHalf);
 

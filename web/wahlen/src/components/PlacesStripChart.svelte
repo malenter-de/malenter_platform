@@ -7,7 +7,7 @@
 
 import { copy } from "../copy/index.ts";
 import type { ReferenceMarkShape } from "../lib/party-rows-layout.ts";
-import { computePlacesStripLayout, type LayoutStripRow } from "../lib/places-strip-layout.ts";
+import { computePlacesStripLayout, type LayoutStripRow, type PlacesStripLayout } from "../lib/places-strip-layout.ts";
 import type { PlacesStripModel } from "../lib/places-strip-models.ts";
 import type { TermTextSegment } from "../lib/terms.ts";
 import type { PlacesTableModel } from "../lib/view-models.ts";
@@ -45,13 +45,20 @@ const ct = $derived(copy[locale].charts);
 const fr = $derived(copy[locale].findings.rows);
 const selectId = $derived(`${model.idPrefix}-select`);
 
-const layout = $derived(
+const wideLayout = $derived(
 	computePlacesStripLayout(model.rows, {
-		width: 640,
+		width: 900,
 		defaultPlaceSlug: model.defaultPlaceSlug,
 	}),
 );
-const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
+const narrowLayout = $derived(
+	computePlacesStripLayout(model.rows, {
+		width: 320,
+		defaultPlaceSlug: model.defaultPlaceSlug,
+	}),
+);
+const wideRowById = $derived(new Map(wideLayout.rows.map((r) => [r.id, r])));
+const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])));
 </script>
 
 {#snippet renderLegendShape(shape: ReferenceMarkShape)}
@@ -66,20 +73,26 @@ const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 	{/if}
 {/snippet}
 
-{#snippet renderPartyStripSvg(geom: LayoutStripRow, descText: string, descId: string)}
+{#snippet renderPartyStripSvg(
+	stripLayout: PlacesStripLayout,
+	geom: LayoutStripRow,
+	variant: "wide" | "narrow",
+	descText: string,
+	descId: string,
+)}
 	<!-- biome-ignore lint/a11y/useSemanticElements: interactive SVG dot strip cannot be replaced by <fieldset> -->
 	<svg
-		class="strip-svg"
-		viewBox={`0 0 ${layout.width} ${geom.height}`}
+		class={`strip-svg strip-svg-${variant}`}
+		viewBox={`0 0 ${stripLayout.width} ${geom.height}`}
 		role="group"
 		aria-label={`${geom.shortName}`}
 		aria-describedby={descId}
 	>
 		<desc id={descId}>{descText}</desc>
-		<rect class="strip-tap-area" x="0" y="0" width={layout.width} height={geom.height} aria-hidden="true" />
+		<rect class="strip-tap-area" x="0" y="0" width={stripLayout.width} height={geom.height} aria-hidden="true" />
 
 		<g class="strip-grid" aria-hidden="true">
-			{#each layout.ticks as tick (tick.value)}
+			{#each stripLayout.ticks as tick (tick.value)}
 				<line
 					class="strip-grid-line"
 					class:strip-grid-zero={tick.value === 0}
@@ -89,7 +102,13 @@ const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 					y2={geom.height}
 				/>
 			{/each}
-			<line class="strip-baseline" x1={layout.plotLeft} x2={layout.plotRight} y1={geom.centerY} y2={geom.centerY} />
+			<line
+				class="strip-baseline"
+				x1={stripLayout.plotLeft}
+				x2={stripLayout.plotRight}
+				y1={geom.centerY}
+				y2={geom.centerY}
+			/>
 		</g>
 
 		<g class={`strip-row ${geom.colourClass}`} data-strip-row={geom.id}>
@@ -124,7 +143,7 @@ const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 			{/each}
 
 			{#each geom.dots as dot (dot.placeSlug)}
-				<circle class="strip-dot" cx={dot.cx} cy={dot.cy} r={layout.dotR}>
+				<circle class="strip-dot" cx={dot.cx} cy={dot.cy} r={stripLayout.dotR}>
 					<title>{`${dot.placeName}: ${dot.shareText}`}</title>
 				</circle>
 			{/each}
@@ -137,7 +156,7 @@ const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 					data-strip-overlay={dot.placeSlug}
 					aria-hidden="true"
 				>
-					<circle class="strip-dot-ring" cx={dot.cx} cy={dot.cy} r={layout.selectedR} />
+					<circle class="strip-dot-ring" cx={dot.cx} cy={dot.cy} r={stripLayout.selectedR} />
 				</g>
 			{/each}
 
@@ -154,7 +173,7 @@ const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 						data-strip-dot={dot.placeSlug}
 						data-strip-row={geom.id}
 					>
-						<circle class="strip-hit-focus" cx={dot.cx} cy={dot.cy} r={layout.focusR} aria-hidden="true" />
+						<circle class="strip-hit-focus" cx={dot.cx} cy={dot.cy} r={stripLayout.focusR} aria-hidden="true" />
 						<title>{dot.ariaLabel}</title>
 					</g>
 				{/each}
@@ -215,9 +234,10 @@ const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 
 	<div class="strip-rows-list" data-strip-chart>
 		{#each model.rows as row (row.id)}
-			{@const geom = layoutRowById.get(row.id)}
+			{@const wideGeom = wideRowById.get(row.id)}
+			{@const narrowGeom = narrowRowById.get(row.id)}
 			{@const descText = `${row.shortName}: ${row.dots.map((d) => `${d.placeName} ${d.shareText}`).join(", ")}`}
-			{#if geom}
+			{#if wideGeom && narrowGeom}
 				<div class={`st-row ${row.colourClass}`} data-strip-party-row={row.id}>
 					<div class="st-hd">
 						<span class="st-name-wrap">
@@ -232,7 +252,14 @@ const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 					</div>
 
 					<div class="st-svg-wrap">
-						{@render renderPartyStripSvg(geom, descText, `${model.idPrefix}-${row.id}-desc`)}
+						{@render renderPartyStripSvg(wideLayout, wideGeom, "wide", descText, `${model.idPrefix}-${row.id}-w-desc`)}
+						{@render renderPartyStripSvg(
+							narrowLayout,
+							narrowGeom,
+							"narrow",
+							descText,
+							`${model.idPrefix}-${row.id}-n-desc`,
+						)}
 					</div>
 
 					{#if row.lowestText || row.highestText}
@@ -258,7 +285,7 @@ const layoutRowById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 		{/each}
 
 		<div class="st-scale tnum" aria-hidden="true">
-			{#each layout.ticks as tick (tick.value)}
+			{#each wideLayout.ticks as tick (tick.value)}
 				<span style={`left:${tick.xPct}%`}>{tick.label}</span>
 			{/each}
 		</div>

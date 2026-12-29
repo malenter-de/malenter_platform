@@ -165,6 +165,24 @@
 	overflow: visible;
 }
 
+.strip-svg-wide {
+	display: none;
+}
+
+.strip-svg-narrow {
+	display: block;
+}
+
+@media (min-width: 40rem), print {
+	.strip-svg-wide {
+		display: block;
+	}
+
+	.strip-svg-narrow {
+		display: none;
+	}
+}
+
 .strip-grid-line {
 	stroke: var(--arbo-hairline);
 	stroke-width: 1;
