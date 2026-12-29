@@ -1,4 +1,4 @@
-"""Real-archive PostgreSQL round-trip test for all 30 archived Malente election files.
+"""Real-archive PostgreSQL round-trip test for all 36 archived Malente election files.
 
 Skipped when ``MALENTER_TEST_DATABASE_URL`` or any of the six election
 archive environment variables are unset. Automatically selected by
@@ -38,7 +38,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
     tmp_path: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    """Req. 5 & 11: loading all 30 Malente archive files into Postgres freezes byte-for-byte equal."""
+    """Req. 5 & 11: loading all 36 Malente archive files into Postgres freezes byte-for-byte equal."""
     _ = sandbox_worker_if_no_bwrap
     db.upgrade(database_url, "head")
 
@@ -78,7 +78,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
                 assert res.action == "inserted", f"{source_id}:{doc['path']}"
                 loaded.append((source_id, arch_root / doc["path"], doc["fetched_at"]))
 
-        assert len(loaded) == 30
+        assert len(loaded) == 36
 
         # A second load of every file finds nothing to change.
         for source_id, file_path, fetched_at in loaded:
@@ -117,7 +117,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         written_db = freeze_from_db(conn, MALENTE_INSTANCE, out_db)
         written_files = freeze_instance(MALENTE_INSTANCE, archives, out_files)
 
-    assert len(written_db) == 47
+    assert len(written_db) == 53
     assert [p.relative_to(out_db) for p in written_db] == [
         p.relative_to(out_files) for p in written_files
     ]
