@@ -1,11 +1,12 @@
 # Election results for Malente: sources, coverage, traps
 
-> **Status:** research note, 2026-12-25. Two agents searched
-> independently; the figures marked **read** were read from the
-> publisher's file, and the ones the plan rests on were read a second
-> time. The files are being archived in the dataset catalogue
+> **Status:** research note, 2026-12-25 (portal status updated 2026-12-29).
+> Two agents searched independently; the figures marked **read** were read
+> from the publisher's file, and the ones the plan rests on were read a
+> second time. The files are archived in the dataset catalogue
 > (`~/code/infra/datasets`; which entry holds what: "The archive" below).
-> Nothing is built. What is made of it:
+> The elections portal is built with 31 official elections (see "What is in
+> the portal" below). What is made of it:
 > [wahlen-portal.md](../ideas/wahlen-portal.md).
 
 ## In short
@@ -26,6 +27,29 @@
 - **No machine-readable outline of a polling district** was found for any
   year.
 
+## What is in the portal
+
+31 official elections are declared and loaded for Malente
+(`instances/malente/elections/sources.toml`), with Germany comparison
+totals for every Bundestag and European election:
+
+- **Bundestag:** all 13 elections from **1980 to 2025** (municipality total
+  with separate postal row in 1980; polling districts and all nine places
+  from **1983**, with **1990** kept unresolved for places because its
+  districts follow a different numbering order; first votes municipality-only
+  in 1980, 1983, 1990, 1994 and 1998, absent from the 1987 archive, per
+  district from 2002).
+- **European Parliament:** 2009 to 2024 (4 elections, per district).
+- **State parliament (Landtag):** 2005 to 2022 (5 elections, per district).
+- **County council (Kreistag):** 2008 to 2023 (4 elections; 2013 total only).
+- **Municipal council (Gemeindevertretung):** 2008 (total + seats), 2018 and
+  2023 (per district + seats).
+- **Mayor:** 2016 (first ballot, preliminary) and 2022 (final), per district.
+
+Not yet loaded (named as gaps or queued in `ROADMAP.md`): the mirrored
+copies of Landtag 2000 and Kreistag 2013 per district (`wa-history-mirrors`),
+and the printed statistical reports from 1972 to 2004 (`wa-history-reports`).
+
 ## Coverage
 
 Figures are **entitled / voters / valid**; for Bundestag and state
@@ -42,7 +66,7 @@ online and was not opened for its figures.
 | Date | Finest | Postal | Primary source | State |
 |---|---|---|---|---|
 | 1972-11-19, 1976-10-03 | M | out (assumed) | `{SB}/SHHeft_derivate_00007643/B_VII_1_5_1972.pdf`, `…7644/B_VII_1_5_1976.pdf` | listed |
-| 1980-10-05 | M | own row | `{BWL}/bd5c49db-8d83-463b-bab4-630b418b99cf/btw80_wbz.zip` | read |
+| 1980-10-05 | M | own (793) | `{BWL}/bd5c49db-8d83-463b-bab4-630b418b99cf/btw80_wbz.zip` | read 7,609 / 6,794 / 6,731 |
 | 1983-03-06 | D (16) | own (790) | `{BWL}/8b384f87-bad0-4b99-a7a9-88af7f5f01d3/btw83_wbz.zip` | read 7,887 / 7,134 / 7,080 |
 | 1987-01-25 | D (17) | own (749) | `{BWL}/7590fb53-3965-438b-a339-d63878bf0e64/btw87_wbz.zip` | read 8,175 / 7,019 / 6,940 |
 | 1990-12-02 | D (17) | own (633) | `{BWL}/f57480e9-f383-4782-9488-fae3d206a84c/btw90_wbz.zip` | read 8,329 / 6,639 / 6,584 |
@@ -56,8 +80,9 @@ online and was not opened for its figures.
 | 2021-09-26 | D (16) | two own (600 + 1,577) | `{BWL}/c2cd99e6-064e-4ebc-b634-f86b5c0e14b3/btw21_wbz.zip` | read 9,051 / 6,893 / 6,822 |
 | 2025-02-23 | D (16) | own (2,007) | `{BWL}/e79a7bd3-0607-4e87-9752-8e601e299e00/btw25_wbz.zip` | read 8,990 / 7,341 / 7,299 |
 
-First votes per district begin with 2002; from 1983 to 1998 the files
-give them per municipality only. Nothing was found for 1949 to 1969.
+First votes per district begin with 2002; for 1980, 1983, 1990, 1994 and
+1998 the files give them per municipality only, and 1987 lacks first votes
+in the official polling-district archive. Nothing was found for 1949 to 1969.
 Second source for 2005 to 2021: `{SN}/Bundestagswahlen/<year>/`; for
 2025: `{WSH}/btw25/ergebnis-download-bundestagswahl_2025_sh.csv`.
 
