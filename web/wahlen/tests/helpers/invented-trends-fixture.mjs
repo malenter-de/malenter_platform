@@ -557,6 +557,38 @@ export async function prepareInventedTrendsApi(apiDir) {
 		}
 	}
 	await writeFile(obPath, JSON.stringify(ob, null, 2), "utf8");
+
+	// 5. Erlenhagen-Mitte place: 6-election federal series (2005–2025, 5 comparisons)
+	//    so <= 8 desktop bar labels (.tp-clabel) render on screen and under print emulation (M4, M7).
+	const emPath = path.join(arsDir, "places/erlenhagen-mitte.json");
+	const em = JSON.parse(await readFile(emPath, "utf8"));
+	const emFed = em.kinds.find((k) => k.kind === "federal");
+	const sixSlice = (arr) => arr.slice(14);
+	emFed.turnout.points = sixSlice(obFed.turnout.points).map((tp, idx) => ({
+		...structuredClone(tp),
+		joined: idx > 0,
+		break_reason: null,
+	}));
+	const trimSeries = (list) =>
+		list.map((s) => ({
+			...structuredClone(s),
+			points: sixSlice(s.points).map((pt, idx) => ({
+				...structuredClone(pt),
+				joined: idx > 0 && pt.share_percent !== null,
+				break_reason: null,
+				comparison: idx === 0 ? { with: null, points: null, votes: null, reason: null } : pt.comparison,
+			})),
+		}));
+	emFed.series = trimSeries(obFed.series);
+	emFed.municipality_series = trimSeries(obFed.municipality_series);
+	emFed.reference_series = [
+		{
+			...structuredClone(gerRef),
+			series: trimSeries(gerRef.series),
+		},
+	];
+	emFed.findings = [];
+	await writeFile(emPath, JSON.stringify(em, null, 2), "utf8");
 }
 
 export const TWENTY_SLUGS = TWENTY_ELECTIONS.map((e) => e.slug);

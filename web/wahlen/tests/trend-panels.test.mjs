@@ -230,6 +230,45 @@ test("computeTrendShareLayout uses true proportional years, shared 0-based scale
 	// Municipality and reference lines stayed joined across 2013 => 1 continuous SVG segment each.
 	assert.equal(panel.municipality?.segments.length, 1);
 	assert.equal(panel.references[0].segments.length, 1);
+
+	// M2: high first value (47.7% on 50% scale) must be placed below the first dot (topPct),
+	// never pushed above the plot into .tp-refs; lower first value stays above dot <= 64%.
+	const highLayout = computeTrendShareLayout(
+		[
+			{
+				id: "high",
+				markerShape: "circle",
+				ownPoints: [
+					{ key: "e1", date: "2002-09-22", value: 47.7, valueText: "47,7 %", joined: false },
+					{ key: "e2", date: "2025-02-23", value: 30.0, valueText: "30,0 %", joined: true },
+				],
+				referenceLines: [],
+			},
+			{
+				id: "low",
+				markerShape: "circle",
+				ownPoints: [
+					{ key: "e1", date: "2002-09-22", value: 18.0, valueText: "18,0 %", joined: false },
+					{ key: "e2", date: "2025-02-23", value: 22.0, valueText: "22,0 %", joined: true },
+				],
+				referenceLines: [],
+			},
+		],
+		[timeline[0], timeline[3]],
+	);
+	const highLabel = highLayout.panels[0].firstLabel;
+	const lowLabel = highLayout.panels[1].firstLabel;
+	assert.ok(highLabel && lowLabel);
+	assert.equal(highLabel.bottomPct, null, "High first label must not use bottomPct near top of plot");
+	assert.ok(
+		typeof highLabel.topPct === "number" && highLabel.topPct >= 15 && highLabel.topPct <= 62,
+		`Expected high first label topPct in [15, 62], got ${highLabel.topPct}`,
+	);
+	assert.equal(lowLabel.topPct, null);
+	assert.ok(
+		typeof lowLabel.bottomPct === "number" && lowLabel.bottomPct <= 64,
+		`Expected low first label bottomPct <= 64, got ${lowLabel.bottomPct}`,
+	);
 });
 
 test("computeTrendChangeLayout builds symmetric positive/negative bars and toggles desktop labels at > 8 elections", () => {
@@ -243,11 +282,11 @@ test("computeTrendChangeLayout builds symmetric positive/negative bars and toggl
 			{
 				id: "cdu",
 				bars: [
-					{ key: "e0", date: "2000-09-22", value: null, status: "missing", valueText: "–" },
+					{ key: "e0", date: "2000-09-22", value: null, status: "not_stated", valueText: "" },
 					{ key: "e1", date: "2004-09-22", value: 4.5, status: "value", valueText: "+4,5" },
 					{ key: "e2", date: "2008-09-22", value: -8.2, status: "value", valueText: "−8,2" },
 					{ key: "e3", date: "2012-09-22", value: 0.0, status: "value", valueText: "0,0" },
-					{ key: "e4", date: "2016-09-22", value: null, status: "break", valueText: "–" },
+					{ key: "e4", date: "2016-09-22", value: null, status: "new", valueText: "" },
 					{ key: "e5", date: "2020-09-22", value: 2.1, status: "value", valueText: "+2,1" },
 				],
 			},
@@ -257,11 +296,13 @@ test("computeTrendChangeLayout builds symmetric positive/negative bars and toggl
 	assert.equal(shortLayout.showDesktopBarLabels, true);
 	assert.equal(shortLayout.scaleMax, 10);
 	const bars = shortLayout.panels[0].bars;
+	assert.equal(bars[0].status, "not_stated");
 	assert.equal(bars[1].direction, "up");
 	assert.equal(bars[2].direction, "down");
 	assert.equal(bars[3].direction, "zero");
 	assert.ok(bars[3].heightPct > 0, "Zero change should keep a subtle visible bar height");
-	assert.equal(bars[4].status, "break");
+	assert.equal(bars[4].status, "new");
+	assert.equal(bars[4].direction, "none");
 
 	const timelineLong = Array.from({ length: 12 }, (_, i) => ({
 		key: `e${i}`,
@@ -276,8 +317,8 @@ test("computeTrendChangeLayout builds symmetric positive/negative bars and toggl
 					key: slot.key,
 					date: slot.date,
 					value: i === 0 ? null : 2.0,
-					status: i === 0 ? "missing" : "value",
-					labelText: i === 0 ? "–" : "+2,0",
+					status: i === 0 ? "not_stated" : "value",
+					valueText: i === 0 ? "" : "+2,0",
 				})),
 			},
 		],
@@ -402,6 +443,7 @@ test("buildHistoryTrendModel orders panels by latest result, moves ended parties
 		model.referenceLegendItems.some((l) => l.text.includes("Deutschland") && l.text.includes("CDU/CSU")),
 		`Expected Germany legend item with CDU/CSU alias, got: ${JSON.stringify(model.referenceLegendItems)}`,
 	);
+	assert.equal(model.ownLegendText, "Erlenhagen", "M3: legend model must name the own area for the solid line");
 
 	// Folded table & CSV must include reference_series row named as the answer names it (with alias) + counting basis.
 	const refRow = model.table.rows.find((r) => r.partyKey === "cdu" && r.level === "reference");
@@ -483,6 +525,7 @@ test("buildPlaceTrendModel caps lines per panel at 3 (place + municipality + at 
 		locale: "de",
 	});
 	assert.ok(model);
+	assert.equal(model.ownLegendText, "Oberdorf", "M3: place legend model must name the place for the solid line");
 	assert.equal(model.hasAllInOneView, false, "Place page has no All-in-one view");
 	assert.equal(model.hasMunicipalityLine, true);
 	// Max 3 lines per panel: place + municipality + at most 1 reference area in the chart.

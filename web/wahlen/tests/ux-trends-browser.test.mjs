@@ -28,6 +28,7 @@ import {
 	withoutScript,
 } from "./helpers/chrome.mjs";
 import { prepareInventedTrendsApi, TWENTY_SLUGS } from "./helpers/invented-trends-fixture.mjs";
+import { changeBarContrastExpr, collectRoutes, panelOverlapCheckExpr } from "./helpers/trends-browser-checks.mjs";
 
 let tmpBase;
 let distDir;
@@ -72,91 +73,37 @@ async function runAxe() {
 	})()`);
 }
 
-test("Req 1, 2, 3, 7: 20-election 1953 series has zero overlaps, zero overflow, every year selectable with ref captions, distinct grey shapes, and >10 ended cap", async () => {
+test("Req 1, 2, 3, 7 & Review M2/M7: 20-election history & place series have zero overlaps (incl. .tp-ref-item & .tp-clabel), zero overflow, every year selectable, distinct grey shapes, and >10 ended cap", async () => {
+	const routesToCheck = [
+		{ route: "/verlauf/bundestag/", views: ["share", "change", "all"] },
+		{ route: "/ort/oberdorf/", views: ["share", "change"] },
+		{ route: "/ort/erlenhagen-mitte/", views: ["share", "change"] },
+	];
 	for (const width of [320, 390, 768, 1280]) {
 		await browser.setViewport(width, 900);
-		await browser.goto(`${server.origin}/verlauf/bundestag/`);
+		for (const { route, views } of routesToCheck) {
+			await browser.goto(`${server.origin}${route}`);
 
-		for (const view of ["share", "change", "all"]) {
-			await browser.eval(`(() => {
-				const btn = document.querySelector('[data-trend-view-btn="${view}"]');
-				if (btn) btn.click();
-			})()`);
+			for (const view of views) {
+				await browser.eval(`(() => {
+					const btn = document.querySelector('[data-trend-view-btn="${view}"]');
+					if (btn) btn.click();
+				})()`);
 
-			const check = await browser.eval(`(() => {
-				const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
-				const activeView = document.querySelector('[data-trend-view="${view}"]');
-				const hidden = activeView?.hasAttribute("hidden") ?? true;
-				const stepper = document.querySelector("[data-trend-stepper]");
-				const stepperHidden = stepper?.hasAttribute("hidden") ?? true;
+				const check = await browser.eval(panelOverlapCheckExpr(view));
 
-				// Check pairwise label overlaps inside every visible trend panel (caption, first label, x-ticks, bar labels).
-				const overlaps = [];
-				const rectsOverlap = (a, b) =>
-					a.width > 1 &&
-					b.width > 1 &&
-					a.height > 1 &&
-					b.height > 1 &&
-					a.left < b.right - 1 &&
-					b.left < a.right - 1 &&
-					a.top < b.bottom - 1 &&
-					b.top < a.bottom - 1;
-
-				if ("${view}" !== "all") {
-					for (const panel of activeView.querySelectorAll("[data-trend-panel]")) {
-						const els = [
-							...panel.querySelectorAll(".tp-name, .tp-val:not([hidden]), .tp-first-lb, .tp-xax span, .tp-cbar-val"),
-						].filter((el) => {
-							const cs = getComputedStyle(el);
-							return cs.display !== "none" && cs.visibility !== "hidden" && el.getBoundingClientRect().width > 0;
-						});
-						const rects = els.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
-						for (let i = 0; i < rects.length; i++) {
-							for (let j = i + 1; j < rects.length; j++) {
-								if (rectsOverlap(rects[i].r, rects[j].r)) {
-									overlaps.push(rects[i].text + " <-> " + rects[j].text);
-								}
-							}
-						}
-					}
+				assert.equal(check.hidden, false, `${route} @ ${width}px: view "${view}" must be visible after switching`);
+				assert.equal(check.overflow, false, `${route} @ ${width}px (${view}): horizontal overflow detected`);
+				assert.deepEqual(check.overlaps, [], `${route} @ ${width}px (${view}): overlapping labels`);
+				if (view === "all") {
+					assert.equal(check.stepperHidden, true, `${route} @ ${width}px: stepper must hide in all-in-one view`);
 				} else {
-					const svg = [...activeView.querySelectorAll("svg.line-chart-svg")].find(
-						(s) => getComputedStyle(s).display !== "none",
-					);
-					if (svg) {
-						const labels = [...svg.querySelectorAll("text.end-label, text.axis-label")].filter(
-							(t) => t.getBoundingClientRect().width > 0,
-						);
-						const rects = labels.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
-						for (let i = 0; i < rects.length; i++) {
-							for (let j = i + 1; j < rects.length; j++) {
-								if (rectsOverlap(rects[i].r, rects[j].r)) {
-									overlaps.push(rects[i].text + " <-> " + rects[j].text);
-								}
-							}
-						}
-					}
+					assert.equal(check.stepperHidden, false, `${route} @ ${width}px: stepper must show in ${view} view`);
 				}
-
-				const cols =
-					"${view}" === "share"
-						? getComputedStyle(activeView.querySelector(".tp-grid")).gridTemplateColumns.split(" ").length
-						: null;
-
-				return { overflow, hidden, stepperHidden, overlaps, cols };
-			})()`);
-
-			assert.equal(check.hidden, false, `@ ${width}px: view "${view}" must be visible after switching`);
-			assert.equal(check.overflow, false, `@ ${width}px (${view}): horizontal overflow detected`);
-			assert.deepEqual(check.overlaps, [], `@ ${width}px (${view}): overlapping labels`);
-			if (view === "all") {
-				assert.equal(check.stepperHidden, true, `@ ${width}px: stepper must hide in all-in-one view`);
-			} else {
-				assert.equal(check.stepperHidden, false, `@ ${width}px: stepper must show in ${view} view`);
-			}
-			if (view === "share") {
-				const expectedCols = width >= 768 ? 3 : 2;
-				assert.equal(check.cols, expectedCols, `@ ${width}px: expected ${expectedCols} panel columns`);
+				if (view === "share") {
+					const expectedCols = width >= 768 ? 3 : 2;
+					assert.equal(check.cols, expectedCols, `${route} @ ${width}px: expected ${expectedCols} panel columns`);
+				}
 			}
 		}
 	}
@@ -303,10 +250,12 @@ test("Req 4, 5, 8: findings sentences, 2-election sentence, < 3 comparisons hide
 	assert.equal(start.controls, 0, "Start page trend panels must have zero controls");
 });
 
-test("Req 6, No-JS, Print, and Axe-core: Place order, < 4,000 px at 390 px, 3 lines per panel, no-JS & print completeness", async () => {
-	// 1. Place page at 390 px: strictly Concept section 2 order & height < 4,000 px for every place & kind.
+test("Req 6, No-JS, Print, and Axe-core: Place order (all built routes), < 4,000 px at 390 px, 3 lines per panel, no-JS & axe clean", async () => {
+	// 1. Place pages at 390 px: strictly Concept section 2 order & height < 4,000 px for EVERY built place route.
 	await browser.setViewport(390, 844);
-	for (const route of ["/ort/oberdorf/", "/ort/oberdorf/gemeinde/", "/ort/seefeld/", "/ort/erlenhagen-mitte/"]) {
+	const allPlaceRoutes = [...(await collectRoutes(distDir, "ort")), ...(await collectRoutes(distDir, "en/places"))];
+	assert.ok(allPlaceRoutes.length >= 8, `Expected all built place routes, found ${allPlaceRoutes.length}`);
+	for (const route of allPlaceRoutes) {
 		await browser.goto(`${server.origin}${route}`);
 		const placeCheck = await browser.eval(`(() => {
 			const h = document.documentElement.scrollHeight;
@@ -318,11 +267,11 @@ test("Req 6, No-JS, Print, and Axe-core: Place order, < 4,000 px at 390 px, 3 li
 				sourcesOpen: document.querySelector("[data-sources-fold]")?.open ?? false,
 				membershipOpen: document.querySelector("[data-place-membership]")?.open ?? false,
 			};
-			// Verify Concept section 2 DOM order on default federal page.
+			// Verify Concept section 2 DOM order using real data-place-latest-result selector (M7).
 			const orderEls = [
 				document.querySelector(".place-header"),
 				document.querySelector("[data-place-kind-switch]"),
-				document.querySelector("[data-place-latest-card]"),
+				document.querySelector("[data-place-latest-result]"),
 				document.querySelector("[data-place-series-card]"),
 				document.querySelector("[data-place-elections]"),
 				document.querySelector("[data-place-membership]"),
@@ -330,11 +279,14 @@ test("Req 6, No-JS, Print, and Axe-core: Place order, < 4,000 px at 390 px, 3 li
 			const inOrder = orderEls.every(
 				(el, i) => i === 0 || Boolean(orderEls[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
 			);
-			return { h, overflow, hasAllBtn, foldStates, inOrder };
+			return { h, overflow, hasAllBtn, foldStates, inOrder, orderCount: orderEls.length };
 		})()`);
 		assert.equal(placeCheck.overflow, false, `${route} @ 390px overflows`);
 		assert.equal(placeCheck.hasAllBtn, false, `${route} must not offer All-in-one view`);
 		assert.equal(placeCheck.inOrder, true, `${route} must follow Concept section 2 order`);
+		if (route === "/ort/oberdorf/") {
+			assert.equal(placeCheck.orderCount, 6, `${route} must match all 6 Concept section 2 elements`);
+		}
 		assert.deepEqual(
 			placeCheck.foldStates,
 			{ tableOpen: false, electionsOpen: false, sourcesOpen: false, membershipOpen: false },
@@ -459,4 +411,124 @@ test("Review 1 M1: place kinds with 1 or 2 elections keep series table and CSV d
 	assert.equal(m1.hasTableFold, true, "2-election place kind must still include [data-trend-table-fold]");
 	assert.ok(m1.rowCount >= 4, "2-election place table must hold every party row");
 	assert.equal(m1.hasCsv, true, "2-election place kind must include a CSV download");
+});
+
+test("Review 1 M3: legend lists one entry per drawn line style including own solid line", async () => {
+	await browser.setViewport(1280, 900);
+	for (const { route, areaName, expectedItems } of [
+		{ route: "/verlauf/bundestag/", areaName: "Erlenhagen", expectedItems: 2 },
+		{ route: "/ort/oberdorf/", areaName: "Oberdorf", expectedItems: 3 },
+		{ route: "/", areaName: "Erlenhagen", expectedItems: 2 },
+	]) {
+		await browser.goto(`${server.origin}${route}`);
+		const leg = await browser.eval(`(() => {
+			const el = document.querySelector("[data-trend-legend]");
+			return {
+				ownText: el?.querySelector("[data-trend-legend-own]")?.textContent?.trim() ?? "",
+				itemCount: el?.querySelectorAll(".tp-legend-item").length ?? 0,
+			};
+		})()`);
+		assert.equal(leg.ownText, areaName, `${route}: legend must name own solid line as "${areaName}"`);
+		assert.equal(
+			leg.itemCount,
+			expectedItems,
+			`${route}: expected ${expectedItems} legend entries (one per line style)`,
+		);
+	}
+});
+
+test("Review 1 M4 & M7: print emulation preserves visible desktop .tp-clabel values in Change view", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/ort/erlenhagen-mitte/`);
+	await browser.eval(`document.querySelector('[data-trend-view-btn="change"]')?.click()`);
+	const screenBarLabels = await browser.eval(`(() =>
+		[...document.querySelectorAll('[data-trend-view="change"] .tp-clabel')].filter(
+			(el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0,
+		).length
+	)()`);
+	assert.ok(screenBarLabels >= 10, `Expected visible desktop .tp-clabel on screen, got ${screenBarLabels}`);
+
+	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+	try {
+		const printBarLabels = await browser.eval(`(() =>
+			[...document.querySelectorAll('[data-trend-view="change"] .tp-clabel')].filter(
+				(el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0,
+			).length
+		)()`);
+		assert.equal(
+			printBarLabels,
+			screenBarLabels,
+			`Print media must keep all ${screenBarLabels} visible .tp-clabel values (got ${printBarLabels})`,
+		);
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "" });
+	}
+});
+
+test("Review 1 M5: every .tp-cbar clears 3:1 blended contrast against its card in light & dark themes", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	await browser.eval(`document.querySelector('[data-trend-view-btn="change"]')?.click()`);
+	for (const theme of ["light", "dark"]) {
+		await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+		const report = await browser.eval(changeBarContrastExpr());
+		assert.ok(report.count > 20, `${theme}: expected change bars`);
+		assert.deepEqual(
+			report.failures,
+			[],
+			`${theme}: change bars below 3:1 contrast (min ${report.minRatio}:1): ${JSON.stringify(report.failures)}`,
+		);
+	}
+	await browser.eval(`document.documentElement.dataset.theme = "light"`);
+});
+
+test("Review 1 M7: view switch and year stepper operate by keyboard and keep focus", async () => {
+	await browser.setViewport(1280, 900);
+	const pressKey = async (key, code, keyCode, text) => {
+		await browser.send("Input.dispatchKeyEvent", {
+			type: "rawKeyDown",
+			key,
+			code,
+			windowsVirtualKeyCode: keyCode,
+			nativeVirtualKeyCode: keyCode,
+		});
+		if (text) {
+			await browser.send("Input.dispatchKeyEvent", { type: "char", key, text, unmodifiedText: text });
+		}
+		await browser.send("Input.dispatchKeyEvent", {
+			type: "keyUp",
+			key,
+			code,
+			windowsVirtualKeyCode: keyCode,
+			nativeVirtualKeyCode: keyCode,
+		});
+	};
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	await browser.eval(`document.querySelector('[data-trend-view-btn="change"]').focus()`);
+	await pressKey("Enter", "Enter", 13, "\r");
+	const kbAfterView = await browser.eval(`(() => ({
+		changeVisible: !document.querySelector('[data-trend-view="change"]').hasAttribute("hidden"),
+		activeBtn: document.activeElement?.getAttribute("data-trend-view-btn") ?? "",
+	}))()`);
+	assert.equal(kbAfterView.changeVisible, true, "Enter on Change view button must activate Change view");
+	assert.equal(kbAfterView.activeBtn, "change", "Focus must remain on Change view button");
+
+	await browser.eval(`document.querySelector('[data-trend-step="prev"]').focus()`);
+	await pressKey(" ", "Space", 32, " ");
+	const kbAfterStep = await browser.eval(`(() => ({
+		selected: document.querySelector("[data-trend-select]").value,
+		activeStep: document.activeElement?.getAttribute("data-trend-step") ?? "",
+	}))()`);
+	assert.equal(kbAfterStep.selected, "bundestagswahl-2021", "Space on prev stepper button must step to 2021");
+	assert.equal(kbAfterStep.activeStep, "prev", "Focus must remain on prev stepper button");
+
+	// Keyboard ArrowUp on year <select> moves to the previous option (2017) and keeps focus.
+	await browser.eval(`document.querySelector("[data-trend-select]").focus()`);
+	await pressKey("ArrowUp", "ArrowUp", 38, "");
+	const kbAfterSelect = await browser.eval(`(() => ({
+		selected: document.querySelector("[data-trend-select]").value,
+		isSelectFocused: document.activeElement === document.querySelector("[data-trend-select]"),
+	}))()`);
+	assert.equal(kbAfterSelect.selected, "bundestagswahl-2017", "ArrowUp on year <select> must move to 2017");
+	assert.equal(kbAfterSelect.isSelectFocused, true, "Focus must remain on year <select>");
 });
