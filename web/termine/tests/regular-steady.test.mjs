@@ -101,8 +101,19 @@ test("switch, block and day list keep their place when the data file arrives", a
 					}
 				}).observe({ type: 'layout-shift', buffered: true });`,
 			});
-			for (const width of [320, 360, 390, 700, 1280]) {
-				await browser.setViewport(width, 800);
+			// The fallback font differs from machine to machine; a monospace one is about the widest.
+			const wideFont = `new MutationObserver((_, observer) => {
+				if (!document.head) return;
+				const style = document.createElement('style');
+				style.textContent = ':root { --body: monospace !important; }';
+				document.head.append(style);
+				observer.disconnect();
+			}).observe(document, { childList: true, subtree: true });`;
+			for (const width of [320, 360, 390, 700, 1280, "320 wide", "360 wide", "390 wide"]) {
+				if (width === "320 wide") {
+					await browser.send("Page.addScriptToEvaluateOnNewDocument", { source: wideFont });
+				}
+				await browser.setViewport(Number.parseInt(width, 10), 800);
 				for (const [route, before, after] of [
 					["/", "60 von 90 Terminen und 2 regelmäßige Angebote", "90 Termine und 2 regelmäßige Angebote"],
 					["/en/", "60 of 90 dates and 2 regular events", "90 dates and 2 regular events"],

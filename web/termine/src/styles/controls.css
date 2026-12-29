@@ -175,6 +175,14 @@
 	border-top: 1px solid var(--arbo-hairline);
 }
 
+/* On the narrowest phones "60 von 114 Terminen" beside the button takes up to three lines
+   in a wide fallback font, "114 Termine" fewer: keep room for the three. */
+@media (max-width: 359.98px) {
+	.cal-status-bar {
+		min-height: calc(3 * 1.4 * 0.92rem + 0.35rem);
+	}
+}
+
 .cal-hit-count {
 	flex: 1 1 0;
 	min-width: 0;
