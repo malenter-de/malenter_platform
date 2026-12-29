@@ -1,5 +1,5 @@
 /* Mobile spacing adjustments for One Place (/ort/<slug>/) so every place and
-   kind stays compact below 4,000 px at 390 px default state while keeping
+   kind stays compact below 4,600 px at 390 px default state while keeping
    every touch target >= 44 px and every text element >= 11 px. */
 
 @media (max-width: 47.99rem) {

@@ -154,7 +154,7 @@
 	overflow-wrap: break-word;
 }
 
-/* Share plot: fixed 2.4:1 SVG viewBox keeps marker shapes crisp and undistorted. */
+/* Share plot: fixed 240x178 SVG viewBox keeps marker shapes crisp and panels tall. */
 .tp-plot {
 	position: relative;
 	margin-top: 0.3rem;

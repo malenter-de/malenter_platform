@@ -11,7 +11,7 @@
 // - Headline finding sentences (leader frequency, first & last top two, ref diff)
 // - 2-election kind shows one sentence and zero panels; < 3 comparisons hides Change
 // - Start page shows trend panels without controls
-// - Place page strictly in Concept section 2 order and < 4,000 px at 390 px default state
+// - Place page strictly in Concept section 2 order and < 4,600 px at 390 px default state
 // - Folded full table includes municipality & reference_series rows (CDU/CSU) + basis + CSV
 // - Complete without JavaScript, print preserves state, and WCAG 2.1 AA axe clean.
 
@@ -250,8 +250,8 @@ test("Req 4, 5, 8: findings sentences, 2-election sentence, < 3 comparisons hide
 	assert.equal(start.controls, 0, "Start page trend panels must have zero controls");
 });
 
-test("Req 6, No-JS, Print, and Axe-core: Place order (all built routes), < 4,000 px at 390 px, 3 lines per panel, no-JS & axe clean", async () => {
-	// 1. Place pages at 390 px: strictly Concept section 2 order & height < 4,000 px for EVERY built place route.
+test("Req 6, No-JS, Print, and Axe-core: Place order (all built routes), < 4,600 px at 390 px, 3 lines per panel, no-JS & axe clean", async () => {
+	// 1. Place pages at 390 px: strictly Concept section 2 order & height < 4,600 px for EVERY built place route.
 	await browser.setViewport(390, 844);
 	const allPlaceRoutes = [...(await collectRoutes(distDir, "ort")), ...(await collectRoutes(distDir, "en/place"))];
 	assert.ok(allPlaceRoutes.length >= 8, `Expected all built place routes, found ${allPlaceRoutes.length}`);

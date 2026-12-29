@@ -326,24 +326,32 @@ the council's information system ("Kontakt im Ratsinformationssystem").
     pooled postal districts, and CSV download) sits folded inside the same card.
   - **Trend panels (`TrendPanels`)** — one small picture per party that
     reached 5 % at least once (two columns on a phone, three on a desktop, in
-    latest-result order, on one shared 0–50 / 0–75 / 0–100 % scale with true
-    years on the x axis; once more than ten panels would appear, parties that
-    no longer stood move into the folded table). Each panel draws at most
-    three lines — solid with distinct marker shapes for the page's area,
-    dashed for the municipality on place pages, dotted grey for a larger
-    reference area — each stopping at its own comparability breaks, with a
-    legend in words below. One view switch toggles Share, Change (diverging
-    bars on a shared symmetric scale, shown only from three comparisons on,
-    with desktop bar values up to eight elections and official refusal reasons
-    below), and All in one picture (municipality History only, with end labels,
-    distinct marker shapes telling neutral groups apart by shape as well as
-    name, and party focus chips). One year stepper (`‹`, `<select>`, `›`)
-    moves the vertical marker and updates every panel's caption (including
-    reference values) across Share and Change. With only one or two elections,
-    one sentence naming the years replaces the panels; Start shows the latest
-    kind's panels without controls. A folded full table holds every party,
-    municipality and larger reference area row with its counting basis and
-    CSV download, alongside the folded changes table.
+    latest-result order, on one shared scale from 0 to the next full ten
+    above the largest drawn value, at least 20 %, with middle and top grid
+    values and true years on the x axis; once more than ten panels would
+    appear, parties that no longer stood move into the folded table). Each
+    panel draws at most three lines — solid with a stable party marker shape
+    (assigned deterministically by party key across Start, History and Place)
+    for the page's area, dashed for the municipality on place pages, dotted
+    grey (or wide-dotted for a second larger area) for a reference area —
+    each stopping at its own comparability breaks, with a legend in words
+    below (naming the years whenever a reference area's printed party name
+    changed across the series). One view switch toggles Share, Change
+    (diverging bars on a shared symmetric scale with scale values, shown only
+    from three comparisons on, with desktop bar values and "neu" up to eight
+    elections from 768 px on, hollow dots below or above eight elections, and
+    official refusal reasons below), and All in one picture (municipality
+    History only, with end labels, distinct marker shapes telling neutral
+    groups apart by shape as well as name, and party focus chips). One year
+    stepper (`‹`, `<select autocomplete="off">`, `›`) moves the vertical
+    marker and updates every panel's caption (including reference values)
+    across Share and Change, while print and no-script views show the chosen
+    year as text above the panels. With only one or two elections, one
+    sentence naming the years and any party- or place-dated reasons replace
+    the panels; Start shows the latest kind's panels without controls. A
+    folded full table holds every party, municipality and larger reference
+    area row with its counting basis and CSV download, alongside the folded
+    changes table.
   - **Lines over elections (`LineChart`)** — turnout and postal-ballot share
     by election kind on Turnout (with year selection, party/kind chips using
     distinct marker shapes, and readout beside/below the chart), plus the
