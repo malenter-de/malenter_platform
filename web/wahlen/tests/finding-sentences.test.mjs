@@ -481,19 +481,20 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 		votes,
 		share_percent: share,
 	});
+	const makeFindings = (against) => ({
+		most_votes: [opt("cdu", "CDU", 30.7, 2243)],
+		compared_with: null,
+		change_state: "not_compared",
+		largest_gain: [],
+		largest_loss: [],
+		gone: [],
+		against,
+		one_vote_matters: false,
+		turnout_of_100: null,
+	});
 	const run = (against, basis, locale) =>
 		buildContestSentences({
-			findings: {
-				most_votes: [opt("cdu", "CDU", 30.7, 2243)],
-				compared_with: null,
-				change_state: "not_compared",
-				largest_gain: [],
-				largest_loss: [],
-				gone: [],
-				against,
-				one_vote_matters: false,
-				turnout_of_100: null,
-			},
+			findings: makeFindings(against),
 			basis,
 			currentDate: "2025-02-23",
 			elections: [],
@@ -552,4 +553,33 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 	);
 	assert.match(run(onlyBelow, "all", "de"), /Verglichen mit Republik lag keine Partei ab 5 % darüber\./);
 	assert.match(run(onlyBelow, "all", "en"), /Compared with Republic, no party with 5% or more was above\./);
+
+	// Review 3 L1: without_postal says "an der Urne" / "at the ballot box" like its counting basis.
+	const wpFindings = makeFindings(onlyAbove);
+	const ledSample = {
+		contest: "single",
+		basis: "without_postal",
+		places_count: 2,
+		led: [{ ...opt("a", "Alpha", 32.0, 320), count: 2, places: [{ slug: "a", name: "A", tied: false }] }],
+		parties: [],
+	};
+	for (const [locale, expected] of [
+		["de", /an der Urne/],
+		["en", /at the ballot box/],
+	]) {
+		const base = { basis: "without_postal", currentDate: "2024-06-09", elections: [], references: refs, locale };
+		const c = buildContestSentences({ findings: wpFindings, ...base });
+		assert.match(c.headline?.plainText ?? "", expected);
+		assert.match(c.against[0]?.plainText ?? "", expected);
+		const p = buildPlaceResultSentences({
+			electionTitle: "Wahl 2024",
+			municipalityName: "Erlenhagen",
+			placeFindings: wpFindings,
+			municipalityFindings: wpFindings,
+			...base,
+		});
+		assert.match(p.headline?.plainText ?? "", expected);
+		assert.match(p.municipality?.plainText ?? "", expected);
+		assert.match(buildPlacesLedSentence({ placesFindings: ledSample, locale })?.plainText ?? "", expected);
+	}
 });
