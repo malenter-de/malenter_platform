@@ -134,8 +134,17 @@ function buildRegularMunicipalityBundle() {
 			}),
 		);
 	}
+	const monthlyId = "40000000-0000-4000-8000-000000000006";
+	for (const day of ["2026-05-25", "2026-06-22", "2026-07-27", "2026-08-24"]) {
+		bundle.dates.dates.push(
+			makeEntry(monthlyId, "Vereinsabend monatlich", day, "19:30", "21:30", {
+				regular: false,
+				tags: ["kultur"],
+			}),
+		);
+	}
 
-	return { bundle, marketId, tourId, runoutId, fortnightId };
+	return { bundle, marketId, tourId, runoutId, fortnightId, monthlyId };
 }
 
 test("Requirement 2: older dates.json without regular field builds and renders unchanged without block or switch", async () => {
@@ -196,7 +205,7 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 	const outDir = path.join(tmp, "dist");
 	try {
 		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmp, "instance.toml"));
-		const { bundle, marketId, tourId, runoutId, fortnightId } = buildRegularMunicipalityBundle();
+		const { bundle, marketId, tourId, runoutId, fortnightId, monthlyId } = buildRegularMunicipalityBundle();
 		writeFixtureBundle(apiDir, bundle);
 
 		const buildRes = runTermineBuild(apiDir, outDir);
@@ -215,9 +224,11 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 		// Cancelled (market), moved (market), and withdrawn (runout) within 14d stand as cards in the day list too!
 		assert.match(deHtml, new RegExp(`data-event-id="${marketId}"[^>]*data-status="cancelled"`));
 		assert.match(deHtml, new RegExp(`data-event-id="${runoutId}"[^>]*data-status="withdrawn"`));
-		// Fortnightly course stays in the day list, NOT in the regular block.
+		// Fortnightly course and monthly club evening stay in the day list, NOT in the regular block.
 		assert.doesNotMatch(deHtml, new RegExp(`data-regular-event="${fortnightId}"`));
 		assert.match(deHtml, new RegExp(`data-event-id="${fortnightId}"`));
+		assert.doesNotMatch(deHtml, new RegExp(`data-regular-event="${monthlyId}"`));
+		assert.match(deHtml, new RegExp(`data-event-id="${monthlyId}"`));
 
 		const enHtml = await readFile(path.join(outDir, "en/index.html"), "utf8");
 		assert.match(enHtml, /Regularly in Seedorf/);

@@ -148,3 +148,110 @@ test("Requirement 17: 2,000 dates stay under 1 MB start HTML, provide no-script 
 		await rm(tmp, { recursive: true, force: true });
 	}
 });
+
+test("L5 / Requirement 11: 2,000 dates including 1,500 regular dates stay under 1 MB start HTML and filter in < 100 ms", async () => {
+	await mkdir(astroTmp, { recursive: true });
+	const tmp = await mkdtemp(path.join(astroTmp, "test-perf-regular-2000-"));
+	const apiDir = path.join(tmp, "api");
+	const outDir = path.join(tmp, "dist");
+	try {
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmp, "instance.toml"));
+		const large = generateLargeFixture(FIXTURE_NOW, 500);
+		for (const d of large.dates.dates) d.regular = false;
+
+		const template = large.dates.dates[0];
+		const addDays = (dateKey, delta) => {
+			const [y, m, d] = dateKey.split("-").map((v) => Number.parseInt(v, 10));
+			return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+		};
+		// 15 regular weekly/twice-weekly series * 100 dates each = 1,500 regular dates (total 2,000).
+		for (let s = 0; s < 15; s += 1) {
+			const eventId = `50000000-0000-4000-8000-${String(s + 1).padStart(12, "0")}`;
+			const title = `Regelreihe ${s + 1} Seedorf`;
+			const startOffset = s % 7;
+			const step = s % 2 === 0 ? 7 : 3;
+			for (let k = 0; k < 100; k += 1) {
+				const day = addDays("2026-05-15", startOffset + k * step);
+				large.dates.dates.push({
+					...template,
+					event: eventId,
+					title,
+					starts_on: day,
+					starts_at: `${day}T10:00:00+02:00`,
+					ends_at: `${day}T11:30:00+02:00`,
+					ends_on: null,
+					series: true,
+					regular: true,
+					status: "confirmed",
+					change: null,
+				});
+			}
+		}
+		assert.equal(large.dates.dates.length, 2000);
+		writeFixtureBundle(apiDir, large);
+
+		const buildRes = runTermineBuild(apiDir, outDir);
+		assert.equal(buildRes.status, 0, `${buildRes.stdout}\n${buildRes.stderr}`);
+
+		for (const rel of ["index.html", "en/index.html"]) {
+			const st = await stat(path.join(outDir, rel));
+			assert.ok(
+				st.size < 1_000_000,
+				`${rel} must stay under 1 MB with 1,500 regular + 500 other dates (got ${(st.size / 1024).toFixed(1)} KB)`,
+			);
+		}
+
+		const chromeBin = findHeadlessChrome();
+		if (chromeBin) {
+			const srv = await startTermineServer(outDir, { liveDatesFile: path.join(apiDir, "dates.json") });
+			const browser = await launchCdpBrowser(chromeBin);
+			try {
+				await browser.setViewport(1280, 900);
+				await browser.goto(`${srv.origin}/`);
+				const loadedText = await browser.eval(`new Promise((resolve, reject) => {
+					const start = Date.now();
+					const check = () => {
+						const txt = document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
+						if (/^(?:499|500) Termine und 15 regelmäßige Angebote$/.test(txt)) return resolve(txt);
+						if (Date.now() - start > ${patience(15_000)}) return reject(new Error('regular 2,000 live dates did not load: ' + txt));
+						setTimeout(check, 20);
+					};
+					check();
+				})`);
+				assert.match(loadedText, /^(?:499|500) Termine und 15 regelmäßige Angebote$/);
+
+				await waitForSearch(browser);
+				const runs = await browser.eval(`(async () => {
+					const input = document.getElementById('cal-search');
+					const count = () => document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '';
+					const type = (value) => new Promise((resolve) => {
+						const before = count();
+						const t0 = performance.now();
+						input.value = value;
+						input.dispatchEvent(new Event('input', { bubbles: true }));
+						requestAnimationFrame(() => resolve({ before, after: count(), elapsed: performance.now() - t0 }));
+					});
+					const out = [];
+					for (let i = 0; i < 3; i += 1) {
+						out.push(await type('k'));
+						await type('');
+					}
+					return out;
+				})()`);
+				for (const run of runs) {
+					assert.notEqual(run.after, run.before, "hit count must update after typing a letter");
+				}
+				const fastest = Math.min(...runs.map((run) => run.elapsed));
+				assert.ok(
+					fastest < 100,
+					`typing a letter across 2,000 dates (1,500 regular) took ${fastest.toFixed(1)} ms (limit 100 ms)`,
+				);
+			} finally {
+				await browser.close();
+				await srv.close();
+			}
+		}
+	} finally {
+		await rm(tmp, { recursive: true, force: true });
+	}
+});
