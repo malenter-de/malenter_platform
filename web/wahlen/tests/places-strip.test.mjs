@@ -267,18 +267,28 @@ test("buildPlacesStripModel omits municipality stroke on mixed bases", async () 
 	assert.equal(model.countingBasis.kind, "mixed");
 });
 
-test("L2: dead defaultPlaceSlug and summaryItems leftovers are absent from strip sources", async () => {
-	for (const rel of [
-		"src/lib/places-strip-models.ts",
-		"src/lib/places-strip-layout.ts",
-		"src/components/PlacesStripChart.svelte",
-		"src/scripts/chart-controls.ts",
-	]) {
-		const content = await readFile(path.join(pkgRoot, rel), "utf8");
-		assert.doesNotMatch(
-			content,
-			/\bdefaultPlaceSlug\b|\bsummaryItems\b|data-strip-default/,
-			`${rel} still contains L2 dead strip code`,
-		);
-	}
+test("Review 3 L2: every PlacesStripModel and StripPlaceOption property is read by PlacesStripChart.svelte", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw25 = await loadFixtureJson("elections/bundestagswahl-2025.json");
+	const model = buildPlacesStripModel({
+		detail: btw25,
+		activeContest: btw25.result[0],
+		activeContestIndex: 0,
+		catalogue,
+		locale: "de",
+	});
+	assert.ok(model);
+
+	const stripComments = (text) =>
+		text
+			.replace(/\/\*[\s\S]*?\*\//g, "")
+			.replace(/<!--[\s\S]*?-->/g, "")
+			.replace(/(^|[^:])\/\/.*$/gm, "$1");
+	const consumer = stripComments(await readFile(path.join(pkgRoot, "src/components/PlacesStripChart.svelte"), "utf8"));
+
+	const unusedModelProps = Object.keys(model).filter((key) => !new RegExp(`\\.${key}\\b`).test(consumer));
+	assert.deepEqual(unusedModelProps, [], `Unused PlacesStripModel properties: ${unusedModelProps.join(", ")}`);
+
+	const unusedPlaceProps = Object.keys(model.places[0]).filter((key) => !new RegExp(`\\.${key}\\b`).test(consumer));
+	assert.deepEqual(unusedPlaceProps, [], `Unused StripPlaceOption properties: ${unusedPlaceProps.join(", ")}`);
 });
