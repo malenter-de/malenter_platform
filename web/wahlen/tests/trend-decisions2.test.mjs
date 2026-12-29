@@ -257,3 +257,189 @@ test("Decisions2 #10: first-value label stands strictly nearer to own first poin
 		`Sandwiched firstLabel must be omitted when neither side is nearer to own dot, got ${JSON.stringify(boxedLayout.panels[1].firstLabel)}`,
 	);
 });
+
+test("Decisions2 #1 (M1): 1–2 election reasons name party or place and year, collapse identical per year, and clarify first-election comparison", async () => {
+	const catalogue = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001.json"), "utf8"),
+	);
+	const place = JSON.parse(await readFile(path.join(fixtureApi, "places/oberdorf.json"), "utf8"));
+	const placeClone = structuredClone(place);
+	const fedKind = placeClone.kinds.find((k) => k.kind === "federal");
+	assert.ok(fedKind);
+
+	// Trim to 2 elections (2018 & 2023):
+	// - 2018 (first shown): ALL standing parties have the shared place-not-recorded comparison reason
+	// - 2023: TWO parties (afd, fdp) have identical "did not stand" reason, one party (spd) has none,
+	//   and cdu has BOTH a break_reason and a distinct comparison.reason (must stay <= 1 line per party & year!).
+	const s18 = "gemeindewahl-2018";
+	const s23 = "gemeindewahl-2023";
+	fedKind.kind = "municipal_council";
+	fedKind.turnout.points = [
+		{
+			...structuredClone(fedKind.turnout.points[0]),
+			election: s18,
+			date: "2018-05-06",
+			joined: false,
+			break_reason: null,
+		},
+		{
+			...structuredClone(fedKind.turnout.points[0]),
+			election: s23,
+			date: "2023-05-14",
+			joined: true,
+			break_reason: null,
+		},
+	];
+	const firstCompReason = {
+		de: "Ort war in der vorherigen Wahl nicht gesondert erfasst.",
+		en: "Place was not recorded separately in the previous election.",
+	};
+	const newPartyReason = {
+		de: "Trat bei der vorherigen Wahl nicht an.",
+		en: "Did not stand in the previous election.",
+	};
+	const cduBreak23 = { de: "Wahlbezirk 2023 geändert.", en: "District changed in 2023." };
+	const cduComp23 = { de: "Kein direkter Vorjahresvergleich.", en: "No direct prior comparison." };
+
+	const keep = fedKind.series.filter((s) => s.contest === "second_vote").slice(0, 4);
+	for (const [idx, s] of keep.entries()) {
+		s.contest = "single";
+		const basePt = structuredClone(s.points[0]);
+		const p18 = {
+			...structuredClone(basePt),
+			election: s18,
+			date: "2018-05-06",
+			share_percent: idx < 2 ? 30.0 : null,
+			votes: idx < 2 ? 120 : null,
+			joined: false,
+			break_reason: null,
+			comparison: idx < 2 ? { with: null, points: null, votes: null, reason: firstCompReason } : null,
+		};
+		const p23 = {
+			...structuredClone(basePt),
+			election: s23,
+			date: "2023-05-14",
+			share_percent: 25.0,
+			votes: 100,
+			joined: idx !== 0,
+			break_reason: idx === 0 ? cduBreak23 : null,
+			comparison:
+				idx === 0
+					? { with: s18, points: null, votes: null, reason: cduComp23 }
+					: idx >= 2
+						? { with: s18, points: null, votes: null, reason: newPartyReason }
+						: { with: s18, points: -5.0, votes: -20, reason: null },
+		};
+		s.points = [p18, p23];
+	}
+	fedKind.series = keep;
+	fedKind.municipality_series = [];
+	fedKind.reference_series = [];
+	placeClone.kinds = [fedKind];
+
+	const modelDe = buildPlaceTrendModel({
+		placeDetail: placeClone,
+		activeKind: "municipal_council",
+		activeContest: "single",
+		catalogue,
+		locale: "de",
+	});
+	const modelEn = buildPlaceTrendModel({
+		placeDetail: placeClone,
+		activeKind: "municipal_council",
+		activeContest: "single",
+		catalogue,
+		locale: "en",
+	});
+	assert.ok(modelDe && modelEn);
+	assert.equal(modelDe.isFewElections, true);
+
+	const textsDe = modelDe.fewElectionReasons.map((r) => r.text);
+	const textsEn = modelEn.fewElectionReasons.map((r) => r.text);
+
+	// 1. First-election shared reason names place + 2018 and clarifies "Kein Vergleich für 2018".
+	assert.ok(
+		textsDe.some((t) => /Kein Vergleich für 2018 \(Oberdorf\):/.test(t) && t.includes(firstCompReason.de)),
+		`Expected first-election comparison wording with place and 2018, got ${JSON.stringify(textsDe)}`,
+	);
+	assert.ok(
+		textsEn.some((t) => /No comparison for 2018 \(Oberdorf\):/.test(t) && t.includes(firstCompReason.en)),
+		`Expected EN first-election comparison wording, got ${JSON.stringify(textsEn)}`,
+	);
+
+	// 2. Identical 2023 reason for 2 parties collapses into ONE sentence naming both parties + 2023.
+	const newLinesDe = textsDe.filter((t) => t.includes(newPartyReason.de));
+	assert.equal(
+		newLinesDe.length,
+		1,
+		`Identical party reasons in 2023 must collapse to 1 line, got ${JSON.stringify(newLinesDe)}`,
+	);
+	assert.match(newLinesDe[0], /2023/, "Party reason must name the year");
+	assert.ok(
+		newLinesDe[0].includes(keep[2].party.short_name) && newLinesDe[0].includes(keep[3].party.short_name),
+		`Collapsed line must name both affected parties: ${newLinesDe[0]}`,
+	);
+
+	// 3. Party 0 (CDU) having both break_reason and comparison.reason in 2023 yields at most 1 line for that party & year.
+	const p0Lines = textsDe.filter((t) => t.includes("2023") && t.includes(keep[0].party.short_name));
+	assert.equal(p0Lines.length, 1, `At most 1 line per party and year, got ${JSON.stringify(p0Lines)}`);
+	assert.ok(p0Lines[0].includes(cduBreak23.de) && p0Lines[0].includes(cduComp23.de));
+});
+
+test("Decisions2 #5 (L3): changing reference alias includes years in legend and table row; constant alias stays plain", async () => {
+	const catalogue = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001.json"), "utf8"),
+	);
+	const fed = JSON.parse(await readFile(path.join(fixtureApi, "history/federal.json"), "utf8"));
+	const fedClone = structuredClone(fed);
+	const cduOwn = fedClone.series.find((s) => s.contest === "second_vote" && s.party.key === "cdu");
+	const spdOwn = fedClone.series.find((s) => s.contest === "second_vote" && s.party.key === "spd");
+	const grOwn = fedClone.series.find((s) => s.contest === "second_vote" && s.party.key === "gruene");
+	assert.ok(cduOwn && spdOwn && grOwn);
+
+	const cduRef = structuredClone(cduOwn);
+	const spdRef = structuredClone(spdOwn);
+	const grRef = structuredClone(grOwn);
+	for (const pt of cduRef.points) pt.printed_name = "CDU/CSU";
+	const spdPresent = spdRef.points.filter((p) => p.share_percent !== null);
+	assert.ok(spdPresent.length >= 3);
+	const secondYear = spdPresent[1].date.slice(0, 4);
+	for (const [i, pt] of spdPresent.entries()) pt.printed_name = i <= 1 ? "Alt-SPD" : null;
+	const grPresent = grRef.points.filter((p) => p.share_percent !== null);
+	assert.ok(grPresent.length >= 2);
+	const firstGrYear = grPresent[0].date.slice(0, 4);
+	for (const [i, pt] of grPresent.entries()) pt.printed_name = i === 0 ? "Erste Grüne" : null;
+
+	fedClone.reference_series = [
+		{
+			area: { key: "germany", level: "federal", name: { de: "Deutschland", en: "Germany" } },
+			series: [cduRef, spdRef, grRef],
+			findings: [],
+		},
+	];
+
+	const modelDe = buildHistoryTrendModel({ history: fedClone, activeContest: "second_vote", catalogue, locale: "de" });
+	const modelEn = buildHistoryTrendModel({ history: fedClone, activeContest: "second_vote", catalogue, locale: "en" });
+
+	const legDe = modelDe.referenceLegendItems[0].text;
+	const legEn = modelEn.referenceLegendItems[0].text;
+	assert.match(legDe, /CDU: CDU\/CSU/, `Constant alias stays plain in DE legend: ${legDe}`);
+	assert.match(
+		legDe,
+		new RegExp(`SPD: bis ${secondYear} Alt-SPD`),
+		`Changing alias must include years in DE legend: ${legDe}`,
+	);
+	assert.match(legDe, new RegExp(`GRÜNE: ${firstGrYear} Erste Grüne`), `Single-year alias in DE legend: ${legDe}`);
+	assert.match(
+		legEn,
+		new RegExp(`SPD: until ${secondYear} Alt-SPD`),
+		`Changing alias must include years in EN legend: ${legEn}`,
+	);
+
+	const cduRowDe = modelDe.table.rows.find((r) => r.level === "reference" && r.partyKey === "cdu");
+	const spdRowDe = modelDe.table.rows.find((r) => r.level === "reference" && r.partyKey === "spd");
+	const spdRowEn = modelEn.table.rows.find((r) => r.level === "reference" && r.partyKey === "spd");
+	assert.equal(cduRowDe?.areaLabel, "Deutschland (CDU/CSU)");
+	assert.equal(spdRowDe?.areaLabel, `Deutschland (bis ${secondYear} Alt-SPD)`);
+	assert.equal(spdRowEn?.areaLabel, `Germany (until ${secondYear} Alt-SPD)`);
+});
