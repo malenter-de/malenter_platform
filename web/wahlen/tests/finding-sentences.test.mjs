@@ -407,4 +407,110 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 		councilSingleMaj?.plainText,
 		"Most seats: Alpha with 14 of 25. A majority requires 13. Alpha holds a majority alone.",
 	);
+
+	// L4: Council tie in DE and EN
+	const tieSeats = {
+		total: 20,
+		majority: 11,
+		groups: [
+			{ name: "Alpha", party_key: "alpha", seats: 8, direct_seats: 4 },
+			{ name: "Beta", party_key: "beta", seats: 8, direct_seats: 4 },
+		],
+	};
+	assert.equal(
+		buildCouncilSentence({ seats: tieSeats, locale: "de" })?.plainText,
+		"Die meisten Sitze: Alpha und Beta mit je 8 von 20. Für eine Mehrheit braucht es 11. Keine Partei hat allein die Mehrheit.",
+	);
+	assert.equal(
+		buildCouncilSentence({ seats: tieSeats, locale: "en" })?.plainText,
+		"Most seats: Alpha and Beta with 8 of 20 each. A majority requires 11. No group holds a majority alone.",
+	);
+});
+
+test("H1 & L4: against-area sentences name alliance aliases (above & below) and cover one-sided above/below in DE and EN", () => {
+	const refs = [
+		{
+			area: { level: "country", key: "000000000000", name: { de: "Republik", en: "Republic" } },
+			result: [],
+			ballot_box_result: [],
+			reason: null,
+			source_id: "s-country",
+		},
+	];
+	const opt = (key, name, share, votes) => ({
+		party_key: key,
+		printed_name: name,
+		printed_short: name,
+		votes,
+		share_percent: share,
+	});
+	const run = (against, basis, locale) =>
+		buildContestSentences({
+			findings: {
+				most_votes: [opt("cdu", "CDU", 30.7, 2243)],
+				compared_with: null,
+				change_state: "not_compared",
+				largest_gain: [],
+				largest_loss: [],
+				gone: [],
+				against,
+				one_vote_matters: false,
+				turnout_of_100: null,
+			},
+			basis,
+			currentDate: "2025-02-23",
+			elections: [],
+			references: refs,
+			locale,
+		}).against[0]?.plainText ?? "";
+
+	// H1: Alliance alias in most_above and most_below (DE & EN)
+	const aliasAgainst = [
+		{
+			area_key: "000000000000",
+			most_above: [
+				{ option: opt("cdu", "CDU", 30.7, 2243), against_name: "CDU/CSU", against_share_percent: 28.5, points: 2.2 },
+			],
+			most_below: [
+				{ option: opt("spd", "SPD", 16.4, 1200), against_name: "SPD-Bund", against_share_percent: 19.1, points: -2.7 },
+			],
+		},
+	];
+	for (const loc of ["de", "en"]) {
+		const text = run(aliasAgainst, "all", loc);
+		assert.match(text, /CDU\/CSU/, `${loc} above must name against_name CDU/CSU`);
+		assert.match(text, /SPD-Bund/, `${loc} below must name against_name SPD-Bund`);
+	}
+
+	// L4: One-sided — only above (no party below), DE & EN
+	const onlyAbove = [
+		{
+			area_key: "000000000000",
+			most_above: [
+				{ option: opt("alpha", "Alpha", 30.0, 500), against_name: "Alpha", against_share_percent: 25.0, points: 5.0 },
+			],
+			most_below: [],
+		},
+	];
+	assert.match(run(onlyAbove, "all", "de"), /Keine Partei deutlich darunter\./);
+	assert.match(run(onlyAbove, "all", "en"), /No party clearly below\./);
+
+	// L4: One-sided — only below (no party above), DE & EN
+	const onlyBelow = [
+		{
+			area_key: "000000000000",
+			most_above: [],
+			most_below: [
+				{ option: opt("beta", "Beta", 15.0, 300), against_name: "Beta", against_share_percent: 20.0, points: -5.0 },
+			],
+		},
+	];
+	assert.match(
+		run(onlyBelow, "ballot_box", "de"),
+		/Verglichen mit Republik an der Urne keine Partei deutlich darüber\./,
+	);
+	assert.match(
+		run(onlyBelow, "ballot_box", "en"),
+		/Compared with Republic at the ballot box, no party was clearly above\./,
+	);
 });
