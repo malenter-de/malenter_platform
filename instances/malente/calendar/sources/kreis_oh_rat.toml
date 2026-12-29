@@ -31,6 +31,8 @@ on = 2026-12-27
 utc_is_local = false
 # ALLRIS exports default end times (18:00 to 22:00 or 24:00).
 ignore_end = true
+# ALLRIS exports 0:00 for a meeting whose time is not entered.
+midnight_is_untimed = true
 empty_page_text = ""
 # ALLRIS returns an HTTP 200 rate-limit page with this notice instead of a calendar.
 refusal_texts = ["Zu viele Zugriffe aus Ihrem Netzwerk"]

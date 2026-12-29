@@ -44,6 +44,7 @@ title_pattern = "..."            # optional regex with named groups for feeds en
 [quirks]                         # each with the reason in a comment
 utc_is_local = false             # times labelled UTC that are local
 ignore_end = false               # end times that are defaults
+midnight_is_untimed = false      # a start at 0:00 that means: no time given
 empty_page_text = ""             # a page with this text means: no dates now
 refusal_texts = []               # a page with one of these means: refused
 skip_titles = []                 # whole titles that are no dates of this calendar, compared without case
@@ -432,8 +433,8 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
 - **A date that changes its feeds, not its content:** entering a feed that the
   previous release already had makes the date news in it (`updated_at` is
   renewed). Entering a feed that release did not have does not: a new feed holds
-  its dates from the first file on, its RSS starts empty, and nothing moves in
-  the feeds beside it. A date that comes back to a feed it once stood in raises
+  its dates from the first file on, its RSS only those that changed in the last
+  30 days anyway, and nothing moves in the feeds beside it. A date that comes back to a feed it once stood in raises
   its `SEQUENCE`, whatever took it out, because a calendar client may still
   hold it as cancelled.
 - **Properties:** `DTSTAMP`, `LAST-MODIFIED`, `SEQUENCE`, `SUMMARY`, `DTSTART`,
@@ -640,10 +641,12 @@ sandbox aborts the `read` step.
 ### Scheduled collection job (`python -m termine.collect_job` / `.github/workflows/termine-sources.yml`)
 
 For sources declared with `original.public = true` and `[release]`, a scheduled
-two-job workflow on `main` (every three hours by day — six runs between 04 and
-20 UTC — and `workflow_dispatch`, one non-cancelling concurrency group) fetches
-and reads those sources and publishes only their validated readings and fetch
-state:
+workflow on `main` (every three hours and `workflow_dispatch`, one
+non-cancelling concurrency group) fetches and reads those sources and publishes
+only their validated readings and fetch state. The sources are asked by day
+only: GitHub starts a schedule hours late, so job `daytime` looks at the clock,
+and a scheduled run that starts outside 04–20 UTC ends there, asking nobody.
+The other two jobs:
 
 - **Job `read` (`contents: read`):** loads the previous `fetch-state.json` from
   release `termine-readings` (when present), runs `python -m termine fetch

@@ -7,7 +7,8 @@ import logging
 import warnings
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, time
 from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -26,8 +27,10 @@ from event_feeds.models import (
     DEFAULT_MAX_BYTES,
     VALID_FETCH_STATES,
     VALID_FORMATS,
+    EventRecord,
     FetchMeta,
     FetchState,
+    LocalDateTime,
     Quirks,
     Reading,
     ReadOptions,
@@ -48,6 +51,7 @@ _ALLOWED_QUIRK_KEYS = frozenset(
     {
         "utc_is_local",
         "ignore_end",
+        "midnight_is_untimed",
         "empty_page_text",
         "refusal_texts",
         "skip_titles",
@@ -77,6 +81,7 @@ def _coerce_quirks(raw: Mapping[str, object] | Quirks | None) -> Quirks:
     return Quirks(
         utc_is_local=cast(bool, raw.get("utc_is_local", False)),
         ignore_end=cast(bool, raw.get("ignore_end", False)),
+        midnight_is_untimed=cast(bool, raw.get("midnight_is_untimed", False)),
         empty_page_text=cast(str, raw.get("empty_page_text", "")),
         refusal_texts=_normalize_str_tuple(raw.get("refusal_texts"), "quirks.refusal_texts"),
         skip_titles=_normalize_str_tuple(raw.get("skip_titles"), "quirks.skip_titles"),
@@ -219,6 +224,25 @@ def _validate_format(fmt: str) -> None:
         raise UnsupportedFormatError("unsupported calendar format")
 
 
+def _midnight_as_untimed(record: EventRecord) -> EventRecord:
+    """Give a single event that starts at 0:00 a date alone, with no end time.
+
+    A series keeps its times: its rule, exceptions and overrides are matched by them.
+    """
+    start = record.start
+    if (
+        not isinstance(start, LocalDateTime)
+        or start.at.time() != time(0, 0)
+        or record.rule is not None
+        or record.dates
+        or record.exdates
+        or record.recurrence_id is not None
+    ):
+        return record
+    end = None if isinstance(record.end, LocalDateTime) else record.end
+    return replace(record, start=start.at.date(), end=end)
+
+
 def read_bytes(
     data: bytes | None,
     *,
@@ -316,6 +340,8 @@ def read_bytes(
     final_state: State = raw_state
     if final_state == "not_a_calendar" and has_empty_marker(scan_text, quirks):
         final_state = "empty"
+    if quirks.midnight_is_untimed:
+        records = tuple(_midnight_as_untimed(record) for record in records)
 
     return Reading(
         fetched_at=fetch_meta.fetched_at,

@@ -313,6 +313,7 @@ class Quirks:
 
     utc_is_local: bool = False
     ignore_end: bool = False
+    midnight_is_untimed: bool = False
     empty_page_text: str = ""
     refusal_texts: tuple[str, ...] = ()
     skip_titles: tuple[str, ...] = ()
@@ -323,6 +324,8 @@ class Quirks:
             raise OptionsError("quirks.utc_is_local must be a boolean")
         if not isinstance(self.ignore_end, bool):
             raise OptionsError("quirks.ignore_end must be a boolean")
+        if not isinstance(self.midnight_is_untimed, bool):
+            raise OptionsError("quirks.midnight_is_untimed must be a boolean")
         if not isinstance(self.empty_page_text, str):
             raise OptionsError("quirks.empty_page_text must be a string")
         for field_name, items in (

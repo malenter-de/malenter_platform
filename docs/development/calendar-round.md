@@ -40,7 +40,8 @@ uv run --locked python -m termine read --instance instances/<name> --fetched <di
 
 Passing `--collected-only` selects only released, non-`page` sources with
 `original.public = true` (leaving every other source out). The scheduled
-two-job workflow `.github/workflows/termine-sources.yml` runs
+workflow `.github/workflows/termine-sources.yml` asks the sources by day only
+(a scheduled run that starts outside 04–20 UTC ends at once) and runs
 `python -m termine.collect_job read` (with `contents: read`, `bwrap` sandbox,
 handing only validated readings and cleaned `fetch-state.json` via a 1-day
 artifact so no original leaves the runner) and `python -m termine.collect_job

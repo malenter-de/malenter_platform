@@ -81,6 +81,7 @@ def _build_reader_options(
         "quirks": {
             "utc_is_local": source.quirks.utc_is_local,
             "ignore_end": source.quirks.ignore_end,
+            "midnight_is_untimed": source.quirks.midnight_is_untimed,
             "empty_page_text": source.quirks.empty_page_text,
             "refusal_texts": list(source.quirks.refusal_texts),
             "skip_titles": list(source.quirks.skip_titles),

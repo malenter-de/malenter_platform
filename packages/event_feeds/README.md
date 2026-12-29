@@ -21,8 +21,8 @@ contract (`spec/readings/event_feeds.md`).
   - `jsonld` — `schema.org` `Event` objects embedded in HTML via
     `<script type="application/ld+json">` using `beautifulsoup4`.
 - **Quirks (caller-configured, never switched by source name or URL):**
-  `utc_is_local`, `ignore_end`, `empty_page_text`, `refusal_texts`,
-  `skip_titles`, `cancelled_prefixes`.
+  `utc_is_local`, `ignore_end`, `midnight_is_untimed`, `empty_page_text`,
+  `refusal_texts`, `skip_titles`, `cancelled_prefixes`.
 - **Safety and privacy:**
   - Size limit enforced before parsing (`max_bytes`).
   - SHA-256 verification against fetch metadata before parsing.
