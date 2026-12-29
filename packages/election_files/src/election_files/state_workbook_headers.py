@@ -11,6 +11,7 @@ from election_files.reading import (
     ElectionFileError,
     ElectionKind,
     Option,
+    ReadingNote,
     ResultStatus,
     UnknownColumnError,
 )
@@ -475,8 +476,17 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
     el_kind, mixed, el_date, year, status, state_prefix = _infer_meta_from_title(
         title_lines, filename=filename, sheet_name=sheet.name
     )
-    if el_kind is None and "gkwg_size_class_code" in roles:
-        el_kind, mixed = "district_council", True
+    spec_notes: tuple[ReadingNote, ...] = ()
+    if el_kind is None:
+        spec_notes = (
+            ReadingNote(
+                code="election_kind_unstated",
+                message=(
+                    f"Workbook header in {filename} ({sheet.name}) does not state the election "
+                    "kind; election.kind is left null for the instance declaration to specify."
+                ),
+            ),
+        )
     return WorkbookSpec(
         data_start_idx=code_row_idx + 1,
         roles=roles,
@@ -487,7 +497,7 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
         year=year,
         result_status=status,
         state_prefix=state_prefix,
-        notes=(),
+        notes=spec_notes,
     )
 
 

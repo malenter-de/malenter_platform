@@ -240,6 +240,9 @@ at construction and JSON validation):
   `ambiguous_leitband_name` note. A companion-file district name is attached
   only when its unit kind matches (a polling district name is never attached to
   a postal district of the same number).
+- **Election kind is never guessed from a shared law column.** When a headed
+  workbook omits a title naming the election kind, `election.kind` stays `null`
+  with an `election_kind_unstated` note so the instance declaration supplies it.
 - **Official keys match on the whole 8-digit municipality key, never a suffix;
   missing keys are reported.** An 11- or 12-digit query key matches on the
   8-digit municipality key (AGS) so municipalities whose association code

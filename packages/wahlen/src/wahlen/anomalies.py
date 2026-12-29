@@ -52,7 +52,8 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "ambiguous_leitband_name",
         "empty_option_column",
         "key_association_changed",
-        # The reading says so in its fields as well (status, basis).
+        # The reading says so in its fields as well (status, basis, election kind).
+        "election_kind_unstated",
         "partial_repeat_election",
         "postal_mode_unstated",
         # Two printed figures disagree; the checks compare the figures themselves.
