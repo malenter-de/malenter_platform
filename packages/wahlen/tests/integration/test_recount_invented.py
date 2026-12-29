@@ -159,7 +159,7 @@ def test_repeated_figures_hold_and_turn_red(
 
 
 def test_recount_shares_no_code_with_the_readers() -> None:
-    for name in ("recount.py", "recount_sources.py", "recount_sums.py"):
+    for name in ("recount.py", "recount_references.py", "recount_sources.py", "recount_sums.py"):
         tree = ast.parse((SYSTEM / name).read_text(encoding="utf-8"))
         imported = {
             (node.module if isinstance(node, ast.ImportFrom) else alias.name).split(".")[0]

@@ -278,18 +278,43 @@ def test_state_totals_wahlen_sh_2022(wahlen_sh_archive: Path) -> None:
 
     f22, f22_opts = _all_basis(t22, "first_vote")
     assert (f22.entitled, f22.voters, f22.invalid, f22.valid) == (2314417, 1396747, 17895, 1378852)
-    assert f22_opts["CDU"] == 577506
-    assert f22_opts["SPD"] == 284373
-    assert f22_opts["GRÜNE"] == 260122
-    assert f22_opts["FDP"] == 84520
-    assert f22_opts["SSW"] == 48551
-    assert f22_opts["Einzelbewerber:in"] == 1656
+    assert f22_opts == {
+        "CDU": 577506,
+        "SPD": 284373,
+        "GRÜNE": 260122,
+        "FDP": 84520,
+        "AfD": 62413,
+        "DIE LINKE": 29739,
+        "SSW": 48551,
+        "FREIE WÄHLER": 13803,
+        "Die PARTEI": 3096,
+        "Z.": 442,
+        "dieBasis": 9684,
+        "Die Humanisten": 302,
+        "Volt": 1896,
+        "Bündnis C": 154,
+        "FAMILIE": 227,
+        "LKR": 368,
+        "Einzelbewerber:in": 1656,
+    }
 
     s22, s22_opts = _all_basis(t22, "second_vote")
     assert (s22.entitled, s22.voters, s22.invalid, s22.valid) == (2314417, 1396747, 9349, 1387398)
-    assert s22_opts["CDU"] == 601964
-    assert s22_opts["SPD"] == 221496
-    assert s22_opts["GRÜNE"] == 254158
-    assert s22_opts["FDP"] == 88593
-    assert s22_opts["SSW"] == 79301
-    assert s22_opts["AfD"] == 61141
+    assert s22_opts == {
+        "CDU": 601964,
+        "SPD": 221496,
+        "GRÜNE": 254158,
+        "FDP": 88593,
+        "AfD": 61141,
+        "DIE LINKE": 23054,
+        "SSW": 79301,
+        "PIRATEN": 4753,
+        "FREIE WÄHLER": 8190,
+        "Die PARTEI": 10292,
+        "Z.": 1692,
+        "dieBasis": 15400,
+        "Die Humanisten": 1603,
+        "Gesundheitsforschung": 1319,
+        "Tierschutzpartei": 10227,
+        "Volt": 4215,
+    }
