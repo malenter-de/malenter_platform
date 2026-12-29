@@ -67,6 +67,13 @@ export interface PartyRowsLegendArea {
 	readonly shape: ReferenceMarkShape;
 }
 
+export interface PartyRowsSparklineRefArea {
+	readonly areaKey: string;
+	readonly name: string;
+	readonly style: "dotted" | "dashed";
+	readonly legendText: string;
+}
+
 export interface PartyRowsModel {
 	readonly heading: string;
 	readonly countingBasis: CountingBasisModel;
@@ -81,6 +88,7 @@ export interface PartyRowsModel {
 	readonly hasMunicipalityMark: boolean;
 	readonly municipalityLegendLabel: string | null;
 	readonly referenceAreas: readonly PartyRowsLegendArea[];
+	readonly sparklineReferenceAreas: readonly PartyRowsSparklineRefArea[];
 	readonly visibleRows: readonly PartyRowItem[];
 	readonly foldedRows: readonly PartyRowItem[];
 	readonly foldedSummary: string;
@@ -248,6 +256,7 @@ export function buildPartyRowsModel(params: {
 			}[];
 		}
 	>();
+	const sparkRefAliasesByParty = new Map<string, Map<string, Set<string>>>();
 	let timelineDates: string[] = [];
 	let colSparklineLabel: string | null = null;
 	if (history && (contest.kind === "first_vote" || contest.kind === "second_vote" || contest.kind === "single")) {
@@ -265,12 +274,20 @@ export function buildPartyRowsModel(params: {
 				const lastYear = isoYear(timelineDates.at(-1) ?? timelineDates[0]);
 				colSparklineLabel = fill(fr.colSparkline, { from: firstYear, to: lastYear });
 				for (const s of matchingSeries) {
+					const aliasMap = new Map<string, Set<string>>();
 					const refLines = history.reference_series
 						.map((rs) => {
 							const matchRef = rs.series.find(
 								(item) => item.contest === contest.kind && item.party.key === s.party.key,
 							);
 							if (!matchRef) return null;
+							const aliases = new Set<string>();
+							for (const p of matchRef.points) {
+								if (p.share_percent !== null && p.printed_name && p.printed_name !== s.party.short_name) {
+									aliases.add(p.printed_name);
+								}
+							}
+							if (aliases.size > 0) aliasMap.set(rs.area.key, aliases);
 							return {
 								areaKey: rs.area.key,
 								points: matchRef.points.map((p) => ({
@@ -281,6 +298,7 @@ export function buildPartyRowsModel(params: {
 							};
 						})
 						.filter((item): item is NonNullable<typeof item> => item !== null);
+					if (aliasMap.size > 0) sparkRefAliasesByParty.set(s.party.key, aliasMap);
 					sparkSeriesByParty.set(s.party.key, {
 						points: s.points.map((p) => ({ date: p.date, value: p.share_percent, joined: p.joined })),
 						refLines,
@@ -488,6 +506,45 @@ export function buildPartyRowsModel(params: {
 	const ppFoldSegments =
 		showPpFold && hasComparison && termTracker ? annotateTextWithTerms(fr.ppFoldText, termTracker) : undefined;
 
+	const hasSparklines = colSparklineLabel !== null && visibleRows.some((r) => r.geometry.sparkline !== undefined);
+	const sparklineReferenceAreas: PartyRowsSparklineRefArea[] = [];
+	if (hasSparklines && history) {
+		const visiblePartyKeys = new Map<string, string>();
+		for (const opt of contest.options) {
+			if (!opt.folded && opt.party_key) {
+				visiblePartyKeys.set(opt.party_key, opt.printed_short ?? opt.printed_name);
+			}
+		}
+		const usedAreaKeys = new Set<string>();
+		for (const row of visibleRows) {
+			for (const rl of row.geometry.sparkline?.refLines ?? []) {
+				if (rl.points.some((p) => p.value !== null)) usedAreaKeys.add(rl.areaKey);
+			}
+		}
+		for (const rs of history.reference_series) {
+			if (!usedAreaKeys.has(rs.area.key)) continue;
+			const name = rs.area.name[locale];
+			const aliasParts: string[] = [];
+			for (const [partyKey, ownLabel] of visiblePartyKeys) {
+				const aliases = sparkRefAliasesByParty.get(partyKey)?.get(rs.area.key);
+				if (!aliases) continue;
+				for (const refAlias of aliases) {
+					const part = fill(fr.legendSparklineAliasItem, { own: ownLabel, ref: refAlias });
+					if (!aliasParts.includes(part)) aliasParts.push(part);
+				}
+			}
+			sparklineReferenceAreas.push({
+				areaKey: rs.area.key,
+				name,
+				style: sparklineReferenceAreas.length === 0 ? "dotted" : "dashed",
+				legendText:
+					aliasParts.length > 0
+						? fill(fr.legendSparklineRefWithAlias, { area: name, aliases: aliasParts.join(", ") })
+						: fill(fr.legendSparklineRef, { area: name }),
+			});
+		}
+	}
+
 	return {
 		heading,
 		countingBasis,
@@ -497,11 +554,12 @@ export function buildPartyRowsModel(params: {
 		colShareSegments,
 		colChangeLabel,
 		colSparklineLabel,
-		hasSparklines: colSparklineLabel !== null && visibleRows.some((r) => r.geometry.sparkline !== undefined),
+		hasSparklines,
 		timelineDates,
 		hasMunicipalityMark,
 		municipalityLegendLabel: hasMunicipalityMark ? fill(fr.legendMunicipality, { municipality: areaName }) : null,
 		referenceAreas,
+		sparklineReferenceAreas,
 		visibleRows,
 		foldedRows,
 		foldedSummary,

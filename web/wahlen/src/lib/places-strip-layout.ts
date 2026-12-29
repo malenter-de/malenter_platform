@@ -150,14 +150,14 @@ export function computePlacesStripLayout(
 	const xForValue = (v: number): number => round1(plotLeft + (Math.max(0, Math.min(xMax, v)) / xMax) * plotWidth);
 
 	const isNarrow = options.width <= 420;
-	const dotR = isNarrow ? 5.2 : 5.6;
+	const dotR = isNarrow ? 5.0 : 5.6;
 	const selectedR = round1(dotR * 1.45);
 	const focusR = round1(dotR * 2.15);
-	const minSep = dotR * 2.15;
-	const slotStep = dotR * 0.62;
-	const topHeadroom = anyRefMarks ? 11 : 4;
-	const bottomPad = 4;
-	const minHeight = isNarrow ? 54 : 58;
+	const minSep = dotR * 2.05;
+	const slotStep = dotR * 0.56;
+	const topHeadroom = anyRefMarks ? 10 : 3;
+	const bottomPad = 3;
+	const minHeight = isNarrow ? 52 : 58;
 
 	const defaultSlug = options.defaultPlaceSlug ?? "";
 

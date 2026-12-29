@@ -3,16 +3,16 @@
    prefers-reduced-motion. */
 
 .strip-card {
-	padding: clamp(0.8rem, 2.2vw, 1.35rem);
+	padding: clamp(0.65rem, 2vw, 1.3rem);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: 0.5rem;
+	gap: 0.36rem;
 	min-width: 0;
 }
 
 .strip-head {
 	display: grid;
-	gap: 0.35rem;
+	gap: 0.25rem;
 }
 
 .strip-finding {
@@ -57,10 +57,10 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.25rem 1rem;
+	gap: 0.15rem 0.85rem;
 	font-size: 0.82rem;
 	color: var(--muted);
-	line-height: 1.4;
+	line-height: 1.35;
 }
 
 .strip-legend-item {
@@ -104,15 +104,15 @@
 }
 
 .st-row {
-	padding-block: 0.34rem 0.3rem;
+	padding-block: 0.16rem 0.14rem;
 	border-bottom: 1px solid var(--arbo-hairline);
 	display: grid;
-	gap: 0.12rem;
+	gap: 0.04rem;
 	min-width: 0;
 }
 
 .st-row:first-child {
-	padding-top: 0.15rem;
+	padding-top: 0.1rem;
 }
 
 .st-hd {
@@ -120,8 +120,8 @@
 	flex-wrap: wrap;
 	justify-content: space-between;
 	align-items: baseline;
-	gap: 0.15rem 0.65rem;
-	line-height: 1.25;
+	gap: 0.08rem 0.55rem;
+	line-height: 1.2;
 }
 
 .st-name-wrap {
@@ -260,10 +260,10 @@
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: space-between;
-	gap: 0.15rem 1rem;
-	font-size: 0.8rem;
+	gap: 0.08rem 0.85rem;
+	font-size: 0.79rem;
 	color: var(--muted);
-	line-height: 1.3;
+	line-height: 1.22;
 }
 
 .st-ends span:last-child {

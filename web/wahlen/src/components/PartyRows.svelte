@@ -47,7 +47,10 @@ const layout = $derived(
 
 const visibleLayoutById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 const foldedLayoutById = $derived(new Map(layout.foldedRows.map((r) => [r.id, r])));
-const hasLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.length > 0);
+const sparkRefStyleByKey = $derived(new Map(model.sparklineReferenceAreas.map((a) => [a.areaKey, a.style])));
+const hasBarLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.length > 0);
+const hasSparkLegend = $derived(model.hasSparklines && model.sparklineReferenceAreas.length > 0);
+const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 </script>
 
 {#snippet renderRefMarkSvg(shape: ReferenceMarkShape, cssClass: string)}
@@ -164,7 +167,7 @@ const hasLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.len
 						<path class="pr-spark-grid" d="M0 50H100" />
 						{#each geom.sparkline.refSegments as refSeg (refSeg.areaKey)}
 							{#each refSeg.segments as seg, sIdx (sIdx)}
-								<path class="pr-spark-ref" d={seg} />
+								<path class={`pr-spark-ref is-${sparkRefStyleByKey.get(refSeg.areaKey) ?? "dotted"}`} d={seg} />
 							{/each}
 						{/each}
 						{#each geom.sparkline.segments as seg, sIdx (sIdx)}
@@ -185,6 +188,7 @@ const hasLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.len
 	data-party-rows
 	data-has-comparison={model.hasComparison ? "true" : "false"}
 	data-bar-scale-max={layout.barScaleMax}
+	data-spark-scale-max={model.hasSparklines ? layout.sparkScaleMax : undefined}
 >
 	{#if showBasis}
 		<CountingBasis model={model.countingBasis} />
@@ -235,11 +239,16 @@ const hasLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.len
 					{/each}
 				</div>
 			{/if}
+			{#if model.hasSparklines}
+				<div class="pr-axis-spark tnum" data-spark-scale>
+					{fill(fr.sparkScaleAxis, { max: layout.sparkScaleMax })}
+				</div>
+			{/if}
 		</div>
 	</div>
 
 	{#if hasLegend}
-		<p class="pr-key" data-party-rows-legend>
+		<p class="pr-key" class:pr-key-spark-only={!hasBarLegend && hasSparkLegend} data-party-rows-legend>
 			{#if model.hasMunicipalityMark && model.municipalityLegendLabel}
 				<span class="pr-key-item">
 					<span class="pr-key-tick" aria-hidden="true"></span>
@@ -252,6 +261,16 @@ const hasLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.len
 					<span>{fill(fr.legendReference, { area: area.name })}</span>
 				</span>
 			{/each}
+			{#if hasSparkLegend}
+				{#each model.sparklineReferenceAreas as sparkArea (sparkArea.areaKey)}
+					<span class="pr-key-item pr-key-spark-ref" data-legend-spark-ref={sparkArea.areaKey}>
+						<svg class="pr-key-line-svg" viewBox="0 0 22 6" width="22" height="6" aria-hidden="true" focusable="false">
+							<line class={`pr-key-line is-${sparkArea.style}`} x1="1" y1="3" x2="21" y2="3" />
+						</svg>
+						<span>{sparkArea.legendText}</span>
+					</span>
+				{/each}
+			{/if}
 			<span class="pr-key-item">{fr.legendSameBasis}</span>
 		</p>
 	{/if}
@@ -273,21 +292,18 @@ const hasLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.len
 	{/if}
 
 	{#if model.uncomparedReasons.length > 0}
-		<div class="breaks-panel pr-reasons" data-uncompared-reasons>
-			<p class="breaks-heading">{fr.reasonsHeading}</p>
-			<ul class="breaks-list">
+		<div class="pr-reasons" data-uncompared-reasons>
+			<ul class="pr-reasons-list" aria-label={fr.reasonsHeading}>
 				{#each model.uncomparedReasons as item (item.key)}
-					<li class="break-item">
-						<span class="break-text">
-							{#if !item.isShared && item.partyLabels.length > 0}
-								<strong lang={dataLang}>{`${item.partyLabels.join(", ")}:`}</strong>{" "}
-							{/if}
-							{#if item.reasonSegments}
-								<TermText segments={item.reasonSegments} />
-							{:else}
-								{item.reason}
-							{/if}
-						</span>
+					<li class="pr-reason-item">
+						{#if !item.isShared && item.partyLabels.length > 0}
+							<strong lang={dataLang}>{`${item.partyLabels.join(", ")}:`}</strong>{" "}
+						{/if}
+						{#if item.reasonSegments}
+							<TermText segments={item.reasonSegments} />
+						{:else}
+							{item.reason}
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -322,21 +338,18 @@ const hasLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.len
 					</ul>
 				</div>
 				{#if model.foldedUncomparedReasons.length > 0}
-					<div class="breaks-panel pr-reasons" data-folded-uncompared-reasons>
-						<p class="breaks-heading">{fr.reasonsHeading}</p>
-						<ul class="breaks-list">
+					<div class="pr-reasons pr-reasons-folded" data-folded-uncompared-reasons>
+						<ul class="pr-reasons-list" aria-label={fr.reasonsHeading}>
 							{#each model.foldedUncomparedReasons as item (item.key)}
-								<li class="break-item">
-									<span class="break-text">
-										{#if !item.isShared && item.partyLabels.length > 0}
-											<strong lang={dataLang}>{`${item.partyLabels.join(", ")}:`}</strong>{" "}
-										{/if}
-										{#if item.reasonSegments}
-											<TermText segments={item.reasonSegments} />
-										{:else}
-											{item.reason}
-										{/if}
-									</span>
+								<li class="pr-reason-item">
+									{#if !item.isShared && item.partyLabels.length > 0}
+										<strong lang={dataLang}>{`${item.partyLabels.join(", ")}:`}</strong>{" "}
+									{/if}
+									{#if item.reasonSegments}
+										<TermText segments={item.reasonSegments} />
+									{:else}
+										{item.reason}
+									{/if}
 								</li>
 							{/each}
 						</ul>

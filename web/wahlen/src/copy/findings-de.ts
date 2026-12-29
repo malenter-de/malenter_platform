@@ -102,6 +102,10 @@ export const findingsDe = {
 		legendMunicipality: "ganz {municipality}",
 		legendReference: "{area}",
 		legendSameBasis: "gleich gezählt",
+		sparkScaleAxis: "0 bis {max}\u00A0%",
+		legendSparklineRef: "{area} im Verlauf",
+		legendSparklineRefWithAlias: "{area} im Verlauf ({aliases})",
+		legendSparklineAliasItem: "{own} gegen {ref}",
 		ppFoldSummary: "Was sind Prozentpunkte?",
 		ppFoldText:
 			"Prozentpunkte zeigen den Unterschied zwischen zwei Prozentzahlen: Steigt ein Anteil von 20,0 % auf 25,0 %, sind das +5,0 Prozentpunkte. Gerechnet wird mit den genauen Stimmenzahlen; beim Nachrechnen mit gerundeten Anteilen kann ein Zehntel abweichen.",

@@ -104,6 +104,10 @@ export const findingsEn: FindingsCopy = {
 		legendMunicipality: "all of {municipality}",
 		legendReference: "{area}",
 		legendSameBasis: "counted the same way",
+		sparkScaleAxis: "0 to {max}%",
+		legendSparklineRef: "{area} over time",
+		legendSparklineRefWithAlias: "{area} over time ({aliases})",
+		legendSparklineAliasItem: "{own} against {ref}",
 		ppFoldSummary: "What are percentage points?",
 		ppFoldText:
 			"Percentage points measure the difference between two percentages: a share rising from 20.0% to 25.0% is a change of +5.0 percentage points. Changes are calculated from exact vote counts; checking with rounded shares can differ by a tenth.",
