@@ -21,6 +21,8 @@ REASON_REFERENCE_MIXED_POSTAL = BilingualText(
 )
 
 _BALLOTS_DIFF_RE = re.compile(r"by ([+-]\d+)\b")
+_BALLOTS_CONTEST_RE = re.compile(r"\((first_vote|second_vote|single)\)\s*$")
+_CONTEST_ORDER = ("first_vote", "second_vote", "single")
 _CONTEST_LABEL_DE: Mapping[str, str] = {
     "first_vote": "Erststimmen",
     "second_vote": "Zweitstimmen",
@@ -33,52 +35,114 @@ _CONTEST_LABEL_EN: Mapping[str, str] = {
 }
 
 
+def _distinct_row_count(notes: Sequence[NoteRow]) -> int:
+    refs = {n.source_ref for n in notes if n.source_ref is not None}
+    no_ref = sum(1 for n in notes if n.source_ref is None)
+    return len(refs) + no_ref
+
+
+def _format_contest_diff_clause(contest: str | None, total_diff: int | None) -> tuple[str, str]:
+    de_lbl = _CONTEST_LABEL_DE.get(contest or "", "Stimmen")
+    en_lbl = _CONTEST_LABEL_EN.get(contest or "", "votes")
+    if total_diff is None or total_diff == 0:
+        return (de_lbl, en_lbl)
+    mag = abs(total_diff)
+    b_de = "Stimme" if mag == 1 else "Stimmen"
+    b_en = "ballot" if mag == 1 else "ballots"
+    sign = "-" if total_diff < 0 else "+"
+    return (f"{de_lbl}: {sign}{mag} {b_de}", f"{en_lbl}: {sign}{mag} {b_en}")
+
+
 def ballots_voters_mismatch_reason(notes: Sequence[NoteRow]) -> BilingualText | None:
     """Format a bilingual explanation when reference rows have invalid + valid != voters."""
     mm = [n for n in notes if n.code == "ballots_voters_mismatch"]
     if not mm:
         return None
-    count = len(mm)
-    diffs = [int(m.group(1)) for n in mm if (m := _BALLOTS_DIFF_RE.search(n.message)) is not None]
-    total_diff = sum(diffs) if len(diffs) == count else None
-    row_de = "Zeile" if count == 1 else "Zeilen"
-    row_en = "row" if count == 1 else "rows"
-    if total_diff is None or total_diff == 0:
+    row_count = _distinct_row_count(mm)
+    row_de = "Zeile" if row_count == 1 else "Zeilen"
+    row_en = "row" if row_count == 1 else "rows"
+
+    by_contest: dict[str | None, list[NoteRow]] = {}
+    for n in mm:
+        cm = _BALLOTS_CONTEST_RE.search(n.message)
+        ck = cm.group(1) if cm is not None else None
+        by_contest.setdefault(ck, []).append(n)
+
+    ordered_contests = sorted(
+        by_contest,
+        key=lambda c: (_CONTEST_ORDER.index(c) if c in _CONTEST_ORDER else 99, c or ""),
+    )
+
+    if len(ordered_contests) == 1:
+        ck = ordered_contests[0]
+        group = by_contest[ck]
+        diffs = [
+            int(m.group(1)) for n in group if (m := _BALLOTS_DIFF_RE.search(n.message)) is not None
+        ]
+        total_diff = sum(diffs) if len(diffs) == len(group) else None
+        ck_key = ck or ""
+        vote_de_label = _CONTEST_LABEL_DE.get(ck_key)
+        vote_de = f" bei den {vote_de_label}" if vote_de_label is not None else ""
+        vote_en = _CONTEST_LABEL_EN.get(ck_key, "votes")
+        if total_diff is None or total_diff == 0:
+            return BilingualText(
+                de=(
+                    f"In {row_count} {row_de} der amtlichen Datei weicht{vote_de} die Summe aus "
+                    "ungültigen und gültigen Stimmen von der Zahl der Wählerinnen und Wähler ab "
+                    "(Zahlen unverändert übernommen)."
+                ),
+                en=(
+                    f"In {row_count} {row_en} of the official file, invalid plus valid {vote_en} "
+                    "differ from voters (figures kept unchanged)."
+                ),
+            )
+        mag = abs(total_diff)
+        ballot_de = "Stimme" if mag == 1 else "Stimmen"
+        ballot_en = "ballot" if mag == 1 else "ballots"
+        if total_diff < 0:
+            return BilingualText(
+                de=(
+                    f"In {row_count} {row_de} der amtlichen Datei bleibt{vote_de} die Summe aus "
+                    f"ungültigen und gültigen Stimmen um insgesamt {mag} {ballot_de} hinter der "
+                    "Zahl der Wählerinnen und Wähler zurück (Zahlen unverändert übernommen)."
+                ),
+                en=(
+                    f"In {row_count} {row_en} of the official file, invalid plus valid {vote_en} "
+                    f"fall {mag} {ballot_en} short of voters (figures kept unchanged)."
+                ),
+            )
         return BilingualText(
             de=(
-                f"In {count} {row_de} der amtlichen Datei weicht die Summe aus ungültigen und "
-                "gültigen Stimmen von der Zahl der Wählerinnen und Wähler ab "
-                "(Zahlen unverändert übernommen)."
+                f"In {row_count} {row_de} der amtlichen Datei übersteigt{vote_de} die Summe aus "
+                f"ungültigen und gültigen Stimmen die Zahl der Wählerinnen und Wähler um "
+                f"insgesamt {mag} {ballot_de} (Zahlen unverändert übernommen)."
             ),
             en=(
-                f"In {count} {row_en} of the official file, invalid plus valid votes differ from "
-                "voters (figures kept unchanged)."
+                f"In {row_count} {row_en} of the official file, invalid plus valid {vote_en} "
+                f"exceed voters by {mag} {ballot_en} (figures kept unchanged)."
             ),
         )
-    mag = abs(total_diff)
-    ballot_de = "Stimme" if mag == 1 else "Stimmen"
-    ballot_en = "ballot" if mag == 1 else "ballots"
-    if total_diff < 0:
-        return BilingualText(
-            de=(
-                f"In {count} {row_de} der amtlichen Datei bleibt die Summe aus ungültigen und "
-                f"gültigen Stimmen um insgesamt {mag} {ballot_de} hinter der Zahl der "
-                "Wählerinnen und Wähler zurück (Zahlen unverändert übernommen)."
-            ),
-            en=(
-                f"In {count} {row_en} of the official file, invalid plus valid votes fall "
-                f"{mag} {ballot_en} short of voters (figures kept unchanged)."
-            ),
-        )
+
+    clauses_de: list[str] = []
+    clauses_en: list[str] = []
+    for ck in ordered_contests:
+        group = by_contest[ck]
+        diffs = [
+            int(m.group(1)) for n in group if (m := _BALLOTS_DIFF_RE.search(n.message)) is not None
+        ]
+        total_diff = sum(diffs) if len(diffs) == len(group) else None
+        c_de, c_en = _format_contest_diff_clause(ck, total_diff)
+        clauses_de.append(c_de)
+        clauses_en.append(c_en)
     return BilingualText(
         de=(
-            f"In {count} {row_de} der amtlichen Datei übersteigt die Summe aus ungültigen und "
-            f"gültigen Stimmen die Zahl der Wählerinnen und Wähler um insgesamt "
-            f"{mag} {ballot_de} (Zahlen unverändert übernommen)."
+            f"In {row_count} {row_de} der amtlichen Datei weicht die Summe aus ungültigen und "
+            "gültigen Stimmen von der Zahl der Wählerinnen und Wähler ab "
+            f"({'; '.join(clauses_de)}; Zahlen unverändert übernommen)."
         ),
         en=(
-            f"In {count} {row_en} of the official file, invalid plus valid votes exceed voters "
-            f"by {mag} {ballot_en} (figures kept unchanged)."
+            f"In {row_count} {row_en} of the official file, invalid plus valid votes differ from "
+            f"voters ({'; '.join(clauses_en)}; figures kept unchanged)."
         ),
     )
 
