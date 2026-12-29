@@ -63,6 +63,7 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "source_remark",
         "companion_remark",
         "headerless_layout",
+        "no_printed_percents",
         # Parts of a workbook that hold no row of a district.
         "extra_sheet_ignored",
         "skipped_formula_total",
@@ -76,6 +77,7 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "missing_turnout_figure",
         "mixed_postal_basis",
         "municipality_level_mixed_postal",
+        "postal_excluded_in_reference",
         "postal_included_in_ballot_boxes",
         "sub_state_coverage_only",
         "unsplit_postal_basis",

@@ -20,6 +20,7 @@ import { csvDataHref, serializeCsv } from "./csv.ts";
 import { formatPoints, formatSignedCount, isoYear } from "./format.ts";
 import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
+import { pointsWithContest } from "./routes.ts";
 
 export interface TimelineElectionInfo {
 	readonly slug: string;
@@ -402,11 +403,13 @@ export function buildHistoryChangesTableModel(params: {
 }): HistoryChangesTableModel | null {
 	return buildChangesTableModel({
 		contestSeries: params.history.series.filter((s) => s.contest === params.activeContest),
-		rawTimeline: params.history.turnout.points.map((pt) => ({
-			slug: pt.election,
-			date: pt.date,
-			year: isoYear(pt.date),
-		})),
+		rawTimeline: pointsWithContest(params.history.turnout.points, params.history.series, params.activeContest).map(
+			(pt) => ({
+				slug: pt.election,
+				date: pt.date,
+				year: isoYear(pt.date),
+			}),
+		),
 		activeContest: params.activeContest,
 		kind: params.history.kind,
 		catalogue: params.catalogue,
@@ -428,7 +431,7 @@ export function buildPlaceChangesTableModel(params: {
 	if (!kindEntry) return null;
 	return buildChangesTableModel({
 		contestSeries: kindEntry.series.filter((s) => s.contest === params.activeContest),
-		rawTimeline: kindEntry.turnout.points.map((pt) => ({
+		rawTimeline: pointsWithContest(kindEntry.turnout.points, kindEntry.series, params.activeContest).map((pt) => ({
 			slug: pt.election,
 			date: pt.date,
 			year: isoYear(pt.date),

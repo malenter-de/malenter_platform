@@ -6,14 +6,19 @@
 > the internal `wahlen` database, places, checks, answers, release and freeze
 > (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)),
-> 36 official elections for Malente (Bundestag back to 1980 with Germany
-> beside them, eight villages from 1983 except 1990; state elections back to
-> 1996 with Schleswig-Holstein beside them on the same counting basis — single-vote
-> 1996 continuing into the two-vote second-vote line — and county elections back to
-> 1994 using kept copies of the office's
-> older files (`channel = "mirror"`, 1996/2000/2012/2013) and 2024 Excel
-> transcriptions of printed reports (`channel = "transcribed"`, 1994/1998/2003)
-> kept by GERDA; municipal and European elections from 2008/2009),
+> 60 official elections for Malente (Bundestag back to 1972 — 1972/1976 from
+> printed reports, 1980–2025 with Germany beside them, eight villages from
+> 1983 except 1990; state elections back to 1954 — 1954 and 1979–1992 from
+> printed reports with Schleswig-Holstein beside them, 1958–1975 named as a
+> gap, 1996–2022 per district with Schleswig-Holstein beside them on the same
+> counting basis and single-vote 1954–1996 continuing into the two-vote
+> second-vote line; European elections 1984–1999 from printed reports with
+> Amt postal split and 2009–2024 per district, 2004 named as a gap; county
+> elections back to 1974 — 1974–1990 from printed reports, 1994/1998/2003
+> from 2024 Excel transcriptions kept by GERDA (`channel = "transcribed"`),
+> 2008–2023 per district with 2013 and state 1996/2000/2012 from kept office
+> files (`channel = "mirror"`); municipal council seats back to 1974 from
+> printed reports plus 2003/2013 and votes for 2008/2018/2023),
 > the independent recount (`wa-proof`), and `web/wahlen` with Start (slim next-election strip, latest election opening
 > with headline finding sentences, counting basis, unified party rows with
 > change and larger-area reference marks, places, latest of other kinds,
@@ -50,8 +55,7 @@
 > `.ics` calendar, Direct votes (`/abstimmungen/`), Data (`/daten/`), Method
 > (`/methode/`), Glossary (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and
 > `/openapi.yaml`. Still to come: shared web package extraction
-> (`web-shared`) and the remaining printed reports back to 1954
-> (`wa-history-reports`). What is decided already stands in
+> (`web-shared`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
@@ -75,7 +79,7 @@ It holds **official results only.** No forecast, no exit poll, no comment.
 | Readers apart? | **Yes, further than for the budget:** a package of its own that turns files into one neutral form and knows neither the database nor a municipality |
 | Other municipalities? | **By configuration.** The files of the Bundeswahlleiterin cover the whole country, those of the statistical office the whole state. A second municipality is its key, its places, its local voter groups and its dates; only its own tables and its county's pages may need a reader more |
 | Are there direct votes here? | **A few:** one Bürgerentscheid (2014) and two state referendums (1997, 1998). They get a page that also says what is missing |
-| How far back? | **Per polling district to 1983 for the Bundestag, to 2005 for the Landtag, to 2008 for the Kreistag, to 2009 for Europe; for the municipality as a whole to 1972.** The municipal election is the thin part: votes for 2008, 2018 and 2023 only, for the others at most seats |
+| How far back? | **Per polling district to 1983 for the Bundestag, to 2005 for the Landtag, to 2008 for the Kreistag, to 2009 for Europe; for the municipality as a whole to 1954.** The municipal election is the thin part: votes for 2008, 2018 and 2023 only, for the others at most seats |
 | Voter transitions? | **Gains and losses yes, exactly. Transitions between parties no,** not for Malente: sixteen districts cannot carry an estimate ("Voter transitions" below) |
 
 ## Rules of the presentation

@@ -1,0 +1,124 @@
+# Printed statistical reports (Statistische Berichte B VII) of the
+# Statistisches Landesamt Schleswig-Holstein, 1954 to 2003, digitized as PDFs
+# in the Statistische Bibliothek (Statistische Ämter des Bundes und der Länder).
+# Archived in the dataset catalogue as STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH
+# (~/code/infra/datasets). Originals are never redistributed; figures for
+# 1954–1999 are read twice visually from the scans into verified JSON
+# transcriptions under instances/malente/elections/transcriptions/.
+id = "wahlen_statistische_bibliothek"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher named itself at publication.
+title = "Statistische Berichte B VII zu Wahlen in Schleswig-Holstein (1954–1999, Statistische Bibliothek)"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+address = "https://www.statistischebibliothek.de/"
+terms = "Printed statistical reports of Statistisches Landesamt Schleswig-Holstein (electronic distribution reserved by the publisher; figures read twice from the official scans and cited with page references, originals never served)."
+
+[manual_check]
+month = 10
+reason = "Historical printed statistical reports archived in the Statistische Bibliothek; check annually whether Statistikamt Nord publishes machine-readable tables for pre-2000 elections."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_statistische_bibliothek.toml"
+catalogue = "STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH"
+
+[load]
+archive = "statistische_bibliothek"
+order = 96
+
+[[load.documents]]
+path = "bundestag-1972-1976/B_VII_1_5_1972.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "bundestag-1972-1976/B_VII_1_5_1976.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "bundestag-2002/B_VII_1_5_2002.pdf"
+skip_reason = "Reference report for Bundestag 2002; machine-readable polling-district ZIP from Die Bundeswahlleiterin is primary."
+
+[[load.documents]]
+path = "europa-1984-1999/B_VII_5_5_1984.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "europa-1984-1999/B_VII_5_5_1989.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "europa-1984-1999/B_VII_5_5_1994.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "europa-1984-1999/B_VII_5_5_1999.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "landtag-1954-1996/1226-1-7-80-9-54.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "landtag-1954-1996/B_VII_2_5_1979.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "landtag-1954-1996/B_VII_2_5_1983.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "landtag-1954-1996/B_VII_2_5_1987.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "landtag-1954-1996/B_VII_2_5_1988.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "landtag-1954-1996/B_VII_2_5_1992.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "landtag-1954-1996/B_VII_2_5_1996.pdf"
+skip_reason = "Printed reference report for state election 1996; polling-district workbook in GERDA/WAHLDATEIEN_SH is primary."
+
+[[load.documents]]
+path = "kommunal-1974-1998/B_VII_3_5_1974.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "kommunal-1974-1998/B_VII_3_5_1978.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "kommunal-1974-1998/B_VII_3_5_1982.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "kommunal-1974-1998/B_VII_3_5_1986.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "kommunal-1974-1998/B_VII_3_5_1990.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "kommunal-1974-1998/B_VII_3_5_1994.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "kommunal-1974-1998/B_VII_3_5_1998_T1.pdf"
+skip_reason = "Printed reference report for county election 1998; verified Excel table in GERDA/WAHLDATEIEN_SH is primary."
+
+[[load.documents]]
+path = "kommunal-1974-1998/B_VII_3_5_1998_T2.pdf"
+fetched_at = "2026-12-27"
+
+[[load.documents]]
+path = "kommunal-2003/B_VII_3_-_5_2003_T1.pdf"
+skip_reason = "Printed reference report for county election 2003; verified Excel table in GERDA/WAHLDATEIEN_SH is primary."
+
+[[load.documents]]
+path = "kommunal-2003/B_VII_3_-_5_2003_T2.pdf"
+skip_reason = "Printed seats-only report for municipal election 2003; seats are already recorded in council.toml."

@@ -160,6 +160,18 @@ def gerda_archive() -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def statistische_bibliothek_archive() -> Path:
+    """Return the printed SH statistical reports archive when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE does not exist: {path}")
+    return path
+
+
 def make_source(
     source_id: str,
     *,

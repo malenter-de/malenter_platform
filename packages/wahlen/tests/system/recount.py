@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import recount_references as ref_recount
 import recount_sources as src
 import recount_sums
+import recount_transcriptions as tx_recount
 
 DEFAULT_SEED = 20261227
 
@@ -278,6 +279,15 @@ def _compare_districts(
             )
 
 
+# Old reports cut their column headings; the answers write the group out.
+_READABLE = {
+    "GRUENE": "GRÜNE",
+    "F.D.P.": "FDP",
+    "WAEHLERGRUPP.": "Wählergruppen",
+    "WAEHLERGRUPPEN": "Wählergruppen",
+}
+
+
 def compare_seats(tally: Tally, answer: dict, seats: Mapping) -> None:
     """Compare the council's seats where the original prints them."""
     published = answer["seats"]
@@ -285,24 +295,55 @@ def compare_seats(tally: Tally, answer: dict, seats: Mapping) -> None:
         tally.missing("seats: printed by the original, not published")
         return
     keys = {o["printed_name"]: o["party_key"] for c in answer["result"] for o in c["options"]}
-    groups = {g["party_key"]: g for g in published["groups"]}
+    groups_by_key = {
+        g["party_key"]: g for g in published["groups"] if g.get("party_key") is not None
+    }
+    groups_by_name = {g["name"]: g for g in published["groups"]}
+
+    def _find_group(name: str) -> dict:
+        pkey = keys.get(name)
+        if pkey is not None and pkey in groups_by_key:
+            return groups_by_key[pkey]
+        return groups_by_name.get(_READABLE.get(name, name), {})
+
     for name in ("regular", "total"):
         if name in seats:
             tally.same(f"seats {name}", published[name], seats[name])
             tally.seats += 1
-    for name, count in seats.get("by_name", {}).items():
-        tally.same(f"seats {name}", groups.get(keys.get(name), {}).get("seats"), count)
+    by_name = seats.get("by_name", {})
+    if by_name:
+        nonzero = {n: c for n, c in by_name.items() if c}
+        tally.same("seats group count", len(published["groups"]), len(nonzero))
         tally.seats += 1
+        for name, count in nonzero.items():
+            tally.same(f"seats {name}", _find_group(name).get("seats"), count)
+            tally.seats += 1
+    for name, direct in seats.get("direct_by_name", {}).items():
+        grp = _find_group(name)
+        if grp:
+            tally.same(f"seats {name} direct", grp.get("direct_seats"), direct)
+            tally.seats += 1
     for name, (women, men) in seats.get("women_men", {}).items():
-        group = groups.get(keys.get(name), {})
+        group = _find_group(name)
         got = (group.get("women") or 0, group.get("men") or 0)
         tally.same(f"seats {name} women/men", got, (women, men))
         tally.seats += 2
 
 
-def read_original(path: Path, companion: Path | None, layout: dict, *, ars: str) -> src.Source:
+def read_original(
+    path: Path,
+    companion: Path | None,
+    layout: dict,
+    *,
+    ars: str,
+    transcription: Path | None = None,
+) -> src.Source:
     """Read one original as the instance's layout says."""
     reader = layout["reader"]
+    if reader == "report_transcription":
+        if transcription is None:
+            raise ValueError(f"{path.name}: transcription JSON path is not declared")
+        return tx_recount.read_report_transcription(path, transcription, ars=ars)
     if reader == "federal_zip":
         return src.read_federal_zip(path, ars=ars)
     if reader == "letters":
@@ -376,11 +417,35 @@ def recount(
             if "companion" in entry:
                 companion = _verified(root, entry["companion"], entry.get("companion_sha256"))
             path = _verified(root, entry["file"], entry["sha256"])
-            return read_original(path, companion, spec, ars=area["ars"])
+            transcription = (
+                instance / "elections" / entry["transcription"]
+                if "transcription" in entry
+                else None
+            )
+            return read_original(
+                path, companion, spec, ars=area["ars"], transcription=transcription
+            )
 
         primary = original(layout, None, election)
         tally = compare_election(answer, primary, seed=seed, districts=districts)
-        if layout["reader"] == "federal_zip" and answer.get("references"):
+        if layout["reader"] == "report_transcription" and answer.get("references"):
+            prim_entry = next(s for s in election["source"] if s["role"] == "primary")
+            prim_path = _verified(
+                archives[prim_entry.get("archive", "default")],
+                prim_entry["file"],
+                prim_entry["sha256"],
+            )
+            tx_path = instance / "elections" / prim_entry["transcription"]
+            totals = tx_recount.total_report_transcription(prim_path, tx_path)
+            ref_recount._compare_reference_totals(
+                tally,
+                answer,
+                totals,
+                aliases=aliases,
+                alliances=alliances,
+                alias_rules=alias_rules,
+            )
+        elif layout["reader"] == "federal_zip" and answer.get("references"):
             prim_entry = next(s for s in election["source"] if s["role"] == "primary")
             prim_path = _verified(
                 archives[prim_entry.get("archive", "default")],

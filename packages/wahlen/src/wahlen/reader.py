@@ -309,10 +309,72 @@ def total_wahlen_sh_csv_sandboxed(
     )
 
 
+def read_report_transcription_sandboxed(
+    path: Path,
+    *,
+    key: str | None = None,
+    publisher_url: str | None = None,
+    expected_report_sha256: str | None = None,
+    expected_report_filename: str | None = None,
+    intake_exceptions: Sequence[IntakeException] = (),
+    limits: SandboxLimits | None = None,
+) -> Reading:
+    """Read one printed-report transcription JSON inside ``malenter.sandbox``."""
+    kwargs: dict[str, Any] = {
+        "key": key,
+        "publisher_url": publisher_url,
+        "expected_report_sha256": expected_report_sha256,
+        "expected_report_filename": expected_report_filename,
+    }
+    effective_limits = limits if limits is not None else DEFAULT_LIMITS
+    return run_reader_in_sandbox(
+        path,
+        "election_files.report_transcription:read_report_transcription",
+        Reading,
+        kind="json",
+        kwargs=kwargs,
+        exceptions=intake_exceptions,
+        error_types=(ElectionFileError,),
+        limits=effective_limits,
+    )
+
+
+def total_report_transcription_sandboxed(
+    path: Path,
+    *,
+    area_key_prefix: str | None = None,
+    publisher_url: str | None = None,
+    expected_report_sha256: str | None = None,
+    expected_report_filename: str | None = None,
+    intake_exceptions: Sequence[IntakeException] = (),
+    limits: SandboxLimits | None = None,
+) -> AreaTotals:
+    """Extract higher-area reference totals from a transcription JSON inside ``malenter.sandbox``."""
+    kwargs: dict[str, Any] = {
+        "area_key_prefix": area_key_prefix,
+        "publisher_url": publisher_url,
+        "expected_report_sha256": expected_report_sha256,
+        "expected_report_filename": expected_report_filename,
+    }
+    effective_limits = limits if limits is not None else DEFAULT_LIMITS
+    return run_reader_in_sandbox(
+        path,
+        "election_files.report_transcription:total_report_transcription",
+        AreaTotals,
+        kind="json",
+        kwargs=kwargs,
+        exceptions=intake_exceptions,
+        error_types=(ElectionFileError,),
+        limits=effective_limits,
+    )
+
+
 __all__ = [
     "read_election_file_sandboxed",
     "read_federal_zip_sandboxed",
+    "read_report_transcription_sandboxed",
     "total_federal_zip_sandboxed",
+    "total_report_transcription_sandboxed",
     "total_state_workbook_sandboxed",
     "total_wahlen_sh_csv_sandboxed",
 ]

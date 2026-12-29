@@ -400,6 +400,7 @@ const placeChangesTable =
 			</section>
 		) : trendModel?.isFewElections && trendModel.fewElectionsSentence ? (
 			<section id="compare-heading" class="chart-card arbo-surface place-few-card" data-place-series-card>
+				<h2 class="display-md">{trendHeading}</h2>
 				{contestNotes.length > 0 && (
 					<div class="place-kind-notes" data-place-kind-notes>
 						{contestNotes.map((note) => (

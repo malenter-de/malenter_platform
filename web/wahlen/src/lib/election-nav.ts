@@ -5,7 +5,7 @@ import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { ContestResult, ElectionDetail, History } from "./api/client.ts";
 import { isoYear } from "./format.ts";
-import { distinctSeriesContests, historyPath, historyYearToken } from "./pages.ts";
+import { distinctSeriesContests, electionsWithYearPage, historyPath, historyYearToken } from "./pages.ts";
 
 /** Resolve the "History since <year>" link for an election, pointing to the chosen election year when not latest. */
 export function resolveElectionHistoryLink(params: {
@@ -38,11 +38,11 @@ export function resolveElectionHistoryLink(params: {
 			? activeContest.kind
 			: leadingContest;
 	const isLeading = !matchingContest || matchingContest === leadingContest;
-	const hasUnfolded = matchingContest ? history.series.some((s) => s.contest === matchingContest && !s.folded) : false;
-	const isLatest = history.turnout.points.at(-1)?.election === detail.election.slug;
-	const yearToken =
-		hasUnfolded && !isLatest && history.turnout.points.length > 1
-			? historyYearToken(history.turnout.points, detail.election.slug)
-			: undefined;
+	const hasYearPage =
+		matchingContest !== undefined &&
+		electionsWithYearPage(history.turnout.points, history.series, matchingContest).some(
+			(p) => p.election === detail.election.slug,
+		);
+	const yearToken = hasYearPage ? historyYearToken(history.turnout.points, detail.election.slug) : undefined;
 	return { href: historyPath(locale, kind, matchingContest, isLeading, yearToken), label: sinceLabel };
 }

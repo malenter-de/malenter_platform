@@ -188,6 +188,36 @@ export function distinctSeriesContests(series: readonly PartySeries[]): PartySer
 }
 
 /**
+ * The elections that held ``contest``. An election whose figures belong to other contests only
+ * had no such vote (one-vote ballots have no first votes), so nobody can have missed it.
+ */
+export function pointsWithContest<P extends { readonly election: string }>(
+	points: readonly P[],
+	series: readonly PartySeries[],
+	contest: PartySeries["contest"],
+): P[] {
+	const electionsOf = (own: boolean): Set<string> =>
+		new Set(
+			series
+				.filter((s) => (s.contest === contest) === own)
+				.flatMap((s) => s.points.filter((p) => p.share_percent !== null || p.votes !== null).map((p) => p.election)),
+		);
+	const withFigures = electionsOf(true);
+	const elsewhere = electionsOf(false);
+	return points.filter((p) => withFigures.has(p.election) || !elsewhere.has(p.election));
+}
+
+/** The elections with a history page of their own for ``contest``: all but the latest, which the main page shows. */
+export function electionsWithYearPage<P extends { readonly election: string }>(
+	points: readonly P[],
+	series: readonly PartySeries[],
+	contest: PartySeries["contest"],
+): P[] {
+	if (!series.some((s) => s.contest === contest && !s.folded)) return [];
+	return pointsWithContest(points, series, contest).slice(0, -1);
+}
+
+/**
  * The notes of a kind, only for the contest whose line runs across a change of the ballot
  * (a point counted from another contest): on the other contests the notes would be untrue.
  */

@@ -31,21 +31,16 @@ _PARTY_KINDS = frozenset({"party", "voter_group"})
 # Ballots that name persons. Everywhere else a reader's "candidate" carries a
 # party label (the first votes of a federal election), so an unknown one stops.
 _PERSON_ELECTIONS: frozenset[ElectionKind] = frozenset({"mayor", "district_administrator"})
-_PRINTED_SUM_GROUP_LABELS = frozenset(
-    {
-        "einzelbewerber",
-        "einzelbewerber/-in",
-        "einzelbewerber/-innen",
-        "einzelbewerber/in",
-        "einzelbewerber:in",
-        "einzelbewerber:innen",
-        "einzelbewerber/einzelbewerberinnen",
-        "wählergruppen",
-        "waelergruppen",
-        "waehler-gruppen",
-        "andere",
-    }
+_PRINTED_SUM_GROUP_LABELS: frozenset[str] = frozenset(
+    lbl.casefold()
+    for lbl in tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8")).get(
+        "printed_sum_group_labels", ()
+    )
 )
+
+_SUM_LABEL_NAMES: Mapping[str, str] = tomllib.loads(
+    _NATIONAL_PARTIES_PATH.read_text(encoding="utf-8")
+).get("sum_label_names", {})
 
 
 def is_person_election(kind: ElectionKind) -> bool:
@@ -56,6 +51,11 @@ def is_person_election(kind: ElectionKind) -> bool:
 def is_printed_sum_group_label(label: str) -> bool:
     """Return True when ``label`` is a printed residual sum (e.g. Einzelbewerber, Wählergruppen)."""
     return _normalize_label(label).casefold() in _PRINTED_SUM_GROUP_LABELS
+
+
+def sum_label_name(label: str) -> str:
+    """Return the readable name of a printed residual sum, or ``label`` itself."""
+    return _SUM_LABEL_NAMES.get(_normalize_label(label).casefold(), label)
 
 
 def effective_option_kind(kind: OptionKind, printed_name: str) -> OptionKind:

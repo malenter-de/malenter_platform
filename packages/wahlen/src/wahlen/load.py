@@ -10,10 +10,8 @@ registers areas through :mod:`malenter.areas` and documents through
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
-from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -33,6 +31,12 @@ from wahlen._load_db import (
     write_checks_to_db,
     write_load_payload,
 )
+from wahlen._load_files import (
+    load_election_file as load_election_file,
+)
+from wahlen._load_files import (
+    load_election_files as load_election_files,
+)
 from wahlen._load_meta import (
     refresh_runs_after_links,
     sync_places_to_db,
@@ -43,17 +47,13 @@ from wahlen._load_ref_db import write_references_to_db
 from wahlen.aggregate import active_positions_map
 from wahlen.checks import CheckFailureError, CheckResult, run_election_checks
 from wahlen.db_read import read_load_as_election_input
-from wahlen.freeze import read_verified_election_source
 from wahlen.instance import (
     ElectionsInstanceConfig,
     ElectionSourceDecl,
-    load_elections_instance,
 )
 from wahlen.load_source import (
     PublisherSourceConfig,
     default_reader_label,
-    load_publisher_source,
-    resolve_election_file,
 )
 from wahlen.model import ElectionInput
 from wahlen.parties import PartyMappingError
@@ -506,88 +506,6 @@ def load_election_input(
             action="updated" if had_prior else "inserted",
             checks=checks,
         )
-
-
-def load_election_file(
-    connection: psycopg.Connection[Any],
-    *,
-    instance_dir: Path,
-    source_id: str,
-    file_path: Path,
-    fetched_at: datetime | date | str,
-    companion: Path | None = None,
-    election_source_id: str | None = None,
-    reader: str | None = None,
-    verify_sha256: bool = True,
-) -> ElectionLoadResult:
-    """Read one archived election file via the shared sandbox path and load it into PostgreSQL."""
-    cfg = load_elections_instance(instance_dir)
-    publisher_source = load_publisher_source(instance_dir, source_id)
-    resolved = resolve_election_file(
-        cfg,
-        publisher_source,
-        file_path,
-        companion=companion,
-        source_id=election_source_id,
-    )
-    election_input, actual_sha, file_bytes = read_verified_election_source(
-        resolved.election_decl,
-        resolved.source_decl,
-        file_path=resolved.file_path,
-        companion_path=resolved.companion_path,
-        ars=cfg.area.ars,
-        area_name=cfg.area.name,
-        intake_exceptions=cfg.intake_exceptions,
-        verify_sha256=verify_sha256,
-        party_registry=cfg.parties,
-    )
-    return load_election_input(
-        connection,
-        election_input,
-        cfg=cfg,
-        publisher_source=publisher_source,
-        source_decl=resolved.source_decl,
-        filename=resolved.file_path.name,
-        sha256=actual_sha,
-        file_bytes=file_bytes,
-        fetched_at=fetched_at,
-        reader=reader,
-    )
-
-
-def load_election_files(
-    connection: psycopg.Connection[Any],
-    *,
-    instance_dir: Path,
-    source_id: str,
-    files: Sequence[Path],
-    fetched_at: datetime | date | str,
-    companion: Path | None = None,
-    election_source_id: str | None = None,
-    reader: str | None = None,
-    verify_sha256: bool = True,
-) -> tuple[ElectionLoadResult, ...]:
-    """Load one or more election files in order, each in its own transaction."""
-    if not files:
-        raise LoadError("At least one election file path is required")
-    if companion is not None and len(files) > 1:
-        raise LoadError("--companion may only be passed when loading a single file")
-    if election_source_id is not None and len(files) > 1:
-        raise LoadError("--election-source may only be passed when loading a single file")
-    return tuple(
-        load_election_file(
-            connection,
-            instance_dir=instance_dir,
-            source_id=source_id,
-            file_path=path,
-            fetched_at=fetched_at,
-            companion=companion,
-            election_source_id=election_source_id,
-            reader=reader,
-            verify_sha256=verify_sha256,
-        )
-        for path in files
-    )
 
 
 __all__ = [

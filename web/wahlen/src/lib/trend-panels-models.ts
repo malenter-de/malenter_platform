@@ -23,6 +23,7 @@ import type { ChartSeriesInput, MarkerShape } from "./chart-types.ts";
 import { buildCountingBasisModel } from "./counting-basis.ts";
 import { formatSharePercent, formatSignedDecimal, isoYear } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
+import { pointsWithContest } from "./routes.ts";
 import { buildFewElectionsSentence, buildSeriesFindingsSentences } from "./series-finding-sentences.ts";
 import {
 	isNewPartyReason,
@@ -192,6 +193,7 @@ function buildCoreTrendModel(params: {
 	const countingBasis = buildCountingBasisModel({
 		basis: primaryBasis,
 		hasMixedBases: hasMixedOwnBases,
+		scope: "elections",
 		municipalityName,
 		referenceAreaNames: activeRefAreas.map((a) => a.areaName),
 		allianceNotes,
@@ -530,7 +532,7 @@ export function buildHistoryTrendModel(params: {
 		contestSeries: history.series.filter((s) => s.contest === activeContest),
 		municipalitySeries: [],
 		referenceSeries: history.reference_series,
-		turnoutPoints: history.turnout.points,
+		turnoutPoints: pointsWithContest(history.turnout.points, history.series, activeContest),
 		findings: history.findings?.find((f) => f.contest === activeContest),
 		selectedElectionSlug,
 		releasePartyMarkers,
@@ -575,7 +577,7 @@ export function buildPlaceTrendModel(params: {
 		contestSeries: kindEntry.series.filter((s) => s.contest === activeContest),
 		municipalitySeries: kindEntry.municipality_series.filter((s) => s.contest === activeContest),
 		referenceSeries: kindEntry.reference_series,
-		turnoutPoints: kindEntry.turnout.points,
+		turnoutPoints: pointsWithContest(kindEntry.turnout.points, kindEntry.series, activeContest),
 		findings: kindEntry.findings?.find((f) => f.contest === activeContest),
 		placeSlug: placeDetail.slug,
 		kindExtraKeys,

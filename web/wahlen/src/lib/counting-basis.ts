@@ -30,6 +30,7 @@ export interface CountingBasisModel {
 export function buildCountingBasisModel(params: {
 	readonly basis: Basis;
 	readonly hasMixedBases?: boolean;
+	readonly scope?: "places" | "elections";
 	readonly municipalityName: string;
 	readonly referenceAreaNames?: readonly string[];
 	readonly allianceNotes?: readonly string[];
@@ -39,6 +40,7 @@ export function buildCountingBasisModel(params: {
 	const {
 		basis,
 		hasMixedBases = false,
+		scope = "places",
 		municipalityName,
 		referenceAreaNames = [],
 		allianceNotes = [],
@@ -54,7 +56,7 @@ export function buildCountingBasisModel(params: {
 	if (hasMixedBases) {
 		kind = "mixed";
 		shortLabel = b.labelMixed;
-		explanation = b.textMixed;
+		explanation = scope === "elections" ? b.textMixedElections : b.textMixed;
 	} else if (basis === "all") {
 		kind = "all";
 		shortLabel = b.labelAll;

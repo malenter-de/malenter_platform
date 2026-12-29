@@ -78,11 +78,20 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 			) : (
 				<p class="lead">{t.chart.emptySeries}</p>
 			)}
-			{omittedNoteSegments.map((segments) => (
-				<p class="turnout-omitted-note" data-turnout-omitted>
-					<TermText {segments} />
-				</p>
-			))}
+			{omittedNoteSegments.length > 0 && (
+				<details class="wa-fold" data-turnout-omitted-fold>
+					<summary class="wa-fold-summary">
+						{fill(t.turnout.omittedFoldSummary, { count: formatCount(omittedNoteSegments.length, locale) })}
+					</summary>
+					<div class="wa-fold-body">
+						{omittedNoteSegments.map((segments) => (
+							<p class="turnout-omitted-note" data-turnout-omitted>
+								<TermText {segments} />
+							</p>
+						))}
+					</div>
+				</details>
+			)}
 		</article>
 
 		<article class="chart-card arbo-surface" data-postal-chart>

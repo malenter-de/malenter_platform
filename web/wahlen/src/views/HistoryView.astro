@@ -21,6 +21,7 @@ import type { Catalogue, ElectionDetail, History, PartySeries } from "../lib/api
 import { formatGapPeriod } from "../lib/format.ts";
 import {
 	distinctSeriesContests,
+	electionsWithYearPage,
 	seriesContestNotes,
 	electionContestPath,
 	electionPath,
@@ -192,17 +193,13 @@ const gaps = history.gaps.map((g) => ({
 		{availableContests.length > 1 && (
 			<nav class="contest-switch" aria-label={t.history.contestSwitchLabel} data-history-contest-switch>
 				{availableContests.map((contest, idx) => {
-					const targetHasUnfolded = history.series.some((s) => s.contest === contest && !s.folded);
+					const hasYearPage = electionsWithYearPage(history.turnout.points, history.series, contest).some(
+						(p) => historyYearToken(history.turnout.points, p.election) === selectedYearToken,
+					);
 					return (
 						<a
 							class="contest-link"
-							href={historyPath(
-								locale,
-								history.kind,
-								contest,
-								idx === 0,
-								targetHasUnfolded ? selectedYearToken : undefined,
-							)}
+							href={historyPath(locale, history.kind, contest, idx === 0, hasYearPage ? selectedYearToken : undefined)}
 							aria-current={contest === resolvedContest ? "page" : undefined}
 						>
 							{t.contests[contest] ?? contest}

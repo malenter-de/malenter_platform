@@ -209,7 +209,8 @@ export function buildTurnoutPanelsModel(params: {
 	const allDates: string[] = [...sortedPlottedDates];
 	for (const s of activeSeries) {
 		for (const pt of s.points) {
-			if (mode === "turnout" || (earliestPlotted !== null && pt.date >= earliestPlotted)) {
+			// Years before the first figure would only leave the pictures empty on the left; the notes name them.
+			if (earliestPlotted !== null && pt.date >= earliestPlotted) {
 				allDates.push(pt.date);
 			}
 		}

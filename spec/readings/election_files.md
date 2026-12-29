@@ -575,7 +575,79 @@ Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
   `null` with a `missing_option_votes` note.
 - **Checked before returning:** every row with no missing option cells must
   satisfy `sum(options) == valid` (and rows with empty option cells may never
-  exceed `valid`), headerless layouts check every declared `expected_totals`
-  column sum against the printed total, and every split contest must satisfy
-  `all == ballot_box + postal` for `districts`, every turnout count, and every
-  option vote count; any violation raises `ElectionFileError`.
+  exceed `valid`), printed `entitled` and `voters` totals are checked against
+  their printed parts (`A1 + A2 + A3 == A`, `B1 + B2a + B2b == B`, letting
+  postal rows whose parts are all empty or zero pass), headerless layouts check
+  every declared `expected_totals` column sum against the printed total, and
+  every split contest must satisfy `all == ballot_box + postal` for `districts`,
+  every turnout count, and every option vote count; any violation raises
+  `ElectionFileError`.
+
+## Printed-report transcriptions (`report_transcription`)
+
+Where an official election result survives only as a scanned printed report
+(typically with a defective or absent text layer), each election is recorded as
+one JSON transcription file (`format = "report_transcription"`,
+`schema_version = 1`) beside the instance's configuration, while the official
+PDF report itself stays registered as the source and its SHA-256 is verified
+against the archive.
+
+`read_report_transcription(path, *, key=None, publisher_url=None, expected_report_sha256=None, expected_report_filename=None)`
+turns a transcription into a standard `Reading`; `total_report_transcription(path, *, area_key_prefix=None, ...)`
+extracts higher-area summaries from `reference_tables[]` as `AreaTotals`. Both
+know no municipality, state, year, or party.
+
+### Top-level fields (`report_transcription`, `schema_version = 1`)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema_version` | `int` (`1`) | Contract version |
+| `format` | `str` (`"report_transcription"`) | Content-detected format tag |
+| `report` | `object` | `file`, `sha256` (64-hex of the PDF), `title`, `publisher`, `table`, `pdf_pages[]` (1-based), `printed_pages[]` |
+| `election` | `object` | `kind`, `election_date` (ISO), `year`, `round`, `result_status` |
+| `evidence` | `object` | Optional verbatim quotes + pages proving `election_kind`, `postal` (`basis`: `included` \| `excluded` \| `unknown` + `reason`), and `amt_equivalence` |
+| `contests[]` | `object[]` | `kind`, `position`, ordered `headings[]` (`column`, `role`, optional `option_kind`), and `rows[]` |
+| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded`, `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `printed_percents`, `remarks[]`) |
+
+Supported `row_kind` values in `contests[].rows[]`:
+
+- `municipality_total`: one municipality row (`postal_mode` = `included`,
+  `excluded`, or `null` when `evidence.postal.basis == "unknown"`).
+- Split-table triad (`municipality_ballot_box`, `amt_total`, `amt_postal`): used
+  when a report prints an independent municipality without postal votes in a
+  municipality table and with postal votes plus an explicit postal sub-row in an
+  association (`Amt`) table. Requires `evidence.amt_equivalence`; emits the
+  ballot-box row (`kind = "total"`, `postal_mode = "excluded"`) and the postal
+  sub-row (`kind = "postal"`, `postal_mode = null`) only after verifying that
+  entitled counts match identically and `ballot_box + postal == amt_total` on
+  every count column.
+- `municipality_seats`: seats-only municipal council row (`seats`, optional
+  `direct_seats`); emits `SeatAllocation` with `votes = ()` and empty `Turnout`.
+
+### Proof checks (every failure raises `ElectionFileError`)
+
+- `report.sha256` and `report.file` match the registered PDF source when supplied.
+- Row `counts` / `seats` / `direct_seats` keys match `headings[]` in exact printed order.
+- Turnout parts (`A1 + A2 + A3 == A`, `B1 + B2a + B2b == B` or `B1 + B2 == B`,
+  and `B2a + B2b == B2` whenever voters-with-card sub-columns are printed),
+  `voters <= entitled` (non-postal rows), `voters_postal <= voters`,
+  `invalid + valid == voters`, and `sum(option votes) == valid`. A non-postal
+  vote row with an `entitled` heading whose count is `null` must carry a
+  non-empty remark.
+- Split-table triads (`municipality_ballot_box`, `amt_total`, `amt_postal`)
+  verify identical entitled counts (including parts) and
+  `ballot_box + postal == amt_total` across every voter, turnout-part,
+  ballot, and option column.
+- For seat tables: `sum(option seats) == seats_total`, `sum(direct_seats) == direct_seats_total`,
+  and `direct_seats <= seats` per option.
+- Unless a vote row or reference table explicitly sets `prints_percents = false`
+  (which emits a `no_printed_percents` note stating that figures without a
+  column sum are unchecked by row percentages), `printed_percents` must be
+  non-empty, must cover every non-null option whose share rounds to `>= 0.1 %`
+  (`2000 * count >= valid`), and every entry must agree with
+  `count * 100 / denominator` rounded half-up to the printed number of decimal
+  places.
+- Each `reference_tables[]` entry must declare `postal_mode` (`included` ->
+  populates `basis = "all"`; `excluded` -> populates `basis = "ballot_box"`
+  only, with `postal_excluded_in_reference`, never `basis = "all"`).
+- Nothing is computed or stored in the JSON file; any failure refuses the load.

@@ -569,20 +569,3 @@ def basis_split_note(
         ),
         source_ref=source_ref,
     )
-
-
-def classify_ballot_box_split(
-    *,
-    has_separate_postal_unit: bool,
-    has_postal_col: bool,
-    voters_postal: int | None,
-    entitled_with_card: int | None,
-) -> str:
-    """Return ``'separate'``, ``'included'``, or ``'unstated'`` for one non-postal row."""
-    if has_separate_postal_unit:
-        return "included" if (voters_postal or 0) > 0 else "separate"
-    if has_postal_col and (
-        (voters_postal or 0) > 0 or (voters_postal == 0 and entitled_with_card == 0)
-    ):
-        return "included"
-    return "unstated"

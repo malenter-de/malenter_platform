@@ -59,6 +59,22 @@ test("Findings 2 & 7: mirror and transcribed sources show their note and neither
 		];
 		await writeFile(btw17Path, JSON.stringify(btw17), "utf8");
 
+		const ew24Path = path.join(electionsDir, "europawahl-2024.json");
+		const ew24 = JSON.parse(await readFile(ew24Path, "utf8"));
+		ew24.sources = [
+			{
+				...ew24.sources[0],
+				official_url: "https://reports.example/archive/B_VII_2_5_1988.pdf",
+				channel: "transcribed",
+				role: "primary",
+				note: {
+					de: "Zweimal von diesem Projekt aus dem Scan des gedruckten amtlichen Berichts gelesen (S. 52–53).",
+					en: "Read twice by this project from the scan of the printed official report (pp. 52–53).",
+				},
+			},
+		];
+		await writeFile(ew24Path, JSON.stringify(ew24), "utf8");
+
 		const res = runWahlenBuild(apiCopy, outDir, {
 			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
 		});
@@ -121,6 +137,17 @@ test("Findings 2 & 7: mirror and transcribed sources show their note and neither
 		assert.match(transEn, /Transcription of a printed official report/);
 		assert.match(transDe, /Übertragung auf github\.com öffnen/);
 		assert.match(transEn, /Open transcription on github\.com/);
+
+		// Own transcription pointing to an official printed PDF report:
+		// must link to the printed report, never claim somebody else hosts a transcription.
+		const pdfDe = await readFile(path.join(outDir, "wahl/europawahl-2024/index.html"), "utf8");
+		const pdfEn = await readFile(path.join(outDir, "en/election/europawahl-2024/index.html"), "utf8");
+		assert.match(pdfDe, /Gedruckten amtlichen Bericht auf reports\.example öffnen/);
+		assert.match(pdfEn, /Open printed official report on reports\.example/);
+		assert.doesNotMatch(pdfDe, /Übertragung auf reports\.example öffnen/);
+		assert.doesNotMatch(pdfEn, /Open transcription on reports\.example/);
+		assert.doesNotMatch(pdfDe, /Amtliche Quellen/);
+		assert.doesNotMatch(pdfEn, /Official sources/);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 		await rm(outDir, { recursive: true, force: true });

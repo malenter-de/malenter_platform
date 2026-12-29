@@ -1,15 +1,43 @@
 # Documented election data gaps for Malente.
 # Source: docs/research/elections-2026-12.md ("Coverage").
-# Lists every official election between 1980 and today (plus pre-1980 federal
-# printed reports and 1997/1998 state referendums) that is missing or only
-# partly loaded, stating honestly what exists without claiming anybody was asked.
+# Lists every official election in the covered period (1954 to today) that is
+# missing or only partly loaded, stating honestly what exists without claiming
+# anybody was asked.
+
+[[gap]]
+kind = "state"
+from = 1954-09-12
+to = 1992-04-05
+missing = "districts"
+note = { de = "Landtagswahlen 1954 sowie 1979 bis 1992: Aus den gedruckten Statistischen Berichten liegt nur das Gemeindeergebnis vor (für 1958 bis 1975 liegen noch keine gedruckten Berichte vor); Ergebnisse nach Wahlbezirken und Orten beginnen erst 1996.", en = "1954 and 1979 to 1992 state elections: the printed statistical reports publish municipality totals only (printed reports for 1958 to 1975 are not on file); polling-district and place figures start in 1996." }
+
+[[gap]]
+kind = "state"
+from = 1958-09-28
+to = 1975-04-13
+missing = "everything"
+note = { de = "Landtagswahlen 1958 bis 1975: Die gedruckten Statistischen Berichte für diese Jahrgänge liegen nicht im Archiv vor.", en = "1958 to 1975 state elections: the printed statistical reports for these years are not on file in the archive." }
 
 [[gap]]
 kind = "federal"
 from = 1972-11-19
 to = 1976-10-03
-missing = "everything"
-note = { de = "Bundestagswahlen 1972 und 1976: Für Malente liegen nur gedruckte Statistische Berichte als PDF vor (noch nicht eingelesen); maschinenlesbare Dateien der Bundeswahlleiterin beginnen erst 1980.", en = "1972 and 1976 federal elections: only printed statistical reports exist as PDFs for Malente (not read yet); machine-readable files of Die Bundeswahlleiterin start in 1980." }
+missing = "districts"
+note = { de = "Bundestagswahlen 1972 und 1976: Aus den gedruckten Statistischen Berichten B VII 1/5 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht, und ein amtliches Gesamtergebnis für Deutschland ist nicht als Referenzdatei hinterlegt.", en = "1972 and 1976 federal elections: printed statistical reports B VII 1/5 publish the municipality total without postal votes only; per-district figures are not published, and no official Germany-wide reference file is on file." }
+
+[[gap]]
+kind = "district_council"
+from = 1974-03-24
+to = 1990-03-25
+missing = "districts"
+note = { de = "Kreistagswahlen 1974 bis 1990: Aus den gedruckten Statistischen Berichten B VII 3/5 liegt nur das Gemeindeergebnis vor (1974 ohne Angabe zur Briefwahl, ab 1978 einschließlich Briefwahl); Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "1974 to 1990 county council elections: printed statistical reports B VII 3/5 publish municipality totals only (1974 with postal status unstated, from 1978 including postal votes); per-district figures are not published." }
+
+[[gap]]
+kind = "municipal_council"
+from = 1974-03-24
+to = 1994-03-20
+missing = "votes"
+note = { de = "Gemeindewahlen 1974 bis 1994: Die gedruckten Statistischen Berichte B VII 3/5 weisen für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus (die Stimmen in derselben Tabelle gehören zur Kreiswahl); Stimmenzahlen der Gemeindewahl sind in diesen Statistischen Berichten nicht ausgewiesen.", en = "1974 to 1994 municipal council elections: printed statistical reports B VII 3/5 print municipal-council seats only for county municipalities (the vote counts in the same table belong to the county election); municipal-council vote counts are not printed in these statistical reports." }
 
 [[gap]]
 kind = "federal"
@@ -25,6 +53,13 @@ to = 1998-09-27
 missing = "districts"
 contest = "first_vote"
 note = { de = "Bundestagswahlen 1983 bis 1998 (Erststimmen): Die Dateien der Bundeswahlleiterin weisen Erststimmen nur für die gesamte Gemeinde aus, nicht nach Wahlbezirken (1987 enthält die Datei keine Erststimmen); daher liegen für die Orte erst ab 2002 Erststimmen vor.", en = "1983 to 1998 federal elections (first votes): the files of Die Bundeswahlleiterin publish first votes for the municipality total only, not by polling district (1987 contains no first votes); places therefore have first-vote results from 2002 onward only." }
+
+[[gap]]
+kind = "european"
+from = 1984-06-17
+to = 1999-06-13
+missing = "districts"
+note = { de = "Europawahlen 1984 bis 1999: Aus den gedruckten Statistischen Berichten B VII 5/5 liegt das Gemeindeergebnis vor (Urnen- und Briefwahl über Tabelle 7 für die amtsfreie Gemeinde Malente); Ergebnisse nach Wahlbezirken sind in diesen Berichten nicht ausgewiesen, und ein amtliches Gesamtergebnis für Deutschland ist nicht als Referenzdatei hinterlegt.", en = "1984 to 1999 European elections: printed statistical reports B VII 5/5 provide the municipality total (ballot box and postal via Table 7 for the amtsfreie Gemeinde Malente); per-district figures are not printed in these reports, and no official Germany-wide reference file is on file." }
 
 [[gap]]
 kind = "federal"
@@ -67,7 +102,7 @@ kind = "municipal_council"
 from = 1998-03-22
 to = 1998-03-22
 missing = "votes"
-note = { de = "Gemeindewahl 1998: Der Statistische Bericht B VII 3/5 1998 T2 nennt nur die 23 Sitze; amtliche Stimmenzahlen sind nicht veröffentlicht.", en = "1998 municipal council election: statistical report B VII 3/5 1998 T2 prints the 23 seats only; official vote counts are not published." }
+note = { de = "Gemeindewahl 1998: Der Statistische Bericht B VII 3/5 1998 T2 nennt nur die 23 Sitze; die Stimmen der Gemeindewahl sind darin nicht ausgewiesen.", en = "1998 municipal council election: statistical report B VII 3/5 1998 T2 prints the 23 seats only; it does not state the votes of the municipal election." }
 
 [[gap]]
 kind = "state_referendum"
@@ -88,7 +123,7 @@ kind = "municipal_council"
 from = 2003-03-02
 to = 2003-03-02
 missing = "votes"
-note = { de = "Gemeindewahl 2003: Der Statistische Bericht B VII 3/5 2003 T2 nennt nur die 23 Sitze; amtliche Stimmenzahlen sind nicht veröffentlicht.", en = "2003 municipal council election: statistical report B VII 3/5 2003 T2 prints the 23 seats only; official vote counts are not published." }
+note = { de = "Gemeindewahl 2003: Der Statistische Bericht B VII 3/5 2003 T2 nennt nur die 23 Sitze; die Stimmen der Gemeindewahl sind darin nicht ausgewiesen.", en = "2003 municipal council election: statistical report B VII 3/5 2003 T2 prints the 23 seats only; it does not state the votes of the municipal election." }
 
 [[gap]]
 kind = "european"

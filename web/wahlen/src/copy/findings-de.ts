@@ -22,6 +22,8 @@ export const findingsDe = {
 			"Die amtliche Quelle gibt nicht an, ob Briefwahlstimmen enthalten sind. Ein Vergleich mit Wahlen anderer Zählgrundlage unterbleibt deshalb.",
 		textMixed:
 			"Einige Orte zählen nur an der Urne, andere zählen Urne und Brief zusammen. In der Tabelle darunter nennt jeder Ort seine eigene Zählgrundlage.",
+		textMixedElections:
+			"Die Zählgrundlage wechselt zwischen den Wahlen: Einige zählen alle Stimmen, andere nur an der Urne oder lassen die Briefwahl unklar. Die Tabelle darunter nennt die Zählgrundlage für jede Wahl.",
 	},
 	sentences: {
 		listAnd: " und ",

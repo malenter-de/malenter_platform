@@ -240,11 +240,20 @@ def test_req6_freeze_reads_at_most_four_files_concurrently(
         archive_dir: Path,
         ars: str,
         area_name: str | None = None,
+        instance_root: Path | None = None,
         intake_exceptions: Any = (),
         party_registry: Any = None,
     ) -> Any:
         nonlocal active, peak
-        del source_decl, archive_dir, ars, area_name, intake_exceptions, party_registry
+        del (
+            source_decl,
+            archive_dir,
+            ars,
+            area_name,
+            instance_root,
+            intake_exceptions,
+            party_registry,
+        )
         with lock:
             active += 1
             peak = max(peak, active)

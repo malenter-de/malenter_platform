@@ -5,7 +5,7 @@
 > from the publisher's file, and the ones the plan rests on were read a
 > second time. The files are archived in the dataset catalogue
 > (`~/code/infra/datasets`; which entry holds what: "The archive" below).
-> The elections portal is built with 36 official elections (see "What is in
+> The elections portal is built with 60 official elections (see "What is in
 > the portal" below). What is made of it:
 > [wahlen-portal.md](../ideas/wahlen-portal.md).
 
@@ -29,52 +29,87 @@
 
 ## What is in the portal
 
-36 official elections are declared and loaded for Malente
+60 official elections are declared and loaded for Malente
 (`instances/malente/elections/sources.toml`), with Germany comparison
-totals for every Bundestag and European election, kept copies of the
+totals for Bundestag 1980–2025 and Europe 2009–2024, kept copies of the
 statistical office's older Schleswig-Holstein files (state 1996, 2000,
-2012; county 2013, `channel = "mirror"`), and 2024 Excel transcriptions
-of the printed official county reports B VII 3/5 (1994, 1998, 2003,
-`channel = "transcribed"`) held by GERDA (commit `5d042a48`), each
-explicitly marked with its origin beside the printed reports and county
-pages verified on Malente's rows:
+2012; county 2013, `channel = "mirror"`), 2024 Excel transcriptions of the
+printed official county reports B VII 3/5 (1994, 1998, 2003,
+`channel = "transcribed"`) held by GERDA (commit `5d042a48`), and visual
+transcriptions of the printed official Schleswig-Holstein statistical
+reports (1954–1999, `channel = "transcribed"`, 24 elections across 19 PDFs
+archived in `STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH`, each checked
+against its PDF SHA-256, column sums and printed percentages):
 
-- **Bundestag:** all 13 elections from **1980 to 2025** (municipality total
-  with separate postal row in 1980; polling districts and all nine places
-  from **1983**, with **1990** kept unresolved for places because its
-  districts follow a different numbering order; first votes municipality-only
-  in 1980, 1983, 1990, 1994 and 1998, absent from the 1987 archive, per
-  district from 2002).
-- **European Parliament:** 2009 to 2024 (4 elections, per district).
-- **State parliament (Landtag):** **1996 to 2022** (7 elections, per
-  district; 1996 single vote, 2000 and 2012 from GERDA kept copies, 2012
-  cross-checked district-by-district against Kreis Plön `ltw2012.js`;
-  postal votes included per district in 1996, 2000, 2005, 2009, 2012 and
-  2022, separate in 2017; in 2012 district 001 Nüchel has 28 postal ballots
-  against 27 polling cards while Malente's 745 cards cover all 698 postal
-  ballots, so Malente and all 9 places stay `all` while Nüchel's turnout
-  alone is withheld with the reason shown on Nüchel's place page and its
-  polling-card share published). All 7 state elections (1996–2022) carry
-  Schleswig-Holstein statewide reference totals on the same counting basis
-  (1996–2017 cross-checked party by party against the Statistikamt Nord
-  final reports `B_VII_2_5_05_S.pdf`, `B_VII_2_5_09_S.pdf`, and
-  `LTW_2017_Endgueltiger_Bericht_INTERNET.pdf`; 2022 reports `not_compared`
-  because no printed report is on file; single-vote 1996 continues into the
-  two-vote `second_vote` line per `B_VII_2_5_05_S.pdf` p. 5 & Table 1.2 p. 7).
-- **County council (Kreistag):** **1994 to 2023** (7 elections; 1994, 1998
-  and 2003 municipality totals from 2024 Excel transcriptions of printed
-  reports B VII 3/5 kept by GERDA, `channel = "transcribed"`, verified on
-  Malente's row against the official scans, with 2003-template FDP/GRÜNE/PDS
-  headers in 1998 restored from B VII 3/5 1998 T1 pp. 66–67; 2008 to 2023
-  per district, 2013 from GERDA kept office file `channel = "mirror"`
-  cross-checked against Kreis Ostholstein `KW2013/wahl.html`).
-- **Municipal council (Gemeindevertretung):** 2008 (total + seats), 2018 and
-  2023 (per district + seats); 1998, 2003 and 2013 remain documented gaps
-  for vote counts.
+- **Bundestag:** all **15 elections from 1972 to 2025** (**1972 and 1976**
+  municipality ballot-box totals without postal votes from printed reports
+  `B_VII_1_5_1972.pdf` and `B_VII_1_5_1976.pdf`, no Germany comparison on
+  file yet; 1980 municipality total with separate postal row; polling
+  districts and all nine places from **1983**, with **1990** kept
+  unresolved for places because its districts follow a different numbering
+  order; first votes municipality-only in 1972, 1976, 1980, 1983, 1990,
+  1994 and 1998, absent from the 1987 archive, per district from 2002).
+- **European Parliament:** **8 elections, 1984 to 1999 and 2009 to 2024**
+  (**1984, 1989, 1994 and 1999** from printed reports
+  `B_VII_5_5_1984.pdf`–`B_VII_5_5_1999.pdf`, each combining the Table 6
+  municipality ballot-box row with the Table 7 *amtsfreie Gemeinde* Malente
+  total and postal-voter sub-row after proving `amtsfreie Gemeinde` identity
+  from matching entitled voters and exact `ballot_box + postal = amt_total`
+  sums, giving both `all` and `ballot_box` results with no Germany
+  comparison on file yet; 2004 remains a documented gap because its archived
+  report `~/datasets/STATISTIK_NORD/WAHLEN_SH/europa-2004/B_VII_5_5_04_S.pdf`
+  is not transcribed or loaded yet; 2009 to 2024 per district).
+- **State parliament (Landtag):** **13 elections: 1954 and 1979 to 2022**
+  (**1954** from `1226-1-7-80-9-54.pdf` with postal status unstated;
+  **1979 and 1983** ballot-box municipality totals without postal votes
+  from `B_VII_2_5_1979.pdf` and `B_VII_2_5_1983.pdf`; **1987, 1988 and
+  1992** municipality totals including postal votes from
+  `B_VII_2_5_1987.pdf`–`B_VII_2_5_1992.pdf`; 1958–1975 remains a documented
+  gap; 1996 to 2022 per district, 1996 single vote, 2000 and 2012 from
+  GERDA kept copies, 2012 cross-checked district-by-district against Kreis
+  Plön `ltw2012.js`; postal votes included per district in 1996, 2000,
+  2005, 2009, 2012 and 2022, separate in 2017; in 2012 district 001 Nüchel
+  has 28 postal ballots against 27 polling cards while Malente's 745 cards
+  cover all 698 postal ballots, so Malente and all 9 places stay `all`
+  while Nüchel's turnout alone is withheld with the reason shown on
+  Nüchel's place page and its polling-card share published). All **13 state
+  elections (1954, 1979–2022)** carry Schleswig-Holstein statewide reference
+  totals, compared where both sides count the same way: not for 1954, where
+  the report does not say whether Malente's row holds postal votes, nor for
+  1979 and 1983, where it holds none (1954 and 1979–1992 from each printed
+  report's own state summary table; **1979–1992** cross-checked party by
+  party against the independent retrospective columns in the subsequent
+  printed reports `B_VII_2_5_1983.pdf`–`B_VII_2_5_1996.pdf`, **1996–2017**
+  against the Statistikamt Nord final reports `B_VII_2_5_05_S.pdf`,
+  `B_VII_2_5_09_S.pdf`, and `LTW_2017_Endgueltiger_Bericht_INTERNET.pdf`;
+  **1954** and **2022** report `not_compared` because no independent second
+  printed report repeating the full party table is on file;
+  single-vote 1954–1996 continues into the two-vote `second_vote` line per
+  `B_VII_2_5_05_S.pdf` p. 5 & Table 1.2 p. 7).
+- **County council (Kreistag):** **12 elections from 1974 to 2023**
+  (**1974** from `B_VII_3_5_1974.pdf`, postal status unstated; **1978,
+  1982, 1986 and 1990** including postal votes from
+  `B_VII_3_5_1978.pdf`–`B_VII_3_5_1990.pdf`; 1994, 1998 and 2003
+  municipality totals from 2024 Excel transcriptions of printed reports
+  B VII 3/5 kept by GERDA, `channel = "transcribed"`, verified on
+  Malente's row against the official scans, with 2003-template
+  FDP/GRÜNE/PDS headers in 1998 restored from B VII 3/5 1998 T1 pp. 66–67;
+  2008 to 2023 per district, 2013 from GERDA kept office file
+  `channel = "mirror"` cross-checked against Kreis Ostholstein
+  `KW2013/wahl.html`).
+- **Municipal council (Gemeindevertretung):** **10 loaded elections**
+  (**1974, 1978, 1982, 1986, 1990, 1994 and 1998** seats-only from printed
+  reports `B_VII_3_5_1974.pdf`–`B_VII_3_5_1998_T2.pdf`, feeding the
+  council history back to 1974 alongside 2003 and 2013 in `council.toml`;
+  2008 total + seats; 2018 and 2023 per district + seats); vote counts for
+  1974–2003 and 2013 remain documented gaps.
 - **Mayor:** 2016 (first ballot, preliminary) and 2022 (final), per district.
 
-Not yet loaded (named as gaps or queued in `ROADMAP.md`): the older printed
-statistical reports from 1972 to 2004 (`wa-history-reports`).
+Remaining historical gaps (named in `gaps.toml`): state elections 1958–1975
+(reports not archived), European election 2004 (`B_VII_5_5_04_S.pdf` is
+archived under `STATISTIK_NORD/WAHLEN_SH/europa-2004/` but not transcribed or
+loaded yet), municipal council votes 1974–2003 and 2013, and Germany
+comparison totals for Bundestag 1972/1976 and Europe 1984–1999.
 
 ## Coverage
 
@@ -91,7 +126,8 @@ online and was not opened for its figures.
 
 | Date | Finest | Postal | Primary source | State |
 |---|---|---|---|---|
-| 1972-11-19, 1976-10-03 | M | out (assumed) | `{SB}/SHHeft_derivate_00007643/B_VII_1_5_1972.pdf`, `…7644/B_VII_1_5_1976.pdf` | listed |
+| 1972-11-19 | M | out | `{SB}/SHHeft_derivate_00007643/B_VII_1_5_1972.pdf` | transcribed 7,327 / 6,040 / 6,001 |
+| 1976-10-03 | M | out | `{SB}/SHHeft_derivate_00007644/B_VII_1_5_1976.pdf` | transcribed 7,473 / 5,936 / 5,885 |
 | 1980-10-05 | M | own (793) | `{BWL}/bd5c49db-8d83-463b-bab4-630b418b99cf/btw80_wbz.zip` | read 7,609 / 6,794 / 6,731 |
 | 1983-03-06 | D (16) | own (790) | `{BWL}/8b384f87-bad0-4b99-a7a9-88af7f5f01d3/btw83_wbz.zip` | read 7,887 / 7,134 / 7,080 |
 | 1987-01-25 | D (17) | own (749) | `{BWL}/7590fb53-3965-438b-a339-d63878bf0e64/btw87_wbz.zip` | read 8,175 / 7,019 / 6,940 |
@@ -116,7 +152,10 @@ Second source for 2005 to 2021: `{SN}/Bundestagswahlen/<year>/`; for
 
 | Date | Finest | Postal | Primary source | State |
 |---|---|---|---|---|
-| 1984-06-17 to 1999-06-13 (4) | M | out (assumed) | `{SB}/SHHeft_derivate_00008010/B_VII_5_5_1984.pdf`, `…8009/…_1989.pdf`, `…8008/…_1994.pdf`, `…8007/…_1999.pdf` | listed |
+| 1984-06-17 | M | own (364 via Amt) | `{SB}/SHHeft_derivate_00008010/B_VII_5_5_1984.pdf` | transcribed 7,967 / 4,854 / 4,792 |
+| 1989-06-18 | M | own (482 via Amt) | `{SB}/SHHeft_derivate_00008009/B_VII_5_5_1989.pdf` | transcribed 8,168 / 5,230 / 5,174 |
+| 1994-06-12 | M | own (462 via Amt) | `{SB}/SHHeft_derivate_00008008/B_VII_5_5_1994.pdf` | transcribed 8,422 / 5,668 / 5,516 |
+| 1999-06-13 | M | own (397 via Amt) | `{SB}/SHHeft_derivate_00008007/B_VII_5_5_1999.pdf` | transcribed 8,508 / 3,662 / 3,619 |
 | 2004-06-13 | M | out | `{SN}/Statistische_Berichte/B_VII_5/B_VII_5_5_04_S.pdf`, pp. 60, 154 | read 8,633 / 3,223 / 3,176 with postal votes (row of the Amt) |
 | 2009-06-07 | D (17) | own (395) | `{BWL}/e35c7261-c670-4e74-a672-d5dbeafb8946/ew09_wbz.zip` | read 8,946 / 3,370 / 3,329 |
 | 2014-05-25 | D (16) | own (602) | `{BWL}/82fe3e9b-79f4-4086-8a8f-5b47e71ed058/ew14_wbz.zip` | read 8,875 / 3,794 / 3,773 |
@@ -129,8 +168,12 @@ Nothing was found for 1979.
 
 | Date | Finest | Postal | Primary source | State |
 |---|---|---|---|---|
-| 1954-09-12 | M (says the catalogue) | unknown | `{SB}/SHHeft_derivate_00009938/1226-1-7-80-9-54.pdf` | listed |
-| 1979-04-29 to 1992-04-05 (5) | M | 1983 out, others unknown | `{SB}/SHHeft_derivate_00008893/B_VII_2_5_1979.pdf`, `…8895/…_1983.pdf`, `…8894/…_1987.pdf`, `…8896/…_1988.pdf`, `…8897/…_1992.pdf` | listed |
+| 1954-09-12 | M | not stated | `{SB}/SHHeft_derivate_00009938/1226-1-7-80-9-54.pdf` | transcribed 7,234 / 6,011 / 5,912 |
+| 1979-04-29 | M | out | `{SB}/SHHeft_derivate_00008893/B_VII_2_5_1979.pdf` | transcribed 7,542 / 5,773 / 5,739 |
+| 1983-03-13 | M | out | `{SB}/SHHeft_derivate_00008895/B_VII_2_5_1983.pdf` | transcribed 7,826 / 6,068 / 6,046 |
+| 1987-09-13 | M | in | `{SB}/SHHeft_derivate_00008894/B_VII_2_5_1987.pdf` | transcribed 8,078 / 6,435 / 6,393 |
+| 1988-05-08 | M | in | `{SB}/SHHeft_derivate_00008896/B_VII_2_5_1988.pdf` | transcribed 8,069 / 6,477 / 6,412 |
+| 1992-04-05 | M | in | `{SB}/SHHeft_derivate_00008897/B_VII_2_5_1992.pdf` | transcribed 8,261 / 6,029 / 5,964 |
 | 1996-03-24 | D (17) | in (667) | kept copy `{GH}/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx` (verified against `B_VII_2_5_05_S.pdf` tab. 1.2 & `B_VII_2_5_1996.pdf`) | mirror 8,448 / 6,309 / 6,242 |
 | 2000-02-27 | D (17) | in (688) | kept copy `{GH}/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_2000_Landtagswahl.xls` (verified against `B_VII_2_5_05_S.pdf` tab. 1.2) | mirror 8,505 / 6,122 / 6,034 |
 | 2005-02-20 | D (17) | in (630) | `https://www.statistik-nord.de/fileadmin/Dokumente/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx` | read 8,661 / 5,797 / 5,717 |
@@ -146,8 +189,11 @@ Before 2000 there was one vote. Nothing per municipality was found for
 
 | Date | Finest | Postal | Primary source | State |
 |---|---|---|---|---|
-| 1974-03-24 | M | not stated | `{SB}/SHHeft_derivate_00008820/B_VII_3_5_1974.pdf`, p. 44 | read 7,324 / 5,985 / 5,882 |
-| 1978-03-05 to 1990-03-25 (4) | M | unknown | `{SB}/SHHeft_derivate_00008821/B_VII_3_5_1978.pdf`, `…8819/…_1982.pdf`, `…8818/…_1986.pdf`, `…8817/…_1990.pdf` | listed |
+| 1974-03-24 | M | not stated | `{SB}/SHHeft_derivate_00008820/B_VII_3_5_1974.pdf`, p. 44 | transcribed 7,324 / 5,985 / 5,882 |
+| 1978-03-05 | M | in | `{SB}/SHHeft_derivate_00008821/B_VII_3_5_1978.pdf`, pp. 72–73 | transcribed 7,486 / 6,022 / 5,901 |
+| 1982-03-07 | M | in | `{SB}/SHHeft_derivate_00008819/B_VII_3_5_1982.pdf`, pp. 72–73 | transcribed 7,724 / 6,030 / 5,912 |
+| 1986-03-02 | M | in | `{SB}/SHHeft_derivate_00008818/B_VII_3_5_1986.pdf`, pp. 72–73 | transcribed 8,053 / 5,714 / 5,617 |
+| 1990-03-25 | M | in | `{SB}/SHHeft_derivate_00008817/B_VII_3_5_1990.pdf`, pp. 88–89 (printed pp. 84–85) | transcribed 8,220 / 5,987 / 5,878 |
 | 1994-03-20 | M | in (510) | 2024 report transcription `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_1994.xlsx` (Malente verified against `{SB}/SHHeft_derivate_00008816/B_VII_3_5_1994.pdf`, pp. 84–85) | transcribed 8,376 / 5,969 / 5,861 |
 | 1998-03-22 | M | in (523) | 2024 report transcription `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_1998.xlsx` (2003 headings restored from `{SB}/SHHeft_derivate_00008814/B_VII_3_5_1998_T1.pdf`, pp. 66–67) | transcribed 8,700 / 5,530 / 5,416 |
 | 2003-03-02 | M | in (508) | 2024 report transcription `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_2003.xlsx` (verified against `{SB}/SHHeft_derivate_00008812/B_VII_3_-_5_2003_T1.pdf`, pp. 5, 66–67) | transcribed 8,757 / 4,779 / 4,721 |
@@ -160,9 +206,13 @@ Before 2000 there was one vote. Nothing per municipality was found for
 
 | Date | Finest | Postal | Primary source | State |
 |---|---|---|---|---|
-| 1974-03-24 | S (23) | | the report above, p. 44, third line of the entry | read CDU 13, SPD 7, FDP 3 |
-| 1978 to 1994 (5) | S (assumed) | | the reports above | listed |
-| 1998-03-22 | S (23) | | `{SB}/SHHeft_derivate_00008815/B_VII_3_5_1998_T2.pdf`, pp. 71–74 | read CDU 10, SPD 9, FDP 2, voter groups 2 |
+| 1974-03-24 | S (23) | | `{SB}/SHHeft_derivate_00008820/B_VII_3_5_1974.pdf`, p. 44 | transcribed CDU 13, SPD 7, FDP 3 |
+| 1978-03-05 | S (23) | | `{SB}/SHHeft_derivate_00008821/B_VII_3_5_1978.pdf`, pp. 72–73 | transcribed CDU 12, SPD 7, FDP 4 |
+| 1982-03-07 | S (23) | | `{SB}/SHHeft_derivate_00008819/B_VII_3_5_1982.pdf`, pp. 72–73 | transcribed CDU 12, SPD 7, FDP 4 |
+| 1986-03-02 | S (23) | | `{SB}/SHHeft_derivate_00008818/B_VII_3_5_1986.pdf`, pp. 72–73 | transcribed CDU 11, SPD 8, F.D.P. 3, GRUENE 1 |
+| 1990-03-25 | S (19) | | `{SB}/SHHeft_derivate_00008817/B_VII_3_5_1990.pdf`, pp. 88–89 (printed pp. 84–85) | transcribed CDU 8, SPD 7, F.D.P. 2, GRUENE 1, WAEHLERGRUPP. 1 |
+| 1994-03-20 | S (23) | | `{SB}/SHHeft_derivate_00008816/B_VII_3_5_1994.pdf`, p. 89 (printed p. 85) | transcribed CDU 9, SPD 8, WAEHLERGRUPPEN 3, GRUENE 2, F.D.P. 1 |
+| 1998-03-22 | S (23) | | `{SB}/SHHeft_derivate_00008815/B_VII_3_5_1998_T2.pdf`, pp. 71–74 (printed pp. 58–61) | transcribed CDU 10, SPD 9, F.D.P. 2, Wählergruppen 2 |
 | 2003-03-02 | S (23) | | `{SB}/SHHeft_derivate_00008813/B_VII_3_-_5_2003_T2.pdf`, pp. 58–61 | read CDU 13, SPD 6, FDP 2, voter groups 2 |
 | 2008-05-25 | M | in | `{KOH}/GW2008/malente.htm` | read 9,134 / 4,644 / 4,548; 27 seats |
 | 2013-05-26 | those elected | | archived notice of the municipality (`{IA}/20191122003241/https://www.malente.de/docs/bekanntmachung_gemeindewahlergebnis.pdf`) | seats only |
@@ -321,8 +371,21 @@ in the regional database against 6,265).
 5. **Results get corrected and files vanish.** Preliminary, final and
    corrected are different states, and a hashed copy of each file is part
    of the source.
-6. **What a report prints is easily misread.** The B VII volumes print
-   the county's votes and the council's seats in one entry.
+6. **What a report prints is easily misread — and embedded PDF OCR layers are unreliable.**
+   The B VII volumes print the county's votes and the council's seats in one
+   entry. In addition, the archived PDF scans from Statistische Bibliothek carry
+   unreliable embedded OCR layers that must never be trusted (verified with
+   `pdftotext` on Malente's row): `B_VII_2_5_1992.pdf` p. 54 drops Malente's
+   entitled total (`8 261`, proven by `7 633 + 628 = 8 261` and
+   `6 029 / 8 261 = 73.0 %`) and `7 633` completely while garbling `5 437` as
+   `"54~7"`; `B_VII_2_5_1987.pdf` p. 54 garbles `5 542` as `"55~2"`;
+   `B_VII_5_5_1989.pdf` p. 52 garbles `MALENTE` as `"'ALi:;-!TE"`; and
+   `B_VII_5_5_1994.pdf` p. 57 turns `55 028`, `8 422`, and `5 206` into
+   `"ss 028"`, `"84Z2"`, and `"SZ06"`.
+   Every transcription in `instances/malente/elections/transcriptions/` was read
+   visually from high-resolution page images and verified against every row sum
+   and printed percentage (and for 1954, where Table C prints no percentages,
+   against the Kreis Eutin column total `61,992 - 54,758 = 7,234`).
 7. **Small numbers.** In the smallest district ten votes are five
    percentage points.
 

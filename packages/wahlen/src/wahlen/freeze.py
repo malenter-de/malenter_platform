@@ -18,7 +18,6 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from election_files import ElectionFileError
 from malenter.freeze import (
     ContractValidationError,
     ContractValidator,
@@ -29,6 +28,7 @@ from malenter.freeze import (
 )
 from malenter.intake import IntakeException
 from malenter.load import sha256_file
+from wahlen._freeze_refs import read_reference_totals_for_source
 from wahlen.answers import (
     _ELECTION_KIND_ORDER,
     PreparedWahlenData,
@@ -55,21 +55,26 @@ from wahlen.instance import (
     ElectionSourceDecl,
     load_elections_instance,
 )
-from wahlen.load_source import default_reader_label
 from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
 from wahlen.parties import PartyRegistry
 from wahlen.reader import (
     read_election_file_sandboxed,
-    total_federal_zip_sandboxed,
-    total_state_workbook_sandboxed,
-    total_wahlen_sh_csv_sandboxed,
+    read_report_transcription_sandboxed,
 )
-from wahlen.references import (
-    ReferenceRegistry,
-    ReferenceTotalInput,
-    area_totals_to_reference_input,
-    load_reference_registry,
+from wahlen.reader import (
+    total_federal_zip_sandboxed as total_federal_zip_sandboxed,
 )
+from wahlen.reader import (
+    total_report_transcription_sandboxed as total_report_transcription_sandboxed,
+)
+from wahlen.reader import (
+    total_state_workbook_sandboxed as total_state_workbook_sandboxed,
+)
+from wahlen.reader import (
+    total_wahlen_sh_csv_sandboxed as total_wahlen_sh_csv_sandboxed,
+)
+from wahlen.references import ReferenceRegistry
+from wahlen.references import load_reference_registry as load_reference_registry
 from wahlen.votes import DirectVotesConfig
 
 DEFAULT_SPEC_PATH = Path("spec/api/wahlen.openapi.yaml")
@@ -135,6 +140,7 @@ def _validate_source_format(
     source_decl: ElectionSourceDecl,
     file_path: Path,
     companion_path: Path | None,
+    transcription_path: Path | None = None,
 ) -> None:
     suffix = file_path.suffix.lower()
     fmt = source_decl.format
@@ -175,6 +181,16 @@ def _validate_source_format(
             f"Source {sid!r} declares format='pdf_table' but file is {file_path.name!r} "
             f"(companion={'set' if companion_path else 'none'})"
         )
+    elif fmt == "report_transcription" and (
+        suffix != ".pdf"
+        or companion_path is not None
+        or transcription_path is None
+        or transcription_path.suffix.lower() != ".json"
+    ):
+        raise ValueError(
+            f"Source {sid!r} declares format='report_transcription' but file is {file_path.name!r} "
+            f"with transcription {transcription_path.name if transcription_path else None!r}"
+        )
 
 
 def read_verified_election_source(
@@ -183,6 +199,7 @@ def read_verified_election_source(
     *,
     file_path: Path,
     companion_path: Path | None,
+    transcription_path: Path | None = None,
     ars: str,
     area_name: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
@@ -211,7 +228,10 @@ def read_verified_election_source(
         if verify_sha256 and source_decl.companion_sha256 is not None:
             _verify_file_sha256(companion_path, source_decl.companion_sha256)
 
-    _validate_source_format(source_decl, file_path, companion_path)
+    if transcription_path is not None and not transcription_path.is_file():
+        raise FileNotFoundError(f"Declared report transcription not found: {transcription_path}")
+
+    _validate_source_format(source_decl, file_path, companion_path, transcription_path)
 
     eff_area_name = (
         source_decl.area_name or area_name
@@ -219,15 +239,26 @@ def read_verified_election_source(
         else source_decl.area_name
     )
 
-    reading = read_election_file_sandboxed(
-        file_path,
-        key=ars,
-        area_name=eff_area_name,
-        companion=companion_path,
-        publisher_url=source_decl.meta.official_url,
-        state_prefix=source_decl.state_prefix,
-        intake_exceptions=intake_exceptions,
-    )
+    if source_decl.format == "report_transcription":
+        assert transcription_path is not None
+        reading = read_report_transcription_sandboxed(
+            transcription_path,
+            key=ars,
+            publisher_url=source_decl.meta.official_url,
+            expected_report_sha256=actual_sha,
+            expected_report_filename=file_path.name,
+            intake_exceptions=intake_exceptions,
+        )
+    else:
+        reading = read_election_file_sandboxed(
+            file_path,
+            key=ars,
+            area_name=eff_area_name,
+            companion=companion_path,
+            publisher_url=source_decl.meta.official_url,
+            state_prefix=source_decl.state_prefix,
+            intake_exceptions=intake_exceptions,
+        )
 
     if source_decl.format == "municipal_table" and any(
         u.kind == "ballot_box" for u in reading.units
@@ -246,80 +277,17 @@ def read_verified_election_source(
             f"but {file_path.name!r} produced municipality-only totals (expected municipal_table)"
         )
 
-    references: list[ReferenceTotalInput] = []
-    reference_error: str | None = None
-    if source_decl.meta.role == "primary" and source_decl.format in (
-        "federal_zip",
-        "state_workbook",
-        "wahlen_sh_csv",
-    ):
-        ref_reg = load_reference_registry() if reference_registry is None else reference_registry
-        expected_area, _ = ref_reg.expected_for(decl.kind, ars)
-        area_totals = None
-        reader_tag: str | None = None
-        if (
-            source_decl.format == "federal_zip"
-            and expected_area is not None
-            and expected_area.level == "country"
-        ):
-            reader_tag = "federal_zip_totals"
-            try:
-                area_totals = total_federal_zip_sandboxed(
-                    file_path,
-                    area_key_prefix=expected_area.prefix,
-                    publisher_url=source_decl.meta.official_url,
-                    intake_exceptions=intake_exceptions,
-                )
-            except ElectionFileError as exc:
-                reference_error = str(exc)
-        elif (
-            source_decl.format == "state_workbook"
-            and expected_area is not None
-            and expected_area.level == "state"
-        ):
-            reader_tag = "state_workbook_totals"
-            try:
-                area_totals = total_state_workbook_sandboxed(
-                    file_path,
-                    area_key_prefix=expected_area.prefix,
-                    publisher_url=source_decl.meta.official_url,
-                    state_prefix=source_decl.state_prefix,
-                    intake_exceptions=intake_exceptions,
-                )
-            except ElectionFileError as exc:
-                reference_error = str(exc)
-        elif (
-            source_decl.format == "wahlen_sh_csv"
-            and expected_area is not None
-            and expected_area.level == "state"
-        ):
-            reader_tag = "wahlen_sh_csv_totals"
-            try:
-                area_totals = total_wahlen_sh_csv_sandboxed(
-                    file_path,
-                    companion=companion_path,
-                    area_key_prefix=expected_area.prefix,
-                    publisher_url=source_decl.meta.official_url,
-                    state_prefix=source_decl.state_prefix,
-                    intake_exceptions=intake_exceptions,
-                )
-            except ElectionFileError as exc:
-                reference_error = str(exc)
-
-        if area_totals is not None and area_totals.totals and expected_area is not None:
-            assert reader_tag is not None
-            references.append(
-                area_totals_to_reference_input(
-                    area_totals,
-                    area=expected_area,
-                    election_kind=decl.kind,
-                    election_date=decl.election_date,
-                    round_no=decl.round,
-                    source_key=source_decl.meta.id,
-                    reader=default_reader_label(reader_tag),
-                    filename=Path(source_decl.file).name,
-                )
-            )
+    references, reference_error = read_reference_totals_for_source(
+        decl,
+        source_decl,
+        file_path=file_path,
+        companion_path=companion_path,
+        transcription_path=transcription_path,
+        actual_sha=actual_sha,
+        ars=ars,
+        intake_exceptions=intake_exceptions,
+        reference_registry=reference_registry,
+    )
 
     election_input = reading_to_election_input(
         reading,
@@ -348,17 +316,24 @@ def _read_verified_source(
     archive_dir: Path | Mapping[str, Path],
     ars: str,
     area_name: str | None = None,
+    instance_root: Path | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
     party_registry: PartyRegistry | None = None,
 ) -> ElectionInput:
     root = _resolve_archive_root(archive_dir, source_decl.archive, source_id=source_decl.meta.id)
     file_path = root / source_decl.file
     companion_path = root / source_decl.companion if source_decl.companion is not None else None
+    transcription_path = (
+        instance_root / "elections" / source_decl.transcription
+        if source_decl.transcription is not None and instance_root is not None
+        else None
+    )
     election_input, _, _ = read_verified_election_source(
         decl,
         source_decl,
         file_path=file_path,
         companion_path=companion_path,
+        transcription_path=transcription_path,
         ars=ars,
         area_name=area_name,
         intake_exceptions=intake_exceptions,
@@ -385,6 +360,7 @@ def load_election_inputs_from_archive(
             archive_dir=archive_dir,
             ars=cfg.area.ars,
             area_name=cfg.area.name,
+            instance_root=cfg.root,
             intake_exceptions=cfg.intake_exceptions,
             party_registry=cfg.parties,
         )

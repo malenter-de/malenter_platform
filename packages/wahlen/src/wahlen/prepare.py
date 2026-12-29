@@ -36,6 +36,7 @@ from wahlen.model import (
     GapDef,
     ReleaseMeta,
     SeatsRow,
+    UnitContestRow,
     UnitRow,
 )
 from wahlen.parties import PartyIdentity, PartyRegistry
@@ -55,7 +56,7 @@ from wahlen.references import (
     load_reference_registry,
 )
 from wahlen.references_compare import prepare_reference
-from wahlen.seats import extract_election_seats
+from wahlen.seats import extract_election_seats, name_seat_groups
 
 CoverageKind = Literal["districts", "municipality", "seats_only", "share_only", "none"]
 
@@ -182,7 +183,14 @@ def _determine_coverage(election: ElectionInput, *, seats: SeatsRow | None) -> C
         return "municipality"
     if any(v.printed_share is not None for u in all_units for uc in u.contests for v in uc.votes):
         return "share_only"
-    return "none"
+    return "seats_only" if seats is not None else "none"
+
+
+def _uc_has_vote_data(uc: UnitContestRow) -> bool:
+    if any(v.votes is not None or v.printed_share is not None for v in uc.votes):
+        return True
+    t = uc.turnout
+    return any(x is not None for x in (t.entitled, t.voters, t.invalid, t.valid))
 
 
 def _municipality_contests_for_election(
@@ -204,12 +212,18 @@ def _municipality_contests_for_election(
         u_with = [
             u
             for u in election.units
-            if any((uc.contest_kind, uc.contest_position) == ckey for uc in u.contests)
+            if any(
+                (uc.contest_kind, uc.contest_position) == ckey and _uc_has_vote_data(uc)
+                for uc in u.contests
+            )
         ]
         t_with = [
             u
             for u in election.printed_totals
-            if any((uc.contest_kind, uc.contest_position) == ckey for uc in u.contests)
+            if any(
+                (uc.contest_kind, uc.contest_position) == ckey and _uc_has_vote_data(uc)
+                for uc in u.contests
+            )
         ]
         active = None if active_by_contest is None else active_by_contest.get(ckey)
 
@@ -308,7 +322,8 @@ def prepare_wahlen_data(
             party_registry=party_registry,
             state_prefix=state_prefix,
         )
-        if seats is not None and election.seats is None:
+        if seats is not None:
+            seats = name_seat_groups(seats, party_registry)
             elections_with_seats.append(replace(election, seats=seats))
         else:
             elections_with_seats.append(election)

@@ -29,6 +29,7 @@ import {
 	electionContestPath,
 	electionPath,
 	electionsPath,
+	electionsWithYearPage,
 	glossaryPath,
 	historyPath,
 	historyYearToken,
@@ -311,9 +312,7 @@ export function buildPageList(
 
 			const pushYearPages = (contest: PartySeries["contest"] | undefined, isLeading: boolean) => {
 				if (!contest) return;
-				const hasUnfolded = history.series.some((s) => s.contest === contest && !s.folded);
-				if (!hasUnfolded || history.turnout.points.length <= 1) return;
-				for (const pt of history.turnout.points.slice(0, -1)) {
+				for (const pt of electionsWithYearPage(history.turnout.points, history.series, contest)) {
 					const yearToken = historyYearToken(history.turnout.points, pt.election);
 					const ref = catalogue.elections.find((e) => e.slug === pt.election);
 					const yearLabel = pt.date.slice(0, 4);
