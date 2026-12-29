@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_3_5_1978.pdf",
+    "sha256": "0212e0a6f1c173cd1a9fe17410bd27c8dd1f8ca3b3c84b2f453a6079d7faf5a7",
+    "title": "Die Kreis- und Gemeindewahl am 5. März 1978 in Schleswig-Holstein – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "3. WAHLERGEBNISSE IN DEN GEMEINDEN (Zeile 3: Sitzverteilung der Gemeindewahl)",
+    "pdf_pages": [
+      73
+    ],
+    "printed_pages": [
+      "73"
+    ]
+  },
+  "election": {
+    "kind": "municipal_council",
+    "election_date": "1978-03-05",
+    "year": 1978,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "election_kind": {
+      "pdf_page": 4,
+      "printed_page": null,
+      "quote": "3. Zeile: Sitzverteilung der Gemeindewahl. Die Angaben vor dem Schrägstrich sind die Sitze insgesamt und hinter dem Schrägstrich die unmittelbaren Sitze."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "Sitze insgesamt",
+          "role": "seats_total"
+        },
+        {
+          "column": "CDU",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "NPD",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DMP",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KBW",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "WAEHLERGRUPP.",
+          "role": "seats_option",
+          "option_kind": "group"
+        },
+        {
+          "column": "EINZELBEWERB.",
+          "role": "seats_option",
+          "option_kind": "candidate"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_seats",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "pdf_pages": [
+            73
+          ],
+          "printed_pages": [
+            "73"
+          ],
+          "table": "3. WAHLERGEBNISSE IN DEN GEMEINDEN (Zeile 3)",
+          "seats": {
+            "Sitze insgesamt": 23,
+            "CDU": 12,
+            "SPD": 7,
+            "FDP": 4,
+            "SSW": null,
+            "NPD": null,
+            "DKP": null,
+            "DMP": null,
+            "KBW": null,
+            "WAEHLERGRUPP.": null,
+            "EINZELBEWERB.": null
+          },
+          "direct_seats": {
+            "Sitze insgesamt": 12,
+            "CDU": 12,
+            "SPD": 0,
+            "FDP": 0,
+            "SSW": null,
+            "NPD": null,
+            "DKP": null,
+            "DMP": null,
+            "KBW": null,
+            "WAEHLERGRUPP.": null,
+            "EINZELBEWERB.": null
+          },
+          "remarks": [
+            "Printed as '23/12', '*12/12', '7/', '4/' (blank after slash = 0 direct seats)."
+          ]
+        }
+      ]
+    }
+  ]
+}

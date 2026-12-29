@@ -1,0 +1,317 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_1_5_1976.pdf",
+    "sha256": "ea967507e52438e20d83b276f2b4f3bcf306b6edf48c3f2dcd9492cff50c7968",
+    "title": "Die Bundestagswahl am 3. Oktober 1976 in Schleswig-Holstein – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN",
+    "pdf_pages": [
+      82,
+      83
+    ],
+    "printed_pages": [
+      "78",
+      "79"
+    ]
+  },
+  "election": {
+    "kind": "federal",
+    "election_date": "1976-10-03",
+    "year": 1976,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "postal": {
+      "basis": "excluded",
+      "pdf_page": 4,
+      "printed_page": null,
+      "quote": "Die Briefwahlbezirke der Bundestagswahl lassen sich weder nach Landtagswahlkreisen noch nach Gemeinden aufteilen. In den Umrechnungen auf die Landtagswahlkreise (Tabelle 3) und auf Gemeindegrößenklassen (Tabelle 5) sowie in den Gemeindeergebnissen (Tabelle 6) sind daher die Briefwähler nicht enthalten.",
+      "reason": "Report notes (Erläuterungen 2. Briefwähler, PDF p. 4) explicitly state that postal voters are excluded from municipal results (Table 6)."
+    }
+  },
+  "contests": [
+    {
+      "kind": "first_vote",
+      "position": 1,
+      "headings": [
+        {
+          "column": "WAHLBERECHTIGTE INSGESAMT",
+          "role": "entitled"
+        },
+        {
+          "column": "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "P 22.2 BWO",
+          "role": "entitled_added"
+        },
+        {
+          "column": "WAEHLER INSGESAMT",
+          "role": "voters"
+        },
+        {
+          "column": "WAEHLER MIT WAHLSCH.",
+          "role": "voters_ballot_box_with_card"
+        },
+        {
+          "column": "UNGUELTIGE STIMMEN",
+          "role": "invalid"
+        },
+        {
+          "column": "GUELTIGE STIMMEN",
+          "role": "valid"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "AUD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "AVP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KBW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "NPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "EINZELBEWERB.",
+          "role": "option",
+          "option_kind": "candidate"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "excluded",
+          "pdf_pages": [
+            82,
+            83
+          ],
+          "printed_pages": [
+            "78",
+            "79"
+          ],
+          "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN (Zeile E)",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": 7473,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": 6562,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": 911,
+            "P 22.2 BWO": null,
+            "WAEHLER INSGESAMT": 5936,
+            "WAEHLER MIT WAHLSCH.": 8,
+            "UNGUELTIGE STIMMEN": 75,
+            "GUELTIGE STIMMEN": 5861,
+            "SPD": 2308,
+            "CDU": 3004,
+            "FDP": 500,
+            "AUD": 16,
+            "AVP": null,
+            "DKP": 13,
+            "KPD": null,
+            "KBW": null,
+            "NPD": 20,
+            "EINZELBEWERB.": null
+          },
+          "printed_percents": {
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": "87,8",
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": "12,2",
+            "WAEHLER INSGESAMT": "79,4",
+            "WAEHLER MIT WAHLSCH.": "0,1",
+            "UNGUELTIGE STIMMEN": "1,3",
+            "SPD": "39,4",
+            "CDU": "51,3",
+            "FDP": "8,5",
+            "AUD": "0,3",
+            "DKP": "0,2",
+            "NPD": "0,3"
+          },
+          "remarks": []
+        }
+      ]
+    },
+    {
+      "kind": "second_vote",
+      "position": 2,
+      "headings": [
+        {
+          "column": "WAHLBERECHTIGTE INSGESAMT",
+          "role": "entitled"
+        },
+        {
+          "column": "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "P 22.2 BWO",
+          "role": "entitled_added"
+        },
+        {
+          "column": "WAEHLER INSGESAMT",
+          "role": "voters"
+        },
+        {
+          "column": "WAEHLER MIT WAHLSCH.",
+          "role": "voters_ballot_box_with_card"
+        },
+        {
+          "column": "UNGUELTIGE STIMMEN",
+          "role": "invalid"
+        },
+        {
+          "column": "GUELTIGE STIMMEN",
+          "role": "valid"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "AUD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "AVP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KBW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "NPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "EINZELBEWERB.",
+          "role": "option",
+          "option_kind": "candidate"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "excluded",
+          "pdf_pages": [
+            82,
+            83
+          ],
+          "printed_pages": [
+            "78",
+            "79"
+          ],
+          "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN (Zeile Z)",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": 7473,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": 6562,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": 911,
+            "P 22.2 BWO": null,
+            "WAEHLER INSGESAMT": 5936,
+            "WAEHLER MIT WAHLSCH.": 8,
+            "UNGUELTIGE STIMMEN": 51,
+            "GUELTIGE STIMMEN": 5885,
+            "SPD": 2318,
+            "CDU": 2969,
+            "FDP": 553,
+            "AUD": 11,
+            "AVP": 2,
+            "DKP": 12,
+            "KPD": 1,
+            "KBW": 3,
+            "NPD": 16,
+            "EINZELBEWERB.": null
+          },
+          "printed_percents": {
+            "UNGUELTIGE STIMMEN": "0,9",
+            "SPD": "39,4",
+            "CDU": "50,5",
+            "FDP": "9,4",
+            "AUD": "0,2",
+            "DKP": "0,2",
+            "KBW": "0,1",
+            "NPD": "0,3"
+          },
+          "remarks": [
+            "Turnout figures are printed once on row E for both contests.",
+            "AVP (2 votes, 0.03%) and KPD (1 vote, 0.02%) have blank percentage cells in the print (rounds below 0.05%)."
+          ]
+        }
+      ]
+    }
+  ]
+}

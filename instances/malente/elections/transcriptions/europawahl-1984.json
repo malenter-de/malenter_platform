@@ -1,0 +1,296 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_5_5_1984.pdf",
+    "sha256": "59eed43939fdcb3df73b80ee40139582ca71dfd7766b0f925d46850b1dbfad27",
+    "title": "Die Europawahl am 17. Juni 1984 in Schleswig-Holstein – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN / 7. WAHLERGEBNISSE IN DEN AEMTERN",
+    "pdf_pages": [
+      52,
+      53,
+      134,
+      135
+    ],
+    "printed_pages": [
+      "52",
+      "53",
+      "134",
+      "135"
+    ]
+  },
+  "election": {
+    "kind": "european",
+    "election_date": "1984-06-17",
+    "year": 1984,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "postal": {
+      "basis": "included",
+      "pdf_page": 4,
+      "printed_page": "4",
+      "quote": "Die Briefwahlbezirke sind so eingeteilt, daß sie den Ämtern und amtsfreien Gemeinden zugeordnet werden können. Dieser Bericht enthält daher eine zusätzliche Tabelle 7: Wahlergebnisse in den Ämtern. In dieser Tabelle sind die Briefwähler gesondert ausgewiesen. ... Die amtsfreien Gemeinden sind sowohl in der Gemeindetabelle (ohne Briefwahl) als auch in der Ämtertabelle (einschließlich Briefwahl) enthalten.",
+      "reason": "Report notes (Erläuterungen 2. Briefwähler, p. 4) prove that amtsfreie Gemeinden appear without postal votes in Table 6 and with postal votes (plus separate DARUNTER BRIEFWAEHLER row) in Table 7."
+    },
+    "amt_equivalence": {
+      "pdf_page": 134,
+      "printed_page": "134",
+      "quote": "Table 7 row 55 49 MALENTE has identical entitled voters (7967 = 7562 + 405) to Table 6 row 55 028 MALENTE, proving Malente is an amtsfreie Gemeinde whose Table 7 row is its full result including postal votes (364 postal voters).",
+      "reason": "Exact match of entitled voters (7967, 7562 without card, 405 with card) and Erläuterungen 2 confirm Table 7 row 55 49 MALENTE is the amtsfreie Gemeinde Malente."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "WAHLBERECHTIGTE INSGESAMT",
+          "role": "entitled"
+        },
+        {
+          "column": "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "P 24.2 EUWO",
+          "role": "entitled_added"
+        },
+        {
+          "column": "WAEHLER INSGESAMT",
+          "role": "voters"
+        },
+        {
+          "column": "WAEHLER MIT WAHLSCH.",
+          "role": "voters_with_card"
+        },
+        {
+          "column": "UNGUELTIGE STIMMEN",
+          "role": "invalid"
+        },
+        {
+          "column": "GUELTIGE STIMMEN",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "F.D.P.",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRUENE",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FRIEDEN",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FRAUEN",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "NPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "OEDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "MUENDIGE BUERGER",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SONSTIGE",
+          "role": "option",
+          "option_kind": "group"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_ballot_box",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "excluded",
+          "pdf_pages": [
+            52,
+            53
+          ],
+          "printed_pages": [
+            "52",
+            "53"
+          ],
+          "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": 7967,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": 7562,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": 405,
+            "P 24.2 EUWO": null,
+            "WAEHLER INSGESAMT": 4490,
+            "WAEHLER MIT WAHLSCH.": null,
+            "UNGUELTIGE STIMMEN": 61,
+            "GUELTIGE STIMMEN": 4429,
+            "CDU": 2195,
+            "SPD": 1546,
+            "F.D.P.": 265,
+            "GRUENE": 304,
+            "FRIEDEN": 26,
+            "FRAUEN": 18,
+            "NPD": 36,
+            "OEDP": 15,
+            "MUENDIGE BUERGER": 7,
+            "SONSTIGE": 17
+          },
+          "printed_percents": {
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": "94,9",
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": "5,1",
+            "WAEHLER INSGESAMT": "56,4",
+            "UNGUELTIGE STIMMEN": "1,4",
+            "CDU": "49,6",
+            "SPD": "34,9",
+            "F.D.P.": "6,0",
+            "GRUENE": "6,9",
+            "FRIEDEN": "0,6",
+            "FRAUEN": "0,4",
+            "NPD": "0,8",
+            "OEDP": "0,3",
+            "MUENDIGE BUERGER": "0,2",
+            "SONSTIGE": "0,4"
+          },
+          "remarks": [
+            "Table 8 (PDF p. 174, printed p. 174) breaks Malente's 17 SONSTIGE ballot-box votes down as EAP 4 (0.09%), Zentrum 5 (0.11%), EFP 8 (0.18%)."
+          ]
+        },
+        {
+          "row_kind": "amt_total",
+          "area_key": "010550028028",
+          "printed_key": "55 49",
+          "printed_name": "MALENTE",
+          "postal_mode": "included",
+          "pdf_pages": [
+            134,
+            135
+          ],
+          "printed_pages": [
+            "134",
+            "135"
+          ],
+          "table": "7. WAHLERGEBNISSE IN DEN AEMTERN",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": 7967,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": 7562,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": 405,
+            "P 24.2 EUWO": null,
+            "WAEHLER INSGESAMT": 4854,
+            "WAEHLER MIT WAHLSCH.": 364,
+            "UNGUELTIGE STIMMEN": 62,
+            "GUELTIGE STIMMEN": 4792,
+            "CDU": 2400,
+            "SPD": 1640,
+            "F.D.P.": 288,
+            "GRUENE": 335,
+            "FRIEDEN": 29,
+            "FRAUEN": 20,
+            "NPD": 38,
+            "OEDP": 17,
+            "MUENDIGE BUERGER": 8,
+            "SONSTIGE": 17
+          },
+          "printed_percents": {
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": "94,9",
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": "5,1",
+            "WAEHLER INSGESAMT": "60,9",
+            "WAEHLER MIT WAHLSCH.": "7,5",
+            "UNGUELTIGE STIMMEN": "1,3",
+            "CDU": "50,1",
+            "SPD": "34,2",
+            "F.D.P.": "6,0",
+            "GRUENE": "7,0",
+            "FRIEDEN": "0,6",
+            "FRAUEN": "0,4",
+            "NPD": "0,8",
+            "OEDP": "0,4",
+            "MUENDIGE BUERGER": "0,2",
+            "SONSTIGE": "0,4"
+          },
+          "remarks": []
+        },
+        {
+          "row_kind": "amt_postal",
+          "area_key": "010550028028",
+          "printed_key": "55 49 BRIEF.",
+          "printed_name": "DARUNTER BRIEFWAEHLER",
+          "postal_mode": null,
+          "pdf_pages": [
+            134,
+            135
+          ],
+          "printed_pages": [
+            "134",
+            "135"
+          ],
+          "table": "7. WAHLERGEBNISSE IN DEN AEMTERN (DARUNTER BRIEFWAEHLER)",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": null,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": null,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": null,
+            "P 24.2 EUWO": null,
+            "WAEHLER INSGESAMT": 364,
+            "WAEHLER MIT WAHLSCH.": 364,
+            "UNGUELTIGE STIMMEN": 1,
+            "GUELTIGE STIMMEN": 363,
+            "CDU": 205,
+            "SPD": 94,
+            "F.D.P.": 23,
+            "GRUENE": 31,
+            "FRIEDEN": 3,
+            "FRAUEN": 2,
+            "NPD": 2,
+            "OEDP": 2,
+            "MUENDIGE BUERGER": 1,
+            "SONSTIGE": null
+          },
+          "printed_percents": {
+            "WAEHLER MIT WAHLSCH.": "100,0",
+            "UNGUELTIGE STIMMEN": "0,3",
+            "CDU": "56,5",
+            "SPD": "25,9",
+            "F.D.P.": "6,3",
+            "GRUENE": "8,5",
+            "FRIEDEN": "0,8",
+            "FRAUEN": "0,6",
+            "NPD": "0,6",
+            "OEDP": "0,6",
+            "MUENDIGE BUERGER": "0,3"
+          },
+          "remarks": []
+        }
+      ]
+    }
+  ]
+}

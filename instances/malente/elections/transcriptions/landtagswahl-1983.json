@@ -1,0 +1,298 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_2_5_1983.pdf",
+    "sha256": "c8bcb1d7a0b1090048a0f321a4d23c96e5036f29ba36f9fb453f8331dce140ed",
+    "title": "Die Landtagswahl am 13. März 1983 in Schleswig-Holstein – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN",
+    "pdf_pages": [
+      52,
+      53
+    ],
+    "printed_pages": [
+      "52",
+      "53"
+    ]
+  },
+  "election": {
+    "kind": "state",
+    "election_date": "1983-03-13",
+    "year": 1983,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "postal": {
+      "basis": "excluded",
+      "pdf_page": 4,
+      "printed_page": null,
+      "quote": "Die Briefwähler lassen sich nicht den Bundestagswahlkreisen (Tabelle 3), den Gemeindegrößenklassen (Tabelle 5) und den Gemeinden (Tabelle 6) zuordnen.",
+      "reason": "Report notes (Erläuterungen 3. Briefwähler, PDF p. 4) explicitly state that postal voters cannot be assigned to municipalities (Table 6)."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "WAHLBERECHTIGTE INSGESAMT",
+          "role": "entitled"
+        },
+        {
+          "column": "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "WAEHLER INSGESAMT",
+          "role": "voters"
+        },
+        {
+          "column": "WAEHLER MIT WAHLSCH.",
+          "role": "voters_ballot_box_with_card"
+        },
+        {
+          "column": "UNGUELTIGE STIMMEN",
+          "role": "invalid"
+        },
+        {
+          "column": "GUELTIGE STIMMEN",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DGL",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GR",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FSU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "EINZELBEWERB.",
+          "role": "option",
+          "option_kind": "candidate"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "excluded",
+          "pdf_pages": [
+            52,
+            53
+          ],
+          "printed_pages": [
+            "52",
+            "53"
+          ],
+          "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": 7826,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": 7069,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": 757,
+            "WAEHLER INSGESAMT": 6068,
+            "WAEHLER MIT WAHLSCH.": 2,
+            "UNGUELTIGE STIMMEN": 22,
+            "GUELTIGE STIMMEN": 6046,
+            "CDU": 3397,
+            "SPD": 2298,
+            "FDP": 193,
+            "SSW": null,
+            "DKP": 3,
+            "DGL": 20,
+            "GR": 124,
+            "FP": 11,
+            "FSU": null,
+            "EINZELBEWERB.": null
+          },
+          "printed_percents": {
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": "90,3",
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": "9,7",
+            "WAEHLER INSGESAMT": "77,5",
+            "WAEHLER MIT WAHLSCH.": "0,0",
+            "UNGUELTIGE STIMMEN": "0,4",
+            "CDU": "56,2",
+            "SPD": "38,0",
+            "FDP": "3,2",
+            "DGL": "0,3",
+            "GR": "2,1",
+            "FP": "0,2"
+          },
+          "remarks": [
+            "DKP (3 votes, 0.0496%) has a blank percentage cell in the print.",
+            "In Table 6 column EINZELBEWERB. combines Einzelbewerber (Kreise 01 and 54) and LLSH (other counties, Erläuterungen 2, PDF p. 4); empty ('-') for Malente."
+          ]
+        }
+      ]
+    }
+  ],
+  "reference_tables": [
+    {
+      "area_key": "010000000000",
+      "printed_name": "Schleswig-Holstein",
+      "contest_kind": "single",
+      "contest_position": 1,
+      "postal_mode": "included",
+      "table": "1. LANDESERGEBNIS – 1.1 Gesamtergebnis",
+      "pdf_pages": [
+        5
+      ],
+      "printed_pages": [
+        "5"
+      ],
+      "headings": [
+        {
+          "column": "Wahlberechtigte",
+          "role": "entitled"
+        },
+        {
+          "column": "Wähler",
+          "role": "voters"
+        },
+        {
+          "column": "Ungültige Stimmen",
+          "role": "invalid"
+        },
+        {
+          "column": "Gültige Stimmen",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "F.D.P.",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DGL",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GR",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FSU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "LLSH",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "Einzelbewerber",
+          "role": "option",
+          "option_kind": "candidate"
+        }
+      ],
+      "counts": {
+        "Wahlberechtigte": 1965881,
+        "Wähler": 1667294,
+        "Ungültige Stimmen": 4822,
+        "Gültige Stimmen": 1662472,
+        "CDU": 814557,
+        "SPD": 726632,
+        "F.D.P.": 35832,
+        "SSW": 21807,
+        "DKP": 2199,
+        "DGL": 1506,
+        "GR": 59358,
+        "FP": 409,
+        "FSU": 8,
+        "LLSH": 108,
+        "Einzelbewerber": 56
+      },
+      "printed_percents": {
+        "Wähler": "84,8",
+        "Ungültige Stimmen": "0,3",
+        "Gültige Stimmen": "99,7",
+        "CDU": "49,0",
+        "SPD": "43,7",
+        "F.D.P.": "2,2",
+        "SSW": "1,3",
+        "DKP": "0,1",
+        "DGL": "0,1",
+        "GR": "3,6",
+        "FP": "0,0",
+        "FSU": "0,0",
+        "LLSH": "0,0",
+        "Einzelbewerber": "0,0"
+      },
+      "remarks": []
+    }
+  ]
+}
