@@ -233,3 +233,58 @@ def test_unknown_foreign_party_without_votes_in_reference_is_silent(
     assert all(
         o.printed_short != "Null Partei" for c in prepared.result_contests for o in c.options
     )
+
+
+def test_non_numeric_foreign_count_reports_general_read_error_not_row_sum(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """A reader error (e.g. non-numeric cell) reports an incomplete read, not a row-sum error."""
+    del sandbox_worker_if_no_bwrap
+    csv_text = _CSV_HEADER_BASE + "\n".join(
+        [
+            "1;01;0;55;0028;028;001;0;200;160;40;0;120;2;0;120;70;0;50;0;120;72;0;48",
+            "1;01;0;55;0028;028;901;5;0;0;0;0;60;60;0;60;30;0;30;0;60;28;0;32",
+            "2;09;1;62;0000;000;001;0;300;240;60;0;180;3;0;180;0;110;70;0;180;0;abc;72",
+            "2;09;1;62;0000;000;901;5;0;0;0;0;40;40;0;40;0;25;15;0;40;0;22;18",
+        ]
+    )
+    arch = tmp_path / "archive"
+    zp = arch / "bad_int.zip"
+    sha = helpers.write_federal_zip(zp, csv_member="btw25_wbz_ergebnisse.csv", csv_text=csv_text)
+
+    inst = _write_instance(
+        tmp_path,
+        name="nordheim_badint",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="bad_int.zip",
+        sha256=sha,
+        accept_ref=True,
+    )
+    out_f = tmp_path / "out_badint"
+    freeze_instance(
+        inst,
+        arch,
+        out_f,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+    )
+    detail = json.loads(
+        (out_f / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text("utf-8")
+    )
+    assert detail["references"] == []
+    reason = detail["references_reason"]
+    assert reason is not None
+    assert "row-sum" not in reason["en"].lower()
+    assert "zeilenprüfung" not in reason["de"].lower()
+    assert "read completely" in reason["en"].lower()
+    assert "vollständig" in reason["de"].lower()
+
+    ref_chk = next(c for c in detail["checks"] if c["name"] == "reference_official_total")
+    assert ref_chk["passed"] is False
+    note = ref_chk["note"] or ""
+    assert "row check" not in note.lower()
+    assert "could not be read completely" in note.lower()
+    assert "abc" in note
