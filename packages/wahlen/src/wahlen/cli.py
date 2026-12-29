@@ -3,8 +3,9 @@
 Usage::
 
     python -m wahlen read <file> [--key <official-key>] [--area-name <name>] \\
-        [--companion <field-names.xlsx>] [--publisher-url <url>] \\
-        [--max-member-bytes <n>] [--indent <n>] [--instance <name>]
+        [--companion <field-names.xlsx>] [--state-prefix <prefix>] \\
+        [--publisher-url <url>] [--max-member-bytes <n>] [--indent <n>] \\
+        [--instance <name>]
     python -m wahlen load --instance <name> --source <id> --fetched-at <iso-date> \\
         [--companion <field-names.xlsx>] <file> [<file> ...]
     python -m wahlen release --instance <name> --out <folder> --released-by <name> \\
@@ -78,6 +79,11 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Path to the companion field-name workbook (.xlsx) for coded CSV downloads.",
+    )
+    read_p.add_argument(
+        "--state-prefix",
+        default=None,
+        help="Optional state/region digit prefix for spreadsheets with short county+municipality keys.",
     )
     read_p.add_argument(
         "--publisher-url",
@@ -281,6 +287,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 companion=args.companion,
                 publisher_url=args.publisher_url,
                 max_member_bytes=args.max_member_bytes,
+                state_prefix=args.state_prefix,
                 intake_exceptions=intake_exceptions,
             )
             sys.stdout.write(reading_to_json(reading, indent=args.indent))
