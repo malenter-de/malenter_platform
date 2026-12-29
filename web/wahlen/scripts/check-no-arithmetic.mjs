@@ -38,7 +38,15 @@ export const ALLOWED_GEOMETRY_FILES = new Map([
 	],
 	[
 		"src/lib/trend-panels-layout.ts",
-		"Computes proportional date-to-X positions, shared Y scales (0-50/75/100% and symmetric change scale), straight polyline segments stopping at breaks, non-clipping first-value label anchors, and diverging bar geometry for TrendPanels.",
+		"Computes proportional date-to-X positions, shared Y scales (next full ten >= 20), straight polyline segments stopping at breaks, non-clipping first-value and grid-value label anchors, and deterministic party marker shapes for TrendPanels.",
+	],
+	[
+		"src/lib/trend-change-layout.ts",
+		"Computes proportional date-to-X positions, symmetric change scale, diverging bar geometry, and non-overlapping scale labels for TrendChangePanels.",
+	],
+	[
+		"src/lib/trend-marker-shapes.ts",
+		"Maps stable release party keys deterministically to the 10 distinct marker shapes for TrendPanels and TrendAllInOne.",
 	],
 	[
 		"src/lib/party-rows-layout.ts",

@@ -1,30 +1,30 @@
-// Pure SVG and CSS track geometry engine for TrendPanels (Concept 3.2 & 3.3).
+// Pure SVG geometry engine for TrendPanels (Concept 3.2).
 // Permitted by scripts/check-no-arithmetic.mjs solely to compute visual
-// coordinates: proportional date-to-X positions, shared Y scales (0-50/75/100%
-// for shares and symmetric scale for changes), straight polyline segments that
-// stop at every break, non-clipping first-value label anchors, and diverging
-// change bar geometry without CSS calc() arithmetic.
+// coordinates: proportional date-to-X positions, shared Y scales (next full
+// ten >= 20), straight polyline segments that stop at every break, non-clipping
+// first-value and grid-value label anchors, and deterministic party marker shapes.
 // Never reads raw API figure fields (votes, share_percent, ...) or imports api/client.ts.
 
 import { parseIsoDateUtc } from "./chart-layout.ts";
 import type { MarkerShape } from "./chart-types.ts";
+import { buildEndpointXTicks, type LayoutTrendXTick, type TrendTimelineSlotInput } from "./trend-change-layout.ts";
 
-export const TREND_MARKER_SHAPES: readonly MarkerShape[] = [
-	"circle",
-	"square",
-	"diamond",
-	"triangle-up",
-	"hollow-circle",
-	"triangle-down",
-	"hollow-square",
-	"hollow-diamond",
-];
+export {
+	buildEndpointXTicks,
+	computeTrendChangeLayout,
+	type LayoutTrendChangeBar,
+	type LayoutTrendChangeGridLabel,
+	type LayoutTrendChangeGridLine,
+	type LayoutTrendChangePanel,
+	type LayoutTrendXTick,
+	type TrendChangeBarGeometryInput,
+	type TrendChangeLayout,
+	type TrendChangePanelGeometryInput,
+	type TrendChangeStatus,
+	type TrendTimelineSlotInput,
+} from "./trend-change-layout.ts";
 
-/** Cycle deterministically through the 8 distinct marker shapes by visual series index. */
-export function trendMarkerShapeAt(index: number): { readonly markerShape: MarkerShape; readonly styleIndex: number } {
-	const styleIndex = ((index % TREND_MARKER_SHAPES.length) + TREND_MARKER_SHAPES.length) % TREND_MARKER_SHAPES.length;
-	return { markerShape: TREND_MARKER_SHAPES[styleIndex] ?? "circle", styleIndex };
-}
+export { assignStablePartyMarkers, TREND_MARKER_SHAPES, trendMarkerShapeAt } from "./trend-marker-shapes.ts";
 
 export interface TrendPointGeometryInput {
 	readonly key: string;
@@ -48,27 +48,6 @@ export interface TrendSharePanelGeometryInput {
 	readonly referenceLines: readonly TrendRefLineGeometryInput[];
 }
 
-export type TrendChangeStatus = "value" | "new" | "returned" | "not_stated" | "first" | "absent";
-
-export interface TrendChangeBarGeometryInput {
-	readonly key: string;
-	readonly date: string;
-	readonly value: number | null;
-	readonly valueText: string;
-	readonly status: TrendChangeStatus;
-}
-
-export interface TrendChangePanelGeometryInput {
-	readonly id: string;
-	readonly bars: readonly TrendChangeBarGeometryInput[];
-}
-
-export interface TrendTimelineSlotInput {
-	readonly key: string;
-	readonly date: string;
-	readonly year: string;
-}
-
 export interface LayoutTrendPoint {
 	readonly key: string;
 	readonly x: number;
@@ -90,6 +69,16 @@ export interface LayoutTrendFirstLabel {
 	readonly align: "start" | "center" | "end";
 }
 
+export interface LayoutTrendGridLabel {
+	readonly value: number;
+	readonly text: string;
+	readonly side: "left" | "center" | "right";
+	readonly xPct: number;
+	readonly topPct: number | null;
+	readonly bottomPct: number | null;
+	readonly desktopOnly: boolean;
+}
+
 export interface LayoutTrendSharePanel {
 	readonly id: string;
 	readonly markerShape: MarkerShape;
@@ -102,16 +91,12 @@ export interface LayoutTrendSharePanel {
 		readonly isolatedPoints: readonly LayoutTrendPoint[];
 	}[];
 	readonly firstLabel: LayoutTrendFirstLabel | null;
+	readonly gridLabels: readonly LayoutTrendGridLabel[];
 }
 
 export interface LayoutTrendCursor {
 	readonly key: string;
 	readonly x: number;
-	readonly xPct: number;
-}
-
-export interface LayoutTrendXTick {
-	readonly label: string;
 	readonly xPct: number;
 }
 
@@ -132,31 +117,8 @@ export interface TrendShareLayout {
 	readonly panels: readonly LayoutTrendSharePanel[];
 }
 
-export interface LayoutTrendChangeBar {
-	readonly key: string;
-	readonly status: TrendChangeStatus;
-	readonly direction: "up" | "down" | "zero" | "none";
-	readonly leftPct: number;
-	readonly widthPct: number;
-	readonly topPct: number;
-	readonly heightPct: number;
-	readonly xCenterPct: number;
-	readonly valueText: string;
-	readonly labelTopPct: number | null;
-	readonly labelBottomPct: number | null;
-}
-
-export interface LayoutTrendChangePanel {
-	readonly id: string;
-	readonly bars: readonly LayoutTrendChangeBar[];
-}
-
-export interface TrendChangeLayout {
-	readonly scaleMax: number;
-	readonly showDesktopBarLabels: boolean;
-	readonly cursors: readonly { readonly key: string; readonly xPct: number }[];
-	readonly xTicks: readonly LayoutTrendXTick[];
-	readonly panels: readonly LayoutTrendChangePanel[];
+export interface TrendShareLayoutOptions {
+	readonly percentSuffix?: string;
 }
 
 // Tall plot viewBox (240 x 178, aspect ~0.742) guarantees >= 88 px height on
@@ -167,12 +129,24 @@ const SHARE_PAD_X = 10;
 const SHARE_PAD_TOP = 14;
 const SHARE_PAD_BOTTOM = 12;
 
+type SvgBox = readonly [number, number, number, number];
+
 function round1(n: number): number {
 	return Math.round(n * 10) / 10;
 }
 
 function round2(n: number): number {
 	return Math.round(n * 100) / 100;
+}
+
+function boxesOverlap(a: SvgBox, b: SvgBox): boolean {
+	return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+}
+
+function distBoxToPoint(box: SvgBox, px: number, py: number): number {
+	const dx = px < box[0] ? box[0] - px : px > box[2] ? px - box[2] : 0;
+	const dy = py < box[1] ? box[1] - py : py > box[3] ? py - box[3] : 0;
+	return Math.hypot(dx, dy);
 }
 
 /** Next full ten above the largest drawn value, never below 20 and capped at 100. */
@@ -222,18 +196,6 @@ function segmentIntersectsBox(
 	return t0 <= t1;
 }
 
-function chooseSymmetricScale(maxAbs: number): number {
-	if (maxAbs <= 5) return 5;
-	if (maxAbs <= 10) return 10;
-	if (maxAbs <= 15) return 15;
-	if (maxAbs <= 20) return 20;
-	if (maxAbs <= 25) return 25;
-	if (maxAbs <= 30) return 30;
-	if (maxAbs <= 40) return 40;
-	if (maxAbs <= 50) return 50;
-	return Math.min(100, Math.ceil(maxAbs / 10) * 10);
-}
-
 function buildLineSegments(
 	points: readonly TrendPointGeometryInput[],
 	xForDate: (date: string) => number,
@@ -275,24 +237,13 @@ function buildLineSegments(
 	return { segments, points: placed, isolatedPoints, segmentCoords };
 }
 
-function buildEndpointXTicks(timeline: readonly TrendTimelineSlotInput[]): LayoutTrendXTick[] {
-	if (timeline.length === 0) return [];
-	const first = timeline[0];
-	const last = timeline[timeline.length - 1];
-	if (first.year === last.year) {
-		return [{ label: first.year, xPct: 0 }];
-	}
-	return [
-		{ label: first.year, xPct: 0 },
-		{ label: last.year, xPct: 100 },
-	];
-}
-
 /** Compute shared-scale SVG layout for all share small-multiple panels. */
 export function computeTrendShareLayout(
 	panelsInput: readonly TrendSharePanelGeometryInput[],
 	timeline: readonly TrendTimelineSlotInput[],
+	options?: TrendShareLayoutOptions,
 ): TrendShareLayout {
+	const percentSuffix = options?.percentSuffix ?? "\u00A0%";
 	let maxVal = 0;
 	for (const panel of panelsInput) {
 		for (const pt of panel.ownPoints) {
@@ -315,6 +266,7 @@ export function computeTrendShareLayout(
 	const plotTop = SHARE_PAD_TOP;
 	const plotBottom = SHARE_H - SHARE_PAD_BOTTOM;
 	const plotHeight = plotBottom - plotTop;
+	const midY = round1(plotTop + plotHeight / 2);
 
 	const times = timeline.map((slot) => parseIsoDateUtc(slot.date));
 	const minTime = times.length > 0 ? Math.min(...times) : 0;
@@ -337,6 +289,9 @@ export function computeTrendShareLayout(
 		return { key: slot.key, x, xPct: round2((x / SHARE_W) * 100) };
 	});
 
+	const phoneScale = 0.6;
+	const desktopScale = 1.0;
+
 	const panels: LayoutTrendSharePanel[] = panelsInput.map((panel) => {
 		const own = buildLineSegments(panel.ownPoints, xForDate, yForValue);
 		const municipality = panel.municipalityPoints
@@ -354,48 +309,74 @@ export function computeTrendShareLayout(
 			isolatedPoints: ref.line.isolatedPoints,
 		}));
 
-		// Decision 8: place first-value label above or below only where its worst-case
-		// box (390 px and wider) stays clear of every point, own line, municipality line,
-		// reference line, and plot edges; otherwise omit the label.
+		const allPoints: { x: number; y: number; r: number }[] = [
+			...own.points.map((pt) => ({ x: pt.x, y: pt.y, r: selectedRingR })),
+			...(municipality?.points.map((pt) => ({ x: pt.x, y: pt.y, r: isMany ? 1.8 : 2.3 })) ?? []),
+			...builtRefs.flatMap((ref) => ref.line.points.map((pt) => ({ x: pt.x, y: pt.y, r: 2.2 }))),
+		];
+		const allSegments: (readonly [number, number, number, number])[] = [
+			...own.segmentCoords,
+			...(municipality?.segmentCoords ?? []),
+			...builtRefs.flatMap((ref) => ref.line.segmentCoords),
+		];
+
+		const isBoxClearOfGeometry = (box: SvgBox): boolean => {
+			const [bx1, by1, bx2, by2] = box;
+			if (bx1 < 0 || bx2 > SHARE_W || by1 < 2 || by2 > SHARE_H - 2) return false;
+			for (const pt of allPoints) {
+				const pad = pt.r + 3.2;
+				if (pt.x >= bx1 - pad && pt.x <= bx2 + pad && pt.y >= by1 - pad && pt.y <= by2 + pad) return false;
+			}
+			const segPad = 3.5;
+			for (const [x1, y1, x2, y2] of allSegments) {
+				if (segmentIntersectsBox(x1, y1, x2, y2, bx1 - segPad, by1 - segPad, bx2 + segPad, by2 + segPad)) {
+					return false;
+				}
+			}
+			return true;
+		};
+
+		// Decisions 8 & 2/#10: place first-value label only where clear of all geometry AND
+		// strictly nearer to own first point than to any reference/municipality first point.
 		let firstLabel: LayoutTrendFirstLabel | null = null;
+		let firstBoxPhone: SvgBox | null = null;
+		let firstBoxDesktop: SvgBox | null = null;
 		const firstOwnPt = panel.ownPoints.find((pt) => pt.value !== null);
 		if (firstOwnPt && firstOwnPt.value !== null && own.points.length > 0) {
 			const firstPlaced = own.points[0];
 			const xPct = round2((firstPlaced.x / SHARE_W) * 100);
 			const align: "start" | "center" | "end" = xPct <= 18 ? "start" : xPct >= 82 ? "end" : "center";
-			// Conservative SVG dimensions covering >= 360 px viewports (so 390..1280 px boxes are strict subsets).
-			const minScale = 0.6;
-			const wSvg = (firstOwnPt.valueText.length * 7.2 + 5) / minScale;
-			const hSvg = 13.5 / minScale;
-			const bx1 = align === "start" ? 0 : align === "end" ? SHARE_W - wSvg : Math.max(0, firstPlaced.x - wSvg / 2);
-			const bx2 = align === "start" ? wSvg : align === "end" ? SHARE_W : Math.min(SHARE_W, firstPlaced.x + wSvg / 2);
 
-			const allPoints: { x: number; y: number; r: number }[] = [
-				...own.points.map((pt, idx) => ({
-					x: pt.x,
-					y: pt.y,
-					r: idx === own.points.length - 1 ? selectedRingR : markerR,
-				})),
-				...(municipality?.points.map((pt) => ({ x: pt.x, y: pt.y, r: isMany ? 1.8 : 2.3 })) ?? []),
-				...builtRefs.flatMap((ref) => ref.line.points.map((pt) => ({ x: pt.x, y: pt.y, r: 2.2 }))),
-			];
-			const allSegments: (readonly [number, number, number, number])[] = [
-				...own.segmentCoords,
-				...(municipality?.segmentCoords ?? []),
-				...builtRefs.flatMap((ref) => ref.line.segmentCoords),
-			];
-
-			const isBoxClear = (by1: number, by2: number): boolean => {
-				if (by1 < 2 || by2 > SHARE_H - 2) return false;
-				for (const pt of allPoints) {
-					const pad = pt.r + 3.2;
-					if (pt.x >= bx1 - pad && pt.x <= bx2 + pad && pt.y >= by1 - pad && pt.y <= by2 + pad) return false;
+			const otherStartPoints: LayoutTrendPoint[] = [];
+			if (municipality && municipality.points.length > 0) {
+				otherStartPoints.push(municipality.points[0]);
+				for (const pt of municipality.points) {
+					if (pt !== municipality.points[0] && Math.abs(pt.x - firstPlaced.x) <= 18) otherStartPoints.push(pt);
 				}
-				const segPad = 3.5;
-				for (const [x1, y1, x2, y2] of allSegments) {
-					if (segmentIntersectsBox(x1, y1, x2, y2, bx1 - segPad, by1 - segPad, bx2 + segPad, by2 + segPad)) {
-						return false;
+			}
+			for (const ref of builtRefs) {
+				if (ref.line.points.length > 0) {
+					otherStartPoints.push(ref.line.points[0]);
+					for (const pt of ref.line.points) {
+						if (pt !== ref.line.points[0] && Math.abs(pt.x - firstPlaced.x) <= 18) otherStartPoints.push(pt);
 					}
+				}
+			}
+
+			const makeFirstBox = (placeBelow: boolean, gap: number, scale: number): SvgBox => {
+				const w = (firstOwnPt.valueText.length * 7.2 + 5) / scale;
+				const h = 13.5 / scale;
+				const bx1 = align === "start" ? 0 : align === "end" ? SHARE_W - w : Math.max(0, firstPlaced.x - w / 2);
+				const bx2 = align === "start" ? w : align === "end" ? SHARE_W : Math.min(SHARE_W, firstPlaced.x + w / 2);
+				const by1 = placeBelow ? firstPlaced.y + gap : firstPlaced.y - gap - h;
+				const by2 = placeBelow ? firstPlaced.y + gap + h : firstPlaced.y - gap;
+				return [bx1, by1, bx2, by2];
+			};
+
+			const isNearerToOwn = (box: SvgBox): boolean => {
+				const ownDist = distBoxToPoint(box, firstPlaced.x, firstPlaced.y);
+				for (const other of otherStartPoints) {
+					if (distBoxToPoint(box, other.x, other.y) <= ownDist + 1.5) return false;
 				}
 				return true;
 			};
@@ -411,17 +392,130 @@ export function computeTrendShareLayout(
 				{ placeBelow: true, gap: 24 },
 			];
 			for (const cand of candidates) {
-				const by1 = cand.placeBelow ? firstPlaced.y + cand.gap : firstPlaced.y - cand.gap - hSvg;
-				const by2 = cand.placeBelow ? firstPlaced.y + cand.gap + hSvg : firstPlaced.y - cand.gap;
-				if (!isBoxClear(by1, by2)) continue;
+				const pBox = makeFirstBox(cand.placeBelow, cand.gap, phoneScale);
+				const dBox = makeFirstBox(cand.placeBelow, cand.gap, desktopScale);
+				if (!isBoxClearOfGeometry(pBox) || !isNearerToOwn(pBox) || !isNearerToOwn(dBox)) continue;
 				firstLabel = {
 					text: firstOwnPt.valueText,
 					xPct: align === "start" ? 0 : align === "end" ? 100 : xPct,
-					topPct: cand.placeBelow ? round2((by1 / SHARE_H) * 100) : null,
-					bottomPct: cand.placeBelow ? null : round2(((SHARE_H - by2) / SHARE_H) * 100),
+					topPct: cand.placeBelow ? round2((pBox[1] / SHARE_H) * 100) : null,
+					bottomPct: cand.placeBelow ? null : round2(((SHARE_H - pBox[3]) / SHARE_H) * 100),
 					align,
 				};
+				firstBoxPhone = pBox;
+				firstBoxDesktop = dBox;
 				break;
+			}
+		}
+
+		// Decisions 2/#9: place top and middle grid values cleanly without touching lines,
+		// markers, or firstLabel; if phone panel has no room for middle, mark desktopOnly.
+		const gridLabels: LayoutTrendGridLabel[] = [];
+		const placedGridPhone: SvgBox[] = firstBoxPhone ? [firstBoxPhone] : [];
+		const placedGridDesktop: SvgBox[] = firstBoxDesktop ? [firstBoxDesktop] : [];
+
+		const makeGridBox = (
+			side: "left" | "center" | "right",
+			xPct: number,
+			anchorY: number,
+			belowLine: boolean,
+			text: string,
+			scale: number,
+		): SvgBox => {
+			const w = (text.length * 7.0 + 5) / scale;
+			const h = 13.0 / scale;
+			const bx1 = side === "left" ? 0 : side === "right" ? SHARE_W - w : (xPct / 100) * SHARE_W - w / 2;
+			const bx2 = side === "left" ? w : side === "right" ? SHARE_W : (xPct / 100) * SHARE_W + w / 2;
+			const by1 = belowLine ? anchorY + 2 : anchorY - 2 - h;
+			const by2 = belowLine ? anchorY + 2 + h : anchorY - 2;
+			return [bx1, by1, bx2, by2];
+		};
+
+		const gridSpecs: readonly {
+			readonly value: number;
+			readonly text: string;
+			readonly anchorY: number;
+			readonly candidates: readonly {
+				readonly side: "left" | "center" | "right";
+				readonly xPct: number;
+				readonly belowLine: boolean;
+			}[];
+		}[] = [
+			{
+				value: scaleMax,
+				text: `${scaleMax}${percentSuffix}`,
+				anchorY: plotTop,
+				candidates: [
+					{ side: "right", xPct: 100, belowLine: true },
+					{ side: "left", xPct: 0, belowLine: true },
+					{ side: "center", xPct: 50, belowLine: true },
+				],
+			},
+			{
+				value: scaleMax / 2,
+				text: `${scaleMax / 2}`,
+				anchorY: midY,
+				candidates: [
+					{ side: "right", xPct: 100, belowLine: false },
+					{ side: "right", xPct: 100, belowLine: true },
+					{ side: "left", xPct: 0, belowLine: false },
+					{ side: "left", xPct: 0, belowLine: true },
+					{ side: "center", xPct: 50, belowLine: false },
+					{ side: "center", xPct: 50, belowLine: true },
+				],
+			},
+		];
+
+		for (const spec of gridSpecs) {
+			let picked: LayoutTrendGridLabel | null = null;
+			let pickedPhone: SvgBox | null = null;
+			let pickedDesktop: SvgBox | null = null;
+
+			for (const cand of spec.candidates) {
+				const pBox = makeGridBox(cand.side, cand.xPct, spec.anchorY, cand.belowLine, spec.text, phoneScale);
+				const dBox = makeGridBox(cand.side, cand.xPct, spec.anchorY, cand.belowLine, spec.text, desktopScale);
+				const pClear = isBoxClearOfGeometry(pBox) && !placedGridPhone.some((other) => boxesOverlap(pBox, other));
+				const dClear = isBoxClearOfGeometry(dBox) && !placedGridDesktop.some((other) => boxesOverlap(dBox, other));
+				if (pClear && dClear) {
+					picked = {
+						value: spec.value,
+						text: spec.text,
+						side: cand.side,
+						xPct: cand.xPct,
+						topPct: cand.belowLine ? round2(((spec.anchorY + 2) / SHARE_H) * 100) : null,
+						bottomPct: cand.belowLine ? null : round2(((SHARE_H - (spec.anchorY - 2)) / SHARE_H) * 100),
+						desktopOnly: false,
+					};
+					pickedPhone = pBox;
+					pickedDesktop = dBox;
+					break;
+				}
+			}
+
+			if (!picked) {
+				for (const cand of spec.candidates) {
+					const dBox = makeGridBox(cand.side, cand.xPct, spec.anchorY, cand.belowLine, spec.text, desktopScale);
+					const dClear = isBoxClearOfGeometry(dBox) && !placedGridDesktop.some((other) => boxesOverlap(dBox, other));
+					if (dClear) {
+						picked = {
+							value: spec.value,
+							text: spec.text,
+							side: cand.side,
+							xPct: cand.xPct,
+							topPct: cand.belowLine ? round2(((spec.anchorY + 2) / SHARE_H) * 100) : null,
+							bottomPct: cand.belowLine ? null : round2(((SHARE_H - (spec.anchorY - 2)) / SHARE_H) * 100),
+							desktopOnly: true,
+						};
+						pickedDesktop = dBox;
+						break;
+					}
+				}
+			}
+
+			if (picked) {
+				gridLabels.push(picked);
+				if (pickedPhone) placedGridPhone.push(pickedPhone);
+				if (pickedDesktop) placedGridDesktop.push(pickedDesktop);
 			}
 		}
 
@@ -432,10 +526,10 @@ export function computeTrendShareLayout(
 			municipality,
 			references,
 			firstLabel,
+			gridLabels,
 		};
 	});
 
-	const midY = round1(plotTop + plotHeight / 2);
 	return {
 		viewBoxWidth: SHARE_W,
 		viewBoxHeight: SHARE_H,
@@ -452,140 +546,6 @@ export function computeTrendShareLayout(
 		isMany,
 		markerR,
 		selectedRingR,
-		cursors,
-		xTicks: buildEndpointXTicks(timeline),
-		panels,
-	};
-}
-
-/** Compute shared symmetric diverging-bar layout for all change small-multiple panels. */
-export function computeTrendChangeLayout(
-	panelsInput: readonly TrendChangePanelGeometryInput[],
-	timeline: readonly TrendTimelineSlotInput[],
-): TrendChangeLayout {
-	let maxAbs = 0;
-	for (const panel of panelsInput) {
-		for (const bar of panel.bars) {
-			if (bar.status === "value" && bar.value !== null) {
-				const abs = Math.abs(bar.value);
-				if (abs > maxAbs) maxAbs = abs;
-			}
-		}
-	}
-
-	const scaleMax = chooseSymmetricScale(maxAbs);
-	const showDesktopBarLabels = timeline.length <= 8;
-
-	const times = timeline.map((slot) => parseIsoDateUtc(slot.date));
-	const minTime = times.length > 0 ? Math.min(...times) : 0;
-	const maxTime = times.length > 0 ? Math.max(...times) : minTime;
-	const span = maxTime - minTime;
-
-	// Compute minimum adjacent gap in normalized [0..100] space so bars never touch or overlap.
-	let minGapNorm = 100;
-	if (times.length > 1 && span > 0) {
-		const sorted = [...times].sort((a, b) => a - b);
-		for (let i = 1; i < sorted.length; i++) {
-			const gap = ((sorted[i] - sorted[i - 1]) / span) * 90;
-			if (gap > 0 && gap < minGapNorm) minGapNorm = gap;
-		}
-	}
-	const barWidthPct = round2(Math.max(2.0, Math.min(8.5, minGapNorm * 0.62)));
-	const halfBar = barWidthPct / 2;
-	const leftBound = halfBar + 1;
-	const rightBound = 99 - halfBar;
-	const trackSpan = Math.max(10, rightBound - leftBound);
-
-	const xCenterForDate = (date: string): number => {
-		if (span === 0) return 50;
-		const t = parseIsoDateUtc(date);
-		return round2(leftBound + ((t - minTime) / span) * trackSpan);
-	};
-
-	const cursors = timeline.map((slot) => ({
-		key: slot.key,
-		xPct: xCenterForDate(slot.date),
-	}));
-
-	// Reserve 16% top and 16% bottom headroom when desktop bar labels are shown,
-	// or 6% otherwise, so tall bars and their labels never touch the caption, x-axis, or zero line.
-	const maxBarHalfPct = showDesktopBarLabels ? 33 : 42;
-	const labelGapPct = 3;
-
-	const panels: LayoutTrendChangePanel[] = panelsInput.map((panel) => ({
-		id: panel.id,
-		bars: panel.bars.map((bar) => {
-			const xCenterPct = xCenterForDate(bar.date);
-			const leftPct = round2(xCenterPct - halfBar);
-
-			if (bar.status !== "value" || bar.value === null) {
-				return {
-					key: bar.key,
-					status: bar.status,
-					direction: "none",
-					leftPct,
-					widthPct: barWidthPct,
-					topPct: 50,
-					heightPct: 0,
-					xCenterPct,
-					valueText: bar.valueText,
-					labelTopPct: null,
-					labelBottomPct: null,
-				};
-			}
-
-			if (bar.value === 0) {
-				return {
-					key: bar.key,
-					status: "value",
-					direction: "zero",
-					leftPct,
-					widthPct: barWidthPct,
-					topPct: 49.0,
-					heightPct: 2.0,
-					xCenterPct,
-					valueText: bar.valueText,
-					labelTopPct: null,
-					labelBottomPct: round2(50 + 2 + labelGapPct),
-				};
-			}
-
-			const heightPct = round2(Math.max(2.0, (Math.min(scaleMax, Math.abs(bar.value)) / scaleMax) * maxBarHalfPct));
-			if (bar.value > 0) {
-				return {
-					key: bar.key,
-					status: "value",
-					direction: "up",
-					leftPct,
-					widthPct: barWidthPct,
-					topPct: round2(50 - heightPct),
-					heightPct,
-					xCenterPct,
-					valueText: bar.valueText,
-					labelTopPct: null,
-					labelBottomPct: round2(50 + heightPct + labelGapPct),
-				};
-			}
-
-			return {
-				key: bar.key,
-				status: "value",
-				direction: "down",
-				leftPct,
-				widthPct: barWidthPct,
-				topPct: 50,
-				heightPct,
-				xCenterPct,
-				valueText: bar.valueText,
-				labelTopPct: round2(50 + heightPct + labelGapPct),
-				labelBottomPct: null,
-			};
-		}),
-	}));
-
-	return {
-		scaleMax,
-		showDesktopBarLabels,
 		cursors,
 		xTicks: buildEndpointXTicks(timeline),
 		panels,

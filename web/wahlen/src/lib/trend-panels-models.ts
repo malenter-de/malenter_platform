@@ -32,6 +32,7 @@ import {
 } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "./terms.ts";
 import {
+	assignStablePartyMarkers,
 	computeTrendChangeLayout,
 	type TrendChangeBarGeometryInput,
 	type TrendChangeStatus,
@@ -49,7 +50,6 @@ import type {
 	TrendYearCaption,
 } from "./trend-panels-types.ts";
 import {
-	assignPanelMarkerShapes,
 	buildFallbackOptionIndex,
 	buildTrendSteps,
 	buildTrendTableModel,
@@ -267,7 +267,21 @@ function buildCoreTrendModel(params: {
 			? selectedElectionSlug
 			: latestSlug;
 
-	const shapes = assignPanelMarkerShapes(panelSeries, partyMap);
+	const canonicalSource = municipalitySeries.length > 0 ? municipalitySeries : contestSeries;
+	const canonicalUnfolded = canonicalSource.filter((s) => !s.folded);
+	const canonicalActiveKeys = canonicalUnfolded.filter(hasLatestPoint).map((s) => s.party.key);
+	const canonicalEndedKeys = canonicalUnfolded.filter((s) => !hasLatestPoint(s)).map((s) => s.party.key);
+	const neutralKeys = new Set(
+		[...canonicalUnfolded, ...panelSeries]
+			.filter((s) => resolvePartyColourClass(s.party.key, partyMap) === "party-neutral")
+			.map((s) => s.party.key),
+	);
+	const shapes = assignStablePartyMarkers({
+		panelKeys: panelSeries.map((s) => s.party.key),
+		canonicalActiveKeys,
+		canonicalEndedKeys,
+		neutralKeys,
+	});
 	const changeReasonAcc = new Map<string, { slug: string; year: string; reason: string; partyLabels: string[] }>();
 	const recordChangeReason = (slug: string, year: string, partyLabel: string, reason: string) => {
 		const rk = `${slug}|${reason}`;

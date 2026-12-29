@@ -86,7 +86,9 @@ const hasMobileOnlyHollowDot = $derived(
 							aria-hidden="true"
 							focusable="false"
 						>
-							<path class="tp-grid-base" d="M0 50H100" />
+							{#each layout.gridYs as grid (grid.yPct)}
+								<path class={grid.isBase ? "tp-grid-base" : "tp-grid-line"} d={`M0 ${grid.yPct}H100`} />
+							{/each}
 							{#each layout.cursors as cur (cur.key)}
 								<path
 									class="tp-cursor"
@@ -149,6 +151,18 @@ const hasMobileOnlyHollowDot = $derived(
 									style={`left:${bar.xCenterPct}%`}
 								></span>
 							{/if}
+						{/each}
+
+						{#each geom.gridLabels as gl (gl.value)}
+							<span
+								class={`tp-cgy-lb is-${gl.side} tnum`}
+								class:is-desktop-only={gl.desktopOnly}
+								style={gl.topPct !== null
+									? `left:${gl.xPct}%;top:${gl.topPct}%`
+									: `left:${gl.xPct}%;bottom:${gl.bottomPct}%`}
+							>
+								{gl.text}
+							</span>
 						{/each}
 					</div>
 				{/if}

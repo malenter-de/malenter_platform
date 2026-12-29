@@ -8,7 +8,9 @@ export type MarkerShape =
 	| "hollow-circle"
 	| "triangle-down"
 	| "hollow-square"
-	| "hollow-diamond";
+	| "hollow-diamond"
+	| "hollow-triangle-up"
+	| "hollow-triangle-down";
 
 export interface ChartPointInput {
 	readonly election: string;

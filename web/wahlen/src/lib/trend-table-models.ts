@@ -13,19 +13,17 @@ import type {
 	ElectionDetail,
 	ElectionKind,
 	OptionResult,
-	Party,
 	PartySeries,
 	ReferenceSeries,
 	SeriesPoint,
 	TurnoutSeries,
 } from "./api/client.ts";
-import type { MarkerShape } from "./chart-types.ts";
 import { formatCount, formatSharePercent, isoYear } from "./format.ts";
 import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import { buildWideSeriesCsvHref, resolveSeriesBases, type TimelineElectionInfo } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
-import { TREND_MARKER_SHAPES, type TrendPointGeometryInput, trendMarkerShapeAt } from "./trend-panels-layout.ts";
+import type { TrendPointGeometryInput } from "./trend-panels-layout.ts";
 import type { TrendElectionStep, TrendPanelItem } from "./trend-panels-types.ts";
 
 export function summarizeSeriesBases(
@@ -65,28 +63,6 @@ export function orderSeriesByLatestContest(
 		}
 	}
 	return ordered;
-}
-
-export function assignPanelMarkerShapes(
-	panelSeries: readonly PartySeries[],
-	partyMap: ReadonlyMap<string, Party>,
-): { markerShape: MarkerShape; styleIndex: number }[] {
-	const usedForNeutral = new Set<MarkerShape>();
-	return panelSeries.map((s, idx) => {
-		const colour = resolvePartyColourClass(s.party.key, partyMap);
-		let { markerShape, styleIndex } = trendMarkerShapeAt(idx);
-		if (colour === "party-neutral" && usedForNeutral.has(markerShape)) {
-			for (const [shapeIdx, candidate] of TREND_MARKER_SHAPES.entries()) {
-				if (!usedForNeutral.has(candidate)) {
-					markerShape = candidate;
-					styleIndex = shapeIdx;
-					break;
-				}
-			}
-		}
-		if (colour === "party-neutral") usedForNeutral.add(markerShape);
-		return { markerShape, styleIndex };
-	});
 }
 
 export function toGeometryPoints(points: readonly SeriesPoint[], locale: Locale): TrendPointGeometryInput[] {

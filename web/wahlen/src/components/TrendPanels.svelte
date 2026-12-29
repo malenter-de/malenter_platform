@@ -33,6 +33,7 @@ const shareLayout = $derived(
 	computeTrendShareLayout(
 		model.panels.map((p) => p.shareGeometry),
 		model.timeline,
+		{ percentSuffix: locale === "de" ? "\u00A0%" : "%" },
 	),
 );
 const shareById = $derived(new Map(shareLayout.panels.map((p) => [p.id, p])));
@@ -42,11 +43,18 @@ const isFirstStep = $derived(model.steps.length <= 1 || model.steps[0]?.key === 
 const isLastStep = $derived(model.steps.length <= 1 || model.steps.at(-1)?.key === model.defaultKey);
 
 function isHollow(shape: MarkerShape): boolean {
-	return shape === "hollow-circle" || shape === "hollow-square" || shape === "hollow-diamond";
+	return shape.startsWith("hollow-");
 }
 
 function isPolygon(shape: MarkerShape): boolean {
-	return shape === "diamond" || shape === "hollow-diamond" || shape === "triangle-up" || shape === "triangle-down";
+	return (
+		shape === "diamond" ||
+		shape === "hollow-diamond" ||
+		shape === "triangle-up" ||
+		shape === "hollow-triangle-up" ||
+		shape === "triangle-down" ||
+		shape === "hollow-triangle-down"
+	);
 }
 
 function isSquare(shape: MarkerShape): boolean {
@@ -287,6 +295,18 @@ function isSquare(shape: MarkerShape): boolean {
 									{geom.firstLabel.text}
 								</span>
 							{/if}
+
+							{#each geom.gridLabels as gl (gl.value)}
+								<span
+									class={`tp-gy-lb is-${gl.side} tnum`}
+									class:is-desktop-only={gl.desktopOnly}
+									style={gl.topPct !== null
+										? `left:${gl.xPct}%;top:${gl.topPct}%`
+										: `left:${gl.xPct}%;bottom:${gl.bottomPct}%`}
+								>
+									{gl.text}
+								</span>
+							{/each}
 						</div>
 					{/if}
 
