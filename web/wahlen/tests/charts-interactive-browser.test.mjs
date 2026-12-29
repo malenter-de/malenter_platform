@@ -251,37 +251,158 @@ test("Invented 16-election / 50-year turnout series has no overlapping labels an
 	}
 });
 
-test("L5 (trends_review): change-view bar values stay inside their panel at 600 px and 'Wie wird gezählt?' has no stray space before colon", async () => {
-	await browser.setViewport(600, 900);
-	await browser.goto(`${server.origin}/verlauf/bundestag/`);
-	const overflowLabels = await browser.eval(`(() => {
-		const btn = document.querySelector('[data-trend-view-btn="change"]');
-		if (btn) btn.click();
-		const out = [];
-		for (const panel of document.querySelectorAll('[data-trend-view="change"] .tp-panel')) {
-			const pr = panel.getBoundingClientRect();
-			for (const lbl of panel.querySelectorAll(".tp-clabel")) {
-				if (getComputedStyle(lbl).display === "none") continue;
-				const lr = lbl.getBoundingClientRect();
-				if (lr.width <= 0) continue;
-				if (lr.left < pr.left - 1 || lr.right > pr.right + 1) {
-					out.push({ text: lbl.textContent.trim(), left: lr.left, right: lr.right, pLeft: pr.left, pRight: pr.right });
+test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacuous browser checks", async () => {
+	// Build a synthetic fixture with an 8-election federal history (so Change view has 7 comparisons)
+	// and failed/partial/not_compared checks on bundestagswahl-2025 (so .method-checks-notes li >= 3).
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-m5-nonvacuous-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let synServer = null;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+		const histPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+		const hist = JSON.parse(await readFile(histPath, "utf8"));
+		const extraYears = [1998, 2002, 2005, 2009, 2013];
+		const baseTurnoutPt = hist.turnout.points[0];
+		hist.turnout.points = [
+			...extraYears.map((yr, idx) => ({
+				...structuredClone(baseTurnoutPt),
+				election: `bundestagswahl-${yr}`,
+				date: `${yr}-09-22`,
+				joined: idx > 0,
+			})),
+			...hist.turnout.points,
+		];
+		for (const s of hist.series) {
+			const basePt = s.points[0];
+			const added = extraYears.map((yr, idx) => ({
+				...structuredClone(basePt),
+				election: `bundestagswahl-${yr}`,
+				date: `${yr}-09-22`,
+				share_percent: basePt.share_percent !== null ? Math.max(1, basePt.share_percent - (5 - idx)) : null,
+				joined: idx > 0,
+				comparison:
+					idx === 0
+						? basePt.comparison
+						: {
+								with: `bundestagswahl-${extraYears[idx - 1]}`,
+								points: idx % 2 === 0 ? 4.2 : -3.8,
+								votes: idx % 2 === 0 ? 140 : -125,
+								reason: null,
+							},
+			}));
+			s.points = [...added, ...s.points];
+		}
+		if (Array.isArray(hist.findings)) {
+			for (const f of hist.findings) f.compared_elections_count = 7;
+		}
+		await writeFile(histPath, JSON.stringify(hist), "utf8");
+
+		const bw25Path = path.join(apiDir, "v1/elections/039990001001/elections/bundestagswahl-2025.json");
+		const bw25 = JSON.parse(await readFile(bw25Path, "utf8"));
+		bw25.checks = [
+			{
+				name: "votes_equal_valid",
+				passed: false,
+				status: "failed",
+				note: null,
+				reason: { de: "Stimmensumme weicht um 1 ab.", en: "Vote sum differs by 1." },
+			},
+			{
+				name: "second_source",
+				passed: true,
+				status: "partial",
+				note: null,
+				reason: { de: "Zweitquelle prüft nur Zweitstimmen.", en: "Second source checks second votes only." },
+			},
+			{
+				name: "places_complete",
+				passed: null,
+				status: "not_compared",
+				note: null,
+				reason: { de: "Orte nicht abgeglichen.", en: "Places not compared." },
+			},
+		];
+		await writeFile(bw25Path, JSON.stringify(bw25), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Synthetic M5 build failed:\n${res.stderr}`);
+		synServer = await startStaticServer(outDir);
+
+		// M5(a): 8-election federal history -> Change view exists, >= 8 visible .tp-clabel checked, zero overflow at 600px.
+		await browser.setViewport(600, 900);
+		await browser.goto(`${synServer.origin}/verlauf/bundestag/`);
+		const labelCheck = await browser.eval(`(() => {
+			const btn = document.querySelector('[data-trend-view-btn="change"]');
+			if (!btn) return { hasBtn: false, checked: 0, overflow: [] };
+			btn.click();
+			let checked = 0;
+			const overflow = [];
+			for (const panel of document.querySelectorAll('[data-trend-view="change"] .tp-panel')) {
+				const pr = panel.getBoundingClientRect();
+				for (const lbl of panel.querySelectorAll(".tp-clabel")) {
+					if (getComputedStyle(lbl).display === "none") continue;
+					const lr = lbl.getBoundingClientRect();
+					if (lr.width <= 0) continue;
+					checked += 1;
+					if (lr.left < pr.left - 1 || lr.right > pr.right + 1) {
+						overflow.push({ text: lbl.textContent.trim(), left: lr.left, right: lr.right, pLeft: pr.left, pRight: pr.right });
+					}
 				}
 			}
-		}
-		return out;
-	})()`);
-	assert.deepEqual(overflowLabels, [], "L5 @ 600px: change-view bar labels must stay inside their panel");
-
-	// Check stray space before colon in "Wie wird gezählt?" / "What does this mean?"
-	for (const route of ["/wahl/bundestagswahl-2025/", "/en/election/bundestagswahl-2025/"]) {
-		await browser.goto(`${server.origin}${route}`);
-		const badColons = await browser.eval(`(() => {
-			return [...document.querySelectorAll(".method-checks-notes li")]
-				.map((li) => li.textContent.replace(/\\s+/g, " ").trim())
-				.filter((txt) => /\\)\\s+:/.test(txt));
+			return { hasBtn: true, checked, overflow };
 		})()`);
-		assert.deepEqual(badColons, [], `${route}: no stray space before colon in method check notes`);
+		assert.equal(labelCheck.hasBtn, true, "M5: 8-election federal history must render Change view button");
+		assert.ok(labelCheck.checked >= 8, `M5: expected >= 8 visible .tp-clabel checked, got ${labelCheck.checked}`);
+		assert.deepEqual(labelCheck.overflow, [], "L5 @ 600px: change-view bar labels must stay inside their panel");
+
+		// M5(b): failed + partial + not_compared checks -> >= 3 items checked in DE & EN, zero stray space before ':'.
+		for (const route of ["/wahl/bundestagswahl-2025/", "/en/election/bundestagswahl-2025/"]) {
+			await browser.goto(`${synServer.origin}${route}`);
+			const colonCheck = await browser.eval(`(() => {
+				const items = [...document.querySelectorAll(".method-checks-notes li")]
+					.map((li) => li.textContent.replace(/\\s+/g, " ").trim());
+				return {
+					checked: items.length,
+					bad: items.filter((txt) => /\\)\\s+:/.test(txt)),
+				};
+			})()`);
+			assert.ok(colonCheck.checked >= 3, `${route}: expected >= 3 method check notes, got ${colonCheck.checked}`);
+			assert.deepEqual(colonCheck.bad, [], `${route}: no stray space before colon in method check notes`);
+		}
+
+		// L4: Start at 1280px must not stretch "Die letzten anderen Wahlen" rows with space-between.
+		await browser.setViewport(1280, 900);
+		await browser.goto(`${synServer.origin}/`);
+		const otherLayout = await browser.eval(`(() => {
+			const list = document.querySelector("[data-earlier-elections] .other-list");
+			if (!list) return { exists: false, justify: "", maxGap: 0 };
+			const rows = [...list.querySelectorAll(".other-row")];
+			let maxGap = 0;
+			for (let i = 1; i < rows.length; i++) {
+				const gap = rows[i].getBoundingClientRect().top - rows[i - 1].getBoundingClientRect().bottom;
+				if (gap > maxGap) maxGap = gap;
+			}
+			return {
+				exists: true,
+				justify: getComputedStyle(list).justifyContent,
+				maxGap: Math.round(maxGap),
+			};
+		})()`);
+		assert.equal(otherLayout.exists, true, "Start must render [data-earlier-elections] .other-list");
+		assert.notEqual(
+			otherLayout.justify,
+			"space-between",
+			"L4: Start 1280px .other-list must not stretch rows with justify-content: space-between",
+		);
+		assert.ok(otherLayout.maxGap <= 16, `L4: consecutive .other-row gap too wide (${otherLayout.maxGap}px)`);
+	} finally {
+		if (synServer) await synServer.close();
+		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
 
