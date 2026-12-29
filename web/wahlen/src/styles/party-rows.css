@@ -61,7 +61,7 @@
 .pr-col-spark,
 .pr-spark,
 .pr-axis-spark,
-.pr-key-spark-ref,
+.pr-key-item.pr-key-spark-ref,
 .pr-key.pr-key-spark-only {
 	display: none;
 }
@@ -447,7 +447,7 @@
 		display: flex;
 	}
 
-	.pr-key-spark-ref {
+	.pr-key-item.pr-key-spark-ref {
 		display: inline-flex;
 	}
 

@@ -494,13 +494,25 @@ test("Req 7: At 320 px with the longest party name, zero marks overlap any lette
 				}
 			}
 			const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
-			return { scaleMax, allStartAtZero, hasLongName, overlaps, overflow };
+			const sparkScaleHidden = [...block.querySelectorAll("[data-spark-scale]")].every(
+				(el) => getComputedStyle(el).display === "none",
+			);
+			const sparkLegendHidden = [...block.querySelectorAll("[data-legend-spark-ref]")].every(
+				(el) => getComputedStyle(el).display === "none",
+			);
+			return { scaleMax, allStartAtZero, hasLongName, overlaps, overflow, sparkScaleHidden, sparkLegendHidden };
 		})()`);
 		assert.ok([50, 75, 100].includes(geom.scaleMax), `${route}: bar scale max ${geom.scaleMax} must be 50, 75, or 100`);
 		assert.equal(geom.allStartAtZero, true, `${route}: every bar must start at x=0`);
 		assert.equal(geom.hasLongName, true, `${route}: expected longest party name in fixture`);
 		assert.deepEqual(geom.overlaps, [], `${route} @ 320px: marks overlapped letters: ${JSON.stringify(geom.overlaps)}`);
 		assert.equal(geom.overflow, false, `${route} @ 320px: zero horizontal overflow`);
+		assert.equal(geom.sparkScaleHidden, true, `${route} @ 320px: sparkline scale must stay hidden on phones`);
+		assert.equal(
+			geom.sparkLegendHidden,
+			true,
+			`${route} @ 320px: sparkline reference legend must stay hidden on phones`,
+		);
 	}
 });
 
