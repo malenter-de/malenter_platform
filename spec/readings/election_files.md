@@ -121,9 +121,25 @@ at construction and JSON validation):
   heading. The sole exception is historical files published without any heading
   row: each such file is accepted only when its SHA-256 digest matches a layout
   declared as data (recording the official description document and page it was
-  taken from in a `headerless_layout` note, plus any `source_remark`) and the
-  sum of option votes agrees with printed valid votes; any other headerless
-  file is refused with `ElectionFileError`. Option votes in every row read must
+  taken from in a `headerless_layout` note, plus any `source_remark`), the sum
+  of option votes agrees with printed valid votes, and every declared
+  `expected_totals` column sum across all rows equals the printed state total
+  (a single mismatch stops the reading with `ElectionFileError`); any other
+  headerless file is refused with `ElectionFileError`. Where a headerless
+  layout declares `text_encoding_repair = "cp850_from_cp1252"`, mojibake text
+  columns are decoded by one deterministic rule and any undecodable string is
+  omitted (`null`) rather than guessed. In headed statistical-office workbooks
+  that print letter codes `A`–`D` for turnout and uncoded party headings to the
+  right of `D`, option columns are read by their printed headings after `D`.
+  In grouped municipality summary workbooks (multi-row banners with `Gemeinde`
+  `Nr.`/`Name`, `Wahlberechtigte`, `Wählerinnen/Wähler` including `Briefwahl`,
+  `Ungültige`/`Gültige`, and `Von den gültigen Stimmen entfallen auf ...`),
+  dashes (`-`, `–`, `—`, `_`) are `null`, text-formatted integers are parsed
+  strictly, `KK GGG` keys match strictly by key (`state_prefix`), a repeated
+  `Nr.` column must match column 0 on every row, residual sums (`Wählergruppen`,
+  `Andere`) become `group` options, and any SHA-256-pinned heading correction
+  (`summary_header_overrides.json`) verifies each raw heading before renaming
+  and records a `source_remark` note. Option votes in every row read must
   add up to `valid` or produce a `votes_sum_mismatch` note (including when a row
   carries option votes beside a blank `valid` cell); where omitting
   exactly one heading makes otherwise mismatched rows add up without breaking

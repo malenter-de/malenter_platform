@@ -26,6 +26,32 @@ from election_files.reading import (
 )
 
 _LAYOUTS_PATH = Path(__file__).with_name("headerless_layouts.json")
+_TEXT_REPAIR_MODES = frozenset({"cp850_from_cp1252"})
+
+
+def repair_text_encoding(text: str | None, mode: str | None) -> str | None:
+    """Repair deterministic mojibake by one rule, or return ``None`` if undecodable."""
+    if text is None or mode is None:
+        return text
+    if mode != "cp850_from_cp1252":
+        raise ElectionFileError(f"Unsupported text_encoding_repair mode {mode!r}")
+    raw = bytearray()
+    for ch in text:
+        code_pt = ord(ch)
+        if code_pt < 256:
+            raw.append(code_pt)
+        else:
+            try:
+                enc = ch.encode("cp1252")
+            except UnicodeEncodeError:
+                return None
+            if len(enc) != 1:
+                return None
+            raw.append(enc[0])
+    try:
+        return raw.decode("cp850")
+    except UnicodeDecodeError:
+        return None
 
 
 @dataclass(frozen=True)
@@ -53,6 +79,8 @@ class HeaderlessLayout:
     state_prefix: str
     note: str | None
     columns: tuple[HeaderlessColumn, ...]
+    text_encoding_repair: str | None = None
+    expected_totals: Mapping[str, int] | None = None
 
 
 def load_headerless_layouts(
@@ -97,6 +125,15 @@ def load_headerless_layouts(
             raise ElectionFileError(
                 f"Headerless layout {digest} in {path.name} must declare a 3-digit 'state_prefix'"
             )
+        repair_raw = entry.get("text_encoding_repair")
+        if repair_raw is not None and repair_raw not in _TEXT_REPAIR_MODES:
+            raise ElectionFileError(f"Invalid text_encoding_repair {repair_raw!r} in {path.name}")
+        raw_expected = entry.get("expected_totals")
+        expected_totals: dict[str, int] | None = None
+        if raw_expected is not None:
+            if not isinstance(raw_expected, dict):
+                raise ElectionFileError(f"Invalid expected_totals in {path.name}")
+            expected_totals = {str(k): int(v) for k, v in raw_expected.items()}
         layouts[digest] = HeaderlessLayout(
             sha256=digest,
             description_document=str(entry["description_document"]),
@@ -109,6 +146,8 @@ def load_headerless_layouts(
             state_prefix=raw_prefix,
             note=str(entry["note"]) if entry.get("note") else None,
             columns=tuple(cols),
+            text_encoding_repair=str(repair_raw) if repair_raw is not None else None,
+            expected_totals=expected_totals,
         )
     return layouts
 

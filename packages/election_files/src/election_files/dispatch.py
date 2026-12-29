@@ -6,6 +6,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from election_files._county_summary_table import (
+    is_municipality_summary_table,
+    read_municipality_summary_table,
+)
 from election_files.excel_io import DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES, read_workbook_sheets
 from election_files.federal import read_federal_zip
 from election_files.headerless import HeaderlessLayout
@@ -24,6 +28,7 @@ from election_files.pdf_extract import is_pdf_bytes
 from election_files.pdf_table import read_pdf_table
 from election_files.reading import Reading
 from election_files.state_workbook import read_state_workbook
+from election_files.state_workbook_headers import find_code_row
 from election_files.wahlen_sh_companion import CompanionMap
 from election_files.wahlen_sh_csv import read_wahlen_sh_csv
 from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
@@ -152,6 +157,14 @@ def read_election_file(
                 publisher_url=publisher_url,
                 max_member_bytes=sheet_limit,
                 _sheets=sheets,
+            )
+        if find_code_row(sheets[0]) is None and is_municipality_summary_table(sheets[0]):
+            return read_municipality_summary_table(
+                path,
+                sheets,
+                key=key,
+                publisher_url=publisher_url,
+                state_prefix=state_prefix,
             )
         return read_state_workbook(
             path,
