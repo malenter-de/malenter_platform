@@ -27,6 +27,7 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
     assert [p.stem for p in source_files] == [
         "wahlen_bundeswahlleiterin",
         "wahlen_gemeinde_malente",
+        "wahlen_gerda",
         "wahlen_kreis_ostholstein",
         "wahlen_kreis_ploen",
         "wahlen_sh",
@@ -169,7 +170,7 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
     wahlen_release_steps = [
         s for s in res_with.steps if s.kind == "release" and s.dataset == "wahlen"
     ]
-    assert len(wahlen_load_steps) == 36
+    assert len(wahlen_load_steps) == 43
     assert len(wahlen_release_steps) == 1
     assert wahlen_release_steps[0].repeat_command[:2] == ("just", "wahlen-data-release")
     assert "No release step declared" not in buf_with.getvalue()

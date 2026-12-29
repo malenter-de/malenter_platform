@@ -143,7 +143,7 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
         "beteiligungen",
     ]
     assert payload["imported"] == []
-    assert payload["env_count"] == 10
+    assert payload["env_count"] == 11
 
 
 def test_duplicate_dataset_id_rejected_naming_both_files(tmp_path: Path) -> None:
