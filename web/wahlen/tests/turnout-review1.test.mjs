@@ -275,7 +275,103 @@ test("M2: buildHomeTurnoutSummary omits reference when latest election has no re
 	assert.equal(fedRow.refText, null, `2025 has no reference, got "${fedRow.refText}"`);
 });
 
-test("M3: collectTurnoutBreaks preserves break_reason when series starts with a null point", async () => {
+test("Decisions #7: turnout break note is emitted ONLY when a point is drawn on BOTH sides of the break", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const mkPt = (slug, date, basis, pct, cardPct, joined, reason) => ({
+		election: slug,
+		date,
+		turnout: {
+			basis,
+			entitled: 9200,
+			voters: 4300,
+			turnout_percent: pct,
+			ballot_box_percent: null,
+			with_card: cardPct !== null ? 860 : null,
+			with_card_percent: cardPct,
+			valid: 4200,
+			invalid: 100,
+		},
+		joined,
+		break_reason: reason,
+	});
+
+	// Leading null (2008) before first drawn point (2018): NO drawn point on the left -> NO break note.
+	const leadingOnly = {
+		...turnoutHistory,
+		series: [
+			{
+				kind: "municipal_council",
+				points: [
+					mkPt("gemeindewahl-2008", "2008-05-25", "unknown", null, null, false, null),
+					mkPt("gemeindewahl-2018", "2018-05-06", "all", 46.7, 9.4, false, {
+						de: "Gemeindewahl 2013: Die archivierte Bekanntmachung nennt nur die Gewählten.",
+						en: "2013 municipal council election: archived notice lists elected members only.",
+					}),
+				],
+			},
+		],
+	};
+	const vmLeading = buildTurnoutViewModel(leadingOnly, catalogue, "de");
+	assert.deepEqual(
+		vmLeading.turnoutPanels?.breakReasons ?? [],
+		[],
+		"No break note when series has no drawn point before the gap",
+	);
+	assert.deepEqual(
+		vmLeading.postalPanels?.breakReasons ?? [],
+		[],
+		"No postal break note when series has no drawn point before the gap",
+	);
+
+	// Trailing null (2023) after last drawn point (2018): NO drawn point on the right -> NO break note.
+	const trailingOnly = {
+		...turnoutHistory,
+		series: [
+			{
+				kind: "municipal_council",
+				points: [
+					mkPt("gemeindewahl-2018", "2018-05-06", "all", 46.7, 9.4, false, null),
+					mkPt("gemeindewahl-2023", "2023-05-14", "unknown", null, null, false, {
+						de: "Briefwahlbasis unklar.",
+						en: "Postal basis unstated.",
+					}),
+				],
+			},
+		],
+	};
+	const vmTrailing = buildTurnoutViewModel(trailingOnly, catalogue, "de");
+	assert.deepEqual(
+		vmTrailing.turnoutPanels?.breakReasons ?? [],
+		[],
+		"No break note when series has no drawn point after the gap",
+	);
+
+	// Drawn points on BOTH sides (2008 and 2018, with null 2013 between): break note MUST be shown.
+	const bothSides = {
+		...turnoutHistory,
+		series: [
+			{
+				kind: "district_council",
+				points: [
+					mkPt("kreiswahl-2008", "2008-05-25", "all", 50.8, 5.8, false, null),
+					mkPt("kreiswahl-2013", "2013-05-26", "unknown", null, null, false, {
+						de: "Quelle nennt Briefwahlbasis nicht.",
+						en: "Source does not state postal basis.",
+					}),
+					mkPt("kreiswahl-2018", "2018-05-06", "all", 46.6, 9.4, false, {
+						de: "Die Quelle der vorherigen Wahl gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+						en: "The previous election's source does not state whether postal votes are included.",
+					}),
+				],
+			},
+		],
+	};
+	const vmBoth = buildTurnoutViewModel(bothSides, catalogue, "de");
+	assert.equal(vmBoth.turnoutPanels?.breakReasons.length, 1, "Break with drawn points on both sides must be reported");
+	assert.equal(vmBoth.turnoutPanels?.breakReasons[0]?.period, "2008–2018");
+});
+
+test("Review 2 L3: a later election counted only at the ballot box is reported on Start and in Turnout sentences", async () => {
 	const { catalogue, turnoutHistory } = await loadFixture();
 	const th = {
 		...turnoutHistory,
@@ -284,54 +380,58 @@ test("M3: collectTurnoutBreaks preserves break_reason when series starts with a 
 				kind: "municipal_council",
 				points: [
 					{
-						election: "gemeindewahl-2008",
-						date: "2008-05-25",
+						election: "gemeindewahl-2018",
+						date: "2018-05-06",
 						turnout: {
-							basis: "unknown",
-							entitled: 9134,
-							voters: 4644,
-							turnout_percent: null,
+							basis: "all",
+							entitled: 9000,
+							voters: 4203,
+							turnout_percent: 46.7,
 							ballot_box_percent: null,
 							with_card: null,
 							with_card_percent: null,
-							valid: 4548,
-							invalid: 96,
+							valid: 4100,
+							invalid: 103,
 						},
 						joined: false,
 						break_reason: null,
 					},
 					{
-						election: "gemeindewahl-2018",
-						date: "2018-05-06",
+						election: "gemeindewahl-2023",
+						date: "2023-05-14",
 						turnout: {
-							basis: "all",
-							entitled: 9228,
-							voters: 4307,
-							turnout_percent: 46.7,
-							ballot_box_percent: null,
-							with_card: 866,
-							with_card_percent: 9.4,
-							valid: 4246,
-							invalid: 61,
+							basis: "ballot_box",
+							entitled: 9000,
+							voters: 2808,
+							turnout_percent: null,
+							ballot_box_percent: 31.2,
+							with_card: null,
+							with_card_percent: null,
+							valid: 2750,
+							invalid: 58,
 						},
 						joined: false,
-						break_reason: {
-							de: "Gemeindewahl 2013: Die archivierte Bekanntmachung nennt nur die Gewählten.",
-							en: "2013 municipal council election: archived notice lists elected members only.",
-						},
+						break_reason: null,
 					},
 				],
 			},
 		],
 	};
 
-	const vmDe = buildTurnoutViewModel(th, catalogue, "de");
-	assert.ok(
-		vmDe.turnoutPanels?.breakReasons.some((b) => b.reason.startsWith("Gemeindewahl 2013:")),
-		"DE turnout breakReasons must keep leading gap reason",
-	);
-	assert.ok(
-		vmDe.postalPanels?.breakReasons.some((b) => b.reason.startsWith("Gemeindewahl 2013:")),
-		"DE postal breakReasons must keep leading gap reason",
-	);
+	for (const [locale, pctText, bbPhrase] of [
+		["de", "31,2", "an der Urne"],
+		["en", "31.2", "ballot box"],
+	]) {
+		const home = buildHomeTurnoutSummary(th, locale, { catalogue });
+		assert.ok(
+			home.ballotBoxLines.some((l) => l.includes("2023") && l.includes(pctText) && l.includes(bbPhrase)),
+			`${locale}: Start must report later 2023 ballot-box election, got ${JSON.stringify(home.ballotBoxLines)}`,
+		);
+
+		const turnoutVm = buildTurnoutViewModel(th, catalogue, locale);
+		assert.ok(
+			turnoutVm.sentences.some((s) => s.includes("2023") && s.includes(pctText) && s.includes(bbPhrase)),
+			`${locale}: Turnout sentences must report later 2023 ballot-box election, got ${JSON.stringify(turnoutVm.sentences)}`,
+		);
+	}
 });
