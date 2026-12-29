@@ -253,7 +253,7 @@ test("Req 4, 5, 8: findings sentences, 2-election sentence, < 3 comparisons hide
 test("Req 6, No-JS, Print, and Axe-core: Place order (all built routes), < 4,000 px at 390 px, 3 lines per panel, no-JS & axe clean", async () => {
 	// 1. Place pages at 390 px: strictly Concept section 2 order & height < 4,000 px for EVERY built place route.
 	await browser.setViewport(390, 844);
-	const allPlaceRoutes = [...(await collectRoutes(distDir, "ort")), ...(await collectRoutes(distDir, "en/places"))];
+	const allPlaceRoutes = [...(await collectRoutes(distDir, "ort")), ...(await collectRoutes(distDir, "en/place"))];
 	assert.ok(allPlaceRoutes.length >= 8, `Expected all built place routes, found ${allPlaceRoutes.length}`);
 	for (const route of allPlaceRoutes) {
 		await browser.goto(`${server.origin}${route}`);

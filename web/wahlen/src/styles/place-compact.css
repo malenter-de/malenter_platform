@@ -23,8 +23,8 @@
 		gap: 0.45rem;
 	}
 	.place-view-section .chart-card {
-		padding: 0.6rem 0.75rem;
-		gap: 0.38rem;
+		padding: 0.52rem 0.72rem;
+		gap: 0.32rem;
 	}
 	.place-view-section .chart-card > h2 {
 		font-size: 1.15rem;
@@ -59,7 +59,7 @@
 		font-size: 0.75rem;
 	}
 	.place-view-section .pr-row {
-		padding-block: 0.28rem;
+		padding-block: 0.22rem;
 	}
 	.place-view-section .pr-meta {
 		font-size: 0.73rem;
@@ -69,12 +69,18 @@
 	.place-view-section .pr-cmpl {
 		gap: 0.02rem 0.45rem;
 	}
+	.place-view-section .trend-panels-block {
+		gap: 0.45rem;
+	}
+	.place-view-section .tp-view {
+		gap: 0.4rem;
+	}
 	.place-view-section .tp-grid {
-		gap: 0.38rem 0.55rem;
+		gap: 0.34rem 0.55rem;
 	}
 	.place-view-section .tp-head {
-		padding-top: 0.18rem;
-		min-height: 1.35rem;
+		padding-top: 0.16rem;
+		min-height: 1.3rem;
 	}
 	.place-view-section .tp-refs {
 		min-height: 0.78rem;
@@ -85,10 +91,15 @@
 		margin-top: 0.06rem;
 	}
 	.place-view-section .tp-xax {
-		margin-top: 0.04rem;
+		height: 0.96rem;
+		margin-top: 0.03rem;
 	}
-	.place-view-section .tp-legend {
+	.place-view-section .tp-legend,
+	.place-view-section .tp-table-note {
 		font-size: 0.73rem;
 		line-height: 1.24;
+	}
+	.place-view-section .wa-fold-summary {
+		padding-block: 0.45rem;
 	}
 }
