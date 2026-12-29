@@ -20,6 +20,8 @@ const { sources, locale } = Astro.props;
 const t = copy[locale].sources;
 const dataLang = locale === "de" ? undefined : "de";
 const shouldFold = sources.length > 2;
+const allOfficial = sources.every((src) => src.channel === "official" && !isArchiveHost(urlHost(src.official_url)));
+const foldSummaryTemplate = allOfficial ? t.foldSummary : t.foldSummaryMixed;
 
 const publishers: string[] = [];
 const seenPublishers = new Set<string>();
@@ -58,7 +60,7 @@ const renderedSources = sources.map((src) => {
 		<details class="sources-fold" data-sources-fold>
 			<summary class="sources-fold-summary">
 				<span class="sources-fold-text">
-					{tokenize(t.foldSummary).map((part) =>
+					{tokenize(foldSummaryTemplate).map((part) =>
 						part.kind === "text" ? (
 							part.value
 						) : part.key === "count" ? (
