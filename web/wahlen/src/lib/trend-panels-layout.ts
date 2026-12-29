@@ -78,6 +78,7 @@ export interface LayoutTrendPoint {
 export interface LayoutTrendLine {
 	readonly segments: readonly string[];
 	readonly points: readonly LayoutTrendPoint[];
+	readonly segmentCoords: readonly (readonly [number, number, number, number])[];
 }
 
 export interface LayoutTrendFirstLabel {
@@ -119,8 +120,8 @@ export interface TrendShareLayout {
 	readonly plotRight: number;
 	readonly plotTop: number;
 	readonly plotBottom: number;
-	readonly gridYs: readonly { readonly y: number; readonly isBase: boolean }[];
-	readonly scaleMax: 50 | 75 | 100;
+	readonly gridYs: readonly { readonly value: number; readonly y: number; readonly isBase: boolean }[];
+	readonly scaleMax: number;
 	readonly isMany: boolean;
 	readonly markerR: number;
 	readonly selectedRingR: number;
@@ -156,11 +157,13 @@ export interface TrendChangeLayout {
 	readonly panels: readonly LayoutTrendChangePanel[];
 }
 
+// Tall plot viewBox (240 x 178, aspect ~0.742) guarantees >= 88 px height on
+// phones (320/390 px) and >= 150 px from 768 px on across Start, History, and Place.
 const SHARE_W = 240;
-const SHARE_H = 78;
+const SHARE_H = 178;
 const SHARE_PAD_X = 10;
-const SHARE_PAD_TOP = 10;
-const SHARE_PAD_BOTTOM = 7;
+const SHARE_PAD_TOP = 14;
+const SHARE_PAD_BOTTOM = 12;
 
 function round1(n: number): number {
 	return Math.round(n * 10) / 10;
@@ -170,10 +173,51 @@ function round2(n: number): number {
 	return Math.round(n * 100) / 100;
 }
 
-function chooseShareScaleMax(maxVal: number): 50 | 75 | 100 {
-	if (maxVal <= 50) return 50;
-	if (maxVal <= 75) return 75;
-	return 100;
+/** Next full ten above the largest drawn value, never below 20 and capped at 100. */
+function chooseShareScaleMax(maxVal: number): number {
+	if (maxVal <= 20) return 20;
+	return Math.min(100, Math.ceil(maxVal / 10) * 10);
+}
+
+/** Liang-Barsky exact intersection test between line segment (x1,y1)-(x2,y2) and box. */
+function segmentIntersectsBox(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	left: number,
+	top: number,
+	right: number,
+	bottom: number,
+): boolean {
+	if (Math.max(x1, x2) < left || Math.min(x1, x2) > right || Math.max(y1, y2) < top || Math.min(y1, y2) > bottom) {
+		return false;
+	}
+	let t0 = 0;
+	let t1 = 1;
+	const dx = x2 - x1;
+	const dy = y2 - y1;
+	const edges: readonly (readonly [number, number])[] = [
+		[-dx, x1 - left],
+		[dx, right - x1],
+		[-dy, y1 - top],
+		[dy, bottom - y1],
+	];
+	for (const [p, q] of edges) {
+		if (Math.abs(p) < 1e-9) {
+			if (q < 0) return false;
+		} else {
+			const r = q / p;
+			if (p < 0) {
+				if (r > t1) return false;
+				if (r > t0) t0 = r;
+			} else {
+				if (r < t0) return false;
+				if (r < t1) t1 = r;
+			}
+		}
+	}
+	return t0 <= t1;
 }
 
 function chooseSymmetricScale(maxAbs: number): number {
@@ -195,12 +239,15 @@ function buildLineSegments(
 ): LayoutTrendLine {
 	const segments: string[] = [];
 	const placed: LayoutTrendPoint[] = [];
+	const segmentCoords: [number, number, number, number][] = [];
 	let current: string[] = [];
+	let prevCoord: readonly [number, number] | null = null;
 
 	for (const pt of points) {
 		if (pt.value === null) {
 			if (current.length >= 2) segments.push(current.join(" "));
 			current = [];
+			prevCoord = null;
 			continue;
 		}
 		const x = xForDate(pt.date);
@@ -211,10 +258,12 @@ function buildLineSegments(
 			current = [`M ${x} ${y}`];
 		} else {
 			current.push(`L ${x} ${y}`);
+			if (prevCoord) segmentCoords.push([prevCoord[0], prevCoord[1], x, y]);
 		}
+		prevCoord = [x, y];
 	}
 	if (current.length >= 2) segments.push(current.join(" "));
-	return { segments, points: placed };
+	return { segments, points: placed, segmentCoords };
 }
 
 function buildEndpointXTicks(timeline: readonly TrendTimelineSlotInput[]): LayoutTrendXTick[] {
@@ -284,32 +333,86 @@ export function computeTrendShareLayout(
 		const municipality = panel.municipalityPoints
 			? buildLineSegments(panel.municipalityPoints, xForDate, yForValue)
 			: null;
-		const references = panel.referenceLines.map((ref) => ({
+		const builtRefs = panel.referenceLines.map((ref) => ({
 			areaKey: ref.areaKey,
 			style: ref.style,
-			segments: buildLineSegments(ref.points, xForDate, yForValue).segments,
+			line: buildLineSegments(ref.points, xForDate, yForValue),
+		}));
+		const references = builtRefs.map((ref) => ({
+			areaKey: ref.areaKey,
+			style: ref.style,
+			segments: ref.line.segments,
 		}));
 
+		// Decision 8: place first-value label above or below only where its worst-case
+		// box (390 px and wider) stays clear of every point, own line, municipality line,
+		// reference line, and plot edges; otherwise omit the label.
 		let firstLabel: LayoutTrendFirstLabel | null = null;
 		const firstOwnPt = panel.ownPoints.find((pt) => pt.value !== null);
 		if (firstOwnPt && firstOwnPt.value !== null && own.points.length > 0) {
 			const firstPlaced = own.points[0];
 			const xPct = round2((firstPlaced.x / SHARE_W) * 100);
 			const align: "start" | "center" | "end" = xPct <= 18 ? "start" : xPct >= 82 ? "end" : "center";
-			// Place below the first dot when the dot sits in the upper 45% of the plot so the
-			// label never protrudes above .tp-plot into the reference caption (.tp-refs).
-			const placeBelow = firstPlaced.y < plotTop + plotHeight * 0.45;
-			const topPct = placeBelow ? round2(Math.min(62, (firstPlaced.y / SHARE_H) * 100 + 9)) : null;
-			const bottomPct = placeBelow
-				? null
-				: round2(Math.max(14, Math.min(62, ((SHARE_H - firstPlaced.y) / SHARE_H) * 100 + 10)));
-			firstLabel = {
-				text: firstOwnPt.valueText,
-				xPct: align === "start" ? 0 : align === "end" ? 100 : xPct,
-				topPct,
-				bottomPct,
-				align,
+			// Conservative SVG dimensions covering >= 360 px viewports (so 390..1280 px boxes are strict subsets).
+			const minScale = 0.6;
+			const wSvg = (firstOwnPt.valueText.length * 7.2 + 5) / minScale;
+			const hSvg = 13.5 / minScale;
+			const bx1 = align === "start" ? 0 : align === "end" ? SHARE_W - wSvg : Math.max(0, firstPlaced.x - wSvg / 2);
+			const bx2 = align === "start" ? wSvg : align === "end" ? SHARE_W : Math.min(SHARE_W, firstPlaced.x + wSvg / 2);
+
+			const allPoints: { x: number; y: number; r: number }[] = [
+				...own.points.map((pt, idx) => ({
+					x: pt.x,
+					y: pt.y,
+					r: idx === own.points.length - 1 ? selectedRingR : markerR,
+				})),
+				...(municipality?.points.map((pt) => ({ x: pt.x, y: pt.y, r: isMany ? 1.8 : 2.3 })) ?? []),
+				...builtRefs.flatMap((ref) => ref.line.points.map((pt) => ({ x: pt.x, y: pt.y, r: 2.2 }))),
+			];
+			const allSegments: (readonly [number, number, number, number])[] = [
+				...own.segmentCoords,
+				...(municipality?.segmentCoords ?? []),
+				...builtRefs.flatMap((ref) => ref.line.segmentCoords),
+			];
+
+			const isBoxClear = (by1: number, by2: number): boolean => {
+				if (by1 < 2 || by2 > SHARE_H - 2) return false;
+				for (const pt of allPoints) {
+					const pad = pt.r + 3.2;
+					if (pt.x >= bx1 - pad && pt.x <= bx2 + pad && pt.y >= by1 - pad && pt.y <= by2 + pad) return false;
+				}
+				const segPad = 3.5;
+				for (const [x1, y1, x2, y2] of allSegments) {
+					if (segmentIntersectsBox(x1, y1, x2, y2, bx1 - segPad, by1 - segPad, bx2 + segPad, by2 + segPad)) {
+						return false;
+					}
+				}
+				return true;
 			};
+
+			const candidates: readonly { readonly placeBelow: boolean; readonly gap: number }[] = [
+				{ placeBelow: false, gap: 9 },
+				{ placeBelow: true, gap: 9 },
+				{ placeBelow: false, gap: 14 },
+				{ placeBelow: true, gap: 14 },
+				{ placeBelow: false, gap: 19 },
+				{ placeBelow: true, gap: 19 },
+				{ placeBelow: false, gap: 24 },
+				{ placeBelow: true, gap: 24 },
+			];
+			for (const cand of candidates) {
+				const by1 = cand.placeBelow ? firstPlaced.y + cand.gap : firstPlaced.y - cand.gap - hSvg;
+				const by2 = cand.placeBelow ? firstPlaced.y + cand.gap + hSvg : firstPlaced.y - cand.gap;
+				if (!isBoxClear(by1, by2)) continue;
+				firstLabel = {
+					text: firstOwnPt.valueText,
+					xPct: align === "start" ? 0 : align === "end" ? 100 : xPct,
+					topPct: cand.placeBelow ? round2((by1 / SHARE_H) * 100) : null,
+					bottomPct: cand.placeBelow ? null : round2(((SHARE_H - by2) / SHARE_H) * 100),
+					align,
+				};
+				break;
+			}
 		}
 
 		return {
@@ -331,9 +434,9 @@ export function computeTrendShareLayout(
 		plotTop,
 		plotBottom,
 		gridYs: [
-			{ y: plotBottom, isBase: true },
-			{ y: midY, isBase: false },
-			{ y: plotTop, isBase: false },
+			{ value: 0, y: plotBottom, isBase: true },
+			{ value: scaleMax / 2, y: midY, isBase: false },
+			{ value: scaleMax, y: plotTop, isBase: false },
 		],
 		scaleMax,
 		isMany,

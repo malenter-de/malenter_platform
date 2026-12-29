@@ -319,7 +319,13 @@ function isSquare(shape: MarkerShape): boolean {
 					<span>{refLeg.text}</span>
 				</span>
 			{/each}
-			<span class="tp-legend-scale"> {fill(tr.scaleRange, { max: shareLayout.scaleMax })} {tr.firstValueNote} </span>
+			<span class="tp-legend-scale">
+				{fill(tr.scaleRange, { max: shareLayout.scaleMax })}
+				{#if shareLayout.panels.some((p) => p.firstLabel !== null)}
+					{" "}
+					{tr.firstValueNote}
+				{/if}
+			</span>
 		</p>
 
 		{#if model.breakReasons.length > 0}

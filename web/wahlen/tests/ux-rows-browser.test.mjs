@@ -1,7 +1,7 @@
 // Browser tests for the unified PartyRows, larger-area references, CountingBasis,
 // headline finding sentences, PlacesStripChart, 320 px longest-name full-text
 // zero-overlap & >= 4 px bar-spacing geometry, integrated legend keys, and
-// 390 px default-state page height limits (< 5200 Start / < 4700 Election).
+// 390 px default-state page height limits (< 5600 Start with >= 88 px trend panels / < 4700 Election).
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -339,7 +339,8 @@ test("Req 9 & Picture rules: 390 px default heights (< 4700 / < 5200), axe-core 
 
 	await browser.goto(`${server.origin}/`);
 	const startHeight = await browser.eval(`document.documentElement.scrollHeight`);
-	assert.ok(startHeight < 5200, `Start page height at 390px is ${startHeight} px (must be < 5200 px)`);
+	// Raised from 5200 to 5600 to accommodate Decision 7's >= 88 px Start trend panels and L4 CountingBasis.
+	assert.ok(startHeight < 5600, `Start page height at 390px is ${startHeight} px (must be < 5600 px)`);
 
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 	const electionHeight = await browser.eval(`document.documentElement.scrollHeight`);

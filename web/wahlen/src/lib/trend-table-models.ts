@@ -208,9 +208,22 @@ export function collectSeriesBreaks(
 	locale: Locale,
 	termTracker?: PageTermTracker,
 ): TrendBreakReasonItem[] {
-	const acc = new Map<string, { fromDate: string; toDate: string; reason: string; labels: string[] }>();
+	const acc = new Map<
+		string,
+		{ fromDate: string; toDate: string; reason: string; labels: string[]; entryIndices: Set<number> }
+	>();
+	const record = (entryIdx: number, fromDate: string, toDate: string, reason: string, label: string) => {
+		const k = `${fromDate}|${toDate}|${reason}`;
+		const hit = acc.get(k);
+		if (hit) {
+			if (!hit.labels.includes(label)) hit.labels.push(label);
+			hit.entryIndices.add(entryIdx);
+		} else {
+			acc.set(k, { fromDate, toDate, reason, labels: [label], entryIndices: new Set([entryIdx]) });
+		}
+	};
 
-	for (const entry of entries) {
+	for (const [entryIdx, entry] of entries.entries()) {
 		let prevPlaced: SeriesPoint | null = null;
 		let pendingReason: string | null = null;
 		let pendingDate: string | null = null;
@@ -225,40 +238,34 @@ export function collectSeriesBreaks(
 			}
 			if (prevPlaced !== null && (!pt.joined || pendingReason !== null)) {
 				const reason = pt.break_reason ? pt.break_reason[locale] : pendingReason;
-				if (reason) {
-					const k = `${prevPlaced.date}|${pt.date}|${reason}`;
-					const hit = acc.get(k);
-					if (hit) {
-						if (!hit.labels.includes(entry.label)) hit.labels.push(entry.label);
-					} else {
-						acc.set(k, { fromDate: prevPlaced.date, toDate: pt.date, reason, labels: [entry.label] });
-					}
-				}
+				if (reason) record(entryIdx, prevPlaced.date, pt.date, reason, entry.label);
 			}
 			pendingReason = null;
 			pendingDate = null;
 			prevPlaced = pt;
 		}
 		if (prevPlaced !== null && pendingReason !== null && pendingDate !== null) {
-			const k = `${prevPlaced.date}|${pendingDate}|${pendingReason}`;
-			const hit = acc.get(k);
-			if (hit) {
-				if (!hit.labels.includes(entry.label)) hit.labels.push(entry.label);
-			} else {
-				acc.set(k, { fromDate: prevPlaced.date, toDate: pendingDate, reason: pendingReason, labels: [entry.label] });
-			}
+			record(entryIdx, prevPlaced.date, pendingDate, pendingReason, entry.label);
 		}
 	}
 
-	const totalLines = entries.filter((e) => e.points.some((p) => p.share_percent !== null)).length;
+	const entryDateSpans = entries.map((entry) => {
+		const dates = entry.points.filter((p) => p.share_percent !== null).map((p) => p.date);
+		const last = dates.at(-1);
+		return dates.length > 0 && last ? { first: dates[0], last } : null;
+	});
+
 	return [...acc.entries()].map(([key, item]) => {
 		const fromY = isoYear(item.fromDate);
 		const toY = isoYear(item.toDate);
+		const spanningEntries = entryDateSpans.filter(
+			(span) => span !== null && span.first <= item.fromDate && span.last >= item.toDate,
+		).length;
 		return {
 			key,
 			period: fromY === toY ? fromY : `${fromY}–${toY}`,
 			labels: item.labels,
-			isShared: totalLines > 1 && item.labels.length >= totalLines,
+			isShared: spanningEntries > 0 && item.entryIndices.size >= spanningEntries,
 			reason: item.reason,
 			reasonSegments: termTracker ? annotateTextWithTerms(item.reason, termTracker) : undefined,
 		};

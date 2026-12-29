@@ -285,8 +285,7 @@ function buildCoreTrendModel(params: {
 		const muniBySlug = muniSeries ? new Map(muniSeries.points.map((pt) => [pt.election, pt])) : null;
 
 		breakInputs.push({ label: ps.party.short_name, points: ps.points });
-		if (muniSeries)
-			breakInputs.push({ label: `${ps.party.short_name} (${municipalityName})`, points: muniSeries.points });
+		if (muniSeries) breakInputs.push({ label: ps.party.short_name, points: muniSeries.points });
 
 		const refLines: TrendRefLineGeometryInput[] = [];
 		const refByAreaAndSlug: { areaName: string; bySlug: ReadonlyMap<string, SeriesPoint> }[] = [];
@@ -295,7 +294,7 @@ function buildCoreTrendModel(params: {
 			if (!rs?.points.some((p) => p.share_percent !== null)) continue;
 			refLines.push({ areaKey: refArea.areaKey, style: refArea.style, points: toGeometryPoints(rs.points, locale) });
 			refByAreaAndSlug.push({ areaName: refArea.areaName, bySlug: new Map(rs.points.map((p) => [p.election, p])) });
-			breakInputs.push({ label: `${ps.party.short_name} (${refArea.areaName})`, points: rs.points });
+			breakInputs.push({ label: ps.party.short_name, points: rs.points });
 		}
 
 		const firstAppearedIdx = timelineInfo.findIndex((el) => {
