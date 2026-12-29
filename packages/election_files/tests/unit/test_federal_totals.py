@@ -252,3 +252,75 @@ def test_total_federal_zip_accumulates_all_independently_and_rejects_drift(
     monkeypatch.setattr(ft_mod, "make_bucket", _drift_make_bucket)
     with pytest.raises(ElectionFileError, match="does not equal"):
         total_federal_zip(zp)
+
+
+def test_total_federal_zip_compensating_row_misprints_emit_notes_and_keep_exact_total(
+    tmp_path: Path,
+) -> None:
+    """Paired +1/-1 row misprints whose aggregate matches valid emit notes without aborting."""
+    csv_text = "\n".join(
+        [
+            "Bundestagswahl 1980",
+            _BTW_HEADER,
+            # Row 1 second_vote: 61 + 40 = 101 vs valid 100 (+1)
+            "1;91;0;01;0001;001;001;0;200;160;40;0;100;2;0;100;60;40;0;100;61;40",
+            # Row 2 second_vote: 29 + 20 = 49 vs valid 50 (-1); aggregate = 150 == valid 150
+            "1;91;0;01;0001;001;901;5;0;0;0;0;50;50;0;50;30;20;0;50;29;20",
+        ]
+    )
+    zp = _write_zip(tmp_path / "comp.zip", {"btw80_wbz.csv": csv_text})
+    totals = total_federal_zip(zp)
+    sec_all = next(
+        b
+        for c in totals.totals
+        if c.contest_kind == "second_vote"
+        for b in c.bases
+        if b.basis == "all"
+    )
+    assert sec_all.valid == 150
+    assert [v.votes for v in sec_all.votes] == [90, 60]
+    mm = [n for n in totals.notes if n.code == "votes_sum_mismatch"]
+    assert len(mm) == 2
+
+
+def test_total_federal_zip_omits_impure_muni_level_ballot_box_split(tmp_path: Path) -> None:
+    """When municipality-level Erststimmen mix postal-included rows, only 'all' is emitted."""
+    first_hdr = (
+        "Wahlkreis;Land;Regierungsbezirk;Kreis;Gemeinde;Bezirksart;"
+        "Wahlberechtigte (A);Wähler (B);Ungültige;Gültige;Partei A;Partei B"
+    )
+    second_hdr = (
+        "Wahlkreis;Land;Regierungsbezirk;Kreis;Gemeinde;Wahlbezirk;Bezirksart;"
+        "Wahlberechtigte (A);Wähler (B);Ungültige;Gültige;Partei A;Partei B"
+    )
+    # Municipality 001 reports postal included in Bezirksart 0 for first_vote (postal=0),
+    # while second_vote separates ballot_box (100) and postal (50).
+    first_csv = "\n".join(
+        [
+            "Bundestagswahl 1998 (Erststimmen nach Gemeinden)",
+            first_hdr,
+            "1;91;0;01;001;0;200;150;0;150;90;60",
+        ]
+    )
+    second_csv = "\n".join(
+        [
+            "Bundestagswahl 1998 (Zweitstimmen)",
+            second_hdr,
+            "1;91;0;01;001;001;0;200;100;0;100;60;40",
+            "1;91;0;01;001;901;5;0;50;0;50;30;20",
+        ]
+    )
+    zp = _write_zip(
+        tmp_path / "btw98_mixed.zip",
+        {
+            "BTW98_Erststimmen_Gemeinden.csv": first_csv,
+            "BTW98_Zweitstimmen_Wahlbezirke.csv": second_csv,
+        },
+    )
+    totals = total_federal_zip(zp)
+    first_ct = next(c for c in totals.totals if c.contest_kind == "first_vote")
+    second_ct = next(c for c in totals.totals if c.contest_kind == "second_vote")
+    assert [b.basis for b in first_ct.bases if b.districts > 0] == ["all"]
+    assert first_ct.bases[0].voters == 150
+    assert [b.basis for b in second_ct.bases if b.districts > 0] == ["all", "ballot_box", "postal"]
+    assert any(n.code == "municipality_level_mixed_postal" for n in totals.notes)

@@ -285,6 +285,17 @@ def finalize_contest(
     bb_totals = _build_single_basis("ballot_box", bb)
     po_totals = _build_single_basis("postal", po)
     check_all_equals_parts(ccols.kind, all_totals, bb_totals, po_totals)
+    if (
+        all_totals.districts > 0
+        and all_totals.valid is not None
+        and all(v.votes is not None for v in all_totals.votes)
+    ):
+        opt_sum = sum(v.votes for v in all_totals.votes if v.votes is not None)
+        if opt_sum != all_totals.valid:
+            raise ElectionFileError(
+                f"Option votes sum to {opt_sum}, printed valid is {all_totals.valid} "
+                f"({ccols.kind}, {member_name})"
+            )
 
     contest = Contest(kind=ccols.kind, position=ccols.position, options=tuple(kept_options))
     return contest, ContestTotals(

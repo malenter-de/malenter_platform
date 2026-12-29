@@ -203,6 +203,7 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "empty_option_cell_verified_zero",
         "missing_option_votes",
         "missing_turnout_figure",
+        "municipality_level_mixed_postal",
     }
 )
 NOTE_CODE_MERGED_BALLOT_BOX = "merged_ballot_box"

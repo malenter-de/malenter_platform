@@ -27,7 +27,7 @@ import zipfile
 from pathlib import Path
 
 from election_files._federal_totals_acc import finalize_contest, make_bucket
-from election_files.area_totals import AreaTotals, ContestTotals
+from election_files.area_totals import AreaTotals, BasisOptionTotal, BasisTotals, ContestTotals
 from election_files.federal import (
     _classify_zip_members,
     _infer_election_from_texts,
@@ -93,7 +93,7 @@ def _total_csv_member(
     contest_position: int,
     prefix: str | None,
     notes: list[ReadingNote],
-) -> tuple[tuple[str, ...], list[Contest], list[ContestTotals], int]:
+) -> tuple[tuple[str, ...], list[Contest], list[ContestTotals], int, bool]:
     text = decode_text_bytes(raw, member_name=member_name)
     delimiter = detect_delimiter(text.splitlines()[:16])
     preamble, _hdr_line, header_cells, row_iter = open_csv_with_line_numbers(
@@ -108,6 +108,11 @@ def _total_csv_member(
     expected_width = len(header_cells)
     headings = [c.strip() for c in header_cells]
     roles = header.roles
+    is_muni_level = (
+        "unit_number" not in roles
+        or "nach gemeinden" in " ".join(preamble).lower()
+        or "gemeinden" in Path(member_name).name.lower()
+    )
     has_trailing_name = "district_name_anlage30" in roles or "unshortened_district_name" in roles
 
     peeked = list(itertools.islice(row_iter, _PEEK_ROWS))
@@ -262,9 +267,15 @@ def _total_csv_member(
             if val_val is not None:
                 if not empty_opt_indices:
                     if present_sum != val_val:
-                        raise ElectionFileError(
-                            f"Option votes sum to {present_sum}, printed valid is {val_val} "
-                            f"({cc.kind}, {source_ref})"
+                        notes.append(
+                            ReadingNote(
+                                code="votes_sum_mismatch",
+                                message=(
+                                    f"Option votes sum to {present_sum}, printed valid is {val_val} "
+                                    f"({cc.kind})"
+                                ),
+                                source_ref=source_ref,
+                            )
                         )
                 elif not has_negative and present_sum == val_val:
                     for o_idx in empty_opt_indices:
@@ -312,7 +323,7 @@ def _total_csv_member(
         contests_out.append(contest)
         totals_out.append(c_totals)
 
-    return tuple(preamble), contests_out, totals_out, matched_rows
+    return tuple(preamble), contests_out, totals_out, matched_rows, is_muni_level
 
 
 def total_federal_zip(
@@ -360,9 +371,10 @@ def total_federal_zip(
         if single_member is not None:
             members.append((single_member, "single", 1))
 
+        member_results: list[tuple[str, list[ContestTotals], bool]] = []
         for member_name, default_kind, contest_pos in members:
             raw = read_zip_member(archive, member_name, max_bytes=max_member_bytes)
-            preamble, c_list, t_list, matched = _total_csv_member(
+            preamble, c_list, t_list, matched, is_muni = _total_csv_member(
                 raw,
                 member_name=member_name,
                 default_contest_kind=default_kind,
@@ -372,8 +384,74 @@ def total_federal_zip(
             )
             preamble_texts.extend(preamble)
             contests.extend(c_list)
-            totals.extend(t_list)
+            member_results.append((member_name, t_list, is_muni))
             matched_total += matched
+
+        district_postal_voters = {
+            b.voters
+            for _mname, t_list, is_muni in member_results
+            if not is_muni
+            for ct in t_list
+            for b in ct.bases
+            if b.basis == "postal" and b.voters is not None
+        }
+        for member_name, t_list, is_muni in member_results:
+            for ct in t_list:
+                po_b = next((b for b in ct.bases if b.basis == "postal"), None)
+                if (
+                    is_muni
+                    and district_postal_voters
+                    and po_b is not None
+                    and po_b.voters not in district_postal_voters
+                ):
+                    all_b = next(b for b in ct.bases if b.basis == "all")
+                    empty_votes = tuple(
+                        BasisOptionTotal(option_position=v.option_position, votes=None)
+                        for v in all_b.votes
+                    )
+                    totals.append(
+                        ContestTotals(
+                            contest_kind=ct.contest_kind,
+                            contest_position=ct.contest_position,
+                            bases=(
+                                all_b,
+                                BasisTotals(
+                                    basis="ballot_box",
+                                    districts=0,
+                                    entitled=None,
+                                    entitled_with_card=None,
+                                    voters=None,
+                                    voters_with_card=None,
+                                    invalid=None,
+                                    valid=None,
+                                    votes=empty_votes,
+                                ),
+                                BasisTotals(
+                                    basis="postal",
+                                    districts=0,
+                                    entitled=None,
+                                    entitled_with_card=None,
+                                    voters=None,
+                                    voters_with_card=None,
+                                    invalid=None,
+                                    valid=None,
+                                    votes=empty_votes,
+                                ),
+                            ),
+                        )
+                    )
+                    table_notes.append(
+                        ReadingNote(
+                            code="municipality_level_mixed_postal",
+                            message=(
+                                f"Municipality-level {ct.contest_kind} table mixes postal-included "
+                                "and separate rows; ballot_box and postal totals omitted"
+                            ),
+                            source_ref=member_name,
+                        )
+                    )
+                else:
+                    totals.append(ct)
 
     el_kind, el_year = _infer_election_from_texts([*preamble_texts, hinweise_text])
     result_status, notes = _parse_hinweise(hinweise_text, preamble_texts, member_name=hinweise_name)
