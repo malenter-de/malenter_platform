@@ -21,6 +21,8 @@ test("web/wahlen/src/ passes AST zero-arithmetic check with only the documented 
 		[
 			"src/lib/chart-layout.ts",
 			"src/lib/trend-panels-layout.ts",
+			"src/lib/trend-change-layout.ts",
+			"src/lib/trend-marker-shapes.ts",
 			"src/lib/party-rows-layout.ts",
 			"src/lib/places-strip-layout.ts",
 			"src/lib/nearest-dot.ts",
