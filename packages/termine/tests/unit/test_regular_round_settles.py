@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -168,3 +170,14 @@ def test_becoming_and_ceasing_regular_each_release_once_then_rest(
     assert [releases_at(h) for h in range(6, 9)] == [True, False, False]
     assert all(d.regular is False for d in store.releases[-1].dates)
     assert all("ohne-regelmaessiges" in d.feeds for d in store.releases[-1].dates)
+
+
+def test_round_changes_imports_directly_without_circular_import() -> None:
+    """L6: ``termine._round_changes`` must be importable directly in a fresh interpreter."""
+    proc = subprocess.run(
+        [sys.executable, "-c", "import termine._round_changes"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
