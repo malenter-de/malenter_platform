@@ -1,13 +1,15 @@
-// Clean-up invariant test (Requirement 6 / Review 1 L2):
-// Ensures no dead exports/types in src/lib/, no unused copy keys across all
-// src/copy/*.ts files, no unused CSS classes in src/styles/*.css or component
-// <style> blocks, and no unused CouncilChangeRow fields slip back in.
+// Clean-up invariant test (Requirement 6 / Review 1 L2 / Review 2 L2):
+// Ensures no dead exports/types in src/, no unused parent-qualified copy keys
+// across all src/copy/*.ts files, no unused CSS classes or [data-*] attribute
+// selectors in src/styles/*.css or component <style> blocks (including
+// <noscript><style>), and no unread fields on council-types.ts interfaces.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { copy } from "../src/copy/index.ts";
 
 const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
 
@@ -23,10 +25,6 @@ function walkFiles(dir, exts) {
 
 const allFiles = walkFiles(srcRoot, [".ts", ".astro", ".svelte", ".css", ".mjs", ".js"]);
 const sourceByRel = new Map(allFiles.map((f) => [path.relative(srcRoot, f), readFileSync(f, "utf8")]));
-const nonCopyNonCssCode = [...sourceByRel.entries()]
-	.filter(([rel]) => !rel.startsWith("copy/") && !rel.endsWith(".css"))
-	.map(([, txt]) => txt)
-	.join("\n");
 
 // Dynamic class prefixes constructed via template strings in markup/JS.
 const DYNAMIC_CLASS_PREFIXES = ["party-", "dv-pattern-", "strip-svg-"];
@@ -53,7 +51,90 @@ const DYNAMIC_COPY_PARENTS = new Set([
 	"rulesLevel",
 	"checkLabels",
 	"fileDescriptions",
+	"formats",
 ]);
+
+function escapeRegExp(s) {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function collectCopyLeaves(obj, prefix = [], out = []) {
+	for (const [k, v] of Object.entries(obj)) {
+		if (v && typeof v === "object" && !Array.isArray(v)) {
+			if (DYNAMIC_COPY_PARENTS.has(k)) continue;
+			collectCopyLeaves(v, [...prefix, k], out);
+		} else {
+			out.push([...prefix, k]);
+		}
+	}
+	return out;
+}
+
+function collectCopyFileBindings() {
+	const files = [];
+	for (const [rel, txt] of sourceByRel.entries()) {
+		if (rel.startsWith("copy/") || rel.startsWith("lib/api/") || rel.endsWith(".css")) continue;
+		/** @type {Map<string, string[][]>} */
+		const bindings = new Map();
+		const addBinding = (name, chain) => {
+			const list = bindings.get(name) ?? [];
+			const sig = chain.join(".");
+			if (!list.some((c) => c.join(".") === sig)) list.push(chain);
+			bindings.set(name, list);
+		};
+
+		// Root copy imports (`import { de, en } from "../copy/..."`).
+		for (const m of txt.matchAll(/import\s*\{([^}]+)\}\s*from\s*["'][^"']*\/copy\/[^"']*["']/g)) {
+			for (const part of m[1].split(",")) {
+				const clean = part.trim().replace(/^type\s+/, "");
+				const asMatch = clean.match(/^(\w+)\s+as\s+(\w+)$/);
+				const orig = asMatch ? asMatch[1] : clean;
+				const local = asMatch ? asMatch[2] : clean;
+				if (orig === "de" || orig === "en") addBinding(local, []);
+			}
+		}
+
+		// Direct bindings from `copy[...]` or `copy.de` / `copy.en`.
+		for (const m of txt.matchAll(
+			/(?:const|let)\s+([A-Za-z0-9_]+)\s*=\s*(?:\$derived\s*\(\s*)?copy(?:\[[^\]]+\]|\.(?:de|en))((?:\.[A-Za-z0-9_]+)*)/g,
+		)) {
+			const chain = m[2] ? m[2].slice(1).split(".") : [];
+			addBinding(m[1], chain);
+		}
+
+		// Propagate derived object aliases (e.g. `const c = t.council;`, `const tr = t.findings.trends;`).
+		for (let pass = 0; pass < 4; pass++) {
+			for (const m of txt.matchAll(
+				/(?:const|let)\s+([A-Za-z0-9_]+)\s*=\s*(?:\$derived\s*\(\s*)?([A-Za-z0-9_]+)((?:\.[A-Za-z0-9_]+)+)\s*\)?\s*[;,]/g,
+			)) {
+				const baseChains = bindings.get(m[2]);
+				if (!baseChains) continue;
+				const tail = m[3].slice(1).split(".");
+				for (const base of baseChains) addBinding(m[1], [...base, ...tail]);
+			}
+		}
+
+		// Destructured keys from any bound copy object.
+		const destructuredPaths = new Set();
+		for (const m of txt.matchAll(
+			/(?:const|let)\s*\{([^}]+)\}\s*=\s*(?:\$derived\s*\(\s*)?([A-Za-z0-9_]+)((?:\.[A-Za-z0-9_]+)*)/g,
+		)) {
+			const baseChains = bindings.get(m[2]);
+			if (!baseChains) continue;
+			const tail = m[3] ? m[3].slice(1).split(".") : [];
+			for (const base of baseChains) {
+				const prefix = [...base, ...tail];
+				for (const part of m[1].split(",")) {
+					const k = part.trim().split(/[:=]/)[0]?.trim();
+					if (k && /^[A-Za-z0-9_]+$/.test(k)) destructuredPaths.add([...prefix, k].join("."));
+				}
+			}
+		}
+
+		files.push({ rel, txt, bindings, destructuredPaths });
+	}
+	return files;
+}
 
 test("L1/L2: every exported symbol and type in src/ (outside generated api/) is referenced outside its definition", () => {
 	const unused = [];
@@ -76,29 +157,73 @@ test("L1/L2: every exported symbol and type in src/ (outside generated api/) is 
 	assert.deepEqual(unused, [], `Unused exports/types in src/: ${unused.join(", ")}`);
 });
 
-test("L1/L2: every non-dictionary copy key across all src/copy/*(de|en).ts files is referenced in src/", () => {
+test("L1/L2 (parent-qualified): every non-dictionary copy key in copy.de and copy.en is referenced through its parent object", () => {
+	const codeFiles = collectCopyFileBindings();
 	const unused = [];
-	for (const [rel, txt] of sourceByRel.entries()) {
-		if (!rel.startsWith("copy/") || !(rel.endsWith("de.ts") || rel.endsWith("en.ts"))) continue;
-		const stack = [];
-		for (const line of txt.split("\n")) {
-			const m = line.match(/^(\t+)([A-Za-z0-9_]+):\s*(\{)?/);
-			if (!m) continue;
-			const depth = m[1].length;
-			stack.length = Math.max(0, depth - 1);
-			const key = m[2];
-			if (m[3] && !line.trimEnd().endsWith("},")) {
-				stack.push(key);
-				continue;
+	for (const [locale, tree] of [
+		["de", copy.de],
+		["en", copy.en],
+	]) {
+		const leaves = collectCopyLeaves(tree);
+		assert.ok(leaves.length >= 600, `${locale}: expected >= 600 copy leaves, got ${leaves.length}`);
+		for (const leaf of leaves) {
+			const fullPath = leaf.join(".");
+			const directRe = new RegExp(`copy(?:\\[[^\\]]+\\]|\\.(?:de|en))\\.${leaf.map(escapeRegExp).join("\\.")}\\b`);
+			let used = false;
+			for (const { txt, bindings, destructuredPaths } of codeFiles) {
+				if (destructuredPaths.has(fullPath) || directRe.test(txt)) {
+					used = true;
+					break;
+				}
+				for (const [varName, chains] of bindings.entries()) {
+					for (const chain of chains) {
+						if (chain.length < leaf.length && chain.every((seg, i) => seg === leaf[i])) {
+							const rest = leaf.slice(chain.length).map(escapeRegExp).join("\\.");
+							if (new RegExp(`\\b${escapeRegExp(varName)}\\.${rest}\\b`).test(txt)) {
+								used = true;
+								break;
+							}
+						}
+					}
+					if (used) break;
+				}
+				if (used) break;
 			}
-			const parent = stack.at(-1);
-			if (parent && DYNAMIC_COPY_PARENTS.has(parent)) continue;
-			if (!new RegExp(`\\.${key}\\b`).test(nonCopyNonCssCode)) {
-				unused.push(`${rel}: ${[...stack, key].join(".")}`);
-			}
+			if (!used) unused.push(`${locale}: ${fullPath}`);
 		}
 	}
 	assert.deepEqual(unused, [], `Unused copy keys in src/copy/: ${unused.join(", ")}`);
+});
+
+test("Review 2 L2: every [data-*] attribute selector in CSS and <style> blocks matches an element or script attribute in src/", () => {
+	const markupAndScripts = [...sourceByRel.entries()]
+		.filter(([rel]) => !rel.endsWith(".css"))
+		.map(([, txt]) => txt.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ""))
+		.join("\n");
+
+	const dead = [];
+	const seen = new Map();
+	for (const [rel, txt] of sourceByRel.entries()) {
+		const blocks = rel.endsWith(".css")
+			? [txt]
+			: [...txt.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+		for (const rawBlock of blocks) {
+			const block = rawBlock.replace(/\/\*[\s\S]*?\*\//g, "");
+			for (const m of block.matchAll(/\[(data-[a-z0-9-]+)(?:[~|^$*]?=[^\]]*)?\]/gi)) {
+				const attr = m[1];
+				if (!seen.has(attr)) seen.set(attr, rel);
+			}
+		}
+	}
+	assert.ok(seen.size >= 10, `Expected >= 10 [data-*] selectors across styles, got ${seen.size}`);
+
+	for (const [attr, rel] of seen.entries()) {
+		const re = new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(attr)}(?![A-Za-z0-9_-])`);
+		if (!re.test(markupAndScripts)) {
+			dead.push(`${rel}: [${attr}]`);
+		}
+	}
+	assert.deepEqual(dead, [], `Dead [data-*] CSS selectors: ${dead.join(", ")}`);
 });
 
 test("L2: every CSS class in src/styles/ and component <style> blocks is referenced in markup", () => {
