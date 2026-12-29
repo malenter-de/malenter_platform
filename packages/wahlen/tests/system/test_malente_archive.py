@@ -28,7 +28,7 @@ MALENTE_INSTANCE = REPO_ROOT / "instances" / "malente"
 MALENTE_ARS = "010550028028"
 
 _NUMS_RE = re.compile(
-    r"(?:read|mirror)\b[^|]*?(?P<entitled>[\d,]+)\s*/\s*(?P<voters>[\d,]+)\s*/\s*(?P<valid>[\d,]+)"
+    r"(?:read|mirror|transcribed)\b[^|]*?(?P<entitled>[\d,]+)\s*/\s*(?P<voters>[\d,]+)\s*/\s*(?P<valid>[\d,]+)"
 )
 _FILE_TO_SLUG = {
     "btw80_wbz.zip": "bundestagswahl-1980",
@@ -290,19 +290,28 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         assert sec_chk["reason"]["de"] and sec_chk["reason"]["en"], slug
         assert len(detail["sources"]) == 2, slug
 
-    for slug in (
-        "kreiswahl-1994",
-        "landtagswahl-1996",
-        "kreiswahl-1998",
-        "landtagswahl-2000",
-        "kreiswahl-2003",
-        "landtagswahl-2012",
-        "kreiswahl-2013",
-    ):
+    expected_gerda_channels = {
+        "kreiswahl-1994": "transcribed",
+        "landtagswahl-1996": "mirror",
+        "kreiswahl-1998": "transcribed",
+        "landtagswahl-2000": "mirror",
+        "kreiswahl-2003": "transcribed",
+        "landtagswahl-2012": "mirror",
+        "kreiswahl-2013": "mirror",
+    }
+    for slug, exp_channel in expected_gerda_channels.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
         prim_src = next(s for s in detail["sources"] if s["role"] == "primary")
-        assert prim_src["channel"] == "mirror", slug
+        assert prim_src["channel"] == exp_channel, slug
         assert "GERDA" in prim_src["note"]["de"] and "5d042a48" in prim_src["note"]["en"], slug
+
+    # State 2012: all 9 places keep basis='all'; Nüchel withholds turnout alone, shares stay live.
+    ltw12 = json.loads((base / "elections" / "landtagswahl-2012.json").read_text(encoding="utf-8"))
+    assert all(p["basis"] == "all" for p in ltw12["places"])
+    nue12 = next(p for p in ltw12["places"] if p["slug"] == "nuechel")
+    assert nue12["contests"][0]["turnout"]["turnout_percent"] is None
+    assert all(o["share_percent"] is not None for o in nue12["contests"][0]["options"])
+    assert nue12["contests"][0]["options"][0]["comparison"]["with"] == "landtagswahl-2009"
 
     # Municipal 2008 printed shares & 27 seats
     gw08 = json.loads((base / "elections" / "gemeindewahl-2008.json").read_text(encoding="utf-8"))

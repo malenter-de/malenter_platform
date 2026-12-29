@@ -52,8 +52,8 @@ pages verified on Malente's rows:
   postal votes included per district in 1996, 2000, 2005, 2009, 2012 and
   2022, separate in 2017; in 2012 district 001 Nüchel has 28 postal ballots
   against 27 polling cards while Malente's 745 cards cover all 698 postal
-  ballots, so Malente and the other 8 places stay `all` while Nüchel's
-  rates are withheld).
+  ballots, so Malente and all 9 places stay `all` while Nüchel's turnout
+  alone is withheld (vote shares and comparisons remain shown)).
 - **County council (Kreistag):** **1994 to 2023** (7 elections; 1994, 1998
   and 2003 municipality totals from 2024 Excel transcriptions of printed
   reports B VII 3/5 kept by GERDA, `channel = "transcribed"`, verified on
