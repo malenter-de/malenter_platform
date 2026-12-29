@@ -138,6 +138,40 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 			Math.abs(desktop.turnout.top - desktop.council.top) <= 4 && desktop.council.left >= desktop.turnout.right,
 			`${route} @1280: turnout and council must stand side by side`,
 		);
+
+		// Req 6, Review 2 L7, Round 3 #9: single party list on Start, source box type >= 0.75rem (12px),
+		// and "Termine ›" / "Dates ›" link keeps the same trailing-arrow space as .text-link.
+		const startExtras = await browser.eval(`(() => {
+			const partyLists = document.querySelectorAll("[data-party-rows]").length;
+			const sourceSmall = [];
+			for (const el of document.querySelectorAll("[data-source-notice] *")) {
+				if (el.children.length > 0 && !el.classList.contains("source-hash")) continue;
+				const text = el.textContent?.trim() ?? "";
+				if (!text) continue;
+				const px = Number.parseFloat(getComputedStyle(el).fontSize);
+				if (px < 12) sourceSmall.push({ cls: el.className, px });
+			}
+			const nextLink = document.querySelector("[data-home-next-dates-link]");
+			const arrow = nextLink?.querySelector("span[aria-hidden='true']");
+			const arrowPad = arrow ? Number.parseFloat(getComputedStyle(arrow).paddingInlineStart) : 0;
+			return {
+				partyLists,
+				sourceSmall,
+				nextHasTextLink: Boolean(nextLink?.classList.contains("text-link")),
+				arrowPad,
+			};
+		})()`);
+		assert.equal(startExtras.partyLists, 1, `${route}: party list must appear exactly once on Start`);
+		assert.deepEqual(
+			startExtras.sourceSmall,
+			[],
+			`${route}: L7 source box type must be >= 0.75rem (12px) everywhere, got ${JSON.stringify(startExtras.sourceSmall)}`,
+		);
+		assert.equal(
+			startExtras.nextHasTextLink && startExtras.arrowPad >= 2,
+			true,
+			`${route}: Round 3 #9 next-election dates link must share .text-link spacing before › (pad=${startExtras.arrowPad})`,
+		);
 	}
 });
 
