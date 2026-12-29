@@ -48,12 +48,17 @@ those changes live outside `election_files` and are tracked separately):
     summary boxes ignored as rows and noted; remarks preserved as notes).
 
 Without `--key`, every municipality in the file is returned as JSON on stdout.
-For whole-country or prefix-filtered reference totals from a Bundeswahlleiterin
-`.zip` archive, `election_files.total_federal_zip` streams the archive once into
-an `AreaTotals` structure (`area_totals_to_json` / `area_totals_from_json`) with
-per-contest, per-basis (`all`, `ballot_box`, `postal`) turnout and option sums
-without holding every district row in memory, verifying per-row option sums and
-`all == ballot_box + postal` independently before returning.
+For whole-area or prefix-filtered reference totals, `election_files.total_federal_zip`,
+`election_files.total_state_workbook`, and `election_files.total_wahlen_sh_csv`
+stream the archive, workbook, or coded CSV once into an `AreaTotals` structure
+(`area_totals_to_json` / `area_totals_from_json`) sharing one accumulator core
+(`_totals_acc.py`), with per-contest, per-basis (`all`, `ballot_box`, `postal`)
+turnout and option sums without holding every district row in memory, verifying
+per-row option sums, `expected_totals`, and `all == ballot_box + postal`
+independently before returning (and omitting `ballot_box`/`postal` when a state
+file mixes or includes postal votes, or omitting all totals with
+`sub_state_coverage_only` when a state-reader file covers only one county or
+municipality).
 Pass `--max-member-bytes` to cap decompressed ZIP/XLSX member size in memory
 (defaults: 64 MiB for federal `.zip` archives, 128 MiB for `.xlsx` spreadsheets
 and companions; member count capped at 1,000).

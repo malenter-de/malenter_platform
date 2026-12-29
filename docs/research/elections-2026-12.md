@@ -53,7 +53,14 @@ pages verified on Malente's rows:
   2022, separate in 2017; in 2012 district 001 Nüchel has 28 postal ballots
   against 27 polling cards while Malente's 745 cards cover all 698 postal
   ballots, so Malente and all 9 places stay `all` while Nüchel's turnout
-  alone is withheld (vote shares and comparisons remain shown)).
+  alone is withheld with the reason shown on Nüchel's place page and its
+  polling-card share published). All 7 state elections (1996–2022) carry
+  Schleswig-Holstein statewide reference totals on the same counting basis
+  (1996–2017 cross-checked party by party against the Statistikamt Nord
+  final reports `B_VII_2_5_05_S.pdf`, `B_VII_2_5_09_S.pdf`, and
+  `LTW_2017_Endgueltiger_Bericht_INTERNET.pdf`; 2022 reports `not_compared`
+  because no printed report is on file; single-vote 1996 continues into the
+  two-vote `second_vote` line per `B_VII_2_5_05_S.pdf` p. 5 & Table 1.2 p. 7).
 - **County council (Kreistag):** **1994 to 2023** (7 elections; 1994, 1998
   and 2003 municipality totals from 2024 Excel transcriptions of printed
   reports B VII 3/5 kept by GERDA, `channel = "transcribed"`, verified on
@@ -66,8 +73,7 @@ pages verified on Malente's rows:
   for vote counts.
 - **Mayor:** 2016 (first ballot, preliminary) and 2022 (final), per district.
 
-Not yet loaded (named as gaps or queued in `ROADMAP.md`): the state's own
-totals beside state elections (`wa-reference-state`), and the older printed
+Not yet loaded (named as gaps or queued in `ROADMAP.md`): the older printed
 statistical reports from 1972 to 2004 (`wa-history-reports`).
 
 ## Coverage
