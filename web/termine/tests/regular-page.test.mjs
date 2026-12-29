@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
-import { waitFor, waitForSearch } from "./helpers/wait.mjs";
+import { waitFor, waitForAllDates, waitForSearch } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
 
@@ -278,6 +278,7 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 			});
 			await browser.goto(`${fontlessSrv.origin}/`);
 			await waitFor(browser, `Boolean(document.querySelector('[data-regular-block] a[data-event-tag]'))`);
+			await waitForAllDates(browser);
 			await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 
 			const initialState = await browser.eval(`({
@@ -305,6 +306,7 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 			assert.equal(initialState.switchChecked, false);
 			await browser.goto(`${srv.origin}/`);
 			await waitFor(browser, `Boolean(document.querySelector('[data-regular-block] a[data-event-tag]'))`);
+			await waitForAllDates(browser);
 
 			// Req 7: "Heute" and "Wochenende" have NO block on top; regular dates appear as compact lines after cards.
 			await browser.eval(`document.querySelector('[data-time-filter="heute"]')?.click()`);
@@ -369,6 +371,7 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 			// Req 10 & 11: keyboard (Space) toggles switch ON, puts all regular dates individually in list, keeps ?regelmaessig=1 in URL.
 			await browser.goto(`${srv.origin}/`);
 			await waitFor(browser, `Boolean(document.querySelector('[data-toggle-regular]'))`);
+			await waitForAllDates(browser);
 			const cardsBeforeSwitch = await browser.eval(`document.querySelectorAll('[data-day-list] .cal-card').length`);
 			await browser.eval(`document.querySelector('[data-toggle-regular]')?.focus()`);
 			await browser.send("Input.dispatchKeyEvent", {
@@ -405,6 +408,7 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 			// Req 8: Month grid puts other dates first, regular after & quieter, and "+n" counts them.
 			await browser.goto(`${srv.origin}/?ansicht=monat&monat=2026-05&tag=2026-05-21`);
 			await waitFor(browser, `Boolean(document.querySelector('[data-month-table]'))`);
+			await waitForAllDates(browser);
 			const monthCheck = await browser.eval(`(() => {
 				const cell = document.querySelector('[data-cell-date="2026-05-21"]');
 				const more = cell?.querySelector('.cal-day-more')?.textContent?.trim() ?? '';
