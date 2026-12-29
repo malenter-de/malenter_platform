@@ -142,6 +142,7 @@ def aggregate_contest(
     option_party_map: Mapping[tuple[str, int, int], str | None],
     active_positions: frozenset[int] | None = None,
     suppress_percentages: bool = False,
+    suppress_turnout_percentages: bool = False,
 ) -> AggContest:
     """Aggregate one contest over ``units`` on ``basis``."""
     ckey = (contest.kind, contest.position)
@@ -207,7 +208,7 @@ def aggregate_contest(
         voters=voters,
         invalid=invalid,
         valid=valid,
-        suppress_percentages=suppress_percentages,
+        suppress_percentages=suppress_percentages or suppress_turnout_percentages,
     )
 
     agg_options: list[AggOption] = []

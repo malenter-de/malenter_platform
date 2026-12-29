@@ -37,12 +37,12 @@ REASON_PREV_OTHER_SUM_ONLY = BilingualText(
 REASON_PREV_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = BilingualText(
     de=(
         "In der vorherigen Wahl weist mindestens ein Wahlbezirk dieses Ortes mehr "
-        "Briefwahlstimmen als eigene Wahlscheine aus; Anteile und Wahlbeteiligung "
-        "wurden dort nicht berechnet."
+        "Briefwahlstimmen als eigene Wahlscheine aus; die Wahlbeteiligung "
+        "wurde dort nicht berechnet."
     ),
     en=(
         "In the previous election, at least one polling district of this place recorded "
-        "more postal votes than its own polling cards; shares and turnout were withheld there."
+        "more postal votes than its own polling cards; turnout was withheld there."
     ),
 )
 
@@ -59,11 +59,11 @@ REASON_OTHER_MUNICIPALITY_POSTAL = BilingualText(
 REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = BilingualText(
     de=(
         "Mindestens ein Wahlbezirk dieses Ortes weist mehr Briefwahlstimmen als eigene "
-        "Wahlscheine aus; Anteile und Wahlbeteiligung werden für diesen Ort nicht berechnet."
+        "Wahlscheine aus; die Wahlbeteiligung wird für diesen Ort nicht berechnet."
     ),
     en=(
         "At least one polling district of this place records more postal votes than its own "
-        "polling cards; shares and turnout are not calculated for this place."
+        "polling cards; turnout is not calculated for this place."
     ),
 )
 REASON_POSTAL_IN_BALLOT_BOX = BilingualText(
@@ -137,14 +137,16 @@ READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = BilingualText(
     de=(
         "Mindestens ein Wahlbezirk weist mehr Briefwahlstimmen als eigene Wahlscheine aus, "
         "während die Wahlscheine der gesamten Gemeinde alle Briefwahlstimmen abdecken. "
-        "Das Gemeindeergebnis umfasst alle Briefwahlstimmen; für den betroffenen Ort "
-        "werden Wahlbeteiligung, Anteile und Vergleiche nicht berechnet."
+        "Das Gemeindeergebnis und alle Orte umfassen die Briefwahlstimmen; für den betroffenen "
+        "Ort wird die Wahlbeteiligung wegen der höheren Zahl an Briefwahlstimmen nicht "
+        "berechnet, die Stimmenanteile und Vergleiche bleiben ausgewiesen."
     ),
     en=(
         "At least one polling district records more postal votes than its own polling cards, "
         "while the municipality's total polling cards cover all postal votes. The municipality "
-        "result includes all postal votes; turnout, shares and comparisons are withheld for "
-        "the affected place."
+        "result and all places include postal votes; turnout is withheld for the affected "
+        "place because postal votes exceed its own polling cards, while vote shares and "
+        "comparisons remain shown."
     ),
 )
 READER_NOTE_MIXED_ELECTION_KINDS = BilingualText(

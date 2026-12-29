@@ -213,6 +213,7 @@ class PostalBasisResolution:
     units: tuple[UnitRow, ...]
     ballot_box_units: tuple[UnitRow, ...] = ()
     suppress_percentages: bool = False
+    suppress_turnout_percentages: bool = False
 
 
 def resolve_postal_basis(
@@ -234,14 +235,20 @@ def resolve_postal_basis(
     postal_units = tuple(u for u in units if u.kind == "postal")
     total_units = tuple(u for u in units if u.kind == "total")
 
-    collects_other = (
-        False
-        if anomalies is None
-        else (
-            anomalies.has_collects_other_postal
-            if municipality
-            else anomalies.place_collects_other_postal(units)
-        )
+    if (
+        not municipality
+        and anomalies is not None
+        and anomalies.has_intra_municipality_postal_overflow
+        and anomalies.place_collects_other_postal(units)
+        and bb_units
+        and not (postal_units or total_units or part_units)
+    ):
+        return PostalBasisResolution("all", bb_units, suppress_turnout_percentages=True)
+
+    collects_other = anomalies is not None and (
+        anomalies.has_collects_other_postal
+        if municipality
+        else anomalies.place_collects_other_postal(units)
     )
     if collects_other:
         src = bb_units or part_units or (total_units[:1] if total_units else postal_units)

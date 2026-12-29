@@ -95,6 +95,7 @@ class PreparedPlace:
     contests: tuple[AggContest, ...]
     counted_with_other: bool
     extra_refusal: BilingualText | None = None
+    turnout_extra_refusal: BilingualText | None = None
 
 
 @dataclass(frozen=True)
@@ -318,6 +319,7 @@ def prepare_wahlen_data(
             p_res = resolve_postal_basis(rp.units, anomalies, municipality=False)
             p_basis = p_res.basis
             p_suppress = p_res.suppress_percentages
+            p_suppress_turnout = p_res.suppress_turnout_percentages
             p_contests = tuple(
                 aggregate_contest(
                     contest,
@@ -331,6 +333,7 @@ def prepare_wahlen_data(
                         else active_by_contest.get((contest.kind, contest.position))
                     ),
                     suppress_percentages=p_suppress,
+                    suppress_turnout_percentages=p_suppress_turnout,
                 )
                 for contest in sorted_contests
                 if any(
@@ -350,6 +353,7 @@ def prepare_wahlen_data(
                     contests=p_contests,
                     counted_with_other=anomalies.place_counted_with_other(rp.units),
                     extra_refusal=anomalies.place_extra_refusal(rp.units),
+                    turnout_extra_refusal=anomalies.place_turnout_extra_refusal(rp.units),
                 )
             )
 
@@ -358,6 +362,7 @@ def prepare_wahlen_data(
             u_res = resolve_postal_basis((unit,), anomalies, municipality=False)
             ub = u_res.basis
             u_suppress = u_res.suppress_percentages
+            u_suppress_turnout = u_res.suppress_turnout_percentages
             u_contests = tuple(
                 aggregate_contest(
                     contest,
@@ -371,6 +376,7 @@ def prepare_wahlen_data(
                         else active_by_contest.get((contest.kind, contest.position))
                     ),
                     suppress_percentages=u_suppress,
+                    suppress_turnout_percentages=u_suppress_turnout,
                 )
                 for contest in sorted_contests
                 if any(

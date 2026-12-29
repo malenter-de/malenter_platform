@@ -47,8 +47,15 @@ def join_decision(
     place_break: BilingualText | None,
     place_level: bool = False,
     contest: ContestKind | None = None,
+    for_turnout: bool = False,
 ) -> tuple[bool, BilingualText | None]:
     """Decide whether two consecutive series points may be joined with a line."""
+    prev_extra = (
+        (prev.turnout_extra_refusal or prev.extra_refusal) if for_turnout else prev.extra_refusal
+    )
+    curr_extra = (
+        (curr.turnout_extra_refusal or curr.extra_refusal) if for_turnout else curr.extra_refusal
+    )
     refusal = comparison_refusal_reason(
         prev_kind=prev.kind,
         curr_kind=curr.kind,
@@ -59,8 +66,8 @@ def join_decision(
         curr_counted_with_other=curr.counted_with_other,
         prev_joint_postal=prev.joint_postal,
         curr_joint_postal=curr.joint_postal,
-        prev_extra_refusal=prev.extra_refusal,
-        curr_extra_refusal=curr.extra_refusal,
+        prev_extra_refusal=prev_extra,
+        curr_extra_refusal=curr_extra,
         gaps=gaps,
         prev_date=prev.election_date,
         curr_date=curr.election_date,

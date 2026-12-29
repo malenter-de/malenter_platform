@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { visibleText } from "./helpers/council-dates-html.mjs";
 
 const MIRROR_NOTE = {
 	de: "Aus einer bei einem Forschungsprojekt aufbewahrten Kopie gelesen; stimmt mit dem gedruckten Bericht überein.",
@@ -165,8 +166,14 @@ test("Finding 2 (round 2): election where every place is basis='all' and one pla
 		assert.doesNotMatch(deHtml, /Gezählt: gemischt/, "DE page must not claim mixed counting basis");
 		assert.doesNotMatch(enHtml, /ballot box only/, "EN page must not claim places counted at ballot box only");
 		assert.doesNotMatch(enHtml, /mixed \(ballot box \/ all\)/, "EN page must not claim mixed place bases");
-		assert.ok(deHtml.includes(overflowNote.de), "DE page must render the intra-municipality turnout note");
-		assert.ok(enHtml.includes(overflowNote.en), "EN page must render the intra-municipality turnout note");
+		assert.ok(
+			visibleText(deHtml).includes("für den betroffenen Ort wird die Wahlbeteiligung"),
+			"DE page must render the intra-municipality turnout note",
+		);
+		assert.ok(
+			visibleText(enHtml).includes("turnout is withheld for the affected place"),
+			"EN page must render the intra-municipality turnout note",
+		);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 		await rm(outDir, { recursive: true, force: true });

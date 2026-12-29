@@ -236,17 +236,22 @@ class ElectionAnomalies:
         return None
 
     def place_extra_refusal(self, units: Sequence[UnitRow]) -> BilingualText | None:
-        """Return an anomaly-specific refusal reason for a place, if any."""
-        if self.place_collects_other_postal(units):
-            return (
-                REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
-                if self.has_intra_municipality_postal_overflow
-                else REASON_OTHER_MUNICIPALITY_POSTAL
-            )
+        """Return an anomaly-specific refusal reason for a place's share comparisons, if any."""
+        if (
+            self.place_collects_other_postal(units)
+            and not self.has_intra_municipality_postal_overflow
+        ):
+            return REASON_OTHER_MUNICIPALITY_POSTAL
         if self.place_postal_in_ballot_box(units):
             return REASON_POSTAL_IN_BALLOT_BOX
         if self.place_area_key_mismatch(units):
             return REASON_AREA_KEY_MISMATCH
+        return None
+
+    def place_turnout_extra_refusal(self, units: Sequence[UnitRow]) -> BilingualText | None:
+        """Return an anomaly-specific refusal reason for a place's turnout series, if any."""
+        if self.has_intra_municipality_postal_overflow and self.place_collects_other_postal(units):
+            return REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
         return None
 
     def reader_notes(self) -> tuple[BilingualText, ...]:
