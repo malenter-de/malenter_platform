@@ -72,7 +72,10 @@ flowchart LR
 **Which software?** Seven were compared and two tried on 2026-12-29 with
 invented people; the tables, the trial and what it found are in
 [the research note](../research/accounts-2026-12.md). **Authentik is the
-recommendation, Keycloak the alternative; Kyell decides.** In Authentik a locked
+recommendation, Keycloak the alternative; Kyell decides.** A second look the same
+day, for the most modern choice that fits the stack, added six more and tried
+Logto (TypeScript): its lock is the best of the three, but people could rename
+themselves, so the recommendation stays. In Authentik a locked
 applicant is a state of the account that shuts every door, in Keycloak a rule that
 has to be built into every way in. Its price is size, more security releases to
 keep up with, and that the contact details lie in the service that has the public

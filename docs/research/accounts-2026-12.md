@@ -5,7 +5,9 @@
 > activity and security advisories were read on that day from each project's
 > GitHub repository, features from its documentation at the current release.
 > "Not found" means that the documentation names no such feature. What was
-> tried stands under "The trial"; everything else is read, not tested.
+> tried stands under "The trial" and "Logto, tried"; everything else is read, not
+> tested. "Second look" was added on the same day, after Kyell asked for the most
+> modern choice that fits Postgres, TypeScript, Python, Rust and Svelte.
 
 ## The candidates
 
@@ -34,7 +36,7 @@ them needs its security releases within days.
 | **Zitadel** | yes | as a second step | yes | not found | not found |
 | **Kanidm** | yes | not found | | not found | not found |
 | **Ory** | yes | yes | yes | yes | not found; brings no pages, they are built by whoever uses it |
-| **Rauthy** | yes | only beside a password | an admin creates the account | address and phone, no reason | not found |
+| **Rauthy** | yes | a mail link | an admin creates the account | address and phone, no reason | not found |
 | **Pocket ID** | yes, no passwords at all | yes | yes | not found | not found; an app can be limited to a group |
 
 ## Who is out, and why
@@ -101,6 +103,128 @@ trial needed that licence; the ready-made "access requests" with reviewers do.
 - Limits for applications and mails in the reverse proxy: neither product brings
   one for applications.
 
+## Second look: the most modern, and the best fit for the stack
+
+**The recommendation stays Authentik, with Keycloak as the runner-up.** Logto was
+the one new candidate that could have displaced them. It was tried and fell on
+one point: people could rename themselves.
+
+### The new candidates
+
+| | Release | Licence | Written in | Commits in 12 months, people with ten or more | Advisories in 12 months | What it is |
+|---|---|---|---|---|---|---|
+| **Better Auth** | 1.7.32 (2026-12-23) | MIT | TypeScript | 3037, 21 | 39: 4 critical, 19 high | a library with plugins, not a service |
+| **Logto** | 1.47.0 (2026-12-07) | MPL-2.0 | TypeScript | 1895, 17 | 36: 1 critical, 22 high | a service with Postgres |
+| **SuperTokens** | 12.6.0 (2026-12-18) | open core, paid parts | Java, with SDKs | 885, 4 | 27: 1 critical, 15 high | a core beside the app's own backend |
+| **VoidAuth** | 1.19.8 (2026-12-29) | AGPL-3.0 | TypeScript | 492, 4 | 20: 1 critical, 9 high | a service with Postgres, since April 2025 |
+| **FerrisKey** | 0.13.0 (2026-12-29) | Apache-2.0 | Rust, TypeScript | 895, 5 | 16: 1 critical, 9 high | a service with Postgres, since March 2025 |
+| **Hanko** | 3.2.2 (2026-12-11) | AGPL-3.0 | Go | 565, 4 | 10: 1 critical, 3 high | a passkey service; not shown to be an OpenID provider |
+
+Authentik itself is 55 % Python and 35 % TypeScript, with a little Rust, on
+Postgres. Rauthy is 75 % Rust with a Svelte interface, Keycloak 92 % Java.
+
+### What is ready-made, and what would be code of ours
+
+"Settings" is configuration kept in the repository. The last column is a judgement
+from the documentation, for Logto, Rauthy and VoidAuth also from the source, not a
+measurement.
+
+| | Application with own fields | Locked until released | Invitation | No renaming | Blocking ends sessions | Code of ours |
+|---|---|---|---|---|---|---|
+| **Authentik** | settings | ready-made | ready-made | settings | ready-made, the app is told | none; settings and their tests |
+| **Keycloak** | settings | settings, in every flow | ready-made | settings, with the account pages off | ready-made | none; more settings, more tests |
+| **Logto** | settings | settings, one rule per app | the token is ready-made; sending it and the page it opens are ours | **not possible with the settings found** | ready-made, but the app is not told | an invitation page and mail, a way to tell the app, and a fix for the name |
+| **VoidAuth** | name, address and password only | ready-made | ready-made | not found; the profile page changes the name | sessions end | the application form and its storage, a change to the profile page |
+| **Rauthy** | address and phone, no reason | not found | an admin creates the account | not found; only the change of address can be denied | sessions end; whether the app is told is open | the application, the release, a change to the account page |
+| **Better Auth** | ours | ours, on its hooks | for organisations only | ours, a hook | ready-made | the whole service around it: every page, application, release, admin interface, rate limits, operation |
+| **SuperTokens** | ours, on its overrides | ours | ours | ours | ready-made | as Better Auth, and second factors and tenants cost money |
+
+Organisations need no feature of their own in any of them: the organisation is a
+field of the account and a claim in the token.
+
+**Where "nothing self-invented" ends is for Kyell to rule.** The proposal:
+
+- *Inside:* settings, flows and templates of a finished service, and official
+  plugins used as documented.
+- *On the line:* a small page of ours that only calls the service's documented
+  interface, such as Logto's invitation.
+- *Outside:* code of ours that decides who gets in. With Better Auth the
+  cryptography and the protocol are the library's, but the lock, the release and
+  the admin's rights would be ours, and they are what must not fail here.
+
+### State of the art
+
+| | Authentik | Keycloak | Logto | Rauthy | Better Auth | VoidAuth |
+|---|---|---|---|---|---|---|
+| Passkey as the first factor, offered without a name | yes, tried | yes, tried | yes, read | yes, the variant without a name as an opt-in | yes | yes |
+| Lost passkey | mail link, tried | mail link, tried | mail code, tried | mail link | mail link or code | reset link |
+| Code flow with PKCE | yes | yes | yes | yes | yes, required | yes |
+| DPoP | ID tokens only | yes | switched off in its source | yes | yes | not found |
+| Refresh token rotation | an option | an option | yes | yes | yes | not found |
+| Back-channel logout | yes, on blocking too | yes | when the person signs out; **not on blocking** | yes | yes | yes |
+| On OpenID's certified list | 2026.8.0 (July 2026) | 18.0.0 (May 2022) | no | no | no | no; the library it uses is |
+| Step-up for the admin | not found | yes | yes | not found; a second factor can be forced | not found | not found |
+| Independent test | Cobalt 2024, Include Security 2025 | Cure53 2019, a fuzzing audit 2024, bug bounty since 2026 | none of the product found; SOC 2 for the company | Radically Open Security | not found | not found; no automated tests found either |
+
+**What matters here:** passkeys with a safe way back, PKCE, blocking that reaches
+the app at once, security releases within days, an outside test, and an admin
+interface that is not on the public door.
+
+**What does not, for now:** DPoP and refresh token rotation, because the app runs
+on a server and gets no refresh token. Certification is a self-test with the
+foundation's suite: good for working together, no statement about security. Step-up
+is missing in Authentik; its admin pages need a door of their own in any case, and
+a passkey on it.
+
+### Logto, tried
+
+Under the same conditions as the first two, 2026-12-29, image
+`svhd/logto` 1.47.0. Its rule per app is the best lock of the three: it is asked
+at the sign-in **and** at every refresh.
+
+| Asked | Logto 1.47.0 |
+|---|---|
+| Application with own fields | yes; refused without them |
+| Applicant locked until released | yes, by mail code and by a forced consent |
+| Taking the release away | no new code, and the refresh token is refused; Authentik and Keycloak both failed here |
+| Blocking | sign-in, old session and refresh refused, no session left; **the app was not told**, though it is told when a person signs out |
+| Invitation with sign-up closed | makes the account; once, expires, only for its address |
+| Nobody renames themselves | **no.** The account interface refused it (400), but a released person could still change name and organisation another way, and the new name stood in the token. No setting was found that stops it |
+| No contact details in the token | yes |
+| Guessing who has an account | known and unknown addresses looked alike; an unknown one gets a mail, too |
+| Floods | 20 applications in a row accepted, six tries sent six mails |
+| Contact details in logs | yes, addresses in the container's log, addresses and codes in the audit log |
+| Memory at rest, database included | about 460 MB |
+
+Passkeys, deletion and backup were not tried with Logto. The admin console has a
+port of its own, which the other two do not. VoidAuth was not tried: no own fields in
+the application, no automated tests found in its repository, one main author.
+
+The renaming breaks the decision that everyone appears under their real name, and
+closing it would mean changing Logto. **If Logto closes it, it is worth a new
+look.**
+
+### Does the language of the service matter?
+
+No. It runs in its own container with its own Postgres, and every part of the
+platform speaks OpenID Connect to it. The language would matter only if we changed
+the service ourselves, which we do not want to. What sits in our stack is the
+client:
+
+| | Use | Why |
+|---|---|---|
+| SvelteKit, Astro | [`openid-client`](https://github.com/panva/openid-client) 6.9.1 | MIT, on OpenID's certified list, on top of `oauth4webapi` by the same author; the same in both frameworks, on the server |
+| Python | [`Authlib`](https://github.com/authlib/authlib) 1.10.0 | BSD-3-Clause, certified in December 2026; but 32 advisories in 12 months, 2 critical, so its updates are as urgent as the service's |
+| Rust | [`openidconnect`](https://github.com/ramosbugs/openidconnect-rs) 4.1.1 | MIT, one main author, not on the list; nothing in this repository needs it today |
+
+### What each choice gives up
+
+- **Authentik:** the leanest and newest code. It is large, had six critical
+  advisories in a year, and has no step-up for the admin.
+- **Keycloak:** the simple lock. It has step-up, DPoP and the most people behind
+  it, but the lock has to stand in every flow, it needs twice the memory, and it
+  is Java.
+
 Sources: the repositories
 [goauthentik/authentik](https://github.com/goauthentik/authentik),
 [keycloak/keycloak](https://github.com/keycloak/keycloak),
@@ -112,3 +236,16 @@ Sources: the repositories
 [pocket-id/pocket-id](https://github.com/pocket-id/pocket-id) and
 [its website](https://github.com/pocket-id/website), with their security advisories;
 [GitHub's advisory database](https://github.com/advisories?query=keycloak-services).
+Second look: [Better Auth](https://github.com/better-auth/better-auth),
+[Logto](https://github.com/logto-io/logto) and
+[its documentation](https://github.com/logto-io/docs),
+[SuperTokens](https://github.com/supertokens/supertokens-core),
+[VoidAuth](https://github.com/voidauth/voidauth),
+[FerrisKey](https://github.com/ferriskey/ferriskey),
+[Hanko](https://github.com/teamhanko/hanko);
+OpenID's lists of [certified providers](https://openid.net/certification/certified-openid-providers-profiles/)
+and [all implementations](https://openid.net/certification/certified-openid-connect-implementations/);
+[Cure53 on Keycloak](https://webcf.waybackmachine.org/web/20210428060101/https://cure53.de/pentest-report_keycloak.pdf),
+[Keycloak's fuzzing audit](https://cncf.io/blog/2024/11/19/keycloak-completes-fuzzing-audit),
+[its bug bounty](https://www.keycloak.org/2026/01/bugbounty-yes-we-hack);
+[Logto on security](https://logto.io/trust-and-security).
