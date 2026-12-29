@@ -172,6 +172,67 @@ def test_becoming_and_ceasing_regular_each_release_once_then_rest(
     assert all("ohne-regelmaessiges" in d.feeds for d in store.releases[-1].dates)
 
 
+def test_inverted_regular_flag_alone_triggers_one_release_then_rests(
+    make_termine_db: Any, termine_helpers: Any, tmp_path: Path
+) -> None:
+    """L4: a stored release whose regular flag disagrees with the DB triggers one release even when feeds match the inverted flag."""
+    instance, readings, address = _setup_round(tmp_path)
+    reading = termine_helpers.make_reading(
+        [
+            termine_helpers.make_record(
+                "evt-1",
+                "Abendandacht",
+                termine_helpers.berlin_dt(2027, 4, 10, 19, 0),
+                location_text="Gemeindehaus",
+            )
+        ],
+        fetched_at=T0,
+        address=address,
+    )
+    (readings / "parish.json").write_text(reading_to_json(reading), encoding="utf-8")
+    db = make_termine_db()
+    store = FakeReleaseStore(SITE)
+
+    def releases_at(hour: int) -> bool:
+        report = run_round(
+            db,
+            instance_dir=instance,
+            state_dir=tmp_path / "state",
+            originals_dir=tmp_path / "originals",
+            readings_dir=readings,
+            dry_run=True,
+            dry_run_out=tmp_path / "out",
+            as_of=T0 + timedelta(hours=hour),
+            fetch_settings_override=FetchSettings(
+                user_agent="Mozilla/5.0 (compatible; source-watcher/1.0)"
+            ),
+            release_fn=store.do_release,
+            latest_release_loader=store.load_latest,
+        )
+        return report.release_created is not None
+
+    assert [releases_at(h) for h in range(3)] == [True, False, False]
+
+    # Flip regular to True AND drop ohne-regelmaessiges so feed matching agrees with the inverted flag;
+    # only the DB-vs-published regular-flag check in detect_changes_for_release can catch this.
+    latest = store.releases[-1]
+    store.releases[-1] = replace(
+        latest,
+        dates=tuple(
+            replace(
+                d,
+                regular=True,
+                feeds=tuple(f for f in d.feeds if f != "ohne-regelmaessiges"),
+            )
+            for d in latest.dates
+        ),
+    )
+
+    assert [releases_at(h) for h in range(3, 6)] == [True, False, False]
+    assert all(d.regular is False for d in store.releases[-1].dates)
+    assert all("ohne-regelmaessiges" in d.feeds for d in store.releases[-1].dates)
+
+
 def test_round_changes_imports_directly_without_circular_import() -> None:
     """L6: ``termine._round_changes`` must be importable directly in a fresh interpreter."""
     proc = subprocess.run(
