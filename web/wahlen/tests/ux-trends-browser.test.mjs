@@ -407,9 +407,9 @@ test("Review 1 H1: place pages expose change figures and reasons without script 
 		await page.goto(`${server.origin}/ort/oberdorf/`);
 		const h1 = await page.eval(`(() => {
 			const hiddenChangeVals = [
-				...document.querySelectorAll('[data-trend-view="change"] [data-trend-panel] .tp-clabel'),
+				...document.querySelectorAll('[data-trend-view="change"] [data-trend-change-panel] .tp-val[data-trend-year]:not(.is-word)'),
 			]
-				.map((el) => el.textContent.trim())
+				.map((el) => el.textContent.trim().replace(/\\s*Prozentpunkte$/i, ""))
 				.filter(Boolean);
 			const hiddenReasons = [
 				...document.querySelectorAll('[data-trend-view="change"] [data-trend-change-reasons] .break-text'),

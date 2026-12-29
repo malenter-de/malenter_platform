@@ -10,6 +10,7 @@
 @import "./places-strip.css";
 @import "./places-table.css";
 @import "./views.css";
+@import "./place-compact.css";
 
 @source not "../../tests";
 @source not "../../scripts";
