@@ -134,6 +134,11 @@ def read_report_transcription(pdf_path: Path, transcription_path: Path, *, ars: 
                 )
             raw_direct = row.get("direct_seats") or {}
             direct_map = {c: int(raw_direct[c]) for c in opt_cols if raw_direct.get(c) is not None}
+            direct_total = raw_direct.get(total_col)
+            if direct_total is not None and sum(direct_map.values()) == int(direct_total):
+                for c in seats_map:
+                    if c not in direct_map:
+                        direct_map[c] = 0
             source.seats = {
                 "total": total,
                 "by_name": seats_map,

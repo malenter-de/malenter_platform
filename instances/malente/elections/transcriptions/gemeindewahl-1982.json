@@ -118,7 +118,7 @@
             "Sitze insgesamt": 12,
             "CDU": 11,
             "SPD": 1,
-            "FDP": 0,
+            "FDP": null,
             "GRL": null,
             "SSW": null,
             "DKP": null,

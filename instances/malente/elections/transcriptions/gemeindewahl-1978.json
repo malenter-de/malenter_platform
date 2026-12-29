@@ -117,8 +117,8 @@
           "direct_seats": {
             "Sitze insgesamt": 12,
             "CDU": 12,
-            "SPD": 0,
-            "FDP": 0,
+            "SPD": null,
+            "FDP": null,
             "SSW": null,
             "NPD": null,
             "DKP": null,

@@ -378,9 +378,9 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
                                 "Sitze insgesamt": 10,
                                 "ALP": 8,
                                 "BLP": 2,
-                                "WAEHLERGRUPPEN": 0,
+                                "WAEHLERGRUPPEN": None,
                             },
-                            "remarks": [],
+                            "remarks": ["Printed as '19/10', '10/8', '7/2', '2/'."],
                         }
                     ],
                 }
@@ -490,6 +490,8 @@ def test_freeze_report_transcription_state_europe_and_seats_only_council(
     assert gw["election"]["coverage"] == "seats_only"
     assert gw["result"] == []
     assert gw["seats"]["total"] == 19
+    wg_group = next(g for g in gw["seats"]["groups"] if g["name"] == "Wählergruppen")
+    assert wg_group["direct_seats"] == 0
     council = json.loads((out_dir / "v1/elections/910110001001/council.json").read_text("utf-8"))
     earlier_1986 = next(e for e in council["earlier"] if e["election"] == "gemeindewahl-1986")
     assert earlier_1986["source_url"] == "https://reports.example/KW_1986.pdf"

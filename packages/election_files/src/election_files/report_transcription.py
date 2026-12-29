@@ -32,7 +32,10 @@ from election_files._report_transcription_checks import (
     validate_vote_counts,
 )
 from election_files._report_transcription_refs import total_report_transcription
-from election_files._report_transcription_seats import validate_seat_row
+from election_files._report_transcription_seats import (
+    derive_proven_zero_direct_seats,
+    validate_seat_row,
+)
 from election_files.federal_columns import parse_query_key
 from election_files.local_common import DEFAULT_LOCAL_LIMITS, LocalReaderLimits
 from election_files.reading import (
@@ -565,6 +568,7 @@ def read_report_transcription(
 __all__ = [
     "REPORT_TRANSCRIPTION_FORMAT",
     "REPORT_TRANSCRIPTION_SCHEMA_VERSION",
+    "derive_proven_zero_direct_seats",
     "is_report_transcription_json",
     "read_report_transcription",
     "total_report_transcription",

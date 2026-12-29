@@ -8,6 +8,7 @@ municipality, state, year, or party.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from election_files._report_transcription_checks import (
@@ -16,6 +17,31 @@ from election_files._report_transcription_checks import (
     req_mapping,
 )
 from election_files.reading import ElectionFileError, OptionSeat, SeatAllocation
+
+
+def derive_proven_zero_direct_seats(
+    options: Sequence[OptionSeat],
+    *,
+    direct_total: int | None,
+) -> tuple[OptionSeat, ...]:
+    """Derive ``direct_seats = 0`` for unprinted option cells only when ``direct_total`` proves it.
+
+    When a printed seat table gives a total of direct seats and the non-null
+    option direct-seat counts already add up to that total, every remaining
+    option with printed seats and a blank (``None``) direct-seat cell
+    mathematically holds ``0`` direct seats. Whenever ``direct_total`` is
+    absent or exceeds the sum of printed option direct seats, blank direct-seat
+    cells stay ``None``.
+    """
+    if direct_total is None:
+        return tuple(options)
+    known_sum = sum(opt.direct_seats for opt in options if opt.direct_seats is not None)
+    if known_sum != direct_total:
+        return tuple(options)
+    return tuple(
+        replace(opt, direct_seats=0) if opt.seats is not None and opt.direct_seats is None else opt
+        for opt in options
+    )
 
 
 def validate_seat_row(
@@ -45,6 +71,8 @@ def validate_seat_row(
     opt_seats: list[OptionSeat] = []
     opt_sum = 0
     direct_sum = 0
+    missing_direct_capacity = 0
+    has_missing_direct = False
     opt_pos = 0
 
     for h in headings:
@@ -67,10 +95,13 @@ def validate_seat_row(
             opt_pos += 1
             if s_val is not None:
                 opt_sum += s_val
-                if direct_map is not None and d_val is None and not remarks:
-                    raise ElectionFileError(
-                        f"{ctx}: null direct_seats on {h.column!r} requires a non-empty remark"
-                    )
+                if direct_map is not None and d_val is None:
+                    if not remarks:
+                        raise ElectionFileError(
+                            f"{ctx}: null direct_seats on {h.column!r} requires a non-empty remark"
+                        )
+                    has_missing_direct = True
+                    missing_direct_capacity += s_val
             if d_val is not None:
                 direct_sum += d_val
             if s_val is not None and d_val is not None and d_val > s_val:
@@ -90,8 +121,22 @@ def validate_seat_row(
         raise ElectionFileError(
             f"{ctx}: option seats sum to {opt_sum}, printed seats_total is {seats_total}"
         )
-    if direct_total is not None and direct_sum != direct_total:
-        raise ElectionFileError(
-            f"{ctx}: direct seats sum to {direct_sum}, printed direct_seats total is {direct_total}"
-        )
-    return SeatAllocation(awarded=seats_total, regular=None, options=tuple(opt_seats))
+    if direct_total is not None:
+        if direct_sum > direct_total or (direct_sum < direct_total and not has_missing_direct):
+            raise ElectionFileError(
+                f"{ctx}: direct seats sum to {direct_sum}, printed direct_seats total is "
+                f"{direct_total}"
+            )
+        if direct_sum + missing_direct_capacity < direct_total:
+            raise ElectionFileError(
+                f"{ctx}: direct seats sum ({direct_sum}) plus remaining seats "
+                f"({missing_direct_capacity}) cannot reach printed direct_seats total "
+                f"{direct_total}"
+            )
+
+    resolved_options = (
+        derive_proven_zero_direct_seats(opt_seats, direct_total=direct_total)
+        if direct_map is not None
+        else tuple(opt_seats)
+    )
+    return SeatAllocation(awarded=seats_total, regular=None, options=resolved_options)
