@@ -31,6 +31,7 @@ import {
 	timelineColumnLabels,
 } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "./terms.ts";
+import { buildTrendReferenceLegend } from "./trend-notes-models.ts";
 import {
 	assignStablePartyMarkers,
 	computeTrendChangeLayout,
@@ -43,7 +44,6 @@ import type {
 	TrendAllInOneChip,
 	TrendCaptionRefItem,
 	TrendChangeReasonItem,
-	TrendLegendRef,
 	TrendMode,
 	TrendPanelItem,
 	TrendPanelsModel,
@@ -175,57 +175,14 @@ function buildCoreTrendModel(params: {
 	const hasMunicipalityLine =
 		mode === "place" &&
 		panelSeries.some((s) => muniByPartyKey.get(s.party.key)?.points.some((p) => p.share_percent !== null));
-	const maxRefLines = hasMunicipalityLine ? 1 : 2;
-	const activeRefAreas: {
-		readonly areaKey: string;
-		readonly areaName: string;
-		readonly style: "dotted" | "dotted-wide";
-		readonly seriesByParty: ReadonlyMap<string, PartySeries>;
-	}[] = [];
-
-	for (const rs of referenceSeries) {
-		if (activeRefAreas.length >= maxRefLines) break;
-		const byParty = new Map(rs.series.filter((s) => s.contest === contest).map((s) => [s.party.key, s]));
-		if (!panelSeries.some((ps) => byParty.get(ps.party.key)?.points.some((pt) => pt.share_percent !== null))) continue;
-		activeRefAreas.push({
-			areaKey: rs.area.key,
-			areaName: rs.area.name[locale],
-			style: activeRefAreas.length === 0 ? "dotted" : "dotted-wide",
-			seriesByParty: byParty,
-		});
-	}
-
-	const refAliasesByArea = new Map<string, string[]>();
-	for (const refArea of activeRefAreas) {
-		const aliases: string[] = [];
-		for (const ps of panelSeries) {
-			for (const pt of refArea.seriesByParty.get(ps.party.key)?.points ?? []) {
-				if (pt.share_percent !== null && pt.printed_name && pt.printed_name !== ps.party.short_name) {
-					const item = fill(tr.legendAliasItem, { own: ps.party.short_name, ref: pt.printed_name });
-					if (!aliases.includes(item)) aliases.push(item);
-				}
-			}
-		}
-		refAliasesByArea.set(refArea.areaKey, aliases);
-	}
-
-	const referenceLegendItems: TrendLegendRef[] = activeRefAreas.map((refArea) => {
-		const aliases = refAliasesByArea.get(refArea.areaKey) ?? [];
-		return {
-			areaKey: refArea.areaKey,
-			areaName: refArea.areaName,
-			style: refArea.style,
-			text:
-				aliases.length > 0
-					? fill(tr.legendReferenceWithAlias, { area: refArea.areaName, aliases: aliases.join(", ") })
-					: fill(tr.legendReference, { area: refArea.areaName }),
-		};
+	const { activeRefAreas, referenceLegendItems, allianceNotes } = buildTrendReferenceLegend({
+		referenceSeries,
+		panelSeries,
+		contest,
+		maxRefLines: hasMunicipalityLine ? 1 : 2,
+		latestDetail,
+		locale,
 	});
-
-	const allianceNotes: string[] = [];
-	for (const ref of latestDetail?.references ?? []) {
-		if (ref.reason && (refAliasesByArea.get(ref.area.key)?.length ?? 0) > 0) allianceNotes.push(ref.reason[locale]);
-	}
 
 	const countingBasis = buildCountingBasisModel({
 		basis: primaryBasis,
@@ -241,6 +198,8 @@ function buildCoreTrendModel(params: {
 	const fallbackOptionBySlug = buildFallbackOptionIndex(timelineInfo, contest, detailsBySlug, placeSlug);
 	const fewElectionReasons = isFewElections
 		? collectFewElectionReasons({
+				ownAreaName,
+				timelineInfo,
 				turnoutPoints,
 				orderedSeries,
 				municipalitySeries,

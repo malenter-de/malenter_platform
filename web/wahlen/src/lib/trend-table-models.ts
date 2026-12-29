@@ -16,15 +16,17 @@ import type {
 	PartySeries,
 	ReferenceSeries,
 	SeriesPoint,
-	TurnoutSeries,
 } from "./api/client.ts";
 import { formatCount, formatSharePercent, isoYear } from "./format.ts";
 import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import { buildWideSeriesCsvHref, resolveSeriesBases, type TimelineElectionInfo } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
+import { formatReferenceAlias } from "./trend-notes-models.ts";
 import type { TrendPointGeometryInput } from "./trend-panels-layout.ts";
 import type { TrendElectionStep, TrendPanelItem } from "./trend-panels-types.ts";
+
+export { collectFewElectionReasons, formatReferenceAlias, type TrendFewElectionReason } from "./trend-notes-models.ts";
 
 export function summarizeSeriesBases(
 	seriesList: readonly PartySeries[],
@@ -164,64 +166,6 @@ export function buildTrendSteps(
 			announceChange: fill(tr.announceYear, { year: el.label, summary: topChange }),
 		};
 	});
-}
-
-export interface TrendFewElectionReason {
-	readonly key: string;
-	readonly text: string;
-	readonly segments?: readonly TermTextSegment[];
-}
-
-/** Collect every distinct break_reason and comparison.reason as sentences for 1–2 election views (Decision 4). */
-export function collectFewElectionReasons(params: {
-	readonly turnoutPoints: TurnoutSeries["points"];
-	readonly orderedSeries: readonly PartySeries[];
-	readonly municipalitySeries: readonly PartySeries[];
-	readonly referenceSeries: readonly ReferenceSeries[];
-	readonly contest: PartySeries["contest"];
-	readonly fallbackOptionBySlug: ReadonlyMap<string, ReadonlyMap<string, OptionResult>>;
-	readonly locale: Locale;
-	readonly termTracker?: PageTermTracker;
-}): TrendFewElectionReason[] {
-	const {
-		turnoutPoints,
-		orderedSeries,
-		municipalitySeries,
-		referenceSeries,
-		contest,
-		fallbackOptionBySlug,
-		locale,
-		termTracker,
-	} = params;
-	const seen = new Set<string>();
-	const out: TrendFewElectionReason[] = [];
-	const push = (raw: string | null | undefined) => {
-		const text = raw?.trim();
-		if (!text || seen.has(text)) return;
-		seen.add(text);
-		out.push({
-			key: `few-reason-${out.length}`,
-			text,
-			segments: termTracker ? annotateTextWithTerms(text, termTracker) : undefined,
-		});
-	};
-	for (const tp of turnoutPoints) push(tp.break_reason?.[locale]);
-	const allSeries: PartySeries[] = [...orderedSeries, ...municipalitySeries];
-	for (const rs of referenceSeries) {
-		for (const s of rs.series) {
-			if (s.contest === contest) allSeries.push(s);
-		}
-	}
-	for (const s of allSeries) {
-		for (const pt of s.points) push(pt.break_reason?.[locale]);
-	}
-	for (const s of orderedSeries) {
-		for (const pt of s.points) {
-			const comp = pt.comparison ?? fallbackOptionBySlug.get(pt.election)?.get(s.party.key)?.comparison;
-			push(comp?.reason?.[locale]);
-		}
-	}
-	return out;
 }
 
 export interface TrendBreakReasonItem {
@@ -466,9 +410,7 @@ export function buildTrendTableModel(params: {
 			const rSeries = refMap.byParty.get(s.party.key);
 			if (!rSeries?.points.some((p) => p.share_percent !== null || p.votes !== null)) continue;
 			hasMultipleAreas = true;
-			const distinctAlias = rSeries.points.find(
-				(p) => p.printed_name && p.printed_name !== s.party.short_name,
-			)?.printed_name;
+			const distinctAlias = formatReferenceAlias(s.party.short_name, rSeries.points, locale);
 			const areaLabel = distinctAlias ? `${refMap.areaName} (${distinctAlias})` : refMap.areaName;
 			rows.push({
 				id: `tbl-ref:${refMap.areaKey}:${s.party.key}`,

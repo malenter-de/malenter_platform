@@ -53,12 +53,22 @@
 
 .tp-view[hidden],
 .tp-stepper[hidden],
+.tp-chosen-year,
+.tp-chosen-year[hidden],
+.tp-chosen-year span[hidden],
 .tp-refs:empty,
 .tp-val[hidden],
 .tp-ref-row[hidden],
 .tp-cursor:not(.is-selected-year),
 .tp-sel-ring:not(.is-selected-year) {
 	display: none;
+}
+
+.tp-chosen-year {
+	margin: 0;
+	font-size: 0.86rem;
+	font-weight: 600;
+	color: var(--muted);
 }
 
 /* Small multiples grid: 2 columns on phones, 3 columns from 48 rem (Concept 3.2). */
@@ -409,13 +419,6 @@
 	.tp-few .tp-clabel {
 		display: block;
 	}
-	.tp-few .tp-cword {
-		display: inline;
-	}
-	.tp-few .tp-cmissing.is-new-slot,
-	.tp-key-hollow.is-mobile-only {
-		display: none;
-	}
 }
 
 /* Legend, notes, and folded table. */
@@ -558,6 +561,10 @@
 	}
 	.tp-view > * + * {
 		margin-top: 0.65rem;
+	}
+	.tp-chosen-year:not([hidden]) {
+		display: block;
+		margin-bottom: 0.45rem;
 	}
 	.tp-grid {
 		grid-template-columns: repeat(3, minmax(0, 1fr));

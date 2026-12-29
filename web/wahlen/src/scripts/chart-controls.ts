@@ -180,13 +180,16 @@ function initTrendScope(scope: HTMLElement): void {
 	const liveEl = scope.querySelector<HTMLElement>("[data-trend-live]");
 	const select = scope.querySelector<HTMLSelectElement>("[data-trend-select]");
 	const stepper = scope.querySelector<HTMLElement>("[data-trend-stepper]");
+	const chosenYearEl = scope.querySelector<HTMLElement>("[data-trend-chosen-year]");
 	const prevBtn = scope.querySelector<HTMLButtonElement>("[data-trend-step='prev']");
 	const nextBtn = scope.querySelector<HTMLButtonElement>("[data-trend-step='next']");
 	const optionEls = select ? [...select.options] : [];
 	const yearKeys = optionEls.map((opt) => opt.value);
 
 	let activeView: "share" | "change" | "all" = "share";
-	let activeYear = select?.value || yearKeys.at(-1) || "";
+	const defaultYear = scope.dataset.trendDefault || yearKeys.at(-1) || "";
+	let activeYear = yearKeys.includes(defaultYear) ? defaultYear : yearKeys.at(-1) || "";
+	if (select && activeYear && select.value !== activeYear) select.value = activeYear;
 	let focusedParty: string | null = null;
 
 	const announce = (text: string | undefined) => {
@@ -206,6 +209,7 @@ function initTrendScope(scope: HTMLElement): void {
 			panel.hidden = panel.dataset.trendView !== view;
 		}
 		if (stepper) stepper.hidden = view === "all";
+		if (chosenYearEl) chosenYearEl.hidden = view === "all";
 		announce(announceText);
 	};
 

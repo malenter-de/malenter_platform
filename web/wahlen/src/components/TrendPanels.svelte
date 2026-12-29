@@ -142,7 +142,7 @@ function isSquare(shape: MarkerShape): boolean {
 					>
 						<span aria-hidden="true">‹</span>
 					</button>
-					<select class="tp-year-select tnum" data-trend-select aria-label={tr.stepSelectAria}>
+					<select class="tp-year-select tnum" data-trend-select autocomplete="off" aria-label={tr.stepSelectAria}>
 						{#each model.steps as step (step.key)}
 							<option
 								value={step.key}
@@ -166,6 +166,15 @@ function isSquare(shape: MarkerShape): boolean {
 				</div>
 			{/if}
 		</div>
+		{#if model.steps.length > 0}
+			<p class="tp-chosen-year tnum" data-trend-chosen-year>
+				{#each model.steps as step (step.key)}
+					<span data-trend-year={step.key} hidden={step.key !== model.defaultKey}>
+						{fill(tr.chosenYearLabel, { year: step.label })}
+					</span>
+				{/each}
+			</p>
+		{/if}
 		<p class="sr-only" aria-live="polite" aria-atomic="true" data-trend-live></p>
 	{/if}
 
