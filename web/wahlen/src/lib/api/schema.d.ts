@@ -585,6 +585,11 @@ export interface components {
 			majority: number;
 			/** @description Regular council seats by statute as printed, or null when unstated. */
 			regular?: number | null;
+			/**
+			 * Format: uri
+			 * @description Official election notice or council page URL when seats are supplied from council records rather than the election's own result files.
+			 */
+			source_url?: string | null;
 			groups: {
 				name: string;
 				party_key: string | null;

@@ -15,6 +15,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 import pytest
 
+from malenter.instance import load_instance
 from wahlen.load import load_election_file
 from wahlen.release import release
 
@@ -190,6 +191,7 @@ def test_council_election_seats_midterm_change_source_url_and_seats_csv(
     )
 
     conn = _load_fake_release_conn()()
+    conn.datasets["wahlen"] = {"licence": "CC-BY-4.0"}
     load_election_file(
         conn,
         instance_dir=inst,
@@ -200,15 +202,15 @@ def test_council_election_seats_midterm_change_source_url_and_seats_csv(
         fetched_at=datetime(2026, 12, 28, 0, 0, tzinfo=UTC),
     )
     rel_dir = tmp_path / "release"
-    release(
+    res = release(
         conn,
-        instance_dir=inst,
+        load_instance(inst),
+        released_by="tester",
         out_dir=rel_dir,
-        label="2026-12-29.1",
         released_at=datetime(2026, 12, 29, 0, 0, tzinfo=UTC),
     )
 
-    api_prefix = rel_dir / "api" / "v1" / "elections" / _ARS
+    api_prefix = res.out_dir / "api" / "v1" / "elections" / _ARS
     council = json.loads((api_prefix / "council.json").read_text(encoding="utf-8"))
     gw23 = json.loads(
         (api_prefix / "elections" / "gemeindewahl-2023.json").read_text(encoding="utf-8")
@@ -228,7 +230,7 @@ def test_council_election_seats_midterm_change_source_url_and_seats_csv(
         ("fw-ort", 2, 0),
     ]
     # seats.csv carries the election-day seat rows matching ElectionDetail.seats.
-    with (rel_dir / "seats.csv").open(encoding="utf-8") as fh:
+    with (res.out_dir / "seats.csv").open(encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     assert [(r["election_slug"], int(r["option_position"]), int(r["seats"])) for r in rows] == [
         ("gemeindewahl-2023", 1, 3),

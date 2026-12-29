@@ -669,6 +669,7 @@ components:
         total: {type: integer}
         majority: {type: integer, description: "Computed here as floor(total / 2) + 1, never in the page."}
         regular: {type: [integer, "null"], description: "Regular council seats by statute as printed, or null when unstated."}
+        source_url: {type: [string, "null"], format: uri, description: "Official election notice or council page URL when seats are supplied from council records rather than the election's own result files."}
         groups:
           type: array
           items:
