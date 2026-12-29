@@ -57,11 +57,17 @@ test("Council M1: printing from dark theme renders light ground and >= 4.5:1 SVG
 		{
 			route: "/ort/oberdorf/",
 			textSelectors: [],
+			htmlTextSelectors: [
+				"[data-trend-panels] .tp-name",
+				"[data-trend-panels] .tp-val:not([hidden])",
+				"[data-trend-panels] .tp-xax span",
+			],
 			checkRing: false,
 		},
 		{
 			route: "/termine/",
 			textSelectors: [],
+			htmlTextSelectors: [],
 			checkRing: false,
 		},
 	];
@@ -107,6 +113,15 @@ test("Council M1: printing from dark theme renders light ground and >= 4.5:1 SVG
 						const fill = getComputedStyle(el).fill;
 						const ratio = ratioVsWhite(fill);
 						if (ratio < 4.5) svgIssues.push({ sel, fill, ratio });
+					}
+				}
+				for (const sel of ${JSON.stringify(spec.htmlTextSelectors ?? [])}) {
+					const els = [...document.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().width > 0);
+					if (els.length === 0) svgIssues.push({ sel, error: "no elements matched" });
+					for (const el of els) {
+						const color = getComputedStyle(el).color;
+						const ratio = ratioVsWhite(color);
+						if (ratio < 4.5) svgIssues.push({ sel, color, ratio });
 					}
 				}
 				let ringLight = true;

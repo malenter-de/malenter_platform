@@ -171,6 +171,55 @@ test("Review 1 L5: Turnout year targets (>= 24 px when spaced, >= 44 px tall, ze
 	}
 });
 
+test("Decision 5 (L4): Turnout restores clicked year on pointerleave, keeps focus when step button disables, and never cuts readout names", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/wahlbeteiligung/`);
+
+	const flow = await browser.eval(`(() => {
+		const scope = document.querySelector("[data-chart-scope]");
+		const svg = [...scope.querySelectorAll("svg.line-chart-svg")].find((s) => getComputedStyle(s).display !== "none");
+		const targets = [...svg.querySelectorAll("[data-chart-year-target]")];
+		const activeKey = () => scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
+
+		// Click first year, hover last year, then leave SVG -> clicked first year must be restored.
+		const firstKey = targets[0].getAttribute("data-chart-year-target");
+		const lastKey = targets[targets.length - 1].getAttribute("data-chart-year-target");
+		targets[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		const afterClick = activeKey();
+		targets[targets.length - 1].dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: false }));
+		const duringHover = activeKey();
+		svg.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", bubbles: false }));
+		const afterLeave = activeKey();
+
+		// Focus next button, step to last year until next disables -> focus must move to prev (not body).
+		const prevBtn = scope.querySelector('[data-chart-step="prev"]');
+		const nextBtn = scope.querySelector('[data-chart-step="next"]');
+		nextBtn.focus();
+		for (let i = 0; i < targets.length + 2 && !nextBtn.disabled; i++) nextBtn.click();
+		const focusMovedToPrev = document.activeElement === prevBtn;
+		const nextDisabled = nextBtn.disabled;
+
+		return { firstKey, lastKey, afterClick, duringHover, afterLeave, focusMovedToPrev, nextDisabled };
+	})()`);
+	assert.equal(flow.afterClick, flow.firstKey);
+	assert.equal(flow.duringHover, flow.lastKey, "Hovering another year must preview it");
+	assert.equal(flow.afterLeave, flow.firstKey, "Leaving chart must restore clicked year");
+	assert.equal(flow.nextDisabled, true, "Next button must disable at last election");
+	assert.equal(flow.focusMovedToPrev, true, "Focus must move to enabled opposite step button when button disables");
+
+	// Readout names must not be clipped horizontally at 320 px or 1280 px.
+	for (const width of [320, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/wahlbeteiligung/`);
+		const clipped = await browser.eval(`(() =>
+			[...document.querySelectorAll("[data-chart-readout].is-active .readout-name")]
+				.filter((el) => el.getBoundingClientRect().width > 0 && el.scrollWidth > el.clientWidth + 1)
+				.map((el) => el.textContent.trim())
+		)()`);
+		assert.deepEqual(clipped, [], `Turnout @ ${width}px: clipped readout names`);
+	}
+});
+
 test("Chart text stays at 11 px or more at 320 px with every fold open", async () => {
 	await browser.setViewport(320, 800);
 	for (const route of ["/verlauf/bundestag/", "/ort/oberdorf/", "/wahlbeteiligung/"]) {

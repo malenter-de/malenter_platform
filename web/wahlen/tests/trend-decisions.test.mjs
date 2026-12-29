@@ -4,7 +4,7 @@
 // - Decision 9: break note omits party list when break holds for all spanning lines, never prints area names
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -271,4 +271,91 @@ test("Decision 6: second larger area uses wide-dotted style (never dashdot) and 
 	const model = buildHistoryTrendModel({ history: fed, activeContest: "second_vote", catalogue, locale: "de" });
 	assert.equal(model.referenceLegendItems.length, 2);
 	assert.equal(model.referenceLegendItems[1].style, "dotted-wide", "Second larger area must use dotted-wide style");
+});
+
+test("Decision 3 (L2): zero leftover FoldedTableRow, GainsLossesChart, or dead CSS selectors in place-compact/trend-panels", async () => {
+	const srcRoot = path.join(pkgRoot, "src");
+	const files = [];
+	async function walk(dir) {
+		for (const entry of await readdir(dir, { withFileTypes: true })) {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) await walk(full);
+			else if (/\.(ts|svelte|astro|css)$/.test(entry.name)) files.push(full);
+		}
+	}
+	await walk(srcRoot);
+	const forbidden = ["FoldedTableRow", "GainsLossesChart", ".source-fold-summary"];
+	const hits = [];
+	let markupAndScripts = "";
+	for (const file of files) {
+		const txt = await readFile(file, "utf8");
+		const rel = path.relative(pkgRoot, file);
+		if (!file.endsWith(".css")) markupAndScripts += `\n${txt}`;
+		for (const tok of forbidden) {
+			if (txt.includes(tok)) hits.push(`${rel}: ${tok}`);
+		}
+	}
+	assert.deepEqual(hits, [], `Leftover L2 tokens found:\n${hits.join("\n")}`);
+
+	// Verify every class selector in place-compact.css and trend-panels.css occurs in markup/scripts.
+	const missingClasses = [];
+	for (const cssRel of ["src/styles/place-compact.css", "src/styles/trend-panels.css"]) {
+		const css = (await readFile(path.join(pkgRoot, cssRel), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");
+		const classes = new Set([...css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
+		for (const cls of classes) {
+			if (/^\d/.test(cls)) continue;
+			if (!markupAndScripts.includes(cls)) missingClasses.push(`${cssRel}: .${cls}`);
+		}
+	}
+	assert.deepEqual(missingClasses, [], `Unused CSS classes:\n${missingClasses.join("\n")}`);
+});
+
+test("Decision 4 (L3): 1–2 election model collects every break_reason and comparison.reason as sentences", async () => {
+	const catalogue = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001.json"), "utf8"),
+	);
+	const eu = JSON.parse(await readFile(path.join(fixtureApi, "history/european.json"), "utf8"));
+	const p0 = structuredClone(eu.turnout.points[0]);
+	const p1 = structuredClone(eu.turnout.points[0]);
+	p0.election = "europawahl-2019";
+	p0.date = "2019-05-26";
+	p1.election = "europawahl-2024";
+	p1.date = "2024-06-09";
+	p1.joined = false;
+	p1.break_reason = {
+		de: "2024 andere Zählgrundlage als 2019.",
+		en: "2024 used a different counting basis than 2019.",
+	};
+	eu.turnout.points = [p0, p1];
+	for (const s of eu.series) {
+		const sp0 = { ...structuredClone(s.points[0]), election: "europawahl-2019", date: "2019-05-26" };
+		const sp1 = {
+			...structuredClone(s.points[0]),
+			election: "europawahl-2024",
+			date: "2024-06-09",
+			joined: false,
+			break_reason: p1.break_reason,
+			comparison: {
+				with: "europawahl-2019",
+				points: null,
+				votes: null,
+				reason: {
+					de: "Vergleich entfällt wegen abweichender Wahlbezirke.",
+					en: "Comparison omitted due to changed districts.",
+				},
+			},
+		};
+		s.points = [sp0, sp1];
+	}
+	const model = buildHistoryTrendModel({ history: eu, activeContest: "single", catalogue, locale: "de" });
+	assert.equal(model.isFewElections, true);
+	const texts = (model.fewElectionReasons ?? []).map((r) => r.text);
+	assert.ok(
+		texts.some((t) => t.includes("2024 andere Zählgrundlage als 2019.")),
+		`Expected break_reason in fewElectionReasons, got ${JSON.stringify(texts)}`,
+	);
+	assert.ok(
+		texts.some((t) => t.includes("Vergleich entfällt wegen abweichender Wahlbezirke.")),
+		`Expected comparison.reason in fewElectionReasons, got ${JSON.stringify(texts)}`,
+	);
 });

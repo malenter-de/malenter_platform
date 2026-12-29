@@ -59,6 +59,20 @@ before(async () => {
 	});
 	await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
 
+	// Extend 2-election European history with break_reason and comparison.reason (Decision 4 / L3).
+	const euPath = path.join(apiDir, "v1/elections/039990001001/history/european.json");
+	const eu = JSON.parse(await readFile(euPath, "utf8"));
+	const euBreak = { de: "Zählweise 2024 geändert.", en: "Counting basis changed in 2024." };
+	const euComp = { de: "Vergleich 2019–2024 wegen Neuzuschnitt unterblieben.", en: "2019–2024 comparison omitted." };
+	eu.turnout.points[1].joined = false;
+	eu.turnout.points[1].break_reason = euBreak;
+	for (const s of eu.series) {
+		s.points[1].joined = false;
+		s.points[1].break_reason = euBreak;
+		s.points[1].comparison = { with: "europawahl-2019", points: null, votes: null, reason: euComp };
+	}
+	await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
+
 	const res = runWahlenBuild(apiDir, distDir);
 	assert.equal(res.status, 0, `Decisions fixture build failed:\n${res.stdout}\n${res.stderr}`);
 
@@ -219,4 +233,92 @@ test("Decision 6 (L5): second larger area renders wide-dotted (round, no dashes)
 	assert.match(refCheck.wideLineDash, /^0\.1px,/, `Expected wide dotted dasharray, got ${refCheck.wideLineDash}`);
 	assert.equal(refCheck.hasWideLegend, true, "Legend must render .tp-legend-ref.is-dotted-wide");
 	assert.equal(refCheck.spdRefDots, 1, "Single reference value without neighbour must draw 1 .tp-dot-ref circle");
+});
+
+test("Decision 4 (L3): 2-election page prints break_reason & comparison.reason, and Start shows sentence when latest kind has < 3 elections", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/europa/`);
+	const euText = await browser.eval(`document.querySelector("[data-history-chart]")?.textContent ?? ""`);
+	assert.match(euText, /Zählweise 2024 geändert\./, "2-election history must show break_reason sentence");
+	assert.match(
+		euText,
+		/Vergleich 2019–2024 wegen Neuzuschnitt unterblieben\./,
+		"2-election history must show comparison.reason sentence",
+	);
+
+	// Also verify Start when the latest election's kind (european) has only 2 elections.
+	const astroCache = path.join(pkgRoot, ".astro");
+	const startTmp = await mkdtemp(path.join(astroCache, "test-start-few-"));
+	let startSrv;
+	try {
+		const apiDir = path.join(startTmp, "api");
+		const outDir = path.join(startTmp, "dist");
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(startTmp, "instance.toml"));
+		await prepareInventedTrendsApi(apiDir);
+		// Make europawahl-2024 (2 elections) the latest election in the catalogue.
+		const catPath = path.join(apiDir, "v1/elections/039990001001.json");
+		const cat = JSON.parse(await readFile(catPath, "utf8"));
+		const euIdx = cat.elections.findIndex((e) => e.slug === "europawahl-2024");
+		if (euIdx > 0) {
+			const [euRef] = cat.elections.splice(euIdx, 1);
+			cat.elections.unshift(euRef);
+		}
+		await writeFile(catPath, JSON.stringify(cat, null, 2), "utf8");
+		const euPath = path.join(apiDir, "v1/elections/039990001001/history/european.json");
+		const eu = JSON.parse(await readFile(euPath, "utf8"));
+		eu.turnout.points[1].joined = false;
+		eu.turnout.points[1].break_reason = { de: "Zählweise 2024 geändert.", en: "Counting basis changed in 2024." };
+		await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
+
+		const buildRes = runWahlenBuild(apiDir, outDir);
+		assert.equal(buildRes.status, 0, `Start 2-election build failed:\n${buildRes.stderr}`);
+		startSrv = await startStaticServer(outDir);
+		await browser.goto(`${startSrv.origin}/`);
+		const startFew = await browser.eval(`(() => ({
+			hasCard: Boolean(document.querySelector("[data-home-trend-card]")),
+			sentence: document.querySelector("[data-home-trend-card] [data-few-elections-sentence]")?.textContent?.trim() ?? "",
+			reasons: [...document.querySelectorAll("[data-home-trend-card] [data-few-elections-reason]")].map((e) => e.textContent.trim()),
+			panels: document.querySelectorAll("[data-home-trend-card] [data-trend-panel]").length,
+		}))()`);
+		assert.equal(
+			startFew.hasCard,
+			true,
+			"Start must render trend card with sentence when latest kind has < 3 elections",
+		);
+		assert.match(startFew.sentence, /2019.*2024/);
+		assert.ok(startFew.reasons.some((r) => r.includes("Zählweise 2024 geändert.")));
+		assert.equal(startFew.panels, 0);
+	} finally {
+		if (startSrv) await startSrv.close();
+		await rm(startTmp, { recursive: true, force: true });
+	}
+});
+
+test("Decision 5 (L4): clicking an all-in-one party focus chip highlights that party, dims others, and clears on second click", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	await browser.eval(`document.querySelector('[data-trend-view-btn="all"]')?.click()`);
+	const chipFlow = await browser.eval(`(async () => {
+		const btn = document.querySelector('[data-trend-focus-btn="cdu"]');
+		btn.click();
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		const pressed1 = btn.getAttribute("aria-pressed");
+		const cduHigh = document.querySelector('[data-trend-all-in-one] [data-series-party="cdu"]')?.classList.contains("is-highlighted") ?? false;
+		const spdDim = document.querySelector('[data-trend-all-in-one] [data-series-party="spd"]')?.classList.contains("is-dimmed") ?? false;
+		const live1 = document.querySelector("[data-trend-live]")?.textContent?.trim() ?? "";
+		btn.click();
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		const pressed2 = btn.getAttribute("aria-pressed");
+		const anyDim2 = document.querySelectorAll('[data-trend-all-in-one] .is-dimmed').length;
+		const live2 = document.querySelector("[data-trend-live]")?.textContent?.trim() ?? "";
+		return { pressed1, cduHigh, spdDim, live1, pressed2, anyDim2, live2 };
+	})()`);
+	assert.equal(chipFlow.pressed1, "true");
+	assert.equal(chipFlow.cduHigh, true, "Clicked party line must be highlighted");
+	assert.equal(chipFlow.spdDim, true, "Other party lines must be dimmed");
+	assert.ok(chipFlow.live1.length > 0, "Polite live region must announce focused party");
+	assert.equal(chipFlow.pressed2, "false");
+	assert.equal(chipFlow.anyDim2, 0, "Second click must clear dimmed state");
+	assert.ok(chipFlow.live2.length > 0, "Polite live region must announce cleared focus");
 });
