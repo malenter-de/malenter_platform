@@ -2,7 +2,49 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from wahlen.model import BilingualText
+
+_VOTER_GROUP_SUM_LABELS = frozenset({"wählergruppen", "waelergruppen", "waehlergruppen"})
+_SINGLE_CANDIDATE_SUM_LABELS = frozenset(
+    {
+        "einzelbewerber",
+        "einzelbewerber/-in",
+        "einzelbewerber/-innen",
+        "einzelbewerber/in",
+        "einzelbewerber:in",
+        "einzelbewerber:innen",
+        "einzelbewerber/einzelbewerberinnen",
+        "ezb",
+        "ezb2",
+    }
+)
+_GENERAL_OTHER_SUM_LABELS = frozenset({"andere", "sonstige", "übrige", "uebrige"})
+
+REASON_PREV_VOTER_GROUPS_SUM_ONLY = BilingualText(
+    de="Die Datei der vorherigen Wahl weist Wählergruppen nur als Summe aus.",
+    en="The previous election's file prints voter groups only as a combined total.",
+)
+REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY = BilingualText(
+    de="Die Datei der vorherigen Wahl weist Einzelbewerbungen nur als Summe aus.",
+    en="The previous election's file prints independent candidates only as a combined total.",
+)
+REASON_PREV_OTHER_SUM_ONLY = BilingualText(
+    de="Die Datei der vorherigen Wahl fasst weitere Wahlvorschläge nur als Summe zusammen.",
+    en="The previous election's file prints other options only as a combined total.",
+)
+REASON_PREV_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = BilingualText(
+    de=(
+        "In der vorherigen Wahl weist mindestens ein Wahlbezirk dieses Ortes mehr "
+        "Briefwahlstimmen als eigene Wahlscheine aus; Anteile und Wahlbeteiligung "
+        "wurden dort nicht berechnet."
+    ),
+    en=(
+        "In the previous election, at least one polling district of this place recorded "
+        "more postal votes than its own polling cards; shares and turnout were withheld there."
+    ),
+)
 
 REASON_OTHER_MUNICIPALITY_POSTAL = BilingualText(
     de=(
@@ -177,3 +219,27 @@ READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL = BilingualText(
         "therefore withheld."
     ),
 )
+
+
+def previous_election_refusal_reason(reason: BilingualText) -> BilingualText:
+    """Adapt a current-election refusal reason when the anomaly belonged to the previous election."""
+    if reason == REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW:
+        return REASON_PREV_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
+    return reason
+
+
+def printed_sum_reason_for_missing_option(
+    prev_group_labels: Sequence[str],
+    *,
+    party_kind: str | None = None,
+    option_kind: str | None = None,
+) -> BilingualText | None:
+    """Return a printed-sum refusal reason when an earlier file pooled options of this kind."""
+    norm = {" ".join(lbl.strip().split()).casefold() for lbl in prev_group_labels}
+    if party_kind == "voter_group" and (norm & _VOTER_GROUP_SUM_LABELS):
+        return REASON_PREV_VOTER_GROUPS_SUM_ONLY
+    if option_kind == "candidate" and (norm & _SINGLE_CANDIDATE_SUM_LABELS):
+        return REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY
+    if norm & _GENERAL_OTHER_SUM_LABELS:
+        return REASON_PREV_OTHER_SUM_ONLY
+    return None

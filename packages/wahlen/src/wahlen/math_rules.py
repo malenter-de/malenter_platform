@@ -19,6 +19,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 
 from election_files import ContestKind, ElectionKind
+from wahlen._anomaly_texts import previous_election_refusal_reason
 from wahlen.anomalies import (
     KNOWN_INFO_NOTE_CODES,
     KNOWN_NOTE_CODES,
@@ -490,7 +491,7 @@ def comparison_refusal_reason(
     if curr_extra_refusal is not None:
         return curr_extra_refusal
     if prev_extra_refusal is not None:
-        return prev_extra_refusal
+        return previous_election_refusal_reason(prev_extra_refusal)
     gap = (
         gap_between(
             gaps,

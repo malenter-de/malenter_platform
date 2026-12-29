@@ -191,6 +191,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
             references=pe.references,
             own_against_refusal=muni_own_refusal,
             names_persons=names_persons,
+            parties_by_key=data.party_registry.parties_by_key,
         )
         for agg in pe.result_contests
     ]
@@ -244,6 +245,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
             references=pe.references,
             own_against_refusal=bb_own_refusal,
             names_persons=names_persons,
+            parties_by_key=data.party_registry.parties_by_key,
         )
         for agg in pe.ballot_box_contests
     ]
@@ -349,6 +351,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                             bb_own_refusal if agg.basis == "ballot_box" else muni_own_refusal
                         ),
                         names_persons=names_persons,
+                        parties_by_key=data.party_registry.parties_by_key,
                     )
                     for agg in pp.contests
                 ],
