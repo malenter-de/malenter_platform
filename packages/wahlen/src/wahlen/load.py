@@ -303,7 +303,8 @@ def load_election_input(
         # Idempotency check: same SHA-256, reader and role -> keep payload, re-check & sync metadata.
         current_same = cur.execute(
             """
-            SELECT l.id, l.version, l.reader, l.document_id, d.sha256, l.channel, l.licence, l.role
+            SELECT l.id, l.version, l.reader, l.document_id, d.sha256,
+                   l.channel, l.licence, l.role, l.reference_error
             FROM wahlen.load l
             JOIN core.document d ON d.id = l.document_id
             WHERE l.election_id = %s AND l.source_key = %s AND l.is_current
@@ -348,13 +349,23 @@ def load_election_input(
 
         if is_unchanged and current_same is not None:
             existing_load_id = int(current_same[0])
-            if (str(current_same[5]), current_same[6]) != (
+            if (str(current_same[5]), current_same[6], current_same[8]) != (
                 source_decl.meta.channel,
                 source_decl.meta.licence,
+                election_input.reference_error,
             ):
                 cur.execute(
-                    "UPDATE wahlen.load SET channel = %s, licence = %s WHERE id = %s",
-                    (source_decl.meta.channel, source_decl.meta.licence, existing_load_id),
+                    """
+                    UPDATE wahlen.load
+                    SET channel = %s, licence = %s, reference_error = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        source_decl.meta.channel,
+                        source_decl.meta.licence,
+                        election_input.reference_error,
+                        existing_load_id,
+                    ),
                 )
             refresh_unchanged_load_annotations(
                 cur,
@@ -437,8 +448,8 @@ def load_election_input(
             """
             INSERT INTO wahlen.load (
                 election_id, document_id, source_key, version, reader,
-                role, result_status, channel, licence, is_current
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, true)
+                role, result_status, channel, licence, reference_error, is_current
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true)
             RETURNING id
             """,
             (
@@ -451,6 +462,7 @@ def load_election_input(
                 election_input.result_status,
                 source_decl.meta.channel,
                 source_decl.meta.licence,
+                election_input.reference_error,
             ),
         ).fetchone()
         if load_row is None:

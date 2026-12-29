@@ -171,3 +171,67 @@ def test_same_file_under_two_names_uses_declared_filename(
     )
     ref_api = next(c for c in api_detail["checks"] if c["name"] == "reference_official_total")
     assert ref_api["note"] == ref_csv["note"]
+
+
+def test_reference_error_with_bar_in_reason_and_reason_change_without_reload(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Finding 0(b): reference reader error is stored verbatim, never sliced from check text."""
+    del sandbox_worker_if_no_bwrap
+    arch = tmp_path / "arch"
+    rows = list(_CSV_ROWS_WITH_UNKNOWN[:4])
+    rows[2] = rows[2].replace(";108;", ";abc;")
+    sha = helpers.write_federal_zip(
+        arch / "bad_ref.zip",
+        csv_member="btw25_wbz_ergebnisse.csv",
+        csv_text=_CSV_HEADER_WITH_UNKNOWN + "\n".join(rows),
+    )
+    inst = _write_instance(
+        tmp_path,
+        name="nord_bar",
+        ars="010550028028",
+        source_id="nord-src",
+        filename="bad_ref.zip",
+        sha256=sha,
+        accept_ref=True,
+        accept_de="Archiv A | B defekt.",
+        accept_en="Synthetic test archive.",
+    )
+    conn = _load_fake_release_conn()()
+    conn.register_dataset()
+    load_election_file(
+        conn,
+        instance_dir=inst,
+        source_id="wahlen_bwl",
+        file_path=arch / "bad_ref.zip",
+        fetched_at="2026-12-28",
+    )
+
+    kw = {"release_label": "2026-12-28.1", "released_at": "2026-12-28T00:00:00Z"}
+    out_f1, out_d1 = tmp_path / "bar_f1", tmp_path / "bar_d1"
+    fp1 = freeze_instance(inst, arch, out_f1, **kw)
+    dp1 = freeze_from_db(conn, inst, out_d1, **kw)
+    assert [p.relative_to(out_f1) for p in fp1] == [p.relative_to(out_d1) for p in dp1]
+    for f_file, d_file in zip(fp1, dp1, strict=True):
+        assert f_file.read_bytes() == d_file.read_bytes()
+
+    detail = json.loads(
+        (out_d1 / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text("utf-8")
+    )
+    ref_chk = next(c for c in detail["checks"] if c["name"] == "reference_official_total")
+    assert (ref_chk["note"] or "").count("(accepted: Synthetic test archive.)") == 1
+
+    # Editing acceptance reason in checks.toml without reloading still produces byte-identical freeze.
+    checks_path = inst / "elections" / "checks.toml"
+    checks_path.write_text(
+        checks_path.read_text("utf-8").replace("Synthetic test archive.", "Other words."),
+        encoding="utf-8",
+    )
+    out_f2, out_d2 = tmp_path / "bar_f2", tmp_path / "bar_d2"
+    fp2 = freeze_instance(inst, arch, out_f2, **kw)
+    dp2 = freeze_from_db(conn, inst, out_d2, **kw)
+    assert [p.relative_to(out_f2) for p in fp2] == [p.relative_to(out_d2) for p in dp2]
+    for f_file, d_file in zip(fp2, dp2, strict=True):
+        assert f_file.read_bytes() == d_file.read_bytes()

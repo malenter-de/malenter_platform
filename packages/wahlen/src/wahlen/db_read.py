@@ -22,7 +22,6 @@ from wahlen._db_read_load import read_load_as_election_input, read_single_load
 from wahlen._db_read_ref import read_references_for_election
 from wahlen.answers import prepare_wahlen_data
 from wahlen.checks import CheckStatus
-from wahlen.checks_reference import REFERENCE_READ_ERROR_PREFIX
 from wahlen.freeze import freeze_prepared_data
 from wahlen.instance import load_elections_instance
 from wahlen.model import BilingualText, ElectionInput, ReleaseMeta, SourceMeta
@@ -179,21 +178,7 @@ def read_election_inputs_from_db(
                 second_inputs.append(sec_in)
                 second_metas.append(sec_meta)
 
-            reference_error: str | None = None
-            for chk in read_checks_from_db(cur, load_id=primary_ids[0]):
-                if (
-                    chk.name == "reference_official_total"
-                    and chk.passed is False
-                    and chk.note is not None
-                    and chk.note.startswith(REFERENCE_READ_ERROR_PREFIX)
-                ):
-                    raw_err = chk.note.removeprefix(REFERENCE_READ_ERROR_PREFIX)
-                    if chk.accepted_reason and " | " in chk.accepted_reason:
-                        en_part = chk.accepted_reason.split(" | ", 1)[1]
-                        raw_err = raw_err.removesuffix(f" (accepted: {en_part})")
-                    reference_error = raw_err
-                    break
-
+            reference_error = primary_in.reference_error
             raw_refs = (
                 ()
                 if reference_error is not None
