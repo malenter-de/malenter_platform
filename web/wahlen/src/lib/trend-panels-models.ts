@@ -234,7 +234,8 @@ function buildCoreTrendModel(params: {
 		referenceAreaNames: activeRefAreas.map((a) => a.areaName),
 		allianceNotes,
 		locale,
-		termTracker,
+		// Only consume glossary terms when CountingBasis is actually rendered (omitted for < 3 elections).
+		termTracker: isFewElections ? undefined : termTracker,
 	});
 
 	const fallbackOptionBySlug = buildFallbackOptionIndex(timelineInfo, contest, detailsBySlug, placeSlug);
