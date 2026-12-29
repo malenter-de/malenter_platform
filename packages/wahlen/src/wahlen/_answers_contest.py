@@ -105,6 +105,7 @@ def serialize_contest(
     municipality_contest: AggContest | None = None,
     own_against_refusal: BilingualText | None = None,
     municipality_against_refusal: BilingualText | None = None,
+    names_persons: bool = False,
 ) -> dict[str, Any]:
     """Serialize one ``AggContest`` to OpenAPI ``ContestResult`` with optional ``against``/``findings``."""
     options_out: list[dict[str, Any]] = []
@@ -171,5 +172,8 @@ def serialize_contest(
                 and prev_contest is not None
             ),
             ref_contests_by_area=ref_map,
+            curr_declared_party_keys=agg.declared_party_keys,
+            area_name=area_name,
+            names_persons=names_persons,
         )
     return out

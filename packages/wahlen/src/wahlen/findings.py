@@ -20,7 +20,11 @@ from wahlen._findings_places import (
     annotate_council_seat_changes,
     compute_places_findings,
 )
-from wahlen.math_rules import FOLD_THRESHOLD_PERCENT, round_percent
+from wahlen.math_rules import (
+    FOLD_THRESHOLD_PERCENT,
+    reason_zero_or_not_on_ballot_current,
+    round_percent,
+)
 
 # Below 1,000 valid votes, a single vote changes the share by more than 0.1
 # percentage points (100 / 1,000 = 0.1), moving the printed one-decimal figure.
@@ -176,6 +180,9 @@ def compute_contest_findings(
     prev_contest: Row | None = None,
     comparison_allowed: bool = True,
     ref_contests_by_area: Mapping[str, Row] | None = None,
+    curr_declared_party_keys: frozenset[str] = frozenset(),
+    area_name: str | None = None,
+    names_persons: bool = False,
 ) -> dict[str, Any] | None:
     """Compute ``ContestResult.findings`` from one serialized ``ContestResult`` dict."""
     if not _has_counted(contest):
@@ -238,14 +245,26 @@ def compute_contest_findings(
     gone: list[dict[str, Any]] = []
     if comparison_allowed and prev_contest is not None:
         curr_keys = {_match_key(o) for o in options if o.get("kind") != "group"}
-        gone = [
-            _finding_opt(po)
-            for po in prev_contest.get("options", ())
-            if po.get("kind") != "group"
-            and _match_key(po) not in curr_keys
-            and po.get("share_percent") is not None
-            and float(po["share_percent"]) >= FOLD_THRESHOLD_PERCENT
-        ]
+        for po in prev_contest.get("options", ()):
+            if po.get("kind") == "group":
+                continue
+            pk = po.get("party_key")
+            if pk is None and (names_persons or po.get("kind") == "candidate"):
+                continue
+            if _match_key(po) in curr_keys:
+                continue
+            if (
+                po.get("share_percent") is None
+                or float(po["share_percent"]) < FOLD_THRESHOLD_PERCENT
+            ):
+                continue
+            item = _finding_opt(po)
+            item["reason"] = (
+                reason_zero_or_not_on_ballot_current(area_name).to_dict()
+                if isinstance(pk, str) and pk in curr_declared_party_keys
+                else None
+            )
+            gone.append(item)
 
     return {
         "most_votes": most_votes,

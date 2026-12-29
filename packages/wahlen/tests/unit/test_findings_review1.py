@@ -443,8 +443,8 @@ def test_series_point_comparison_matches_option_result_including_reasons(helpers
                 assert pt["comparison"] == opt["comparison"], (k["kind"], pt["election"], pk)
 
 
-def test_gone_includes_partyless_options() -> None:
-    """Review 1 Finding 8: ``gone[]`` includes party-less non-group options >= 5% that left."""
+def test_gone_includes_partyless_list_options() -> None:
+    """Review 1 Finding 8 + Review 3 Finding 1: party-less list options >= 5% enter ``gone[]``; persons do not."""
     no_comp = {"with": None, "points": None, "votes": None, "reason": {"de": "Neu.", "en": "New."}}
     turnout = {
         "basis": "all",
@@ -462,9 +462,9 @@ def test_gone_includes_partyless_options() -> None:
         "options": [
             {
                 "party_key": None,
-                "kind": "candidate",
-                "printed_name": "Alt, A",
-                "printed_short": "Alt, A",
+                "kind": "list",
+                "printed_name": "Altliste A",
+                "printed_short": "Altliste A",
                 "votes": 600,
                 "share_percent": 60.0,
                 "folded": False,
@@ -473,7 +473,7 @@ def test_gone_includes_partyless_options() -> None:
             },
             {
                 "party_key": "spd",
-                "kind": "candidate",
+                "kind": "list",
                 "printed_name": "SPD",
                 "printed_short": "SPD",
                 "votes": 400,
@@ -492,9 +492,9 @@ def test_gone_includes_partyless_options() -> None:
         "options": [
             {
                 "party_key": None,
-                "kind": "candidate",
-                "printed_name": "Neu, N",
-                "printed_short": "Neu, N",
+                "kind": "list",
+                "printed_name": "Neuliste N",
+                "printed_short": "Neuliste N",
                 "votes": 1000,
                 "share_percent": 100.0,
                 "folded": False,
@@ -506,19 +506,19 @@ def test_gone_includes_partyless_options() -> None:
     f = compute_contest_findings(curr, prev_contest=prev, comparison_allowed=True)
     assert f is not None
     assert [(o["printed_name"], o["share_percent"]) for o in f["gone"]] == [
-        ("Alt, A", 60.0),
+        ("Altliste A", 60.0),
         ("SPD", 40.0),
     ]
 
-    # When "Alt, A" stands again, only "SPD" is gone.
+    # When "Altliste A" stands again, only "SPD" is gone.
     curr_same = {
         **curr,
         "options": [
             {
                 "party_key": None,
-                "kind": "candidate",
-                "printed_name": "Alt, A",
-                "printed_short": "Alt, A",
+                "kind": "list",
+                "printed_name": "Altliste A",
+                "printed_short": "Altliste A",
                 "votes": 1000,
                 "share_percent": 100.0,
                 "folded": False,

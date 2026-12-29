@@ -44,6 +44,11 @@ _PRINTED_SUM_GROUP_LABELS = frozenset(
 )
 
 
+def is_person_election(kind: ElectionKind) -> bool:
+    """Return True when ``kind`` is a ballot of persons (mayoral or county administrator)."""
+    return kind in _PERSON_ELECTIONS
+
+
 def is_printed_sum_group_label(label: str) -> bool:
     """Return True when ``label`` is a printed residual sum (e.g. Einzelbewerber, Wählergruppen)."""
     return _normalize_label(label).casefold() in _PRINTED_SUM_GROUP_LABELS

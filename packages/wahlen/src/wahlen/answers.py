@@ -37,6 +37,7 @@ from wahlen.math_rules import (
     comparison_refusal_reason,
 )
 from wahlen.model import SourceMeta
+from wahlen.parties import is_person_election
 from wahlen.places import place_break_between
 from wahlen.prepare import (
     PreparedElection,
@@ -141,6 +142,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
     bb_own_refusal = pe.anomalies.ballot_box_extra_refusal() or (
         REASON_COUNTED_WITH_OTHER if pe.anomalies.counted_with_other_global else None
     )
+    names_persons = is_person_election(pe.election.kind)
 
     result_out = [
         _serialize_contest(
@@ -172,6 +174,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
             include_against=True,
             references=pe.references,
             own_against_refusal=muni_own_refusal,
+            names_persons=names_persons,
         )
         for agg in pe.result_contests
     ]
@@ -209,6 +212,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
             include_against=True,
             references=pe.references,
             own_against_refusal=bb_own_refusal,
+            names_persons=names_persons,
         )
         for agg in pe.ballot_box_contests
     ]
@@ -297,6 +301,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                         municipality_against_refusal=(
                             bb_own_refusal if agg.basis == "ballot_box" else muni_own_refusal
                         ),
+                        names_persons=names_persons,
                     )
                     for agg in pp.contests
                 ],

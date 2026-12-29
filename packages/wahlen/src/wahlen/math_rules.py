@@ -122,6 +122,19 @@ def reason_zero_or_not_on_ballot(area_name: str) -> BilingualText:
     )
 
 
+def reason_zero_or_not_on_ballot_current(area_name: str | None = None) -> BilingualText:
+    """Reason when a previously standing party has a zero-vote column in this election's file."""
+    if area_name:
+        return BilingualText(
+            de=f"Bei dieser Wahl keine Stimmen in {area_name} oder nicht angetreten.",
+            en=f"No votes in {area_name} in this election, or did not stand.",
+        )
+    return BilingualText(
+        de="Keine Stimmen hier oder nicht angetreten.",
+        en="No votes here, or did not stand.",
+    )
+
+
 def _normalize_zero(value: float) -> float:
     return 0.0 if value == 0.0 else value
 
@@ -519,6 +532,7 @@ __all__ = [
     "is_option_folded",
     "is_series_folded",
     "reason_zero_or_not_on_ballot",
+    "reason_zero_or_not_on_ballot_current",
     "resolve_postal_basis",
     "round_decimal_str",
     "round_diff_percent",
