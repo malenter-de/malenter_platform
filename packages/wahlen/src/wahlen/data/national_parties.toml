@@ -191,6 +191,7 @@ key = "cdu-csu"
 printed_short = "CDU/CSU"
 name = "Christlich Demokratische Union / Christlich-Soziale Union"
 members = ["cdu", "csu"]
+levels = ["country"]
 default_member = "cdu"
 state_members = { "09" = "csu" }
 reason = { de = "CDU und CSU treten nie im selben Bundesland an; im übergeordneten Vergleich werden ihre Stimmen zusammen als CDU/CSU gezählt.", en = "CDU and CSU never stand in the same state; in the larger-area comparison their votes are counted together as CDU/CSU." }

@@ -1,0 +1,322 @@
+# Published official final overall results for Schleswig-Holstein (area key 010000000000),
+# Landtag elections 1996, 2000, 2005, 2009, 2012 and 2017.
+# Every figure is read from the Statistikamt Nord final reports in the dataset catalogue
+# (~/datasets/STATISTIK_NORD/WAHLEN_SH/), with report filename, page and SHA-256 recorded
+# per entry. Both first and second votes (or single votes in 1996) and every party plus
+# independent candidates are checked.
+# Landtag 2022 is intentionally omitted (no printed final report on file; the check reports
+# 'not_compared' with the reason).
+
+# --- 1996 (single vote) ---
+# Source: B_VII_2_5_05_S.pdf, Table 1.2 (p. 7), footnote a ("Stimmen").
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 1996
+contest_kind = "single"
+report = "B_VII_2_5_05_S.pdf"
+page = 7
+sha256 = "6b6e3cf4bf554314128c8f14301333f1b8c0bdd1c32cf88e7bad368ea327c0d8"
+entitled = 2112522
+voters = 1516309
+invalid = 14221
+valid = 1502088
+independent_votes = 845
+
+[official_total.votes]
+"spd" = 597751
+"cdu" = 559107
+"dvu" = 64335
+"fdp" = 86227
+"gruene" = 121939
+"ssw" = 38285
+"dkp" = 437
+"dlvh" = 3144
+"oedp" = 1581
+"pbc" = 231
+"wsh" = 28206
+
+# --- 2000 (first and second votes) ---
+# Source: B_VII_2_5_05_S.pdf, Table 1.2 (p. 7).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2000
+contest_kind = "first_vote"
+report = "B_VII_2_5_05_S.pdf"
+page = 7
+sha256 = "6b6e3cf4bf554314128c8f14301333f1b8c0bdd1c32cf88e7bad368ea327c0d8"
+entitled = 2135881
+voters = 1484469
+invalid = 34561
+valid = 1449908
+independent_votes = 441
+
+[official_total.votes]
+"spd" = 690007
+"cdu" = 567608
+"gruene" = 63277
+"fdp" = 78683
+"ssw" = 37114
+"pbc" = 1119
+"die-frauen" = 519
+"heimat" = 1405
+"die-linke" = 3868
+"statt-partei" = 4716
+"dkp" = 702
+"bp" = 449
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2000
+contest_kind = "second_vote"
+report = "B_VII_2_5_05_S.pdf"
+page = 7
+sha256 = "6b6e3cf4bf554314128c8f14301333f1b8c0bdd1c32cf88e7bad368ea327c0d8"
+entitled = 2135881
+voters = 1484469
+invalid = 20373
+valid = 1464096
+
+[official_total.votes]
+"spd" = 630728
+"cdu" = 515421
+"gruene" = 91389
+"fdp" = 111649
+"ssw" = 60367
+"pbc" = 2675
+"graue" = 3928
+"die-frauen" = 4089
+"heimat" = 15121
+"die-linke" = 20066
+"statt-partei" = 8663
+
+# --- 2005 (first and second votes) ---
+# Source: B_VII_2_5_05_S.pdf, Table 1.2 (p. 7).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2005
+contest_kind = "first_vote"
+report = "B_VII_2_5_05_S.pdf"
+page = 7
+sha256 = "6b6e3cf4bf554314128c8f14301333f1b8c0bdd1c32cf88e7bad368ea327c0d8"
+entitled = 2186620
+voters = 1455094
+invalid = 41633
+valid = 1413461
+independent_votes = 2103
+
+[official_total.votes]
+"spd" = 581242
+"cdu" = 614028
+"fdp" = 87922
+"gruene" = 76831
+"ssw" = 37246
+"die-linke" = 6826
+"heimat" = 4486
+"dsp" = 2777
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2005
+contest_kind = "second_vote"
+report = "B_VII_2_5_05_S.pdf"
+page = 7
+sha256 = "6b6e3cf4bf554314128c8f14301333f1b8c0bdd1c32cf88e7bad368ea327c0d8"
+entitled = 2186620
+voters = 1455094
+invalid = 20289
+valid = 1434805
+
+[official_total.votes]
+"spd" = 554879
+"cdu" = 576095
+"fdp" = 94935
+"gruene" = 89387
+"ssw" = 51920
+"die-linke" = 11392
+"heimat" = 27676
+"graue" = 7536
+"pbc" = 2930
+"dkp" = 1279
+"dsp" = 3485
+"familie" = 11802
+"offensive-d" = 1489
+
+# --- 2009 (first and second votes; includes official Husum 003 correction) ---
+# Source: B_VII_2_5_09_S.pdf, Table 1.2 (p. 7; correction noted in section 2.7, p. 5).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2009
+contest_kind = "first_vote"
+report = "B_VII_2_5_09_S.pdf"
+page = 7
+sha256 = "70622379b1c233abefacd8fa652287d495319d930bbc9e0d80daec499c25bf74"
+entitled = 2224100
+voters = 1636374
+invalid = 49506
+valid = 1586868
+independent_votes = 3968
+
+[official_total.votes]
+"cdu" = 585402
+"spd" = 471075
+"fdp" = 170253
+"gruene" = 170857
+"ssw" = 44675
+"heimat" = 5565
+"die-linke" = 85992
+"freie-waehler" = 23646
+"piraten" = 20394
+"rrp" = 1228
+"rentner" = 3813
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2009
+contest_kind = "second_vote"
+report = "B_VII_2_5_09_S.pdf"
+page = 7
+sha256 = "70622379b1c233abefacd8fa652287d495319d930bbc9e0d80daec499c25bf74"
+entitled = 2224100
+voters = 1636374
+invalid = 32968
+valid = 1603406
+
+[official_total.votes]
+"cdu" = 505612
+"spd" = 407643
+"fdp" = 239338
+"gruene" = 199367
+"ssw" = 69701
+"heimat" = 14991
+"familie" = 12310
+"die-linke" = 95764
+"freie-waehler" = 16362
+"ipd" = 849
+"piraten" = 28837
+"rrp" = 2467
+"rentner" = 10165
+
+# --- 2012 (first and second votes) ---
+# Source: LTW_2017_Endgueltiger_Bericht_INTERNET.pdf, Table 1 (p. 2).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2012
+contest_kind = "first_vote"
+report = "LTW_2017_Endgueltiger_Bericht_INTERNET.pdf"
+page = 2
+sha256 = "c2afd5e4af90bdb59f6a1bf0ad13779806d9eb68a25058c84d02ff93f40b4477"
+entitled = 2239615
+voters = 1347911
+invalid = 27701
+valid = 1320210
+independent_votes = 1408
+
+[official_total.votes]
+"cdu" = 485709
+"spd" = 472752
+"fdp" = 56493
+"gruene" = 139888
+"die-linke" = 32090
+"ssw" = 32565
+"piraten" = 97335
+"heimat" = 1503
+"die-partei" = 467
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2012
+contest_kind = "second_vote"
+report = "LTW_2017_Endgueltiger_Bericht_INTERNET.pdf"
+page = 2
+sha256 = "c2afd5e4af90bdb59f6a1bf0ad13779806d9eb68a25058c84d02ff93f40b4477"
+entitled = 2239615
+voters = 1347911
+invalid = 19459
+valid = 1328452
+
+[official_total.votes]
+"cdu" = 408637
+"spd" = 404048
+"fdp" = 108953
+"gruene" = 174953
+"die-linke" = 29900
+"ssw" = 61025
+"piraten" = 108902
+"freie-waehler" = 7823
+"heimat" = 9832
+"familie" = 12758
+"mud" = 1621
+
+# --- 2017 (first and second votes) ---
+# Source: LTW_2017_Endgueltiger_Bericht_INTERNET.pdf, Table 1 (p. 2).
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2017
+contest_kind = "first_vote"
+report = "LTW_2017_Endgueltiger_Bericht_INTERNET.pdf"
+page = 2
+sha256 = "c2afd5e4af90bdb59f6a1bf0ad13779806d9eb68a25058c84d02ff93f40b4477"
+entitled = 2318022
+voters = 1488354
+invalid = 23748
+valid = 1464606
+independent_votes = 1851
+
+[official_total.votes]
+"cdu" = 565065
+"spd" = 479840
+"gruene" = 131446
+"fdp" = 106074
+"piraten" = 21942
+"ssw" = 30193
+"die-linke" = 51182
+"familie" = 2393
+"freie-waehler" = 7816
+"afd" = 60990
+"lkr" = 2739
+"die-partei" = 1908
+"zukunft-sh" = 1167
+
+[[official_total]]
+area_key = "010000000000"
+election_kind = "state"
+year = 2017
+contest_kind = "second_vote"
+report = "LTW_2017_Endgueltiger_Bericht_INTERNET.pdf"
+page = 2
+sha256 = "c2afd5e4af90bdb59f6a1bf0ad13779806d9eb68a25058c84d02ff93f40b4477"
+entitled = 2318022
+voters = 1488354
+invalid = 13846
+valid = 1474508
+
+[official_total.votes]
+"cdu" = 471460
+"spd" = 401806
+"gruene" = 190181
+"fdp" = 169037
+"piraten" = 17091
+"ssw" = 48968
+"die-linke" = 56018
+"familie" = 9262
+"freie-waehler" = 8369
+"afd" = 86711
+"lkr" = 3053
+"die-partei" = 8219
+"zukunft-sh" = 4333

@@ -11,17 +11,21 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from election_files import ElectionKind
+from election_files import ContestKind, ElectionKind
 from wahlen.model import BilingualText
 from wahlen.parties import PartyRegistry, load_party_registry
 from wahlen.references import (
     OfficialExpectedTotal,
     ReferenceTotalInput,
-    load_official_national_totals,
+    load_official_totals,
     resolve_reference_option_key,
 )
 
 ReferenceCheckStatus = Literal["passed", "partial", "failed", "not_compared"]
+OfficialCatalogue = (
+    Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal]
+    | Mapping[tuple[str, ElectionKind, int, ContestKind], OfficialExpectedTotal]
+)
 
 REFERENCE_READ_ERROR_PREFIX = "Reference file could not be read completely: "
 
@@ -81,9 +85,24 @@ def _collect_duplicate_party_mappings(
     return {pkey: tuple(sorted(labels)) for pkey, labels in sorted(duplicates.items())}
 
 
+def _expected_for_reference(
+    ref_input: ReferenceTotalInput,
+    catalogue: OfficialCatalogue,
+) -> list[OfficialExpectedTotal]:
+    """Collect all official expected entries matching ``(area_key, election_kind, year)``."""
+    target = (ref_input.area.key, ref_input.election_kind, ref_input.election_date.year)
+    found: list[OfficialExpectedTotal] = []
+    for key, exp in catalogue.items():
+        if key[:3] == target:
+            found.append(exp)
+    contest_order = {"first_vote": 0, "second_vote": 1, "single": 2, "question": 3}
+    found.sort(key=lambda e: (contest_order.get(e.contest_kind, 99), e.contest_kind))
+    return found
+
+
 def _check_one_reference(
     ref_input: ReferenceTotalInput,
-    catalogue: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal],
+    catalogue: OfficialCatalogue,
     party_registry: PartyRegistry,
 ) -> ReferenceOfficialCheckOutcome:
     reg = party_registry.for_election(
@@ -115,10 +134,8 @@ def _check_one_reference(
 
     structural_note: str | None = "; ".join(structural_notes) if structural_notes else None
 
-    expected = catalogue.get(
-        (ref_input.area.key, ref_input.election_kind, ref_input.election_date.year)
-    )
-    if expected is None:
+    expected_list = _expected_for_reference(ref_input, catalogue)
+    if not expected_list:
         if structural_note is not None:
             return ReferenceOfficialCheckOutcome(
                 passed=False,
@@ -135,56 +152,74 @@ def _check_one_reference(
             reason=REASON_NO_OFFICIAL_REFERENCE,
         )
 
-    contest = next((c for c in ref_input.contests if c.contest_kind == expected.contest_kind), None)
-    if contest is None:
-        msg = (
-            f"Reference total for {ref_input.area.key} missing contest "
-            f"{expected.contest_kind!r} (official source: {expected.official_url})"
-        )
-        if structural_note is not None:
-            msg = f"{structural_note}; {msg}"
-        return ReferenceOfficialCheckOutcome(passed=False, status="failed", note=msg)
-    all_basis = contest.by_basis("all")
-    if all_basis is None:
-        msg = (
-            f"Reference total for {ref_input.area.key} missing 'all' basis for "
-            f"{expected.contest_kind!r} (official source: {expected.official_url})"
-        )
-        if structural_note is not None:
-            msg = f"{structural_note}; {msg}"
-        return ReferenceOfficialCheckOutcome(passed=False, status="failed", note=msg)
-
     mismatches: list[str] = list(structural_notes)
-    for fname in ("entitled", "voters", "invalid", "valid"):
-        got = getattr(all_basis, fname)
-        want = getattr(expected, fname)
-        if got != want:
-            mismatches.append(f"{fname}: got {got}, official {want}")
-
-    got_by_party: dict[str, int | None] = {}
-    for opt in all_basis.options:
-        pkey, _mapped = resolve_reference_option_key(opt, reg)
-        if pkey is None or pkey in duplicates:
+    sources_used: list[str] = []
+    multi = len(expected_list) > 1
+    for expected in expected_list:
+        src_lbl = expected.source_label()
+        if src_lbl not in sources_used:
+            sources_used.append(src_lbl)
+        ck_prefix = f"{expected.contest_kind}: " if multi else ""
+        contest = next(
+            (c for c in ref_input.contests if c.contest_kind == expected.contest_kind), None
+        )
+        if contest is None:
+            mismatches.append(
+                f"Reference total for {ref_input.area.key} missing contest "
+                f"{expected.contest_kind!r}"
+            )
             continue
-        if opt.votes == 0 and pkey in got_by_party:
+        all_basis = contest.by_basis("all")
+        if all_basis is None:
+            mismatches.append(
+                f"Reference total for {ref_input.area.key} missing 'all' basis for "
+                f"{expected.contest_kind!r}"
+            )
             continue
-        if pkey not in got_by_party or got_by_party[pkey] == 0:
-            got_by_party[pkey] = opt.votes
 
-    all_party_keys = sorted(
-        set(expected.votes_by_party) | {k for k, v in got_by_party.items() if v != 0}
-    )
-    for pkey in all_party_keys:
-        want_v = expected.votes_by_party.get(pkey)
-        got_v = got_by_party.get(pkey)
-        if got_v != want_v:
-            mismatches.append(f"party {pkey}: got {got_v}, official {want_v}")
+        for fname in ("entitled", "voters", "invalid", "valid"):
+            got = getattr(all_basis, fname)
+            want = getattr(expected, fname)
+            if got != want:
+                mismatches.append(f"{ck_prefix}{fname}: got {got}, official {want}")
+
+        got_by_party: dict[str, int | None] = {}
+        indep_total: int | None = 0
+        for opt in all_basis.options:
+            pkey, _mapped = resolve_reference_option_key(opt, reg)
+            if pkey is None:
+                if opt.votes is None:
+                    indep_total = None
+                elif indep_total is not None:
+                    indep_total += opt.votes
+                continue
+            if pkey in duplicates:
+                continue
+            if opt.votes == 0 and pkey in got_by_party:
+                continue
+            if pkey not in got_by_party or got_by_party[pkey] == 0:
+                got_by_party[pkey] = opt.votes
+
+        all_party_keys = sorted(
+            set(expected.votes_by_party) | {k for k, v in got_by_party.items() if v != 0}
+        )
+        for pkey in all_party_keys:
+            want_v = expected.votes_by_party.get(pkey)
+            got_v = got_by_party.get(pkey)
+            if got_v != want_v:
+                mismatches.append(f"{ck_prefix}party {pkey}: got {got_v}, official {want_v}")
+
+        if expected.independent_votes is not None and indep_total != expected.independent_votes:
+            mismatches.append(
+                f"{ck_prefix}independent: got {indep_total}, official {expected.independent_votes}"
+            )
 
     if mismatches:
+        src_summary = "; ".join(sources_used)
         return ReferenceOfficialCheckOutcome(
             passed=False,
             status="failed",
-            note="; ".join(mismatches) + f" (official source: {expected.official_url})",
+            note="; ".join(mismatches) + f" (official source: {src_summary})",
         )
     return ReferenceOfficialCheckOutcome(passed=True, status="passed", note=None, reason=None)
 
@@ -193,12 +228,14 @@ def evaluate_reference_official_totals(
     references: Sequence[ReferenceTotalInput],
     *,
     party_registry: PartyRegistry | None = None,
-    official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
+    official_totals: OfficialCatalogue | None = None,
 ) -> ReferenceOfficialCheckOutcome | None:
     """Evaluate all reference totals attached to one election as one check outcome."""
     if not references:
         return None
-    catalogue = load_official_national_totals() if official_totals is None else official_totals
+    catalogue: OfficialCatalogue = (
+        load_official_totals() if official_totals is None else official_totals
+    )
     reg = load_party_registry() if party_registry is None else party_registry
     outcomes = [_check_one_reference(ref, catalogue, reg) for ref in references]
     if len(outcomes) == 1:

@@ -58,7 +58,12 @@ from wahlen.instance import (
 from wahlen.load_source import default_reader_label
 from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
 from wahlen.parties import PartyRegistry
-from wahlen.reader import read_election_file_sandboxed, total_federal_zip_sandboxed
+from wahlen.reader import (
+    read_election_file_sandboxed,
+    total_federal_zip_sandboxed,
+    total_state_workbook_sandboxed,
+    total_wahlen_sh_csv_sandboxed,
+)
 from wahlen.references import (
     ReferenceRegistry,
     ReferenceTotalInput,
@@ -243,10 +248,21 @@ def read_verified_election_source(
 
     references: list[ReferenceTotalInput] = []
     reference_error: str | None = None
-    if source_decl.format == "federal_zip" and source_decl.meta.role == "primary":
+    if source_decl.meta.role == "primary" and source_decl.format in (
+        "federal_zip",
+        "state_workbook",
+        "wahlen_sh_csv",
+    ):
         ref_reg = load_reference_registry() if reference_registry is None else reference_registry
         expected_area, _ = ref_reg.expected_for(decl.kind, ars)
-        if expected_area is not None and expected_area.level == "country":
+        area_totals = None
+        reader_tag: str | None = None
+        if (
+            source_decl.format == "federal_zip"
+            and expected_area is not None
+            and expected_area.level == "country"
+        ):
+            reader_tag = "federal_zip_totals"
             try:
                 area_totals = total_federal_zip_sandboxed(
                     file_path,
@@ -256,19 +272,54 @@ def read_verified_election_source(
                 )
             except ElectionFileError as exc:
                 reference_error = str(exc)
-            else:
-                references.append(
-                    area_totals_to_reference_input(
-                        area_totals,
-                        area=expected_area,
-                        election_kind=decl.kind,
-                        election_date=decl.election_date,
-                        round_no=decl.round,
-                        source_key=source_decl.meta.id,
-                        reader=default_reader_label("federal_zip_totals"),
-                        filename=Path(source_decl.file).name,
-                    )
+        elif (
+            source_decl.format == "state_workbook"
+            and expected_area is not None
+            and expected_area.level == "state"
+        ):
+            reader_tag = "state_workbook_totals"
+            try:
+                area_totals = total_state_workbook_sandboxed(
+                    file_path,
+                    area_key_prefix=expected_area.prefix,
+                    publisher_url=source_decl.meta.official_url,
+                    state_prefix=source_decl.state_prefix,
+                    intake_exceptions=intake_exceptions,
                 )
+            except ElectionFileError as exc:
+                reference_error = str(exc)
+        elif (
+            source_decl.format == "wahlen_sh_csv"
+            and expected_area is not None
+            and expected_area.level == "state"
+        ):
+            reader_tag = "wahlen_sh_csv_totals"
+            try:
+                area_totals = total_wahlen_sh_csv_sandboxed(
+                    file_path,
+                    companion=companion_path,
+                    area_key_prefix=expected_area.prefix,
+                    publisher_url=source_decl.meta.official_url,
+                    state_prefix=source_decl.state_prefix,
+                    intake_exceptions=intake_exceptions,
+                )
+            except ElectionFileError as exc:
+                reference_error = str(exc)
+
+        if area_totals is not None and area_totals.totals and expected_area is not None:
+            assert reader_tag is not None
+            references.append(
+                area_totals_to_reference_input(
+                    area_totals,
+                    area=expected_area,
+                    election_kind=decl.kind,
+                    election_date=decl.election_date,
+                    round_no=decl.round,
+                    source_key=source_decl.meta.id,
+                    reader=default_reader_label(reader_tag),
+                    filename=Path(source_decl.file).name,
+                )
+            )
 
     election_input = reading_to_election_input(
         reading,

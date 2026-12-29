@@ -23,8 +23,23 @@ from election_files import (
     OptionKind,
     ResultStatus,
 )
-from election_files.reading import CONTEST_KINDS, ELECTION_KINDS
+from election_files.reading import ELECTION_KINDS
 from malenter.instance import field_error, require_non_empty_str
+from wahlen._official_totals import (
+    OfficialExpectedTotal as OfficialExpectedTotal,
+)
+from wahlen._official_totals import (
+    load_official_national_totals as load_official_national_totals,
+)
+from wahlen._official_totals import (
+    load_official_totals as load_official_totals,
+)
+from wahlen._official_totals import (
+    parse_official_totals as parse_official_totals,
+)
+from wahlen._official_totals import (
+    parse_official_totals_entries as parse_official_totals_entries,
+)
 from wahlen.model import (
     Basis,
     BilingualText,
@@ -39,7 +54,6 @@ ReferenceRuleLevel = Literal["country", "state", "none"]
 
 _DATA_DIR = Path(__file__).resolve().parent / "data"
 _REFERENCE_AREAS_PATH = _DATA_DIR / "reference_areas.toml"
-_OFFICIAL_TOTALS_PATH = _DATA_DIR / "official_national_totals.toml"
 
 
 @dataclass(frozen=True)
@@ -132,22 +146,6 @@ class ReferenceRegistry:
             state = self.state_for_municipality(municipality_ars)
             return state, rule.pending_reason
         return None, rule.reason
-
-
-@dataclass(frozen=True)
-class OfficialExpectedTotal:
-    """Published official final overall result for cross-checking a reference total."""
-
-    area_key: str
-    election_kind: ElectionKind
-    year: int
-    contest_kind: ContestKind
-    official_url: str
-    entitled: int
-    voters: int
-    invalid: int
-    valid: int
-    votes_by_party: Mapping[str, int]
 
 
 @dataclass(frozen=True)
@@ -270,6 +268,7 @@ class PreparedReference:
     postal_contests: tuple[ResolvedReferenceContest, ...]
     reason: BilingualText | None = None
     mixed_postal_contests: frozenset[ContestKind] = frozenset()
+    postal_included_only: bool = False
 
     def contest_for(
         self, contest_kind: ContestKind, basis: Basis
@@ -415,72 +414,6 @@ def load_reference_registry() -> ReferenceRegistry:
     """Load the package-level reference area registry."""
     raw = tomllib.loads(_REFERENCE_AREAS_PATH.read_text(encoding="utf-8"))
     return parse_reference_registry(raw, _REFERENCE_AREAS_PATH)
-
-
-def parse_official_totals(
-    raw: Mapping[str, Any], path: Path
-) -> dict[tuple[str, ElectionKind, int], OfficialExpectedTotal]:
-    """Parse an ``official_national_totals.toml`` mapping."""
-    items = raw.get("official_total", [])
-    if not isinstance(items, list):
-        raise field_error(path, "official_total", "must be a list of tables")
-    result: dict[tuple[str, ElectionKind, int], OfficialExpectedTotal] = {}
-    for idx, item in enumerate(items):
-        p = f"official_total[{idx}]"
-        if not isinstance(item, Mapping):
-            raise field_error(path, p, "must be a table")
-        area_key = require_non_empty_str(item, "area_key", path, f"{p}.area_key")
-        kind_raw = require_non_empty_str(item, "election_kind", path, f"{p}.election_kind")
-        if kind_raw not in ELECTION_KINDS:
-            raise field_error(path, f"{p}.election_kind", f"unknown election kind {kind_raw!r}")
-        year_raw = item.get("year")
-        if isinstance(year_raw, bool) or not isinstance(year_raw, int):
-            raise field_error(path, f"{p}.year", "must be an integer")
-        ckind_raw = require_non_empty_str(item, "contest_kind", path, f"{p}.contest_kind")
-        if ckind_raw not in CONTEST_KINDS:
-            raise field_error(path, f"{p}.contest_kind", f"unknown contest kind {ckind_raw!r}")
-        official_url = require_non_empty_str(item, "official_url", path, f"{p}.official_url")
-        counts: dict[str, int] = {}
-        for fname in ("entitled", "voters", "invalid", "valid"):
-            val = item.get(fname)
-            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
-                raise field_error(path, f"{p}.{fname}", "must be a non-negative integer")
-            counts[fname] = val
-        votes_raw = item.get("votes")
-        if not isinstance(votes_raw, Mapping):
-            raise field_error(path, f"{p}.votes", "must be a table")
-        votes_by_party: dict[str, int] = {}
-        for pkey, v in votes_raw.items():
-            if not isinstance(pkey, str) or not pkey.strip():
-                raise field_error(path, f"{p}.votes", "party keys must be non-empty strings")
-            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
-                raise field_error(path, f"{p}.votes.{pkey}", "must be a non-negative integer")
-            votes_by_party[pkey] = v
-        kind = cast("ElectionKind", kind_raw)
-        result[(area_key, kind, year_raw)] = OfficialExpectedTotal(
-            area_key=area_key,
-            election_kind=kind,
-            year=year_raw,
-            contest_kind=cast("ContestKind", ckind_raw),
-            official_url=official_url,
-            entitled=counts["entitled"],
-            voters=counts["voters"],
-            invalid=counts["invalid"],
-            valid=counts["valid"],
-            votes_by_party=votes_by_party,
-        )
-    return result
-
-
-@cache
-def load_official_national_totals() -> Mapping[
-    tuple[str, ElectionKind, int], OfficialExpectedTotal
-]:
-    """Load published official overall results shipped as package data."""
-    if not _OFFICIAL_TOTALS_PATH.is_file():
-        return {}
-    raw = tomllib.loads(_OFFICIAL_TOTALS_PATH.read_text(encoding="utf-8"))
-    return parse_official_totals(raw, _OFFICIAL_TOTALS_PATH)
 
 
 def resolve_reference_option_key(

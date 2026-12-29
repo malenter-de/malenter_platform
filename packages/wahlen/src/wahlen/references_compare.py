@@ -33,6 +33,7 @@ from wahlen.parties import PartyAlliance, PartyRegistry, effective_option_kind
 from wahlen.references import (
     PreparedReference,
     ReferenceAreaDef,
+    ReferenceAreaLevel,
     ReferenceBasisInput,
     ReferenceContestInput,
     ReferenceOptionInput,
@@ -76,6 +77,7 @@ def resolve_reference_contest(
     election_kind: ElectionKind | None = None,
     state_prefix: str | None = None,
     election_date: date | None = None,
+    area_level: ReferenceAreaLevel | None = None,
 ) -> ResolvedReferenceContest:
     """Resolve one reference contest basis, summing active alliances once."""
     reg = (
@@ -104,7 +106,7 @@ def resolve_reference_contest(
         if pkey is None or pkey in ambiguous_pkeys:
             continue
         alliance = reg.alliance_for_party(pkey)
-        if alliance is None:
+        if alliance is None or not alliance.applies_to_level(area_level):
             continue
         if opt.votes is None or opt.votes > 0:
             standing_by_alliance.setdefault(alliance.key, []).append((opt, pkey))
@@ -149,7 +151,11 @@ def resolve_reference_contest(
                     by_lookup[mk] = r_opt
                 continue
             direct_alliance = reg.alliances_by_key.get(pkey)
-            if direct_alliance is not None and direct_alliance.key not in active_alliances:
+            if (
+                direct_alliance is not None
+                and direct_alliance.applies_to_level(area_level)
+                and direct_alliance.key not in active_alliances
+            ):
                 if opt.votes == 0 and basis_input.districts > 0:
                     continue
                 if direct_alliance.key in emitted_alliances:
@@ -249,13 +255,17 @@ def prepare_reference(
                 election_kind=ref_input.election_kind,
                 state_prefix=ref_input.area.prefix,
                 election_date=ref_input.election_date,
+                area_level=ref_input.area.level,
             )
             target.append(resolved)
             for al in resolved.applied_alliances:
                 if al not in applied_alliances:
                     applied_alliances.append(al)
 
-    mixed_contests = mixed_postal_contests(ref_input.notes)
+    mixed_contests = mixed_postal_contests(
+        ref_input.notes,
+        all_contests=tuple(c.contest_kind for c in sorted_contests),
+    )
     reason_parts: list[BilingualText] = list(dict.fromkeys(scope_notes))
     for al in applied_alliances:
         if al.reason not in reason_parts:

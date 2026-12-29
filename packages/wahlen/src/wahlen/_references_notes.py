@@ -147,10 +147,17 @@ def ballots_voters_mismatch_reason(notes: Sequence[NoteRow]) -> BilingualText | 
     )
 
 
-def mixed_postal_contests(notes: Sequence[NoteRow]) -> frozenset[ContestKind]:
+def mixed_postal_contests(
+    notes: Sequence[NoteRow],
+    *,
+    all_contests: Sequence[ContestKind] = (),
+) -> frozenset[ContestKind]:
     """Return contest kinds whose reference table mixed postal-included and separate rows."""
     found: set[ContestKind] = set()
     for n in notes:
+        if n.code == "mixed_postal_basis":
+            found.update(all_contests)
+            continue
         if n.code != "municipality_level_mixed_postal":
             continue
         for ck in ("first_vote", "second_vote", "single"):

@@ -141,10 +141,15 @@ class PartyAlliance:
     reason: BilingualText
     default_member: str | None = None
     state_members: Mapping[str, str] = field(default_factory=dict)
+    levels: tuple[str, ...] = ("country",)
 
     def member_for_state(self, state_prefix: str) -> str | None:
         """Return the single member party standing in ``state_prefix``, or ``None``."""
         return self.state_members.get(state_prefix, self.default_member)
+
+    def applies_to_level(self, area_level: str | None) -> bool:
+        """Return whether this alliance applies to reference area level ``area_level``."""
+        return area_level is None or area_level in self.levels
 
 
 @dataclass(frozen=True)
@@ -429,6 +434,15 @@ def _parse_party_entries(
                     path, f"{prefix}.state_members", "keys and values must be non-empty strings"
                 )
             state_members[st_pref.strip()] = st_mem.strip()
+        levels_raw = item.get("levels", ["country"])
+        if (
+            not isinstance(levels_raw, list)
+            or not levels_raw
+            or not all(isinstance(lvl, str) and lvl in ("country", "state") for lvl in levels_raw)
+        ):
+            raise field_error(
+                path, f"{prefix}.levels", "must be a non-empty list of 'country'/'state'"
+            )
         alliances.append(
             PartyAlliance(
                 key=key,
@@ -438,6 +452,7 @@ def _parse_party_entries(
                 reason=reason,
                 default_member=default_member,
                 state_members=state_members,
+                levels=tuple(levels_raw),
             )
         )
 
