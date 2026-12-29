@@ -114,17 +114,21 @@ test("L1: combined earlier group (party_key: null) is shown as not stated ('–'
 	}
 });
 
-test("L1: unmapped group (party_key: null) with the same name in both councils is listed once, not twice", async () => {
+test("Review 2 L6: groups without a party_key are NEVER matched across councils by name", async () => {
 	const { catalogue, council } = await loadFixture();
 	const mutated = structuredClone(council);
-	const sameGroup = { name: "Ortsliste", party_key: null, seats: 1, direct_seats: null };
-	mutated.seats.groups.push({ ...sameGroup });
-	mutated.earlier[0].seats.groups.push({ ...sameGroup, seats: 2 });
+	mutated.seats.groups.push({ name: "Wählergruppen", party_key: null, seats: 3, direct_seats: null });
+	mutated.earlier[0].seats.groups.push({ name: "Wählergruppen", party_key: null, seats: 2, direct_seats: null });
 
 	const vm = buildCouncilViewModel(mutated, catalogue, "de");
-	const rows = vm.compareTable.rows.filter((r) => r.name === "Ortsliste");
-	assert.equal(rows.length, 1, `Expected 1 row for Ortsliste, got ${rows.length}`);
-	assert.equal(rows[0].currentLabel, "1");
-	assert.equal(rows[0].previousLabel, "2");
-	assert.equal(rows[0].previousIsNotStated, false);
+	const rows = vm.compareTable.rows.filter((r) => r.name === "Wählergruppen");
+	assert.equal(rows.length, 2, `Unmapped groups in both councils must stay separate, got ${JSON.stringify(rows)}`);
+	assert.equal(rows[0].currentLabel, "3");
+	assert.equal(rows[0].previousLabel, "–");
+	assert.equal(rows[0].previousSeats, null);
+	assert.equal(rows[0].previousIsNotStated, true);
+	assert.equal(rows[1].currentLabel, "–");
+	assert.equal(rows[1].currentSeats, null);
+	assert.equal(rows[1].currentIsNotStated, true);
+	assert.equal(rows[1].previousLabel, "2");
 });

@@ -66,55 +66,138 @@ after(async () => {
 	if (tmpBase) await rm(tmpBase, { recursive: true, force: true });
 });
 
-test("Decisions #6 (browser): every segment in a seat bar or council strip shows its seat number, and its mark beside it only where both fit", async (t) => {
+test("Decisions #6 / Review 2 L1 (browser): every seat segment shows its count, and its mark wherever both fit (including 1280 px)", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
 	}
 
+	const readSegments = async (route, selector, countSel) => {
+		await browser.goto(`${server.origin}${route}`);
+		return browser.eval(`(() => {
+			const segs = [...document.querySelectorAll(${JSON.stringify(selector)})];
+			return segs.map((seg) => {
+				const svg = seg.querySelector("svg[data-marker-shape]");
+				const svgRect = svg ? svg.getBoundingClientRect() : null;
+				const iconVisible = Boolean(
+					svg &&
+					getComputedStyle(svg).display !== "none" &&
+					svg.closest(".seg-icon, .seat-seg-icon")
+						? getComputedStyle(svg.closest(".seg-icon, .seat-seg-icon")).display !== "none" && svgRect.width > 0
+						: svg && svgRect.width > 0,
+				);
+				return {
+					width: Math.round(seg.getBoundingClientRect().width * 10) / 10,
+					countText: seg.querySelector(${JSON.stringify(countSel)})?.textContent?.trim() ?? "",
+					iconVisible,
+				};
+			});
+		})()`);
+	};
+
+	// At 390 px: wide segments (>= 32 px) show mark + number; narrow segments (< 32 px) show number only.
 	await browser.setViewport(390, 900);
-	await browser.goto(`${server.origin}/wahl/gemeindewahl-2023/`);
-	const electionBar = await browser.eval(`(() => {
-		const segs = [...document.querySelectorAll("[data-seats-summary] .seat-segment")];
-		return segs.map((seg) => ({
-			shape: seg.getAttribute("data-seat-bar-shape"),
-			countText: seg.querySelector(".seat-seg-count")?.textContent?.trim() ?? "",
-			hasSvg: Boolean(seg.querySelector("svg[data-marker-shape]")),
-		}));
-	})()`);
-	assert.equal(electionBar.length, 6, `Expected 6 segments on election seat bar, got ${electionBar.length}`);
+	const bar390 = await readSegments(
+		"/wahl/gemeindewahl-2023/",
+		"[data-seats-summary] .seat-segment",
+		".seat-seg-count",
+	);
+	assert.equal(bar390.length, 6, `Expected 6 segments on election seat bar, got ${bar390.length}`);
 	assert.deepEqual(
-		electionBar.map((s) => s.countText),
+		bar390.map((s) => s.countText),
 		["12", "7", "3", "2", "2", "1"],
-		"Every election seat bar segment must display its seat number",
+		"Every election seat bar segment must display its seat number at 390 px",
 	);
 	assert.deepEqual(
-		electionBar.map((s) => s.hasSvg),
+		bar390.map((s) => s.iconVisible),
 		[true, true, true, false, false, false],
-		"Mark appears beside number only on segments wide enough for both",
+		`At 390 px, mark appears beside number only where both fit: ${JSON.stringify(bar390)}`,
 	);
 
-	await browser.goto(`${server.origin}/gemeindevertretung/`);
-	const strip2008 = await browser.eval(`(() => {
-		const strip = document.querySelector('[data-council-strip="2008"]');
-		if (!strip) return [];
-		return [...strip.querySelectorAll(".seat-strip-seg")].map((seg) => ({
-			shape: seg.getAttribute("data-strip-shape"),
-			countText: seg.querySelector(".seg-count")?.textContent?.trim() ?? "",
-			hasSvg: Boolean(seg.querySelector("svg[data-marker-shape]")),
-		}));
-	})()`);
-	assert.equal(strip2008.length, 6, `Expected 6 segments on 2008 council strip, got ${strip2008.length}`);
+	const strip390 = await readSegments(
+		"/gemeindevertretung/",
+		'[data-council-strip="2008"] .seat-strip-seg',
+		".seg-count",
+	);
+	assert.equal(strip390.length, 6, `Expected 6 segments on 2008 council strip, got ${strip390.length}`);
 	assert.deepEqual(
-		strip2008.map((s) => s.countText),
+		strip390.map((s) => s.countText),
 		["12", "7", "3", "2", "2", "1"],
-		"Every council strip segment must display its seat number",
+		"Every council strip segment must display its seat number at 390 px",
 	);
 	assert.deepEqual(
-		strip2008.map((s) => s.hasSvg),
+		strip390.map((s) => s.iconVisible),
 		[true, true, true, false, false, false],
-		"Council strip mark appears beside number only where both fit",
+		`At 390 px, council strip mark appears only where both fit: ${JSON.stringify(strip390)}`,
 	);
+
+	// At 1280 px: every segment wider than mark + number (>= 32 px, including 2/27 and 1/27) shows its mark too.
+	await browser.setViewport(1280, 900);
+	const bar1280 = await readSegments(
+		"/wahl/gemeindewahl-2023/",
+		"[data-seats-summary] .seat-segment",
+		".seat-seg-count",
+	);
+	for (const seg of bar1280) {
+		assert.ok(seg.width >= 32, `Expected 1280 px seat bar segment '${seg.countText}' width >= 32, got ${seg.width}`);
+		assert.equal(
+			seg.iconVisible,
+			true,
+			`At 1280 px, election seat bar segment '${seg.countText}' (width ${seg.width}px) has room for mark + number`,
+		);
+	}
+
+	const strip1280 = await readSegments(
+		"/gemeindevertretung/",
+		'[data-council-strip="2008"] .seat-strip-seg',
+		".seg-count",
+	);
+	for (const seg of strip1280) {
+		if (seg.width >= 32) {
+			assert.equal(
+				seg.iconVisible,
+				true,
+				`At 1280 px, council strip segment '${seg.countText}' (width ${seg.width}px) has room for mark + number`,
+			);
+		}
+	}
+	assert.ok(
+		strip1280.filter((s) => s.width >= 32).length >= 5,
+		`Expected >= 5 wide segments at 1280 px, got ${JSON.stringify(strip1280)}`,
+	);
+});
+
+test("Review 2 L3 (browser): every link inside [data-council-page] outside running text is at least 24 px high", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const width of [320, 390, 768, 1280]) {
+		await browser.setViewport(width, 900);
+		for (const route of ["/gemeindevertretung/", "/en/municipal-council/"]) {
+			await browser.goto(`${server.origin}${route}`);
+			const tooShort = await browser.eval(`(() => {
+				return [...document.querySelectorAll("[data-council-page] a")]
+					.filter((a) => {
+						if (a.classList.contains("source-inline-link")) return false;
+						if (a.closest("[hidden], .wa-term-pop")) return false;
+						const r = a.getBoundingClientRect();
+						return r.width > 0 && r.height > 0 && r.height < 23.9;
+					})
+					.map((a) => ({
+						cls: a.className,
+						text: a.textContent.trim().slice(0, 32),
+						height: Math.round(a.getBoundingClientRect().height * 10) / 10,
+					}));
+			})()`);
+			assert.deepEqual(
+				tooShort,
+				[],
+				`${route} @ ${width}px has links < 24 px outside running text: ${JSON.stringify(tooShort)}`,
+			);
+		}
+	}
 });
 
 test("Review 2 L4 (browser): in print media every council strip that has a source link on screen stays visible", async (t) => {
