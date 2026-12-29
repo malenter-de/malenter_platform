@@ -187,6 +187,7 @@ class ResolvedReferenceOption:
     share_percent: float | None
     alliance_reason: BilingualText | None = None
     member_party_keys: tuple[str, ...] = ()
+    option_kind: OptionKind = "list"
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise to the OpenAPI ``ReferenceOption`` schema."""

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
 
+from election_files import OptionKind
 from malenter.instance import (
     InstanceConfigError,
     field_error,
@@ -46,6 +47,11 @@ _PRINTED_SUM_GROUP_LABELS = frozenset(
 def is_printed_sum_group_label(label: str) -> bool:
     """Return True when ``label`` is a printed residual sum (e.g. Einzelbewerber, Wählergruppen)."""
     return _normalize_label(label).casefold() in _PRINTED_SUM_GROUP_LABELS
+
+
+def effective_option_kind(kind: OptionKind, printed_name: str) -> OptionKind:
+    """Return ``'group'`` for residual sum labels, otherwise the option's printed kind."""
+    return "group" if kind == "group" or is_printed_sum_group_label(printed_name) else kind
 
 
 class PartyMappingError(ValueError):

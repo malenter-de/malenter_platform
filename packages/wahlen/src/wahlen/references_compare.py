@@ -23,7 +23,7 @@ from wahlen.math_rules import (
     round_percent,
 )
 from wahlen.model import Basis, BilingualText, GapDef
-from wahlen.parties import PartyAlliance, PartyRegistry
+from wahlen.parties import PartyAlliance, PartyRegistry, effective_option_kind
 from wahlen.references import (
     PreparedReference,
     ReferenceAreaDef,
@@ -127,6 +127,7 @@ def resolve_reference_contest(
                     share_percent=a_share,
                     alliance_reason=alliance.reason,
                     member_party_keys=member_keys,
+                    option_kind="list",
                 )
                 resolved_opts.append(r_opt)
                 for mk in member_keys:
@@ -143,6 +144,7 @@ def resolve_reference_contest(
             printed_short=short,
             votes=opt.votes,
             share_percent=round_percent(opt.votes, basis_input.valid),
+            option_kind=effective_option_kind(opt.option_kind, opt.printed_name),
         )
         resolved_opts.append(r_opt)
         if eff_pkey is not None:
@@ -264,10 +266,10 @@ def build_reference_series(
                 continue
             uncut_opts: list[dict[str, Any]] = []
             for ropt in rc.options:
+                if effective_option_kind(ropt.option_kind, ropt.printed_short) == "group":
+                    continue
                 if ropt.party_key is not None:
                     pa = party_registry.parties_by_key.get(ropt.party_key)
-                    if pa is not None and pa.kind == "group":
-                        continue
                     pname: str | None = (
                         None
                         if pa is not None and ropt.printed_short in (pa.short_name, pa.name)
