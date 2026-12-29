@@ -208,7 +208,9 @@ def test_headed_workbook_with_uncoded_option_columns_after_d(tmp_path: Path) -> 
     ]
     path = _write_xlsx(tmp_path / "county_2013_form.xlsx", rows, sheet_name="Exportdatei")
     reading = read_election_file(path, key=TARGET_ARS, state_prefix="990")
-    assert reading.election.kind == "district_council"
+    assert reading.election.kind is None
+    assert all(u.election_kind is None for u in reading.units)
+    assert any(n.code == "election_kind_unstated" for n in reading.notes)
     assert len(reading.units) == 2
     assert all(u.postal_mode == "included" for u in reading.units)
     assert [(o.printed_name, o.kind) for o in reading.contests[0].options] == [
