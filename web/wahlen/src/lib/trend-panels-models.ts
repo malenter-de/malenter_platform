@@ -42,7 +42,6 @@ import type {
 	TrendAllInOneChip,
 	TrendCaptionRefItem,
 	TrendChangeReasonItem,
-	TrendElectionStep,
 	TrendLegendRef,
 	TrendMode,
 	TrendPanelItem,
@@ -52,8 +51,10 @@ import type {
 import {
 	assignPanelMarkerShapes,
 	buildFallbackOptionIndex,
+	buildTrendSteps,
 	buildTrendTableModel,
 	buildTrendTableNote,
+	collectFewElectionReasons,
 	collectSeriesBreaks,
 	orderSeriesByLatestContest,
 	summarizeSeriesBases,
@@ -237,6 +238,18 @@ function buildCoreTrendModel(params: {
 	});
 
 	const fallbackOptionBySlug = buildFallbackOptionIndex(timelineInfo, contest, detailsBySlug, placeSlug);
+	const fewElectionReasons = isFewElections
+		? collectFewElectionReasons({
+				turnoutPoints,
+				orderedSeries,
+				municipalitySeries,
+				referenceSeries,
+				contest,
+				fallbackOptionBySlug,
+				locale,
+				termTracker,
+			})
+		: [];
 
 	const comparedSlugs = new Set<string>();
 	for (const ps of panelSeries) {
@@ -420,33 +433,7 @@ function buildCoreTrendModel(params: {
 		}
 	}
 
-	const steps: TrendElectionStep[] = timelineInfo.map((el) => {
-		const topShare = panels
-			.slice(0, 2)
-			.map((p) => {
-				const cap = p.captions.find((c) => c.key === el.slug);
-				return cap ? `${p.shortName} ${cap.shareText}` : "";
-			})
-			.filter(Boolean)
-			.join(", ");
-		const topChange = panels
-			.slice(0, 2)
-			.map((p) => {
-				const cap = p.captions.find((c) => c.key === el.slug);
-				return cap ? `${p.shortName} ${cap.changeText}` : "";
-			})
-			.filter(Boolean)
-			.join(", ");
-		return {
-			key: el.slug,
-			date: el.date,
-			year: el.year,
-			label: el.label,
-			announceShare: fill(tr.announceYear, { year: el.label, summary: topShare }),
-			announceChange: fill(tr.announceYear, { year: el.label, summary: topChange }),
-		};
-	});
-
+	const steps = buildTrendSteps(timelineInfo, panels, locale);
 	const tableNote = buildTrendTableNote(endedMovedCount, foldedCount, locale);
 
 	const allInOneSeries: ChartSeriesInput[] = panelSeries.map((ps, idx) => ({
@@ -496,6 +483,7 @@ function buildCoreTrendModel(params: {
 		lastYear,
 		isFewElections,
 		fewElectionsSentence,
+		fewElectionReasons,
 		findingsSentences,
 		countingBasis,
 		showControls: mode !== "start" && !isFewElections && panels.length > 0,

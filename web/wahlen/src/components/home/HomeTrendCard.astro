@@ -11,6 +11,7 @@ import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
 import CountingBasis from "../CountingBasis.svelte";
 import SentenceText from "../SentenceText.svelte";
+import TermText from "../TermText.svelte";
 import TrendPanels from "../TrendPanels.svelte";
 
 interface Props {
@@ -37,10 +38,12 @@ const trendModel = buildHistoryTrendModel({
 	termTracker,
 });
 
-const shouldRender = !trendModel.isFewElections && trendModel.panels.length > 0;
-const heading = trendModel.firstYear
-	? fill(tr.homeTrendHeading, { kind: t.kinds[history.kind], year: trendModel.firstYear })
-	: t.kinds[history.kind];
+const isFewCard = trendModel.isFewElections && Boolean(trendModel.fewElectionsSentence);
+const shouldRender = isFewCard || (!trendModel.isFewElections && trendModel.panels.length > 0);
+const heading =
+	!isFewCard && trendModel.firstYear
+		? fill(tr.homeTrendHeading, { kind: t.kinds[history.kind], year: trendModel.firstYear })
+		: t.kinds[history.kind];
 const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) => k !== history.kind);
 ---
 
@@ -50,16 +53,30 @@ const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) 
 			<h2 id="home-trend-heading" class="display-md">
 				{heading}
 			</h2>
-			{trendModel.findingsSentences.led && (
+			{!isFewCard && trendModel.findingsSentences.led && (
 				<p class="wa-finding home-trend-finding" data-home-trend-finding>
 					<SentenceText sentence={trendModel.findingsSentences.led} />
 				</p>
 			)}
 		</div>
 
-		<CountingBasis model={trendModel.countingBasis} />
-
-		<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
+		{isFewCard && trendModel.fewElectionsSentence ? (
+			<>
+				<p class="wa-finding home-trend-finding" data-few-elections-sentence>
+					<SentenceText sentence={trendModel.fewElectionsSentence} />
+				</p>
+				{trendModel.fewElectionReasons.map((item) => (
+					<p class="wa-finding home-trend-finding" data-few-elections-reason>
+						{item.segments ? <TermText segments={item.segments} /> : item.text}
+					</p>
+				))}
+			</>
+		) : (
+			<>
+				<CountingBasis model={trendModel.countingBasis} />
+				<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
+			</>
+		)}
 
 		<p class="home-trend-links">
 			<a class="text-link" href={historyPath(locale, history.kind)} data-home-trend-link>

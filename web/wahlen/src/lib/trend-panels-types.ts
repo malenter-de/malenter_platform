@@ -12,10 +12,11 @@ import type {
 	TrendSharePanelGeometryInput,
 	TrendTimelineSlotInput,
 } from "./trend-panels-layout.ts";
-import type { TrendBreakReasonItem, TrendTableModel } from "./trend-table-models.ts";
+import type { TrendBreakReasonItem, TrendFewElectionReason, TrendTableModel } from "./trend-table-models.ts";
 
 export type {
 	TrendBreakReasonItem,
+	TrendFewElectionReason,
 	TrendTableCell,
 	TrendTableColumn,
 	TrendTableModel,
@@ -93,6 +94,7 @@ export interface TrendPanelsModel {
 	readonly lastYear: string | null;
 	readonly isFewElections: boolean;
 	readonly fewElectionsSentence: SentenceModel | null;
+	readonly fewElectionReasons: readonly TrendFewElectionReason[];
 	readonly findingsSentences: SeriesFindingSentences;
 	readonly countingBasis: CountingBasisModel;
 	readonly showControls: boolean;

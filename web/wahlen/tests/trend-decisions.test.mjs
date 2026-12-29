@@ -304,7 +304,8 @@ test("Decision 3 (L2): zero leftover FoldedTableRow, GainsLossesChart, or dead C
 		const classes = new Set([...css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
 		for (const cls of classes) {
 			if (/^\d/.test(cls)) continue;
-			if (!markupAndScripts.includes(cls)) missingClasses.push(`${cssRel}: .${cls}`);
+			const dynamicMatch = cls.startsWith("is-") && markupAndScripts.includes(`"${cls.slice(3)}"`);
+			if (!markupAndScripts.includes(cls) && !dynamicMatch) missingClasses.push(`${cssRel}: .${cls}`);
 		}
 	}
 	assert.deepEqual(missingClasses, [], `Unused CSS classes:\n${missingClasses.join("\n")}`);

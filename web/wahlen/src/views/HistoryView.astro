@@ -214,6 +214,11 @@ const gaps = history.gaps.map((g) => ({
 					<p class="wa-finding" data-few-elections-sentence>
 						<SentenceText sentence={trendModel.fewElectionsSentence} />
 					</p>
+					{trendModel.fewElectionReasons.map((item) => (
+						<p class="wa-finding" data-few-elections-reason>
+							{item.segments ? <TermText segments={item.segments} /> : item.text}
+						</p>
+					))}
 					{trendModel.table.rows.length > 0 && (
 						<TrendTableFold table={trendModel.table} locale={locale} dataLang={dataLang} />
 					)}

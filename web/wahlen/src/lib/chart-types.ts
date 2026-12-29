@@ -136,14 +136,6 @@ export interface LayoutYearTarget {
 	readonly ariaLabel: string;
 }
 
-export interface FoldedTableRow {
-	readonly id: string;
-	readonly label: string;
-	readonly fullName: string;
-	readonly colourClass: string;
-	readonly cells: readonly { readonly shareText: string; readonly votesText: string }[];
-}
-
 export interface ChartLayout {
 	readonly width: number;
 	readonly height: number;
