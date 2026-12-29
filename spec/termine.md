@@ -429,6 +429,13 @@ JSON files are validated against [spec/api/termine.openapi.yaml](api/termine.ope
   after a join was undone, is as new as the release, however long ago its source
   changed it (`LAST-MODIFIED`, RSS). A series that reaches the far edge of the
   feed's window is no news.
+- **A date that changes its feeds, not its content:** entering a feed that the
+  previous release already had makes the date news in it (`updated_at` is
+  renewed). Entering a feed that release did not have does not: a new feed holds
+  its dates from the first file on, its RSS starts empty, and nothing moves in
+  the feeds beside it. A date that comes back to a feed it once stood in raises
+  its `SEQUENCE`, whatever took it out, because a calendar client may still
+  hold it as cancelled.
 - **Properties:** `DTSTAMP`, `LAST-MODIFIED`, `SEQUENCE`, `SUMMARY`, `DTSTART`,
   `DTEND` only where known (exclusive `+1 day` for multi-day `VALUE=DATE`),
   `LOCATION`, `GEO` where known, `STATUS`, `CATEGORIES` (holding the event's
