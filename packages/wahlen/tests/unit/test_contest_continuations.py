@@ -351,17 +351,21 @@ def test_single_vote_continues_into_second_vote_across_answers_history_places_an
         official_totals={},
     )
 
-    # Dynamic years in single-vote reader notes (1990 and 1994), not on 1998/2002
+    # Dynamic years in single-vote reader notes (1990 and 1994) AND on the transition
+    # election (1998, whose second_vote compares against 1994's single vote), not on 2002.
     want_de = "Bis 1994 hatte man eine Stimme, seit 1998 zwei. Verglichen wird mit der Zweitstimme."
     want_en = "Until 1994 voters had one vote, since 1998 two. Comparisons are made against the second vote."
+    want_note = {"de": want_de, "en": want_en}
     a90 = get_election(data, SAMPLE_AREA.ars, "landtagswahl-1990")
     a94 = get_election(data, SAMPLE_AREA.ars, "landtagswahl-1994")
     a98 = get_election(data, SAMPLE_AREA.ars, "landtagswahl-1998")
+    a02 = get_election(data, SAMPLE_AREA.ars, "landtagswahl-2002")
     assert a90["result"][0]["kind"] == "single"
     assert a94["result"][0]["kind"] == "single"
-    assert {"de": want_de, "en": want_en} in a90["notes"]
-    assert {"de": want_de, "en": want_en} in a94["notes"]
-    assert "notes" not in a98
+    assert want_note in a90["notes"]
+    assert want_note in a94["notes"]
+    assert want_note in a98["notes"]
+    assert "notes" not in a02
 
     # 1998 second_vote compares against 1994 single (municipality AND places), including gone + findings
     sec98 = next(c for c in a98["result"] if c["kind"] == "second_vote")
@@ -387,8 +391,10 @@ def test_single_vote_continues_into_second_vote_across_answers_history_places_an
     assert nord_alp98["comparison"]["with"] == "landtagswahl-1994"
     assert nord_alp98["comparison"]["points"] == -15.0  # 45% - 60%
 
-    # History has ONE second_vote series (1990..2002, no 'single' tab), first_vote starts 1998
+    # History has ONE second_vote series (1990..2002, no 'single' tab), carries the
+    # continuation note, and marks single-vote points with source_contest='single'.
     hist = get_history(data, SAMPLE_AREA.ars, "state")
+    assert want_note in hist["notes"]
     assert {s["contest"] for s in hist["series"]} == {"second_vote", "first_vote"}
     alp_sec = next(
         s for s in hist["series"] if s["party"]["key"] == "alp" and s["contest"] == "second_vote"
@@ -399,6 +405,7 @@ def test_single_vote_continues_into_second_vote_across_answers_history_places_an
         "landtagswahl-1998",
         "landtagswahl-2002",
     ]
+    assert [p.get("source_contest") for p in alp_sec["points"]] == ["single", "single", None, None]
     pt98 = next(p for p in alp_sec["points"] if p["election"] == "landtagswahl-1998")
     assert pt98["joined"] is True
     assert pt98["comparison"]["with"] == "landtagswahl-1994"
@@ -411,8 +418,9 @@ def test_single_vote_continues_into_second_vote_across_answers_history_places_an
         "landtagswahl-1998",
         "landtagswahl-2002",
     ]
+    assert [p.get("source_contest") for p in alp_first["points"]] == [None, None]
 
-    # Reference series also spans 1990..2002 as one joined second_vote line
+    # Reference series also spans 1990..2002 as one joined second_vote line with source_contest
     ref_sec = next(
         s
         for s in hist["reference_series"][0]["series"]
@@ -424,17 +432,37 @@ def test_single_vote_continues_into_second_vote_across_answers_history_places_an
         "landtagswahl-1998",
         "landtagswahl-2002",
     ]
+    assert [p.get("source_contest") for p in ref_sec["points"]] == ["single", "single", None, None]
     assert next(p for p in ref_sec["points"] if p["election"] == "landtagswahl-1998")["joined"]
 
-    # Place series, municipality_series and reference_series all unify single -> second_vote
+    # Place series, municipality_series and reference_series all unify single -> second_vote,
+    # carry the continuation note on the state kind entry, and mark source_contest='single'.
     nord_place = get_place(data, SAMPLE_AREA.ars, "nord")
     st_kind = next(k for k in nord_place["kinds"] if k["kind"] == "state")
+    assert want_note in st_kind["notes"]
     assert {s["contest"] for s in st_kind["series"]} == {"second_vote", "first_vote"}
     assert {s["contest"] for s in st_kind["municipality_series"]} == {"second_vote", "first_vote"}
     assert {s["contest"] for s in st_kind["reference_series"][0]["series"]} == {
         "second_vote",
         "first_vote",
     }
+    nord_ref_alp = next(
+        s
+        for s in st_kind["reference_series"][0]["series"]
+        if s["party"]["key"] == "alp" and s["contest"] == "second_vote"
+    )
+    assert [p["election"] for p in nord_ref_alp["points"]] == [
+        "landtagswahl-1990",
+        "landtagswahl-1994",
+        "landtagswahl-1998",
+        "landtagswahl-2002",
+    ]
+    assert [p.get("source_contest") for p in nord_ref_alp["points"]] == [
+        "single",
+        "single",
+        None,
+        None,
+    ]
 
 
 def test_empty_continuation_registry_leaves_single_vote_separate() -> None:
