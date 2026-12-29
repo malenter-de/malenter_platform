@@ -66,7 +66,7 @@ export interface SeatStripInput {
 	readonly id: string;
 	readonly total: number;
 	readonly majority: number;
-	readonly segments: readonly { readonly key: string; readonly seats: number; readonly isNeutral?: boolean }[];
+	readonly segments: readonly { readonly key: string; readonly seats: number }[];
 }
 
 export interface SeatStripSegmentLayout {
@@ -430,13 +430,12 @@ export function computeSeatStripLayouts(councils: readonly SeatStripInput[]): Se
 		const majorityLeftPct = round2((Math.min(c.majority, safeTotal) / safeTotal) * 100);
 		const segments: SeatStripSegmentLayout[] = c.segments.map((seg) => {
 			const segPct = round2((seg.seats / safeTotal) * 100);
-			const isNeutral = Boolean(seg.isNeutral);
 			return {
 				key: seg.key,
 				seats: seg.seats,
 				widthPct: segPct,
-				showIcon: isNeutral || segPct >= 10.5,
-				showCount: isNeutral ? segPct >= 11.5 : segPct >= 5.5,
+				showIcon: segPct >= 10.5,
+				showCount: true,
 			};
 		});
 		return { id: c.id, widthPct, majorityLeftPct, segments };

@@ -7,15 +7,12 @@ import type { HemicycleLayout } from "./hemicycle-geometry.ts";
 
 export interface CouncilSeatRow {
 	readonly name: string;
-	readonly partyKey: string | null;
 	readonly seats: number;
-	readonly directSeats: number | null;
 	readonly colourClass: string;
 	readonly shape: MarkerShape;
 }
 
 export interface CouncilCompareRow {
-	readonly key: string;
 	readonly name: string;
 	readonly colourClass: string;
 	readonly shape: MarkerShape | null;
@@ -36,21 +33,17 @@ export interface CouncilCompareTable {
 }
 
 export interface CouncilStripGroup {
-	readonly key: string;
 	readonly name: string;
 	readonly seats: number;
 	readonly colourClass: string;
 	readonly isNeutral: boolean;
 	readonly shape: MarkerShape;
-	readonly widthPct: number;
 	readonly showIcon: boolean;
 	readonly showCount: boolean;
 }
 
 export interface CouncilStripItem {
-	readonly id: string;
 	readonly isCurrent: boolean;
-	readonly electionSlug: string;
 	readonly electionHref: string | null;
 	readonly year: string;
 	readonly total: number;
@@ -65,7 +58,6 @@ export interface CouncilStripItem {
 
 export interface CouncilMemberItem {
 	readonly name: string;
-	readonly group: string;
 	readonly role: string | null;
 	readonly sinceFormatted: string | null;
 	readonly sinceIso: string | null;
@@ -77,7 +69,6 @@ export interface CouncilMemberItem {
 
 export interface CouncilMemberGroup {
 	readonly name: string;
-	readonly seats: number | null;
 	readonly seatsLabel: string | null;
 	readonly colourClass: string;
 	readonly shape: MarkerShape | null;
@@ -99,7 +90,6 @@ export interface ElsewhereCard {
 	readonly levelLabel: string;
 	readonly title: string;
 	readonly url: string;
-	readonly host: string;
 	readonly openLabel: string;
 	readonly openAria: string;
 }
@@ -107,11 +97,8 @@ export interface ElsewhereCard {
 export interface CouncilViewModel {
 	readonly municipality: string;
 	readonly sentence: SentenceModel | null;
-	readonly electionDateIso: string | null;
 	readonly electionDateFormatted: string | null;
-	readonly electionYear: string;
 	readonly asOfFormatted: string;
-	readonly asOfIso: string;
 	readonly sourceUrl: string;
 	readonly sourceHost: string;
 	readonly sourceOpenLabel: string;

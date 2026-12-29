@@ -217,7 +217,7 @@
 	align-items: center;
 	justify-content: center;
 	gap: 0.2rem;
-	min-width: 0;
+	min-width: 14px;
 	background: var(--wa-party-color);
 	color: var(--surface);
 	font-weight: 680;
@@ -226,10 +226,6 @@
 	overflow: hidden;
 	print-color-adjust: exact;
 	-webkit-print-color-adjust: exact;
-}
-
-.council-section .seat-strip-seg.is-neutral {
-	min-width: 11px;
 }
 
 .council-section .seg-count {
@@ -453,8 +449,7 @@
 }
 
 @media print {
-	.council-section .csv-link,
-	.council-section .strip-source-link {
+	.council-section .csv-link {
 		display: none;
 	}
 

@@ -183,7 +183,6 @@ function buildCompareTable(params: {
 					: c.noSeat;
 
 		return {
-			key,
 			name: group.name,
 			colourClass: resolvePartyColourClass(group.party_key, partyMap),
 			shape: shapeByKey.get(key) ?? null,
@@ -203,7 +202,6 @@ function buildCompareTable(params: {
 			const key = stableGroupKey(prevGroup);
 			const currentIsNotStated = prevGroup.party_key === null;
 			rows.push({
-				key: `gone:${key}`,
 				name: prevGroup.name,
 				colourClass: resolvePartyColourClass(prevGroup.party_key, partyMap),
 				shape: shapeByKey.get(key) ?? null,
@@ -275,9 +273,7 @@ export function buildCouncilViewModel(
 		const shape = currentShapes[idx] ?? "circle";
 		return {
 			name: group.name,
-			partyKey: group.party_key,
 			seats: group.seats,
-			directSeats: group.direct_seats,
 			colourClass,
 			shape,
 		};
@@ -319,7 +315,6 @@ export function buildCouncilViewModel(
 			segments: rc.seats.groups.map((g) => ({
 				key: stableGroupKey(g),
 				seats: g.seats,
-				isNeutral: resolvePartyColourClass(g.party_key, partyMap) === "party-neutral",
 			})),
 		})),
 	);
@@ -333,9 +328,7 @@ export function buildCouncilViewModel(
 				? formatSourceLinkLabel(rc.sourceUrl, locale, fill(c.earlierSourceLink, { year: rc.year, host: sourceHost }))
 				: null;
 		return {
-			id: rc.id,
 			isCurrent: rc.isCurrent,
-			electionSlug: rc.electionSlug,
 			electionHref: rc.electionHref,
 			year: rc.year,
 			total: rc.seats.total,
@@ -350,13 +343,11 @@ export function buildCouncilViewModel(
 				const colourClass = resolvePartyColourClass(g.party_key, partyMap);
 				const seg = lay?.segments[gIdx];
 				return {
-					key,
 					name: g.name,
 					seats: g.seats,
 					colourClass,
 					isNeutral: colourClass === "party-neutral",
 					shape: shapeByKey.get(key) ?? "circle",
-					widthPct: seg?.widthPct ?? 0,
 					showIcon: seg?.showIcon ?? false,
 					showCount: seg?.showCount ?? true,
 				};
@@ -374,7 +365,6 @@ export function buildCouncilViewModel(
 	for (const member of council.members) {
 		const item: CouncilMemberItem = {
 			name: member.name,
-			group: member.group,
 			role: member.role ? member.role[locale] : null,
 			sinceFormatted: member.since ? formatIsoDate(member.since, locale) : null,
 			sinceIso: member.since,
@@ -398,7 +388,6 @@ export function buildCouncilViewModel(
 			row.seats === 1 ? c.groupSeatsSingular : fill(c.groupSeatsPlural, { count: formatCount(row.seats, locale) });
 		memberGroups.push({
 			name: row.name,
-			seats: row.seats,
 			seatsLabel,
 			colourClass: row.colourClass,
 			shape: row.shape,
@@ -409,7 +398,6 @@ export function buildCouncilViewModel(
 		if (placedGroups.has(groupName)) continue;
 		memberGroups.push({
 			name: groupName,
-			seats: null,
 			seatsLabel: null,
 			colourClass: "party-neutral",
 			shape: null,
@@ -452,7 +440,6 @@ export function buildCouncilViewModel(
 			levelLabel: c.levels[item.level],
 			title,
 			url: item.url,
-			host,
 			openLabel,
 			openAria: fill(c.elsewhereOpenAria, { label: openLabel, title }),
 		};
@@ -464,11 +451,8 @@ export function buildCouncilViewModel(
 	return {
 		municipality: council.area.name,
 		sentence,
-		electionDateIso,
 		electionDateFormatted,
-		electionYear,
 		asOfFormatted: formatIsoDate(council.as_of, locale),
-		asOfIso: council.as_of,
 		sourceUrl: council.source_url,
 		sourceHost,
 		sourceOpenLabel: formatSourceLinkLabel(council.source_url, locale, fill(c.sourceOpenLink, { host: sourceHost })),

@@ -440,8 +440,9 @@ test("buildCouncilViewModel keeps null since/profile/direct_seats truthful, unif
 	});
 	for (let i = 0; i < vmDe.seatRows.length; i++) {
 		const row = vmDe.seatRows[i];
+		const partyKey = councilWithLost.seats.groups[i]?.party_key;
 		assert.equal(row.shape, electionSeatShapes[i], `Shape for ${row.name} must match ElectionView SeatsSummary`);
-		const histPanel = historyModel.panels.find((p) => p.partyKey === row.partyKey);
+		const histPanel = partyKey ? historyModel.panels.find((p) => p.partyKey === partyKey) : undefined;
 		if (histPanel) {
 			assert.equal(row.shape, histPanel.markerShape, `Shape for ${row.name} must match History TrendPanels`);
 		}

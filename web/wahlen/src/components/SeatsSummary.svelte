@@ -80,7 +80,6 @@ const stripLayout = $derived(
 			segments: seats.groups.map((g) => ({
 				key: g.party_key ?? `unmapped:${g.name}`,
 				seats: g.seats,
-				isNeutral: resolvePartyColourClass(g.party_key, partyMap) === "party-neutral",
 			})),
 		},
 	])[0],
@@ -124,12 +123,7 @@ const groupItems = $derived(
 					style={`flex: ${item.group.seats} 1 0`}
 				>
 					{#if item.showIcon}
-						<PartyShapeMark
-							shape={item.shape}
-							colourClass={item.colourClass}
-							size={item.showCount ? 11 : 9}
-							inverted={true}
-						/>
+						<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={11} inverted={true} />
 					{/if}
 					{#if item.showCount}
 						<span class="seat-seg-count tnum">{item.group.seats}</span>
@@ -249,7 +243,7 @@ const groupItems = $derived(
 	align-items: center;
 	justify-content: center;
 	gap: 0.22rem;
-	min-width: 0;
+	min-width: 14px;
 	background: var(--wa-party-color);
 	color: var(--surface);
 	font-weight: 680;
@@ -258,10 +252,6 @@ const groupItems = $derived(
 	overflow: hidden;
 	print-color-adjust: exact;
 	-webkit-print-color-adjust: exact;
-}
-
-.seat-segment.is-neutral {
-	min-width: 11px;
 }
 
 .seat-seg-count {
