@@ -248,6 +248,7 @@ def build_reference_series(
 ) -> dict[str, Any]:
     """Build one ``ReferenceSeries`` entry for ``area`` matching ``allowed_party_contests``."""
     ref_slices: list[SeriesElectionSlice] = []
+    uncut_contest_entries: list[dict[str, Any]] = []
     available_dates: dict[tuple[str, ContestKind], set[date]] = {}
     for slug, kind, election_date, target_contests, ref in area_entries:
         if ref is None:
@@ -256,10 +257,53 @@ def build_reference_series(
         basis_by_contest: dict[ContestKind, Basis] = {}
         turnout_by_contest: dict[ContestKind, dict[str, Any]] = {}
         first_basis: Basis | None = None
+        iso_date = election_date.isoformat()
         for c_kind, target_basis in target_contests:
             rc = ref.contest_for(c_kind, target_basis)
             if rc is None:
                 continue
+            uncut_opts: list[dict[str, Any]] = []
+            for ropt in rc.options:
+                if ropt.party_key is not None:
+                    pa = party_registry.parties_by_key.get(ropt.party_key)
+                    if pa is not None and pa.kind == "group":
+                        continue
+                    pname: str | None = (
+                        None
+                        if pa is not None and ropt.printed_short in (pa.short_name, pa.name)
+                        else ropt.printed_short
+                    )
+                elif ropt.alliance_key is not None and ropt.member_party_keys:
+                    rep_key = next(
+                        (
+                            mk
+                            for mk in ropt.member_party_keys
+                            if (mk, c_kind) in allowed_party_contests
+                        ),
+                        ropt.member_party_keys[0],
+                    )
+                    pa = party_registry.parties_by_key.get(rep_key)
+                    pname = ropt.printed_short
+                else:
+                    pa = None
+                    pname = ropt.printed_short
+                uncut_opts.append(
+                    {
+                        "party": None if pa is None else pa.to_dict(),
+                        "printed_name": pname,
+                        "votes": ropt.votes,
+                        "share_percent": ropt.share_percent,
+                    }
+                )
+            if uncut_opts:
+                uncut_contest_entries.append(
+                    {
+                        "contest": c_kind,
+                        "election": slug,
+                        "date": iso_date,
+                        "options": uncut_opts,
+                    }
+                )
             for pkey in rc.by_lookup_party:
                 if (pkey, c_kind) in allowed_party_contests:
                     available_dates.setdefault((pkey, c_kind), set()).add(election_date)
@@ -325,7 +369,7 @@ def build_reference_series(
     return {
         "area": area.to_dict(),
         "series": series,
-        "findings": compute_series_findings(series),
+        "findings": compute_series_findings(series, contest_entries=uncut_contest_entries),
     }
 
 
