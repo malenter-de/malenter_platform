@@ -18,30 +18,37 @@ async function loadFixture() {
 	return { catalogue, council };
 }
 
-test("M4: small neutral seat segments (e.g. 2/27 and 1/27) always get showIcon = true", async () => {
+test("Decisions #6: every seat strip segment shows its seat number, and its mark beside it only where both fit", async () => {
 	const layouts = computeSeatStripLayouts([
 		{
 			id: "muni-2008",
 			total: 27,
 			majority: 14,
 			segments: [
-				{ key: "cdu", seats: 12, isNeutral: false },
-				{ key: "spd", seats: 7, isNeutral: false },
-				{ key: "fdp", seats: 3, isNeutral: false },
-				{ key: "fwm", seats: 2, isNeutral: true },
-				{ key: "gruene", seats: 2, isNeutral: false },
-				{ key: "umb", seats: 1, isNeutral: true },
+				{ key: "cdu", seats: 12 },
+				{ key: "spd", seats: 7 },
+				{ key: "fdp", seats: 3 },
+				{ key: "fwm", seats: 2 },
+				{ key: "gruene", seats: 2 },
+				{ key: "umb", seats: 1 },
 			],
 		},
 	]);
 	const segs = layouts[0].segments;
+	for (const seg of segs) {
+		assert.equal(seg.showCount, true, `Segment ${seg.key} (${seg.seats}/27) must ALWAYS show its seat count`);
+	}
+	const cdu = segs.find((s) => s.key === "cdu");
+	const fdp = segs.find((s) => s.key === "fdp");
 	const fwm = segs.find((s) => s.key === "fwm");
 	const umb = segs.find((s) => s.key === "umb");
-	assert.ok(fwm && umb);
-	assert.equal(fwm.showIcon, true, "2/27 neutral segment must show its marker icon");
-	assert.equal(umb.showIcon, true, "1/27 neutral segment must show its marker icon");
+	assert.ok(cdu && fdp && fwm && umb);
+	assert.equal(cdu.showIcon, true, "12/27 wide segment fits both mark and number");
+	assert.equal(fdp.showIcon, true, "3/27 (11.1%) wide segment fits both mark and number");
+	assert.equal(fwm.showIcon, false, "2/27 (7.4%) narrow segment shows number only, not cramped mark");
+	assert.equal(umb.showIcon, false, "1/27 (3.7%) narrow segment shows number only, not cramped mark");
 
-	// Also verify buildCouncilViewModel wires isNeutral into strip layouts.
+	// Also verify buildCouncilViewModel preserves showCount = true on every strip group.
 	const { catalogue, council } = await loadFixture();
 	const mutated = structuredClone(council);
 	mutated.earlier.push({
@@ -64,9 +71,13 @@ test("M4: small neutral seat segments (e.g. 2/27 and 1/27) always get showIcon =
 	const vm = buildCouncilViewModel(mutated, catalogue, "de");
 	const strip2008 = vm.strips.find((s) => s.year === "2008");
 	assert.ok(strip2008);
-	for (const grp of strip2008.groups.filter((g) => g.isNeutral)) {
-		assert.equal(grp.showIcon, true, `Council 2008 neutral group ${grp.name} must show its marker icon`);
+	for (const grp of strip2008.groups) {
+		assert.equal(grp.showCount, true, `Council 2008 group ${grp.name} must always show its seat number`);
 	}
+	const vmFwm = strip2008.groups.find((g) => g.name === "FWM");
+	const vmUmb = strip2008.groups.find((g) => g.name === "UMB");
+	assert.equal(vmFwm?.showIcon, false, "Council 2008 FWM (2/27) shows number only");
+	assert.equal(vmUmb?.showIcon, false, "Council 2008 UMB (1/27) shows number only");
 });
 
 test("L1: combined earlier group (party_key: null) is shown as not stated ('–'), never 'kein Sitz' / 'no seat'", async () => {

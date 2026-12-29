@@ -55,10 +55,10 @@ const DYNAMIC_COPY_PARENTS = new Set([
 	"fileDescriptions",
 ]);
 
-test("L2: every exported symbol and type in src/lib/ (outside generated api/) is referenced outside its definition", () => {
+test("L1/L2: every exported symbol and type in src/ (outside generated api/) is referenced outside its definition", () => {
 	const unused = [];
 	for (const [rel, txt] of sourceByRel.entries()) {
-		if (!rel.startsWith("lib/") || rel.startsWith("lib/api/") || !rel.endsWith(".ts")) continue;
+		if (!rel.endsWith(".ts") || rel.endsWith(".d.ts") || rel.startsWith("lib/api/")) continue;
 		for (const m of txt.matchAll(
 			/^export\s+(?:async\s+)?(?:interface|type|function|const|class)\s+([A-Za-z0-9_]+)/gm,
 		)) {
@@ -73,13 +73,13 @@ test("L2: every exported symbol and type in src/lib/ (outside generated api/) is
 			}
 		}
 	}
-	assert.deepEqual(unused, [], `Unused exports/types in src/lib/: ${unused.join(", ")}`);
+	assert.deepEqual(unused, [], `Unused exports/types in src/: ${unused.join(", ")}`);
 });
 
-test("L2: every non-dictionary copy key across all src/copy/*de.ts files is referenced in src/", () => {
+test("L1/L2: every non-dictionary copy key across all src/copy/*(de|en).ts files is referenced in src/", () => {
 	const unused = [];
 	for (const [rel, txt] of sourceByRel.entries()) {
-		if (!rel.startsWith("copy/") || !rel.endsWith("de.ts")) continue;
+		if (!rel.startsWith("copy/") || !(rel.endsWith("de.ts") || rel.endsWith("en.ts"))) continue;
 		const stack = [];
 		for (const line of txt.split("\n")) {
 			const m = line.match(/^(\t+)([A-Za-z0-9_]+):\s*(\{)?/);
@@ -136,14 +136,48 @@ test("L2: every CSS class in src/styles/ and component <style> blocks is referen
 	assert.deepEqual(unused, [], `Unused CSS classes: ${unused.join(", ")}`);
 });
 
-test("L2: every field on CouncilChangeRow is read by CouncilView", () => {
+test("Review 2 L1: every field on every interface in council-types.ts is read by its view/component", () => {
 	const typesSrc = sourceByRel.get("lib/council-types.ts") ?? "";
-	const ifaceBlock = typesSrc.match(/export interface CouncilChangeRow\s*\{([\s\S]*?)\}/)?.[1] ?? "";
-	assert.ok(ifaceBlock.length > 0, "CouncilChangeRow interface must exist");
-	const fields = [...ifaceBlock.matchAll(/readonly\s+([A-Za-z0-9_]+)\s*:/g)].map((m) => m[1]);
-	assert.ok(fields.length > 0);
-
 	const councilViewSrc = sourceByRel.get("views/CouncilView.astro") ?? "";
-	const unusedFields = fields.filter((field) => !new RegExp(`\\bchange\\.${field}\\b`).test(councilViewSrc));
-	assert.deepEqual(unusedFields, [], `Unread CouncilChangeRow fields in CouncilView: ${unusedFields.join(", ")}`);
+	const hemicycleSrc = sourceByRel.get("components/CouncilHemicycle.svelte") ?? "";
+	const homeCouncilSrc = sourceByRel.get("components/home/HomeCouncilCard.astro") ?? "";
+
+	const stripsSection =
+		councilViewSrc.match(/data-council-earlier[\s\S]*?(?=data-council-members)/)?.[0] ?? councilViewSrc;
+	const membersSection =
+		councilViewSrc.match(/data-council-members[\s\S]*?(?=data-council-changes)/)?.[0] ?? councilViewSrc;
+
+	// Map each interface in council-types.ts to the variable names + consumer sections that read it.
+	const interfaceConsumers = {
+		CouncilSeatRow: { src: `${hemicycleSrc}\n${councilViewSrc}`, vars: ["row", "item"] },
+		CouncilCompareRow: { src: councilViewSrc, vars: ["row"] },
+		CouncilCompareTable: { src: councilViewSrc, vars: ["compareTable"] },
+		CouncilStripGroup: { src: stripsSection, vars: ["grp"] },
+		CouncilStripItem: { src: stripsSection, vars: ["strip", "s"] },
+		CouncilMemberItem: { src: membersSection, vars: ["member"] },
+		CouncilMemberGroup: { src: membersSection, vars: ["grp"] },
+		CouncilChangeRow: { src: councilViewSrc, vars: ["change", "ch"] },
+		ElsewhereCard: { src: councilViewSrc, vars: ["card"] },
+		CouncilViewModel: { src: `${councilViewSrc}\n${homeCouncilSrc}`, vars: ["vm"] },
+	};
+
+	const unusedFields = [];
+	const seenInterfaces = [];
+	for (const m of typesSrc.matchAll(/export interface ([A-Za-z0-9_]+)\s*\{([\s\S]*?)\}/g)) {
+		const ifaceName = m[1];
+		seenInterfaces.push(ifaceName);
+		const consumer = interfaceConsumers[ifaceName];
+		assert.ok(consumer, `Interface ${ifaceName} in council-types.ts must have a registered consumer check`);
+		const fields = [...m[2].matchAll(/readonly\s+([A-Za-z0-9_]+)\s*:/g)].map((fm) => fm[1]);
+		assert.ok(fields.length > 0, `Interface ${ifaceName} must declare fields`);
+		const varGroup = consumer.vars.join("|");
+		for (const field of fields) {
+			const re = new RegExp(`\\b(?:${varGroup})\\.${field}\\b`);
+			if (!re.test(consumer.src)) {
+				unusedFields.push(`${ifaceName}.${field}`);
+			}
+		}
+	}
+	assert.ok(seenInterfaces.length >= 10, `Expected >= 10 interfaces in council-types.ts, got ${seenInterfaces.length}`);
+	assert.deepEqual(unusedFields, [], `Unread council-types.ts fields: ${unusedFields.join(", ")}`);
 });

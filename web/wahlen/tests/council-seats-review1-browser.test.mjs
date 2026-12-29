@@ -66,7 +66,7 @@ after(async () => {
 	if (tmpBase) await rm(tmpBase, { recursive: true, force: true });
 });
 
-test("M4 (browser): every neutral segment in a seat bar or council strip with >= 2 neutral groups renders svg[data-marker-shape]", async (t) => {
+test("Decisions #6 (browser): every segment in a seat bar or council strip shows its seat number, and its mark beside it only where both fit", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
@@ -75,58 +75,78 @@ test("M4 (browser): every neutral segment in a seat bar or council strip with >=
 	await browser.setViewport(390, 900);
 	await browser.goto(`${server.origin}/wahl/gemeindewahl-2023/`);
 	const electionBar = await browser.eval(`(() => {
-		const segs = [...document.querySelectorAll("[data-seats-summary] .seat-segment.is-neutral")];
-		return segs.map((seg) => {
-			const svg = seg.querySelector("svg[data-marker-shape]");
-			const rect = svg ? svg.getBoundingClientRect() : null;
-			return {
-				shape: seg.getAttribute("data-seat-bar-shape"),
-				hasSvg: Boolean(svg),
-				svgWidth: rect ? rect.width : 0,
-			};
-		});
+		const segs = [...document.querySelectorAll("[data-seats-summary] .seat-segment")];
+		return segs.map((seg) => ({
+			shape: seg.getAttribute("data-seat-bar-shape"),
+			countText: seg.querySelector(".seat-seg-count")?.textContent?.trim() ?? "",
+			hasSvg: Boolean(seg.querySelector("svg[data-marker-shape]")),
+		}));
 	})()`);
-	assert.ok(electionBar.length >= 2, `Expected >= 2 neutral segments on election seat bar, got ${electionBar.length}`);
-	for (const seg of electionBar) {
-		assert.equal(
-			seg.hasSvg,
-			true,
-			`Election seat bar neutral segment (${seg.shape}) must render svg[data-marker-shape]`,
-		);
-		assert.ok(seg.svgWidth >= 7, `Election seat bar neutral segment (${seg.shape}) svg must be visible`);
-	}
+	assert.equal(electionBar.length, 6, `Expected 6 segments on election seat bar, got ${electionBar.length}`);
+	assert.deepEqual(
+		electionBar.map((s) => s.countText),
+		["12", "7", "3", "2", "2", "1"],
+		"Every election seat bar segment must display its seat number",
+	);
+	assert.deepEqual(
+		electionBar.map((s) => s.hasSvg),
+		[true, true, true, false, false, false],
+		"Mark appears beside number only on segments wide enough for both",
+	);
 
 	await browser.goto(`${server.origin}/gemeindevertretung/`);
-	const councilStrips = await browser.eval(`(() => {
-		const out = [];
-		for (const strip of document.querySelectorAll("[data-council-strip]")) {
-			const neutrals = [...strip.querySelectorAll(".seat-strip-seg.is-neutral")];
-			if (neutrals.length < 2) continue;
-			out.push({
-				year: strip.getAttribute("data-council-strip"),
-				segments: neutrals.map((seg) => {
-					const svg = seg.querySelector("svg[data-marker-shape]");
-					const rect = svg ? svg.getBoundingClientRect() : null;
-					return {
-						shape: seg.getAttribute("data-strip-shape"),
-						hasSvg: Boolean(svg),
-						svgWidth: rect ? rect.width : 0,
-					};
-				}),
-			});
-		}
-		return out;
+	const strip2008 = await browser.eval(`(() => {
+		const strip = document.querySelector('[data-council-strip="2008"]');
+		if (!strip) return [];
+		return [...strip.querySelectorAll(".seat-strip-seg")].map((seg) => ({
+			shape: seg.getAttribute("data-strip-shape"),
+			countText: seg.querySelector(".seg-count")?.textContent?.trim() ?? "",
+			hasSvg: Boolean(seg.querySelector("svg[data-marker-shape]")),
+		}));
 	})()`);
-	assert.ok(councilStrips.length >= 1, "Expected at least one council strip with >= 2 neutral segments");
-	for (const strip of councilStrips) {
-		for (const seg of strip.segments) {
+	assert.equal(strip2008.length, 6, `Expected 6 segments on 2008 council strip, got ${strip2008.length}`);
+	assert.deepEqual(
+		strip2008.map((s) => s.countText),
+		["12", "7", "3", "2", "2", "1"],
+		"Every council strip segment must display its seat number",
+	);
+	assert.deepEqual(
+		strip2008.map((s) => s.hasSvg),
+		[true, true, true, false, false, false],
+		"Council strip mark appears beside number only where both fit",
+	);
+});
+
+test("Review 2 L4 (browser): in print media every council strip that has a source link on screen stays visible", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	await browser.setViewport(1280, 900);
+	try {
+		for (const route of ["/gemeindevertretung/", "/en/municipal-council/"]) {
+			await browser.send("Emulation.setEmulatedMedia", { media: "screen" });
+			await browser.goto(`${server.origin}${route}`);
+			const screenCount = await browser.eval(`(() => {
+				return [...document.querySelectorAll("[data-council-strip] .strip-source-link")]
+					.filter((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0).length;
+			})()`);
+			assert.ok(screenCount >= 1, `${route}: expected >= 1 visible strip source link on screen, got ${screenCount}`);
+
+			await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+			const printCount = await browser.eval(`(() => {
+				return [...document.querySelectorAll("[data-council-strip] .strip-source-link")]
+					.filter((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0).length;
+			})()`);
 			assert.equal(
-				seg.hasSvg,
-				true,
-				`Council strip ${strip.year} neutral segment (${seg.shape}) must render svg[data-marker-shape]`,
+				printCount,
+				screenCount,
+				`${route}: every strip source link visible on screen (${screenCount}) must remain visible in print (got ${printCount})`,
 			);
-			assert.ok(seg.svgWidth >= 7, `Council strip ${strip.year} neutral segment (${seg.shape}) svg must be visible`);
 		}
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "screen" });
 	}
 });
 
