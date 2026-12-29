@@ -53,7 +53,9 @@ export function panelOverlapCheckExpr(view) {
 		if ("${view}" !== "all") {
 			for (const panel of activeView.querySelectorAll("[data-trend-panel], [data-trend-change-panel]")) {
 				const els = [
-					...panel.querySelectorAll(".tp-name, .tp-val:not([hidden]), .tp-ref-item, .tp-first-lb, .tp-xax span, .tp-clabel"),
+					...panel.querySelectorAll(
+						".tp-name, .tp-val:not([hidden]), .tp-ref-item, .tp-first-lb, .tp-gy-lb, .tp-cgy-lb, .tp-xax span, .tp-clabel",
+					),
 				].filter((el) => {
 					const cs = getComputedStyle(el);
 					return cs.display !== "none" && cs.visibility !== "hidden" && el.getBoundingClientRect().width > 0;
@@ -200,42 +202,47 @@ export function firstLabelSvgCollisionExpr() {
 
 		const collisions = [];
 		for (const panel of document.querySelectorAll('[data-trend-view="share"] [data-trend-panel]')) {
-			const lb = panel.querySelector(".tp-first-lb");
 			const svg = panel.querySelector("svg.tp-share-svg");
-			if (!lb || !svg) continue;
-			const lr = lb.getBoundingClientRect();
+			if (!svg) continue;
 			const sr = svg.getBoundingClientRect();
-			if (lr.width <= 0 || sr.width <= 0) continue;
+			if (sr.width <= 0) continue;
 			const party = panel.getAttribute("data-trend-panel") ?? "?";
-			const text = lb.textContent.trim();
-
-			// 1. Check against all visible markers & dots in the panel SVG.
-			for (const m of svg.querySelectorAll(".tp-marker, .tp-dot-muni, .tp-dot-ref, .tp-sel-ring.is-selected-year")) {
-				const mr = m.getBoundingClientRect();
-				if (mr.width > 0 && rectHits(lr, mr)) {
-					collisions.push({ party, text, hit: m.getAttribute("class") });
-					break;
-				}
-			}
-
-			// 2. Check against every rendered path segment (own, municipality, reference lines) in screen px.
+			const labels = [...panel.querySelectorAll(".tp-first-lb, .tp-gy-lb")].filter(
+				(el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0,
+			);
+			if (labels.length === 0) continue;
 			const vb = svg.viewBox.baseVal;
 			const sx = sr.width / vb.width;
 			const sy = sr.height / vb.height;
-			for (const p of svg.querySelectorAll("path.tp-line-own, path.tp-line-muni, path.tp-line-ref")) {
-				const d = p.getAttribute("d") ?? "";
-				const tokens = d.match(/[ML]\\s*[-0-9.]+\\s+[-0-9.]+/g) ?? [];
-				let prev = null;
-				for (const tok of tokens) {
-					const parts = tok.trim().split(/\\s+/);
-					const cmd = parts[0];
-					const x = sr.left + Number(parts[1]) * sx;
-					const y = sr.top + Number(parts[2]) * sy;
-					if (cmd === "L" && prev && segHitsBox(prev[0], prev[1], x, y, lr)) {
-						collisions.push({ party, text, hit: p.getAttribute("class") });
+			for (const lb of labels) {
+				const lr = lb.getBoundingClientRect();
+				const text = lb.textContent.trim();
+
+				// 1. Check against all visible markers & dots in the panel SVG.
+				for (const m of svg.querySelectorAll(".tp-marker, .tp-dot-muni, .tp-dot-ref, .tp-sel-ring.is-selected-year")) {
+					const mr = m.getBoundingClientRect();
+					if (mr.width > 0 && rectHits(lr, mr)) {
+						collisions.push({ party, text, hit: m.getAttribute("class") });
 						break;
 					}
-					prev = [x, y];
+				}
+
+				// 2. Check against every rendered path segment (own, municipality, reference lines) in screen px.
+				for (const p of svg.querySelectorAll("path.tp-line-own, path.tp-line-muni, path.tp-line-ref")) {
+					const d = p.getAttribute("d") ?? "";
+					const tokens = d.match(/[ML]\\s*[-0-9.]+\\s+[-0-9.]+/g) ?? [];
+					let prev = null;
+					for (const tok of tokens) {
+						const parts = tok.trim().split(/\\s+/);
+						const cmd = parts[0];
+						const x = sr.left + Number(parts[1]) * sx;
+						const y = sr.top + Number(parts[2]) * sy;
+						if (cmd === "L" && prev && segHitsBox(prev[0], prev[1], x, y, lr)) {
+							collisions.push({ party, text, hit: p.getAttribute("class") });
+							break;
+						}
+						prev = [x, y];
+					}
 				}
 			}
 		}
