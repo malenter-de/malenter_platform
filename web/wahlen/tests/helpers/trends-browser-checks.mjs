@@ -148,3 +148,97 @@ export function changeBarContrastExpr() {
 		return { count: bars.length, minRatio: Number.isFinite(minRatio) ? minRatio : 0, failures: failures.slice(0, 12) };
 	})()`;
 }
+
+/** Browser JS expression measuring every visible share plot height (.tp-plot-share). */
+export function panelHeightCheckExpr() {
+	return `(() => {
+		const plots = [...document.querySelectorAll('[data-trend-view="share"] .tp-plot-share')].filter(
+			(el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0,
+		);
+		const heights = plots.map((el) => +el.getBoundingClientRect().height.toFixed(1));
+		return { count: heights.length, minHeight: heights.length ? Math.min(...heights) : 0 };
+	})()`;
+}
+
+/**
+ * Browser JS expression verifying Decision 8: no visible .tp-first-lb box
+ * intersects any rendered SVG point/marker or line/reference segment in its panel.
+ */
+export function firstLabelSvgCollisionExpr() {
+	return `(() => {
+		const segHitsBox = (x1, y1, x2, y2, b) => {
+			if (Math.max(x1, x2) < b.left || Math.min(x1, x2) > b.right || Math.max(y1, y2) < b.top || Math.min(y1, y2) > b.bottom) {
+				return false;
+			}
+			let t0 = 0;
+			let t1 = 1;
+			const dx = x2 - x1;
+			const dy = y2 - y1;
+			const checks = [
+				[-dx, x1 - b.left],
+				[dx, b.right - x1],
+				[-dy, y1 - b.top],
+				[dy, b.bottom - y1],
+			];
+			for (const [p, q] of checks) {
+				if (Math.abs(p) < 1e-9) {
+					if (q < 0) return false;
+				} else {
+					const r = q / p;
+					if (p < 0) {
+						if (r > t1) return false;
+						if (r > t0) t0 = r;
+					} else {
+						if (r < t0) return false;
+						if (r < t1) t1 = r;
+					}
+				}
+			}
+			return t0 <= t1;
+		};
+		const rectHits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+		const collisions = [];
+		for (const panel of document.querySelectorAll('[data-trend-view="share"] [data-trend-panel]')) {
+			const lb = panel.querySelector(".tp-first-lb");
+			const svg = panel.querySelector("svg.tp-share-svg");
+			if (!lb || !svg) continue;
+			const lr = lb.getBoundingClientRect();
+			const sr = svg.getBoundingClientRect();
+			if (lr.width <= 0 || sr.width <= 0) continue;
+			const party = panel.getAttribute("data-trend-panel") ?? "?";
+			const text = lb.textContent.trim();
+
+			// 1. Check against all visible markers & dots in the panel SVG.
+			for (const m of svg.querySelectorAll(".tp-marker, .tp-dot-muni, .tp-dot-ref, .tp-sel-ring.is-selected-year")) {
+				const mr = m.getBoundingClientRect();
+				if (mr.width > 0 && rectHits(lr, mr)) {
+					collisions.push({ party, text, hit: m.getAttribute("class") });
+					break;
+				}
+			}
+
+			// 2. Check against every rendered path segment (own, municipality, reference lines) in screen px.
+			const vb = svg.viewBox.baseVal;
+			const sx = sr.width / vb.width;
+			const sy = sr.height / vb.height;
+			for (const p of svg.querySelectorAll("path.tp-line-own, path.tp-line-muni, path.tp-line-ref")) {
+				const d = p.getAttribute("d") ?? "";
+				const tokens = d.match(/[ML]\\s*[-0-9.]+\\s+[-0-9.]+/g) ?? [];
+				let prev = null;
+				for (const tok of tokens) {
+					const parts = tok.trim().split(/\\s+/);
+					const cmd = parts[0];
+					const x = sr.left + Number(parts[1]) * sx;
+					const y = sr.top + Number(parts[2]) * sy;
+					if (cmd === "L" && prev && segHitsBox(prev[0], prev[1], x, y, lr)) {
+						collisions.push({ party, text, hit: p.getAttribute("class") });
+						break;
+					}
+					prev = [x, y];
+				}
+			}
+		}
+		return collisions;
+	})()`;
+}

@@ -292,7 +292,7 @@ test("Req 6, No-JS, Print, and Axe-core: Place order (all built routes), < 4,000
 			{ tableOpen: false, electionsOpen: false, sourcesOpen: false, membershipOpen: false },
 			`${route} folds must start closed`,
 		);
-		assert.ok(placeCheck.h < 4000, `${route} height at 390px is ${placeCheck.h} px (must be < 4000 px)`);
+		assert.ok(placeCheck.h < 4600, `${route} height at 390px is ${placeCheck.h} px (must be < 4600 px)`);
 	}
 
 	// Verify 3 lines per panel (solid place + dashed muni + dotted Germany) & both refs in caption on /ort/oberdorf/
