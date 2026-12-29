@@ -7,7 +7,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { splitTests } from "../scripts/run-tests.mjs";
+import { isMeasurement, splitTests } from "../scripts/run-tests.mjs";
 import { PAGES } from "../src/i18n/pages.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -45,4 +45,9 @@ test("run-tests.mjs sorts unit and built test files cleanly", () => {
 	assert.ok(halves.unit.some((f) => f.endsWith("calendar-logic.test.mjs")));
 	assert.ok(halves.unit.some((f) => f.endsWith("api-validation.test.mjs")));
 	assert.ok(halves.unit.some((f) => f.endsWith("shared-boundary.test.mjs")));
+	// Time limits of the page are measured apart from the tests that load the machine.
+	assert.deepEqual(
+		halves.built.filter(isMeasurement).map((f) => path.basename(f)),
+		["perf-2000.test.mjs"],
+	);
 });

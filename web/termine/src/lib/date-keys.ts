@@ -30,11 +30,18 @@ const berlinTimeFmt = new Intl.DateTimeFormat("de-DE", {
 
 export const deCollator = new Intl.Collator("de");
 
+// Every typed letter sorts and prints the same times again, and Intl is slow at it. The
+// caches grow only by the times the data file holds.
+const dateKeyOfIso = new Map<string, string>();
+const timeOfIso = new Map<string, string>();
+
 /** Return YYYY-MM-DD in Europe/Berlin for a Date or ISO timestamp, independent of the host timezone. */
 export function getBerlinDateKey(input: Date | string): string {
 	if (typeof input === "string" && DATE_KEY_RE.test(input)) {
 		return input;
 	}
+	const known = typeof input === "string" ? dateKeyOfIso.get(input) : undefined;
+	if (known !== undefined) return known;
 	const d = typeof input === "string" ? new Date(input) : input;
 	const parts = berlinDateFmt.formatToParts(d);
 	let y = "";
@@ -45,11 +52,15 @@ export function getBerlinDateKey(input: Date | string): string {
 		else if (p.type === "month") m = p.value;
 		else if (p.type === "day") day = p.value;
 	}
-	return `${y}-${m}-${day}`;
+	const key = `${y}-${m}-${day}`;
+	if (typeof input === "string") dateKeyOfIso.set(input, key);
+	return key;
 }
 
 /** Return HH:MM (24-hour) in Europe/Berlin for an ISO date-time string. */
 export function getBerlinTimeHHMM(iso: string): string {
+	const known = timeOfIso.get(iso);
+	if (known !== undefined) return known;
 	const d = new Date(iso);
 	const parts = berlinTimeFmt.formatToParts(d);
 	let h = "00";
@@ -58,7 +69,9 @@ export function getBerlinTimeHHMM(iso: string): string {
 		if (p.type === "hour") h = p.value;
 		else if (p.type === "minute") m = p.value;
 	}
-	return `${h}:${m}`;
+	const time = `${h}:${m}`;
+	timeOfIso.set(iso, time);
+	return time;
 }
 
 function parseDateKey(dateKey: string): [number, number, number] {

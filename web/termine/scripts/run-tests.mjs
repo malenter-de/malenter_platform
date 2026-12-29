@@ -23,6 +23,11 @@ export function needsBuiltSite(file, seen = new Set()) {
 	);
 }
 
+/** Whether a test file holds time limits for the page itself (`perf-*.test.mjs`). */
+export function isMeasurement(file) {
+	return path.basename(file).startsWith("perf-");
+}
+
 /** Every test file, sorted into the two halves. */
 export function splitTests(testsDir = path.join(pkgRoot, "tests")) {
 	const halves = { unit: [], built: [] };
@@ -50,9 +55,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 		});
 		if (warmUp.status !== 0) process.exit(warmUp.status ?? 1);
 	}
-	const res = spawnSync(process.execPath, ["--test", "--test-concurrency=4", ...files], {
-		cwd: pkgRoot,
-		stdio: "inherit",
-	});
-	process.exit(res.status ?? 1);
+	// How fast the page answers is measured last and alone: beside three other tests it
+	// measures them as well (CI, 2026-12-29).
+	const measuring = files.filter(isMeasurement);
+	const others = files.filter((file) => !isMeasurement(file));
+	let status = 0;
+	for (const [group, atOnce] of [
+		[others, 4],
+		[measuring, 1],
+	]) {
+		if (group.length === 0) continue;
+		const res = spawnSync(process.execPath, ["--test", `--test-concurrency=${atOnce}`, ...group], {
+			cwd: pkgRoot,
+			stdio: "inherit",
+		});
+		status ||= res.status ?? 1;
+	}
+	process.exit(status);
 }
