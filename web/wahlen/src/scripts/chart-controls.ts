@@ -240,7 +240,7 @@ function initPlacesStrip(root: HTMLElement): void {
 	const liveEl = root.querySelector<HTMLElement>("[data-strip-live]");
 	const summaries = [...root.querySelectorAll<HTMLElement>("[data-strip-summary]")];
 	const placeSlugs = summaries.map((el) => el.dataset.stripSummary ?? "").filter((s) => s.length > 0);
-	let activeSlug = root.dataset.stripDefault ?? "";
+	let activeSlug = "";
 
 	const announce = (text: string | undefined) => {
 		if (!liveEl || !text) return;

@@ -45,18 +45,8 @@ const ct = $derived(copy[locale].charts);
 const fr = $derived(copy[locale].findings.rows);
 const selectId = $derived(`${model.idPrefix}-select`);
 
-const wideLayout = $derived(
-	computePlacesStripLayout(model.rows, {
-		width: 900,
-		defaultPlaceSlug: model.defaultPlaceSlug,
-	}),
-);
-const narrowLayout = $derived(
-	computePlacesStripLayout(model.rows, {
-		width: 320,
-		defaultPlaceSlug: model.defaultPlaceSlug,
-	}),
-);
+const wideLayout = $derived(computePlacesStripLayout(model.rows, { width: 900 }));
+const narrowLayout = $derived(computePlacesStripLayout(model.rows, { width: 320 }));
 const wideRowById = $derived(new Map(wideLayout.rows.map((r) => [r.id, r])));
 const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])));
 </script>
@@ -149,26 +139,19 @@ const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])))
 			{/each}
 
 			{#each geom.dots as dot (dot.placeSlug)}
-				{@const isDefault = dot.placeSlug === model.defaultPlaceSlug}
-				<g
-					class="strip-place-overlay"
-					class:is-selected={isDefault}
-					data-strip-overlay={dot.placeSlug}
-					aria-hidden="true"
-				>
+				<g class="strip-place-overlay" data-strip-overlay={dot.placeSlug} aria-hidden="true">
 					<circle class="strip-dot-ring" cx={dot.cx} cy={dot.cy} r={stripLayout.selectedR} />
 				</g>
 			{/each}
 
 			<g class="strip-hit-layer" data-strip-hit-layer>
 				{#each geom.dots as dot (dot.placeSlug)}
-					{@const isDefault = dot.placeSlug === model.defaultPlaceSlug}
 					<!-- biome-ignore lint/a11y/useSemanticElements: SVG dot hit target inside <svg> cannot be an HTML <button> -->
 					<g
 						class="strip-dot-hit"
 						role="button"
 						tabindex={dot.isInitialTabStop ? 0 : -1}
-						aria-pressed={isDefault ? "true" : "false"}
+						aria-pressed="false"
 						aria-label={dot.ariaLabel}
 						data-strip-dot={dot.placeSlug}
 						data-strip-row={geom.id}
@@ -182,12 +165,7 @@ const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])))
 	</svg>
 {/snippet}
 
-<article
-	class="strip-card arbo-surface"
-	data-places-strip
-	data-strip-default={model.defaultPlaceSlug}
-	data-announce-clear={ct.stripAnnounceClear}
->
+<article class="strip-card arbo-surface" data-places-strip data-announce-clear={ct.stripAnnounceClear}>
 	<div class="strip-head">
 		<h2 class="display-md">{model.heading}</h2>
 		{#if model.sentence}
@@ -201,11 +179,9 @@ const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])))
 	<div class="strip-toolbar" data-chart-control>
 		<label class="strip-select-label" for={selectId}>{fr.stripSelectLabel}</label>
 		<select id={selectId} class="strip-select" data-strip-select>
-			<option value="" selected={model.defaultPlaceSlug === ""}>{fr.stripSelectNone}</option>
+			<option value="" selected>{fr.stripSelectNone}</option>
 			{#each model.places as place (place.slug)}
-				<option value={place.slug} selected={place.slug === model.defaultPlaceSlug} lang={dataLang}>
-					{place.name}
-				</option>
+				<option value={place.slug} lang={dataLang}>{place.name}</option>
 			{/each}
 		</select>
 	</div>
@@ -271,8 +247,7 @@ const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])))
 
 					<div class="st-pick-values tnum">
 						{#each row.dots as dot (dot.placeSlug)}
-							{@const isDefault = dot.placeSlug === model.defaultPlaceSlug}
-							<span class="st-pick-item" data-strip-row-val={dot.placeSlug} hidden={!isDefault}>
+							<span class="st-pick-item" data-strip-row-val={dot.placeSlug} hidden>
 								<strong lang={dataLang}>{`${dot.placeName}: ${dot.shareText}`}</strong>
 								{#if dot.hasVotes}
 									<span>{` (${dot.votesText})`}</span>

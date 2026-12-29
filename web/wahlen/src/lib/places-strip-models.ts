@@ -26,19 +26,9 @@ import type { StripDotInput, StripReferenceMarkInput, StripRowInput } from "./pl
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 import { optionLookupKey } from "./view-models.ts";
 
-export interface StripPlaceSummaryItem {
-	readonly rowId: string;
-	readonly shortName: string;
-	readonly colourClass: string;
-	readonly shareText: string;
-	readonly votesText: string;
-	readonly hasVotes: boolean;
-}
-
 export interface StripPlaceOption {
 	readonly slug: string;
 	readonly name: string;
-	readonly summaryItems: readonly StripPlaceSummaryItem[];
 	readonly announceText: string;
 }
 
@@ -57,7 +47,6 @@ export interface PlacesStripModel {
 	readonly hasMunicipalityStroke: boolean;
 	readonly referenceAreas: readonly StripLegendArea[];
 	readonly chartAriaLabel: string;
-	readonly defaultPlaceSlug: string;
 	readonly places: readonly StripPlaceOption[];
 	readonly rows: readonly StripRowInput[];
 	readonly foldedOmittedNote: string | null;
@@ -113,7 +102,6 @@ export function buildPlacesStripModel(params: {
 	readonly activeContestIndex?: number;
 	readonly catalogue: Catalogue;
 	readonly locale: Locale;
-	readonly defaultPlaceSlug?: string;
 	readonly hasMultiDistrictPlace?: boolean;
 	readonly termTracker?: PageTermTracker;
 }): PlacesStripModel | null {
@@ -123,7 +111,6 @@ export function buildPlacesStripModel(params: {
 		activeContestIndex,
 		catalogue,
 		locale,
-		defaultPlaceSlug = "",
 		hasMultiDistrictPlace = false,
 		termTracker,
 	} = params;
@@ -200,7 +187,7 @@ export function buildPlacesStripModel(params: {
 	const yardstickByKey = new Map((yardstickContest?.options ?? []).map((opt) => [optionLookupKey(opt), opt]));
 
 	const rows: StripRowInput[] = [];
-	const summaryAcc = new Map<string, StripPlaceSummaryItem[]>(detail.places.map((p) => [p.slug, []]));
+	const announcePartsBySlug = new Map<string, string[]>(detail.places.map((p) => [p.slug, []]));
 
 	for (const [idx, opt] of visibleOptions.entries()) {
 		const key = optionLookupKey(opt);
@@ -226,14 +213,9 @@ export function buildPlacesStripModel(params: {
 				hasVotes: match.votes !== null,
 				ariaLabel: fill(ct.stripDotAria, { place: place.name, party: shortName, share: shareText }),
 			});
-			summaryAcc.get(place.slug)?.push({
-				rowId,
-				shortName,
-				colourClass,
-				shareText,
-				votesText,
-				hasVotes: match.votes !== null,
-			});
+			announcePartsBySlug
+				.get(place.slug)
+				?.push(match.votes !== null ? `${shortName} ${shareText} (${votesText})` : `${shortName} ${shareText}`);
 		}
 
 		if (dots.length === 0) continue;
@@ -310,21 +292,14 @@ export function buildPlacesStripModel(params: {
 	});
 
 	const places: StripPlaceOption[] = (detail.places as readonly PlaceResult[]).map((place) => {
-		const items = summaryAcc.get(place.slug) ?? [];
-		const summary = items
-			.map((it) =>
-				it.hasVotes ? `${it.shortName} ${it.shareText} (${it.votesText})` : `${it.shortName} ${it.shareText}`,
-			)
-			.join(", ");
+		const summary = (announcePartsBySlug.get(place.slug) ?? []).join(", ");
 		return {
 			slug: place.slug,
 			name: place.name,
-			summaryItems: items,
 			announceText: fill(ct.stripAnnouncePlace, { place: place.name, summary }),
 		};
 	});
 
-	const resolvedDefault = places.some((p) => p.slug === defaultPlaceSlug) ? defaultPlaceSlug : "";
 	const hasMunicipalityStroke = yardstickContest !== null && rows.some((r) => r.municipalityValue !== null);
 	const hasFolded = activeContest.options.some((o) => o.folded);
 	const foldedOmittedNote = hasFolded ? ct.stripFoldedOmitted : null;
@@ -342,7 +317,6 @@ export function buildPlacesStripModel(params: {
 		hasMunicipalityStroke,
 		referenceAreas,
 		chartAriaLabel: fill(ct.stripChartAria, { parties: rows.map((r) => r.shortName).join(", ") }),
-		defaultPlaceSlug: resolvedDefault,
 		places,
 		rows,
 		foldedOmittedNote,

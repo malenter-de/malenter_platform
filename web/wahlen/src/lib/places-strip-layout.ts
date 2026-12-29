@@ -40,7 +40,6 @@ export interface StripRowInput {
 
 export interface PlacesStripLayoutOptions {
 	readonly width: number;
-	readonly defaultPlaceSlug?: string;
 }
 
 export interface LayoutStripDot {
@@ -159,8 +158,6 @@ export function computePlacesStripLayout(
 	const bottomPad = 3;
 	const minHeight = isNarrow ? 52 : 58;
 
-	const defaultSlug = options.defaultPlaceSlug ?? "";
-
 	const rows: LayoutStripRow[] = rowsInput.map((row) => {
 		const ordered = [...row.dots]
 			.map((d) => ({ ...d, cx: xForValue(d.value) }))
@@ -206,12 +203,11 @@ export function computePlacesStripLayout(
 
 		let minX = Number.POSITIVE_INFINITY;
 		let maxX = Number.NEGATIVE_INFINITY;
-		const hasDefaultInRow = Boolean(defaultSlug && placed.some((p) => p.dot.placeSlug === defaultSlug));
 		const layoutDots: LayoutStripDot[] = placed.map(({ dot, dy }, dotIdx) => {
 			const cy = round1(centerY + dy);
 			if (dot.cx < minX) minX = dot.cx;
 			if (dot.cx > maxX) maxX = dot.cx;
-			const isInitialTabStop = hasDefaultInRow ? dot.placeSlug === defaultSlug : dotIdx === 0;
+			const isInitialTabStop = dotIdx === 0;
 			return {
 				placeSlug: dot.placeSlug,
 				placeName: dot.placeName,
