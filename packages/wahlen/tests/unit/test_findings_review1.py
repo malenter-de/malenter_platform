@@ -9,9 +9,9 @@ from typing import Any
 import pytest
 
 from malenter.instance import AreaConfig
-from wahlen.answers import get_history, get_place, prepare_wahlen_data
+from wahlen.answers import get_election, get_history, get_place, prepare_wahlen_data
 from wahlen.checks import AcceptedCheck
-from wahlen.model import BilingualText, ContestRow
+from wahlen.model import BilingualText, ContestRow, GapDef
 from wahlen.parties import load_party_registry
 from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
 from wahlen.references import (
@@ -262,3 +262,181 @@ def test_reference_leader_that_did_not_stand_in_municipality(helpers: Any) -> No
         "gruene",
         "spd",
     ]
+
+
+def test_series_point_comparison_matches_option_result_including_reasons(helpers: Any) -> None:
+    """Review 1 Finding 5: SeriesPoint.comparison equals OptionResult.comparison including reason."""
+    reg = load_party_registry()
+    places_cfg = PlacesConfig(
+        places=(
+            PlaceDef(
+                slug="mitte",
+                name="Mitte",
+                periods=(
+                    PlacePeriod(
+                        from_date=date(2005, 1, 1),
+                        to_date=None,
+                        numbers=("001",),
+                        evidence=BilingualText(de="Bezirk 001.", en="District 001."),
+                        comparable_with_next=True,
+                        break_reason=None,
+                    ),
+                ),
+            ),
+        ),
+        unresolved=(),
+    )
+    opts = (helpers.make_option(1, "CDU"), helpers.make_option(2, "SPD"))
+
+    # Case A: unknown basis in 2008 + declared gap (2013) + full basis in 2018.
+    gw08 = helpers.make_election(
+        "gemeindewahl-2008",
+        kind="municipal_council",
+        election_date=date(2008, 5, 25),
+        contests=(ContestRow(kind="single", position=1, options=opts),),
+        units=(
+            helpers.make_unit(
+                "total",
+                kind="total",
+                contest_kind="single",
+                postal_mode="unknown",
+                entitled=200,
+                voters=100,
+                invalid=0,
+                valid=100,
+                votes=((1, 60), (2, 40)),
+            ),
+        ),
+    )
+    gw18 = helpers.make_election(
+        "gemeindewahl-2018",
+        kind="municipal_council",
+        election_date=date(2018, 5, 6),
+        contests=(ContestRow(kind="single", position=1, options=opts),),
+        units=(
+            helpers.make_unit(
+                "001",
+                contest_kind="single",
+                postal_mode="included",
+                entitled=200,
+                voters=100,
+                invalid=0,
+                valid=100,
+                votes=((1, 55), (2, 45)),
+            ),
+        ),
+    )
+
+    # Case B: county 2008 with place -> 2013 without place + gap -> 2018 with place.
+    kw08 = helpers.make_election(
+        "kreiswahl-2008",
+        kind="district_council",
+        election_date=date(2008, 5, 25),
+        contests=(ContestRow(kind="single", position=1, options=opts),),
+        units=(
+            helpers.make_unit(
+                "001",
+                contest_kind="single",
+                postal_mode="included",
+                entitled=200,
+                voters=100,
+                invalid=0,
+                valid=100,
+                votes=((1, 60), (2, 40)),
+            ),
+        ),
+    )
+    kw13 = helpers.make_election(
+        "kreiswahl-2013",
+        kind="district_council",
+        election_date=date(2013, 5, 26),
+        contests=(ContestRow(kind="single", position=1, options=opts),),
+        units=(
+            helpers.make_unit(
+                "total",
+                kind="total",
+                contest_kind="single",
+                postal_mode="unknown",
+                entitled=200,
+                voters=100,
+                invalid=0,
+                valid=100,
+                votes=((1, 58), (2, 42)),
+            ),
+        ),
+    )
+    kw18 = helpers.make_election(
+        "kreiswahl-2018",
+        kind="district_council",
+        election_date=date(2018, 5, 6),
+        contests=(ContestRow(kind="single", position=1, options=opts),),
+        units=(
+            helpers.make_unit(
+                "001",
+                contest_kind="single",
+                postal_mode="included",
+                entitled=200,
+                voters=100,
+                invalid=0,
+                valid=100,
+                votes=((1, 52), (2, 48)),
+            ),
+        ),
+    )
+    gaps = (
+        GapDef(
+            kind="municipal_council",
+            from_date=date(2013, 1, 1),
+            to_date=date(2013, 12, 31),
+            missing="votes",
+            note=BilingualText(de="2013 nicht veröffentlicht.", en="2013 not published."),
+        ),
+        GapDef(
+            kind="district_council",
+            from_date=date(2013, 1, 1),
+            to_date=date(2013, 12, 31),
+            missing="districts",
+            note=BilingualText(de="2013 ohne Orte.", en="2013 without places."),
+        ),
+    )
+    ars = "039990009012"
+    data = prepare_wahlen_data(
+        area=AreaConfig(ars=ars, name="Grunddorf", level="municipality"),
+        elections=(gw08, gw18, kw08, kw13, kw18),
+        party_registry=reg,
+        places_config=places_cfg,
+        gaps=gaps,
+        release=helpers.test_release,
+    )
+
+    for kind in ("municipal_council", "district_council"):
+        hist = get_history(data, ars, kind)
+        for s in hist["series"]:
+            pk, ck = s["party"]["key"], s["contest"]
+            for pt in s["points"]:
+                detail = get_election(data, ars, pt["election"])
+                opt = next(
+                    o
+                    for c in detail["result"]
+                    if c["kind"] == ck
+                    for o in c["options"]
+                    if o["party_key"] == pk
+                )
+                assert pt["comparison"] == opt["comparison"], (kind, pt["election"], pk)
+
+    pl = get_place(data, ars, "mitte")
+    for k in pl["kinds"]:
+        for s in k["series"]:
+            pk, ck = s["party"]["key"], s["contest"]
+            for pt in s["points"]:
+                detail = get_election(data, ars, pt["election"])
+                opt = next(
+                    o
+                    for p in detail["places"]
+                    if p["slug"] == "mitte"
+                    for c in p["contests"]
+                    if c["kind"] == ck
+                    for o in c["options"]
+                    if o["party_key"] == pk
+                )
+                assert pt["comparison"] == opt["comparison"], (k["kind"], pt["election"], pk)
