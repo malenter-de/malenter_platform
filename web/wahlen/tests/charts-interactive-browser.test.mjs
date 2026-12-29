@@ -329,6 +329,65 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 		];
 		await writeFile(bw25Path, JSON.stringify(bw25), "utf8");
 
+		// Add 3 more election kinds + ballot-box figure on europawahl-2024 so Start's
+		// "Die letzten anderen Wahlen" has 5 realistic entries for the L2 1280px blank-stretch check.
+		const catPath = path.join(apiDir, "v1/elections/039990001001.json");
+		const cat = JSON.parse(await readFile(catPath, "utf8"));
+		const euPath = path.join(apiDir, "v1/elections/039990001001/elections/europawahl-2024.json");
+		const eu = JSON.parse(await readFile(euPath, "utf8"));
+		eu.result[0].turnout.ballot_box_percent = 51.4;
+		await writeFile(euPath, JSON.stringify(eu), "utf8");
+
+		const gwBase = JSON.parse(
+			await readFile(path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json"), "utf8"),
+		);
+		const gwRef = cat.elections.find((e) => e.slug === "gemeindewahl-2023");
+		assert.ok(gwRef);
+		const extraKinds = [
+			["kreiswahl-2023", "district_council", "2023-05-14", "Kreistagswahl 2023", "County council election 2023", 45],
+			["landtagswahl-2022", "state", "2022-05-08", "Landtagswahl 2022", "State election 2022", 62],
+			["buergermeisterwahl-2022", "mayor", "2022-05-08", "Bürgermeisterwahl 2022", "Mayoral election 2022", 59],
+		];
+		const muniHistBase = JSON.parse(
+			await readFile(path.join(apiDir, "v1/elections/039990001001/history/municipal_council.json"), "utf8"),
+		);
+		for (const [slug, kind, date, titleDe, titleEn, of100] of extraKinds) {
+			cat.elections.push({
+				...structuredClone(gwRef),
+				slug,
+				kind,
+				date,
+				title: { de: titleDe, en: titleEn },
+			});
+			const det = structuredClone(gwBase);
+			det.election = { ...det.election, slug, kind, date, title: { de: titleDe, en: titleEn } };
+			det.seats = null;
+			if (det.result[0]?.findings) det.result[0].findings.turnout_of_100 = of100;
+			await writeFile(
+				path.join(apiDir, `v1/elections/039990001001/elections/${slug}.json`),
+				JSON.stringify(det),
+				"utf8",
+			);
+			const kindHist = structuredClone(muniHistBase);
+			kindHist.kind = kind;
+			for (const tp of kindHist.turnout.points) {
+				tp.election = slug;
+				tp.date = date;
+			}
+			for (const s of kindHist.series) {
+				for (const pt of s.points) {
+					pt.election = slug;
+					pt.date = date;
+				}
+			}
+			await writeFile(
+				path.join(apiDir, `v1/elections/039990001001/history/${kind}.json`),
+				JSON.stringify(kindHist),
+				"utf8",
+			);
+		}
+		await writeFile(catPath, JSON.stringify(cat), "utf8");
+
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `Synthetic M5 build failed:\n${res.stderr}`);
 		synServer = await startStaticServer(outDir);
@@ -375,31 +434,83 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 			assert.deepEqual(colonCheck.bad, [], `${route}: no stray space before colon in method check notes`);
 		}
 
-		// L4: Start at 1280px must not stretch "Die letzten anderen Wahlen" rows with space-between.
+		// Decisions #4 / Review 2 L2: at 1280px, each entry in "Die letzten anderen Wahlen"
+		// shows how many voted (with ballot-box wording where that is the basis), hidden on phone,
+		// and no Start card has a vertical blank stretch > 48 px.
 		await browser.setViewport(1280, 900);
-		await browser.goto(`${synServer.origin}/`);
-		const otherLayout = await browser.eval(`(() => {
-			const list = document.querySelector("[data-earlier-elections] .other-list");
-			if (!list) return { exists: false, justify: "", maxGap: 0 };
-			const rows = [...list.querySelectorAll(".other-row")];
-			let maxGap = 0;
-			for (let i = 1; i < rows.length; i++) {
-				const gap = rows[i].getBoundingClientRect().top - rows[i - 1].getBoundingClientRect().bottom;
-				if (gap > maxGap) maxGap = gap;
+		for (const [route, fullPhrase, bbPhrase, forbiddenWord] of [
+			["/", "von 100 haben gewählt", "an der Urne", "Wahlbeteiligung"],
+			["/en/", "in 100 voted", "ballot box", "turnout"],
+		]) {
+			await browser.goto(`${synServer.origin}${route}`);
+			const l2 = await browser.eval(`(() => {
+				const cards = ['.latest-card', '[data-home-right-rail]', '.home-other-card', '.home-places-card', '.home-turnout-card', '.home-council-card'];
+				const blanks = cards.map((sel) => {
+					const c = document.querySelector(sel);
+					if (!c) return { sel, largestBlank: 0 };
+					const cr = c.getBoundingClientRect();
+					const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+					const boxes = [];
+					let n;
+					while ((n = walker.nextNode())) {
+						if (!n.textContent.trim()) continue;
+						const parent = n.parentElement;
+						if (!parent || parent.closest('.wa-term-pop,[popover],.sr-only') || getComputedStyle(parent).display === 'none') continue;
+						const r = document.createRange();
+						r.selectNodeContents(n);
+						for (const q of r.getClientRects()) {
+							if (q.width > 1 && q.height > 1) boxes.push([q.top, q.bottom]);
+						}
+					}
+					for (const el of c.querySelectorAll('svg,.pr-bar-track')) {
+						const q = el.getBoundingClientRect();
+						if (q.height > 1) boxes.push([q.top, q.bottom]);
+					}
+					boxes.sort((a, b) => a[0] - b[0]);
+					let end = cr.top;
+					let max = 0;
+					for (const [t, bt] of boxes) {
+						if (t - end > max) max = t - end;
+						if (bt > end) end = bt;
+					}
+					if (cr.bottom - end > max) max = cr.bottom - end;
+					return { sel, largestBlank: Math.round(max) };
+				});
+				const turnoutLines = [...document.querySelectorAll('[data-earlier-elections] [data-earlier-turnout]')]
+					.filter((el) => getComputedStyle(el).display !== 'none')
+					.map((el) => el.textContent.replace(/\\s+/g, ' ').trim());
+				return { blanks, turnoutLines };
+			})()`);
+			assert.ok(
+				l2.turnoutLines.length >= 4,
+				`${route} @ 1280px: expected >= 4 visible turnout lines in other elections, got ${l2.turnoutLines.length}`,
+			);
+			assert.ok(
+				l2.turnoutLines.some((txt) => txt.includes(fullPhrase)),
+				`${route} @ 1280px: expected "${fullPhrase}" in ${JSON.stringify(l2.turnoutLines)}`,
+			);
+			const bbLine = l2.turnoutLines.find((txt) => txt.includes("51,4") || txt.includes("51.4"));
+			assert.ok(bbLine?.includes(bbPhrase), `${route} @ 1280px: ballot-box entry must say "${bbPhrase}"`);
+			assert.equal(
+				bbLine.toLowerCase().includes(forbiddenWord.toLowerCase()),
+				false,
+				`${route} @ 1280px: ballot-box entry must not say "${forbiddenWord}"`,
+			);
+			for (const b of l2.blanks) {
+				assert.ok(
+					b.largestBlank <= 48,
+					`${route} @ 1280px: ${b.sel} has vertical blank stretch ${b.largestBlank}px (> 48px)`,
+				);
 			}
-			return {
-				exists: true,
-				justify: getComputedStyle(list).justifyContent,
-				maxGap: Math.round(maxGap),
-			};
-		})()`);
-		assert.equal(otherLayout.exists, true, "Start must render [data-earlier-elections] .other-list");
-		assert.notEqual(
-			otherLayout.justify,
-			"space-between",
-			"L4: Start 1280px .other-list must not stretch rows with justify-content: space-between",
+		}
+
+		// On phone (390px), the extra turnout lines inside "Die letzten anderen Wahlen" stay hidden.
+		await browser.setViewport(390, 900);
+		await browser.goto(`${synServer.origin}/`);
+		const phoneVisible = await browser.eval(
+			`[...document.querySelectorAll('[data-earlier-elections] [data-earlier-turnout]')].filter((el) => getComputedStyle(el).display !== 'none').length`,
 		);
-		assert.ok(otherLayout.maxGap <= 16, `L4: consecutive .other-row gap too wide (${otherLayout.maxGap}px)`);
+		assert.equal(phoneVisible, 0, "Phone (390px): extra turnout lines in other elections must stay hidden");
 	} finally {
 		if (synServer) await synServer.close();
 		await rm(tmpBase, { recursive: true, force: true });
