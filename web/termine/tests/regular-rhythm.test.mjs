@@ -331,6 +331,41 @@ function weekly(firstDay, count, startHHMM = "08:00", endHHMM = "12:00", extra =
 	);
 }
 
+test("one moved date is no part of the rhythm, a second weekday is", () => {
+	const today = "2026-05-15";
+	// 20 Thursdays, the fourth held on the Wednesday before it.
+	const market = weekly("2026-05-21", 20);
+	market[3] = mkDate("2026-06-10", "08:00", "12:00");
+	assert.equal(formatRegularRhythm(market, today, "de"), "donnerstags 8–12 Uhr");
+	assert.equal(formatRegularRhythm(market, today, "en"), "Thursdays 8 am–12 pm");
+
+	// The moved date's own time does not blur the usual one either.
+	market[3] = mkDate("2026-06-10", "14:00", "18:00");
+	assert.equal(formatRegularRhythm(market, today, "de"), "donnerstags 8–12 Uhr");
+
+	// The far-ahead note names the next date, even if that one is the exception.
+	const later = weekly("2026-07-02", 12);
+	later[0] = mkDate("2026-07-01", "08:00", "12:00");
+	assert.equal(formatRegularRhythm(later, today, "de"), "donnerstags 8–12 Uhr, ab 1. Juli");
+
+	// Every second Saturday beside the weekly Wednesday is part of it.
+	const tour = [
+		...weekly("2026-05-20", 8, "14:30", "15:30"),
+		...weekly("2026-05-23", 8, "14:30", "15:30").filter((_, i) => i % 2 === 0),
+	].sort((a, b) => (a.starts_on < b.starts_on ? -1 : 1));
+	assert.equal(formatRegularRhythm(tour, today, "de"), "mittwochs und samstags 14:30–15:30 Uhr");
+
+	// One open Monday does not turn "täglich außer montags" into "täglich".
+	const daily = Array.from({ length: 56 }, (_, i) =>
+		mkDate(new Date(Date.UTC(2026, 4, 18 + i)).toISOString().slice(0, 10), "10:00", "17:00"),
+	).filter((d) => new Date(`${d.starts_on}T00:00:00Z`).getUTCDay() !== 1 || d.starts_on === "2026-05-25");
+	assert.equal(formatRegularRhythm(daily, today, "de"), "täglich außer montags 10–17 Uhr");
+
+	// Few dates left, each weekday as common as the other: both are named.
+	const last = [mkDate("2026-05-20", "08:00", "12:00"), mkDate("2026-05-28", "08:00", "12:00")];
+	assert.equal(formatRegularRhythm(last, today, "de"), "mittwochs und donnerstags 8–12 Uhr");
+});
+
 test("the month links lead to every month after the window, also where only regular dates are left", () => {
 	const market = weekly("2026-05-21", 40);
 	const single = (day, i) =>

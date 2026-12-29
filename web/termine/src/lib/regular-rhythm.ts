@@ -6,6 +6,10 @@ import type { CalendarDate } from "./api/types.ts";
 import { addDaysToDateKey, getBerlinDateKey, getBerlinTimeHHMM, getIsoWeekday } from "./date-keys.ts";
 
 const FAR_AHEAD_DAYS = 14;
+// A weekday belongs to the rhythm when it comes up more often than a quarter of the commonest
+// one. Below that it is an exception, such as a Thursday market held on Wednesday before a
+// holiday; its date still stands behind "nächster" when it is the next one.
+const MIN_WEEKDAY_SHARE = 0.25;
 
 const DE_WEEKDAYS: Readonly<Record<number, string>> = {
 	1: "montags",
@@ -207,6 +211,17 @@ export function formatFromDate(dateKey: string, todayKey: string, locale: Locale
 	return `from ${d} ${EN_MONTHS[m - 1] ?? ""}${yearSuffix}`;
 }
 
+/** The dates on the weekdays the event usually takes place on (MIN_WEEKDAY_SHARE). */
+function datesOnUsualWeekdays(dates: readonly CalendarDate[]): readonly CalendarDate[] {
+	const countByWeekday = new Map<number, number>();
+	for (const d of dates) {
+		const wd = getIsoWeekday(d.starts_on);
+		countByWeekday.set(wd, (countByWeekday.get(wd) ?? 0) + 1);
+	}
+	const least = Math.max(...countByWeekday.values()) * MIN_WEEKDAY_SHARE;
+	return dates.filter((d) => (countByWeekday.get(getIsoWeekday(d.starts_on)) ?? 0) > least);
+}
+
 /**
  * Format a regular event's rhythm in words strictly from its coming dates.
  *
@@ -215,13 +230,16 @@ export function formatFromDate(dateKey: string, todayKey: string, locale: Locale
  * - "mittwochs und samstags 14:30–15:30 Uhr" / "Wednesdays and Saturdays 2:30–3:30 pm"
  * - "mittwochs 14:30 Uhr, samstags 11 Uhr" / "Wednesdays 2:30 pm, Saturdays 11 am"
  * - times varying within a weekday: weekdays alone
+ * - a weekday that comes up only now and then (one moved date) is not named
  * - 5+ weekdays: "täglich außer montags", "montags bis freitags", "täglich", else the weekdays
  * - next date > 14 days ahead: appends ", ab 27. März" / ", from 27 March"
  */
 export function formatRegularRhythm(upcomingDates: readonly CalendarDate[], todayKey: string, locale: Locale): string {
 	if (upcomingDates.length === 0) return "";
 	const active = upcomingDates.filter((d) => d.status !== "cancelled" && d.status !== "withdrawn");
-	const source = active.length > 0 ? active : upcomingDates;
+	const coming = active.length > 0 ? active : upcomingDates;
+	const source = datesOnUsualWeekdays(coming);
+	const [nextDay] = coming.map((d) => d.starts_on).sort();
 
 	const timesByWeekday = new Map<number, Set<string>>();
 	const uniqueDays = new Set<string>();
@@ -295,8 +313,8 @@ export function formatRegularRhythm(upcomingDates: readonly CalendarDate[], toda
 	}
 
 	const cutoff14 = addDaysToDateKey(todayKey, FAR_AHEAD_DAYS);
-	if (earliestDay > cutoff14) {
-		return `${base}, ${formatFromDate(earliestDay, todayKey, locale)}`;
+	if (nextDay > cutoff14) {
+		return `${base}, ${formatFromDate(nextDay, todayKey, locale)}`;
 	}
 	return base;
 }
