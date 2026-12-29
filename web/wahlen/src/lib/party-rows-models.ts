@@ -20,7 +20,7 @@ import { buildVanishedSentence, resolveComparisonRefLabel, type SentenceModel } 
 import { formatCount, formatSharePercent, formatSignedCount, formatSignedDecimal, isoYear } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import type { PartyRowGeometryInput, ReferenceMarkShape } from "./party-rows-layout.ts";
-import { isNewPartyReason } from "./series-tables.ts";
+import { isNewPartyReason, isPlainNewPartyReason } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 
 export interface PartyRowReferenceDisplay {
@@ -102,6 +102,7 @@ export interface PartyRowsModel {
 	readonly referencesReasonSegments?: readonly TermTextSegment[];
 	readonly showPpFold: boolean;
 	readonly ppFoldSegments?: readonly TermTextSegment[];
+	readonly votesPerVoterNote: string | null;
 	readonly votesPerVoterSegments?: readonly TermTextSegment[];
 }
 
@@ -391,7 +392,9 @@ export function buildPartyRowsModel(params: {
 				changePrimary = fr.newWord;
 				changeSecondary = comparedRefLabel ? fill(fr.newSubSince, { ref: comparedRefLabel }) : fr.newSubPlain;
 				changeValue = null;
-				if (opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale], opt.folded);
+				if (opt.comparison.reason && !isPlainNewPartyReason(opt.comparison.reason)) {
+					recordReason(shortName, opt.comparison.reason[locale], opt.folded);
+				}
 			} else {
 				changeStatus = "not_stated";
 				changePrimary = fr.noComparisonWord;
@@ -433,12 +436,14 @@ export function buildPartyRowsModel(params: {
 		};
 	});
 
-	const votesPerVoterSegments =
-		contest.votes_per_voter !== null && contest.votes_per_voter > 1 && termTracker
-			? annotateTextWithTerms(fill(t.election.votesPerVoterNote, { count: contest.votes_per_voter }), termTracker)
-			: undefined;
-
 	const colShareSegments = termTracker ? annotateTextWithTerms(fr.colShare, termTracker) : undefined;
+
+	const votesPerVoterNote =
+		contest.votes_per_voter !== null && contest.votes_per_voter > 1
+			? fill(t.election.votesPerVoterNote, { count: contest.votes_per_voter })
+			: null;
+	const votesPerVoterSegments =
+		votesPerVoterNote && termTracker ? annotateTextWithTerms(votesPerVoterNote, termTracker) : undefined;
 
 	const visibleRows = allItems.filter((item) => !item.folded);
 	const foldedRows = allItems.filter((item) => item.folded);
@@ -573,6 +578,7 @@ export function buildPartyRowsModel(params: {
 		referencesReasonSegments,
 		showPpFold: showPpFold && hasComparison,
 		ppFoldSegments,
+		votesPerVoterNote,
 		votesPerVoterSegments,
 	};
 }

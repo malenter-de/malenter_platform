@@ -194,12 +194,6 @@ const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 		<CountingBasis model={model.countingBasis} />
 	{/if}
 
-	{#if model.votesPerVoterSegments}
-		<p class="pr-note">
-			<TermText segments={model.votesPerVoterSegments} />
-		</p>
-	{/if}
-
 	<div class="pr-grid-wrap" class:is-single={!model.hasComparison} class:has-spark={model.hasSparklines}>
 		<div class="pr-col-heads">
 			<span>
@@ -272,6 +266,16 @@ const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 				{/each}
 			{/if}
 			<span class="pr-key-item">{fr.legendSameBasis}</span>
+		</p>
+	{/if}
+
+	{#if model.votesPerVoterNote}
+		<p class="pr-note" data-votes-per-voter>
+			{#if model.votesPerVoterSegments}
+				<TermText segments={model.votesPerVoterSegments} />
+			{:else}
+				{model.votesPerVoterNote}
+			{/if}
 		</p>
 	{/if}
 
