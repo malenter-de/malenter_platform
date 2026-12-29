@@ -28,6 +28,9 @@ repository at [malenter.de](https://malenter.de).
   `packages/finanzstatistik/` (load, release, answers), the budget portal
   `web/haushalt/`, its deploy and its daily check
   ([docs/development/deploy.md](docs/development/deploy.md)).
+  The platform's login service is in `packages/login_service/` and `deploy/login/`
+  and runs on a workstation only
+  ([docs/development/login-service.md](docs/development/login-service.md)).
 - **Not built yet:** a running API server, the MCP server, the other
   datasets of the vision (council, calendar, elections, environment),
   balance sheets, the overall plans of the yearly plans, and database

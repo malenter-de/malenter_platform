@@ -1,0 +1,15 @@
+# The login service of this instance: which rights exist, and which applications people
+# sign in to. `just login-service up` brings Pocket ID to this state (docs/development/login-service.md).
+# Who holds a right is not said here but at the account, by an admin.
+
+[[rights]]
+name = "enter-dates"
+label = "Termine eintragen"
+
+[[rights]]
+name = "own-calendar"
+label = "Eigener Kalender"
+
+# [[clients]] follows with the first application, the calendar (ROADMAP.md, `te-submit`):
+#   name = "calendar", label = "Kalender",
+#   callback = "https://…", backchannel_logout = "https://…"

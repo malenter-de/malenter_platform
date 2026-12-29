@@ -51,6 +51,7 @@ Inside this repository, a uv workspace under `packages/`:
 | `event_feeds` | Reads calendars and event lists into one neutral form ([`spec/readings/event_feeds.md`](spec/readings/event_feeds.md)); opens files only, knows no database and no municipality |
 | one per application (`haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `termine`, `wahlen`; later `rat`, `umwelt`) | Its loader, its checks, its release export, its frozen/read answers, later its API routes and review views; added when the application is built |
 | one per kind of document (`budget_pdf`, `kslplus`) | A reader: documents in, core `malenter.reading` tables or `malenter.holdings_reading` readings out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
+| `login_service` | Starts, configures and backs up the ready-made login service of `deploy/login/`; knows nothing of the open data, and the municipality only as `instances/<instance>/login.toml` |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
 Instance-specific sources are declared under
@@ -73,6 +74,7 @@ functions, and static dynamic imports):
 | `kslplus` | `malenter` |
 | `election_files` | *(none)* |
 | `event_feeds` | *(none)* |
+| `login_service` | *(none)* |
 | `haushalt` | `malenter`, `haushaltsrecht` |
 | `beteiligungen` | `malenter`, `haushaltsrecht` |
 | `bevoelkerung` | `malenter` |
@@ -609,7 +611,7 @@ do not give already.
 | Part | Where | Why |
 |---|---|---|
 | **Participation** (accounts, votes, signatures, petitions) | An existing participation platform in its own database: Decidim, CONSUL Democracy or adhocracy+ | Personal data with deletion periods, identity checks, moderation and a different threat model. These platforms are used by German municipalities and bring all of it, multi-tenancy included (Decidim hosts several organisations). Results flow back as aggregates into the open data. |
-| **Accounts of residents, clubs and companies** (planned, [accounts.md](docs/ideas/accounts.md)) | A ready-made login service with the checked contact details, in a Postgres of its own | Personal data: other roles, backups and deletion periods. One account for every part that takes contributions; reading needs none (Kyell, 2026-12-28). |
+| **Accounts of residents, clubs and companies** ([accounts.md](docs/ideas/accounts.md); built, on no host yet) | Pocket ID, a ready-made login service, with Anubis as its public door and a Postgres of its own ([login-service.md](docs/development/login-service.md)) | Personal data: other roles, backups and deletion periods. One account for every part that takes contributions; reading needs none (Kyell, 2026-12-28). A compose file of its own, `deploy/login/compose.yml`, so that neither side starts, stops or restores the other. |
 | **Editorial content** ("voices from local politics", explanations, news) | Markdown in the frontend's repository (Astro content collections) | Content, not data: versioned in git, changed by pull request, in the stack the landing page already has. |
 | **Discussion** | Not built: the participation platform's debates, or GitHub Discussions | The cost of a discussion page is moderation, not code. |
 | **The calendar's dates** | **In the open data store** (`termine`), published as iCalendar feeds and through the API | Public meeting dates are open data. Only the review queue of AI proposals is internal, in `intake`. |

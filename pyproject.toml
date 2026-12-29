@@ -43,6 +43,8 @@ gate = [
 # changes it again, so an update cannot conflict with what a project adds.
 dev = [
     {include-group = "gate"},
+    # The login service's tests bring a passkey of their own (packages/login_service/tests/system).
+    "cryptography>=45",
     "fonttools>=4.55",
 ]
 # What `just lab` runs on, and nothing else does. `uv sync` installs the dev

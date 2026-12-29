@@ -11,6 +11,7 @@ both sides. Why it is built this way:
 | `release/<dataset>/` | The files a release of a dataset writes, and their layout | The release that writes them and everyone who reads them |
 | `readings/<name>.md` | The neutral reading a format reader returns and writes as JSON (`budget_reading.md` for the core budget/statement format, `election_files.md`, `event_feeds.md`) | Every reader package (`packages/budget_pdf`, `packages/election_files`, `packages/event_feeds`, ...) and every loader that consumes it |
 | `termine.md` | Calendar source declarations, event identity, change rules and council-meeting keys | `packages/termine`, instance source declarations under `instances/<instance>/calendar/sources/`, and downstream calendar packages |
+| `login/` | Signing in: how an application is declared, what the login service tells it about a person, and what it must do with that | `packages/login_service` and every application that takes contributions |
 | `dataset.schema.json` | The `dataset.toml` manifest beside each application package's modules: id, order, commands, repeat recipes, source requirements, comparison files and test-archive declarations | Every application package registering a `malenter.datasets` entry point and the core pipeline (`packages/malenter`) |
 | `draft/<dataset>/` | A contract before its first code: proposed tables, API and release | Nobody yet; each part moves to its place above in the commit that builds it |
 

@@ -2431,6 +2431,7 @@ ALLOWED_PACKAGE_IMPORTS: dict[str, frozenset[str]] = {
     "kslplus": frozenset({"malenter"}),
     "election_files": frozenset(),
     "event_feeds": frozenset(),
+    "login_service": frozenset(),
     "haushalt": frozenset({"malenter", "haushaltsrecht"}),
     "beteiligungen": frozenset({"malenter", "haushaltsrecht"}),
     "bevoelkerung": frozenset({"malenter"}),

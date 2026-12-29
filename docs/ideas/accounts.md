@@ -1,9 +1,10 @@
 # Idea: one account for the whole platform
 
-> **Status: TO-BE, nothing built.** Kyell set the direction on 2026-12-28; the
-> software was tried on 2026-12-29 and is still to be chosen. What is decided and
-> what is a proposal is marked below. First user: dates entered in the calendar
-> ([calendar.md](calendar.md), "Dates from people").
+> **Status: the login service is built and tested, on a workstation only.** Kyell set the
+> direction on 2026-12-28 and chose the software on 2026-12-30. No host runs it, and the
+> pages that use it are still to come. What is decided and what is a proposal is marked
+> below. How it is run: [login-service.md](../development/login-service.md). First user: dates entered
+> in the calendar ([calendar.md](calendar.md), "Dates from people").
 
 ## What it is for
 
@@ -34,8 +35,9 @@ By Kyell, 2026-12-28, changed where a later date stands.
 | Where does it run? | From the start as a service of its own in containers, up to modern security demands and tested intensively |
 | Where is the personal data? | In a protected Postgres database, apart from the open data |
 | How does one sign in? | With a modern login |
+| With which software? | Pocket ID, with Anubis in front against robots (2026-12-30) |
 
-## How it is built (proposal)
+## How it is built
 
 ```mermaid
 flowchart LR
@@ -81,13 +83,12 @@ flowchart LR
 
 **Which software?** Thirteen were compared and five tried on 2026-12-29 with
 invented people; the tables, the trials and what they found are in
-[the research note](../research/accounts-2026-12.md). **Pocket ID is the
-recommendation, Keycloak the alternative; Kyell decides.** Pocket ID is lean, needs
+[the research note](../research/accounts-2026-12.md). **Kyell chose Pocket ID on
+2026-12-30;** Keycloak is what it would be replaced by. Pocket ID is lean, needs
 settings only, and did what was asked in the trials; its sign-up page does tell whether an
 address has an account. Its price is that one person
 writes most of it, few review it, and no independent audit was found. Keycloak is the best
-reviewed by far, at seven times the memory or more and with many more settings. Whichever it is,
-the service asks for no more than it needs, and nobody keeps a copy of an identity
+reviewed by far, at seven times the memory or more and with many more settings. The service asks for no more than it needs, and nobody keeps a copy of an identity
 card.
 
 ## Rules for giving rights
@@ -108,13 +109,24 @@ rules stand in public before the first right is given (proposal):
 "Geprüft" beside a contribution, with the person's real name or the
 organisation's. Reading stays anonymous.
 
-**To be checked by a lawyer before the first account:** § 19 (2) TDDDG asks a
-provider to offer use under a pseudonym where that is technically possible and
-reasonable. The case for real names is the purpose itself, and that reading, the
-greater part of the use, needs no name.
-
 **Whoever is threatened and must not be found** cannot post under these rules, or
 only through an organisation.
+
+## Questions for a lawyer
+
+Collected for Kyell, answered by nobody yet. The first four before the first account of a
+stranger, the last before opinions and polls:
+
+1. § 19 (2) TDDDG asks a provider to offer use under a pseudonym where that is technically
+   possible and reasonable. May the platform ask for real names? The case for it is the
+   purpose itself, and that reading, the greater part of the use, needs no name.
+2. What must the privacy statement of the login service say, and does the task a browser
+   solves before the sign-up need a mention or consent (§ 25 TDDDG)?
+3. Which contracts are needed with whoever hosts the data and sends the mail (Art. 28
+   GDPR)?
+4. How long may an account stay that nobody uses, how long the audit log with network
+   addresses (now 30 days) and the backups (now 30 days)?
+5. What does Art. 9 GDPR ask for where people named by name write about politics or vote?
 
 ## Before it starts
 
@@ -131,7 +143,7 @@ only through an organisation.
 
 | Step | Builds |
 |---|---|
-| 1. `ac-trial` | Done on 2026-12-29 but for the choice: [five tried, Pocket ID recommended](../research/accounts-2026-12.md) |
-| 2. `ac-login` | The chosen one with its Postgres on the platform's host: open sign-up, the check against robots, sign-in, rights, blocking, deletion, mail, backup |
+| 1. `ac-trial` | Done on 2026-12-29: [five tried](../research/accounts-2026-12.md), Pocket ID chosen |
+| 2. `ac-login` | Built on 2026-12-30, [for a workstation](../development/login-service.md); the host is open: open sign-up, the check against robots, sign-in, rights, blocking, deletion, mail, backup |
 | 3. `te-submit` | The first use: a page to ask for a right, then dates and calendars from whoever has it |
 | 4. later | Blog and participation. A ready-made participation platform signs people in through the same login ([ARCHITECTURE.md](../../ARCHITECTURE.md)) |

@@ -32,5 +32,7 @@
   [the finance-statistics pipeline](development/finance-stats-pipeline.md),
   [maintaining election records](development/elections-records.md),
   [running a calendar round](development/calendar-round.md),
+  [running the login service](development/login-service.md) and
+  [what it is protected against](development/login-service-security.md),
   [handling a new source document](development/sources.md), and
   [deploying the budget portal](development/deploy.md)

@@ -38,6 +38,8 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   categories, cross-source matching, corrections, source status,
   `published.termine_*` release, frozen API answers, independently verified
   `.ics`/RSS feeds and atomic contract-scoped upload);
+  [`login_service`](packages/login_service/README.md) (runs the ready-made login service of
+  `deploy/login/`: start, declared rights, encrypted backup; on no host yet);
   `haushalt` (load, register, release, freeze, answers);
   [`beteiligungen`](packages/beteiligungen/README.md) (organisations,
   relations, yearly holding facts from statutory overviews, printed-sum and

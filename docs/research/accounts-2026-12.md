@@ -7,8 +7,8 @@
 > "Not found" means that the documentation names no such feature. What was
 > tried stands under "The trial" and "Logto, tried"; everything else is read, not
 > tested. "Second look", "Third look" and "Fourth look" were added on the same day, as
-> Kyell named more of what matters to him. **The current result is Pocket ID, with
-> Keycloak as the runner-up:** the third look says why, the fourth how anyone can sign
+> Kyell named more of what matters to him. **The result is Pocket ID, with
+> Keycloak as the runner-up; Kyell chose it on 2026-12-30:** the third look says why, the fourth how anyone can sign
 > up. The sections before them show how it came about.
 
 ## The candidates

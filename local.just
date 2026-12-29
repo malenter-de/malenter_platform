@@ -322,6 +322,19 @@ test-db:
     done
     MALENTER_TEST_DATABASE_URL="$url" just test-system packages/malenter "${dataset_pkgs[@]}"
 
+# --- The login service (docs/development/login-service.md) ---------------------------------------
+
+# Run the login service: up, admin, link, status, down, backup, restore (`just login-service --help`)
+[group('login')]
+[positional-arguments]
+login-service *args:
+    @uv run --locked python -m login_service "$@"
+
+# Its security tests, each file against a throwaway service of its own (Podman, about a minute)
+[group('login')]
+login-service-test:
+    MALENTER_TEST_LOGIN=1 uv run --locked pytest -n 2 --dist loadfile --timeout=120 packages/login_service/tests/system
+
 # Verify host prerequisites not managed by uv/pnpm (checked at the end of `just setup`).
 [private]
 setup-local:

@@ -1,0 +1,148 @@
+# The platform's login service (docs/development/login-service.md): Pocket ID, a Postgres of its own
+# and Anubis as the public door. A file of its own beside deploy/compose.yml: whoever starts the
+# open data needs nothing from here, and the other way round. Started by `just login-service up`,
+# which fills in the settings (deploy/login/.env) and the secret files.
+#
+#   public door -> anubis -> pocket-id -> db          admin door -> pocket-id
+#
+# Every secret comes as a file, because Podman keeps a container's environment on disk. Not
+# under /run/secrets: on Fedora, Podman lays a folder of its own over that path.
+x-hard: &hard
+  restart: unless-stopped
+  read_only: true
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges"]
+  # Small on purpose: container logs name network addresses.
+  logging:
+    options: {max-size: "5m"}
+
+services:
+  db:
+    <<: *hard
+    image: docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    user: "70:70"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /secrets/db_owner_password
+      POSTGRES_INITDB_ARGS: "--auth-local=peer --auth-host=scram-sha-256"
+    volumes:
+      - ${LOGIN_SECRETS_DIR:?}/db_owner_password:/secrets/db_owner_password:ro,z
+      - ${LOGIN_SECRETS_DIR:?}/db_password:/secrets/db_password:ro,z
+      - db_data:/var/lib/postgresql
+      - ./db-init.sh:/docker-entrypoint-initdb.d/10-login.sh:ro,z
+    tmpfs: ["/tmp", "/var/run/postgresql:mode=1777"]
+    networks: [data]
+    mem_limit: 512m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pocketid -d pocketid"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  pocket-id:
+    <<: *hard
+    image: ghcr.io/pocket-id/pocket-id:v3.5.0@sha256:020da8d8b8c851c068fde0aa57940dd4cf85570d0970288fe6b838870b54b72b
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      APP_URL: ${LOGIN_URL:?}
+      APP_NAME: ${LOGIN_NAME:?}
+      PORT: "1411"
+      # Anubis alone may say who the visitor is; the rate limits count by that address.
+      TRUST_PROXY: ${LOGIN_ANUBIS_IP:?}
+      ENCRYPTION_KEY_FILE: /secrets/encryption_key
+      DB_CONNECTION_STRING_FILE: /secrets/db_connection
+      # Empty but for the seconds in which `just login-service` applies the instance's settings.
+      STATIC_API_KEY_FILE: /secrets/setup_key
+      # Pictures and logos in the database, so that it is the only state.
+      FILE_BACKEND: database
+      # What follows is the whole configuration; the admin's pages can only read it.
+      UI_CONFIG_DISABLED: "true"
+      # customClaims: the organisation. Nothing else, so no API keys and no client registration.
+      ENABLED_FEATURES: '["customClaims"]'
+      ALLOW_USER_SIGNUPS: open
+      ALLOW_OWN_ACCOUNT_EDIT: "false"
+      REQUIRE_USER_EMAIL: "true"
+      EMAIL_VERIFICATION: required
+      EMAIL_LOGIN_CODES: enabled
+      EMAIL_LOGIN_CODES_FOR_ADMINS: "false"
+      WEBAUTHN_USER_VERIFICATION: required
+      SESSION_DURATION: "1440"
+      AUDIT_LOG_RETENTION_DAYS: "30"
+      SMTP_ENABLED: "true"
+      SMTP_HOST: ${LOGIN_SMTP_HOST:?}
+      SMTP_PORT: ${LOGIN_SMTP_PORT:?}
+      SMTP_FROM: ${LOGIN_SMTP_FROM:?}
+      SMTP_USER: ${LOGIN_SMTP_USER:-}
+      SMTP_TLS: ${LOGIN_SMTP_TLS:?}
+      SMTP_PASSWORD_FILE: /secrets/smtp_password
+      # No third party is asked for anything.
+      ANALYTICS_DISABLED: "true"
+      VERSION_CHECK_DISABLED: "true"
+      ICON_LIBRARY_URL: disabled
+      FIDO_MDS_URL: disabled
+      FIDO_CMDS_URL: disabled
+    volumes:
+      - ${LOGIN_SECRETS_DIR:?}/db_connection:/secrets/db_connection:ro,z
+      - ${LOGIN_SECRETS_DIR:?}/encryption_key:/secrets/encryption_key:ro,z
+      - ${LOGIN_SECRETS_DIR:?}/setup_key:/secrets/setup_key:ro,z
+      - ${LOGIN_SECRETS_DIR:?}/smtp_password:/secrets/smtp_password:ro,z
+    tmpfs: ["/tmp", "/app/data:mode=1777", "/app/cache:mode=1777"]
+    networks: [data, door]
+    ports:
+      # The admin door: loopback or the tailnet, never a public address.
+      - "${LOGIN_ADMIN_BIND:?}:1411"
+    mem_limit: 512m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "/app/pocket-id", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      # After a crash it waits up to 90 seconds for the instance it still believes alive.
+      retries: 60
+
+  anubis:
+    <<: *hard
+    image: ghcr.io/techarohq/anubis:v1.29.1@sha256:077444e53e9b6b92ed8c6a71074b5327911109a6a8e1c87b57aa8ef03919f76d
+    depends_on:
+      pocket-id: {condition: service_healthy}
+    environment:
+      BIND: ":8923"
+      TARGET: http://pocket-id:1411
+      POLICY_FNAME: /etc/anubis/policy.yaml
+      ED25519_PRIVATE_KEY_HEX_FILE: /secrets/anubis_key
+      REDIRECT_DOMAINS: ${LOGIN_REDIRECT_DOMAINS:?}
+      COOKIE_SECURE: ${LOGIN_HTTPS:?}
+      # A browser drops a partitioned cookie that is not secure.
+      COOKIE_PARTITIONED: ${LOGIN_HTTPS:?}
+      # true only where no reverse proxy stands in front to name the visitor's address.
+      USE_REMOTE_ADDRESS: ${LOGIN_NO_PROXY:?}
+      METRICS_BIND: "127.0.0.1:9090"
+    volumes:
+      - ./anubis-policy.yaml:/etc/anubis/policy.yaml:ro,z
+      - ${LOGIN_SECRETS_DIR:?}/anubis_key:/secrets/anubis_key:ro,z
+    networks:
+      door: {ipv4_address: "${LOGIN_ANUBIS_IP:?}"}
+    ports: ["${LOGIN_PUBLIC_BIND:?}:8923"]
+    mem_limit: 256m
+    pids_limit: 200
+
+  # Catches every mail on a workstation; a host sends through a real mailbox instead.
+  mail:
+    <<: *hard
+    profiles: ["local"]
+    image: docker.io/axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    tmpfs: ["/tmp"]
+    networks: [door]
+    ports: ["${LOGIN_MAIL_BIND:-127.0.0.1:8472}:8025"]
+
+networks:
+  # No way out and none in: the database is reached by Pocket ID alone.
+  data: {internal: true}
+  door:
+    ipam:
+      config: [{subnet: "${LOGIN_SUBNET:?}"}]
+
+volumes:
+  db_data:
