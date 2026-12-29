@@ -198,17 +198,19 @@ test("Requirement 4: 404 page leads to overview without script and resolves fres
 			source: { id: "kultur", name: "Kulturverein Seedorf", url: "https://quellen.seedorf.invalid/kultur/neu" },
 			further_sources: [{ id: "bad", name: "Ungültiger Link", url: "javascript:alert(1)" }],
 		});
-		livePayload.dates.push({
-			...base,
-			event: PAST_ID,
-			title: "Vergangener Dorfabend",
-			starts_on: "2026-05-10",
-			starts_at: "2026-05-10T19:00:00+02:00",
-			ends_at: null,
-			ends_on: null,
-			series: false,
-			change: null,
-		});
+		for (const day of ["2026-05-09", "2026-05-10"]) {
+			livePayload.dates.push({
+				...base,
+				event: PAST_ID,
+				title: "Vergangener Dorfabend",
+				starts_on: day,
+				starts_at: `${day}T19:00:00+02:00`,
+				ends_at: null,
+				ends_on: null,
+				series: true,
+				change: null,
+			});
+		}
 		livePayload.redirects = [
 			{ from: FRESH_JOINED_ID, to: FRESH_ID },
 			{ from: PAST_JOINED_ID, to: PAST_ID },
@@ -251,10 +253,10 @@ test("Requirement 4: 404 page leads to overview without script and resolves fres
 
 			// 2b. An event that is over says so, and a joined one offers no page that does not exist.
 			for (const [address, over, notNew] of [
-				[`/termin/${PAST_ID}/`, /Dieser Termin ist vorbei/, /nach dem letzten Seitenbau/],
-				[`/termin/${PAST_JOINED_ID}/`, /Dieser Termin ist vorbei/, /nach dem letzten Seitenbau/],
-				[`/en/event/${PAST_ID}/`, /This event is over/, /after the last page build/],
-				[`/en/event/${PAST_JOINED_ID}/`, /This event is over/, /after the last page build/],
+				[`/termin/${PAST_ID}/`, /Dieser Termin ist vorbei/, /nach dem letzten Seitenbau|Kommende Termine/],
+				[`/termin/${PAST_JOINED_ID}/`, /Dieser Termin ist vorbei/, /nach dem letzten Seitenbau|Kommende Termine/],
+				[`/en/event/${PAST_ID}/`, /This event is over/, /after the last page build|Upcoming dates/],
+				[`/en/event/${PAST_JOINED_ID}/`, /This event is over/, /after the last page build|Upcoming dates/],
 			]) {
 				await browser.goto(`${srv.origin}${address}`);
 				await waitFor(browser, `document.querySelector('[data-live-event-resolved="${PAST_ID}"]') !== null`);

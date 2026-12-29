@@ -150,6 +150,7 @@ export const de = {
 	},
 	event: {
 		datesHeading: "Kommende Termine",
+		pastDatesHeading: "Vergangene Termine",
 		singleDateHeading: "Termin",
 		descriptionHeading: "Beschreibung",
 		textSourcePrefix: "Text:",
