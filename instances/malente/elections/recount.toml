@@ -387,3 +387,99 @@ kind = "single"
 invalid = "Stimmen ungueltige (C)"
 valid = "Stimmen gueltige (D)"
 option_prefix = "D"
+
+[[election]]
+slug = "landtagswahl-1954"
+reader = "report_transcription"
+
+[[election]]
+slug = "bundestagswahl-1972"
+reader = "report_transcription"
+
+[[election]]
+slug = "gemeindewahl-1974"
+reader = "report_transcription"
+
+[[election]]
+slug = "kreiswahl-1974"
+reader = "report_transcription"
+
+[[election]]
+slug = "bundestagswahl-1976"
+reader = "report_transcription"
+
+[[election]]
+slug = "gemeindewahl-1978"
+reader = "report_transcription"
+
+[[election]]
+slug = "kreiswahl-1978"
+reader = "report_transcription"
+
+[[election]]
+slug = "landtagswahl-1979"
+reader = "report_transcription"
+
+[[election]]
+slug = "gemeindewahl-1982"
+reader = "report_transcription"
+
+[[election]]
+slug = "kreiswahl-1982"
+reader = "report_transcription"
+
+[[election]]
+slug = "landtagswahl-1983"
+reader = "report_transcription"
+
+[[election]]
+slug = "europawahl-1984"
+reader = "report_transcription"
+
+[[election]]
+slug = "gemeindewahl-1986"
+reader = "report_transcription"
+
+[[election]]
+slug = "kreiswahl-1986"
+reader = "report_transcription"
+
+[[election]]
+slug = "landtagswahl-1987"
+reader = "report_transcription"
+
+[[election]]
+slug = "landtagswahl-1988"
+reader = "report_transcription"
+
+[[election]]
+slug = "europawahl-1989"
+reader = "report_transcription"
+
+[[election]]
+slug = "gemeindewahl-1990"
+reader = "report_transcription"
+
+[[election]]
+slug = "kreiswahl-1990"
+reader = "report_transcription"
+
+[[election]]
+slug = "landtagswahl-1992"
+reader = "report_transcription"
+
+[[election]]
+slug = "gemeindewahl-1994"
+reader = "report_transcription"
+
+[[election]]
+slug = "europawahl-1994"
+reader = "report_transcription"
+
+[[election]]
+slug = "gemeindewahl-1998"
+reader = "report_transcription"
+
+[[election]]
+slug = "europawahl-1999"
+reader = "report_transcription"

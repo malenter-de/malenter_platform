@@ -1,0 +1,157 @@
+"""Historical printed-report assertions shared by ``test_malente_archive.py``."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+_NUMS_RE = re.compile(
+    r"(?:read|mirror|transcribed)\b[^|]*?(?P<entitled>[\d,]+)\s*/\s*(?P<voters>[\d,]+)\s*/\s*(?P<valid>[\d,]+)"
+)
+_FILE_TO_SLUG = {
+    "B_VII_1_5_1972.pdf": "bundestagswahl-1972",
+    "B_VII_1_5_1976.pdf": "bundestagswahl-1976",
+    "btw80_wbz.zip": "bundestagswahl-1980",
+    "btw83_wbz.zip": "bundestagswahl-1983",
+    "btw87_wbz.zip": "bundestagswahl-1987",
+    "btw90_wbz.zip": "bundestagswahl-1990",
+    "btw94_wbz.zip": "bundestagswahl-1994",
+    "btw98_wbz.zip": "bundestagswahl-1998",
+    "btw02_wbz.zip": "bundestagswahl-2002",
+    "btw05_wbz.zip": "bundestagswahl-2005",
+    "btw09_wbz.zip": "bundestagswahl-2009",
+    "btw13_wbz.zip": "bundestagswahl-2013",
+    "btw17_wbz.zip": "bundestagswahl-2017",
+    "btw21_wbz.zip": "bundestagswahl-2021",
+    "btw25_wbz.zip": "bundestagswahl-2025",
+    "B_VII_5_5_1984.pdf": "europawahl-1984",
+    "B_VII_5_5_1989.pdf": "europawahl-1989",
+    "B_VII_5_5_1994.pdf": "europawahl-1994",
+    "B_VII_5_5_1999.pdf": "europawahl-1999",
+    "ew09_wbz.zip": "europawahl-2009",
+    "ew14_wbz.zip": "europawahl-2014",
+    "ew19_wbz.zip": "europawahl-2019",
+    "ew24_wbz.zip": "europawahl-2024",
+    "1226-1-7-80-9-54.pdf": "landtagswahl-1954",
+    "B_VII_2_5_1979.pdf": "landtagswahl-1979",
+    "B_VII_2_5_1983.pdf": "landtagswahl-1983",
+    "B_VII_2_5_1987.pdf": "landtagswahl-1987",
+    "B_VII_2_5_1988.pdf": "landtagswahl-1988",
+    "B_VII_2_5_1992.pdf": "landtagswahl-1992",
+    "Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx": "landtagswahl-1996",
+    "Schleswig-Holstein_2000_Landtagswahl.xls": "landtagswahl-2000",
+    "Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx": "landtagswahl-2005",
+    "DatenL2009Wb.xls": "landtagswahl-2009",
+    "Schleswig-Holstein_2012_Landtag.xls": "landtagswahl-2012",
+    "LTW2017_e_Inter_Down_5.xlsx": "landtagswahl-2017",
+    "ltw_2022/ergebnis-download.csv": "landtagswahl-2022",
+    "B_VII_3_5_1974.pdf": "kreiswahl-1974",
+    "B_VII_3_5_1978.pdf": "kreiswahl-1978",
+    "B_VII_3_5_1982.pdf": "kreiswahl-1982",
+    "B_VII_3_5_1986.pdf": "kreiswahl-1986",
+    "B_VII_3_5_1990.pdf": "kreiswahl-1990",
+    "sh_1994.xlsx": "kreiswahl-1994",
+    "sh_1998.xlsx": "kreiswahl-1998",
+    "sh_2003.xlsx": "kreiswahl-2003",
+    "DatenK2008Wb.xls": "kreiswahl-2008",
+    "sh_gemeindewahlen_2013.xlsx": "kreiswahl-2013",
+    "SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_erg%C3%A4nzt.xlsx": "kreiswahl-2018",
+    "ergebnis-download-kreiswahl.csv": "kreiswahl-2023",
+    "GW2008/malente.htm": "gemeindewahl-2008",
+    "ergebniszusammenstellung_gemeindewahl_2018_001.pdf": "gemeindewahl-2018",
+    "grw/ergebnis-download-gemeindewahl.csv": "gemeindewahl-2023",
+    "bw2016.js": "buergermeisterwahl-2016",
+    "finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf": "buergermeisterwahl-2022",
+}
+
+
+def expected_all_53_vote_elections(research_note: Path) -> dict[str, tuple[int, int, int]]:
+    """Read expected (entitled, voters, valid) totals for all 53 vote elections from the research note."""
+    expected: dict[str, tuple[int, int, int]] = {}
+    for line in research_note.read_text(encoding="utf-8").splitlines():
+        nums = _NUMS_RE.search(line)
+        if not nums:
+            continue
+        for token, slug in _FILE_TO_SLUG.items():
+            if token in line:
+                expected[slug] = (
+                    int(nums.group("entitled").replace(",", "")),
+                    int(nums.group("voters").replace(",", "")),
+                    int(nums.group("valid").replace(",", "")),
+                )
+                break
+    assert len(expected) == 53, (
+        f"expected 53 vote elections in research note, got {sorted(expected)}"
+    )
+    return expected
+
+
+def assert_historical_report_elections(base: Path) -> None:
+    """Assert provenance, postal bases, references and seats for the 24 printed-report elections."""
+    council = json.loads((base / "council.json").read_text(encoding="utf-8"))
+    assert [e["election"] for e in council["earlier"]] == [
+        "gemeindewahl-2018",
+        "gemeindewahl-2013",
+        "gemeindewahl-2008",
+        "gemeindewahl-2003",
+        "gemeindewahl-1998",
+        "gemeindewahl-1994",
+        "gemeindewahl-1990",
+        "gemeindewahl-1986",
+        "gemeindewahl-1982",
+        "gemeindewahl-1978",
+        "gemeindewahl-1974",
+    ]
+
+    for slug in (
+        "gemeindewahl-1974",
+        "gemeindewahl-1978",
+        "gemeindewahl-1982",
+        "gemeindewahl-1986",
+        "gemeindewahl-1990",
+        "gemeindewahl-1994",
+        "gemeindewahl-1998",
+    ):
+        detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
+        assert detail["election"]["coverage"] == "seats_only", slug
+        assert detail["result"] == [], slug
+        assert detail["seats"] is not None and detail["seats"]["total"] in (19, 23), slug
+        assert detail["sources"][0]["channel"] == "transcribed", slug
+        assert all(c["passed"] is True for c in detail["checks"]), slug
+
+    kw74 = json.loads((base / "elections" / "kreiswahl-1974.json").read_text(encoding="utf-8"))
+    assert kw74["result"][0]["turnout"]["basis"] == "unknown"
+    assert kw74["sources"][0]["channel"] == "transcribed"
+    for slug in ("kreiswahl-1978", "kreiswahl-1982", "kreiswahl-1986", "kreiswahl-1990"):
+        kw_h = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
+        assert kw_h["result"][0]["turnout"]["basis"] == "all", slug
+        assert kw_h["sources"][0]["channel"] == "transcribed", slug
+        assert kw_h["seats"] is None, slug
+
+    for slug in ("bundestagswahl-1972", "bundestagswahl-1976"):
+        bw_h = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
+        assert [c["turnout"]["basis"] for c in bw_h["result"]] == [
+            "without_postal",
+            "without_postal",
+        ], slug
+        assert bw_h["references"] == [] and bw_h["references_reason"] is not None, slug
+        assert bw_h["sources"][0]["channel"] == "transcribed", slug
+
+    expected_eu_postal = {
+        "europawahl-1984": 364,
+        "europawahl-1989": 482,
+        "europawahl-1994": 462,
+        "europawahl-1999": 397,
+    }
+    for slug, exp_postal in expected_eu_postal.items():
+        eu_h = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
+        assert eu_h["result"][0]["turnout"]["basis"] == "all", slug
+        assert eu_h["ballot_box_result"][0]["turnout"]["basis"] == "ballot_box", slug
+        assert (
+            eu_h["result"][0]["turnout"]["voters"]
+            - eu_h["ballot_box_result"][0]["turnout"]["voters"]
+            == exp_postal
+        ), slug
+        assert eu_h["references"] == [] and eu_h["references_reason"] is not None, slug
+        assert eu_h["sources"][0]["channel"] == "transcribed", slug

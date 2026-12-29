@@ -32,6 +32,7 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
         "wahlen_kreis_ploen",
         "wahlen_sh",
         "wahlen_statistik_nord",
+        "wahlen_statistische_bibliothek",
     ]
 
     combined_source_text = "\n".join(p.read_text(encoding="utf-8") for p in source_files)
@@ -83,7 +84,7 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
                 actual_skipped_by_archive.setdefault(archive_key, set()).add(doc["path"])
 
     assert actual_loaded_by_archive == expected_loaded_by_archive
-    assert sum(len(s) for s in actual_loaded_by_archive.values()) == 43
+    assert sum(len(s) for s in actual_loaded_by_archive.values()) == 62
     for archive_key, companions in expected_companions_by_archive.items():
         assert companions <= actual_skipped_by_archive.get(archive_key, set())
 
@@ -170,20 +171,21 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
     wahlen_release_steps = [
         s for s in res_with.steps if s.kind == "release" and s.dataset == "wahlen"
     ]
-    assert len(wahlen_load_steps) == 43
+    assert len(wahlen_load_steps) == 62
     assert len(wahlen_release_steps) == 1
     assert wahlen_release_steps[0].repeat_command[:2] == ("just", "wahlen-data-release")
     assert "No release step declared" not in buf_with.getvalue()
 
-    # Verify ordering: bundeswahlleiterin (17) -> statistik_nord (6) -> gerda (7) -> wahlen_sh (6) -> the counties (2, 2) -> the municipality (3).
+    # Verify ordering: bundeswahlleiterin (17) -> statistik_nord (6) -> gerda (7) -> statistische_bibliothek (19) -> wahlen_sh (6) -> the counties (2, 2) -> the municipality (3).
     wahlen_sources = [s.name.split(":")[1] for s in wahlen_load_steps]
     assert wahlen_sources[:17] == ["wahlen_bundeswahlleiterin"] * 17
     assert wahlen_sources[17:23] == ["wahlen_statistik_nord"] * 6
     assert wahlen_sources[23:30] == ["wahlen_gerda"] * 7
-    assert wahlen_sources[30:36] == ["wahlen_sh"] * 6
-    assert wahlen_sources[36:38] == ["wahlen_kreis_ostholstein"] * 2
-    assert wahlen_sources[38:40] == ["wahlen_kreis_ploen"] * 2
-    assert wahlen_sources[40:] == ["wahlen_gemeinde_malente"] * 3
+    assert wahlen_sources[30:49] == ["wahlen_statistische_bibliothek"] * 19
+    assert wahlen_sources[49:55] == ["wahlen_sh"] * 6
+    assert wahlen_sources[55:57] == ["wahlen_kreis_ostholstein"] * 2
+    assert wahlen_sources[57:59] == ["wahlen_kreis_ploen"] * 2
+    assert wahlen_sources[59:] == ["wahlen_gemeinde_malente"] * 3
 
     # Every planned wahlen step parses cleanly against wahlen.cli._build_parser().
     parser = _build_parser()
@@ -221,7 +223,7 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
 
 
 def test_wahlen_dataset_manifest_discovered_by_malenter() -> None:
-    """malenter.datasets discovers wahlen with its seven election test archives."""
+    """malenter.datasets discovers wahlen with its eight election test archives."""
     reg = datasets.discover_datasets()
     entry = reg.require("wahlen")
     assert entry.order == 50
@@ -234,4 +236,5 @@ def test_wahlen_dataset_manifest_discovered_by_malenter() -> None:
         "ELECTION_FILES_KREIS_PLOEN_ARCHIVE",
         "ELECTION_FILES_MALENTE_ARCHIVE",
         "ELECTION_FILES_GERDA_ARCHIVE",
+        "ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE",
     ]

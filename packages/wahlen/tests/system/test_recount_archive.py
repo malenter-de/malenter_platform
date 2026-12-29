@@ -35,6 +35,7 @@ def test_recount_of_every_election_finds_no_difference(
     kreis_ploen_archive: Path,
     malente_archive: Path,
     gerda_archive: Path,
+    statistische_bibliothek_archive: Path,
     tmp_path: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -49,6 +50,7 @@ def test_recount_of_every_election_finds_no_difference(
         "kreis_ploen": kreis_ploen_archive,
         "malente_de": malente_archive,
         "gerda": gerda_archive,
+        "statistische_bibliothek": statistische_bibliothek_archive,
     }
     out = tmp_path / "frozen"
     freeze_instance(MALENTE_INSTANCE, archives, out)
@@ -59,7 +61,7 @@ def test_recount_of_every_election_finds_no_difference(
     print(recount.report(drawn, place_sums, repeats, seed=recount.DEFAULT_SEED))
     every = recount.recount(out, MALENTE_INSTANCE, archives, districts=0)
 
-    assert len(drawn) == len(every) == 36
+    assert len(drawn) == len(every) == 60
     assert [d for t in (*drawn, *every) for d in t.differences] == []
     assert [d for s in (*place_sums, *repeats) for d in s.differences] == []
     assert all(s.figures for s in repeats)
