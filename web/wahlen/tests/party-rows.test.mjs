@@ -290,3 +290,59 @@ test("CountingBasis covers all three fixed texts in DE and EN", () => {
 		assert.ok(bBox.explanation.includes(locale === "de" ? "Deutschland" : "Germany"));
 	}
 });
+
+test("M2: PartyRows surfaces sparkline reference-area legend entries including alliance aliases", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw25 = await loadFixtureJson("elections/bundestagswahl-2025.json");
+	const history = structuredClone(await loadFixtureJson("history/federal.json"));
+	const cduSeries = history.series.find((s) => s.contest === "second_vote" && s.party.key === "cdu");
+	assert.ok(cduSeries);
+
+	history.reference_series = [
+		{
+			area: { level: "country", key: "000000000000", name: { de: "Republik", en: "Republic" } },
+			series: [
+				{
+					...structuredClone(cduSeries),
+					points: cduSeries.points.map((pt) => ({
+						...pt,
+						share_percent: pt.share_percent !== null ? Number((pt.share_percent - 2.0).toFixed(1)) : null,
+						printed_name: "CDU/CSU",
+					})),
+				},
+			],
+		},
+	];
+
+	const modelDe = buildPartyRowsModel({
+		contest: btw25.result[0],
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: btw25.references,
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "de",
+		history,
+	});
+	assert.equal(modelDe.hasSparklines, true);
+	assert.equal(modelDe.sparklineReferenceAreas?.length, 1);
+	assert.equal(modelDe.sparklineReferenceAreas?.[0]?.areaKey, "000000000000");
+	assert.match(modelDe.sparklineReferenceAreas?.[0]?.legendText ?? "", /Republik/);
+	assert.match(modelDe.sparklineReferenceAreas?.[0]?.legendText ?? "", /CDU\/CSU/);
+
+	const modelEn = buildPartyRowsModel({
+		contest: btw25.result[0],
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: btw25.references,
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "en",
+		history,
+	});
+	assert.equal(modelEn.sparklineReferenceAreas?.length, 1);
+	assert.match(modelEn.sparklineReferenceAreas?.[0]?.legendText ?? "", /Republic/);
+	assert.match(modelEn.sparklineReferenceAreas?.[0]?.legendText ?? "", /CDU\/CSU/);
+});

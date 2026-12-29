@@ -302,6 +302,25 @@ async function prepareInventedApi(apiDir) {
 		en: "No larger-area comparison on the same counting basis is published for this election.",
 	};
 	await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
+
+	// Populate history/federal.json reference_series so desktop sparklines draw a dotted reference line (M2).
+	const histPath = path.join(apiDir, `v1/elections/${ARS}/history/federal.json`);
+	const hist = JSON.parse(await readFile(histPath, "utf8"));
+	const secondSeries = hist.series.filter((s) => s.contest === "second_vote");
+	hist.reference_series = [
+		{
+			area: { level: "country", key: COUNTRY_KEY, name: { de: "Republik", en: "Republic" } },
+			series: secondSeries.map((s) => ({
+				...structuredClone(s),
+				points: s.points.map((pt) => ({
+					...pt,
+					share_percent: pt.share_percent !== null ? Number(Math.max(0.5, pt.share_percent - 2.0).toFixed(1)) : null,
+					printed_name: s.party.key === "cdu" ? "CDU/CSU" : null,
+				})),
+			})),
+		},
+	];
+	await writeFile(histPath, JSON.stringify(hist, null, 2), "utf8");
 }
 
 before(async () => {
@@ -359,6 +378,13 @@ test("Req 2, 4, 5, 6: Invented 2-area (Nordland + Republik) & 0-area fixtures re
 		const tableFold = strip.querySelector("[data-places-table-fold]");
 		const refRowsInTable = [...tableFold.querySelectorAll("tr.is-reference th")].map((th) => th.textContent.trim());
 		const vanishedText = partyRows.querySelector("[data-vanished-parties]")?.textContent ?? "";
+		const sparkScaleEl = partyRows.querySelector("[data-spark-scale]");
+		const sparkScaleVisible = Boolean(sparkScaleEl && getComputedStyle(sparkScaleEl).display !== "none");
+		const sparkScaleText = sparkScaleEl?.textContent?.trim() ?? "";
+		const sparkScaleMax = partyRows.dataset.sparkScaleMax ?? "";
+		const sparkRefLegendEl = partyRows.querySelector("[data-legend-spark-ref]");
+		const sparkRefLegendVisible = Boolean(sparkRefLegendEl && getComputedStyle(sparkRefLegendEl).display !== "none");
+		const sparkRefLegendText = sparkRefLegendEl?.textContent?.trim() ?? "";
 		return {
 			hasNordland: text.includes("Nordland"),
 			hasRepublik: text.includes("Republik"),
@@ -371,6 +397,11 @@ test("Req 2, 4, 5, 6: Invented 2-area (Nordland + Republik) & 0-area fixtures re
 			refRowsInTable,
 			vanishedText,
 			partyListCount: document.querySelectorAll("[data-party-rows]").length,
+			sparkScaleVisible,
+			sparkScaleText,
+			sparkScaleMax,
+			sparkRefLegendVisible,
+			sparkRefLegendText,
 		};
 	})()`);
 	assert.equal(deCheck.hasNordland, true, "Invented state name Nordland must render from API");
@@ -385,6 +416,17 @@ test("Req 2, 4, 5, 6: Invented 2-area (Nordland + Republik) & 0-area fixtures re
 	assert.equal(deCheck.refRowsInTable.length, 2, "Folded places table includes one row per larger area");
 	assert.match(deCheck.vanishedText, /PIRATEN/, "Vanished party sentence must appear below party rows");
 	assert.equal(deCheck.partyListCount, 1, "Party list appears exactly once on election page");
+	assert.equal(deCheck.sparkScaleVisible, true, "M2: desktop sparkline scale must be visible at 1280px");
+	assert.ok(
+		deCheck.sparkScaleMax && deCheck.sparkScaleText.includes(deCheck.sparkScaleMax),
+		`M2: sparkline axis must print sparkline max "${deCheck.sparkScaleMax}", got "${deCheck.sparkScaleText}"`,
+	);
+	assert.equal(deCheck.sparkRefLegendVisible, true, "M2: dotted sparkline reference line must have a legend entry");
+	assert.match(
+		deCheck.sparkRefLegendText,
+		/Republik[\s\S]*CDU\/CSU/,
+		`M2: sparkline reference legend must name Republik and CDU/CSU, got "${deCheck.sparkRefLegendText}"`,
+	);
 
 	// 2. English election page translates Republik -> Republic from API.
 	await browser.goto(`${server.origin}/en/election/bundestagswahl-2025/`);
@@ -406,6 +448,7 @@ test("Req 2, 4, 5, 6: Invented 2-area (Nordland + Republik) & 0-area fixtures re
 		const pr = document.querySelector("[data-party-rows]");
 		const findings = document.querySelector("[data-place-findings]")?.textContent ?? "";
 		return {
+			partyListCount: document.querySelectorAll("[data-party-rows]").length,
 			hasFindings: findings.length > 20,
 			muniMarks: pr.querySelectorAll("[data-muni-mark]").length,
 			refMarks: pr.querySelectorAll("[data-ref-mark]").length,
@@ -413,6 +456,7 @@ test("Req 2, 4, 5, 6: Invented 2-area (Nordland + Republik) & 0-area fixtures re
 			hasAllPlacesLink: Boolean(document.querySelector('[data-place-all-places-link]')),
 		};
 	})()`);
+	assert.equal(placeCheck.partyListCount, 1, "Party list appears exactly once on place page");
 	assert.equal(placeCheck.hasFindings, true, "Place page opens with headline finding sentences");
 	assert.ok(placeCheck.muniMarks >= 5, "Place page draws municipality tick on every row");
 	assert.ok(placeCheck.refMarks >= 10, "Place page draws reference marks beside municipality tick");
