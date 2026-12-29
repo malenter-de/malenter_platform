@@ -14,3 +14,14 @@ allowBuilds:
 # minutes). This holds for pnpm itself too: `packageManager` in package.json
 # must name a pnpm at least that old.
 minimumReleaseAge: 10080
+
+# Security: svgo 4.1.0 (through Astro) is the newest release and asks for
+# css-what ^7 and css-select ^6, which asks for domutils ^3. The fixes for the
+# advisories on css-what (< 8.1.0) and domutils (<= 4.0.2) exist only in the
+# next majors; css-select 7 takes both. svgo's own update is the same two lines,
+# https://github.com/svg/svgo/pull/2357. The keys name svgo's version, so they
+# stop applying with the next svgo; remove the block then, once the lockfile
+# holds css-what >= 8.1.0 and domutils >= 4.1.0 without it.
+overrides:
+  svgo@4.1.0>css-select: ^7.0.0
+  svgo@4.1.0>css-what: ^8.1.0
