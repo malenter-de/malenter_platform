@@ -499,21 +499,30 @@ components:
         tied: {type: boolean, description: "True when two or more parties shared first place in this election."}
     SeriesLeader:
       type: object
-      description: How often and in which elections a party finished first in a contest series.
+      description: How often and in which elections an option (party or party-less candidate/list) finished first in a contest series.
       additionalProperties: false
       required: [party, count, elections]
       properties:
-        party: {$ref: "#/components/schemas/Party"}
-        count: {type: integer, minimum: 1, description: "Number of elections in which this party placed first (ties counted for each tied party)."}
+        party:
+          description: "Party identity, or null when the leading option has no party key (e.g. an independent candidate)."
+          anyOf:
+            - {$ref: "#/components/schemas/Party"}
+            - {type: "null"}
+        printed_name: {type: [string, "null"], description: "Printed ballot name when `party` is null."}
+        count: {type: integer, minimum: 1, description: "Number of elections in which this option placed first (ties counted for each tied leader)."}
         elections: {type: array, description: "Oldest first.", items: {$ref: "#/components/schemas/SeriesLeaderElection"}}
     SeriesSnapshotOption:
       type: object
-      description: One party's figure in the top-two snapshot of the first or last election of a series.
+      description: One option's figure in the top-two snapshot of the first or last election of a series.
       additionalProperties: false
       required: [party, printed_name, votes, share_percent]
       properties:
-        party: {$ref: "#/components/schemas/Party"}
-        printed_name: {type: [string, "null"], description: "Ballot or alliance name when it differs from `party.short_name` and `party.name`; null otherwise."}
+        party:
+          description: "Party identity, or null when the option has no party key (e.g. an independent candidate)."
+          anyOf:
+            - {$ref: "#/components/schemas/Party"}
+            - {type: "null"}
+        printed_name: {type: [string, "null"], description: "Ballot or alliance name when `party` is null or when it differs from `party.short_name` and `party.name`; null otherwise."}
         votes: {type: [integer, "null"]}
         share_percent: {type: [number, "null"]}
     SeriesElectionSnapshot:

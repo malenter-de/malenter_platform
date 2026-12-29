@@ -1,0 +1,173 @@
+"""Comparison and join-decision helpers for ``wahlen.answers_series``."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import date
+from typing import Any
+
+from election_files import ContestKind
+from wahlen.math_rules import (
+    REASON_FIRST_ELECTION,
+    REASON_MISSING_CONTEST,
+    REASON_MISSING_ELECTION_BETWEEN,
+    REASON_MISSING_VOTES,
+    REASON_NOT_ON_BALLOT,
+    REASON_PLACE_MISSING_PREV,
+    comparison_refusal_reason,
+    gap_between,
+    reason_zero_or_not_on_ballot,
+    round_diff_percent,
+)
+from wahlen.model import Basis, BilingualText, GapDef
+
+
+def _unresolved_between(
+    unresolved_dates: Sequence[tuple[date, BilingualText]],
+    prev_date: date,
+    curr_date: date,
+) -> BilingualText | None:
+    for unres_date, reason in unresolved_dates:
+        if prev_date < unres_date < curr_date:
+            return reason
+    return None
+
+
+def join_decision(
+    *,
+    prev: Any,
+    curr: Any,
+    prev_basis: Basis,
+    curr_basis: Basis,
+    all_dates_of_kind: Sequence[date],
+    gaps: Sequence[GapDef],
+    unresolved_dates: Sequence[tuple[date, BilingualText]],
+    place_break: BilingualText | None,
+    place_level: bool = False,
+) -> tuple[bool, BilingualText | None]:
+    """Decide whether two consecutive series points may be joined with a line."""
+    refusal = comparison_refusal_reason(
+        prev_kind=prev.kind,
+        curr_kind=curr.kind,
+        prev_basis=prev_basis,
+        curr_basis=curr_basis,
+        place_break=place_break,
+        prev_counted_with_other=prev.counted_with_other,
+        curr_counted_with_other=curr.counted_with_other,
+        prev_joint_postal=prev.joint_postal,
+        curr_joint_postal=curr.joint_postal,
+        prev_extra_refusal=prev.extra_refusal,
+        curr_extra_refusal=curr.extra_refusal,
+    )
+    if refusal is not None:
+        return False, refusal
+
+    unres_reason = _unresolved_between(unresolved_dates, prev.election_date, curr.election_date)
+    if unres_reason is not None:
+        return False, unres_reason
+
+    gap = gap_between(
+        gaps, curr.kind, prev.election_date, curr.election_date, place_level=place_level
+    )
+    if gap is not None:
+        return False, gap.note
+
+    if any(prev.election_date < d < curr.election_date for d in all_dates_of_kind):
+        return False, REASON_MISSING_ELECTION_BETWEEN
+
+    return True, None
+
+
+def _no_comparison(reason: BilingualText) -> dict[str, Any]:
+    return {"with": None, "points": None, "votes": None, "reason": reason.to_dict()}
+
+
+def series_point_comparison(
+    *,
+    p_key: str,
+    c_kind: ContestKind,
+    entry: Any,
+    sl: Any,
+    slice_idx: int,
+    ordered: Sequence[Any],
+    all_dates_of_kind: Sequence[date],
+    gaps: Sequence[GapDef],
+    unresolved_dates: Sequence[tuple[date, BilingualText]],
+    place_break_lookup: Mapping[tuple[str, str], BilingualText | None] | None,
+    area_name: str | None,
+    place_level: bool,
+) -> dict[str, Any]:
+    """Build ``SeriesPoint.comparison`` for one party in one election slice."""
+    earlier_dates = [d for d in all_dates_of_kind if d < sl.election_date]
+    if not earlier_dates:
+        return _no_comparison(REASON_FIRST_ELECTION)
+
+    imm_prev = ordered[slice_idx - 1] if slice_idx > 0 else None
+    latest_earlier = max(earlier_dates)
+    if imm_prev is None or imm_prev.election_date < latest_earlier:
+        for unres_date, reason in unresolved_dates:
+            if unres_date == latest_earlier:
+                return _no_comparison(reason)
+        if imm_prev is not None:
+            gap = gap_between(
+                gaps,
+                sl.kind,
+                imm_prev.election_date,
+                sl.election_date,
+                place_level=place_level,
+            )
+            if gap is not None:
+                return _no_comparison(gap.note)
+        return _no_comparison(
+            REASON_PLACE_MISSING_PREV if place_level else REASON_MISSING_ELECTION_BETWEEN
+        )
+
+    if c_kind not in imm_prev.options_by_contest:
+        return _no_comparison(REASON_MISSING_CONTEST)
+
+    p_break = (
+        place_break_lookup.get((imm_prev.slug, sl.slug))
+        if place_break_lookup is not None
+        else sl.place_break_from_prev
+    )
+    ok, refusal = join_decision(
+        prev=imm_prev,
+        curr=sl,
+        prev_basis=imm_prev.contest_basis(c_kind),
+        curr_basis=sl.contest_basis(c_kind),
+        all_dates_of_kind=all_dates_of_kind,
+        gaps=gaps,
+        unresolved_dates=unresolved_dates,
+        place_break=p_break,
+        place_level=place_level,
+    )
+    if not ok:
+        assert refusal is not None
+        return _no_comparison(refusal)
+
+    prev_entry = imm_prev.options_by_contest[c_kind].get(p_key)
+    if prev_entry is None:
+        if area_name is not None and p_key in imm_prev.declared_party_keys_by_contest.get(
+            c_kind, frozenset()
+        ):
+            return _no_comparison(reason_zero_or_not_on_ballot(area_name))
+        return _no_comparison(REASON_NOT_ON_BALLOT)
+
+    curr_valid = sl.turnout_by_contest.get(c_kind, {}).get("valid")
+    prev_valid = imm_prev.turnout_by_contest.get(c_kind, {}).get("valid")
+    if (
+        entry.votes is None
+        or prev_entry.votes is None
+        or not isinstance(curr_valid, int)
+        or not isinstance(prev_valid, int)
+        or curr_valid <= 0
+        or prev_valid <= 0
+    ):
+        return _no_comparison(REASON_MISSING_VOTES)
+
+    return {
+        "with": imm_prev.slug,
+        "points": round_diff_percent(entry.votes, curr_valid, prev_entry.votes, prev_valid),
+        "votes": entry.votes - prev_entry.votes,
+        "reason": None,
+    }

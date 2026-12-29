@@ -450,18 +450,22 @@ export interface components {
 			/** @description True when two or more parties shared first place in this election. */
 			tied: boolean;
 		};
-		/** @description How often and in which elections a party finished first in a contest series. */
+		/** @description How often and in which elections an option (party or party-less candidate/list) finished first in a contest series. */
 		SeriesLeader: {
-			party: components["schemas"]["Party"];
-			/** @description Number of elections in which this party placed first (ties counted for each tied party). */
+			/** @description Party identity, or null when the leading option has no party key (e.g. an independent candidate). */
+			party: components["schemas"]["Party"] | null;
+			/** @description Printed ballot name when `party` is null. */
+			printed_name?: string | null;
+			/** @description Number of elections in which this option placed first (ties counted for each tied leader). */
 			count: number;
 			/** @description Oldest first. */
 			elections: components["schemas"]["SeriesLeaderElection"][];
 		};
-		/** @description One party's figure in the top-two snapshot of the first or last election of a series. */
+		/** @description One option's figure in the top-two snapshot of the first or last election of a series. */
 		SeriesSnapshotOption: {
-			party: components["schemas"]["Party"];
-			/** @description Ballot or alliance name when it differs from `party.short_name` and `party.name`; null otherwise. */
+			/** @description Party identity, or null when the option has no party key (e.g. an independent candidate). */
+			party: components["schemas"]["Party"] | null;
+			/** @description Ballot or alliance name when `party` is null or when it differs from `party.short_name` and `party.name`; null otherwise. */
 			printed_name: string | null;
 			votes: number | null;
 			share_percent: number | null;

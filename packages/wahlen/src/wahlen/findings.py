@@ -13,6 +13,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from typing import Any
 
+from wahlen._findings_places import (
+    _match_ref_option,
+    _opt_label,
+    annotate_council_seat_changes,
+    compute_places_findings,
+)
 from wahlen.math_rules import FOLD_THRESHOLD_PERCENT, round_percent
 
 # Below 1,000 valid votes, a single vote changes the share by more than 0.1
@@ -21,7 +27,6 @@ ONE_VOTE_MATTERS_VALID_LIMIT = 1000
 
 Row = Mapping[str, Any]
 _WHOLE = Decimal("1")
-_CONTEST_ORD: Mapping[str, int] = {"second_vote": 0, "single": 1, "question": 2, "first_vote": 3}
 _SERIES_ORD: Mapping[str, int] = {"second_vote": 0, "single": 1, "first_vote": 2, "question": 3}
 
 
@@ -44,21 +49,11 @@ def turnout_of_100(turnout: Row) -> int | None:
     return int(Decimal(str(turnout["turnout_percent"])).quantize(_WHOLE, rounding=ROUND_HALF_UP))
 
 
-def _opt_label(opt: Row) -> str:
-    short = opt.get("printed_short")
-    return short if isinstance(short, str) and short else str(opt["printed_name"])
-
-
 def _finding_opt(opt: Row) -> dict[str, Any]:
     return {
         k: opt.get(k)
         for k in ("party_key", "printed_name", "printed_short", "votes", "share_percent")
     }
-
-
-def _match_key(opt: Row) -> tuple[str, str]:
-    pk = opt.get("party_key")
-    return ("party", pk) if isinstance(pk, str) and pk else ("name", str(opt["printed_name"]))
 
 
 def _has_counted(contest: Row) -> bool:
@@ -90,47 +85,31 @@ def compute_folded_rest(contest: Row) -> dict[str, Any] | None:
 
 
 def _exact_diff(v1: Any, d1: Any, v2: Any, d2: Any, fallback: Any) -> Fraction:
-    if (
-        isinstance(v1, int)
-        and isinstance(d1, int)
-        and isinstance(v2, int)
-        and isinstance(d2, int)
-        and d1 > 0
-        and d2 > 0
-    ):
+    if all(isinstance(x, int) for x in (v1, d1, v2, d2)) and d1 > 0 and d2 > 0:
         return (Fraction(v1, d1) - Fraction(v2, d2)) * 100
     return Fraction(str(fallback))
 
 
-def _match_ref_option(rc: Row, party_key: Any, ref_name: Any) -> Row | None:
-    opts = rc.get("options", ())
-    return next((r for r in opts if party_key and r.get("party_key") == party_key), None) or next(
-        (
-            r
-            for r in opts
-            if ref_name and ref_name in (r.get("printed_short"), r.get("printed_name"))
-        ),
-        None,
+def _exact_comp_diff(opt: Row, curr_valid: int | None, prev_c: Row | None) -> Fraction:
+    comp, votes = opt["comparison"], opt.get("votes")
+    delta = comp.get("votes")
+    prev_v = votes - delta if isinstance(votes, int) and isinstance(delta, int) else None
+    return _exact_diff(
+        votes,
+        curr_valid,
+        prev_v,
+        None if prev_c is None else prev_c["turnout"].get("valid"),
+        comp["points"],
     )
 
 
-def _exact_comp_diff(opt: Row, curr_valid: int | None, prev_c: Row | None) -> Fraction:
-    comp = opt["comparison"]
-    votes, delta = opt.get("votes"), comp.get("votes")
-    prev_v = votes - delta if isinstance(votes, int) and isinstance(delta, int) else None
-    prev_valid = None if prev_c is None else prev_c.get("turnout", {}).get("valid")
-    return _exact_diff(votes, curr_valid, prev_v, prev_valid, comp["points"])
-
-
 def _exact_against_diff(opt: Row, ag: Row, curr_valid: int | None, ref_c: Row | None) -> Fraction:
-    if ref_c is None:
-        return Fraction(str(ag["points"]))
-    ro = _match_ref_option(ref_c, opt.get("party_key"), ag.get("name"))
+    ro = None if ref_c is None else _match_ref_option(ref_c, opt.get("party_key"), ag.get("name"))
     return _exact_diff(
         opt.get("votes"),
         curr_valid,
         None if ro is None else ro.get("votes"),
-        ref_c.get("turnout", {}).get("valid"),
+        None if ref_c is None else ref_c["turnout"].get("valid"),
         ag["points"],
     )
 
@@ -280,8 +259,16 @@ def compute_contest_findings(
     }
 
 
+def _series_entry_id(pa: Row | None, pt: Row) -> tuple[str, str]:
+    return ("party", str(pa["key"])) if pa is not None else ("name", str(pt["printed_name"]))
+
+
+def _series_entry_label(pa: Row | None, pt: Row) -> str:
+    return str(pa["short_name"]) if pa is not None else str(pt["printed_name"])
+
+
 def _series_snapshot(
-    slug: str, iso: str, year: int, top_two: Sequence[tuple[Row, Row]]
+    slug: str, iso: str, year: int, top_two: Sequence[tuple[Row | None, Row]]
 ) -> dict[str, Any]:
     return {
         "election": slug,
@@ -289,7 +276,7 @@ def _series_snapshot(
         "year": year,
         "top_two": [
             {
-                "party": dict(pa),
+                "party": None if pa is None else dict(pa),
                 "printed_name": pt.get("printed_name"),
                 "votes": pt.get("votes"),
                 "share_percent": pt.get("share_percent"),
@@ -299,54 +286,94 @@ def _series_snapshot(
     }
 
 
-def compute_series_findings(series: Sequence[Row]) -> list[dict[str, Any]]:
+def _collect_series_bucket(
+    series_items: Sequence[Row], ext_items: Sequence[Row] | None
+) -> tuple[dict[str, tuple[str, list[tuple[Row | None, Row]]]], set[str]]:
+    by_el: dict[str, tuple[str, list[tuple[Row | None, Row]]]] = {}
+    compared: set[str] = set()
+    for s in series_items:
+        party, prev_sh = s["party"], False
+        for pt in s.get("points", ()):
+            slug, iso = str(pt["election"]), str(pt["date"])
+            if ext_items is None and (
+                pt.get("votes") is not None or pt.get("share_percent") is not None
+            ):
+                by_el.setdefault(slug, (iso, []))[1].append((party, pt))
+            comp = pt.get("comparison")
+            if isinstance(comp, Mapping):
+                if comp.get("with") is not None and comp.get("points") is not None:
+                    compared.add(slug)
+            elif pt.get("joined") is True and pt.get("share_percent") is not None and prev_sh:
+                compared.add(slug)
+            prev_sh = pt.get("share_percent") is not None
+    if ext_items is not None:
+        for ce in ext_items:
+            slug, iso = str(ce["election"]), str(ce["date"])
+            for opt in ce.get("options", ()):
+                if opt.get("votes") is not None or opt.get("share_percent") is not None:
+                    by_el.setdefault(slug, (iso, []))[1].append((opt.get("party"), opt))
+    return by_el, compared
+
+
+def _leader_entry(meta: tuple[Row | None, str], els: list[dict[str, Any]]) -> dict[str, Any]:
+    pa, name = meta
+    if pa is not None:
+        return {"party": dict(pa), "count": len(els), "elections": els}
+    return {"party": None, "printed_name": name, "count": len(els), "elections": els}
+
+
+def compute_series_findings(
+    series: Sequence[Row],
+    *,
+    contest_entries: Sequence[Row] | None = None,
+) -> list[dict[str, Any]]:
     """Compute per-contest findings over elections for ``History``, ``PlaceDetail`` or references."""
     by_contest: dict[str, list[Row]] = {}
     for item in series:
         by_contest.setdefault(str(item["contest"]), []).append(item)
+    ext_by_contest: dict[str, list[Row]] = {}
+    if contest_entries is not None:
+        for item in contest_entries:
+            ext_by_contest.setdefault(str(item["contest"]), []).append(item)
 
     results: list[dict[str, Any]] = []
-    for c_kind in sorted(by_contest, key=lambda c: (_SERIES_ORD.get(c, 99), c)):
-        by_el: dict[str, tuple[str, list[tuple[Row, Row]]]] = {}
-        compared_slugs: set[str] = set()
-        for s in by_contest[c_kind]:
-            party, prev_sh = s["party"], False
-            for pt in s.get("points", ()):
-                slug, iso = str(pt["election"]), str(pt["date"])
-                if pt.get("votes") is not None or pt.get("share_percent") is not None:
-                    by_el.setdefault(slug, (iso, []))[1].append((party, pt))
-                comp = pt.get("comparison")
-                if isinstance(comp, Mapping):
-                    if comp.get("with") is not None and comp.get("points") is not None:
-                        compared_slugs.add(slug)
-                elif pt.get("joined") is True and pt.get("share_percent") is not None and prev_sh:
-                    compared_slugs.add(slug)
-                prev_sh = pt.get("share_percent") is not None
+    for c_kind in sorted(
+        set(by_contest) | set(ext_by_contest), key=lambda c: (_SERIES_ORD.get(c, 99), c)
+    ):
+        ext_items = None if contest_entries is None else ext_by_contest.get(c_kind, ())
+        by_el, compared_slugs = _collect_series_bucket(by_contest.get(c_kind, ()), ext_items)
         if not by_el:
             continue
-
         ordered = sorted(by_el.items(), key=lambda kv: (kv[1][0], kv[0]))
-        led_map: dict[str, list[dict[str, Any]]] = {}
-        party_map: dict[str, Row] = {}
+        led_map: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        meta_map: dict[tuple[str, str], tuple[Row | None, str]] = {}
         snaps: list[dict[str, Any]] = []
         for slug, (iso, entries) in ordered:
             year = int(iso[:4])
-            use_v = any(isinstance(pt.get("votes"), int) for _, pt in entries)
+            key_field = (
+                "votes"
+                if any(isinstance(pt.get("votes"), int) for _, pt in entries)
+                else "share_percent"
+            )
 
-            def _score(pair: tuple[Row, Row], _v: bool = use_v) -> float:
-                val = pair[1].get("votes" if _v else "share_percent")
+            def _score(pair: tuple[Row | None, Row], _kf: str = key_field) -> float:
+                val = pair[1].get(_kf)
                 return float(val) if val is not None else -1.0
 
             ranked = sorted(
                 entries,
-                key=lambda p: (-_score(p), str(p[0]["short_name"]).casefold(), str(p[0]["key"])),
+                key=lambda p: (
+                    -_score(p),
+                    _series_entry_label(p[0], p[1]).casefold(),
+                    _series_entry_id(p[0], p[1]),
+                ),
             )
             top = _score(ranked[0])
             leaders = [p for p in ranked if _score(p) == top]
-            for party, _ in leaders:
-                pk = str(party["key"])
-                party_map[pk] = party
-                led_map.setdefault(pk, []).append(
+            for pa, pt in leaders:
+                eid = _series_entry_id(pa, pt)
+                meta_map.setdefault(eid, (pa, _series_entry_label(pa, pt)))
+                led_map.setdefault(eid, []).append(
                     {"election": slug, "date": iso, "year": year, "tied": len(leaders) > 1}
                 )
             top_two = (
@@ -356,13 +383,13 @@ def compute_series_findings(series: Sequence[Row]) -> list[dict[str, Any]]:
             )
             snaps.append(_series_snapshot(slug, iso, year, top_two))
         led = [
-            {"party": dict(party_map[pk]), "count": len(els), "elections": els}
-            for pk, els in sorted(
+            _leader_entry(meta_map[eid], els)
+            for eid, els in sorted(
                 led_map.items(),
                 key=lambda kv: (
                     -len(kv[1]),
                     kv[1][0]["date"],
-                    str(party_map[kv[0]]["short_name"]).casefold(),
+                    meta_map[kv[0]][1].casefold(),
                     kv[0],
                 ),
             )
@@ -378,212 +405,6 @@ def compute_series_findings(series: Sequence[Row]) -> list[dict[str, Any]]:
             }
         )
     return results
-
-
-def _place_share_ref(place: Row, opt: Row) -> dict[str, Any]:
-    return {
-        "slug": place["slug"],
-        "name": place["name"],
-        "share_percent": opt["share_percent"],
-        "votes": opt["votes"],
-    }
-
-
-def _place_extremes(
-    okey: tuple[str, str], counted: Sequence[tuple[Row, Row]]
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[Row]]:
-    pts: list[tuple[Fraction, float, Row, Row]] = []
-    place_opts: list[Row] = []
-    for pl, pc in counted:
-        po = next((o for o in pc["options"] if _match_key(o) == okey), None)
-        if po is None or po.get("share_percent") is None:
-            continue
-        place_opts.append(po)
-        sh, pv, pval = float(po["share_percent"]), po.get("votes"), pc["turnout"].get("valid")
-        exact = (
-            Fraction(pv, pval)
-            if isinstance(pv, int) and isinstance(pval, int) and pval > 0
-            else Fraction(str(sh))
-        )
-        pts.append((exact, sh, pl, po))
-    if not pts:
-        return [], [], place_opts
-    lo = sorted(pts, key=lambda x: (x[0], str(x[2]["name"]).casefold(), str(x[2]["slug"])))
-    hi = sorted(pts, key=lambda x: (-x[0], str(x[2]["name"]).casefold(), str(x[2]["slug"])))
-    return (
-        [_place_share_ref(pl, po) for _, sh, pl, po in lo if sh == lo[0][1]],
-        [_place_share_ref(pl, po) for _, sh, pl, po in hi if sh == hi[0][1]],
-        place_opts,
-    )
-
-
-def _place_party_spread(
-    opt: Row,
-    c_kind: str,
-    basis: str,
-    counted: Sequence[tuple[Row, Row]],
-    muni_by_key: Mapping[tuple[str, str], Row],
-    references: Sequence[Row],
-) -> dict[str, Any]:
-    okey = _match_key(opt)
-    lowest, highest, place_opts = (
-        _place_extremes(okey, counted) if basis != "unknown" else ([], [], [])
-    )
-    m_opt = muni_by_key.get(okey)
-    muni_ref = (
-        None
-        if m_opt is None
-        else {"share_percent": m_opt["share_percent"], "votes": m_opt["votes"]}
-    )
-    ref_entries: list[dict[str, Any]] = []
-    if basis in ("all", "ballot_box") and opt.get("party_key") is not None:
-        rfield = "result" if basis == "all" else "ballot_box_result"
-        probe = m_opt if m_opt is not None else (place_opts[0] if place_opts else None)
-        for ref in references:
-            ak = str(ref["area"]["key"])
-            rc = next((c for c in ref.get(rfield, ()) if c["kind"] == c_kind), None)
-            if rc is None:
-                continue
-            ag = (
-                next((a for a in probe.get("against", ()) if a["area_key"] == ak), None)
-                if probe
-                else None
-            )
-            ro = _match_ref_option(rc, opt["party_key"], None if ag is None else ag.get("name"))
-            if ro is not None:
-                ref_entries.append(
-                    {
-                        "area_key": ak,
-                        "name": ro["printed_short"],
-                        "share_percent": ro["share_percent"],
-                        "votes": ro["votes"],
-                    }
-                )
-    return {
-        "party_key": opt.get("party_key"),
-        "printed_name": opt["printed_name"],
-        "printed_short": opt.get("printed_short"),
-        "lowest": lowest,
-        "highest": highest,
-        "municipality": muni_ref,
-        "references": ref_entries,
-    }
-
-
-def _select_muni_contest(basis: str, res_c: Row | None, bb_c: Row | None) -> Row | None:
-    if basis == "ballot_box":
-        return bb_c
-    if basis in ("all", "without_postal") and res_c and res_c["turnout"]["basis"] == basis:
-        return res_c
-    return None
-
-
-def _place_led_entry(plist: list[dict[str, Any]], meta: Row) -> dict[str, Any]:
-    return {
-        "party_key": meta.get("party_key"),
-        "printed_name": meta["printed_name"],
-        "printed_short": meta.get("printed_short"),
-        "count": len(plist),
-        "places": plist,
-    }
-
-
-def compute_places_findings(detail: Row) -> list[dict[str, Any]]:
-    """Compute ``ElectionDetail.places_findings`` from a serialized ``ElectionDetail`` dict."""
-    places: Sequence[Row] = detail.get("places", ())
-    if not places:
-        return []
-    kinds = sorted(
-        {str(c["kind"]) for p in places for c in p.get("contests", ())},
-        key=lambda k: (_CONTEST_ORD.get(k, 99), k),
-    )
-    res_map = {str(c["kind"]): c for c in detail.get("result", ())}
-    bb_map = {str(c["kind"]): c for c in detail.get("ballot_box_result", ())}
-    refs: Sequence[Row] = detail.get("references", ())
-
-    out: list[dict[str, Any]] = []
-    for c_kind in kinds:
-        counted = [
-            (pl, pc)
-            for pl in places
-            if (pc := next((c for c in pl.get("contests", ()) if c["kind"] == c_kind), None))
-            and (f := pc.get("findings"))
-            and f.get("most_votes")
-        ]
-        if not counted:
-            continue
-        bases = {str(pc["turnout"]["basis"]) for _, pc in counted}
-        basis = next(iter(bases)) if len(bases) == 1 else "unknown"
-
-        led_pl: dict[tuple[str, str], list[dict[str, Any]]] = {}
-        led_meta: dict[tuple[str, str], Row] = {}
-        for pl, pc in counted:
-            ws = pc["findings"]["most_votes"]
-            for w in ws:
-                wk = _match_key(w)
-                led_meta.setdefault(wk, w)
-                led_pl.setdefault(wk, []).append(
-                    {"slug": pl["slug"], "name": pl["name"], "tied": len(ws) > 1}
-                )
-        led = [
-            _place_led_entry(plist, led_meta[wk])
-            for wk, plist in sorted(
-                led_pl.items(),
-                key=lambda kv: (
-                    -len(kv[1]),
-                    kv[1][0]["slug"],
-                    _opt_label(led_meta[kv[0]]).casefold(),
-                    _opt_label(led_meta[kv[0]]),
-                ),
-            )
-        ]
-
-        res_c = res_map.get(c_kind)
-        muni_c = _select_muni_contest(basis, res_c, bb_map.get(c_kind))
-        src = res_c if res_c is not None else muni_c
-        unfolded = [o for o in src["options"] if not o.get("folded")] if src is not None else []
-        muni_by_key = {_match_key(o): o for o in muni_c["options"]} if muni_c is not None else {}
-        out.append(
-            {
-                "contest": c_kind,
-                "basis": basis,
-                "places_count": len(counted),
-                "led": led,
-                "parties": [
-                    _place_party_spread(o, c_kind, basis, counted, muni_by_key, refs)
-                    for o in unfolded
-                ],
-            }
-        )
-    return out
-
-
-def annotate_council_seat_changes(council_payload: dict[str, Any]) -> dict[str, Any]:
-    """Attach ``seat_change`` to every group in ``Council.seats`` and ``Council.earlier[].seats``."""
-    chain = [*reversed(council_payload.get("earlier", [])), {"seats": council_payload["seats"]}]
-    for idx, entry in enumerate(chain):
-        groups: list[dict[str, Any]] = entry["seats"]["groups"]
-        if idx == 0:
-            for g in groups:
-                g["seat_change"] = None
-            continue
-        prev = chain[idx - 1]["seats"]["groups"]
-        prev_unsep = any(pg.get("party_key") is None for pg in prev)
-        prev_by_key = {
-            str(pg["party_key"]): int(pg["seats"]) for pg in prev if pg.get("party_key") is not None
-        }
-        for g in groups:
-            pk = g.get("party_key")
-            g["seat_change"] = (
-                None
-                if pk is None
-                else int(g["seats"]) - prev_by_key[pk]
-                if pk in prev_by_key
-                else None
-                if prev_unsep
-                else int(g["seats"])
-            )
-    return council_payload
 
 
 __all__ = [
