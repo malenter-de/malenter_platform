@@ -465,3 +465,25 @@ def test_headerless_spec_refuses_unknown_expected_totals_code() -> None:
     )
     with pytest.raises(ElectionFileError, match="ZZZ"):
         spec_from_headerless(layout, filename="invented.xlsx")
+
+
+def test_1994_summary_override_restores_waehler_gruppen_as_group(tmp_path: Path) -> None:
+    """Finding 6: summary_header_overrides.json restores 1994's WAELERGRUPPEN typo to WAEHLER-GRUPPEN as group."""
+    from election_files._county_summary_table import _load_summary_overrides
+
+    overrides = _load_summary_overrides()
+    sha94 = "28358d30944daf882d55a713ebe7eafd0c11de12b787bb66a4106caa9f46f00d"
+    assert sha94 in overrides
+    assert overrides[sha94].column_renames[21] == ("WAELERGRUPPEN", "WAEHLER-GRUPPEN")
+
+    # Verify 'WAEHLER-GRUPPEN' is classified as a residual 'group' option.
+    rows = _summary_rows()
+    rows[1][10] = "WAEHLER-GRUPPEN"
+    p = _write_xlsx(
+        tmp_path / "summary_1994_hyphen.xlsx",
+        rows,
+        merges=["A1:B1", "D1:E1", "H1:L1"],
+    )
+    reading = read_election_file(p, key=TARGET_ARS, state_prefix="990")
+    wg = next(o for o in reading.contests[0].options if o.printed_name == "WAEHLER-GRUPPEN")
+    assert wg.kind == "group"
