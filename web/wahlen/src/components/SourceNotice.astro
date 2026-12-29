@@ -35,12 +35,7 @@ const publishersText = publishers.join(", ");
 const renderedSources = sources.map((src) => {
 	const host = urlHost(src.official_url);
 	const archived = src.channel !== "mirror" && isArchiveHost(host);
-	const baseLabel = formatSourceLinkLabel(
-		src.official_url,
-		locale,
-		fill(t.openOfficial, { host }),
-		src.channel,
-	);
+	const baseLabel = formatSourceLinkLabel(src.official_url, locale, fill(t.openOfficial, { host }), src.channel);
 	const fileName = fileNameFromUrl(src.official_url);
 	const visibleLabel = archived ? `${baseLabel} – ${fileName}` : `${baseLabel} (${fileName})`;
 	return {
@@ -79,7 +74,59 @@ const renderedSources = sources.map((src) => {
 				</span>
 			</summary>
 			<ul class="source-list">
-				{renderedSources.map(({ src, archived, baseLabel, fileName, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
+				{renderedSources.map(
+					({ src, archived, baseLabel, fileName, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
+						<li class="source-item">
+							<p class="source-title">
+								<strong lang={dataLang}>{src.title}</strong>
+								{" · "}
+								<span class="source-role">{roleLabel}</span>
+							</p>
+							<p class="source-meta">
+								<span lang={dataLang}>{src.publisher}</span>
+								{" · "}
+								<span>{channelLabel}</span>
+								{" · "}
+								<span>{fill(t.retrievedOn, { date: formatIsoDate(src.retrieved_on, locale) })}</span>
+								{" · "}
+								<span>
+									{t.licencePrefix}{" "}
+									{lic.url ? (
+										<a class="source-inline-link" href={lic.url} rel="noopener noreferrer external">
+											{lic.label}
+										</a>
+									) : (
+										lic.label
+									)}
+								</span>
+							</p>
+							{noteText && (
+								<p class="source-note" data-source-note>
+									{noteText}
+								</p>
+							)}
+							<p class="source-hash mono">SHA-256: {src.sha256}</p>
+							<p class="source-link-row">
+								<a
+									class="text-link source-ext"
+									href={src.official_url}
+									rel="noopener noreferrer external"
+									aria-label={`${visibleLabel}: ${src.title}`}
+								>
+									{baseLabel}
+									{archived ? " – " : " "}
+									<span class="source-file">{archived ? fileName : `(${fileName})`}</span>
+								</a>
+							</p>
+						</li>
+					),
+				)}
+			</ul>
+		</details>
+	) : (
+		<ul class="source-list">
+			{renderedSources.map(
+				({ src, archived, baseLabel, fileName, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
 					<li class="source-item">
 						<p class="source-title">
 							<strong lang={dataLang}>{src.title}</strong>
@@ -104,7 +151,11 @@ const renderedSources = sources.map((src) => {
 								)}
 							</span>
 						</p>
-						{noteText && <p class="source-note" data-source-note>{noteText}</p>}
+						{noteText && (
+							<p class="source-note" data-source-note>
+								{noteText}
+							</p>
+						)}
 						<p class="source-hash mono">SHA-256: {src.sha256}</p>
 						<p class="source-link-row">
 							<a
@@ -119,52 +170,8 @@ const renderedSources = sources.map((src) => {
 							</a>
 						</p>
 					</li>
-				))}
-			</ul>
-		</details>
-	) : (
-		<ul class="source-list">
-			{renderedSources.map(({ src, archived, baseLabel, fileName, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
-				<li class="source-item">
-					<p class="source-title">
-						<strong lang={dataLang}>{src.title}</strong>
-						{" · "}
-						<span class="source-role">{roleLabel}</span>
-					</p>
-					<p class="source-meta">
-						<span lang={dataLang}>{src.publisher}</span>
-						{" · "}
-						<span>{channelLabel}</span>
-						{" · "}
-						<span>{fill(t.retrievedOn, { date: formatIsoDate(src.retrieved_on, locale) })}</span>
-						{" · "}
-						<span>
-							{t.licencePrefix}{" "}
-							{lic.url ? (
-								<a class="source-inline-link" href={lic.url} rel="noopener noreferrer external">
-									{lic.label}
-								</a>
-							) : (
-								lic.label
-							)}
-						</span>
-					</p>
-					{noteText && <p class="source-note" data-source-note>{noteText}</p>}
-					<p class="source-hash mono">SHA-256: {src.sha256}</p>
-					<p class="source-link-row">
-						<a
-							class="text-link source-ext"
-							href={src.official_url}
-							rel="noopener noreferrer external"
-							aria-label={`${visibleLabel}: ${src.title}`}
-						>
-							{baseLabel}
-							{archived ? " – " : " "}
-							<span class="source-file">{archived ? fileName : `(${fileName})`}</span>
-						</a>
-					</p>
-				</li>
-			))}
+				),
+			)}
 		</ul>
 	)}
 	<p class="source-leaving" data-source-leaving>{t.leavingNotice}</p>
