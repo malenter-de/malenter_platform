@@ -318,6 +318,7 @@ def build_reference_series(
         options_by_contest: dict[ContestKind, dict[str, SeriesOptionEntry]] = {}
         basis_by_contest: dict[ContestKind, Basis] = {}
         turnout_by_contest: dict[ContestKind, dict[str, Any]] = {}
+        src_by_contest: dict[ContestKind, ContestKind] = {}
         first_basis: Basis | None = None
         iso_date = election_date.isoformat()
         raw_kinds_here = {ck for ck, _ in target_contests}
@@ -327,6 +328,8 @@ def build_reference_series(
                 continue
             mapped = contest_map.get(raw_c_kind) if contest_map else None
             c_kind = mapped if mapped is not None and mapped not in raw_kinds_here else raw_c_kind
+            if c_kind != raw_c_kind:
+                src_by_contest[c_kind] = raw_c_kind
             uncut_opts: list[dict[str, Any]] = []
             for ropt in rc.options:
                 if effective_option_kind(ropt.option_kind, ropt.printed_short) == "group":
@@ -362,12 +365,7 @@ def build_reference_series(
                 )
             if uncut_opts:
                 uncut_contest_entries.append(
-                    {
-                        "contest": c_kind,
-                        "election": slug,
-                        "date": iso_date,
-                        "options": uncut_opts,
-                    }
+                    {"contest": c_kind, "election": slug, "date": iso_date, "options": uncut_opts}
                 )
             for pkey in rc.by_lookup_party:
                 if (pkey, c_kind) in allowed_party_contests:
@@ -399,6 +397,7 @@ def build_reference_series(
                 turnout_by_contest=turnout_by_contest,
                 options_by_contest=options_by_contest,
                 basis_by_contest=basis_by_contest,
+                source_contest_by_contest=src_by_contest,
             )
         )
     series = build_party_series(

@@ -172,8 +172,9 @@ def _series(
     for line in series:
         key = line["party"]["key"]
         for point in line["points"]:
+            target_contest = point.get("source_contest") or line["contest"]
             matched = _match_contest(
-                contests_of(point["election"]), line["contest"], election_kind, cont
+                contests_of(point["election"]), target_contest, election_kind, cont
             )
             option = (
                 next((o for o in matched["options"] if o["party_key"] == key), {})
@@ -202,7 +203,8 @@ def _reference_series(
             key = line["party"]["key"]
             for point in line["points"]:
                 contests = refs_of(point["election"], area_key, point["basis"])
-                matched = _match_contest(contests, line["contest"], election_kind, cont)
+                target_contest = point.get("source_contest") or line["contest"]
+                matched = _match_contest(contests, target_contest, election_kind, cont)
                 option = (
                     next(
                         (

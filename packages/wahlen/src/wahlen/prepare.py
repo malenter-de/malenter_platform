@@ -510,7 +510,9 @@ def prepare_wahlen_data(
                 c.contest.kind == tr.continuation.from_contest for c in pe.result_contests
             )
             has_to = any(c.contest.kind == tr.continuation.to_contest for c in pe.result_contests)
-            if has_from and not has_to:
+            is_single_before = has_from and not has_to
+            is_first_transition = has_to and pe.election.election_date.year == tr.first_to_year
+            if is_single_before or is_first_transition:
                 cont_note = tr.reader_note()
                 if cont_note not in pe.reader_notes:
                     prepared_list[idx] = replace(

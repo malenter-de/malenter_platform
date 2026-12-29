@@ -282,37 +282,42 @@ def build_get_place(
             for ref_area in ref_areas
         ]
 
-        kinds_out.append(
-            {
-                "kind": kind,
-                "series": place_series,
-                "findings": compute_series_findings(
-                    place_series,
-                    contest_entries=build_series_contest_entries(
-                        place_slices, data.party_registry.parties_by_key
-                    ),
-                ),
-                "municipality_series": build_party_series(
-                    muni_slices,
-                    parties_by_key=data.party_registry.parties_by_key,
-                    all_dates_of_kind=all_dates,
-                    gaps=kind_gaps,
-                    unresolved_dates=unresolved_dates,
-                    area_name=area.name,
-                    place_level=True,
-                ),
-                "reference_series": ref_series_out,
-                "turnout": build_turnout_series(
-                    kind,
-                    place_slices,
-                    all_dates_of_kind=all_dates,
-                    gaps=kind_gaps,
-                    unresolved_dates=unresolved_dates,
-                    place_break_lookup=break_lookup,
-                    place_level=True,
-                ),
-            }
+        tr = data.active_continuations.get(kind)
+        kind_has_continuation = tr is not None and any(
+            sl.source_contest_by_contest for sl in place_slices
         )
+        kind_entry: dict[str, Any] = {
+            "kind": kind,
+            "series": place_series,
+            "findings": compute_series_findings(
+                place_series,
+                contest_entries=build_series_contest_entries(
+                    place_slices, data.party_registry.parties_by_key
+                ),
+            ),
+            "municipality_series": build_party_series(
+                muni_slices,
+                parties_by_key=data.party_registry.parties_by_key,
+                all_dates_of_kind=all_dates,
+                gaps=kind_gaps,
+                unresolved_dates=unresolved_dates,
+                area_name=area.name,
+                place_level=True,
+            ),
+            "reference_series": ref_series_out,
+            "turnout": build_turnout_series(
+                kind,
+                place_slices,
+                all_dates_of_kind=all_dates,
+                gaps=kind_gaps,
+                unresolved_dates=unresolved_dates,
+                place_break_lookup=break_lookup,
+                place_level=True,
+            ),
+        }
+        if kind_has_continuation and tr is not None:
+            kind_entry["notes"] = [tr.reader_note().to_dict()]
+        kinds_out.append(kind_entry)
 
     return {
         "release": data.release.to_dict(),

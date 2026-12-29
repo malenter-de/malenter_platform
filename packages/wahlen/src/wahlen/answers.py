@@ -437,6 +437,8 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
         if pe.result_contests
     ]
     kind_gaps = [g for g in data.gaps if g.kind == kind]
+    tr = data.active_continuations.get(kind)
+    hist_notes = (tr.reader_note(),) if tr is not None else ()
     return build_history_payload(
         release_dict=data.release.to_dict(),
         area_dict_val=area_dict(area.ars, area.name),
@@ -452,6 +454,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
         collect_ref_areas=collect_reference_areas,
         party_registry=data.party_registry,
         contest_map=cmap,
+        notes=hist_notes,
     )
 
 

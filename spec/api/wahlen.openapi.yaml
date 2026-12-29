@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Elections, read API
-  version: 0.3.3
+  version: 0.3.4
   summary: The released official election results of a municipality and its places.
   description: |
     Every answer comes from one release of the dataset `wahlen` and names
@@ -836,11 +836,21 @@ components:
             Name printed on the ballot in this election when it differs from
             the party identity's `short_name` and `name`; null when it equals
             the series name.
+        source_contest:
+          type: string
+          enum: [first_vote, second_vote, single]
+          description: >-
+            Original contest kind on this election's ballot when it differs
+            from `PartySeries.contest` (for example `single` on single-vote
+            elections continued into a `second_vote` series). Omitted when it
+            equals `PartySeries.contest`.
         comparison:
           $ref: "#/components/schemas/Comparison"
           description: >-
-            Change against the election before on the same contest and basis,
-            or null fields with a bilingual reason across a break, gap,
+            Change against the election before on the same contest (or across a
+            declared single-vote to party-vote continuation, marked by
+            `source_contest` on the earlier point and explained in `notes`) and
+            basis, or null fields with a bilingual reason across a break, gap,
             different basis or first appearance. Present on `History.series`
             and `PlaceDetail.kinds[].series`; omitted on `municipality_series`
             and `reference_series`. Carrying the full comparison with its
@@ -855,7 +865,14 @@ components:
       required: [party, contest, folded, points]
       properties:
         party: {$ref: "#/components/schemas/Party"}
-        contest: {type: string, enum: [first_vote, second_vote, single]}
+        contest:
+          type: string
+          enum: [first_vote, second_vote, single]
+          description: >-
+            Contest kind of the series. Where an election kind switched from a
+            single vote to a two-vote ballot, earlier single-vote elections may
+            continue into `second_vote`, marked by `source_contest: single` on
+            those points and explained in `notes`.
         folded: {type: boolean, description: "False if at least one point has `share_percent >= 5.0`; true otherwise."}
         points: {type: array, description: Oldest first., items: {$ref: "#/components/schemas/SeriesPoint"}}
     ReferenceSeries:
@@ -917,6 +934,13 @@ components:
             required: [election, seats]
             properties: {election: {type: string}, seats: {$ref: "#/components/schemas/Seats"}}
         gaps: {type: array, items: {$ref: "#/components/schemas/Gap"}}
+        notes:
+          type: array
+          description: >-
+            Optional reader-facing notes in both languages explaining series
+            rules (such as a single-vote ballot continuing into the two-vote
+            `second_vote` line). Omitted when empty.
+          items: {$ref: "#/components/schemas/Text"}
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
     TurnoutHistory:
       type: object
@@ -1002,6 +1026,13 @@ components:
                   applies.
                 items: {$ref: "#/components/schemas/ReferenceSeries"}
               turnout: {$ref: "#/components/schemas/TurnoutSeries"}
+              notes:
+                type: array
+                description: >-
+                  Optional reader-facing notes in both languages for this
+                  election kind at this place (such as a single-vote ballot
+                  continuing into `second_vote`). Omitted when empty.
+                items: {$ref: "#/components/schemas/Text"}
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
     ComingList:
       type: object

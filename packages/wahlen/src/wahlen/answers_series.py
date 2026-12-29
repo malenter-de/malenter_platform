@@ -63,6 +63,7 @@ class SeriesElectionSlice:
         default_factory=dict
     )
     group_options_by_contest: Mapping[ContestKind, tuple[str, ...]] = field(default_factory=dict)
+    source_contest_by_contest: Mapping[ContestKind, ContestKind] = field(default_factory=dict)
     place_period_index: int | None = None
     place_break_from_prev: BilingualText | None = None
     counted_with_other: bool = False
@@ -161,6 +162,9 @@ def build_party_series(
             }
             if point_printed_name is not None or not omit_null_printed_name:
                 pt["printed_name"] = point_printed_name
+            src_ck = sl.source_contest_by_contest.get(c_kind)
+            if src_ck is not None and src_ck != c_kind:
+                pt["source_contest"] = src_ck
             if include_comparison:
                 pt["comparison"] = _series_point_comparison(
                     p_key=p_key,
@@ -337,6 +341,11 @@ def to_series_slice(
             )
             for c in contests
         },
+        source_contest_by_contest={
+            _canon(c.contest.kind): c.contest.kind
+            for c in contests
+            if _canon(c.contest.kind) != c.contest.kind
+        },
         place_period_index=place_period_index,
         counted_with_other=counted_with_other,
         joint_postal=joint_postal,
@@ -437,6 +446,7 @@ def build_history_payload(
     collect_ref_areas: Any,
     party_registry: Any,
     contest_map: Mapping[ContestKind, ContestKind] | None = None,
+    notes: Sequence[BilingualText] = (),
 ) -> dict[str, Any]:
     """Assemble ``getHistory`` including ``reference_series``."""
     main_series = build_party_series(
@@ -481,7 +491,7 @@ def build_history_payload(
         )
         for ref_area in ref_areas
     ]
-    return {
+    payload: dict[str, Any] = {
         "release": release_dict,
         "area": area_dict_val,
         "kind": kind,
@@ -500,3 +510,6 @@ def build_history_payload(
         "gaps": [g.to_dict() for g in kind_gaps],
         "sources": sources,
     }
+    if notes:
+        payload["notes"] = [n.to_dict() for n in notes]
+    return payload

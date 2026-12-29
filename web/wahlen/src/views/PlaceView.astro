@@ -344,6 +344,16 @@ const placeChangesTable =
 
 				<CountingBasis model={trendModel.countingBasis} />
 
+				{activeKindEntry?.notes && activeKindEntry.notes.length > 0 && (
+					<div class="place-kind-notes" data-place-kind-notes>
+						{activeKindEntry.notes.map((note) => (
+							<p class="place-fold-lead" data-place-kind-note>
+								<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
+							</p>
+						))}
+					</div>
+				)}
+
 				<TrendPanels model={trendModel} municipalityName={placeDetail.area.name} locale={locale} dataLang={dataLang} />
 
 				{postalContext && postalContextLabelSegments && (
@@ -367,6 +377,15 @@ const placeChangesTable =
 			</section>
 		) : trendModel?.isFewElections && trendModel.fewElectionsSentence ? (
 			<section id="compare-heading" class="chart-card arbo-surface place-few-card" data-place-series-card>
+				{activeKindEntry?.notes && activeKindEntry.notes.length > 0 && (
+					<div class="place-kind-notes" data-place-kind-notes>
+						{activeKindEntry.notes.map((note) => (
+							<p class="place-fold-lead" data-place-kind-note>
+								<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
+							</p>
+						))}
+					</div>
+				)}
 				<p class="wa-finding place-few-note" data-few-elections-sentence>
 					<SentenceText sentence={trendModel.fewElectionsSentence} />
 				</p>

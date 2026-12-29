@@ -211,6 +211,15 @@ const gaps = history.gaps.map((g) => ({
 
 			{trendModel.isFewElections && trendModel.fewElectionsSentence ? (
 				<>
+					{history.notes && history.notes.length > 0 && (
+						<div class="history-notes" data-history-notes>
+							{history.notes.map((note) => (
+								<p class="history-note" data-history-note>
+									<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
+								</p>
+							))}
+						</div>
+					)}
 					<p class="wa-finding" data-few-elections-sentence>
 						<SentenceText sentence={trendModel.fewElectionsSentence} />
 					</p>
@@ -226,6 +235,15 @@ const gaps = history.gaps.map((g) => ({
 			) : trendModel.panels.length > 0 ? (
 				<>
 					<CountingBasis model={trendModel.countingBasis} />
+					{history.notes && history.notes.length > 0 && (
+						<div class="history-notes" data-history-notes>
+							{history.notes.map((note) => (
+								<p class="history-note" data-history-note>
+									<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
+								</p>
+							))}
+						</div>
+					)}
 					<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
 					<TrendTableFold table={trendModel.table} locale={locale} dataLang={dataLang} />
 					{changesTable && (
@@ -309,6 +327,18 @@ const gaps = history.gaps.map((g) => ({
 .history-findings {
 	display: grid;
 	gap: 0.25rem;
+}
+
+.history-notes {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.history-note {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 68ch;
 }
 
 .related-links {

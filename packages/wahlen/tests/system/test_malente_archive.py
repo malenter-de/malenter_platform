@@ -480,12 +480,12 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         assert cdu_st["against"][0]["reason"] is None, slug
     ltw96 = json.loads((base / "elections" / "landtagswahl-1996.json").read_text(encoding="utf-8"))
     assert ltw96["result"][0]["kind"] == "single"
-    assert any(
-        n["de"]
-        == "Bis 1996 hatte man eine Stimme, seit 2000 zwei. Verglichen wird mit der Zweitstimme."
-        for n in ltw96.get("notes", [])
+    expected_cont_de = (
+        "Bis 1996 hatte man eine Stimme, seit 2000 zwei. Verglichen wird mit der Zweitstimme."
     )
+    assert any(n["de"] == expected_cont_de for n in ltw96.get("notes", []))
     ltw00 = json.loads((base / "elections" / "landtagswahl-2000.json").read_text(encoding="utf-8"))
+    assert any(n["de"] == expected_cont_de for n in ltw00.get("notes", []))
     sec00 = next(c for c in ltw00["result"] if c["kind"] == "second_vote")
     assert next(o for o in sec00["options"] if o["party_key"] == "cdu")["comparison"]["with"] == (
         "landtagswahl-1996"
@@ -493,7 +493,15 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     first00 = next(c for c in ltw00["result"] if c["kind"] == "first_vote")
     assert first00["options"][0]["comparison"]["with"] is None
     hist_state = json.loads((base / "history" / "state.json").read_text(encoding="utf-8"))
+    assert any(n["de"] == expected_cont_de for n in hist_state.get("notes", []))
     assert {s["contest"] for s in hist_state["series"]} == {"second_vote", "first_vote"}
+    hist_cdu_pts = next(
+        s["points"]
+        for s in hist_state["series"]
+        if s["party"]["key"] == "cdu" and s["contest"] == "second_vote"
+    )
+    assert hist_cdu_pts[0]["source_contest"] == "single"
+    assert "source_contest" not in hist_cdu_pts[1]
     assert len(hist_state["reference_series"]) == 1
     assert hist_state["reference_series"][0]["area"]["key"] == "010000000000"
     ref_cdu_pts = next(
@@ -502,6 +510,11 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         if s["party"]["key"] == "cdu" and s["contest"] == "second_vote"
     )
     assert [p["election"] for p in ref_cdu_pts] == list(state_slugs)
+    assert ref_cdu_pts[0]["source_contest"] == "single"
+    assert "source_contest" not in ref_cdu_pts[1]
+    assert any(n["de"] == expected_cont_de for n in state_kind.get("notes", []))
+    assert cdu_state_pts[0]["source_contest"] == "single"
+    assert "source_contest" not in cdu_state_pts[1]
 
     muni_kind = next(k for k in timmdorf["kinds"] if k["kind"] == "municipal_council")
     cdu_muni_pts = next(s["points"] for s in muni_kind["series"] if s["party"]["key"] == "cdu")
