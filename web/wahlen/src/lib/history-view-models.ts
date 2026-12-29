@@ -25,6 +25,7 @@ import {
 import type { TrendPanelsModel } from "./trend-panels-types.ts";
 import {
 	buildTurnoutPanelsModel,
+	collectMissingTurnoutElectionNotes,
 	extractReferenceTurnout,
 	formatPlainDecimal,
 	type RefPointInfo,
@@ -361,10 +362,19 @@ export function buildTurnoutViewModel(
 		both: t.turnout.withheldMixedBasisNote,
 		notStated: t.turnout.withoutTurnoutNote,
 	};
-	const omittedTurnoutNotes = Object.entries(omittedNotesMap).flatMap(([why, note]) => {
-		const labels = omittedKinds.filter((k) => k.why === why).map((k) => t.kinds[k.kind]);
-		return labels.length > 0 ? [fill(note, { kinds: labels.join(", ") })] : [];
+	const missingElectionNotes = collectMissingTurnoutElectionNotes({
+		seriesList: electionSeries,
+		turnoutPanels,
+		catalogue,
+		locale,
 	});
+	const omittedTurnoutNotes = [
+		...Object.entries(omittedNotesMap).flatMap(([why, note]) => {
+			const labels = omittedKinds.filter((k) => k.why === why).map((k) => t.kinds[k.kind]);
+			return labels.length > 0 ? [fill(note, { kinds: labels.join(", ") })] : [];
+		}),
+		...missingElectionNotes,
+	];
 
 	return {
 		sentences,

@@ -213,9 +213,9 @@ test("H1: turnout stepper never captions an election that took place as 'keine W
 				`${locale} ${panelGroup.mode}: 2008 municipal election must not say '${forbidden}'`,
 			);
 
-			// 2013-09-22 (sole step labelled "2013"): both municipal (in gaps) and district (in turnout.json) voted in 2013.
-			const muni2013 = muni.captions.find((c) => c.key === "2013-09-22");
-			const dist2013 = dist.captions.find((c) => c.key === "2013-09-22");
+			// 2013-05-26 is its own step: both municipal (in gaps) and district (in turnout.json) voted on 2013-05-26.
+			const muni2013 = muni.captions.find((c) => c.key === "2013-05-26");
+			const dist2013 = dist.captions.find((c) => c.key === "2013-05-26");
 			assert.ok(muni2013 && dist2013);
 			assert.notEqual(
 				muni2013.shareText,

@@ -66,6 +66,13 @@ export function extractReferenceTurnout(
 	return out;
 }
 
+function turnoutMissingReasonForBasis(basis: Basis, locale: Locale): string {
+	const tr = copy[locale].findings.trends;
+	if (basis === "unknown") return tr.turnoutMissingUnknown;
+	if (basis === "without_postal" || basis === "ballot_box") return tr.turnoutMissingWithoutPostal;
+	return tr.turnoutMissingNotStated;
+}
+
 function collectTurnoutBreaks(
 	seriesList: readonly TurnoutSeries[],
 	mode: "turnout" | "postal",
@@ -93,7 +100,7 @@ function collectTurnoutBreaks(
 		const label = t.kindsShort[s.kind];
 		const validDates: string[] = [];
 		let prevDate: string | null = null;
-		let pendingReason: string | null = null;
+		let pendingSkipped: { date: string; basis: Basis; reason: string | null }[] = [];
 
 		for (const pt of s.points) {
 			const val =
@@ -103,17 +110,33 @@ function collectTurnoutBreaks(
 						: null
 					: pt.turnout.with_card_percent;
 			if (val === null) {
-				if (prevDate !== null && pt.break_reason) {
-					pendingReason ??= pt.break_reason[locale];
+				if (prevDate !== null) {
+					pendingSkipped.push({
+						date: pt.date,
+						basis: pt.turnout.basis,
+						reason: pt.break_reason ? pt.break_reason[locale] : null,
+					});
 				}
 				continue;
 			}
 			validDates.push(pt.date);
-			if (prevDate !== null && (!pt.joined || pendingReason !== null)) {
-				const reason = pt.break_reason ? pt.break_reason[locale] : pendingReason;
-				if (reason) record(entryIdx, prevDate, pt.date, reason, label);
+			if (prevDate !== null && (!pt.joined || pendingSkipped.length > 0)) {
+				if (pendingSkipped.length > 0) {
+					for (const skip of pendingSkipped) {
+						const rawReason =
+							skip.reason ??
+							(mode === "turnout" ? turnoutMissingReasonForBasis(skip.basis, locale) : null) ??
+							(pt.break_reason ? pt.break_reason[locale] : null);
+						if (!rawReason) continue;
+						const skipYear = isoYear(skip.date);
+						const reason = rawReason.includes(skipYear) ? rawReason : `${skipYear} – ${rawReason}`;
+						record(entryIdx, prevDate, pt.date, reason, label);
+					}
+				} else if (pt.break_reason) {
+					record(entryIdx, prevDate, pt.date, pt.break_reason[locale], label);
+				}
 			}
-			pendingReason = null;
+			pendingSkipped = [];
 			prevDate = pt.date;
 		}
 		const lastValid = validDates.at(-1);
@@ -168,11 +191,27 @@ export function buildTurnoutPanelsModel(params: {
 	);
 	if (activeSeries.length === 0) return null;
 
-	const allDates: string[] = [];
+	const plottedDates: string[] = [];
 	for (const s of activeSeries) {
 		for (const pt of s.points) {
-			const v = mode === "turnout" ? pt.turnout.turnout_percent : pt.turnout.with_card_percent;
-			if (v !== null) allDates.push(pt.date);
+			const v =
+				mode === "turnout"
+					? pt.turnout.basis === "all"
+						? pt.turnout.turnout_percent
+						: null
+					: pt.turnout.with_card_percent;
+			if (v !== null) plottedDates.push(pt.date);
+		}
+	}
+	const sortedPlottedDates = sortDatesChronologically(plottedDates);
+	const earliestPlotted = sortedPlottedDates[0] ?? null;
+
+	const allDates: string[] = [...sortedPlottedDates];
+	for (const s of activeSeries) {
+		for (const pt of s.points) {
+			if (mode === "turnout" || (earliestPlotted !== null && pt.date >= earliestPlotted)) {
+				allDates.push(pt.date);
+			}
 		}
 	}
 	const sortedDates = sortDatesChronologically(allDates);
@@ -356,13 +395,22 @@ export function buildTurnoutPanelsModel(params: {
 
 	const steps: TrendElectionStep[] = sortedDates.map((date, idx) => {
 		const label = dateLabels[idx] ?? isoYear(date);
-		const summary = panels
+		const presentSummary = panels
 			.map((p) => {
 				const cap = p.captions.find((c) => c.key === date);
 				return cap && !cap.isAbsent ? `${p.shortName} ${cap.shareText}` : "";
 			})
 			.filter(Boolean)
 			.join(", ");
+		const summary =
+			presentSummary ||
+			panels
+				.map((p) => {
+					const cap = p.captions.find((c) => c.key === date);
+					return cap && cap.shareText === t.election.notReported ? `${p.shortName} ${cap.shareText}` : "";
+				})
+				.filter(Boolean)
+				.join(", ");
 		const ann = fill(tr.announceYear, { year: label, summary });
 		return { key: date, date, year: isoYear(date), label, announceShare: ann, announceChange: ann };
 	});
@@ -441,4 +489,101 @@ export function buildTurnoutPanelsModel(params: {
 			csvFileName: "",
 		},
 	};
+}
+
+/**
+ * Collect concise reasons for every unplotted election of a plotted kind that
+ * shows "keine Angabe" / "not stated" and is NOT already covered by a middle
+ * break note (e.g. leading/trailing elections without postal votes or known
+ * catalogue gaps on a plotted step).
+ */
+export function collectMissingTurnoutElectionNotes(params: {
+	readonly seriesList: readonly TurnoutSeries[];
+	readonly turnoutPanels: TrendPanelsModel | null;
+	readonly catalogue: Catalogue;
+	readonly locale: Locale;
+}): readonly string[] {
+	const { seriesList, turnoutPanels, catalogue, locale } = params;
+	if (!turnoutPanels) return [];
+	const t = copy[locale];
+	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
+	const seriesByKind = new Map(seriesList.map((s) => [s.kind, s]));
+
+	const stepDates = turnoutPanels.timeline.map((slot) => slot.date);
+	const seenYears = new Set<string>();
+	const multiStepYears = new Set<string>();
+	for (const d of stepDates) {
+		const y = isoYear(d);
+		if (seenYears.has(y)) multiStepYears.add(y);
+		else seenYears.add(y);
+	}
+
+	const notes: string[] = [];
+	const emitted = new Set<string>();
+	const pushNote = (text: string) => {
+		if (!emitted.has(text)) {
+			emitted.add(text);
+			notes.push(text);
+		}
+	};
+
+	for (const panel of turnoutPanels.panels) {
+		const kind = panel.partyKey as ElectionKind;
+		const s = seriesByKind.get(kind);
+		if (!s) continue;
+		const drawnDates = s.points
+			.filter((pt) => pt.turnout.basis === "all" && pt.turnout.turnout_percent !== null)
+			.map((pt) => pt.date);
+		const firstDrawn = drawnDates[0] ?? null;
+		const lastDrawn = drawnDates.at(-1) ?? null;
+
+		const pointByDate = new Map(s.points.map((pt) => [pt.date, pt]));
+		const pointByYear = new Map(s.points.map((pt) => [isoYear(pt.date), pt]));
+
+		// 1. Leading / trailing unplotted elections present in turnout.json (middle ones are in breakReasons).
+		for (const pt of s.points) {
+			const isDrawn = pt.turnout.basis === "all" && pt.turnout.turnout_percent !== null;
+			if (isDrawn) continue;
+			if (firstDrawn !== null && lastDrawn !== null && pt.date > firstDrawn && pt.date < lastDrawn) continue;
+			const year = isoYear(pt.date);
+			const ref = electionBySlug.get(pt.election);
+			const title = ref ? ref.title[locale] : `${t.kinds[kind]} ${year}`;
+			const reason =
+				pt.turnout.basis === "all" && pt.break_reason
+					? pt.break_reason[locale]
+					: turnoutMissingReasonForBasis(pt.turnout.basis, locale);
+			pushNote(reason.includes(year) ? reason : `${title}: ${reason}`);
+		}
+
+		// 2. Step captions showing "keine Angabe" / "not stated" from catalogue gaps or elections absent from turnout.json.
+		for (const cap of panel.captions) {
+			if (cap.key === "latest" || cap.shareText !== t.election.notReported) continue;
+			const year = isoYear(cap.key);
+			const matchedPoint = pointByDate.get(cap.key) ?? (!multiStepYears.has(year) ? pointByYear.get(year) : undefined);
+			if (matchedPoint) continue;
+
+			const matchingGaps = catalogue.gaps.filter(
+				(g) =>
+					g.kind === kind &&
+					(g.from === cap.key ||
+						g.to === cap.key ||
+						(!multiStepYears.has(year) && (isoYear(g.from) === year || isoYear(g.to) === year))),
+			);
+			const preferredGap =
+				matchingGaps.find((g) => g.missing === "votes" || g.missing === "everything") ?? matchingGaps[0];
+			if (preferredGap) {
+				const note = preferredGap.note[locale];
+				pushNote(note.includes(year) ? note : `${t.kinds[kind]} ${year}: ${note}`);
+				continue;
+			}
+
+			const matchedElection = catalogue.elections.find(
+				(e) => e.kind === kind && (e.date === cap.key || (!multiStepYears.has(year) && isoYear(e.date) === year)),
+			);
+			const title = matchedElection ? matchedElection.title[locale] : `${t.kinds[kind]} ${year}`;
+			pushNote(`${title}: ${t.findings.trends.turnoutMissingNotStated}`);
+		}
+	}
+
+	return notes;
 }
