@@ -31,6 +31,7 @@ interface Props {
 	builtEventSet: ReadonlySet<string>;
 	referenceYear: number;
 	todayKey: string;
+	quietRegular?: boolean;
 }
 
 const {
@@ -46,6 +47,7 @@ const {
 	builtEventSet,
 	referenceYear,
 	todayKey,
+	quietRegular = false,
 }: Props = $props();
 
 const t = $derived(copy[locale]);
@@ -95,8 +97,10 @@ const staleText = $derived(
 	class:is-cancelled={date.status === "cancelled"}
 	class:is-withdrawn={date.status === "withdrawn"}
 	class:is-changed={Boolean(date.change)}
+	class:is-regular={quietRegular && date.regular === true}
 	data-event-id={date.event}
 	data-status={date.status}
+	data-regular={date.regular === true ? "true" : undefined}
 >
 	<div class="cal-time-col">
 		<span class="cal-time" class:is-untimed={!date.starts_at}>{timeLabel}</span>

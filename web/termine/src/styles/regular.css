@@ -1,0 +1,213 @@
+/* Regular events block, compact Heute/Wochenende lines, switch control, and quieter month cards. */
+
+.cal-regular-block {
+	padding: 0.95rem 1.1rem;
+	display: grid;
+	gap: 0.65rem;
+}
+
+.cal-regular-heading {
+	margin: 0;
+	font-size: 1.06rem;
+	font-weight: 650;
+	letter-spacing: -0.015em;
+	color: var(--ink);
+}
+
+.cal-regular-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.5rem;
+}
+
+.cal-regular-item {
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--arbo-hairline);
+	display: grid;
+	gap: 0.25rem;
+	min-width: 0;
+}
+
+.cal-regular-item:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.cal-regular-main {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 0.65rem;
+	min-width: 0;
+}
+
+.cal-regular-title {
+	margin: 0;
+	font-size: 0.98rem;
+	font-weight: 630;
+	line-height: 1.32;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	color: var(--ink);
+}
+
+.cal-regular-title a {
+	color: var(--ink);
+	text-decoration-line: underline;
+	text-decoration-color: var(--arbo-border-strong);
+	text-underline-offset: 0.18em;
+}
+
+.cal-regular-title a:hover {
+	color: var(--blue);
+	text-decoration-color: var(--blue);
+}
+
+.cal-regular-rhythm {
+	font-size: 0.88rem;
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.cal-regular-meta {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.15rem 0.55rem;
+	overflow-wrap: anywhere;
+}
+
+.cal-regular-next {
+	font-variant-numeric: tabular-nums;
+	color: var(--muted);
+}
+
+/* Compact regular lines inside Heute / Wochenende day lists */
+.cal-compact-regular {
+	padding: 0.5rem 0.85rem;
+	display: grid;
+	grid-template-columns: 7.5rem minmax(0, 1fr);
+	gap: 0.2rem 1rem;
+	align-items: baseline;
+	background: var(--ground);
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	font-size: 0.9rem;
+}
+
+.cal-compact-body {
+	display: grid;
+	gap: 0.2rem;
+	min-width: 0;
+}
+
+.cal-compact-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.55rem;
+	min-width: 0;
+}
+
+.cal-compact-title {
+	font-weight: 580;
+	color: var(--ink);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.cal-compact-title a {
+	color: var(--ink);
+	text-decoration-line: underline;
+	text-decoration-color: var(--arbo-border-strong);
+	text-underline-offset: 0.16em;
+}
+
+.cal-compact-title a:hover {
+	color: var(--blue);
+	text-decoration-color: var(--blue);
+}
+
+.cal-compact-place {
+	font-size: 0.85rem;
+	color: var(--muted);
+	overflow-wrap: anywhere;
+}
+
+/* Switch in controls */
+.cal-regular-switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	min-height: var(--arbo-target);
+	font-size: 0.86rem;
+	font-weight: 540;
+	color: var(--ink);
+	cursor: pointer;
+}
+
+.cal-regular-switch input[type="checkbox"] {
+	width: 1.05rem;
+	height: 1.05rem;
+	margin: 0;
+	accent-color: var(--blue);
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+/* Visibly quieter regular cards on month selected-day panel and month archive pages (WCAG AA) */
+.cal-card.is-regular {
+	background: var(--ground);
+	border-style: dashed;
+}
+
+.cal-card.is-regular .cal-title {
+	font-weight: 540;
+	font-size: 0.96rem;
+}
+
+.cal-card.is-regular .cal-time {
+	font-weight: 540;
+	color: var(--muted);
+}
+
+.cal-day-entry.is-regular {
+	color: var(--muted);
+}
+
+@media (max-width: 639.98px) {
+	.cal-regular-block {
+		padding: 0.7rem 0.8rem;
+		gap: 0.5rem;
+	}
+
+	.cal-compact-regular {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.15rem;
+		padding: 0.48rem 0.7rem;
+	}
+}
+
+@media (forced-colors: active) {
+	.cal-regular-block,
+	.cal-compact-regular,
+	.cal-card.is-regular {
+		border: 1px solid CanvasText;
+		forced-color-adjust: auto;
+	}
+}
+
+@media print {
+	.cal-regular-switch {
+		display: none;
+	}
+
+	.cal-regular-block,
+	.cal-compact-regular {
+		break-inside: avoid;
+	}
+}

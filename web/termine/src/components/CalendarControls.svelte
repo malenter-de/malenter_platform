@@ -31,6 +31,8 @@ interface Props {
 	isWideScreen: boolean;
 	hitCountText: string;
 	hasActiveFilter: boolean;
+	hasRegularEvents?: boolean;
+	showRegularIndividually?: boolean;
 	onQueryInput: (next: string) => void;
 	onViewMode: (next: ViewMode) => void;
 	onTimeFilter: (next: TimeFilter) => void;
@@ -38,6 +40,7 @@ interface Props {
 	onCategoryChange: (next: string) => void;
 	onSourceChange: (next: string) => void;
 	onToggleTopic: (slug: string) => void;
+	onToggleShowRegular?: (next: boolean) => void;
 	onToggleMobileFilters: (open: boolean) => void;
 	onResetFilters: () => void;
 }
@@ -60,6 +63,8 @@ const {
 	isWideScreen,
 	hitCountText,
 	hasActiveFilter,
+	hasRegularEvents = false,
+	showRegularIndividually = false,
 	onQueryInput,
 	onViewMode,
 	onTimeFilter,
@@ -67,6 +72,7 @@ const {
 	onCategoryChange,
 	onSourceChange,
 	onToggleTopic,
+	onToggleShowRegular,
 	onToggleMobileFilters,
 	onResetFilters,
 }: Props = $props();
@@ -235,6 +241,17 @@ const t = $derived(copy[locale]);
 		<p class="cal-hit-count" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" data-hit-count>
 			{hitCountText}
 		</p>
+		{#if ansicht === "liste" && hasRegularEvents}
+			<label class="cal-regular-switch">
+				<input
+					type="checkbox"
+					checked={showRegularIndividually}
+					onchange={(e) => onToggleShowRegular?.(e.currentTarget.checked)}
+					data-toggle-regular
+				>
+				<span>{t.regular.showIndividually}</span>
+			</label>
+		{/if}
 		{#if hasActiveFilter}
 			<button type="button" class="cal-reset-btn" onclick={onResetFilters} data-reset-filters>
 				{t.home.resetFilters}

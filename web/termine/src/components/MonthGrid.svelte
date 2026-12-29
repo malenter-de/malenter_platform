@@ -183,6 +183,8 @@ function entryPrefix(d: CalendarDate): string {
 											<li
 												class="cal-day-entry"
 												class:is-struck={item.status === "cancelled" || item.status === "withdrawn"}
+												class:is-regular={item.regular === true}
+												data-regular={item.regular === true ? "true" : undefined}
 											>
 												{entryPrefix(item)}{item.title}
 											</li>
@@ -222,6 +224,7 @@ function entryPrefix(d: CalendarDate): string {
 						{builtEventSet}
 						{referenceYear}
 						{todayKey}
+						quietRegular={true}
 					/>
 				{/each}
 			</ul>

@@ -77,6 +77,13 @@ export const de = {
 		organiserPrefix: "Veranstaltende:",
 		icsDownload: "Termin als .ics laden",
 	},
+	regular: {
+		heading: "Regelmäßig in {municipality}",
+		nextDate: "nächster: {date}",
+		nextDates: "nächste: {dates}",
+		showIndividually: "Jeden regelmäßigen Termin einzeln zeigen",
+		noOtherDates: "Für diese Auswahl gibt es keine weiteren Termine außerhalb der regelmäßigen Angebote.",
+	},
 	month: {
 		tableCaption: "Termine im {month}",
 		prevMonth: "Vorheriger Monat",

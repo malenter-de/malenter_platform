@@ -235,7 +235,12 @@ export function buildMonthDayMap(
 		}
 	}
 	for (const list of map.values()) {
-		list.sort(compareDatesWithinDay);
+		list.sort((a, b) => {
+			const aReg = a.regular === true ? 1 : 0;
+			const bReg = b.regular === true ? 1 : 0;
+			if (aReg !== bReg) return aReg - bReg;
+			return compareDatesWithinDay(a, b);
+		});
 	}
 	return map;
 }

@@ -23,6 +23,13 @@ import {
 	monthHasDates,
 	overlapsRange,
 } from "./date-keys.ts";
+import {
+	buildRegularEventSummaries,
+	groupUpcomingByEventId,
+	isRegularDate,
+	isRegularException,
+	type RegularEventSummary,
+} from "./regular-events.ts";
 
 export type TimeFilter = "all" | "heute" | "wochenende" | "monat";
 export type ViewMode = "liste" | "monat";
@@ -41,6 +48,7 @@ export interface UrlViewState extends CalendarFilters {
 	readonly ansicht: ViewMode;
 	readonly monat: string;
 	readonly tag: string;
+	readonly regelmaessig?: boolean;
 }
 
 export interface DayGroup {
@@ -310,8 +318,10 @@ export function countUpcomingByFeed(allUpcomingDates: readonly CalendarDate[]): 
 
 export interface InitialSsrWindow {
 	readonly initialDates: CalendarDate[];
+	readonly initialRegularSummaries: readonly RegularEventSummary[];
 	readonly moreMonths: string[];
 	readonly totalUpcomingCount: number;
+	readonly totalRegularEventCount: number;
 	readonly remainingUpcomingCount: number;
 	/** Whole-file upcoming counts per feed slug so SSR SubscribeBox never undercounts cut feeds (M3). */
 	readonly fullFeedCounts: Readonly<Record<string, number>>;
@@ -321,9 +331,10 @@ export interface InitialSsrWindow {
 
 /**
  * Select the initial SSR window (first `maxDays` days, cutting only at a whole
- * day boundary up to `maxItems` dates so start HTML stays well under 1 MB and
- * no date is stranded in hydration props) plus every sorted YYYY-MM month key
- * that still has upcoming dates not included in `initialDates` (F1, Req 17).
+ * day boundary up to `maxItems` non-regular/exception dates so start HTML stays
+ * well under 1 MB and no date is stranded in hydration props), plus summaries of
+ * all regular events (so SSR shows the exact same block without layout shift)
+ * and every sorted YYYY-MM month key beyond the initial window (F1, Req 11, 17).
  */
 export function selectInitialSsrWindow(
 	dates: readonly CalendarDate[],
@@ -335,19 +346,37 @@ export function selectInitialSsrWindow(
 	const prepared = prepareDateIndex(dates, todayKey, {});
 	const allGroups = groupPreparedDatesLimited(prepared, todayKey, prepared.length);
 	const allUpcoming = allGroups.flatMap((g) => g.dates);
-	const totalUpcomingCount = allUpcoming.length;
 	const fullFeedCounts = Object.fromEntries(countUpcomingByFeed(allUpcoming));
 	const upcomingTagSlugSet = new Set<string>();
-	for (const d of allUpcoming) {
-		if (!d.tags) continue;
-		for (const slug of d.tags) {
-			upcomingTagSlugSet.add(slug);
+	const regularUpcoming: CalendarDate[] = [];
+	const listUpcomingPrepared: PreparedDate[] = [];
+	for (let i = 0; i < prepared.length; i += 1) {
+		const entry = prepared[i];
+		if (entry.displayDay === null) continue;
+		const d = entry.date;
+		if (d.tags) {
+			for (const slug of d.tags) {
+				upcomingTagSlugSet.add(slug);
+			}
+		}
+		if (isRegularDate(d)) {
+			regularUpcoming.push(d);
+			if (isRegularException(d, todayKey)) {
+				listUpcomingPrepared.push(entry);
+			}
+		} else {
+			listUpcomingPrepared.push(entry);
 		}
 	}
 
+	const regularByEvent = groupUpcomingByEventId(regularUpcoming);
+	const initialRegularSummaries = buildRegularEventSummaries(regularUpcoming, regularByEvent, todayKey);
+	const listGroups = groupPreparedDatesLimited(listUpcomingPrepared, todayKey, listUpcomingPrepared.length);
+	const totalUpcomingCount = listUpcomingPrepared.length;
+
 	const initialDates: CalendarDate[] = [];
 	let includedGroupCount = 0;
-	for (const group of allGroups) {
+	for (const group of listGroups) {
 		if (group.dayKey > cutoff) break;
 		if (initialDates.length > 0 && initialDates.length + group.dates.length > maxItems) break;
 		initialDates.push(...group.dates);
@@ -355,8 +384,8 @@ export function selectInitialSsrWindow(
 	}
 
 	const remainingMonths = new Set<string>();
-	for (let i = includedGroupCount; i < allGroups.length; i += 1) {
-		const group = allGroups[i];
+	for (let i = includedGroupCount; i < listGroups.length; i += 1) {
+		const group = listGroups[i];
 		remainingMonths.add(group.dayKey.slice(0, 7));
 		for (const d of group.dates) {
 			const endMonth = getEffectiveEndOn(d).slice(0, 7);
@@ -368,8 +397,10 @@ export function selectInitialSsrWindow(
 
 	return {
 		initialDates,
+		initialRegularSummaries,
 		moreMonths: [...remainingMonths].sort(),
 		totalUpcomingCount,
+		totalRegularEventCount: initialRegularSummaries.length,
 		remainingUpcomingCount: totalUpcomingCount - initialDates.length,
 		fullFeedCounts,
 		fullUpcomingTagSlugs: [...upcomingTagSlugSet],

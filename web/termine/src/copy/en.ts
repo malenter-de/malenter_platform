@@ -77,6 +77,13 @@ export const en: Copy = {
 		organiserPrefix: "Organiser:",
 		icsDownload: "Download date (.ics)",
 	},
+	regular: {
+		heading: "Regularly in {municipality}",
+		nextDate: "next: {date}",
+		nextDates: "next: {dates}",
+		showIndividually: "Show every regular date individually",
+		noOtherDates: "No other dates match this selection beyond the regular events above.",
+	},
 	month: {
 		tableCaption: "Dates in {month}",
 		prevMonth: "Previous month",

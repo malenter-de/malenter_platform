@@ -21,8 +21,16 @@ interface Props {
 const { locale, data, portal, builtEventIds } = Astro.props;
 const entry = PAGE_BY_KEY.home;
 const todayKey = getBerlinDateKey(data.buildNowIso);
-const { initialDates, moreMonths, totalUpcomingCount, remainingUpcomingCount, fullFeedCounts, fullUpcomingTagSlugs } =
-	selectInitialSsrWindow(data.dates.dates, todayKey);
+const {
+	initialDates,
+	initialRegularSummaries,
+	moreMonths,
+	totalUpcomingCount,
+	totalRegularEventCount,
+	remainingUpcomingCount,
+	fullFeedCounts,
+	fullUpcomingTagSlugs,
+} = selectInitialSsrWindow(data.dates.dates, todayKey);
 const initialEventIds = new Set(initialDates.map((d) => d.event));
 const initialTexts = (data.dates.texts ?? []).filter((entry) => initialEventIds.has(entry.event));
 const initialTags = data.dates.tags ?? [];
@@ -46,6 +54,7 @@ const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.le
 		{locale}
 		municipality={portal.municipality}
 		{initialDates}
+		{initialRegularSummaries}
 		{initialTexts}
 		{initialTags}
 		initialUpcomingTagSlugs={fullUpcomingTagSlugs}
@@ -54,6 +63,7 @@ const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.le
 		fixedNowIso={data.fixedNowIso}
 		builtDatesUrl={data.builtDatesUrl}
 		{totalUpcomingCount}
+		{totalRegularEventCount}
 		{remainingUpcomingCount}
 		initialFeedCounts={fullFeedCounts}
 		feeds={data.feeds.feeds}

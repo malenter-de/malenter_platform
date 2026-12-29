@@ -15,20 +15,23 @@ import {
 	type TimeFilter,
 	type ViewMode,
 } from "../lib/calendar-logic.ts";
+import { buildCalendarFilterOptions } from "../lib/filter-options.ts";
+import { buildTagMap, buildVillageLabelMap, formatDateTimeBerlin, formatMonthHeading } from "../lib/format.ts";
 import {
-	buildTagMap,
-	buildVillageLabelMap,
-	formatCategoryLabel,
-	formatDateTimeBerlin,
-	formatMonthHeading,
-	formatVillageLabel,
-} from "../lib/format.ts";
+	buildRegularEventSummaries,
+	formatRegularHitCount,
+	groupUpcomingByEventId,
+	isRegularDate,
+	isRegularException,
+	type RegularEventSummary,
+} from "../lib/regular-events.ts";
 import { buildEventTextMap } from "../lib/text-format.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import CalendarControls from "./CalendarControls.svelte";
 import CalendarDayList from "./CalendarDayList.svelte";
 import MonthGrid from "./MonthGrid.svelte";
+import RegularEventsBlock from "./RegularEventsBlock.svelte";
 import SubscribeBox from "./SubscribeBox.svelte";
 
 const PAGE_BATCH_SIZE = 60;
@@ -38,6 +41,7 @@ interface Props {
 	locale: Locale;
 	municipality: string;
 	initialDates: readonly CalendarDate[];
+	initialRegularSummaries?: readonly RegularEventSummary[];
 	initialTexts?: readonly EventText[];
 	initialTags?: readonly Tag[];
 	initialUpcomingTagSlugs?: readonly string[];
@@ -46,6 +50,7 @@ interface Props {
 	fixedNowIso: string | null;
 	builtDatesUrl: string;
 	totalUpcomingCount: number;
+	totalRegularEventCount?: number;
 	remainingUpcomingCount: number;
 	initialFeedCounts: Readonly<Record<string, number>>;
 	feeds: readonly Feed[];
@@ -58,6 +63,7 @@ const {
 	locale,
 	municipality,
 	initialDates,
+	initialRegularSummaries = [],
 	initialTexts = [],
 	initialTags = [],
 	initialUpcomingTagSlugs = [],
@@ -66,6 +72,7 @@ const {
 	fixedNowIso,
 	builtDatesUrl,
 	totalUpcomingCount,
+	totalRegularEventCount = 0,
 	remainingUpcomingCount,
 	initialFeedCounts,
 	feeds,
@@ -101,6 +108,7 @@ let ort = $state("");
 let art = $state("");
 let quelle = $state("");
 let thema = $state<string[]>([]);
+let regelmaessig = $state(false);
 let ansicht = $state<ViewMode>("liste");
 // svelte-ignore state_referenced_locally
 let monat = $state<string>(initialTodayKey.slice(0, 7));
@@ -127,60 +135,23 @@ const upcomingFeedCounts = $derived(
 		: new Map<string, number>(Object.entries(initialFeedCounts)),
 );
 
-const villageOptions = $derived.by(() => {
-	const slugs = new Set<string>();
-	for (const f of feeds) {
-		if (f.group === "village") slugs.add(f.slug);
-	}
-	for (const d of allUpcomingDates) {
-		if (d.place?.village) slugs.add(d.place.village);
-	}
-	return [...slugs]
-		.map((slug) => ({ slug, label: formatVillageLabel(slug, villageLabels) }))
-		.sort((a, b) => a.label.localeCompare(b.label, locale));
-});
-
-const categoryOptions = $derived.by(() => {
-	const slugs = new Set<string>();
-	for (const d of allUpcomingDates) {
-		slugs.add(d.category);
-	}
-	return [...slugs]
-		.map((slug) => ({ slug, label: formatCategoryLabel(slug, locale, feeds) }))
-		.sort((a, b) => a.label.localeCompare(b.label, locale));
-});
-
-const sourceOptions = $derived.by(() => {
-	const map = new Map<string, string>();
-	for (const s of sources) map.set(s.id, s.name);
-	for (const d of allUpcomingDates) {
-		if (!map.has(d.source.id)) map.set(d.source.id, d.source.name);
-	}
-	return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, locale));
-});
-
-const tagOptions = $derived.by(() => {
-	const present = new Set<string>();
-	if (fullDatasetLoaded) {
-		for (const d of allUpcomingDates) {
-			if (!d.tags) continue;
-			for (const slug of d.tags) present.add(slug);
-		}
-	} else {
-		for (const slug of initialUpcomingTagSlugs) present.add(slug);
-		for (const d of allUpcomingDates) {
-			if (!d.tags) continue;
-			for (const slug of d.tags) present.add(slug);
-		}
-	}
-	if (present.size === 0 || allTags.length === 0) return [];
-	const out: { slug: string; label: string }[] = [];
-	for (const meta of allTags) {
-		if (!present.has(meta.slug)) continue;
-		out.push({ slug: meta.slug, label: meta.name[locale] });
-	}
-	return out;
-});
+const filterOptions = $derived(
+	buildCalendarFilterOptions({
+		locale,
+		feeds,
+		sources,
+		allTags,
+		allUpcomingDates,
+		villageLabels,
+		fullDatasetLoaded,
+		initialUpcomingTagSlugs,
+		initialRegularSummaries,
+	}),
+);
+const villageOptions = $derived(filterOptions.villageOptions);
+const categoryOptions = $derived(filterOptions.categoryOptions);
+const sourceOptions = $derived(filterOptions.sourceOptions);
+const tagOptions = $derived(filterOptions.tagOptions);
 
 const filteredPrepared = $derived(
 	filterPreparedDates(
@@ -200,6 +171,66 @@ const filteredPrepared = $derived(
 
 const filteredDates = $derived(filteredPrepared.map((e) => e.date));
 
+const allRegularByEvent = $derived(groupUpcomingByEventId(allUpcomingDates));
+
+const hasRegularEvents = $derived(fullDatasetLoaded ? allRegularByEvent.size > 0 : totalRegularEventCount > 0);
+
+const showRegularBlock = $derived(ansicht === "liste" && !regelmaessig && (zeit === "all" || zeit === "monat"));
+
+const compactRegularMode = $derived(
+	ansicht === "liste" && !regelmaessig && (zeit === "heute" || zeit === "wochenende"),
+);
+
+const searchActive = $derived(query.trim() !== "");
+
+const hasActiveFilter = $derived(
+	query.trim() !== "" ||
+		zeit !== "all" ||
+		ort !== "" ||
+		art !== "" ||
+		quelle !== "" ||
+		thema.length > 0 ||
+		regelmaessig,
+);
+
+const filteredRegularDates = $derived(filteredDates.filter(isRegularDate));
+
+const regularSummaries = $derived.by(() => {
+	if (!showRegularBlock) return [];
+	if (!fullDatasetLoaded && !hasActiveFilter) return initialRegularSummaries;
+	return buildRegularEventSummaries(filteredRegularDates, allRegularByEvent, todayKey);
+});
+
+const listPrepared = $derived.by(() => {
+	if (ansicht !== "liste") return [];
+	if (!showRegularBlock) return filteredPrepared;
+	return filteredPrepared.filter((e) => !isRegularDate(e.date) || isRegularException(e.date, todayKey));
+});
+
+const nonRegularFilteredCount = $derived.by(() => {
+	let count = 0;
+	for (let i = 0; i < filteredPrepared.length; i += 1) {
+		if (!isRegularDate(filteredPrepared[i].date)) count += 1;
+	}
+	return count;
+});
+
+const compactRegularEventCount = $derived.by(() => {
+	if (!compactRegularMode) return 0;
+	const ids = new Set<string>();
+	for (let i = 0; i < filteredRegularDates.length; i += 1) {
+		ids.add(filteredRegularDates[i].event);
+	}
+	return ids.size;
+});
+
+const subscribeSelectedDates = $derived.by(() => {
+	if (!fullDatasetLoaded && !hasActiveFilter && initialRegularSummaries.length > 0) {
+		return [...filteredDates, ...initialRegularSummaries.map((s) => s.nextDate)];
+	}
+	return filteredDates;
+});
+
 const monthFilteredDates = $derived(
 	ansicht === "monat"
 		? filterPreparedDates(preparedIndex, { q: query, zeit: "all", ort, art, quelle, thema }, todayKey, true).map(
@@ -209,14 +240,10 @@ const monthFilteredDates = $derived(
 );
 
 const visibleDays = $derived(
-	ansicht === "liste" ? groupPreparedDatesLimited(filteredPrepared, todayKey, visibleLimit) : [],
+	ansicht === "liste" ? groupPreparedDatesLimited(listPrepared, todayKey, visibleLimit) : [],
 );
 
-const remainingCount = $derived(Math.max(0, filteredPrepared.length - visibleLimit));
-
-const hasActiveFilter = $derived(
-	query.trim() !== "" || zeit !== "all" || ort !== "" || art !== "" || quelle !== "" || thema.length > 0,
-);
+const remainingCount = $derived(Math.max(0, listPrepared.length - visibleLimit));
 
 const activeSelectCount = $derived((ort ? 1 : 0) + (art ? 1 : 0) + (quelle ? 1 : 0) + thema.length);
 
@@ -227,27 +254,44 @@ const filterSummaryText = $derived(
 );
 
 const showLoadingState = $derived(
-	loadingFullData && !fullDatasetLoaded && (filteredDates.length === 0 || ansicht === "monat"),
+	loadingFullData &&
+		!fullDatasetLoaded &&
+		((listPrepared.length === 0 && regularSummaries.length === 0) || ansicht === "monat"),
 );
 
 const hitCountText = $derived.by(() => {
-	const numLocale = locale === "de" ? "de-DE" : "en-GB";
 	if (showLoadingState) return t.home.loadingDates;
+	const activeRegularCount = showRegularBlock
+		? regularSummaries.length
+		: compactRegularMode
+			? compactRegularEventCount
+			: 0;
 	if (!fullDatasetLoaded && !hasActiveFilter && remainingUpcomingCount > 0) {
-		return fill(t.home.hitCountWindow, {
-			shown: filteredDates.length.toLocaleString(numLocale),
-			total: totalUpcomingCount.toLocaleString(numLocale),
+		return formatRegularHitCount({
+			locale,
+			otherCount: nonRegularFilteredCount,
+			regularEventCount: activeRegularCount,
+			windowed: { shown: listPrepared.length, total: totalUpcomingCount },
 		});
 	}
-	if (filteredDates.length === 0) return t.home.hitCountZero;
-	if (filteredDates.length === 1) return t.home.hitCountOne;
-	return fill(t.home.hitCountMany, { count: filteredDates.length.toLocaleString(numLocale) });
+	if (ansicht === "liste" && !regelmaessig && activeRegularCount > 0) {
+		return formatRegularHitCount({
+			locale,
+			otherCount: nonRegularFilteredCount,
+			regularEventCount: activeRegularCount,
+		});
+	}
+	return formatRegularHitCount({
+		locale,
+		otherCount: filteredDates.length,
+		regularEventCount: 0,
+	});
 });
 
 function syncUrl(push = false) {
 	if (typeof window === "undefined") return;
 	const nextQs = serializeFilterStateToUrl(
-		{ q: query, zeit, ort, art, quelle, thema, ansicht, monat, tag },
+		{ q: query, zeit, ort, art, quelle, thema, ansicht, monat, tag, regelmaessig },
 		defaultMonth,
 	);
 	const nextUrl = `${window.location.pathname}${nextQs}${window.location.hash}`;
@@ -268,6 +312,7 @@ function applyFromUrl() {
 	art = state.art;
 	quelle = state.quelle;
 	thema = [...state.thema];
+	regelmaessig = Boolean(state.regelmaessig);
 	ansicht = state.ansicht;
 	monat = state.monat;
 	tag = state.tag;
@@ -281,6 +326,7 @@ function resetFilters() {
 	art = "";
 	quelle = "";
 	thema = [];
+	regelmaessig = false;
 	userToggledFilters = null;
 	visibleLimit = PAGE_BATCH_SIZE;
 	syncUrl(false);
@@ -426,6 +472,8 @@ onMount(() => {
 	{isWideScreen}
 	{hitCountText}
 	{hasActiveFilter}
+	{hasRegularEvents}
+	showRegularIndividually={regelmaessig}
 	onQueryInput={(next) => {
 		query = next;
 		visibleLimit = PAGE_BATCH_SIZE;
@@ -449,6 +497,11 @@ onMount(() => {
 		syncUrl(false);
 	}}
 	onToggleTopic={toggleTopic}
+	onToggleShowRegular={(next) => {
+		regelmaessig = next;
+		visibleLimit = PAGE_BATCH_SIZE;
+		syncUrl(false);
+	}}
 	onToggleMobileFilters={(open) => {
 		userToggledFilters = open;
 	}}
@@ -482,6 +535,20 @@ onMount(() => {
 		}}
 	/>
 {:else}
+	{#if showRegularBlock && regularSummaries.length > 0}
+		<RegularEventsBlock
+			{locale}
+			{municipality}
+			summaries={regularSummaries}
+			{searchActive}
+			{villageLabels}
+			{tagMap}
+			{jsEnabled}
+			onSelectTag={selectSingleTag}
+			{builtEventSet}
+			{referenceYear}
+		/>
+	{/if}
 	<CalendarDayList
 		{locale}
 		{visibleDays}
@@ -490,6 +557,8 @@ onMount(() => {
 		{hasActiveFilter}
 		{fullDatasetLoaded}
 		{remainingUpcomingCount}
+		{compactRegularMode}
+		regularBlockCount={regularSummaries.length}
 		{textMap}
 		{feeds}
 		{sourceMap}
@@ -507,7 +576,13 @@ onMount(() => {
 	/>
 {/if}
 
-<SubscribeBox selectedDates={filteredDates} {allUpcomingDates} {feeds} feedCounts={upcomingFeedCounts} {locale} />
+<SubscribeBox
+	selectedDates={subscribeSelectedDates}
+	{allUpcomingDates}
+	{feeds}
+	feedCounts={upcomingFeedCounts}
+	{locale}
+/>
 
 {#if moreMonths.length > 0 && !fullDatasetLoaded}
 	<nav class="arbo-surface cal-box" aria-label={t.home.moreMonthsNavLabel} data-more-months>

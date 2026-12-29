@@ -152,6 +152,8 @@ export function parseFilterStateFromUrl(search: string, defaultMonth: string): U
 		.map((v) => v.trim())
 		.filter(Boolean);
 	const thema = [...new Set(rawThema)];
+	const rawReg = (params.get("regelmaessig") ?? params.get("regular") ?? "").trim().toLowerCase();
+	const regelmaessig = rawReg === "1" || rawReg === "true";
 
 	return {
 		q: params.get("q") ?? "",
@@ -163,6 +165,7 @@ export function parseFilterStateFromUrl(search: string, defaultMonth: string): U
 		ansicht,
 		monat,
 		tag,
+		regelmaessig,
 	};
 }
 
@@ -181,6 +184,7 @@ export function serializeFilterStateToUrl(state: UrlViewState, defaultMonth: str
 	if (state.quelle) params.set("quelle", state.quelle);
 	const cleanThema = [...new Set((state.thema ?? []).map((v) => v.trim()).filter(Boolean))];
 	if (cleanThema.length > 0) params.set("thema", cleanThema.join(","));
+	if (state.regelmaessig) params.set("regelmaessig", "1");
 	const qs = params.toString();
 	return qs ? `?${qs}` : "";
 }
@@ -238,6 +242,7 @@ export function isValidLiveDateList(raw: unknown): raw is DateList {
 			(d.ends_at !== null && !isValidDateTime(d.ends_at)) ||
 			(d.ends_on !== null && !isValidDateKey(d.ends_on)) ||
 			typeof d.series !== "boolean" ||
+			(d.regular !== undefined && typeof d.regular !== "boolean") ||
 			typeof d.status !== "string" ||
 			!VALID_STATUSES.has(d.status) ||
 			!isValidPlace(d.place) ||
