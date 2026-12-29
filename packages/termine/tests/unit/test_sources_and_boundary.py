@@ -59,6 +59,7 @@ def _valid_source_toml(
         "[quirks]\n"
         "utc_is_local = false\n"
         "ignore_end = true\n"
+        "midnight_is_untimed = true\n"
         'empty_page_text = ""\n'
         'refusal_texts = ["Zu viele Zugriffe aus Ihrem Netzwerk"]\n'
         "skip_titles = []\n"
@@ -88,6 +89,7 @@ def test_valid_source_declaration_loads_and_satisfies_source_metadata(tmp_path: 
     assert src.default_category == "rathaus"
     assert src.terms_info.read_on == date(2026, 12, 25)
     assert src.quirks.ignore_end is True
+    assert src.quirks.midnight_is_untimed is True
     assert src.quirks.refusal_texts == ("Zu viele Zugriffe aus Ihrem Netzwerk",)
     assert src.original.public is True
     assert src.licence is None  # "none stated" maps to NULL in core.source

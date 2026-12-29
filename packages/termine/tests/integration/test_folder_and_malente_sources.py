@@ -99,6 +99,7 @@ class TestMalenteCalendarDeclarations:
             src = sources[council_id]
             assert src.format == "ical"
             assert src.quirks.ignore_end is True
+            assert src.quirks.midnight_is_untimed is True
             assert COUNCIL_REFUSAL_TEXT in src.quirks.refusal_texts
             assert "ENTFÄLLT - " in src.quirks.cancelled_prefixes
 

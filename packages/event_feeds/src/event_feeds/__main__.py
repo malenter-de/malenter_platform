@@ -38,6 +38,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Drop end times from every event",
     )
     read_parser.add_argument(
+        "--midnight-is-untimed",
+        action="store_true",
+        help="Read a single event's start at 0:00 as a date without a time",
+    )
+    read_parser.add_argument(
         "--empty-page-text",
         default="",
         help="Text marking a non-calendar response as empty",
@@ -130,6 +135,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "quirks": {
                 "utc_is_local": bool(args.utc_is_local),
                 "ignore_end": bool(args.ignore_end),
+                "midnight_is_untimed": bool(args.midnight_is_untimed),
                 "empty_page_text": args.empty_page_text,
                 "refusal_texts": list(args.refusal_text),
                 "skip_titles": list(args.skip_title),

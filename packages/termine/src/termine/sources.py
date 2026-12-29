@@ -69,6 +69,7 @@ _QUIRKS_KEYS: frozenset[str] = frozenset(
     {
         "utc_is_local",
         "ignore_end",
+        "midnight_is_untimed",
         "empty_page_text",
         "refusal_texts",
         "skip_titles",
@@ -282,6 +283,9 @@ def _parse_quirks(raw: Mapping[str, Any], path: Path) -> Quirks:
     reject_unknown_keys(quirks_raw, _QUIRKS_KEYS, path, "quirks")
     utc_is_local = _require_bool(quirks_raw, "utc_is_local", path, "quirks.utc_is_local", False)
     ignore_end = _require_bool(quirks_raw, "ignore_end", path, "quirks.ignore_end", False)
+    midnight_is_untimed = _require_bool(
+        quirks_raw, "midnight_is_untimed", path, "quirks.midnight_is_untimed", False
+    )
     empty_page_text = quirks_raw.get("empty_page_text", "")
     if not isinstance(empty_page_text, str):
         raise field_error(path, "quirks.empty_page_text", "must be a string")
@@ -293,6 +297,7 @@ def _parse_quirks(raw: Mapping[str, Any], path: Path) -> Quirks:
     return Quirks(
         utc_is_local=utc_is_local,
         ignore_end=ignore_end,
+        midnight_is_untimed=midnight_is_untimed,
         empty_page_text=empty_page_text,
         refusal_texts=refusal_texts,
         skip_titles=skip_titles,

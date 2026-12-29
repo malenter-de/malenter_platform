@@ -1,9 +1,9 @@
-"""Unit tests for all 6 quirks: each tested ON and OFF, plus refusal precedence (Req 8 & 11)."""
+"""Unit tests for all 7 quirks: each tested ON and OFF, plus refusal precedence (Req 8 & 11)."""
 
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -49,6 +49,40 @@ class TestQuirksOnAndOff:
         assert on.records[0].start == LocalDateTime(
             at=datetime(2027, 1, 18, 18, 0, tzinfo=BERLIN), zone="Europe/Berlin"
         )
+
+    def test_midnight_is_untimed_on_and_off(self) -> None:
+        def event(uid: str, start: str, extra: str = "") -> str:
+            return (
+                f"BEGIN:VEVENT\nUID:{uid}\nSUMMARY:Village meeting\n"
+                f"DTSTART;TZID=Europe/Berlin:{start}\n{extra}END:VEVENT\n"
+            )
+
+        ics = (
+            "BEGIN:VCALENDAR\nVERSION:2.0\n"
+            + event("mn-1", "20270201T000000", "DTEND;TZID=Europe/Berlin:20270201T040000\n")
+            + event("mn-2", "20270202T000100")
+            + event("mn-3", "20270203T000000", "RRULE:FREQ=WEEKLY;COUNT=3\n")
+            + "END:VCALENDAR\n"
+        ).encode()
+
+        def starts(on: bool) -> dict[str, tuple[object, object]]:
+            reading = read_bytes(
+                ics,
+                fetch=_fetch(ics),
+                fmt="ical",
+                options=ReadOptions(quirks=Quirks(midnight_is_untimed=on)),
+            )
+            return {rec.key: (rec.start, rec.end) for rec in reading.records}
+
+        def at(*parts: int) -> LocalDateTime:
+            return LocalDateTime(at=datetime(*parts, tzinfo=BERLIN), zone="Europe/Berlin")
+
+        off, on = starts(False), starts(True)
+        assert off["mn-1"] == (at(2027, 2, 1, 0, 0), at(2027, 2, 1, 4, 0))
+        assert on["mn-1"] == (date(2027, 2, 1), None)
+        # One minute past midnight is a time, and a series is matched by its times.
+        assert on["mn-2"] == off["mn-2"] == (at(2027, 2, 2, 0, 1), None)
+        assert on["mn-3"] == off["mn-3"] == (at(2027, 2, 3, 0, 0), None)
 
     def test_ignore_end_on_and_off(self) -> None:
         ics = (

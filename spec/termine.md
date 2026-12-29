@@ -44,6 +44,7 @@ title_pattern = "..."            # optional regex with named groups for feeds en
 [quirks]                         # each with the reason in a comment
 utc_is_local = false             # times labelled UTC that are local
 ignore_end = false               # end times that are defaults
+midnight_is_untimed = false      # a start at 0:00 that means: no time given
 empty_page_text = ""             # a page with this text means: no dates now
 refusal_texts = []               # a page with one of these means: refused
 skip_titles = []                 # whole titles that are no dates of this calendar, compared without case
