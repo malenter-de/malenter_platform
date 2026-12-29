@@ -35,6 +35,11 @@ def _valid_council_raw() -> dict[str, Any]:
             {"name": "SPD", "party": "spd", "seats": 2, "direct_seats": 1},
             {"name": "Bürgerliste", "seats": 1, "direct_seats": 0},
         ],
+        "election_group": [
+            {"name": "CDU", "party": "cdu", "seats": 2, "direct_seats": 2},
+            {"name": "SPD", "party": "spd", "seats": 2, "direct_seats": 1},
+            {"name": "Bürgerliste", "seats": 1, "direct_seats": 0},
+        ],
         "member": [
             {
                 "name": "Ada Eins",
