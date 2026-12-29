@@ -203,9 +203,6 @@ const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])))
 				<span>{fill(fr.legendReference, { area: area.name })}</span>
 			</span>
 		{/each}
-		{#if model.hasMunicipalityStroke || model.referenceAreas.length > 0}
-			<span class="strip-legend-item">{fr.legendSameBasis}</span>
-		{/if}
 	</p>
 
 	<div class="strip-rows-list" data-strip-chart>

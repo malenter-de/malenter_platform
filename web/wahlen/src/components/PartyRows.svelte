@@ -265,7 +265,6 @@ const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 					</span>
 				{/each}
 			{/if}
-			<span class="pr-key-item">{fr.legendSameBasis}</span>
 		</p>
 	{/if}
 
