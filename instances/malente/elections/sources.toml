@@ -1,14 +1,138 @@
-# Official election result files for Malente from 2002 onward across all
-# official archives currently readable by packages/election_files:
+# Official election result files for Malente from 1980 onward (Bundestag from
+# 1980, all other election kinds from 2002/2005 onward) across all official
+# archives currently readable by packages/election_files:
 # - archive = "bundeswahlleiterin": BUNDESWAHLLEITERIN/WAHLBEZIRKE (2026-12-25)
 # - archive = "statistik_nord":     STATISTIK_NORD/WAHLEN_SH (2026-12-25)
 # - archive = "wahlen_sh":          WAHLEN_SH/WAHLBEZIRKE (2026-12-25)
 # - archive = "kreis_oh":           KREIS_OH/WAHLEN (2026-12-25)
 # - archive = "kreis_ploen":        KREIS_PLOEN/LANDTAGSWAHL (2026-12-25)
 # - archive = "malente_de":         MALENTE_DE/WAHLEN (2026-12-25)
-#
-# Earlier Bundestag archives (1980-1998) stay in the dataset catalogue and are
-# read when listed here.
+
+[[election]]
+slug = "bundestagswahl-1980"
+kind = "federal"
+date = 1980-10-05
+round = 1
+title = { de = "Bundestagswahl 1980", en = "Federal election 1980" }
+note = { de = "Das Bundesarchiv zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht.", en = "The 1980 federal archive provides the municipality total only (ballot box and postal votes reported separately); polling-district and place figures are not published." }
+
+[[election.source]]
+id = "bwl-btw-1980"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1980/btw80_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1980 – Ergebnisse nach Gemeinden"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/bd5c49db-8d83-463b-bab4-630b418b99cf/btw80_wbz.zip"
+sha256 = "314dee0bf47ee82fe4375e42d146bc0f21f7471ffdf3f17b446779117d163988"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-1983"
+kind = "federal"
+date = 1983-03-06
+round = 1
+title = { de = "Bundestagswahl 1983", en = "Federal election 1983" }
+note = { de = "Erststimmen sind im Bundesarchiv nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen.", en = "First votes are published in the federal archive for the municipality total only, not by polling district; place views therefore show second votes only." }
+
+[[election.source]]
+id = "bwl-btw-1983"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1983/btw83_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1983 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/8b384f87-bad0-4b99-a7a9-88af7f5f01d3/btw83_wbz.zip"
+sha256 = "8e1e36e91f9923dc2fb3bdd648f07f901762aad25f93636b93874e8e5bfb4b61"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-1987"
+kind = "federal"
+date = 1987-01-25
+round = 1
+title = { de = "Bundestagswahl 1987", en = "Federal election 1987" }
+note = { de = "Das Bundesarchiv zur Bundestagswahl 1987 enthält nur Zweitstimmen; Erststimmen sind in der amtlichen Wahlbezirksdatei nicht enthalten.", en = "The 1987 federal polling-district archive contains second votes only; first votes are not included in the official archive file." }
+
+[[election.source]]
+id = "bwl-btw-1987"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1987/btw87_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1987 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/7590fb53-3965-438b-a339-d63878bf0e64/btw87_wbz.zip"
+sha256 = "21bc1613b728fa1d1aef0ed9b2043cc81f0a6157ec4152c198ebcfde2bb59f82"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-1990"
+kind = "federal"
+date = 1990-12-02
+round = 1
+title = { de = "Bundestagswahl 1990", en = "Federal election 1990" }
+note = { de = "Erststimmen sind im Bundesarchiv nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken. Die Wahlbezirksnummern der Zweitstimmen folgen einer abweichenden Reihenfolge und sind noch keinem Ort zugeordnet.", en = "First votes are published in the federal archive for the municipality total only, not by polling district. Second-vote polling districts use a different numbering order and are not yet mapped to places." }
+
+[[election.source]]
+id = "bwl-btw-1990"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1990/btw90_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1990 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/f57480e9-f383-4782-9488-fae3d206a84c/btw90_wbz.zip"
+sha256 = "9e5129543682e0dffec59218d8c4387d605cd34477420154b765d5cf556176ca"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-1994"
+kind = "federal"
+date = 1994-10-16
+round = 1
+title = { de = "Bundestagswahl 1994", en = "Federal election 1994" }
+note = { de = "Erststimmen sind im Bundesarchiv nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen.", en = "First votes are published in the federal archive for the municipality total only, not by polling district; place views therefore show second votes only." }
+
+[[election.source]]
+id = "bwl-btw-1994"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1994/btw94_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1994 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/538a1f46-4407-49b4-995b-02bd9e3a8399/btw94_wbz.zip"
+sha256 = "c62c56414bab5a569dc1449fe88193402d7ff90baa822d82eb7832e82d7d83d8"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-1998"
+kind = "federal"
+date = 1998-09-27
+round = 1
+title = { de = "Bundestagswahl 1998", en = "Federal election 1998" }
+note = { de = "Erststimmen sind im Bundesarchiv nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen.", en = "First votes are published in the federal archive for the municipality total only, not by polling district; place views therefore show second votes only." }
+
+[[election.source]]
+id = "bwl-btw-1998"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1998/btw98_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1998 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e2063bc8-4827-4826-a2db-a6cae5d9cf15/btw98_wbz.zip"
+sha256 = "ff9eeb6054e42e243b5c54ec30c4749456fda282313a3d2dfe465754ad2e906c"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
 
 [[election]]
 slug = "bundestagswahl-2002"

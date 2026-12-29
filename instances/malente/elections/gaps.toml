@@ -1,8 +1,37 @@
 # Documented election data gaps for Malente.
 # Source: docs/research/elections-2026-12.md ("Coverage").
-# Lists every official election between 2000 and today that is missing or only
-# partly loaded (plus the 1997/1998 state referendums lacking municipality
-# figures), stating honestly what exists without claiming anybody was asked.
+# Lists every official election between 1980 and today (plus pre-1980 federal
+# printed reports and 1997/1998 state referendums) that is missing or only
+# partly loaded, stating honestly what exists without claiming anybody was asked.
+
+[[gap]]
+kind = "federal"
+from = 1972-11-19
+to = 1976-10-03
+missing = "everything"
+note = { de = "Bundestagswahlen 1972 und 1976: Für Malente liegen nur gedruckte Statistische Berichte als PDF vor (noch nicht eingelesen); maschinenlesbare Bundesdateien beginnen erst 1980.", en = "1972 and 1976 federal elections: only printed statistical reports exist as PDFs for Malente (not read yet); machine-readable federal archives start in 1980." }
+
+[[gap]]
+kind = "federal"
+from = 1980-10-05
+to = 1980-10-05
+missing = "districts"
+note = { de = "Bundestagswahl 1980: Das Bundesarchiv liefert nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht.", en = "1980 federal election: the federal archive provides the municipality total only (ballot box and postal separate); polling-district and place results are not published." }
+
+[[gap]]
+kind = "federal"
+from = 1987-01-25
+to = 1987-01-25
+missing = "votes"
+contest = "first_vote"
+note = { de = "Bundestagswahl 1987: Die amtliche Wahlbezirksdatei der Bundeswahlleiterin enthält nur Zweitstimmen; Erststimmen fehlen im Archiv.", en = "1987 federal election: the official polling-district archive of Die Bundeswahlleiterin contains second votes only; first votes are absent from the archive." }
+
+[[gap]]
+kind = "federal"
+from = 1990-12-02
+to = 1990-12-02
+missing = "places"
+note = { de = "Bundestagswahl 1990: Die Wahlbezirke sind in der Bundesdatei in abweichender Reihenfolge nummeriert; eine Zuordnung zu den Orten ist erst nach Auskunft der Gemeinde möglich.", en = "1990 federal election: the polling districts in the federal archive follow a different numbering order; place assignment awaits confirmation from the municipality." }
 
 [[gap]]
 kind = "state_referendum"

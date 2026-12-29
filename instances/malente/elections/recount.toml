@@ -4,6 +4,30 @@
 # Which file belongs to an election stands in sources.toml.
 
 [[election]]
+slug = "bundestagswahl-1980"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-1983"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-1987"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-1990"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-1994"
+reader = "federal_zip"
+
+[[election]]
+slug = "bundestagswahl-1998"
+reader = "federal_zip"
+
+[[election]]
 slug = "bundestagswahl-2002"
 reader = "federal_zip"
 
