@@ -216,7 +216,7 @@ council side by side below.
 
 - **One party, one row.** Share, votes, change against the previous election,
   and larger-area reference marks share one row on a single scale per card
-  (0–50, 0–75 or 0–100 %), so no page lists the same parties twice.
+  (0–50, 0–75 or 0–100 %), so no result card lists the same parties twice.
 - **Counting basis in one fixed place.** Directly above every result card and
   places strip, a folded "Gezählt: alle Stimmen | nur Urne | Briefwahl unklar"
   explains what was counted (naming any larger reference area on the ballot-box
