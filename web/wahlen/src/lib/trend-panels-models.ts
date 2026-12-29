@@ -187,6 +187,7 @@ function buildCoreTrendModel(params: {
 	const countingBasis = buildCountingBasisModel({
 		basis: primaryBasis,
 		hasMixedBases: hasMixedOwnBases,
+		scope: "elections",
 		municipalityName,
 		referenceAreaNames: activeRefAreas.map((a) => a.areaName),
 		allianceNotes,

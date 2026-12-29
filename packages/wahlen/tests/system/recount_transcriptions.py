@@ -56,7 +56,7 @@ def _check_printed_percents(
         quant = Decimal("1") if dp == 0 else Decimal("1." + "0" * dp)
         exact = Decimal(num) * 100 / Decimal(denom)
         rounded = exact.quantize(quant, rounding=ROUND_HALF_UP)
-        if abs(rounded - exp_val) > quant:
+        if rounded != exp_val:
             raise ValueError(
                 f"{where} {col}: printed percent {raw_pct!r} differs from {rounded} ({num}/{denom})"
             )

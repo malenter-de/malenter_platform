@@ -154,7 +154,8 @@ parties = [
   { key = "fwd", short_name = "FWD", name = "Freie Wähler Deutschland", kind = "party", aliases = ["FWD"] },
   { key = "hp", short_name = "HP", name = "Humanistische Partei", kind = "party", aliases = ["HP"] },
   { key = "humanwirtschaftspartei", short_name = "HUMANWIRTSCHAFTSPARTEI", name = "Humanwirtschaftspartei", kind = "party", aliases = ["HUMANWIRTSCHAFTSPARTEI"] },
-  { key = "kpd", short_name = "KPD", name = "Kommunistische Partei Deutschlands", kind = "party", aliases = ["KPD"], evidence = "Archived federal election files print only the short label 'KPD' in 1983, 1990 and 1994 without full names or party-history details (Bundeswahlleiterin, btw83_wbz.zip, btw90_wbz.zip, btw94_wbz.zip). Kept under one key because no archived source readable here separates them by date; note that the printed label is one while the 1983 party and the 1990/1994 party may not be the same organisation." },
+  { key = "kpd-1918", short_name = "KPD", name = "Kommunistische Partei Deutschlands (bis 1956)", kind = "party", aliases = ["Kommunistische Partei Deutschlands (bis 1956)"], evidence = "Historical KPD founded in 1918 and banned by the Federal Constitutional Court on 17 August 1956 (1 BvB 2/51); stood in the 1954 SH state election (1226-1-7-80-9-54.pdf, Tables A and C). Mapped from 'KPD' through 1956-08-17 via [[alias_rules]]." },
+  { key = "kpd", short_name = "KPD", name = "Kommunistische Partei Deutschlands", kind = "party", aliases = ["KPD"], evidence = "Post-1956 parties printed as 'KPD' in official files: BTW 1976 (B_VII_1_5_1976.pdf, p. 4) and BTW 1983, 1990 and 1994 (Bundeswahlleiterin, btw83_wbz.zip, btw90_wbz.zip, btw94_wbz.zip). Separated from the historical KPD banned on 17 August 1956 ('kpd-1918') by date-scoped [[alias_rules]]; note that the 1976/1983 and 1990/1994 organisations may themselves not be identical." },
   { key = "mieterpartei", short_name = "MIETERPARTEI", name = "Mieterpartei", kind = "party", aliases = ["MIETERPARTEI"] },
   { key = "nein", short_name = "NEIN", name = "NEIN!-Idee", kind = "party", aliases = ["NEIN"] },
   { key = "neue-liberale", short_name = "Neue Liberale", name = "Neue Liberale – Die Sozialliberalen", kind = "party", aliases = ["Neue Liberale", "NL"] },
@@ -217,7 +218,7 @@ parties = [
   { key = "shlp", short_name = "SHLP", name = "Schleswig-Holsteinische Landespartei", kind = "party", aliases = ["SHLP"], evidence = "Stood in SH 1954 state election (1226-1-7-80-9-54.pdf, Table A)." },
   { key = "aud", short_name = "AUD", name = "Aktionsgemeinschaft Unabhängiger Deutscher", kind = "party", aliases = ["AUD"], evidence = "Stood in BTW 1976 (B_VII_1_5_1976.pdf, p. 4)." },
   { key = "avp", short_name = "AVP", name = "Aktionsgemeinschaft Vierte Partei", kind = "party", aliases = ["AVP"], evidence = "Stood in BTW 1976 (B_VII_1_5_1976.pdf, p. 4)." },
-  { key = "grl", short_name = "GRL", name = "Grüne Liste Schleswig-Holstein", kind = "party", aliases = ["GRL", "Grüne Liste"], evidence = "Printed as 'GRL' / 'Grüne Liste' (Grüne Liste Schleswig-Holstein) in SH 1979 state election (B_VII_2_5_1979.pdf, p. 5) and SH 1982 county election (B_VII_3_5_1982.pdf, p. 5), where GRL and GR (Die GRÜNEN) stood side by side as separate parties." },
+  { key = "grl", short_name = "GRL", name = "Grüne Liste Schleswig-Holstein", kind = "party", aliases = ["GRL", "Grüne Liste"], evidence = "Printed as 'GRL' / 'Grüne Liste' (Grüne Liste Schleswig-Holstein) in SH 1979 state election (B_VII_2_5_1979.pdf, p. 5) and SH 1982 county election (B_VII_3_5_1982.pdf, p. 5), where GRL and GR (Die GRÜNEN) stood side by side as separate parties. Note that the retrospective state summary tables in B_VII_2_5_1983.pdf (p. 5) and B_VII_2_5_1987.pdf (p. 7) place the 1979 GRL total (38,009) in the 'GR'/'GRÜNE' row; kept separate here because both ran as distinct parties in 1982." },
   { key = "dgl", short_name = "DGL", name = "Demokratische Grüne Listen (Grüne Demokraten)", kind = "party", aliases = ["DGL", "Grüne Demokraten"], evidence = "Printed as 'DGL' (Demokratische Grüne Listen (Grüne Demokraten)) beside GR in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4; B_VII_2_5_1988.pdf, p. 4)." },
   { key = "llsh", short_name = "LLSH", name = "LINKE LISTE Schleswig-Holstein", kind = "party", aliases = ["LLSH"], evidence = "Printed as 'LLSH' (LINKE LISTE Schleswig-Holstein) in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4; B_VII_2_5_1988.pdf, p. 4)." },
   { key = "frieden", short_name = "FRIEDEN", name = "DIE FRIEDENSLISTE", kind = "party", aliases = ["FRIEDEN"], evidence = "Printed as 'FRIEDEN' (DIE FRIEDENSLISTE) in EW 1984 (B_VII_5_5_1984.pdf, p. 4)." },
@@ -272,3 +273,15 @@ label = "FRAUEN"
 key = "die-frauen"
 from = 1995-01-01
 evidence = "Feministische Partei DIE FRAUEN (founded 1995; printed as 'FRAUEN' in BTW 2002; Bundeswahlleiterin)."
+
+[[alias_rules]]
+label = "KPD"
+key = "kpd-1918"
+to = 1956-08-17
+evidence = "Historical KPD founded in 1918 and banned on 17 August 1956 (1 BvB 2/51); stood in SH 1954 state election (1226-1-7-80-9-54.pdf)."
+
+[[alias_rules]]
+label = "KPD"
+key = "kpd"
+from = 1956-08-18
+evidence = "Post-1956 parties printed as 'KPD' in BTW 1976 (B_VII_1_5_1976.pdf, p. 4) and BTW 1983/1990/1994 (Bundeswahlleiterin)."

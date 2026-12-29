@@ -23,6 +23,8 @@ export const findingsEn: FindingsCopy = {
 			"The official source does not state whether postal votes are included. Comparisons with elections on a different counting basis are therefore omitted.",
 		textMixed:
 			"Some places count ballot-box votes only, while others count ballot box and post together. Each place states its own counting basis in the table below.",
+		textMixedElections:
+			"The counting basis varies across elections: some count all votes, while others count ballot-box votes only or do not state postal votes. The table below states the counting basis for each election.",
 	},
 	sentences: {
 		listAnd: " and ",

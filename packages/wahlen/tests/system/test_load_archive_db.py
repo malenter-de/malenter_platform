@@ -78,7 +78,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
                     conn,
                     instance_dir=MALENTE_INSTANCE,
                     source_id=source_id,
-                    file_path=arch_root / doc["path"],
+                    files=(arch_root / doc["path"],),
                     fetched_at=doc["fetched_at"],
                 )
                 assert results and all(r.action == "inserted" for r in results), (
@@ -94,7 +94,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
                 conn,
                 instance_dir=MALENTE_INSTANCE,
                 source_id=source_id,
-                file_path=file_path,
+                files=(file_path,),
                 fetched_at=fetched_at,
             )
             assert again and all(r.action == "unchanged" for r in again), (
