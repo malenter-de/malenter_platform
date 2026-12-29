@@ -15,7 +15,6 @@ from wahlen.aggregate import AggContest, AggOption, _build_turnout_dict
 from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry, build_party_series
 from wahlen.math_rules import (
     REASON_CURR_UNKNOWN_BASIS,
-    REASON_DIFFERENT_BASIS,
     REASON_MISSING_ELECTION_BETWEEN,
     REASON_MISSING_VOTES,
     REASON_NO_PARTY_IDENTITY,
@@ -51,6 +50,10 @@ REASON_REFERENCE_CONTEST_ABSENT = BilingualText(
 REASON_REFERENCE_OMITTED_TO_MATCH_AREA = BilingualText(
     de="Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
     en="No entry in the municipality or place result for the election in between.",
+)
+REASON_DIFFERENT_AREA_BASIS = BilingualText(
+    de="Unterschiedliche Zählgrundlage zwischen beiden Gebieten.",
+    en="Different counting basis between the two areas.",
 )
 
 
@@ -341,7 +344,7 @@ def _compare_against_municipality(
     if own_contest.basis == "unknown":
         return _against_entry(municipality_ars, None, None, None, REASON_CURR_UNKNOWN_BASIS)
     if muni_contest is None or muni_contest.basis != own_contest.basis:
-        return _against_entry(municipality_ars, None, None, None, REASON_DIFFERENT_BASIS)
+        return _against_entry(municipality_ars, None, None, None, REASON_DIFFERENT_AREA_BASIS)
     if own_opt.party_key is None:
         return _against_entry(municipality_ars, None, None, None, REASON_NO_PARTY_IDENTITY)
     muni_opt = muni_contest.by_party.get(own_opt.party_key)
@@ -376,14 +379,14 @@ def _compare_against_reference(
     if own_contest.basis == "unknown":
         return _against_entry(area_key, None, None, None, REASON_CURR_UNKNOWN_BASIS)
     if own_contest.basis not in ("all", "ballot_box", "postal"):
-        return _against_entry(area_key, None, None, None, REASON_DIFFERENT_BASIS)
+        return _against_entry(area_key, None, None, None, REASON_DIFFERENT_AREA_BASIS)
     ref_contest = ref.contest_for(own_contest.contest.kind, own_contest.basis)
     if ref_contest is None:
         has_other_basis = any(
             c.kind == own_contest.contest.kind
             for c in (*ref.result_contests, *ref.ballot_box_contests, *ref.postal_contests)
         )
-        reason = REASON_DIFFERENT_BASIS if has_other_basis else REASON_REFERENCE_CONTEST_ABSENT
+        reason = REASON_DIFFERENT_AREA_BASIS if has_other_basis else REASON_REFERENCE_CONTEST_ABSENT
         return _against_entry(area_key, None, None, None, reason)
     if own_opt.party_key is None:
         return _against_entry(area_key, None, None, None, REASON_NO_PARTY_IDENTITY)
