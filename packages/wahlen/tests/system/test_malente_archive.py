@@ -224,6 +224,12 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     for slug, exp_postal in expected_postal_1980_1998.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
         assert not any(c["name"] == "second_source" for c in detail["checks"]), slug
+        if slug == "bundestagswahl-1990":
+            assert not any(c["name"] == "places_complete" for c in detail["checks"]), slug
+        notes_de = " ".join(n["de"] for n in detail.get("notes", []))
+        notes_en = " ".join(n["en"] for n in detail.get("notes", []))
+        assert "Bundesarchiv" not in notes_de, slug
+        assert "zweite amtliche Datei" in notes_de and "No second official file" in notes_en, slug
         lead = next(c for c in detail["result"] if c["leads"])
         bb = next(c for c in detail["ballot_box_result"] if c["leads"])
         assert lead["turnout"]["voters"] - bb["turnout"]["voters"] == exp_postal, slug
@@ -377,6 +383,14 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     ]
     assert [p["joined"] for p in cdu_fed_pts[:5]] == [False, True, False, True, True]
     assert "1990" in cdu_fed_pts[2]["break_reason"]["en"]
+    cdu_fed_first = next(
+        s["points"]
+        for s in fed_kind["series"]
+        if s["party"]["key"] == "cdu" and s["contest"] == "first_vote"
+    )
+    assert cdu_fed_first[0]["election"] == "bundestagswahl-2002"
+    assert "1983" in cdu_fed_first[0]["comparison"]["reason"]["de"]
+    assert "2002" in cdu_fed_first[0]["comparison"]["reason"]["en"]
     assert all(
         isinstance(m["evidence"], dict) and m["evidence"]["de"] for m in timmdorf["membership"]
     )

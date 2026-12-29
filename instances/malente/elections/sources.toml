@@ -14,7 +14,7 @@ kind = "federal"
 date = 1980-10-05
 round = 1
 title = { de = "Bundestagswahl 1980", en = "Federal election 1980" }
-note = { de = "Das Bundesarchiv zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht.", en = "The 1980 federal archive provides the municipality total only (ballot box and postal votes reported separately); polling-district and place figures are not published." }
+note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1980 file of Die Bundeswahlleiterin provides the municipality total only (ballot box and postal votes reported separately); polling-district and place figures are not published. No second official file is available for cross-checking this election." }
 
 [[election.source]]
 id = "bwl-btw-1980"
@@ -35,7 +35,7 @@ kind = "federal"
 date = 1983-03-06
 round = 1
 title = { de = "Bundestagswahl 1983", en = "Federal election 1983" }
-note = { de = "Erststimmen sind im Bundesarchiv nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen.", en = "First votes are published in the federal archive for the municipality total only, not by polling district; place views therefore show second votes only." }
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
 
 [[election.source]]
 id = "bwl-btw-1983"
@@ -56,7 +56,7 @@ kind = "federal"
 date = 1987-01-25
 round = 1
 title = { de = "Bundestagswahl 1987", en = "Federal election 1987" }
-note = { de = "Das Bundesarchiv zur Bundestagswahl 1987 enthält nur Zweitstimmen; Erststimmen sind in der amtlichen Wahlbezirksdatei nicht enthalten.", en = "The 1987 federal polling-district archive contains second votes only; first votes are not included in the official archive file." }
+note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1987 enthält nur Zweitstimmen; Erststimmen sind darin nicht enthalten. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1987 polling-district file of Die Bundeswahlleiterin contains second votes only; first votes are not included. No second official file is available for cross-checking this election." }
 
 [[election.source]]
 id = "bwl-btw-1987"
@@ -77,7 +77,7 @@ kind = "federal"
 date = 1990-12-02
 round = 1
 title = { de = "Bundestagswahl 1990", en = "Federal election 1990" }
-note = { de = "Erststimmen sind im Bundesarchiv nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken. Die Wahlbezirksnummern der Zweitstimmen folgen einer abweichenden Reihenfolge und sind noch keinem Ort zugeordnet.", en = "First votes are published in the federal archive for the municipality total only, not by polling district. Second-vote polling districts use a different numbering order and are not yet mapped to places." }
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken. Die Wahlbezirksnummern der Zweitstimmen folgen einer abweichenden Reihenfolge und sind noch keinem Ort zugeordnet. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district. Second-vote polling districts use a different numbering order and are not yet mapped to places. No second official file is available for cross-checking this election." }
 
 [[election.source]]
 id = "bwl-btw-1990"
@@ -98,7 +98,7 @@ kind = "federal"
 date = 1994-10-16
 round = 1
 title = { de = "Bundestagswahl 1994", en = "Federal election 1994" }
-note = { de = "Erststimmen sind im Bundesarchiv nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen.", en = "First votes are published in the federal archive for the municipality total only, not by polling district; place views therefore show second votes only." }
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
 
 [[election.source]]
 id = "bwl-btw-1994"
@@ -119,7 +119,7 @@ kind = "federal"
 date = 1998-09-27
 round = 1
 title = { de = "Bundestagswahl 1998", en = "Federal election 1998" }
-note = { de = "Erststimmen sind im Bundesarchiv nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen.", en = "First votes are published in the federal archive for the municipality total only, not by polling district; place views therefore show second votes only." }
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
 
 [[election.source]]
 id = "bwl-btw-1998"

@@ -171,9 +171,7 @@ def total_federal_zip(path: Path) -> dict[str, dict[str, src.Figures]]:
                         for name, i in opt_indices
                     ]
                     present_sum = sum(v for _, v in parsed_opts if v is not None)
-                    verified_zero = val_v is not None and (
-                        present_sum == val_v or abs(present_sum - val_v) <= 1
-                    )
+                    verified_zero = val_v is not None and present_sum == val_v
                     for basis in bases:
                         key = (basis, kind)
                         ts = turnout_sum.setdefault(key, {})

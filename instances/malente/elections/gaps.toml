@@ -9,14 +9,22 @@ kind = "federal"
 from = 1972-11-19
 to = 1976-10-03
 missing = "everything"
-note = { de = "Bundestagswahlen 1972 und 1976: Für Malente liegen nur gedruckte Statistische Berichte als PDF vor (noch nicht eingelesen); maschinenlesbare Bundesdateien beginnen erst 1980.", en = "1972 and 1976 federal elections: only printed statistical reports exist as PDFs for Malente (not read yet); machine-readable federal archives start in 1980." }
+note = { de = "Bundestagswahlen 1972 und 1976: Für Malente liegen nur gedruckte Statistische Berichte als PDF vor (noch nicht eingelesen); maschinenlesbare Dateien der Bundeswahlleiterin beginnen erst 1980.", en = "1972 and 1976 federal elections: only printed statistical reports exist as PDFs for Malente (not read yet); machine-readable files of Die Bundeswahlleiterin start in 1980." }
 
 [[gap]]
 kind = "federal"
 from = 1980-10-05
 to = 1980-10-05
 missing = "districts"
-note = { de = "Bundestagswahl 1980: Das Bundesarchiv liefert nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht.", en = "1980 federal election: the federal archive provides the municipality total only (ballot box and postal separate); polling-district and place results are not published." }
+note = { de = "Bundestagswahl 1980: Die Datei der Bundeswahlleiterin liefert nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht.", en = "1980 federal election: the file of Die Bundeswahlleiterin provides the municipality total only (ballot box and postal separate); polling-district and place results are not published." }
+
+[[gap]]
+kind = "federal"
+from = 1983-03-06
+to = 1998-09-27
+missing = "districts"
+contest = "first_vote"
+note = { de = "Bundestagswahlen 1983 bis 1998 (Erststimmen): Die Dateien der Bundeswahlleiterin weisen Erststimmen nur für die gesamte Gemeinde aus, nicht nach Wahlbezirken (1987 enthält die Datei keine Erststimmen); daher liegen für die Orte erst ab 2002 Erststimmen vor.", en = "1983 to 1998 federal elections (first votes): the files of Die Bundeswahlleiterin publish first votes for the municipality total only, not by polling district (1987 contains no first votes); places therefore have first-vote results from 2002 onward only." }
 
 [[gap]]
 kind = "federal"
@@ -24,14 +32,14 @@ from = 1987-01-25
 to = 1987-01-25
 missing = "votes"
 contest = "first_vote"
-note = { de = "Bundestagswahl 1987: Die amtliche Wahlbezirksdatei der Bundeswahlleiterin enthält nur Zweitstimmen; Erststimmen fehlen im Archiv.", en = "1987 federal election: the official polling-district archive of Die Bundeswahlleiterin contains second votes only; first votes are absent from the archive." }
+note = { de = "Bundestagswahl 1987: Die amtliche Wahlbezirksdatei der Bundeswahlleiterin enthält nur Zweitstimmen; Erststimmen fehlen darin.", en = "1987 federal election: the official polling-district file of Die Bundeswahlleiterin contains second votes only; first votes are absent." }
 
 [[gap]]
 kind = "federal"
 from = 1990-12-02
 to = 1990-12-02
 missing = "places"
-note = { de = "Bundestagswahl 1990: Die Wahlbezirke sind in der Bundesdatei in abweichender Reihenfolge nummeriert; eine Zuordnung zu den Orten ist erst nach Auskunft der Gemeinde möglich.", en = "1990 federal election: the polling districts in the federal archive follow a different numbering order; place assignment awaits confirmation from the municipality." }
+note = { de = "Bundestagswahl 1990: Die Wahlbezirke sind in der Datei der Bundeswahlleiterin in abweichender Reihenfolge nummeriert; eine Zuordnung zu den Orten ist erst nach Auskunft der Gemeinde möglich.", en = "1990 federal election: the polling districts in the file of Die Bundeswahlleiterin follow a different numbering order; place assignment awaits confirmation from the municipality." }
 
 [[gap]]
 kind = "state_referendum"
