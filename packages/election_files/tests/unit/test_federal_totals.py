@@ -283,6 +283,44 @@ def test_total_federal_zip_compensating_row_misprints_emit_notes_and_keep_exact_
     assert len(mm) == 2
 
 
+def test_total_federal_zip_rejects_large_offsetting_ballot_box_and_postal_misprints(
+    tmp_path: Path,
+) -> None:
+    """Finding 5: +5000 on ballot_box and -5000 on postal cancel in all, yet must fail."""
+    csv_text = "\n".join(
+        [
+            "Bundestagswahl 1980",
+            _BTW_HEADER,
+            # Ballot box: 11000 + 4000 = 15000 vs valid 10000 (+5000)
+            "1;91;0;01;0001;001;001;0;20000;16000;4000;0;10000;0;0;10000;6000;4000;0;10000;11000;4000",
+            # Postal: 3000 + 2000 = 5000 vs valid 10000 (-5000); all sums to 20000 == valid 20000
+            "1;91;0;01;0001;001;901;5;0;0;0;0;10000;10000;0;10000;6000;4000;0;10000;3000;2000",
+        ]
+    )
+    zp = _write_zip(tmp_path / "offset_big.zip", {"btw80_wbz.csv": csv_text})
+    with pytest.raises(ElectionFileError, match="Option votes sum"):
+        total_federal_zip(zp)
+
+
+def test_total_federal_zip_rejects_complete_row_mismatch_even_when_other_option_is_null(
+    tmp_path: Path,
+) -> None:
+    """Finding 5: a non-cancelling complete-row mismatch still fails even if another row has a blank cell."""
+    csv_text = "\n".join(
+        [
+            "Bundestagswahl 1980",
+            _BTW_HEADER,
+            # Row 1: complete row with +1 mismatch (61 + 40 = 101 != 100)
+            "1;91;0;01;0001;001;001;0;200;160;40;0;100;2;0;100;60;40;0;100;61;40",
+            # Row 2: blank option cell whose present votes (20) < valid (50) -> option 2 becomes None
+            "1;91;0;01;0001;001;002;0;100;80;20;0;50;0;0;50;30;20;0;50;20;",
+        ]
+    )
+    zp = _write_zip(tmp_path / "null_opt_mismatch.zip", {"btw80_wbz.csv": csv_text})
+    with pytest.raises(ElectionFileError, match="Option votes sum"):
+        total_federal_zip(zp)
+
+
 def test_total_federal_zip_omits_impure_muni_level_ballot_box_split(tmp_path: Path) -> None:
     """When municipality-level Erststimmen mix postal-included rows, only 'all' is emitted."""
     first_hdr = (
