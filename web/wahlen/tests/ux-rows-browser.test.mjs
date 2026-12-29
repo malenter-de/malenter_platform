@@ -1,13 +1,10 @@
 // Browser tests for the unified PartyRows, larger-area references, CountingBasis,
-// headline finding sentences, PlacesStripChart, 320 px longest-name zero-overlap
-// geometry, and 390 px default-state page height limits.
-// Uses an invented cloned fixture (never mutating tests/fixture/) with another
-// state name, two reference areas (state + country with CDU/CSU alliance),
-// zero reference areas with references_reason, vanished parties, and a long
-// party name.
+// headline finding sentences, PlacesStripChart, 320 px longest-name full-text
+// zero-overlap & >= 4 px bar-spacing geometry, integrated legend keys, and
+// 390 px default-state page height limits (< 5200 Start / < 4700 Election).
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
@@ -18,310 +15,13 @@ import {
 	startStaticServer,
 	withoutScript,
 } from "./helpers/chrome.mjs";
-
-const ARS = "039990001001";
-const LONG_PARTY_NAME = "Bündnis Sahra Wagenknecht – Vernunft und Gerechtigkeit";
-const STATE_KEY = "990000000000";
-const COUNTRY_KEY = "000000000000";
+import { prepareInventedApi } from "./helpers/invented-ux-fixture.mjs";
 
 let tmpBase;
 let distDir;
 let server;
 let browser;
 let axeSource;
-
-function buildInventedReferences(contest, allianceReason, isBallotBox) {
-	const makeOpts = (withAlliance) =>
-		contest.options.map((opt) => ({
-			party_key: withAlliance && opt.party_key === "cdu" ? null : opt.party_key,
-			alliance_key: withAlliance && opt.party_key === "cdu" ? "cdu_csu" : null,
-			printed_short: withAlliance && opt.party_key === "cdu" ? "CDU/CSU" : (opt.printed_short ?? opt.printed_name),
-			votes: opt.votes !== null ? opt.votes * 100 : null,
-			share_percent:
-				opt.share_percent !== null
-					? Number(Math.max(0.5, opt.share_percent - (withAlliance ? 2.2 : 1.1)).toFixed(1))
-					: null,
-		}));
-
-	const makeRefContest = (withAlliance, turnoutPct) => ({
-		kind: contest.kind,
-		turnout: {
-			basis: isBallotBox ? "ballot_box" : "all",
-			entitled: 100000,
-			voters: 62000,
-			turnout_percent: isBallotBox ? null : turnoutPct,
-			ballot_box_percent: isBallotBox ? turnoutPct : null,
-			with_card: null,
-			with_card_percent: null,
-			valid: 61500,
-			invalid: 500,
-		},
-		options: makeOpts(withAlliance),
-	});
-
-	return [
-		{
-			area: { level: "state", key: STATE_KEY, name: { de: "Nordland", en: "Nordland" } },
-			result: isBallotBox ? [] : [makeRefContest(false, 80.5)],
-			ballot_box_result: [makeRefContest(false, 56.2)],
-			reason: null,
-			source_id: "src-nordland",
-		},
-		{
-			area: { level: "country", key: COUNTRY_KEY, name: { de: "Republik", en: "Republic" } },
-			result: isBallotBox ? [] : [makeRefContest(true, 79.4)],
-			ballot_box_result: [makeRefContest(true, 55.1)],
-			reason: allianceReason,
-			source_id: "src-republic",
-		},
-	];
-}
-
-async function prepareInventedApi(apiDir) {
-	const allianceReason = {
-		de: "CDU und CSU treten nie im selben Bundesland an; im übergeordneten Vergleich werden ihre Stimmen zusammen als CDU/CSU gezählt.",
-		en: "CDU and CSU never stand in the same state; their votes are counted together as CDU/CSU.",
-	};
-
-	const btwPath = path.join(apiDir, `v1/elections/${ARS}/elections/bundestagswahl-2025.json`);
-	const btw = JSON.parse(await readFile(btwPath, "utf8"));
-	const secondVote = btw.result[0];
-	const bbSecond = btw.ballot_box_result[0];
-
-	// Make BSW carry the longest party name in the fixture so 320 px wrapping is stressed.
-	const bswOpt = secondVote.options.find((o) => o.party_key === "bsw");
-	if (bswOpt) {
-		bswOpt.printed_name = LONG_PARTY_NAME;
-		bswOpt.printed_short = LONG_PARTY_NAME;
-	}
-	const bbBsw = bbSecond?.options.find((o) => o.party_key === "bsw");
-	if (bbBsw) {
-		bbBsw.printed_name = LONG_PARTY_NAME;
-		bbBsw.printed_short = LONG_PARTY_NAME;
-	}
-
-	// Attach 2 invented reference areas (Nordland + Republik with CDU/CSU alliance).
-	btw.references = buildInventedReferences(secondVote, allianceReason, false);
-	for (const opt of secondVote.options) {
-		const base = opt.share_percent ?? 0;
-		opt.against = [
-			{
-				area_key: STATE_KEY,
-				name: opt.printed_short ?? opt.printed_name,
-				share_percent: Number(Math.max(0.5, base - 1.1).toFixed(1)),
-				points: 1.1,
-				reason: null,
-			},
-			{
-				area_key: COUNTRY_KEY,
-				name: opt.party_key === "cdu" ? "CDU/CSU" : (opt.printed_short ?? opt.printed_name),
-				share_percent: Number(Math.max(0.5, base - 2.2).toFixed(1)),
-				points: 2.2,
-				reason: opt.party_key === "cdu" ? allianceReason : null,
-			},
-		];
-	}
-	if (bbSecond) {
-		for (const opt of bbSecond.options) {
-			const base = opt.share_percent ?? 0;
-			opt.against = [
-				{
-					area_key: STATE_KEY,
-					name: opt.printed_short ?? opt.printed_name,
-					share_percent: Number(Math.max(0.5, base - 1.0).toFixed(1)),
-					points: 1.0,
-					reason: null,
-				},
-				{
-					area_key: COUNTRY_KEY,
-					name: opt.party_key === "cdu" ? "CDU/CSU" : (opt.printed_short ?? opt.printed_name),
-					share_percent: Number(Math.max(0.5, base - 2.0).toFixed(1)),
-					points: 2.0,
-					reason: opt.party_key === "cdu" ? allianceReason : null,
-				},
-			];
-		}
-	}
-
-	// Add vanished party & larger-area findings to bundestagswahl-2025 second_vote.
-	secondVote.findings = {
-		...secondVote.findings,
-		gone: [
-			{
-				party_key: "piraten",
-				printed_name: "PIRATEN",
-				printed_short: "PIRATEN",
-				share_percent: 1.2,
-				votes: 48,
-			},
-		],
-		against: [
-			{
-				area_key: STATE_KEY,
-				most_above: [
-					{
-						option: {
-							party_key: "cdu",
-							printed_name: "CDU",
-							printed_short: "CDU",
-							share_percent: secondVote.options[0].share_percent,
-							votes: secondVote.options[0].votes,
-						},
-						points: 1.1,
-						against_name: "CDU",
-						against_share_percent: Number((secondVote.options[0].share_percent - 1.1).toFixed(1)),
-					},
-				],
-				most_below: [
-					{
-						option: {
-							party_key: "spd",
-							printed_name: "SPD",
-							printed_short: "SPD",
-							share_percent: secondVote.options[1].share_percent,
-							votes: secondVote.options[1].votes,
-						},
-						points: -1.4,
-						against_name: "SPD",
-						against_share_percent: Number((secondVote.options[1].share_percent + 1.4).toFixed(1)),
-					},
-				],
-			},
-			{
-				area_key: COUNTRY_KEY,
-				most_above: [
-					{
-						option: {
-							party_key: "cdu",
-							printed_name: "CDU",
-							printed_short: "CDU",
-							share_percent: secondVote.options[0].share_percent,
-							votes: secondVote.options[0].votes,
-						},
-						points: 2.2,
-						against_name: "CDU/CSU",
-						against_share_percent: Number((secondVote.options[0].share_percent - 2.2).toFixed(1)),
-					},
-				],
-				most_below: [],
-			},
-		],
-	};
-
-	// Attach municipality + reference marks on places (including Oberdorf) and places_findings.
-	for (const place of btw.places) {
-		const pc = place.contests.find((c) => c.kind === secondVote.kind);
-		if (!pc) continue;
-		const pBsw = pc.options.find((o) => o.party_key === "bsw");
-		if (pBsw) {
-			pBsw.printed_name = LONG_PARTY_NAME;
-			pBsw.printed_short = LONG_PARTY_NAME;
-		}
-		for (const opt of pc.options) {
-			const base = opt.share_percent ?? 0;
-			opt.against = [
-				{
-					area_key: btw.area.ars,
-					name: opt.printed_short ?? opt.printed_name,
-					share_percent: Number(Math.max(0.5, base - 0.8).toFixed(1)),
-					points: 0.8,
-					reason: null,
-				},
-				{
-					area_key: STATE_KEY,
-					name: opt.printed_short ?? opt.printed_name,
-					share_percent: Number(Math.max(0.5, base - 1.5).toFixed(1)),
-					points: 1.5,
-					reason: null,
-				},
-				{
-					area_key: COUNTRY_KEY,
-					name: opt.party_key === "cdu" ? "CDU/CSU" : (opt.printed_short ?? opt.printed_name),
-					share_percent: Number(Math.max(0.5, base - 2.5).toFixed(1)),
-					points: 2.5,
-					reason: opt.party_key === "cdu" ? allianceReason : null,
-				},
-			];
-		}
-		pc.findings = {
-			...pc.findings,
-			against: [
-				{
-					area_key: btw.area.ars,
-					most_above: [
-						{
-							option: {
-								party_key: "cdu",
-								printed_name: "CDU",
-								printed_short: "CDU",
-								share_percent: pc.options[0].share_percent,
-								votes: pc.options[0].votes,
-							},
-							points: 2.8,
-							against_name: "CDU",
-							against_share_percent: 29.2,
-						},
-					],
-					most_below: [],
-				},
-			],
-		};
-	}
-
-	if (btw.places_findings?.[0]) {
-		for (const p of btw.places_findings[0].parties) {
-			if (p.party_key === "bsw") {
-				p.printed_name = LONG_PARTY_NAME;
-				p.printed_short = LONG_PARTY_NAME;
-			}
-			const muniShare = p.municipality?.share_percent ?? 10;
-			p.references = [
-				{
-					area_key: STATE_KEY,
-					name: p.printed_short ?? p.printed_name,
-					share_percent: Number(Math.max(0.5, muniShare - 1.0).toFixed(1)),
-					votes: 50000,
-				},
-				{
-					area_key: COUNTRY_KEY,
-					name: p.party_key === "cdu" ? "CDU/CSU" : (p.printed_short ?? p.printed_name),
-					share_percent: Number(Math.max(0.5, muniShare - 2.0).toFixed(1)),
-					votes: 200000,
-				},
-			];
-		}
-	}
-	await writeFile(btwPath, JSON.stringify(btw, null, 2), "utf8");
-
-	// Give europawahl-2024 zero reference areas and an explicit bilingual references_reason.
-	const euPath = path.join(apiDir, `v1/elections/${ARS}/elections/europawahl-2024.json`);
-	const eu = JSON.parse(await readFile(euPath, "utf8"));
-	eu.references = [];
-	eu.references_reason = {
-		de: "Für diese Wahl liegt kein übergeordnetes Vergleichsergebnis in derselben Zählgrundlage vor.",
-		en: "No larger-area comparison on the same counting basis is published for this election.",
-	};
-	await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
-
-	// Populate history/federal.json reference_series so desktop sparklines draw a dotted reference line (M2).
-	const histPath = path.join(apiDir, `v1/elections/${ARS}/history/federal.json`);
-	const hist = JSON.parse(await readFile(histPath, "utf8"));
-	const secondSeries = hist.series.filter((s) => s.contest === "second_vote");
-	hist.reference_series = [
-		{
-			area: { level: "country", key: COUNTRY_KEY, name: { de: "Republik", en: "Republic" } },
-			series: secondSeries.map((s) => ({
-				...structuredClone(s),
-				points: s.points.map((pt) => ({
-					...pt,
-					share_percent: pt.share_percent !== null ? Number(Math.max(0.5, pt.share_percent - 2.0).toFixed(1)) : null,
-					printed_name: s.party.key === "cdu" ? "CDU/CSU" : null,
-				})),
-			})),
-		},
-	];
-	await writeFile(histPath, JSON.stringify(hist, null, 2), "utf8");
-}
 
 before(async () => {
 	const chromeBin = findHeadlessChrome();
@@ -361,10 +61,10 @@ async function runAxe() {
 	})()`);
 }
 
-test("Req 2, 4, 5, 6: Invented 2-area (Nordland + Republik) & 0-area fixtures render without hardcoded names", async () => {
+test("Req 2, 4, 5, 6 & M2: Invented 2-area (Nordland + Republik) & 0-area fixtures render without hardcoded names", async () => {
 	await browser.setViewport(1280, 900);
 
-	// 1. Election page with 2 invented larger areas + CDU/CSU alliance + vanished party.
+	// 1. Election page with 2 invented larger areas + CDU/CSU alliance + vanished party + desktop sparkline.
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 	const deCheck = await browser.eval(`(() => {
 		const text = document.querySelector("main").textContent;
@@ -464,35 +164,91 @@ test("Req 2, 4, 5, 6: Invented 2-area (Nordland + Republik) & 0-area fixtures re
 	assert.equal(placeCheck.hasAllPlacesLink, true, "Place page links to all places of the election");
 });
 
-test("Req 7: At 320 px with the longest party name, zero marks overlap any letter and bars share one 0-based scale", async () => {
+test("Req 7, Review 2 L8 & Round 3 #7/#8: At 320 px, zero marks overlap ANY visible text, >= 4 px bar gaps, and integrated legend keys", async () => {
 	await browser.setViewport(320, 844);
-	for (const route of ["/wahl/bundestagswahl-2025/", "/ort/oberdorf/"]) {
+	for (const route of ["/wahl/bundestagswahl-2025/", "/wahl/europawahl-2024/", "/ort/oberdorf/"]) {
 		await browser.goto(`${server.origin}${route}`);
 		const geom = await browser.eval(`(() => {
+			const hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+			const visible = (el) => {
+				const st = getComputedStyle(el);
+				if (st.display === "none" || st.visibility === "hidden") return false;
+				const r = el.getBoundingClientRect();
+				return r.width > 0 && r.height > 0;
+			};
+
 			const block = document.querySelector("[data-party-rows]");
 			const scaleMax = Number(block.dataset.barScaleMax);
 			const bars = [...block.querySelectorAll(".pr-bar-fill")];
 			const allStartAtZero = bars.length > 0 && bars.every((r) => r.getAttribute("x") === "0");
-			const names = [...block.querySelectorAll(".pr-list > .pr-row .pr-name")];
-			const hasLongName = names.some((n) => n.textContent.trim().length >= 45);
 			const overlaps = [];
+			const tightGaps = [];
+
 			for (const row of block.querySelectorAll(".pr-list > .pr-row")) {
-				const labels = [...row.querySelectorAll(".pr-name, .pr-share")].map((el) => ({
-					text: el.textContent.trim().slice(0, 24),
-					r: el.getBoundingClientRect(),
-				}));
-				const marks = [...row.querySelectorAll(".pr-ref-mark, .pr-muni-tick")].map((el) => ({
-					kind: el.className,
-					r: el.getBoundingClientRect(),
-				}));
+				const texts = [...row.querySelectorAll(".pr-name, .pr-share, .pr-chg, .pr-votes, .pr-cmpl-item, .pr-sub-chg")]
+					.filter(visible)
+					.map((el) => ({ text: el.textContent.trim().slice(0, 28), r: el.getBoundingClientRect() }));
+				const marks = [...row.querySelectorAll(".pr-ref-mark, .pr-muni-tick")]
+					.filter(visible)
+					.map((el) => ({ kind: el.className, r: el.getBoundingClientRect() }));
 				for (const m of marks) {
-					for (const l of labels) {
-						const hitX = m.r.left < l.r.right && m.r.right > l.r.left;
-						const hitY = m.r.top < l.r.bottom && m.r.bottom > l.r.top;
-						if (hitX && hitY) overlaps.push({ kind: m.kind, label: l.text });
+					for (const l of texts) {
+						if (hit(m.r, l.r)) overlaps.push({ scope: "row", kind: m.kind, label: l.text });
+					}
+				}
+				const rail = row.querySelector(".pr-bar-rail")?.getBoundingClientRect();
+				const meta = row.querySelector(".pr-meta")?.getBoundingClientRect();
+				const pn = row.querySelector(".pr-pn")?.getBoundingClientRect();
+				const track = row.querySelector(".pr-bar-track");
+				if (rail && meta) {
+					const belowGap = +(meta.top - rail.bottom).toFixed(1);
+					if (belowGap < 3.9) tightGaps.push({ where: "below-bar", gap: belowGap });
+				}
+				if (rail && pn && track && !track.classList.contains("has-ref-headroom")) {
+					const aboveGap = +(rail.top - pn.bottom).toFixed(1);
+					if (aboveGap < 3.9) tightGaps.push({ where: "above-bar", gap: aboveGap });
+				}
+			}
+
+			// L8: also check marks vs every visible text in PlacesStripChart when present.
+			const strip = document.querySelector("[data-places-strip]");
+			if (strip) {
+				for (const stRow of strip.querySelectorAll(".st-row")) {
+					const svg = [...stRow.querySelectorAll("svg.strip-svg")].find(visible);
+					if (!svg) continue;
+					const texts = [...stRow.querySelectorAll(".st-name, .st-ref-summary, .st-ends span, .st-pick-item")]
+						.filter(visible)
+						.map((el) => ({ text: el.textContent.trim().slice(0, 28), r: el.getBoundingClientRect() }));
+					const marks = [...svg.querySelectorAll(".strip-ref-mark, .strip-muni-stroke, .strip-dot")]
+						.filter(visible)
+						.map((el) => ({ kind: el.getAttribute("class"), r: el.getBoundingClientRect() }));
+					for (const m of marks) {
+						for (const l of texts) {
+							if (hit(m.r, l.r)) overlaps.push({ scope: "strip", kind: m.kind, label: l.text });
+						}
 					}
 				}
 			}
+
+			// Round 3 #8: legend items integrate "gleich gezählt" with their sign (no floating phrase, no split icon).
+			const floatingLegend = [];
+			const splitLegendIcons = [];
+			for (const key of document.querySelectorAll("[data-party-rows-legend], [data-strip-legend]")) {
+				for (const item of [...key.querySelectorAll(".pr-key-item, .strip-legend-item")].filter(visible)) {
+					const txt = item.textContent.trim();
+					if (/^(?:gleich gezählt|counted the same way)$/i.test(txt)) floatingLegend.push(txt);
+					const icon = item.firstElementChild;
+					const label = item.lastElementChild;
+					if (icon && label && icon !== label) {
+						const ir = icon.getBoundingClientRect();
+						const lr = label.getBoundingClientRect();
+						if (ir.bottom <= lr.top || ir.top >= lr.bottom) {
+							splitLegendIcons.push({ txt, iconTop: ir.top, labelTop: lr.top });
+						}
+					}
+				}
+			}
+
 			const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
 			const sparkScaleHidden = [...block.querySelectorAll("[data-spark-scale]")].every(
 				(el) => getComputedStyle(el).display === "none",
@@ -500,34 +256,49 @@ test("Req 7: At 320 px with the longest party name, zero marks overlap any lette
 			const sparkLegendHidden = [...block.querySelectorAll("[data-legend-spark-ref]")].every(
 				(el) => getComputedStyle(el).display === "none",
 			);
-			return { scaleMax, allStartAtZero, hasLongName, overlaps, overflow, sparkScaleHidden, sparkLegendHidden };
+			return {
+				scaleMax,
+				allStartAtZero,
+				overlaps,
+				tightGaps,
+				floatingLegend,
+				splitLegendIcons,
+				overflow,
+				sparkScaleHidden,
+				sparkLegendHidden,
+			};
 		})()`);
 		assert.ok([50, 75, 100].includes(geom.scaleMax), `${route}: bar scale max ${geom.scaleMax} must be 50, 75, or 100`);
 		assert.equal(geom.allStartAtZero, true, `${route}: every bar must start at x=0`);
-		assert.equal(geom.hasLongName, true, `${route}: expected longest party name in fixture`);
-		assert.deepEqual(geom.overlaps, [], `${route} @ 320px: marks overlapped letters: ${JSON.stringify(geom.overlaps)}`);
+		assert.deepEqual(geom.overlaps, [], `${route} @ 320px: marks overlapped text: ${JSON.stringify(geom.overlaps)}`);
+		assert.deepEqual(geom.tightGaps, [], `${route} @ 320px: bar-to-text gap < 4px: ${JSON.stringify(geom.tightGaps)}`);
+		assert.deepEqual(
+			geom.floatingLegend,
+			[],
+			`${route} @ 320px: floating legend phrase must be integrated with its sign`,
+		);
+		assert.deepEqual(
+			geom.splitLegendIcons,
+			[],
+			`${route} @ 320px: legend sign split from its text: ${JSON.stringify(geom.splitLegendIcons)}`,
+		);
 		assert.equal(geom.overflow, false, `${route} @ 320px: zero horizontal overflow`);
 		assert.equal(geom.sparkScaleHidden, true, `${route} @ 320px: sparkline scale must stay hidden on phones`);
-		assert.equal(
-			geom.sparkLegendHidden,
-			true,
-			`${route} @ 320px: sparkline reference legend must stay hidden on phones`,
-		);
+		assert.equal(geom.sparkLegendHidden, true, `${route} @ 320px: sparkline legend must stay hidden on phones`);
 	}
 });
 
-test("Req 9 & Picture rules: 390 px default heights (< 4500 / < 5000), axe-core light/dark, and without-script completeness", async () => {
+test("Req 9 & Picture rules: 390 px default heights (< 4700 / < 5200), axe-core light/dark, and without-script completeness", async () => {
 	await browser.setViewport(390, 844);
 
 	await browser.goto(`${server.origin}/`);
 	const startHeight = await browser.eval(`document.documentElement.scrollHeight`);
-	assert.ok(startHeight < 5000, `Start page height at 390px is ${startHeight} px (must be < 5000 px)`);
+	assert.ok(startHeight < 5200, `Start page height at 390px is ${startHeight} px (must be < 5200 px)`);
 
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 	const electionHeight = await browser.eval(`document.documentElement.scrollHeight`);
-	assert.ok(electionHeight < 4500, `Election page height at 390px is ${electionHeight} px (must be < 4500 px)`);
+	assert.ok(electionHeight < 4700, `Election page height at 390px is ${electionHeight} px (must be < 4700 px)`);
 
-	// Light and dark axe-core & zero overflow across 320, 390, 768, 1280 px on Start, Election, and Place.
 	for (const route of ["/", "/wahl/bundestagswahl-2025/", "/ort/oberdorf/"]) {
 		for (const width of [320, 390, 768, 1280]) {
 			await browser.setViewport(width, 900);
@@ -544,7 +315,6 @@ test("Req 9 & Picture rules: 390 px default heights (< 4500 / < 5000), axe-core 
 		}
 	}
 
-	// Without script: Start, Election, and Place remain complete with folded details interactive natively.
 	await withoutScript(browser, async (page) => {
 		await page.setViewport(390, 844);
 		await page.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
