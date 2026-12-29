@@ -9,7 +9,7 @@ JSON answers through the exact same answer layer as :mod:`wahlen.freeze`.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -74,6 +74,7 @@ def read_election_inputs_from_db(
     ars: str,
     election_slugs: Sequence[str] | None = None,
     source_order: Mapping[str, Sequence[str]] | None = None,
+    source_filenames: Mapping[str, str] | None = None,
 ) -> tuple[ElectionInput, ...]:
     """Read every current primary election (with current second sources) for ``ars``."""
     with connection.cursor() as cur:
@@ -193,7 +194,7 @@ def read_election_inputs_from_db(
                     reference_error = raw_err
                     break
 
-            refs = (
+            raw_refs = (
                 ()
                 if reference_error is not None
                 else read_references_for_election(
@@ -204,6 +205,17 @@ def read_election_inputs_from_db(
                     ars=ars,
                     source_sha256=primary_meta.sha256,
                 )
+            )
+            declared_filename = (
+                source_filenames.get(primary_meta.id) if source_filenames is not None else None
+            )
+            refs = tuple(
+                replace(
+                    ref,
+                    source_key=primary_meta.id,
+                    filename=declared_filename if declared_filename is not None else ref.filename,
+                )
+                for ref in raw_refs
             )
 
             results.append(
@@ -241,7 +253,13 @@ def freeze_from_db(
     """Read loaded elections from PostgreSQL and write validated frozen JSON answers."""
     cfg = load_elections_instance(instance_dir)
     declared_order = {d.slug: tuple(s.meta.id for s in d.sources) for d in cfg.elections}
-    inputs = read_election_inputs_from_db(connection, ars=cfg.area.ars, source_order=declared_order)
+    declared_filenames = {s.meta.id: Path(s.file).name for d in cfg.elections for s in d.sources}
+    inputs = read_election_inputs_from_db(
+        connection,
+        ars=cfg.area.ars,
+        source_order=declared_order,
+        source_filenames=declared_filenames,
+    )
     if not inputs:
         raise ValueError(f"No loaded primary elections found in database for ARS {cfg.area.ars!r}")
 

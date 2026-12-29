@@ -1,0 +1,173 @@
+"""Integration tests for wa-reference follow-up findings (0a–0c)."""
+
+from __future__ import annotations
+
+import csv
+import importlib.util
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from malenter.instance import load_instance
+from wahlen.db_read import freeze_from_db
+from wahlen.freeze import freeze_instance
+from wahlen.load import load_election_file
+from wahlen.release import release
+
+pytestmark = pytest.mark.integration
+
+_CSV_HEADER_WITH_UNKNOWN = (
+    "Bundestagswahl 2025\n"
+    "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;Wahlbezirk;Bezirksart;"
+    "Wahlberechtigte (A);Wahlberechtigte ohne Sperrvermerk (A1);"
+    "Wahlberechtigte mit Sperrvermerk (A2);Wahlberechtigte nach § 25 Abs. 2 BWO (A3);"
+    "Wählende (B);Wählende mit Wahlschein (B1);"
+    "Ungültige - Erststimmen;Gültige - Erststimmen;CDU - Erststimmen;CSU - Erststimmen;"
+    "SPD - Erststimmen;Nur Sued - Erststimmen;"
+    "Ungültige - Zweitstimmen;Gültige - Zweitstimmen;CDU - Zweitstimmen;CSU - Zweitstimmen;"
+    "SPD - Zweitstimmen;Nur Sued - Zweitstimmen\n"
+)
+
+_CSV_ROWS_WITH_UNKNOWN = (
+    "1;01;0;55;0028;028;001;0;200;160;40;0;120;2;0;120;70;0;50;0;0;120;72;0;48;0",
+    "1;01;0;55;0028;028;901;5;0;0;0;0;60;60;0;60;30;0;30;0;0;60;28;0;32;0",
+    "2;09;1;62;0000;000;001;0;300;240;60;0;180;3;0;180;0;110;60;10;0;180;0;108;62;10",
+    "2;09;1;62;0000;000;901;5;0;0;0;0;40;40;0;40;0;25;10;5;0;40;0;22;13;5",
+    "3;02;0;00;0000;000;001;0;100;90;10;0;60;1;0;60;30;0;30;0;0;60;30;0;30;0",
+)
+
+
+def _load_fake_release_conn() -> type[Any]:
+    path = Path(__file__).resolve().parents[1] / "fake_wahlen_release_db.py"
+    spec = importlib.util.spec_from_file_location("_wahlen_fake_rel_findings", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_wahlen_fake_rel_findings"] = mod
+    spec.loader.exec_module(mod)
+    return mod.FakeWahlenReleaseConn
+
+
+def _write_instance(
+    root: Path,
+    *,
+    name: str,
+    ars: str,
+    source_id: str,
+    filename: str,
+    sha256: str,
+    accept_ref: bool = True,
+    accept_de: str = "Synthetisches Testarchiv.",
+    accept_en: str = "Synthetic test archive.",
+) -> Path:
+    inst = root / name
+    (inst / "elections").mkdir(parents=True, exist_ok=True)
+    (inst / "sources").mkdir(parents=True, exist_ok=True)
+    (inst / "instance.toml").write_text(
+        f'[area]\nars = "{ars}"\nname = "{name}"\nlevel = "municipality"\n', encoding="utf-8"
+    )
+    (inst / "sources" / "wahlen_bwl.toml").write_text(
+        'id = "wahlen_bwl"\ndataset = "wahlen"\ntitle = "Bundeswahlleiterin"\n'
+        'publisher = "Die Bundeswahlleiterin"\naddress = "https://example.invalid/bwl"\n'
+        'licence = "DL-DE-BY-2.0"\n[load]\norder = 10\n',
+        encoding="utf-8",
+    )
+    (inst / "elections" / "places.toml").write_text(
+        '[[place]]\nslug = "mitte"\nname = "Mitte"\n'
+        '[[place.units]]\nelections = { from = 2020-01-01 }\nnumbers = ["001"]\n'
+        'evidence = { de = "Bezirk 001.", en = "District 001." }\n',
+        encoding="utf-8",
+    )
+    if accept_ref:
+        (inst / "elections" / "checks.toml").write_text(
+            '[[accepted]]\nelection = "bundestagswahl-2025"\ncheck = "reference_official_total"\n'
+            f'reason = {{ de = "{accept_de}", en = "{accept_en}" }}\n',
+            encoding="utf-8",
+        )
+    elif (inst / "elections" / "checks.toml").exists():
+        (inst / "elections" / "checks.toml").unlink()
+    (inst / "elections" / "sources.toml").write_text(
+        '[[election]]\nslug = "bundestagswahl-2025"\nkind = "federal"\n'
+        "date = 2025-02-23\nround = 1\n"
+        'title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }\n\n'
+        f'[[election.source]]\nid = "{source_id}"\nformat = "federal_zip"\nfile = "{filename}"\n'
+        'publisher = "Die Bundeswahlleiterin"\ntitle = "BTW 2025"\n'
+        'official_url = "https://example.invalid/btw25"\n'
+        f'sha256 = "{sha256}"\nretrieved_on = 2026-12-28\nlicence = "DL-DE-BY-2.0"\n'
+        'channel = "official"\nrole = "primary"\n',
+        encoding="utf-8",
+    )
+    return inst
+
+
+def test_same_file_under_two_names_uses_declared_filename(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Finding 0(a): check note names the file declared by the prepared municipality."""
+    del sandbox_worker_if_no_bwrap
+    arch = tmp_path / "arch"
+    csv_text = _CSV_HEADER_WITH_UNKNOWN + "\n".join(_CSV_ROWS_WITH_UNKNOWN)
+    sha = helpers.write_federal_zip(
+        arch / "btw25_wbz.zip", csv_member="btw25_wbz_ergebnisse.csv", csv_text=csv_text
+    )
+    (arch / "bundestag-2025.zip").write_bytes((arch / "btw25_wbz.zip").read_bytes())
+
+    conn = _load_fake_release_conn()()
+    conn.register_dataset()
+    insts: list[tuple[Path, str, str]] = []
+    for name, ars, fn in (
+        ("nord", "010550028028", "btw25_wbz.zip"),
+        ("hafen", "020000000000", "bundestag-2025.zip"),
+    ):
+        inst = _write_instance(
+            tmp_path, name=name, ars=ars, source_id=f"{name}-src", filename=fn, sha256=sha
+        )
+        load_election_file(
+            conn,
+            instance_dir=inst,
+            source_id="wahlen_bwl",
+            file_path=arch / fn,
+            fetched_at="2026-12-28",
+        )
+        insts.append((inst, ars, fn))
+
+    kw = {"release_label": "2026-12-28.1", "released_at": "2026-12-28T00:00:00Z"}
+    for inst, ars, fn in insts:
+        out_f, out_d = tmp_path / f"{inst.name}_f", tmp_path / f"{inst.name}_d"
+        fp = freeze_instance(inst, arch, out_f, **kw)
+        dp = freeze_from_db(conn, inst, out_d, **kw)
+        assert [p.relative_to(out_f) for p in fp] == [p.relative_to(out_d) for p in dp]
+        for f_file, d_file in zip(fp, dp, strict=True):
+            assert f_file.read_bytes() == d_file.read_bytes()
+        detail = json.loads(
+            (out_d / f"v1/elections/{ars}/elections/bundestagswahl-2025.json").read_text("utf-8")
+        )
+        ref_chk = next(c for c in detail["checks"] if c["name"] == "reference_official_total")
+        assert f"in file {fn!r}" in (ref_chk["note"] or "")
+
+    # Release for the second municipality also keeps its own declared filename in both checks.csv and API.
+    hafen_inst, hafen_ars, hafen_fn = insts[1]
+    rel = release(
+        conn,
+        load_instance(hafen_inst),
+        released_by="test",
+        out_dir=tmp_path / "rel_hafen",
+        released_at=datetime(2026, 12, 28, 12, tzinfo=UTC),
+    )
+    assert rel.out_dir is not None
+    with (rel.out_dir / "checks.csv").open(encoding="utf-8") as fh:
+        chk_rows = list(csv.DictReader(fh))
+    ref_csv = next(r for r in chk_rows if r["name"] == "reference_official_total")
+    assert f"in file {hafen_fn!r}" in ref_csv["note"]
+    api_detail = json.loads(
+        (
+            rel.out_dir / f"api/v1/elections/{hafen_ars}/elections/bundestagswahl-2025.json"
+        ).read_text("utf-8")
+    )
+    ref_api = next(c for c in api_detail["checks"] if c["name"] == "reference_official_total")
+    assert ref_api["note"] == ref_csv["note"]

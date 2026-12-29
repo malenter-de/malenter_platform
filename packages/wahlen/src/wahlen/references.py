@@ -448,6 +448,7 @@ def area_totals_to_reference_input(
     round_no: int,
     source_key: str,
     reader: str | None = None,
+    filename: str | None = None,
 ) -> ReferenceTotalInput:
     """Convert :class:`election_files.AreaTotals` into a :class:`ReferenceTotalInput`."""
     meta = totals.election
@@ -521,5 +522,5 @@ def area_totals_to_reference_input(
         contests=tuple(contests_out),
         notes=tuple(NoteRow(n.code, n.message, n.source_ref) for n in totals.notes),
         reader=reader,
-        filename=totals.document.filename,
+        filename=filename if filename is not None else totals.document.filename,
     )
