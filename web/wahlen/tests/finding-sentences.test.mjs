@@ -400,7 +400,7 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 	});
 	assert.equal(
 		councilNoMaj?.plainText,
-		"Die meisten Sitze: Alpha mit 11 von 25. Für eine Mehrheit braucht es 13. Keine Partei hat allein die Mehrheit.",
+		"Die meisten Sitze: Alpha mit 11 von 25. Für eine Mehrheit der Sitze braucht es 13. Keine Partei hat allein die Mehrheit.",
 	);
 
 	const councilSingleMaj = buildCouncilSentence({
@@ -416,7 +416,7 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 	});
 	assert.equal(
 		councilSingleMaj?.plainText,
-		"Most seats: Alpha with 14 of 25. A majority requires 13. Alpha holds a majority alone.",
+		"Most seats: Alpha with 14 of 25. A majority of seats requires 13. Alpha holds a majority alone.",
 	);
 
 	// L4: Council tie in DE and EN
@@ -430,11 +430,11 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 	};
 	assert.equal(
 		buildCouncilSentence({ seats: tieSeats, locale: "de" })?.plainText,
-		"Die meisten Sitze: Alpha und Beta mit je 8 von 20. Für eine Mehrheit braucht es 11. Keine Partei hat allein die Mehrheit.",
+		"Die meisten Sitze: Alpha und Beta mit je 8 von 20. Für eine Mehrheit der Sitze braucht es 11. Keine Partei hat allein die Mehrheit.",
 	);
 	assert.equal(
 		buildCouncilSentence({ seats: tieSeats, locale: "en" })?.plainText,
-		"Most seats: Alpha and Beta with 8 of 20 each. A majority requires 11. No group holds a majority alone.",
+		"Most seats: Alpha and Beta with 8 of 20 each. A majority of seats requires 11. No group holds a majority alone.",
 	);
 
 	// M2: Seats.groups carries no guaranteed order — largest group & ties must be found by comparing seats.
@@ -449,11 +449,11 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 	};
 	assert.equal(
 		buildCouncilSentence({ seats: unsortedMajority, locale: "de" })?.plainText,
-		"Die meisten Sitze: Beta mit 14 von 25. Für eine Mehrheit braucht es 13. Beta hat allein die Mehrheit.",
+		"Die meisten Sitze: Beta mit 14 von 25. Für eine Mehrheit der Sitze braucht es 13. Beta hat allein die Mehrheit.",
 	);
 	assert.equal(
 		buildCouncilSentence({ seats: unsortedMajority, locale: "en" })?.plainText,
-		"Most seats: Beta with 14 of 25. A majority requires 13. Beta holds a majority alone.",
+		"Most seats: Beta with 14 of 25. A majority of seats requires 13. Beta holds a majority alone.",
 	);
 
 	const unsortedTie = {
@@ -467,11 +467,11 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 	};
 	assert.equal(
 		buildCouncilSentence({ seats: unsortedTie, locale: "de" })?.plainText,
-		"Die meisten Sitze: Beta und Gamma mit je 10 von 25. Für eine Mehrheit braucht es 13. Keine Partei hat allein die Mehrheit.",
+		"Die meisten Sitze: Beta und Gamma mit je 10 von 25. Für eine Mehrheit der Sitze braucht es 13. Keine Partei hat allein die Mehrheit.",
 	);
 	assert.equal(
 		buildCouncilSentence({ seats: unsortedTie, locale: "en" })?.plainText,
-		"Most seats: Beta and Gamma with 10 of 25 each. A majority requires 13. No group holds a majority alone.",
+		"Most seats: Beta and Gamma with 10 of 25 each. A majority of seats requires 13. No group holds a majority alone.",
 	);
 });
 

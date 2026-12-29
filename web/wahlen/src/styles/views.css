@@ -506,6 +506,21 @@
 		max-width: none;
 		border: 0;
 	}
+
+	/* A sheet cannot be scrolled: every column has to fit an upright A4 page. */
+	main .data-table {
+		font-size: 0.62rem;
+	}
+
+	main .table-wrap .data-table th,
+	main .table-wrap .data-table td {
+		padding: 0.25rem 0.22rem;
+		white-space: normal;
+	}
+
+	main .table-wrap .data-table thead th {
+		hyphens: auto;
+	}
 }
 
 @media (forced-colors: active) {

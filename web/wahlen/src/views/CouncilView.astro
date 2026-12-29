@@ -1,16 +1,24 @@
 ---
-// Municipal council view rendered at `/gemeindevertretung/` and `/en/municipal-council/`.
-// Shows seats as a decorative half circle + semantic table, members (no contact
-// data, links to official pages), changes since the election (no departure reason
-// or former member names), earlier councils (no trend lines), and four official
-// links to county, state, federal and European levels.
+// Municipal council view rendered at `/gemeindevertretung/` and `/en/municipal-council/`
+// (Concept 3.7 & Brief Req 1, 2, 5):
+// 1. Sentence answering whether one party can decide alone
+// 2. Half circle with unified party marker shapes & majority mark + Table of
+//    current and previous council including groups that lost all seats
+// 3. All councils as proportional seat strips whose width is the seat count
+//    with a majority notch
+// 4. Members grouped with one compact line each
+// 5. Seats filled anew since the election
+// 6. Official links to county, state, federal & European bodies + source.
+// Stays below 4,800 px at 390 px.
 import CouncilHemicycle from "../components/CouncilHemicycle.svelte";
-import CouncilMembersTable from "../components/CouncilMembersTable.astro";
-import GroupShapeSwatch from "../components/GroupShapeSwatch.svelte";
+import PartyShapeMark from "../components/PartyShapeMark.svelte";
+import SentenceText from "../components/SentenceText.svelte";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, Council } from "../lib/api/client.ts";
-import { buildCouncilViewModel } from "../lib/council-models.ts";
+import type { Catalogue, Council, History } from "../lib/api/client.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
+import { buildCouncilViewModel, memberSinceLinkLabel } from "../lib/council-models.ts";
+import { formatCount } from "../lib/format.ts";
 import { councilPath, homePath } from "../lib/pages.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -21,225 +29,494 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	council: Council;
+	municipalHistory?: History;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
-const { locale, catalogue, council } = Astro.props;
+const { locale, catalogue, council, municipalHistory, releasePartyMarkers } = Astro.props;
 const t = copy[locale];
 const c = t.council;
 const dataLang = locale === "de" ? undefined : "de";
-const vm = buildCouncilViewModel(council, catalogue, locale);
 const termTracker = createPageTermTracker(locale, "council");
+const vm = buildCouncilViewModel(council, catalogue, locale, { municipalHistory, releasePartyMarkers, termTracker });
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
 	{ label: t.nav.council, href: councilPath(locale) },
 ];
+
+const compareHeading = vm.compareTable.previousYear
+	? fill(c.compareHeading, { current: vm.compareTable.currentYear, previous: vm.compareTable.previousYear })
+	: fill(c.currentOnlyHeading, { current: vm.compareTable.currentYear });
+
+const stripsHeading =
+	vm.strips.length > 1 ? fill(c.allCouncilsHeadingSince, { year: vm.earliestCouncilYear }) : c.allCouncilsHeading;
+
+const membersNoteText = vm.electionDateFormatted
+	? fill(c.membersDefaultNote, {
+			date: vm.electionDateFormatted,
+			host: vm.memberProfileHost ?? vm.sourceHost,
+		})
+	: fill(c.membersContactNote, { host: vm.memberProfileHost ?? vm.sourceHost });
 ---
 
-<section class="section" data-council-page>
-	<div class="wrap section-stack">
+<section class="section council-section" data-council-page>
+	<div class="wrap section-stack council-stack">
 		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
 
 		<header class="council-header">
-			<p class="eyebrow" lang={dataLang}>{vm.municipality}</p>
 			<h1 class="display-xl">{fill(c.heading, { municipality: vm.municipality })}</h1>
-			<p class="lead"><TermText segments={annotateTextWithTerms(c.lead, termTracker)} /></p>
-			<div class="council-meta">
-				<span class="badge badge-accent" data-council-as-of>
-					{fill(c.checkedOn, { date: vm.asOfFormatted })}
-				</span>
-				{vm.electionTitle && vm.electionHref && (
-					<a class="text-link" href={vm.electionHref}>
-						{fill(c.electionLink, { title: vm.electionTitle })}
-					</a>
-				)}
-			</div>
+			{vm.sentence && (
+				<p class="wa-finding" data-council-sentence>
+					<SentenceText sentence={vm.sentence} />
+				</p>
+			)}
+			<p class="council-sub" data-council-as-of>
+				{vm.electionDateFormatted
+					? fill(c.electedAndChecked, { elected: vm.electionDateFormatted, date: vm.asOfFormatted })
+					: fill(c.checkedOn, { date: vm.asOfFormatted })}
+			</p>
 		</header>
 
-		<div class="council-card arbo-surface">
-			<CouncilHemicycle
-				layout={vm.hemicycle}
-				seatRows={vm.seatRows}
-				hasDirectSeats={vm.hasDirectSeats}
-				heading={c.seatsHeading}
-				summaryLine={fill(t.election.seatsSummary, {
-					total: vm.seatsTotal,
-					majority: vm.seatsMajority,
-				})}
-				seatsWord={c.seatsWord}
-				majorityBadgeLabel={fill(c.majorityLabel, { majority: vm.seatsMajority })}
-				colGroup={t.election.colGroup}
-				colSeats={t.election.colSeats}
-				colDirectSeats={t.election.colDirectSeats}
-				notReportedLabel={t.election.notReported}
-				csvHref={vm.seatsCsvHref}
-				csvFileName={vm.seatsCsvFileName}
-				csvLabel={t.election.csvDownloadSeats}
-				csvMeta={t.election.csvMeta}
-				dataLang={dataLang}
-			/>
-		</div>
-	</div>
-</section>
-
-<CouncilMembersTable
-	locale={locale}
-	dataLang={dataLang}
-	members={vm.members}
-	contactHost={vm.memberProfileHost ?? vm.sourceHost}
-/>
-
-<section class="section rule-top" aria-labelledby="changes-heading" data-council-changes>
-	<div class="wrap section-stack">
-		<div class="section-head">
-			<h2 id="changes-heading" class="display-md">{c.changesHeading}</h2>
-			<p class="section-note"><TermText segments={annotateTextWithTerms(c.changesLead, termTracker)} /></p>
-		</div>
-
-		{vm.changes.length === 0 ? (
-			<p class="section-note">{c.changesEmpty}</p>
-		) : (
-			<ol class="changes-list">
-				{vm.changes.map((change, idx) => (
-					<li class="change-item arbo-surface" data-council-change={idx}>
-						<div class="change-top">
-							<span class="change-date tnum">
-								{change.dateFormatted && change.dateIso ? (
-									<time datetime={change.dateIso}>{change.dateFormatted}</time>
-								) : (
-									c.changeUndated
-								)}
-							</span>
-							<span class="group-pill">
-								{change.shape && <GroupShapeSwatch shape={change.shape} colourClass={change.colourClass} />}
-								<span lang={dataLang}>{change.group}</span>
-							</span>
-						</div>
-						<div class="change-body">
-							{change.sourceUrl && change.noticeLabel && (
-								<p class="change-notice">
-									<a
-										class="text-link"
-										href={change.sourceUrl}
-										rel="noopener noreferrer external"
-										aria-label={change.noticeAria ?? undefined}
-									>
-										{change.noticeLabel}
-									</a>
-								</p>
-							)}
-							{change.note && (
-								<p class="change-note">
-									<TermText segments={annotateTextWithTerms(change.note, termTracker)} />
-								</p>
-							)}
-						</div>
-					</li>
-				))}
-			</ol>
-		)}
-		{vm.changes.some((ch) => ch.sourceUrl !== null) && <p class="leaving-note">{t.sources.leavingNotice}</p>}
-	</div>
-</section>
-
-{vm.earlier.length > 0 && (
-	<section class="section rule-top" aria-labelledby="earlier-heading" data-council-earlier>
-		<div class="wrap section-stack">
-			<div class="section-head">
-				<h2 id="earlier-heading" class="display-md">
-					{c.earlierHeading}
+		<div class="council-top-pair">
+			<section class="council-card arbo-surface" aria-labelledby="council-seats-heading" data-council-seats>
+				<h2 id="council-seats-heading" class="display-md">
+					{fill(c.seatsHeading, { total: formatCount(vm.seatsTotal, locale) })}
 				</h2>
-				<p class="section-note">
-					<TermText segments={annotateTextWithTerms(c.earlierLead, termTracker)} />
-				</p>
-			</div>
+				<CouncilHemicycle
+					layout={vm.hemicycle}
+					seatRows={vm.seatRows}
+					seatsWord={c.seatsWord}
+					majorityBadgeLabel={fill(c.majorityLabel, { majority: formatCount(vm.seatsMajority, locale) })}
+					orderNote={c.seatsOrderNote}
+					dataLang={dataLang}
+				/>
+			</section>
 
-			<ol class="earlier-list">
-				{vm.earlier.map((entry) => (
-					<li class="earlier-item arbo-surface" data-earlier-council={entry.year}>
-						<div class="earlier-top">
-							<h3 class="earlier-year tnum">
-								{entry.electionHref ? (
-									<a class="inline-link" href={entry.electionHref}>
-										{entry.year}
-									</a>
-								) : (
-									entry.year
+			<section class="council-card arbo-surface" aria-labelledby="council-compare-heading" data-council-compare>
+				<h2 id="council-compare-heading" class="display-md">{compareHeading}</h2>
+
+				{/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table container (WCAG 2.1.1) */}
+				<div class="table-wrap council-table-wrap" tabindex="0">
+					<table class="council-compare-table tnum" data-council-seats-table>
+						<caption class="sr-only">
+							{compareHeading}
+						</caption>
+						<thead>
+							<tr>
+								<th scope="col" class="col-group">{c.colPartyOrGroup}</th>
+								<th scope="col" class="col-num">{vm.compareTable.currentYear}</th>
+								{vm.compareTable.previousYear && (
+									<th scope="col" class="col-num">
+										{vm.compareTable.previousYear}
+									</th>
 								)}
-							</h3>
-							<span class="earlier-total tnum">{fill(t.home.seatsSummary, { total: entry.total })}</span>
-						</div>
+							</tr>
+						</thead>
+						<tbody>
+							{vm.compareTable.rows.map((row) => (
+								<tr data-council-seat-row={row.name}>
+									<th scope="row" class="cell-group">
+										{row.shape ? (
+											<PartyShapeMark shape={row.shape} colourClass={row.colourClass} size={13} />
+										) : (
+											<span class="shape-spacer" aria-hidden="true"></span>
+										)}
+										<span lang={dataLang}>{row.name}</span>
+									</th>
+									<td class={`cell-num ${row.currentSeats && row.currentSeats > 0 ? "cell-strong" : "cell-muted"}`}>
+										{row.currentIsNotStated ? (
+											<>
+												<span aria-hidden="true">–</span>
+												<span class="sr-only">{t.election.notReported}</span>
+											</>
+										) : (
+											row.currentLabel
+										)}
+									</td>
+									{vm.compareTable.previousYear && (
+										<td class={`cell-num ${row.previousSeats === null ? "cell-muted" : ""}`}>
+											{row.previousIsNotStated ? (
+												<>
+													<span aria-hidden="true">–</span>
+													<span class="sr-only">{t.election.notReported}</span>
+												</>
+											) : (
+												row.previousLabel
+											)}
+										</td>
+									)}
+								</tr>
+							))}
+						</tbody>
+						<tfoot>
+							<tr class="row-total">
+								<th scope="row" class="col-group">{c.seatsTotalRow}</th>
+								<td class="cell-num cell-strong">{formatCount(vm.compareTable.currentTotal, locale)}</td>
+								{vm.compareTable.previousYear && vm.compareTable.previousTotal !== null && (
+									<td class="cell-num">{formatCount(vm.compareTable.previousTotal, locale)}</td>
+								)}
+							</tr>
+						</tfoot>
+					</table>
+				</div>
 
-						<ul class="earlier-groups tnum">
-							{entry.groups.map((grp) => (
-								<li class="earlier-group-chip">
-									<span class={`chip-dot ${grp.colourClass}`} aria-hidden="true"></span>
-									<span lang={dataLang}>{grp.name}</span>
-									<strong>{grp.seats}</strong>
+				{vm.compareTable.previousYear && (
+					<p class="card-note">
+						<TermText segments={annotateTextWithTerms(c.seatsTotalDiffersNote, termTracker)} />
+					</p>
+				)}
+
+				<div class="compare-links">
+					{vm.electionTitle && vm.electionHref && (
+						<a class="text-link" href={vm.electionHref}>
+							{fill(c.electionLink, { title: vm.electionTitle })}&#x2060;<span aria-hidden="true">›</span>
+						</a>
+					)}
+					<a class="text-link csv-link" href={vm.seatsCsvHref} download={vm.seatsCsvFileName} data-csv-download>
+						{t.election.csvDownloadSeats}
+					</a>
+				</div>
+			</section>
+		</div>
+
+		{vm.strips.length > 0 && (
+			<section class="council-card arbo-surface" aria-labelledby="earlier-heading" data-council-earlier>
+				<h2 id="earlier-heading" class="display-md">
+					{stripsHeading}
+				</h2>
+				<p class="strip-key">
+					<span class="strip-key-item">
+						<span class="strip-key-notch" aria-hidden="true"></span>
+						<span>{c.stripMajorityKey}</span>
+					</span>
+					<span>{c.stripWidthKey}</span>
+				</p>
+
+				<ol class="strips-list">
+					{vm.visibleStrips.map((strip) => (
+						<li
+							class="strip-item"
+							data-council-strip={strip.year}
+							data-earlier-council={strip.isCurrent ? undefined : strip.year}
+						>
+							<div class="strip-head tnum">
+								<p class="strip-title">
+									<strong>
+										{strip.electionHref ? (
+											<a class="strip-year-link" href={strip.electionHref}>
+												{strip.year}
+											</a>
+										) : (
+											strip.year
+										)}
+									</strong>
+									{" · "}
+									{fill(c.stripRowMeta, {
+										total: formatCount(strip.total, locale),
+										majority: formatCount(strip.majority, locale),
+									})}
+								</p>
+								{strip.sourceUrl && strip.sourceLabel && (
+									<a
+										class="strip-source-link"
+										href={strip.sourceUrl}
+										rel="noopener noreferrer external"
+										aria-label={strip.sourceAria}
+									>
+										{strip.sourceLabel}
+									</a>
+								)}
+							</div>
+
+							<div class="seat-strip-track" aria-hidden="true">
+								<div class="seat-strip-bar" style={`width:${strip.widthPct}%`} data-strip-width={strip.widthPct}>
+									{strip.groups.map((grp) => (
+										<span
+											class={`seat-strip-seg ${grp.colourClass}${grp.isNeutral ? " is-neutral" : ""}`}
+											data-strip-shape={grp.shape}
+											style={`flex:${grp.seats} 1 0`}
+										>
+											<span class="seg-icon" aria-hidden="true">
+												<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={10} inverted={true} />
+											</span>
+											<span class="seg-count tnum">{grp.seats}</span>
+										</span>
+									))}
+									<span
+										class="seat-strip-majority"
+										style={`left:${strip.majorityLeftPct}%`}
+										data-majority-pct={strip.majorityLeftPct}
+									></span>
+								</div>
+							</div>
+
+							<div class="strip-foot tnum">
+								{strip.groups.map((grp, idx) => (
+									<>
+										{idx > 0 && (
+											<span class="strip-sep" aria-hidden="true">
+												{" "}
+												·{" "}
+											</span>
+										)}
+										<span class="strip-foot-item">
+											<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={10} />
+											<span data-strip-group-name lang={dataLang}>
+												<TermText segments={annotateTextWithTerms(grp.name, termTracker)} />
+											</span>{" "}
+											<span class="strip-foot-seats" data-strip-group-seats>
+												{grp.seats}
+											</span>
+										</span>
+									</>
+								))}
+							</div>
+						</li>
+					))}
+				</ol>
+
+				{vm.foldedStrips.length > 0 && (
+					<details class="wa-fold older-councils-fold" data-older-councils-fold>
+						<summary class="wa-fold-summary">
+							{fill(c.olderCouncilsFold, { count: formatCount(vm.foldedStrips.length, locale) })}
+						</summary>
+						<ol class="strips-list older-strips-list">
+							{vm.foldedStrips.map((strip) => (
+								<li class="strip-item" data-council-strip={strip.year} data-earlier-council={strip.year}>
+									<div class="strip-head tnum">
+										<p class="strip-title">
+											<strong>
+												{strip.electionHref ? (
+													<a class="strip-year-link" href={strip.electionHref}>
+														{strip.year}
+													</a>
+												) : (
+													strip.year
+												)}
+											</strong>
+											{" · "}
+											{fill(c.stripRowMeta, {
+												total: formatCount(strip.total, locale),
+												majority: formatCount(strip.majority, locale),
+											})}
+										</p>
+										{strip.sourceUrl && strip.sourceLabel && (
+											<a
+												class="strip-source-link"
+												href={strip.sourceUrl}
+												rel="noopener noreferrer external"
+												aria-label={strip.sourceAria}
+											>
+												{strip.sourceLabel}
+											</a>
+										)}
+									</div>
+									<div class="seat-strip-track" aria-hidden="true">
+										<div class="seat-strip-bar" style={`width:${strip.widthPct}%`} data-strip-width={strip.widthPct}>
+											{strip.groups.map((grp) => (
+												<span
+													class={`seat-strip-seg ${grp.colourClass}${grp.isNeutral ? " is-neutral" : ""}`}
+													data-strip-shape={grp.shape}
+													style={`flex:${grp.seats} 1 0`}
+												>
+													<span class="seg-icon" aria-hidden="true">
+														<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={10} inverted={true} />
+													</span>
+													<span class="seg-count tnum">{grp.seats}</span>
+												</span>
+											))}
+											<span
+												class="seat-strip-majority"
+												style={`left:${strip.majorityLeftPct}%`}
+												data-majority-pct={strip.majorityLeftPct}
+											></span>
+										</div>
+									</div>
+									<div class="strip-foot tnum">
+										{strip.groups.map((grp, idx) => (
+											<>
+												{idx > 0 && (
+													<span class="strip-sep" aria-hidden="true">
+														{" "}
+														·{" "}
+													</span>
+												)}
+												<span class="strip-foot-item">
+													<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={10} />
+													<span lang={dataLang}>{grp.name}</span> <span>{grp.seats}</span>
+												</span>
+											</>
+										))}
+									</div>
 								</li>
 							))}
+						</ol>
+					</details>
+				)}
+				{vm.strips.some((s) => s.sourceUrl !== null) && <p class="leaving-note">{t.sources.leavingNotice}</p>}
+			</section>
+		)}
+
+		<section class="council-card arbo-surface" aria-labelledby="members-heading" data-council-members>
+			<h2 id="members-heading" class="display-md">{c.membersHeading}</h2>
+			<p class="card-note" data-members-contact-note>
+				<TermText segments={annotateTextWithTerms(membersNoteText, termTracker)} />
+			</p>
+
+			<div class="members-groups-grid">
+				{vm.memberGroups.map((grp) => (
+					<div class="member-group" data-member-group={grp.name}>
+						<h3 class="member-group-head tnum">
+							{grp.shape && <PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={13} />}
+							<span lang={dataLang}>{grp.name}</span>
+							{grp.seatsLabel && (
+								<>
+									<span aria-hidden="true">·</span>
+									<span>{grp.seatsLabel}</span>
+								</>
+							)}
+						</h3>
+						<ul class="member-list">
+							{grp.members.map((member) => {
+								const showSinceSub =
+									member.sinceMissing || (!member.sinceIsElectionDay && member.sinceFormatted !== null);
+								return (
+									<li class="member-line" data-council-member={member.name}>
+										<span class="member-name">
+											{member.profileUrl ? (
+												<a class="member-link" href={member.profileUrl} rel="noopener noreferrer external">
+													{member.name}
+												</a>
+											) : (
+												<span>{member.name}</span>
+											)}
+										</span>
+										{(member.role || showSinceSub) && (
+											<span class="member-sub">
+												{member.role && (
+													<span>
+														<TermText segments={annotateTextWithTerms(member.role, termTracker)} />
+													</span>
+												)}
+												{member.role && showSinceSub && <span aria-hidden="true"> · </span>}
+												{member.sinceMissing ? (
+													<span>{c.memberSinceUnknown}</span>
+												) : showSinceSub && member.sinceFormatted && member.sinceIso ? (
+													member.sinceUrl ? (
+														<span>
+															{fill(c.memberSincePrefix, { date: "" }).trim()}{" "}
+															<a
+																class="member-since-link"
+																href={member.sinceUrl}
+																rel="noopener noreferrer external"
+																aria-label={memberSinceLinkLabel(
+																	member.name,
+																	member.sinceFormatted,
+																	member.sinceUrl,
+																	locale,
+																)}
+															>
+																{member.sinceFormatted}
+															</a>
+														</span>
+													) : (
+														<time datetime={member.sinceIso}>
+															{fill(c.memberSincePrefix, { date: member.sinceFormatted })}
+														</time>
+													)
+												) : null}
+											</span>
+										)}
+									</li>
+								);
+							})}
 						</ul>
-
-						<p class="earlier-source">
-							<a
-								class="text-link"
-								href={entry.sourceUrl}
-								rel="noopener noreferrer external"
-								aria-label={entry.sourceAria}
-							>
-								{entry.sourceLabel}
-							</a>
-						</p>
-					</li>
+					</div>
 				))}
-			</ol>
-			<p class="leaving-note">{t.sources.leavingNotice}</p>
-		</div>
-	</section>
-)}
+			</div>
+		</section>
 
-{vm.elsewhere.length > 0 && (
-	<section class="section rule-top" aria-labelledby="elsewhere-heading" data-council-elsewhere>
-		<div class="wrap section-stack">
-			<div class="section-head">
+		<section class="council-card arbo-surface" aria-labelledby="changes-heading" data-council-changes>
+			<h2 id="changes-heading" class="display-md">{c.changesHeading}</h2>
+			{vm.changes.length === 0 ? (
+				<p class="card-note">{c.changesEmpty}</p>
+			) : (
+				<ul class="changes-compact-list">
+					{vm.changes.map((change, idx) => {
+						const noticeLink =
+							change.sourceUrl && change.noticeLabel
+								? {
+										class: "change-notice-link",
+										href: change.sourceUrl,
+										rel: "noopener noreferrer external",
+										"aria-label": change.noticeAria ?? undefined,
+									}
+								: null;
+						return (
+							<li class="change-line" data-council-change={idx}>
+								<span>
+									{change.dateFormatted && change.dateIso ? (
+										<>
+											<time class="tnum" datetime={change.dateIso}>
+												{`${change.dateFormatted}:`}
+											</time>{" "}
+											{fill(c.changeDated, { date: "", group: change.group }).replace(/^:\s*/, "")}
+										</>
+									) : (
+										fill(c.changeUndatedLine, { group: change.group })
+									)}
+									{noticeLink && (
+										<>
+											{" "}
+											<span class="change-notice-wrap">
+												(<a {...noticeLink}>{change.noticeLabel}</a>)
+											</span>
+										</>
+									)}
+									{change.note && (
+										<span class="change-inline-note">
+											{" — "}
+											<TermText segments={annotateTextWithTerms(change.note, termTracker)} />
+										</span>
+									)}
+								</span>
+							</li>
+						);
+					})}
+				</ul>
+			)}
+			{vm.changes.some((ch) => ch.sourceUrl !== null) && <p class="leaving-note">{t.sources.leavingNotice}</p>}
+		</section>
+
+		{vm.elsewhere.length > 0 && (
+			<section class="council-card arbo-surface" aria-labelledby="elsewhere-heading" data-council-elsewhere>
 				<h2 id="elsewhere-heading" class="display-md">
 					{c.elsewhereHeading}
 				</h2>
-				<p class="section-note">
+				<p class="card-note">
 					<TermText segments={annotateTextWithTerms(c.elsewhereLead, termTracker)} />
 				</p>
-			</div>
+				<ul class="elsewhere-grid">
+					{vm.elsewhere.map((card) => (
+						<li class="elsewhere-item" data-elsewhere-level={card.level}>
+							<span class="elsewhere-level">{card.levelLabel}</span>
+							<a class="elsewhere-link" href={card.url} rel="noopener noreferrer external" aria-label={card.openAria}>
+								{card.title}
+							</a>
+							<span class="elsewhere-host">{card.openLabel}</span>
+						</li>
+					))}
+				</ul>
+				<p class="leaving-note">{t.sources.leavingNotice}</p>
+			</section>
+		)}
 
-			<ul class="elsewhere-grid">
-				{vm.elsewhere.map((card) => (
-					<li class="elsewhere-card arbo-surface" data-elsewhere-level={card.level}>
-						<p class="elsewhere-level">{card.levelLabel}</p>
-						<h3 class="elsewhere-title">{card.title}</h3>
-						<p class="elsewhere-leaving">{c.elsewhereLeavesNote}</p>
-						<a
-							class="text-link elsewhere-link"
-							href={card.url}
-							rel="noopener noreferrer external"
-							aria-label={card.openAria}
-						>
-							{card.openLabel}
-						</a>
-					</li>
-				))}
-			</ul>
-		</div>
-	</section>
-)}
-
-<section class="section rule-top" data-council-source>
-	<div class="wrap">
-		<aside id="quelle" class="source-box arbo-surface" aria-labelledby="council-source-heading">
+		<aside id="quelle" class="source-box arbo-surface" aria-labelledby="council-source-heading" data-council-source>
 			<h2 id="council-source-heading" class="source-heading">{t.sources.heading}</h2>
 			<p class="source-line">
-				{fill(c.sourceLine, { date: vm.asOfFormatted })}
-			</p>
-			<p class="source-link-row">
-				<a class="text-link" href={vm.sourceUrl} rel="noopener noreferrer external">
+				<TermText segments={annotateTextWithTerms(fill(c.sourceLine, { date: vm.asOfFormatted }), termTracker)} />{" "}
+				<a class="source-inline-link" href={vm.sourceUrl} rel="noopener noreferrer external">
 					{vm.sourceOpenLabel}
 				</a>
 			</p>
@@ -247,216 +524,3 @@ const trailItems = [
 		</aside>
 	</div>
 </section>
-
-<style>
-.council-header {
-	display: grid;
-	gap: 0.55rem;
-}
-
-.council-header h1 {
-	overflow-wrap: break-word;
-	hyphens: auto;
-}
-
-.council-meta {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.5rem 1rem;
-}
-
-.council-card {
-	min-width: 0;
-	padding: clamp(1rem, 2.8vw, 1.65rem);
-}
-
-.section-head {
-	display: grid;
-	gap: 0.35rem;
-}
-
-.section-note {
-	margin: 0;
-	max-width: 70ch;
-	font-size: 0.92rem;
-	color: var(--muted);
-}
-
-.inline-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	color: var(--blue);
-	text-decoration: underline;
-	text-underline-offset: 0.2em;
-}
-
-.inline-link:hover {
-	color: var(--blue-hover);
-}
-
-.group-pill {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.45rem;
-	font-weight: 560;
-	color: var(--ink);
-}
-
-.changes-list,
-.earlier-list,
-.elsewhere-grid {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: grid;
-	gap: 0.85rem;
-}
-
-.change-item {
-	padding: 0.75rem 1.05rem;
-	display: grid;
-	gap: 0.25rem;
-}
-
-.earlier-item {
-	padding: 1rem 1.2rem;
-	display: grid;
-	gap: 0.55rem;
-}
-
-.change-top,
-.earlier-top {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 0.4rem 1rem;
-}
-
-.change-date {
-	font-weight: 620;
-	color: var(--ink);
-}
-
-.change-body {
-	display: grid;
-	gap: 0.3rem;
-}
-
-.change-notice,
-.change-note,
-.earlier-source {
-	margin: 0;
-	font-size: 0.9rem;
-}
-
-.change-note {
-	color: var(--muted);
-	max-width: 70ch;
-}
-
-.earlier-year {
-	margin: 0;
-	font-size: 1.1rem;
-	font-weight: 660;
-	color: var(--ink);
-}
-
-.earlier-total {
-	font-size: 0.88rem;
-	font-weight: 560;
-	color: var(--muted);
-}
-
-.earlier-groups {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.45rem 0.65rem;
-}
-
-.earlier-group-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.4rem;
-	padding: 0.22rem 0.55rem;
-	border: 1px solid var(--arbo-hairline-strong);
-	border-radius: 999px;
-	background: var(--surface-2);
-	font-size: 0.86rem;
-	color: var(--ink);
-}
-
-.chip-dot {
-	width: 0.65rem;
-	height: 0.65rem;
-	border-radius: 2px;
-	background: var(--wa-party-color);
-	flex: none;
-}
-
-.elsewhere-grid {
-	grid-template-columns: repeat(auto-fit, minmax(min(15.5rem, 100%), 1fr));
-}
-
-.elsewhere-card {
-	padding: 1.1rem 1.2rem;
-	display: grid;
-	align-content: start;
-	gap: 0.4rem;
-}
-
-.elsewhere-level {
-	margin: 0;
-	font-size: 0.8rem;
-	font-weight: 640;
-	color: var(--area-text);
-}
-
-.elsewhere-title {
-	margin: 0;
-	font-size: 1.05rem;
-	font-weight: 640;
-	color: var(--ink);
-}
-
-.elsewhere-leaving {
-	margin: 0;
-	font-size: 0.84rem;
-	color: var(--muted);
-}
-
-.elsewhere-link {
-	width: fit-content;
-}
-
-.source-box {
-	padding: 1.15rem 1.3rem;
-	display: grid;
-	gap: 0.5rem;
-	font-size: 0.9rem;
-	color: var(--muted);
-}
-
-.source-heading {
-	margin: 0;
-	font-size: 1.05rem;
-	font-weight: 620;
-	color: var(--ink);
-}
-
-.source-line,
-.source-link-row,
-.leaving-note {
-	margin: 0;
-}
-
-.leaving-note {
-	font-size: 0.82rem;
-	color: var(--muted);
-}
-</style>

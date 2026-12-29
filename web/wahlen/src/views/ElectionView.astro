@@ -17,6 +17,7 @@ import SentenceText from "../components/SentenceText.svelte";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ContestResult, ElectionDetail, History, PlaceList } from "../lib/api/client.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
 import { extractElectionNotes, hasSummedValidVotes } from "../lib/election-notes.ts";
 import { resolveElectionHistoryLink } from "../lib/election-nav.ts";
 import { buildContestSentences } from "../lib/finding-sentences.ts";
@@ -56,6 +57,7 @@ interface Props {
 	contestKind?: ContestResult["kind"];
 	contestIndex?: number;
 	hasDirectVotes?: boolean;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
 const {
@@ -68,6 +70,7 @@ const {
 	contestKind,
 	contestIndex,
 	hasDirectVotes = false,
+	releasePartyMarkers,
 } = Astro.props;
 const t = copy[locale];
 const fr = t.findings.rows;
@@ -337,6 +340,9 @@ const resultCardHeading =
 				<SeatsSummary
 					seats={detail.seats}
 					parties={catalogue.parties}
+					locale={locale}
+					municipalHistory={detail.election.kind === "municipal_council" ? history : undefined}
+					releasePartyMarkers={releasePartyMarkers}
 					heading={t.election.seatsHeading}
 					summaryLine={fill(t.election.seatsSummary, {
 						total: detail.seats.total,

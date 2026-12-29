@@ -93,18 +93,33 @@ test("history and election share displays render '< 0,1 %' / '< 0.1 %' for 0.0 w
 	assert.equal(enRow?.cells[colIdx].shareText, "<\u00A00.1\u00A0%");
 });
 
-test("buildTurnoutViewModel separates kinds without overall turnout, builds postal chart, table and CSV", async () => {
+test("buildTurnoutViewModel separates kinds without overall turnout, builds turnout & postal TrendPanels, table and CSV", async () => {
 	const { catalogue, turnoutHistory } = await loadFixture();
-	const model = buildTurnoutViewModel(turnoutHistory, catalogue, "de");
+	const detailsBySlug = new Map();
+	for (const ref of catalogue.elections) {
+		detailsBySlug.set(
+			ref.slug,
+			JSON.parse(await readFile(path.join(fixtureApi, `elections/${ref.slug}.json`), "utf8")),
+		);
+	}
+	const model = buildTurnoutViewModel(turnoutHistory, catalogue, "de", detailsBySlug);
 
-	// Federal & municipal_council have turnout_percent; european (without_postal) is omitted from chart and named.
-	assert.equal(model.turnoutSeries.length, 2);
+	// Federal & municipal_council have turnout_percent; european (without_postal) is omitted from panels and named.
+	assert.ok(model.turnoutPanels);
+	assert.equal(model.turnoutPanels.forceScaleMax, 100);
+	assert.equal(model.turnoutPanels.panels.length, 2);
+	assert.equal(model.turnoutPanels.panels[0].colourClass, "turnout-kind");
+	assert.notEqual(model.turnoutPanels.panels[0].markerShape, model.turnoutPanels.panels[1].markerShape);
 	assert.deepEqual(model.kindsWithoutOverallLabels, ["Europawahl"]);
-	assert.equal(model.postalSeries.length, 2);
+	assert.ok(model.postalPanels);
+	assert.equal(model.postalPanels.forceScaleMax, undefined);
+	assert.equal(model.postalPanels.panels.length, 2);
 	assert.equal(model.rows.length, 5);
 	assert.equal(model.rows[0].slug, "bundestagswahl-2025");
 	assert.equal(model.rows[0].turnoutPercentText, "82,0\u00A0%");
 	assert.equal(model.rows[0].withCardPercentText, "24,0\u00A0%");
+	assert.ok(model.sentences.length >= 2);
+	assert.match(model.sentences[0], /82,0\u00A0%/);
 
 	const euRow = model.rows.find((r) => r.slug === "europawahl-2024");
 	assert.equal(euRow?.turnoutPercentText, "–");
@@ -115,14 +130,24 @@ test("buildTurnoutViewModel separates kinds without overall turnout, builds post
 	assert.match(csv, /Europawahl 2024,2024-06-09/);
 });
 
-test("buildHomeTurnoutSummary finds earliest year and formats last values for every kind", async () => {
-	const { turnoutHistory } = await loadFixture();
-	const summary = buildHomeTurnoutSummary(turnoutHistory, "de");
+test("buildHomeTurnoutSummary builds neutral 0–100% sparkline rows, earliest/latest years, reference values, and ballot-box/omitted notes", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const detailsBySlug = new Map();
+	for (const ref of catalogue.elections) {
+		detailsBySlug.set(
+			ref.slug,
+			JSON.parse(await readFile(path.join(fixtureApi, `elections/${ref.slug}.json`), "utf8")),
+		);
+	}
+	const summary = buildHomeTurnoutSummary(turnoutHistory, "de", { catalogue, detailsBySlug });
 	assert.equal(summary.earliestYear, "2017");
-	assert.equal(summary.series.length, 2);
-	assert.equal(summary.lastValues.length, 3);
-	assert.match(summary.lastValues[0].text, /82,0/);
-	assert.match(summary.lastValues[1].text, /ohne Briefwahl/);
+	assert.equal(summary.latestYear, "2025");
+	assert.equal(summary.rows.length, 2);
+	assert.equal(summary.rows[0].lastValueText, "82,0\u00A0%");
+	assert.equal(summary.rows[0].lastYear, "2025");
+	assert.ok(summary.rows[0].sparkline.ownPoints.length >= 1);
+	assert.equal(summary.omittedNotes.length, 1);
+	assert.match(summary.omittedNotes[0], /Europawahl/);
 });
 
 test("R2-F4: omitted turnout note blames missing postal votes only when basis is without_postal", async () => {
@@ -245,35 +270,37 @@ test("L6: two elections of the same kind in one year get distinct table columns 
 	assert.equal(new Set(headerCols).size, headerCols.length, `Duplicate CSV headers: ${headerCols.join(", ")}`);
 });
 
-test("Places M1: postalSeries carries with_card_percent values and turnoutSeries carries turnout_percent values", async () => {
+test("Places M1: postalPanels carries with_card_percent values and turnoutPanels carries turnout_percent values", async () => {
 	const { catalogue, turnoutHistory } = await loadFixture();
 	const model = buildTurnoutViewModel(turnoutHistory, catalogue, "de");
 
 	for (const apiSeries of turnoutHistory.series) {
-		const expectedTurnout = apiSeries.points.map((pt) => pt.turnout.turnout_percent);
+		const expectedTurnout = apiSeries.points.map((pt) =>
+			pt.turnout.basis === "all" ? pt.turnout.turnout_percent : null,
+		);
 		const expectedPostal = apiSeries.points.map((pt) => pt.turnout.with_card_percent);
 		if (expectedTurnout.some((v) => v !== null)) {
-			const built = model.turnoutSeries.find((s) => s.id === `turnout:${apiSeries.kind}`);
-			assert.ok(built, `Missing turnoutSeries for ${apiSeries.kind}`);
+			const built = model.turnoutPanels?.panels.find((p) => p.id === `turnout-${apiSeries.kind}`);
+			assert.ok(built, `Missing turnout panel for ${apiSeries.kind}`);
 			assert.deepEqual(
-				built.points.map((p) => p.value),
+				built.shareGeometry.ownPoints.map((p) => p.value),
 				expectedTurnout,
-				`${apiSeries.kind}: turnoutSeries values must match turnout_percent`,
+				`${apiSeries.kind}: turnout panel values must match turnout_percent`,
 			);
 		}
 		if (expectedPostal.some((v) => v !== null)) {
-			const built = model.postalSeries.find((s) => s.id === `postal:${apiSeries.kind}`);
-			assert.ok(built, `Missing postalSeries for ${apiSeries.kind}`);
+			const built = model.postalPanels?.panels.find((p) => p.id === `postal-${apiSeries.kind}`);
+			assert.ok(built, `Missing postal panel for ${apiSeries.kind}`);
 			assert.deepEqual(
-				built.points.map((p) => p.value),
+				built.shareGeometry.ownPoints.map((p) => p.value),
 				expectedPostal,
-				`${apiSeries.kind}: postalSeries values must match with_card_percent`,
+				`${apiSeries.kind}: postal panel values must match with_card_percent`,
 			);
 		}
 	}
 });
 
-test("Places M1: buildTurnoutViewModel preserves breaks (joined: false and break_reason) in turnout and postal series", async () => {
+test("Places M1: buildTurnoutViewModel preserves breaks (joined: false and break_reason) in turnout and postal panels", async () => {
 	const { catalogue, turnoutHistory } = await loadFixture();
 	const mutated = structuredClone(turnoutHistory);
 	const fed = mutated.series.find((s) => s.kind === "federal");
@@ -285,13 +312,109 @@ test("Places M1: buildTurnoutViewModel preserves breaks (joined: false and break
 	};
 
 	const deModel = buildTurnoutViewModel(mutated, catalogue, "de");
-	const turnoutFed = deModel.turnoutSeries.find((s) => s.id === "turnout:federal");
-	const postalFed = deModel.postalSeries.find((s) => s.id === "postal:federal");
+	const turnoutFed = deModel.turnoutPanels?.panels.find((p) => p.id === "turnout-federal");
+	const postalFed = deModel.postalPanels?.panels.find((p) => p.id === "postal-federal");
 	assert.ok(turnoutFed && postalFed);
-	assert.equal(turnoutFed.points[1].joined, false, "turnoutSeries must preserve joined: false across breaks");
-	assert.equal(turnoutFed.points[1].breakReason, "Wahlrechtsänderung zwischen 2017 und 2021.");
-	assert.equal(postalFed.points[1].joined, false, "postalSeries must preserve joined: false across breaks");
-	assert.equal(postalFed.points[1].breakReason, "Wahlrechtsänderung zwischen 2017 und 2021.");
+	assert.equal(turnoutFed.shareGeometry.ownPoints[1].joined, false, "turnout panel must preserve joined: false");
+	assert.equal(postalFed.shareGeometry.ownPoints[1].joined, false, "postal panel must preserve joined: false");
+	assert.ok(
+		deModel.turnoutPanels?.breakReasons.some((b) => b.reason.includes("Wahlrechtsänderung")),
+		"turnout panel breakReasons must preserve break_reason",
+	);
+	assert.ok(
+		deModel.postalPanels?.breakReasons.some((b) => b.reason.includes("Wahlrechtsänderung")),
+		"postal panel breakReasons must preserve break_reason",
+	);
+});
+
+test("Turnout ballot-box-only wording uses 'haben an der Urne gewählt', never 'Wahlbeteiligung', and never plots it beside full turnout", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const mutated = structuredClone(turnoutHistory);
+	const eu = mutated.series.find((s) => s.kind === "european");
+	assert.ok(eu);
+	eu.points[0].turnout.ballot_box_percent = 51.4;
+	const deModel = buildTurnoutViewModel(mutated, catalogue, "de");
+	const enModel = buildTurnoutViewModel(mutated, catalogue, "en");
+
+	// Still excluded from full turnout panels
+	assert.equal(
+		deModel.turnoutPanels?.panels.some((p) => p.partyKey === "european"),
+		false,
+		"Ballot-box-only kind must never be plotted beside full turnout",
+	);
+	const deSentence = deModel.sentences.find((s) => s.includes("51,4"));
+	assert.ok(deSentence, "Expected ballot-box-only sentence in DE");
+	assert.match(deSentence, /haben an der Urne gewählt/);
+	assert.doesNotMatch(deSentence, /Wahlbeteiligung/);
+
+	const enSentence = enModel.sentences.find((s) => s.includes("51.4"));
+	assert.ok(enSentence, "Expected ballot-box-only sentence in EN");
+	assert.match(enSentence, /voted at the ballot box/);
+	assert.doesNotMatch(enSentence, /turnout/i);
+});
+
+test("Turnout dotted reference line is extracted for federal/European elections and 16-election 50-year series builds cleanly", async () => {
+	const { catalogue } = await loadFixture();
+	const years = [1976, 1980, 1983, 1987, 1990, 1994, 1998, 2002, 2005, 2009, 2013, 2017, 2021, 2025, 2029, 2033];
+	const detailsBySlug = new Map();
+	const points = years.map((yr, idx) => {
+		const slug = `bundestagswahl-${yr}`;
+		const date = `${yr}-09-22`;
+		detailsBySlug.set(slug, {
+			references: [
+				{
+					area: { key: "germany", name: { de: "Deutschland", en: "Germany" } },
+					result: [
+						{
+							contest: "second_vote",
+							turnout: {
+								basis: "all",
+								entitled: 60000000,
+								voters: 48000000,
+								turnout_percent: 76 + (idx % 9),
+								ballot_box_percent: null,
+								with_card: null,
+								with_card_percent: 12 + idx * 2,
+								valid: null,
+								invalid: null,
+							},
+						},
+					],
+				},
+			],
+		});
+		return {
+			election: slug,
+			date,
+			turnout: {
+				basis: "all",
+				entitled: 9000,
+				voters: 7200,
+				turnout_percent: 74 + (idx % 10),
+				ballot_box_percent: null,
+				with_card: 1000 + idx * 120,
+				with_card_percent: 11 + idx * 2,
+				valid: 7100,
+				invalid: 100,
+			},
+			joined: idx > 0,
+			break_reason: null,
+		};
+	});
+	const longTurnout = {
+		area: { ars: "039990001001", name: "Erlenhagen" },
+		release: catalogue.release,
+		series: [{ kind: "federal", points }],
+	};
+	const vm = buildTurnoutViewModel(longTurnout, catalogue, "de", detailsBySlug);
+	assert.ok(vm.turnoutPanels);
+	assert.equal(vm.turnoutPanels.timeline.length, 16);
+	assert.equal(vm.turnoutPanels.steps.length, 17, "16 election steps + 'Zuletzt' step");
+	assert.equal(vm.turnoutPanels.panels[0].shareGeometry.referenceLines.length, 1);
+	assert.equal(vm.turnoutPanels.panels[0].shareGeometry.referenceLines[0].style, "dotted");
+	assert.equal(vm.turnoutPanels.referenceLegendItems[0].areaName, "Deutschland");
+	assert.ok(vm.postalPanels);
+	assert.equal(vm.postalPanels.panels[0].shareGeometry.referenceLines.length, 1);
 });
 
 test("M2: unknown-basis turnout series states portal withholds overall turnout because postal basis is unstated", async () => {

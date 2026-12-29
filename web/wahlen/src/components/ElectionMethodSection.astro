@@ -143,6 +143,7 @@ const methodBody = !activeContest
 				<ul class="method-checks-notes" data-checks-failed>
 					{failedChecks.map((chk) => {
 						const r = checkReason(chk);
+						const statusTag = `(${t.election.checkFailedLabel})${r ? ":" : ""}`;
 						return (
 							<li>
 								<strong>
@@ -150,18 +151,16 @@ const methodBody = !activeContest
 										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
 									/>
 								</strong>{" "}
-								({t.election.checkFailedLabel})
-								{r ? (
+								{statusTag}
+								{r && (
 									<>
-										:{" "}
+										{" "}
 										{r.foreignLang ? (
 											<span lang="en">{r.text}</span>
 										) : (
 											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
 										)}
 									</>
-								) : (
-									""
 								)}
 							</li>
 						);
@@ -172,6 +171,7 @@ const methodBody = !activeContest
 				<ul class="method-checks-notes" data-checks-partial>
 					{partialChecks.map((chk) => {
 						const r = checkReason(chk);
+						const statusTag = `(${t.election.checkPartialLabel})${r ? ":" : ""}`;
 						return (
 							<li>
 								<strong>
@@ -179,18 +179,16 @@ const methodBody = !activeContest
 										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
 									/>
 								</strong>{" "}
-								({t.election.checkPartialLabel})
-								{r ? (
+								{statusTag}
+								{r && (
 									<>
-										:{" "}
+										{" "}
 										{r.foreignLang ? (
 											<span lang="en">{r.text}</span>
 										) : (
 											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
 										)}
 									</>
-								) : (
-									""
 								)}
 							</li>
 						);
@@ -201,6 +199,7 @@ const methodBody = !activeContest
 				<ul class="method-checks-notes" data-checks-not-compared>
 					{notComparedChecks.map((chk) => {
 						const r = checkReason(chk);
+						const statusTag = `(${t.election.checkNotComparedLabel})${r ? ":" : ""}`;
 						return (
 							<li>
 								<strong>
@@ -208,18 +207,16 @@ const methodBody = !activeContest
 										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
 									/>
 								</strong>{" "}
-								({t.election.checkNotComparedLabel})
-								{r ? (
+								{statusTag}
+								{r && (
 									<>
-										:{" "}
+										{" "}
 										{r.foreignLang ? (
 											<span lang="en">{r.text}</span>
 										) : (
 											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
 										)}
 									</>
-								) : (
-									""
 								)}
 							</li>
 						);

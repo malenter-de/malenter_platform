@@ -298,11 +298,8 @@ test("Decision 5: wrapped text links keep their trailing arrow with the last wor
 			return out;
 		})()`);
 		assert.deepEqual(lostArrows, [], `@ ${width}px: an arrow stands alone on a line`);
-		const turnoutLink = checks.find((c) => c.text.includes("Wahlbeteiligung und Briefwahl im Verlauf"));
-		assert.ok(turnoutLink, "Expected Wahlbeteiligung und Briefwahl im Verlauf link on /");
-		if (width === 320) {
-			assert.ok(turnoutLink.lines >= 2, "Expected turnout link to wrap at 320px so wrapping behavior is exercised");
-		}
+		const turnoutLink = checks.find((c) => c.text.includes("Wahlbeteiligung und Briefwahl"));
+		assert.ok(turnoutLink, "Expected Wahlbeteiligung und Briefwahl link on /");
 	}
 });
 

@@ -168,6 +168,55 @@ test("Decision 9: break note omits party list when break spans all lines and nev
 	assert.equal(partial.length, 1);
 	assert.equal(partial[0].isShared, false);
 	assert.deepEqual(partial[0].labels, ["CDU"], "Affected parties must be listed once each without area names");
+
+	// L2 (trends_review): two lines span 1987->1994 where A breaks on two entries and B never breaks;
+	// a broken-entry-count check would falsely see 2 >= 2, whereas checking every spanning entry stays false.
+	const twoLineRepro = collectSeriesBreaks(
+		[
+			{ label: "A", points: mkSeriesPts([40, 38, 35, 30], true) },
+			{ label: "A", points: mkSeriesPts([40, 38, 35, 30], true) },
+			{ label: "B", points: mkSeriesPts([20, 22, 24, 25], false) },
+			{ label: "C", points: mkSeriesPts([null, 15, 16, null], true) },
+		],
+		"de",
+	);
+	assert.equal(twoLineRepro.length, 1);
+	assert.equal(twoLineRepro[0].isShared, false, "L2: unbroken spanning line B must keep isShared false");
+	assert.deepEqual(twoLineRepro[0].labels, ["A", "C"]);
+});
+
+test("L1 (trends_review): place-only extra party receives one consistent marker across all pages of an election kind", async () => {
+	const { assignStablePartyMarkers } = await import("../src/lib/trend-marker-shapes.ts");
+	// Party X only appears on Place 1 and Place 2, while Party Y only appears on Place 2 and Place 3.
+	// With kindExtraKeys = ["x", "y"] decided kind-wide, X and Y get the exact same marks on every place.
+	const p1Keys = ["cdu", "spd", "x"];
+	const p2Keys = ["cdu", "spd", "y", "x"];
+	const p3Keys = ["cdu", "y"];
+	const neutral = new Set(["x", "y"]);
+	const place1 = assignStablePartyMarkers({
+		panelKeys: p1Keys,
+		canonicalActiveKeys: ["cdu", "spd"],
+		canonicalEndedKeys: [],
+		kindExtraKeys: ["x", "y"],
+		neutralKeys: neutral,
+	});
+	const place2 = assignStablePartyMarkers({
+		panelKeys: p2Keys,
+		canonicalActiveKeys: ["cdu", "spd"],
+		canonicalEndedKeys: [],
+		kindExtraKeys: ["x", "y"],
+		neutralKeys: neutral,
+	});
+	const place3 = assignStablePartyMarkers({
+		panelKeys: p3Keys,
+		canonicalActiveKeys: ["cdu", "spd"],
+		canonicalEndedKeys: [],
+		kindExtraKeys: ["x", "y"],
+		neutralKeys: neutral,
+	});
+	assert.equal(place1[2].markerShape, place2[3].markerShape, "X keeps one mark across places");
+	assert.equal(place2[2].markerShape, place3[1].markerShape, "Y keeps one mark across places");
+	assert.notEqual(place2[3].markerShape, place2[2].markerShape, "X and Y stay distinct");
 });
 
 test("Decision 2: first election of a series has status 'first' (no dot), new party has 'new'", async () => {

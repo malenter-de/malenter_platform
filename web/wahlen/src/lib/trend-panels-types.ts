@@ -23,7 +23,7 @@ export type {
 	TrendTableRow,
 } from "./trend-table-models.ts";
 
-export type TrendMode = "history" | "place" | "start";
+export type TrendMode = "history" | "place" | "start" | "turnout" | "postal";
 
 export interface TrendCaptionRefItem {
 	readonly kind: "municipality" | "reference";
@@ -49,6 +49,7 @@ export interface TrendPanelItem {
 	readonly markerShape: MarkerShape;
 	readonly styleIndex: number;
 	readonly captions: readonly TrendYearCaption[];
+	readonly latestPointKey?: string;
 	readonly shareGeometry: TrendSharePanelGeometryInput;
 	readonly changeGeometry: TrendChangePanelGeometryInput;
 }
@@ -98,6 +99,7 @@ export interface TrendPanelsModel {
 	readonly findingsSentences: SeriesFindingSentences;
 	readonly countingBasis: CountingBasisModel;
 	readonly showControls: boolean;
+	readonly forceScaleMax?: number;
 	readonly hasChangeView: boolean;
 	readonly hasAllInOneView: boolean;
 	readonly defaultKey: string;

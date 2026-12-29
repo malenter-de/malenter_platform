@@ -15,9 +15,6 @@ export const dataDe = {
 		"Diese Veröffentlichung enthält bisher nur die eingefrorenen JSON-Antworten der Lese-Schnittstelle (und CSV-Tabellen direkt auf den einzelnen Wahl-, Orts- und Verlaufsseiten). Die vollständigen CSV- und Parquet-Dateien liegen in diesem Archiv noch nicht vor.",
 	downloadsEmptyReleaseLink: "Veröffentlichung {tag} auf {host} ansehen",
 	downloadsEmptyLeaving: "Verlässt dieses Portal.",
-	fileFormatLabel: "Format",
-	fileSizeLabel: "Größe",
-	fileLicenceLabel: "Lizenz",
 	formats: {
 		csv: "CSV",
 		parquet: "Parquet",

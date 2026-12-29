@@ -19,7 +19,7 @@ import type {
 	SeriesPoint,
 	TurnoutSeries,
 } from "./api/client.ts";
-import type { ChartSeriesInput } from "./chart-types.ts";
+import type { ChartSeriesInput, MarkerShape } from "./chart-types.ts";
 import { buildCountingBasisModel } from "./counting-basis.ts";
 import { formatSharePercent, formatSignedDecimal, isoYear } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
@@ -31,6 +31,7 @@ import {
 	timelineColumnLabels,
 } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "./terms.ts";
+import { markerShapeInfo } from "./trend-marker-shapes.ts";
 import { buildTrendReferenceLegend } from "./trend-notes-models.ts";
 import {
 	assignStablePartyMarkers,
@@ -76,6 +77,8 @@ function buildCoreTrendModel(params: {
 	readonly findings: SeriesContestFindings | undefined;
 	readonly selectedElectionSlug?: string;
 	readonly placeSlug?: string;
+	readonly kindExtraKeys?: readonly string[];
+	readonly releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	readonly locale: Locale;
@@ -94,6 +97,8 @@ function buildCoreTrendModel(params: {
 		findings,
 		selectedElectionSlug,
 		placeSlug,
+		kindExtraKeys,
+		releasePartyMarkers,
 		catalogue,
 		detailsBySlug,
 		locale,
@@ -231,15 +236,23 @@ function buildCoreTrendModel(params: {
 	const canonicalActiveKeys = canonicalUnfolded.filter(hasLatestPoint).map((s) => s.party.key);
 	const canonicalEndedKeys = canonicalUnfolded.filter((s) => !hasLatestPoint(s)).map((s) => s.party.key);
 	const neutralKeys = new Set(
-		[...canonicalUnfolded, ...panelSeries]
-			.filter((s) => resolvePartyColourClass(s.party.key, partyMap) === "party-neutral")
-			.map((s) => s.party.key),
+		[
+			...canonicalUnfolded.map((s) => s.party.key),
+			...panelSeries.map((s) => s.party.key),
+			...(kindExtraKeys ?? []),
+		].filter((key) => resolvePartyColourClass(key, partyMap) === "party-neutral"),
 	);
-	const shapes = assignStablePartyMarkers({
-		panelKeys: panelSeries.map((s) => s.party.key),
+	const panelKeys = panelSeries.map((s) => s.party.key);
+	const fallbackShapes = assignStablePartyMarkers({
+		panelKeys,
 		canonicalActiveKeys,
 		canonicalEndedKeys,
+		kindExtraKeys,
 		neutralKeys,
+	});
+	const shapes = panelKeys.map((key, idx) => {
+		const releaseShape = releasePartyMarkers?.get(key);
+		return releaseShape ? markerShapeInfo(releaseShape) : (fallbackShapes[idx] ?? markerShapeInfo("circle"));
 	});
 	const changeReasonAcc = new Map<string, { slug: string; year: string; reason: string; partyLabels: string[] }>();
 	const recordChangeReason = (slug: string, year: string, partyLabel: string, reason: string) => {
@@ -491,6 +504,7 @@ export function buildHistoryTrendModel(params: {
 	readonly activeContest: PartySeries["contest"];
 	readonly selectedElectionSlug?: string;
 	readonly mode?: "history" | "start";
+	readonly releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	readonly locale: Locale;
@@ -501,6 +515,7 @@ export function buildHistoryTrendModel(params: {
 		activeContest,
 		selectedElectionSlug,
 		mode = "history",
+		releasePartyMarkers,
 		catalogue,
 		detailsBySlug,
 		locale,
@@ -518,6 +533,7 @@ export function buildHistoryTrendModel(params: {
 		turnoutPoints: history.turnout.points,
 		findings: history.findings?.find((f) => f.contest === activeContest),
 		selectedElectionSlug,
+		releasePartyMarkers,
 		catalogue,
 		detailsBySlug,
 		locale,
@@ -530,12 +546,24 @@ export function buildPlaceTrendModel(params: {
 	readonly placeDetail: PlaceDetail;
 	readonly activeKind: ElectionKind;
 	readonly activeContest: PartySeries["contest"];
+	readonly kindExtraKeys?: readonly string[];
+	readonly releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	readonly catalogue: Catalogue;
 	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
 }): TrendPanelsModel | null {
-	const { placeDetail, activeKind, activeContest, catalogue, detailsBySlug, locale, termTracker } = params;
+	const {
+		placeDetail,
+		activeKind,
+		activeContest,
+		kindExtraKeys,
+		releasePartyMarkers,
+		catalogue,
+		detailsBySlug,
+		locale,
+		termTracker,
+	} = params;
 	const kindEntry = placeDetail.kinds.find((k) => k.kind === activeKind) ?? placeDetail.kinds[0];
 	if (!kindEntry) return null;
 	return buildCoreTrendModel({
@@ -550,6 +578,8 @@ export function buildPlaceTrendModel(params: {
 		turnoutPoints: kindEntry.turnout.points,
 		findings: kindEntry.findings?.find((f) => f.contest === activeContest),
 		placeSlug: placeDetail.slug,
+		kindExtraKeys,
+		releasePartyMarkers,
 		catalogue,
 		detailsBySlug,
 		locale,

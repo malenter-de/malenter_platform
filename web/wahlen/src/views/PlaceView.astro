@@ -49,6 +49,7 @@ import {
 	buildPlaceMembershipRows,
 	formatDistrictNumbers,
 } from "../lib/places-view-models.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildPlaceChangesTableModel } from "../lib/series-tables.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import { buildPlaceTrendModel } from "../lib/trend-panels-models.ts";
@@ -65,10 +66,22 @@ interface Props {
 	turnoutHistory: TurnoutHistory;
 	activeKind?: ElectionKind;
 	activeContest?: PartySeries["contest"];
+	kindExtraKeys?: readonly string[];
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
-const { locale, catalogue, detailsBySlug, placeList, placeDetail, turnoutHistory, activeKind, activeContest } =
-	Astro.props;
+const {
+	locale,
+	catalogue,
+	detailsBySlug,
+	placeList,
+	placeDetail,
+	turnoutHistory,
+	activeKind,
+	activeContest,
+	kindExtraKeys,
+	releasePartyMarkers,
+} = Astro.props;
 const t = copy[locale];
 const fr = t.findings.rows;
 const tr = t.findings.trends;
@@ -186,6 +199,8 @@ const trendModel = resolvedKind
 			placeDetail,
 			activeKind: resolvedKind,
 			activeContest: resolvedContest,
+			kindExtraKeys,
+			releasePartyMarkers,
 			catalogue,
 			detailsBySlug,
 			locale,

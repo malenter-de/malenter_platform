@@ -175,9 +175,9 @@ test("end labels never overlap even when multiple series finish at identical per
 		);
 	}
 
-	// Distinct dash patterns and marker shapes differentiate series beyond colour.
-	const styles = new Set(layout.series.map((s) => `${s.dashArray ?? "solid"}|${s.markerShape}`));
-	assert.equal(styles.size, 6, "Each series must receive a distinct dash + marker combination");
+	// Marker shapes differentiate series beyond colour.
+	const shapes = new Set(layout.series.map((s) => s.markerShape));
+	assert.equal(shapes.size, 6, "Each series must receive its own marker shape");
 });
 
 test("a series ending before the latest date keeps its year suffix and a leader line to the right column", () => {
@@ -301,7 +301,6 @@ test("F6: narrow split charts preserve canonical break numbers and dash/marker s
 	assert.equal(narrowExtra.breaks.length, 1);
 	assert.equal(narrowExtra.breaks[0].number, 1, "P7's break badge in extra chart must stay #1");
 	assert.equal(narrowExtra.series[0].styleIndex, wide.series[6].styleIndex, "Extra chart must not restart styles at 0");
-	assert.equal(narrowExtra.series[0].dashArray, wide.series[6].dashArray);
 	assert.equal(narrowExtra.series[0].markerShape, wide.series[6].markerShape);
 });
 

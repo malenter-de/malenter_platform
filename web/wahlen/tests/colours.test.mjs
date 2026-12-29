@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import {
 	indexParties,
-	KIND_COLOUR_CLASSES,
 	KNOWN_PARTY_KEYS,
 	resolvePartyColourClass,
+	TURNOUT_KIND_COLOUR_CLASS,
 } from "../src/lib/party-colours.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -120,12 +120,9 @@ test("every party colour and neutral clears >= 3:1 contrast against bg, surface 
 			}
 		}
 
-		// Verify election-kind line tokens, municipality comparison, and direct-vote bar token clear >= 3:1 in both themes.
-		const extraTokens = [
-			...Object.values(KIND_COLOUR_CLASSES).map((cls) => `--wa-${cls}`),
-			"--wa-compare-muni",
-			"--wa-dv-bar",
-		];
+		// Verify neutral turnout line token, municipality comparison, and direct-vote bar token clear >= 3:1 in both themes.
+		assert.equal(TURNOUT_KIND_COLOUR_CLASS, "turnout-kind");
+		const extraTokens = ["--wa-turnout-line", "--wa-compare-muni", "--wa-dv-bar"];
 		for (const tokenName of extraTokens) {
 			const colour = partyTok.get(tokenName);
 			assert.ok(colour, `${theme}: missing ${tokenName} in party-colours.css`);
@@ -135,6 +132,20 @@ test("every party colour and neutral clears >= 3:1 contrast against bg, surface 
 				const ratio = contrastRatio(colour, bg);
 				assert.ok(ratio >= 3.0, `${theme}: ${tokenName} vs ${g} contrast ${ratio.toFixed(2)}:1 must be >= 3.0:1`);
 			}
+		}
+
+		// Verify surface text on every party fill clears >= 4.5:1 (for seat strip counts in both themes).
+		const surface = arboTok.get("--arbo-surface");
+		assert.ok(surface, `${theme}: missing --arbo-surface`);
+		for (const key of keysToCheck) {
+			const tokenName = `--wa-party-${key}`;
+			const fill = partyTok.get(tokenName);
+			assert.ok(fill, `${theme}: missing ${tokenName}`);
+			const ratio = contrastRatio(surface, fill);
+			assert.ok(
+				ratio >= 4.5,
+				`${theme}: --arbo-surface on ${tokenName} contrast ${ratio.toFixed(2)}:1 must be >= 4.5:1 for seat strip numbers`,
+			);
 		}
 	}
 });

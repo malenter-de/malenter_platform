@@ -1,110 +1,311 @@
 ---
-// Compact turnout card for the Start page: small multi-kind line chart, latest
-// values in text for every kind, and link to the full turnout page.
+// Compact turnout rows card for the Start page (Concept 3.6 & Brief Req 4):
+// one neutral colour, name of the kind, small 0–100% line over the common
+// years (with dotted reference area where available), last value & year,
+// Germany's value beside it where there is one, and link to /wahlbeteiligung/.
 import { copy } from "../../copy/index.ts";
 import type { HomeTurnoutSummary } from "../../lib/history-view-models.ts";
 import { turnoutPath } from "../../lib/pages.ts";
-import { annotateLineChartBreaks } from "../../lib/term-annotations.ts";
 import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
+import { joinList } from "../../lib/sentence-format.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
-import LineChart from "../LineChart.svelte";
 import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
-	municipality: string;
 	turnoutSummary: HomeTurnoutSummary;
 	termTracker?: PageTermTracker;
 }
 
-const { locale, municipality, turnoutSummary, termTracker: sharedTracker } = Astro.props;
+const { locale, turnoutSummary, termTracker: sharedTracker } = Astro.props;
 const t = copy[locale];
 const termTracker = sharedTracker ?? createPageTermTracker(locale, "home-turnout");
-const turnoutHeading = turnoutSummary.earliestYear
-	? fill(t.home.turnoutHeadingSince, { year: turnoutSummary.earliestYear })
-	: t.home.turnoutHeading;
+
+const scaleNote =
+	turnoutSummary.earliestYear && turnoutSummary.latestYear
+		? turnoutSummary.earliestYear === turnoutSummary.latestYear
+			? fill(t.home.turnoutRowsScaleSingleYear, { year: turnoutSummary.earliestYear })
+			: fill(t.home.turnoutRowsScaleNote, {
+					from: turnoutSummary.earliestYear,
+					to: turnoutSummary.latestYear,
+				})
+		: null;
 ---
 
 <section class="home-turnout-card arbo-surface" aria-labelledby="home-turnout-heading" data-home-turnout-card>
-	<div class="home-turnout-head">
-		<h2 id="home-turnout-heading" class="display-md">
-			{turnoutHeading}
-		</h2>
-		<a class="text-link" href={turnoutPath(locale)} data-home-turnout-link>
-			{t.home.turnoutDetailLink}&#x2060;<span aria-hidden="true">›</span>
-		</a>
-	</div>
+	<h2 id="home-turnout-heading" class="display-md">
+		{t.home.turnoutHeading}
+	</h2>
 
-	{turnoutSummary.series.length > 0 && (
-		<LineChart
-			series={turnoutSummary.series}
-			timelineDates={turnoutSummary.timelineDates}
-			compact={true}
-			forceYMax={100}
-			ariaLabel={fill(t.home.turnoutMiniAria, { municipality })}
-			breakAnnotations={annotateLineChartBreaks({
-				series: turnoutSummary.series,
-				compact: true,
-				timelineDates: turnoutSummary.timelineDates,
-				tracker: termTracker,
-			})}
-		/>
+	{turnoutSummary.headlineSentence && (
+		<p class="wa-finding home-turnout-finding" data-home-turnout-sentence>
+			<TermText segments={annotateTextWithTerms(turnoutSummary.headlineSentence, termTracker)} />
+		</p>
 	)}
 
-	{turnoutSummary.lastValues.length > 0 && (
-		<ul class="home-turnout-values tnum" data-home-turnout-values>
-			{turnoutSummary.lastValues.map((item) => (
-				<li class="home-turnout-item">
-					<span class={`top-dot ${item.colourClass}`} aria-hidden="true"></span>
-					<span>
-						<TermText segments={annotateTextWithTerms(item.text, termTracker)} />
+	{turnoutSummary.rows.length > 0 && (
+		<ul class="home-turnout-rows tnum" data-home-turnout-rows>
+			{turnoutSummary.rows.map((row) => (
+				<li class="ht-row" data-home-turnout-row={row.kind}>
+					<span class="ht-kind">
+						<TermText segments={annotateTextWithTerms(row.label, termTracker)} />
+					</span>
+					<div class="ht-plot" aria-hidden="true">
+						<svg class="ht-svg" viewBox={row.sparkline.viewBox} aria-hidden="true" focusable="false">
+							{row.sparkline.gridYs.map((gy, gIdx) => (
+								<line class={gIdx === 0 ? "ht-grid-base" : "ht-grid-line"} x1="0" x2="140" y1={gy} y2={gy} />
+							))}
+							{row.sparkline.refSegments.map((seg) => (
+								<path class="ht-line-ref" d={seg} />
+							))}
+							{row.sparkline.refIsolatedPoints.map((pt) => (
+								<circle class="ht-dot-ref" cx={pt.x} cy={pt.y} r="1.8" />
+							))}
+							{row.sparkline.ownSegments.map((seg) => (
+								<path class="ht-line-own" d={seg} />
+							))}
+							{row.sparkline.ownPoints.map((pt) => (
+								<circle class="ht-dot-own" cx={pt.x} cy={pt.y} r="2.1" />
+							))}
+						</svg>
+					</div>
+					<span class="ht-val">
+						<strong class="ht-pct">{row.lastValueText}</strong>
+						<span class="ht-year">{row.lastYear}</span>
+						{row.refText && <span class="ht-ref">{row.refText}</span>}
 					</span>
 				</li>
 			))}
 		</ul>
 	)}
+
+	{scaleNote && (
+		<p class="ht-key">
+			<span>{scaleNote}</span>
+			{turnoutSummary.referenceAreaNames.length > 0 && (
+				<span class="ht-key-ref">
+					<svg class="ht-legend-svg" viewBox="0 0 20 6" width="20" height="6" aria-hidden="true" focusable="false">
+						<line class="ht-legend-ref-line" x1="1" y1="3" x2="19" y2="3" />
+					</svg>
+					<span>
+						{fill(t.home.turnoutRowsRefLegend, { area: joinList(turnoutSummary.referenceAreaNames, locale) })}
+					</span>
+				</span>
+			)}
+		</p>
+	)}
+
+	{turnoutSummary.ballotBoxLines.map((line) => (
+		<p class="ht-note" data-home-turnout-ballot-box>
+			<TermText segments={annotateTextWithTerms(line, termTracker)} />
+		</p>
+	))}
+
+	{turnoutSummary.omittedNotes.map((note) => (
+		<p class="ht-note" data-home-turnout-omitted>
+			<TermText segments={annotateTextWithTerms(note, termTracker)} />
+		</p>
+	))}
+
+	<p class="ht-foot">
+		<a class="text-link" href={turnoutPath(locale)} data-home-turnout-link>
+			{t.home.turnoutDetailLink}&#x2060;<span aria-hidden="true">›</span>
+		</a>
+	</p>
 </section>
 
 <style>
 .home-turnout-card {
-	padding: clamp(0.95rem, 2.5vw, 1.4rem);
-	display: grid;
-	align-content: start;
-	gap: 0.7rem;
+	padding: clamp(0.85rem, 2.2vw, 1.35rem);
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
 	min-width: 0;
 }
 
-.home-turnout-head {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 0.3rem 0.9rem;
+.home-turnout-finding {
+	font-size: 0.93rem;
 }
 
-.home-turnout-values {
+.home-turnout-rows {
 	margin: 0;
-	padding: 0.6rem 0 0;
-	border-top: 1px solid var(--arbo-hairline);
+	padding: 0;
 	list-style: none;
 	display: grid;
+	/* One set of columns for all rows, so the lines stand exactly below each other. */
+	grid-template-columns: minmax(4.7rem, auto) minmax(0, 1fr) minmax(5.2rem, auto);
+	column-gap: 0.55rem;
+	flex: 1;
+	align-content: space-between;
+}
+
+.ht-row {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+	padding-block: 0.36rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.ht-row:last-child {
+	border-bottom: 0;
+}
+
+.ht-kind {
+	font-weight: 600;
+	font-size: 0.88rem;
+	color: var(--ink);
+	line-height: 1.2;
+}
+
+.ht-plot {
+	min-width: 0;
+}
+
+.ht-svg {
+	display: block;
+	width: 100%;
+	height: 2.1rem;
+	overflow: visible;
+}
+
+.ht-grid-line {
+	stroke: var(--arbo-hairline);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+
+.ht-grid-base {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+
+.ht-line-own {
+	fill: none;
+	stroke: var(--wa-turnout-line);
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.ht-dot-own {
+	fill: var(--wa-turnout-line);
+}
+
+.ht-line-ref {
+	fill: none;
+	stroke: var(--muted);
+	stroke-width: 1.6;
+	stroke-dasharray: 0.1 4.4;
+	stroke-linecap: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.ht-dot-ref {
+	fill: var(--muted);
+}
+
+.ht-val {
+	display: grid;
+	justify-items: end;
+	text-align: right;
+	line-height: 1.15;
+}
+
+.ht-pct {
+	font-weight: 700;
+	font-size: 0.94rem;
+	color: var(--ink);
+	white-space: nowrap;
+}
+
+.ht-year {
+	font-size: 0.74rem;
+	color: var(--muted);
+}
+
+.ht-ref {
+	font-size: 0.71rem;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.ht-key {
+	margin: 0.1rem 0 0;
+	font-size: 0.76rem;
+	color: var(--muted);
+	line-height: 1.35;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 0.65rem;
+}
+
+.ht-key-ref {
+	display: inline-flex;
+	align-items: center;
 	gap: 0.3rem;
 }
 
-.home-turnout-item {
-	display: flex;
-	align-items: baseline;
-	gap: 0.45rem;
-	font-size: 0.86rem;
-	color: var(--ink);
+.ht-legend-svg {
+	flex: none;
+	overflow: visible;
 }
 
-.top-dot {
-	flex: none;
-	width: 0.65rem;
-	height: 0.65rem;
-	border-radius: 2px;
-	background: var(--wa-party-color);
+.ht-legend-ref-line {
+	stroke: var(--muted);
+	stroke-width: 2;
+	stroke-dasharray: 0.1 4.5;
+	stroke-linecap: round;
+}
+
+.ht-note {
+	margin: 0;
+	font-size: 0.78rem;
+	color: var(--muted);
+	line-height: 1.35;
+}
+
+.ht-foot {
+	margin: auto 0 0;
+	padding-top: 0.1rem;
+}
+
+@media (max-width: 23rem) {
+	.home-turnout-rows {
+		grid-template-columns: minmax(4.2rem, auto) minmax(0, 1fr) minmax(4.5rem, auto);
+		column-gap: 0.4rem;
+	}
+	.ht-kind {
+		font-size: 0.82rem;
+	}
+	.ht-pct {
+		font-size: 0.86rem;
+	}
+	.ht-ref {
+		font-size: 0.68rem;
+		/* A long name wraps, so the line beside it keeps its width. */
+		max-width: 6.2rem;
+		white-space: normal;
+	}
+}
+
+@media (forced-colors: active) {
+	.ht-line-own {
+		stroke: CanvasText;
+	}
+	.ht-dot-own {
+		fill: CanvasText;
+	}
+	.ht-line-ref {
+		stroke: GrayText;
+	}
+	.ht-dot-ref {
+		fill: GrayText;
+	}
 }
 </style>

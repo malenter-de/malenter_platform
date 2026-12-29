@@ -119,6 +119,28 @@ export interface TrendShareLayout {
 
 export interface TrendShareLayoutOptions {
 	readonly percentSuffix?: string;
+	readonly forceScaleMax?: number;
+}
+
+export interface TurnoutSparklineRowInput {
+	readonly id: string;
+	readonly ownPoints: readonly TrendPointGeometryInput[];
+	readonly referencePoints?: readonly TrendPointGeometryInput[];
+}
+
+export interface LayoutTurnoutSparkline {
+	readonly id: string;
+	readonly viewBox: string;
+	readonly gridYs: readonly number[];
+	readonly ownSegments: readonly string[];
+	readonly ownPoints: readonly LayoutTrendPoint[];
+	readonly refSegments: readonly string[];
+	readonly refIsolatedPoints: readonly LayoutTrendPoint[];
+}
+
+/** Order ISO dates chronologically for visual X-axis placement (zero arithmetic in callers). */
+export function sortDatesChronologically(dates: readonly string[]): string[] {
+	return [...new Set(dates)].sort((a, b) => parseIsoDateUtc(a) - parseIsoDateUtc(b));
 }
 
 // Tall plot viewBox (240 x 178, aspect ~0.742) guarantees >= 88 px height on
@@ -261,7 +283,7 @@ export function computeTrendShareLayout(
 		}
 	}
 
-	const scaleMax = chooseShareScaleMax(maxVal);
+	const scaleMax = options?.forceScaleMax ?? chooseShareScaleMax(maxVal);
 	const plotLeft = SHARE_PAD_X;
 	const plotRight = SHARE_W - SHARE_PAD_X;
 	const plotWidth = plotRight - plotLeft;

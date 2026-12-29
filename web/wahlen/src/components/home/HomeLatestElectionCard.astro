@@ -3,7 +3,8 @@
 // opens with headline finding sentences, counting basis directly above the
 // unified PartyRows component, and link to the full result.
 import { copy } from "../../copy/index.ts";
-import type { Catalogue, ElectionDetail, ElectionRef } from "../../lib/api/client.ts";
+import type { Catalogue, ElectionDetail, ElectionRef, History } from "../../lib/api/client.ts";
+import type { MarkerShape } from "../../lib/chart-types.ts";
 import { buildContestSentences } from "../../lib/finding-sentences.ts";
 import { formatIsoDate } from "../../lib/format.ts";
 import { contestDisplayLabel, electionPath, pickLeadingContestIndex } from "../../lib/pages.ts";
@@ -21,10 +22,20 @@ interface Props {
 	catalogue: Catalogue;
 	latestRef: ElectionRef;
 	latestDetail: ElectionDetail;
+	municipalHistory?: History;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	termTracker?: PageTermTracker;
 }
 
-const { locale, catalogue, latestRef, latestDetail, termTracker: sharedTracker } = Astro.props;
+const {
+	locale,
+	catalogue,
+	latestRef,
+	latestDetail,
+	municipalHistory,
+	releasePartyMarkers,
+	termTracker: sharedTracker,
+} = Astro.props;
 const t = copy[locale];
 const fr = t.findings.rows;
 const dataLang = locale === "de" ? undefined : "de";
@@ -121,6 +132,9 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 		<SeatsSummary
 			seats={latestDetail.seats}
 			parties={catalogue.parties}
+			locale={locale}
+			municipalHistory={municipalHistory}
+			releasePartyMarkers={releasePartyMarkers}
 			heading={t.election.seatsHeading}
 			summaryLine={fill(t.election.seatsSummary, {
 				total: latestDetail.seats.total,
@@ -145,11 +159,24 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 
 <style>
 .latest-card {
-	padding: clamp(0.95rem, 2.5vw, 1.45rem);
-	display: grid;
-	gap: 0.7rem;
-	align-content: start;
+	padding: clamp(0.8rem, 2vw, 1.25rem);
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
 	min-width: 0;
+}
+
+.latest-card :global(.pr-row) {
+	padding-block: 0.18rem 0.16rem;
+	row-gap: 0.14rem;
+}
+
+.latest-card :global(.pr-bar-track.has-ref-headroom) {
+	padding-top: 7px;
+}
+
+.latest-card :global(.pr-meta) {
+	line-height: 1.18;
 }
 
 .latest-head {
@@ -176,6 +203,7 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 }
 
 .latest-foot {
+	margin-top: auto;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;

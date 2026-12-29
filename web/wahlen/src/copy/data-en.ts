@@ -16,9 +16,6 @@ export const dataEn: DataCopy = {
 		"This release currently ships only the frozen read-API JSON answers (plus CSV tables directly on the individual election, place and history pages). Full CSV and Parquet dataset files are not included in this archive yet.",
 	downloadsEmptyReleaseLink: "Open release {tag} on {host}",
 	downloadsEmptyLeaving: "Leaves this portal.",
-	fileFormatLabel: "Format",
-	fileSizeLabel: "Size",
-	fileLicenceLabel: "Licence",
 	formats: {
 		csv: "CSV",
 		parquet: "Parquet",

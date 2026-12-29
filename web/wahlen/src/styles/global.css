@@ -7,8 +7,10 @@
 @import "./chart-interactive.css";
 @import "./party-rows.css";
 @import "./trend-panels.css";
+@import "./trend-change.css";
 @import "./places-strip.css";
 @import "./places-table.css";
+@import "./council.css";
 @import "./views.css";
 @import "./place-compact.css";
 
@@ -182,13 +184,8 @@
 
 @media (forced-colors: active) {
 	.seat-segment,
-	.row-dot,
 	.seat-mark-fill,
-	.seat-mark-ring,
-	.swatch-fill,
-	.swatch-ring,
-	.group-arc,
-	.chip-dot {
+	.group-arc {
 		forced-color-adjust: none;
 	}
 
@@ -201,9 +198,7 @@
 	.calendar-btn,
 	.subscribe-url,
 	.hemicycle-figure,
-	.elsewhere-card,
 	.coming-card,
-	.earlier-group-chip,
 	.dv-bar-track,
 	.dv-card,
 	.dv-result-box,

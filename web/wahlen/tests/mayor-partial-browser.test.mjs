@@ -336,12 +336,18 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 
 		const homeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
 		assert.match(homeHtml, /Stichwahl/, "latest run-off must show Stichwahl badge on Start");
-		assert.match(homeHtml, /580 Wählerinnen und Wähler/, "basis=unknown latest election must report counted voters");
+		assert.match(
+			homeHtml,
+			/data-home-turnout-omitted[\s\S]*Bürgermeisterwahl/,
+			"basis=unknown latest election must appear in Start omitted-turnout note",
+		);
 		assert.doesNotMatch(
 			homeHtml,
 			/laut amtlicher Datei nicht ausgewiesen/,
 			"M2: basis=unknown latest election must not claim source omits turnout",
 		);
+		const runoffHtml = await readFile(path.join(outDir, `wahl/${mayorRunoffRef.slug}/index.html`), "utf8");
+		assert.match(runoffHtml, /580 Wählerinnen und Wähler/, "basis=unknown election page must report counted voters");
 
 		const turnoutDeHtml = await readFile(path.join(outDir, "wahlbeteiligung/index.html"), "utf8");
 		assert.doesNotMatch(

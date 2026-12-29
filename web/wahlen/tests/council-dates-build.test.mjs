@@ -14,7 +14,7 @@ import {
 	parseComingEntries,
 	parseCouncilChanges,
 	parseCouncilElsewhere,
-	parseCouncilMembersTable,
+	parseCouncilMembersList,
 	parseCouncilSeatsSection,
 	parseEarlierCouncils,
 	parseMembersContactNote,
@@ -43,38 +43,46 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 		["de", deHtml],
 		["en", enHtml],
 	]) {
-		// Hemicycle figure is strictly decorative for screen readers; table carries the content.
-		assert.match(html, /data-hemicycle-figure[^>]*aria-hidden="true"|aria-hidden="true"[^>]*data-hemicycle-figure/);
-		assert.match(html, /data-council-seats-table/, `${label}: missing council seats table`);
-		assert.match(html, /data-council-as-of/, `${label}: missing last-checked date badge`);
+		// Hemicycle SVG is decorative (aria-hidden); legend and comparison table carry the content.
+		assert.match(
+			html,
+			/class="hemicycle-svg[^"]*"[^>]*aria-hidden="true"|aria-hidden="true"[^>]*class="hemicycle-svg[^"]*"/,
+		);
+		assert.match(html, /data-council-seats-table/, `${label}: missing council comparison table`);
+		assert.match(html, /data-council-as-of/, `${label}: missing last-checked date line`);
 
-		// 19 seat marks in the wide hemicycle, across 6 distinct shapes.
+		// 19 seat marks in the hemicycle, across 6 distinct shapes.
 		const seatMarks = [...html.matchAll(/data-seat-mark="([^"]+)"/g)].map((m) => m[1]);
 		assert.equal(seatMarks.length, 19, `${label}: expected 19 seat marks, got ${seatMarks.length}`);
 		assert.equal(new Set(seatMarks).size, 6, `${label}: expected 6 distinct seat shapes`);
 
-		// Majority number 10 marked on hemicycle and in seats summary.
-		assert.match(html, /Mehrheit: 10|Majority: 10/, `${label}: majority threshold missing`);
+		// Majority wording: "Für eine Mehrheit der Sitze braucht es 10." / "A majority of seats requires 10."
+		assert.match(
+			html,
+			label === "de" ? /Für eine Mehrheit der Sitze braucht es 10\./ : /A majority of seats requires 10\./,
+			`${label}: majority sentence wording missing`,
+		);
+		assert.match(html, /Mehrheit ab 10 Sitzen|Majority: 10|Majority from 10/, `${label}: majority SVG label missing`);
 
 		// All 6 groups including 1-seat FDP and party_key=null Bürgerforum Erlenhagen.
 		for (const group of ["CDU", "SPD", "Bürgerforum Erlenhagen", "UBE", "GRÜNE", "FDP"]) {
 			assert.ok(html.includes(group), `${label}: missing group "${group}"`);
 		}
 
-		// F5: missing direct_seats (null on FDP) renders hidden not-reported text matching missing `since`.
-		const fdpSeatRow = html.match(/data-council-seat-row="FDP"[\s\S]*?<\/tr>/)?.[0] ?? "";
-		assert.ok(fdpSeatRow.length > 0, `${label}: missing FDP seat row`);
+		// Group without party_key (Bürgerforum Erlenhagen) shows hidden not-reported text for previous council column.
+		const bfSeatRow = html.match(/data-council-seat-row="Bürgerforum Erlenhagen"[\s\S]*?<\/tr>/)?.[0] ?? "";
+		assert.ok(bfSeatRow.length > 0, `${label}: missing Bürgerforum Erlenhagen seat row`);
 		assert.match(
-			fdpSeatRow,
+			bfSeatRow,
 			/<span[^>]*aria-hidden="true"[^>]*>–<\/span>/,
-			`${label}: null direct_seats needs aria-hidden dash`,
+			`${label}: unmapped group previous column needs aria-hidden dash`,
 		);
 		assert.match(
-			fdpSeatRow,
+			bfSeatRow,
 			label === "de"
 				? /<span[^>]*class="sr-only[^"]*"[^>]*>keine Angabe<\/span>/
 				: /<span[^>]*class="sr-only[^"]*"[^>]*>not stated<\/span>/,
-			`${label}: null direct_seats must announce hidden not-reported wording`,
+			`${label}: unmapped group previous column must announce hidden not-reported wording`,
 		);
 
 		// Contact sentence present; no telephone, postal address, or email address in main content.
@@ -90,10 +98,10 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 		assert.doesNotMatch(html, /<a\b[^>]*>\s*Dirk Engel\s*<\/a>/);
 		assert.ok(html.includes("Dirk Engel"), `${label}: member without profile_url must still be listed`);
 
-		// Member without `since` (Svenja Brandt) must not show election date 2023-05-14 in its cell.
-		const brandtRow = html.match(/data-council-member="Svenja Brandt"[\s\S]*?<\/tr>/)?.[0] ?? "";
-		assert.ok(brandtRow.length > 0, `${label}: missing Svenja Brandt row`);
-		assert.doesNotMatch(brandtRow, /2023|14\.\s*Mai|14 May/, `${label}: null since must not show a date`);
+		// Member without `since` (Svenja Brandt) must not show election date 2023-05-14 in its line.
+		const brandtLine = html.match(/data-council-member="Svenja Brandt"[\s\S]*?<\/li>/)?.[0] ?? "";
+		assert.ok(brandtLine.length > 0, `${label}: missing Svenja Brandt line`);
+		assert.doesNotMatch(brandtLine, /2023|14\.\s*Mai|14 May/, `${label}: null since must not show a date`);
 
 		// Changes: dated notices + note-only change; leaving-portal notice beside external links;
 		// no departure reason or former member names.
@@ -103,11 +111,12 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 		assert.match(changesBlock, /Verlässt dieses Portal|Leaves this portal/i);
 		assert.doesNotMatch(changesBlock, /Rücktritt|verstorben|resign|deceased|died|ehemalig|former/i);
 
-		// Earlier councils: 2018 (official) and 2013 (archived on web.archive.org), no SVG/trend line.
+		// All councils as proportional seat strips (2023, 2018 official, 2013 archived on web.archive.org) with majority notches.
 		const earlierBlock = html.match(/data-council-earlier[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.ok(earlierBlock.includes("2018") && earlierBlock.includes("2013"));
+		assert.ok(earlierBlock.includes("2023") && earlierBlock.includes("2018") && earlierBlock.includes("2013"));
 		assert.ok(earlierBlock.includes("erlenhagen.example/wahlen/gw-2018.pdf"));
-		assert.doesNotMatch(earlierBlock, /<svg\b/i, `${label}: earlier councils must not render a trend chart`);
+		assert.match(earlierBlock, /data-strip-width="/, `${label}: seat strips must carry proportional width`);
+		assert.match(earlierBlock, /data-majority-pct="/, `${label}: seat strips must carry majority notch`);
 		if (label === "de") {
 			assert.ok(earlierBlock.includes("Archivierte amtliche Seite (web.archive.org)"));
 			assert.doesNotMatch(earlierBlock, /Amtliche Quelle 2013 auf web\.archive\.org/);
@@ -135,6 +144,13 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 
 	assert.ok(deHtml.includes("28. Februar 2026"));
 	assert.ok(enHtml.includes("28 February 2026"));
+
+	// Election page seats card: proportional seat bar with unified marker shapes, seats in words, folded table & CSV.
+	const gw23De = await readFile(path.join(distDir, "wahl/gemeindewahl-2023/index.html"), "utf8");
+	assert.match(gw23De, /data-seats-summary/);
+	assert.match(gw23De, /class="seat-bar-majority/);
+	assert.match(gw23De, /data-seats-words[\s\S]*CDU 6 Sitze, 4 direkt gewählt/);
+	assert.match(gw23De, /<details[^>]*data-seats-table-fold[^>]*>[\s\S]*<table[^>]*class="seats-table/);
 });
 
 test("F2 values: every seats row, CSV row, member row, change, earlier council, and coming entry matches fixture JSON in DE and EN", async () => {
@@ -156,16 +172,19 @@ test("F2 values: every seats row, CSV row, member row, change, earlier council, 
 		const councilHtml = await readFile(path.join(distDir, councilRel), "utf8");
 		const datesHtml = await readFile(path.join(distDir, datesRel), "utf8");
 
-		// 1. Seats table and CSV match every group's seats and direct_seats in exact order.
+		// 1. Comparison table and CSV match every group's current/previous seats and direct_seats.
 		const seats = parseCouncilSeatsSection(councilHtml);
+		const prevByKey = new Map(
+			(council.earlier[0]?.seats.groups ?? []).filter((g) => g.party_key).map((g) => [g.party_key, g.seats]),
+		);
 		assert.deepEqual(
 			seats.rows,
 			council.seats.groups.map((g) => ({
 				group: g.name,
-				seats: String(g.seats),
-				directSeats: g.direct_seats === null ? "–" : String(g.direct_seats),
+				currentSeats: String(g.seats),
+				previousSeats: g.party_key && prevByKey.has(g.party_key) ? String(prevByKey.get(g.party_key)) : "–",
 			})),
-			`${locale}: council seats table values mismatch`,
+			`${locale}: council comparison table values mismatch`,
 		);
 		assert.deepEqual(
 			seats.csvRows,
@@ -180,55 +199,62 @@ test("F2 values: every seats row, CSV row, member row, change, earlier council, 
 			`${locale}: council seats CSV values mismatch`,
 		);
 
-		// 2. Members table matches every member's name, profile href, group, role, since date & href.
-		const members = parseCouncilMembersTable(councilHtml);
-		assert.deepEqual(
-			members,
-			council.members.map((m) => ({
-				name: m.name,
-				profileHref: m.profile_url,
-				group: m.group,
-				role: m.role ? m.role[locale] : "–",
-				sinceText: m.since ? formatIsoDate(m.since, locale) : "–",
-				sinceIso: m.since,
-				sinceHref: m.since ? m.since_url : null,
-			})),
-			`${locale}: council members table values mismatch`,
-		);
+		// 2. Grouped members list matches every member's name, profile href, group, role, and non-election since date/href.
+		const members = parseCouncilMembersList(councilHtml);
+		assert.equal(members.length, council.members.length, `${locale}: member count mismatch`);
+		for (const m of council.members) {
+			const rendered = members.find((r) => r.name === m.name);
+			assert.ok(rendered, `${locale}: missing member ${m.name}`);
+			assert.equal(rendered.profileHref, m.profile_url, `${locale}: profile href for ${m.name}`);
+			assert.equal(rendered.group, m.group, `${locale}: group for ${m.name}`);
+			if (m.role) assert.ok(rendered.subText.includes(m.role[locale]), `${locale}: role for ${m.name}`);
+			if (m.since === null) {
+				assert.ok(rendered.subText.includes(t.council.memberSinceUnknown), `${locale}: unknown since for ${m.name}`);
+			} else if (m.since !== "2023-05-14") {
+				assert.ok(
+					rendered.subText.includes(formatIsoDate(m.since, locale)),
+					`${locale}: non-election since date for ${m.name}`,
+				);
+				assert.equal(rendered.sinceHref, m.since_url, `${locale}: since href for ${m.name}`);
+			}
+		}
 
-		// 3. Changes list matches every date, group, notice href, and note.
+		// 3. Compact changes list matches every date, group, notice href, and note.
 		const changes = parseCouncilChanges(councilHtml);
-		assert.deepEqual(
-			changes,
-			council.changes.map((ch) => ({
-				dateText: ch.date ? formatIsoDate(ch.date, locale) : t.council.changeUndated,
-				dateIso: ch.date,
-				group: ch.group,
-				sourceHref: ch.source_url,
-				note: ch.note ? ch.note[locale] : null,
-			})),
-			`${locale}: council changes values mismatch`,
-		);
+		assert.equal(changes.length, council.changes.length, `${locale}: changes count mismatch`);
+		for (const [idx, ch] of council.changes.entries()) {
+			const rendered = changes[idx];
+			assert.equal(rendered.dateIso, ch.date, `${locale}: change ${idx} dateIso`);
+			assert.ok(rendered.text.includes(ch.group), `${locale}: change ${idx} group`);
+			assert.equal(rendered.sourceHref, ch.source_url, `${locale}: change ${idx} sourceHref`);
+			assert.equal(rendered.note, ch.note ? ch.note[locale] : null, `${locale}: change ${idx} note`);
+		}
 
-		// 4. Earlier councils match every year, total, group seat count, and source href.
+		// 4. Earlier council strips match every year, total, group seat count, and source href.
 		const earlier = parseEarlierCouncils(councilHtml);
 		assert.deepEqual(
 			earlier,
 			council.earlier.map((e) => ({
 				year: isoYear(e.date),
-				totalText: t.home.seatsSummary.replace("{total}", String(e.seats.total)),
+				titleText: `${isoYear(e.date)} · ${fill(t.council.stripRowMeta, {
+					total: String(e.seats.total),
+					majority: String(e.seats.majority),
+				})}`,
 				groups: e.seats.groups.map((g) => ({ name: g.name, seats: String(g.seats) })),
 				sourceHref: e.source_url,
 			})),
 			`${locale}: earlier councils values mismatch`,
 		);
 
-		// 5. Members contact-details sentence matches copy with the resolved official host (M2).
+		// 5. Members default/contact sentence matches copy with election date & official host.
 		const firstProfile = council.members.find((m) => m.profile_url !== null)?.profile_url ?? council.source_url;
 		assert.equal(
 			parseMembersContactNote(councilHtml),
-			fill(t.council.membersContactNote, { host: urlHost(firstProfile) }),
-			`${locale}: members contact-details sentence mismatch`,
+			fill(t.council.membersDefaultNote, {
+				date: formatIsoDate("2023-05-14", locale),
+				host: urlHost(firstProfile),
+			}),
+			`${locale}: members note mismatch`,
 		);
 
 		// 6. Four elsewhere cards match level, localised level label, title, and href (M2).

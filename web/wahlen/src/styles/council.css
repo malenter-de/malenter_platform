@@ -1,0 +1,501 @@
+/* Styles for the municipal council page (/gemeindevertretung/, /en/municipal-council/).
+   Scoped under .council-section so rules stay isolated from other views. */
+
+.council-section {
+	padding-block: clamp(0.6rem, 1.8vw, 1.5rem) clamp(0.85rem, 2.2vw, 1.8rem);
+}
+
+.council-section .council-stack {
+	gap: clamp(0.55rem, 1.5vw, 1.1rem);
+}
+
+.council-section .council-header {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.council-section .council-header h1 {
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.council-section .council-sub {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.council-section .council-top-pair {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: clamp(0.55rem, 1.5vw, 1.1rem);
+}
+
+.council-section .council-card {
+	min-width: 0;
+	padding: clamp(0.7rem, 2vw, 1.3rem);
+	display: grid;
+	align-content: start;
+	gap: 0.45rem;
+}
+
+.council-section .card-note {
+	margin: 0;
+	max-width: 70ch;
+	font-size: 0.84rem;
+	color: var(--muted);
+	line-height: 1.4;
+}
+
+.council-section .council-table-wrap {
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.council-section .council-compare-table {
+	border-collapse: collapse;
+	width: 100%;
+	font-size: 0.88rem;
+}
+
+.council-section .council-compare-table th,
+.council-section .council-compare-table td {
+	padding: 0.32rem 0.3rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	line-height: 1.25;
+}
+
+.council-section .council-compare-table thead th {
+	color: var(--muted);
+	font-size: 0.8rem;
+	font-weight: 600;
+	border-bottom-color: var(--arbo-border-strong);
+}
+
+.council-section .council-compare-table tfoot th,
+.council-section .council-compare-table tfoot td {
+	border-top: 1px solid var(--arbo-border-strong);
+	border-bottom: 0;
+	padding-top: 0.5rem;
+}
+
+.council-section .col-group,
+.council-section .cell-group {
+	text-align: left;
+	padding-left: 0;
+}
+
+.council-section .cell-group {
+	display: flex;
+	align-items: center;
+	gap: 0.42rem;
+	font-weight: 560;
+	color: var(--ink);
+}
+
+.council-section .shape-spacer {
+	display: inline-block;
+	width: 13px;
+	flex: none;
+}
+
+.council-section .col-num,
+.council-section .cell-num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.council-section .cell-strong {
+	font-weight: 700;
+	color: var(--ink);
+}
+
+.council-section .cell-muted {
+	color: var(--muted);
+	font-size: 0.84rem;
+}
+
+.council-section .compare-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.15rem 1.1rem;
+}
+
+.council-section .csv-link {
+	font-size: 0.86rem;
+	font-weight: 540;
+}
+
+.council-section .strip-key {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.9rem;
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+
+.council-section .strip-key-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.council-section .strip-key-notch {
+	display: inline-block;
+	width: 3px;
+	height: 0.85rem;
+	background: var(--ink);
+}
+
+.council-section .strips-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.6rem;
+}
+
+.council-section .older-strips-list {
+	padding-top: 0.55rem;
+}
+
+.council-section .strip-item {
+	display: grid;
+	gap: 0.2rem;
+}
+
+.council-section .strip-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.15rem 0.75rem;
+}
+
+.council-section .strip-title {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--ink);
+}
+
+.council-section .strip-year-link {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+}
+
+.council-section .strip-source-link {
+	font-size: 0.78rem;
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+}
+
+.council-section .seat-strip-track {
+	width: 100%;
+	padding-block: 4px;
+}
+
+.council-section .seat-strip-bar {
+	position: relative;
+	display: flex;
+	gap: 2px;
+	height: 1.55rem;
+	min-width: 0;
+}
+
+.council-section .seat-strip-seg {
+	container-type: inline-size;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.2rem;
+	min-width: 14px;
+	background: var(--wa-party-color);
+	color: var(--surface);
+	font-weight: 680;
+	font-size: 0.8rem;
+	border-radius: 3px;
+	overflow: hidden;
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
+}
+
+.council-section .seg-icon {
+	display: none;
+	flex: none;
+	align-items: center;
+}
+
+/* A mark and one digit need 21 px; two digits only ever stand in far wider segments. */
+@container (min-width: 22px) {
+	.council-section .seg-icon {
+		display: inline-flex;
+	}
+}
+
+.council-section .seg-count {
+	line-height: 1;
+}
+
+.council-section .seat-strip-majority {
+	position: absolute;
+	top: -5px;
+	bottom: -5px;
+	width: 3px;
+	margin-left: -1.5px;
+	background: linear-gradient(var(--ink) 0 5px, transparent 5px calc(100% - 5px), var(--ink) calc(100% - 5px));
+	pointer-events: none;
+}
+
+.council-section .strip-foot {
+	margin: 0;
+	font-size: 0.8rem;
+	color: var(--muted);
+	line-height: 1.45;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.1rem 0.2rem;
+}
+
+.council-section .strip-foot-item {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.22rem;
+	max-width: 100%;
+	overflow-wrap: break-word;
+}
+
+.council-section .strip-foot-seats {
+	white-space: nowrap;
+}
+
+.council-section .strip-sep {
+	margin-inline: 0.15rem;
+}
+
+.council-section .members-groups-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.5rem 2rem;
+	align-items: start;
+}
+
+.council-section .member-group {
+	display: grid;
+	gap: 0.1rem;
+}
+
+.council-section .member-group-head {
+	margin: 0.1rem 0 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	font-size: 0.9rem;
+	font-weight: 660;
+	color: var(--ink);
+}
+
+.council-section .member-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+}
+
+.council-section .member-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: 0.45rem;
+	row-gap: 0.02rem;
+	padding-block: 0.06rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	font-size: 0.88rem;
+	line-height: 1.25;
+}
+
+.council-section .member-line:last-child {
+	border-bottom: 0;
+}
+
+.council-section .member-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.council-section .member-link:hover {
+	color: var(--blue-hover);
+}
+
+.council-section .member-sub {
+	font-size: 0.78rem;
+	color: var(--muted);
+}
+
+.council-section .member-since-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.council-section .changes-compact-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.2rem;
+	font-size: 0.86rem;
+	line-height: 1.35;
+}
+
+.council-section .change-notice-wrap {
+	display: inline-block;
+	white-space: nowrap;
+}
+
+.council-section .change-notice-link {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+}
+
+.council-section .source-inline-link {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	display: inline;
+}
+
+.council-section .change-inline-note {
+	color: var(--muted);
+}
+
+.council-section .elsewhere-grid {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+	gap: 0.35rem 0.85rem;
+}
+
+.council-section .elsewhere-item {
+	display: grid;
+	gap: 0.04rem;
+	padding: 0.3rem 0;
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.council-section .elsewhere-level {
+	font-size: 0.74rem;
+	font-weight: 640;
+	color: var(--area-text);
+}
+
+.council-section .elsewhere-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	color: var(--blue);
+	font-size: 0.88rem;
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.council-section .elsewhere-host {
+	font-size: 0.76rem;
+	color: var(--muted);
+}
+
+.council-section .source-box {
+	padding: 0.75rem 1rem;
+	display: grid;
+	gap: 0.25rem;
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.council-section .source-heading {
+	margin: 0;
+	font-size: 0.96rem;
+	font-weight: 620;
+	color: var(--ink);
+}
+
+.council-section .source-line,
+.council-section .leaving-note {
+	margin: 0;
+}
+
+.council-section .leaving-note {
+	font-size: 0.76rem;
+	color: var(--muted);
+}
+
+@media (min-width: 48rem) {
+	.council-section .members-groups-grid {
+		display: block;
+		columns: 2;
+		column-gap: 2rem;
+	}
+
+	.council-section .member-group {
+		break-inside: avoid;
+		margin-bottom: 0.75rem;
+	}
+}
+
+@media (min-width: 60rem) {
+	.council-section .council-top-pair {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: stretch;
+	}
+}
+
+@media print {
+	.council-section .csv-link {
+		display: none;
+	}
+
+	.council-section .council-card {
+		break-inside: avoid;
+	}
+}
+
+@media (forced-colors: active) {
+	.council-section .seat-strip-seg {
+		background: CanvasText;
+		color: Canvas;
+		forced-color-adjust: none;
+	}
+
+	.council-section .seat-strip-majority,
+	.council-section .strip-key-notch {
+		background: CanvasText;
+	}
+}

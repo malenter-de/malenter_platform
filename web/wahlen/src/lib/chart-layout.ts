@@ -1,26 +1,23 @@
-// Pure SVG geometry and label-placement engine for LineChart.svelte.
+// Pure SVG geometry and label-placement engine for TrendAllInOne (LineChartSvg.svelte).
 // Permitted by scripts/check-no-arithmetic.mjs solely to compute visual
 // positions: proportional date-to-X coordinates, Y-axis scale and ticks,
 // straight polyline segments (never smoothed), deduplicated break markers,
-// non-overlapping end-label lanes, and interactive year hit targets.
+// and non-overlapping end-label lanes.
 // Never computes sums, shares, changes, or vote counts.
 
 import type {
 	ChartLayout,
 	ChartLayoutOptions,
 	ChartSeriesInput,
-	ChartYearTargetInput,
 	LayoutBreak,
 	LayoutEndLabel,
 	LayoutPoint,
 	LayoutSeries,
-	LayoutYearTarget,
 	MarkerShape,
 } from "./chart-types.ts";
 
 export type * from "./chart-types.ts";
 
-const REFERENCE_DASH_PATTERN = "6 4";
 const MARKER_SHAPES: readonly MarkerShape[] = [
 	"circle",
 	"square",
@@ -181,38 +178,6 @@ function buildXTicks(sortedDates: readonly string[], xForTime: (t: number) => nu
 		sortedDates.map((date) => ({ date, year: date.slice(0, 4), x: round1(xForTime(parseIsoDateUtc(date))) })),
 		minTickGap,
 	);
-}
-
-function buildYearTargets(
-	inputs: readonly ChartYearTargetInput[] | undefined,
-	xForTime: (t: number) => number,
-	plotLeft: number,
-	plotRight: number,
-	svgWidth: number,
-	minHitWidth: number,
-): LayoutYearTarget[] {
-	if (!inputs || inputs.length === 0) return [];
-	const ordered = [...inputs]
-		.map((item) => ({ ...item, time: parseIsoDateUtc(item.date), x: round1(xForTime(parseIsoDateUtc(item.date))) }))
-		.sort((a, b) => a.time - b.time || a.key.localeCompare(b.key));
-
-	const boundaries = Array.from({ length: ordered.length + 1 }, (_, i) =>
-		i === 0
-			? round1(Math.max(0, Math.min(plotLeft - 14, ordered[0].x - minHitWidth / 2)))
-			: i === ordered.length
-				? round1(Math.min(svgWidth, Math.max(plotRight + 14, ordered[i - 1].x + minHitWidth / 2)))
-				: round1((ordered[i - 1].x + ordered[i].x) / 2),
-	);
-
-	return ordered.map((item, i) => ({
-		key: item.key,
-		date: item.date,
-		year: item.year,
-		x: item.x,
-		hitX: boundaries[i],
-		hitWidth: round1(Math.max(1, boundaries[i + 1] - boundaries[i])),
-		ariaLabel: item.ariaLabel,
-	}));
 }
 
 interface PendingLabel {
@@ -407,14 +372,6 @@ export function computeLineChartLayout(
 	const yForValue = (v: number): number => round1(plotBottom - (Math.max(0, Math.min(yMax, v)) / yMax) * plotHeight);
 
 	const xTicks = buildXTicks(sortedDates, xForTime, options.minTickGap);
-	const yearTargets = buildYearTargets(
-		options.yearTargets,
-		xForTime,
-		plotLeft,
-		plotRight,
-		options.width,
-		options.minHitWidth ?? 26,
-	);
 
 	const breakAccumulator = new Map<
 		string,
@@ -436,8 +393,6 @@ export function computeLineChartLayout(
 	for (let sIdx = 0; sIdx < seriesInput.length; sIdx++) {
 		const s = seriesInput[sIdx];
 		const styleIdx = (s.styleIndex ?? sIdx + (options.styleOffset ?? 0)) % MARKER_SHAPES.length;
-		// Lines are drawn solid; dashes stay only for the municipality beside a place.
-		const dashArray = s.dashed ? REFERENCE_DASH_PATTERN : null;
 		const markerShape = MARKER_SHAPES[styleIdx] ?? "circle";
 
 		const layoutPoints: LayoutPoint[] = [];
@@ -515,7 +470,6 @@ export function computeLineChartLayout(
 			fullName: s.fullName ?? s.label,
 			colourClass: s.colourClass,
 			styleIndex: styleIdx,
-			dashArray,
 			markerShape,
 			segments,
 			points: layoutPoints,
@@ -592,7 +546,6 @@ export function computeLineChartLayout(
 		yMax,
 		yTicks,
 		xTicks,
-		yearTargets,
 		series,
 		breaks,
 	};
