@@ -436,3 +436,77 @@ def test_foreign_reference_row_error_becomes_checkable_failure_not_lost_election
     ref_chk = next(c for c in detail["checks"] if c["name"] == "reference_official_total")
     assert ref_chk["passed"] is False
     assert "Option votes sum" in (ref_chk["note"] or "")
+
+
+def test_two_municipalities_with_different_party_registries_share_one_reference_row(
+    tmp_path: Path,
+    helpers: Any,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Two municipalities with different ``parties.toml`` share one ``reference_load`` row."""
+    del sandbox_worker_if_no_bwrap
+    hdr = _CSV_HEADER.replace(
+        "SPD - Erststimmen", "SPD - Erststimmen;Nur Sued - Erststimmen"
+    ).replace("SPD - Zweitstimmen", "SPD - Zweitstimmen;Nur Sued - Zweitstimmen")
+    csv_text = hdr + "\n".join(
+        [
+            "1;01;0;55;0028;028;001;0;200;160;40;0;120;2;0;120;70;0;50;0;0;120;72;0;48;0",
+            "1;01;0;55;0028;028;901;5;0;0;0;0;60;60;0;60;30;0;30;0;0;60;28;0;32;0",
+            "2;09;1;62;0000;000;001;0;300;240;60;0;180;3;0;180;0;110;60;10;0;180;0;108;62;10",
+            "2;09;1;62;0000;000;901;5;0;0;0;0;40;40;0;40;0;25;10;5;0;40;0;22;13;5",
+        ]
+    )
+    arch = tmp_path / "archive"
+    zp = arch / "shared.zip"
+    sha = helpers.write_federal_zip(zp, csv_member="btw25_wbz_ergebnisse.csv", csv_text=csv_text)
+
+    instances: list[tuple[Path, str, str]] = []
+    for name, ars, pkey in (
+        ("nordheim", "010550028028", "nur-sued-nord"),
+        ("suedheim", "091620000000", "nur-sued-sued"),
+    ):
+        inst = _write_instance(
+            tmp_path,
+            name=name,
+            ars=ars,
+            source_id=f"{name}-src",
+            filename="shared.zip",
+            sha256=sha,
+            accept_ref=True,
+        )
+        (inst / "elections" / "parties.toml").write_text(
+            f'[[party]]\nkey = "{pkey}"\nshort_name = "NS"\nname = "Nur Sued"\n'
+            'kind = "party"\naliases = ["Nur Sued"]\n',
+            encoding="utf-8",
+        )
+        instances.append((inst, ars, pkey))
+
+    conn = _load_fake_release_conn()()
+    row_counts: list[int] = []
+    for _ in range(2):
+        for inst, _ars, _pkey in instances:
+            _load_zip_into(conn, inst, zp)
+            row_counts.append(len(conn.reference_loads))
+    assert row_counts == [1, 1, 1, 1]
+
+    for inst, ars, pkey in instances:
+        out_f = tmp_path / f"{inst.name}_files"
+        out_d = tmp_path / f"{inst.name}_db"
+        fp = freeze_instance(
+            inst, arch, out_f, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+        )
+        dp = freeze_from_db(
+            conn, inst, out_d, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+        )
+        assert [p.relative_to(out_f) for p in fp] == [p.relative_to(out_d) for p in dp]
+        for f_file, d_file in zip(fp, dp, strict=True):
+            assert f_file.read_bytes() == d_file.read_bytes()
+        detail = json.loads(
+            (out_d / f"v1/elections/{ars}/elections/bundestagswahl-2025.json").read_text("utf-8")
+        )
+        ref_keys = {
+            o["party_key"]
+            for o in detail["references"][0]["result"][0]["options"]
+            if o["party_key"] is not None
+        }
+        assert pkey in ref_keys
