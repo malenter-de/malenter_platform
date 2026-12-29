@@ -156,6 +156,36 @@ test("Requirement 2: older dates.json without regular field builds and renders u
 	}
 });
 
+test("M1: ended regular event with all coming dates withdrawn is omitted from block and shown as withdrawn cards in list", async () => {
+	await mkdir(astroTmp, { recursive: true });
+	const tmp = await mkdtemp(path.join(astroTmp, "test-regular-m1-"));
+	const apiDir = path.join(tmp, "api");
+	const outDir = path.join(tmp, "dist");
+	try {
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmp, "instance.toml"));
+		const { bundle, marketId } = buildRegularMunicipalityBundle();
+		// Organiser ends the market: every coming market date is withdrawn, while regular remains true from past dates.
+		for (const d of bundle.dates.dates) {
+			if (d.event === marketId) {
+				d.status = "withdrawn";
+			}
+		}
+		writeFixtureBundle(apiDir, bundle);
+		const res = runTermineBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+		const html = await readFile(path.join(outDir, "index.html"), "utf8");
+		assert.doesNotMatch(html, new RegExp(`data-regular-event="${marketId}"`));
+		// Every coming market date inside the 60-day SSR window (at least 6 Thursdays, not just 2 within 14d) stands as a card.
+		const withdrawnCards = html.match(new RegExp(`data-event-id="${marketId}"[^>]*data-status="withdrawn"`, "g")) ?? [];
+		assert.ok(
+			withdrawnCards.length >= 6,
+			`expected all withdrawn market dates in SSR window as cards, got ${withdrawnCards.length}`,
+		);
+	} finally {
+		await rm(tmp, { recursive: true, force: true });
+	}
+});
+
 test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exceptions/compact/search/switch/month/topics/subscribe/axe/320px/zero-CLS", async () => {
 	await mkdir(astroTmp, { recursive: true });
 	const tmp = await mkdtemp(path.join(astroTmp, "test-regular-page-"));
@@ -236,6 +266,7 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 				cls: window.__cls,
 				clsSources: window.__clsSources,
 				hitCount: document.querySelector('[data-hit-count]')?.textContent?.trim() ?? '',
+				cardCount: document.querySelectorAll('[data-day-list] .cal-card').length,
 				regularEvents: [...document.querySelectorAll('[data-regular-event]')].map(el => el.getAttribute('data-regular-event')),
 				switchChecked: document.querySelector('[data-toggle-regular]')?.checked ?? null,
 			})`);
@@ -247,7 +278,11 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 				(s) => typeof s.cls === "string" && (s.cls.includes("cal-regular") || s.cls.includes("cal-day")),
 			);
 			assert.deepEqual(shiftedRegularOrList, [], "regular block and day list must not shift on hydration");
-			assert.match(initialState.hitCount, /\d+ Termine und 3 regelmäßige Angebote$/);
+			assert.equal(
+				initialState.hitCount,
+				`${initialState.cardCount} Termine und 3 regelmäßige Angebote`,
+				"L3: displayed hit count must agree with the rendered list cards when exception cards are present",
+			);
 			assert.deepEqual(initialState.regularEvents, [runoutId, tourId, marketId]);
 			assert.equal(initialState.switchChecked, false);
 

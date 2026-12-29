@@ -231,3 +231,91 @@ test("Requirements 6, 7, 8, 10: exceptions, compact split, month order, hit coun
 	assert.equal(res.length, 1);
 	assert.ok(performance.now() - t0 < 2000);
 });
+
+test("M1: withdrawn or cancelled-only regular events are omitted from the block instead of announced as next", () => {
+	const today = "2026-05-15";
+
+	// All coming dates withdrawn -> must NOT appear in block as "nächster".
+	const endedMarket = ["2026-05-21", "2026-05-28", "2026-06-04"].map((day) =>
+		mkDate(day, "08:00", "12:00", { event: "e-ended", title: "Beendeter Markt", status: "withdrawn" }),
+	);
+	assert.deepEqual(buildRegularEventSummaries(endedMarket, groupUpcomingByEventId(endedMarket), today), []);
+
+	// "Monat" filter: only cancelled dates in the filtered window -> omitted from block even if later active dates exist.
+	const activeLater = mkDate("2026-06-04", "08:00", "12:00", { event: "e-month", title: "Markt", status: "confirmed" });
+	const cancelledThisMonth = mkDate("2026-05-21", "08:00", "12:00", {
+		event: "e-month",
+		title: "Markt",
+		status: "cancelled",
+	});
+	assert.deepEqual(
+		buildRegularEventSummaries([cancelledThisMonth], groupUpcomingByEventId([cancelledThisMonth, activeLater]), today),
+		[],
+	);
+});
+
+test("M3: daily and Mon–Fri shorthands are only emitted where actually true", () => {
+	const today = "2026-05-15";
+	const addDayKey = (start, delta) => {
+		const [y, m, d] = start.split("-").map((v) => Number.parseInt(v, 10));
+		return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+	};
+
+	// Every 3, 6, or 8 days visits all 7 weekdays over weeks -> must NOT say "täglich" / "daily".
+	for (const step of [3, 6, 8]) {
+		const sparse = Array.from({ length: 14 }, (_, i) => mkDate(addDayKey("2026-05-18", i * step), "10:00", null));
+		const de = formatRegularRhythm(sparse, today, "de");
+		const en = formatRegularRhythm(sparse, today, "en");
+		assert.doesNotMatch(de, /täglich/, `step=${step} must not claim täglich (got "${de}")`);
+		assert.doesNotMatch(en, /daily/i, `step=${step} must not claim daily (got "${en}")`);
+		assert.match(de, /montags.*sonntags.*10 Uhr/);
+		assert.match(en, /Mondays.*Sundays.*10 am/);
+	}
+
+	// Weekly event rotating Monday to Friday across 5 weeks -> must NOT say "montags bis freitags" / "Mondays to Fridays".
+	const rotatingMonFri = [
+		mkDate("2026-05-18", "10:00", null), // Mon
+		mkDate("2026-05-26", "10:00", null), // Tue (+8d)
+		mkDate("2026-06-03", "10:00", null), // Wed (+8d)
+		mkDate("2026-06-11", "10:00", null), // Thu (+8d)
+		mkDate("2026-06-19", "10:00", null), // Fri (+8d)
+	];
+	assert.equal(
+		formatRegularRhythm(rotatingMonFri, today, "de"),
+		"montags, dienstags, mittwochs, donnerstags und freitags 10 Uhr",
+	);
+	assert.equal(
+		formatRegularRhythm(rotatingMonFri, today, "en"),
+		"Mondays, Tuesdays, Wednesdays, Thursdays and Fridays 10 am",
+	);
+
+	// Positive control: genuine daily-except-Monday over 3 weeks with 1 holiday skip still says "täglich außer montags".
+	const realExceptMon = [];
+	for (let i = 0; i < 21; i += 1) {
+		const day = addDayKey("2026-05-18", i);
+		const wd = new Date(`${day}T00:00:00Z`).getUTCDay(); // 1 = Mon
+		if (wd === 1 || i === 10) continue;
+		realExceptMon.push(mkDate(day, "09:00", "17:00"));
+	}
+	assert.equal(formatRegularRhythm(realExceptMon, today, "de"), "täglich außer montags 9–17 Uhr");
+	assert.equal(formatRegularRhythm(realExceptMon, today, "en"), "daily except Mondays 9 am–5 pm");
+});
+
+test("L1: regular events sharing the same next day sort by title, not time", () => {
+	const today = "2026-05-15";
+	const zebra = mkDate("2026-05-21", "18:00", null, { event: "e-zebra", title: "Zebra-Treff" });
+	const apfel = mkDate("2026-05-21", "20:00", null, { event: "e-apfel", title: "Apfel-Runde" });
+	const sameDaySummaries = buildRegularEventSummaries([zebra, apfel], groupUpcomingByEventId([zebra, apfel]), today);
+	assert.deepEqual(
+		sameDaySummaries.map((s) => s.title),
+		["Apfel-Runde", "Zebra-Treff"],
+	);
+});
+
+test("L2: a regular date moved from inside 14 days to beyond them is still an exception", () => {
+	const today = "2026-05-15";
+	const movedOut = mkDate("2026-05-31", "08:00", "12:00", {
+		change: { at: "2026-05-14T10:00:00Z", starts_on: "2026-05-18", starts_at: null, place: null },
+	});
+	assert.equal(isRegularException(movedOut, today), true);
+});
