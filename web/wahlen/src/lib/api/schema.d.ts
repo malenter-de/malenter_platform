@@ -446,7 +446,7 @@ export interface components {
 			/** @description Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes (`basis != all` or `turnout_percent` is null). */
 			turnout_of_100: number | null;
 		};
-		/** @description One election in which a party led a contest series. */
+		/** @description One election in which an option led a contest series. */
 		SeriesLeaderElection: {
 			election: string;
 			/** Format: date */
@@ -454,12 +454,14 @@ export interface components {
 			year: number;
 			/** @description True when two or more options shared first place in this election. */
 			tied: boolean;
+			/** @description Ballot or alliance name (for example `CDU/CSU`) in this election when `party` is null or when it differs from `party.short_name` and `party.name`; omitted otherwise. */
+			printed_name?: string | null;
 		};
 		/** @description How often and in which elections an option (party or party-less candidate/list) finished first in a contest series. */
 		SeriesLeader: {
 			/** @description Party identity, or null when the leading option has no party key (e.g. an independent candidate). */
 			party: components["schemas"]["Party"] | null;
-			/** @description Printed ballot name when `party` is null. */
+			/** @description Printed ballot name when `party` is null, or the shared alliance/ballot name when every led election carries the same distinct `printed_name` (for example `CDU/CSU`); omitted otherwise. */
 			printed_name?: string | null;
 			/** @description Number of elections in which this option placed first (ties counted for each tied leader). */
 			count: number;

@@ -489,7 +489,7 @@ components:
           description: "Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes (`basis != all` or `turnout_percent` is null)."
     SeriesLeaderElection:
       type: object
-      description: One election in which a party led a contest series.
+      description: One election in which an option led a contest series.
       additionalProperties: false
       required: [election, date, year, tied]
       properties:
@@ -497,6 +497,9 @@ components:
         date: {type: string, format: date}
         year: {type: integer}
         tied: {type: boolean, description: "True when two or more options shared first place in this election."}
+        printed_name:
+          type: [string, "null"]
+          description: "Ballot or alliance name (for example `CDU/CSU`) in this election when `party` is null or when it differs from `party.short_name` and `party.name`; omitted otherwise."
     SeriesLeader:
       type: object
       description: How often and in which elections an option (party or party-less candidate/list) finished first in a contest series.
@@ -508,7 +511,7 @@ components:
           anyOf:
             - {$ref: "#/components/schemas/Party"}
             - {type: "null"}
-        printed_name: {type: [string, "null"], description: "Printed ballot name when `party` is null."}
+        printed_name: {type: [string, "null"], description: "Printed ballot name when `party` is null, or the shared alliance/ballot name when every led election carries the same distinct `printed_name` (for example `CDU/CSU`); omitted otherwise."}
         count: {type: integer, minimum: 1, description: "Number of elections in which this option placed first (ties counted for each tied leader)."}
         elections: {type: array, description: "Oldest first.", items: {$ref: "#/components/schemas/SeriesLeaderElection"}}
     SeriesSnapshotOption:

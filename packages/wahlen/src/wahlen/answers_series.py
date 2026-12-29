@@ -367,7 +367,12 @@ def build_series_contest_entries(
                 pk = o["party_key"]
                 pa = parties_by_key.get(pk) if pk is not None else None
                 pname = o["printed_name"]
-                if pa is not None and pname in (pa.short_name, pa.name):
+                if (
+                    pa is not None
+                    and isinstance(pname, str)
+                    and pname.strip().casefold()
+                    in (pa.short_name.strip().casefold(), pa.name.strip().casefold())
+                ):
                     pname = None
                 opts.append(
                     {
