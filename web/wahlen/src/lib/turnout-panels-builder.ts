@@ -93,26 +93,34 @@ function collectTurnoutBreaks(
 		const label = t.kindsShort[s.kind];
 		const validDates: string[] = [];
 		let prevDate: string | null = null;
+		let prevAnyDate: string | null = null;
 		let pendingReason: string | null = null;
 		let pendingDate: string | null = null;
 
 		for (const pt of s.points) {
-			const val = mode === "turnout" ? pt.turnout.turnout_percent : pt.turnout.with_card_percent;
+			const val =
+				mode === "turnout"
+					? pt.turnout.basis === "all"
+						? pt.turnout.turnout_percent
+						: null
+					: pt.turnout.with_card_percent;
 			if (val === null) {
-				if (prevDate !== null && pt.break_reason) {
+				if (pt.break_reason) {
 					pendingReason ??= pt.break_reason[locale];
 					pendingDate ??= pt.date;
 				}
+				prevAnyDate = pt.date;
 				continue;
 			}
 			validDates.push(pt.date);
-			if (prevDate !== null && (!pt.joined || pendingReason !== null)) {
+			if (!pt.joined || pendingReason !== null) {
 				const reason = pt.break_reason ? pt.break_reason[locale] : pendingReason;
-				if (reason) record(entryIdx, prevDate, pt.date, reason, label);
+				if (reason) record(entryIdx, prevDate ?? prevAnyDate ?? pt.date, pt.date, reason, label);
 			}
 			pendingReason = null;
 			pendingDate = null;
 			prevDate = pt.date;
+			prevAnyDate = pt.date;
 		}
 		if (prevDate !== null && pendingReason !== null && pendingDate !== null) {
 			record(entryIdx, prevDate, pendingDate, pendingReason, label);
@@ -192,10 +200,36 @@ export function buildTurnoutPanelsModel(params: {
 		year: item.year,
 	}));
 
+	const seenStepYears = new Set<string>();
+	const multiStepYears = new Set<string>();
+	for (const d of sortedDates) {
+		const y = isoYear(d);
+		if (seenStepYears.has(y)) multiStepYears.add(y);
+		else seenStepYears.add(y);
+	}
+
 	const refAreasSeen = new Map<string, { readonly areaKey: string; readonly areaName: string }>();
 
 	const panels: TrendPanelItem[] = activeSeries.map((s, sIdx) => {
 		const shapeInfo = kindShapes.get(s.kind) ?? trendMarkerShapeAt(sIdx);
+		const knownDates = new Set<string>();
+		const knownYears = new Set<string>();
+		for (const pt of s.points) {
+			knownDates.add(pt.date);
+			knownYears.add(isoYear(pt.date));
+		}
+		for (const e of catalogue.elections) {
+			if (e.kind !== s.kind) continue;
+			knownDates.add(e.date);
+			knownYears.add(isoYear(e.date));
+		}
+		for (const g of catalogue.gaps) {
+			if (g.kind !== s.kind) continue;
+			knownDates.add(g.from);
+			knownDates.add(g.to);
+			knownYears.add(isoYear(g.from));
+			knownYears.add(isoYear(g.to));
+		}
 		const byDate = new Map<
 			string,
 			{
@@ -263,9 +297,11 @@ export function buildTurnoutPanelsModel(params: {
 		const captions: TrendYearCaption[] = sortedDates.map((date) => {
 			const hit = byDate.get(date);
 			if (!hit) {
+				const stepYear = isoYear(date);
+				const hadElection = knownDates.has(date) || (!multiStepYears.has(stepYear) && knownYears.has(stepYear));
 				return {
 					key: date,
-					shareText: t.turnout.noElectionInYear,
+					shareText: hadElection ? t.election.notReported : t.turnout.noElectionInYear,
 					isAbsent: true,
 					refs: [],
 					changeText: "",

@@ -135,49 +135,71 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 								</thead>
 								<tbody>
 									{model.rows.map((row) => (
-										<tr data-turnout-row={row.slug}>
-											<th scope="row" class="col-election-name">
-												{row.href ? (
-													<a class="inline-link" href={row.href}>
-														{row.title}
-													</a>
-												) : (
-													row.title
-												)}
-											</th>
-											<td class="nowrap-cell">{row.dateLabel}</td>
-											<td class="nowrap-cell">
-												<span class="kind-cell">
-													<PartyShapeMark shape={row.markerShape} colourClass={row.colourClass} size={11} />
-													<span>
-														<TermText segments={annotateTextWithTerms(row.kindLabel, termTracker)} />
+										<>
+											<tr data-turnout-row={row.slug}>
+												<th scope="row" class="col-election-name">
+													{row.href ? (
+														<a class="inline-link" href={row.href}>
+															{row.title}
+														</a>
+													) : (
+														row.title
+													)}
+												</th>
+												<td class="nowrap-cell">{row.dateLabel}</td>
+												<td class="nowrap-cell">
+													<span class="kind-cell">
+														<PartyShapeMark shape={row.markerShape} colourClass={row.colourClass} size={11} />
+														<span>
+															<TermText segments={annotateTextWithTerms(row.kindLabel, termTracker)} />
+														</span>
 													</span>
-												</span>
-											</td>
-											<td class="nowrap-cell">
-												<TermText segments={annotateTextWithTerms(row.basisLabel, termTracker)} />
-											</td>
-											<td class="cell-num">{row.entitledText}</td>
-											<td class="cell-num">{row.votersText}</td>
-											<td class="cell-num">
-												<strong>{row.turnoutPercentText}</strong>
-											</td>
-											<td class="cell-num">
-												<span class="cell-share">{row.withCardPercentText}</span>
-												<span class="cell-votes">{row.withCardCountText}</span>
-											</td>
-											<td class="cell-num" data-valid-derived={row.validDerived ? "true" : undefined}>
-												{row.validDerived ? (
-													<>
-														<span class="cell-share">{row.validText}</span>
-														<span class="cell-votes turnout-derived">{t.election.validAddedUpNote}</span>
-													</>
-												) : (
-													row.validText
-												)}
-											</td>
-											<td class="cell-num">{row.invalidText}</td>
-										</tr>
+												</td>
+												<td class="nowrap-cell">
+													<TermText segments={annotateTextWithTerms(row.basisLabel, termTracker)} />
+												</td>
+												<td class="cell-num">{row.entitledText}</td>
+												<td class="cell-num">{row.votersText}</td>
+												<td class="cell-num">
+													<strong>{row.turnoutPercentText}</strong>
+												</td>
+												<td class="cell-num">
+													<span class="cell-share">{row.withCardPercentText}</span>
+													<span class="cell-votes">{row.withCardCountText}</span>
+												</td>
+												<td class="cell-num" data-valid-derived={row.validDerived ? "true" : undefined}>
+													{row.validDerived ? (
+														<>
+															<span class="cell-share">{row.validText}</span>
+															<span class="cell-votes turnout-derived">{t.election.validAddedUpNote}</span>
+														</>
+													) : (
+														row.validText
+													)}
+												</td>
+												<td class="cell-num">{row.invalidText}</td>
+											</tr>
+											{row.references.map((ref) => (
+												<tr class="turnout-ref-row" data-turnout-ref-row={`${row.slug}:${ref.areaKey}`}>
+													<th scope="row" class="col-election-name turnout-ref-name">
+														<span class="turnout-ref-prefix" aria-hidden="true">
+															↳
+														</span>
+														{ref.areaName}
+														<span class="sr-only"> ({row.title})</span>
+													</th>
+													<td class="nowrap-cell">{row.dateLabel}</td>
+													<td class="nowrap-cell">{row.kindLabel}</td>
+													<td class="nowrap-cell">{row.basisLabel}</td>
+													<td class="cell-num">–</td>
+													<td class="cell-num">–</td>
+													<td class="cell-num">{ref.turnoutPercentText}</td>
+													<td class="cell-num">{ref.withCardPercentText}</td>
+													<td class="cell-num">–</td>
+													<td class="cell-num">–</td>
+												</tr>
+											))}
+										</>
 									))}
 								</tbody>
 							</table>
@@ -277,6 +299,20 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 	white-space: normal;
 	max-width: 15ch;
 	margin-inline-start: auto;
+}
+
+.turnout-ref-row {
+	color: var(--muted);
+	font-size: 0.84rem;
+}
+
+.turnout-ref-name {
+	padding-inline-start: 1.2rem;
+	font-weight: 500;
+}
+
+.turnout-ref-prefix {
+	margin-inline-end: 0.35rem;
 }
 
 @media print {

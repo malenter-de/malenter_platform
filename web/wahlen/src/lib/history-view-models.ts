@@ -31,6 +31,15 @@ import {
 } from "./turnout-panels-builder.ts";
 import { computeTurnoutSparklineLayout } from "./turnout-sparkline-layout.ts";
 
+export interface TurnoutTableReferenceRow {
+	readonly areaKey: string;
+	readonly areaName: string;
+	readonly turnoutPercentText: string;
+	readonly withCardPercentText: string;
+	readonly rawTurnoutPercent: number | null;
+	readonly rawWithCardPercent: number | null;
+}
+
 export interface TurnoutTableRow {
 	readonly slug: string;
 	readonly href: string | null;
@@ -59,6 +68,7 @@ export interface TurnoutTableRow {
 	readonly rawWithCard: number | null;
 	readonly rawValid: number | null;
 	readonly rawInvalid: number | null;
+	readonly references: readonly TurnoutTableReferenceRow[];
 }
 
 export interface TurnoutViewModel {
@@ -218,6 +228,26 @@ export function buildTurnoutViewModel(
 		const to = pt.turnout;
 		const validDerived = Boolean(detail && to.valid !== null && hasSummedValidVotes(detail));
 		const shapeInfo = kindShapes.get(kind) ?? trendMarkerShapeAt(0);
+		const refMap = new Map<
+			string,
+			{ areaKey: string; areaName: string; turnoutVal: number | null; postalVal: number | null }
+		>();
+		for (const r of extractReferenceTurnout(detail, to.basis, "turnout", locale)) {
+			refMap.set(r.areaKey, { areaKey: r.areaKey, areaName: r.areaName, turnoutVal: r.value, postalVal: null });
+		}
+		for (const r of extractReferenceTurnout(detail, to.basis, "postal", locale)) {
+			const existing = refMap.get(r.areaKey);
+			if (existing) existing.postalVal = r.value;
+			else refMap.set(r.areaKey, { areaKey: r.areaKey, areaName: r.areaName, turnoutVal: null, postalVal: r.value });
+		}
+		const references: TurnoutTableReferenceRow[] = [...refMap.values()].map((r) => ({
+			areaKey: r.areaKey,
+			areaName: r.areaName,
+			turnoutPercentText: formatPercent(r.turnoutVal, locale),
+			withCardPercentText: formatPercent(r.postalVal, locale),
+			rawTurnoutPercent: r.turnoutVal,
+			rawWithCardPercent: r.postalVal,
+		}));
 		return {
 			slug: pt.election,
 			href: ref ? electionPath(locale, ref.slug) : null,
@@ -246,6 +276,7 @@ export function buildTurnoutViewModel(
 			rawWithCard: to.with_card,
 			rawValid: to.valid,
 			rawInvalid: to.invalid,
+			references,
 		};
 	};
 
@@ -279,19 +310,35 @@ export function buildTurnoutViewModel(
 		t.turnout.colValidNote,
 		t.turnout.colInvalid,
 	];
-	const csvRows = rows.map((r) => [
-		r.title,
-		r.date,
-		r.kindLabel,
-		r.basisLabel,
-		r.rawEntitled,
-		r.rawVoters,
-		r.rawTurnoutPercent,
-		r.rawWithCardPercent,
-		r.rawWithCard,
-		r.rawValid,
-		r.validDerived ? t.election.validAddedUpNote : "",
-		r.rawInvalid,
+	const csvRows = rows.flatMap((r) => [
+		[
+			r.title,
+			r.date,
+			r.kindLabel,
+			r.basisLabel,
+			r.rawEntitled,
+			r.rawVoters,
+			r.rawTurnoutPercent,
+			r.rawWithCardPercent,
+			r.rawWithCard,
+			r.rawValid,
+			r.validDerived ? t.election.validAddedUpNote : "",
+			r.rawInvalid,
+		],
+		...r.references.map((ref) => [
+			`${r.title} (${ref.areaName})`,
+			r.date,
+			r.kindLabel,
+			r.basisLabel,
+			null,
+			null,
+			ref.rawTurnoutPercent,
+			ref.rawWithCardPercent,
+			null,
+			null,
+			"",
+			null,
+		]),
 	]);
 
 	const omittedNotesMap: Record<OmittedWhy, string> = {
@@ -369,7 +416,6 @@ export function buildHomeTurnoutSummary(
 
 		const ownPoints: TrendPointGeometryInput[] = [];
 		const refPoints: TrendPointGeometryInput[] = [];
-		let refLatest: RefPointInfo | null = null;
 
 		for (const pt of s.points) {
 			const val = pt.turnout.basis === "all" ? pt.turnout.turnout_percent : null;
@@ -390,7 +436,6 @@ export function buildHomeTurnoutSummary(
 				)[0];
 				if (firstRef) {
 					referenceAreaName ??= firstRef.areaName;
-					refLatest = firstRef;
 					refPoints.push({
 						key: pt.date,
 						date: pt.date,
@@ -404,6 +449,9 @@ export function buildHomeTurnoutSummary(
 
 		const lastPt = fullPts.at(-1);
 		if (!lastPt) continue;
+		const refLatest =
+			extractReferenceTurnout(detailsBySlug?.get(lastPt.election), lastPt.turnout.basis, "turnout", locale)[0] ?? null;
+		if (refLatest) referenceAreaName ??= refLatest.areaName;
 		if (!latestOverallPt || lastPt.date > latestOverallPt.pt.date) {
 			latestOverallPt = { kind: s.kind, pt: lastPt };
 		}
