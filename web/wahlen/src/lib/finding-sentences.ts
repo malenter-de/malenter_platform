@@ -4,12 +4,13 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
-import { tokenize } from "../shared/text.ts";
+import { fill, tokenize } from "../shared/text.ts";
 import type {
 	Basis,
 	ContestFindings,
 	ElectionRef,
 	ElectionReference,
+	FindingAgainstArea,
 	FindingChange,
 	FindingOption,
 	PlacesContestFindings,
@@ -44,6 +45,16 @@ export interface PlaceResultSentences {
 
 const optionLabel = (opt: Pick<FindingOption, "printed_short" | "printed_name">): string =>
 	opt.printed_short ?? opt.printed_name;
+
+type AgainstEntryItem = FindingAgainstArea["most_above"][number];
+
+const againstItemLabel = (item: AgainstEntryItem, locale: Locale): string => {
+	const own = optionLabel(item.option);
+	if (item.against_name && item.against_name !== own) {
+		return fill(copy[locale].findings.sentences.againstAlias, { own, ref: item.against_name });
+	}
+	return own;
+};
 
 function buildMostVotesClause(
 	mostVotes: readonly FindingOption[],
@@ -177,7 +188,7 @@ function buildAgainstSentences(
 						area: { text: areaName },
 						party: {
 							text: joinList(
-								entry.most_above.map((i) => optionLabel(i.option)),
+								entry.most_above.map((i) => againstItemLabel(i, locale)),
 								locale,
 							),
 							strong: true,
@@ -201,7 +212,7 @@ function buildAgainstSentences(
 					{
 						party: {
 							text: joinList(
-								entry.most_below.map((i) => optionLabel(i.option)),
+								entry.most_below.map((i) => againstItemLabel(i, locale)),
 								locale,
 							),
 							strong: true,

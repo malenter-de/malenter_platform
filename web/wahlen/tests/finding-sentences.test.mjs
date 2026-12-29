@@ -492,8 +492,8 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 			most_below: [],
 		},
 	];
-	assert.match(run(onlyAbove, "all", "de"), /Keine Partei deutlich darunter\./);
-	assert.match(run(onlyAbove, "all", "en"), /No party clearly below\./);
+	assert.match(run(onlyAbove, "all", "de"), /Keine Partei lag darunter\./);
+	assert.match(run(onlyAbove, "all", "en"), /No party stood below\./);
 
 	// L4: One-sided — only below (no party above), DE & EN
 	const onlyBelow = [
@@ -505,12 +505,6 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 			],
 		},
 	];
-	assert.match(
-		run(onlyBelow, "ballot_box", "de"),
-		/Verglichen mit Republik an der Urne keine Partei deutlich darüber\./,
-	);
-	assert.match(
-		run(onlyBelow, "ballot_box", "en"),
-		/Compared with Republic at the ballot box, no party was clearly above\./,
-	);
+	assert.match(run(onlyBelow, "ballot_box", "de"), /Verglichen mit Republik an der Urne lag keine Partei darüber\./);
+	assert.match(run(onlyBelow, "ballot_box", "en"), /Compared with Republic at the ballot box, no party stood above\./);
 });

@@ -57,6 +57,7 @@ export const findingsEn: FindingsCopy = {
 		againstNoAboveBallotBox: "Compared with {area} at the ballot box, no party stood above.",
 		againstBelow: "Furthest below: {party} ({points} percentage points).",
 		againstNoBelow: "No party stood below.",
+		againstAlias: "{own} (against {ref})",
 		vanishedSince: "Also stood in {ref}: {list}.",
 		vanishedPlain: "Also stood in the previous election: {list}.",
 		oneVoteMatters: "With {valid} valid votes, a single vote shifts the printed percentage.",

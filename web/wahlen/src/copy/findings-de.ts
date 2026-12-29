@@ -55,6 +55,7 @@ export const findingsDe = {
 		againstNoAboveBallotBox: "Verglichen mit {area} an der Urne lag keine Partei darüber.",
 		againstBelow: "Am stärksten darunter: {party} ({points} Prozentpunkte).",
 		againstNoBelow: "Keine Partei lag darunter.",
+		againstAlias: "{own} (gegen {ref})",
 		vanishedSince: "{ref} standen auch zur Wahl: {list}.",
 		vanishedPlain: "Bei der Wahl davor standen auch zur Wahl: {list}.",
 		oneVoteMatters: "Bei {valid} gültigen Stimmen verschiebt schon eine einzelne Stimme die Prozentzahl.",
