@@ -194,6 +194,7 @@ test("URL safety rejects javascript:/data:, URL state round-trips, and invalid m
 		ansicht: "liste",
 		monat: "2026-05",
 		tag: "",
+		regelmaessig: false,
 	});
 
 	// Invalid month 2026-13 and impossible day 2026-02-30 must fall back safely.
