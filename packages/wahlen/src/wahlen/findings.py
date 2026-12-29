@@ -316,11 +316,28 @@ def _collect_series_bucket(
     return by_el, compared
 
 
+def _distinct_printed_name(pa: Row | None, pt: Row) -> str | None:
+    raw = pt.get("printed_name")
+    if not isinstance(raw, str) or not raw:
+        return None
+    if pa is None:
+        return raw
+    norm = raw.strip().casefold()
+    if norm in (str(pa["short_name"]).strip().casefold(), str(pa["name"]).strip().casefold()):
+        return None
+    return raw
+
+
 def _leader_entry(meta: tuple[Row | None, str], els: list[dict[str, Any]]) -> dict[str, Any]:
     pa, name = meta
-    if pa is not None:
-        return {"party": dict(pa), "count": len(els), "elections": els}
-    return {"party": None, "printed_name": name, "count": len(els), "elections": els}
+    if pa is None:
+        return {"party": None, "printed_name": name, "count": len(els), "elections": els}
+    names = {e.get("printed_name") for e in els}
+    shared = next(iter(names)) if len(names) == 1 else None
+    entry: dict[str, Any] = {"party": dict(pa), "count": len(els), "elections": els}
+    if isinstance(shared, str):
+        entry["printed_name"] = shared
+    return entry
 
 
 def compute_series_findings(
@@ -374,9 +391,16 @@ def compute_series_findings(
             for pa, pt in leaders:
                 eid = _series_entry_id(pa, pt)
                 meta_map.setdefault(eid, (pa, _series_entry_label(pa, pt)))
-                led_map.setdefault(eid, []).append(
-                    {"election": slug, "date": iso, "year": year, "tied": len(leaders) > 1}
-                )
+                el_entry: dict[str, Any] = {
+                    "election": slug,
+                    "date": iso,
+                    "year": year,
+                    "tied": len(leaders) > 1,
+                }
+                el_printed = _distinct_printed_name(pa, pt)
+                if el_printed is not None:
+                    el_entry["printed_name"] = el_printed
+                led_map.setdefault(eid, []).append(el_entry)
             top_two = (
                 ranked
                 if len(ranked) <= 2

@@ -16,7 +16,7 @@ from wahlen.math_rules import (
     round_diff_percent,
 )
 from wahlen.model import BilingualText
-from wahlen.parties import is_printed_sum_group_label
+from wahlen.parties import effective_option_kind
 from wahlen.prepare import AggContest, AggOption
 from wahlen.references import PreparedReference
 from wahlen.references_compare import build_against_for_option
@@ -80,9 +80,7 @@ def _agg_contest_snapshot(agg: AggContest) -> dict[str, Any]:
             {
                 "printed_name": o.option.printed_name,
                 "printed_short": o.option.printed_short,
-                "kind": (
-                    "group" if is_printed_sum_group_label(o.option.printed_name) else o.option.kind
-                ),
+                "kind": effective_option_kind(o.option.kind, o.option.printed_name),
                 "party_key": o.party_key,
                 "votes": o.votes,
                 "share_percent": o.share_percent,
@@ -124,9 +122,7 @@ def serialize_contest(
                 missing_prev_reason=missing_prev_reason,
             )
         )
-        eff_kind = (
-            "group" if is_printed_sum_group_label(opt.option.printed_name) else opt.option.kind
-        )
+        eff_kind = effective_option_kind(opt.option.kind, opt.option.printed_name)
         opt_payload: dict[str, Any] = {
             "printed_name": opt.option.printed_name,
             "printed_short": opt.option.printed_short,

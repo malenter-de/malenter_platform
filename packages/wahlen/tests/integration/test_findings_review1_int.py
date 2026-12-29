@@ -16,6 +16,7 @@ from xml.sax.saxutils import escape as xml_escape
 import pytest
 
 from malenter.instance import load_instance
+from malenter.release import ReleaseError
 from wahlen.load import load_election_file
 from wahlen.release import release
 
@@ -236,4 +237,135 @@ def test_council_election_seats_midterm_change_source_url_and_seats_csv(
         ("gemeindewahl-2023", 1, 3),
         ("gemeindewahl-2023", 2, 2),
         ("gemeindewahl-2023", 3, 2),
+    ]
+
+
+def test_release_stops_when_council_seat_group_matches_no_ballot_option(
+    tmp_path: Path,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Review 2 Finding 4 & 8: unmatched council group stops release naming the group."""
+    del sandbox_worker_if_no_bwrap
+    ars = "039990009021"
+    arch = tmp_path / "arch"
+    h23_comp = _write_minimal_xlsx(
+        arch / "gw2023_comp.xlsx",
+        "Gemeindewahl",
+        [
+            [
+                "Gemeinde",
+                "Regionalschlüssel",
+                "Feld",
+                "Wahlvorschlag Kurzbezeichnung",
+                "Wahlvorschlag Langbezeichnung",
+            ],
+            ["Sitzort", ars, "D1", "CDU", "Christlich Demokratische Union Deutschlands"],
+            ["", "", "D2", "SPD", "Sozialdemokratische Partei Deutschlands"],
+            ["", "", "D3", "Lena Brandt", "Lena Brandt"],
+        ],
+    )
+    gw23_path = arch / "gw2023.csv"
+    gw23_path.write_text(
+        "Gemeinde;Wahlkreisnummer;Erfassungsgebietsnummer;Erfassungsgebietsart;"
+        "Ausgezaehlt abweichend Gebiet;Ausgezaehlt abweichend AGS;Ausbleibend;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte ohne Wahlschein (A1);"
+        "Wahlberechtigte mit Wahlschein (A2);Wahlberechtigte nicht im WVZ (A3);"
+        "Waehlende gesamt (B);Waehlende ohne Wahlschein;Waehlende mit Wahlschein;"
+        "Urnenwaehlende mit Wahlschein in Urnenwahllokal;"
+        "Briefwaehlende mit Wahlschein in Urnenwahllokal;"
+        "Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2;D3;\n"
+        f"{ars};01;99021001;STIMMBEZIRK;;;N;600;500;100;0;300;250;50;0;50;0;300;140;90;70;\n",
+        encoding="utf-8-sig",
+    )
+    h23 = hashlib.sha256(gw23_path.read_bytes()).hexdigest()
+
+    inst = tmp_path / "sitzort"
+    (inst / "elections").mkdir(parents=True, exist_ok=True)
+    (inst / "sources").mkdir(parents=True, exist_ok=True)
+    (inst / "instance.toml").write_text(
+        f'[area]\nars = "{ars}"\nname = "Sitzort"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    (inst / "sources" / "wahlen_test.toml").write_text(
+        'id = "wahlen_test"\ndataset = "wahlen"\ntitle = "Test"\n'
+        'publisher = "Test"\naddress = "https://example.invalid"\n'
+        'licence = "CC-BY-4.0"\n[load]\norder = 10\n',
+        encoding="utf-8",
+    )
+    (inst / "elections" / "parties.toml").write_text(
+        'no_party = ["Lena Brandt"]\n',
+        encoding="utf-8",
+    )
+    (inst / "elections" / "places.toml").write_text(
+        '[[place]]\nslug = "mitte"\nname = "Mitte"\n'
+        '[[place.units]]\nelections = { from = 2020-01-01 }\nnumbers = ["001"]\n'
+        'evidence = { de = "Bezirk 001.", en = "District 001." }\n',
+        encoding="utf-8",
+    )
+    (inst / "elections" / "sources.toml").write_text(
+        '[[election]]\nslug = "gemeindewahl-2023"\nkind = "municipal_council"\ndate = 2023-05-14\nround = 1\n'
+        'title = { de = "Gemeindewahl 2023", en = "Municipal election 2023" }\n'
+        '[[election.source]]\nid = "gw23"\nformat = "wahlen_sh_csv"\nfile = "gw2023.csv"\n'
+        f'companion = "gw2023_comp.xlsx"\ncompanion_sha256 = "{h23_comp}"\n'
+        'publisher = "Test"\ntitle = "GW 23"\nofficial_url = "https://example.invalid/gw23"\n'
+        f'sha256 = "{h23}"\nretrieved_on = 2026-12-28\nlicence = "CC-BY-4.0"\nchannel = "official"\nrole = "primary"\n',
+        encoding="utf-8",
+    )
+
+    def _write_council(group_name: str) -> None:
+        (inst / "elections" / "council.toml").write_text(
+            'election = "gemeindewahl-2023"\n'
+            "as_of = 2026-01-15\n"
+            "total = 5\n"
+            'source_url = "https://sitzort.example.invalid/rat"\n'
+            'election_notice_url = "https://sitzort.example.invalid/notice.pdf"\n\n'
+            '[[group]]\nname = "CDU"\nparty = "cdu"\nseats = 2\n\n'
+            '[[group]]\nname = "SPD"\nparty = "spd"\nseats = 2\n\n'
+            f'[[group]]\nname = "{group_name}"\nseats = 1\n\n'
+            '[[member]]\nname = "M1"\ngroup = "CDU"\n'
+            '[[member]]\nname = "M2"\ngroup = "CDU"\n'
+            '[[member]]\nname = "M3"\ngroup = "SPD"\n'
+            '[[member]]\nname = "M4"\ngroup = "SPD"\n'
+            f'[[member]]\nname = "Lena Brandt"\ngroup = "{group_name}"\n',
+            encoding="utf-8",
+        )
+
+    conn = _load_fake_release_conn()()
+    conn.datasets["wahlen"] = {"licence": "CC-BY-4.0"}
+    load_election_file(
+        conn,
+        instance_dir=inst,
+        source_id="wahlen_test",
+        election_source_id="gw23",
+        file_path=gw23_path,
+        companion=arch / "gw2023_comp.xlsx",
+        fetched_at=datetime(2026, 12, 28, 0, 0, tzinfo=UTC),
+    )
+
+    _write_council("Brandt")
+    with pytest.raises(ReleaseError, match="Brandt"):
+        release(
+            conn,
+            load_instance(inst),
+            released_by="tester",
+            out_dir=tmp_path / "rel_bad",
+            released_at=datetime(2026, 12, 29, 0, 0, tzinfo=UTC),
+        )
+    assert not (tmp_path / "rel_bad").exists()
+
+    # Once council.toml names the ballot's printed option ("Lena Brandt"), release writes all rows.
+    _write_council("Lena Brandt")
+    res = release(
+        conn,
+        load_instance(inst),
+        released_by="tester",
+        out_dir=tmp_path / "rel_ok",
+        released_at=datetime(2026, 12, 29, 0, 0, tzinfo=UTC),
+    )
+    with (res.out_dir / "seats.csv").open(encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert [(r["election_slug"], int(r["option_position"]), int(r["seats"])) for r in rows] == [
+        ("gemeindewahl-2023", 1, 2),
+        ("gemeindewahl-2023", 2, 2),
+        ("gemeindewahl-2023", 3, 1),
     ]

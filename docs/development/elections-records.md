@@ -23,10 +23,26 @@ them once the election has passed.
 
 Keep `as_of`, `election`, `total` (groups' `seats` must sum to `total`;
 `majority` is computed automatically), `source_url` (member list), optional
-`election_notice_url`, `[[group]]`, `[[member]]`, `[[change]]`, `[[earlier]]`
-and `[[elsewhere]]`. Member counts per group must equal each group's `seats`,
-and where a frozen election carries seats they must match `council.toml`.
+`election_notice_url`, `[[group]]`, optional `[[election_group]]`, `[[member]]`,
+`[[change]]`, `[[earlier]]` and `[[elsewhere]]`. Member counts per group must
+equal each group's `seats` in `[[group]]`, and where a frozen election carries
+seats in its own result file they must match `council.toml`.
 
+- **`[[group]]` and `[[election_group]]`:** `[[group]]` holds today's seat
+  distribution as of `as_of`. Where an omitted `party` key matches a party or
+  local voter group in the registry (`municipal_council`), it is resolved
+  automatically; residual sum labels such as `"Wählergruppen"` stay without a
+  `party` key. When the municipal election's own result file carries no seat
+  table, `council.toml` supplies `ElectionDetail.seats` (citing
+  `election_notice_url` when set, otherwise `source_url`) and the matching rows
+  of `seats.csv` (`[[earlier]]` entries do the same for earlier municipal
+  elections). Whenever `[[change]]` is non-empty, `[[election_group]]` is
+  required so election-day seats never come from a `[[group]]` table that may
+  have changed since the election; loading stops with a message naming
+  `election_group` if it is missing. Without any `[[change]]`, `[[group]]`
+  counts as the unchanged election-day distribution. Every group written into
+  `seats.csv` must match an active ballot option by `party` key or printed name
+  (otherwise release stops and names the unmatched group).
 - **`[[member]]`:** public office only (`name`, `group`, optional bilingual
   `role`, optional paired `since` + `since_url`, optional `profile_url` on the
   same host as `source_url`). Omit `since`/`since_url` or `profile_url` where

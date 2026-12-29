@@ -40,12 +40,7 @@ from wahlen.records import (
 
 ElsewhereLevel = Literal["district", "state", "federal", "european"]
 ELSEWHERE_LEVELS = frozenset({"district", "state", "federal", "european"})
-ELSEWHERE_LEVEL_ORDER: Mapping[str, int] = {
-    "district": 0,
-    "state": 1,
-    "federal": 2,
-    "european": 3,
-}
+ELSEWHERE_LEVEL_ORDER: Mapping[str, int] = {"district": 0, "state": 1, "federal": 2, "european": 3}
 
 _COUNCIL_TOP_KEYS = frozenset(
     {
@@ -127,8 +122,21 @@ class CouncilConfig:
     election_seats: SeatsRow | None = None
 
     def seats_for_election(self) -> SeatsRow:
-        """Return election-day seat distribution (``election_group`` when set, else ``seats``)."""
-        return self.election_seats if self.election_seats is not None else self.seats
+        """Return election-day seats (``election_group`` when set, else ``seats`` if unchanged)."""
+        if self.election_seats is not None:
+            return self.election_seats
+        if self.changes:
+            raise _missing_election_group_error(self.path)
+        return self.seats
+
+
+def _missing_election_group_error(path: Path) -> Exception:
+    return rec_error(
+        path,
+        "council",
+        "declares [[change]] without [[election_group]]; add [[election_group]] with the "
+        "election-day seats from the election notice.",
+    )
 
 
 _DEFAULT_PORTS: Mapping[str, int] = {"http": 80, "https": 443}
@@ -194,12 +202,7 @@ def _parse_seat_groups(
                 g_raw["direct_seats"], path, g_label, "direct_seats", minimum=0, maximum=seats
             )
         parsed.append(
-            SeatGroupRow(
-                name=name,
-                party_key=party_key,
-                seats=seats,
-                direct_seats=direct_seats,
-            )
+            SeatGroupRow(name=name, party_key=party_key, seats=seats, direct_seats=direct_seats)
         )
 
     seat_sum = sum(g.seats for g in parsed)
@@ -274,16 +277,7 @@ def _parse_members(
                 f"{source_parts.netloc!r}.",
             )
 
-        members.append(
-            CouncilMember(
-                name=name,
-                group=group_name,
-                role=role,
-                since=since,
-                since_url=since_url,
-                profile_url=profile_url,
-            )
-        )
+        members.append(CouncilMember(name, group_name, role, since, since_url, profile_url))
 
     for grp in seats.groups:
         actual = member_counts[grp.name]
@@ -452,6 +446,8 @@ def parse_council_config(
     members = _parse_members(raw.get("member"), seats=seats, source_url=source_url, path=path)
     known_groups = frozenset(g.name for g in seats.groups)
     changes = _parse_changes(raw.get("change", []), known_groups=known_groups, path=path)
+    if changes and election_seats is None:
+        raise _missing_election_group_error(path)
     earlier = _parse_earlier(
         raw.get("earlier", []),
         current_election=election,

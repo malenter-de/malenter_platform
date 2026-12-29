@@ -23,7 +23,7 @@ from wahlen.math_rules import (
     reason_zero_or_not_on_ballot,
 )
 from wahlen.model import Basis, BilingualText, GapDef
-from wahlen.parties import PartyIdentity
+from wahlen.parties import PartyIdentity, effective_option_kind
 
 _CONTEST_ORDER: Mapping[str, int] = {
     "second_vote": 0,
@@ -298,7 +298,7 @@ def to_series_slice(
                     "share_percent": opt.share_percent,
                 }
                 for opt in c.options
-                if opt.option.kind != "group"
+                if effective_option_kind(opt.option.kind, opt.option.printed_name) != "group"
             )
             for c in contests
         },
@@ -367,7 +367,12 @@ def build_series_contest_entries(
                 pk = o["party_key"]
                 pa = parties_by_key.get(pk) if pk is not None else None
                 pname = o["printed_name"]
-                if pa is not None and pname in (pa.short_name, pa.name):
+                if (
+                    pa is not None
+                    and isinstance(pname, str)
+                    and pname.strip().casefold()
+                    in (pa.short_name.strip().casefold(), pa.name.strip().casefold())
+                ):
                     pname = None
                 opts.append(
                     {

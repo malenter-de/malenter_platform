@@ -203,6 +203,7 @@ One row per unit, contest and option. Key: `(ars, election_slug, unit_key, conte
 ### `seats.csv` ([`published.wahlen_seat.yaml`](../../tables/published.wahlen_seat.yaml))
 
 One row per election, contest and option carrying seats. Key: `(ars, election_slug, contest_kind, contest_position, option_position)`. Order: same as key.
+Rows come from the election's own result file when it prints a seat table, or from the instance's checked `council.toml` (`[[election_group]]`, unchanged `[[group]]`, or `[[earlier]]`) when a municipal election file prints votes without seats; release stops if any council group matches no active ballot option.
 
 | Column | Type | Unit | Meaning (empty = null) |
 |---|---|---|---|
@@ -211,7 +212,7 @@ One row per election, contest and option carrying seats. Key: `(ars, election_sl
 | `contest_kind` | `text` | — | Contest kind carrying the seat allocation. |
 | `contest_position` | `smallint` | `position` | 1-based contest position on the ballot. |
 | `option_position` | `smallint` | `position` | 1-based option position matching `options.csv`. |
-| `unit_key` | `text` | — | Unit key whose contest printed the seat table; empty for seats-only readings without units. |
+| `unit_key` | `text` | — | Unit key whose contest printed the seat table; empty for seats-only readings without units or for rows backfilled from `council.toml`. |
 | `regular_seats` | `smallint` | `seat` | Regular statutory seats as printed; empty when unstated. |
 | `awarded_seats` | `smallint` | `seat` | Total seats awarded as printed; empty when unstated. |
 | `seats` | `smallint` | `seat` | Total seats won by this option; empty when the source prints only sub-counts such as women/men. |

@@ -454,27 +454,38 @@ def build_council_backfilled_seat_rows(
             for opt in lead_agg.options
             if opt.party_key is not None and opt.option.position in valid_positions
         }
-        pos_by_name = {
-            (opt.option.printed_short or opt.option.printed_name)
-            .strip()
-            .casefold(): opt.option.position
-            for opt in lead_agg.options
-            if opt.option.position in valid_positions
-        }
-        candidate_rows: list[tuple[Any, ...]] = []
+        pos_by_name: dict[str, int | None] = {}
+        for opt in lead_agg.options:
+            if opt.option.position not in valid_positions:
+                continue
+            labels = {opt.option.printed_name.strip().casefold()}
+            if opt.option.printed_short:
+                labels.add(opt.option.printed_short.strip().casefold())
+            for lbl in labels:
+                if lbl in pos_by_name and pos_by_name[lbl] != opt.option.position:
+                    pos_by_name[lbl] = None
+                else:
+                    pos_by_name[lbl] = opt.option.position
         seen_pos: set[int] = set()
-        all_matched = True
         for group in pe.seats.groups:
             pos = (
                 pos_by_party.get(group.party_key)
                 if group.party_key is not None
                 else pos_by_name.get(group.name.strip().casefold())
             )
-            if pos is None or pos in seen_pos:
-                all_matched = False
-                break
+            if pos is None:
+                raise ReleaseError(
+                    f"Cannot write seats.csv for {slug!r}: council group {group.name!r} "
+                    "matches no active ballot option; name the ballot option or set 'party' "
+                    "in council.toml."
+                )
+            if pos in seen_pos:
+                raise ReleaseError(
+                    f"Cannot write seats.csv for {slug!r}: council group {group.name!r} "
+                    f"duplicates ballot option position {pos} already matched by another group."
+                )
             seen_pos.add(pos)
-            candidate_rows.append(
+            rows.append(
                 (
                     release_id,
                     ars,
@@ -491,6 +502,4 @@ def build_council_backfilled_seat_rows(
                     group.men,
                 )
             )
-        if all_matched:
-            rows.extend(candidate_rows)
     return rows

@@ -34,6 +34,31 @@ party = "fdp"
 seats = 2
 direct_seats = 0
 
+# Election-day seats from election_notice_url (unchanged in group size by subsequent replacements).
+[[election_group]]
+name = "CDU"
+party = "cdu"
+seats = 11
+direct_seats = 11
+[[election_group]]
+name = "SPD"
+party = "spd"
+seats = 6
+direct_seats = 1
+[[election_group]]
+name = "FWM"
+seats = 3
+direct_seats = 0
+[[election_group]]
+name = "für Malente"
+seats = 3
+direct_seats = 0
+[[election_group]]
+name = "FDP"
+party = "fdp"
+seats = 2
+direct_seats = 0
+
 [[member]]
 name = "Ronja Abelstedt"
 group = "CDU"

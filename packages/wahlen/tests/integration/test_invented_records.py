@@ -94,6 +94,29 @@ name = "Bürgerliste West"
 seats = 1
 direct_seats = 0
 
+[[election_group]]
+name = "CDU"
+party = "cdu"
+seats = 3
+direct_seats = 3
+
+[[election_group]]
+name = "SPD"
+party = "spd"
+seats = 2
+direct_seats = 1
+
+[[election_group]]
+name = "UWG"
+party = "uwg-musterhausen"
+seats = 1
+direct_seats = 0
+
+[[election_group]]
+name = "Bürgerliste West"
+seats = 1
+direct_seats = 0
+
 [[member]]
 name = "Anna Alberts"
 group = "CDU"
