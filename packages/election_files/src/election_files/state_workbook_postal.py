@@ -9,7 +9,11 @@ from typing import Any
 
 from election_files.excel_io import SheetData, cell_at, cell_to_clean_str, parse_excel_int
 from election_files.reading import ReadingNote
-from election_files.state_keys import parse_statistical_key, record_postal_district_card_note
+from election_files.state_keys import (
+    ParsedStatKey,
+    parse_statistical_key,
+    record_postal_district_card_note,
+)
 
 
 @dataclass(frozen=True)
@@ -29,6 +33,25 @@ class WorkbookPostalIndex:
     postal_voters_by_ags: dict[str, int]
     has_cards_col: bool
     file_has_postal_units: bool
+
+    def resolve_row_ags(
+        self,
+        *,
+        sk: ParsedStatKey,
+        state_prefix: str,
+        amt_norm: str,
+    ) -> str:
+        """Resolve the 8-digit AGS owning one workbook row (ballot box or postal district)."""
+        if sk.is_postal_code:
+            if sk.municipality == "900" or (
+                not amt_norm and (state_prefix, sk.county) in self.independent_city_counties
+            ):
+                return f"{state_prefix}{sk.county}000"
+            postal_amt = amt_norm or str(int(sk.municipality) - 900)
+            return self.single_muni_by_county_amt.get(
+                (sk.county, postal_amt), f"{state_prefix}{sk.county}{sk.municipality}"
+            )
+        return f"{state_prefix}{sk.county}{sk.municipality}"
 
     def check_postal_exceeds_cards(
         self,
