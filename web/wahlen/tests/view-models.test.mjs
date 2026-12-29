@@ -455,11 +455,29 @@ test("buildPlacesTable appends reference area rows on matching counting basis an
 	assert.equal(refRows[0].cells[cduIdx].subLabel, undefined);
 
 	const csvDe = decodeURIComponent(tableDe.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const [csvHeaderLine, ...csvBodyLines] = csvDe.split("\r\n");
+	const csvCols = csvHeaderLine.split(",");
 	assert.match(csvDe, /"Nordland, Urne",,an der Urne gezählt,/);
 	assert.match(csvDe, /"Republik, Urne",,an der Urne gezählt,/);
+
+	// H2: Alliance reference (CDU/CSU) must appear under its own named CSV columns, never under plain "CDU".
+	const cduColIdx = csvCols.indexOf("CDU (%)");
+	const allianceColIdx = csvCols.indexOf("CDU/CSU (%)");
+	assert.ok(allianceColIdx >= 0, `Places CSV header must name CDU/CSU (%): ${csvHeaderLine}`);
+	assert.ok(csvCols.includes("CDU/CSU (Stimmen)"), `Places CSV header must name CDU/CSU (Stimmen): ${csvHeaderLine}`);
+	const repLine = csvBodyLines.find((line) => line.startsWith('"Republik, Urne",'));
+	assert.ok(repLine, "Expected Republik CSV row");
+	// Simple CSV split for quoted first field ("Republik, Urne",...)
+	const repCells = [repLine.slice(1, repLine.indexOf('",')), ...repLine.slice(repLine.indexOf('",') + 2).split(",")];
+	assert.equal(repCells[cduColIdx], "", "Republik row must leave plain CDU (%) blank when figure is CDU/CSU");
+	assert.equal(repCells[cduColIdx + 1], "", "Republik row must leave plain CDU (Stimmen) blank when figure is CDU/CSU");
+	assert.ok(repCells[allianceColIdx].length > 0, "Republik row must place share under CDU/CSU (%)");
+	assert.ok(repCells[allianceColIdx + 1].length > 0, "Republik row must place votes under CDU/CSU (Stimmen)");
 
 	const tableEn = buildPlacesTable(detail, active, catalogue.parties, "en");
 	assert.ok(tableEn);
 	const refRowsEn = tableEn.rows.filter((r) => r.kind === "reference");
 	assert.equal(refRowsEn[1].label, "Republic, ballot box");
+	const csvEn = decodeURIComponent(tableEn.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(csvEn.split("\r\n")[0], /CDU\/CSU \(%\),CDU\/CSU \(votes\)/);
 });
