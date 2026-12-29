@@ -59,21 +59,41 @@ Every municipality instance declares its election metadata and overrides under
 - **`places.toml`** (required):
   - `[[place]]` — `slug`, `name`, and `[[place.units]]` entries with either
     `elections = { from = YYYY-MM-DD, to = YYYY-MM-DD }` (optional `to`) or a
-    single-election override `election = "<slug>"`, `numbers = [...]`,
-    bilingual `evidence = { de = "...", en = "..." }`, and optional
+    single-election override `election = "<slug>"`, `numbers = [...]` and/or
+    `match = [{ number = "...", entitled = <int> }]` (disambiguates duplicate
+    polling-district numbers in one file by exact `(number, entitled)` pair;
+    bare `numbers`, missing `match`, or identical `(number, entitled)` pairs
+    fail), bilingual `evidence = { de = "...", en = "..." }`, and optional
     `comparable_with_next` (`bool`) with `break_reason = { de = "...", en = "..." }`.
   - Optional `[[unresolved]]` — `election = "<slug>"`, `reason = { de = "...", en = "..." }`
-    for elections whose districts cannot be mapped to places.
-- **`parties.toml`** (optional):
+    for elections whose districts cannot be mapped to places (omits `places_complete`
+    from `checks[]` because no place assignment is verified).
+- **`parties.toml`** (optional; same tables apply in package data `data/national_parties.toml`):
   - `[[parties]]` (or `[[party]]`) — local voter groups or extra parties with
-    `key`, `short_name`, `name`, `kind` (`"party"` or `"voter_group"`), and
-    optional `aliases = [...]`.
+    `key`, `short_name`, `name`, `kind` (`"party"` or `"voter_group"`),
+    optional `aliases = [...]`, and optional `evidence` citing renames/mergers.
+  - Optional `[[alliances]]` — `key`, `printed_short`, `name`, `members = [...]`,
+    bilingual `reason`, plus optional `default_member` and
+    `state_members = { "<2-digit state prefix>" = "<member key>" }` resolving a
+    printed alliance column (such as `CDU/CSU`) to the standing member party
+    per state while keeping the alliance intact for nationwide references.
+  - Optional `[[alias_rules]]` — date-scoped overrides (`label`, `key`, optional
+    `from` / `to` dates, optional `evidence`) evaluated before flat aliases when
+    the same printed label belongs to different parties in different periods;
+    overlapping date ranges for one label are refused.
   - Optional `no_party = [...]` — printed labels that intentionally have no
     party identity.
 - **`gaps.toml`** (optional):
   - `[[gap]]` — `kind`, `from` (`YYYY-MM-DD`), `to` (`YYYY-MM-DD`), `missing`
-    (`"everything"`, `"votes"`, `"districts"` or `"places"`), and
-    `note = { de = "...", en = "..." }`.
+    (`"everything"`, `"votes"`, `"districts"` or `"places"`), optional
+    `contest` (`"first_vote"`, `"second_vote"`, `"single"`, `"question"`;
+    internal scope for series breaks and missing-contest comparison reasons,
+    not serialized to OpenAPI `Gap`), and `note = { de = "...", en = "..." }`.
+- **Package reference data (`data/reference_areas.toml`)**:
+  - `[country]`, `[[states]]`, `[election_kind_reference.<kind>]`, and optional
+    `[[reference_notes]]` (`area_key`, `election_kind`, optional `from` / `to`,
+    bilingual `note`) attaching historical territorial or electoral-rule notes
+    to `ElectionReference.reason`.
 - **`checks.toml`** (optional):
   - `[[accepted]]` — `election`, `check`, `reason = { de = "...", en = "..." }`.
     The reason is a text for readers; the database and the released

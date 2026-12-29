@@ -16,6 +16,7 @@ from wahlen.math_rules import (
     REASON_PLACE_MISSING_PREV,
     comparison_refusal_reason,
     gap_between,
+    gap_covering,
     reason_zero_or_not_on_ballot,
     round_diff_percent,
 )
@@ -124,7 +125,14 @@ def series_point_comparison(
         return _no_comparison(REASON_MISSING_ELECTION_BETWEEN)
 
     if c_kind not in imm_prev.options_by_contest:
-        return _no_comparison(REASON_MISSING_CONTEST)
+        gap = gap_covering(
+            gaps,
+            sl.kind,
+            imm_prev.election_date,
+            place_level=place_level,
+            contest=c_kind,
+        )
+        return _no_comparison(gap.note if gap is not None else REASON_MISSING_CONTEST)
 
     p_break = (
         place_break_lookup.get((imm_prev.slug, sl.slug))

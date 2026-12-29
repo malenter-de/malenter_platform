@@ -426,7 +426,7 @@ def run_election_checks(
         election=election.slug,
         active_positions=active_positions_map(election),
     )
-    resolve_election_places(election, places_config)
+    resolution = resolve_election_places(election, places_config)
 
     matching_accepted = [
         acc for acc in accepted_checks if acc.election == election.slug and acc.states_reason
@@ -448,7 +448,7 @@ def run_election_checks(
         if maybe is not None:
             raw_results.append(maybe)
 
-    if any(u.kind == "ballot_box" for u in election.units):
+    if any(u.kind == "ballot_box" for u in election.units) and resolution.unresolved_reason is None:
         raw_results.append(CheckResult(name="places_complete", passed=True, note=None))
     if any(c.options for c in election.contests):
         raw_results.append(CheckResult(name="options_mapped", passed=True, note=None))

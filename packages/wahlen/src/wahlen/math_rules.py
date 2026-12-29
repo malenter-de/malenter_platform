@@ -427,6 +427,27 @@ def gap_between(
     return None
 
 
+def gap_covering(
+    gaps: Sequence[GapDef],
+    kind: ElectionKind,
+    on_date: date,
+    *,
+    place_level: bool = False,
+    contest: ContestKind | None = None,
+) -> GapDef | None:
+    """Return the first declared gap of ``kind`` covering ``on_date``."""
+    for gap in gaps:
+        if gap.kind != kind:
+            continue
+        if not place_level and gap.missing not in ("everything", "votes"):
+            continue
+        if gap.contest is not None and gap.contest != contest:
+            continue
+        if gap.from_date <= on_date <= gap.to_date:
+            return gap
+    return None
+
+
 def comparison_refusal_reason(
     *,
     prev_kind: str,
@@ -533,6 +554,7 @@ __all__ = [
     "UnknownNoteCodeError",
     "comparison_refusal_reason",
     "gap_between",
+    "gap_covering",
     "inspect_anomalies",
     "is_option_folded",
     "is_series_folded",

@@ -126,7 +126,7 @@ reason = { de = "Für einen Bürgerentscheid gibt es kein übergeordnetes Vergle
 [[reference_notes]]
 area_key = "000000000000"
 election_kind = "federal"
-from = 1949-08-14
+from = 1957-01-01
 to = 1990-10-02
 note = { de = "Das Vergleichsgebiet umfasst das frühere Bundesgebiet ohne Berlin (zehn westdeutsche Länder vor der Wiedervereinigung).", en = "The comparison area covers the former West German federal territory excluding Berlin (ten West German states before reunification)." }
 
