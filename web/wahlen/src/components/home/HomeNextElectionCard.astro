@@ -34,7 +34,7 @@ const next = vm.entries[0] ?? null;
 				{next.fixedIsoDate ? <time datetime={next.fixedIsoDate}>{next.when}</time> : next.when}
 			</span>
 		</p>
-		<a class="home-next-link" href={datesPath(locale)} data-home-next-dates-link>
+		<a class="text-link home-next-link" href={datesPath(locale)} data-home-next-dates-link>
 			{fr.nextStripLink}&#x2060;<span aria-hidden="true">›</span>
 		</a>
 	</aside>
@@ -68,16 +68,9 @@ const next = vm.entries[0] ?? null;
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
-	color: var(--blue);
-	font-weight: 590;
+	padding-block: 0.35rem;
 	font-size: 0.92rem;
-	text-decoration: underline;
-	text-underline-offset: 0.2em;
 	white-space: nowrap;
-}
-
-.home-next-link:hover {
-	color: var(--blue-hover);
 }
 
 @media (forced-colors: active) {
