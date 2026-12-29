@@ -1,0 +1,42 @@
+table: wahlen.reference_vote
+description: >-
+  Raw aggregated option votes per contest and counting basis for one loaded
+  reference area (before alliance combining).
+primary_key: [reference_load_id, contest_kind, contest_position, basis, option_position]
+columns:
+  - name: reference_load_id
+    type: integer
+    description: The reference load.
+    references: wahlen.reference_load.id
+  - name: contest_kind
+    type: text
+    description: Contest kind.
+    codes: [first_vote, second_vote, single, question]
+  - name: contest_position
+    type: smallint
+    unit: position
+    description: 1-based position of the contest.
+  - name: basis
+    type: text
+    description: Counting basis.
+    codes: [all, ballot_box, postal]
+  - name: option_position
+    type: smallint
+    unit: position
+    description: 1-based position of the option in the contest.
+  - name: printed_name
+    type: text
+    description: Name of the option as printed in the source file.
+  - name: printed_short
+    type: text
+    nullable: true
+    description: Short name as printed; null when absent.
+  - name: option_kind
+    type: text
+    description: Kind of selectable option.
+    codes: [list, candidate, answer, group]
+  - name: votes
+    type: integer
+    unit: vote
+    nullable: true
+    description: Total votes across the area on this basis; null when omitted in any district.

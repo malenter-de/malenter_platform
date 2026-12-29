@@ -139,6 +139,38 @@ def _series(outcome: Sum, label: str, series: list[dict], contests_of) -> None:
             _same(outcome, f"{where} share", point["share_percent"], option.get("share_percent"))
 
 
+def _reference_series(outcome: Sum, label: str, ref_series_list: list[dict], refs_of) -> None:
+    """Reference series against ``ElectionDetail.references[]`` on the matching basis."""
+    for entry in ref_series_list:
+        area_key = entry["area"]["key"]
+        for line in entry["series"]:
+            key = line["party"]["key"]
+            for point in line["points"]:
+                contests = refs_of(point["election"], area_key, point["basis"])
+                option = next(
+                    (
+                        o
+                        for c in contests
+                        if c["kind"] == line["contest"]
+                        for o in c["options"]
+                        if o["party_key"] == key
+                        or (
+                            o.get("alliance_key") is not None
+                            and point.get("printed_name") == o.get("printed_short")
+                        )
+                    ),
+                    {},
+                )
+                where = f"{label} ref {area_key} {point['election']} {line['contest']} {key}"
+                _same(outcome, f"{where} votes", point["votes"], option.get("votes"))
+                _same(
+                    outcome,
+                    f"{where} share",
+                    point["share_percent"],
+                    option.get("share_percent"),
+                )
+
+
 def _turnouts(outcome: Sum, label: str, points: list[dict], contests_of) -> None:
     for point in points:
         lead = next((c for c in contests_of(point["election"]) if c["leads"]), None)
@@ -160,9 +192,27 @@ def check_repeats(answers: Path) -> list[Sum]:
         def municipality(slug: str, elections: dict = elections) -> list[dict]:
             return elections[slug]["result"]
 
+        def ref_contests(
+            slug: str, area_key: str, basis: str, elections: dict = elections
+        ) -> list[dict]:
+            ref = next(
+                (r for r in elections[slug].get("references", ()) if r["area"]["key"] == area_key),
+                None,
+            )
+            if ref is None:
+                return []
+            if basis == "ballot_box":
+                return ref["ballot_box_result"]
+            if basis == "all":
+                return ref["result"]
+            return []
+
         for path in sorted((area / "history").glob("*.json")):
             history, outcome = load(path), Sum(f"history/{path.stem}")
             _series(outcome, outcome.slug, history["series"], municipality)
+            _reference_series(
+                outcome, outcome.slug, history.get("reference_series", ()), ref_contests
+            )
             _turnouts(outcome, outcome.slug, history["turnout"]["points"], municipality)
             for entry in history["seats"]:
                 _same(
@@ -208,8 +258,25 @@ def _check_place(place: dict, elections: dict) -> Sum:
         boxes = _place(answer, slug)["basis"] == "ballot_box" and answer["ballot_box_result"]
         return answer["ballot_box_result"] if boxes else answer["result"]
 
+    def ref_for_place(election: str, area_key: str, basis: str) -> list[dict]:
+        place_basis = _place(elections[election], slug)["basis"]
+        if basis != place_basis:
+            return []
+        ref = next(
+            (r for r in elections[election].get("references", ()) if r["area"]["key"] == area_key),
+            None,
+        )
+        if ref is None:
+            return []
+        if basis == "ballot_box":
+            return ref["ballot_box_result"]
+        if basis == "all":
+            return ref["result"]
+        return []
+
     for kind in place["kinds"]:
         _series(outcome, outcome.slug, kind["series"], here)
         _series(outcome, f"{outcome.slug} municipality", kind["municipality_series"], around)
+        _reference_series(outcome, outcome.slug, kind.get("reference_series", ()), ref_for_place)
         _turnouts(outcome, outcome.slug, kind["turnout"]["points"], here)
     return outcome

@@ -467,6 +467,13 @@ def test_db_cli_load_end_to_end_equals_file_freeze(
         encoding="utf-8",
     )
 
+    (inst / "elections" / "checks.toml").write_text(
+        '[[accepted]]\nelection = "bundestagswahl-2025"\ncheck = "reference_official_total"\n'
+        'reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", '
+        'en = "Synthetic test archive without nationwide districts." }\n',
+        encoding="utf-8",
+    )
+
     monkeypatch.setenv(DATABASE_URL_ENV, database_url)
     rc = wahlen_main(
         [

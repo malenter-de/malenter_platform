@@ -1,4 +1,4 @@
-"""PostgreSQL system tests for migration 0042 and end-to-end regular calendar events."""
+"""PostgreSQL system tests for migration 0043 and end-to-end regular calendar events."""
 
 from __future__ import annotations
 
@@ -123,7 +123,7 @@ def test_termine_regular_release_leave_and_return_on_postgres(
     tmp_path: Path,
     termine_helpers: Any,
 ) -> None:
-    """Migration 0042 stores regular flag, leaves ohne-regelmaessiges without CANCELLED, and returns with higher SEQUENCE."""
+    """Migration 0043 stores regular flag, leaves ohne-regelmaessiges without CANCELLED, and returns with higher SEQUENCE."""
     db.upgrade(database_url, "head")
     inst_dir = _write_instance(tmp_path)
     t0 = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)

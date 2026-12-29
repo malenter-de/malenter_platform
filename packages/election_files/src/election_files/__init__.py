@@ -2,6 +2,20 @@
 
 from __future__ import annotations
 
+from election_files.area_totals import (
+    AREA_TOTALS_BASES,
+    AREA_TOTALS_BASIS_ORDER,
+    AREA_TOTALS_SCHEMA_VERSION,
+    AreaTotals,
+    AreaTotalsBasis,
+    BasisOptionTotal,
+    BasisTotals,
+    ContestTotals,
+    area_totals_from_dict,
+    area_totals_from_json,
+    area_totals_to_dict,
+    area_totals_to_json,
+)
 from election_files.codec import (
     reading_from_dict,
     reading_from_json,
@@ -10,6 +24,7 @@ from election_files.codec import (
 )
 from election_files.dispatch import read_election_file
 from election_files.federal import read_federal_zip
+from election_files.federal_totals import total_federal_zip
 from election_files.headerless import HeaderlessColumn, HeaderlessLayout, load_headerless_layouts
 from election_files.html_table import read_html_table
 from election_files.local_common import DEFAULT_LOCAL_LIMITS, LocalReaderLimits
@@ -50,13 +65,21 @@ from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
 
 __all__ = [
     "AREA_KEY_SOURCES",
+    "AREA_TOTALS_BASES",
+    "AREA_TOTALS_BASIS_ORDER",
+    "AREA_TOTALS_SCHEMA_VERSION",
     "DEFAULT_LOCAL_LIMITS",
     "DEFAULT_MAX_MEMBER_BYTES",
     "SCHEMA_VERSION",
     "AreaKeySource",
     "AreaRef",
+    "AreaTotals",
+    "AreaTotalsBasis",
+    "BasisOptionTotal",
+    "BasisTotals",
     "Contest",
     "ContestKind",
+    "ContestTotals",
     "DocumentMeta",
     "ElectionFileError",
     "ElectionKind",
@@ -80,6 +103,10 @@ __all__ = [
     "UnitKind",
     "UnknownColumnError",
     "ZipLimitError",
+    "area_totals_from_dict",
+    "area_totals_from_json",
+    "area_totals_to_dict",
+    "area_totals_to_json",
     "load_headerless_layouts",
     "read_election_file",
     "read_federal_zip",
@@ -94,4 +121,5 @@ __all__ = [
     "reading_from_json",
     "reading_to_dict",
     "reading_to_json",
+    "total_federal_zip",
 ]

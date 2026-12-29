@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from election_files import ResultStatus
+from election_files import ElectionKind, ResultStatus
 from malenter.freeze import ProblemError
 from malenter.instance import AreaConfig
 from wahlen.aggregate import (
@@ -43,6 +43,13 @@ from wahlen.places import (
     validate_no_unexplained_election_gaps,
 )
 from wahlen.records import ComingConfig
+from wahlen.references import (
+    OfficialExpectedTotal,
+    PreparedReference,
+    ReferenceRegistry,
+    load_reference_registry,
+)
+from wahlen.references_compare import prepare_reference
 from wahlen.seats import extract_election_seats
 
 CoverageKind = Literal["districts", "municipality", "seats_only", "share_only", "none"]
@@ -64,6 +71,14 @@ _DEFAULT_COUNTY_NOTE_TEMPLATE = (
 READER_NOTE_VALID_DERIVED_FROM_OPTIONS = BilingualText(
     de="Die amtliche Datei nennt keine eigene Zahl der gültigen Stimmen; die gültigen Stimmen sind die Summe der ausgezählten Wahlvorschläge.",
     en="The official file states no separate count of valid votes; the valid-vote figure is the sum of the reported options.",
+)
+REASON_REFERENCE_NOT_LOADED = BilingualText(
+    de="Für diese Wahl liegt kein Vergleichsergebnis eines größeren Gebiets vor.",
+    en="No larger-area reference result is on file for this election.",
+)
+REASON_REFERENCE_READ_ERROR = BilingualText(
+    de="Die übergeordnete Referenzdatei konnte nicht vollständig eingelesen werden; daher wird kein Vergleichsergebnis ausgewiesen.",
+    en="The larger-area reference file could not be read completely, so no comparison result is shown.",
 )
 
 
@@ -99,6 +114,8 @@ class PreparedElection:
     result_status: ResultStatus = "unstated"
     seats: SeatsRow | None = None
     reader_notes: tuple[BilingualText, ...] = ()
+    references: tuple[PreparedReference, ...] = ()
+    references_reason: BilingualText | None = None
 
 
 @dataclass(frozen=True)
@@ -238,10 +255,13 @@ def prepare_wahlen_data(
     accepted_checks: Sequence[AcceptedCheck] = (),
     coming: ComingConfig | None = None,
     council: CouncilConfig | None = None,
+    reference_registry: ReferenceRegistry | None = None,
+    official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
 ) -> PreparedWahlenData:
     """Validate, check and pre-aggregate ``elections`` into ``PreparedWahlenData``."""
     ordered_inputs = sorted(elections, key=lambda e: (e.election_date, e.round, e.slug))
     validate_no_unexplained_election_gaps(ordered_inputs, places_config)
+    ref_reg = load_reference_registry() if reference_registry is None else reference_registry
 
     prepared_list: list[PreparedElection] = []
     used_party_keys: set[str] = set()
@@ -253,6 +273,7 @@ def prepare_wahlen_data(
             places_config=places_config,
             party_registry=party_registry,
             accepted_checks=accepted_checks,
+            official_totals=official_totals,
         )
         active_by_contest = active_positions_map(election)
         option_party_map = party_registry.for_election(election.kind).map_contests(
@@ -371,6 +392,26 @@ def prepare_wahlen_data(
         ):
             reader_notes.append(READER_NOTE_VALID_DERIVED_FROM_OPTIONS)
 
+        source_id_by_sha = {src.sha256: src.id for src in election.sources}
+        prepared_refs = tuple(
+            prepare_reference(
+                ref_in,
+                party_registry,
+                source_id=source_id_by_sha.get(ref_in.sha256, ref_in.source_key),
+            )
+            for ref_in in sorted(
+                election.references,
+                key=lambda r: (0 if r.area.level == "country" else 1, r.area.key),
+            )
+        )
+        if prepared_refs:
+            refs_reason: BilingualText | None = None
+        elif election.reference_error is not None:
+            refs_reason = REASON_REFERENCE_READ_ERROR
+        else:
+            _, absent_reason = ref_reg.expected_for(election.kind, area.ars)
+            refs_reason = absent_reason or REASON_REFERENCE_NOT_LOADED
+
         effective_status = _resolve_effective_result_status(election, checks)
         prepared_list.append(
             PreparedElection(
@@ -387,6 +428,8 @@ def prepare_wahlen_data(
                 result_status=effective_status,
                 seats=seats,
                 reader_notes=tuple(reader_notes),
+                references=prepared_refs,
+                references_reason=refs_reason,
             )
         )
 

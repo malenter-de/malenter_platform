@@ -12,6 +12,8 @@ from wahlen._release_spec import (
     GAP_COLUMNS,
     OPTION_COLUMNS,
     PLACE_COLUMNS,
+    REFERENCE_COLUMNS,
+    REFERENCE_TURNOUT_COLUMNS,
     SEAT_COLUMNS,
     SOURCE_COLUMNS,
     TURNOUT_COLUMNS,
@@ -167,6 +169,8 @@ INSERT_DATE_SQL = _insert_sql("wahlen_date", DATE_COLUMNS)
 INSERT_COUNCIL_SQL = _insert_sql("wahlen_council", COUNCIL_COLUMNS)
 INSERT_SOURCE_SQL = _insert_sql("wahlen_source", SOURCE_COLUMNS)
 INSERT_CHECK_SQL = _insert_sql("wahlen_check", CHECK_COLUMNS)
+INSERT_REFERENCE_TURNOUT_SQL = _insert_sql("wahlen_reference_turnout", REFERENCE_TURNOUT_COLUMNS)
+INSERT_REFERENCE_SQL = _insert_sql("wahlen_reference", REFERENCE_COLUMNS)
 
 SELECT_PUB_ELECTION_SQL = _select_pub_sql("wahlen_election", ELECTION_COLUMNS)
 SELECT_PUB_OPTION_SQL = _select_pub_sql("wahlen_option", OPTION_COLUMNS)
@@ -180,3 +184,7 @@ SELECT_PUB_DATE_SQL = _select_pub_sql("wahlen_date", DATE_COLUMNS)
 SELECT_PUB_COUNCIL_SQL = _select_pub_sql("wahlen_council", COUNCIL_COLUMNS)
 SELECT_PUB_SOURCE_SQL = _select_pub_sql("wahlen_source", SOURCE_COLUMNS)
 SELECT_PUB_CHECK_SQL = _select_pub_sql("wahlen_check", CHECK_COLUMNS)
+SELECT_PUB_REFERENCE_TURNOUT_SQL = _select_pub_sql(
+    "wahlen_reference_turnout", REFERENCE_TURNOUT_COLUMNS
+)
+SELECT_PUB_REFERENCE_SQL = _select_pub_sql("wahlen_reference", REFERENCE_COLUMNS)

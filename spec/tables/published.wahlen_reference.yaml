@@ -1,0 +1,48 @@
+table: published.wahlen_reference
+description: >-
+  Released option and alliance vote totals for a larger reference area per
+  election, contest and counting basis (long form).
+primary_key: [release_id, area_key, election_slug, contest_kind, contest_position, basis, option_position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: area_key
+    type: text
+    description: Official key of the reference area matching `published.wahlen_reference_turnout.area_key`.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: contest_kind
+    type: text
+    description: Contest kind.
+    codes: [first_vote, second_vote, single, question]
+  - name: contest_position
+    type: smallint
+    unit: position
+    description: 1-based position of the contest.
+  - name: basis
+    type: text
+    description: Counting basis.
+    codes: [all, ballot_box, postal]
+  - name: option_position
+    type: smallint
+    unit: position
+    description: 1-based display rank within this contest and basis (most votes first).
+  - name: party_key
+    type: text
+    nullable: true
+    description: Stable party key; null for an alliance or party-less option.
+  - name: alliance_key
+    type: text
+    nullable: true
+    description: Stable alliance key when member parties are summed once; null otherwise.
+  - name: printed_short
+    type: text
+    description: Printed short name of the party or alliance (for example `CDU/CSU`).
+  - name: votes
+    type: integer
+    unit: vote
+    nullable: true
+    description: Total votes across the reference area on this basis; null when omitted in any district.

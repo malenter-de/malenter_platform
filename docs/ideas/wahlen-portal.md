@@ -95,6 +95,30 @@ usable without script and at 320 px. What elections add:
 11. **On election night it points elsewhere.** The page links to the live
     results of the returning officers; its own figures come with the final
     result. A preliminary one may be shown before, marked at the figure.
+12. **Comparisons with a larger area keep the same basis and combine CDU/CSU
+    in the reference only.** Where a larger area held the same ballot
+    (Germany in federal and European elections), a municipality total (`all`)
+    is compared with the country's total (`all`), whereas a place whose
+    postal votes are pooled (`ballot_box`) is compared only with the
+    country's ballot-box districts (`ballot_box`), never with the country's
+    total — in the 2025 Bundestag election, for example, AfD took 20.8 % of
+    all valid second votes nationwide but 25.3 % at the ballot box, so
+    mixing bases would fabricate a gap. Because CDU and CSU never stand in
+    the same federal state (2025 nationwide: CDU alone 22.6 %, CDU/CSU
+    together 28.5 %), voters outside Bavaria can vote for CDU only; the
+    national reference therefore sums CDU and CSU once as `CDU/CSU` while
+    leaving the municipality's own result untouched as `CDU`. One limit of
+    the nationwide ballot-box reference is that ballot-box district rows
+    (`Bezirksart` 0, 6 and 8) include voters who voted in person with a
+    polling card (*Wähler mit Wahlschein*, `B1`): across the eleven archived
+    elections, that share stayed between 0.12 % and 0.53 % of ballot-box
+    voters — Bundestag 2002: 52,478 of 39,816,999 (0.13 %); 2005: 47,174 of
+    39,074,779 (0.12 %); 2009: 46,242 of 34,584,169 (0.13 %); 2013: 59,953
+    of 33,551,248 (0.18 %); 2017: 78,874 of 33,545,873 (0.24 %); 2021:
+    130,321 of 24,632,301 (0.53 %); 2025: 167,125 of 31,430,857 (0.53 %);
+    European election 2009: 38,881 of 21,970,475 (0.18 %); 2014: 49,475 of
+    22,302,379 (0.22 %); 2019: 70,345 of 27,083,229 (0.26 %); 2024: 125,122
+    of 24,980,417 (0.50 %).
 
 ## The views
 

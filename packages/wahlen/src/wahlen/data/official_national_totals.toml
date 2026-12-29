@@ -1,0 +1,444 @@
+# Published official final overall results for Germany (Bundestag 2002-2025,
+# European Parliament 2014-2024; 2021 after the partial repeat in Berlin).
+# European Parliament 2009 is intentionally absent (no official summary on file;
+# the reference_official_total check reports 'not_compared' with the reason).
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "federal"
+year = 2002
+contest_kind = "second_vote"
+official_url = "https://www.bundeswahlleiterin.de/bundestagswahlen/2002/ergebnisse/bund-99.html"
+entitled = 61432868
+voters = 48582761
+invalid = 586281
+valid = 47996480
+
+[official_total.votes]
+"spd" = 18488668
+"cdu" = 14167561
+"csu" = 4315080
+"gruene" = 4110355
+"fdp" = 3538815
+"die-linke" = 1916702
+"rep" = 280671
+"graue" = 114224
+"tierschutzpartei" = 159655
+"heimat" = 215232
+"oedp" = 56898
+"pbc" = 101645
+"die-frauen" = 36832
+"bp" = 9379
+"familie" = 30045
+"cm" = 15440
+"bueso" = 16958
+"hp" = 2485
+"die-violetten" = 2412
+"aufbruch" = 4697
+"zentrum" = 3127
+"kpd" = 1624
+"prg" = 7499
+"offensive-d" = 400476
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "federal"
+year = 2005
+contest_kind = "second_vote"
+official_url = "https://www.bundeswahlleiterin.de/bundestagswahlen/2005/ergebnisse/bund-99.html"
+entitled = 61870711
+voters = 48044134
+invalid = 756146
+valid = 47287988
+
+[official_total.votes]
+"spd" = 16194665
+"cdu" = 13136740
+"csu" = 3494309
+"gruene" = 3838326
+"fdp" = 4648144
+"die-linke" = 4118194
+"offensive-d" = 3338
+"rep" = 266101
+"heimat" = 748568
+"tierschutzpartei" = 110603
+"graue" = 198601
+"pbc" = 108605
+"die-frauen" = 27497
+"familie" = 191842
+"bueso" = 35649
+"bp" = 35543
+"zentrum" = 4010
+"volksabstimmung" = 9643
+"agfg" = 21350
+"appd" = 4233
+"50plus" = 10536
+"mlpd" = 45238
+"die-partei" = 10379
+"sgp" = 15605
+"pro-dm" = 10269
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "federal"
+year = 2009
+contest_kind = "second_vote"
+official_url = "https://www.bundeswahlleiterin.de/bundestagswahlen/2009/ergebnisse/bund-99.html"
+entitled = 62168489
+voters = 44005575
+invalid = 634385
+valid = 43371190
+
+[official_total.votes]
+"spd" = 9990488
+"cdu" = 11828277
+"fdp" = 6316080
+"die-linke" = 5155933
+"gruene" = 4643272
+"csu" = 2830238
+"heimat" = 635525
+"rep" = 193396
+"familie" = 120718
+"tierschutzpartei" = 230872
+"pbc" = 40370
+"mlpd" = 29261
+"bueso" = 38706
+"bp" = 48311
+"sgp" = 2957
+"volksabstimmung" = 23015
+"zentrum" = 6087
+"adm" = 2889
+"cm" = 6826
+"dkp" = 1894
+"dvu" = 45752
+"die-violetten" = 31957
+"fwd" = 11243
+"oedp" = 132249
+"piraten" = 847870
+"rrp" = 100605
+"rentner" = 56399
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "federal"
+year = 2013
+contest_kind = "second_vote"
+official_url = "https://www.bundeswahlleiterin.de/bundestagswahlen/2013/ergebnisse/bund-99.html"
+entitled = 61946900
+voters = 44309925
+invalid = 583069
+valid = 43726856
+
+[official_total.votes]
+"cdu" = 14921877
+"spd" = 11252215
+"fdp" = 2083533
+"die-linke" = 3755699
+"gruene" = 3694057
+"csu" = 3243569
+"piraten" = 959177
+"heimat" = 560828
+"tierschutzpartei" = 140366
+"rep" = 91193
+"oedp" = 127088
+"familie" = 7449
+"rrp" = 8578
+"rentner" = 25134
+"bp" = 57395
+"pbc" = 18542
+"bueso" = 12814
+"die-violetten" = 8211
+"mlpd" = 24219
+"volksabstimmung" = 28654
+"sgp" = 4564
+"afd" = 2056985
+"big" = 17743
+"pro-deutschland" = 73854
+"die-rechte" = 2245
+"die-frauen" = 12148
+"freie-waehler" = 423977
+"nichtwaehler" = 11349
+"pdv" = 24719
+"die-partei" = 78674
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "federal"
+year = 2017
+contest_kind = "second_vote"
+official_url = "https://www.bundeswahlleiterin.de/bundestagswahlen/2017/ergebnisse/bund-99.html"
+entitled = 61688485
+voters = 46976341
+invalid = 460849
+valid = 46515492
+
+[official_total.votes]
+"cdu" = 12447656
+"spd" = 9539381
+"die-linke" = 4297270
+"gruene" = 4158400
+"csu" = 2869688
+"fdp" = 4999449
+"afd" = 5878115
+"piraten" = 173476
+"heimat" = 176020
+"freie-waehler" = 463292
+"tierschutzpartei" = 374179
+"oedp" = 144809
+"die-partei" = 454349
+"bp" = 58037
+"volksabstimmung" = 9631
+"pdv" = 533
+"mlpd" = 29785
+"bueso" = 6693
+"sgp" = 1291
+"die-rechte" = 2054
+"ad-demokraten" = 41251
+"tierschutzallianz" = 32221
+"bergpartei" = 911
+"bge" = 97539
+"dib" = 60914
+"dkp" = 11558
+"dm" = 63203
+"die-grauen" = 10009
+"du" = 3032
+"mg" = 5617
+"menschliche-welt" = 11661
+"pdh" = 5991
+"verjuengungsforschung" = 23404
+"v-partei3" = 64073
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "federal"
+year = 2021
+contest_kind = "second_vote"
+official_url = "https://www.bundeswahlleiterin.de/bundestagswahlen/2021/ergebnisse/bund-99.html"
+entitled = 61172771
+voters = 46707343
+invalid = 408956
+valid = 46298387
+
+[official_total.votes]
+"cdu" = 8774920
+"spd" = 11901558
+"afd" = 4809233
+"fdp" = 5291013
+"die-linke" = 2255864
+"gruene" = 6814408
+"csu" = 2402827
+"freie-waehler" = 1125667
+"die-partei" = 460431
+"tierschutzpartei" = 673669
+"heimat" = 64360
+"piraten" = 169587
+"oedp" = 112129
+"v-partei3" = 31763
+"dib" = 7184
+"bp" = 32790
+"tierschutzallianz" = 13672
+"mlpd" = 17820
+"verjuengungsforschung" = 48496
+"menschliche-welt" = 3786
+"dkp" = 14957
+"die-grauen" = 17304
+"bueso" = 665
+"pdh" = 47524
+"gartenpartei" = 7611
+"du" = 17738
+"sgp" = 1399
+"diebasis" = 630153
+"buendnis-c" = 39868
+"buergerbewegung" = 7491
+"dritter-weg" = 7832
+"buendnis21" = 3488
+"liebe" = 12967
+"lkr" = 11328
+"pdf" = 3228
+"lfk" = 9189
+"ssw" = 55578
+"team-todenhoefer" = 211854
+"unabhaengige" = 22736
+"volt" = 164300
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "federal"
+year = 2025
+contest_kind = "second_vote"
+official_url = "https://www.bundeswahlleiterin.de/bundestagswahlen/2025/ergebnisse/bund-99.html"
+entitled = 60510631
+voters = 49928653
+invalid = 279141
+valid = 49649512
+
+[official_total.votes]
+"spd" = 8149124
+"cdu" = 11196374
+"gruene" = 5762380
+"fdp" = 2148757
+"afd" = 10328780
+"csu" = 2964028
+"die-linke" = 4356532
+"freie-waehler" = 769279
+"tierschutzpartei" = 482201
+"diebasis" = 85373
+"die-partei" = 242741
+"team-todenhoefer" = 24553
+"piraten" = 13800
+"volt" = 355262
+"oedp" = 49764
+"ssw" = 76138
+"verjuengungsforschung" = 303
+"pdh" = 14294
+"buendnis-c" = 11768
+"bp" = 12278
+"mlpd" = 19551
+"menschliche-welt" = 694
+"pdf" = 21388
+"sgp" = 425
+"bueso" = 676
+"buendnis-deutschland" = 76372
+"bsw" = 2472947
+"mera25" = 6994
+"werteunion" = 6736
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "european"
+year = 2014
+contest_kind = "single"
+official_url = "https://www.bundeswahlleiterin.de/europawahlen/2014/ergebnisse/bund-99.html"
+entitled = 61998824
+voters = 29843798
+invalid = 488706
+valid = 29355092
+
+[official_total.votes]
+"cdu" = 8812653
+"spd" = 8003628
+"gruene" = 3139274
+"fdp" = 986841
+"die-linke" = 2168455
+"csu" = 1567448
+"freie-waehler" = 428800
+"rep" = 109757
+"tierschutzpartei" = 366598
+"familie" = 202803
+"piraten" = 425044
+"oedp" = 185244
+"pbc" = 55336
+"volksabstimmung" = 88535
+"bp" = 62438
+"cm" = 30136
+"auf" = 50953
+"dkp" = 25147
+"bueso" = 10369
+"sgp" = 8924
+"afd" = 2070014
+"pro-nrw" = 52649
+"mlpd" = 18198
+"heimat" = 301139
+"die-partei" = 184709
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "european"
+year = 2019
+contest_kind = "single"
+official_url = "https://www.bundeswahlleiterin.de/europawahlen/2019/ergebnisse/bund-99.html"
+entitled = 61600263
+voters = 37807746
+invalid = 410857
+valid = 37396889
+
+[official_total.votes]
+"cdu" = 8438975
+"spd" = 5916882
+"gruene" = 7677071
+"die-linke" = 2056049
+"afd" = 4104453
+"csu" = 2355067
+"fdp" = 2028594
+"freie-waehler" = 806703
+"piraten" = 243302
+"tierschutzpartei" = 542226
+"heimat" = 101011
+"familie" = 273828
+"oedp" = 369869
+"die-partei" = 899079
+"volksabstimmung" = 58400
+"bp" = 81880
+"dkp" = 20396
+"mlpd" = 18342
+"sgp" = 5283
+"tierschutz-hier" = 99780
+"tierschutzallianz" = 68572
+"buendnis-c" = 66327
+"big" = 68647
+"bge" = 40818
+"die-direkte" = 25449
+"diem25" = 130229
+"dritter-weg" = 12756
+"die-grauen" = 71295
+"die-rechte" = 24598
+"die-violetten" = 27784
+"liebe" = 33160
+"die-frauen" = 55293
+"graue-panther" = 76255
+"lkr" = 43961
+"menschliche-welt" = 34470
+"neue-liberale" = 15909
+"oekolinx" = 35796
+"pdh" = 62604
+"partei-fuer-die-tiere" = 85809
+"verjuengungsforschung" = 70869
+"volt" = 249098
+
+[[official_total]]
+area_key = "000000000000"
+election_kind = "european"
+year = 2024
+contest_kind = "single"
+official_url = "https://www.bundeswahlleiterin.de/europawahlen/2024/ergebnisse/bund-99.html"
+entitled = 61963020
+voters = 40114939
+invalid = 304450
+valid = 39810489
+
+[official_total.votes]
+"cdu" = 9435636
+"gruene" = 4738227
+"spd" = 5551545
+"afd" = 6325890
+"csu" = 2513481
+"die-linke" = 1091586
+"fdp" = 2061334
+"die-partei" = 775636
+"freie-waehler" = 1062437
+"tierschutzpartei" = 570777
+"oedp" = 257975
+"familie" = 244030
+"volt" = 1023681
+"piraten" = 186683
+"mera25" = 118633
+"heimat" = 40968
+"tierschutz-hier" = 173492
+"verjuengungsforschung" = 18808
+"big" = 31114
+"buendnis-c" = 75093
+"pdh" = 82248
+"menschliche-welt" = 54174
+"dkp" = 14951
+"mlpd" = 13551
+"sgp" = 5926
+"abg" = 26501
+"diebasis" = 99478
+"buendnis-deutschland" = 163272
+"bsw" = 2456460
+"dava" = 148496
+"klimaliste" = 31409
+"letzte-generation" = 104386
+"pdv" = 29046
+"pdf" = 228148
+"v-partei3" = 55417

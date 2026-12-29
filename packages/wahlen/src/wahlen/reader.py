@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from election_files.area_totals import AreaTotals
 from election_files.reading import ElectionFileError, Reading
 from election_files.wahlen_sh_companion import CompanionMap
 from malenter._sandbox_codec import to_json_data
@@ -190,7 +191,37 @@ def read_election_file_sandboxed(
     )
 
 
+def total_federal_zip_sandboxed(
+    path: Path,
+    *,
+    area_key_prefix: str | None = None,
+    publisher_url: str | None = None,
+    max_member_bytes: int | None = None,
+    intake_exceptions: Sequence[IntakeException] = (),
+    limits: SandboxLimits | None = None,
+) -> AreaTotals:
+    """Sum one Bundeswahlleiterin ZIP archive inside ``malenter.sandbox`` (< 2 GiB)."""
+    kwargs: dict[str, Any] = {
+        "area_key_prefix": area_key_prefix,
+        "publisher_url": publisher_url,
+    }
+    if max_member_bytes is not None:
+        kwargs["max_member_bytes"] = max_member_bytes
+    effective_limits = limits if limits is not None else DEFAULT_LIMITS
+    return run_reader_in_sandbox(
+        path,
+        "election_files.federal_totals:total_federal_zip",
+        AreaTotals,
+        kind="zip",
+        kwargs=kwargs,
+        exceptions=intake_exceptions,
+        error_types=(ElectionFileError,),
+        limits=effective_limits,
+    )
+
+
 __all__ = [
     "read_election_file_sandboxed",
     "read_federal_zip_sandboxed",
+    "total_federal_zip_sandboxed",
 ]

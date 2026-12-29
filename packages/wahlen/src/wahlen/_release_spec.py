@@ -1,4 +1,4 @@
-"""Declarative published-table exports and SQL statements for ``wahlen`` releases.
+"""Declarative published-table exports for ``wahlen`` releases.
 
 Every column tuple, primary key and table spec filename mirrors
 ``spec/tables/published.wahlen_*.yaml`` (without ``release_id``).
@@ -7,15 +7,26 @@ Knows no municipality.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import date
-from decimal import Decimal, InvalidOperation
-from typing import Any
-
-from malenter.release import ReleaseError, ReleaseTableExport, TableReference
+from malenter.release import ReleaseTableExport, TableReference
+from wahlen._release_norm import (
+    norm_check,
+    norm_council,
+    norm_date,
+    norm_election,
+    norm_gap,
+    norm_option,
+    norm_place,
+    norm_reference,
+    norm_reference_turnout,
+    norm_seat,
+    norm_source,
+    norm_turnout,
+    norm_unit,
+    norm_vote,
+    normalize_printed_share,
+)
 
 DATASET_ID = "wahlen"
-_SHARE_QUANT = Decimal("0.000001")
 
 ELECTION_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -184,236 +195,37 @@ CHECK_COLUMNS: tuple[str, ...] = (
     "accepted_reason",
     "note",
 )
-
-
-def _opt_str(value: Any) -> str | None:
-    if value is None:
-        return None
-    text = str(value)
-    return text if text != "" else None
-
-
-def _opt_int(value: Any) -> int | None:
-    return None if value is None else int(value)
-
-
-def _opt_bool(value: Any) -> bool | None:
-    return None if value is None else bool(value)
-
-
-def _opt_date(value: Any) -> date | None:
-    if value is None:
-        return None
-    if isinstance(value, date):
-        return value
-    return date.fromisoformat(str(value))
-
-
-def normalize_printed_share(value: Any) -> Decimal | None:
-    """Normalise ``printed_share`` to ``numeric(9,6)`` within ``[0, 100]``."""
-    if value is None:
-        return None
-    if isinstance(value, bool):
-        raise ReleaseError(f"printed_share must be numeric or null, got {value!r}")
-    try:
-        dec = value if isinstance(value, Decimal) else Decimal(str(value))
-    except InvalidOperation as exc:
-        raise ReleaseError(f"Invalid printed_share value: {value!r}") from exc
-    if not dec.is_finite() or dec < 0 or dec > 100:
-        raise ReleaseError(f"printed_share out of range [0, 100]: {value!r}")
-    quantized = dec.quantize(_SHARE_QUANT)
-    if quantized != dec:
-        raise ReleaseError(f"printed_share {value!r} exceeds declared scale of numeric(9,6)")
-    return quantized
-
-
-def _norm_election(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        str(r[1]),
-        str(r[2]),
-        _opt_date(r[3]),
-        int(r[4]),
-        str(r[5]),
-        str(r[6]),
-        str(r[7]),
-        str(r[8]),
-        _opt_str(r[9]),
-        str(r[10]),
-        _opt_str(r[11]),
-        _opt_str(r[12]),
-    )
-
-
-def _norm_option(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        str(r[1]),
-        str(r[2]),
-        int(r[3]),
-        bool(r[4]),
-        _opt_int(r[5]),
-        _opt_str(r[6]),
-        int(r[7]),
-        str(r[8]),
-        str(r[9]),
-        _opt_str(r[10]),
-        str(r[11]),
-        _opt_str(r[12]),
-        _opt_str(r[13]),
-        _opt_str(r[14]),
-        _opt_str(r[15]),
-        _opt_str(r[16]),
-    )
-
-
-def _norm_place(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (str(r[0]).strip(), str(r[1]), str(r[2]), str(r[3]), int(r[4]))
-
-
-def _norm_unit(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        str(r[1]),
-        str(r[2]),
-        str(r[3]),
-        int(r[4]),
-        bool(r[5]),
-        str(r[6]),
-        _opt_str(r[7]),
-        _opt_str(r[8]),
-        _opt_str(r[9]),
-        _opt_str(r[10]),
-        _opt_bool(r[11]),
-        _opt_str(r[12]),
-        _opt_str(r[13]),
-        _opt_str(r[14]),
-        _opt_str(r[15]),
-        str(r[16]),
-    )
-
-
-def _norm_turnout(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        str(r[1]),
-        str(r[2]),
-        str(r[3]),
-        int(r[4]),
-        *(_opt_int(v) for v in r[5:16]),
-    )
-
-
-def _norm_vote(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        str(r[1]),
-        str(r[2]),
-        str(r[3]),
-        int(r[4]),
-        int(r[5]),
-        _opt_int(r[6]),
-        normalize_printed_share(r[7]),
-        _opt_str(r[8]),
-    )
-
-
-def _norm_seat(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        str(r[1]),
-        str(r[2]),
-        int(r[3]),
-        int(r[4]),
-        _opt_str(r[5]),
-        *(_opt_int(v) for v in r[6:12]),
-    )
-
-
-def _norm_gap(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        int(r[1]),
-        str(r[2]),
-        _opt_date(r[3]),
-        _opt_date(r[4]),
-        str(r[5]),
-        str(r[6]),
-        str(r[7]),
-    )
-
-
-def _norm_date(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        int(r[1]),
-        str(r[2]),
-        str(r[3]),
-        str(r[4]),
-        str(r[5]),
-        int(r[6]),
-        str(r[7]),
-        str(r[8]),
-        _opt_date(r[9]),
-        _opt_date(r[10]),
-        _opt_str(r[11]),
-        _opt_str(r[12]),
-        str(r[13]),
-        _opt_date(r[14]),
-    )
-
-
-def _norm_council(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        int(r[1]),
-        str(r[2]),
-        _opt_date(r[3]),
-        str(r[4]),
-        _opt_str(r[5]),
-        str(r[6]),
-        _opt_str(r[7]),
-        _opt_str(r[8]),
-        _opt_date(r[9]),
-        _opt_str(r[10]),
-        _opt_str(r[11]),
-        str(r[12]),
-    )
-
-
-def _norm_source(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        str(r[1]),
-        str(r[2]),
-        str(r[3]),
-        str(r[4]),
-        str(r[5]),
-        str(r[6]),
-        str(r[7]),
-        str(r[8]).strip(),
-        _opt_date(r[9]),
-        _opt_str(r[10]),
-        str(r[11]),
-        str(r[12]),
-        str(r[13]),
-        int(r[14]),
-    )
-
-
-def _norm_check(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (
-        str(r[0]).strip(),
-        str(r[1]),
-        str(r[2]),
-        str(r[3]),
-        _opt_bool(r[4]),
-        str(r[5]),
-        bool(r[6]),
-        _opt_str(r[7]),
-        _opt_str(r[8]),
-    )
-
+REFERENCE_TURNOUT_COLUMNS: tuple[str, ...] = (
+    "area_level",
+    "area_key",
+    "area_name_de",
+    "area_name_en",
+    "election_slug",
+    "contest_kind",
+    "contest_position",
+    "basis",
+    "districts",
+    "entitled",
+    "with_card",
+    "voters",
+    "voters_with_card",
+    "invalid",
+    "valid",
+    "source_id",
+    "sha256",
+)
+REFERENCE_COLUMNS: tuple[str, ...] = (
+    "area_key",
+    "election_slug",
+    "contest_kind",
+    "contest_position",
+    "basis",
+    "option_position",
+    "party_key",
+    "alliance_key",
+    "printed_short",
+    "votes",
+)
 
 RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
     ReleaseTableExport(
@@ -422,7 +234,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="elections.csv",
         columns=ELECTION_COLUMNS,
         key=("ars", "slug"),
-        normalize_row=_norm_election,
+        normalize_row=norm_election,
         sort_key=lambda r: (str(r[0]), r[3], int(r[4]), str(r[1])),
         allow_empty=True,
         references=(
@@ -440,7 +252,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="options.csv",
         columns=OPTION_COLUMNS,
         key=("ars", "election_slug", "contest_kind", "contest_position", "option_position"),
-        normalize_row=_norm_option,
+        normalize_row=norm_option,
         sort_key=lambda r: (str(r[0]), str(r[1]), str(r[2]), int(r[3]), int(r[7])),
         allow_empty=True,
         references=(TableReference(("ars", "election_slug"), "elections", ("ars", "slug")),),
@@ -451,7 +263,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="places.csv",
         columns=PLACE_COLUMNS,
         key=("ars", "place_slug"),
-        normalize_row=_norm_place,
+        normalize_row=norm_place,
         sort_key=lambda r: (str(r[0]), int(r[4]), str(r[1])),
     ),
     ReleaseTableExport(
@@ -460,7 +272,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="units.csv",
         columns=UNIT_COLUMNS,
         key=("ars", "election_slug", "unit_key"),
-        normalize_row=_norm_unit,
+        normalize_row=norm_unit,
         sort_key=lambda r: (str(r[0]), str(r[1]), int(r[4]), str(r[2])),
         allow_empty=True,
         references=(
@@ -474,7 +286,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="turnout.csv",
         columns=TURNOUT_COLUMNS,
         key=("ars", "election_slug", "unit_key", "contest_kind", "contest_position"),
-        normalize_row=_norm_turnout,
+        normalize_row=norm_turnout,
         sort_key=lambda r: (str(r[0]), str(r[1]), str(r[2]), str(r[3]), int(r[4])),
         parquet=True,
         allow_empty=True,
@@ -498,7 +310,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
             "contest_position",
             "option_position",
         ),
-        normalize_row=_norm_vote,
+        normalize_row=norm_vote,
         sort_key=lambda r: (str(r[0]), str(r[1]), str(r[2]), str(r[3]), int(r[4]), int(r[5])),
         parquet=True,
         allow_empty=True,
@@ -525,7 +337,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="seats.csv",
         columns=SEAT_COLUMNS,
         key=("ars", "election_slug", "contest_kind", "contest_position", "option_position"),
-        normalize_row=_norm_seat,
+        normalize_row=norm_seat,
         sort_key=lambda r: (str(r[0]), str(r[1]), str(r[2]), int(r[3]), int(r[4])),
         allow_empty=True,
         references=(
@@ -546,7 +358,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="gaps.csv",
         columns=GAP_COLUMNS,
         key=("ars", "position"),
-        normalize_row=_norm_gap,
+        normalize_row=norm_gap,
         sort_key=lambda r: (str(r[0]), int(r[1])),
         allow_empty=True,
     ),
@@ -556,7 +368,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="dates.csv",
         columns=DATE_COLUMNS,
         key=("ars", "position"),
-        normalize_row=_norm_date,
+        normalize_row=norm_date,
         sort_key=lambda r: (str(r[0]), int(r[1])),
         allow_empty=True,
     ),
@@ -566,7 +378,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="council.csv",
         columns=COUNCIL_COLUMNS,
         key=("ars", "seat_position"),
-        normalize_row=_norm_council,
+        normalize_row=norm_council,
         sort_key=lambda r: (str(r[0]), int(r[1])),
         allow_empty=True,
     ),
@@ -576,7 +388,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="sources.csv",
         columns=SOURCE_COLUMNS,
         key=("ars", "election_slug", "source_id"),
-        normalize_row=_norm_source,
+        normalize_row=norm_source,
         sort_key=lambda r: (str(r[0]), str(r[1]), 0 if str(r[4]) == "primary" else 1, str(r[2])),
         references=(TableReference(("ars", "election_slug"), "elections", ("ars", "slug")),),
     ),
@@ -586,7 +398,7 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
         file="checks.csv",
         columns=CHECK_COLUMNS,
         key=("ars", "election_slug", "source_id", "name"),
-        normalize_row=_norm_check,
+        normalize_row=norm_check,
         sort_key=lambda r: (str(r[0]), str(r[1]), str(r[2]), str(r[3])),
         references=(
             TableReference(
@@ -596,4 +408,67 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
             ),
         ),
     ),
+    ReleaseTableExport(
+        name="reference_turnout",
+        table_spec_file="published.wahlen_reference_turnout.yaml",
+        file="reference_turnout.csv",
+        columns=REFERENCE_TURNOUT_COLUMNS,
+        key=("area_key", "election_slug", "contest_kind", "contest_position", "basis"),
+        normalize_row=norm_reference_turnout,
+        sort_key=lambda r: (str(r[1]), str(r[4]), str(r[5]), int(r[6]), str(r[7])),
+        allow_empty=True,
+        references=(
+            TableReference(("election_slug",), "elections", ("slug",)),
+            TableReference(
+                ("election_slug", "source_id"),
+                "sources",
+                ("election_slug", "source_id"),
+            ),
+        ),
+    ),
+    ReleaseTableExport(
+        name="references",
+        table_spec_file="published.wahlen_reference.yaml",
+        file="references.csv",
+        columns=REFERENCE_COLUMNS,
+        key=(
+            "area_key",
+            "election_slug",
+            "contest_kind",
+            "contest_position",
+            "basis",
+            "option_position",
+        ),
+        normalize_row=norm_reference,
+        sort_key=lambda r: (str(r[0]), str(r[1]), str(r[2]), int(r[3]), str(r[4]), int(r[5])),
+        allow_empty=True,
+        references=(
+            TableReference(("election_slug",), "elections", ("slug",)),
+            TableReference(
+                ("area_key", "election_slug", "contest_kind", "contest_position", "basis"),
+                "reference_turnout",
+                ("area_key", "election_slug", "contest_kind", "contest_position", "basis"),
+            ),
+        ),
+    ),
 )
+
+__all__ = [
+    "CHECK_COLUMNS",
+    "COUNCIL_COLUMNS",
+    "DATASET_ID",
+    "DATE_COLUMNS",
+    "ELECTION_COLUMNS",
+    "GAP_COLUMNS",
+    "OPTION_COLUMNS",
+    "PLACE_COLUMNS",
+    "REFERENCE_COLUMNS",
+    "REFERENCE_TURNOUT_COLUMNS",
+    "RELEASE_EXPORTS",
+    "SEAT_COLUMNS",
+    "SOURCE_COLUMNS",
+    "TURNOUT_COLUMNS",
+    "UNIT_COLUMNS",
+    "VOTE_COLUMNS",
+    "normalize_printed_share",
+]

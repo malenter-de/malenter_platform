@@ -96,7 +96,7 @@ def test_first_round_after_pre_regular_release_releases_once_then_rests(
     # Initial load + release, then rest.
     assert [releases_at(h) for h in range(3)] == [True, False, False]
 
-    # Simulate a stored release created before migration 0042 (regular = None on stored rows).
+    # Simulate a stored release created before migration 0043 (regular = None on stored rows).
     latest = store.releases[-1]
     store.releases[-1] = replace(
         latest,

@@ -444,6 +444,26 @@ role = "primary"
     (inst / "elections" / "checks.toml").write_text(
         """
 [[accepted]]
+election = "bundestagswahl-2013"
+check = "reference_official_total"
+reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", en = "Synthetic test archive without nationwide districts." }
+
+[[accepted]]
+election = "bundestagswahl-2017"
+check = "reference_official_total"
+reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", en = "Synthetic test archive without nationwide districts." }
+
+[[accepted]]
+election = "bundestagswahl-2021"
+check = "reference_official_total"
+reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", en = "Synthetic test archive without nationwide districts." }
+
+[[accepted]]
+election = "europawahl-2024"
+check = "reference_official_total"
+reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", en = "Synthetic test archive without nationwide districts." }
+
+[[accepted]]
 election = "europawahl-2024"
 check = "second_source"
 reason = { de = "Bekannter Zahlendreher im Testbestand (Bezirk 1, CDU: 80 gegen 81).", en = "Known district transposition in test fixture (unit 1 CDU primary 80 vs second 81)." }

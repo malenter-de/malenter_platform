@@ -1,0 +1,122 @@
+# Reference areas and election-kind mapping for Germany.
+# A second municipality inherits all of this from its official 12-digit ARS
+# without any instance-level configuration.
+
+[country]
+level = "country"
+key = "000000000000"
+name = { de = "Deutschland", en = "Germany" }
+
+[[states]]
+prefix = "01"
+key = "010000000000"
+name = { de = "Schleswig-Holstein", en = "Schleswig-Holstein" }
+
+[[states]]
+prefix = "02"
+key = "020000000000"
+name = { de = "Hamburg", en = "Hamburg" }
+
+[[states]]
+prefix = "03"
+key = "030000000000"
+name = { de = "Niedersachsen", en = "Lower Saxony" }
+
+[[states]]
+prefix = "04"
+key = "040000000000"
+name = { de = "Bremen", en = "Bremen" }
+
+[[states]]
+prefix = "05"
+key = "050000000000"
+name = { de = "Nordrhein-Westfalen", en = "North Rhine-Westphalia" }
+
+[[states]]
+prefix = "06"
+key = "060000000000"
+name = { de = "Hessen", en = "Hesse" }
+
+[[states]]
+prefix = "07"
+key = "070000000000"
+name = { de = "Rheinland-Pfalz", en = "Rhineland-Palatinate" }
+
+[[states]]
+prefix = "08"
+key = "080000000000"
+name = { de = "Baden-Württemberg", en = "Baden-Württemberg" }
+
+[[states]]
+prefix = "09"
+key = "090000000000"
+name = { de = "Bayern", en = "Bavaria" }
+
+[[states]]
+prefix = "10"
+key = "100000000000"
+name = { de = "Saarland", en = "Saarland" }
+
+[[states]]
+prefix = "11"
+key = "110000000000"
+name = { de = "Berlin", en = "Berlin" }
+
+[[states]]
+prefix = "12"
+key = "120000000000"
+name = { de = "Brandenburg", en = "Brandenburg" }
+
+[[states]]
+prefix = "13"
+key = "130000000000"
+name = { de = "Mecklenburg-Vorpommern", en = "Mecklenburg-Western Pomerania" }
+
+[[states]]
+prefix = "14"
+key = "140000000000"
+name = { de = "Sachsen", en = "Saxony" }
+
+[[states]]
+prefix = "15"
+key = "150000000000"
+name = { de = "Sachsen-Anhalt", en = "Saxony-Anhalt" }
+
+[[states]]
+prefix = "16"
+key = "160000000000"
+name = { de = "Thüringen", en = "Thuringia" }
+
+[election_kind_reference.federal]
+level = "country"
+
+[election_kind_reference.european]
+level = "country"
+
+[election_kind_reference.state]
+level = "state"
+pending_reason = { de = "Für diese Landtagswahl sind noch keine Landesergebnisse als Vergleich hinterlegt.", en = "Statewide reference totals are not yet loaded for this state election." }
+
+[election_kind_reference.district_council]
+level = "none"
+reason = { de = "Für eine Kreistagswahl gibt es kein Ergebnis für ganz Deutschland: Jeder Kreis wählt seinen eigenen Kreistag.", en = "There is no nationwide result for a county council election: each county elects its own council." }
+
+[election_kind_reference.municipal_council]
+level = "none"
+reason = { de = "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.", en = "There is no nationwide result for a municipal election: each municipality elects its own council." }
+
+[election_kind_reference.mayor]
+level = "none"
+reason = { de = "Für eine Bürgermeisterwahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihr eigenes Gemeindeoberhaupt.", en = "There is no nationwide result for a mayoral election: each municipality elects its own mayor." }
+
+[election_kind_reference.district_administrator]
+level = "none"
+reason = { de = "Für eine Landratswahl gibt es kein Ergebnis für ganz Deutschland: Jeder Kreis wählt seine eigene Kreisspitze.", en = "There is no nationwide result for a county administrator election: each county elects its own chief executive." }
+
+[election_kind_reference.state_referendum]
+level = "none"
+reason = { de = "Für einen Volksentscheid gibt es kein bundesweites Vergleichsergebnis: Nur das jeweilige Bundesland stimmt ab.", en = "There is no nationwide comparison for a state referendum: only that state votes." }
+
+[election_kind_reference.municipal_referendum]
+level = "none"
+reason = { de = "Für einen Bürgerentscheid gibt es kein übergeordnetes Vergleichsergebnis: Jede Gemeinde stimmt über ihre eigene Frage ab.", en = "There is no higher-level comparison for a municipal referendum: each municipality votes on its own question." }

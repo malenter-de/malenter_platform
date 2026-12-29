@@ -23,12 +23,12 @@ from malenter.freeze import ProblemError, area_dict
 from wahlen.answers_places import build_get_place, build_list_places
 from wahlen.answers_records import build_coming_elections, build_council, build_direct_votes
 from wahlen.answers_series import (
-    SeriesElectionSlice,
-    SeriesOptionEntry,
-    build_party_series,
-    build_turnout_series,
+    build_history_payload,
+    build_turnout_history_payload,
+    to_series_slice,
 )
 from wahlen.math_rules import (
+    REASON_COUNTED_WITH_OTHER,
     REASON_FIRST_ELECTION,
     REASON_MISSING_CONTEST,
     REASON_MISSING_VOTES,
@@ -41,7 +41,7 @@ from wahlen.math_rules import (
     reason_zero_or_not_on_ballot,
     round_diff_percent,
 )
-from wahlen.model import Basis, BilingualText, SourceMeta
+from wahlen.model import BilingualText, SourceMeta
 from wahlen.parties import is_printed_sum_group_label
 from wahlen.places import place_break_between
 from wahlen.prepare import (
@@ -50,6 +50,12 @@ from wahlen.prepare import (
     PreparedElection,
     PreparedWahlenData,
     prepare_wahlen_data,
+)
+from wahlen.references import PreparedReference
+from wahlen.references_compare import (
+    build_against_for_option,
+    build_reference_series,
+    collect_reference_areas,
 )
 from wahlen.votes import DirectVotesConfig
 
@@ -145,6 +151,12 @@ def _serialize_contest(
     refusal: BilingualText | None,
     missing_prev_reason: BilingualText,
     fixed_refusal: BilingualText | None = None,
+    include_against: bool = False,
+    references: Sequence[PreparedReference] = (),
+    municipality_ars: str | None = None,
+    municipality_contest: AggContest | None = None,
+    own_against_refusal: BilingualText | None = None,
+    municipality_against_refusal: BilingualText | None = None,
 ) -> dict[str, Any]:
     options_out: list[dict[str, Any]] = []
     for opt in agg.options:
@@ -164,18 +176,27 @@ def _serialize_contest(
         eff_kind = (
             "group" if is_printed_sum_group_label(opt.option.printed_name) else opt.option.kind
         )
-        options_out.append(
-            {
-                "printed_name": opt.option.printed_name,
-                "printed_short": opt.option.printed_short,
-                "kind": eff_kind,
-                "party_key": opt.party_key,
-                "votes": opt.votes,
-                "share_percent": opt.share_percent,
-                "comparison": comp,
-                "folded": is_option_folded(eff_kind, opt.share_percent),
-            }
-        )
+        opt_payload: dict[str, Any] = {
+            "printed_name": opt.option.printed_name,
+            "printed_short": opt.option.printed_short,
+            "kind": eff_kind,
+            "party_key": opt.party_key,
+            "votes": opt.votes,
+            "share_percent": opt.share_percent,
+            "comparison": comp,
+            "folded": is_option_folded(eff_kind, opt.share_percent),
+        }
+        if include_against:
+            opt_payload["against"] = build_against_for_option(
+                opt,
+                agg,
+                references=references,
+                municipality_ars=municipality_ars,
+                municipality_contest=municipality_contest,
+                own_refusal=own_against_refusal,
+                municipality_refusal=municipality_against_refusal,
+            )
+        options_out.append(opt_payload)
     return {
         "kind": agg.contest.kind,
         "leads": agg.leads,
@@ -197,46 +218,6 @@ def _neighbors_same_kind(
     same = _elections_of_kind(data, pe.election.kind)
     idx = next(i for i, item in enumerate(same) if item.election.slug == pe.election.slug)
     return (same[idx - 1] if idx > 0 else None, same[idx + 1] if idx + 1 < len(same) else None)
-
-
-def _to_series_slice(
-    pe: PreparedElection,
-    contests: Sequence[AggContest],
-    *,
-    basis: Basis,
-    place_period_index: int | None = None,
-    counted_with_other: bool = False,
-    joint_postal: bool = False,
-    extra_refusal: BilingualText | None = None,
-) -> SeriesElectionSlice:
-    leading = next((c.contest.kind for c in contests if c.leads), None)
-    return SeriesElectionSlice(
-        slug=pe.election.slug,
-        kind=pe.election.kind,
-        election_date=pe.election.election_date,
-        basis=basis,
-        leading_contest=leading,
-        turnout_by_contest={c.contest.kind: c.turnout for c in contests},
-        options_by_contest={
-            c.contest.kind: {
-                opt.party_key: SeriesOptionEntry(
-                    party_key=opt.party_key,
-                    votes=opt.votes,
-                    share_percent=opt.share_percent,
-                    printed_name=opt.option.printed_name,
-                )
-                for opt in c.options
-                if opt.party_key is not None
-            }
-            for c in contests
-        },
-        basis_by_contest={c.contest.kind: c.basis for c in contests},
-        declared_party_keys_by_contest={c.contest.kind: c.declared_party_keys for c in contests},
-        place_period_index=place_period_index,
-        counted_with_other=counted_with_other,
-        joint_postal=joint_postal,
-        extra_refusal=extra_refusal,
-    )
 
 
 def list_election_areas(data: PreparedWahlenData) -> dict[str, Any]:
@@ -276,6 +257,14 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
     prev_res = {c.contest.kind: c for c in prev_el.result_contests} if prev_el else {}
     prev_bb = {c.contest.kind: c for c in prev_el.ballot_box_contests} if prev_el else {}
     prev_places = {p.place.slug: p for p in prev_el.places} if prev_el else {}
+    curr_res_by_kind = {c.contest.kind: c for c in pe.result_contests}
+    curr_bb_by_kind = {c.contest.kind: c for c in pe.ballot_box_contests}
+    muni_own_refusal = pe.anomalies.municipality_extra_refusal() or (
+        REASON_COUNTED_WITH_OTHER if pe.anomalies.counted_with_other_global else None
+    )
+    bb_own_refusal = pe.anomalies.ballot_box_extra_refusal() or (
+        REASON_COUNTED_WITH_OTHER if pe.anomalies.counted_with_other_global else None
+    )
 
     result_out = [
         _serialize_contest(
@@ -304,6 +293,9 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                 else None
             ),
             missing_prev_reason=REASON_FIRST_ELECTION,
+            include_against=True,
+            references=pe.references,
+            own_against_refusal=muni_own_refusal,
         )
         for agg in pe.result_contests
     ]
@@ -338,6 +330,9 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                 else None
             ),
             missing_prev_reason=REASON_FIRST_ELECTION,
+            include_against=True,
+            references=pe.references,
+            own_against_refusal=bb_own_refusal,
         )
         for agg in pe.ballot_box_contests
     ]
@@ -410,6 +405,22 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                             else None
                         ),
                         missing_prev_reason=missing_reason,
+                        include_against=True,
+                        references=pe.references,
+                        municipality_ars=area.ars,
+                        municipality_contest=(
+                            curr_bb_by_kind.get(agg.contest.kind)
+                            or curr_res_by_kind.get(agg.contest.kind)
+                            if agg.basis == "ballot_box"
+                            else curr_res_by_kind.get(agg.contest.kind)
+                        ),
+                        own_against_refusal=(
+                            pp.extra_refusal
+                            or (REASON_COUNTED_WITH_OTHER if pp.counted_with_other else None)
+                        ),
+                        municipality_against_refusal=(
+                            bb_own_refusal if agg.basis == "ballot_box" else muni_own_refusal
+                        ),
                     )
                     for agg in pp.contests
                 ],
@@ -445,6 +456,10 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
         "next": None if next_el is None else next_el.election.slug,
         "result": result_out,
         "ballot_box_result": bb_out,
+        "references": [ref.to_dict() for ref in pe.references],
+        "references_reason": (
+            None if pe.references_reason is None else pe.references_reason.to_dict()
+        ),
         "places": places_out,
         "units": units_out,
         "seats": None if pe.seats is None else pe.seats.to_dict(),
@@ -462,7 +477,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
     of_kind = _elections_of_kind(data, kind)
     all_dates = [pe.election.election_date for pe in of_kind]
     slices = [
-        _to_series_slice(
+        to_series_slice(
             pe,
             pe.result_contests,
             basis=pe.result_contests[0].basis,
@@ -474,61 +489,35 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
         if pe.result_contests
     ]
     kind_gaps = [g for g in data.gaps if g.kind == kind]
-    return {
-        "release": data.release.to_dict(),
-        "area": area_dict(area.ars, area.name),
-        "kind": kind,
-        "series": build_party_series(
-            slices,
-            parties_by_key=data.party_registry.parties_by_key,
-            all_dates_of_kind=all_dates,
-            gaps=kind_gaps,
-            area_name=area.name,
-        ),
-        "turnout": build_turnout_series(kind, slices, all_dates_of_kind=all_dates, gaps=kind_gaps),
-        "seats": [
-            {"election": pe.election.slug, "seats": pe.seats.to_dict()}
-            for pe in of_kind
-            if pe.seats is not None
-        ],
-        "gaps": [g.to_dict() for g in kind_gaps],
-        "sources": _dedup_sources(of_kind),
-    }
+    return build_history_payload(
+        release_dict=data.release.to_dict(),
+        area_dict_val=area_dict(area.ars, area.name),
+        kind=kind,
+        of_kind=of_kind,
+        slices=slices,
+        parties_by_key=data.party_registry.parties_by_key,
+        all_dates=all_dates,
+        kind_gaps=kind_gaps,
+        area_name=area.name,
+        sources=_dedup_sources(of_kind),
+        build_ref_series=build_reference_series,
+        collect_ref_areas=collect_reference_areas,
+        party_registry=data.party_registry,
+    )
 
 
 def get_turnout_history(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
     """Build ``getTurnoutHistory`` (``/v1/elections/{ars}/turnout``)."""
     area = data.require_area(ars)
-    kinds = sorted(
-        {pe.election.kind for pe in data.elections},
-        key=lambda k: (_ELECTION_KIND_ORDER.get(k, 99), k),
+    return build_turnout_history_payload(
+        release_dict=data.release.to_dict(),
+        area_dict_val=area_dict(area.ars, area.name),
+        elections=data.elections,
+        kind_order=_ELECTION_KIND_ORDER,
+        to_slice=to_series_slice,
+        gaps=data.gaps,
+        sources=_dedup_sources(data.elections),
     )
-    series_list: list[dict[str, Any]] = []
-    for kind in kinds:
-        of_kind = _elections_of_kind(data, kind)
-        all_dates = [pe.election.election_date for pe in of_kind]
-        slices = [
-            _to_series_slice(
-                pe,
-                pe.result_contests,
-                basis=pe.result_contests[0].basis,
-                counted_with_other=pe.anomalies.counted_with_other_global,
-                joint_postal=pe.anomalies.has_joint_postal,
-                extra_refusal=pe.anomalies.municipality_extra_refusal(),
-            )
-            for pe in of_kind
-            if pe.result_contests
-        ]
-        kind_gaps = [g for g in data.gaps if g.kind == kind]
-        series_list.append(
-            build_turnout_series(kind, slices, all_dates_of_kind=all_dates, gaps=kind_gaps)
-        )
-    return {
-        "release": data.release.to_dict(),
-        "area": area_dict(area.ars, area.name),
-        "series": series_list,
-        "sources": _dedup_sources(data.elections),
-    }
 
 
 def list_places(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
@@ -545,7 +534,7 @@ def get_place(data: PreparedWahlenData, ars: str, place_slug: str) -> dict[str, 
         area,
         place_slug,
         kind_order=_ELECTION_KIND_ORDER,
-        to_slice=_to_series_slice,
+        to_slice=to_series_slice,
         dedup_sources=_dedup_sources,
     )
 

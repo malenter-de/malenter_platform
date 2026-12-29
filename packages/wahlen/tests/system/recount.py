@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import recount_references as ref_recount
 import recount_sources as src
 import recount_sums
 
@@ -302,6 +303,7 @@ def recount(
     declared = tomllib.loads((instance / "elections" / "sources.toml").read_text("utf-8"))
     layouts = tomllib.loads((instance / "elections" / "recount.toml").read_text("utf-8"))
     by_slug = {entry["slug"]: entry for entry in layouts["election"]}
+    aliases, alliances = ref_recount.load_party_tables(instance)
     base = answers / "v1" / "elections" / area["ars"] / "elections"
     tallies: list[Tally] = []
     for election in declared["election"]:
@@ -329,6 +331,18 @@ def recount(
 
         primary = original(layout, None, election)
         tally = compare_election(answer, primary, seed=seed, districts=districts)
+        if layout["reader"] == "federal_zip" and answer.get("references"):
+            prim_entry = next(s for s in election["source"] if s["role"] == "primary")
+            prim_path = _verified(
+                archives[prim_entry.get("archive", "default")],
+                prim_entry["file"],
+                prim_entry["sha256"],
+            )
+            ref_recount.compare_references(
+                tally, answer, prim_path, aliases=aliases, alliances=alliances
+            )
+        elif answer.get("places"):
+            ref_recount.check_against(tally, answer, alliances)
         if primary.seats:
             compare_seats(tally, answer, primary.seats)
         for extra in layout.get("extra", []):

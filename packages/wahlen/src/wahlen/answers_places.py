@@ -17,6 +17,7 @@ from wahlen.math_rules import REASON_COUNTED_WITH_OTHER
 from wahlen.model import Basis, BilingualText
 from wahlen.places import PlaceDef, place_break_between
 from wahlen.prepare import AggContest, PreparedElection, PreparedPlace, PreparedWahlenData
+from wahlen.references_compare import build_reference_series, collect_reference_areas
 
 
 def place_membership(data: PreparedWahlenData, place: PlaceDef) -> list[dict[str, Any]]:
@@ -219,19 +220,63 @@ def build_get_place(
                     curr_date=pe_j.election.election_date,
                 )
 
+        place_series = build_party_series(
+            place_slices,
+            parties_by_key=data.party_registry.parties_by_key,
+            all_dates_of_kind=all_dates,
+            gaps=kind_gaps,
+            unresolved_dates=unresolved_dates,
+            place_break_lookup=break_lookup,
+            area_name=area.name,
+            place_level=True,
+        )
+        allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in place_series)
+        allowed_points = frozenset(
+            (s["party"]["key"], s["contest"], p["election"])
+            for s in place_series
+            for p in s["points"]
+        )
+        own_break_reasons = {
+            (s["party"]["key"], s["contest"], p["election"]): p["break_reason"]
+            for s in place_series
+            for p in s["points"]
+        }
+        matched_pairs = [
+            (pe, matched)
+            for pe in of_kind
+            if (matched := next((p for p in pe.places if p.place.slug == place_slug), None))
+            is not None
+        ]
+        ref_areas = collect_reference_areas([pe.references for pe, _ in matched_pairs])
+        ref_series_out = [
+            build_reference_series(
+                [
+                    (
+                        pe.election.slug,
+                        pe.election.kind,
+                        pe.election.election_date,
+                        tuple((c.contest.kind, matched.basis) for c in matched.contests),
+                        next((r for r in pe.references if r.area.key == ref_area.key), None),
+                    )
+                    for pe, matched in matched_pairs
+                ],
+                area=ref_area,
+                party_registry=data.party_registry,
+                all_dates_of_kind=all_dates,
+                allowed_party_contests=allowed_pairs,
+                allowed_points=allowed_points,
+                own_break_reasons=own_break_reasons,
+                gaps=kind_gaps,
+                unresolved_dates=unresolved_dates,
+                place_level=True,
+            )
+            for ref_area in ref_areas
+        ]
+
         kinds_out.append(
             {
                 "kind": kind,
-                "series": build_party_series(
-                    place_slices,
-                    parties_by_key=data.party_registry.parties_by_key,
-                    all_dates_of_kind=all_dates,
-                    gaps=kind_gaps,
-                    unresolved_dates=unresolved_dates,
-                    place_break_lookup=break_lookup,
-                    area_name=area.name,
-                    place_level=True,
-                ),
+                "series": place_series,
                 "municipality_series": build_party_series(
                     muni_slices,
                     parties_by_key=data.party_registry.parties_by_key,
@@ -241,6 +286,7 @@ def build_get_place(
                     area_name=area.name,
                     place_level=True,
                 ),
+                "reference_series": ref_series_out,
                 "turnout": build_turnout_series(
                     kind,
                     place_slices,
