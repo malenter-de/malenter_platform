@@ -31,10 +31,13 @@
 
 36 official elections are declared and loaded for Malente
 (`instances/malente/elections/sources.toml`), with Germany comparison
-totals for every Bundestag and European election and kept copies of the
-statistical office's older Schleswig-Holstein files (GERDA, commit
-`5d042a48`) explicitly marked as copies beside the printed reports and
-county pages they agree with:
+totals for every Bundestag and European election, kept copies of the
+statistical office's older Schleswig-Holstein files (state 1996, 2000,
+2012; county 2013, `channel = "mirror"`), and 2024 Excel transcriptions
+of the printed official county reports B VII 3/5 (1994, 1998, 2003,
+`channel = "transcribed"`) held by GERDA (commit `5d042a48`), each
+explicitly marked with its origin beside the printed reports and county
+pages verified on Malente's rows:
 
 - **Bundestag:** all 13 elections from **1980 to 2025** (municipality total
   with separate postal row in 1980; polling districts and all nine places
@@ -52,11 +55,12 @@ county pages they agree with:
   ballots, so Malente and the other 8 places stay `all` while Nüchel's
   rates are withheld).
 - **County council (Kreistag):** **1994 to 2023** (7 elections; 1994, 1998
-  and 2003 municipality totals from GERDA kept copies verified against
-  printed reports B VII 3/5, with swapped FDP/GRÜNE/PDS headers in 1998
-  restored from B VII 3/5 1998 T1 p. 67; 2008 to 2023 per district, 2013
-  from GERDA kept copy cross-checked against Kreis Ostholstein
-  `KW2013/wahl.html`).
+  and 2003 municipality totals from 2024 Excel transcriptions of printed
+  reports B VII 3/5 kept by GERDA, `channel = "transcribed"`, verified on
+  Malente's row against the official scans, with 2003-template FDP/GRÜNE/PDS
+  headers in 1998 restored from B VII 3/5 1998 T1 pp. 66–67; 2008 to 2023
+  per district, 2013 from GERDA kept office file `channel = "mirror"`
+  cross-checked against Kreis Ostholstein `KW2013/wahl.html`).
 - **Municipal council (Gemeindevertretung):** 2008 (total + seats), 2018 and
   2023 (per district + seats); 1998, 2003 and 2013 remain documented gaps
   for vote counts.
@@ -138,9 +142,9 @@ Before 2000 there was one vote. Nothing per municipality was found for
 |---|---|---|---|---|
 | 1974-03-24 | M | not stated | `{SB}/SHHeft_derivate_00008820/B_VII_3_5_1974.pdf`, p. 44 | read 7,324 / 5,985 / 5,882 |
 | 1978-03-05 to 1990-03-25 (4) | M | unknown | `{SB}/SHHeft_derivate_00008821/B_VII_3_5_1978.pdf`, `…8819/…_1982.pdf`, `…8818/…_1986.pdf`, `…8817/…_1990.pdf` | listed |
-| 1994-03-20 | M | in (510) | kept copy `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_1994.xlsx` (verified against `{SB}/SHHeft_derivate_00008816/B_VII_3_5_1994.pdf`, pp. 84–85) | mirror 8,376 / 5,969 / 5,861 |
-| 1998-03-22 | M | in (523) | kept copy `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_1998.xlsx` (swapped headers restored from `{SB}/SHHeft_derivate_00008814/B_VII_3_5_1998_T1.pdf`, pp. 66–67) | mirror 8,700 / 5,530 / 5,416 |
-| 2003-03-02 | M | in (508) | kept copy `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_2003.xlsx` (verified against `{SB}/SHHeft_derivate_00008812/B_VII_3_-_5_2003_T1.pdf`, pp. 5, 66–67) | mirror 8,757 / 4,779 / 4,721 |
+| 1994-03-20 | M | in (510) | 2024 report transcription `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_1994.xlsx` (Malente verified against `{SB}/SHHeft_derivate_00008816/B_VII_3_5_1994.pdf`, pp. 84–85) | transcribed 8,376 / 5,969 / 5,861 |
+| 1998-03-22 | M | in (523) | 2024 report transcription `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_1998.xlsx` (2003 headings restored from `{SB}/SHHeft_derivate_00008814/B_VII_3_5_1998_T1.pdf`, pp. 66–67) | transcribed 8,700 / 5,530 / 5,416 |
+| 2003-03-02 | M | in (508) | 2024 report transcription `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_2003.xlsx` (verified against `{SB}/SHHeft_derivate_00008812/B_VII_3_-_5_2003_T1.pdf`, pp. 5, 66–67) | transcribed 8,757 / 4,779 / 4,721 |
 | 2008-05-25 | D (17) | in (506) | `{SN}/Kommunalwahlen/2008/DatenK2008Wb.xls` | read 9,157 / 4,652 / 4,530 |
 | 2013-05-26 | D (16) | in (628) | kept copy `{GH}/municipal_elections/raw/schleswig_holstein/Originals/sh_gemeindewahlen_2013.xlsx`; second source `{KOH}/KW2013/wahl.html` (equal on municipality total) | mirror 9,163 / 4,285 / 4,198 |
 | 2018-05-06 | D (16) | in | `{SN}/Kommunalwahlen/2018/SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_erg%C3%A4nzt.xlsx` | read 9,237 / 4,306 / 4,241 |
@@ -212,10 +216,29 @@ municipality ([the state's page](https://www.schleswig-holstein.de/DE/landesregi
 | **Gemeinde Malente** | mayor 2022, notices, the list of streets per district | PDF, some scanned | none stated: ask | older files are gone from the site |
 
 **GERDA** (`german-elections.com`) is a compilation by researchers and no
-official source. It serves as a cross-check and as a hint where an
-official file was. Two faults found in its raw folder: files named after
-the municipal election hold the county election, and its file of 1998
-swaps FDP and GRÜNE against the printed report.
+official source. Its `raw/` folder mixes two distinct kinds of files:
+(a) genuine statistical-office workbooks (`Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx`,
+`Schleswig-Holstein_2000_Landtagswahl.xls`, `Schleswig-Holstein_2012_Landtag.xls`,
+and `sh_gemeindewahlen_2013.xlsx`, created 2013-06-17), which are loaded as
+`channel = "mirror"`; and (b) 2024 Excel transcriptions of the printed reports
+`B VII 3/5` (`sh_1994.xlsx`, `sh_1998.xlsx`, `sh_2003.xlsx`, all sharing
+`docProps/core.xml` created `2024-05-22` / modified `2024-08-23`), which are
+loaded as `channel = "transcribed"` with Malente's row verified against the
+official scans (`kommunal-1974-1998/B_VII_3_5_1994.pdf` pp. 84–85,
+`kommunal-1974-1998/B_VII_3_5_1998_T1.pdf` pp. 66–67,
+`kommunal-2003/B_VII_3_-_5_2003_T1.pdf` pp. 5, 66–67). Faults found in the
+`raw/` folder: files named after the municipal election hold the county
+election; `sh_1998.xlsx` carries the 2003 column headings (`FDP`, `GRÜNE`,
+`PDS`) over the 1998 figures (`GRÜNE`, `F.D.P.`, `STATT`) and contains OCR
+artefacts in other municipalities (`51 077 -` at row 72, `’44`, `36?`, `50’`,
+so unkeyed reads are refused); and `sh_1994.xlsx`'s statewide sums differ from
+`B_VII_3_-_5_2003_T1.pdf` Table 1.1 in other municipalities (entitled
+2,095,095 vs 2,093,895; voters 1,476,239 vs 1,476,237; SPD 572,475 vs 572,455;
+STATT 12,405 vs 11,961; voter groups 55,072 vs 55,516), while `sh_2003.xlsx`
+matches Table 1.1 statewide (2,252,072 entitled, 1,226,469 voters, 1,207,975
+valid). The duplicate files `sh_gemeindewahlen_1994.xlsx` (`58 05Z`) and
+`sh_gemeindewahlen_1998.xlsx` (`i>204`) carry additional OCR errors and are
+skipped.
 
 Newspapers and Wikipedia supply no figure.
 
@@ -239,7 +262,7 @@ SHA-256 of every file, as served on 2026-12-25.
 | `KREIS_OH/WAHLEN` | the county's result pages that name Malente, 2005 to 2019 |
 | `KREIS_PLOEN/LANDTAGSWAHL` | the state elections of 2012 and 2017 per district |
 | `MALENTE_DE/WAHLEN` | the municipality's results, notices and street lists, 2012 to 2026 |
-| `GERDA/WAHLDATEIEN_SH` | kept copies of the statistical office's raw SH files (state 1996, 2000, 2012; county 1994, 1998, 2003, 2013), pinned to commit `5d042a48` (recorded 2026-12-29) |
+| `GERDA/WAHLDATEIEN_SH` | kept copies of older statistical-office SH files (state 1996, 2000, 2012; county 2013) and 2024 Excel transcriptions of printed county reports B VII 3/5 (1994, 1998, 2003), pinned to commit `5d042a48` (recorded 2026-12-29) |
 
 ## Which source for what
 
@@ -250,7 +273,7 @@ SHA-256 of every file, as served on 2026-12-25.
 | State 1996, 2000 | GERDA kept copy (`channel = "mirror"`, marked) | printed state totals `B_VII_2_5_05_S.pdf` tab. 1.2 & `B_VII_2_5_1996.pdf` (exact match) |
 | State 2005, 2009, 2017, 2022 | Statistikamt Nord, wahlen-sh.de | Kreis Ostholstein 2009, Kreis Plön 2017 |
 | State 2012 | GERDA kept copy (`channel = "mirror"`, marked; carries `B2b`) | Kreis Plön `ltw2012.js` (equal in every district) |
-| County 1994, 1998, 2003 | GERDA kept copy (`channel = "mirror"`, marked; 1998 headers restored) | printed reports `B_VII_3_5_1994/1998/2003` (exact match) |
+| County 1994, 1998, 2003 | GERDA 2024 report transcription (`channel = "transcribed"`, marked; 1998 headings restored) | printed reports `B_VII_3_5_1994/1998/2003` (Malente exact match; 2003 also statewide; 1994/1998 have transcription errors in other municipalities) |
 | County 2008, 2018, 2023 | Statistikamt Nord, wahlen-sh.de | Kreis 2018 |
 | County 2013 | GERDA kept copy (`channel = "mirror"`, marked; 16 districts) | Kreis Ostholstein `KW2013/wahl.html` (equal on total) |
 | Municipal 2018, 2023 | municipality's table, wahlen-sh.de | Statistikamt Nord |

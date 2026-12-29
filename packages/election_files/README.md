@@ -19,8 +19,11 @@ Supported input formats via `python -m wahlen read`:
 
 - `.zip`: Bundeswahlleiterin polling-district archives (Bundestag and Europe).
 - `.xls` / `.xlsx`: statistical-office district workbooks (headed with letter
-  codes `A1`, `B2a`, `D1`, … or SHA-256-registered historical headerless files)
-  and municipality-per-row municipal election tables with seat allocations.
+  codes `A1`, `B2a`, `D1`, … or uncoded option columns after `D`, and
+  SHA-256-registered historical headerless files), municipality-per-row
+  municipal election tables with seat allocations, and grouped
+  municipality-per-row county/municipal summary tables (dashes as `null`,
+  text-formatted integers, optional SHA-256-pinned heading corrections).
 - `.csv`: `wahlen-sh.de` coded-column CSV downloads, paired with their
   `--companion` field-name `.xlsx` workbook.
 
@@ -88,6 +91,7 @@ and companions; member count capped at 1,000).
 just test packages/election_files
 ELECTION_FILES_FEDERAL_ARCHIVE=~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
   ELECTION_FILES_STATISTIK_NORD_ARCHIVE=~/datasets/STATISTIK_NORD/WAHLEN_SH \
+  ELECTION_FILES_GERDA_ARCHIVE=~/datasets/GERDA/WAHLDATEIEN_SH \
   ELECTION_FILES_WAHLEN_SH_ARCHIVE=~/datasets/WAHLEN_SH/WAHLBEZIRKE \
   ELECTION_FILES_KREIS_PLOEN_ARCHIVE=~/datasets/KREIS_PLOEN/LANDTAGSWAHL \
   ELECTION_FILES_KREIS_OH_ARCHIVE=~/datasets/KREIS_OH/WAHLEN \
