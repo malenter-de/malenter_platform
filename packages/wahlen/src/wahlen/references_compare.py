@@ -6,7 +6,8 @@ expected official totals come from data registries.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any
 
 from election_files import ContestKind, ElectionKind
@@ -15,6 +16,7 @@ from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry, build_
 from wahlen.math_rules import (
     REASON_CURR_UNKNOWN_BASIS,
     REASON_DIFFERENT_BASIS,
+    REASON_MISSING_ELECTION_BETWEEN,
     REASON_MISSING_VOTES,
     REASON_NO_PARTY_IDENTITY,
     round_diff_percent,
@@ -45,6 +47,10 @@ REASON_REFERENCE_MISSING_FIGURE = BilingualText(
 REASON_REFERENCE_CONTEST_ABSENT = BilingualText(
     de="Dieser Stimmtyp liegt für das Vergleichsgebiet nicht vor.",
     en="This vote type is not available for the comparison area.",
+)
+REASON_REFERENCE_OMITTED_TO_MATCH_AREA = BilingualText(
+    de="Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
+    en="No entry in the municipality or place result for the election in between.",
 )
 
 
@@ -216,12 +222,14 @@ def build_reference_series(
     all_dates_of_kind: Sequence[Any],
     allowed_party_contests: frozenset[tuple[str, ContestKind]],
     allowed_points: frozenset[tuple[str, ContestKind, str]] | None = None,
+    own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None = None,
     gaps: Sequence[GapDef] = (),
     unresolved_dates: Sequence[tuple[Any, BilingualText]] = (),
     place_level: bool = False,
 ) -> dict[str, Any]:
     """Build one ``ReferenceSeries`` entry for ``area`` matching ``allowed_party_contests``."""
     ref_slices: list[SeriesElectionSlice] = []
+    available_dates: dict[tuple[str, ContestKind], set[date]] = {}
     for slug, kind, election_date, target_contests, ref in area_entries:
         if ref is None:
             continue
@@ -233,6 +241,9 @@ def build_reference_series(
             rc = ref.contest_for(c_kind, target_basis)
             if rc is None:
                 continue
+            for pkey in rc.by_lookup_party:
+                if (pkey, c_kind) in allowed_party_contests:
+                    available_dates.setdefault((pkey, c_kind), set()).add(election_date)
             if first_basis is None:
                 first_basis = rc.basis
             basis_by_contest[c_kind] = rc.basis
@@ -272,6 +283,26 @@ def build_reference_series(
         place_level=place_level,
         omit_null_printed_name=True,
     )
+    missing_dict = REASON_MISSING_ELECTION_BETWEEN.to_dict()
+    fallback_dict = REASON_REFERENCE_OMITTED_TO_MATCH_AREA.to_dict()
+    for s in series:
+        p_key = str(s["party"]["key"])
+        c_kind = s["contest"]
+        pair_dates = available_dates.get((p_key, c_kind), set())
+        prev_dt: date | None = None
+        for pt in s["points"]:
+            curr_dt = date.fromisoformat(str(pt["date"]))
+            if prev_dt is not None and pt["break_reason"] == missing_dict:
+                own_reason = (
+                    own_break_reasons.get((p_key, c_kind, str(pt["election"])))
+                    if own_break_reasons is not None
+                    else None
+                )
+                if own_reason is not None and own_reason != missing_dict:
+                    pt["break_reason"] = own_reason
+                elif any(prev_dt < d < curr_dt for d in pair_dates):
+                    pt["break_reason"] = fallback_dict
+            prev_dt = curr_dt
     return {
         "area": area.to_dict(),
         "series": series,

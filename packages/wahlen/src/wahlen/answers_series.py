@@ -402,6 +402,11 @@ def build_history_payload(
     allowed_points = frozenset(
         (s["party"]["key"], s["contest"], p["election"]) for s in main_series for p in s["points"]
     )
+    own_break_reasons = {
+        (s["party"]["key"], s["contest"], p["election"]): p["break_reason"]
+        for s in main_series
+        for p in s["points"]
+    }
     ref_areas = collect_ref_areas([pe.references for pe in of_kind if pe.result_contests])
     ref_series_out = [
         build_ref_series(
@@ -421,6 +426,7 @@ def build_history_payload(
             all_dates_of_kind=all_dates,
             allowed_party_contests=allowed_pairs,
             allowed_points=allowed_points,
+            own_break_reasons=own_break_reasons,
             gaps=kind_gaps,
         )
         for ref_area in ref_areas
