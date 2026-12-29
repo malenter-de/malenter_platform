@@ -95,3 +95,59 @@ def test_total_federal_zip_matches_expected_national_totals_all_eleven_elections
             got_opts = {pos_to_name[v.option_position]: v.votes for v in got.votes}
             exp_opts = {k: v for k, v in exp.items() if k not in _META_KEYS}
             assert got_opts == exp_opts, f"{key} {basis_name} option votes mismatch"
+
+
+_HISTORICAL_FEDERAL_EXPECTED: dict[str, tuple[str, int, int, int, int, bool]] = {
+    # (rel_path, second_vote all entitled, voters, invalid, valid, has_mixed_first_vote_postal)
+    "federal-1980": ("bundestag-1980/btw80_wbz.zip", 43231741, 38292176, 353115, 37938981, False),
+    "federal-1983": ("bundestag-1983/btw83_wbz.zip", 44088935, 39279529, 338841, 38940687, False),
+    "federal-1987": ("bundestag-1987/btw87_wbz.zip", 45327982, 38225294, 357975, 37867319, False),
+    "federal-1990": ("bundestag-1990/btw90_wbz.zip", 60436560, 46995915, 540143, 46455772, True),
+    "federal-1994": ("bundestag-1994/btw94_wbz.zip", 60452009, 47737999, 632825, 47105174, True),
+    "federal-1998": ("bundestag-1998/btw98_wbz.zip", 60762751, 49947087, 638575, 49308512, True),
+}
+
+
+@pytest.mark.timeout(180)
+def test_total_federal_zip_historical_elections_1980_to_1998(
+    federal_archive: Path,
+) -> None:
+    """Whole-country totals for the six archived 1980-1998 Bundestag ZIPs."""
+    for key, (
+        rel_path,
+        exp_ent,
+        exp_vot,
+        exp_inv,
+        exp_val,
+        mixed_first,
+    ) in _HISTORICAL_FEDERAL_EXPECTED.items():
+        zip_path = federal_archive / rel_path
+        assert zip_path.is_file(), f"Missing archive file: {zip_path}"
+
+        t0 = time.monotonic()
+        totals = total_federal_zip(zip_path)
+        assert time.monotonic() - t0 < 30.0, f"{key}: too slow"
+        assert area_totals_from_json(area_totals_to_json(totals)) == totals
+
+        sec = next(c for c in totals.totals if c.contest_kind == "second_vote")
+        by_basis = {b.basis: b for b in sec.bases}
+        all_b = by_basis["all"]
+        assert (all_b.entitled, all_b.voters, all_b.invalid, all_b.valid) == (
+            exp_ent,
+            exp_vot,
+            exp_inv,
+            exp_val,
+        ), key
+        assert by_basis["ballot_box"].districts > 0, key
+        assert by_basis["postal"].districts > 0, key
+
+        note_codes = {n.code for n in totals.notes}
+        if key == "federal-1980":
+            assert "votes_sum_mismatch" in note_codes
+        if mixed_first:
+            assert "municipality_level_mixed_postal" in note_codes, key
+            first = next(c for c in totals.totals if c.contest_kind == "first_vote")
+            f_by_basis = {b.basis: b for b in first.bases}
+            assert f_by_basis["all"].districts > 0, key
+            assert f_by_basis["ballot_box"].districts == 0, key
+            assert f_by_basis["postal"].districts == 0, key

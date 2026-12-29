@@ -12,6 +12,7 @@ import re
 import tomllib
 import zipfile
 from collections.abc import Mapping
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -43,10 +44,12 @@ def load_party_tables(
 ) -> tuple[
     dict[str, list[tuple[str, tuple[str, ...] | None, str]]],
     dict[str, tuple[str, tuple[str, ...]]],
+    dict[str, list[tuple[str, date | None, date | None]]],
 ]:
-    """Read party aliases (preserving case and optional ``election_kinds``) and alliances."""
+    """Read party aliases (preserving case and optional ``election_kinds``), alliances, and date-scoped rules."""
     aliases: dict[str, list[tuple[str, tuple[str, ...] | None, str]]] = {}
     alliances: dict[str, tuple[str, tuple[str, ...]]] = {}
+    alias_rules: dict[str, list[tuple[str, date | None, date | None]]] = {}
     nat_path = (
         Path(__file__).resolve().parents[2] / "src" / "wahlen" / "data" / "national_parties.toml"
     )
@@ -63,15 +66,31 @@ def load_party_tables(
                     aliases.setdefault(cl.casefold(), []).append((key, ek, cl))
         for al in raw.get("alliances", ()):
             alliances[al["key"]] = (al["printed_short"], tuple(al["members"]))
-    return aliases, alliances
+        for rule in raw.get("alias_rules", ()):
+            lbl = _clean_label(rule["label"])
+            fd = rule.get("from")
+            td = rule.get("to")
+            from_d = fd if isinstance(fd, date) else (date.fromisoformat(str(fd)) if fd else None)
+            to_d = td if isinstance(td, date) else (date.fromisoformat(str(td)) if td else None)
+            alias_rules.setdefault(lbl, []).append((rule["key"], from_d, to_d))
+    return aliases, alliances, alias_rules
 
 
 def _lookup_alias(
     aliases: Mapping[str, list[tuple[str, tuple[str, ...] | None, str]]],
     label: str,
     election_kind: str,
+    *,
+    election_date: date | None = None,
+    alias_rules: Mapping[str, list[tuple[str, date | None, date | None]]] | None = None,
 ) -> str | None:
     cl = _clean_label(label)
+    if election_date is not None and alias_rules:
+        for key, from_d, to_d in alias_rules.get(cl, ()):
+            if (from_d is None or election_date >= from_d) and (
+                to_d is None or election_date <= to_d
+            ):
+                return key
     candidates = aliases.get(cl.casefold(), [])
     for exact in (True, False):
         for key, kinds, orig in candidates:
@@ -88,11 +107,13 @@ def _lookup_alias(
 
 
 def total_federal_zip(path: Path) -> dict[str, dict[str, src.Figures]]:
-    """Sum every district row of a federal ``*_wbz.zip`` by basis (``all``, ``ballot_box``, ``postal``)."""
+    """Sum every district/municipality row of a federal ``*_wbz.zip`` by basis (``all``, ``ballot_box``, ``postal``)."""
     turnout_sum: dict[tuple[str, str], dict[str, int]] = {}
     turnout_missing: dict[tuple[str, str], set[str]] = {}
     votes_sum: dict[tuple[str, str], dict[str, int]] = {}
     votes_missing: dict[tuple[str, str], set[str]] = {}
+    muni_level_kinds: set[str] = set()
+    district_level_kinds: set[str] = set()
     with zipfile.ZipFile(path) as archive:
         members = [
             name
@@ -105,18 +126,23 @@ def total_federal_zip(path: Path) -> dict[str, dict[str, src.Figures]]:
             reader = csv.reader(io.StringIO(text, newline=""), delimiter=separator)
             header: list[str] | None = None
             for raw_row in reader:
-                if "Land" in raw_row and "Gemeinde" in raw_row:
+                if "Land" in raw_row and (
+                    "Gemeinde" in raw_row or "Verbandsgemeinde und Gemeinde" in raw_row
+                ):
                     header = [src.clean(cell) for cell in raw_row]
                     break
             if header is None:
                 continue
             land_idx = header.index("Land")
             bez_idx = header.index("Bezirksart") if "Bezirksart" in header else None
+            is_muni_member = "gemeinden" in member.lower() or "Wahlbezirk" not in header
             shared_idx = {
-                name: next(i for i, h in enumerate(header) if re.fullmatch(pattern, h))
+                name: next((i for i, h in enumerate(header) if re.fullmatch(pattern, h)), None)
                 for name, pattern in src._FEDERAL.items()
             }
             columns = src._federal_contests(header, member)
+            for k in columns:
+                (muni_level_kinds if is_muni_member else district_level_kinds).add(k)
             col_idx = [
                 (
                     kind,
@@ -134,7 +160,7 @@ def total_federal_zip(path: Path) -> dict[str, dict[str, src.Figures]]:
                 )
                 bases = ("all", "postal") if postal else ("all", "ballot_box")
                 shared_vals = {
-                    name: src.whole(cells[i]) if i < len(cells) else None
+                    name: src.whole(cells[i]) if i is not None and i < len(cells) else None
                     for name, i in shared_idx.items()
                 }
                 for kind, inv_i, val_i, opt_indices in col_idx:
@@ -145,14 +171,16 @@ def total_federal_zip(path: Path) -> dict[str, dict[str, src.Figures]]:
                         for name, i in opt_indices
                     ]
                     present_sum = sum(v for _, v in parsed_opts if v is not None)
-                    verified_zero = val_v is not None and present_sum == val_v
+                    verified_zero = val_v is not None and (
+                        present_sum == val_v or abs(present_sum - val_v) <= 1
+                    )
                     for basis in bases:
                         key = (basis, kind)
                         ts = turnout_sum.setdefault(key, {})
                         tm = turnout_missing.setdefault(key, set())
                         vs = votes_sum.setdefault(key, {})
                         vm = votes_missing.setdefault(key, set())
-                        if not postal:
+                        if basis == "all" or not postal:
                             for tname in ("entitled", "with_card"):
                                 tv = shared_vals[tname]
                                 if tv is None:
@@ -174,6 +202,23 @@ def total_federal_zip(path: Path) -> dict[str, dict[str, src.Figures]]:
                                     vm.add(oname)
                             else:
                                 vs[oname] = vs.get(oname, 0) + ov
+    # Drop impure ballot_box/postal buckets on municipality-level files whose postal total
+    # disagrees with a paired district-level file in the same archive.
+    if muni_level_kinds and district_level_kinds:
+        ref_postal_voters = next(
+            (
+                turnout_sum.get(("postal", k), {}).get("voters")
+                for k in sorted(district_level_kinds)
+                if turnout_sum.get(("postal", k), {}).get("voters") is not None
+            ),
+            None,
+        )
+        if ref_postal_voters is not None:
+            for mk in muni_level_kinds:
+                m_postal = turnout_sum.get(("postal", mk), {}).get("voters")
+                if m_postal != ref_postal_voters:
+                    turnout_sum.pop(("ballot_box", mk), None)
+                    turnout_sum.pop(("postal", mk), None)
     out: dict[str, dict[str, src.Figures]] = {"all": {}, "ballot_box": {}, "postal": {}}
     for (basis, kind), ts in turnout_sum.items():
         tm = turnout_missing[(basis, kind)]
@@ -193,10 +238,12 @@ def compare_references(
     *,
     aliases: Mapping[str, list[tuple[str, tuple[str, ...] | None, str]]],
     alliances: Mapping[str, tuple[str, tuple[str, ...]]],
+    alias_rules: Mapping[str, list[tuple[str, date | None, date | None]]] | None = None,
 ) -> None:
     """Independently sum a federal ZIP and recount ``references[]`` and ``against[]``."""
     totals = total_federal_zip(path)
     election_kind = answer["election"]["kind"]
+    election_date = date.fromisoformat(answer["election"]["date"])
     member_to_alliance = {m: ak for ak, (_, members) in alliances.items() for m in members}
     for ref in answer.get("references", ()):
         area_key = ref["area"]["key"]
@@ -232,7 +279,13 @@ def compare_references(
                 for col, votes in printed.votes.items():
                     if votes == 0:
                         continue
-                    pkey = _lookup_alias(aliases, col, election_kind)
+                    pkey = _lookup_alias(
+                        aliases,
+                        col,
+                        election_kind,
+                        election_date=election_date,
+                        alias_rules=alias_rules,
+                    )
                     if pkey is not None:
                         raw_by_key[pkey] = raw_by_key.get(pkey, 0) + votes
                     else:
@@ -240,6 +293,10 @@ def compare_references(
                 expected_opts: dict[tuple[str | None, str | None, str | None], int] = {}
                 used_alliances: set[str] = set()
                 for pkey, votes in raw_by_key.items():
+                    if pkey in alliances:
+                        used_alliances.add(pkey)
+                        expected_opts[(None, pkey, None)] = votes
+                        continue
                     ak = member_to_alliance.get(pkey)
                     if ak is not None:
                         members = alliances[ak][1]

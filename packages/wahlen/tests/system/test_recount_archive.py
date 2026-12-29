@@ -57,7 +57,7 @@ def test_recount_of_every_election_finds_no_difference(
     print(recount.report(drawn, place_sums, repeats, seed=recount.DEFAULT_SEED))
     every = recount.recount(out, MALENTE_INSTANCE, archives, districts=0)
 
-    assert len(drawn) == len(every) == 25
+    assert len(drawn) == len(every) == 31
     assert [d for t in (*drawn, *every) for d in t.differences] == []
     assert [d for s in (*place_sums, *repeats) for d in s.differences] == []
     assert all(s.figures for s in repeats)

@@ -55,7 +55,7 @@ def _parse_expected_research_totals() -> dict[str, tuple[int, int, int]]:
             int(match.group("voters").replace(",", "")),
             int(match.group("valid").replace(",", "")),
         )
-    assert len(expected) == 16
+    assert len(expected) == 17
     return expected
 
 
