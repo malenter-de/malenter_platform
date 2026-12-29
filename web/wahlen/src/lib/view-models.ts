@@ -267,9 +267,16 @@ function buildReferenceCells(params: {
 		const spreadRef = spread?.references.find((r) => r.area_key === areaKey);
 		const yardAgainst = yardstickByKey.get(optionLookupKey(opt))?.against?.find((a) => a.area_key === areaKey);
 		const directRef = opt.party_key ? refOptByPartyKey.get(opt.party_key) : undefined;
-		const rawShare = spreadRef?.share_percent ?? yardAgainst?.share_percent ?? directRef?.share_percent ?? null;
-		const rawVotes = spreadRef?.votes ?? directRef?.votes ?? null;
 		const refName = spreadRef?.name ?? yardAgainst?.name ?? directRef?.printed_short ?? null;
+		const aliasRef =
+			refName && refName !== shortName ? refContest.options.find((o) => o.printed_short === refName) : undefined;
+		const rawShare =
+			spreadRef?.share_percent ??
+			yardAgainst?.share_percent ??
+			directRef?.share_percent ??
+			aliasRef?.share_percent ??
+			null;
+		const rawVotes = spreadRef?.votes ?? directRef?.votes ?? aliasRef?.votes ?? null;
 		return {
 			shareText: formatSharePercent(rawShare, rawVotes, locale),
 			votesText: formatCount(rawVotes, locale),
@@ -481,22 +488,44 @@ export function buildPlacesTable(
 	const secondaryTurnoutHeader = t.election.colWithCard;
 	const hasSecondaryTurnout = rows.some((r) => r.rawSecondaryTurnout !== null || r.rawSecondaryCount !== null);
 
+	const allianceColNames: string[] = [];
+	for (const r of rows) {
+		if (r.kind !== "reference") continue;
+		for (const c of csvRowCells.get(r.id) ?? r.cells) {
+			if (c.subLabel && !allianceColNames.includes(c.subLabel)) allianceColNames.push(c.subLabel);
+		}
+	}
+
 	const csvHeaders = [
 		t.election.colPlace,
 		t.election.csvColUnitNumber,
 		t.election.csvColBasis,
 		...allCsvPartyCols.flatMap((p) => [`${p.shortName} (%)`, `${p.shortName} (${t.election.votesUnit})`]),
+		...allianceColNames.flatMap((name) => [`${name} (%)`, `${name} (${t.election.votesUnit})`]),
 		`${primaryTurnoutHeader} (%)`,
 		t.election.colVoters,
 		...(hasSecondaryTurnout ? [`${secondaryTurnoutHeader} (%)`, secondaryTurnoutHeader] : []),
 	];
 	const csvRows = rows.map((r) => {
 		const fullCells = csvRowCells.get(r.id) ?? r.cells;
+		const allianceByName = new Map<string, PlaceCell>();
+		const baseValues = fullCells.flatMap((c) => {
+			if (c.subLabel) {
+				allianceByName.set(c.subLabel, c);
+				return [null, null];
+			}
+			return [c.rawShare, c.rawVotes];
+		});
+		const allianceValues = allianceColNames.flatMap((name) => {
+			const cell = allianceByName.get(name);
+			return cell ? [cell.rawShare, cell.rawVotes] : [null, null];
+		});
 		return [
 			r.label,
 			csvUnitNumbers.get(r.id),
 			t.basisShort[r.basis],
-			...fullCells.flatMap((c) => [c.rawShare, c.rawVotes]),
+			...baseValues,
+			...allianceValues,
 			r.rawPrimaryTurnout,
 			r.rawVoters,
 			...(hasSecondaryTurnout ? [r.rawSecondaryTurnout, r.rawSecondaryCount] : []),
@@ -527,51 +556,7 @@ export function gapMissingLabel(kind: ElectionKind, missing: string, locale: Loc
 	return t.missing[missing] ?? missing;
 }
 
-/** Build a fallback CSV download for elections without places (overall contest table). */
-export function buildOverallResultsCsv(
-	detail: ElectionDetail,
-	activeContest: ContestResult,
-	locale: Locale,
-	activeContestIndex?: number,
-): { csvHref: string; csvFileName: string } {
-	const t = copy[locale];
-	const resolvedIdx = activeContestIndex ?? detail.result.indexOf(activeContest);
-	const { ordinal, totalOfKind } =
-		resolvedIdx >= 0 ? contestOrdinalInKind(detail.result, resolvedIdx) : { ordinal: 1, totalOfKind: 1 };
-	const csvContestSuffix = totalOfKind > 1 ? `${activeContest.kind}-${ordinal}` : activeContest.kind;
-	const headers = [
-		t.election.colGroup,
-		t.election.csvColPartyKey,
-		"%",
-		t.election.votesUnit,
-		t.election.csvColPointsChange,
-		t.election.csvColVotesChange,
-	];
-	const rows = activeContest.options.map((opt) => [
-		opt.printed_name,
-		opt.party_key,
-		opt.share_percent,
-		opt.votes,
-		opt.comparison.points,
-		opt.comparison.votes,
-	]);
-	return {
-		csvHref: csvDataHref(serializeCsv({ headers, rows })),
-		csvFileName: electionCsvFileName(locale, detail.election.slug, csvContestSuffix),
-	};
-}
-
-/** Build a CSV download for the seat distribution table (used on seats_only elections). */
-export function buildSeatsCsv(detail: ElectionDetail, locale: Locale): { csvHref: string; csvFileName: string } | null {
-	if (!detail.seats) return null;
-	const t = copy[locale];
-	const headers = [t.election.colGroup, t.election.csvColPartyKey, t.election.colSeats, t.election.colDirectSeats];
-	const rows = detail.seats.groups.map((g) => [g.name, g.party_key, g.seats, g.direct_seats]);
-	return {
-		csvHref: csvDataHref(serializeCsv({ headers, rows })),
-		csvFileName: electionCsvFileName(locale, detail.election.slug, "seats"),
-	};
-}
+export { buildOverallResultsCsv, buildSeatsCsv } from "./election-csv.ts";
 
 export function buildElectionTitleIndex(elections: readonly ElectionRef[], locale: Locale): Map<string, string> {
 	return new Map(elections.map((ref) => [ref.slug, ref.title[locale]]));
