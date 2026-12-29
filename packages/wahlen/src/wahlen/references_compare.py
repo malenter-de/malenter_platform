@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from election_files import ContestKind
+from election_files import ContestKind, ElectionKind
 from wahlen.aggregate import AggContest, AggOption, _build_turnout_dict
 from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry, build_party_series
 from wahlen.math_rules import (
@@ -31,6 +31,7 @@ from wahlen.references import (
     ReferenceTotalInput,
     ResolvedReferenceContest,
     ResolvedReferenceOption,
+    resolve_reference_option_key,
 )
 
 REASON_NOT_IN_REFERENCE = BilingualText(
@@ -51,42 +52,50 @@ def resolve_reference_contest(
     contest: ReferenceContestInput,
     basis_input: ReferenceBasisInput,
     party_registry: PartyRegistry,
+    *,
+    election_kind: ElectionKind | None = None,
 ) -> ResolvedReferenceContest:
     """Resolve one reference contest basis, summing active alliances once."""
-    standing_by_alliance: dict[str, list[ReferenceOptionInput]] = {}
-    for opt in basis_input.options:
-        if opt.party_key is None:
+    reg = (
+        party_registry.for_election(election_kind) if election_kind is not None else party_registry
+    )
+    resolved_keys: list[tuple[ReferenceOptionInput, str | None]] = [
+        (opt, resolve_reference_option_key(opt, reg)) for opt in basis_input.options
+    ]
+    standing_by_alliance: dict[str, list[tuple[ReferenceOptionInput, str]]] = {}
+    for opt, pkey in resolved_keys:
+        if pkey is None:
             continue
-        alliance = party_registry.alliance_for_party(opt.party_key)
+        alliance = reg.alliance_for_party(pkey)
         if alliance is None:
             continue
         if opt.votes is None or opt.votes > 0:
-            standing_by_alliance.setdefault(alliance.key, []).append(opt)
+            standing_by_alliance.setdefault(alliance.key, []).append((opt, pkey))
 
     active_alliances: dict[str, PartyAlliance] = {
-        a_key: party_registry.alliances_by_key[a_key]
+        a_key: reg.alliances_by_key[a_key]
         for a_key, members in standing_by_alliance.items()
-        if len({m.party_key for m in members}) >= 2
+        if len({pk for _m, pk in members}) >= 2
     }
 
     resolved_opts: list[ResolvedReferenceOption] = []
     by_lookup: dict[str, ResolvedReferenceOption] = {}
     emitted_alliances: set[str] = set()
 
-    for opt in basis_input.options:
-        if opt.party_key is not None:
-            alliance = party_registry.alliance_for_party(opt.party_key)
+    for opt, pkey in resolved_keys:
+        if pkey is not None:
+            alliance = reg.alliance_for_party(pkey)
             if alliance is not None and alliance.key in active_alliances:
                 if alliance.key in emitted_alliances:
                     continue
                 emitted_alliances.add(alliance.key)
                 members = standing_by_alliance[alliance.key]
-                if any(m.votes is None for m in members):
+                if any(m.votes is None for m, _pk in members):
                     a_votes: int | None = None
                 else:
-                    a_votes = sum(m.votes for m in members if m.votes is not None)
+                    a_votes = sum(m.votes for m, _pk in members if m.votes is not None)
                 a_share = round_percent(a_votes, basis_input.valid)
-                member_keys = tuple(dict.fromkeys(m.party_key for m in members if m.party_key))
+                member_keys = tuple(dict.fromkeys(pk for _m, pk in members))
                 r_opt = ResolvedReferenceOption(
                     party_key=None,
                     alliance_key=alliance.key,
@@ -105,15 +114,15 @@ def resolve_reference_contest(
             continue
         short = opt.printed_short or opt.printed_name
         r_opt = ResolvedReferenceOption(
-            party_key=opt.party_key,
+            party_key=pkey,
             alliance_key=None,
             printed_short=short,
             votes=opt.votes,
             share_percent=round_percent(opt.votes, basis_input.valid),
         )
         resolved_opts.append(r_opt)
-        if opt.party_key is not None:
-            by_lookup[opt.party_key] = r_opt
+        if pkey is not None:
+            by_lookup[pkey] = r_opt
 
     resolved_opts.sort(
         key=lambda o: (
@@ -166,7 +175,9 @@ def prepare_reference(
             b_in = contest.by_basis(basis_name)
             if b_in is None or b_in.districts == 0:
                 continue
-            resolved = resolve_reference_contest(contest, b_in, party_registry)
+            resolved = resolve_reference_contest(
+                contest, b_in, party_registry, election_kind=ref_input.election_kind
+            )
             target.append(resolved)
             for al in resolved.applied_alliances:
                 if al not in applied_alliances:

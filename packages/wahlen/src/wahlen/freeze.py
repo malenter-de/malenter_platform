@@ -57,7 +57,7 @@ from wahlen.instance import (
 )
 from wahlen.load_source import default_reader_label
 from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
-from wahlen.parties import PartyRegistry, load_party_registry
+from wahlen.parties import PartyRegistry
 from wahlen.reader import read_election_file_sandboxed, total_federal_zip_sandboxed
 from wahlen.references import (
     ReferenceRegistry,
@@ -257,7 +257,6 @@ def read_verified_election_source(
             except ElectionFileError as exc:
                 reference_error = str(exc)
             else:
-                eff_parties = load_party_registry() if party_registry is None else party_registry
                 references.append(
                     area_totals_to_reference_input(
                         area_totals,
@@ -266,7 +265,6 @@ def read_verified_election_source(
                         election_date=decl.election_date,
                         round_no=decl.round,
                         source_key=source_decl.meta.id,
-                        party_registry=eff_parties,
                         reader=default_reader_label("federal_zip_totals"),
                     )
                 )

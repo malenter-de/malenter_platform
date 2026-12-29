@@ -51,7 +51,6 @@ def _canonical_reference_payload(ref: ReferenceTotalInput) -> dict[str, Any]:
                                 o.option_kind,
                                 o.printed_name,
                                 o.printed_short,
-                                o.party_key,
                                 o.votes,
                             )
                             for o in sorted(b.options, key=lambda x: x.option_position)
@@ -206,7 +205,6 @@ def write_references_to_db(
                             opt.option_kind,
                             opt.printed_name,
                             opt.printed_short,
-                            opt.party_key,
                             opt.votes,
                         )
                     )
@@ -227,8 +225,8 @@ def write_references_to_db(
                 INSERT INTO wahlen.reference_vote (
                     reference_load_id, contest_kind, contest_position, basis,
                     option_position, option_kind, printed_name, printed_short,
-                    party_key, votes
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    votes
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 vote_rows,
             )
@@ -248,16 +246,4 @@ def write_references_to_db(
     return tuple(written_ids)
 
 
-def collect_reference_party_keys(references: Sequence[ReferenceTotalInput]) -> set[str]:
-    """Return every non-null party key referenced in ``references``."""
-    return {
-        opt.party_key
-        for ref in references
-        for contest in ref.contests
-        for basis in contest.bases
-        for opt in basis.options
-        if opt.party_key is not None
-    }
-
-
-__all__ = ["collect_reference_party_keys", "same_reference_payload", "write_references_to_db"]
+__all__ = ["same_reference_payload", "write_references_to_db"]

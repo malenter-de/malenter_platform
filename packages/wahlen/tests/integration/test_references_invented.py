@@ -193,7 +193,6 @@ def test_invented_two_state_country_basis_alliance_missing_figure_and_local_elec
         election_date=date(2025, 2, 23),
         round_no=1,
         source_key="src-2025",
-        party_registry=party_reg,
     )
     ref_2029 = area_totals_to_reference_input(
         tot_2029,
@@ -202,7 +201,6 @@ def test_invented_two_state_country_basis_alliance_missing_figure_and_local_elec
         election_date=date(2029, 9, 23),
         round_no=1,
         source_key="src-2029",
-        party_registry=party_reg,
     )
     # Single-state total (state 91): only Partei A stands -> alliance MUST NOT activate!
     ref_st91 = area_totals_to_reference_input(
@@ -212,7 +210,6 @@ def test_invented_two_state_country_basis_alliance_missing_figure_and_local_elec
         election_date=date(2025, 2, 23),
         round_no=1,
         source_key="src-2025",
-        party_registry=party_reg,
     )
 
     from election_files import read_federal_zip

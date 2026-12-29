@@ -35,11 +35,12 @@ def read_reference_load(
     """Reconstruct one :class:`ReferenceTotalInput` from ``wahlen.reference_*``."""
     head = cur.execute(
         """
-        SELECT election_kind, election_date, round,
-               area_level, area_key, area_name_de, area_name_en,
-               source_key, sha256, reader, result_status
-        FROM wahlen.reference_load
-        WHERE id = %s
+        SELECT rl.election_kind, rl.election_date, rl.round,
+               rl.area_level, rl.area_key, rl.area_name_de, rl.area_name_en,
+               rl.source_key, rl.sha256, rl.reader, rl.result_status, d.filename
+        FROM wahlen.reference_load rl
+        LEFT JOIN core.document d ON d.id = rl.document_id
+        WHERE rl.id = %s
         """,
         (reference_load_id,),
     ).fetchone()
@@ -62,6 +63,7 @@ def read_reference_load(
     sha256 = str(head[8]).strip()
     reader = str(head[9])
     result_status = cast("ResultStatus", str(head[10]))
+    filename = None if len(head) <= 11 or head[11] is None else str(head[11])
 
     turnout_rows = cur.execute(
         """
@@ -78,7 +80,7 @@ def read_reference_load(
     vote_rows = cur.execute(
         """
         SELECT contest_kind, contest_position, basis, option_position,
-               option_kind, printed_name, printed_short, party_key, votes
+               option_kind, printed_name, printed_short, votes
         FROM wahlen.reference_vote
         WHERE reference_load_id = %s
         ORDER BY contest_position ASC, contest_kind ASC, basis ASC, option_position ASC
@@ -99,8 +101,7 @@ def read_reference_load(
                 option_kind=cast("OptionKind", str(vr[4])),
                 printed_name=str(vr[5]),
                 printed_short=None if vr[6] is None else str(vr[6]),
-                party_key=None if vr[7] is None else str(vr[7]),
-                votes=None if vr[8] is None else int(vr[8]),
+                votes=None if vr[7] is None else int(vr[7]),
             )
         )
 
@@ -166,6 +167,7 @@ def read_reference_load(
         contests=tuple(contests),
         notes=notes,
         reader=reader,
+        filename=filename,
     )
 
 

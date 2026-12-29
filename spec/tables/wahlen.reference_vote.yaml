@@ -35,11 +35,6 @@ columns:
     type: text
     description: Kind of selectable option.
     codes: [list, candidate, answer, group]
-  - name: party_key
-    type: text
-    nullable: true
-    description: Stable party key in `wahlen.party`; null when unaligned.
-    references: wahlen.party.key
   - name: votes
     type: integer
     unit: vote

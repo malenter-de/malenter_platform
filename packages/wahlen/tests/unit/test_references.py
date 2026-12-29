@@ -52,9 +52,9 @@ def _sample_ref_input(
         name=BilingualText(de="Testland", en="Testland"),
     )
     opts = (
-        ReferenceOptionInput(1, "Partei A", "A", "list", "partei-a", a_votes),
-        ReferenceOptionInput(2, "Partei B", "B", "list", "partei-b", b_votes),
-        ReferenceOptionInput(3, "Partei C", "C", "list", "partei-c", c_votes),
+        ReferenceOptionInput(1, "Partei A", "A", "list", a_votes),
+        ReferenceOptionInput(2, "Partei B", "B", "list", b_votes),
+        ReferenceOptionInput(3, "Partei C", "C", "list", c_votes),
     )
     basis_all = ReferenceBasisInput(
         basis="all",
@@ -77,9 +77,9 @@ def _sample_ref_input(
         invalid=10,
         valid=150,
         options=(
-            ReferenceOptionInput(1, "Partei A", "A", "list", "partei-a", 70),
-            ReferenceOptionInput(2, "Partei B", "B", "list", "partei-b", 60),
-            ReferenceOptionInput(3, "Partei C", "C", "list", "partei-c", 20),
+            ReferenceOptionInput(1, "Partei A", "A", "list", 70),
+            ReferenceOptionInput(2, "Partei B", "B", "list", 60),
+            ReferenceOptionInput(3, "Partei C", "C", "list", 20),
         ),
     )
     return ReferenceTotalInput(
@@ -194,10 +194,16 @@ def test_reference_official_total_check_pass_fail_accepted_and_not_compared() ->
             votes_by_party={"partei-a": 100, "partei-b": 80, "partei-c": 20},
         )
     }
-    ok_out = evaluate_reference_official_totals((ref,), official_totals=expected_ok)
+    p_a = PartyIdentity("partei-a", "A", "Partei A", "party", ("A",))
+    p_b = PartyIdentity("partei-b", "B", "Partei B", "party", ("B",))
+    p_c = PartyIdentity("partei-c", "C", "Partei C", "party", ("C",))
+    reg = build_party_registry([p_a, p_b, p_c])
+    ok_out = evaluate_reference_official_totals(
+        (ref,), party_registry=reg, official_totals=expected_ok
+    )
     assert ok_out is not None and ok_out.passed is True and ok_out.status == "passed"
 
-    nc_out = evaluate_reference_official_totals((ref,), official_totals={})
+    nc_out = evaluate_reference_official_totals((ref,), party_registry=reg, official_totals={})
     assert nc_out is not None and nc_out.passed is None and nc_out.status == "not_compared"
     assert nc_out.reason is not None
 
@@ -215,9 +221,6 @@ def test_reference_official_total_check_pass_fail_accepted_and_not_compared() ->
             votes_by_party={"partei-a": 101, "partei-b": 79, "partei-c": 20},
         )
     }
-    p_a = PartyIdentity("partei-a", "A", "Partei A", "party", ("A",))
-    p_c = PartyIdentity("partei-c", "C", "Partei C", "party", ("C",))
-    reg = build_party_registry([p_a, p_c])
     election = ElectionInput(
         slug="test-2025",
         kind="federal",
@@ -354,8 +357,14 @@ def test_reference_official_total_check_catches_every_turnout_field_mismatch(
         "votes_by_party": {"partei-a": 100, "partei-b": 80, "partei-c": 20},
     }
     kwargs[field_name] = override
+    p_a = PartyIdentity("partei-a", "A", "Partei A", "party", ("A",))
+    p_b = PartyIdentity("partei-b", "B", "Partei B", "party", ("B",))
+    p_c = PartyIdentity("partei-c", "C", "Partei C", "party", ("C",))
+    reg = build_party_registry([p_a, p_b, p_c])
     expected = {("900000000000", "federal", 2025): OfficialExpectedTotal(**kwargs)}  # type: ignore[arg-type]
-    outcome = evaluate_reference_official_totals((ref,), official_totals=expected)
+    outcome = evaluate_reference_official_totals(
+        (ref,), party_registry=reg, official_totals=expected
+    )
     assert outcome is not None
     assert outcome.passed is False
     assert outcome.status == "failed"
@@ -371,7 +380,8 @@ def test_place_counted_with_other_refuses_comparison_against_municipality_and_co
 
     p_a = PartyIdentity("partei-a", "A", "Partei A", "party", ("A",))
     p_b = PartyIdentity("partei-b", "B", "Partei B", "party", ("B",))
-    reg = build_party_registry([p_a, p_b])
+    p_c = PartyIdentity("partei-c", "C", "Partei C", "party", ("C",))
+    reg = build_party_registry([p_a, p_b, p_c])
     ref = _sample_ref_input(a_votes=100, b_votes=80, c_votes=20, valid=200)
     election = ElectionInput(
         slug="test-2025",

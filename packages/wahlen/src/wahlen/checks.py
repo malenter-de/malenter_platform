@@ -349,6 +349,7 @@ def _check_second_sources(
 
 def _check_reference_official_total(
     election: ElectionInput,
+    party_registry: PartyRegistry,
     official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
 ) -> CheckResult | None:
     if election.reference_error is not None:
@@ -359,7 +360,9 @@ def _check_reference_official_total(
             status="failed",
         )
     outcome = evaluate_reference_official_totals(
-        election.references, official_totals=official_totals
+        election.references,
+        party_registry=party_registry,
+        official_totals=official_totals,
     )
     if outcome is None:
         return None
@@ -422,7 +425,7 @@ def run_election_checks(
         _check_voters_within_entitled(election, anomalies),
         _check_units_equal_total(election),
         second_result,
-        _check_reference_official_total(election, official_totals),
+        _check_reference_official_total(election, party_registry, official_totals),
     ):
         if maybe is not None:
             raw_results.append(maybe)

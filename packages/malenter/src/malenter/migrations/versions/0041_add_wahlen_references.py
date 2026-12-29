@@ -118,7 +118,6 @@ _DDL_STATEMENTS: tuple[str, ...] = (
         option_kind text NOT NULL CONSTRAINT ck_wahlen_ref_vote_option_kind CHECK (
             option_kind IN ('list', 'candidate', 'answer', 'group')
         ),
-        party_key text REFERENCES wahlen.party (key),
         votes integer,
         PRIMARY KEY (reference_load_id, contest_kind, contest_position, basis, option_position)
     )
@@ -256,7 +255,6 @@ reference_vote.option_position :: 1-based position of the option in the contest.
 reference_vote.printed_name :: Name of the option as printed in the source file.
 reference_vote.printed_short :: Short name as printed; null when absent.
 reference_vote.option_kind :: Kind of selectable option.
-reference_vote.party_key :: Stable party key in `wahlen.party`; null when unaligned.
 reference_vote.votes :: Total votes across the area on this basis; null when omitted in any district.
 reference_note :: Diagnostic or data-description notes recorded when summing a reference archive.
 reference_note.reference_load_id :: The reference load.

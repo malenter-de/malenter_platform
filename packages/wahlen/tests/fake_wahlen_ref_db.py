@@ -121,7 +121,7 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
         conn.reference_loads.append(rec)
         return result_cls([(rec["id"],)])
 
-    if "FROM wahlen.reference_load WHERE id = %s" in q:
+    if "FROM wahlen.reference_load rl" in q and "WHERE rl.id = %s" in q:
         cols = [
             "election_kind",
             "election_date",
@@ -135,7 +135,15 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
             "reader",
             "result_status",
         ]
-        rows = [tuple(r[c] for c in cols) for r in conn.reference_loads if r["id"] == params[0]]
+        doc_by_id = {d["id"]: d for d in conn.documents}
+        rows = [
+            (
+                *(r[c] for c in cols),
+                doc_by_id.get(r["document_id"], {}).get("filename"),
+            )
+            for r in conn.reference_loads
+            if r["id"] == params[0]
+        ]
         return result_cls(rows)
 
     if "SELECT id FROM wahlen.reference_load WHERE election_kind = %s" in q:
@@ -197,7 +205,6 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
             "option_kind",
             "printed_name",
             "printed_short",
-            "party_key",
             "votes",
         ]
         conn.reference_votes.append(dict(zip(cols, params, strict=True)))
@@ -212,7 +219,6 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
             "option_kind",
             "printed_name",
             "printed_short",
-            "party_key",
             "votes",
         ]
         rows_list = [r for r in conn.reference_votes if r["reference_load_id"] == params[0]]

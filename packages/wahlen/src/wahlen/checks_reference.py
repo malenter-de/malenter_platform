@@ -13,10 +13,12 @@ from typing import Literal
 
 from election_files import ElectionKind
 from wahlen.model import BilingualText
+from wahlen.parties import PartyRegistry, load_party_registry
 from wahlen.references import (
     OfficialExpectedTotal,
     ReferenceTotalInput,
     load_official_national_totals,
+    resolve_reference_option_key,
 )
 
 ReferenceCheckStatus = Literal["passed", "partial", "failed", "not_compared"]
@@ -42,7 +44,9 @@ class ReferenceOfficialCheckOutcome:
 def _check_one_reference(
     ref_input: ReferenceTotalInput,
     catalogue: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal],
+    party_registry: PartyRegistry,
 ) -> ReferenceOfficialCheckOutcome:
+    reg = party_registry.for_election(ref_input.election_kind)
     expected = catalogue.get(
         (ref_input.area.key, ref_input.election_kind, ref_input.election_date.year)
     )
@@ -87,8 +91,9 @@ def _check_one_reference(
 
     got_by_party: dict[str, int | None] = {}
     for opt in all_basis.options:
-        if opt.party_key is not None:
-            got_by_party[opt.party_key] = opt.votes
+        pkey = resolve_reference_option_key(opt, reg)
+        if pkey is not None:
+            got_by_party[pkey] = opt.votes
 
     all_party_keys = sorted(
         set(expected.votes_by_party) | {k for k, v in got_by_party.items() if v != 0}
@@ -111,13 +116,15 @@ def _check_one_reference(
 def evaluate_reference_official_totals(
     references: Sequence[ReferenceTotalInput],
     *,
+    party_registry: PartyRegistry | None = None,
     official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
 ) -> ReferenceOfficialCheckOutcome | None:
     """Evaluate all reference totals attached to one election as one check outcome."""
     if not references:
         return None
     catalogue = load_official_national_totals() if official_totals is None else official_totals
-    outcomes = [_check_one_reference(ref, catalogue) for ref in references]
+    reg = load_party_registry() if party_registry is None else party_registry
+    outcomes = [_check_one_reference(ref, catalogue, reg) for ref in references]
     if len(outcomes) == 1:
         return outcomes[0]
 

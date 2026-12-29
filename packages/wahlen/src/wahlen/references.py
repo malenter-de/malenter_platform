@@ -119,13 +119,12 @@ class OfficialExpectedTotal:
 
 @dataclass(frozen=True)
 class ReferenceOptionInput:
-    """Raw option total for one contest and basis inside a reference area."""
+    """Raw option total as printed in the source file for one contest and basis."""
 
     option_position: int
     printed_name: str
     printed_short: str | None
     option_kind: OptionKind
-    party_key: str | None
     votes: int | None
 
 
@@ -174,6 +173,7 @@ class ReferenceTotalInput:
     contests: tuple[ReferenceContestInput, ...]
     notes: tuple[NoteRow, ...] = ()
     reader: str | None = None
+    filename: str | None = None
 
 
 @dataclass(frozen=True)
@@ -414,6 +414,22 @@ def load_official_national_totals() -> Mapping[
     return parse_official_totals(raw, _OFFICIAL_TOTALS_PATH)
 
 
+def resolve_reference_option_key(
+    opt: ReferenceOptionInput,
+    party_registry: PartyRegistry,
+) -> str | None:
+    """Resolve one printed reference option against ``party_registry``."""
+    return party_registry.lookup(
+        OptionRow(
+            position=opt.option_position,
+            kind=opt.option_kind,
+            printed_name=opt.printed_name,
+            printed_short=opt.printed_short,
+            source_column=opt.printed_name,
+        )
+    )
+
+
 def area_totals_to_reference_input(
     totals: AreaTotals,
     *,
@@ -422,7 +438,6 @@ def area_totals_to_reference_input(
     election_date: date,
     round_no: int,
     source_key: str,
-    party_registry: PartyRegistry,
     reader: str | None = None,
 ) -> ReferenceTotalInput:
     """Convert :class:`election_files.AreaTotals` into a :class:`ReferenceTotalInput`."""
@@ -447,25 +462,12 @@ def area_totals_to_reference_input(
             f"{source_key}: reference file reports round {meta.round}, declared {round_no}"
         )
 
-    reg = party_registry.for_election(election_kind)
     contest_map = {(c.kind, c.position): c for c in totals.contests}
     contests_out: list[ReferenceContestInput] = []
 
     for ct in totals.totals:
         contest = contest_map[(ct.contest_kind, ct.contest_position)]
         opt_by_pos = {o.position: o for o in contest.options}
-        pkey_by_pos = {
-            o.position: reg.lookup(
-                OptionRow(
-                    position=o.position,
-                    kind=o.kind,
-                    printed_name=o.printed_name,
-                    printed_short=o.printed_short,
-                    source_column=o.source_column,
-                )
-            )
-            for o in contest.options
-        }
         bases_out: list[ReferenceBasisInput] = []
         for bt in ct.bases:
             opts_out = tuple(
@@ -474,7 +476,6 @@ def area_totals_to_reference_input(
                     printed_name=opt_by_pos[v.option_position].printed_name,
                     printed_short=opt_by_pos[v.option_position].printed_short,
                     option_kind=opt_by_pos[v.option_position].kind,
-                    party_key=pkey_by_pos[v.option_position],
                     votes=v.votes,
                 )
                 for v in bt.votes
@@ -511,4 +512,5 @@ def area_totals_to_reference_input(
         contests=tuple(contests_out),
         notes=tuple(NoteRow(n.code, n.message, n.source_ref) for n in totals.notes),
         reader=reader,
+        filename=totals.document.filename,
     )
