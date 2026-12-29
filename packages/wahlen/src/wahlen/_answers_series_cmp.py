@@ -58,6 +58,10 @@ def join_decision(
         curr_joint_postal=curr.joint_postal,
         prev_extra_refusal=prev.extra_refusal,
         curr_extra_refusal=curr.extra_refusal,
+        gaps=gaps,
+        prev_date=prev.election_date,
+        curr_date=curr.election_date,
+        place_level=place_level,
     )
     if refusal is not None:
         return False, refusal
@@ -65,12 +69,6 @@ def join_decision(
     unres_reason = _unresolved_between(unresolved_dates, prev.election_date, curr.election_date)
     if unres_reason is not None:
         return False, unres_reason
-
-    gap = gap_between(
-        gaps, curr.kind, prev.election_date, curr.election_date, place_level=place_level
-    )
-    if gap is not None:
-        return False, gap.note
 
     if any(prev.election_date < d < curr.election_date for d in all_dates_of_kind):
         return False, REASON_MISSING_ELECTION_BETWEEN
@@ -108,19 +106,19 @@ def series_point_comparison(
         for unres_date, reason in unresolved_dates:
             if unres_date == latest_earlier:
                 return _no_comparison(reason)
+        if place_level:
+            return _no_comparison(REASON_PLACE_MISSING_PREV)
         if imm_prev is not None:
             gap = gap_between(
                 gaps,
                 sl.kind,
                 imm_prev.election_date,
                 sl.election_date,
-                place_level=place_level,
+                place_level=False,
             )
             if gap is not None:
                 return _no_comparison(gap.note)
-        return _no_comparison(
-            REASON_PLACE_MISSING_PREV if place_level else REASON_MISSING_ELECTION_BETWEEN
-        )
+        return _no_comparison(REASON_MISSING_ELECTION_BETWEEN)
 
     if c_kind not in imm_prev.options_by_contest:
         return _no_comparison(REASON_MISSING_CONTEST)
