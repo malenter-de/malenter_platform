@@ -424,13 +424,15 @@ export function computeTrendShareLayout(
 		): SvgBox => {
 			const w = (text.length * 7.0 + 5) / scale;
 			const h = 13.0 / scale;
-			const bx1 = side === "left" ? 0 : side === "right" ? SHARE_W - w : (xPct / 100) * SHARE_W - w / 2;
-			const bx2 = side === "left" ? w : side === "right" ? SHARE_W : (xPct / 100) * SHARE_W + w / 2;
+			const anchorX = (xPct / 100) * SHARE_W;
+			const bx1 = side === "left" ? anchorX : side === "right" ? anchorX - w : anchorX - w / 2;
+			const bx2 = side === "left" ? anchorX + w : side === "right" ? anchorX : anchorX + w / 2;
 			const by1 = belowLine ? anchorY + 2 : anchorY - 2 - h;
 			const by2 = belowLine ? anchorY + 2 + h : anchorY - 2;
 			return [bx1, by1, bx2, by2];
 		};
 
+		const rightGridXPct = round2(((plotRight - 4) / SHARE_W) * 100);
 		const gridSpecs: readonly {
 			readonly value: number;
 			readonly text: string;
@@ -446,7 +448,7 @@ export function computeTrendShareLayout(
 				text: `${scaleMax}${percentSuffix}`,
 				anchorY: plotTop,
 				candidates: [
-					{ side: "right", xPct: 100, belowLine: true },
+					{ side: "right", xPct: rightGridXPct, belowLine: true },
 					{ side: "left", xPct: 0, belowLine: true },
 					{ side: "center", xPct: 50, belowLine: true },
 				],
@@ -456,8 +458,8 @@ export function computeTrendShareLayout(
 				text: `${scaleMax / 2}`,
 				anchorY: midY,
 				candidates: [
-					{ side: "right", xPct: 100, belowLine: false },
-					{ side: "right", xPct: 100, belowLine: true },
+					{ side: "right", xPct: rightGridXPct, belowLine: false },
+					{ side: "right", xPct: rightGridXPct, belowLine: true },
 					{ side: "left", xPct: 0, belowLine: false },
 					{ side: "left", xPct: 0, belowLine: true },
 					{ side: "center", xPct: 50, belowLine: false },

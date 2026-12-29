@@ -280,11 +280,10 @@
 	font-size: 0.69rem;
 	line-height: 1;
 	color: var(--muted);
+	background: var(--surface);
+	padding: 0 2px;
 	white-space: nowrap;
 	pointer-events: none;
-	text-shadow:
-		0 0 3px var(--surface),
-		0 0 3px var(--surface);
 }
 
 .tp-gy-lb.is-desktop-only,

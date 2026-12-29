@@ -118,6 +118,7 @@ function buildChangeGridLabels(
 	scaleMax: number,
 	topGridPct: number,
 	bottomGridPct: number,
+	rightLabelXPct: number,
 	showDesktopBarLabels: boolean,
 ): LayoutTrendChangeGridLabel[] {
 	const zeroZone: Rect = [0, 46, 100, 54];
@@ -166,8 +167,8 @@ function buildChangeGridLabels(
 		w: number,
 		h: number,
 	): Rect => {
-		const x1 = side === "left" ? 0 : side === "right" ? 100 - w : xPct - w / 2;
-		const x2 = side === "left" ? w : side === "right" ? 100 : xPct + w / 2;
+		const x1 = side === "left" ? xPct : side === "right" ? xPct - w : xPct - w / 2;
+		const x2 = side === "left" ? xPct + w : side === "right" ? xPct : xPct + w / 2;
 		const y1 = topPct !== null ? topPct : 100 - (bottomPct ?? 0) - h;
 		const y2 = topPct !== null ? topPct + h : 100 - (bottomPct ?? 0);
 		return [x1, y1, x2, y2];
@@ -194,11 +195,11 @@ function buildChangeGridLabels(
 			value: scaleMax,
 			text: `+${scaleMax}`,
 			candidates: [
-				{ side: "right", xPct: 100, topPct: round2(topGridPct + 2), bottomPct: null },
+				{ side: "right", xPct: rightLabelXPct, topPct: round2(topGridPct + 2), bottomPct: null },
 				{ side: "left", xPct: 0, topPct: round2(topGridPct + 2), bottomPct: null },
 				...(topGridPct >= 14
 					? [
-							{ side: "right" as const, xPct: 100, topPct: 0.5, bottomPct: null },
+							{ side: "right" as const, xPct: rightLabelXPct, topPct: 0.5, bottomPct: null },
 							{ side: "left" as const, xPct: 0, topPct: 0.5, bottomPct: null },
 						]
 					: []),
@@ -209,11 +210,11 @@ function buildChangeGridLabels(
 			value: -scaleMax,
 			text: `\u2212${scaleMax}`,
 			candidates: [
-				{ side: "right", xPct: 100, topPct: null, bottomPct: round2(100 - bottomGridPct + 2) },
+				{ side: "right", xPct: rightLabelXPct, topPct: null, bottomPct: round2(100 - bottomGridPct + 2) },
 				{ side: "left", xPct: 0, topPct: null, bottomPct: round2(100 - bottomGridPct + 2) },
 				...(bottomGridPct <= 86
 					? [
-							{ side: "right" as const, xPct: 100, topPct: null, bottomPct: 0.5 },
+							{ side: "right" as const, xPct: rightLabelXPct, topPct: null, bottomPct: 0.5 },
 							{ side: "left" as const, xPct: 0, topPct: null, bottomPct: 0.5 },
 						]
 					: []),
@@ -386,7 +387,15 @@ export function computeTrendChangeLayout(
 			};
 		});
 
-		const gridLabels = buildChangeGridLabels(bars, scaleMax, topGridPct, bottomGridPct, showDesktopBarLabels);
+		const rightLabelXPct = round2(Math.max(50, rightBound - halfBar - 2.5));
+		const gridLabels = buildChangeGridLabels(
+			bars,
+			scaleMax,
+			topGridPct,
+			bottomGridPct,
+			rightLabelXPct,
+			showDesktopBarLabels,
+		);
 		return { id: panel.id, bars, gridLabels };
 	});
 
