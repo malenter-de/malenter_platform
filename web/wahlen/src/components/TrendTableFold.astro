@@ -1,0 +1,97 @@
+---
+// Folded full time-series table for History and Place pages (Req 8 & Finding L1).
+// Holds every party (panel, ended, and folded < 5%) plus municipality (on Place)
+// and every larger reference area from `reference_series` as rows of their own,
+// named as the answer names them, with their counting basis and RFC 4180 CSV.
+import { copy } from "../copy/index.ts";
+import type { TrendTableModel } from "../lib/trend-panels-types.ts";
+import type { Locale } from "../shared/locales.ts";
+
+interface Props {
+	table: TrendTableModel;
+	locale: Locale;
+	dataLang?: string;
+}
+
+const { table, locale, dataLang } = Astro.props;
+const t = copy[locale];
+const tr = t.findings.trends;
+---
+
+{table.rows.length > 0 && (
+	<details class="wa-fold tp-table-fold" data-trend-table-fold>
+		<summary class="wa-fold-summary">{tr.tableFoldSummary}</summary>
+		<div class="wa-fold-body tp-table-body">
+			<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+			<section class="table-wrap" tabindex="0" aria-label={tr.tableAriaLabel}>
+				<table class="data-table tp-data-table tnum">
+					<thead>
+						<tr>
+							<th scope="col">{t.history.colParty}</th>
+							{table.hasMultipleAreas && <th scope="col">{tr.colArea}</th>}
+							{table.hasMultipleAreas && !table.hasMixedBases && <th scope="col">{tr.colBasis}</th>}
+							{table.columns.map((col) => (
+								<th scope="col" class="col-num">
+									{col.href ? (
+										<a class="inline-link" href={col.href}>
+											{col.label}
+										</a>
+									) : (
+										col.label
+									)}
+									{table.hasMixedBases && <span class="col-basis-sub">{col.basisLabel}</span>}
+								</th>
+							))}
+						</tr>
+					</thead>
+					<tbody>
+						{table.rows.map((row) => (
+							<tr
+								class:list={[
+									row.level === "municipality" && "is-municipality-row",
+									row.level === "reference" && "is-reference-row",
+								]}
+								data-trend-table-row={row.id}
+								data-trend-table-level={row.level}
+								data-history-party-row={row.level === "own" ? row.partyKey : undefined}
+							>
+								<th scope="row" title={row.fullName !== row.shortName ? row.fullName : undefined}>
+									<span class="tp-tbl-party">
+										{row.level === "own" ? (
+											<span class={`party-dot ${row.colourClass}`} aria-hidden="true"></span>
+										) : row.level === "municipality" ? (
+											<span class="tp-tbl-line is-muni" aria-hidden="true"></span>
+										) : (
+											<span class="tp-tbl-line is-ref" aria-hidden="true"></span>
+										)}
+										<span lang={dataLang}>{row.shortName}</span>
+										{row.level === "own" && row.folded && <span class="folded-pill">{t.history.foldedTag}</span>}
+									</span>
+								</th>
+								{table.hasMultipleAreas && (
+									<td class="tp-tbl-area" lang={row.level === "reference" ? undefined : dataLang}>
+										{row.areaLabel}
+									</td>
+								)}
+								{table.hasMultipleAreas && !table.hasMixedBases && <td class="tp-tbl-basis">{row.basisLabel}</td>}
+								{row.cells.map((cell) => (
+									<td class="cell-num">
+										<span class="cell-share">{cell.shareText}</span>
+										<span class="cell-votes">{cell.votesText}</span>
+									</td>
+								))}
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</section>
+
+			<p class="csv-bar">
+				<a class="text-link" href={table.csvHref} download={table.csvFileName} data-csv-download>
+					{t.history.csvDownload}
+				</a>
+				<span class="csv-meta">{t.election.csvMeta}</span>
+			</p>
+		</div>
+	</details>
+)}

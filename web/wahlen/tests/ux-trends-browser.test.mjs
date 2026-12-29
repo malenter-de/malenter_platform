@@ -1,0 +1,400 @@
+// Comprehensive headless Chromium + axe-core verification for wa-ux-trends
+// (Requirements 1–9 + 2026-12-29 addendum + Concept 3.2, 3.3, 3.4, 3.9, 5):
+// - 20-election (1953–2025) invented series with independent breaks, late party,
+//   ended parties (> 10 moved to table; <= 10 kept as panel), and two grey voter groups
+// - Zero label overlaps & zero horizontal overflow at 320, 390, 768, 1280 px
+//   across Share, Change, and All in one picture views in light & dark themes
+// - Every single one of the 20 elections selectable via stepper, updating marker,
+//   caption, reference area value in caption, and polite live-region announcement
+// - Two grey voter groups told apart by distinct marker shapes in panels,
+//   all-in-one SVG, and focus chips
+// - Headline finding sentences (leader frequency, first & last top two, ref diff)
+// - 2-election kind shows one sentence and zero panels; < 3 comparisons hides Change
+// - Start page shows trend panels without controls
+// - Place page strictly in Concept section 2 order and < 4,000 px at 390 px default state
+// - Folded full table includes municipality & reference_series rows (CDU/CSU) + basis + CSV
+// - Complete without JavaScript, print preserves state, and WCAG 2.1 AA axe clean.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import {
+	findHeadlessChrome,
+	launchCdpBrowser,
+	loadAxeCoreSource,
+	startStaticServer,
+	withoutScript,
+} from "./helpers/chrome.mjs";
+import { prepareInventedTrendsApi, TWENTY_SLUGS } from "./helpers/invented-trends-fixture.mjs";
+
+let tmpBase;
+let distDir;
+let server;
+let browser;
+let axeSource;
+
+before(async () => {
+	const chromeBin = findHeadlessChrome();
+	assert.ok(chromeBin, "Expected headless Chromium binary for ux-trends browser tests");
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	tmpBase = await mkdtemp(path.join(astroCache, "test-ux-trends-"));
+	const apiDir = path.join(tmpBase, "api");
+	distDir = path.join(tmpBase, "dist");
+	await cp(fixtureApiDir, apiDir, { recursive: true });
+	await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+	await prepareInventedTrendsApi(apiDir);
+
+	const res = runWahlenBuild(apiDir, distDir);
+	assert.equal(res.status, 0, `Invented 20-election trends build failed:\n${res.stdout}\n${res.stderr}`);
+
+	server = await startStaticServer(distDir);
+	browser = await launchCdpBrowser(chromeBin);
+	const loadedAxe = await loadAxeCoreSource();
+	axeSource = loadedAxe?.source ?? "";
+});
+
+after(async () => {
+	if (browser) await browser.close();
+	if (server) await server.close();
+	if (tmpBase) await rm(tmpBase, { recursive: true, force: true });
+});
+
+async function runAxe() {
+	if (!axeSource) return [];
+	await browser.eval(`(() => { if (!window.axe) { ${axeSource} } })()`);
+	return browser.eval(`(async () => {
+		const res = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } });
+		return res.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help }));
+	})()`);
+}
+
+test("Req 1, 2, 3, 7: 20-election 1953 series has zero overlaps, zero overflow, every year selectable with ref captions, distinct grey shapes, and >10 ended cap", async () => {
+	for (const width of [320, 390, 768, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/verlauf/bundestag/`);
+
+		for (const view of ["share", "change", "all"]) {
+			await browser.eval(`(() => {
+				const btn = document.querySelector('[data-trend-view-btn="${view}"]');
+				if (btn) btn.click();
+			})()`);
+
+			const check = await browser.eval(`(() => {
+				const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+				const activeView = document.querySelector('[data-trend-view="${view}"]');
+				const hidden = activeView?.hasAttribute("hidden") ?? true;
+				const stepper = document.querySelector("[data-trend-stepper]");
+				const stepperHidden = stepper?.hasAttribute("hidden") ?? true;
+
+				// Check pairwise label overlaps inside every visible trend panel (caption, first label, x-ticks, bar labels).
+				const overlaps = [];
+				const rectsOverlap = (a, b) =>
+					a.width > 1 &&
+					b.width > 1 &&
+					a.height > 1 &&
+					b.height > 1 &&
+					a.left < b.right - 1 &&
+					b.left < a.right - 1 &&
+					a.top < b.bottom - 1 &&
+					b.top < a.bottom - 1;
+
+				if ("${view}" !== "all") {
+					for (const panel of activeView.querySelectorAll("[data-trend-panel]")) {
+						const els = [
+							...panel.querySelectorAll(".tp-name, .tp-val:not([hidden]), .tp-first-lb, .tp-xax span, .tp-cbar-val"),
+						].filter((el) => {
+							const cs = getComputedStyle(el);
+							return cs.display !== "none" && cs.visibility !== "hidden" && el.getBoundingClientRect().width > 0;
+						});
+						const rects = els.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
+						for (let i = 0; i < rects.length; i++) {
+							for (let j = i + 1; j < rects.length; j++) {
+								if (rectsOverlap(rects[i].r, rects[j].r)) {
+									overlaps.push(rects[i].text + " <-> " + rects[j].text);
+								}
+							}
+						}
+					}
+				} else {
+					const svg = [...activeView.querySelectorAll("svg.line-chart-svg")].find(
+						(s) => getComputedStyle(s).display !== "none",
+					);
+					if (svg) {
+						const labels = [...svg.querySelectorAll("text.end-label, text.axis-label")].filter(
+							(t) => t.getBoundingClientRect().width > 0,
+						);
+						const rects = labels.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
+						for (let i = 0; i < rects.length; i++) {
+							for (let j = i + 1; j < rects.length; j++) {
+								if (rectsOverlap(rects[i].r, rects[j].r)) {
+									overlaps.push(rects[i].text + " <-> " + rects[j].text);
+								}
+							}
+						}
+					}
+				}
+
+				const cols =
+					"${view}" === "share"
+						? getComputedStyle(activeView.querySelector(".tp-grid")).gridTemplateColumns.split(" ").length
+						: null;
+
+				return { overflow, hidden, stepperHidden, overlaps, cols };
+			})()`);
+
+			assert.equal(check.hidden, false, `@ ${width}px: view "${view}" must be visible after switching`);
+			assert.equal(check.overflow, false, `@ ${width}px (${view}): horizontal overflow detected`);
+			assert.deepEqual(check.overlaps, [], `@ ${width}px (${view}): overlapping labels`);
+			if (view === "all") {
+				assert.equal(check.stepperHidden, true, `@ ${width}px: stepper must hide in all-in-one view`);
+			} else {
+				assert.equal(check.stepperHidden, false, `@ ${width}px: stepper must show in ${view} view`);
+			}
+			if (view === "share") {
+				const expectedCols = width >= 768 ? 3 : 2;
+				assert.equal(check.cols, expectedCols, `@ ${width}px: expected ${expectedCols} panel columns`);
+			}
+		}
+	}
+
+	// Step through EVERY SINGLE ONE of the 20 elections on desktop and verify marker, caption, ref value, and live region.
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	const stepReport = await browser.eval(`(async () => {
+		const scope = document.querySelector("[data-trend-scope]");
+		const sel = scope.querySelector("[data-trend-select]");
+		const prevBtn = scope.querySelector('[data-trend-step="prev"]');
+		const nextBtn = scope.querySelector('[data-trend-step="next"]');
+		const live = scope.querySelector("[data-trend-live]");
+		const options = [...sel.options].map((o) => o.value);
+		const visited = [];
+		for (const slug of options) {
+			sel.value = slug;
+			sel.dispatchEvent(new Event("change", { bubbles: true }));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			const cduPanel = scope.querySelector('[data-trend-view="share"] [data-trend-panel="cdu"]');
+			const val = cduPanel?.querySelector('.tp-val[data-trend-year="' + slug + '"]:not([hidden])')?.textContent?.trim() ?? "";
+			const ref = cduPanel?.querySelector('.tp-refs [data-trend-year="' + slug + '"]:not([hidden])')?.textContent?.trim() ?? "";
+			const cursorActive = cduPanel?.querySelector('.tp-cursor[data-trend-svg-year="' + slug + '"]')?.classList.contains("is-selected-year") ?? false;
+			visited.push({ slug, val, ref, cursorActive, live: live.textContent.trim() });
+		}
+		// Verify ‹ button steps backward from 2025 to 2021 and › steps forward again.
+		prevBtn.click();
+		const afterPrev = sel.value;
+		nextBtn.click();
+		const afterNext = sel.value;
+
+		// Verify > 10 ended cap: ended-alt and ended-mitte moved out of panels into table.
+		const panelKeys = [...scope.querySelectorAll('[data-trend-view="share"] [data-trend-panel]')].map((el) =>
+			el.getAttribute("data-trend-panel"),
+		);
+		const tableNote = scope.querySelector("[data-trend-table-note]")?.textContent?.trim() ?? "";
+
+		// Verify two grey voter groups have distinct marker shapes in panels AND all-in-one chips.
+		const nordPanelShape = scope.querySelector('[data-trend-panel="wg-nord"] .party-shape-mark')?.innerHTML ?? "";
+		const suedPanelShape = scope.querySelector('[data-trend-panel="wg-sued"] .party-shape-mark')?.innerHTML ?? "";
+		const nordChipShape = scope.querySelector('[data-trend-focus-btn="wg-nord"] .party-shape-mark')?.innerHTML ?? "";
+		const suedChipShape = scope.querySelector('[data-trend-focus-btn="wg-sued"] .party-shape-mark')?.innerHTML ?? "";
+
+		return {
+			optionCount: options.length,
+			visited,
+			afterPrev,
+			afterNext,
+			panelKeys,
+			tableNote,
+			nordPanelShape,
+			suedPanelShape,
+			nordChipShape,
+			suedChipShape,
+		};
+	})()`);
+
+	assert.equal(stepReport.optionCount, 20);
+	assert.deepEqual(
+		stepReport.visited.map((v) => v.slug),
+		TWENTY_SLUGS,
+	);
+	for (const entry of stepReport.visited) {
+		assert.ok(entry.val.length > 0, `${entry.slug}: CDU caption value missing`);
+		assert.match(entry.ref, /Deutschland/, `${entry.slug}: CDU caption must show Germany reference value`);
+		assert.equal(entry.cursorActive, true, `${entry.slug}: SVG cursor must track chosen election`);
+		assert.ok(entry.live.length > 0, `${entry.slug}: polite live region must announce chosen election`);
+	}
+	assert.equal(stepReport.afterPrev, "bundestagswahl-2021");
+	assert.equal(stepReport.afterNext, "bundestagswahl-2025");
+	assert.equal(stepReport.panelKeys.includes("ended-alt"), false, "> 10 panels cap must move ended-alt to table");
+	assert.equal(stepReport.panelKeys.includes("ended-mitte"), false, "> 10 panels cap must move ended-mitte to table");
+	assert.match(stepReport.tableNote, /2 früher angetretene/);
+	assert.ok(stepReport.nordPanelShape.length > 0 && stepReport.suedPanelShape.length > 0);
+	assert.notEqual(
+		stepReport.nordPanelShape,
+		stepReport.suedPanelShape,
+		"Two neutral grey voter groups must have distinct shapes in panels",
+	);
+	assert.ok(stepReport.nordChipShape.length > 0 && stepReport.suedChipShape.length > 0);
+	assert.notEqual(
+		stepReport.nordChipShape,
+		stepReport.suedChipShape,
+		"Two neutral grey voter groups must have distinct shapes in all-in-one chips",
+	);
+});
+
+test("Req 4, 5, 8: findings sentences, 2-election sentence, < 3 comparisons hides Change, Start has no controls, folded table holds reference_series + basis", async () => {
+	await browser.setViewport(1280, 900);
+
+	// 1. Headline sentences on /verlauf/bundestag/
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	const histMeta = await browser.eval(`(() => {
+		const led = document.querySelector("[data-history-led-finding]")?.textContent?.trim() ?? "";
+		const snap = document.querySelector("[data-history-snapshot-finding]")?.textContent?.trim() ?? "";
+		const refDiff = document.querySelector("[data-history-ref-diff-finding]")?.textContent?.trim() ?? "";
+		const fold = document.querySelector("[data-trend-table-fold]");
+		if (fold) fold.open = true;
+		const refRow = fold?.querySelector('[data-trend-table-level="reference"]');
+		const refArea = refRow?.querySelector(".tp-tbl-area")?.textContent?.trim() ?? "";
+		const refBasis = refRow?.querySelector(".tp-tbl-basis")?.textContent?.trim() ?? "";
+		const hasEndedInTable = Boolean(fold?.querySelector('[data-history-party-row="ended-alt"]'));
+		return { led, snap, refDiff, refArea, refBasis, hasEndedInTable };
+	})()`);
+	assert.match(histMeta.led, /CDU.*15 von 20/);
+	assert.match(histMeta.snap, /1953.*2025/);
+	assert.match(histMeta.refDiff, /Deutschland/);
+	assert.match(histMeta.refArea, /Deutschland.*CDU\/CSU/);
+	assert.match(histMeta.refBasis, /Urne und Brief/);
+	assert.equal(histMeta.hasEndedInTable, true);
+
+	// 2. 2-election kind (/verlauf/europa/): zero panels, one sentence naming 2019 & 2024
+	await browser.goto(`${server.origin}/verlauf/europa/`);
+	const eu = await browser.eval(`(() => ({
+		panels: document.querySelectorAll("[data-trend-panel]").length,
+		sentence: document.querySelector("[data-few-elections-sentence]")?.textContent?.trim() ?? "",
+	}))()`);
+	assert.equal(eu.panels, 0);
+	assert.match(eu.sentence, /2019.*2024/);
+
+	// 3. Municipal (< 3 comparisons & <= 10 unfolded with ended party): no Change button, ended party stays as panel!
+	await browser.goto(`${server.origin}/verlauf/gemeinde/`);
+	const mun = await browser.eval(`(() => ({
+		hasChangeBtn: Boolean(document.querySelector('[data-trend-view-btn="change"]')),
+		hasAllBtn: Boolean(document.querySelector('[data-trend-view-btn="all"]')),
+		hasEndedPanel: Boolean(document.querySelector('[data-trend-panel="ended-alt"]')),
+	}))()`);
+	assert.equal(mun.hasChangeBtn, false, "Change view must stay hidden with < 3 comparisons");
+	assert.equal(mun.hasAllBtn, true);
+	assert.equal(mun.hasEndedPanel, true, "Ended party stays as panel when <= 10 panels appear");
+
+	// 4. Start page: trend panels without controls
+	await browser.goto(`${server.origin}/`);
+	const start = await browser.eval(`(() => {
+		const card = document.querySelector("[data-home-trend-card]");
+		return {
+			panels: card?.querySelectorAll("[data-trend-panel]").length ?? 0,
+			controls:
+				card?.querySelectorAll("[data-chart-control], [data-trend-view-btn], [data-trend-select], [data-trend-step]")
+					.length ?? 0,
+		};
+	})()`);
+	assert.ok(start.panels >= 6, "Start page must render latest kind's trend panels");
+	assert.equal(start.controls, 0, "Start page trend panels must have zero controls");
+});
+
+test("Req 6, No-JS, Print, and Axe-core: Place order, < 4,000 px at 390 px, 3 lines per panel, no-JS & print completeness", async () => {
+	// 1. Place page at 390 px: strictly Concept section 2 order & height < 4,000 px for every place & kind.
+	await browser.setViewport(390, 844);
+	for (const route of ["/ort/oberdorf/", "/ort/oberdorf/gemeinde/", "/ort/seefeld/", "/ort/erlenhagen-mitte/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		const placeCheck = await browser.eval(`(() => {
+			const h = document.documentElement.scrollHeight;
+			const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+			const hasAllBtn = Boolean(document.querySelector('[data-trend-view-btn="all"]'));
+			const foldStates = {
+				tableOpen: document.querySelector("[data-trend-table-fold]")?.open ?? false,
+				electionsOpen: document.querySelector("[data-place-elections]")?.open ?? false,
+				sourcesOpen: document.querySelector("[data-sources-fold]")?.open ?? false,
+				membershipOpen: document.querySelector("[data-place-membership]")?.open ?? false,
+			};
+			// Verify Concept section 2 DOM order on default federal page.
+			const orderEls = [
+				document.querySelector(".place-header"),
+				document.querySelector("[data-place-kind-switch]"),
+				document.querySelector("[data-place-latest-card]"),
+				document.querySelector("[data-place-series-card]"),
+				document.querySelector("[data-place-elections]"),
+				document.querySelector("[data-place-membership]"),
+			].filter(Boolean);
+			const inOrder = orderEls.every(
+				(el, i) => i === 0 || Boolean(orderEls[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+			);
+			return { h, overflow, hasAllBtn, foldStates, inOrder };
+		})()`);
+		assert.equal(placeCheck.overflow, false, `${route} @ 390px overflows`);
+		assert.equal(placeCheck.hasAllBtn, false, `${route} must not offer All-in-one view`);
+		assert.equal(placeCheck.inOrder, true, `${route} must follow Concept section 2 order`);
+		assert.deepEqual(
+			placeCheck.foldStates,
+			{ tableOpen: false, electionsOpen: false, sourcesOpen: false, membershipOpen: false },
+			`${route} folds must start closed`,
+		);
+		assert.ok(placeCheck.h < 4000, `${route} height at 390px is ${placeCheck.h} px (must be < 4000 px)`);
+	}
+
+	// Verify 3 lines per panel (solid place + dashed muni + dotted Germany) & both refs in caption on /ort/oberdorf/
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/ort/oberdorf/`);
+	const placeLines = await browser.eval(`(() => {
+		const cdu = document.querySelector('[data-trend-view="share"] [data-trend-panel="cdu"]');
+		const cap = cdu?.querySelector('.tp-refs [data-trend-year="bundestagswahl-2025"]:not([hidden])')?.textContent?.trim() ?? "";
+		return {
+			ownSegs: cdu?.querySelectorAll(".tp-line-own").length ?? 0,
+			muniSegs: cdu?.querySelectorAll(".tp-line-muni").length ?? 0,
+			refSegs: cdu?.querySelectorAll(".tp-line-ref").length ?? 0,
+			cap,
+		};
+	})()`);
+	assert.equal(placeLines.ownSegs, 2, "Place line breaks at 1990 -> 2 segments");
+	assert.equal(placeLines.muniSegs, 1, "Municipality line stays continuous across 1990 -> 1 segment");
+	assert.equal(placeLines.refSegs, 2, "Germany line breaks at its own 2002 break -> 2 segments");
+	assert.match(placeLines.cap, /Erlenhagen/);
+	assert.match(placeLines.cap, /Deutschland/);
+
+	// 2. Without JS: controls hidden, default year rendered, folded table opens at 320px without overflow.
+	await withoutScript(browser, async (page) => {
+		await page.setViewport(320, 900);
+		await page.goto(`${server.origin}/verlauf/bundestag/`);
+		const noJs = await page.eval(`(() => {
+			const controlsVisible = [...document.querySelectorAll("[data-chart-control]")].filter(
+				(el) => getComputedStyle(el).display !== "none",
+			).length;
+			const fold = document.querySelector("[data-trend-table-fold]");
+			if (fold) fold.querySelector("summary").click();
+			return {
+				controlsVisible,
+				panels: document.querySelectorAll('[data-trend-view="share"] [data-trend-panel]').length,
+				foldOpen: Boolean(fold?.open),
+				overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+			};
+		})()`);
+		assert.equal(noJs.controlsVisible, 0, "No dead controls shown without JS");
+		assert.ok(noJs.panels >= 8);
+		assert.equal(noJs.foldOpen, true);
+		assert.equal(noJs.overflow, false, "Opening 20-election folded table at 320px must not overflow");
+	});
+
+	// 3. Axe-core light & dark on 320 and 1280 px
+	for (const route of ["/verlauf/bundestag/", "/ort/oberdorf/"]) {
+		for (const width of [320, 1280]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${server.origin}${route}`);
+			for (const theme of ["light", "dark"]) {
+				await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+				const violations = await runAxe();
+				assert.deepEqual(violations, [], `${route} (${theme} @ ${width}px) axe violations`);
+			}
+		}
+	}
+});

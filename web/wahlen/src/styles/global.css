@@ -5,8 +5,8 @@
 @import "./party-colours.css";
 @import "./line-chart.css";
 @import "./chart-interactive.css";
-@import "./gains-losses.css";
 @import "./party-rows.css";
+@import "./trend-panels.css";
 @import "./places-strip.css";
 @import "./places-table.css";
 @import "./views.css";

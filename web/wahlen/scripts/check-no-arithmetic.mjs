@@ -37,8 +37,8 @@ export const ALLOWED_GEOMETRY_FILES = new Map([
 		"Computes SVG date-to-X coordinates, Y-axis scale and ticks, straight polyline segments, break markers, end-label lanes, and year hit targets for LineChart.",
 	],
 	[
-		"src/lib/gains-losses-layout.ts",
-		"Computes shared symmetric Y-axis scale, diverging bar paths, thinned year ticks, and non-overlapping bar value positions for GainsLossesChart.",
+		"src/lib/trend-panels-layout.ts",
+		"Computes proportional date-to-X positions, shared Y scales (0-50/75/100% and symmetric change scale), straight polyline segments stopping at breaks, non-clipping first-value label anchors, and diverging bar geometry for TrendPanels.",
 	],
 	[
 		"src/lib/party-rows-layout.ts",

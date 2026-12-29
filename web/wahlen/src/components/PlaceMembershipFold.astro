@@ -1,0 +1,122 @@
+---
+// Folded year-by-year district membership table for One Place (/ort/<slug>/).
+// Extracted so PlaceView stays compact and focused on layout order.
+import { copy } from "../copy/index.ts";
+import type { PlaceMembershipRow } from "../lib/places-view-models.ts";
+import { annotateTextWithTerms, type PageTermTracker } from "../lib/terms.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import TermText from "./TermText.astro";
+
+interface Props {
+	placeName: string;
+	rows: readonly PlaceMembershipRow[];
+	locale: Locale;
+	termTracker: PageTermTracker;
+}
+
+const { placeName, rows, locale, termTracker } = Astro.props;
+const t = copy[locale];
+const tr = t.findings.trends;
+const ariaLabel = fill(t.place.membershipHeading, { place: placeName });
+const leadSegments = annotateTextWithTerms(t.place.membershipLead, termTracker);
+---
+
+<details id="membership-heading" class="wa-fold place-fold-card" data-place-membership>
+	<summary class="wa-fold-summary">{fill(tr.placeMembershipFold, { place: placeName })}</summary>
+	<div class="wa-fold-body place-fold-body">
+		<p class="place-fold-lead">
+			<TermText segments={leadSegments} />
+		</p>
+		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
+		<section class="table-wrap" tabindex="0" aria-label={ariaLabel}>
+			<table class="data-table">
+				<thead>
+					<tr>
+						<th scope="col">{t.place.colYear}</th>
+						<th scope="col">{t.place.colDistricts}</th>
+						<th scope="col">{t.place.colComparability}</th>
+						<th scope="col">{t.place.colEvidence}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{rows.map((row) => (
+						<tr
+							data-membership-row={
+								row.lastElectionSlug ? `${row.electionSlug}..${row.lastElectionSlug}` : row.electionSlug
+							}
+						>
+							<th scope="row" class="col-election-name">
+								{row.electionHref ? (
+									<a class="inline-link" href={row.electionHref}>
+										{row.electionTitle}
+									</a>
+								) : (
+									row.electionTitle
+								)}
+								{row.lastElectionTitle && (
+									<>
+										{" "}
+										<span class="range-connector">{t.place.membershipRangeTo}</span>{" "}
+										{row.lastElectionHref ? (
+											<a class="inline-link" href={row.lastElectionHref}>
+												{row.lastElectionTitle}
+											</a>
+										) : (
+											row.lastElectionTitle
+										)}
+									</>
+								)}
+							</th>
+							<td class="tnum col-districts">{row.districtsText}</td>
+							<td>
+								{row.comparable ? (
+									<span class="badge">{t.place.comparableYes}</span>
+								) : (
+									<div class="break-cell">
+										<span class="badge badge-accent">{t.place.comparableBreak}</span>
+										{row.breakReason && (
+											<span class="break-reason-inline">
+												<TermText segments={annotateTextWithTerms(row.breakReason, termTracker)} />
+											</span>
+										)}
+									</div>
+								)}
+							</td>
+							<td class="evidence-cell">
+								<TermText segments={annotateTextWithTerms(row.evidence, termTracker)} />
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</section>
+	</div>
+</details>
+
+<style>
+.place-fold-card {
+	background: var(--surface);
+	min-width: 0;
+	max-width: 100%;
+}
+
+.place-fold-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.65rem;
+	padding-top: 0.65rem;
+	min-width: 0;
+}
+
+.place-fold-body > * {
+	min-width: 0;
+}
+
+.place-fold-lead {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+</style>

@@ -45,14 +45,18 @@ test("Council M1: printing from dark theme renders light ground and >= 4.5:1 SVG
 			checkRing: true,
 		},
 		{
-			route: "/ort/oberdorf/",
+			route: "/wahlbeteiligung/",
 			textSelectors: [
 				".chart-svg-wide .axis-label",
 				".chart-svg-wide .axis-unit",
 				".chart-svg-wide .end-label",
 				".chart-svg-wide .end-label-val",
-				".chart-svg-wide .break-badge-text",
 			],
+			checkRing: false,
+		},
+		{
+			route: "/ort/oberdorf/",
+			textSelectors: [],
 			checkRing: false,
 		},
 		{

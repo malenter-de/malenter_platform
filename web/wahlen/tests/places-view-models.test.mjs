@@ -9,9 +9,9 @@ import {
 	buildMunicipalityPostalContext,
 	buildPlaceElectionRows,
 	buildPlaceMembershipRows,
-	buildPlaceSeriesModel,
 	buildPlacesOverview,
 } from "../src/lib/places-view-models.ts";
+import { buildPlaceTrendModel } from "../src/lib/trend-panels-models.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001");
@@ -51,24 +51,29 @@ test("buildPlacesOverview preserves API order, entitled count, and readable dist
 	assert.equal(overviewEn.places[2].districtsText, "Polling districts\u00A03, 4");
 });
 
-test("buildPlaceSeriesModel splits unfolded/folded parties, pairs municipality on same basis, and preserves breaks", async () => {
-	const { catalogue, oberdorf, turnoutHistory } = await loadFixture();
-	const model = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+test("buildPlaceTrendModel splits unfolded/folded parties, pairs municipality on same basis, and preserves breaks", async () => {
+	const { catalogue, detailsBySlug, oberdorf, turnoutHistory } = await loadFixture();
+	const model = buildPlaceTrendModel({
+		placeDetail: oberdorf,
+		activeKind: "federal",
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
 	assert.ok(model);
-	assert.equal(model.usesBallotBox, true);
-	assert.ok(model.unfoldedSeries.length >= 5);
-	assert.ok(model.foldedSeries.length >= 5);
-	// Every unfolded party gets a paired comparison with place + municipality (2 lines).
-	assert.equal(model.pairedComparisons.length, model.unfoldedSeries.length);
-	assert.equal(model.pairedComparisons[0].series.length, 2);
-	assert.equal(model.pairedComparisons[0].series[0].label, "Oberdorf");
-	assert.equal(model.pairedComparisons[0].series[1].label, "Erlenhagen");
+	assert.equal(model.countingBasis.basis, "ballot_box");
+	assert.ok(model.panels.length >= 5);
+	assert.equal(model.hasMunicipalityLine, true);
+	// Every unfolded panel carries the place line plus the municipality comparison line.
+	assert.ok(model.panels[0].shareGeometry.municipalityPoints);
+	assert.equal(model.panels[0].shareGeometry.municipalityPoints.length, 3);
 	// Boundary break in 2021 is preserved on Oberdorf's series points.
-	const cdu = model.unfoldedSeries.find((s) => s.label === "CDU");
+	const cdu = model.panels.find((p) => p.shortName === "CDU");
 	assert.ok(cdu);
-	const pt2021 = cdu.points.find((pt) => pt.election === "bundestagswahl-2021");
+	const pt2021 = cdu.shareGeometry.ownPoints.find((pt) => pt.key === "bundestagswahl-2021");
 	assert.equal(pt2021?.joined, false);
-	assert.match(pt2021?.breakReason ?? "", /Seefeld/);
+	assert.ok(model.breakReasons.some((b) => /Seefeld/.test(b.reason)));
 
 	const postalCtx = buildMunicipalityPostalContext(turnoutHistory, "federal", "de");
 	assert.match(postalCtx ?? "", /2017:.*18,0/);
@@ -164,14 +169,20 @@ test("Decision 3: buildPlaceMembershipRows collapses consecutive identical compa
 	assert.equal(rows[2].comparable, true);
 });
 
-test("F3: buildPlaceSeriesModel exposes municipality share and votes per election in comparison table and CSV", async () => {
-	const { catalogue, oberdorf } = await loadFixture();
-	const model = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+test("F3: buildPlaceTrendModel exposes municipality share and votes per election in folded table and CSV", async () => {
+	const { catalogue, detailsBySlug, oberdorf } = await loadFixture();
+	const model = buildPlaceTrendModel({
+		placeDetail: oberdorf,
+		activeKind: "federal",
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
 	assert.ok(model);
 
-	assert.ok(Array.isArray(model.compareTableRows), "Expected compareTableRows on PlaceSeriesModel");
-	const cduMuniRow = model.compareTableRows.find((r) => r.partyKey === "cdu" && r.level === "municipality");
-	assert.ok(cduMuniRow, "Expected municipality comparison row for CDU");
+	const cduMuniRow = model.table.rows.find((r) => r.partyKey === "cdu" && r.level === "municipality");
+	assert.ok(cduMuniRow, "Expected municipality row for CDU");
 	assert.deepEqual(
 		cduMuniRow.cells.map((c) => [c.shareText, c.votesText]),
 		[
@@ -181,43 +192,54 @@ test("F3: buildPlaceSeriesModel exposes municipality share and votes per electio
 		],
 	);
 
-	assert.ok(typeof model.compareCsvHref === "string", "Expected compareCsvHref on PlaceSeriesModel");
-	const csv = decodeURIComponent(model.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	const csv = decodeURIComponent(model.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(csv, /Christlich Demokratische Union Deutschlands,cdu,Erlenhagen,35\.1,1002,26,637,29\.2,840/);
 });
 
-test("R2-F5: folded parties get municipality rows in comparison table and CSV while paired charts omit them", async () => {
-	const { catalogue, oberdorf } = await loadFixture();
-	const model = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+test("R2-F5: folded parties get municipality rows in folded table and CSV while trend panels omit them", async () => {
+	const { catalogue, detailsBySlug, oberdorf } = await loadFixture();
+	const model = buildPlaceTrendModel({
+		placeDetail: oberdorf,
+		activeKind: "federal",
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
 	assert.ok(model);
 
 	assert.equal(
-		model.pairedComparisons.some((p) => p.partyKey === "bsw"),
+		model.panels.some((p) => p.partyKey === "bsw"),
 		false,
-		"Paired charts must keep folded party BSW out of the small-multiple charts",
+		"Trend panels must keep folded party BSW out of the small-multiple charts",
 	);
-	const bswPlaceRow = model.compareTableRows.find((r) => r.partyKey === "bsw" && r.level === "place");
-	const bswMuniRow = model.compareTableRows.find((r) => r.partyKey === "bsw" && r.level === "municipality");
-	assert.ok(bswPlaceRow, "Comparison table must include folded party BSW place row");
-	assert.ok(bswMuniRow, "Comparison table must include folded party BSW municipality row");
-	assert.equal(bswMuniRow.folded, true, "Folded comparison row must mark folded=true");
+	const bswPlaceRow = model.table.rows.find((r) => r.partyKey === "bsw" && r.level === "own");
+	const bswMuniRow = model.table.rows.find((r) => r.partyKey === "bsw" && r.level === "municipality");
+	assert.ok(bswPlaceRow, "Table must include folded party BSW place row");
+	assert.ok(bswMuniRow, "Table must include folded party BSW municipality row");
+	assert.equal(bswMuniRow.folded, true, "Folded table row must mark folded=true");
 
-	const csv = decodeURIComponent(model.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	const csv = decodeURIComponent(model.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(
 		csv,
 		/Bündnis Sahra Wagenknecht,bsw,Erlenhagen,/,
-		"Comparison CSV must include municipality row for folded party",
+		"Table CSV must include municipality row for folded party",
 	);
 });
 
-test("R2-F8: place and comparison CSVs always include a basis column and mixed-basis tables/CSVs label every election", async () => {
-	const { catalogue, oberdorf } = await loadFixture();
-	const single = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+test("R2-F8: place CSV always includes a basis column and mixed-basis table/CSV label every election", async () => {
+	const { catalogue, detailsBySlug, oberdorf } = await loadFixture();
+	const single = buildPlaceTrendModel({
+		placeDetail: oberdorf,
+		activeKind: "federal",
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
 	assert.ok(single);
-	const singlePlaceCsv = decodeURIComponent(single.csvHref.slice("data:text/csv;charset=utf-8,".length));
-	const singleCompareCsv = decodeURIComponent(single.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
-	assert.match(singlePlaceCsv.split("\r\n")[0], /Zählgrundlage/, "Place CSV must always include a basis column");
-	assert.match(singleCompareCsv.split("\r\n")[0], /Zählgrundlage/, "Comparison CSV must always include a basis column");
+	const singleCsv = decodeURIComponent(single.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(singleCsv.split("\r\n")[0], /Zählgrundlage/, "Place CSV must always include a basis column");
 
 	const mixed = structuredClone(oberdorf);
 	const fed = mixed.kinds.find((k) => k.kind === "federal");
@@ -229,19 +251,22 @@ test("R2-F8: place and comparison CSVs always include a basis column and mixed-b
 			}
 		}
 	}
-	const mixedModel = buildPlaceSeriesModel(mixed, "federal", "second_vote", catalogue.parties, "de");
+	const mixedModel = buildPlaceTrendModel({
+		placeDetail: mixed,
+		activeKind: "federal",
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
 	assert.ok(mixedModel);
-	assert.equal(mixedModel.hasMixedBases, true);
-	assert.deepEqual(mixedModel.foldedTableColumnBases, ["Urne und Brief", "an der Urne gezählt", "an der Urne gezählt"]);
-	assert.deepEqual(mixedModel.compareTableColumnBases, [
-		"Urne und Brief",
-		"an der Urne gezählt",
-		"an der Urne gezählt",
-	]);
-	const mixedPlaceCsv = decodeURIComponent(mixedModel.csvHref.slice("data:text/csv;charset=utf-8,".length));
-	const mixedCompareCsv = decodeURIComponent(mixedModel.compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
-	assert.match(mixedPlaceCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
-	assert.match(mixedCompareCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
+	assert.equal(mixedModel.table.hasMixedBases, true);
+	assert.deepEqual(
+		mixedModel.table.columns.map((c) => c.basisLabel),
+		["Urne und Brief", "an der Urne gezählt", "an der Urne gezählt"],
+	);
+	const mixedCsv = decodeURIComponent(mixedModel.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	assert.match(mixedCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
 });
 
 test("L4: singular place election counts use '1 Wahl' / '1 election' and unresolved elections map cleanly", async () => {
@@ -264,7 +289,7 @@ test("L4: singular place election counts use '1 Wahl' / '1 election' and unresol
 });
 
 test("L6: two same-year elections on a place page get distinct table columns and CSV headers", async () => {
-	const { catalogue, oberdorf } = await loadFixture();
+	const { catalogue, detailsBySlug, oberdorf } = await loadFixture();
 	const runoff = structuredClone(oberdorf);
 	const fed = runoff.kinds.find((k) => k.kind === "federal");
 	fed.turnout.points = [
@@ -279,40 +304,53 @@ test("L6: two same-year elections on a place page get distinct table columns and
 			];
 		}
 	}
-	const model = buildPlaceSeriesModel(runoff, "federal", "second_vote", catalogue.parties, "de");
+	const model = buildPlaceTrendModel({
+		placeDetail: runoff,
+		activeKind: "federal",
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
 	assert.ok(model);
-	assert.equal(new Set(model.compareTableColumns).size, 2, "Compare table columns must be unique");
-	assert.equal(new Set(model.foldedTableColumns).size, 2, "Folded table columns must be unique");
-	const csvHeaders = decodeURIComponent(model.csvHref.slice("data:text/csv;charset=utf-8,".length))
+	assert.equal(new Set(model.table.columns.map((c) => c.label)).size, 2, "Table columns must be unique");
+	const csvHeaders = decodeURIComponent(model.table.csvHref.slice("data:text/csv;charset=utf-8,".length))
 		.split("\r\n")[0]
 		.split(",");
 	assert.equal(new Set(csvHeaders).size, csvHeaders.length, `Duplicate place CSV headers: ${csvHeaders.join(", ")}`);
 });
 
-test("Places M1: paired comparison second line carries municipality figures, not the village's", async () => {
-	const { catalogue, oberdorf } = await loadFixture();
-	const model = buildPlaceSeriesModel(oberdorf, "federal", "second_vote", catalogue.parties, "de");
+test("Places M1: panel second line carries municipality figures, not the village's", async () => {
+	const { catalogue, detailsBySlug, oberdorf } = await loadFixture();
+	const model = buildPlaceTrendModel({
+		placeDetail: oberdorf,
+		activeKind: "federal",
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
 	assert.ok(model);
 	const federal = oberdorf.kinds.find((k) => k.kind === "federal");
 	assert.ok(federal);
 	let differedCount = 0;
-	for (const pair of model.pairedComparisons) {
-		const placeSrc = federal.series.find((s) => s.contest === model.contest && s.party.key === pair.partyKey);
+	for (const panel of model.panels) {
+		const placeSrc = federal.series.find((s) => s.contest === model.contest && s.party.key === panel.partyKey);
 		const muniSrc = federal.municipality_series.find(
-			(s) => s.contest === model.contest && s.party.key === pair.partyKey,
+			(s) => s.contest === model.contest && s.party.key === panel.partyKey,
 		);
-		assert.ok(placeSrc && muniSrc, `Missing source series for ${pair.partyKey}`);
-		const placeVals = pair.series[0].points.map((p) => p.value);
-		const muniVals = pair.series[1].points.map((p) => p.value);
+		assert.ok(placeSrc && muniSrc, `Missing source series for ${panel.partyKey}`);
+		const placeVals = panel.shareGeometry.ownPoints.map((p) => p.value);
+		const muniVals = (panel.shareGeometry.municipalityPoints ?? []).map((p) => p.value);
 		assert.deepEqual(
 			placeVals,
 			placeSrc.points.map((p) => p.share_percent),
-			`${pair.partyKey}: first line must carry place shares`,
+			`${panel.partyKey}: first line must carry place shares`,
 		);
 		assert.deepEqual(
 			muniVals,
 			muniSrc.points.map((p) => p.share_percent),
-			`${pair.partyKey}: second line must carry municipality shares`,
+			`${panel.partyKey}: second line must carry municipality shares`,
 		);
 		if (JSON.stringify(placeVals) !== JSON.stringify(muniVals)) differedCount++;
 	}

@@ -1,9 +1,9 @@
-// Single bundled client module for interactive LineChart and GainsLossesChart.
-// The server draws every SVG, readout, and formatted number; this script only
-// toggles hidden, disabled, aria-*, tabindex, inert, open (extra-party fold),
-// CSS classes, and polite live-region announcements from server-rendered
-// data-announce* attributes. Zero arithmetic, zero number formatting, zero
-// fetches, zero dependencies.
+// Single bundled client module for interactive TrendPanels, LineChart, and
+// PlacesStripChart. The server draws every SVG, caption, readout, and formatted
+// number; this script only toggles hidden, disabled, aria-*, tabindex, inert,
+// open (extra-party fold), CSS classes, and polite live-region announcements
+// from server-rendered data-announce* attributes. Zero arithmetic, zero number
+// formatting, zero fetches, zero dependencies.
 
 import { nearestDot } from "../lib/nearest-dot.ts";
 
@@ -72,12 +72,6 @@ function initChartScope(scope: HTMLElement): void {
 				el.focus();
 			}
 		}
-		for (const el of scope.querySelectorAll<SVGElement>("[data-gl-bar-year]")) {
-			el.classList.toggle("is-chosen-year", el.dataset.glBarYear === key);
-		}
-		for (const el of scope.querySelectorAll<SVGElement>("[data-gl-xtick]")) {
-			el.classList.toggle("is-chosen-year", el.dataset.glXtick === key);
-		}
 
 		let activePanel: HTMLElement | null = null;
 		for (const panel of readoutPanels) {
@@ -145,19 +139,6 @@ function initChartScope(scope: HTMLElement): void {
 		announce(announceText);
 	};
 
-	const setGlUnit = (unit: "pp" | "votes", announceText?: string) => {
-		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-gl-unit-btn]")) {
-			btn.setAttribute("aria-pressed", btn.dataset.glUnitBtn === unit ? "true" : "false");
-		}
-		for (const panel of scope.querySelectorAll<HTMLElement>("[data-gl-unit-panel]")) {
-			panel.hidden = panel.dataset.glUnitPanel !== unit;
-		}
-		for (const el of scope.querySelectorAll<HTMLElement>("[data-gl-unit-el]")) {
-			el.hidden = el.dataset.glUnitEl !== unit;
-		}
-		announce(announceText);
-	};
-
 	for (const svg of scope.querySelectorAll<SVGSVGElement>("svg.line-chart-svg")) {
 		svg.addEventListener("pointerleave", (ev) => {
 			if (ev.pointerType === "mouse" && activeYear !== committedYear) {
@@ -200,13 +181,6 @@ function initChartScope(scope: HTMLElement): void {
 		});
 	}
 
-	for (const glTarget of scope.querySelectorAll<SVGGElement>("[data-gl-year-target]")) {
-		const key = glTarget.dataset.glYearTarget ?? "";
-		glTarget.addEventListener("click", () => {
-			selectYear(key, true);
-		});
-	}
-
 	for (const stepBtn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-step]")) {
 		const dir = stepBtn.dataset.chartStep === "prev" ? "prev" : "next";
 		stepBtn.addEventListener("click", () => {
@@ -228,10 +202,108 @@ function initChartScope(scope: HTMLElement): void {
 		const unit = btn.dataset.chartUnitBtn === "votes" ? "votes" : "share";
 		btn.addEventListener("click", () => setLineUnit(unit, btn.dataset.announce));
 	}
+}
 
-	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-gl-unit-btn]")) {
-		const unit = btn.dataset.glUnitBtn === "votes" ? "votes" : "pp";
-		btn.addEventListener("click", () => setGlUnit(unit, btn.dataset.announce));
+function initTrendScope(scope: HTMLElement): void {
+	const liveEl = scope.querySelector<HTMLElement>("[data-trend-live]");
+	const select = scope.querySelector<HTMLSelectElement>("[data-trend-select]");
+	const stepper = scope.querySelector<HTMLElement>("[data-trend-stepper]");
+	const prevBtn = scope.querySelector<HTMLButtonElement>("[data-trend-step='prev']");
+	const nextBtn = scope.querySelector<HTMLButtonElement>("[data-trend-step='next']");
+	const optionEls = select ? [...select.options] : [];
+	const yearKeys = optionEls.map((opt) => opt.value);
+
+	let activeView: "share" | "change" | "all" = "share";
+	let activeYear = select?.value || yearKeys.at(-1) || "";
+	let focusedParty: string | null = null;
+
+	const announce = (text: string | undefined) => {
+		if (!liveEl || !text) return;
+		liveEl.textContent = "";
+		requestAnimationFrame(() => {
+			liveEl.textContent = text;
+		});
+	};
+
+	const setView = (view: "share" | "change" | "all", announceText?: string) => {
+		activeView = view;
+		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-trend-view-btn]")) {
+			btn.setAttribute("aria-pressed", btn.dataset.trendViewBtn === view ? "true" : "false");
+		}
+		for (const panel of scope.querySelectorAll<HTMLElement>("[data-trend-view]")) {
+			panel.hidden = panel.dataset.trendView !== view;
+		}
+		if (stepper) stepper.hidden = view === "all";
+		announce(announceText);
+	};
+
+	const setYear = (key: string, shouldAnnounce: boolean) => {
+		if (!key || !yearKeys.includes(key)) return;
+		activeYear = key;
+		if (select && select.value !== key) select.value = key;
+
+		for (const el of scope.querySelectorAll<HTMLElement>("[data-trend-year]")) {
+			el.hidden = el.dataset.trendYear !== key;
+		}
+		for (const el of scope.querySelectorAll<SVGElement>("[data-trend-svg-year]")) {
+			el.classList.toggle("is-selected-year", el.dataset.trendSvgYear === key);
+		}
+		for (const el of scope.querySelectorAll<HTMLElement>("[data-trend-bar-year]")) {
+			el.classList.toggle("is-selected-year", el.dataset.trendBarYear === key);
+		}
+
+		const prevWillDisable = key === yearKeys[0];
+		const nextWillDisable = key === yearKeys.at(-1);
+		if (prevBtn && prevWillDisable && document.activeElement === prevBtn && nextBtn && !nextWillDisable) {
+			nextBtn.focus();
+		} else if (nextBtn && nextWillDisable && document.activeElement === nextBtn && prevBtn && !prevWillDisable) {
+			prevBtn.focus();
+		}
+		if (prevBtn) prevBtn.disabled = prevWillDisable;
+		if (nextBtn) nextBtn.disabled = nextWillDisable;
+
+		if (shouldAnnounce) {
+			const opt = optionEls.find((o) => o.value === key);
+			announce(activeView === "change" ? opt?.dataset.announceChange : opt?.dataset.announceShare);
+		}
+	};
+
+	const setFocusParty = (partyKey: string | null, announceText?: string) => {
+		focusedParty = partyKey;
+		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-trend-focus-btn]")) {
+			btn.setAttribute("aria-pressed", btn.dataset.trendFocusBtn === partyKey ? "true" : "false");
+		}
+		for (const el of scope.querySelectorAll<SVGElement>("[data-trend-all-in-one] [data-series-party]")) {
+			const own = el.dataset.seriesParty ?? "";
+			el.classList.toggle("is-dimmed", Boolean(partyKey && own !== partyKey));
+			el.classList.toggle("is-highlighted", Boolean(partyKey && own === partyKey));
+		}
+		announce(announceText);
+	};
+
+	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-trend-view-btn]")) {
+		const raw = btn.dataset.trendViewBtn;
+		const view = raw === "change" || raw === "all" ? raw : "share";
+		btn.addEventListener("click", () => setView(view, btn.dataset.announce));
+	}
+
+	prevBtn?.addEventListener("click", () => {
+		const targetKey = adjacentKey(yearKeys, activeYear, "prev");
+		if (targetKey) setYear(targetKey, true);
+	});
+	nextBtn?.addEventListener("click", () => {
+		const targetKey = adjacentKey(yearKeys, activeYear, "next");
+		if (targetKey) setYear(targetKey, true);
+	});
+	select?.addEventListener("change", () => setYear(select.value, true));
+
+	const focusWrap = scope.querySelector<HTMLElement>("[data-trend-focus-chips]");
+	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-trend-focus-btn]")) {
+		const key = btn.dataset.trendFocusBtn ?? "";
+		btn.addEventListener("click", () => {
+			if (focusedParty === key) setFocusParty(null, focusWrap?.dataset.announceClear);
+			else setFocusParty(key, btn.dataset.announceSelect);
+		});
 	}
 }
 
@@ -346,6 +418,10 @@ function initPlacesStrip(root: HTMLElement): void {
 			}
 		});
 	}
+}
+
+for (const scope of document.querySelectorAll<HTMLElement>("[data-trend-scope]")) {
+	initTrendScope(scope);
 }
 
 for (const scope of document.querySelectorAll<HTMLElement>("[data-chart-scope]")) {

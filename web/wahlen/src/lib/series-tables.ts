@@ -12,13 +12,11 @@ import type {
 	ElectionKind,
 	History,
 	OptionResult,
-	Party,
 	PartySeries,
-	PlaceDetail,
 	Text,
 } from "./api/client.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
-import { formatCount, formatPoints, formatSharePercent, formatSignedCount, isoYear } from "./format.ts";
+import { formatPoints, formatSignedCount, isoYear } from "./format.ts";
 import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
@@ -47,26 +45,6 @@ export function timelineColumnLabels(
 		if (!y || !m || !d) return item.date;
 		return locale === "de" ? `${d}.${m}.${y}` : item.date;
 	});
-}
-
-export interface CompareTableCell {
-	readonly shareText: string;
-	readonly votesText: string;
-	readonly rawShare: number | null;
-	readonly rawVotes: number | null;
-	readonly basisLabel: string | null;
-}
-
-export interface CompareTableRow {
-	readonly id: string;
-	readonly partyKey: string;
-	readonly partyShortName: string;
-	readonly partyFullName: string;
-	readonly colourClass: string;
-	readonly folded: boolean;
-	readonly level: "place" | "municipality";
-	readonly levelLabel: string;
-	readonly cells: readonly CompareTableCell[];
 }
 
 export interface SeriesBasisSummary {
@@ -152,66 +130,6 @@ export function buildWideSeriesCsvHref(params: {
 	);
 
 	return csvDataHref(serializeCsv({ headers, rows: csvRows }));
-}
-
-/** Build comparison table rows (unfolded and folded) pairing place and municipality. */
-export function buildCompareTableRows(params: {
-	readonly orderedPlaceSeries: readonly PartySeries[];
-	readonly muniByPartyKey: ReadonlyMap<string, PartySeries>;
-	readonly timeline: readonly TimelineElectionInfo[];
-	readonly parties: readonly Party[];
-	readonly placeName: string;
-	readonly municipalityName: string;
-	readonly locale: Locale;
-}): CompareTableRow[] {
-	const t = copy[params.locale];
-	const partyMap = indexParties(params.parties);
-	const rows: CompareTableRow[] = [];
-
-	const buildCells = (series: PartySeries): CompareTableCell[] => {
-		const bySlug = new Map(series.points.map((pt) => [pt.election, pt]));
-		return params.timeline.map((e) => {
-			const pt = bySlug.get(e.slug);
-			return {
-				shareText: formatSharePercent(pt?.share_percent, pt?.votes, params.locale),
-				votesText: formatCount(pt?.votes, params.locale),
-				rawShare: pt?.share_percent ?? null,
-				rawVotes: pt?.votes ?? null,
-				basisLabel: pt ? t.basisShort[pt.basis] : null,
-			};
-		});
-	};
-
-	for (const placeSeries of params.orderedPlaceSeries) {
-		const colourClass = resolvePartyColourClass(placeSeries.party.key, partyMap);
-		rows.push({
-			id: `cmp-place:${placeSeries.party.key}`,
-			partyKey: placeSeries.party.key,
-			partyShortName: placeSeries.party.short_name,
-			partyFullName: placeSeries.party.name,
-			colourClass,
-			folded: placeSeries.folded,
-			level: "place",
-			levelLabel: params.placeName,
-			cells: buildCells(placeSeries),
-		});
-		const muniSeries = params.muniByPartyKey.get(placeSeries.party.key);
-		if (muniSeries) {
-			rows.push({
-				id: `cmp-muni:${muniSeries.party.key}`,
-				partyKey: muniSeries.party.key,
-				partyShortName: muniSeries.party.short_name,
-				partyFullName: muniSeries.party.name,
-				colourClass: "compare-municipality",
-				folded: placeSeries.folded,
-				level: "municipality",
-				levelLabel: params.municipalityName,
-				cells: buildCells(muniSeries),
-			});
-		}
-	}
-
-	return rows;
 }
 
 // Conservative classification: only unambiguous "did not stand / first time"
@@ -477,33 +395,6 @@ export function buildHistoryChangesTableModel(params: {
 		kind: params.history.kind,
 		catalogue: params.catalogue,
 		detailsBySlug: params.detailsBySlug,
-		locale: params.locale,
-	});
-}
-
-/** Build the folded election-to-election changes table and its CSV for /ort/<slug>/. */
-export function buildPlaceChangesTableModel(params: {
-	readonly placeDetail: PlaceDetail;
-	readonly activeKind: ElectionKind;
-	readonly activeContest: PartySeries["contest"];
-	readonly catalogue: Catalogue;
-	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
-	readonly locale: Locale;
-}): HistoryChangesTableModel | null {
-	const kindEntry = params.placeDetail.kinds.find((k) => k.kind === params.activeKind) ?? params.placeDetail.kinds[0];
-	if (!kindEntry) return null;
-	return buildChangesTableModel({
-		contestSeries: kindEntry.series.filter((s) => s.contest === params.activeContest),
-		rawTimeline: kindEntry.turnout.points.map((pt) => ({
-			slug: pt.election,
-			date: pt.date,
-			year: isoYear(pt.date),
-		})),
-		activeContest: params.activeContest,
-		kind: kindEntry.kind,
-		catalogue: params.catalogue,
-		detailsBySlug: params.detailsBySlug,
-		placeSlug: params.placeDetail.slug,
 		locale: params.locale,
 	});
 }

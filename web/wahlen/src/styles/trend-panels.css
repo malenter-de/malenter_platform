@@ -1,0 +1,595 @@
+/* Styles for TrendPanels, TrendChangePanels, TrendAllInOne, and TrendTableFold
+   (Concept 3.2, 3.3, 3.4, 3.9). Covers 320..1280 px, light & dark themes,
+   print, forced-colors, and prefers-reduced-motion. */
+
+.trend-panels-block {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.75rem;
+	min-width: 0;
+}
+
+.tp-controls-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem 0.45rem;
+}
+
+.tp-view-switch {
+	justify-self: start;
+}
+
+.tp-view-switch .seg-btn {
+	padding-inline: 0.65rem;
+	font-size: 0.84rem;
+}
+
+.tp-stepper {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+}
+
+.tp-year-select {
+	min-height: var(--arbo-target);
+	min-width: 4.15rem;
+	padding: 0 0.38rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--ink);
+	font: 600 0.88rem / 1 inherit;
+	font-family: inherit;
+	cursor: pointer;
+}
+
+.tp-view {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.6rem;
+	min-width: 0;
+}
+
+.tp-view[hidden],
+.tp-stepper[hidden],
+.tp-refs:empty,
+.tp-val[hidden],
+.tp-ref-row[hidden],
+.tp-cursor:not(.is-selected-year),
+.tp-sel-ring:not(.is-selected-year) {
+	display: none;
+}
+
+/* Small multiples grid: 2 columns on phones, 3 columns from 48 rem (Concept 3.2). */
+.tp-grid {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.7rem 0.75rem;
+}
+
+.tp-panel {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	container-type: inline-size;
+}
+
+.tp-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 0.3rem;
+	border-top: 1px solid var(--arbo-hairline-strong);
+	padding-top: 0.3rem;
+	min-height: 1.65rem;
+}
+
+.tp-name-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.32rem;
+	min-width: 0;
+}
+
+.tp-name {
+	font-weight: 620;
+	font-size: 0.86rem;
+	line-height: 1.2;
+	color: var(--ink);
+	overflow-wrap: anywhere;
+}
+
+.tp-val-wrap {
+	flex: none;
+	text-align: right;
+}
+
+.tp-val {
+	font-weight: 700;
+	font-size: 0.94rem;
+	line-height: 1.15;
+	color: var(--ink);
+	white-space: nowrap;
+}
+
+.tp-val.is-word {
+	font-weight: 500;
+	font-size: 0.78rem;
+	color: var(--muted);
+}
+
+/* Chosen-year reference value(s) right under the panel caption (Req 3). */
+.tp-refs {
+	min-height: 0.95rem;
+	font-size: 0.71rem;
+	line-height: 1.2;
+	color: var(--muted);
+	margin-top: 0.04rem;
+	min-width: 0;
+}
+
+.tp-ref-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.04rem 0.45rem;
+	min-width: 0;
+}
+
+.tp-ref-item {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+/* Share plot: fixed 2.4:1 SVG viewBox keeps marker shapes crisp and undistorted. */
+.tp-plot {
+	position: relative;
+	margin-top: 0.3rem;
+	min-width: 0;
+}
+
+.tp-plot-share {
+	width: 100%;
+}
+
+.tp-share-svg {
+	display: block;
+	width: 100%;
+	height: auto;
+	overflow: visible;
+}
+
+.tp-grid-line {
+	stroke: var(--arbo-hairline);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+
+.tp-grid-base {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+
+.tp-cursor {
+	stroke: var(--arbo-border-strong);
+	stroke-width: 1.15;
+	vector-effect: non-scaling-stroke;
+}
+
+.tp-line-own {
+	fill: none;
+	stroke: var(--wa-party-color);
+	stroke-width: 2.1;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.tp-line-muni {
+	fill: none;
+	stroke: var(--wa-compare-muni);
+	stroke-width: 1.65;
+	stroke-dasharray: 4 3;
+	stroke-linejoin: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.tp-dot-muni {
+	fill: var(--wa-compare-muni);
+}
+
+.tp-line-ref {
+	fill: none;
+	stroke: var(--muted);
+	stroke-width: 1.8;
+	stroke-dasharray: 0.1 4.8;
+	stroke-linecap: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.tp-line-ref.is-dashdot {
+	stroke-dasharray: 5 3 1.2 3;
+	stroke-linecap: butt;
+}
+
+.tp-marker {
+	fill: var(--wa-party-color);
+	stroke: var(--surface);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+
+.tp-marker.is-hollow {
+	fill: var(--surface);
+	stroke: var(--wa-party-color);
+	stroke-width: 1.8;
+}
+
+.tp-sel-ring {
+	fill: var(--surface);
+	stroke: var(--wa-party-color);
+	stroke-width: 2.2;
+	vector-effect: non-scaling-stroke;
+}
+
+.tp-first-lb {
+	position: absolute;
+	font-size: 0.72rem;
+	line-height: 1;
+	color: var(--muted);
+	white-space: nowrap;
+	pointer-events: none;
+	text-shadow:
+		0 0 3px var(--surface),
+		0 0 3px var(--surface),
+		0 0 3px var(--surface);
+}
+
+.tp-first-lb.is-center {
+	transform: translateX(-50%);
+}
+
+.tp-first-lb.is-end {
+	transform: translateX(-100%);
+}
+
+.tp-xax {
+	position: relative;
+	height: 1.1rem;
+	margin-top: 0.12rem;
+	font-size: 0.74rem;
+	color: var(--muted);
+}
+
+.tp-xax span {
+	position: absolute;
+	top: 0.1rem;
+	line-height: 1.1;
+	white-space: nowrap;
+}
+
+.tp-xax span:last-child:not(:first-child) {
+	transform: translateX(-100%);
+}
+
+/* Change plot: diverging bars around a 50% zero line (Concept 3.3). */
+.tp-change-view {
+	display: grid;
+	gap: 0.65rem;
+	min-width: 0;
+}
+
+.tp-plot-change {
+	height: 6.2rem;
+}
+
+.tp-change-svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.tp-cbar {
+	position: absolute;
+	background: var(--wa-party-color);
+	opacity: 0.45;
+	border-radius: 1.5px;
+	transition: opacity 140ms ease;
+}
+
+.tp-cbar.is-selected-year {
+	opacity: 1;
+}
+
+.tp-cmissing {
+	position: absolute;
+	top: 50%;
+	width: 7px;
+	height: 7px;
+	border-radius: 999px;
+	border: 1.7px solid var(--wa-party-color);
+	background: var(--surface);
+	transform: translate(-50%, -50%);
+	opacity: 0.65;
+}
+
+.tp-cmissing.is-selected-year {
+	opacity: 1;
+	width: 9px;
+	height: 9px;
+}
+
+.tp-clabel {
+	position: absolute;
+	font-size: 0.72rem;
+	line-height: 1;
+	color: var(--muted);
+	transform: translateX(-50%);
+	display: none;
+	white-space: nowrap;
+	background: var(--surface);
+	padding: 0 2px;
+	pointer-events: none;
+}
+
+.tp-clabel.is-selected-year {
+	color: var(--ink);
+	font-weight: 660;
+}
+
+@container (min-width: 15rem) {
+	.tp-few .tp-clabel {
+		display: block;
+	}
+}
+
+/* Legend, notes, and folded table. */
+.tp-legend,
+.tp-legend-note,
+.tp-table-note {
+	margin: 0;
+	font-size: 0.83rem;
+	color: var(--muted);
+	line-height: 1.45;
+}
+
+.tp-legend {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.2rem 0.95rem;
+}
+
+.tp-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.tp-legend-svg {
+	flex: none;
+	display: inline-block;
+	overflow: visible;
+}
+
+.tp-legend-muni {
+	stroke: var(--wa-compare-muni);
+	stroke-width: 2;
+	stroke-dasharray: 4 3;
+}
+
+.tp-legend-ref {
+	stroke: var(--muted);
+	stroke-width: 2.2;
+	stroke-dasharray: 0.1 5;
+	stroke-linecap: round;
+}
+
+.tp-legend-ref.is-dashdot {
+	stroke-dasharray: 5 3 1.2 3;
+	stroke-linecap: butt;
+}
+
+.tp-legend-scale {
+	color: var(--muted);
+}
+
+.tp-table-fold {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.tp-table-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.6rem;
+	padding-top: 0.6rem;
+	min-width: 0;
+}
+
+.tp-table-body > * {
+	min-width: 0;
+}
+
+.tp-tbl-party {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	white-space: nowrap;
+}
+
+.tp-tbl-line {
+	flex: none;
+	display: inline-block;
+	width: 0.72rem;
+	height: 0;
+}
+
+.tp-tbl-line.is-muni {
+	border-top: 2px dashed var(--wa-compare-muni);
+}
+
+.tp-tbl-line.is-ref {
+	border-top: 2.5px dotted var(--muted);
+}
+
+.tp-tbl-area,
+.tp-tbl-basis {
+	white-space: nowrap;
+	color: var(--muted);
+	font-size: 0.82rem;
+}
+
+.tp-data-table tr.is-municipality-row > * {
+	border-top-style: dashed;
+}
+
+.tp-data-table tr.is-reference-row > * {
+	border-top-style: dotted;
+}
+
+/* All-elections compact list on HistoryView (matching draft.html). */
+.tp-elections-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.tp-election-item {
+	padding-block: 0.5rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	display: grid;
+	gap: 0.14rem;
+}
+
+.tp-election-item:last-child {
+	border-bottom: 0;
+}
+
+.tp-election-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.75rem;
+	color: var(--blue);
+	font-size: 0.94rem;
+	font-weight: 620;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.tp-election-link:hover {
+	color: var(--blue-hover);
+}
+
+.tp-election-top {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.15rem 0.7rem;
+	font-size: 0.84rem;
+	color: var(--ink);
+}
+
+.tp-election-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	white-space: nowrap;
+}
+
+.tp-election-meta {
+	margin: 0;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+@media (max-width: 24rem) {
+	.tp-grid {
+		gap: 0.85rem 0.65rem;
+	}
+	.tp-name {
+		font-size: 0.82rem;
+	}
+	.tp-val {
+		font-size: 0.88rem;
+	}
+}
+
+@media (min-width: 48rem) {
+	.tp-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 1.25rem 1.45rem;
+	}
+	.tp-plot-change {
+		height: 7.4rem;
+	}
+}
+
+@media (min-width: 60rem) {
+	.tp-elections-list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 2.25rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tp-cbar {
+		transition: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.tp-line-own,
+	.tp-line-muni {
+		stroke: CanvasText;
+	}
+	.tp-line-ref {
+		stroke: GrayText;
+	}
+	.tp-marker:not(.is-hollow) {
+		fill: CanvasText;
+		stroke: Canvas;
+	}
+	.tp-marker.is-hollow,
+	.tp-sel-ring {
+		fill: Canvas;
+		stroke: CanvasText;
+	}
+	.tp-cbar {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+	.tp-year-select {
+		border: 1px solid CanvasText;
+	}
+}
+
+@media print {
+	.trend-panels-block,
+	.tp-view,
+	.tp-table-body {
+		display: block;
+	}
+	.tp-view > * + * {
+		margin-top: 0.65rem;
+	}
+	.tp-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.85rem 1rem;
+	}
+	.tp-panel {
+		container-type: normal;
+		break-inside: avoid;
+	}
+	.tp-breaks-box {
+		break-inside: avoid;
+	}
+}

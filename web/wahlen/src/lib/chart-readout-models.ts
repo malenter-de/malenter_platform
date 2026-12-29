@@ -1,34 +1,14 @@
-// Pure zero-arithmetic view-model builders for interactive LineChart readouts,
-// party/kind filter chips, and votes series across History, Place, and Turnout views.
+// Pure zero-arithmetic view-model builder for interactive Turnout LineChart
+// readouts and election-kind filter chips (/wahlbeteiligung/).
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type {
-	Catalogue,
-	ContestResult,
-	ElectionDetail,
-	ElectionKind,
-	History,
-	OptionResult,
-	Party,
-	PartySeries,
-	PlaceDetail,
-	TurnoutHistory,
-	TurnoutSeries,
-} from "./api/client.ts";
+import type { Catalogue, ElectionKind, TurnoutHistory, TurnoutSeries } from "./api/client.ts";
 import type { ChartSeriesInput, ChartYearTargetInput } from "./chart-types.ts";
-import {
-	formatCount,
-	formatIsoDate,
-	formatPercent,
-	formatPoints,
-	formatSharePercent,
-	formatSignedCount,
-	isoYear,
-} from "./format.ts";
-import { electionContestPath, electionPath, isReferendumKind } from "./pages.ts";
-import { indexParties, resolveKindColourClass, resolvePartyColourClass } from "./party-colours.ts";
+import { formatCount, formatIsoDate, formatPercent, isoYear } from "./format.ts";
+import { electionPath, isReferendumKind } from "./pages.ts";
+import { resolveKindColourClass } from "./party-colours.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 
 export interface ReadoutRow {
@@ -56,7 +36,6 @@ export interface ReadoutPanel {
 	readonly metaSegments?: readonly TermTextSegment[];
 	readonly href: string | null;
 	readonly rows: readonly ReadoutRow[];
-	/** A folded party stood in this election, so the rows are not the whole result. */
 	readonly omitsParties?: boolean;
 	readonly announceShare: string;
 	readonly announceVotes: string;
@@ -77,315 +56,8 @@ export interface InteractiveChartModel {
 	readonly chips: readonly ChartPartyChip[];
 	readonly chipFilterLabel: string;
 	readonly votesSeries: readonly ChartSeriesInput[] | null;
-	readonly foldedVotesSeries?: readonly ChartSeriesInput[] | null;
 	readonly hasVotesSwitch: boolean;
 	readonly isTurnout: boolean;
-}
-
-/** Convert PartySeries[] into absolute-votes ChartSeriesInput[], or null when no vote counts exist. */
-export function partySeriesToVotesChartInput(
-	seriesList: readonly PartySeries[],
-	parties: readonly Party[],
-	locale: Locale,
-): ChartSeriesInput[] | null {
-	const partyMap = indexParties(parties);
-	let hasAnyVotes = false;
-	const result: ChartSeriesInput[] = seriesList.map((s) => ({
-		id: `${s.contest}:${s.party.key}`,
-		partyKey: s.party.key,
-		label: s.party.short_name,
-		fullName: s.party.name,
-		colourClass: resolvePartyColourClass(s.party.key, partyMap),
-		points: s.points.map((pt) => {
-			if (pt.votes !== null) hasAnyVotes = true;
-			return {
-				election: pt.election,
-				date: pt.date,
-				value: pt.votes,
-				valueText: formatCount(pt.votes, locale),
-				joined: pt.joined,
-				breakReason: pt.break_reason ? pt.break_reason[locale] : null,
-			};
-		}),
-	}));
-	return hasAnyVotes ? result : null;
-}
-
-function findComparedWithYear(
-	options: readonly OptionResult[],
-	electionBySlug: ReadonlyMap<string, { readonly date: string }>,
-): string | null {
-	for (const opt of options) {
-		if (opt.comparison.with && (opt.comparison.points !== null || opt.comparison.votes !== null)) {
-			const ref = electionBySlug.get(opt.comparison.with);
-			return ref ? isoYear(ref.date) : opt.comparison.with;
-		}
-	}
-	return null;
-}
-
-function buildPartyReadoutRows(params: {
-	readonly contestResult: ContestResult | undefined;
-	readonly unfoldedSeries: readonly PartySeries[];
-	readonly electionSlug: string;
-	readonly partyMap: ReadonlyMap<string, Party>;
-	readonly locale: Locale;
-	readonly termTracker?: PageTermTracker;
-}): ReadoutRow[] {
-	const { contestResult, unfoldedSeries, electionSlug, partyMap, locale, termTracker } = params;
-	const t = copy[locale];
-	const seriesByKey = new Map(unfoldedSeries.map((s) => [s.party.key, s]));
-	const seenKeys = new Set<string>();
-	const rows: ReadoutRow[] = [];
-
-	if (contestResult) {
-		for (const opt of contestResult.options) {
-			if (!opt.party_key || !seriesByKey.has(opt.party_key) || seenKeys.has(opt.party_key)) continue;
-			seenKeys.add(opt.party_key);
-			const s = seriesByKey.get(opt.party_key);
-			if (!s) continue;
-			const pointsDiffText =
-				opt.comparison.points !== null ? formatPoints(opt.comparison.points, locale) : t.charts.readoutNoChange;
-			const votesDiffText =
-				opt.comparison.votes !== null ? formatSignedCount(opt.comparison.votes, locale) : t.charts.readoutNoChange;
-			rows.push({
-				key: s.party.key,
-				label: s.party.short_name,
-				fullName: s.party.name,
-				colourClass: resolvePartyColourClass(s.party.key, partyMap),
-				shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
-				votesText: formatCount(opt.votes, locale),
-				pointsDiffText,
-				pointsDiffSegments:
-					termTracker && opt.comparison.points !== null
-						? annotateTextWithTerms(pointsDiffText, termTracker)
-						: undefined,
-				votesDiffText,
-			});
-		}
-	}
-
-	for (const s of unfoldedSeries) {
-		if (seenKeys.has(s.party.key)) continue;
-		const pt = s.points.find((p) => p.election === electionSlug);
-		if (!pt || (pt.share_percent === null && pt.votes === null)) continue;
-		rows.push({
-			key: s.party.key,
-			label: s.party.short_name,
-			fullName: s.party.name,
-			colourClass: resolvePartyColourClass(s.party.key, partyMap),
-			shareText: formatSharePercent(pt.share_percent, pt.votes, locale),
-			votesText: formatCount(pt.votes, locale),
-			pointsDiffText: t.charts.readoutNoChange,
-			votesDiffText: t.charts.readoutNoChange,
-		});
-	}
-
-	return rows;
-}
-
-function buildAnnouncement(
-	title: string,
-	metaText: string | null,
-	rows: readonly ReadoutRow[],
-	mode: "share" | "votes",
-	locale: Locale,
-): string {
-	const t = copy[locale];
-	const parts: string[] = [];
-	if (metaText) parts.push(metaText);
-	const top = rows.slice(0, 2).map((r) =>
-		fill(t.charts.announceLeading, {
-			party: r.label,
-			value: mode === "share" ? r.shareText : `${r.votesText} ${t.charts.readoutVotesUnit}`,
-		}),
-	);
-	if (top.length > 0) parts.push(top.join(", "));
-	return fill(t.charts.announceYear, { title, summary: parts.join(". ") });
-}
-
-function buildContestInteractiveModel(params: {
-	readonly unfoldedSeries: readonly PartySeries[];
-	readonly foldedSeries?: readonly PartySeries[];
-	readonly turnoutPoints: TurnoutSeries["points"];
-	readonly activeContest: PartySeries["contest"];
-	readonly selectedElectionSlug?: string;
-	readonly catalogue: Catalogue;
-	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
-	readonly placeSlug?: string;
-	readonly locale: Locale;
-	readonly termTracker?: PageTermTracker;
-}): InteractiveChartModel | null {
-	const {
-		unfoldedSeries,
-		foldedSeries,
-		turnoutPoints,
-		activeContest,
-		selectedElectionSlug,
-		catalogue,
-		detailsBySlug,
-		placeSlug,
-		locale,
-		termTracker,
-	} = params;
-	if (unfoldedSeries.length === 0 || turnoutPoints.length === 0) return null;
-
-	const t = copy[locale];
-	const partyMap = indexParties(catalogue.parties);
-	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
-	const votesSeries = partySeriesToVotesChartInput(unfoldedSeries, catalogue.parties, locale);
-	const foldedVotesSeries =
-		foldedSeries && foldedSeries.length > 0
-			? partySeriesToVotesChartInput(foldedSeries, catalogue.parties, locale)
-			: null;
-	const chips: ChartPartyChip[] = unfoldedSeries.map((s) => ({
-		key: s.party.key,
-		label: s.party.short_name,
-		fullName: s.party.name,
-		colourClass: resolvePartyColourClass(s.party.key, partyMap),
-	}));
-
-	const targets: ChartYearTargetInput[] = turnoutPoints.map((pt) => {
-		const ref = electionBySlug.get(pt.election);
-		const title = ref ? ref.title[locale] : pt.election;
-		return {
-			key: pt.election,
-			date: pt.date,
-			year: isoYear(pt.date),
-			ariaLabel: fill(t.charts.selectYearAria, { title }),
-		};
-	});
-
-	const defaultKey =
-		selectedElectionSlug && turnoutPoints.some((pt) => pt.election === selectedElectionSlug)
-			? selectedElectionSlug
-			: (turnoutPoints.at(-1)?.election ?? "");
-
-	// Build panels with the default-visible panel first in DOM order (followed by
-	// remaining elections newest-first) so document-order glossary term linking
-	// (auditBuiltSiteGlossaryOrder) attaches first-use links to the visible panel.
-	const newestFirst = turnoutPoints.slice().reverse();
-	const orderedPoints = [
-		...newestFirst.filter((pt) => pt.election === defaultKey),
-		...newestFirst.filter((pt) => pt.election !== defaultKey),
-	];
-	const panels: ReadoutPanel[] = orderedPoints.map((pt) => {
-		const ref = electionBySlug.get(pt.election);
-		const detail = detailsBySlug?.get(pt.election);
-		const title = ref ? ref.title[locale] : pt.election;
-		const contestContainer = placeSlug ? detail?.places.find((p) => p.slug === placeSlug)?.contests : detail?.result;
-		const contestResult = contestContainer?.find((c) => c.kind === activeContest);
-		const detailContestIdx = detail ? detail.result.findIndex((c) => c.kind === activeContest) : -1;
-		const href =
-			detail && detailContestIdx >= 0
-				? electionContestPath(locale, pt.election, detail.result, detailContestIdx)
-				: ref
-					? electionPath(locale, ref.slug)
-					: null;
-
-		const to = contestResult?.turnout ?? pt.turnout;
-		const turnoutText =
-			to.basis === "ballot_box" && to.ballot_box_percent !== null && to.ballot_box_percent !== undefined
-				? fill(t.charts.readoutBallotBox, { percent: formatPercent(to.ballot_box_percent, locale) })
-				: to.turnout_percent !== null
-					? fill(t.charts.readoutTurnout, { percent: formatPercent(to.turnout_percent, locale) })
-					: null;
-		const comparedYear = contestResult ? findComparedWithYear(contestResult.options, electionBySlug) : null;
-		const comparedText = comparedYear ? fill(t.charts.readoutComparedWith, { year: comparedYear }) : null;
-		const metaParts = [turnoutText, comparedText].filter((x): x is string => Boolean(x));
-		const metaText = metaParts.length > 0 ? metaParts.join(" · ") : null;
-		const metaSegments = termTracker && metaText ? annotateTextWithTerms(metaText, termTracker) : undefined;
-
-		const rows = buildPartyReadoutRows({
-			contestResult,
-			unfoldedSeries,
-			electionSlug: pt.election,
-			partyMap,
-			locale,
-			termTracker,
-		});
-
-		return {
-			key: pt.election,
-			date: pt.date,
-			year: isoYear(pt.date),
-			title,
-			metaText,
-			metaSegments,
-			href,
-			rows,
-			omitsParties: (foldedSeries ?? []).some((s) =>
-				s.points.some((p) => p.election === pt.election && (p.share_percent !== null || p.votes !== null)),
-			),
-			announceShare: buildAnnouncement(title, metaText, rows, "share", locale),
-			announceVotes: buildAnnouncement(title, metaText, rows, "votes", locale),
-		};
-	});
-
-	return {
-		defaultKey,
-		targetMode: "election",
-		targets,
-		panels,
-		chips,
-		chipFilterLabel: t.charts.partyFilterLabel,
-		votesSeries,
-		foldedVotesSeries,
-		hasVotesSwitch: votesSeries !== null,
-		isTurnout: false,
-	};
-}
-
-/** Build the interactive chart model for /verlauf/<kind>/. */
-export function buildHistoryInteractiveModel(params: {
-	readonly history: History;
-	readonly activeContest: PartySeries["contest"];
-	readonly selectedElectionSlug?: string;
-	readonly catalogue: Catalogue;
-	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
-	readonly locale: Locale;
-	readonly termTracker?: PageTermTracker;
-}): InteractiveChartModel | null {
-	const unfoldedSeries = params.history.series.filter((s) => s.contest === params.activeContest && !s.folded);
-	const foldedSeries = params.history.series.filter((s) => s.contest === params.activeContest && s.folded);
-	return buildContestInteractiveModel({
-		unfoldedSeries,
-		foldedSeries,
-		turnoutPoints: params.history.turnout.points,
-		activeContest: params.activeContest,
-		selectedElectionSlug: params.selectedElectionSlug,
-		catalogue: params.catalogue,
-		detailsBySlug: params.detailsBySlug,
-		locale: params.locale,
-		termTracker: params.termTracker,
-	});
-}
-
-/** Build the interactive chart model for /ort/<slug>/. */
-export function buildPlaceInteractiveModel(params: {
-	readonly placeDetail: PlaceDetail;
-	readonly activeKind: ElectionKind;
-	readonly activeContest: PartySeries["contest"];
-	readonly catalogue: Catalogue;
-	readonly detailsBySlug: ReadonlyMap<string, ElectionDetail> | undefined;
-	readonly locale: Locale;
-	readonly termTracker?: PageTermTracker;
-}): InteractiveChartModel | null {
-	const kindEntry = params.placeDetail.kinds.find((k) => k.kind === params.activeKind) ?? params.placeDetail.kinds[0];
-	if (!kindEntry) return null;
-	const unfoldedSeries = kindEntry.series.filter((s) => s.contest === params.activeContest && !s.folded);
-	const foldedSeries = kindEntry.series.filter((s) => s.contest === params.activeContest && s.folded);
-	return buildContestInteractiveModel({
-		unfoldedSeries,
-		foldedSeries,
-		turnoutPoints: kindEntry.turnout.points,
-		activeContest: params.activeContest,
-		catalogue: params.catalogue,
-		detailsBySlug: params.detailsBySlug,
-		placeSlug: params.placeDetail.slug,
-		locale: params.locale,
-		termTracker: params.termTracker,
-	});
 }
 
 /** Build the interactive year-selection model for /wahlbeteiligung/ (turnout or postal chart). */
@@ -427,7 +99,6 @@ export function buildTurnoutInteractiveModel(params: {
 
 	if (byDate.size === 0) return null;
 
-	// Collect dates in chronological order by scanning catalogue (newest first -> reversed) then any extras.
 	const orderedDates: string[] = [];
 	const seenDates = new Set<string>();
 	for (const ref of catalogue.elections.slice().reverse()) {

@@ -10,92 +10,72 @@
 // - Complete without script and in print.
 
 import { copy } from "../copy/index.ts";
-import { chartBreakSignature } from "../lib/chart-breaks.ts";
-import { type ChartSeriesInput, computeLineChartLayout, type FoldedTableRow } from "../lib/chart-layout.ts";
+import { type ChartSeriesInput, computeLineChartLayout } from "../lib/chart-layout.ts";
 import type { InteractiveChartModel } from "../lib/chart-readout-models.ts";
 import { formatCount } from "../lib/format.ts";
 import type { LineChartBreakAnnotations } from "../lib/term-annotations.ts";
+import { trendMarkerShapeAt } from "../lib/trend-panels-layout.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import LineChartFoldedBox from "./LineChartFoldedBox.svelte";
 import LineChartReadout from "./LineChartReadout.svelte";
 import LineChartSvg from "./LineChartSvg.svelte";
+import PartyShapeMark from "./PartyShapeMark.svelte";
 import TermText from "./TermText.svelte";
 
 interface Props {
 	series: readonly ChartSeriesInput[];
-	foldedSeries?: readonly ChartSeriesInput[];
-	foldedTableColumns?: readonly string[];
-	foldedTableColumnBases?: readonly string[];
-	foldedTableRows?: readonly FoldedTableRow[];
 	interactive?: InteractiveChartModel | null;
 	locale?: Locale;
 	ariaLabel: string;
 	yUnit?: string;
 	compact?: boolean;
-	paired?: boolean;
 	breaksId?: string;
-	sharedBreaksId?: string;
-	sharedBreakSignature?: string;
 	forceYMax?: number;
 	timelineDates?: readonly string[];
-	foldedToggleLabel?: string;
-	foldedAriaLabel?: string;
 	narrowMoreToggleLabel?: string;
 	breaksHeading?: string;
 	breakAnnotations?: LineChartBreakAnnotations;
-	foldedPartyHeader?: string;
 	dataLang?: string;
 }
 
 const {
 	series,
-	foldedSeries = [],
-	foldedTableColumns = [],
-	foldedTableColumnBases = [],
-	foldedTableRows = [],
 	interactive = null,
 	locale = "de",
 	ariaLabel,
 	yUnit = "%",
 	compact = false,
-	paired = false,
 	breaksId,
-	sharedBreaksId,
-	sharedBreakSignature,
 	forceYMax,
 	timelineDates,
-	foldedToggleLabel = "",
-	foldedAriaLabel = "",
 	narrowMoreToggleLabel = "",
 	breaksHeading = "",
 	breakAnnotations,
-	foldedPartyHeader = "",
 	dataLang,
 }: Props = $props();
 
 const ct = $derived(copy[locale].charts);
-const isInteractive = $derived(Boolean(interactive && !compact && !paired));
+const isInteractive = $derived(Boolean(interactive && !compact));
 const yearTargets = $derived(isInteractive && interactive ? interactive.targets : undefined);
 const defaultYearKey = $derived(isInteractive && interactive ? interactive.defaultKey : undefined);
 const targetMode = $derived(isInteractive && interactive ? interactive.targetMode : "election");
 
 const WIDE_OPTS = $derived({
-	width: compact ? 340 : paired ? 480 : isInteractive ? 620 : 680,
-	height: compact ? 186 : paired ? 190 : isInteractive ? 276 : 284,
+	width: compact ? 340 : isInteractive ? 620 : 680,
+	height: compact ? 186 : isInteractive ? 276 : 284,
 	padLeft: compact ? 30 : 34,
-	padRight: compact ? 168 : paired ? 204 : isInteractive ? 140 : 224,
+	padRight: compact ? 168 : isInteractive ? 140 : 224,
 	fitPadRight: isInteractive,
 	endLabelCharWidth: 10.2,
 	minPadRight: 86,
 	maxPadRight: 244,
 	padTop: 28,
 	padBottom: 32,
-	minLabelGap: paired ? 21 : isInteractive ? 22 : 18,
+	minLabelGap: isInteractive ? 22 : 18,
 	wrapExtraY: isInteractive ? 22 : 18,
 	minTickGap: compact ? 42 : 40,
 	maxLabelChars: compact ? 18 : isInteractive ? 16 : 24,
-	maxLabelSecondLineChars: compact ? 16 : paired ? 20 : isInteractive ? 14 : 22,
+	maxLabelSecondLineChars: compact ? 16 : isInteractive ? 14 : 22,
 	wrapLabels: true,
 	yMaxFloor: 20,
 	forceYMax,
@@ -105,14 +85,14 @@ const WIDE_OPTS = $derived({
 });
 
 const NARROW_LIMIT = 6;
-const narrowPrimarySeries = $derived(series.length > NARROW_LIMIT && !paired ? series.slice(0, NARROW_LIMIT) : series);
-const narrowExtraSeries = $derived(series.length > NARROW_LIMIT && !paired ? series.slice(NARROW_LIMIT) : []);
+const narrowPrimarySeries = $derived(series.length > NARROW_LIMIT ? series.slice(0, NARROW_LIMIT) : series);
+const narrowExtraSeries = $derived(series.length > NARROW_LIMIT ? series.slice(NARROW_LIMIT) : []);
 
 const NARROW_OPTS = $derived({
 	width: isInteractive ? 300 : 266,
-	height: compact ? 196 : paired ? 192 : 244,
+	height: compact ? 196 : 244,
 	padLeft: isInteractive ? (interactive?.isTurnout ? 28 : 22) : 28,
-	padRight: paired ? 152 : isInteractive ? 63 : 154,
+	padRight: isInteractive ? 63 : 154,
 	fitPadRight: isInteractive,
 	compactEndLabelGap: isInteractive && !interactive?.isTurnout,
 	endLabelCharWidth: interactive?.isTurnout ? 8.0 : 7.8,
@@ -121,10 +101,10 @@ const NARROW_OPTS = $derived({
 	maxPadRight: interactive?.isTurnout ? 104 : 63,
 	padTop: 28,
 	padBottom: 32,
-	minLabelGap: paired ? 20 : isInteractive ? 20 : 18,
+	minLabelGap: isInteractive ? 20 : 18,
 	wrapExtraY: 18,
 	minTickGap: 48,
-	maxLabelChars: paired ? 17 : isInteractive ? (interactive?.isTurnout ? 13 : 6) : 16,
+	maxLabelChars: isInteractive ? (interactive?.isTurnout ? 13 : 6) : 16,
 	maxLabelSecondLineChars: isInteractive ? (interactive?.isTurnout ? 11 : 6) : 12,
 	wrapLabels: true,
 	hideEndLabelValues: isInteractive,
@@ -146,14 +126,10 @@ const narrowLayout = $derived(
 
 const votesSeries = $derived(isInteractive && interactive ? interactive.votesSeries : null);
 const narrowPrimaryVotes = $derived(
-	votesSeries
-		? votesSeries.length > NARROW_LIMIT && !paired
-			? votesSeries.slice(0, NARROW_LIMIT)
-			: votesSeries
-		: null,
+	votesSeries ? (votesSeries.length > NARROW_LIMIT ? votesSeries.slice(0, NARROW_LIMIT) : votesSeries) : null,
 );
 const narrowExtraVotes = $derived(
-	votesSeries && votesSeries.length > NARROW_LIMIT && !paired ? votesSeries.slice(NARROW_LIMIT) : [],
+	votesSeries && votesSeries.length > NARROW_LIMIT ? votesSeries.slice(NARROW_LIMIT) : [],
 );
 const formatCountTick = $derived((v: number) => formatCount(v, locale));
 const wideVotesLayout = $derived(
@@ -190,19 +166,7 @@ function safeIdSlug(raw: string): string {
 }
 
 const ownBreaksId = $derived(breaksId || `chart-breaks-${safeIdSlug(series[0]?.id ?? ariaLabel)}`);
-const ownBreakSignature = $derived(chartBreakSignature(wideLayout.breaks));
-const usesSharedBreaks = $derived(
-	Boolean(
-		sharedBreaksId &&
-			sharedBreakSignature &&
-			ownBreakSignature.length > 0 &&
-			ownBreakSignature === sharedBreakSignature,
-	),
-);
-const activeBreaksId = $derived(
-	wideLayout.breaks.length > 0 ? (usesSharedBreaks ? sharedBreaksId : ownBreaksId) : undefined,
-);
-const foldedBreaksId = $derived(`${ownBreaksId}-folded`);
+const activeBreaksId = $derived(wideLayout.breaks.length > 0 ? ownBreaksId : undefined);
 
 const NARROW_EXTRA_BASE = $derived({
 	...NARROW_OPTS,
@@ -268,7 +232,6 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 <div
 	class="line-chart-block"
 	class:is-compact={compact}
-	class:is-paired={paired}
 	class:is-interactive={isInteractive}
 	data-line-chart
 	data-line-chart-interactive={isInteractive ? "true" : undefined}
@@ -307,7 +270,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 				{#if interactive.chips.length > 1}
 					<fieldset class="party-chips" data-announce-clear={ct.announceAllParties} data-chart-party-chips>
 						<legend class="sr-only">{interactive.chipFilterLabel}</legend>
-						{#each interactive.chips as chip (chip.key)}
+						{#each interactive.chips as chip, chipIdx (chip.key)}
 							<button
 								type="button"
 								class={`party-chip ${chip.colourClass}`}
@@ -316,8 +279,17 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 								aria-pressed="false"
 								title={chip.fullName !== chip.label ? chip.fullName : undefined}
 							>
-								<span class="chip-bar" aria-hidden="true"></span>
-								<span lang={interactive.isTurnout ? undefined : dataLang}>{chip.label}</span>
+								{#if interactive.isTurnout}
+									<span class={`party-chip-dot ${chip.colourClass}`} aria-hidden="true"></span>
+									{chip.label}
+								{:else}
+									<PartyShapeMark
+										shape={trendMarkerShapeAt(chipIdx).markerShape}
+										colourClass={chip.colourClass}
+										size={11}
+									/>
+									<span lang={dataLang}>{chip.label}</span>
+								{/if}
 							</button>
 						{/each}
 					</fieldset>
@@ -396,7 +368,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 		<LineChartSvg
 			layout={wideLayout}
 			cssClass="chart-svg-wide"
-			markerR={paired ? 3.5 : 3.6}
+			markerR={3.6}
 			endMarkerR={3.1}
 			{yUnit}
 			{ariaLabel}
@@ -419,7 +391,7 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 		{@render renderNarrowExtra(narrowExtraLayout, yUnit)}
 	{/if}
 
-	{#if !usesSharedBreaks && wideLayout.breaks.length > 0}
+	{#if wideLayout.breaks.length > 0}
 		<div class="breaks-panel" id={ownBreaksId} data-chart-breaks>
 			{#if breaksHeading}
 				<p class="breaks-heading">
@@ -452,26 +424,5 @@ function formatBreakPeriod(fromYear: string, toYear: string): string {
 				{/each}
 			</ol>
 		</div>
-	{/if}
-
-	{#if !compact && foldedSeries.length > 0 && foldedToggleLabel}
-		<LineChartFoldedBox
-			{foldedSeries}
-			foldedVotesSeries={isInteractive && interactive ? (interactive.foldedVotesSeries ?? null) : null}
-			{foldedTableColumns}
-			{foldedTableColumnBases}
-			{foldedTableRows}
-			{isInteractive}
-			{yUnit}
-			votesUnit={ct.unitVotes}
-			{formatCountTick}
-			{timelineDates}
-			{foldedToggleLabel}
-			{foldedAriaLabel}
-			{foldedBreaksId}
-			{breakAnnotations}
-			{foldedPartyHeader}
-			{dataLang}
-		/>
 	{/if}
 </div>

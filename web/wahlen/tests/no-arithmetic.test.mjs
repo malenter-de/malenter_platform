@@ -20,7 +20,7 @@ test("web/wahlen/src/ passes AST zero-arithmetic check with only the documented 
 		[...ALLOWED_GEOMETRY_FILES.keys()],
 		[
 			"src/lib/chart-layout.ts",
-			"src/lib/gains-losses-layout.ts",
+			"src/lib/trend-panels-layout.ts",
 			"src/lib/party-rows-layout.ts",
 			"src/lib/places-strip-layout.ts",
 			"src/lib/nearest-dot.ts",
@@ -34,7 +34,7 @@ test("web/wahlen/src/ passes AST zero-arithmetic check with only the documented 
 	assert.deepEqual(findArithmeticViolations(), []);
 });
 
-test("geometry file guard allows SVG position math in chart-layout.ts and gains-losses-layout.ts but refuses API figure fields or client imports", () => {
+test("geometry file guard allows SVG position math in geometry files but refuses API figure fields or client imports", () => {
 	for (const geomFile of ALLOWED_GEOMETRY_FILES.keys()) {
 		assert.deepEqual(
 			checkNoArithmeticInSource("export const mid = (a: number, b: number) => (a + b) / 2;\n", geomFile),
