@@ -460,7 +460,11 @@ just termine-preview _workspace/termine-api
 that expired dates leave `sitemap.xml`, joined events gain static redirect
 pages at `/termin/<id>/`, and dates added since the previous build get static
 pages (until then, `/404.html` resolves `/termin/<id>/` and `/en/event/<id>/`
-against the live `/api/v1/dates.json` while answering with HTTP 404).
+against the live `/api/v1/dates.json` while answering with HTTP 404). GitHub
+starts a scheduled run when it has room, not at the minute named: on
+2026-12-27 and 2026-12-28 this one began six and a half and nine hours late.
+Never promise a time from the schedule; after a release that must show at once,
+start the build by hand (`gh workflow run termine.yml --ref main`).
 
 While any of `KALENDER_FTP_HOST`, `KALENDER_FTP_USER`, or
 `KALENDER_FTP_PASSWORD` is missing:

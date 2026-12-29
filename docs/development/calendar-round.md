@@ -92,7 +92,9 @@ Each source's `every` cadence allows a small timer-jitter grace window (up to
 60 seconds, capped at 10% of `every`, by default; a run of the collection job's
 schedule passes `--grace-seconds 1800`, capped at 25% of `every`, so GitHub runner
 start drift does not skip the next three-hour slot; a run by hand passes none and
-asks nobody before the time is over).
+asks nobody before the time is over). The grace covers minutes, not the hours by
+which GitHub has started scheduled runs late ([deploy.md](deploy.md), 7.3): a slot
+that is late by that much is simply a later reading.
 
 ## In a container
 
