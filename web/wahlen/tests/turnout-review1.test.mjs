@@ -435,3 +435,143 @@ test("Review 2 L3: a later election counted only at the ballot box is reported o
 		);
 	}
 });
+
+test("Review 2 M1: full / unknown / full names the middle election's year and own reason, adds it as a step, and explains every 'keine Angabe'", async () => {
+	const { catalogue, turnoutHistory } = await loadFixture();
+	const cat = structuredClone(catalogue);
+	cat.gaps.push({
+		kind: "municipal_council",
+		from: "2013-05-26",
+		to: "2013-05-26",
+		missing: "votes",
+		note: {
+			de: "Gemeindewahl 2013: Die archivierte Bekanntmachung nennt nur die Gewählten.",
+			en: "2013 municipal council election: archived notice lists elected members only.",
+		},
+	});
+	const mkPt = (slug, date, basis, pct, cardPct, joined, reason) => ({
+		election: slug,
+		date,
+		turnout: {
+			basis,
+			entitled: 9000,
+			voters: 5500,
+			turnout_percent: pct,
+			ballot_box_percent: null,
+			with_card: cardPct !== null ? 1000 : null,
+			with_card_percent: cardPct,
+			valid: 5400,
+			invalid: 100,
+		},
+		joined,
+		break_reason: reason,
+	});
+
+	const th = {
+		...turnoutHistory,
+		series: [
+			{
+				kind: "state",
+				points: [
+					mkPt("landtagswahl-2009", "2009-09-27", "all", 73.4, 12.7, false, null),
+					mkPt("landtagswahl-2012", "2012-05-06", "unknown", null, null, false, {
+						de: "Die Quelle dieser Wahl gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+						en: "This election's source does not state whether postal votes are included.",
+					}),
+					mkPt("landtagswahl-2017", "2017-05-07", "all", 63.7, 12.1, false, {
+						de: "Die Quelle der vorherigen Wahl gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+						en: "The previous election's source does not state whether postal votes are included.",
+					}),
+				],
+			},
+			{
+				kind: "district_council",
+				points: [
+					mkPt("kreiswahl-2008", "2008-05-25", "all", 50.8, 5.8, false, null),
+					mkPt("kreiswahl-2013", "2013-05-26", "unknown", null, null, false, {
+						de: "Die Quelle dieser Wahl gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+						en: "This election's source does not state whether postal votes are included.",
+					}),
+					mkPt("kreiswahl-2018", "2018-05-06", "all", 46.6, 9.4, false, {
+						de: "Die Quelle der vorherigen Wahl gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+						en: "The previous election's source does not state whether postal votes are included.",
+					}),
+				],
+			},
+			{
+				kind: "municipal_council",
+				points: [
+					mkPt("gemeindewahl-2008", "2008-05-25", "unknown", null, null, false, null),
+					mkPt("gemeindewahl-2018", "2018-05-06", "all", 46.7, 9.4, false, {
+						de: "Gemeindewahl 2013: Die archivierte Bekanntmachung nennt nur die Gewählten.",
+						en: "2013 municipal council election: archived notice lists elected members only.",
+					}),
+				],
+			},
+		],
+	};
+
+	for (const [locale, notStatedWord, prevPhrase, ownPhrase] of [
+		["de", "keine Angabe", "vorherigen Wahl", "dieser Wahl"],
+		["en", "not stated", "previous election", "This election"],
+	]) {
+		const vm = buildTurnoutViewModel(th, cat, locale);
+		const tp = vm.turnoutPanels;
+		assert.ok(tp, `${locale}: turnoutPanels must exist`);
+
+		// 1. Middle unplotted election 2012-05-06 and 2013-05-26 MUST be selectable steps.
+		const stepKeys = tp.steps.map((s) => s.key);
+		assert.ok(stepKeys.includes("2012-05-06"), `${locale}: 2012-05-06 must be a step, got ${JSON.stringify(stepKeys)}`);
+		assert.ok(stepKeys.includes("2013-05-26"), `${locale}: 2013-05-26 must be a step, got ${JSON.stringify(stepKeys)}`);
+
+		// 2. Break note for state (2009..2017) names 2012 and uses its own reason (never "previous election" about 2009).
+		const stateBreak = tp.breakReasons.find((b) => b.period.includes("2009") || b.reason.includes("2012"));
+		assert.ok(stateBreak, `${locale}: missing state break reason`);
+		assert.ok(
+			`${stateBreak.period} ${stateBreak.reason}`.includes("2012"),
+			`${locale}: state break must name 2012, got "${stateBreak.period}: ${stateBreak.reason}"`,
+		);
+		assert.equal(
+			stateBreak.reason.includes(prevPhrase),
+			false,
+			`${locale}: state break must use 2012's own reason, not "${prevPhrase}": "${stateBreak.reason}"`,
+		);
+		assert.ok(
+			stateBreak.reason.includes(ownPhrase),
+			`${locale}: state break should include 2012's own reason ("${ownPhrase}"), got "${stateBreak.reason}"`,
+		);
+
+		// 3. Decision #7 still holds: municipal_council (starts 2018) emits NO break note.
+		assert.equal(
+			tp.breakReasons.some((b) => b.labels.some((l) => /Gemeinde|Municipal/i.test(l))),
+			false,
+			`${locale}: municipal_council has no drawn point before 2018, must not appear in breakReasons`,
+		);
+
+		// 4. Every "keine Angabe" / "not stated" across all panels and steps has a named reason on the page
+		// (either in breakReasons or in omittedTurnoutNotes).
+		const allReasonsText = [
+			...tp.breakReasons.map((b) => `${b.period} (${b.labels.join(", ")}): ${b.reason}`),
+			...vm.omittedTurnoutNotes,
+		].join("\n");
+		for (const panel of tp.panels) {
+			for (const cap of panel.captions) {
+				if (cap.shareText !== notStatedWord) continue;
+				const year = cap.key.slice(0, 4);
+				assert.ok(
+					allReasonsText.includes(year),
+					`${locale}: panel ${panel.shortName} shows '${notStatedWord}' at ${cap.key} without any reason naming ${year} on the page. Reasons:\n${allReasonsText}`,
+				);
+			}
+		}
+		// Specifically verify 2008 municipal and 2013 municipal are explained in omittedTurnoutNotes.
+		assert.ok(
+			vm.omittedTurnoutNotes.some((n) => n.includes("2008")),
+			`${locale}: omittedTurnoutNotes must explain 2008 municipal council, got ${JSON.stringify(vm.omittedTurnoutNotes)}`,
+		);
+		assert.ok(
+			vm.omittedTurnoutNotes.some((n) => n.includes("2013")),
+			`${locale}: omittedTurnoutNotes must explain 2013 municipal council, got ${JSON.stringify(vm.omittedTurnoutNotes)}`,
+		);
+	}
+});
