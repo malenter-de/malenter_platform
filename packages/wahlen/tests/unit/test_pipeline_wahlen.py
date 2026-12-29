@@ -82,7 +82,7 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
                 actual_skipped_by_archive.setdefault(archive_key, set()).add(doc["path"])
 
     assert actual_loaded_by_archive == expected_loaded_by_archive
-    assert sum(len(s) for s in actual_loaded_by_archive.values()) == 30
+    assert sum(len(s) for s in actual_loaded_by_archive.values()) == 36
     for archive_key, companions in expected_companions_by_archive.items():
         assert companions <= actual_skipped_by_archive.get(archive_key, set())
 
@@ -153,7 +153,7 @@ def _materialize_synthetic_malente_archives(tmp_path: Path) -> tuple[Path, dict[
 def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged(
     tmp_path: Path,
 ) -> None:
-    """Req. 7: just pipeline --plan includes all 30 wahlen loads in order and changes no other dataset."""
+    """Req. 7: just pipeline --plan includes all 36 wahlen loads in order and changes no other dataset."""
     inst_with, archives = _materialize_synthetic_malente_archives(tmp_path)
 
     buf_with = io.StringIO()
@@ -169,19 +169,19 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
     wahlen_release_steps = [
         s for s in res_with.steps if s.kind == "release" and s.dataset == "wahlen"
     ]
-    assert len(wahlen_load_steps) == 30
+    assert len(wahlen_load_steps) == 36
     assert len(wahlen_release_steps) == 1
     assert wahlen_release_steps[0].repeat_command[:2] == ("just", "wahlen-data-release")
     assert "No release step declared" not in buf_with.getvalue()
 
-    # Verify ordering: bundeswahlleiterin (11) -> statistik_nord (6) -> wahlen_sh (6) -> the counties (2, 2) -> the municipality (3).
+    # Verify ordering: bundeswahlleiterin (17) -> statistik_nord (6) -> wahlen_sh (6) -> the counties (2, 2) -> the municipality (3).
     wahlen_sources = [s.name.split(":")[1] for s in wahlen_load_steps]
-    assert wahlen_sources[:11] == ["wahlen_bundeswahlleiterin"] * 11
-    assert wahlen_sources[11:17] == ["wahlen_statistik_nord"] * 6
-    assert wahlen_sources[17:23] == ["wahlen_sh"] * 6
-    assert wahlen_sources[23:25] == ["wahlen_kreis_ostholstein"] * 2
-    assert wahlen_sources[25:27] == ["wahlen_kreis_ploen"] * 2
-    assert wahlen_sources[27:] == ["wahlen_gemeinde_malente"] * 3
+    assert wahlen_sources[:17] == ["wahlen_bundeswahlleiterin"] * 17
+    assert wahlen_sources[17:23] == ["wahlen_statistik_nord"] * 6
+    assert wahlen_sources[23:29] == ["wahlen_sh"] * 6
+    assert wahlen_sources[29:31] == ["wahlen_kreis_ostholstein"] * 2
+    assert wahlen_sources[31:33] == ["wahlen_kreis_ploen"] * 2
+    assert wahlen_sources[33:] == ["wahlen_gemeinde_malente"] * 3
 
     # Every planned wahlen step parses cleanly against wahlen.cli._build_parser().
     parser = _build_parser()
