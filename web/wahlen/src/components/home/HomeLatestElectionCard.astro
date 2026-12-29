@@ -6,15 +6,15 @@ import { copy } from "../../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionRef } from "../../lib/api/client.ts";
 import { buildContestSentences } from "../../lib/finding-sentences.ts";
 import { formatIsoDate } from "../../lib/format.ts";
-import { electionPath } from "../../lib/pages.ts";
+import { contestDisplayLabel, electionPath, pickLeadingContestIndex } from "../../lib/pages.ts";
 import { buildPartyRowsModel } from "../../lib/party-rows-models.ts";
-import { createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
-import { pickLeadingContest } from "../../lib/view-models.ts";
+import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
 import PartyRows from "../PartyRows.svelte";
 import SeatsSummary from "../SeatsSummary.svelte";
 import SentenceText from "../SentenceText.svelte";
+import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
@@ -29,8 +29,15 @@ const t = copy[locale];
 const fr = t.findings.rows;
 const dataLang = locale === "de" ? undefined : "de";
 
-const latestContest = pickLeadingContest(latestDetail);
+const leadingIndex = pickLeadingContestIndex(latestDetail.result);
+const latestContest = latestDetail.result[leadingIndex] ?? null;
 const termTracker = sharedTracker ?? createPageTermTracker(locale, "home");
+
+const contestBadgeLabel =
+	latestContest && latestDetail.result.length > 1
+		? contestDisplayLabel(latestDetail.result, leadingIndex, locale)
+		: null;
+const contestBadgeSegments = contestBadgeLabel ? annotateTextWithTerms(contestBadgeLabel, termTracker) : undefined;
 
 const sentences = latestContest
 	? buildContestSentences({
@@ -73,8 +80,13 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 			</p>
 			<h2 class="display-md latest-title">{latestRef.title[locale]}</h2>
 		</div>
-		{(latestRef.result_status !== "final" || latestRef.round === 2 || !latestContest) && (
+		{(contestBadgeLabel || latestRef.result_status !== "final" || latestRef.round === 2 || !latestContest) && (
 			<div class="latest-badges">
+				{contestBadgeLabel && (
+					<span class="badge" data-latest-contest>
+						{contestBadgeSegments ? <TermText segments={contestBadgeSegments} /> : contestBadgeLabel}
+					</span>
+				)}
 				{latestRef.result_status !== "final" && (
 					<span class="badge badge-accent">{t.status[latestRef.result_status] ?? latestRef.result_status}</span>
 				)}

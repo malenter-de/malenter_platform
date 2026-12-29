@@ -36,10 +36,7 @@ const shownRefs = pickedRefs.length > 0 ? pickedRefs : catalogue.elections.slice
 const otherElections = shownRefs.map((ref) => {
 	const detail = detailsBySlug.get(ref.slug);
 	const leading = detail ? pickLeadingContest(detail) : null;
-	const basisNote =
-		leading && (leading.turnout.basis === "without_postal" || leading.turnout.basis === "ballot_box")
-			? t.basisShort[leading.turnout.basis]
-			: null;
+	const basisNote = leading && leading.turnout.basis !== "all" ? t.basisShort[leading.turnout.basis] : null;
 	return {
 		ref,
 		href: electionPath(locale, ref.slug),
@@ -72,6 +69,7 @@ const otherElections = shownRefs.map((ref) => {
 								<span class="other-chip">
 									<span class={`other-dot ${top.colourClass}`} aria-hidden="true"></span>
 									<span lang={dataLang}>{top.label}</span> <span class="other-share">{top.shareText}</span>
+									{top.hasVotes && <span class="other-votes">({top.votesText})</span>}
 								</span>
 							))
 						) : item.seatsTotal !== null ? (
@@ -145,9 +143,9 @@ const otherElections = shownRefs.map((ref) => {
 
 .other-chip {
 	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
-	white-space: nowrap;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 0.25rem;
 }
 
 .other-dot {
@@ -156,10 +154,18 @@ const otherElections = shownRefs.map((ref) => {
 	height: 0.6rem;
 	border-radius: 2px;
 	background: var(--wa-party-color);
+	align-self: center;
 }
 
 .other-share {
 	font-weight: 560;
+	white-space: nowrap;
+}
+
+.other-votes {
+	font-size: 0.78rem;
+	color: var(--muted);
+	white-space: nowrap;
 }
 
 .other-meta {
