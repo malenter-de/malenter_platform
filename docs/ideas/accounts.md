@@ -38,22 +38,25 @@ By Kyell, 2026-12-28.
 
 ```mermaid
 flowchart LR
-  P[Applicant] -->|application or invitation| L[Login service<br/>konto.malenter.de]
-  K[Admin, tailnet only] -->|release, refuse, block| L
+  P[Applicant] -->|application by mail| K[Admin, tailnet only]
+  K -->|account, groups, block| L[Login service<br/>konto.malenter.de]
+  P -->|invitation link, passkey| L
   L --- D[(Postgres of its own)]
   L -->|who, which organisation, which permissions| C[Calendar]
   L --> B[Blog]
   L --> T[Participation]
 ```
 
-- **Signing in:** a passkey (fingerprint, face or device code), or a link by
-  mail for whoever has none. A link, not a code: in the trial the page for the code
-  showed who has an account. No password exists that could be forgotten,
+- **Signing in:** a passkey (fingerprint, face or device code), or a link or code by
+  mail for whoever has none. The page that sends it must not show who has an account,
+  as Authentik's did in the trial. No password exists that could be forgotten,
   guessed or stolen.
 - **Standard:** OpenID Connect. Every part of the platform asks the login
   service, none keeps accounts of its own, and the service can be replaced.
-- **An application** is an account that exists and is locked: name, address,
-  phone, mail, the reason for the tie to the region. An admin unlocks it, once.
+- **An application** is a mail to the admin, outside the login service: name, address,
+  phone, the reason for the tie to the region. The admin checks it and makes the
+  account, once. **Why:** an account that does not exist cannot be let in by mistake,
+  and the service with the public door never holds address or phone.
 - **Permissions are groups:** released; own calendars; later what a part needs.
 - **An account belongs to a person,** who is released to act for an organisation;
   the organisation's name is what stands in public. **Why:** a shared account has
@@ -69,17 +72,14 @@ flowchart LR
   and goes when the contribution goes, and is in no download. **Why:** what lies in
   other people's copies nobody can delete.
 
-**Which software?** Seven were compared and two tried on 2026-12-29 with
-invented people; the tables, the trial and what it found are in
-[the research note](../research/accounts-2026-12.md). **Authentik is the
-recommendation, Keycloak the alternative; Kyell decides.** A second look the same
-day, for the most modern choice that fits the stack, added six more and tried
-Logto (TypeScript): its lock is the best of the three, but people could rename
-themselves, so the recommendation stays. In Authentik a locked
-applicant is a state of the account that shuts every door, in Keycloak a rule that
-has to be built into every way in. Its price is size, more security releases to
-keep up with, and that the contact details lie in the service that has the public
-door. So it asks for no more than the check needs, and keeps no copy of an identity
+**Which software?** Thirteen were compared and five tried on 2026-12-29 with
+invented people; the tables, the trials and what they found are in
+[the research note](../research/accounts-2026-12.md). **Pocket ID is the
+recommendation, Keycloak the alternative; Kyell decides.** Pocket ID is lean, needs
+settings only, and passed everything that was tried. Its price is that one person
+writes most of it, few review it, and no independent audit was found. Keycloak is the best
+reviewed by far, at seven times the memory or more and with many more settings. Whichever it is,
+the service asks for no more than it needs, and nobody keeps a copy of an identity
 card.
 
 ## Rules for releasing people
@@ -91,8 +91,8 @@ rules stand in public before the first application (proposal):
   region, reachable.
   **What someone thinks is no question and no reason.**
 - A refusal names its reason, and can be answered.
-- An application that is refused or left alone is deleted after 30 days, a person's
-  details with their account.
+- An application is deleted after 30 days at the latest, from the mailbox and by hand; what
+  the login service knows goes with the account.
 - How a person was checked is noted in a word: known, called, visited, by letter.
 
 ## What the public sees
@@ -123,7 +123,7 @@ only through an organisation.
 
 | Step | Builds |
 |---|---|
-| 1. `ac-trial` | Done on 2026-12-29 but for the choice: [Authentik and Keycloak tried](../research/accounts-2026-12.md) |
-| 2. `ac-login` | The chosen one with its Postgres on the platform's host: sign-in, application, release, organisations, blocking, deletion, mail, backup |
+| 1. `ac-trial` | Done on 2026-12-29 but for the choice: [five tried, Pocket ID recommended](../research/accounts-2026-12.md) |
+| 2. `ac-login` | The chosen one with its Postgres on the platform's host: sign-in, invitation, organisations, blocking, deletion, mail, backup |
 | 3. `te-submit` | The first use: dates and calendars from released people |
 | 4. later | Blog and participation. A ready-made participation platform signs people in through the same login ([ARCHITECTURE.md](../../ARCHITECTURE.md)) |

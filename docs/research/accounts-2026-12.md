@@ -6,8 +6,9 @@
 > GitHub repository, features from its documentation at the current release.
 > "Not found" means that the documentation names no such feature. What was
 > tried stands under "The trial" and "Logto, tried"; everything else is read, not
-> tested. "Second look" was added on the same day, after Kyell asked for the most
-> modern choice that fits Postgres, TypeScript, Python, Rust and Svelte.
+> tested. "Second look" and "Third look" were added on the same day, as Kyell named
+> more of what matters to him. **The third look is the current result: Pocket ID,
+> with Keycloak as the runner-up.** The sections before it show how it came about.
 
 ## The candidates
 
@@ -49,7 +50,7 @@ them needs its security releases within days.
 - **Rauthy and Pocket ID:** small, modern and well kept, but one person writes most
   of Pocket ID and about two fifths of Rauthy. Application and release would be code of ours, which was decided
   against. Pocket ID is the way back if the platform ever does without
-  applications.
+  applications. The third look takes that way.
 
 **Shortlist: Authentik and Keycloak.**
 
@@ -84,7 +85,7 @@ of their own, load, accessibility of the pages. They belong to `ac-login`.
 
 ## What follows
 
-**Authentik is the recommendation.** What decides it is the lock: there it is a
+**Authentik was the recommendation at this point.** What decided it is the lock: there it is a
 state of the account, and one switch shuts every door. In Keycloak it is a rule
 that has to stand in every flow, and a flow forgotten is a way in, as the trial
 showed. Mail link, invitation and application are ready-made as well.
@@ -105,7 +106,7 @@ trial needed that licence; the ready-made "access requests" with reviewers do.
 
 ## Second look: the most modern, and the best fit for the stack
 
-**The recommendation stays Authentik, with Keycloak as the runner-up.** Logto was
+**The recommendation stayed Authentik, with Keycloak as the runner-up.** Logto was
 the one new candidate that could have displaced them. It was tried and fell on
 one point: people could rename themselves.
 
@@ -217,13 +218,170 @@ client:
 | Python | [`Authlib`](https://github.com/authlib/authlib) 1.10.0 | BSD-3-Clause, certified in December 2026; but 32 advisories in 12 months, 2 critical, so its updates are as urgent as the service's |
 | Rust | [`openidconnect`](https://github.com/ramosbugs/openidconnect-rs) 4.1.1 | MIT, one main author, not on the list; nothing in this repository needs it today |
 
-### What each choice gives up
+### What each of the two gives up
 
 - **Authentik:** the leanest and newest code. It is large, had six critical
   advisories in a year, and has no step-up for the admin.
 - **Keycloak:** the simple lock. It has step-up, DPoP and the most people behind
   it, but the lock has to stand in every flow, it needs twice the memory, and it
   is Java.
+
+## Third look: lean, and reviewed by many
+
+Kyell named two more wishes on 2026-12-29: code that matters for security should be
+reviewed as well as possible and approved by many, and the whole thing should be
+lean and simple. They point to different products. **Pocket ID is the
+recommendation, Keycloak the runner-up. If "reviewed by many" is a condition and
+not a wish, it is Keycloak.**
+
+### The design that changes the question
+
+Nobody applies inside the login service. A person writes a mail, Kyell checks, and
+makes the account on the product's own admin page. Every account that exists is a
+released one.
+
+| Question | Answer |
+|---|---|
+| Free of own code? | Yes for signing in, accounts, invitation, blocking. A contact form would be ours, a mail address is not. Reading name and groups from the token is ordinary work of the calendar with every product |
+| What falls away? | The locked applicant, public sign-up, the lock that has to stand in every flow, floods of applications. That was the reason to put Pocket ID and Rauthy out, and Keycloak's weak point |
+| Where do the contact details lie? | In the mailbox, not in the service with the public door. That one holds name, mail address, organisation, groups |
+| How are they deleted? | By hand: a folder of its own, emptied after 30 days. No product does it, and mails also lie in the mailbox's backups |
+| Organisations? | A field of the account that only the admin can set, and a claim in the token |
+| The right to own calendars? | A second group |
+| When does it stop being practical? | An estimate, not a measurement: with some ten minutes of a person's time per application, a handful a week is fine and more than about twenty a month is a burden. An application form can be added then, in front of the same login |
+
+### Tried with this design
+
+Same conditions as before. Pocket ID and Rauthy ran in containers of their own;
+Keycloak was tried again only where the design changes something.
+
+| Asked | Pocket ID 3.5.0 | Rauthy 0.38.5 | Keycloak 26.8.4 |
+|---|---|---|---|
+| Sign-up closed | yes | yes | yes |
+| The admin makes the account, the person sets a passkey | yes, by a code or link that worked once; its expiry was not waited for | yes, by a mail link that worked once | yes, by a mail link; once and expiring in the first trial |
+| Passkey in a fresh browser | yes | yes | yes |
+| Without the group no code | yes | yes | not needed here, every account is released |
+| Group taken away | no code, refresh refused | no code, refresh refused | no new code, but the refresh token still worked |
+| **Nobody renames themselves** | **yes**, one setting | **no:** a person became "Bürgermeister", and no setting was found against it; the organisation is safe | **yes**, once name and organisation are editable by the admin only; without that the same attempt succeeded |
+| Nobody grants themselves a group or reaches the admin's interface | refused | refused | not tried |
+| No contact details in the token | yes | only after a setting; before it the user name was the mail address | yes, once the standard scopes are taken away |
+| Blocked: refresh, old session, new sign-in | all refused | all refused | refresh and old session refused |
+| Blocked: the app is told | yes | not on blocking; yes when the admin also ends the sessions | not checked |
+| Lost passkey | code by mail: once, only in the browser that asked | mail link, not tried | mail link |
+| Guessing who has an account | known and unknown look alike | not tried; its source answers alike | not compared |
+| Floods | four mails, then refused; wrong codes refused after three | not tried | one mail for six requests |
+| Mail addresses in the container's log | none | yes | in some events |
+| Deleted person | no trace of the address in the database | the address stays in the event table | not tried |
+| Database restored | the same passkey signs in again | not tried | not tried |
+| Memory at rest, database included | 65 to 135 MB | 110 to 120 MB | about 950 MB (1350 MB in the first trial) |
+| Start | 0.4 s | 0.4 s | 10 s |
+
+Authentik took 47 s from starting database and service, and about 600 MB. A
+Pocket ID restored from a dump of the *running* service waits up to 90 seconds for
+the instance it believes is still alive; from a dump of the stopped one it starts at
+once. Without its encryption key a backup is worthless.
+
+### Who reviews the code
+
+The last hundred or so merged pull requests written by people, read on GitHub on
+2026-12-29. "Self-merged" is without any approval.
+
+| | Approved by someone else | Two or more approvals | Self-merged | Reviewers | Behind it |
+|---|---|---|---|---|---|
+| **Keycloak** | 100 of 100 | 41 | 0 | 20 | CNCF project, Red Hat; since 2013 |
+| **Logto** | 100 of 100 | 60 | 0 | 5 | a company |
+| **Authentik** | 79 of 82 | 3 | 3 | 8 | Authentik Security Inc.; since 2019 |
+| **Pocket ID** | 72 of 93 | 6 | 18 | 3 | volunteers; since 2024 |
+| **Rauthy** | 57 of 100 | 0 | 35 | 1 | one author; since 2023 |
+
+In both small projects the approvals are mostly the main author's, for the work of
+others. Of the main author's own changes somebody else approved 6 of 26 in Pocket ID
+and none of 35 in Rauthy.
+
+| | Independent audit | Bug bounty | OpenID's certified list |
+|---|---|---|---|
+| **Keycloak** | Cure53 2019, a fuzzing audit 2024 | since January 2026 | 2022 |
+| **Authentik** | Cure53 2023, Cobalt 2024, Include Security 2025: three high findings, two of them accepted as risk or intended | not found | July 2026 |
+| **Rauthy** | Radically Open Security, code audit of six weeks in summer 2025 | not found | no |
+| **Pocket ID** | **none found**, and no security policy in its repository | not found | July 2026 |
+
+Rauthy's report was read: one elevated finding (script in a profile picture), three
+low, three without a rating. All that apply to it are marked resolved but one, a
+weakness in a library that its use does not touch. The use of `unsafe` was looked at
+and found to be no problem.
+
+Known users are listed by Keycloak only, among them CERN, Hitachi and the
+Bundesagentur für Arbeit. The time from a report to its fix could not be measured:
+GitHub does not show when a report came in.
+
+**So on review alone the answer is Keycloak, clearly.** It is not a guarantee: it had
+one critical and 21 high advisories in the last twelve months, one of them a takeover
+through the lost password. Pocket ID had one critical and six high ones. The smaller
+number also means fewer eyes, but there is less to look at: about 5 MB of code
+against Keycloak's 59, Authentik's 16 and Rauthy's 8.
+
+### Would Rust have prevented the holes?
+
+No. None of the critical holes of these products in the last two years was a memory
+error: they were forgotten checks, a way around a step, script in a page. Java,
+Python, Go and TypeScript already keep memory safe, as Rust does. Rauthy has no
+critical one; three of its four high ones let a request or a name stop the whole
+service, the fourth was an empty secret. What Rust does bring is little memory, and
+Pocket ID in Go has that as well.
+
+### If the platform grows into a small social network
+
+Posts, comments, messages, follows, reports and moderation are parts of the
+platform and never of the login service. What they need from it, read in the
+documentation unless the table above says tried:
+
+| Needed | Pocket ID | Keycloak |
+|---|---|---|
+| An id that never changes | yes | yes |
+| A person acting for several organisations | groups or a field; the choice "for whom" is the platform's | an organisation feature |
+| Rights per part | groups, and who may open which app | roles, groups |
+| Consent | per app; consent to rules is the platform's | per app, and terms to accept |
+| Sign-in from a mobile app | yes | yes |
+| "Released, blocked, renamed, deleted" reaches the apps | blocking at once by back-channel logout; the rest by SCIM, five minutes after a change | back-channel logout; the rest by asking its interface or an extension of ours |
+| The person deletes the account | not found, the admin does | yes, an option |
+| Export of the account's data | not found; it is four fields | not found |
+
+Neither stands in the way.
+
+### Why Pocket ID, and what guards it
+
+- It does what was decided with settings alone, and was the only one to pass
+  every point tried.
+- It is the one that a single person can keep an overview of. Security updates are a
+  new image and a start of half a second.
+- It can be left again. Every app speaks OpenID Connect, and the accounts are few: names and
+  organisations move over, and each person sets a new passkey. For that the platform keeps
+  an id of its own for each person.
+
+**What speaks against it:** one main author, no independent audit found, version 3 is
+from this month, and earlier versions had holes that matter here, such as a refresh
+token that survived blocking (April 2026). So:
+
+- `/api/admin/` is closed at the public proxy, which its documentation intends, and
+  the admin's pages are reached through the tailnet.
+- No refresh tokens, no device sign-in, no self-made profile, none of the features
+  that are off as delivered.
+- The checks above become automated tests that run against every new version before
+  it goes in.
+- The service holds no phone number, no address and no reason: whoever breaks in
+  finds names, organisations and mail addresses.
+- What somebody posts can be taken back by the platform without the login service.
+
+### What each choice gives up
+
+- **Pocket ID:** many reviewers, an audit, an organisation behind it. Whoever has
+  neither a passkey nor access to their mail needs the admin.
+- **Keycloak:** lean and simple. At least seven times the memory, a large number of settings of
+  which several are only right once changed, and as many tests for them.
+- **Authentik** drops to third: its advantage was the locked applicant, which this
+  design does not have. What stays is size and six critical advisories in a year.
+- **Rauthy** has the audit and the Rust, but people can rename themselves, and one
+  person reviews and merges.
 
 Sources: the repositories
 [goauthentik/authentik](https://github.com/goauthentik/authentik),
@@ -249,3 +407,8 @@ and [all implementations](https://openid.net/certification/certified-openid-conn
 [Keycloak's fuzzing audit](https://cncf.io/blog/2024/11/19/keycloak-completes-fuzzing-audit),
 [its bug bounty](https://www.keycloak.org/2026/01/bugbounty-yes-we-hack);
 [Logto on security](https://logto.io/trust-and-security).
+Third look: [the audit report on Rauthy](https://raw.githubusercontent.com/sebadob/rauthy/refs/heads/main/assets/security_audit_report_v0.32.pdf),
+[Keycloak's security charter](https://www.keycloak.org/security-charter),
+[its adopters](https://github.com/keycloak/keycloak/blob/main/ADOPTERS.md),
+[Keycloak at the CNCF](https://www.cncf.io/projects/keycloak),
+[the company behind Authentik](https://goauthentik.io/blog/2022-11-02-the-next-step-for-authentik/).
