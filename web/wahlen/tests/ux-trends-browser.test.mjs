@@ -398,3 +398,65 @@ test("Req 6, No-JS, Print, and Axe-core: Place order, < 4,000 px at 390 px, 3 li
 		}
 	}
 });
+
+test("Review 1 H1: place pages expose change figures and reasons without script in an openable table with CSV", async () => {
+	// H1: on /ort/oberdorf/ without script, every change value and reason from the change view
+	// must be reachable in an openable changes table with CSV download.
+	await withoutScript(browser, async (page) => {
+		await page.setViewport(1280, 900);
+		await page.goto(`${server.origin}/ort/oberdorf/`);
+		const h1 = await page.eval(`(() => {
+			const hiddenChangeVals = [
+				...document.querySelectorAll('[data-trend-view="change"] [data-trend-panel] .tp-clabel'),
+			]
+				.map((el) => el.textContent.trim())
+				.filter(Boolean);
+			const hiddenReasons = [
+				...document.querySelectorAll('[data-trend-view="change"] [data-trend-change-reasons] .break-text'),
+			]
+				.map((el) => el.textContent.trim())
+				.filter(Boolean);
+			const changesFold = document.querySelector("[data-history-changes-table]");
+			if (changesFold) changesFold.querySelector("summary").click();
+			const tableText = changesFold?.textContent ?? "";
+			const csvHref = changesFold?.querySelector("a[data-history-changes-csv]")?.getAttribute("href") ?? "";
+			const missingVals = hiddenChangeVals.filter((v) => !tableText.includes(v));
+			return {
+				hasChangesFold: Boolean(changesFold),
+				foldOpen: Boolean(changesFold?.open),
+				hasCsv: csvHref.startsWith("data:text/csv;charset=utf-8,"),
+				hiddenChangeCount: hiddenChangeVals.length,
+				missingVals: missingVals.slice(0, 10),
+				hiddenReasonCount: hiddenReasons.length,
+				hasBreakReasonInFold: tableText.includes("Wahlkreisgrenzen wurden 1990 neu zugeschnitten"),
+			};
+		})()`);
+		assert.equal(h1.hasChangesFold, true, "Place page with change view must have [data-history-changes-table]");
+		assert.equal(h1.foldOpen, true, "Changes table <details> must open without script");
+		assert.equal(h1.hasCsv, true, "Place changes table must include CSV download");
+		assert.ok(h1.hiddenChangeCount > 0, "Expected change bar labels in hidden change view");
+		assert.deepEqual(h1.missingVals, [], "Every change panel figure must appear in the changes table");
+		assert.ok(h1.hiddenReasonCount > 0, "Expected change reasons in hidden change view");
+		assert.equal(h1.hasBreakReasonInFold, true, "Change break reason must be visible in the changes fold without JS");
+	});
+});
+
+test("Review 1 M1: place kinds with 1 or 2 elections keep series table and CSV download", async () => {
+	// M1: place kind with 2 elections (/ort/oberdorf/gemeinde/) keeps [data-trend-table-fold] and CSV download.
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/ort/oberdorf/gemeinde/`);
+	const m1 = await browser.eval(`(() => {
+		const fold = document.querySelector("[data-trend-table-fold]");
+		const csvHref = fold?.querySelector("a[data-csv-download]")?.getAttribute("href") ?? "";
+		return {
+			hasFewSentence: Boolean(document.querySelector("[data-few-elections-sentence]")),
+			hasTableFold: Boolean(fold),
+			rowCount: fold?.querySelectorAll("tbody tr").length ?? 0,
+			hasCsv: csvHref.startsWith("data:text/csv;charset=utf-8,"),
+		};
+	})()`);
+	assert.equal(m1.hasFewSentence, true, "2-election place kind shows few-elections sentence");
+	assert.equal(m1.hasTableFold, true, "2-election place kind must still include [data-trend-table-fold]");
+	assert.ok(m1.rowCount >= 4, "2-election place table must hold every party row");
+	assert.equal(m1.hasCsv, true, "2-election place kind must include a CSV download");
+});
