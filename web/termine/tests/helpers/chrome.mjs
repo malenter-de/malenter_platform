@@ -24,6 +24,8 @@ const EXTRA_MIME = {
  * Serve built `distDir` on 127.0.0.1 with an ephemeral port.
  * Optional `liveDatesPayload` (object or string) is served at `/api/v1/dates.json`;
  * pass `null` or `status: 500` via `liveDatesStatus` to simulate an unavailable live file.
+ * `webFonts: false` keeps the page in its fallback font: a web font that arrives after the
+ * first paint moves text by itself, which would hide or fake a shift caused by the script.
  */
 export async function startTermineServer(
 	distDir,
@@ -34,6 +36,7 @@ export async function startTermineServer(
 		liveDatesDelayMs = 0,
 		liveDatesGate = null,
 		builtDataDelayMs = 0,
+		webFonts = true,
 	} = {},
 ) {
 	const resolvedRoot = path.resolve(distDir);
@@ -66,6 +69,11 @@ export async function startTermineServer(
 
 			if (builtDataDelayMs > 0 && pathname.startsWith("/_data/dates.")) {
 				await sleep(builtDataDelayMs);
+			}
+
+			if (!webFonts && pathname.endsWith(".woff2")) {
+				res.writeHead(404).end();
+				return;
 			}
 
 			let rel = pathname.replace(/^\/+/, "");

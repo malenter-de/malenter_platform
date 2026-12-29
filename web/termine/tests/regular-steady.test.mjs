@@ -84,6 +84,7 @@ test("switch, block and day list keep their place when the data file arrives", a
 		const srv = await startTermineServer(outDir, {
 			liveDatesFile: path.join(apiDir, "dates.json"),
 			liveDatesDelayMs: 500,
+			webFonts: false,
 		});
 		const browser = await launchCdpBrowser(chromeBin);
 		try {
@@ -123,10 +124,7 @@ test("switch, block and day list keep their place when the data file arrives", a
 					assert.equal(late.count, after, at);
 					assert.ok(early.switch && early.list, `${at}: switch and list must be on the page`);
 					assert.deepEqual({ ...late, count: "" }, { ...early, count: "" }, `${at}: something moved`);
-					// The heading stands above everything the data changes: when it moves, the web font has arrived.
-					const shifts = (await browser.eval("window.__shifts")).filter(
-						(shift) => !shift.moved.some((m) => m.startsWith("cal-meta-line") || m.startsWith("cal-hero")),
-					);
+					const shifts = await browser.eval("window.__shifts");
 					const total = shifts.reduce((sum, s) => sum + s.value, 0);
 					const moved = shifts.flatMap((s) => s.moved).join("; ");
 					assert.ok(total < MAX_SHIFT, `${at}: layout shift ${total.toFixed(4)} (${moved})`);

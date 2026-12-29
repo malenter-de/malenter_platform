@@ -256,6 +256,10 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 		if (!chromeBin) return;
 		const axeBundle = await loadAxeCoreSource();
 		const srv = await startTermineServer(outDir, { liveDatesFile: path.join(apiDir, "dates.json") });
+		const fontlessSrv = await startTermineServer(outDir, {
+			liveDatesFile: path.join(apiDir, "dates.json"),
+			webFonts: false,
+		});
 		const browser = await launchCdpBrowser(chromeBin);
 		try {
 			await browser.setViewport(1280, 900);
@@ -272,7 +276,7 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 					}
 				}).observe({ type: 'layout-shift', buffered: true });`,
 			});
-			await browser.goto(`${srv.origin}/`);
+			await browser.goto(`${fontlessSrv.origin}/`);
 			await waitFor(browser, `Boolean(document.querySelector('[data-regular-block] a[data-event-tag]'))`);
 			await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 
@@ -299,6 +303,8 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 			);
 			assert.deepEqual(initialState.regularEvents, [runoutId, tourId, marketId]);
 			assert.equal(initialState.switchChecked, false);
+			await browser.goto(`${srv.origin}/`);
+			await waitFor(browser, `Boolean(document.querySelector('[data-regular-block] a[data-event-tag]'))`);
 
 			// Req 7: "Heute" and "Wochenende" have NO block on top; regular dates appear as compact lines after cards.
 			await browser.eval(`document.querySelector('[data-time-filter="heute"]')?.click()`);
@@ -441,6 +447,7 @@ test("Requirements 4–11, 13, 15, 17: SSR without script, interactive block/exc
 		} finally {
 			await browser.close();
 			await srv.close();
+			await fontlessSrv.close();
 		}
 	} finally {
 		await rm(tmp, { recursive: true, force: true });

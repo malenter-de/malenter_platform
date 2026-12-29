@@ -166,7 +166,10 @@ test("M4: /?zeit=heute and /?regelmaessig=1 show regular dates without data file
 					}
 				}).observe({ type: 'layout-shift', buffered: true });`,
 			});
-			const fastSrv = await startTermineServer(outDir, { liveDatesFile: path.join(apiDir, "dates.json") });
+			const fastSrv = await startTermineServer(outDir, {
+				liveDatesFile: path.join(apiDir, "dates.json"),
+				webFonts: false,
+			});
 			try {
 				for (const route of ["/?zeit=heute", "/?regelmaessig=1"]) {
 					await browser.goto(`${fastSrv.origin}${route}`);
