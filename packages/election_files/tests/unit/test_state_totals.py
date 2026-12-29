@@ -369,3 +369,160 @@ def test_total_wahlen_sh_csv_two_states_prefix_missing_cell_and_one_county(
     t_county = total_wahlen_sh_csv(p_county, companion=comp)
     assert t_county.totals == ()
     assert any(n.code == "sub_state_coverage_only" for n in t_county.notes)
+
+
+def test_state_workbook_and_csv_postal_basis_county_companion_and_unmapped_votes(
+    tmp_path: Path,
+) -> None:
+    """Guard unsplit/included/mixed postal bases, county-scoped companion, and unmapped codes."""
+    # 1. state_workbook without voters_postal column and without postal rows -> unsplit_postal_basis
+    wb_no_b2b: list[list[Any]] = [
+        ["Landtagswahl am 14.05.2020 - Endgültiges Ergebnis"],
+        [
+            "Landesschlüssel",
+            "Statistische Kennziffer",
+            "Gemeindename",
+            "Wahlberechtigte insgesamt",
+            "Wahlberechtigte mit Sperrvermerk",
+            "Wähler insgesamt",
+            "Ungültige Erststimmen",
+            "Gültige Erststimmen",
+            "ALP Erststimmen",
+            "BLP Erststimmen",
+            "Ungültige Zweitstimmen",
+            "Gültige Zweitstimmen",
+            "ALP Zweitstimmen",
+            "BLP Zweitstimmen",
+        ],
+        ["", "", "", "A", "A2", "B", "C", "D", "D1", "D2", "E", "F", "F1", "F2"],
+        ["910", "11001001", "Nordstadt", 200, 40, 120, 0, 120, 72, 48, 0, 120, 70, 50],
+        ["910", "12002001", "Osthausen", 250, 50, 140, 0, 140, 82, 58, 0, 140, 80, 60],
+    ]
+    t_wb_unsplit = total_state_workbook(_write_xlsx(tmp_path / "wb_unsplit.xlsx", wb_no_b2b))
+    bm_wb = _basis_map(t_wb_unsplit, "second_vote")
+    assert bm_wb["all"].districts == 2
+    assert bm_wb["ballot_box"].districts == 0 and bm_wb["ballot_box"].voters is None
+    assert bm_wb["postal"].districts == 0 and bm_wb["postal"].voters is None
+    assert any(n.code == "unsplit_postal_basis" for n in t_wb_unsplit.notes)
+
+    comp = _make_companion(tmp_path / "comp_guard.xlsx")
+    hdr_b2b = (
+        "Gemeinde/Amt Nr.;Wahlbezirk Nr.;Wahlbezirksart;Gemeinde;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte mit Wahlschein (A2);"
+        "Waehlende gesamt (B);Briefwaehlende (B2b);"
+        "Direktstimmen ungueltige (C);Direktstimmen gueltige (D);D1;D2;"
+        "Listenstimmen ungueltige (E);Listenstimmen gueltige (F);F1;F2"
+    )
+    # 2. CSV with postal included in ballot-box rows (no postal rows)
+    p_incl = tmp_path / "csv_included.csv"
+    p_incl.write_text(
+        "\n".join(
+            [
+                hdr_b2b,
+                "910110001001;11001001;STIMMBEZIRK;Nordstadt;200;40;120;20;0;120;70;50;0;120;68;52",
+                "910120002002;12002001;STIMMBEZIRK;Osthausen;250;50;140;30;0;140;80;60;0;140;78;62",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    t_incl = total_wahlen_sh_csv(p_incl, companion=comp)
+    bm_incl = _basis_map(t_incl, "second_vote")
+    assert bm_incl["all"].districts == 2
+    assert bm_incl["ballot_box"].districts == 0 and bm_incl["postal"].districts == 0
+    assert any(n.code == "postal_included_in_ballot_boxes" for n in t_incl.notes)
+
+    # 3. CSV with mixed postal basis (included ballot-box row + separate postal row)
+    p_mixed = tmp_path / "csv_mixed.csv"
+    p_mixed.write_text(
+        "\n".join(
+            [
+                hdr_b2b,
+                "910110001001;11001001;STIMMBEZIRK;Nordstadt;200;40;120;20;0;120;70;50;0;120;68;52",
+                "910120002002;12002001;STIMMBEZIRK;Osthausen;250;50;110;0;0;110;60;50;0;110;58;52",
+                "910120002002;12002901;BRIEFWAHLBEZIRK;Osthausen;0;0;30;30;0;30;18;12;0;30;17;13",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    t_mixed = total_wahlen_sh_csv(p_mixed, companion=comp)
+    bm_mixed = _basis_map(t_mixed, "second_vote")
+    assert bm_mixed["all"].districts == 3
+    assert bm_mixed["ballot_box"].districts == 0 and bm_mixed["postal"].districts == 0
+    assert any(n.code == "mixed_postal_basis" for n in t_mixed.notes)
+
+    # 4. CSV without voters_postal column and without postal rows -> unsplit_postal_basis
+    hdr_no_b2b = (
+        "Gemeinde/Amt Nr.;Wahlbezirk Nr.;Wahlbezirksart;Gemeinde;"
+        "Wahlberechtigte gesamt (A);Wahlberechtigte mit Wahlschein (A2);"
+        "Waehlende gesamt (B);"
+        "Direktstimmen ungueltige (C);Direktstimmen gueltige (D);D1;D2;"
+        "Listenstimmen ungueltige (E);Listenstimmen gueltige (F);F1;F2"
+    )
+    p_unsplit = tmp_path / "csv_unsplit.csv"
+    p_unsplit.write_text(
+        "\n".join(
+            [
+                hdr_no_b2b,
+                "910110001001;11001001;STIMMBEZIRK;Nordstadt;200;40;120;0;120;70;50;0;120;68;52",
+                "910120002002;12002001;STIMMBEZIRK;Osthausen;250;50;140;0;140;80;60;0;140;78;62",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    t_unsplit = total_wahlen_sh_csv(p_unsplit, companion=comp)
+    bm_unsplit = _basis_map(t_unsplit, "second_vote")
+    assert bm_unsplit["all"].districts == 2
+    assert bm_unsplit["ballot_box"].districts == 0 and bm_unsplit["postal"].districts == 0
+    assert any(n.code == "unsplit_postal_basis" for n in t_unsplit.notes)
+
+    # 5. Two-county CSV paired with a county-scoped companion -> omits totals
+    county_comp = _write_xlsx(
+        tmp_path / "county_comp.xlsx",
+        [
+            [
+                "Kreis",
+                "Regionalschlüssel",
+                "Feld",
+                "Wahlvorschlag Kurzbezeichnung",
+                "Wahlvorschlag Langbezeichnung",
+            ],
+            ["Nordkreis", "91011", "D1", "ALP", "Alpha Partei"],
+            ["", "", "D2", "BLP", "Beta Partei"],
+            ["Ostkreis", "91012", "D1", "ALP", "Alpha Partei"],
+            ["", "", "D2", "BLP", "Beta Partei"],
+        ],
+        sheet_name="Kreise",
+    )
+    p_two_c = tmp_path / "csv_county_comp.csv"
+    p_two_c.write_text(
+        "\n".join(
+            [
+                (
+                    "Gemeinde;Wahlbezirk Nr.;Wahlbezirksart;"
+                    "Wahlberechtigte gesamt (A);Wahlberechtigte mit Wahlschein (A2);"
+                    "Waehlende gesamt (B);Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2"
+                ),
+                "910110001001;11001001;STIMMBEZIRK;200;40;120;0;120;70;50",
+                "910120002002;12002001;STIMMBEZIRK;250;50;140;0;140;80;60",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    t_cc = total_wahlen_sh_csv(p_two_c, companion=county_comp)
+    assert t_cc.totals == ()
+    assert any(n.code == "sub_state_coverage_only" and "county" in n.message for n in t_cc.notes)
+
+    # 6. CSV with positive votes in an unmapped code column -> raises ElectionFileError
+    p_unmapped = tmp_path / "csv_unmapped.csv"
+    p_unmapped.write_text(
+        "\n".join(
+            [
+                hdr_b2b.replace(";D1;D2;", ";D1;D2;D9;"),
+                "910110001001;11001001;STIMMBEZIRK;Nordstadt;200;40;120;0;0;120;65;50;5;0;120;68;52",
+                "910120002002;12002001;STIMMBEZIRK;Osthausen;250;50;140;0;0;140;80;60;0;0;140;78;62",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError, match=r"has 5 votes.*no name in companion"):
+        total_wahlen_sh_csv(p_unmapped, companion=comp)
