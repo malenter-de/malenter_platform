@@ -19,16 +19,17 @@ asks for one.
 
 ## What is decided
 
-By Kyell, 2026-12-28.
+By Kyell, 2026-12-28, changed where a later date stands.
 
 | Question | Answer |
 |---|---|
 | For what? | One account for every part that takes contributions: the calendar first, later a blog, opinions, participation |
-| Who gets one? | Real, confirmed people, clubs and companies only |
-| How? | An admin invites, or releases an application with personal contact details, once |
-| Who may invite and release? | Admins only, at first Kyell alone. No vouching, no roles in between |
+| Who gets one? | For now everyone who signs up, as long as robots are kept out automatically (2026-12-29) |
+| How? | On an ordinary sign-up page, not by mail (2026-12-29) |
+| Who may contribute? | Only whoever has been given the right to, such as dates or a calendar of their own. Rights are set at the account: real, confirmed people, clubs and companies |
+| Who gives rights? | Admins only, at first Kyell alone. No vouching, no roles in between |
 | Which name is shown? | Always the real one. For an organisation its name, and the person who keeps the account only if they want |
-| Which region? | A tie to the district of Plön or Ostholstein, which the applicant gives a reason for. Ideally home or seat in the municipality of Malente, or in one next to it with a legitimate interest in Malente |
+| Which region? | A tie to the district of Plön or Ostholstein, which whoever asks for a right gives a reason for. Ideally home or seat in the municipality of Malente, or in one next to it with a legitimate interest in Malente |
 | Built or ready-made? | Ready-made, tested free software for signing in, accounts and all that belongs to them; nothing of it is invented here |
 | Where does it run? | From the start as a service of its own in containers, up to modern security demands and tested intensively |
 | Where is the personal data? | In a protected Postgres database, apart from the open data |
@@ -38,9 +39,10 @@ By Kyell, 2026-12-28.
 
 ```mermaid
 flowchart LR
-  P[Applicant] -->|application by mail| K[Admin, tailnet only]
-  K -->|account, groups, block| L[Login service<br/>konto.malenter.de]
-  P -->|invitation link, passkey| L
+  P[Anyone] -->|sign-up, passkey| W[Check against robots]
+  W --> L[Login service<br/>konto.malenter.de]
+  P -->|asks for a right| C
+  K[Admin, tailnet only] -->|rights, block| L
   L --- D[(Postgres of its own)]
   L -->|who, which organisation, which permissions| C[Calendar]
   L --> B[Blog]
@@ -53,15 +55,20 @@ flowchart LR
   guessed or stolen.
 - **Standard:** OpenID Connect. Every part of the platform asks the login
   service, none keeps accounts of its own, and the service can be replaced.
-- **An application** is a mail to the admin, outside the login service: name, address,
-  phone, the reason for the tie to the region. The admin checks it and makes the
-  account, once. **Why:** an account that does not exist cannot be let in by mistake,
-  and the service with the public door never holds address or phone.
-- **Permissions are groups:** released; own calendars; later what a part needs.
+- **Signing up** is open: name, user name, mail address, a passkey. The browser solves a
+  small task without a puzzle, the address has to be confirmed, and an account that is
+  not confirmed is deleted after 24 hours.
+- **A new account may do nothing but exist.** No check proves a human being, so nothing
+  a new account does is seen by anybody. That is what keeps robots harmless.
+- **Asking for a right** happens on a page of the platform: who one is, for which
+  organisation, phone, the reason for the tie to the region. The admin checks it, corrects
+  the name if need be, and sets the right at the account.
+- **Rights are groups:** enter dates; own calendars; later what a part needs.
 - **An account belongs to a person,** who is released to act for an organisation;
   the organisation's name is what stands in public. **Why:** a shared account has
   nobody behind it, and a new committee needs no new account.
-- **The name shown is the name checked:** nobody changes it but an admin.
+- **The name shown is the name checked,** when the first right is given. From sign-up on nobody
+  changes it but an admin.
 - **Blocking** ends every session and can take back everything the person
   entered, in every part.
 - **The admin's pages answer in the tailnet only,** the sign-in pages in public.
@@ -76,23 +83,24 @@ flowchart LR
 invented people; the tables, the trials and what they found are in
 [the research note](../research/accounts-2026-12.md). **Pocket ID is the
 recommendation, Keycloak the alternative; Kyell decides.** Pocket ID is lean, needs
-settings only, and passed everything that was tried. Its price is that one person
+settings only, and did what was asked in the trials; its sign-up page does tell whether an
+address has an account. Its price is that one person
 writes most of it, few review it, and no independent audit was found. Keycloak is the best
 reviewed by far, at seven times the memory or more and with many more settings. Whichever it is,
 the service asks for no more than it needs, and nobody keeps a copy of an identity
 card.
 
-## Rules for releasing people
+## Rules for giving rights
 
 The platform is independent, and one person decides who may speak on it. So the
-rules stand in public before the first application (proposal):
+rules stand in public before the first right is given (proposal):
 
 - The same questions for everyone: a real person with their real name, a tie to the
   region, reachable.
   **What someone thinks is no question and no reason.**
 - A refusal names its reason, and can be answered.
-- An application is deleted after 30 days at the latest, from the mailbox and by hand; what
-  the login service knows goes with the account.
+- What someone wrote to ask for a right is deleted 30 days after the answer; what the
+  login service knows goes with the account.
 - How a person was checked is noted in a word: known, called, visited, by letter.
 
 ## What the public sees
@@ -124,6 +132,6 @@ only through an organisation.
 | Step | Builds |
 |---|---|
 | 1. `ac-trial` | Done on 2026-12-29 but for the choice: [five tried, Pocket ID recommended](../research/accounts-2026-12.md) |
-| 2. `ac-login` | The chosen one with its Postgres on the platform's host: sign-in, invitation, organisations, blocking, deletion, mail, backup |
-| 3. `te-submit` | The first use: dates and calendars from released people |
+| 2. `ac-login` | The chosen one with its Postgres on the platform's host: open sign-up, the check against robots, sign-in, rights, blocking, deletion, mail, backup |
+| 3. `te-submit` | The first use: a page to ask for a right, then dates and calendars from whoever has it |
 | 4. later | Blog and participation. A ready-made participation platform signs people in through the same login ([ARCHITECTURE.md](../../ARCHITECTURE.md)) |

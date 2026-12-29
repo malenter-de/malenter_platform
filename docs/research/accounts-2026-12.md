@@ -6,9 +6,10 @@
 > GitHub repository, features from its documentation at the current release.
 > "Not found" means that the documentation names no such feature. What was
 > tried stands under "The trial" and "Logto, tried"; everything else is read, not
-> tested. "Second look" and "Third look" were added on the same day, as Kyell named
-> more of what matters to him. **The third look is the current result: Pocket ID,
-> with Keycloak as the runner-up.** The sections before it show how it came about.
+> tested. "Second look", "Third look" and "Fourth look" were added on the same day, as
+> Kyell named more of what matters to him. **The current result is Pocket ID, with
+> Keycloak as the runner-up:** the third look says why, the fourth how anyone can sign
+> up. The sections before them show how it came about.
 
 ## The candidates
 
@@ -236,6 +237,8 @@ not a wish, it is Keycloak.**
 
 ### The design that changes the question
 
+*Replaced the same day, see "Fourth look": Kyell does not want applications by mail.*
+
 Nobody applies inside the login service. A person writes a mail, Kyell checks, and
 makes the account on the product's own admin page. Every account that exists is a
 released one.
@@ -382,6 +385,71 @@ token that survived blocking (April 2026). So:
   design does not have. What stays is size and six critical advisories in a year.
 - **Rauthy** has the audit and the Rust, but people can rename themselves, and one
   person reviews and merges.
+
+## Fourth look: anyone may sign up, rights come after
+
+On 2026-12-29 Kyell decided against applications by mail: signing up is an ordinary
+page, open to everyone for now, as long as robots are kept out automatically and
+seriously. What a person may do, such as entering dates or a calendar of their own, is
+set at their account afterwards. This replaces "the design that changes the
+question" above; the rest of the third look still holds. **Pocket ID stays the
+recommendation and Keycloak the runner-up.**
+
+### What keeps robots out
+
+No single check proves a human being, so there are several, each ready-made:
+
+| Step | Stops | From |
+|---|---|---|
+| 1. The browser solves a small task before the page opens, about 0.4 s and without a puzzle | programs that send forms, floods of mail | [Anubis](https://github.com/TecharoHQ/anubis) 1.29.1, MIT, on our own server, no third party asked |
+| 2. A limit per address on the network | many accounts from one place | Pocket ID |
+| 3. The mail address must be confirmed; until then no part of the platform opens, and after 24 hours the account is deleted | invented addresses | Pocket ID |
+| 4. A passkey instead of a password | guessed and stolen passwords | Pocket ID |
+| 5. **A new account may do nothing.** Rights are given by an admin | everything that got through 1 to 4 | groups in Pocket ID |
+
+**The limit, plainly:** a robot that steers a real browser and reads a real mailbox
+passes 1 to 4. The browser of our own trial is one, and it did. So nothing that a new account
+can do by itself may ever be seen in public; step 5 is the wall, the others keep the
+list of accounts clean.
+
+Google's reCAPTCHA, the only check Keycloak brings along, is out: it hands every
+visitor's data to Google. Authentik brings a connection to Cap, which is free and
+runs on our own server; Anubis stands in front of any of the products.
+
+### Tried
+
+Pocket ID 3.5.0 with open sign-up and required confirmation, Anubis in front,
+same conditions as before, 2026-12-29.
+
+| Asked | Result |
+|---|---|
+| Twenty sign-ups by a program, also posing as a browser | all refused (401), no account, no mail |
+| Sign-up in a browser: name, user name, mail address, then a passkey | yes |
+| Unconfirmed address | only the account's own page; the calendar refuses |
+| Confirmed address | signs in, with no right in the token |
+| An admin gives a right, and takes it away | in the token at the next sign-in, and gone at the next one |
+| Many sign-ups from one place, past Anubis | refused after eight |
+| Unconfirmed account after its 24 hours | deleted by the hourly clean-up; the deadline was moved forward for the trial. Those still within theirs and the confirmed one stayed |
+| Admin interface through the public door | refused (403) by one rule in Anubis, even with a valid key |
+| Guessing who has an account | **the sign-up page tells:** "Email is already in use". Slowed by steps 1 and 2, not prevented |
+| Memory | Anubis 26 MB more |
+
+Anubis has to cover all pages, not the sign-up alone: the link on the sign-in page
+opens the sign-up without loading a page, and the form then fails. The address the
+calendar's server talks to stays open. Anubis is mostly one person's work as well
+(159 of its commits in twelve months, the next ten); if it fails, the wall of step 5 still stands.
+
+### What it changes
+
+- **The name is only claimed until a right is given.** Anyone can sign up as "Landrat". Nobody sees
+  it, since such an account publishes nothing. Whoever gives the right checks the
+  name and corrects it, and the person cannot change it afterwards.
+- **Asking for a right is a page of the platform, not of the login service:** who one
+  is, for which club, which tie to the region, a phone number. That is code of ours, but
+  it decides nothing: the admin sets the group in Pocket ID. It belongs to
+  `te-submit`, and its data is deleted 30 days after the answer.
+- **More accounts, more personal data:** also of people who never contribute. A confirmed account
+  that is never used needs a period after which it goes; Pocket ID has none that was found.
 
 Sources: the repositories
 [goauthentik/authentik](https://github.com/goauthentik/authentik),
