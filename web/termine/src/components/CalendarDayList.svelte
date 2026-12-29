@@ -2,7 +2,7 @@
 import { copy } from "../copy/index.ts";
 import { eventRoute } from "../i18n/pages.ts";
 import type { EventText, Feed, Source, Tag } from "../lib/api/types.ts";
-import type { DayGroup } from "../lib/calendar-logic.ts";
+import { type DayGroup, keyedDates } from "../lib/calendar-logic.ts";
 import {
 	formatDateTimeRange,
 	formatDayHeading,
@@ -118,7 +118,7 @@ function compactTags(slugs?: readonly string[]) {
 				</h2>
 
 				<ul class="cal-date-list">
-					{#each split.cards as d (d)}
+					{#each keyedDates(split.cards) as { key, date: d } (key)}
 						<DateCard
 							date={d}
 							eventText={textMap.get(d.event)}
@@ -135,7 +135,7 @@ function compactTags(slugs?: readonly string[]) {
 						/>
 					{/each}
 
-					{#each split.compactRegular as d (d)}
+					{#each keyedDates(split.compactRegular) as { key, date: d } (key)}
 						{@const isBuilt = builtEventSet.has(d.event)}
 						{@const villageLabel = formatVillageLabel(d.place?.village, villageLabels)}
 						{@const itemTags = compactTags(d.tags)}

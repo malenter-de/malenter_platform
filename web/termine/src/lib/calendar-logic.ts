@@ -260,6 +260,26 @@ export function filterPreparedDates(
 	return [...allTitleMatches, ...someTitleMatches, ...otherMatches];
 }
 
+/** `name`, and `name#2`, `name#3` ... for each further time the same name is asked for. */
+function numbered(seen: Map<string, number>, name: string): string {
+	const n = (seen.get(name) ?? 0) + 1;
+	seen.set(name, n);
+	return n === 1 ? name : `${name}#${n}`;
+}
+
+/**
+ * Dates with a key that names the date and not its object: when the data file arrives with
+ * the same dates, their cards stay on the page, and with them the keyboard focus. Two dates
+ * of one event in the same slot are told apart by their order.
+ */
+export function keyedDates(dates: readonly CalendarDate[]): { readonly key: string; readonly date: CalendarDate }[] {
+	const seen = new Map<string, number>();
+	return dates.map((date) => ({
+		key: numbered(seen, `${date.event}|${date.starts_on}|${date.starts_at ?? ""}`),
+		date,
+	}));
+}
+
 /** Group up to `limit` pre-sorted upcoming PreparedDate entries into day headings in O(limit). */
 export function groupPreparedDatesLimited(
 	entries: readonly PreparedDate[],
@@ -268,6 +288,8 @@ export function groupPreparedDatesLimited(
 ): DayGroup[] {
 	const tomorrowKey = addDaysToDateKey(todayKey, 1);
 	const groups: DayGroup[] = [];
+	// A search sorts by hits, so a day can come more than once.
+	const seenDays = new Map<string, number>();
 	let currentDay = "";
 	let currentDates: CalendarDate[] = [];
 	let shown = 0;
@@ -277,7 +299,7 @@ export function groupPreparedDatesLimited(
 		if (entry.displayDay !== currentDay) {
 			if (currentDay) {
 				groups.push({
-					groupKey: `${currentDay}#${groups.length}`,
+					groupKey: numbered(seenDays, currentDay),
 					dayKey: currentDay,
 					isToday: currentDay === todayKey,
 					isTomorrow: currentDay === tomorrowKey,
@@ -293,7 +315,7 @@ export function groupPreparedDatesLimited(
 	}
 	if (currentDay) {
 		groups.push({
-			groupKey: `${currentDay}#${groups.length}`,
+			groupKey: numbered(seenDays, currentDay),
 			dayKey: currentDay,
 			isToday: currentDay === todayKey,
 			isTomorrow: currentDay === tomorrowKey,

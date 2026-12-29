@@ -6,6 +6,7 @@ import {
 	buildMonthDayMap,
 	getBerlinTimeHHMM,
 	getMonthGrid,
+	keyedDates,
 	monthHasDates,
 } from "../lib/calendar-logic.ts";
 import { formatDayHeading, formatMonthHeading, getWeekdayHeaders } from "../lib/format.ts";
@@ -210,7 +211,7 @@ function entryPrefix(d: CalendarDate): string {
 		</h3>
 		{#if selectedDayDates.length > 0}
 			<ul class="cal-date-list">
-				{#each selectedDayDates as d (d)}
+				{#each keyedDates(selectedDayDates) as { key, date: d } (key)}
 					<DateCard
 						date={d}
 						eventText={textMap?.get(d.event)}

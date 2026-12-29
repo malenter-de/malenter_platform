@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture, writeFixtureBundle } from "./helpers/fixture.mjs";
-import { waitFor } from "./helpers/wait.mjs";
+import { waitFor, waitForSearch } from "./helpers/wait.mjs";
 
 const astroTmp = path.join(pkgRoot, ".astro");
 const MAX_SHIFT = 0.01;
@@ -142,6 +142,78 @@ test("switch, block and day list keep their place when the data file arrives", a
 				}
 			}
 		} finally {
+			await browser.close();
+			await srv.close();
+		}
+	} finally {
+		await rm(tmp, { recursive: true, force: true });
+	}
+});
+
+test("keyboard focus stays on its card when the data file arrives, also with a new day before it", async (t) => {
+	const chromeBin = findHeadlessChrome();
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+	await mkdir(astroTmp, { recursive: true });
+	const tmp = await mkdtemp(path.join(astroTmp, "test-steady-focus-"));
+	const apiDir = path.join(tmp, "api");
+	const outDir = path.join(tmp, "dist");
+	try {
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmp, "instance.toml"));
+		const bundle = crowdedFixture();
+		// Built without the dates of the third day, which the live file brings back.
+		const live = structuredClone(bundle.dates);
+		bundle.dates.dates = bundle.dates.dates.filter((d) => d.starts_on !== "2026-05-17");
+		writeFixtureBundle(apiDir, bundle);
+		const res = runTermineBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+
+		let sendLive = () => {};
+		let gate = Promise.resolve();
+		const srv = await startTermineServer(outDir, {
+			liveDatesPayload: live,
+			// Asked at every request: each page below waits at a gate of its own.
+			liveDatesGate: () => gate,
+		});
+		const browser = await launchCdpBrowser(chromeBin);
+		try {
+			await browser.send("Page.addScriptToEvaluateOnNewDocument", {
+				source: `const plainFetch = window.fetch; window.fetch = async (...args) => {
+					const res = await plainFetch(...args);
+					if (String(args[0]).includes('/api/v1/dates.json')) setTimeout(() => { window.__liveSeen = true; }, 300);
+					return res;
+				};`,
+			});
+			for (const [route, link] of [
+				["/", '[data-day-list] [data-event-id="42000000-0000-4000-8000-000000000015"] a'],
+				["/?regelmaessig=1", '[data-day-list] [data-event-id="42000000-0000-4000-8000-000000000015"] a'],
+				["/?zeit=heute", '[data-day-list] [data-event-id="43000000-0000-4000-8000-000000000000"] a'],
+				[
+					"/?ansicht=monat&monat=2026-05&tag=2026-05-20",
+					'[data-selected-day-panel] [data-event-id="42000000-0000-4000-8000-000000000015"] a',
+				],
+			]) {
+				gate = new Promise((resolve) => {
+					sendLive = resolve;
+				});
+				await browser.goto(`${srv.origin}${route}`);
+				await waitForSearch(browser);
+				await waitFor(browser, `Boolean(document.querySelector(${JSON.stringify(link)}))`);
+				const focus = `document.activeElement === window.__link && window.__link.isConnected`;
+				await browser.eval(`(() => {
+					window.__link = document.querySelector(${JSON.stringify(link)});
+					window.__link.focus();
+				})()`);
+				assert.equal(await browser.eval(focus), true, `${route}: the link takes the focus`);
+				sendLive();
+				await waitFor(browser, `window.__liveSeen === true`);
+				await browser.eval("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+				assert.equal(await browser.eval(focus), true, `${route}: the focus was lost when the data arrived`);
+			}
+		} finally {
+			sendLive();
 			await browser.close();
 			await srv.close();
 		}

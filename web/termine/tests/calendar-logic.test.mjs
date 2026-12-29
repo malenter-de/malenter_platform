@@ -467,3 +467,12 @@ test("L5: buildMonthDayMap places multi-day events into every spanned cell of th
 	assert.equal(calendarLogic.monthHasDates(fixture.dates.dates, "2026-05"), true);
 	assert.equal(calendarLogic.monthHasDates(fixture.dates.dates, "2026-07"), false);
 });
+
+test("a card's key names its date, not its object, and tells two dates in one slot apart", () => {
+	const slot = { event: "a", starts_on: "2026-05-20", starts_at: "2026-05-20T17:00:00+02:00" };
+	const untimed = { event: "a", starts_on: "2026-05-20", starts_at: null };
+	const keys = (dates) => calendarLogic.keyedDates(dates).map((entry) => entry.key);
+	const first = keys([slot, { ...slot }, untimed]);
+	assert.equal(new Set(first).size, 3);
+	assert.deepEqual(keys(structuredClone([slot, slot, untimed])), first);
+});
