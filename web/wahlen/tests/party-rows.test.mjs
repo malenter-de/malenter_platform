@@ -6,10 +6,11 @@
 // folded rest with count and share; and shared bar/change scales starting at 0.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { findingsDe } from "../src/copy/findings-de.ts";
 import { buildCountingBasisModel } from "../src/lib/counting-basis.ts";
 import { computePartyRowsLayout } from "../src/lib/party-rows-layout.ts";
 import { buildPartyRowsModel } from "../src/lib/party-rows-models.ts";
@@ -345,4 +346,43 @@ test("M2: PartyRows surfaces sparkline reference-area legend entries including a
 	assert.equal(modelEn.sparklineReferenceAreas?.length, 1);
 	assert.match(modelEn.sparklineReferenceAreas?.[0]?.legendText ?? "", /Republic/);
 	assert.match(modelEn.sparklineReferenceAreas?.[0]?.legendText ?? "", /CDU\/CSU/);
+});
+
+test("L3 (Req 8): no unused findings copy keys, dead bar selectors in global.css, or unused PlacesTable prop", async () => {
+	async function collectSrc(dir, out = []) {
+		for (const entry of await readdir(dir, { withFileTypes: true })) {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) await collectSrc(full, out);
+			else if (/\.(ts|svelte|astro|css)$/.test(entry.name)) out.push(full);
+		}
+		return out;
+	}
+	const srcFiles = await collectSrc(path.join(pkgRoot, "src"));
+	const consumerContents = (
+		await Promise.all(
+			srcFiles.filter((f) => !f.includes(`${path.sep}copy${path.sep}findings-`)).map((f) => readFile(f, "utf8")),
+		)
+	).join("\n");
+
+	const unusedKeys = [];
+	for (const group of ["basis", "sentences", "rows"]) {
+		for (const key of Object.keys(findingsDe[group])) {
+			if (!new RegExp(`\\b${key}\\b`).test(consumerContents)) unusedKeys.push(`${group}.${key}`);
+		}
+	}
+	assert.deepEqual(unusedKeys, [], `Unused findings copy keys: ${unusedKeys.join(", ")}`);
+
+	const globalCss = await readFile(path.join(pkgRoot, "src/styles/global.css"), "utf8");
+	assert.doesNotMatch(
+		globalCss,
+		/\.bar-(?:mark|fill|track-wrap)\b/,
+		"global.css still styles deleted ResultBars classes",
+	);
+
+	const placesTable = await readFile(path.join(pkgRoot, "src/components/PlacesTable.svelte"), "utf8");
+	assert.doesNotMatch(
+		placesTable,
+		/\bcsvIncludesFoldedNote\b/,
+		"PlacesTable still carries unused csvIncludesFoldedNote prop",
+	);
 });
