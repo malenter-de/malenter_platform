@@ -201,27 +201,29 @@ const regularSummaries = $derived.by(() => {
 	return buildRegularEventSummaries(filteredRegularDates, allRegularByEvent, todayKey);
 });
 
+const activeRegularIds = $derived(new Set(regularSummaries.map((s) => s.event)));
+
 const listPrepared = $derived.by(() => {
 	if (ansicht !== "liste") return [];
 	if (!showRegularBlock) return filteredPrepared;
-	return filteredPrepared.filter((e) => !isRegularDate(e.date) || isRegularException(e.date, todayKey));
+	return filteredPrepared.filter(
+		(e) => !isRegularDate(e.date) || isRegularException(e.date, todayKey) || !activeRegularIds.has(e.date.event),
+	);
 });
 
-const nonRegularFilteredCount = $derived.by(() => {
-	let count = 0;
-	for (let i = 0; i < filteredPrepared.length; i += 1) {
-		if (!isRegularDate(filteredPrepared[i].date)) count += 1;
-	}
-	return count;
-});
-
-const compactRegularEventCount = $derived.by(() => {
-	if (!compactRegularMode) return 0;
+const compactCounts = $derived.by(() => {
+	if (!compactRegularMode) return { cards: 0, regularEvents: 0 };
+	let cards = 0;
 	const ids = new Set<string>();
-	for (let i = 0; i < filteredRegularDates.length; i += 1) {
-		ids.add(filteredRegularDates[i].event);
+	for (let i = 0; i < filteredPrepared.length; i += 1) {
+		const d = filteredPrepared[i].date;
+		if (!isRegularDate(d) || isRegularException(d, todayKey)) {
+			cards += 1;
+		} else {
+			ids.add(d.event);
+		}
 	}
-	return ids.size;
+	return { cards, regularEvents: ids.size };
 });
 
 const subscribeSelectedDates = $derived.by(() => {
@@ -264,12 +266,13 @@ const hitCountText = $derived.by(() => {
 	const activeRegularCount = showRegularBlock
 		? regularSummaries.length
 		: compactRegularMode
-			? compactRegularEventCount
+			? compactCounts.regularEvents
 			: 0;
+	const listCardCount = showRegularBlock ? listPrepared.length : compactCounts.cards;
 	if (!fullDatasetLoaded && !hasActiveFilter && remainingUpcomingCount > 0) {
 		return formatRegularHitCount({
 			locale,
-			otherCount: nonRegularFilteredCount,
+			otherCount: listCardCount,
 			regularEventCount: activeRegularCount,
 			windowed: { shown: listPrepared.length, total: totalUpcomingCount },
 		});
@@ -277,7 +280,7 @@ const hitCountText = $derived.by(() => {
 	if (ansicht === "liste" && !regelmaessig && activeRegularCount > 0) {
 		return formatRegularHitCount({
 			locale,
-			otherCount: nonRegularFilteredCount,
+			otherCount: listCardCount,
 			regularEventCount: activeRegularCount,
 		});
 	}

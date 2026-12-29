@@ -4,13 +4,7 @@
 
 import type { Locale } from "../shared/locales.ts";
 import type { CalendarDate } from "./api/types.ts";
-import {
-	addDaysToDateKey,
-	compareDatesWithinDay,
-	deCollator,
-	getBerlinTimeHHMM,
-	getEffectiveEndOn,
-} from "./date-keys.ts";
+import { addDaysToDateKey, compareDatesWithinDay, deCollator, getEffectiveEndOn } from "./date-keys.ts";
 import { formatRegularRhythm } from "./regular-rhythm.ts";
 
 export const REGULAR_EXCEPTION_DAYS = 14;
@@ -38,9 +32,12 @@ export function isRegularDate(d: CalendarDate): boolean {
 export function isRegularException(d: CalendarDate, todayKey: string): boolean {
 	if (!isRegularDate(d)) return false;
 	if (getEffectiveEndOn(d) < todayKey) return false;
+	const isExceptionKind = d.status === "cancelled" || d.status === "withdrawn" || d.change !== null;
+	if (!isExceptionKind) return false;
 	const cutoff = addDaysToDateKey(todayKey, REGULAR_EXCEPTION_DAYS);
-	if (d.starts_on > cutoff) return false;
-	return d.status === "cancelled" || d.status === "withdrawn" || d.change !== null;
+	if (d.starts_on <= cutoff) return true;
+	const oldDay = d.change?.starts_on ?? null;
+	return oldDay !== null && oldDay >= todayKey && oldDay <= cutoff;
 }
 
 /**
@@ -118,18 +115,18 @@ export function buildRegularEventSummaries(
 	const summaries: RegularEventSummary[] = [];
 	for (const [eventId, matched] of grouped) {
 		const activeMatched = matched.filter((d) => d.status !== "cancelled" && d.status !== "withdrawn");
-		const pickFrom = activeMatched.length > 0 ? activeMatched : matched;
-		const nextDate = pickFrom[0];
+		if (activeMatched.length === 0) continue;
+		const nextDate = activeMatched[0];
 		const nextThreeDates: CalendarDate[] = [];
 		const seenDays = new Set<string>();
-		for (let i = 0; i < pickFrom.length && nextThreeDates.length < 3; i += 1) {
-			const cand = pickFrom[i];
+		for (let i = 0; i < activeMatched.length && nextThreeDates.length < 3; i += 1) {
+			const cand = activeMatched[i];
 			if (!seenDays.has(cand.starts_on)) {
 				seenDays.add(cand.starts_on);
 				nextThreeDates.push(cand);
 			}
 		}
-		const rhythmDates = allRegularByEvent.get(eventId) ?? pickFrom;
+		const rhythmDates = allRegularByEvent.get(eventId) ?? activeMatched;
 		summaries.push({
 			event: eventId,
 			title: nextDate.title,
@@ -148,13 +145,6 @@ export function buildRegularEventSummaries(
 	summaries.sort((a, b) => {
 		if (a.nextDate.starts_on !== b.nextDate.starts_on) {
 			return a.nextDate.starts_on < b.nextDate.starts_on ? -1 : 1;
-		}
-		const aTime = a.nextDate.starts_at ? getBerlinTimeHHMM(a.nextDate.starts_at) : "";
-		const bTime = b.nextDate.starts_at ? getBerlinTimeHHMM(b.nextDate.starts_at) : "";
-		if (aTime !== bTime) {
-			if (aTime === "") return -1;
-			if (bTime === "") return 1;
-			return aTime < bTime ? -1 : 1;
 		}
 		const titleCmp = deCollator.compare(a.title, b.title);
 		if (titleCmp !== 0) return titleCmp;

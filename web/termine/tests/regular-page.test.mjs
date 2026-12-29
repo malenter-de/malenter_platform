@@ -23,11 +23,14 @@ function addDays(dateKey, delta) {
 
 function buildRegularMunicipalityBundle() {
 	const bundle = generateFixture(FIXTURE_NOW);
-	// Add a topic carried ONLY by a regular event (Requirement 17).
-	bundle.dates.tags.push({
-		slug: "fuehrungen-natur",
-		name: { de: "Führungen und Natur", en: "Guided tours and nature" },
-	});
+	// Add a topic carried ONLY by a regular event (Requirement 17) without mutating shared TAG_DEFS.
+	bundle.dates.tags = [
+		...bundle.dates.tags,
+		{
+			slug: "fuehrungen-natur",
+			name: { de: "Führungen und Natur", en: "Guided tours and nature" },
+		},
+	];
 	// Add ohne-regelmaessiges directly after alles in group "all" (Requirement 13).
 	const alles = bundle.feeds.feeds[0];
 	bundle.feeds.feeds.splice(1, 0, {

@@ -77,6 +77,29 @@ function parseDateParts(dateKey: string): [number, number, number] {
 	return [y, m, d];
 }
 
+function dateKeyToDayNumber(dateKey: string): number {
+	const [y, m, d] = parseDateParts(dateKey);
+	return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+}
+
+/** Count calendar days in [earliestDay, latestDay] whose ISO weekday is in `weekdays` in O(1). */
+function countMatchingDaysInSpan(earliestDay: string, latestDay: string, weekdays: readonly number[]): number {
+	const totalDays = dateKeyToDayNumber(latestDay) - dateKeyToDayNumber(earliestDay) + 1;
+	if (totalDays <= 0) return 0;
+	const fullWeeks = Math.floor(totalDays / 7);
+	const remainder = totalDays % 7;
+	let count = fullWeeks * weekdays.length;
+	if (remainder > 0) {
+		const allowed = new Set(weekdays);
+		const startWd = getIsoWeekday(earliestDay);
+		for (let i = 0; i < remainder; i += 1) {
+			const wd = ((startWd - 1 + i) % 7) + 1;
+			if (allowed.has(wd)) count += 1;
+		}
+	}
+	return count;
+}
+
 function parseHHMM(hhmm: string): [number, number] {
 	const [h, m] = hhmm.split(":").map((v) => Number.parseInt(v, 10));
 	return [h, m];
@@ -134,12 +157,12 @@ function joinList(items: readonly string[], locale: Locale): string {
 	return `${items.slice(0, -1).join(", ")}${conj}${items[items.length - 1]}`;
 }
 
-function formatWeekdayPhrase(weekdays: readonly number[], locale: Locale): string {
+function formatWeekdayPhrase(weekdays: readonly number[], locale: Locale, allowDailyShorthand: boolean): string {
 	const names = locale === "de" ? DE_WEEKDAYS : EN_WEEKDAYS;
-	if (weekdays.length === 7) {
+	if (allowDailyShorthand && weekdays.length === 7) {
 		return locale === "de" ? "täglich" : "daily";
 	}
-	if (weekdays.length === 6) {
+	if (allowDailyShorthand && weekdays.length === 6) {
 		const present = new Set(weekdays);
 		for (let wd = 1; wd <= 7; wd += 1) {
 			if (!present.has(wd)) {
@@ -148,6 +171,7 @@ function formatWeekdayPhrase(weekdays: readonly number[], locale: Locale): strin
 		}
 	}
 	if (
+		allowDailyShorthand &&
 		weekdays.length === 5 &&
 		weekdays[0] === 1 &&
 		weekdays[1] === 2 &&
@@ -200,10 +224,14 @@ export function formatRegularRhythm(upcomingDates: readonly CalendarDate[], toda
 	const source = active.length > 0 ? active : upcomingDates;
 
 	const timesByWeekday = new Map<number, Set<string>>();
+	const uniqueDays = new Set<string>();
 	let earliestDay = source[0].starts_on;
+	let latestDay = source[0].starts_on;
 	for (let i = 0; i < source.length; i += 1) {
 		const d = source[i];
+		uniqueDays.add(d.starts_on);
 		if (d.starts_on < earliestDay) earliestDay = d.starts_on;
+		if (d.starts_on > latestDay) latestDay = d.starts_on;
 		const wd = getIsoWeekday(d.starts_on);
 		let set = timesByWeekday.get(wd);
 		if (!set) {
@@ -214,7 +242,11 @@ export function formatRegularRhythm(upcomingDates: readonly CalendarDate[], toda
 	}
 
 	const weekdays = [...timesByWeekday.keys()].sort((a, b) => a - b);
-	const weekdayPhrase = formatWeekdayPhrase(weekdays, locale);
+	// "täglich", "täglich außer ..." and "montags bis freitags" only where the event
+	// actually occurs on at least 80% of those weekdays across its span (allowing holidays).
+	const expectedDays = countMatchingDaysInSpan(earliestDay, latestDay, weekdays);
+	const allowDailyShorthand = expectedDays > 0 && uniqueDays.size / expectedDays >= 0.8;
+	const weekdayPhrase = formatWeekdayPhrase(weekdays, locale, allowDailyShorthand);
 
 	let anyVariesWithinDay = false;
 	const singleTimeByDay = new Map<number, string>();
@@ -255,7 +287,7 @@ export function formatRegularRhythm(upcomingDates: readonly CalendarDate[], toda
 		}
 		base = groups
 			.map((grp) => {
-				const wdText = formatWeekdayPhrase(grp.weekdays, locale);
+				const wdText = formatWeekdayPhrase(grp.weekdays, locale, false);
 				const timeText = formatTimeSignature(grp.sig, locale);
 				return timeText ? `${wdText} ${timeText}` : wdText;
 			})

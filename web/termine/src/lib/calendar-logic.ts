@@ -349,7 +349,6 @@ export function selectInitialSsrWindow(
 	const fullFeedCounts = Object.fromEntries(countUpcomingByFeed(allUpcoming));
 	const upcomingTagSlugSet = new Set<string>();
 	const regularUpcoming: CalendarDate[] = [];
-	const listUpcomingPrepared: PreparedDate[] = [];
 	for (let i = 0; i < prepared.length; i += 1) {
 		const entry = prepared[i];
 		if (entry.displayDay === null) continue;
@@ -361,16 +360,21 @@ export function selectInitialSsrWindow(
 		}
 		if (isRegularDate(d)) {
 			regularUpcoming.push(d);
-			if (isRegularException(d, todayKey)) {
-				listUpcomingPrepared.push(entry);
-			}
-		} else {
-			listUpcomingPrepared.push(entry);
 		}
 	}
 
 	const regularByEvent = groupUpcomingByEventId(regularUpcoming);
 	const initialRegularSummaries = buildRegularEventSummaries(regularUpcoming, regularByEvent, todayKey);
+	const activeRegularIds = new Set(initialRegularSummaries.map((s) => s.event));
+	const listUpcomingPrepared: PreparedDate[] = [];
+	for (let i = 0; i < prepared.length; i += 1) {
+		const entry = prepared[i];
+		if (entry.displayDay === null) continue;
+		const d = entry.date;
+		if (!isRegularDate(d) || isRegularException(d, todayKey) || !activeRegularIds.has(d.event)) {
+			listUpcomingPrepared.push(entry);
+		}
+	}
 	const listGroups = groupPreparedDatesLimited(listUpcomingPrepared, todayKey, listUpcomingPrepared.length);
 	const totalUpcomingCount = listUpcomingPrepared.length;
 
