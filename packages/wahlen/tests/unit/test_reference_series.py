@@ -326,3 +326,63 @@ def test_reference_series_respects_gaps_and_unresolved_dates_on_joined() -> None
     assert direct_pt["joined"] is False
     assert direct_pt["break_reason"] is not None
     assert direct_pt["break_reason"] != REASON_MISSING_ELECTION_BETWEEN.to_dict()
+
+
+def test_refused_basis_against_area_speaks_of_areas_not_elections() -> None:
+    """Basis refusals in ``against[]`` speak of the two areas, never of two elections."""
+    from types import SimpleNamespace
+
+    from wahlen.references_compare import (
+        _compare_against_municipality,
+        _compare_against_reference,
+    )
+
+    reg = _make_registry()
+    prep_ref = prepare_reference(_make_ref(date(2025, 2, 23)), reg)
+    own_opt = SimpleNamespace(party_key="partei-a", votes=50)
+    own_without_postal = SimpleNamespace(
+        basis="without_postal",
+        contest=SimpleNamespace(kind="second_vote"),
+        valid=100,
+    )
+    own_postal = SimpleNamespace(
+        basis="postal",
+        contest=SimpleNamespace(kind="second_vote"),
+        valid=100,
+    )
+    muni_all = SimpleNamespace(
+        basis="all",
+        contest=SimpleNamespace(kind="second_vote"),
+        valid=200,
+        by_party={},
+    )
+
+    entries = [
+        _compare_against_reference(
+            own_opt,  # type: ignore[arg-type]
+            own_without_postal,  # type: ignore[arg-type]
+            ref=prep_ref,
+            own_refusal=None,
+        ),
+        _compare_against_reference(
+            own_opt,  # type: ignore[arg-type]
+            own_postal,  # type: ignore[arg-type]
+            ref=prep_ref,
+            own_refusal=None,
+        ),
+        _compare_against_municipality(
+            own_opt,  # type: ignore[arg-type]
+            own_without_postal,  # type: ignore[arg-type]
+            municipality_ars="910010001001",
+            muni_contest=muni_all,  # type: ignore[arg-type]
+            own_refusal=None,
+        ),
+    ]
+    for entry in entries:
+        assert entry["points"] is None
+        reason = entry["reason"]
+        assert reason is not None
+        assert "Wahlen" not in reason["de"]
+        assert "elections" not in reason["en"].lower()
+        assert "Gebiet" in reason["de"]
+        assert "area" in reason["en"].lower()
