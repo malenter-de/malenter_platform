@@ -1,9 +1,9 @@
 // Single bundled client module for interactive TrendPanels, LineChart, and
 // PlacesStripChart. The server draws every SVG, caption, readout, and formatted
 // number; this script only toggles hidden, disabled, aria-*, tabindex, inert,
-// open (extra-party fold), CSS classes, and polite live-region announcements
-// from server-rendered data-announce* attributes. Zero arithmetic, zero number
-// formatting, zero fetches, zero dependencies.
+// CSS classes, and polite live-region announcements from server-rendered
+// data-announce* attributes. Zero arithmetic, zero number formatting, zero
+// fetches, zero dependencies.
 
 import { nearestDot } from "../lib/nearest-dot.ts";
 
@@ -24,11 +24,7 @@ function adjacentKey(keys: readonly string[], current: string, direction: "prev"
 function initChartScope(scope: HTMLElement): void {
 	const liveEl = scope.querySelector<HTMLElement>("[data-chart-live]");
 	const readoutPanels = [...scope.querySelectorAll<HTMLElement>("[data-chart-readout]")];
-	const firstSvgTargets = [
-		...scope.querySelectorAll<SVGGElement>("[data-chart-unit-panel='share'] .chart-svg-wide [data-chart-year-target]"),
-	];
-	const fallbackTargets = [...scope.querySelectorAll<SVGGElement>(".chart-svg-wide [data-chart-year-target]")];
-	const targetSource = firstSvgTargets.length > 0 ? firstSvgTargets : fallbackTargets;
+	const targetSource = [...scope.querySelectorAll<SVGGElement>(".chart-svg-wide [data-chart-year-target]")];
 	const yearKeys = targetSource.map((el) => el.dataset.chartYearTarget ?? "").filter((k) => k.length > 0);
 	const dateByKey = new Map<string, string>(
 		targetSource.map((el) => [el.dataset.chartYearTarget ?? "", el.dataset.chartYearDate ?? ""]),
@@ -38,7 +34,6 @@ function initChartScope(scope: HTMLElement): void {
 		readoutPanels.find((p) => p.classList.contains("is-active"))?.dataset.chartReadout ?? yearKeys.at(-1) ?? "";
 	let committedYear = activeYear;
 	let activeParty: string | null = null;
-	let lineUnit: "share" | "votes" = "share";
 
 	const announce = (text: string | undefined) => {
 		if (!liveEl || !text) return;
@@ -100,7 +95,7 @@ function initChartScope(scope: HTMLElement): void {
 		if (nextBtn) nextBtn.disabled = nextWillDisable;
 
 		if (shouldAnnounce && activePanel) {
-			announce(lineUnit === "votes" ? activePanel.dataset.announceVotes : activePanel.dataset.announceShare);
+			announce(activePanel.dataset.announce);
 		}
 	};
 
@@ -110,31 +105,13 @@ function initChartScope(scope: HTMLElement): void {
 		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-party-btn]")) {
 			btn.setAttribute("aria-pressed", btn.dataset.chartPartyBtn === partyKey ? "true" : "false");
 		}
-		for (const el of scope.querySelectorAll<Element>("[data-series-party], [data-readout-party], [data-gl-party]")) {
+		for (const el of scope.querySelectorAll<Element>("[data-series-party], [data-readout-party]")) {
 			const htmlEl = el as HTMLElement | SVGElement;
-			const own = htmlEl.dataset.seriesParty ?? htmlEl.dataset.readoutParty ?? htmlEl.dataset.glParty ?? "";
+			const own = htmlEl.dataset.seriesParty ?? htmlEl.dataset.readoutParty ?? "";
 			const dimmed = Boolean(partyKey && own !== partyKey);
 			const highlighted = Boolean(partyKey && own === partyKey);
 			htmlEl.classList.toggle("is-dimmed", dimmed);
 			htmlEl.classList.toggle("is-highlighted", highlighted);
-			if (highlighted) {
-				const extraFold = htmlEl.closest<HTMLDetailsElement>("details[data-narrow-extra-series]");
-				if (extraFold) extraFold.open = true;
-			}
-		}
-		announce(announceText);
-	};
-
-	const setLineUnit = (unit: "share" | "votes", announceText?: string) => {
-		lineUnit = unit;
-		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-unit-btn]")) {
-			btn.setAttribute("aria-pressed", btn.dataset.chartUnitBtn === unit ? "true" : "false");
-		}
-		for (const panel of scope.querySelectorAll<HTMLElement>("[data-chart-unit-panel]")) {
-			panel.hidden = panel.dataset.chartUnitPanel !== unit;
-		}
-		for (const el of scope.querySelectorAll<HTMLElement>("[data-chart-unit-el]")) {
-			el.hidden = el.dataset.chartUnitEl !== unit;
 		}
 		announce(announceText);
 	};
@@ -196,11 +173,6 @@ function initChartScope(scope: HTMLElement): void {
 			if (activeParty === key) setParty(null, chipsWrap?.dataset.announceClear);
 			else setParty(key, btn.dataset.announceSelect);
 		});
-	}
-
-	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-chart-unit-btn]")) {
-		const unit = btn.dataset.chartUnitBtn === "votes" ? "votes" : "share";
-		btn.addEventListener("click", () => setLineUnit(unit, btn.dataset.announce));
 	}
 }
 

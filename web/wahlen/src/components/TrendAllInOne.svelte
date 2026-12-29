@@ -56,7 +56,7 @@ const wideLayout = $derived(
 
 const narrowLayout = $derived(
 	computeLineChartLayout(model.allInOneSeries, {
-		width: 310,
+		width: 280,
 		height: 260,
 		padLeft: 26,
 		padRight: 96,

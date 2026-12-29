@@ -131,6 +131,12 @@ export const findingsDe = {
 			"1 weiterer Wahlvorschlag blieb bei jeder Wahl unter 5\u00A0%. Er steht in Tabelle und CSV-Datei.",
 		foldedOnlyPlural:
 			"{count} weitere Wahlvorschläge blieben bei jeder Wahl unter 5\u00A0%. Sie stehen in Tabelle und CSV-Datei.",
+		endedAndFoldedBothSingular:
+			"1 früher angetretener Wahlvorschlag und 1 weiterer unter 5\u00A0% stehen in Tabelle und CSV-Datei.",
+		endedAndFoldedEndedSingular:
+			"1 früher angetretener Wahlvorschlag und {folded} weitere unter 5\u00A0% stehen in Tabelle und CSV-Datei.",
+		endedAndFoldedFoldedSingular:
+			"{ended} früher angetretene Wahlvorschläge und 1 weiterer unter 5\u00A0% stehen in Tabelle und CSV-Datei.",
 		endedAndFolded:
 			"{ended} früher angetretene Wahlvorschläge und {folded} weitere unter 5\u00A0% stehen in Tabelle und CSV-Datei.",
 		allKindElectionsHeading: "Alle {kindsPlural}",

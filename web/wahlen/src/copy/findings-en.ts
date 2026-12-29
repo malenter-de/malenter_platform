@@ -131,6 +131,12 @@ export const findingsEn: FindingsCopy = {
 		endedOnlyPlural: "{count} earlier options that no longer stood are in the table.",
 		foldedOnlySingular: "1 further option stayed below 5% in every election. It is in the table and CSV.",
 		foldedOnlyPlural: "{count} further options stayed below 5% in every election. They are in the table and CSV.",
+		endedAndFoldedBothSingular:
+			"1 earlier option that no longer stood and 1 further option below 5% are in the table and CSV.",
+		endedAndFoldedEndedSingular:
+			"1 earlier option that no longer stood and {folded} further options below 5% are in the table and CSV.",
+		endedAndFoldedFoldedSingular:
+			"{ended} earlier options that no longer stood and 1 further option below 5% are in the table and CSV.",
 		endedAndFolded:
 			"{ended} earlier options that no longer stood and {folded} further options below 5% are in the table and CSV.",
 		allKindElectionsHeading: "All {kindsPlural}",

@@ -460,6 +460,16 @@
 	border-top-style: dotted;
 }
 
+@media (max-width: 45.99rem) {
+	.tp-all-in-one .chart-svg-narrow .axis-label,
+	.tp-all-in-one .chart-svg-narrow .axis-unit,
+	.tp-all-in-one .chart-svg-narrow .end-label,
+	.tp-all-in-one .chart-svg-narrow .end-label-year,
+	.tp-all-in-one .chart-svg-narrow .break-badge-text {
+		font-size: 12.2px;
+	}
+}
+
 @media (max-width: 24rem) {
 	.tp-grid {
 		gap: 0.85rem 0.65rem;

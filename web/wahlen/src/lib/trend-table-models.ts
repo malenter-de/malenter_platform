@@ -129,6 +129,13 @@ export function buildFallbackOptionIndex(
 export function buildTrendTableNote(endedMovedCount: number, foldedCount: number, locale: Locale): string | null {
 	const tr = copy[locale].findings.trends;
 	if (endedMovedCount > 0 && foldedCount > 0) {
+		if (endedMovedCount === 1 && foldedCount === 1) return tr.endedAndFoldedBothSingular;
+		if (endedMovedCount === 1) {
+			return fill(tr.endedAndFoldedEndedSingular, { folded: formatCount(foldedCount, locale) });
+		}
+		if (foldedCount === 1) {
+			return fill(tr.endedAndFoldedFoldedSingular, { ended: formatCount(endedMovedCount, locale) });
+		}
 		return fill(tr.endedAndFolded, {
 			ended: formatCount(endedMovedCount, locale),
 			folded: formatCount(foldedCount, locale),

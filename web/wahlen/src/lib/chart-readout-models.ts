@@ -5,7 +5,7 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { Catalogue, ElectionKind, TurnoutHistory, TurnoutSeries } from "./api/client.ts";
-import type { ChartSeriesInput, ChartYearTargetInput } from "./chart-types.ts";
+import type { ChartYearTargetInput } from "./chart-types.ts";
 import { formatCount, formatIsoDate, formatPercent, isoYear } from "./format.ts";
 import { electionPath, isReferendumKind } from "./pages.ts";
 import { resolveKindColourClass } from "./party-colours.ts";
@@ -18,13 +18,8 @@ export interface ReadoutRow {
 	readonly fullName: string;
 	readonly colourClass: string;
 	readonly shareText: string;
-	readonly votesText: string;
-	readonly pointsDiffText: string;
-	readonly pointsDiffSegments?: readonly TermTextSegment[];
-	readonly votesDiffText: string;
 	readonly subText?: string;
 	readonly href?: string | null;
-	readonly electionTitle?: string;
 }
 
 export interface ReadoutPanel {
@@ -33,12 +28,9 @@ export interface ReadoutPanel {
 	readonly year: string;
 	readonly title: string;
 	readonly metaText: string | null;
-	readonly metaSegments?: readonly TermTextSegment[];
 	readonly href: string | null;
 	readonly rows: readonly ReadoutRow[];
-	readonly omitsParties?: boolean;
-	readonly announceShare: string;
-	readonly announceVotes: string;
+	readonly announce: string;
 }
 
 export interface ChartPartyChip {
@@ -55,9 +47,6 @@ export interface InteractiveChartModel {
 	readonly panels: readonly ReadoutPanel[];
 	readonly chips: readonly ChartPartyChip[];
 	readonly chipFilterLabel: string;
-	readonly votesSeries: readonly ChartSeriesInput[] | null;
-	readonly hasVotesSwitch: boolean;
-	readonly isTurnout: boolean;
 }
 
 /** Build the interactive year-selection model for /wahlbeteiligung/ (turnout or postal chart). */
@@ -166,9 +155,6 @@ export function buildTurnoutInteractiveModel(params: {
 					fullName: ref ? ref.title[locale] : t.kinds[entry.kind],
 					colourClass: resolveKindColourClass(entry.kind),
 					shareText: formatPercent(entry.value, locale),
-					votesText: "",
-					pointsDiffText: "",
-					votesDiffText: "",
 					subText,
 					href: rowHref,
 				};
@@ -185,8 +171,7 @@ export function buildTurnoutInteractiveModel(params: {
 				metaText,
 				href: singleHref,
 				rows,
-				announceShare: announce,
-				announceVotes: announce,
+				announce,
 			};
 		});
 
@@ -197,8 +182,5 @@ export function buildTurnoutInteractiveModel(params: {
 		panels,
 		chips,
 		chipFilterLabel: t.charts.kindFilterLabel,
-		votesSeries: null,
-		hasVotesSwitch: false,
-		isTurnout: true,
 	};
 }

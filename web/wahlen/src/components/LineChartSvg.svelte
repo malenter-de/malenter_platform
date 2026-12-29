@@ -1,5 +1,5 @@
 <script lang="ts">
-// Renders one LineChart SVG (wide, narrow, folded, or narrow-extra) with solid
+// Renders one LineChart SVG (wide or narrow) with solid lines, distinct marker
 // lines (dashed only for municipality reference lines beside a place), distinct
 // marker shapes, non-overlapping end labels, break badges, and optional
 // server-rendered active-year cursor and interactive year hit targets.
