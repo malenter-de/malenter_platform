@@ -36,7 +36,7 @@ export interface TrendPointGeometryInput {
 
 export interface TrendRefLineGeometryInput {
 	readonly areaKey: string;
-	readonly style: "dotted" | "dashdot";
+	readonly style: "dotted" | "dotted-wide";
 	readonly points: readonly TrendPointGeometryInput[];
 }
 
@@ -48,7 +48,7 @@ export interface TrendSharePanelGeometryInput {
 	readonly referenceLines: readonly TrendRefLineGeometryInput[];
 }
 
-export type TrendChangeStatus = "value" | "new" | "returned" | "not_stated" | "absent";
+export type TrendChangeStatus = "value" | "new" | "returned" | "not_stated" | "first" | "absent";
 
 export interface TrendChangeBarGeometryInput {
 	readonly key: string;
@@ -78,6 +78,7 @@ export interface LayoutTrendPoint {
 export interface LayoutTrendLine {
 	readonly segments: readonly string[];
 	readonly points: readonly LayoutTrendPoint[];
+	readonly isolatedPoints: readonly LayoutTrendPoint[];
 	readonly segmentCoords: readonly (readonly [number, number, number, number])[];
 }
 
@@ -96,8 +97,9 @@ export interface LayoutTrendSharePanel {
 	readonly municipality: LayoutTrendLine | null;
 	readonly references: readonly {
 		readonly areaKey: string;
-		readonly style: "dotted" | "dashdot";
+		readonly style: "dotted" | "dotted-wide";
 		readonly segments: readonly string[];
+		readonly isolatedPoints: readonly LayoutTrendPoint[];
 	}[];
 	readonly firstLabel: LayoutTrendFirstLabel | null;
 }
@@ -240,30 +242,37 @@ function buildLineSegments(
 	const segments: string[] = [];
 	const placed: LayoutTrendPoint[] = [];
 	const segmentCoords: [number, number, number, number][] = [];
+	const inSegment = new Set<string>();
 	let current: string[] = [];
-	let prevCoord: readonly [number, number] | null = null;
+	let prevPoint: LayoutTrendPoint | null = null;
 
 	for (const pt of points) {
 		if (pt.value === null) {
 			if (current.length >= 2) segments.push(current.join(" "));
 			current = [];
-			prevCoord = null;
+			prevPoint = null;
 			continue;
 		}
 		const x = xForDate(pt.date);
 		const y = yForValue(pt.value);
-		placed.push({ key: pt.key, x, y });
+		const curPoint: LayoutTrendPoint = { key: pt.key, x, y };
+		placed.push(curPoint);
 		if (current.length === 0 || !pt.joined) {
 			if (current.length >= 2) segments.push(current.join(" "));
 			current = [`M ${x} ${y}`];
 		} else {
 			current.push(`L ${x} ${y}`);
-			if (prevCoord) segmentCoords.push([prevCoord[0], prevCoord[1], x, y]);
+			if (prevPoint) {
+				segmentCoords.push([prevPoint.x, prevPoint.y, x, y]);
+				inSegment.add(prevPoint.key);
+				inSegment.add(curPoint.key);
+			}
 		}
-		prevCoord = [x, y];
+		prevPoint = curPoint;
 	}
 	if (current.length >= 2) segments.push(current.join(" "));
-	return { segments, points: placed, segmentCoords };
+	const isolatedPoints = placed.filter((pt) => !inSegment.has(pt.key));
+	return { segments, points: placed, isolatedPoints, segmentCoords };
 }
 
 function buildEndpointXTicks(timeline: readonly TrendTimelineSlotInput[]): LayoutTrendXTick[] {
@@ -342,6 +351,7 @@ export function computeTrendShareLayout(
 			areaKey: ref.areaKey,
 			style: ref.style,
 			segments: ref.line.segments,
+			isolatedPoints: ref.line.isolatedPoints,
 		}));
 
 		// Decision 8: place first-value label above or below only where its worst-case

@@ -55,7 +55,7 @@ export interface TrendPanelItem {
 export interface TrendLegendRef {
 	readonly areaKey: string;
 	readonly areaName: string;
-	readonly style: "dotted" | "dashdot";
+	readonly style: "dotted" | "dotted-wide";
 	readonly text: string;
 }
 

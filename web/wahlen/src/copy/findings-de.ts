@@ -113,7 +113,7 @@ export const findingsDe = {
 		firstValueNote: "Die kleine Zahl ist der erste Wert.",
 		changeKeyLine:
 			"Veränderung zur Wahl davor in Prozentpunkten (Skala −{max} bis +{max}). Nach oben: dazugewonnen. Nach unten: verloren.",
-		changeNoBarNote: "Fehlt ein Balken, liegt für diese Wahl kein Vergleich vor.",
+		changeNoBarNote: "Leerer Punkt: kein Vergleich für diese Wahl.",
 		legendOwn: "{area}",
 		legendMunicipality: "ganz {municipality}, gleich gezählt",
 		legendReference: "{area}, gleich gezählt",

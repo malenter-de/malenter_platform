@@ -178,7 +178,7 @@ function buildCoreTrendModel(params: {
 	const activeRefAreas: {
 		readonly areaKey: string;
 		readonly areaName: string;
-		readonly style: "dotted" | "dashdot";
+		readonly style: "dotted" | "dotted-wide";
 		readonly seriesByParty: ReadonlyMap<string, PartySeries>;
 	}[] = [];
 
@@ -189,7 +189,7 @@ function buildCoreTrendModel(params: {
 		activeRefAreas.push({
 			areaKey: rs.area.key,
 			areaName: rs.area.name[locale],
-			style: activeRefAreas.length === 0 ? "dotted" : "dashdot",
+			style: activeRefAreas.length === 0 ? "dotted" : "dotted-wide",
 			seriesByParty: byParty,
 		});
 	}
@@ -342,8 +342,8 @@ function buildCoreTrendModel(params: {
 					changeText = formatSignedDecimal(comp.points, locale);
 					changeIsWord = false;
 					changeHasSrUnit = true;
-				} else if (eIdx === 0 && !comp?.reason) {
-					changeStatus = "not_stated";
+				} else if (eIdx === 0) {
+					changeStatus = "first";
 					changeText = tr.noComparison;
 				} else if (isNewPartyReason(comp?.reason)) {
 					const appearedBefore = firstAppearedIdx >= 0 && firstAppearedIdx < eIdx;

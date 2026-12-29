@@ -244,6 +244,9 @@ function isSquare(shape: MarkerShape): boolean {
 									{#each refLine.segments as seg, sIdx (sIdx)}
 										<path class={`tp-line-ref is-${refLine.style}`} d={seg} />
 									{/each}
+									{#each refLine.isolatedPoints as pt (pt.key)}
+										<circle class="tp-dot-ref" cx={pt.x} cy={pt.y} r={shareLayout.isMany ? 1.8 : 2.3} />
+									{/each}
 								{/each}
 
 								{#if geom.municipality}

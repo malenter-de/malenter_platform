@@ -95,3 +95,65 @@ const tr = t.findings.trends;
 		</div>
 	</details>
 )}
+
+<style>
+.tp-table-fold {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.tp-table-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.6rem;
+	padding-top: 0.6rem;
+	min-width: 0;
+}
+
+.tp-table-body > * {
+	min-width: 0;
+}
+
+.tp-tbl-party {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	white-space: nowrap;
+}
+
+.tp-tbl-line {
+	flex: none;
+	display: inline-block;
+	width: 0.72rem;
+	height: 0;
+}
+
+.tp-tbl-line.is-muni {
+	border-top: 2px dashed var(--wa-compare-muni);
+}
+
+.tp-tbl-line.is-ref {
+	border-top: 2.5px dotted var(--muted);
+}
+
+.tp-tbl-area,
+.tp-tbl-basis {
+	white-space: nowrap;
+	color: var(--muted);
+	font-size: 0.82rem;
+}
+
+.tp-data-table tr.is-municipality-row > * {
+	border-top-style: dashed;
+}
+
+.tp-data-table tr.is-reference-row > * {
+	border-top-style: dotted;
+}
+
+@media print {
+	.tp-table-body {
+		display: block;
+	}
+}
+</style>

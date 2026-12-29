@@ -28,10 +28,16 @@ const layout = $derived(
 	),
 );
 const layoutById = $derived(new Map(layout.panels.map((p) => [p.id, p])));
-const hasAnyMissingMark = $derived(
+const hasAlwaysHollowDot = $derived(
 	layout.panels.some((p) =>
-		p.bars.some((b) => b.status === "new" || b.status === "returned" || b.status === "not_stated"),
+		p.bars.some(
+			(b) =>
+				b.status === "returned" || b.status === "not_stated" || (b.status === "new" && !layout.showDesktopBarLabels),
+		),
 	),
+);
+const hasMobileOnlyHollowDot = $derived(
+	!hasAlwaysHollowDot && layout.panels.some((p) => p.bars.some((b) => b.status === "new")),
 );
 </script>
 
@@ -120,6 +126,21 @@ const hasAnyMissingMark = $derived(
 										</span>
 									{/if}
 								{/if}
+							{:else if bar.status === "new" && layout.showDesktopBarLabels}
+								<span
+									class="tp-cword"
+									class:is-selected-year={bar.key === model.defaultKey}
+									data-trend-bar-year={bar.key}
+									style={`left:${bar.xCenterPct}%`}
+								>
+									{tr.statusNew}
+								</span>
+								<span
+									class="tp-cmissing is-new-slot"
+									class:is-selected-year={bar.key === model.defaultKey}
+									data-trend-bar-year={bar.key}
+									style={`left:${bar.xCenterPct}%`}
+								></span>
 							{:else if bar.status === "new" || bar.status === "returned" || bar.status === "not_stated"}
 								<span
 									class="tp-cmissing"
@@ -147,9 +168,12 @@ const hasAnyMissingMark = $derived(
 		{:else}
 			{fill(tr.changeKeyLine, { max: layout.scaleMax })}
 		{/if}
-		{#if hasAnyMissingMark}
+		{#if hasAlwaysHollowDot || hasMobileOnlyHollowDot}
 			{" "}
-			{tr.changeNoBarNote}
+			<span class="tp-key-hollow" class:is-mobile-only={hasMobileOnlyHollowDot}>
+				<span class="tp-key-dot" aria-hidden="true"></span>
+				<span>{tr.changeNoBarNote}</span>
+			</span>
 		{/if}
 	</p>
 

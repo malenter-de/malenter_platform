@@ -115,7 +115,7 @@ export const findingsEn: FindingsCopy = {
 		firstValueNote: "The small number is the first value.",
 		changeKeyLine:
 			"Change from the previous election in percentage points (scale −{max} to +{max}). Up: gained. Down: lost.",
-		changeNoBarNote: "Where no bar is drawn, no comparison is available for that election.",
+		changeNoBarNote: "Hollow dot: no comparison for that election.",
 		legendOwn: "{area}",
 		legendMunicipality: "all of {municipality}, counted the same way",
 		legendReference: "{area}, counted the same way",
