@@ -4,16 +4,19 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from malenter.instance import AreaConfig
-from wahlen.answers import get_election, get_history, get_place, prepare_wahlen_data
+from wahlen.answers import get_council, get_election, get_history, get_place, prepare_wahlen_data
 from wahlen.checks import AcceptedCheck
-from wahlen.model import BilingualText, ContestRow
+from wahlen.council import CouncilChange, CouncilConfig, parse_council_config
+from wahlen.model import BilingualText, ContestRow, SeatGroupRow, SeatsRow
 from wahlen.parties import load_party_registry
 from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
+from wahlen.records import RecordValidationError
 from wahlen.references import (
     ReferenceBasisInput,
     ReferenceContestInput,
@@ -290,4 +293,142 @@ def test_reference_group_option_never_leads_or_enters_top_two(
     assert [None if x["party"] is None else x["party"]["key"] for x in rpf["last"]["top_two"]] == [
         "cdu",
         "spd",
+    ]
+
+
+def test_midterm_change_without_election_group_stops_with_clear_error(helpers: Any) -> None:
+    """Review 2 Finding 2: [[change]] without [[election_group]] stops loading and prepare."""
+    reg = load_party_registry()
+    notice_url = "https://wechselort.example.invalid/notice-2023.pdf"
+    council_url = "https://wechselort.example.invalid/rat"
+    raw_changed: dict[str, Any] = {
+        "as_of": date(2025, 1, 15),
+        "election": "gemeindewahl-2023",
+        "total": 5,
+        "source_url": council_url,
+        "election_notice_url": notice_url,
+        "group": [
+            {"name": "CDU", "party": "cdu", "seats": 3},
+            {"name": "SPD", "party": "spd", "seats": 2},
+        ],
+        "member": [
+            {"name": "M1", "group": "CDU"},
+            {"name": "M2", "group": "CDU"},
+            {"name": "M3", "group": "CDU"},
+            {"name": "M4", "group": "SPD"},
+            {"name": "M5", "group": "SPD"},
+        ],
+        "change": [
+            {
+                "date": date(2024, 6, 1),
+                "group": "CDU",
+                "source_url": "https://wechselort.example.invalid/change-2024.pdf",
+            }
+        ],
+    }
+    with pytest.raises(RecordValidationError, match="election_group"):
+        parse_council_config(raw_changed, Path("council.toml"), party_registry=reg)
+
+    opts = (helpers.make_option(1, "CDU"), helpers.make_option(2, "SPD"))
+    gw23 = helpers.make_election(
+        "gemeindewahl-2023",
+        kind="municipal_council",
+        election_date=date(2023, 5, 14),
+        contests=(ContestRow(kind="single", position=1, options=opts),),
+        units=(
+            helpers.make_unit(
+                "001",
+                contest_kind="single",
+                postal_mode="included",
+                entitled=200,
+                voters=100,
+                invalid=0,
+                valid=100,
+                votes=((1, 45), (2, 55)),
+            ),
+        ),
+    )
+    direct_cfg = CouncilConfig(
+        path=Path("council.toml"),
+        as_of=date(2025, 1, 15),
+        election="gemeindewahl-2023",
+        source_url=council_url,
+        election_notice_url=notice_url,
+        seats=SeatsRow(
+            total=5,
+            majority=3,
+            groups=(
+                SeatGroupRow(name="CDU", party_key="cdu", seats=3, direct_seats=None),
+                SeatGroupRow(name="SPD", party_key="spd", seats=2, direct_seats=None),
+            ),
+        ),
+        members=(),
+        changes=(
+            CouncilChange(
+                change_date=date(2024, 6, 1),
+                group="CDU",
+                source_url="https://wechselort.example.invalid/change-2024.pdf",
+                note=None,
+            ),
+        ),
+        earlier=(),
+        elsewhere=(),
+        election_seats=None,
+    )
+    ars = "039990009042"
+    with pytest.raises(RecordValidationError, match="election_group"):
+        prepare_wahlen_data(
+            area=AreaConfig(ars=ars, name="Wechselort", level="municipality"),
+            elections=(gw23,),
+            party_registry=reg,
+            places_config=_one_place_cfg(),
+            council=direct_cfg,
+            release=helpers.test_release,
+        )
+
+    # Without any [[change]], [[group]] counts as unchanged election-day seats and cites notice_url.
+    raw_unchanged = {k: v for k, v in raw_changed.items() if k != "change"}
+    unchanged_cfg = parse_council_config(raw_unchanged, Path("council.toml"), party_registry=reg)
+    data_unchanged = prepare_wahlen_data(
+        area=AreaConfig(ars=ars, name="Wechselort", level="municipality"),
+        elections=(gw23,),
+        party_registry=reg,
+        places_config=_one_place_cfg(),
+        council=unchanged_cfg,
+        release=helpers.test_release,
+    )
+    detail_unchanged = get_election(data_unchanged, ars, "gemeindewahl-2023")
+    assert detail_unchanged["seats"]["source_url"] == notice_url
+    assert [(g["party_key"], g["seats"]) for g in detail_unchanged["seats"]["groups"]] == [
+        ("cdu", 3),
+        ("spd", 2),
+    ]
+
+    # With [[change]] and [[election_group]], election gets election_group and council gets group.
+    raw_with_eg = {
+        **raw_changed,
+        "election_group": [
+            {"name": "CDU", "party": "cdu", "seats": 2},
+            {"name": "SPD", "party": "spd", "seats": 3},
+        ],
+    }
+    eg_cfg = parse_council_config(raw_with_eg, Path("council.toml"), party_registry=reg)
+    data_eg = prepare_wahlen_data(
+        area=AreaConfig(ars=ars, name="Wechselort", level="municipality"),
+        elections=(gw23,),
+        party_registry=reg,
+        places_config=_one_place_cfg(),
+        council=eg_cfg,
+        release=helpers.test_release,
+    )
+    detail_eg = get_election(data_eg, ars, "gemeindewahl-2023")
+    council_eg = get_council(data_eg, ars)
+    assert detail_eg["seats"]["source_url"] == notice_url
+    assert [(g["party_key"], g["seats"]) for g in detail_eg["seats"]["groups"]] == [
+        ("cdu", 2),
+        ("spd", 3),
+    ]
+    assert [(g["party_key"], g["seats"]) for g in council_eg["seats"]["groups"]] == [
+        ("cdu", 3),
+        ("spd", 2),
     ]
