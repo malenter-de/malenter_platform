@@ -7,7 +7,6 @@ import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { Turnout } from "./api/client.ts";
-import { chartBreakSignature } from "./chart-breaks.ts";
 import { type ChartLayoutOptions, type ChartSeriesInput, computeLineChartLayout } from "./chart-layout.ts";
 import { formatCount } from "./format.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
@@ -93,7 +92,6 @@ export function annotateTurnout(turnout: Turnout | null, locale: Locale, tracker
 export interface LineChartBreakAnnotations {
 	readonly breaksHeadingSegments?: readonly TermTextSegment[];
 	readonly ownReasonSegments: Readonly<Record<number, readonly TermTextSegment[]>>;
-	readonly foldedReasonSegments: Readonly<Record<number, readonly TermTextSegment[]>>;
 }
 
 const BREAK_PROBE_OPTS: ChartLayoutOptions = {
@@ -109,61 +107,26 @@ const BREAK_PROBE_OPTS: ChartLayoutOptions = {
 
 export interface AnnotateLineChartBreaksInput {
 	readonly series: readonly ChartSeriesInput[];
-	readonly foldedSeries?: readonly ChartSeriesInput[];
 	readonly compact?: boolean;
 	readonly timelineDates?: readonly string[];
-	readonly sharedBreaksId?: string;
-	readonly sharedBreakSignature?: string;
 	readonly breaksHeading?: string;
 	readonly tracker: PageTermTracker;
 }
 
-/**
- * Annotate LineChart's break heading and break reasons in exact DOM order
- * (main breaks panel first, folded breaks list second), skipping own breaks
- * whenever the chart delegates to a shared breaks panel.
- */
+/** Annotate LineChart's break heading and break reasons in exact DOM order. */
 export function annotateLineChartBreaks(input: AnnotateLineChartBreaksInput): LineChartBreakAnnotations {
-	const {
-		series,
-		foldedSeries = [],
-		compact = false,
-		timelineDates,
-		sharedBreaksId,
-		sharedBreakSignature,
-		breaksHeading = "",
-		tracker,
-	} = input;
-
+	const { series, timelineDates, breaksHeading = "", tracker } = input;
 	const ownBreaks = computeLineChartLayout(series, { ...BREAK_PROBE_OPTS, timelineDates }).breaks;
-	const ownSig = chartBreakSignature(ownBreaks);
-	const usesSharedBreaks = Boolean(
-		sharedBreaksId && sharedBreakSignature && ownSig.length > 0 && ownSig === sharedBreakSignature,
-	);
 
 	let breaksHeadingSegments: readonly TermTextSegment[] | undefined;
 	const ownReasonSegments: Record<number, readonly TermTextSegment[]> = {};
 
-	if (!usesSharedBreaks && ownBreaks.length > 0) {
-		if (breaksHeading) {
-			breaksHeadingSegments = annotateTextWithTerms(breaksHeading, tracker);
-		}
+	if (ownBreaks.length > 0) {
+		if (breaksHeading) breaksHeadingSegments = annotateTextWithTerms(breaksHeading, tracker);
 		for (const brk of ownBreaks) {
 			ownReasonSegments[brk.number] = annotateTextWithTerms(brk.reason, tracker);
 		}
 	}
 
-	const foldedReasonSegments: Record<number, readonly TermTextSegment[]> = {};
-	if (!compact && foldedSeries.length > 0 && foldedSeries.length <= 8) {
-		const foldedBreaks = computeLineChartLayout(foldedSeries, { ...BREAK_PROBE_OPTS, timelineDates }).breaks;
-		for (const brk of foldedBreaks) {
-			foldedReasonSegments[brk.number] = annotateTextWithTerms(brk.reason, tracker);
-		}
-	}
-
-	return {
-		breaksHeadingSegments,
-		ownReasonSegments,
-		foldedReasonSegments,
-	};
+	return { breaksHeadingSegments, ownReasonSegments };
 }

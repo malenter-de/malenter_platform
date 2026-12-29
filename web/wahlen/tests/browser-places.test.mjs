@@ -7,10 +7,8 @@
 // - Print media and forced-colors emulation (light + dark schemes).
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { after, before, test } from "node:test";
-import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { ensureFixtureDist } from "./helpers/build.mjs";
 import {
 	findHeadlessChrome,
 	launchCdpBrowser,
@@ -101,25 +99,24 @@ test("new views have zero horizontal overflow and zero axe violations at 320, 37
 	}
 });
 
-test("places, charts, folded parties, and place switcher work without JavaScript (including 320 px narrow SVG)", async (t) => {
+test("places, trend panels, folded table, and place switcher work without JavaScript at 320 px", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
 	}
 
 	await withoutScript(browser, async (page) => {
-		// 1. At 320 px on /ort/oberdorf/ without JS: narrow SVG is visible, wide SVG hidden, zero overflow.
+		// 1. At 320 px on /ort/oberdorf/ without JS: trend panels render, folds open, zero overflow.
 		await page.setViewport(320, 900);
 		await page.goto(`${server.origin}/ort/oberdorf/`);
 		const placeNoJs = await page.eval(`(() => {
-			const wide = document.querySelector("[data-place-series-card] .chart-svg-wide");
-			const narrow = document.querySelector("[data-place-series-card] .chart-svg-narrow");
+			const panelCount = document.querySelectorAll("[data-place-series-card] [data-trend-panel]").length;
 			const switcher = document.querySelector("[data-place-switcher]");
 			const switcherClosedBefore = Boolean(switcher) && !switcher.open;
 			if (switcher) switcher.querySelector("summary").click();
 			const switcherLinks = switcher ? switcher.querySelectorAll("a").length : 0;
 
-			const folded = document.querySelector("[data-place-series-card] [data-folded-series]");
+			const folded = document.querySelector("[data-place-series-card] [data-trend-table-fold]");
 			const foldedClosedBefore = Boolean(folded) && !folded.open;
 			if (folded) folded.querySelector("summary").click();
 			const foldedOpenAfter = Boolean(folded?.open);
@@ -133,8 +130,7 @@ test("places, charts, folded parties, and place switcher work without JavaScript
 
 			return {
 				overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-				wideHidden: Boolean(wide) && getComputedStyle(wide).display === "none",
-				narrowVisible: Boolean(narrow) && getComputedStyle(narrow).display !== "none",
+				panelCount,
 				switcherClosedBefore,
 				switcherOpenAfter: Boolean(switcher?.open),
 				switcherLinks,
@@ -147,13 +143,12 @@ test("places, charts, folded parties, and place switcher work without JavaScript
 		})()`);
 
 		assert.equal(placeNoJs.overflow, false, "/ort/oberdorf/ @ 320px must not overflow without JS");
-		assert.equal(placeNoJs.wideHidden, true, "Wide SVG must be hidden at 320px");
-		assert.equal(placeNoJs.narrowVisible, true, "Narrow SVG must be visible at 320px");
+		assert.ok(placeNoJs.panelCount >= 5, "Trend panels must render without JS");
 		assert.equal(placeNoJs.switcherClosedBefore, true);
 		assert.equal(placeNoJs.switcherOpenAfter, true, "Place switcher must open without JS");
 		assert.equal(placeNoJs.switcherLinks, 3);
 		assert.equal(placeNoJs.foldedClosedBefore, true);
-		assert.equal(placeNoJs.foldedOpenAfter, true, "Folded parties <details> must open without JS");
+		assert.equal(placeNoJs.foldedOpenAfter, true, "Folded table <details> must open without JS");
 		assert.equal(placeNoJs.sourcesClosedBefore, true, "Sources <details> must start closed");
 		assert.equal(placeNoJs.sourcesOpenAfter, true, "Sources <details> must open without JS");
 		assert.match(placeNoJs.breaksText, /Seefeld/, "Break reason must be readable without hover or JS");
@@ -176,76 +171,68 @@ test("print media and forced-colors mode work cleanly on place, history, and tur
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/ort/oberdorf/`);
 
-	// Print media hides switchers and CSV bar, keeps wide SVG visible, and opens folded sources.
-	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
-	const printMetrics = await browser.eval(`(() => ({
-		switcherHidden: getComputedStyle(document.querySelector("[data-place-switcher]")).display === "none",
-		kindSwitchHidden: getComputedStyle(document.querySelector("[data-place-kind-switch]")).display === "none",
-		wideSvgVisible: getComputedStyle(document.querySelector("[data-place-series-card] .chart-svg-wide")).display !== "none",
-		sourcesPrintVisible: (document.querySelector("[data-sources-fold] .source-item")?.getBoundingClientRect().height ?? 0) > 0,
-	}))()`);
-	assert.deepEqual(printMetrics, {
-		switcherHidden: true,
-		kindSwitchHidden: true,
-		wideSvgVisible: true,
-		sourcesPrintVisible: true,
-	});
+	try {
+		// Print media hides switchers, keeps trend panels visible, and opens folded sources.
+		await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+		const printMetrics = await browser.eval(`(() => ({
+			switcherHidden: getComputedStyle(document.querySelector("[data-place-switcher]")).display === "none",
+			kindSwitchHidden: getComputedStyle(document.querySelector("[data-place-kind-switch]")).display === "none",
+			trendSvgVisible: (document.querySelector("[data-place-series-card] .tp-share-svg")?.getBoundingClientRect().height ?? 0) > 0,
+			sourcesPrintVisible: (document.querySelector("[data-sources-fold] .source-item")?.getBoundingClientRect().height ?? 0) > 0,
+		}))()`);
+		assert.deepEqual(printMetrics, {
+			switcherHidden: true,
+			kindSwitchHidden: true,
+			trendSvgVisible: true,
+			sourcesPrintVisible: true,
+		});
 
-	// Forced-colors emulation (light + dark): axe-core clean & lines/markers rendered.
-	for (const route of ["/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"]) {
-		await browser.goto(`${server.origin}${route}`);
-		for (const scheme of ["light", "dark"]) {
-			await browser.send("Emulation.setEmulatedMedia", {
-				media: "screen",
-				features: [
-					{ name: "forced-colors", value: "active" },
-					{ name: "prefers-color-scheme", value: scheme },
-				],
-			});
-			await runAxe(`${route} (forced-colors ${scheme})`, { skip: ["color-contrast"] });
-			const fcCheck = await browser.eval(`(() => {
-				const probe = document.createElement("span");
-				probe.style.color = "CanvasText";
-				probe.style.backgroundColor = "Canvas";
-				document.body.append(probe);
-				const canvasText = getComputedStyle(probe).color;
-				const canvasBg = getComputedStyle(probe).backgroundColor;
-				probe.remove();
+		// Forced-colors emulation (light + dark): axe-core clean & lines/markers rendered.
+		for (const route of ["/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"]) {
+			await browser.goto(`${server.origin}${route}`);
+			for (const scheme of ["light", "dark"]) {
+				await browser.send("Emulation.setEmulatedMedia", {
+					media: "screen",
+					features: [
+						{ name: "forced-colors", value: "active" },
+						{ name: "prefers-color-scheme", value: scheme },
+					],
+				});
+				await runAxe(`${route} (forced-colors ${scheme})`, { skip: ["color-contrast"] });
+				const fcCheck = await browser.eval(`(() => {
+					const probe = document.createElement("span");
+					probe.style.color = "CanvasText";
+					probe.style.backgroundColor = "Canvas";
+					document.body.append(probe);
+					const canvasText = getComputedStyle(probe).color;
+					probe.remove();
 
-				const lines = [...document.querySelectorAll(".line-chart-svg .series-line")];
-				const lineStrokes = [...new Set(lines.map((el) => getComputedStyle(el).stroke))];
-				const solidMarkers = [...document.querySelectorAll(".line-chart-svg .chart-marker:not(.is-hollow)")];
-				const markerFills = [...new Set(solidMarkers.map((el) => getComputedStyle(el).fill))];
-				const endLabels = [...document.querySelectorAll(".line-chart-svg .end-label")];
-				const labelFills = [...new Set(endLabels.map((el) => getComputedStyle(el).fill))];
-				return {
-					canvasText,
-					canvasBg,
-					svgCount: lines.length,
-					lineStrokes,
-					markerFills,
-					labelFills,
-				};
-			})()`);
-			assert.ok(fcCheck.svgCount > 0, `${route}: expected rendered chart lines in forced-colors (${scheme})`);
-			assert.deepEqual(
-				fcCheck.lineStrokes,
-				[fcCheck.canvasText],
-				`${route} (forced-colors ${scheme}): .series-line stroke must equal CanvasText`,
-			);
-			assert.deepEqual(
-				fcCheck.markerFills,
-				[fcCheck.canvasText],
-				`${route} (forced-colors ${scheme}): solid .chart-marker fill must equal CanvasText`,
-			);
-			assert.deepEqual(
-				fcCheck.labelFills,
-				[fcCheck.canvasText],
-				`${route} (forced-colors ${scheme}): .end-label fill must equal CanvasText`,
-			);
+					const lines = [...document.querySelectorAll(".line-chart-svg .series-line, .tp-share-svg .tp-line-own")];
+					const lineStrokes = [...new Set(lines.map((el) => getComputedStyle(el).stroke))];
+					const solidMarkers = [
+						...document.querySelectorAll(
+							".line-chart-svg .chart-marker:not(.is-hollow), .tp-share-svg .tp-marker:not(.is-hollow)",
+						),
+					];
+					const markerFills = [...new Set(solidMarkers.map((el) => getComputedStyle(el).fill))];
+					return { canvasText, svgCount: lines.length, lineStrokes, markerFills };
+				})()`);
+				assert.ok(fcCheck.svgCount > 0, `${route}: expected rendered chart lines in forced-colors (${scheme})`);
+				assert.deepEqual(
+					fcCheck.lineStrokes,
+					[fcCheck.canvasText],
+					`${route} (forced-colors ${scheme}): line stroke must equal CanvasText`,
+				);
+				assert.deepEqual(
+					fcCheck.markerFills,
+					[fcCheck.canvasText],
+					`${route} (forced-colors ${scheme}): solid marker fill must equal CanvasText`,
+				);
+			}
 		}
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
 	}
-	await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
 });
 
 test("Decision 5: wrapped text links keep their trailing arrow with the last word", async (t) => {
@@ -377,15 +364,19 @@ test("Decision 7: district number never breaks away from its word in the members
 	}
 });
 
-test("Decision 8: /ort/<key>/ election rows stay compact on a 375 px phone with all figures intact", async (t) => {
+test("Decision 8 & Req 6: /ort/<key>/ stays below 4,000 px at 390 px default state and election rows stay compact", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
 	}
 
-	await browser.setViewport(375, 900);
+	await browser.setViewport(390, 900);
 	await browser.goto(`${server.origin}/ort/oberdorf/`);
 	const metrics = await browser.eval(`(() => {
+		const defaultHeight = document.documentElement.scrollHeight;
+		const defaultOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+		const electionsFold = document.querySelector("[data-place-elections]");
+		if (electionsFold) electionsFold.open = true;
 		const rows = [...document.querySelectorAll(".place-election-row")];
 		const heights = rows.map((r) => Math.round(r.getBoundingClientRect().height));
 		const maxRow = Math.max(...heights);
@@ -397,229 +388,24 @@ test("Decision 8: /ort/<key>/ election rows stay compact on a 375 px phone with 
 				r.querySelectorAll(".top-chip").length === 3,
 		);
 		return {
-			scrollHeight: document.documentElement.scrollHeight,
-			overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+			defaultHeight,
+			defaultOverflow,
+			openOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
 			rowCount: rows.length,
 			maxRow,
 			allComplete,
 		};
 	})()`);
 
-	assert.equal(metrics.overflow, false, "/ort/oberdorf/ @ 375px must not overflow");
+	assert.equal(metrics.defaultOverflow, false, "/ort/oberdorf/ @ 390px must not overflow");
+	assert.equal(metrics.openOverflow, false, "/ort/oberdorf/ @ 390px with elections fold open must not overflow");
 	assert.equal(metrics.allComplete, true, "Every election row must retain title, link, stats, and strongest three");
 	assert.ok(
 		metrics.maxRow <= 210,
-		`Expected compact election row height <= 210 px at 375 px, got ${metrics.maxRow} px`,
+		`Expected compact election row height <= 210 px at 390 px, got ${metrics.maxRow} px`,
 	);
-	// L5: measured 9930 px at 375 px + 5% (10427 px), including interactive year
-	// readout, 6-party "Gewinne und Verluste" cards, folded place changes table,
-	// and "So verschieden haben die Orte gewählt" strip chart with folded table.
 	assert.ok(
-		metrics.scrollHeight <= 10427,
-		`Expected fixture /ort/oberdorf/ <= 10427 px at 375 px, got ${metrics.scrollHeight} px`,
+		metrics.defaultHeight < 4000,
+		`Expected fixture /ort/oberdorf/ < 4000 px at 390 px default state, got ${metrics.defaultHeight} px`,
 	);
-});
-
-test("F1: opening folded-parties table (> 8 folded parties, 7 years) does not overflow at 320 px", async (t) => {
-	if (!chromeBin) {
-		t.skip("No headless Chromium binary available");
-		return;
-	}
-
-	const astroCache = path.join(pkgRoot, ".astro");
-	await mkdir(astroCache, { recursive: true });
-	const tmpBase = await mkdtemp(path.join(astroCache, "test-f1-folded-table-"));
-	const apiDir = path.join(tmpBase, "api");
-	const outDir = path.join(tmpBase, "dist");
-	let synthServer;
-	try {
-		await cp(fixtureApiDir, apiDir, { recursive: true });
-		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
-		const extraYears = [
-			{ election: "bundestagswahl-2002", date: "2002-09-22" },
-			{ election: "bundestagswahl-2005", date: "2005-09-18" },
-			{ election: "bundestagswahl-2009", date: "2009-09-27" },
-			{ election: "bundestagswahl-2013", date: "2013-09-22" },
-		];
-		const widenSeriesContainer = (container) => {
-			const sampleTurnout = container.turnout.points[0];
-			container.turnout.points = [
-				...extraYears.map((y) => ({
-					...structuredClone(sampleTurnout),
-					election: y.election,
-					date: y.date,
-				})),
-				...container.turnout.points,
-			];
-			const templateFolded = container.series.find((s) => s.contest === "second_vote" && s.folded);
-			for (let i = 1; i <= 5; i++) {
-				const clone = structuredClone(templateFolded);
-				clone.party = {
-					...clone.party,
-					key: `synth_small_${i}`,
-					short_name: `Kleinliste ${i}`,
-					name: `Kleine Partei ${i}`,
-				};
-				const samplePt = clone.points[0];
-				clone.points = [
-					...extraYears.map((y) => ({ ...structuredClone(samplePt), election: y.election, date: y.date })),
-					...clone.points,
-				];
-				container.series.push(clone);
-			}
-		};
-
-		const histPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
-		const hist = JSON.parse(await readFile(histPath, "utf8"));
-		widenSeriesContainer(hist);
-		await writeFile(histPath, JSON.stringify(hist));
-
-		const placePath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
-		const place = JSON.parse(await readFile(placePath, "utf8"));
-		widenSeriesContainer(place.kinds.find((k) => k.kind === "federal"));
-		await writeFile(placePath, JSON.stringify(place));
-
-		const res = runWahlenBuild(apiDir, outDir);
-		assert.equal(res.status, 0, `Synthetic F1 build failed:\n${res.stderr}`);
-		synthServer = await startStaticServer(outDir);
-
-		await withoutScript(browser, async (page) => {
-			await page.setViewport(320, 900);
-			for (const route of ["/ort/oberdorf/", "/verlauf/bundestag/"]) {
-				await page.goto(`${synthServer.origin}${route}`);
-				const metrics = await page.eval(`(() => {
-					const fold = document.querySelector("[data-folded-series]");
-					if (fold) fold.querySelector("summary").click();
-					const tableWrap = fold?.querySelector(".folded-table-wrap");
-					return {
-						hasTable: Boolean(tableWrap),
-						open: Boolean(fold?.open),
-						scrollWidth: document.documentElement.scrollWidth,
-						clientWidth: document.documentElement.clientWidth,
-					};
-				})()`);
-				assert.equal(metrics.hasTable, true, `${route}: expected folded table when > 8 folded parties`);
-				assert.equal(metrics.open, true, `${route}: folded <details> must open without script`);
-				assert.ok(
-					metrics.scrollWidth <= metrics.clientWidth,
-					`${route} @ 320px with folded table open overflows (${metrics.scrollWidth} > ${metrics.clientWidth})`,
-				);
-			}
-		});
-	} finally {
-		if (synthServer) await synthServer.close();
-		await rm(tmpBase, { recursive: true, force: true });
-	}
-});
-
-test("F2: every line chart with a break badge holds or references via aria-describedby its break reason", async (t) => {
-	if (!chromeBin) {
-		t.skip("No headless Chromium binary available");
-		return;
-	}
-
-	await browser.setViewport(1280, 900);
-	await browser.goto(`${server.origin}/ort/oberdorf/`);
-	const charts = await browser.eval(`(() => {
-		const out = [];
-		for (const block of document.querySelectorAll("[data-line-chart]")) {
-			const badges = [...block.querySelectorAll(".chart-svg-wide .break-badge-text")].map((b) =>
-				b.textContent.trim(),
-			);
-			if (badges.length === 0) continue;
-			const svg = block.querySelector(".chart-svg-wide");
-			const descId = svg?.getAttribute("aria-describedby") ?? "";
-			const descEl = descId ? document.getElementById(descId) : null;
-			const localPanel = block.querySelector("[data-chart-breaks]");
-			const reasonText = (descEl?.textContent ?? localPanel?.textContent ?? "").trim();
-			out.push({
-				ariaLabel: svg?.getAttribute("aria-label") ?? "",
-				badges,
-				descId,
-				hasDescEl: Boolean(descEl),
-				reasonText,
-			});
-		}
-		return out;
-	})()`);
-
-	assert.ok(charts.length >= 7, `Expected main chart + 6 paired charts with break badges, got ${charts.length}`);
-	for (const c of charts) {
-		assert.ok(
-			c.hasDescEl,
-			`${c.ariaLabel}: SVG with break badge must reference a break-reason element via aria-describedby`,
-		);
-		assert.match(c.reasonText, /Seefeld/, `${c.ariaLabel}: referenced break reason must explain the break`);
-	}
-});
-
-test("Places M1: phone layout at 375 px preserves every unfolded party after the sixth via narrow extra fold", async (t) => {
-	if (!chromeBin) {
-		t.skip("No headless Chromium binary available");
-		return;
-	}
-
-	const astroCache = path.join(pkgRoot, ".astro");
-	await mkdir(astroCache, { recursive: true });
-	const tmpBase = await mkdtemp(path.join(astroCache, "test-m1-seven-unfolded-"));
-	const apiDir = path.join(tmpBase, "api");
-	const outDir = path.join(tmpBase, "dist");
-	let sevenServer;
-	try {
-		await cp(fixtureApiDir, apiDir, { recursive: true });
-		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
-		const histPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
-		const hist = JSON.parse(await readFile(histPath, "utf8"));
-		const seventh = hist.series.find((s) => s.contest === "second_vote" && s.party.key === "bsw");
-		assert.ok(seventh, "Expected BSW in federal history fixture");
-		seventh.folded = false;
-		await writeFile(histPath, JSON.stringify(hist), "utf8");
-
-		const res = runWahlenBuild(apiDir, outDir);
-		assert.equal(res.status, 0, `7-unfolded build failed:\n${res.stderr}`);
-		sevenServer = await startStaticServer(outDir);
-
-		await withoutScript(browser, async (page) => {
-			await page.setViewport(375, 900);
-			await page.goto(`${sevenServer.origin}/verlauf/bundestag/`);
-			const result = await page.eval(`(() => {
-				const wideIds = [
-					...document.querySelectorAll(
-						"[data-history-chart] [data-line-chart] [data-chart-unit-panel='share'] .chart-svg-wide [data-series-id]",
-					),
-				].map((el) => el.dataset.seriesId);
-				const primaryIds = [
-					...document.querySelectorAll(
-						"[data-history-chart] [data-line-chart] [data-chart-unit-panel='share'] .chart-svg-narrow [data-series-id]",
-					),
-				].map((el) => el.dataset.seriesId);
-				const extraFold = document.querySelector("[data-history-chart] [data-narrow-extra-series]");
-				if (extraFold) extraFold.querySelector("summary").click();
-				const extraIds = extraFold
-					? [...extraFold.querySelectorAll(".chart-svg-narrow-extra [data-series-id]")].map(
-							(el) => el.dataset.seriesId,
-						)
-					: [];
-				return {
-					wideIds,
-					primaryIds,
-					extraIds,
-					extraOpen: Boolean(extraFold?.open),
-					extraVisible: Boolean(extraFold) && getComputedStyle(extraFold).display !== "none",
-				};
-			})()`);
-			assert.equal(result.wideIds.length, 7, "Expected 7 unfolded series in wide chart");
-			assert.equal(result.primaryIds.length, 6, "Phone primary SVG holds the first 6 parties");
-			assert.equal(result.extraVisible, true, "Phone extra-parties fold must be visible at 375 px");
-			assert.equal(result.extraOpen, true, "Phone extra-parties fold must open without script");
-			assert.deepEqual(
-				[...result.primaryIds, ...result.extraIds],
-				result.wideIds,
-				"Phone primary + extra chart must contain every unfolded party without dropping the 7th",
-			);
-		});
-	} finally {
-		if (sevenServer) await sevenServer.close();
-		await rm(tmpBase, { recursive: true, force: true });
-	}
 });

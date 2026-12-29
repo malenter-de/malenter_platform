@@ -26,9 +26,9 @@ const reasonItems = model.reasons.map((item) => ({
 }));
 ---
 
-<details class="changes-table-fold" data-history-changes-table>
-	<summary class="compare-table-summary">{t.charts.changesTableToggle}</summary>
-	<div class="changes-table-body">
+<details class="wa-fold changes-table-fold" data-history-changes-table>
+	<summary class="wa-fold-summary">{t.charts.changesTableToggle}</summary>
+	<div class="wa-fold-body changes-table-body">
 		<p class="changes-table-lead"><TermText segments={leadSegments} /></p>
 		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable table region (WCAG 2.1.1) -->
 		<section class="table-wrap" tabindex="0" aria-label={t.charts.changesTableHeading}>
@@ -113,3 +113,48 @@ const reasonItems = model.reasons.map((item) => ({
 		</p>
 	</div>
 </details>
+
+<style>
+.changes-table-fold {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.changes-table-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.6rem;
+	padding-top: 0.6rem;
+	min-width: 0;
+}
+
+.changes-table-body > * {
+	min-width: 0;
+}
+
+.changes-table-lead {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+
+.party-cell {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	white-space: nowrap;
+}
+
+.col-basis-sub {
+	display: block;
+	font-size: 0.72rem;
+	font-weight: 480;
+	color: var(--muted);
+}
+
+@media print {
+	.changes-table-body {
+		display: block;
+	}
+}
+</style>

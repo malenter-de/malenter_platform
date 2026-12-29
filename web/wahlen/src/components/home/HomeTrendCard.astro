@@ -1,0 +1,178 @@
+---
+// Trend panels card for the Start page (Concept section 2 #6, Req 5):
+// displays small multiples for the latest election's kind without controls,
+// fixed at the latest election, with leader sentence, legend, and history links.
+import { copy } from "../../copy/index.ts";
+import type { Catalogue, ElectionDetail, ElectionKind, History } from "../../lib/api/client.ts";
+import { distinctSeriesContests, historyPath, publishedElectionKinds } from "../../lib/pages.ts";
+import type { PageTermTracker } from "../../lib/terms.ts";
+import { buildHistoryTrendModel } from "../../lib/trend-panels-models.ts";
+import type { Locale } from "../../shared/locales.ts";
+import { fill } from "../../shared/text.ts";
+import CountingBasis from "../CountingBasis.svelte";
+import SentenceText from "../SentenceText.svelte";
+import TermText from "../TermText.svelte";
+import TrendPanels from "../TrendPanels.svelte";
+
+interface Props {
+	locale: Locale;
+	catalogue: Catalogue;
+	history: History;
+	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
+	termTracker?: PageTermTracker;
+}
+
+const { locale, catalogue, history, detailsBySlug, termTracker } = Astro.props;
+const t = copy[locale];
+const tr = t.findings.trends;
+const dataLang = locale === "de" ? undefined : "de";
+
+const leadingContest = distinctSeriesContests(history.series)[0] ?? "single";
+const trendModel = buildHistoryTrendModel({
+	history,
+	activeContest: leadingContest,
+	mode: "start",
+	catalogue,
+	detailsBySlug,
+	locale,
+	termTracker,
+});
+
+const isFewCard = trendModel.isFewElections && Boolean(trendModel.fewElectionsSentence);
+const shouldRender = isFewCard || (!trendModel.isFewElections && trendModel.panels.length > 0);
+const heading =
+	!isFewCard && trendModel.firstYear
+		? fill(tr.homeTrendHeading, { kind: t.kinds[history.kind], year: trendModel.firstYear })
+		: t.kinds[history.kind];
+const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) => k !== history.kind);
+---
+
+{shouldRender && (
+	<section class="chart-card arbo-surface home-trend-card" aria-labelledby="home-trend-heading" data-home-trend-card>
+		<div class="home-trend-head">
+			<h2 id="home-trend-heading" class="display-md">
+				{heading}
+			</h2>
+			{!isFewCard && trendModel.findingsSentences.led && (
+				<p class="wa-finding home-trend-finding" data-home-trend-finding>
+					<SentenceText sentence={trendModel.findingsSentences.led} />
+				</p>
+			)}
+		</div>
+
+		{isFewCard && trendModel.fewElectionsSentence ? (
+			<>
+				<p class="wa-finding home-trend-finding" data-few-elections-sentence>
+					<SentenceText sentence={trendModel.fewElectionsSentence} />
+				</p>
+				{trendModel.fewElectionReasons.map((item) => (
+					<p class="wa-finding home-trend-finding" data-few-elections-reason>
+						{item.segments ? <TermText segments={item.segments} /> : item.text}
+					</p>
+				))}
+			</>
+		) : (
+			<>
+				<CountingBasis model={trendModel.countingBasis} />
+				<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
+			</>
+		)}
+
+		<p class="home-trend-links">
+			<a class="text-link" href={historyPath(locale, history.kind)} data-home-trend-link>
+				{tr.homeTrendSeeEveryYear}&#x2060;<span aria-hidden="true">›</span>
+			</a>
+			{otherKinds.map((kind) => (
+				<a class="text-link home-trend-kind-link" href={historyPath(locale, kind)}>
+					{t.kindsShort[kind]}
+				</a>
+			))}
+		</p>
+	</section>
+)}
+
+<style>
+.home-trend-card {
+	gap: 0.4rem;
+}
+
+.home-trend-card :global(.trend-panels-block) {
+	gap: 0.45rem;
+}
+
+.home-trend-card :global(.tp-view) {
+	gap: 0.4rem;
+}
+
+.home-trend-card :global(.tp-grid) {
+	gap: 0.42rem 0.65rem;
+}
+
+@media (min-width: 48rem) {
+	.home-trend-card :global(.tp-grid) {
+		gap: 0.7rem 1.45rem;
+	}
+}
+
+.home-trend-card :global(.tp-head) {
+	padding-top: 0.22rem;
+	min-height: 1.45rem;
+}
+
+.home-trend-card :global(.tp-refs) {
+	min-height: 0.85rem;
+	font-size: 0.7rem;
+	line-height: 1.18;
+}
+
+.home-trend-card :global(.tp-ref-row) {
+	gap: 0 0.38rem;
+}
+
+.home-trend-card :global(.tp-legend) {
+	font-size: 0.74rem;
+	line-height: 1.28;
+}
+
+.home-trend-card :global(.tp-plot) {
+	margin-top: 0.08rem;
+}
+
+.home-trend-card :global(.tp-xax) {
+	margin-top: 0.05rem;
+	font-size: 0.7rem;
+}
+
+.home-trend-head {
+	display: grid;
+	gap: 0.18rem;
+}
+
+.home-trend-finding {
+	font-size: 0.93rem;
+}
+
+.home-trend-links {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.05rem 1rem;
+}
+
+.home-trend-kind-link {
+	font-weight: 540;
+}
+
+@media (max-width: 47.99rem) {
+	.home-trend-card {
+		padding-block: 0.7rem;
+	}
+}
+
+@media print {
+	.home-trend-links {
+		display: none;
+	}
+}
+</style>

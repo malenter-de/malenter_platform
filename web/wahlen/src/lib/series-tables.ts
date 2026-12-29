@@ -12,13 +12,12 @@ import type {
 	ElectionKind,
 	History,
 	OptionResult,
-	Party,
 	PartySeries,
 	PlaceDetail,
 	Text,
 } from "./api/client.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
-import { formatCount, formatPoints, formatSharePercent, formatSignedCount, isoYear } from "./format.ts";
+import { formatPoints, formatSignedCount, isoYear } from "./format.ts";
 import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 
@@ -47,26 +46,6 @@ export function timelineColumnLabels(
 		if (!y || !m || !d) return item.date;
 		return locale === "de" ? `${d}.${m}.${y}` : item.date;
 	});
-}
-
-export interface CompareTableCell {
-	readonly shareText: string;
-	readonly votesText: string;
-	readonly rawShare: number | null;
-	readonly rawVotes: number | null;
-	readonly basisLabel: string | null;
-}
-
-export interface CompareTableRow {
-	readonly id: string;
-	readonly partyKey: string;
-	readonly partyShortName: string;
-	readonly partyFullName: string;
-	readonly colourClass: string;
-	readonly folded: boolean;
-	readonly level: "place" | "municipality";
-	readonly levelLabel: string;
-	readonly cells: readonly CompareTableCell[];
 }
 
 export interface SeriesBasisSummary {
@@ -154,66 +133,6 @@ export function buildWideSeriesCsvHref(params: {
 	return csvDataHref(serializeCsv({ headers, rows: csvRows }));
 }
 
-/** Build comparison table rows (unfolded and folded) pairing place and municipality. */
-export function buildCompareTableRows(params: {
-	readonly orderedPlaceSeries: readonly PartySeries[];
-	readonly muniByPartyKey: ReadonlyMap<string, PartySeries>;
-	readonly timeline: readonly TimelineElectionInfo[];
-	readonly parties: readonly Party[];
-	readonly placeName: string;
-	readonly municipalityName: string;
-	readonly locale: Locale;
-}): CompareTableRow[] {
-	const t = copy[params.locale];
-	const partyMap = indexParties(params.parties);
-	const rows: CompareTableRow[] = [];
-
-	const buildCells = (series: PartySeries): CompareTableCell[] => {
-		const bySlug = new Map(series.points.map((pt) => [pt.election, pt]));
-		return params.timeline.map((e) => {
-			const pt = bySlug.get(e.slug);
-			return {
-				shareText: formatSharePercent(pt?.share_percent, pt?.votes, params.locale),
-				votesText: formatCount(pt?.votes, params.locale),
-				rawShare: pt?.share_percent ?? null,
-				rawVotes: pt?.votes ?? null,
-				basisLabel: pt ? t.basisShort[pt.basis] : null,
-			};
-		});
-	};
-
-	for (const placeSeries of params.orderedPlaceSeries) {
-		const colourClass = resolvePartyColourClass(placeSeries.party.key, partyMap);
-		rows.push({
-			id: `cmp-place:${placeSeries.party.key}`,
-			partyKey: placeSeries.party.key,
-			partyShortName: placeSeries.party.short_name,
-			partyFullName: placeSeries.party.name,
-			colourClass,
-			folded: placeSeries.folded,
-			level: "place",
-			levelLabel: params.placeName,
-			cells: buildCells(placeSeries),
-		});
-		const muniSeries = params.muniByPartyKey.get(placeSeries.party.key);
-		if (muniSeries) {
-			rows.push({
-				id: `cmp-muni:${muniSeries.party.key}`,
-				partyKey: muniSeries.party.key,
-				partyShortName: muniSeries.party.short_name,
-				partyFullName: muniSeries.party.name,
-				colourClass: "compare-municipality",
-				folded: placeSeries.folded,
-				level: "municipality",
-				levelLabel: params.municipalityName,
-				cells: buildCells(muniSeries),
-			});
-		}
-	}
-
-	return rows;
-}
-
 // Conservative classification: only unambiguous "did not stand / first time"
 // reasons get the short "neu" / "new" label. Ambiguous reasons such as
 // "keine Stimmen ... oder nicht angetreten" ("no votes ... or did not stand")
@@ -295,9 +214,13 @@ function buildChangesTableModel(params: {
 	if (contestSeries.length === 0 || rawTimeline.length === 0) return null;
 
 	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
+	const dateBySlug = new Map(rawTimeline.map((e) => [e.slug, e.date]));
 	const partyMap = indexParties(catalogue.parties);
 	const labels = timelineColumnLabels(rawTimeline, locale);
 	const timeline = rawTimeline.map((item, idx) => ({ ...item, label: labels[idx] }));
+	const seriesPointByPartyAndSlug = new Map(
+		contestSeries.map((s) => [s.party.key, new Map(s.points.map((pt) => [pt.election, pt]))]),
+	);
 
 	const optsFor = (slug: string): readonly OptionResult[] => {
 		const detail = detailsBySlug?.get(slug);
@@ -305,45 +228,56 @@ function buildChangesTableModel(params: {
 		const contests = placeSlug ? (detail.places.find((p) => p.slug === placeSlug)?.contests ?? []) : detail.result;
 		return contests.find((c) => c.kind === activeContest)?.options ?? [];
 	};
-	const firstHasComp = optsFor(timeline[0].slug).some(
-		(o) => o.comparison.points !== null || o.comparison.votes !== null,
-	);
+	const optionsBySlug = new Map<string, ReadonlyMap<string, OptionResult>>();
+	for (const el of timeline) {
+		const map = new Map<string, OptionResult>();
+		for (const opt of optsFor(el.slug)) {
+			if (opt.party_key && !map.has(opt.party_key)) map.set(opt.party_key, opt);
+		}
+		optionsBySlug.set(el.slug, map);
+	}
+	const comparisonFor = (partyKey: string, slug: string) => {
+		const pt = seriesPointByPartyAndSlug.get(partyKey)?.get(slug);
+		const opt = optionsBySlug.get(slug)?.get(partyKey);
+		const stood =
+			(pt !== undefined && (pt.share_percent !== null || pt.votes !== null)) ||
+			(opt !== undefined && (opt.share_percent !== null || opt.votes !== null));
+		return { stood, comp: pt?.comparison ?? opt?.comparison ?? null };
+	};
+	const firstHasComp = contestSeries.some((s) => {
+		const { comp } = comparisonFor(s.party.key, timeline[0].slug);
+		return Boolean(comp && (comp.points !== null || comp.votes !== null));
+	});
 	const targetTimeline = firstHasComp ? timeline : timeline.slice(1);
 	if (targetTimeline.length === 0) return null;
 
 	const firstAppearanceByParty = new Map<string, number>();
 	for (const [tIdx, el] of timeline.entries()) {
-		for (const opt of optsFor(el.slug)) {
-			if (!opt.party_key) continue;
-			if ((opt.share_percent !== null || opt.votes !== null) && !firstAppearanceByParty.has(opt.party_key)) {
-				firstAppearanceByParty.set(opt.party_key, tIdx);
+		for (const s of contestSeries) {
+			if (!firstAppearanceByParty.has(s.party.key) && comparisonFor(s.party.key, el.slug).stood) {
+				firstAppearanceByParty.set(s.party.key, tIdx);
 			}
 		}
 	}
 	const timelineIdxBySlug = new Map(timeline.map((e, idx) => [e.slug, idx]));
 
 	let anyNumeric = false;
-	const optionsBySlug = new Map<string, ReadonlyMap<string, OptionResult>>();
 	const stoodCountBySlug = new Map<string, number>();
 	const columns: HistoryChangesColumn[] = targetTimeline.map((item) => {
-		const opts = optsFor(item.slug);
-		const map = new Map<string, OptionResult>();
 		const stoodSet = new Set<string>();
 		let comparedWithYear: string | null = null;
-		for (const opt of opts) {
-			if (opt.party_key && !map.has(opt.party_key)) {
-				map.set(opt.party_key, opt);
-				if (opt.share_percent !== null || opt.votes !== null) stoodSet.add(opt.party_key);
-			}
-			if (opt.comparison.points !== null || opt.comparison.votes !== null) {
+		for (const s of contestSeries) {
+			const { stood, comp } = comparisonFor(s.party.key, item.slug);
+			if (stood) stoodSet.add(s.party.key);
+			if (comp && (comp.points !== null || comp.votes !== null)) {
 				anyNumeric = true;
-				if (!comparedWithYear && opt.comparison.with) {
-					const withRef = electionBySlug.get(opt.comparison.with);
-					comparedWithYear = withRef ? isoYear(withRef.date) : opt.comparison.with;
+				if (!comparedWithYear && comp.with) {
+					const withRef = electionBySlug.get(comp.with);
+					const withDate = withRef?.date ?? dateBySlug.get(comp.with);
+					comparedWithYear = withDate ? isoYear(withDate) : comp.with;
 				}
 			}
 		}
-		optionsBySlug.set(item.slug, map);
 		stoodCountBySlug.set(item.slug, stoodSet.size);
 		const ref = electionBySlug.get(item.slug);
 		return {
@@ -378,8 +312,8 @@ function buildChangesTableModel(params: {
 		colourClass: resolvePartyColourClass(s.party.key, partyMap),
 		folded: s.folded,
 		cells: columns.map((col) => {
-			const opt = optionsBySlug.get(col.slug)?.get(s.party.key);
-			if (!opt || (opt.share_percent === null && opt.votes === null)) {
+			const { stood, comp } = comparisonFor(s.party.key, col.slug);
+			if (!stood || !comp) {
 				return {
 					pointsText: t.charts.readoutNoChange,
 					votesText: t.charts.readoutNoChange,
@@ -389,8 +323,8 @@ function buildChangesTableModel(params: {
 					rawVotes: null,
 				};
 			}
-			const hasVal = opt.comparison.points !== null || opt.comparison.votes !== null;
-			const reasonText = opt.comparison.reason ? opt.comparison.reason[locale] : null;
+			const hasVal = comp.points !== null || comp.votes !== null;
+			const reasonText = comp.reason ? comp.reason[locale] : null;
 			if (!hasVal && reasonText) {
 				recordReason(col.slug, col.label, s.party.short_name, reasonText);
 			}
@@ -398,19 +332,19 @@ function buildChangesTableModel(params: {
 			const firstIdx = firstAppearanceByParty.get(s.party.key);
 			const appearedEarlier = firstIdx !== undefined && firstIdx < elIdx;
 			const statusWord = !hasVal
-				? isNewPartyReason(opt.comparison.reason)
+				? isNewPartyReason(comp.reason)
 					? appearedEarlier
 						? t.charts.glSlotReturned
 						: t.charts.glSlotNew
 					: t.charts.glSlotNotStated
 				: null;
 			return {
-				pointsText: formatPoints(opt.comparison.points, locale),
-				votesText: formatSignedCount(opt.comparison.votes, locale),
+				pointsText: formatPoints(comp.points, locale),
+				votesText: formatSignedCount(comp.votes, locale),
 				statusWord,
 				reasonText,
-				rawPoints: opt.comparison.points,
-				rawVotes: opt.comparison.votes,
+				rawPoints: comp.points,
+				rawVotes: comp.votes,
 			};
 		}),
 	}));

@@ -88,171 +88,10 @@ test("chart controls compile to one self-hosted module below 4 KB compressed wit
 	}
 });
 
-test("History (/verlauf/bundestag/): year selection, constant readout height, sr-only policy, party focus, switches, and folded changes table", async () => {
+test("Turnout (/wahlbeteiligung/): year selection, party focus, no-JS completeness, and print state", async () => {
 	await browser.setViewport(1280, 900);
-	await browser.goto(`${server.origin}/verlauf/bundestag/`);
-
-	// Default state: last election (2025), solid lines only (no stroke-dasharray).
-	const initial = await browser.eval(`(() => {
-		const scope = document.querySelector("[data-chart-scope]");
-		const block = scope.querySelector("[data-line-chart]");
-		const activePanel = block.querySelector("[data-chart-readout].is-active");
-		const dashedPaths = [...block.querySelectorAll(".series-line")].filter((p) => p.getAttribute("stroke-dasharray"));
-		const readoutBox = block.querySelector("[data-chart-readout-box]").getBoundingClientRect();
-		const targetBoxes = [...block.querySelectorAll('[data-chart-unit-panel="share"] .chart-svg-wide [data-chart-year-target]')].map((g) => {
-			const r = g.querySelector("rect").getBoundingClientRect();
-			return { key: g.getAttribute("data-chart-year-target"), w: r.width, h: r.height };
-		});
-		const liveText = scope.querySelector("[data-chart-live]").textContent.trim();
-		const fold = document.querySelector("details.changes-table-fold");
-		const foldCsv = fold?.querySelector("a[data-history-changes-csv]")?.getAttribute("href") ?? "";
-		return {
-			activeKey: activePanel?.getAttribute("data-chart-readout"),
-			title: activePanel?.querySelector(".readout-title")?.textContent?.trim(),
-			dashedCount: dashedPaths.length,
-			readoutHeight: Math.round(readoutBox.height),
-			targetBoxes,
-			liveText,
-			foldOpen: fold?.open ?? null,
-			foldCsvStarts: foldCsv.startsWith("data:text/csv;charset=utf-8,"),
-		};
-	})()`);
-	assert.equal(initial.activeKey, "bundestagswahl-2025");
-	assert.match(initial.title ?? "", /2025/);
-	assert.equal(initial.dashedCount, 0, "Lines on /verlauf/<kind>/ must be solid");
-	assert.equal(initial.liveText, "", "Live region starts empty");
-	assert.equal(initial.foldOpen, false, "History changes table starts folded");
-	assert.equal(initial.foldCsvStarts, true, "Folded changes table includes CSV download");
-	for (const box of initial.targetBoxes) {
-		assert.ok(box.h >= 44, `Target ${box.key} height ${box.h} < 44px`);
-		assert.ok(box.w >= 24, `Target ${box.key} width ${box.w} < 24px`);
-	}
-
-	// Pointerenter preview updates state and keeps readout height constant, WITHOUT announcing to sr-only.
-	const hoverState = await browser.eval(`(async () => {
-		const scope = document.querySelector("[data-chart-scope]");
-		const block = scope.querySelector("[data-line-chart]");
-		const target = block.querySelector('.chart-svg-wide [data-chart-year-target="bundestagswahl-2021"]');
-		target.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true, pointerType: "mouse" }));
-		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		const activePanel = block.querySelector("[data-chart-readout].is-active");
-		const cursor = block.querySelector('.chart-svg-wide [data-chart-cursor="bundestagswahl-2021"]');
-		const grownPts = block.querySelectorAll('.chart-pt.is-selected-year[data-chart-pt-key="bundestagswahl-2021"]').length;
-		const glBold = scope.querySelectorAll('.gl-axis-x.is-chosen-year[data-gl-xtick="bundestagswahl-2021"]').length;
-		return {
-			activeKey: activePanel?.getAttribute("data-chart-readout"),
-			cursorActive: cursor?.classList.contains("is-selected-year") ?? false,
-			grownPts,
-			glBold,
-			readoutHeight: Math.round(block.querySelector("[data-chart-readout-box]").getBoundingClientRect().height),
-			liveText: scope.querySelector("[data-chart-live]").textContent.trim(),
-		};
-	})()`);
-	assert.equal(hoverState.activeKey, "bundestagswahl-2021");
-	assert.equal(hoverState.cursorActive, true, "Thin vertical line marks chosen year");
-	assert.ok(hoverState.grownPts > 0, "Points at chosen year grow");
-	assert.ok(hoverState.glBold > 0, "Gains & Losses X-axis bolds chosen year in sync");
-	assert.equal(
-		hoverState.readoutHeight,
-		initial.readoutHeight,
-		`Readout height must stay constant across years (${initial.readoutHeight} vs ${hoverState.readoutHeight})`,
-	);
-	assert.equal(hoverState.liveText, "", "Pointer hover must NOT announce to screen-reader live region");
-
-	// Keyboard ArrowLeft announces once and moves to 2017; ArrowRight moves back to 2021; End moves to 2025.
-	const keyState = await browser.eval(`(async () => {
-		const scope = document.querySelector("[data-chart-scope]");
-		const block = scope.querySelector("[data-line-chart]");
-		const t2021 = block.querySelector('.chart-svg-wide [data-chart-year-target="bundestagswahl-2021"]');
-		t2021.focus();
-		t2021.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		const afterLeft = block.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
-		const liveAfterLeft = scope.querySelector("[data-chart-live]").textContent.trim();
-		const height2017 = Math.round(block.querySelector("[data-chart-readout-box]").getBoundingClientRect().height);
-		const t2017 = block.querySelector('.chart-svg-wide [data-chart-year-target="bundestagswahl-2017"]');
-		t2017.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
-		const afterEnd = block.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
-		return { afterLeft, liveAfterLeft, height2017, afterEnd };
-	})()`);
-	assert.equal(keyState.afterLeft, "bundestagswahl-2017");
-	assert.ok(keyState.liveAfterLeft.length > 0, "Deliberate keyboard selection announces once in live region");
-	assert.equal(keyState.height2017, initial.readoutHeight, "Readout keeps exact height at earliest year too");
-	assert.equal(keyState.afterEnd, "bundestagswahl-2025");
-
-	// Party focus chip dims all other lines, readout rows, and Gains & Losses fields; clicking again restores all.
-	const partyState = await browser.eval(`(() => {
-		const scope = document.querySelector("[data-chart-scope]");
-		const chip = scope.querySelector('[data-chart-party-btn="cdu"]');
-		chip.click();
-		const pressedOn = chip.getAttribute("aria-pressed");
-		const dimmedSeries = scope.querySelectorAll(".series-group.is-dimmed").length;
-		const hiSeries = scope.querySelectorAll('.series-group.is-highlighted[data-series-party="cdu"]').length;
-		const dimmedGl = scope.querySelectorAll(".gl-field.is-dimmed").length;
-		const hiGl = scope.querySelectorAll('.gl-field.is-highlighted[data-gl-party="cdu"]').length;
-		const dimmedRows = scope.querySelectorAll('[data-chart-readout="bundestagswahl-2025"] .readout-row.is-dimmed').length;
-		chip.click();
-		const pressedOff = chip.getAttribute("aria-pressed");
-		const dimmedAfterReset = scope.querySelectorAll(".is-dimmed").length;
-		return { pressedOn, dimmedSeries, hiSeries, dimmedGl, hiGl, dimmedRows, pressedOff, dimmedAfterReset };
-	})()`);
-	assert.equal(partyState.pressedOn, "true");
-	assert.ok(partyState.dimmedSeries > 0);
-	assert.ok(partyState.hiSeries > 0);
-	assert.ok(partyState.dimmedGl > 0, "Party focus syncs into Gains & Losses fields");
-	assert.equal(partyState.hiGl, 1);
-	assert.ok(partyState.dimmedRows > 0, "Party focus dims non-selected readout rows");
-	assert.equal(partyState.pressedOff, "false");
-	assert.equal(partyState.dimmedAfterReset, 0);
-
-	// Share <-> Votes switch on LineChart and Pp. <-> Votes switch on Gains & Losses.
-	const unitState = await browser.eval(`(() => {
-		const scope = document.querySelector("[data-chart-scope]");
-		scope.querySelector('[data-chart-unit-btn="votes"]').click();
-		const votesSvgVisible = !scope.querySelector('[data-chart-unit-panel="votes"]').hasAttribute("hidden");
-		const shareSvgHidden = scope.querySelector('[data-chart-unit-panel="share"]').hasAttribute("hidden");
-		const readoutVotesVisible = !scope.querySelector('[data-chart-readout="bundestagswahl-2025"] [data-chart-unit-el="votes"]').hasAttribute("hidden");
-		scope.querySelector('[data-gl-unit-btn="votes"]').click();
-		const glVotesVisible = !scope.querySelector('[data-gl-unit-panel="votes"]').hasAttribute("hidden");
-		const glPpHidden = scope.querySelector('[data-gl-unit-panel="pp"]').hasAttribute("hidden");
-		return { votesSvgVisible, shareSvgHidden, readoutVotesVisible, glVotesVisible, glPpHidden };
-	})()`);
-	assert.equal(unitState.votesSvgVisible, true);
-	assert.equal(unitState.shareSvgHidden, true);
-	assert.equal(unitState.readoutVotesVisible, true);
-	assert.equal(unitState.glVotesVisible, true);
-	assert.equal(unitState.glPpHidden, true);
-});
-
-test("Empty-comparison kind (/verlauf/europa/), Place (/ort/oberdorf/), and Turnout (/wahlbeteiligung/)", async () => {
-	await browser.setViewport(1280, 900);
-
-	// European history in fixture has zero comparisons -> single reason sentence, zero empty fields.
-	await browser.goto(`${server.origin}/verlauf/europa/`);
-	const euro = await browser.eval(`(() => ({
-		emptyMsg: document.querySelector("[data-gl-empty]")?.textContent?.trim() ?? "",
-		glFields: document.querySelectorAll(".gl-field").length,
-	}))()`);
-	assert.ok(euro.emptyMsg.length > 5, "Kind without comparisons shows one sentence with the reason");
-	assert.equal(euro.glFields, 0, "Kind without comparisons renders zero empty fields");
-
-	// Place page: solid main lines, dashed ONLY on municipality line in paired comparison, Gains & Losses present.
-	await browser.goto(`${server.origin}/ort/oberdorf/`);
-	const place = await browser.eval(`(() => {
-		const mainChart = document.querySelector("[data-chart-scope] [data-line-chart]");
-		const mainDashed = [...mainChart.querySelectorAll(".series-line")].filter((p) => p.getAttribute("stroke-dasharray")).length;
-		const pairedDashed = [...document.querySelectorAll("[data-place-compare] .series-line")].filter((p) => p.getAttribute("stroke-dasharray")).length;
-		const glFields = document.querySelectorAll("[data-gains-losses] .gl-field").length;
-		const glNote = document.querySelector("[data-gl-note]")?.textContent?.trim() ?? "";
-		return { mainDashed, pairedDashed, glFields, glNote };
-	})()`);
-	assert.equal(place.mainDashed, 0, "Place main line chart uses solid lines");
-	assert.ok(place.pairedDashed > 0, "Municipality reference line beside a place keeps dashes");
-	assert.ok(place.glFields >= 4, "Place page shows Gains & Losses fields");
-	assert.ok(place.glNote.length > 20, "Place Gains & Losses includes disappearing-party & transitions note");
-
-	// Turnout page: year selection works on line charts.
 	await browser.goto(`${server.origin}/wahlbeteiligung/`);
+
 	const turnout = await browser.eval(`(() => {
 		const block = document.querySelector("[data-line-chart]");
 		const targets = [...block.querySelectorAll("[data-chart-year-target]")];
@@ -263,61 +102,121 @@ test("Empty-comparison kind (/verlauf/europa/), Place (/ort/oberdorf/), and Turn
 	})()`);
 	assert.ok(turnout.targetCount >= 2);
 	assert.notEqual(turnout.afterKey, turnout.initialKey, "Turnout line chart switches readout on year selection");
-});
 
-test("No-JS hides controls and keeps last election complete; print keeps active screen state", async () => {
-	// Without script (<noscript> rules active)
 	await withoutScript(browser, async (page) => {
 		await page.setViewport(1280, 900);
-		await page.goto(`${server.origin}/verlauf/bundestag/`);
+		await page.goto(`${server.origin}/wahlbeteiligung/`);
 		const noJs = await page.eval(`(() => {
 			const controls = [...document.querySelectorAll("[data-chart-control]")];
 			const visibleControls = controls.filter((el) => getComputedStyle(el).display !== "none").length;
 			const layers = [...document.querySelectorAll("[data-chart-year-layer]")];
 			const visibleLayers = layers.filter((el) => getComputedStyle(el).display !== "none").length;
 			const activePanel = document.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
-			const glFields = document.querySelectorAll(".gl-field").length;
-			const glText = document.querySelector("[data-gains-losses]").innerText;
-			return { controlCount: controls.length, visibleControls, visibleLayers, activePanel, glFields, glText };
+			return { controlCount: controls.length, visibleControls, visibleLayers, activePanel };
 		})()`);
 		assert.ok(noJs.controlCount > 0);
 		assert.equal(noJs.visibleControls, 0, "No dead interactive controls shown without script");
 		assert.equal(noJs.visibleLayers, 0, "Hit layers hidden without script");
-		assert.equal(noJs.activePanel, "bundestagswahl-2025", "Last election readout shown without script");
-		assert.match(noJs.glText, /Veränderung in Prozentpunkten/, "The unit is named without the switch");
-		assert.doesNotMatch(noJs.glText, /Veränderung in Stimmen/, "Only the shown unit is named");
-		assert.ok(noJs.glFields >= 4, "Gains & Losses SVG fields remain complete without script");
+		assert.ok(noJs.activePanel, "Default turnout readout shown without script");
 	});
+});
 
-	// Print preserves current interactive screen state (year + party + votes) while hiding controls.
-	await browser.setViewport(1280, 900);
-	await browser.goto(`${server.origin}/verlauf/bundestag/`);
-	await browser.eval(`(() => {
-		const scope = document.querySelector("[data-chart-scope]");
-		scope.querySelector('[data-chart-year-target="bundestagswahl-2021"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		scope.querySelector('[data-chart-party-btn="spd"]').click();
-		scope.querySelector('[data-chart-unit-btn="votes"]').click();
-	})()`);
-	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
-	try {
-		const printState = await browser.eval(`(() => {
+test("Review 1 L5: Turnout year targets (>= 24 px when spaced, >= 44 px tall, zero overlap) and >= 44 px controls at 320 & 1280 px", async () => {
+	for (const width of [320, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/wahlbeteiligung/`);
+
+		const turnoutTargets = await browser.eval(`(() => {
 			const scope = document.querySelector("[data-chart-scope]");
-			const activeKey = scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
-			const votesVisible = !scope.querySelector('[data-chart-unit-panel="votes"]').hasAttribute("hidden");
-			const spdHighlighted = scope.querySelector('.gl-field[data-gl-party="spd"]').classList.contains("is-highlighted");
-			const visibleControls = [...scope.querySelectorAll("[data-chart-control]")].filter(
-				(el) => getComputedStyle(el).display !== "none",
-			).length;
-			const omitted = [...scope.querySelectorAll("[data-chart-readout]")].map((el) => Boolean(el.querySelector("[data-readout-omitted]")));
-			return { activeKey, votesVisible, spdHighlighted, visibleControls, omitted };
+			const svg = [...scope.querySelectorAll("svg.line-chart-svg")].find((s) => getComputedStyle(s).display !== "none");
+			const vb = svg.viewBox.baseVal;
+			const sr = svg.getBoundingClientRect();
+			const scale = sr.width / vb.width;
+			return [...svg.querySelectorAll("[data-chart-year-target]")].map((g) => {
+				const r = g.querySelector("rect").getBoundingClientRect();
+				const key = g.getAttribute("data-chart-year-target");
+				const cursor = svg.querySelector('[data-chart-cursor="' + key + '"]');
+				const x = sr.left + parseFloat(cursor.getAttribute("x1")) * scale;
+				return { key, x, left: r.left, right: r.right, w: r.width, h: r.height };
+			});
 		})()`);
-		assert.equal(printState.activeKey, "bundestagswahl-2021", "Print preserves selected year from screen");
-		assert.equal(printState.votesVisible, true, "Print preserves selected votes view from screen");
-		assert.equal(printState.spdHighlighted, true, "Print preserves selected party highlight from screen");
-		assert.ok(printState.omitted.includes(true), "A readout that leaves out folded parties says so");
-		assert.equal(printState.visibleControls, 0, "Print hides interactive controls");
-	} finally {
-		await browser.send("Emulation.setEmulatedMedia", { media: "" });
+		assert.ok(turnoutTargets.length >= 2, `L5 (${width}px): expected turnout year targets`);
+		for (let i = 0; i < turnoutTargets.length; i++) {
+			const curr = turnoutTargets[i];
+			assert.ok(curr.h >= 44, `L5 turnout (${width}px): ${curr.key} height ${curr.h} < 44px`);
+			if (i > 0) {
+				assert.ok(turnoutTargets[i - 1].right <= curr.left + 0.5, `L5 turnout (${width}px): target overlap`);
+			}
+			const prevGap = i > 0 ? curr.x - turnoutTargets[i - 1].x : Infinity;
+			const nextGap = i + 1 < turnoutTargets.length ? turnoutTargets[i + 1].x - curr.x : Infinity;
+			if (Math.min(prevGap, nextGap) >= 24) {
+				assert.ok(
+					curr.w >= 23.8,
+					`L5 turnout (${width}px): ${curr.key} has >= 24px neighbour gap but width ${curr.w.toFixed(1)}px`,
+				);
+			}
+		}
+
+		const smallControls = await browser.eval(`(() => {
+			const bad = [];
+			for (const el of document.querySelectorAll("[data-chart-scope] button:not(.wa-term-btn), [data-chart-scope] [data-chart-readout].is-active a.readout-link")) {
+				if (el.closest("[hidden]") || el.closest("[inert]")) continue;
+				const r = el.getBoundingClientRect();
+				if (r.width <= 0 && r.height <= 0) continue;
+				if (r.height < 44) bad.push({ text: el.textContent.trim(), h: Number(r.height.toFixed(1)) });
+			}
+			return bad;
+		})()`);
+		assert.deepEqual(smallControls, [], `L5 (${width}px): Turnout controls below 44 px high`);
+	}
+});
+
+test("Decision 5 (L4): Turnout restores clicked year on pointerleave, keeps focus when step button disables, and never cuts readout names", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/wahlbeteiligung/`);
+
+	const flow = await browser.eval(`(() => {
+		const scope = document.querySelector("[data-chart-scope]");
+		const svg = [...scope.querySelectorAll("svg.line-chart-svg")].find((s) => getComputedStyle(s).display !== "none");
+		const targets = [...svg.querySelectorAll("[data-chart-year-target]")];
+		const activeKey = () => scope.querySelector("[data-chart-readout].is-active")?.getAttribute("data-chart-readout");
+
+		// Click first year, hover last year, then leave SVG -> clicked first year must be restored.
+		const firstKey = targets[0].getAttribute("data-chart-year-target");
+		const lastKey = targets[targets.length - 1].getAttribute("data-chart-year-target");
+		targets[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		const afterClick = activeKey();
+		targets[targets.length - 1].dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: false }));
+		const duringHover = activeKey();
+		svg.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", bubbles: false }));
+		const afterLeave = activeKey();
+
+		// Focus next button, step to last year until next disables -> focus must move to prev (not body).
+		const prevBtn = scope.querySelector('[data-chart-step="prev"]');
+		const nextBtn = scope.querySelector('[data-chart-step="next"]');
+		nextBtn.focus();
+		for (let i = 0; i < targets.length + 2 && !nextBtn.disabled; i++) nextBtn.click();
+		const focusMovedToPrev = document.activeElement === prevBtn;
+		const nextDisabled = nextBtn.disabled;
+
+		return { firstKey, lastKey, afterClick, duringHover, afterLeave, focusMovedToPrev, nextDisabled };
+	})()`);
+	assert.equal(flow.afterClick, flow.firstKey);
+	assert.equal(flow.duringHover, flow.lastKey, "Hovering another year must preview it");
+	assert.equal(flow.afterLeave, flow.firstKey, "Leaving chart must restore clicked year");
+	assert.equal(flow.nextDisabled, true, "Next button must disable at last election");
+	assert.equal(flow.focusMovedToPrev, true, "Focus must move to enabled opposite step button when button disables");
+
+	// Readout names must not be clipped horizontally at 320 px or 1280 px.
+	for (const width of [320, 1280]) {
+		await browser.setViewport(width, 900);
+		await browser.goto(`${server.origin}/wahlbeteiligung/`);
+		const clipped = await browser.eval(`(() =>
+			[...document.querySelectorAll("[data-chart-readout].is-active .readout-name")]
+				.filter((el) => el.getBoundingClientRect().width > 0 && el.scrollWidth > el.clientWidth + 1)
+				.map((el) => el.textContent.trim())
+		)()`);
+		assert.deepEqual(clipped, [], `Turnout @ ${width}px: clipped readout names`);
 	}
 });
 
@@ -327,7 +226,7 @@ test("Chart text stays at 11 px or more at 320 px with every fold open", async (
 		await browser.goto(`${server.origin}${route}`);
 		const small = await browser.eval(`(() => {
 			for (const d of document.querySelectorAll("details")) d.open = true;
-			return [...document.querySelectorAll("[data-line-chart] svg text, [data-gains-losses] svg text")]
+			return [...document.querySelectorAll("[data-line-chart] svg text")]
 				.filter((el) => el.getClientRects().length > 0 && el.textContent.trim().length > 1)
 				.map((el) => ({ text: el.textContent.trim(), px: parseFloat(getComputedStyle(el).fontSize) * el.getScreenCTM().a }))
 				.filter((x) => x.px < 10.99);

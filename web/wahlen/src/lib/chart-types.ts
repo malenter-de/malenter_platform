@@ -8,7 +8,9 @@ export type MarkerShape =
 	| "hollow-circle"
 	| "triangle-down"
 	| "hollow-square"
-	| "hollow-diamond";
+	| "hollow-diamond"
+	| "hollow-triangle-up"
+	| "hollow-triangle-down";
 
 export interface ChartPointInput {
 	readonly election: string;
@@ -134,14 +136,6 @@ export interface LayoutYearTarget {
 	readonly hitX: number;
 	readonly hitWidth: number;
 	readonly ariaLabel: string;
-}
-
-export interface FoldedTableRow {
-	readonly id: string;
-	readonly label: string;
-	readonly fullName: string;
-	readonly colourClass: string;
-	readonly cells: readonly { readonly shareText: string; readonly votesText: string }[];
 }
 
 export interface ChartLayout {

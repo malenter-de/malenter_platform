@@ -159,62 +159,6 @@ test("R2-F6 & L2: no chart text is drawn below 11 px at 320, 375, 576, 600, or 7
 	}
 });
 
-test("R2-F7: paired place chart breaks hyphenated place name across two lines instead of truncating", async (t) => {
-	if (!chromeBin) {
-		t.skip("No headless Chromium binary available");
-		return;
-	}
-
-	for (const width of [320, 375, 1280]) {
-		await browser.setViewport(width, 900);
-		await browser.goto(`${server.origin}/ort/erlenhagen-mitte/`);
-		const labelInfo = await browser.eval(`(() => {
-			const svgs = [...document.querySelectorAll("[data-place-compare] svg.line-chart-svg")].filter(
-				(s) => getComputedStyle(s).display !== "none",
-			);
-			const svg = svgs[0];
-			const textEl = svg?.querySelector('g[data-series-id^="place:"] text.end-label');
-			if (!textEl || !svg) return null;
-			const svgRect = svg.getBoundingClientRect();
-			const rect = textEl.getBoundingClientRect();
-			let overlaps = 0;
-			for (const s of svgs) {
-				const labels = [...s.querySelectorAll("text.end-label")].map((el) => el.getBoundingClientRect());
-				for (let i = 0; i < labels.length; i++) {
-					for (let j = i + 1; j < labels.length; j++) {
-						const a = labels[i];
-						const b = labels[j];
-						if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
-							overlaps++;
-						}
-					}
-				}
-			}
-			const heading = document.querySelector("[data-place-series-card] h2")?.textContent?.trim() ?? "";
-			return {
-				text: textEl.textContent.replace(/\\s+/g, " ").trim(),
-				clipped: rect.right > svgRect.right + 2 || rect.left < svgRect.left - 2,
-				overlaps,
-				heading,
-			};
-		})()`);
-		assert.ok(labelInfo, `@ ${width}px: expected place end label on /ort/erlenhagen-mitte/`);
-		assert.doesNotMatch(
-			labelInfo.text,
-			/…/,
-			`@ ${width}px: "Erlenhagen-Mitte" should wrap, not cut: "${labelInfo.text}"`,
-		);
-		assert.match(
-			labelInfo.text,
-			/Erlenhagen-\s*Mitte/,
-			`@ ${width}px: expected full place name in "${labelInfo.text}"`,
-		);
-		assert.equal(labelInfo.clipped, false, `@ ${width}px: wrapped place label must not clip`);
-		assert.equal(labelInfo.overlaps, 0, `@ ${width}px: paired end labels must not overlap`);
-		assert.doesNotMatch(labelInfo.heading, /\s+:/, `@ ${width}px: chart heading must not put a space before colon`);
-	}
-});
-
 function findPdfOverlaps(pdfPath) {
 	const xml = execFileSync("pdftotext", ["-bbox-layout", pdfPath, "-"], { encoding: "utf8" });
 	const overlaps = [];

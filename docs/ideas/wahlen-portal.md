@@ -11,28 +11,35 @@
 > 2005 on), the independent recount (`wa-proof`), and `web/wahlen` with Start (slim next-election strip, latest election opening
 > with headline finding sentences, counting basis, unified party rows with
 > change and larger-area reference marks, places, latest of other kinds,
-> turnout, and council with sentence), All elections, One election (opening
-> with headline finding sentences, one combined result-and-change card with
-> counting basis, unified party rows, desktop history sparklines, turnout
-> facts, and election links; places dot strip with headline sentence,
-> counting basis, lowest/highest place in text, "Dein Ort", municipality tick
-> and larger-area triangle, and folded places table carrying municipality and
-> reference rows; reader-facing notes and summed valid-vote markings), Places
-> (`/orte/`), One place (`/ort/<key>/`, opening with headline sentences
-> comparing the place with the municipality and larger reference areas, latest
-> result card with unified party rows carrying both municipality tick and
-> reference mark, turnout/one-vote note, link to all places, and history below),
-> Over the years (`/verlauf/<kind>/` and per-year addresses
-> `/verlauf/<kind>/<year>/`, with interactive line charts,
-> election-to-election gains and losses, and a folded changes table), Turnout
-> (`/wahlbeteiligung/`, with year selection on the line charts), Municipal
-> council, Coming elections with the `.ics` calendar, Direct votes
+> trend panels of the latest kind without controls, turnout, and council with
+> sentence), All elections, One election (opening with headline finding
+> sentences, one combined result-and-change card with counting basis, unified
+> party rows, desktop history sparklines, turnout facts, and election links;
+> places dot strip with headline sentence, counting basis, lowest/highest
+> place in text, "Dein Ort", municipality tick and larger-area triangle, and
+> folded places table carrying municipality and reference rows; reader-facing
+> notes and summed valid-vote markings), Places (`/orte/`), One place
+> (`/ort/<key>/`, opening with headline sentences comparing the place with the
+> municipality and larger reference areas, latest result card with unified
+> party rows carrying both municipality tick and reference mark, turnout and
+> one-vote paragraph, link to all places, trend panels from three elections on
+> with dashed municipality and dotted larger-area lines, Share/Change view
+> switch from three comparisons, year stepper, folded full and changes tables,
+> and folded elections, sources and membership below; one sentence for one or
+> two elections), Over the years (`/verlauf/<kind>/` and per-year addresses
+> `/verlauf/<kind>/<year>/`, opening with leader-frequency, first/last top-two
+> and larger-area leader-difference sentences, small-multiple trend panels for
+> Share, Change from three comparisons and All in one picture with one year
+> stepper, folded full table holding reference areas and their counting basis,
+> folded changes table, and compact list of all elections of the kind),
+> Turnout (`/wahlbeteiligung/`, with year selection on the line charts),
+> Municipal council, Coming elections with the `.ics` calendar, Direct votes
 > (`/abstimmungen/`), Data (`/daten/`), Method (`/methode/`), Glossary
 > (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. Still to
-> come: trend panels (`P2`), council/turnout rebuild (`P3`), shared web
-> package extraction (`web-shared`), mirrored copies (`wa-history-mirrors`),
-> the state beside state elections (`wa-reference-state`) and printed reports
-> back to 1972 (`wa-history-reports`). What is decided already stands in
+> come: council/turnout rebuild (`P3`), shared web package extraction
+> (`web-shared`), mirrored copies (`wa-history-mirrors`), the state beside
+> state elections (`wa-reference-state`) and printed reports back to 1972
+> (`wa-history-reports`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
@@ -174,6 +181,12 @@ three groups as on the budget portal.
 │ │ Ganzes Ergebnis mit allen Orten›│ └──────────────────────┘ │
 │ └─────────────────────────────────┘                          │
 │                                                              │
+│ ┌ Bundestagswahl seit 2002 (Trend-Kacheln ohne Steuerung) ─┐ │
+│ │ Die meisten Stimmen: CDU bei 6 von 7 Wahlen, SPD 2021.   │ │
+│ │ [CDU]  [AfD]  [SPD]  /  [GRÜNE]  [Die Linke]  [FDP]      │ │
+│ │ Jedes Jahr ansehen ›  Landtag  Europa  Kreistag  Gemeinde│ │
+│ └──────────────────────────────────────────────────────────┘ │
+│                                                              │
 │ Wahlbeteiligung seit 1983      Gemeindevertretung            │
 │ [eine Linie je Wahlart]        [Satz + 25 Sitze]             │
 └──────────────────────────────────────────────────────────────┘
@@ -182,10 +195,11 @@ three groups as on the budget portal.
 On a phone the order is: title, slim next-election strip, latest election
 (headline sentences, counting basis, unified party rows with change and
 larger-area reference marks), places ("Wie hat dein Ort gewählt?"), latest
-election of every other kind, turnout, council (with headline sentence),
-and source. On desktop (from 60 rem) the latest election stands on the left
-beside places and the latest other elections on the right, with turnout and
-council side by side below.
+election of every other kind, trend panels of the latest kind without
+controls, turnout, council (with headline sentence), and source. On desktop
+(from 60 rem) the latest election stands on the left beside places and the
+latest other elections on the right, followed by the full-width trend panels
+and turnout and council side by side below.
 
 ### One election
 
@@ -248,8 +262,12 @@ council side by side below.
  63,3 % an der Urne · Wahlschein · Bei < 1.000 Stimmen zählt jede Stimme
  Alle Orte bei dieser Wahl ›
  ──────────────────────────────────────────────────────────────
- Linien je Partei 1983 … 2025, am Ende beschriftet
- Jede Wahl als Zeile · Woraus dieser Ort besteht · Belege
+ Timmdorf seit 2002 (ab 3 Wahlen; bei 1–2 Wahlen nur ein Satz)
+ [ Anteil | Veränderung (ab 3 Vergleichen) ]   [ ‹  2025  › ]
+ Kacheln je Partei: Ort durchgezogen, Gemeinde gestrichelt, Referenz gepunktet
+ Alle Anteile als Tabelle (Ort, Gemeinde, Referenz, CSV) ▾
+ ──────────────────────────────────────────────────────────────
+ Alle Wahlen dieser Art im Ort ▾ · Quellen ▾ · Woraus dieser Ort besteht ▾
 ```
 
 Malente has **nine places**: Nüchel, Benz, Malkwitz und Söhren, Krummsee,
@@ -309,17 +327,38 @@ the council's information system ("Kontakt im Ratsinformationssystem").
     its share and votes below each row; the full table of places (carrying the
     municipality row, reference area row(s), places with expandable districts,
     pooled postal districts, and CSV download) sits folded inside the same card.
-  - **Lines over elections** — shares or votes across the years on Over the
-    years and One place, and turnout and postal-ballot share by election kind
-    on Turnout; choosing a year highlights it on the lines and shows that
-    election's figures beside the chart (below on a phone), and choosing a
-    party fades the others. Lines are drawn solid with distinct marker shapes;
-    dashes stay only for the municipality reference line beside a place.
-  - **Gains and losses from election to election** — one small diverging-bar
-    field per party below the lines on Over the years and One place, all
-    fields on one shared symmetric scale, switchable between percentage points
-    and votes, with uncompared elections kept as labelled slots and their
-    official reason stated below.
+  - **Trend panels (`TrendPanels`)** — one small picture per party that
+    reached 5 % at least once (two columns on a phone, three on a desktop, in
+    latest-result order, on one shared scale from 0 to the next full ten
+    above the largest drawn value, at least 20 %, with middle and top grid
+    values and true years on the x axis; once more than ten panels would
+    appear, parties that no longer stood move into the folded table). Each
+    panel draws at most three lines — solid with a stable party marker shape
+    (assigned deterministically by party key across Start, History and Place)
+    for the page's area, dashed for the municipality on place pages, dotted
+    grey (or wide-dotted for a second larger area) for a reference area —
+    each stopping at its own comparability breaks, with a legend in words
+    below (naming the years whenever a reference area's printed party name
+    changed across the series). One view switch toggles Share, Change
+    (diverging bars on a shared symmetric scale with scale values, shown only
+    from three comparisons on, with desktop bar values and "neu" up to eight
+    elections from 768 px on, hollow dots below or above eight elections, and
+    official refusal reasons below), and All in one picture (municipality
+    History only, with end labels, distinct marker shapes telling neutral
+    groups apart by shape as well as name, and party focus chips). One year
+    stepper (`‹`, `<select autocomplete="off">`, `›`) moves the vertical
+    marker and updates every panel's caption (including reference values)
+    across Share and Change, while print and no-script views show the chosen
+    year as text above the panels. With only one or two elections, one
+    sentence naming the years and any party- or place-dated reasons replace
+    the panels; Start shows the latest kind's panels without controls. A
+    folded full table holds every party, municipality and larger reference
+    area row with its counting basis and CSV download, alongside the folded
+    changes table.
+  - **Lines over elections (`LineChart`)** — turnout and postal-ballot share
+    by election kind on Turnout (with year selection, party/kind chips using
+    distinct marker shapes, and readout beside/below the chart), plus the
+    compact turnout preview on Start.
   - **The half circle of seats** — the municipal council's seat distribution by
     group, with the majority marked.
   - **Direct-vote bars** — the yes/no shares and vote counts for a referendum

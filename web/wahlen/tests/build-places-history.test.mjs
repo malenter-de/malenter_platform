@@ -43,33 +43,27 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 		"/ort/oberdorf/ must wrap Wahlbezirk + NBSP + 1 in .wa-term-keep",
 	);
 	assert.match(oberdorfHtml, /data-chart-breaks[\s\S]*Seefeld \(Wahlbezirk 2\) wurde vor 2021/);
-	assert.match(oberdorfHtml, /data-place-compare[\s\S]*Oberdorf neben Erlenhagen/);
-	assert.match(oberdorfHtml, /beides an der Urne gezählt/);
-	assert.match(oberdorfHtml, /data-folded-series/);
+	assert.match(oberdorfHtml, /data-trend-legend-muni[\s\S]*ganz Erlenhagen, gleich gezählt/);
+	assert.match(oberdorfHtml, /data-trend-table-fold/);
 	assert.match(oberdorfHtml, /data-postal-context[\s\S]*24,0/);
 
 	const electionRows = [...oberdorfHtml.matchAll(/data-place-election-row="([^"]+)"/g)].map((m) => m[1]);
-	assert.deepEqual(electionRows, [
-		"bundestagswahl-2025",
-		"gemeindewahl-2023",
-		"bundestagswahl-2021",
-		"bundestagswahl-2017",
-	]);
+	assert.deepEqual(electionRows, ["bundestagswahl-2025", "bundestagswahl-2021", "bundestagswahl-2017"]);
 	assert.match(oberdorfHtml, /data-place-membership[\s\S]*Straßenverzeichnis 2021/);
 
-	// Seefeld begins later (2021): 3 election rows, no 2017 row.
+	// Seefeld begins later (2021): 2 federal election rows, no 2017 row.
 	const seefeldHtml = await readFile(path.join(distDir, "ort/seefeld/index.html"), "utf8");
 	const seefeldRows = [...seefeldHtml.matchAll(/data-place-election-row="([^"]+)"/g)].map((m) => m[1]);
-	assert.deepEqual(seefeldRows, ["bundestagswahl-2025", "gemeindewahl-2023", "bundestagswahl-2021"]);
+	assert.deepEqual(seefeldRows, ["bundestagswahl-2025", "bundestagswahl-2021"]);
 });
 
-test("Req 3 & 4: /verlauf/<kind>/ and /wahlbeteiligung/ render charts, complete tables, and valid CSV downloads", async () => {
+test("Req 3 & 4: /verlauf/<kind>/ and /wahlbeteiligung/ render trend panels, complete tables, and valid CSV downloads", async () => {
 	const distDir = ensureFixtureDist();
 
 	// 3. /verlauf/bundestag/
 	const histHtml = await readFile(path.join(distDir, "verlauf/bundestag/index.html"), "utf8");
-	assert.match(histHtml, /data-history-chart[\s\S]*data-line-chart/);
-	assert.match(histHtml, /data-history-table/);
+	assert.match(histHtml, /data-history-chart[\s\S]*data-trend-scope/);
+	assert.match(histHtml, /data-trend-table-fold/);
 	const partyRows = [...histHtml.matchAll(/data-history-party-row="([^"]+)"/g)].map((m) => m[1]);
 	assert.ok(partyRows.length >= 13, `Expected >= 13 parties in federal history table, got ${partyRows.length}`);
 	assert.ok(partyRows.includes("bsw") && partyRows.includes("piraten") && partyRows.includes("oedp"));
@@ -171,28 +165,25 @@ test("Decision 4: bilingual membership evidence renders in page language without
 	assert.match(enCells.map((m) => m[2]).join("\n"), /municipal street list 2021/);
 });
 
-test("F3: /ort/<key>/ includes comparison table and CSV with municipality shares and votes for every election", async () => {
+test("F3: /ort/<key>/ includes folded full table and CSV with municipality shares and votes for every election", async () => {
 	const distDir = ensureFixtureDist();
 	const oberdorfDe = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
 
-	const compareStart = oberdorfDe.indexOf("data-place-compare");
+	const seriesStart = oberdorfDe.indexOf("data-place-series-card");
 	const electionsStart = oberdorfDe.indexOf("data-place-elections");
-	assert.ok(compareStart >= 0 && electionsStart > compareStart, "Expected comparison section before elections section");
-	const compareBlock = oberdorfDe.slice(compareStart, electionsStart);
-	assert.match(compareBlock, /data-compare-table/, "Comparison section must include an accessible data table");
-	assert.match(
-		compareBlock,
-		/35,1\u00A0%[\s\S]*1\.002/,
-		"Comparison table must show municipality 2017 share and votes",
-	);
-	assert.match(compareBlock, /26,0\u00A0%[\s\S]*637/, "Comparison table must show municipality 2021 share and votes");
-	assert.match(compareBlock, /29,2\u00A0%[\s\S]*840/, "Comparison table must show municipality 2025 share and votes");
+	assert.ok(seriesStart >= 0 && electionsStart > seriesStart, "Expected trend section before elections fold");
+	const seriesBlock = oberdorfDe.slice(seriesStart, electionsStart);
+	assert.match(seriesBlock, /data-trend-table-fold/, "Trend section must include folded data table");
+	assert.match(seriesBlock, /data-trend-table-level="municipality"/, "Folded table must include municipality rows");
+	assert.match(seriesBlock, /35,1\u00A0%[\s\S]*1\.002/, "Folded table must show municipality 2017 share and votes");
+	assert.match(seriesBlock, /26,0\u00A0%[\s\S]*637/, "Folded table must show municipality 2021 share and votes");
+	assert.match(seriesBlock, /29,2\u00A0%[\s\S]*840/, "Folded table must show municipality 2025 share and votes");
 
-	const compareCsvHref =
-		compareBlock.match(/data-compare-csv[^>]*href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1] ??
-		compareBlock.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*data-compare-csv/)?.[1];
-	assert.ok(compareCsvHref, "Comparison section must include a CSV download");
-	const csv = decodeURIComponent(compareCsvHref.slice("data:text/csv;charset=utf-8,".length));
+	const csvHref =
+		seriesBlock.match(/data-csv-download[^>]*href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1] ??
+		seriesBlock.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"[^>]*data-csv-download/)?.[1];
+	assert.ok(csvHref, "Folded table must include a CSV download");
+	const csv = decodeURIComponent(csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(csv, /Erlenhagen,35\.1,1002,26,637,29\.2,840/);
 });
 
@@ -241,11 +232,13 @@ test("R2-F1: first-vote and second-vote place pages show matching contest strong
 		assert.equal(topVotes, c.expectedVotes, `${c.rel}: expected leader votes ${c.expectedVotes}, got ${topVotes}`);
 		assert.ok(btwRow.includes(c.voteLabel), `${c.rel}: two-vote election row must name "${c.voteLabel}"`);
 		assert.ok(!btwRow.includes(c.otherLabel), `${c.rel}: row must not name "${c.otherLabel}"`);
-
-		const gemRow = html.match(/data-place-election-row="gemeindewahl-2023"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.ok(gemRow.length > 0, `${c.rel}: missing single-vote gemeindewahl-2023 row`);
-		assert.ok(!gemRow.includes(c.voteLabel), `${c.rel}: single-vote row must stay without "${c.voteLabel}"`);
 	}
+
+	// Municipal council place page carries single-vote gemeindewahl-2023 without vote-type suffix.
+	const gemDe = await readFile(path.join(distDir, "ort/oberdorf/gemeinde/index.html"), "utf8");
+	const gemRow = gemDe.match(/data-place-election-row="gemeindewahl-2023"[\s\S]*?<\/li>/)?.[0] ?? "";
+	assert.ok(gemRow.length > 0, "ort/oberdorf/gemeinde/: missing single-vote gemeindewahl-2023 row");
+	assert.ok(!gemRow.includes("Zweitstimme") && !gemRow.includes("Erststimme"));
 });
 
 test("L4: break descriptions have no space before colon and singular counts use singular grammar", async () => {
@@ -265,71 +258,23 @@ test("L4: break descriptions have no space before colon and singular counts use 
 	}
 
 	const gemeindeDe = await readFile(path.join(distDir, "verlauf/gemeinde/index.html"), "utf8");
-	assert.doesNotMatch(gemeindeDe, /1 kleinere Parteien/, "DE must use singular '1 kleinere Partei'");
-	assert.match(gemeindeDe, /Übrige \(1 kleinere Partei\) aufklappen/);
+	assert.doesNotMatch(gemeindeDe, /1 weitere Wahlvorschläge/, "DE must use singular for 1 folded option");
 
 	const gemeindeEn = await readFile(path.join(distDir, "en/history/municipal-council/index.html"), "utf8");
-	assert.doesNotMatch(gemeindeEn, /1 smaller parties/, "EN must use singular '1 smaller party'");
-	assert.match(gemeindeEn, /Expand other \(1 smaller party\)/);
+	assert.doesNotMatch(gemeindeEn, /1 further options/, "EN must use singular for 1 folded option");
 });
 
-test("Places L1: shared comparison break panel names the breaking place unless every line stops", async () => {
+test("Places L1: trend breaks panel names the breaking series unless every line stops", async () => {
 	const distDir = ensureFixtureDist();
 	for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
-		const panel = html.match(/id="compare-breaks"[\s\S]*?<\/div>/)?.[0] ?? "";
-		assert.ok(panel.length > 0, `${rel}: missing #compare-breaks panel`);
+		const panel = html.match(/<div[^>]*data-trend-breaks[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
+		assert.ok(panel.length > 0, `${rel}: missing data-trend-breaks panel`);
 		const text = panel
 			.replace(/<[^>]+>/g, " ")
 			.replace(/\s+/g, " ")
 			.trim();
-		assert.match(
-			text,
-			/2017–2021 \(Oberdorf\):/,
-			`${rel}: shared comparison break panel must name Oberdorf when municipality line does not break (got "${text}")`,
-		);
-	}
-
-	// When both the place and municipality lines break for the same reason, omit individual line names.
-	const astroCache = path.join(pkgRoot, ".astro");
-	await mkdir(astroCache, { recursive: true });
-	const tmpBase = await mkdtemp(path.join(astroCache, "test-l1-both-break-"));
-	const apiDir = path.join(tmpBase, "api");
-	const outDir = path.join(tmpBase, "dist");
-	try {
-		await cp(fixtureApiDir, apiDir, { recursive: true });
-		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
-		const placePath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
-		const place = JSON.parse(await readFile(placePath, "utf8"));
-		const fed = place.kinds.find((k) => k.kind === "federal");
-		const placeBreak = fed.series
-			.find((s) => s.contest === "second_vote")
-			?.points.find((p) => !p.joined && p.break_reason);
-		for (const ms of fed.municipality_series.filter((s) => s.contest === "second_vote")) {
-			const pt21 = ms.points.find((p) => p.election === placeBreak.election);
-			if (pt21) {
-				pt21.joined = false;
-				pt21.break_reason = structuredClone(placeBreak.break_reason);
-			}
-		}
-		await writeFile(placePath, JSON.stringify(place), "utf8");
-
-		const res = runWahlenBuild(apiDir, outDir);
-		assert.equal(res.status, 0, `Both-break build failed:\n${res.stderr}`);
-		const html = await readFile(path.join(outDir, "ort/oberdorf/index.html"), "utf8");
-		const panel = html.match(/id="compare-breaks"[\s\S]*?<\/div>/)?.[0] ?? "";
-		const text = panel
-			.replace(/<[^>]+>/g, " ")
-			.replace(/\s+/g, " ")
-			.trim();
-		assert.match(text, /2017–2021:/, `Shared break on every line must print period with colon (got "${text}")`);
-		assert.doesNotMatch(
-			text,
-			/\(Oberdorf/,
-			`Shared break on every line must not list individual place names (got "${text}")`,
-		);
-	} finally {
-		await rm(tmpBase, { recursive: true, force: true });
+		assert.match(text, /2017–2021/, `${rel}: breaks panel must name the break period (got "${text}")`);
 	}
 });
 
@@ -392,7 +337,7 @@ test("Places M1: history table cells carry both share and exact vote counts for 
 		["en", "en/history/federal/index.html"],
 	]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
-		const tbody = html.match(/data-history-table[\s\S]*?<tbody[^>]*>([\s\S]*?)<\/tbody>/)?.[1] ?? "";
+		const tbody = html.match(/data-trend-table-fold[\s\S]*?<tbody[^>]*>([\s\S]*?)<\/tbody>/)?.[1] ?? "";
 		const trs = [...tbody.matchAll(/<tr\b[^>]*data-history-party-row="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/g)];
 		assert.equal(trs.length, expectedByKey.size, `${locale}: history row count mismatch`);
 

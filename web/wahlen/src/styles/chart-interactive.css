@@ -1,7 +1,7 @@
-/* Styles for interactive LineChart (toolbar, party chips, year cursor, readout
-   beside/below chart) and GainsLossesChart ("Gewinne und Verluste von Wahl zu
-   Wahl"), plus folded history changes table. Covers light, dark, print,
-   forced-colors, and prefers-reduced-motion. */
+/* Styles for interactive LineChart on Turnout (toolbar, focus chips, year
+   cursor, readout beside/below chart) and shared segmented switch / stepper
+   controls used by TrendPanels. Covers light, dark, print, forced-colors, and
+   prefers-reduced-motion. */
 
 .chart-hint {
 	margin: -0.35rem 0 0;
@@ -82,14 +82,6 @@
 	background: var(--surface-2);
 }
 
-.chip-bar {
-	flex: none;
-	width: 0.85rem;
-	height: 0.22rem;
-	border-radius: 2px;
-	background: var(--wa-party-color);
-}
-
 /* Two-column interactive layout: chart left, fixed-height readout right (stacked on phone). */
 .chart-interactive-grid {
 	display: grid;
@@ -101,10 +93,6 @@
 
 .chart-plot-col {
 	min-width: 0;
-}
-
-.chart-unit-panel[hidden] {
-	display: none;
 }
 
 /* SVG interactive states: active year line, enlarged points, dimming on party focus. */
@@ -170,11 +158,11 @@
 		padding-left: 0.85rem;
 	}
 
-	.line-chart-block.is-interactive .chart-svg-wide:not(.folded-box *) .axis-label,
-	.line-chart-block.is-interactive .chart-svg-wide:not(.folded-box *) .axis-unit,
-	.line-chart-block.is-interactive .chart-svg-wide:not(.folded-box *) .end-label,
-	.line-chart-block.is-interactive .chart-svg-wide:not(.folded-box *) .end-label-year,
-	.line-chart-block.is-interactive .chart-svg-wide:not(.folded-box *) .break-badge-text {
+	.line-chart-block.is-interactive .chart-svg-wide .axis-label,
+	.line-chart-block.is-interactive .chart-svg-wide .axis-unit,
+	.line-chart-block.is-interactive .chart-svg-wide .end-label,
+	.line-chart-block.is-interactive .chart-svg-wide .end-label-year,
+	.line-chart-block.is-interactive .chart-svg-wide .break-badge-text {
 		font-size: 16px;
 	}
 }
@@ -184,12 +172,7 @@
 	.line-chart-block.is-interactive .chart-svg-narrow .axis-unit,
 	.line-chart-block.is-interactive .chart-svg-narrow .end-label,
 	.line-chart-block.is-interactive .chart-svg-narrow .end-label-year,
-	.line-chart-block.is-interactive .chart-svg-narrow .break-badge-text,
-	.line-chart-block.is-interactive .chart-svg-narrow-extra .axis-label,
-	.line-chart-block.is-interactive .chart-svg-narrow-extra .axis-unit,
-	.line-chart-block.is-interactive .chart-svg-narrow-extra .end-label,
-	.line-chart-block.is-interactive .chart-svg-narrow-extra .end-label-year,
-	.line-chart-block.is-interactive .chart-svg-narrow-extra .break-badge-text {
+	.line-chart-block.is-interactive .chart-svg-narrow .break-badge-text {
 		font-size: 12.2px;
 	}
 }
@@ -310,22 +293,9 @@
 	white-space: nowrap;
 }
 
-.readout-diff {
-	font-size: 0.8rem;
-	color: var(--muted);
-	text-align: right;
-	white-space: nowrap;
-}
-
 .readout-sub {
 	grid-column: 2 / -1;
 	font-size: 0.78rem;
-	color: var(--muted);
-}
-
-.readout-omitted {
-	margin: 0.35rem 0 0;
-	font-size: 0.8rem;
 	color: var(--muted);
 }
 
@@ -425,7 +395,6 @@
 		outline-offset: -2px;
 	}
 
-	.chip-bar,
 	.readout-swatch {
 		forced-color-adjust: none;
 	}

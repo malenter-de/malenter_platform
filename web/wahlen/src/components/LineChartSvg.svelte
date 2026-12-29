@@ -1,5 +1,5 @@
 <script lang="ts">
-// Renders one LineChart SVG (wide, narrow, folded, or narrow-extra) with solid
+// Renders one LineChart SVG (wide or narrow) with solid lines, distinct marker
 // lines (dashed only for municipality reference lines beside a place), distinct
 // marker shapes, non-overlapping end labels, break badges, and optional
 // server-rendered active-year cursor and interactive year hit targets.
@@ -37,11 +37,18 @@ const defaultDate = $derived(
 );
 
 function isHollow(shape: MarkerShape): boolean {
-	return shape === "hollow-circle" || shape === "hollow-square" || shape === "hollow-diamond";
+	return shape.startsWith("hollow-");
 }
 
 function isPolygon(shape: MarkerShape): boolean {
-	return shape === "diamond" || shape === "hollow-diamond" || shape === "triangle-up" || shape === "triangle-down";
+	return (
+		shape === "diamond" ||
+		shape === "hollow-diamond" ||
+		shape === "triangle-up" ||
+		shape === "hollow-triangle-up" ||
+		shape === "triangle-down" ||
+		shape === "hollow-triangle-down"
+	);
 }
 
 function isSquare(shape: MarkerShape): boolean {

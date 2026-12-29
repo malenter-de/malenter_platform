@@ -296,27 +296,30 @@ test("Req 5: History <-> Election bidirectional links select the matching year W
 		await page.setViewport(1280, 900);
 		await page.goto(`${server.origin}/verlauf/bundestag/2021/`);
 		const hist21 = await page.eval(`(() => {
-			const activePanel = document.querySelector("[data-chart-readout].is-active");
-			const cursor21 = document.querySelector('.chart-svg-wide [data-chart-cursor="bundestagswahl-2021"]');
-			const glTick21 = document.querySelector('.gl-axis-x[data-gl-xtick="bundestagswahl-2021"]');
-			const tableLinks = [...document.querySelectorAll("[data-history-table] thead th a")].map((a) => a.getAttribute("href"));
+			const scope = document.querySelector("[data-trend-scope]");
+			const activeVal = scope?.querySelector('.tp-val[data-trend-year="bundestagswahl-2021"]:not([hidden])');
+			const cursor21 = scope?.querySelector('.tp-cursor[data-trend-svg-year="bundestagswahl-2021"]');
+			const tableLinks = [...document.querySelectorAll("[data-trend-table-fold] thead th a")].map((a) =>
+				a.getAttribute("href"),
+			);
+			const listLinks = [...document.querySelectorAll("[data-history-elections-list] a")].map((a) =>
+				a.getAttribute("href"),
+			);
 			return {
-				activeKey: activePanel?.getAttribute("data-chart-readout"),
-				inert: activePanel?.inert ?? null,
-				backHref: activePanel?.querySelector(".readout-link")?.getAttribute("href"),
+				defaultKey: scope?.getAttribute("data-trend-default"),
+				hasActiveVal: Boolean(activeVal && activeVal.textContent.trim().length > 0),
 				cursorActive: cursor21?.classList.contains("is-selected-year") ?? false,
-				glBold: glTick21?.classList.contains("is-chosen-year") ?? false,
 				tableLinks,
+				listLinks,
 			};
 		})()`);
-		assert.equal(hist21.activeKey, "bundestagswahl-2021");
-		assert.equal(hist21.inert, false);
-		assert.equal(hist21.backHref, "/wahl/bundestagswahl-2021/");
+		assert.equal(hist21.defaultKey, "bundestagswahl-2021");
+		assert.equal(hist21.hasActiveVal, true);
 		assert.equal(hist21.cursorActive, true);
-		assert.equal(hist21.glBold, true);
 		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2017/"));
 		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2021/"));
 		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2025/"));
+		assert.ok(hist21.listLinks.includes("/wahl/bundestagswahl-2021/"));
 	});
 });
 

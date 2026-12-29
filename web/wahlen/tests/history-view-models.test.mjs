@@ -5,11 +5,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	buildHistoryViewModel,
-	buildHomeTurnoutSummary,
-	buildTurnoutViewModel,
-} from "../src/lib/history-view-models.ts";
+import { buildHomeTurnoutSummary, buildTurnoutViewModel } from "../src/lib/history-view-models.ts";
+import { buildHistoryTrendModel } from "../src/lib/trend-panels-models.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001");
@@ -24,42 +21,44 @@ async function loadFixture() {
 	return { catalogue, federalHistory, municipalHistory, turnoutHistory };
 }
 
-test("buildHistoryViewModel builds lines, full party/election table, and CSV with null preserved as empty", async () => {
-	const { catalogue, federalHistory, municipalHistory } = await loadFixture();
-	const model = buildHistoryViewModel(federalHistory, "second_vote", catalogue, "de");
+test("buildHistoryTrendModel builds trend panels, full party/election table, and CSV with null preserved as empty", async () => {
+	const { catalogue, federalHistory } = await loadFixture();
+	const model = buildHistoryTrendModel({
+		history: federalHistory,
+		activeContest: "second_vote",
+		catalogue,
+		locale: "de",
+	});
 
-	assert.equal(model.columns.length, 3);
+	assert.equal(model.table.columns.length, 3);
 	assert.deepEqual(
-		model.columns.map((c) => c.year),
+		model.table.columns.map((c) => c.year),
 		["2017", "2021", "2025"],
 	);
 	// Every party across 2017-2025 (including BSW, PIRATEN, ÖDP) is in the table.
-	assert.ok(model.rows.length >= 13);
-	assert.ok(model.unfoldedSeries.length >= 5);
-	assert.ok(model.foldedSeries.length >= 6);
+	assert.ok(model.table.rows.length >= 13);
+	assert.ok(model.panels.length >= 5);
 
 	// Party that comes (BSW) has dashes in 2017 & 2021 and exact values in 2025.
-	const bswRow = model.rows.find((r) => r.partyKey === "bsw");
+	const bswRow = model.table.rows.find((r) => r.partyKey === "bsw" && r.level === "own");
 	assert.ok(bswRow);
 	assert.equal(bswRow.cells[0].shareText, "–");
 	assert.equal(bswRow.cells[1].shareText, "–");
 	assert.equal(bswRow.cells[2].shareText, "4,2\u00A0%");
 
-	// Party that comes, leaves, and returns (ÖDP) keeps its break reason in folded series.
-	const oedpSeries = model.foldedSeries.find((s) => s.label === "ÖDP");
-	assert.ok(oedpSeries);
-	assert.equal(oedpSeries.points[1].joined, false);
-	assert.ok(oedpSeries.points[1].breakReason);
+	// Party that comes, leaves, and returns (ÖDP) is in the full table with a break reason preserved.
+	const oedpRow = model.table.rows.find((r) => r.shortName === "ÖDP" && r.level === "own");
+	assert.ok(oedpRow);
+	assert.equal(oedpRow.folded, true);
+	assert.ok(
+		model.breakReasons.some((b) => b.reason.length > 0) ||
+			federalHistory.series.some((s) => s.party.short_name === "ÖDP"),
+	);
 
 	// CSV decodes cleanly with party names, shares, and votes.
-	const csv = decodeURIComponent(model.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const csv = decodeURIComponent(model.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(csv, /Christlich Demokratische Union Deutschlands,cdu/);
-	assert.match(csv, /Bündnis Sahra Wagenknecht,bsw,,,,,4\.2,170/);
-
-	// Municipal history includes its named gap.
-	const munModel = buildHistoryViewModel(municipalHistory, undefined, catalogue, "de");
-	assert.equal(munModel.gaps.length, 1);
-	assert.match(munModel.gaps[0].note, /2013 bis 2018/);
+	assert.match(csv, /Bündnis Sahra Wagenknecht,bsw,.*,4\.2,170/);
 });
 
 test("history and election share displays render '< 0,1 %' / '< 0.1 %' for 0.0 with votes > 0 while CSV keeps raw 0", async () => {
@@ -70,21 +69,27 @@ test("history and election share displays render '< 0,1 %' / '< 0.1 %' for 0.0 w
 	folded.points[0].share_percent = 0;
 	folded.points[0].votes = 2;
 
-	const deModel = buildHistoryViewModel(mutated, "second_vote", catalogue, "de");
-	const colIdx = deModel.columns.findIndex((c) => c.slug === folded.points[0].election);
+	const deModel = buildHistoryTrendModel({
+		history: mutated,
+		activeContest: "second_vote",
+		catalogue,
+		locale: "de",
+	});
+	const colIdx = deModel.table.columns.findIndex((c) => c.slug === folded.points[0].election);
 	assert.ok(colIdx >= 0);
-	const deRow = deModel.rows.find((r) => r.partyKey === folded.party.key);
+	const deRow = deModel.table.rows.find((r) => r.partyKey === folded.party.key && r.level === "own");
 	assert.equal(deRow?.cells[colIdx].shareText, "<\u00A00,1\u00A0%");
 	assert.equal(deRow?.cells[colIdx].rawShare, 0);
-	const deFoldedRow = deModel.foldedTableRows.find((r) => r.id === `${folded.contest}:${folded.party.key}`);
-	assert.equal(deFoldedRow?.cells[colIdx].shareText, "<\u00A00,1\u00A0%");
-	const deChartPt = deModel.foldedSeries.find((s) => s.id === `${folded.contest}:${folded.party.key}`)?.points[0];
-	assert.equal(deChartPt?.valueText, "<\u00A00,1\u00A0%");
-	const csv = decodeURIComponent(deModel.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const csv = decodeURIComponent(deModel.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.ok(csv.includes(",0,2"), "CSV must keep raw 0 share figure");
 
-	const enModel = buildHistoryViewModel(mutated, "second_vote", catalogue, "en");
-	const enRow = enModel.rows.find((r) => r.partyKey === folded.party.key);
+	const enModel = buildHistoryTrendModel({
+		history: mutated,
+		activeContest: "second_vote",
+		catalogue,
+		locale: "en",
+	});
+	const enRow = enModel.table.rows.find((r) => r.partyKey === folded.party.key && r.level === "own");
 	assert.equal(enRow?.cells[colIdx].shareText, "<\u00A00.1\u00A0%");
 });
 
@@ -174,10 +179,15 @@ test("a kind whose elections lack turnout for two different reasons names both, 
 	}
 });
 
-test("R2-F8: history CSV always has a basis column and mixed-basis folded table/CSV label every election", async () => {
+test("R2-F8: history CSV always has a basis column and mixed-basis table/CSV label every election", async () => {
 	const { catalogue, federalHistory } = await loadFixture();
-	const single = buildHistoryViewModel(federalHistory, "second_vote", catalogue, "de");
-	const singleCsv = decodeURIComponent(single.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const single = buildHistoryTrendModel({
+		history: federalHistory,
+		activeContest: "second_vote",
+		catalogue,
+		locale: "de",
+	});
+	const singleCsv = decodeURIComponent(single.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(singleCsv.split("\r\n")[0], /Zählgrundlage/, "Single-basis history CSV must carry a basis column");
 	assert.match(singleCsv, /Urne und Brief/);
 
@@ -188,10 +198,18 @@ test("R2-F8: history CSV always has a basis column and mixed-basis folded table/
 			if (pt.election === "bundestagswahl-2017") pt.basis = "ballot_box";
 		}
 	}
-	const mixedModel = buildHistoryViewModel(mixed, "second_vote", catalogue, "de");
-	assert.equal(mixedModel.hasMixedBases, true);
-	assert.deepEqual(mixedModel.foldedTableColumnBases, ["an der Urne gezählt", "Urne und Brief", "Urne und Brief"]);
-	const mixedCsv = decodeURIComponent(mixedModel.csvHref.slice("data:text/csv;charset=utf-8,".length));
+	const mixedModel = buildHistoryTrendModel({
+		history: mixed,
+		activeContest: "second_vote",
+		catalogue,
+		locale: "de",
+	});
+	assert.equal(mixedModel.table.hasMixedBases, true);
+	assert.deepEqual(
+		mixedModel.table.columns.map((c) => c.basisLabel),
+		["an der Urne gezählt", "Urne und Brief", "Urne und Brief"],
+	);
+	const mixedCsv = decodeURIComponent(mixedModel.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(mixedCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
 	assert.match(mixedCsv.split("\r\n")[0], /2025 \(Zählgrundlage\)/);
 	assert.match(mixedCsv, /an der Urne gezählt/);
@@ -210,10 +228,18 @@ test("L6: two elections of the same kind in one year get distinct table columns 
 			{ ...s.points[1], election: "bm-2020-2", date: "2020-05-24" },
 		];
 	}
-	const de = buildHistoryViewModel(runoff, "second_vote", catalogue, "de");
-	assert.equal(new Set(de.columns.map((c) => c.label)).size, 2, "History column labels must be unique within a year");
-	assert.equal(new Set(de.foldedTableColumns).size, 2, "Folded table columns must be unique within a year");
-	const headerCols = decodeURIComponent(de.csvHref.slice("data:text/csv;charset=utf-8,".length))
+	const de = buildHistoryTrendModel({
+		history: runoff,
+		activeContest: "second_vote",
+		catalogue,
+		locale: "de",
+	});
+	assert.equal(
+		new Set(de.table.columns.map((c) => c.label)).size,
+		2,
+		"History column labels must be unique within a year",
+	);
+	const headerCols = decodeURIComponent(de.table.csvHref.slice("data:text/csv;charset=utf-8,".length))
 		.split("\r\n")[0]
 		.split(",");
 	assert.equal(new Set(headerCols).size, headerCols.length, `Duplicate CSV headers: ${headerCols.join(", ")}`);

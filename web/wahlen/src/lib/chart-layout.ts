@@ -30,6 +30,8 @@ const MARKER_SHAPES: readonly MarkerShape[] = [
 	"triangle-down",
 	"hollow-square",
 	"hollow-diamond",
+	"hollow-triangle-up",
+	"hollow-triangle-down",
 ];
 
 function round1(n: number): number {
@@ -294,9 +296,9 @@ function resolveEndLabels(
 export function markerPolygonPoints(shape: MarkerShape, x: number, y: number, r: number): string {
 	if (shape === "diamond" || shape === "hollow-diamond")
 		return `${round1(x)},${round1(y - r * 1.25)} ${round1(x + r * 1.25)},${round1(y)} ${round1(x)},${round1(y + r * 1.25)} ${round1(x - r * 1.25)},${round1(y)}`;
-	if (shape === "triangle-up")
+	if (shape === "triangle-up" || shape === "hollow-triangle-up")
 		return `${round1(x)},${round1(y - r * 1.25)} ${round1(x + r * 1.2)},${round1(y + r * 0.95)} ${round1(x - r * 1.2)},${round1(y + r * 0.95)}`;
-	if (shape === "triangle-down")
+	if (shape === "triangle-down" || shape === "hollow-triangle-down")
 		return `${round1(x - r * 1.2)},${round1(y - r * 0.95)} ${round1(x + r * 1.2)},${round1(y - r * 0.95)} ${round1(x)},${round1(y + r * 1.25)}`;
 	return "";
 }

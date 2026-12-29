@@ -1,0 +1,100 @@
+/* Mobile spacing adjustments for One Place (/ort/<slug>/) so every place and
+   kind stays compact below 4,600 px at 390 px default state while keeping
+   every touch target >= 44 px and every text element >= 11 px. */
+
+@media (max-width: 47.99rem) {
+	.place-view-section {
+		padding-block: 0.6rem 1rem;
+	}
+	.place-view-section .place-header {
+		gap: 0.35rem;
+	}
+	.place-view-section .place-header .header-main {
+		gap: 0.2rem;
+	}
+	.place-view-section .kind-switch {
+		gap: 0.3rem;
+	}
+	.place-view-section .switch-pill {
+		padding-inline: 0.7rem;
+		font-size: 0.85rem;
+	}
+	.place-view-section .place-stack {
+		gap: 0.45rem;
+	}
+	.place-view-section .chart-card {
+		padding: 0.52rem 0.72rem;
+		gap: 0.32rem;
+	}
+	.place-view-section .chart-card > h2 {
+		font-size: 1.15rem;
+		line-height: 1.2;
+	}
+	.place-view-section .place-trend-findings,
+	.place-view-section .place-findings {
+		gap: 0.14rem;
+	}
+	.place-view-section .wa-finding {
+		font-size: 0.89rem;
+		line-height: 1.32;
+	}
+	.place-view-section .postal-context {
+		padding-top: 0.4rem;
+		font-size: 0.74rem;
+		line-height: 1.24;
+	}
+	.place-view-section .source-box {
+		padding: 0.52rem 0.72rem;
+		gap: 0.25rem;
+	}
+	.place-view-section .source-heading {
+		font-size: 0.9rem;
+	}
+	.place-view-section .source-leaving {
+		font-size: 0.75rem;
+	}
+	.place-view-section .pr-row {
+		padding-block: 0.22rem;
+	}
+	.place-view-section .pr-meta {
+		font-size: 0.73rem;
+		line-height: 1.2;
+		gap: 0.04rem 0.45rem;
+	}
+	.place-view-section .pr-cmpl {
+		gap: 0.02rem 0.45rem;
+	}
+	.place-view-section .trend-panels-block {
+		gap: 0.45rem;
+	}
+	.place-view-section .tp-view {
+		gap: 0.4rem;
+	}
+	.place-view-section .tp-grid {
+		gap: 0.34rem 0.55rem;
+	}
+	.place-view-section .tp-head {
+		padding-top: 0.16rem;
+		min-height: 1.3rem;
+	}
+	.place-view-section .tp-refs {
+		min-height: 0.78rem;
+		font-size: 0.7rem;
+		line-height: 1.15;
+	}
+	.place-view-section .tp-plot {
+		margin-top: 0.06rem;
+	}
+	.place-view-section .tp-xax {
+		height: 0.96rem;
+		margin-top: 0.03rem;
+	}
+	.place-view-section .tp-legend,
+	.place-view-section .tp-table-note {
+		font-size: 0.73rem;
+		line-height: 1.24;
+	}
+	.place-view-section .wa-fold-summary {
+		padding-block: 0.45rem;
+	}
+}
