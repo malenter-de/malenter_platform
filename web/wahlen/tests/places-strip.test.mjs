@@ -33,7 +33,8 @@ test("buildPlacesStripModel compares ballot-box places strictly against ballot_b
 	assert.ok(model);
 	assert.equal(model.hasMunicipalityStroke, true);
 	assert.equal(model.places.length, btw25.places.length);
-	assert.equal(model.defaultPlaceSlug, "");
+	assert.equal("defaultPlaceSlug" in model, false, "L2: dead defaultPlaceSlug must be removed from PlacesStripModel");
+	assert.equal("summaryItems" in model.places[0], false, "L2: dead summaryItems must be removed from StripPlaceOption");
 	assert.equal(model.countingBasis.kind, "ballot_box");
 	assert.ok(model.sentence, "Headline leader sentence comes from places_findings");
 	assert.match(model.sentence.plainText, /an der Urne/);
@@ -264,4 +265,20 @@ test("buildPlacesStripModel omits municipality stroke on mixed bases", async () 
 	assert.ok(model);
 	assert.equal(model.hasMunicipalityStroke, false);
 	assert.equal(model.countingBasis.kind, "mixed");
+});
+
+test("L2: dead defaultPlaceSlug and summaryItems leftovers are absent from strip sources", async () => {
+	for (const rel of [
+		"src/lib/places-strip-models.ts",
+		"src/lib/places-strip-layout.ts",
+		"src/components/PlacesStripChart.svelte",
+		"src/scripts/chart-controls.ts",
+	]) {
+		const content = await readFile(path.join(pkgRoot, rel), "utf8");
+		assert.doesNotMatch(
+			content,
+			/\bdefaultPlaceSlug\b|\bsummaryItems\b|data-strip-default/,
+			`${rel} still contains L2 dead strip code`,
+		);
+	}
 });

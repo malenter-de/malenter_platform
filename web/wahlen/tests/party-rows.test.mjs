@@ -386,3 +386,51 @@ test("L3 (Req 8): no unused findings copy keys, dead bar selectors in global.css
 		"PlacesTable still carries unused csvIncludesFoldedNote prop",
 	);
 });
+
+test("L3: PartyRows renders votes_only change when points is null and votes is non-null, with its official reason", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw25 = structuredClone(await loadFixtureJson("elections/bundestagswahl-2025.json"));
+	const contest = btw25.result[0];
+	contest.options[1].comparison = {
+		with: "bundestagswahl-2021",
+		points: null,
+		votes: 142,
+		reason: {
+			de: "Anteil der Vorwahl nicht ausgewiesen; nur Stimmenänderung bekannt.",
+			en: "Previous share not reported; only vote change is known.",
+		},
+	};
+
+	const modelDe = buildPartyRowsModel({
+		contest,
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: btw25.references,
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "de",
+	});
+	assert.equal(modelDe.changeMode, "points");
+	assert.equal(modelDe.visibleRows[1].changeStatus, "votes_only");
+	assert.equal(modelDe.visibleRows[1].changePrimary, "+142\u00A0Stimmen");
+	assert.equal(modelDe.visibleRows[1].changeValue, null);
+	assert.ok(
+		modelDe.uncomparedReasons.some((r) => r.reason.includes("nur Stimmenänderung bekannt")),
+		"votes_only row must carry its official reason",
+	);
+
+	const modelEn = buildPartyRowsModel({
+		contest,
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: btw25.references,
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "en",
+	});
+	assert.equal(modelEn.visibleRows[1].changeStatus, "votes_only");
+	assert.equal(modelEn.visibleRows[1].changePrimary, "+142\u00A0votes");
+	assert.ok(modelEn.uncomparedReasons.some((r) => r.reason.includes("only vote change is known")));
+});
