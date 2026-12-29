@@ -48,7 +48,7 @@ def test_termine_sources_workflow_structure_permissions_pins_and_no_originals() 
     head_lines = "\n".join(line for line in raw_text.splitlines()[:15] if line.startswith("#"))
     assert "60 days" in head_lines
 
-    # Triggers: schedule (odd minute, 6 runs every 3h between 04 and 20 UTC) + workflow_dispatch only.
+    # Triggers: schedule (odd minute, every 3h, round the clock) + workflow_dispatch only.
     triggers = doc.get("on") if "on" in doc else doc.get(True)
     assert isinstance(triggers, dict)
     assert sorted(triggers.keys()) == ["schedule", "workflow_dispatch"]
@@ -60,9 +60,7 @@ def test_termine_sources_workflow_structure_permissions_pins_and_no_originals() 
     minute = int(minute_s)
     assert 0 <= minute <= 59 and minute % 2 == 1, f"Minute must be odd, got {minute}"
     hours = [int(h) for h in hours_s.split(",")]
-    assert len(hours) == 6
-    assert all(4 <= h <= 20 for h in hours)
-    assert [hours[i + 1] - hours[i] for i in range(5)] == [3, 3, 3, 3, 3]
+    assert hours == list(range(1, 24, 3))
 
     # Top-level permissions and non-cancelling concurrency group.
     assert doc["permissions"] == {"contents": "read"}
@@ -70,12 +68,16 @@ def test_termine_sources_workflow_structure_permissions_pins_and_no_originals() 
     assert doc["concurrency"]["cancel-in-progress"] is False
     assert doc["concurrency"]["group"] != termine_doc["concurrency"]["group"]
 
-    # Exactly two jobs: read (contents: read) and store (contents: write, needs read).
+    # Three jobs: daytime (no permission), read (contents: read), store (contents: write).
     jobs = doc["jobs"]
-    assert list(jobs.keys()) == ["read", "store"]
+    assert list(jobs.keys()) == ["daytime", "read", "store"]
+    assert jobs["daytime"]["permissions"] == {}
     read_job = jobs["read"]
     store_job = jobs["store"]
-    assert read_job["if"] == "github.ref == 'refs/heads/main'"
+    assert read_job["needs"] == "daytime"
+    assert read_job["if"] == (
+        "github.ref == 'refs/heads/main' && needs.daytime.outputs.ask == 'true'"
+    )
     assert store_job["if"] == "github.ref == 'refs/heads/main'"
     assert read_job["permissions"] == {"contents": "read"}
     assert store_job["permissions"] == {"contents": "write"}
@@ -129,6 +131,40 @@ def test_termine_sources_workflow_structure_permissions_pins_and_no_originals() 
     assert "termine-handover" in str(download_steps[0]["with"]["path"])
     store_runs = "\n".join(s.get("run", "") for s in store_job["steps"])
     assert "termine.collect_job store" in store_runs
+
+
+@pytest.mark.parametrize(
+    ("event", "hour", "ask"),
+    [
+        ("schedule", 2, "false"),
+        ("schedule", 3, "false"),
+        ("schedule", 4, "true"),
+        ("schedule", 8, "true"),
+        ("schedule", 19, "true"),
+        ("schedule", 20, "false"),
+        ("workflow_dispatch", 2, "true"),
+    ],
+)
+def test_a_scheduled_run_at_night_asks_nobody(
+    tmp_path: Path, event: str, hour: int, ask: str
+) -> None:
+    """GitHub starts a schedule hours late: the clock at the start decides, not the cron line."""
+    doc = yaml.safe_load(WF_PATH.read_text(encoding="utf-8"))
+    (step,) = doc["jobs"]["daytime"]["steps"]
+    clock = tmp_path / "date"
+    clock.write_text(f"#!/bin/sh\necho {hour}\n", encoding="utf-8")
+    clock.chmod(0o755)
+    output = tmp_path / "output"
+    subprocess.run(
+        ["bash", "-c", step["run"]],
+        check=True,
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "EVENT_NAME": event,
+            "GITHUB_OUTPUT": str(output),
+        },
+    )
+    assert output.read_text(encoding="utf-8") == f"ask={ask}\n"
 
 
 def test_termine_sources_workflow_passes_actionlint() -> None:

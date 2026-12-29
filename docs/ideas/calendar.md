@@ -280,7 +280,7 @@ appears that was not there before.
 
 | Source | Read |
 |---|---|
-| Council, district council | every three hours by day (six runs between 04 and 20 UTC in `.github/workflows/termine-sources.yml`, with 30 minutes of scheduler-drift grace; GitHub has started scheduled runs up to nine hours late, so an always-on host takes over this timer), one request at a time; the round collects the finished readings at most once per `every` |
+| Council, district council | every three hours by day (`.github/workflows/termine-sources.yml`, with 30 minutes of scheduler-drift grace; GitHub has started scheduled runs up to nine hours late, so a run that starts outside 04–20 UTC asks nobody, and an always-on host takes over this timer), one request at a time; the round collects the finished readings at most once per `every` |
 | Tourist office, parish, clubs with a feed | every six hours |
 | Structured pages | daily |
 | Pages read by the model | daily, and the model only when the text has changed |

@@ -641,10 +641,12 @@ sandbox aborts the `read` step.
 ### Scheduled collection job (`python -m termine.collect_job` / `.github/workflows/termine-sources.yml`)
 
 For sources declared with `original.public = true` and `[release]`, a scheduled
-two-job workflow on `main` (every three hours by day — six runs between 04 and
-20 UTC — and `workflow_dispatch`, one non-cancelling concurrency group) fetches
-and reads those sources and publishes only their validated readings and fetch
-state:
+workflow on `main` (every three hours and `workflow_dispatch`, one
+non-cancelling concurrency group) fetches and reads those sources and publishes
+only their validated readings and fetch state. The sources are asked by day
+only: GitHub starts a schedule hours late, so job `daytime` looks at the clock,
+and a scheduled run that starts outside 04–20 UTC ends there, asking nobody.
+The other two jobs:
 
 - **Job `read` (`contents: read`):** loads the previous `fetch-state.json` from
   release `termine-readings` (when present), runs `python -m termine fetch

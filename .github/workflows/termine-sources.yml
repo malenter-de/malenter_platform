@@ -1,7 +1,7 @@
 name: Termine Sources
 
-# Every three hours by day (six runs between 04 and 20 UTC), fetch and read the
-# council calendars declared with original.public = true through the bwrap
+# Every three hours, by day only (04 to 20 UTC), fetch and read the council
+# calendars declared with original.public = true through the bwrap
 # sandbox (termine.collect_job read), hand only the validated event_feeds JSON
 # readings and cleaned fetch state to job store via a 1-day artifact, and
 # publish them as assets on pre-release termine-readings. No original file ever
@@ -12,8 +12,9 @@ name: Termine Sources
 # Enable workflow, turns it back on.
 on:
   schedule:
-    # Six runs between 04 and 20 UTC, every three hours at an odd minute.
-    - cron: "23 4,7,10,13,16,19 * * *"
+    # GitHub has started these up to nine hours late. So the schedule covers the
+    # whole day, and job daytime ends a run that starts at night.
+    - cron: "23 1,4,7,10,13,16,19,22 * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,10 +25,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  daytime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
+    permissions: {}
+    outputs:
+      ask: ${{ steps.clock.outputs.ask }}
+    steps:
+      - name: Ask the sources only by day
+        id: clock
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          hour=$(date -u +%-H)
+          ask=true
+          if [ "$EVENT_NAME" = "schedule" ] && { [ "$hour" -lt 4 ] || [ "$hour" -ge 20 ]; }; then
+            ask=false
+            echo "::notice::started at $hour UTC, outside 04-20: no source is asked"
+          fi
+          echo "ask=$ask" >> "$GITHUB_OUTPUT"
+
   read:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.ref == 'refs/heads/main'
+    needs: daytime
+    if: github.ref == 'refs/heads/main' && needs.daytime.outputs.ask == 'true'
     permissions:
       contents: read
     steps:
