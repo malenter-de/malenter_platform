@@ -334,58 +334,77 @@ the council's information system ("Kontakt im Ratsinformationssystem").
     values and true years on the x axis; once more than ten panels would
     appear, parties that no longer stood move into the folded table). Each
     panel draws at most three lines — solid with a stable party marker shape
-    (assigned deterministically by party key across Start, History and Place)
-    for the page's area, dashed for the municipality on place pages, dotted
-    grey (or wide-dotted for a second larger area) for a reference area —
-    each stopping at its own comparability breaks, with a legend in words
-    below (naming the years whenever a reference area's printed party name
-    changed across the series). One view switch toggles Share, Change
+    (assigned deterministically by party key across Start, History, Place,
+    Council and Election seats, including kind-wide assignment for place-only
+    parties) for the page's area, dashed for the municipality on place pages,
+    dotted grey (or wide-dotted for a second larger area) for a reference
+    area — each stopping at its own comparability breaks, with a legend in
+    words below (naming the years whenever a reference area's printed party
+    name changed across the series). One view switch toggles Share, Change
     (diverging bars on a shared symmetric scale with scale values, shown only
-    from three comparisons on, with desktop bar values and "neu" up to eight
-    elections from 768 px on, hollow dots below or above eight elections, and
-    official refusal reasons below), and All in one picture (municipality
-    History only, with end labels, distinct marker shapes telling neutral
-    groups apart by shape as well as name, and party focus chips). One year
-    stepper (`‹`, `<select autocomplete="off">`, `›`) moves the vertical
-    marker and updates every panel's caption (including reference values)
-    across Share and Change, while print and no-script views show the chosen
-    year as text above the panels. With only one or two elections, one
-    sentence naming the years and any party- or place-dated reasons replace
-    the panels; Start shows the latest kind's panels without controls. A
-    folded full table holds every party, municipality and larger reference
-    area row with its counting basis and CSV download, alongside the folded
-    changes table.
-  - **Lines over elections (`LineChart`)** — turnout and postal-ballot share
-    by election kind on Turnout (with year selection, party/kind chips using
-    distinct marker shapes, and readout beside/below the chart), plus the
-    compact turnout preview on Start.
-  - **The half circle of seats** — the municipal council's seat distribution by
-    group, with the majority marked.
+    from three comparisons on, with bar values up to eight elections once a
+    panel reaches 15 rem — two columns from about 600 px and three columns
+    from 768 px — and "neu" from 768 px on, hollow dots below or above eight
+    elections, and official refusal reasons below), and All in one picture
+    (municipality History only, with end labels, distinct marker shapes
+    telling neutral groups apart by shape as well as name, and party focus
+    chips). One year stepper (`‹`, `<select autocomplete="off">`, `›`) moves
+    the vertical marker and updates every panel's caption (including
+    reference values) across Share and Change, while print and no-script
+    views show the chosen year as text above the panels. With only one or two
+    elections, one sentence naming the years and any party- or place-dated
+    reasons replace the panels; Start shows the latest kind's panels without
+    controls. A folded full table holds every party, municipality and larger
+    reference area row with its counting basis and CSV download, alongside
+    the folded changes table.
+  - **Turnout and polling-card panels (reusing `TrendPanels`)** — on Turnout,
+    headline sentences for the latest election of each kind open the page,
+    followed by one panel per election kind in a single neutral civic colour
+    with distinct marker shapes on a 0–100 % scale, dotted reference line for
+    Germany on federal and European elections, and a year stepper defaulting
+    to each kind's latest election; a second card shows polling-card (postal)
+    shares on their own scale with its own stepper and dotted Germany line;
+    the complete election-by-election table and CSV sit folded below. Kinds
+    whose source states only ballot-box shares are worded as "haben an der
+    Urne gewählt", never "Wahlbeteiligung", and never plotted beside full
+    turnout.
+  - **The half circle of seats, council strips, and election seat bar** — on
+    Council, a headline sentence answers whether one party can decide alone,
+    followed by the half circle with unified party marker shapes and majority
+    mark beside a table comparing the current and previous council (including
+    groups that lost all seats), proportional seat strips for all councils
+    whose width equals the seat count (with majority notch, unified marker
+    shapes, and source-grouped labels such as "Wählergruppen" preserved
+    verbatim), grouped compact member lines, seats filled anew since the
+    election, and official links to county, state, federal and European
+    bodies. On Election pages with seats, one proportional seat bar with
+    majority notch and unified marker shapes stands above seats in words and
+    a folded semantic table with CSV.
   - **Direct-vote bars** — the yes/no shares and vote counts for a referendum
     or recall vote on Direct votes, with neutral patterns and the quorum shown
     beside the result.
-  - **Compact turnout line preview** — the small, plain turnout overview on
-    the start page without controls; it links to Turnout for the full table
-    and CSV.
-  Over the years, One place and Turnout have a table and a CSV beside their
-  pictures (the first two also for election-to-election changes); the direct
-  votes print every figure in the bars themselves.
-- **Choosing a year by tap or pointer:** a tap or pointer chooses the nearest
-  election across the whole plot height. Targets are at least 24 px wide
-  wherever neighbours stand 24 px or more apart (including histories of up to
-  eight elections at 320 px); only where two elections stand closer than 24 px
-  do their bands share the gap while the two 44 px step buttons reach every
-  election.
+  - **Compact turnout rows** — on Start, one row per election kind in one
+    neutral civic colour with the kind's name, a small 0–100 % sparkline over
+    the common years (with Germany's dotted line where available), the last
+    value and year, and Germany's value beside it where available; it links
+    to Turnout for the full panels, table and CSV.
+  Over the years, One place and Turnout have a folded table and a CSV beside
+  their pictures (the first two also for election-to-election changes); the
+  direct votes print every figure in the bars themselves.
+- **Choosing a year or place:** on History, Place and Turnout, the two 44 px
+  step buttons and native year selector (`<select autocomplete="off">`)
+  reach every election at any width, including long 16- to 20-election
+  series at 320 px. On One election's places strip, tapping a dot or using
+  "Dein Ort" highlights that place across every party.
 - **The server draws, the script only shows and hides.** Every state a reader
-  can choose (year, share or votes, party focus, percentage points or votes)
-  is built into the static HTML as finished SVG and markup. One bundled
+  can choose (year, share/change/all-in-one view, party focus, highlighted
+  place) is built into the static HTML as finished SVG and markup. One bundled
   self-hosted module (below 4 KB compressed, no inline script, no library)
-  only toggles `hidden`, `disabled`, `aria-*`, `tabindex`, `inert`, `open` on
-  the phone extra-parties fold, CSS classes, and the polite live-region
-  announcement text copied from server-rendered attributes — it never formats
-  a number, computes a figure, or fetches data. Without script the page is
-  complete at the last election with no dead controls; print outputs the
-  current state on screen with folded tables open.
+  only toggles `hidden`, `disabled`, `aria-*`, `tabindex`, CSS classes, and
+  the polite live-region announcement text copied from server-rendered
+  attributes — it never formats a number, computes a figure, or fetches data.
+  Without script the page is complete at the default state with no dead
+  controls; print outputs the current state on screen with folded tables open.
 - **No map in the first version.** There is no official outline of a
   polling district; a map drawn by us would claim a precision nobody has.
   It comes when the municipality delivers one.
