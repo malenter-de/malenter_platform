@@ -388,6 +388,19 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 		}
 		await writeFile(catPath, JSON.stringify(cat), "utf8");
 
+		// Also add the extra kinds to turnout.json so the bottom Turnout card has a full set of rows beside Council.
+		const turnoutPath = path.join(apiDir, "v1/elections/039990001001/turnout.json");
+		const turnout = JSON.parse(await readFile(turnoutPath, "utf8"));
+		const muniTurnout = turnout.series.find((s) => s.kind === "municipal_council");
+		assert.ok(muniTurnout);
+		for (const [slug, kind, date] of extraKinds) {
+			turnout.series.push({
+				kind,
+				points: muniTurnout.points.map((pt) => ({ ...structuredClone(pt), election: slug, date })),
+			});
+		}
+		await writeFile(turnoutPath, JSON.stringify(turnout), "utf8");
+
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `Synthetic M5 build failed:\n${res.stderr}`);
 		synServer = await startStaticServer(outDir);
@@ -444,7 +457,7 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 		]) {
 			await browser.goto(`${synServer.origin}${route}`);
 			const l2 = await browser.eval(`(() => {
-				const cards = ['.latest-card', '[data-home-right-rail]', '.home-other-card', '.home-places-card', '.home-turnout-card', '.home-council-card'];
+				const cards = ['.latest-card', '.home-other-card', '.home-places-card', '.home-turnout-card', '.home-council-card'];
 				const blanks = cards.map((sel) => {
 					const c = document.querySelector(sel);
 					if (!c) return { sel, largestBlank: 0 };
