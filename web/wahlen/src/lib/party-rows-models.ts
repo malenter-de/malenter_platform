@@ -89,6 +89,7 @@ export interface PartyRowsModel {
 	readonly noComparisonReason: string | null;
 	readonly noComparisonReasonSegments?: readonly TermTextSegment[];
 	readonly uncomparedReasons: readonly PartyRowReasonItem[];
+	readonly foldedUncomparedReasons: readonly PartyRowReasonItem[];
 	readonly referencesReason: string | null;
 	readonly referencesReasonSegments?: readonly TermTextSegment[];
 	readonly showPpFold: boolean;
@@ -290,12 +291,14 @@ export function buildPartyRowsModel(params: {
 	}
 
 	const reasonAcc = new Map<string, { reason: string; partyLabels: string[] }>();
-	const recordReason = (partyLabel: string, reasonText: string) => {
-		const existing = reasonAcc.get(reasonText);
+	const foldedReasonAcc = new Map<string, { reason: string; partyLabels: string[] }>();
+	const recordReason = (partyLabel: string, reasonText: string, folded: boolean) => {
+		const target = folded ? foldedReasonAcc : reasonAcc;
+		const existing = target.get(reasonText);
 		if (existing) {
 			if (!existing.partyLabels.includes(partyLabel)) existing.partyLabels.push(partyLabel);
 		} else {
-			reasonAcc.set(reasonText, { reason: reasonText, partyLabels: [partyLabel] });
+			target.set(reasonText, { reason: reasonText, partyLabels: [partyLabel] });
 		}
 	};
 
@@ -364,18 +367,19 @@ export function buildPartyRowsModel(params: {
 				changePrimary = formatSignedVotesText(vts, locale);
 				changeSecondary = "";
 				changeValue = null;
-				if (!opt.folded && opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale]);
+				if (opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale], opt.folded);
 			} else if (isNewPartyReason(opt.comparison.reason)) {
 				changeStatus = "new";
 				changePrimary = fr.newWord;
 				changeSecondary = comparedRefLabel ? fill(fr.newSubSince, { ref: comparedRefLabel }) : fr.newSubPlain;
 				changeValue = null;
+				if (opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale], opt.folded);
 			} else {
 				changeStatus = "not_stated";
 				changePrimary = fr.noComparisonWord;
 				changeSecondary = "";
 				changeValue = null;
-				if (!opt.folded && opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale]);
+				if (opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale], opt.folded);
 			}
 		}
 
@@ -455,7 +459,7 @@ export function buildPartyRowsModel(params: {
 			: undefined;
 
 	const uncomparedVisibleCount = visibleRows.filter(
-		(r) => r.changeStatus === "not_stated" || r.changeStatus === "votes_only",
+		(r) => r.changeStatus === "new" || r.changeStatus === "not_stated" || r.changeStatus === "votes_only",
 	).length;
 	const uncomparedReasons: PartyRowReasonItem[] = [...reasonAcc.values()].map((item) => ({
 		key: item.reason,
@@ -469,6 +473,17 @@ export function buildPartyRowsModel(params: {
 		showReferencesReason && referenceAreas.length === 0 && referencesReason ? referencesReason[locale] : null;
 	const referencesReasonSegments =
 		referencesReasonText && termTracker ? annotateTextWithTerms(referencesReasonText, termTracker) : undefined;
+
+	const uncomparedFoldedCount = foldedRows.filter(
+		(r) => r.changeStatus === "new" || r.changeStatus === "not_stated" || r.changeStatus === "votes_only",
+	).length;
+	const foldedUncomparedReasons: PartyRowReasonItem[] = [...foldedReasonAcc.values()].map((item) => ({
+		key: item.reason,
+		partyLabels: item.partyLabels,
+		isShared: uncomparedFoldedCount > 1 && item.partyLabels.length >= uncomparedFoldedCount,
+		reason: item.reason,
+		reasonSegments: termTracker ? annotateTextWithTerms(item.reason, termTracker) : undefined,
+	}));
 
 	const ppFoldSegments =
 		showPpFold && hasComparison && termTracker ? annotateTextWithTerms(fr.ppFoldText, termTracker) : undefined;
@@ -495,6 +510,7 @@ export function buildPartyRowsModel(params: {
 		noComparisonReason,
 		noComparisonReasonSegments,
 		uncomparedReasons,
+		foldedUncomparedReasons,
 		referencesReason: referencesReasonText,
 		referencesReasonSegments,
 		showPpFold: showPpFold && hasComparison,

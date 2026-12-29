@@ -321,6 +321,27 @@ const hasLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.len
 						{/each}
 					</ul>
 				</div>
+				{#if model.foldedUncomparedReasons.length > 0}
+					<div class="breaks-panel pr-reasons" data-folded-uncompared-reasons>
+						<p class="breaks-heading">{fr.reasonsHeading}</p>
+						<ul class="breaks-list">
+							{#each model.foldedUncomparedReasons as item (item.key)}
+								<li class="break-item">
+									<span class="break-text">
+										{#if !item.isShared && item.partyLabels.length > 0}
+											<strong lang={dataLang}>{`${item.partyLabels.join(", ")}:`}</strong>{" "}
+										{/if}
+										{#if item.reasonSegments}
+											<TermText segments={item.reasonSegments} />
+										{:else}
+											{item.reason}
+										{/if}
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
 			</div>
 		</details>
 	{/if}

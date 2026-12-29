@@ -83,7 +83,7 @@ test("PartyRows states: with change, new, uncompared reason, vanished parties, a
 		"visible not_stated reason must be recorded",
 	);
 	assert.ok(
-		model.uncomparedReasons.some((r) => /trat bei der vorwahl nicht an/i.test(r.reason)),
+		model.uncomparedReasons.some((r) => r.reason === "Trat bei der vorherigen Wahl nicht an."),
 		"visible new-party row must carry the answer's own reason",
 	);
 	assert.ok(
