@@ -13,6 +13,10 @@ from election_files.area_totals import (
 from election_files.federal_columns import ContestColumns
 from election_files.reading import Contest, ContestKind, ElectionFileError, Option, ReadingNote
 
+# Maximum per-row and per-basis (ballot_box / postal) option-sum drift allowed
+# when paired misprints cancel exactly to 0 in the aggregate ``all`` total.
+MAX_COMPENSATING_BASIS_DRIFT = 1
+
 
 @dataclass
 class TurnoutFieldAcc:
@@ -77,6 +81,7 @@ class ContestBucketAcc:
     invalid: TurnoutFieldAcc
     valid: TurnoutFieldAcc
     options: list[OptionAcc] = field(default_factory=list)
+    complete_row_sum_diff: int = 0
 
 
 def make_bucket(
@@ -285,6 +290,17 @@ def finalize_contest(
     bb_totals = _build_single_basis("ballot_box", bb)
     po_totals = _build_single_basis("postal", po)
     check_all_equals_parts(ccols.kind, all_totals, bb_totals, po_totals)
+    if all_acc.complete_row_sum_diff != 0:
+        raise ElectionFileError(
+            f"Option votes sum differs from printed valid by {all_acc.complete_row_sum_diff:+d} "
+            f"({ccols.kind}, {member_name})"
+        )
+    for basis_name, b_acc in (("ballot_box", bb), ("postal", po)):
+        if abs(b_acc.complete_row_sum_diff) > MAX_COMPENSATING_BASIS_DRIFT:
+            raise ElectionFileError(
+                f"Option votes sum in {basis_name} differs from printed valid by "
+                f"{b_acc.complete_row_sum_diff:+d} ({ccols.kind}, {member_name})"
+            )
     if (
         all_totals.districts > 0
         and all_totals.valid is not None

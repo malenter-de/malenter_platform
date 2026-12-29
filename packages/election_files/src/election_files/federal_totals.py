@@ -26,7 +26,11 @@ import re
 import zipfile
 from pathlib import Path
 
-from election_files._federal_totals_acc import finalize_contest, make_bucket
+from election_files._federal_totals_acc import (
+    MAX_COMPENSATING_BASIS_DRIFT,
+    finalize_contest,
+    make_bucket,
+)
 from election_files.area_totals import AreaTotals, BasisOptionTotal, BasisTotals, ContestTotals
 from election_files.federal import (
     _classify_zip_members,
@@ -266,7 +270,15 @@ def _total_csv_member(
 
             if val_val is not None:
                 if not empty_opt_indices:
-                    if present_sum != val_val:
+                    diff = present_sum - val_val
+                    if diff != 0:
+                        if abs(diff) > MAX_COMPENSATING_BASIS_DRIFT:
+                            raise ElectionFileError(
+                                f"Option votes sum to {present_sum}, printed valid is {val_val} "
+                                f"({cc.kind}, {source_ref})"
+                            )
+                        for acc in buckets:
+                            acc.complete_row_sum_diff += diff
                         notes.append(
                             ReadingNote(
                                 code="votes_sum_mismatch",
