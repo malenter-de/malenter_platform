@@ -228,6 +228,10 @@
 	-webkit-print-color-adjust: exact;
 }
 
+.council-section .seat-strip-seg.is-neutral {
+	min-width: 11px;
+}
+
 .council-section .seg-count {
 	line-height: 1;
 }
@@ -349,12 +353,9 @@
 	line-height: 1.35;
 }
 
-.council-section .change-notice-wrap::before {
-	content: " (";
-}
-
-.council-section .change-notice-wrap::after {
-	content: ")";
+.council-section .change-notice-wrap {
+	display: inline-block;
+	white-space: nowrap;
 }
 
 .council-section .change-notice-link,

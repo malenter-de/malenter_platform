@@ -123,7 +123,14 @@ const membersNoteText = vm.electionDateFormatted
 										<span lang={dataLang}>{row.name}</span>
 									</th>
 									<td class={`cell-num ${row.currentSeats && row.currentSeats > 0 ? "cell-strong" : "cell-muted"}`}>
-										{row.currentLabel}
+										{row.currentIsNotStated ? (
+											<>
+												<span aria-hidden="true">–</span>
+												<span class="sr-only">{t.election.notReported}</span>
+											</>
+										) : (
+											row.currentLabel
+										)}
 									</td>
 									{vm.compareTable.previousYear && (
 										<td class={`cell-num ${row.previousSeats === null ? "cell-muted" : ""}`}>
@@ -229,7 +236,12 @@ const membersNoteText = vm.electionDateFormatted
 											style={`flex:${grp.seats} 1 0`}
 										>
 											{grp.showIcon && (
-												<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={10} inverted={true} />
+												<PartyShapeMark
+													shape={grp.shape}
+													colourClass={grp.colourClass}
+													size={grp.showCount ? 10 : 9}
+													inverted={true}
+												/>
 											)}
 											{grp.showCount && <span class="seg-count tnum">{grp.seats}</span>}
 										</span>
@@ -312,7 +324,12 @@ const membersNoteText = vm.electionDateFormatted
 													style={`flex:${grp.seats} 1 0`}
 												>
 													{grp.showIcon && (
-														<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={10} inverted={true} />
+														<PartyShapeMark
+															shape={grp.shape}
+															colourClass={grp.colourClass}
+															size={grp.showCount ? 10 : 9}
+															inverted={true}
+														/>
 													)}
 													{grp.showCount && <span class="seg-count tnum">{grp.seats}</span>}
 												</span>
@@ -434,40 +451,47 @@ const membersNoteText = vm.electionDateFormatted
 				<p class="card-note">{c.changesEmpty}</p>
 			) : (
 				<ul class="changes-compact-list">
-					{vm.changes.map((change, idx) => (
-						<li class="change-line" data-council-change={idx}>
-							<span>
-								{change.dateFormatted && change.dateIso ? (
-									<>
-										<time class="tnum" datetime={change.dateIso}>
-											{change.dateFormatted}
-										</time>
-										{fill(c.changeDated, { date: "", group: change.group })}
-									</>
-								) : (
-									fill(c.changeUndatedLine, { group: change.group })
-								)}
-								{change.sourceUrl && change.noticeLabel && (
-									<span class="change-notice-wrap">
-										<a
-											class="change-notice-link"
-											href={change.sourceUrl}
-											rel="noopener noreferrer external"
-											aria-label={change.noticeAria ?? undefined}
-										>
-											{change.noticeLabel}
-										</a>
-									</span>
-								)}
-								{change.note && (
-									<span class="change-inline-note">
-										{" — "}
-										<TermText segments={annotateTextWithTerms(change.note, termTracker)} />
-									</span>
-								)}
-							</span>
-						</li>
-					))}
+					{vm.changes.map((change, idx) => {
+						const noticeLink =
+							change.sourceUrl && change.noticeLabel
+								? {
+										class: "change-notice-link",
+										href: change.sourceUrl,
+										rel: "noopener noreferrer external",
+										"aria-label": change.noticeAria ?? undefined,
+									}
+								: null;
+						return (
+							<li class="change-line" data-council-change={idx}>
+								<span>
+									{change.dateFormatted && change.dateIso ? (
+										<>
+											<time class="tnum" datetime={change.dateIso}>
+												{`${change.dateFormatted}:`}
+											</time>{" "}
+											{fill(c.changeDated, { date: "", group: change.group }).replace(/^:\s*/, "")}
+										</>
+									) : (
+										fill(c.changeUndatedLine, { group: change.group })
+									)}
+									{noticeLink && (
+										<>
+											{" "}
+											<span class="change-notice-wrap">
+												(<a {...noticeLink}>{change.noticeLabel}</a>)
+											</span>
+										</>
+									)}
+									{change.note && (
+										<span class="change-inline-note">
+											{" — "}
+											<TermText segments={annotateTextWithTerms(change.note, termTracker)} />
+										</span>
+									)}
+								</span>
+							</li>
+						);
+					})}
 				</ul>
 			)}
 			{vm.changes.some((ch) => ch.sourceUrl !== null) && <p class="leaving-note">{t.sources.leavingNotice}</p>}

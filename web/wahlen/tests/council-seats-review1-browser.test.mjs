@@ -141,11 +141,16 @@ test("L3 (browser): 'Neu besetzte Sitze' lines have no stray spaces before ':', 
 		for (const route of ["/gemeindevertretung/", "/en/municipal-council/"]) {
 			await browser.goto(`${server.origin}${route}`);
 			const lines = await browser.eval(`(() => {
+				const rectOf = (el) => {
+					if (!el) return null;
+					const r = el.getBoundingClientRect();
+					return { top: r.top, bottom: r.bottom, height: r.height };
+				};
 				return [...document.querySelectorAll("[data-council-change]")].map((li) => ({
 					rawInnerText: li.innerText,
 					flat: li.innerText.replace(/\\s+/g, " ").trim(),
-					wrapRect: li.querySelector(".change-notice-wrap")?.getBoundingClientRect() ?? null,
-					linkRect: li.querySelector(".change-notice-link")?.getBoundingClientRect() ?? null,
+					wrapRect: rectOf(li.querySelector(".change-notice-wrap")),
+					linkRect: rectOf(li.querySelector(".change-notice-link")),
 				}));
 			})()`);
 			assert.ok(lines.length >= 2, `${route}: expected >= 2 council change lines`);

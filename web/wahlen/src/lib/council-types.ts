@@ -21,6 +21,7 @@ export interface CouncilCompareRow {
 	readonly shape: MarkerShape | null;
 	readonly currentSeats: number | null;
 	readonly currentLabel: string;
+	readonly currentIsNotStated: boolean;
 	readonly previousSeats: number | null;
 	readonly previousLabel: string;
 	readonly previousIsNotStated: boolean;

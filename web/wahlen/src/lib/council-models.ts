@@ -144,19 +144,29 @@ function buildCompareTable(params: {
 	const prevHasUnseparated = previous ? previous.seats.groups.some((g) => g.party_key === null) : false;
 
 	const prevByPartyKey = new Map<string, Seats["groups"][number]>();
+	const prevByUnmappedName = new Map<string, Seats["groups"][number]>();
 	if (previous) {
 		for (const g of previous.seats.groups) {
-			if (g.party_key !== null && !prevByPartyKey.has(g.party_key)) {
-				prevByPartyKey.set(g.party_key, g);
+			if (g.party_key !== null) {
+				if (!prevByPartyKey.has(g.party_key)) prevByPartyKey.set(g.party_key, g);
+			} else if (!prevByUnmappedName.has(g.name)) {
+				prevByUnmappedName.set(g.name, g);
 			}
 		}
 	}
 
 	const matchedPrevKeys = new Set<string>();
+	const matchedPrevUnmappedNames = new Set<string>();
 	const rows: CouncilCompareRow[] = council.seats.groups.map((group) => {
 		const key = stableGroupKey(group);
-		const prevMatch = group.party_key !== null ? (prevByPartyKey.get(group.party_key) ?? null) : null;
-		if (prevMatch && group.party_key !== null) matchedPrevKeys.add(group.party_key);
+		const prevMatch =
+			group.party_key !== null
+				? (prevByPartyKey.get(group.party_key) ?? null)
+				: (prevByUnmappedName.get(group.name) ?? null);
+		if (prevMatch) {
+			if (group.party_key !== null) matchedPrevKeys.add(group.party_key);
+			else matchedPrevUnmappedNames.add(group.name);
+		}
 
 		const previousSeats = prevMatch ? prevMatch.seats : null;
 		const previousIsNotStated =
@@ -176,6 +186,7 @@ function buildCompareTable(params: {
 			shape: shapeByKey.get(key) ?? null,
 			currentSeats: group.seats,
 			currentLabel: formatCount(group.seats, locale),
+			currentIsNotStated: false,
 			previousSeats,
 			previousLabel,
 			previousIsNotStated,
@@ -185,14 +196,17 @@ function buildCompareTable(params: {
 	if (previous) {
 		for (const prevGroup of previous.seats.groups) {
 			if (prevGroup.party_key !== null && matchedPrevKeys.has(prevGroup.party_key)) continue;
+			if (prevGroup.party_key === null && matchedPrevUnmappedNames.has(prevGroup.name)) continue;
 			const key = stableGroupKey(prevGroup);
+			const currentIsNotStated = prevGroup.party_key === null;
 			rows.push({
 				key: `gone:${key}`,
 				name: prevGroup.name,
 				colourClass: resolvePartyColourClass(prevGroup.party_key, partyMap),
 				shape: shapeByKey.get(key) ?? null,
-				currentSeats: 0,
-				currentLabel: c.noSeat,
+				currentSeats: currentIsNotStated ? null : 0,
+				currentLabel: currentIsNotStated ? "–" : c.noSeat,
+				currentIsNotStated,
 				previousSeats: prevGroup.seats,
 				previousLabel: formatCount(prevGroup.seats, locale),
 				previousIsNotStated: false,
@@ -296,7 +310,11 @@ export function buildCouncilViewModel(
 			id: rc.id,
 			total: rc.seats.total,
 			majority: rc.seats.majority,
-			segments: rc.seats.groups.map((g) => ({ key: stableGroupKey(g), seats: g.seats })),
+			segments: rc.seats.groups.map((g) => ({
+				key: stableGroupKey(g),
+				seats: g.seats,
+				isNeutral: resolvePartyColourClass(g.party_key, partyMap) === "party-neutral",
+			})),
 		})),
 	);
 	const stripLayoutById = new Map(stripLayouts.map((l) => [l.id, l]));
