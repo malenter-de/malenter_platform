@@ -62,59 +62,42 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		assertContestBarsMatchFixture(html, leading, locale, rel);
 
-		// Turnout line carries exact turnout percent, voters, and entitled voters.
-		const turnoutLine = html.match(/data-home-turnout[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "";
+		// Headline sentences carry exact turnout percent (and counting basis is stated directly above the bars).
+		const latestCard = html.match(/data-latest-election[\s\S]*?<\/article>/)?.[0] ?? "";
+		const latestText = visibleText(latestCard);
 		assert.ok(
-			turnoutLine.includes(formatPercent(leading.turnout.turnout_percent, locale)),
-			`${rel}: start turnout missing percent`,
+			latestText.includes(String(Math.round(leading.turnout.turnout_percent))) ||
+				latestText.includes(formatPercent(leading.turnout.turnout_percent, locale)),
+			`${rel}: start latest card missing turnout figure`,
 		);
-		assert.ok(
-			turnoutLine.includes(formatCount(leading.turnout.voters, locale)),
-			`${rel}: start turnout missing voters`,
-		);
-		assert.ok(
-			turnoutLine.includes(formatCount(leading.turnout.entitled, locale)),
-			`${rel}: start turnout missing entitled`,
-		);
+		assert.match(latestCard, /data-counting-basis/, `${rel}: start latest card missing counting basis`);
 
-		// Earlier elections: at most three rows with strongest three and basis, followed by the all-elections link.
+		// Other elections: latest election of each other kind with strongest three, followed by the all-elections link.
 		const earlierMatches = [...html.matchAll(/data-earlier-row="([^"]+)"/g)].map((m) => m[1]);
 		assert.deepEqual(
 			earlierMatches,
-			catalogue.elections.slice(1, 4).map((e) => e.slug),
-			`${rel}: Start page must show at most three earlier elections`,
+			["europawahl-2024", "gemeindewahl-2023"],
+			`${rel}: Start page must show latest election of each other kind`,
 		);
-		for (const omitted of catalogue.elections.slice(4)) {
-			assert.doesNotMatch(
-				html,
-				new RegExp(`data-earlier-row="${escapeRe(omitted.slug)}"`),
-				`${rel}: Start page must omit 4th+ earlier election ${omitted.slug}`,
-			);
-		}
 		const lastRowPos = html.lastIndexOf("data-earlier-row=");
 		const allLinkPos = html.indexOf("data-all-elections-link");
 		assert.ok(allLinkPos > lastRowPos, `${rel}: all-elections link must follow the earlier election rows`);
 
-		for (const ref of catalogue.elections.slice(1, 4)) {
-			const detail = details.get(ref.slug);
+		for (const slug of earlierMatches) {
+			const detail = details.get(slug);
 			const contest = detail.result.find((c) => c.leads) ?? detail.result[0];
-			const rowHtml = html.match(new RegExp(`data-earlier-row="${escapeRe(ref.slug)}"[\\s\\S]*?<\\/li>`))?.[0] ?? "";
-			assert.ok(rowHtml.length > 0, `${rel}: missing earlier row for ${ref.slug}`);
-			const chips = [...rowHtml.matchAll(/class="top-chip"[\s\S]*?<\/span>\s*<\/span>/g)];
-			assert.equal(chips.length, 3, `${rel} ${ref.slug}: expected 3 top chips, got ${chips.length}`);
+			const rowHtml = html.match(new RegExp(`data-earlier-row="${escapeRe(slug)}"[\\s\\S]*?<\\/li>`))?.[0] ?? "";
+			assert.ok(rowHtml.length > 0, `${rel}: missing earlier row for ${slug}`);
+			const chips = [...rowHtml.matchAll(/class="other-chip"/g)];
+			assert.equal(chips.length, 3, `${rel} ${slug}: expected 3 top chips, got ${chips.length}`);
 			for (const opt of contest.options.slice(0, 3)) {
 				const shortName = opt.printed_short ?? opt.printed_name;
-				assert.ok(rowHtml.includes(shortName), `${rel} ${ref.slug}: missing chip name "${shortName}"`);
+				assert.ok(rowHtml.includes(shortName), `${rel} ${slug}: missing chip name "${shortName}"`);
 				assert.ok(
 					rowHtml.includes(formatPercent(opt.share_percent, locale)),
-					`${rel} ${ref.slug}: missing chip share for ${shortName}`,
-				);
-				assert.ok(
-					rowHtml.includes(formatCount(opt.votes, locale)),
-					`${rel} ${ref.slug}: missing chip votes for ${shortName}`,
+					`${rel} ${slug}: missing chip share for ${shortName}`,
 				);
 			}
-			assert.match(rowHtml, /data-summary-basis/, `${rel} ${ref.slug}: missing counting basis beside chips`);
 		}
 
 		// Official source link(s) present on start page.
@@ -187,16 +170,19 @@ test("M4 Req 8-9: One election pages render bars, turnout + invalid votes, chang
 	assert.ok(turnoutBlock.includes(formatCount(btwSecond.turnout.invalid, "de")), "missing invalid votes");
 
 	const cduOpt = btwSecond.options[0];
-	const cduPoints = formatPoints(cduOpt.comparison.points, "de");
-	const changesBlock = btwHtml.match(/data-election-changes[\s\S]*?<\/article>/)?.[0] ?? "";
-	assert.ok(changesBlock.includes(cduPoints), "missing CDU percentage-point change in gains/losses chart");
+	const cduPoints = formatPoints(cduOpt.comparison.points, "de").replace(/\s*Pp\.$/, "");
+	const partyRowsBlock = btwHtml.match(/data-party-rows[\s\S]*?<\/article>/)?.[0] ?? "";
+	assert.ok(partyRowsBlock.includes(cduPoints), "missing CDU percentage-point change in unified party rows");
 	assert.match(
-		changesBlock,
+		btwHtml,
 		/<span class="wa-term" data-term="prozentpunkte">/,
-		"gains/losses lead must link prozentpunkte on first use",
+		"election page must link prozentpunkte on first use",
 	);
-	assert.ok(changesBlock.includes(formatSignedCount(cduOpt.comparison.votes, "de")), "missing CDU vote change");
-	assert.match(changesBlock, /Trat bei der Bundestagswahl 2021 nicht an\./, "missing BSW uncomparable reason");
+	assert.ok(
+		partyRowsBlock.includes(formatSignedCount(cduOpt.comparison.votes, "de")),
+		"missing CDU vote change in unified party rows",
+	);
+	assert.match(partyRowsBlock, /\bneu\b/, "missing BSW new-party marker in unified party rows");
 
 	const placesBlock = btwHtml.match(/data-places-section[\s\S]*?<\/section>/)?.[0] ?? "";
 	assert.ok(placesBlock.includes("Erlenhagen, Urne"), "missing yardstick label");

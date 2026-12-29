@@ -41,8 +41,8 @@ export const ALLOWED_GEOMETRY_FILES = new Map([
 		"Computes shared symmetric Y-axis scale, diverging bar paths, thinned year ticks, and non-overlapping bar value positions for GainsLossesChart.",
 	],
 	[
-		"src/lib/election-changes-layout.ts",
-		"Computes symmetric horizontal diverging bar scale, ticks, bar paths, and non-overlapping label positions for ElectionChangesChart.",
+		"src/lib/party-rows-layout.ts",
+		"Computes shared bar scale (0-50, 0-75, 0-100%), bar widths, municipality tick and reference-area mark positions, symmetric diverging change scale/rects, and optional desktop sparkline coordinates for PartyRows.",
 	],
 	[
 		"src/lib/places-strip-layout.ts",

@@ -92,24 +92,25 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 			`${route}: missing Start sections`,
 		);
 
-		// Strict phone vertical order (Req 1)
-		assert.ok(phone.next.top < phone.places.top, `${route}: next must precede places on phone`);
-		assert.ok(phone.places.top < phone.latest.top, `${route}: places must precede latest on phone`);
-		assert.ok(phone.latest.top < phone.turnout.top, `${route}: latest must precede turnout on phone`);
+		// Strict phone vertical order (Concept section 2):
+		// slim next strip -> latest election -> places -> other elections -> turnout -> council
+		assert.ok(phone.next.top < phone.latest.top, `${route}: slim next strip must precede latest on phone`);
+		assert.ok(phone.latest.top < phone.places.top, `${route}: latest must precede places on phone`);
+		assert.ok(phone.places.top < phone.earlier.top, `${route}: places must precede other elections on phone`);
+		assert.ok(phone.earlier.top < phone.turnout.top, `${route}: other elections must precede turnout on phone`);
 		assert.ok(phone.turnout.top < phone.council.top, `${route}: turnout must precede council on phone`);
-		assert.ok(phone.council.top < phone.earlier.top, `${route}: council must precede earlier on phone`);
 
-		// Req 2: first screen (375 x 812) shows next election in full and beginning of villages
+		// First screen (375 x 812) shows the slim next strip and the beginning of the latest election
 		assert.ok(
-			phone.next.top >= 0 && phone.next.bottom <= 812,
-			`${route}: next election must fit in first screen (375x812), got top=${phone.next.top.toFixed(1)} bottom=${phone.next.bottom.toFixed(1)}`,
+			phone.next.top >= 0 && phone.next.bottom <= 812 && phone.next.height <= 120,
+			`${route}: slim next strip must stay compact in first screen (375x812), got height=${phone.next.height.toFixed(1)}`,
 		);
 		assert.ok(
-			phone.places.top < 812 && phone.firstChip.bottom <= 812,
-			`${route}: beginning of villages (including first place chip) must be visible at 375x812, got places.top=${phone.places.top.toFixed(1)} chip.bottom=${phone.firstChip.bottom.toFixed(1)}`,
+			phone.latest.top < 812,
+			`${route}: latest election must begin inside the first screen at 375x812, got latest.top=${phone.latest.top.toFixed(1)}`,
 		);
 
-		// Req 1: 1280 px desktop side-by-side pairs
+		// 1280 px desktop: latest on the left beside right rail (places + other elections); turnout beside council
 		await browser.setViewport(1280, 900);
 		const desktop = await browser.eval(`(() => {
 			const rect = (sel) => {
@@ -117,16 +118,21 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 				return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
 			};
 			return {
-				next: rect("[data-home-next-election]"),
+				latest: rect("[data-latest-election]"),
 				places: rect("[data-home-places]"),
+				earlier: rect("[data-earlier-elections]"),
 				turnout: rect("[data-home-turnout-card]"),
 				council: rect("[data-home-council]"),
 			};
 		})()`);
 
 		assert.ok(
-			Math.abs(desktop.next.top - desktop.places.top) <= 4 && desktop.places.left >= desktop.next.right,
-			`${route} @1280: next election and places must stand side by side`,
+			Math.abs(desktop.latest.top - desktop.places.top) <= 4 && desktop.places.left >= desktop.latest.right,
+			`${route} @1280: latest election and places rail must stand side by side`,
+		);
+		assert.ok(
+			desktop.earlier.top >= desktop.places.bottom - 2 && Math.abs(desktop.earlier.left - desktop.places.left) <= 4,
+			`${route} @1280: other elections must sit under places in the right rail`,
 		);
 		assert.ok(
 			Math.abs(desktop.turnout.top - desktop.council.top) <= 4 && desktop.council.left >= desktop.turnout.right,
@@ -369,7 +375,7 @@ test("Req 7 & Council M1: Start and Direct Votes print light with >= 4.5:1 SVG t
 				);
 			}
 			if (route === "/") {
-				const border = `getComputedStyle(document.querySelector(".bar-track-wrap")).borderTopColor`;
+				const border = `getComputedStyle(document.querySelector(".pr-bar-rail")).borderLeftColor`;
 				const fromDark = await browser.eval(border);
 				await browser.eval(`document.documentElement.dataset.theme = "light"`);
 				assert.equal(fromDark, await browser.eval(border), "bar tracks must print alike from both themes");

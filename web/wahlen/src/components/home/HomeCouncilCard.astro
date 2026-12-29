@@ -6,10 +6,12 @@
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, Council } from "../../lib/api/client.ts";
 import { buildCouncilViewModel } from "../../lib/council-models.ts";
+import { buildCouncilSentence } from "../../lib/finding-sentences.ts";
 import { councilPath } from "../../lib/pages.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
 import GroupShapeSwatch from "../GroupShapeSwatch.svelte";
+import SentenceText from "../SentenceText.svelte";
 
 interface Props {
 	locale: Locale;
@@ -25,6 +27,7 @@ const colourByGroup = new Map(vm.seatRows.map((row) => [row.name, row.colourClas
 const shownRows = vm.seatRows.slice(0, 6);
 const hasMoreGroups = vm.seatRows.length > 6;
 const majorityLabel = fill(t.council.majorityLabel, { majority: vm.seatsMajority });
+const councilSentence = buildCouncilSentence({ seats: council.seats, locale });
 ---
 
 <section class="home-council-card arbo-surface" aria-labelledby="home-council-heading" data-home-council>
@@ -36,6 +39,12 @@ const majorityLabel = fill(t.council.majorityLabel, { majority: vm.seatsMajority
 			{fill(t.home.seatsSummary, { total: vm.seatsTotal })}
 		</span>
 	</div>
+
+	{councilSentence && (
+		<p class="wa-finding home-council-sentence" data-home-council-sentence>
+			<SentenceText sentence={councilSentence} />
+		</p>
+	)}
 
 	<div class="home-council-figure" aria-hidden="true" data-home-council-hemicycle>
 		<svg
@@ -104,9 +113,13 @@ const majorityLabel = fill(t.council.majorityLabel, { majority: vm.seatsMajority
 .home-council-card {
 	padding: clamp(0.95rem, 2.5vw, 1.4rem);
 	display: grid;
-	grid-template-rows: auto auto 1fr auto;
-	gap: 0.7rem;
+	align-content: start;
+	gap: 0.65rem;
 	min-width: 0;
+}
+
+.home-council-sentence {
+	font-size: 0.94rem;
 }
 
 .home-council-head {

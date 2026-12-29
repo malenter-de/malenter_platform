@@ -1,6 +1,7 @@
-// Pure zero-arithmetic view-model builder for "So verschieden haben die Orte gewählt"
-// (horizontal dot strip per party with municipality stroke on the same counting basis,
-// selectable by dropdown or tapping a dot). Used on /wahl/<slug>/ and /ort/<place>/.
+// Pure zero-arithmetic view-model builder for PlacesStripChart ("So verschieden
+// haben die Orte gewählt", Concept 3.5, 3.8, 3.9). Uses `places_findings`,
+// `references`, and `against` directly from the read API — zero sorting, zero
+// arithmetic, zero hardcoded municipality or reference-area names.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -10,16 +11,18 @@ import type {
 	Catalogue,
 	ContestResult,
 	ElectionDetail,
-	ElectionKind,
 	OptionResult,
-	PartySeries,
-	PlaceDetail,
 	PlaceResult,
+	PlacesContestFindings,
+	PlacesPartySpread,
 } from "./api/client.ts";
+import { buildCountingBasisModel, type CountingBasisModel } from "./counting-basis.ts";
+import { buildPlacesLedSentence, formatSpreadEndpoints, type SentenceModel } from "./finding-sentences.ts";
 import { formatCount, formatSharePercent } from "./format.ts";
-import { contestDisplayLabel, contestOrdinalInKind, electionContestPath, pickLeadingContestIndex } from "./pages.ts";
+import { contestOrdinalInKind } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
-import type { StripDotInput, StripRowInput } from "./places-strip-layout.ts";
+import type { ReferenceMarkShape } from "./party-rows-layout.ts";
+import type { StripDotInput, StripReferenceMarkInput, StripRowInput } from "./places-strip-layout.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 import { optionLookupKey } from "./view-models.ts";
 
@@ -39,60 +42,27 @@ export interface StripPlaceOption {
 	readonly announceText: string;
 }
 
-export interface StripPlacesTableCell {
-	readonly rowId: string;
-	readonly shareText: string;
-	readonly votesText: string;
-	readonly hasVotes: boolean;
-}
-
-export interface StripPlacesTableRow {
-	readonly slug: string;
+export interface StripLegendArea {
+	readonly areaKey: string;
 	readonly name: string;
-	readonly nameSegments?: readonly TermTextSegment[];
-	readonly isCurrentPlace: boolean;
-	readonly isYardstick: boolean;
-	readonly basisLabel: string;
-	readonly basisSegments?: readonly TermTextSegment[];
-	readonly cells: readonly StripPlacesTableCell[];
-}
-
-export interface StripPlacesTableFold {
-	readonly toggleLabel: string;
-	readonly ariaLabel: string;
-	readonly showBasisColumn: boolean;
-	readonly columns: readonly {
-		readonly id: string;
-		readonly shortName: string;
-		readonly fullName: string;
-		readonly colourClass: string;
-	}[];
-	readonly yardstickRow: StripPlacesTableRow | null;
-	readonly rows: readonly StripPlacesTableRow[];
+	readonly shape: ReferenceMarkShape;
 }
 
 export interface PlacesStripModel {
 	readonly idPrefix: string;
 	readonly heading: string;
-	readonly subHeading: string | null;
-	readonly subHeadingSegments?: readonly TermTextSegment[];
-	readonly electionHref: string | null;
-	readonly electionTitle: string | null;
-	readonly basisLabel: string;
-	readonly leadText: string;
-	readonly leadSegments?: readonly TermTextSegment[];
-	readonly legendStrokeText: string | null;
-	readonly legendStrokeSegments?: readonly TermTextSegment[];
+	readonly sentence: SentenceModel | null;
+	readonly countingBasis: CountingBasisModel;
+	readonly municipalityLegendLabel: string | null;
 	readonly hasMunicipalityStroke: boolean;
+	readonly referenceAreas: readonly StripLegendArea[];
 	readonly chartAriaLabel: string;
 	readonly defaultPlaceSlug: string;
 	readonly places: readonly StripPlaceOption[];
 	readonly rows: readonly StripRowInput[];
 	readonly foldedOmittedNote: string | null;
 	readonly foldedOmittedSegments?: readonly TermTextSegment[];
-	readonly postalBelowNote: string | null;
-	readonly postalBelowSegments?: readonly TermTextSegment[];
-	readonly placesTableFold: StripPlacesTableFold | null;
+	readonly tableFoldLabel: string;
 }
 
 function findMatchingContest(
@@ -113,24 +83,27 @@ function findMatchingContest(
 	return sameKind[0];
 }
 
-function resolveStripLead(
-	basis: Basis,
-	hasMixedBases: boolean,
-	hasYardstick: boolean,
-	showElectionContext: boolean,
-	municipality: string,
-	locale: Locale,
-): string {
-	const ct = copy[locale].charts;
-	if (hasMixedBases) return showElectionContext ? ct.stripLeadMixedPlace : ct.stripLeadMixed;
-	if (basis === "ballot_box") {
-		return fill(hasYardstick ? ct.stripLeadBallotBox : ct.stripLeadBallotBoxNoYardstick, { municipality });
+function findMatchingPlacesFindings(
+	findingsList: readonly PlacesContestFindings[] | undefined,
+	contest: ContestResult,
+	ordinal = 1,
+): PlacesContestFindings | null {
+	if (!findingsList || findingsList.length === 0) return null;
+	const sameKind = findingsList.filter((item) => item.contest === contest.kind);
+	if (sameKind.length <= 1) return sameKind[0] ?? null;
+	const seen: PlacesContestFindings[] = [];
+	for (const item of sameKind) {
+		if (seen.push(item) === ordinal) return item;
 	}
-	if (basis === "all") return fill(ct.stripLeadAll, { municipality });
-	if (basis === "without_postal") {
-		return fill(hasYardstick ? ct.stripLeadWithoutPostal : ct.stripLeadWithoutPostalNoYardstick, { municipality });
+	return sameKind[0] ?? null;
+}
+
+function findPartySpread(spreads: readonly PlacesPartySpread[], opt: OptionResult): PlacesPartySpread | undefined {
+	if (opt.party_key) {
+		const byKey = spreads.find((s) => s.party_key === opt.party_key);
+		if (byKey) return byKey;
 	}
-	return fill(ct.stripLeadUnknown, { municipality });
+	return spreads.find((s) => s.printed_name === opt.printed_name);
 }
 
 /** Build the PlacesStripChart view model for an election contest, or null when < 2 places exist. */
@@ -141,8 +114,7 @@ export function buildPlacesStripModel(params: {
 	readonly catalogue: Catalogue;
 	readonly locale: Locale;
 	readonly defaultPlaceSlug?: string;
-	readonly showElectionContext?: boolean;
-	readonly showPostalBelowNote?: boolean;
+	readonly hasMultiDistrictPlace?: boolean;
 	readonly termTracker?: PageTermTracker;
 }): PlacesStripModel | null {
 	const {
@@ -152,8 +124,7 @@ export function buildPlacesStripModel(params: {
 		catalogue,
 		locale,
 		defaultPlaceSlug = "",
-		showElectionContext = false,
-		showPostalBelowNote = false,
+		hasMultiDistrictPlace = false,
 		termTracker,
 	} = params;
 
@@ -161,6 +132,7 @@ export function buildPlacesStripModel(params: {
 
 	const t = copy[locale];
 	const ct = t.charts;
+	const fr = t.findings.rows;
 	const partyMap = indexParties(catalogue.parties);
 	const resolvedIdx = activeContestIndex ?? detail.result.indexOf(activeContest);
 	const { ordinal } = resolvedIdx >= 0 ? contestOrdinalInKind(detail.result, resolvedIdx) : { ordinal: 1 };
@@ -169,7 +141,6 @@ export function buildPlacesStripModel(params: {
 	const hasMixedBases = uniquePlaceBases.size > 1;
 	const sharedBasis: Basis = uniquePlaceBases.has("ballot_box") ? "ballot_box" : detail.places[0].basis;
 
-	// Never compare ballot-box places with municipality total; never show a single yardstick on mixed bases.
 	const yardstickContest: ContestResult | null = hasMixedBases
 		? null
 		: sharedBasis === "ballot_box"
@@ -183,12 +154,49 @@ export function buildPlacesStripModel(params: {
 	const visibleOptions = activeContest.options.filter((o) => !o.folded);
 	if (visibleOptions.length === 0) return null;
 
+	const placesFindings = findMatchingPlacesFindings(detail.places_findings, activeContest, ordinal);
+	const sentence = buildPlacesLedSentence({ placesFindings, locale, termTracker });
+
+	const refByKey = new Map(detail.references.map((r) => [r.area.key, r]));
+	const spreads = placesFindings?.parties ?? [];
+
+	// Discover larger reference areas actually present on this strip's basis.
+	const seenRefKeys = new Set<string>();
+	for (const spread of spreads) {
+		for (const ref of spread.references) {
+			if (ref.share_percent !== null && refByKey.has(ref.area_key)) {
+				seenRefKeys.add(ref.area_key);
+			}
+		}
+	}
+	if (seenRefKeys.size === 0 && yardstickContest) {
+		for (const opt of visibleOptions) {
+			const matchY = yardstickContest.options.find((o) => optionLookupKey(o) === optionLookupKey(opt));
+			for (const ag of matchY?.against ?? []) {
+				if (ag.area_key !== detail.area.ars && ag.share_percent !== null && refByKey.has(ag.area_key)) {
+					seenRefKeys.add(ag.area_key);
+				}
+			}
+		}
+	}
+
+	const referenceAreas: StripLegendArea[] = [];
+	for (const ref of detail.references) {
+		if (!seenRefKeys.has(ref.area.key)) continue;
+		referenceAreas.push({
+			areaKey: ref.area.key,
+			name: ref.area.name[locale],
+			shape: referenceAreas.length === 0 ? "triangle" : "diamond",
+		});
+	}
+	const legendAreaByKey = new Map(referenceAreas.map((a) => [a.areaKey, a]));
+
+	const allianceNotes: string[] = [];
 	const placeContestBySlug = new Map<string, ReadonlyMap<string, OptionResult>>();
 	for (const place of detail.places as readonly PlaceResult[]) {
 		const pc = findMatchingContest(place.contests, activeContest, ordinal);
 		placeContestBySlug.set(place.slug, new Map((pc?.options ?? []).map((opt) => [optionLookupKey(opt), opt])));
 	}
-
 	const yardstickByKey = new Map((yardstickContest?.options ?? []).map((opt) => [optionLookupKey(opt), opt]));
 
 	const rows: StripRowInput[] = [];
@@ -205,12 +213,17 @@ export function buildPlacesStripModel(params: {
 			const match = placeContestBySlug.get(place.slug)?.get(key);
 			if (!match || match.share_percent === null) continue;
 			const shareText = formatSharePercent(match.share_percent, match.votes, locale);
-			const votesText = formatCount(match.votes, locale);
+			const votesText =
+				match.votes !== null
+					? `${formatCount(match.votes, locale)}\u00A0${match.votes === 1 ? t.election.voteSingular : t.election.votesUnit}`
+					: t.election.notReported;
 			dots.push({
 				placeSlug: place.slug,
 				placeName: place.name,
 				value: match.share_percent,
 				shareText,
+				votesText,
+				hasVotes: match.votes !== null,
 				ariaLabel: fill(ct.stripDotAria, { place: place.name, party: shortName, share: shareText }),
 			});
 			summaryAcc.get(place.slug)?.push({
@@ -225,10 +238,49 @@ export function buildPlacesStripModel(params: {
 
 		if (dots.length === 0) continue;
 
+		const spread = findPartySpread(spreads, opt);
 		const muniMatch = yardstickByKey.get(key);
-		const municipalityValue = muniMatch?.share_percent ?? null;
+		const municipalityValue = spread?.municipality?.share_percent ?? muniMatch?.share_percent ?? null;
+		const municipalityVotes = spread?.municipality?.votes ?? muniMatch?.votes ?? null;
 		const municipalityShareText =
-			municipalityValue !== null ? formatSharePercent(municipalityValue, muniMatch?.votes, locale) : null;
+			municipalityValue !== null ? formatSharePercent(municipalityValue, municipalityVotes, locale) : null;
+
+		const referenceMarks: StripReferenceMarkInput[] = [];
+		for (const area of referenceAreas) {
+			const spreadRef = spread?.references.find((r) => r.area_key === area.areaKey);
+			const yardAgainst = muniMatch?.against?.find((a) => a.area_key === area.areaKey);
+			const refVal = spreadRef?.share_percent ?? yardAgainst?.share_percent ?? null;
+			const refName = spreadRef?.name ?? yardAgainst?.name ?? null;
+			if (refVal === null) continue;
+			const refPartyLabel = refName && refName !== shortName ? ` ${refName}` : "";
+			if (refName && refName !== shortName) {
+				const refObj = refByKey.get(area.areaKey);
+				if (yardAgainst?.reason) allianceNotes.push(yardAgainst.reason[locale]);
+				else if (refObj?.reason) allianceNotes.push(refObj.reason[locale]);
+			}
+			const shareStr = formatSharePercent(refVal, spreadRef?.votes ?? null, locale);
+			referenceMarks.push({
+				areaKey: area.areaKey,
+				areaName: area.name,
+				shape: legendAreaByKey.get(area.areaKey)?.shape ?? "triangle",
+				value: refVal,
+				label: `${area.name}${refPartyLabel} ${shareStr}`,
+			});
+		}
+
+		const headerParts: string[] = [];
+		if (municipalityShareText) headerParts.push(`${detail.area.name} ${municipalityShareText}`);
+		for (const refMark of referenceMarks) headerParts.push(refMark.label);
+		const headerRightText = headerParts.length > 0 ? headerParts.join(" · ") : null;
+
+		const lowestText =
+			spread && spread.lowest.length > 0
+				? fill(fr.stripLowest, { items: formatSpreadEndpoints(spread.lowest, locale) })
+				: null;
+		const highestText =
+			spread && spread.highest.length > 0
+				? fill(fr.stripHighest, { items: formatSpreadEndpoints(spread.highest, locale) })
+				: null;
 
 		rows.push({
 			id: rowId,
@@ -237,11 +289,25 @@ export function buildPlacesStripModel(params: {
 			colourClass,
 			municipalityValue,
 			municipalityShareText,
+			referenceMarks,
+			lowestText,
+			highestText,
+			headerRightText,
 			dots,
 		});
 	}
 
 	if (rows.length === 0) return null;
+
+	const countingBasis = buildCountingBasisModel({
+		basis: sharedBasis,
+		hasMixedBases,
+		municipalityName: detail.area.name,
+		referenceAreaNames: referenceAreas.map((a) => a.name),
+		allianceNotes,
+		locale,
+		termTracker,
+	});
 
 	const places: StripPlaceOption[] = (detail.places as readonly PlaceResult[]).map((place) => {
 		const items = summaryAcc.get(place.slug) ?? [];
@@ -258,189 +324,29 @@ export function buildPlacesStripModel(params: {
 		};
 	});
 
-	const subHeading = showElectionContext
-		? detail.result.length > 1 && resolvedIdx >= 0
-			? fill(ct.stripSubElection, {
-					title: detail.election.title[locale],
-					contest: contestDisplayLabel(detail.result, resolvedIdx, locale),
-				})
-			: detail.election.title[locale]
-		: null;
-	const subHeadingSegments = subHeading && termTracker ? annotateTextWithTerms(subHeading, termTracker) : undefined;
-	const electionHref =
-		showElectionContext && resolvedIdx >= 0
-			? electionContestPath(locale, detail.election.slug, detail.result, resolvedIdx)
-			: null;
-
 	const resolvedDefault = places.some((p) => p.slug === defaultPlaceSlug) ? defaultPlaceSlug : "";
-	const hasMunicipalityStroke = yardstickContest !== null;
-	const leadText = resolveStripLead(
-		sharedBasis,
-		hasMixedBases,
-		hasMunicipalityStroke,
-		showElectionContext,
-		detail.area.name,
-		locale,
-	);
-	const leadSegments = termTracker ? annotateTextWithTerms(leadText, termTracker) : undefined;
-
-	const legendStrokeText = hasMunicipalityStroke
-		? fill(ct.stripLegendStroke, { municipality: detail.area.name, basis: t.basisShort[sharedBasis] })
-		: null;
-	const legendStrokeSegments =
-		legendStrokeText && termTracker ? annotateTextWithTerms(legendStrokeText, termTracker) : undefined;
-
+	const hasMunicipalityStroke = yardstickContest !== null && rows.some((r) => r.municipalityValue !== null);
 	const hasFolded = activeContest.options.some((o) => o.folded);
-	const foldedOmittedNote = hasFolded
-		? showElectionContext
-			? ct.stripFoldedOmittedPlace
-			: ct.stripFoldedOmitted
-		: null;
+	const foldedOmittedNote = hasFolded ? ct.stripFoldedOmitted : null;
 	const foldedOmittedSegments =
 		foldedOmittedNote && termTracker ? annotateTextWithTerms(foldedOmittedNote, termTracker) : undefined;
-
-	const hasPostalUnits = detail.units.some((u) => u.basis === "postal");
-	const postalBelowNote = showPostalBelowNote && hasPostalUnits ? ct.stripPostalBelowNote : null;
-	const postalBelowSegments =
-		postalBelowNote && termTracker ? annotateTextWithTerms(postalBelowNote, termTracker) : undefined;
-
-	// On /ort/<place>/ there is no PlacesTable below; attach a folded all-places
-	// table inside the card so every dot's share is readable without script and in print.
-	let placesTableFold: StripPlacesTableFold | null = null;
-	if (showElectionContext) {
-		const columns = rows.map((r) => ({
-			id: r.id,
-			shortName: r.shortName,
-			fullName: r.fullName,
-			colourClass: r.colourClass,
-		}));
-		const yardstickLabel =
-			hasMunicipalityStroke && legendStrokeText
-				? fill(sharedBasis === "ballot_box" ? t.election.yardstickBallotBox : t.election.yardstickTotal, {
-						municipality: detail.area.name,
-					})
-				: null;
-		const yardstickRow: StripPlacesTableRow | null =
-			yardstickLabel !== null
-				? {
-						slug: "__yardstick__",
-						name: yardstickLabel,
-						nameSegments: termTracker ? annotateTextWithTerms(yardstickLabel, termTracker) : undefined,
-						isCurrentPlace: false,
-						isYardstick: true,
-						basisLabel: t.basisShort[sharedBasis],
-						basisSegments:
-							hasMixedBases && termTracker ? annotateTextWithTerms(t.basisShort[sharedBasis], termTracker) : undefined,
-						cells: rows.map((r) => {
-							const opt = visibleOptions.find((o) => (o.printed_short ?? o.printed_name) === r.shortName);
-							const muniMatch = opt ? yardstickByKey.get(optionLookupKey(opt)) : undefined;
-							return {
-								rowId: r.id,
-								shareText: r.municipalityShareText ?? ct.readoutNoChange,
-								votesText: muniMatch && muniMatch.votes !== null ? formatCount(muniMatch.votes, locale) : "",
-								hasVotes: Boolean(muniMatch && muniMatch.votes !== null),
-							};
-						}),
-					}
-				: null;
-
-		const placeRows: StripPlacesTableRow[] = (detail.places as readonly PlaceResult[]).map((place) => {
-			const byRow = new Map((summaryAcc.get(place.slug) ?? []).map((item) => [item.rowId, item]));
-			const bLabel = t.basisShort[place.basis];
-			return {
-				slug: place.slug,
-				name: place.name,
-				isCurrentPlace: place.slug === resolvedDefault,
-				isYardstick: false,
-				basisLabel: bLabel,
-				basisSegments: hasMixedBases && termTracker ? annotateTextWithTerms(bLabel, termTracker) : undefined,
-				cells: rows.map((r) => {
-					const item = byRow.get(r.id);
-					return {
-						rowId: r.id,
-						shareText: item ? item.shareText : ct.readoutNoChange,
-						votesText: item ? item.votesText : "",
-						hasVotes: item ? item.hasVotes : false,
-					};
-				}),
-			};
-		});
-
-		placesTableFold = {
-			toggleLabel: ct.stripPlacesTableToggle,
-			ariaLabel: ct.stripPlacesTableAria,
-			showBasisColumn: hasMixedBases,
-			columns,
-			yardstickRow,
-			rows: placeRows,
-		};
-	}
 
 	return {
 		idPrefix: `strip-${detail.election.slug}-${activeContest.kind}`,
 		heading: ct.stripHeading,
-		subHeading,
-		subHeadingSegments,
-		electionHref,
-		electionTitle: showElectionContext ? detail.election.title[locale] : null,
-		basisLabel: hasMixedBases ? t.election.mixedBasisLabel : t.basisShort[sharedBasis],
-		leadText,
-		leadSegments,
-		legendStrokeText,
-		legendStrokeSegments,
+		sentence,
+		countingBasis,
+		municipalityLegendLabel: hasMunicipalityStroke
+			? fill(fr.legendMunicipality, { municipality: detail.area.name })
+			: null,
 		hasMunicipalityStroke,
+		referenceAreas,
 		chartAriaLabel: fill(ct.stripChartAria, { parties: rows.map((r) => r.shortName).join(", ") }),
 		defaultPlaceSlug: resolvedDefault,
 		places,
 		rows,
 		foldedOmittedNote,
 		foldedOmittedSegments,
-		postalBelowNote,
-		postalBelowSegments,
-		placesTableFold,
+		tableFoldLabel: hasMultiDistrictPlace ? fr.stripTableFoldWithDistricts : fr.stripTableFoldPlain,
 	};
-}
-
-/**
- * Pick the chronologically latest election containing the place (>= 2 places).
- * When `activeKind` is omitted (default on `/ort/<place>/`), searches across all
- * election kinds by election date so the picture always reflects the latest
- * election regardless of kind ordering.
- */
-export function pickLatestPlaceStripElection(
-	placeDetail: PlaceDetail,
-	activeKind: ElectionKind | undefined,
-	activeContest: PartySeries["contest"] | undefined,
-	detailsBySlug: ReadonlyMap<string, ElectionDetail>,
-): { detail: ElectionDetail; contest: ContestResult; contestIndex: number } | null {
-	const candidateSlugs = new Set<string>();
-	if (activeKind) {
-		const kindEntry = placeDetail.kinds.find((k) => k.kind === activeKind);
-		for (const pt of kindEntry?.turnout.points ?? []) candidateSlugs.add(pt.election);
-	} else {
-		for (const kindEntry of placeDetail.kinds) {
-			for (const pt of kindEntry.turnout.points) candidateSlugs.add(pt.election);
-		}
-		for (const m of placeDetail.membership) candidateSlugs.add(m.election);
-	}
-
-	let best: ElectionDetail | null = null;
-	for (const slug of candidateSlugs) {
-		const detail = detailsBySlug.get(slug);
-		if (!detail || detail.places.length < 2) continue;
-		if (!detail.places.some((p) => p.slug === placeDetail.slug)) continue;
-		if (
-			!best ||
-			detail.election.date > best.election.date ||
-			(detail.election.date === best.election.date && detail.election.slug > best.election.slug)
-		) {
-			best = detail;
-		}
-	}
-	if (!best) return null;
-
-	const exactIdx = activeContest ? best.result.findIndex((c) => c.kind === activeContest) : -1;
-	const contestIndex = exactIdx >= 0 ? exactIdx : pickLeadingContestIndex(best.result);
-	const contest = best.result[contestIndex];
-	return contest ? { detail: best, contest, contestIndex } : null;
 }

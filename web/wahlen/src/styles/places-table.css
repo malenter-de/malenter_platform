@@ -1,0 +1,377 @@
+/* Accessible places table styles (yardstick, reference areas, places, child districts, postal rows). */
+
+.places-block {
+	display: grid;
+	gap: 0.9rem;
+	min-width: 0;
+}
+
+.places-block .places-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.4rem 0.85rem;
+}
+
+.places-block .places-note {
+	margin: 0;
+	font-size: 0.86rem;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.places-block .party-picker {
+	display: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.places-block .party-picker-legend {
+	font-size: 0.84rem;
+	font-weight: 600;
+	color: var(--muted);
+	margin-bottom: 0.45rem;
+}
+
+.places-block .party-picker-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem;
+}
+
+.places-block .party-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: var(--arbo-target);
+	padding: 0 0.7rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.86rem;
+	font-weight: 560;
+	cursor: pointer;
+}
+
+.places-block .party-radio:focus-visible + .party-pill {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+}
+
+.places-block .party-radio:checked + .party-pill {
+	background: var(--area-soft);
+	color: var(--area-text);
+	border-color: var(--area-text);
+	font-weight: 650;
+}
+
+.places-block .pill-dot,
+.places-block .th-swatch {
+	flex: none;
+	width: 0.7rem;
+	height: 0.7rem;
+	border-radius: 2px;
+	background: var(--wa-party-color);
+}
+
+.places-block .places-wrap {
+	position: relative;
+	max-width: 100%;
+	overflow-x: auto;
+	border: 1px solid var(--arbo-border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+
+.places-table {
+	border-collapse: separate;
+	border-spacing: 0;
+	width: 100%;
+	font-size: 0.875rem;
+	line-height: 1.35;
+}
+
+.places-table th,
+.places-table td {
+	padding: 0.48rem 0.6rem;
+	border-top: 1px solid var(--arbo-hairline);
+	vertical-align: top;
+	background: var(--surface);
+}
+
+.places-table thead th {
+	vertical-align: bottom;
+	padding-block: 0.6rem;
+	font-weight: 620;
+	color: var(--ink);
+	border-top: 0;
+	border-bottom: 1px solid var(--arbo-border-strong);
+	white-space: nowrap;
+}
+
+.places-table .col-place,
+.places-table .cell-place {
+	text-align: left;
+	min-width: 10rem;
+}
+
+.places-table .col-num,
+.places-table .cell-num {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.places-table .th-party {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.35rem;
+}
+
+.places-table .place-name-wrap {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.45rem;
+}
+
+.places-table .place-row-link {
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration-line: underline;
+	text-underline-offset: 0.18em;
+}
+
+.places-table .place-row-link:hover {
+	color: var(--blue-hover);
+}
+
+.places-table .yardstick-tag,
+.places-table .reference-tag {
+	font-size: 0.74rem;
+	font-weight: 600;
+	color: var(--area-text);
+	background: var(--area-soft);
+	padding: 0.06rem 0.42rem;
+	border-radius: 999px;
+}
+
+.places-table .reference-tag {
+	color: var(--muted);
+	background: var(--surface);
+	border: 1px solid var(--arbo-hairline-strong);
+}
+
+.places-table .cell-sublabel {
+	display: block;
+	font-size: 0.72rem;
+	color: var(--muted);
+}
+
+.places-table .row-basis-tag {
+	font-size: 0.72rem;
+	font-weight: 560;
+	color: var(--muted);
+	background: var(--surface-2);
+	border: 1px solid var(--arbo-hairline-strong);
+	padding: 0.04rem 0.38rem;
+	border-radius: 999px;
+}
+
+.places-table .postal-voters-meta {
+	display: block;
+	margin-block-start: 0.14rem;
+	font-size: 0.76rem;
+	font-weight: 460;
+	color: var(--muted);
+}
+
+.places-table .place-secondary-phone {
+	display: none;
+	margin-block-start: 0.14rem;
+	font-size: 0.76rem;
+	font-weight: 460;
+	color: var(--muted);
+}
+
+.places-table .cell-share {
+	display: block;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.places-table .cell-votes {
+	display: block;
+	font-size: 0.76rem;
+	color: var(--muted);
+}
+
+.places-table tr.is-yardstick th,
+.places-table tr.is-yardstick td,
+.places-table tr.is-reference th,
+.places-table tr.is-reference td {
+	background: var(--surface-2);
+	font-weight: 640;
+	border-bottom: 1px solid var(--arbo-border-strong);
+}
+
+.places-table tr.is-postal-first th,
+.places-table tr.is-postal-first td {
+	border-top: 2px solid var(--arbo-border-strong);
+}
+
+.places-table tr.is-postal th,
+.places-table tr.is-postal td {
+	background: var(--surface-2);
+}
+
+.places-table tr.is-district th {
+	padding-inline-start: 1.5rem;
+	font-weight: 480;
+	color: var(--muted);
+}
+
+.places-table tr.is-district {
+	display: none;
+}
+
+.places-table tbody.place-group:has(.district-checkbox:checked) tr.is-district {
+	display: table-row;
+}
+
+.places-table .district-toggle-wrap {
+	display: block;
+	margin-top: 0.2rem;
+}
+
+.places-table .district-toggle-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	min-height: 2rem;
+	font-size: 0.8rem;
+	font-weight: 580;
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.18em;
+	cursor: pointer;
+}
+
+.places-table .district-toggle-label::before {
+	content: "▸";
+	font-size: 0.85em;
+}
+
+.places-table .district-checkbox:checked + .district-toggle-label::before {
+	content: "▾";
+}
+
+.places-table .district-checkbox:focus-visible + .district-toggle-label {
+	outline: var(--arbo-focus-width) solid var(--focus);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+
+.places-table tbody tr:hover > * {
+	background: var(--area-soft);
+}
+
+.places-block .csv-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.65rem;
+	margin: 0;
+	font-size: 0.9rem;
+}
+
+.places-block .csv-meta {
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+/* Phone (< 48rem): show one party column at a time chosen by radio buttons without JS. */
+@media (max-width: 47.99rem) {
+	.places-block .party-picker {
+		display: block;
+	}
+
+	.places-table .col-place,
+	.places-table .cell-place {
+		min-width: 7.5rem;
+	}
+
+	.places-table .col-secondary,
+	.places-table .cell-secondary {
+		display: none;
+	}
+
+	.places-table .place-secondary-phone {
+		display: block;
+	}
+
+	.places-table [data-party-col] {
+		display: none;
+	}
+
+	.places-block:has(#pp-0:checked) .places-table [data-party-col="0"],
+	.places-block:has(#pp-1:checked) .places-table [data-party-col="1"],
+	.places-block:has(#pp-2:checked) .places-table [data-party-col="2"],
+	.places-block:has(#pp-3:checked) .places-table [data-party-col="3"],
+	.places-block:has(#pp-4:checked) .places-table [data-party-col="4"],
+	.places-block:has(#pp-5:checked) .places-table [data-party-col="5"],
+	.places-block:has(#pp-6:checked) .places-table [data-party-col="6"],
+	.places-block:has(#pp-7:checked) .places-table [data-party-col="7"],
+	.places-block:has(#pp-8:checked) .places-table [data-party-col="8"],
+	.places-block:has(#pp-9:checked) .places-table [data-party-col="9"],
+	.places-block:has(#pp-10:checked) .places-table [data-party-col="10"],
+	.places-block:has(#pp-11:checked) .places-table [data-party-col="11"],
+	.places-block:has(#pp-12:checked) .places-table [data-party-col="12"],
+	.places-block:has(#pp-13:checked) .places-table [data-party-col="13"],
+	.places-block:has(#pp-14:checked) .places-table [data-party-col="14"],
+	.places-block:has(#pp-15:checked) .places-table [data-party-col="15"],
+	.places-block:has(#pp-16:checked) .places-table [data-party-col="16"],
+	.places-block:has(#pp-17:checked) .places-table [data-party-col="17"],
+	.places-block:has(#pp-18:checked) .places-table [data-party-col="18"],
+	.places-block:has(#pp-19:checked) .places-table [data-party-col="19"],
+	.places-block:has(#pp-20:checked) .places-table [data-party-col="20"],
+	.places-block:has(#pp-21:checked) .places-table [data-party-col="21"],
+	.places-block:has(#pp-22:checked) .places-table [data-party-col="22"],
+	.places-block:has(#pp-23:checked) .places-table [data-party-col="23"],
+	.places-block:has(#pp-24:checked) .places-table [data-party-col="24"],
+	.places-block:has(#pp-25:checked) .places-table [data-party-col="25"],
+	.places-block:has(#pp-26:checked) .places-table [data-party-col="26"],
+	.places-block:has(#pp-27:checked) .places-table [data-party-col="27"],
+	.places-block:has(#pp-28:checked) .places-table [data-party-col="28"],
+	.places-block:has(#pp-29:checked) .places-table [data-party-col="29"],
+	.places-block:has(#pp-30:checked) .places-table [data-party-col="30"],
+	.places-block:has(#pp-31:checked) .places-table [data-party-col="31"],
+	.places-block:has(#pp-32:checked) .places-table [data-party-col="32"],
+	.places-block:has(#pp-33:checked) .places-table [data-party-col="33"],
+	.places-block:has(#pp-34:checked) .places-table [data-party-col="34"],
+	.places-block:has(#pp-35:checked) .places-table [data-party-col="35"] {
+		display: table-cell;
+	}
+}
+
+@media print {
+	.places-block .party-picker,
+	.places-table .district-toggle-wrap,
+	.places-block .csv-bar,
+	.places-table .place-secondary-phone {
+		display: none;
+	}
+
+	.places-table [data-party-col],
+	.places-table .col-secondary,
+	.places-table .cell-secondary {
+		display: table-cell;
+	}
+
+	.places-table tr.is-district {
+		display: table-row;
+	}
+}

@@ -435,20 +435,25 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 	const btw25Html = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
 	assert.match(
 		btw25Html,
-		/data-election-changes[^>]*>[\s\S]*Gewinne und Verluste gegenüber 2021/,
-		"Comparison year named once in the dedicated gains/losses block",
+		/Ergebnis und Veränderung seit 2021/,
+		"Comparison year named in the unified result card heading",
+	);
+	assert.doesNotMatch(
+		btw25Html,
+		/data-election-changes/,
+		"Old duplicate gains/losses card must not exist beside unified party rows",
 	);
 	assert.doesNotMatch(
 		btw25Html,
 		/data-bar-comparison/,
-		"Result bars must not repeat the grey comparison line underneath",
+		"Party rows must not repeat the old grey comparison line underneath",
 	);
 	assert.doesNotMatch(
 		btw25Html,
 		/\(ggü\. Bundestagswahl 2021\)/,
 		"Party rows must not repeat (ggü. Bundestagswahl 2021)",
 	);
-	assert.match(btw25Html, /Trat bei der Bundestagswahl 2021 nicht an/, "Uncomparable row keeps its own reason");
+	assert.match(btw25Html, /data-change-status="new"/, "New party row renders explicit new-party status");
 
 	const leavingMatches = [...btw25Html.matchAll(/Verlässt dieses Portal/g)].length;
 	assert.equal(leavingMatches, 1, `Leaving-portal notice must appear once per source list, got ${leavingMatches}`);

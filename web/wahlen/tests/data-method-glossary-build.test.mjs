@@ -453,12 +453,12 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			["en/election/gemeindewahl-2023/index.html", "stichwahl"],
 		]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
-			const reasonBlock = html.match(/<p[^>]*data-election-changes-empty[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
-			assert.ok(reasonBlock.length > 0, `${rel}: missing data-election-changes-empty`);
+			const reasonBlock = html.match(/<p[^>]*data-no-comparison-reason[^>]*>[\s\S]*?<\/p>/)?.[0] ?? "";
+			assert.ok(reasonBlock.length > 0, `${rel}: missing data-no-comparison-reason`);
 			assert.match(
 				reasonBlock,
 				new RegExp(`data-term="${expectedTerm}"`),
-				`${rel}: ElectionChangesChart comparison reason must link ${expectedTerm}`,
+				`${rel}: PartyRows comparison reason must link ${expectedTerm}`,
 			);
 		}
 
@@ -472,7 +472,7 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 				/data-term="zaehlgrundlage"/,
 				`${rel}: LineChart break reason must link counting basis`,
 			);
-			assert.match(breaksPanel, /data-term="briefwahl"/, `${rel}: LineChart break reason must link postal votes`);
+			assert.match(html, /data-term="briefwahl"/, `${rel}: place page must link postal votes on first use`);
 		}
 
 		// M2 & L1 (Review 1): built /methode/ and /en/method/ never claim narrow 99.9/100.1 bounds

@@ -5,6 +5,7 @@
 import type { Basis, ElectionKind } from "../lib/api/client.ts";
 import { chartsDe } from "./charts-de.ts";
 import { dataDe } from "./data-de.ts";
+import { findingsDe } from "./findings-de.ts";
 import { glossaryDe } from "./glossary-de.ts";
 import { methodDe } from "./method-de.ts";
 
@@ -136,25 +137,14 @@ export const de = {
 	missingVotesOnly: "Keine Stimmenzahlen",
 	home: {
 		heading: "Wie hat {municipality} gewählt?",
-		subtitle: "Amtliche Wahlergebnisse ohne Prognosen und ohne Kommentar.",
+		subtitle: "Amtliche Ergebnisse. Keine Prognosen, kein Kommentar.",
 		latestLabel: "Zuletzt gewählt · {date}",
 		fullResultLink: "Ganzes Ergebnis",
-		earlierHeading: "Weitere Wahlen",
 		earlierEmpty: "Weitere Wahlen sind in dieser Veröffentlichung noch nicht enthalten.",
-		allElectionsLink: "Alle Wahlen und Lücken ansehen",
 		noElections: "In dieser Veröffentlichung sind noch keine Wahlergebnisse enthalten.",
 		latestNoVotes: "Für diese Wahl liegen in dieser Veröffentlichung keine Stimmenzahlen vor.",
-		turnoutAll: "{percent} haben gewählt: {voters} von {entitled} Wahlberechtigten.",
-		turnoutUnknown:
-			"{voters} Wählerinnen und Wähler gezählt; Gesamtbeteiligung bleibt offen, da die Quelle zur Briefwahl nichts angibt.",
-		turnoutWithoutPostal: "{voters} Wählerinnen und Wähler gezählt ({basis}); Gesamtbeteiligung nicht ausweisbar.",
-		turnoutBallotBox: "{percent} an der Urne gewählt ({voters} von {entitled} Wahlberechtigten).",
-		turnoutFallback: "Wahlbeteiligung laut amtlicher Datei nicht ausgewiesen.",
-		strongestThreeLabel: "Stärkste drei",
 		seatsSummary: "{total} Sitze",
 		placesHeading: "Wie hat dein Ort gewählt?",
-		placesLead: "Wähle deinen Ortsteil für Ergebnisse über die Jahre im Vergleich zur ganzen Gemeinde.",
-		allPlacesLink: "Alle Orte und Wahlbezirke",
 		turnoutHeading: "Wahlbeteiligung",
 		turnoutHeadingSince: "Wahlbeteiligung seit {year}",
 		turnoutDetailLink: "Wahlbeteiligung und Briefwahl im Verlauf",
@@ -162,8 +152,6 @@ export const de = {
 		turnoutLastWithoutOverall: "{kind} ({year}): {voters} Wählerinnen und Wähler ({basis})",
 		turnoutMiniAria: "Wahlbeteiligung nach Wahlart über die Jahre in {municipality}",
 		nextElectionHeading: "Nächste Wahl",
-		nextElectionCalendar: "In den Kalender (ICS)",
-		nextElectionAllDates: "Alle Termine",
 		councilHeading: "Gemeindevertretung",
 		councilLink: "Alle Mitglieder und Veränderungen",
 		councilMoreGroups: "und weitere",
@@ -302,18 +290,12 @@ export const de = {
 	election: {
 		subtitle: "So hat {municipality} gewählt",
 		navLabel: "Zwischen Wahlen wechseln",
-		previousLink: "Vorherige: {title}",
-		nextLink: "Nächste: {title}",
 		allLink: "Alle Wahlen",
 		contestSwitchLabel: "Stimmart wählen",
 		votesPerVoterNote: "Jede wahlberechtigte Person hatte bis zu {count} Stimmen.",
-		basisPrefix: "Zählgrundlage:",
 		votesUnit: "Stimmen",
 		voteSingular: "Stimme",
 		notReported: "keine Angabe",
-		otherToggle: "Übrige ({count} weitere Wahlvorschläge) aufklappen",
-		otherAriaLabel: "Weitere Wahlvorschläge unter Übrige",
-		turnoutHeading: "Wahlbeteiligung und Stimmabgabe",
 		turnoutPercentLabel: "Gewählt haben",
 		turnoutBallotBoxLabel: "An der Urne gewählt",
 		turnoutVotersOf: "{voters} von {entitled} Wahlberechtigten",
@@ -397,7 +379,7 @@ export const de = {
 		methodWithoutPostalNote:
 			"Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen. Ein Vergleich mit einer Gesamtzahl mit Briefwahl wäre irreführend und unterbleibt.",
 		methodComparisonNote:
-			"Veränderungen werden nur ausgewiesen, wenn beide Wahlen auf derselben Grundlage vergleichbar sind; andernfalls steht der Grund im Abschnitt „Gewinne und Verluste“.",
+			"Veränderungen werden nur ausgewiesen, wenn beide Wahlen auf derselben Grundlage vergleichbar sind; andernfalls steht der amtliche Grund direkt unter dem Ergebnis.",
 		checksPassed: "Rechnerische Prüfungen: alle {count} Prüfungen bestanden.",
 		checksPassedWithPartial:
 			"Rechnerische Prüfungen: {passed} von {count} Prüfungen vollständig bestanden; {partial} teilweise verglichen.",
@@ -428,6 +410,7 @@ export const de = {
 			voters_within_entitled: "Wählende innerhalb der Wahlberechtigten",
 			places_complete: "Vollständigkeit der Orte",
 			options_mapped: "Parteizuordnung",
+			reference_official_total: "Amtliches Vergleichsergebnis",
 		} as Record<string, string>,
 	},
 	sources: {
@@ -601,6 +584,7 @@ export const de = {
 	},
 	charts: chartsDe,
 	data: dataDe,
+	findings: findingsDe,
 	method: methodDe,
 	glossary: glossaryDe,
 };

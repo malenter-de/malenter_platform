@@ -267,6 +267,10 @@ function initPlacesStrip(root: HTMLElement): void {
 			if (isMatch) activeSummary = summary;
 		}
 
+		for (const valEl of root.querySelectorAll<HTMLElement>("[data-strip-row-val]")) {
+			valEl.hidden = !nextSlug || valEl.dataset.stripRowVal !== nextSlug;
+		}
+
 		const tabTargetSlug = nextSlug || placeSlugs[0] || "";
 		for (const svg of root.querySelectorAll<SVGSVGElement>("svg.strip-svg")) {
 			const dots = [...svg.querySelectorAll<SVGGElement>("[data-strip-dot]")];

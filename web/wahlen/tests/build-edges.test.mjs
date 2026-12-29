@@ -244,7 +244,8 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 		// L5: Summary rows on / and /wahlen/ must state the counting basis beside their figures.
 		const homeDeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
 		const homeEuRow = homeDeHtml.match(/data-earlier-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.match(homeEuRow, /ohne Briefwahl/, "L5: start page earlier row must state without_postal basis");
+		const homeEuText = homeEuRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+		assert.match(homeEuText, /ohne Briefwahl/, "L5: start page earlier row must state without_postal basis");
 
 		const listDeHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
 		const listEuRow = listDeHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
@@ -341,16 +342,18 @@ test("L4 & L5: partial and not_compared checks render bilingual reasons in DE an
 
 		const deHtml = await readFile(path.join(outDir, "wahl/europawahl-2024/index.html"), "utf8");
 		const deMethod = deHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		const deMethodText = deMethod.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 		assert.doesNotMatch(deMethod, /nicht bestanden/, "L5 DE: must not count not_compared as failed");
 		assert.match(deMethod, /nicht verglichen/i, "L5 DE: must say nicht verglichen");
-		assert.match(deMethod, /unterschiedliche Zählgrundlage/, "L4 DE: must render German reason");
+		assert.match(deMethodText, /unterschiedliche Zählgrundlage/, "L4 DE: must render German reason");
 		assert.doesNotMatch(deMethod, /different counting basis/, "L4 DE: must not leak English note when reason exists");
 
 		const enHtml = await readFile(path.join(outDir, "en/election/europawahl-2024/index.html"), "utf8");
 		const enMethod = enHtml.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";
+		const enMethodText = enMethod.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 		assert.doesNotMatch(enMethod, /\bfailed\b/i, "L5 EN: must not count not_compared as failed");
 		assert.match(enMethod, /not compared/i, "L5 EN: must say not compared");
-		assert.match(enMethod, /different counting basis/, "L4 EN: must render English reason");
+		assert.match(enMethodText, /different counting basis/, "L4 EN: must render English reason");
 
 		const btwDe = await readFile(path.join(outDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
 		const btwDeMethod = btwDe.match(/data-method-note[\s\S]*?<\/section>/)?.[0] ?? "";

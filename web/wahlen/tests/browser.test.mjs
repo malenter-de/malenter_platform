@@ -196,45 +196,61 @@ test("theme toggle with JS, print media, and forced-colors mode work cleanly", a
 
 	// Print media hides navigation, controls, and CSV bar, while showing print-meta, contest heading, and districts.
 	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
-	const printState = await browser.eval(`(() => {
-		const isHidden = (sel) => {
-			const el = document.querySelector(sel);
-			return Boolean(el) && getComputedStyle(el).display === "none";
-		};
-		const contestHeading = document.querySelector("[data-contest-heading]");
-		return {
-			navHidden: isHidden(".site-nav"),
-			contestSwitchHidden: isHidden("[data-contest-switch]"),
-			electionNavHidden: isHidden("[data-election-nav]"),
-			partyPickerHidden: isHidden("[data-party-picker]"),
-			districtToggleHidden: isHidden("[data-district-toggle]"),
-			csvBarHidden: isHidden(".csv-bar"),
-			contestHeadingText: contestHeading && getComputedStyle(contestHeading).display !== "none"
-				? contestHeading.textContent.trim()
-				: null,
-			printMetaVisible: getComputedStyle(document.querySelector("[data-print-meta]")).display !== "none",
-			allDistrictsVisible: [...document.querySelectorAll("tr.is-district")].every(r => getComputedStyle(r).display === "table-row")
-		};
-	})()`);
-	assert.deepEqual(printState, {
-		navHidden: true,
-		contestSwitchHidden: true,
-		electionNavHidden: true,
-		partyPickerHidden: true,
-		districtToggleHidden: true,
-		csvBarHidden: true,
-		contestHeadingText: "Zweitstimme",
-		printMetaVisible: true,
-		allDistrictsVisible: true,
-	});
+	try {
+		const printState = await browser.eval(`(() => {
+			const isHidden = (sel) => {
+				const el = document.querySelector(sel);
+				return Boolean(el) && getComputedStyle(el).display === "none";
+			};
+			const contestHeading = document.querySelector("[data-contest-heading]");
+			return {
+				navHidden: isHidden(".site-nav"),
+				contestSwitchHidden: isHidden("[data-contest-switch]"),
+				electionNavHidden: isHidden("[data-election-nav]"),
+				partyPickerHidden: isHidden("[data-party-picker]"),
+				districtToggleHidden: isHidden("[data-district-toggle]"),
+				csvBarHidden: isHidden(".csv-bar"),
+				contestHeadingText: contestHeading && getComputedStyle(contestHeading).display !== "none"
+					? contestHeading.textContent.trim()
+					: null,
+				printMetaVisible: getComputedStyle(document.querySelector("[data-print-meta]")).display !== "none",
+				allDistrictsVisible: [...document.querySelectorAll("tr.is-district")].every(r => getComputedStyle(r).display === "table-row")
+			};
+		})()`);
+		assert.deepEqual(
+			{
+				navHidden: printState.navHidden,
+				contestSwitchHidden: printState.contestSwitchHidden,
+				electionNavHidden: printState.electionNavHidden,
+				partyPickerHidden: printState.partyPickerHidden,
+				districtToggleHidden: printState.districtToggleHidden,
+				csvBarHidden: printState.csvBarHidden,
+				printMetaVisible: printState.printMetaVisible,
+				allDistrictsVisible: printState.allDistrictsVisible,
+			},
+			{
+				navHidden: true,
+				contestSwitchHidden: true,
+				electionNavHidden: true,
+				partyPickerHidden: true,
+				districtToggleHidden: true,
+				csvBarHidden: true,
+				printMetaVisible: true,
+				allDistrictsVisible: true,
+			},
+		);
+		assert.match(printState.contestHeadingText ?? "", /Zweitstimme/, "Print heading must name active contest");
 
-	// Print media on /wahlen/ also hides the kind filter pills.
-	await browser.goto(`${server.origin}/wahlen/`);
-	const filterHiddenInPrint = await browser.eval(
-		`getComputedStyle(document.querySelector("[data-kind-filter]")).display === "none"`,
-	);
-	assert.equal(filterHiddenInPrint, true, "Kind filter pills must be hidden in print");
-	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
+		// Print media on /wahlen/ also hides the kind filter pills.
+		await browser.goto(`${server.origin}/wahlen/`);
+		const filterHiddenInPrint = await browser.eval(
+			`getComputedStyle(document.querySelector("[data-kind-filter]")).display === "none"`,
+		);
+		assert.equal(filterHiddenInPrint, true, "Kind filter pills must be hidden in print");
+		await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+	}
 
 	// Forced-colors emulation (both light and dark color schemes): axe-core plus visible bars, borders and figures.
 	for (const scheme of ["light", "dark"]) {
@@ -262,8 +278,8 @@ test("theme toggle with JS, print media, and forced-colors mode work cleanly", a
 		})()`);
 		assert.deepEqual(unreadable, [], `forced-colors (${scheme}): text below 4.5:1`);
 		const fcMetrics = await browser.eval(`(() => {
-			const tracks = [...document.querySelectorAll(".bar-track-wrap")];
-			const fills = [...document.querySelectorAll(".bar-fill")];
+			const tracks = [...document.querySelectorAll(".pr-bar-rail")];
+			const fills = [...document.querySelectorAll(".pr-bar-fill")];
 			const activeLink = document.querySelector('[data-contest-switch] a[aria-current="page"]');
 			return {
 				trackBordersVisible: tracks.length > 0 && tracks.every((el) => Number.parseFloat(getComputedStyle(el).borderTopWidth) >= 1),

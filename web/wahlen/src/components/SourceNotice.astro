@@ -160,16 +160,16 @@ const renderedSources = sources.map((src) => ({
 
 <style>
 .source-box {
-	padding: 1.15rem 1.3rem;
+	padding: 0.8rem 0.95rem;
 	display: grid;
-	gap: 0.75rem;
-	font-size: 0.9rem;
+	gap: 0.45rem;
+	font-size: 0.85rem;
 	color: var(--muted);
 }
 
 .source-heading {
 	margin: 0;
-	font-size: 1.05rem;
+	font-size: 0.98rem;
 	font-weight: 620;
 	color: var(--ink);
 }
@@ -222,21 +222,22 @@ const renderedSources = sources.map((src) => ({
 	padding: 0;
 	list-style: none;
 	display: grid;
-	gap: 0.95rem;
+	gap: 0.55rem;
 }
 
 .source-item {
 	display: grid;
-	gap: 0.25rem;
+	gap: 0.16rem;
 }
 
 .source-item + .source-item {
-	padding-top: 0.85rem;
+	padding-top: 0.5rem;
 	border-top: 1px solid var(--arbo-hairline);
 }
 
 .source-item p {
 	margin: 0;
+	line-height: 1.35;
 }
 
 .source-title strong {
@@ -244,28 +245,30 @@ const renderedSources = sources.map((src) => ({
 }
 
 .source-role {
-	font-size: 0.82rem;
+	font-size: 0.78rem;
 	font-weight: 580;
 	color: var(--area-text);
 }
 
 .source-meta {
-	font-size: 0.86rem;
+	font-size: 0.8rem;
 }
 
 .source-hash {
-	font-size: 0.78rem;
+	font-size: 0.68rem;
+	line-height: 1.2;
 	overflow-wrap: anywhere;
 }
 
 .source-link-row {
 	display: grid;
-	gap: 0.12rem;
+	gap: 0.1rem;
 }
 
 .source-ext {
 	width: fit-content;
 	max-width: 100%;
+	padding-block: 0.35rem;
 }
 
 /* An office's file name is one long word: it takes a line of its own where it

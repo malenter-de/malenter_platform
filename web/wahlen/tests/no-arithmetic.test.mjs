@@ -21,7 +21,7 @@ test("web/wahlen/src/ passes AST zero-arithmetic check with only the documented 
 		[
 			"src/lib/chart-layout.ts",
 			"src/lib/gains-losses-layout.ts",
-			"src/lib/election-changes-layout.ts",
+			"src/lib/party-rows-layout.ts",
 			"src/lib/places-strip-layout.ts",
 			"src/lib/nearest-dot.ts",
 		],

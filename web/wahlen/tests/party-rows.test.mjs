@@ -1,0 +1,266 @@
+// Unit tests for PartyRows (Requirement 1, 2, 4, 7):
+// Covers every required state with fixture data:
+// with change; new; no comparison at all; uncompared option with reason;
+// vanished parties; municipality mark; reference mark (1 area, 2 areas, none,
+// alliance CDU/CSU note in CountingBasis); both marks; without either;
+// folded rest with count and share; and shared bar/change scales starting at 0.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildCountingBasisModel } from "../src/lib/counting-basis.ts";
+import { computePartyRowsLayout } from "../src/lib/party-rows-layout.ts";
+import { buildPartyRowsModel } from "../src/lib/party-rows-models.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureRoot = path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001");
+
+async function loadFixtureJson(rel) {
+	return JSON.parse(await readFile(path.join(fixtureRoot, rel), "utf8"));
+}
+
+test("PartyRows states: with change, new, uncompared reason, vanished parties, and folded rest with count & share", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw25 = structuredClone(await loadFixtureJson("elections/bundestagswahl-2025.json"));
+	const contest = btw25.result[0];
+
+	// Inject a new party, an uncompared party with official reason, and a vanished party.
+	contest.options[2].comparison = {
+		with: null,
+		points: null,
+		votes: null,
+		reason: { de: "Trat bei der vorherigen Wahl nicht an.", en: "Did not stand in the previous election." },
+	};
+	contest.options[3].comparison = {
+		with: null,
+		points: null,
+		votes: null,
+		reason: { de: "Zählgrundlage der Vorwahl unklar.", en: "Previous election basis unclear." },
+	};
+	contest.findings.gone = [
+		{ party_key: "piraten", printed_name: "PIRATEN", printed_short: "PIRATEN", votes: 210, share_percent: 5.4 },
+	];
+
+	const model = buildPartyRowsModel({
+		contest,
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: btw25.references,
+		referencesReason: btw25.references_reason,
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "de",
+		showPpFold: true,
+	});
+
+	assert.equal(model.hasComparison, true);
+	assert.equal(model.heading, "Ergebnis und Veränderung seit 2021");
+	assert.equal(model.visibleRows[0].changeStatus, "value");
+	assert.equal(model.visibleRows[2].changeStatus, "new");
+	assert.equal(model.visibleRows[2].changePrimary, "neu");
+	assert.equal(model.visibleRows[2].changeSecondary, "trat 2021 nicht an");
+	assert.equal(model.visibleRows[3].changeStatus, "not_stated");
+	assert.equal(model.visibleRows[3].changePrimary, "keine Angabe");
+	assert.equal(model.uncomparedReasons.length, 1);
+	assert.equal(model.uncomparedReasons[0].reason, "Zählgrundlage der Vorwahl unklar.");
+	assert.equal(model.vanishedSentence?.plainText, "2021 standen auch zur Wahl: PIRATEN (5,4\u00A0%).");
+	assert.match(model.foldedSummary, /Übrige: 6 weitere unter 5 % \(7,4\u00A0%\)/);
+	assert.equal(model.showPpFold, true);
+	assert.equal(model.hasMunicipalityMark, false);
+	assert.equal(model.referenceAreas.length, 0);
+	assert.ok(model.referencesReason, "Zero reference areas surfaces references_reason");
+});
+
+test("PartyRows state: no comparison at all renders single column with official reason", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw17 = await loadFixtureJson("elections/bundestagswahl-2017.json");
+	const contest = btw17.result[0];
+
+	const model = buildPartyRowsModel({
+		contest,
+		areaName: btw17.area.name,
+		areaArs: btw17.area.ars,
+		references: btw17.references,
+		referencesReason: btw17.references_reason,
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw17.election.date,
+		locale: "de",
+		showPpFold: true,
+	});
+
+	assert.equal(model.hasComparison, false);
+	assert.equal(model.heading, "Ergebnis");
+	assert.equal(model.showPpFold, false);
+	assert.ok(model.noComparisonReason && model.noComparisonReason.length > 0);
+	for (const row of model.visibleRows) {
+		assert.equal(row.changeStatus, "none");
+		assert.equal(row.changeValue, null);
+	}
+});
+
+test("PartyRows states: municipality mark only, reference mark only, both marks, two reference areas, and alliance note in CountingBasis", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw25 = structuredClone(await loadFixtureJson("elections/bundestagswahl-2025.json"));
+	const placeContest = structuredClone(btw25.places[0].contests[0]);
+	// Populate municipality against entry (the checked-in fixture leaves against empty).
+	placeContest.options[0].against = [
+		{
+			area_key: btw25.area.ars,
+			name: placeContest.options[0].printed_short ?? placeContest.options[0].printed_name,
+			share_percent: 31.2,
+			points: 1.5,
+			reason: null,
+		},
+	];
+
+	// 1. Municipality mark only (place result, no larger reference areas)
+	const muniOnly = buildPartyRowsModel({
+		contest: placeContest,
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: [],
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "de",
+		isPlaceResult: true,
+	});
+	assert.equal(muniOnly.hasMunicipalityMark, true);
+	assert.equal(muniOnly.referenceAreas.length, 0);
+	assert.ok(muniOnly.visibleRows[0].municipalityValue !== null);
+	assert.match(muniOnly.visibleRows[0].municipalityText ?? "", /Erlenhagen/);
+	assert.equal(muniOnly.countingBasis.kind, "ballot_box");
+	assert.equal(muniOnly.countingBasis.extraNotes.length, 0);
+
+	// 2. Reference mark only (municipality result with 1 reference area + alliance CDU/CSU)
+	const allianceReason = {
+		de: "CDU und CSU treten nie im selben Bundesland an; im übergeordneten Vergleich werden ihre Stimmen zusammen als CDU/CSU gezählt.",
+		en: "CDU and CSU never stand in the same state; their votes are counted together as CDU/CSU.",
+	};
+	const refs = [
+		{
+			area: { level: "state", key: "030000000000", name: { de: "Niedersachsen", en: "Lower Saxony" } },
+			result: [],
+			ballot_box_result: [],
+			reason: null,
+			source_id: "s-state",
+		},
+		{
+			area: { level: "country", key: "000000000000", name: { de: "Bundesgebiet", en: "Federal territory" } },
+			result: [],
+			ballot_box_result: [],
+			reason: allianceReason,
+			source_id: "s-country",
+		},
+	];
+	const muniContest = structuredClone(btw25.result[0]);
+	muniContest.options[0].against = [
+		{ area_key: "000000000000", name: "CDU/CSU", share_percent: 28.5, points: 2.2, reason: allianceReason },
+	];
+	const refOnly = buildPartyRowsModel({
+		contest: muniContest,
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: [refs[1]],
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "de",
+		isPlaceResult: false,
+	});
+	assert.equal(refOnly.hasMunicipalityMark, false);
+	assert.equal(refOnly.referenceAreas.length, 1);
+	assert.equal(refOnly.referenceAreas[0].name, "Bundesgebiet");
+	assert.equal(refOnly.referenceAreas[0].shape, "triangle");
+	assert.equal(refOnly.visibleRows[0].referenceItems[0].label, "Bundesgebiet CDU/CSU 28,5\u00A0%");
+	assert.equal(refOnly.countingBasis.extraNotes.length, 1);
+	assert.match(refOnly.countingBasis.extraNotes[0].text, /CDU\/CSU/);
+
+	// 3. Both municipality mark AND two larger reference areas on a ballot-box place result
+	placeContest.options[0].against = [
+		...(placeContest.options[0].against ?? []),
+		{ area_key: "030000000000", name: "CDU", share_percent: 29.0, points: 1.5, reason: null },
+		{ area_key: "000000000000", name: "CDU/CSU", share_percent: 25.7, points: 4.8, reason: allianceReason },
+	];
+	const bothMarks = buildPartyRowsModel({
+		contest: placeContest,
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: refs,
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "de",
+		isPlaceResult: true,
+	});
+	assert.equal(bothMarks.hasMunicipalityMark, true);
+	assert.equal(bothMarks.referenceAreas.length, 2);
+	assert.deepEqual(
+		bothMarks.referenceAreas.map((a) => [a.name, a.shape]),
+		[
+			["Niedersachsen", "triangle"],
+			["Bundesgebiet", "diamond"],
+		],
+	);
+	assert.match(
+		bothMarks.countingBasis.explanation,
+		/Erlenhagen und für Niedersachsen und Bundesgebiet nur die Ergebnisse an der Urne/,
+	);
+	assert.equal(bothMarks.countingBasis.extraNotes.length, 1);
+});
+
+test("computePartyRowsLayout: shared scale (0-50, 0-75, 0-100%), bars start at 0, symmetric diverging change scale", () => {
+	const makeRow = (id, value, changeValue, refVal = null) => ({
+		id,
+		value,
+		municipalityValue: null,
+		referenceMarks: refVal !== null ? [{ areaKey: "r", shape: "triangle", value: refVal }] : [],
+		changeValue,
+	});
+
+	const l50 = computePartyRowsLayout([makeRow("a", 30.7, 5.0, 28.5), makeRow("b", 18.1, -10.3, 20.8)], [], {
+		changeMode: "points",
+	});
+	assert.equal(l50.barScaleMax, 50);
+	assert.equal(l50.barTicks[0].value, 0);
+	assert.equal(l50.barTicks[0].xPct, 0);
+	assert.equal(l50.rows[0].barWidthPct, 61.4);
+	assert.equal(l50.rows[0].referenceMarks[0].xPct, 57);
+	assert.equal(l50.changeScaleMax, 15);
+	assert.equal(l50.rows[0].changeDirection, "up");
+	assert.equal(l50.rows[0].changeRectX, 50);
+	assert.equal(l50.rows[1].changeDirection, "down");
+	assert.ok(l50.rows[1].changeRectX < 50);
+
+	// Reference mark pushing scale from 50 to 75
+	const l75 = computePartyRowsLayout([makeRow("a", 48.0, 0, 54.0)], [], { changeMode: "points" });
+	assert.equal(l75.barScaleMax, 75);
+	assert.equal(l75.rows[0].changeDirection, "zero");
+
+	// High value pushing scale to 100
+	const l100 = computePartyRowsLayout([makeRow("a", 82.0, null)], [], { changeMode: "points" });
+	assert.equal(l100.barScaleMax, 100);
+	assert.equal(l100.rows[0].barWidthPct, 82);
+});
+
+test("CountingBasis covers all three fixed texts in DE and EN", () => {
+	for (const locale of ["de", "en"]) {
+		const bAll = buildCountingBasisModel({ basis: "all", municipalityName: "Erlenhagen", locale });
+		const bBox = buildCountingBasisModel({
+			basis: "ballot_box",
+			municipalityName: "Erlenhagen",
+			referenceAreaNames: [locale === "de" ? "Deutschland" : "Germany"],
+			locale,
+		});
+		const bUnk = buildCountingBasisModel({ basis: "unknown", municipalityName: "Erlenhagen", locale });
+		assert.equal(bAll.kind, "all");
+		assert.equal(bBox.kind, "ballot_box");
+		assert.equal(bUnk.kind, "unknown");
+		assert.ok(bBox.explanation.includes("Erlenhagen"));
+		assert.ok(bBox.explanation.includes(locale === "de" ? "Deutschland" : "Germany"));
+	}
+});

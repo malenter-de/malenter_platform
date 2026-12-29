@@ -14,24 +14,14 @@ import type {
 	OptionResult,
 	Party,
 	PlaceResult,
+	PlacesPartySpread,
+	ReferenceContestResult,
 	UnitResult,
 } from "./api/client.ts";
 import { csvDataHref, electionCsvFileName, serializeCsv } from "./csv.ts";
 import { formatCount, formatPercent, formatSharePercent, readableUnitNumber } from "./format.ts";
 import { contestOrdinalInKind, pickLeadingContestIndex, placePath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
-
-export interface BarItem {
-	id: string;
-	shortName: string;
-	fullName: string;
-	colourClass: string;
-	sharePercent: number | null;
-	shareText: string;
-	votesText: string;
-	votesUnit: string;
-	folded: boolean;
-}
 
 export interface StrongestEntry {
 	label: string;
@@ -51,6 +41,7 @@ export interface PlacePartyColumn {
 export interface PlaceCell {
 	shareText: string;
 	votesText: string;
+	subLabel?: string;
 	rawShare: number | null;
 	rawVotes: number | null;
 }
@@ -59,7 +50,7 @@ export interface PlaceTableRow {
 	id: string;
 	label: string;
 	href?: string;
-	kind: "yardstick" | "place" | "district" | "postal";
+	kind: "yardstick" | "reference" | "place" | "district" | "postal";
 	basis: Basis;
 	basisBadge?: string;
 	postalVotersText?: string;
@@ -134,29 +125,6 @@ export function optionLookupKey(option: Pick<OptionResult, "kind" | "party_key" 
 	return `${option.kind}\0${option.party_key ?? ""}\0${option.printed_name}`;
 }
 
-export function buildBarItems(contest: ContestResult, parties: readonly Party[], locale: Locale): BarItem[] {
-	const t = copy[locale];
-	const partyMap = indexParties(parties);
-
-	return contest.options.map((opt, idx) => {
-		const shortName = opt.printed_short ?? opt.printed_name;
-		const votesText = opt.votes !== null ? formatCount(opt.votes, locale) : t.election.notReported;
-		const votesUnit = opt.votes === null ? "" : opt.votes === 1 ? t.election.voteSingular : t.election.votesUnit;
-
-		return {
-			id: `opt-${idx}`,
-			shortName,
-			fullName: opt.printed_name,
-			colourClass: resolvePartyColourClass(opt.party_key, partyMap),
-			sharePercent: opt.share_percent,
-			shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
-			votesText,
-			votesUnit,
-			folded: opt.folded,
-		};
-	});
-}
-
 export function buildStrongestThree(
 	detail: ElectionDetail,
 	parties: readonly Party[],
@@ -172,37 +140,6 @@ export function buildStrongestThree(
 		hasVotes: opt.votes !== null,
 		colourClass: resolvePartyColourClass(opt.party_key, partyMap),
 	}));
-}
-
-export function formatHomeTurnoutLine(contest: ContestResult, locale: Locale): string {
-	const t = copy[locale];
-	const to = contest.turnout;
-	if (to.basis === "all" && to.turnout_percent !== null && to.voters !== null && to.entitled !== null) {
-		return fill(t.home.turnoutAll, {
-			percent: formatPercent(to.turnout_percent, locale),
-			voters: formatCount(to.voters, locale),
-			entitled: formatCount(to.entitled, locale),
-		});
-	}
-	if (to.basis === "unknown" && to.voters !== null) {
-		return fill(t.home.turnoutUnknown, {
-			voters: formatCount(to.voters, locale),
-		});
-	}
-	if (to.basis === "ballot_box" && to.ballot_box_percent !== null && to.voters !== null && to.entitled !== null) {
-		return fill(t.home.turnoutBallotBox, {
-			percent: formatPercent(to.ballot_box_percent, locale),
-			voters: formatCount(to.voters, locale),
-			entitled: formatCount(to.entitled, locale),
-		});
-	}
-	if (to.basis === "without_postal" && to.voters !== null) {
-		return fill(t.home.turnoutWithoutPostal, {
-			voters: formatCount(to.voters, locale),
-			basis: t.basisShort[to.basis],
-		});
-	}
-	return t.home.turnoutFallback;
 }
 
 function buildPlaceCells(
@@ -309,7 +246,83 @@ function buildTurnoutCells(
 	};
 }
 
-/** Build the places table model (yardstick, places, child districts, postal units, and CSV). */
+function buildReferenceCells(params: {
+	readonly options: readonly OptionResult[];
+	readonly areaKey: string;
+	readonly refContest: ReferenceContestResult;
+	readonly yardstickContest: ContestResult | null;
+	readonly spreads: readonly PlacesPartySpread[];
+	readonly locale: Locale;
+}): PlaceCell[] {
+	const { options, areaKey, refContest, yardstickContest, spreads, locale } = params;
+	const yardstickByKey = new Map((yardstickContest?.options ?? []).map((opt) => [optionLookupKey(opt), opt]));
+	const refOptByPartyKey = new Map(
+		refContest.options.filter((o) => o.party_key !== null).map((o) => [o.party_key as string, o]),
+	);
+	return options.map((opt) => {
+		const shortName = opt.printed_short ?? opt.printed_name;
+		const spread =
+			(opt.party_key ? spreads.find((s) => s.party_key === opt.party_key) : undefined) ??
+			spreads.find((s) => s.printed_name === opt.printed_name);
+		const spreadRef = spread?.references.find((r) => r.area_key === areaKey);
+		const yardAgainst = yardstickByKey.get(optionLookupKey(opt))?.against?.find((a) => a.area_key === areaKey);
+		const directRef = opt.party_key ? refOptByPartyKey.get(opt.party_key) : undefined;
+		const rawShare = spreadRef?.share_percent ?? yardAgainst?.share_percent ?? directRef?.share_percent ?? null;
+		const rawVotes = spreadRef?.votes ?? directRef?.votes ?? null;
+		const refName = spreadRef?.name ?? yardAgainst?.name ?? directRef?.printed_short ?? null;
+		return {
+			shareText: formatSharePercent(rawShare, rawVotes, locale),
+			votesText: formatCount(rawVotes, locale),
+			subLabel: refName && refName !== shortName ? refName : undefined,
+			rawShare,
+			rawVotes,
+		};
+	});
+}
+
+function buildReferenceRow(params: {
+	readonly ref: ElectionDetail["references"][number];
+	readonly activeContest: ContestResult;
+	readonly visibleOptions: readonly OptionResult[];
+	readonly yardstickContest: ContestResult | null;
+	readonly yardstickBasis: "all" | "ballot_box";
+	readonly spreads: readonly PlacesPartySpread[];
+	readonly locale: Locale;
+}): { row: PlaceTableRow; csvCells: PlaceCell[] } | null {
+	const { ref, activeContest, visibleOptions, yardstickContest, yardstickBasis, spreads, locale } = params;
+	const refContest = (yardstickBasis === "ballot_box" ? ref.ballot_box_result : ref.result).find(
+		(c) => c.kind === activeContest.kind,
+	);
+	if (!refContest) return null;
+	const fr = copy[locale].findings.rows;
+	const rowId = `reference-${ref.area.key}`;
+	const label = fill(yardstickBasis === "ballot_box" ? fr.refRowLabelBallotBox : fr.refRowLabelTotal, {
+		area: ref.area.name[locale],
+	});
+	const makeCells = (opts: readonly OptionResult[]) =>
+		buildReferenceCells({ options: opts, areaKey: ref.area.key, refContest, yardstickContest, spreads, locale });
+	const to = refContest.turnout;
+	const primaryPct = yardstickBasis === "ballot_box" ? (to.ballot_box_percent ?? null) : (to.turnout_percent ?? null);
+	const row: PlaceTableRow = {
+		id: rowId,
+		label,
+		kind: "reference",
+		basis: yardstickBasis,
+		cells: makeCells(visibleOptions),
+		secondaryInlineText: formatSecondaryInline(to.with_card_percent, to.with_card, locale),
+		primaryTurnoutText: formatPercent(primaryPct, locale),
+		primaryVotersText: formatCount(to.voters, locale),
+		secondaryTurnoutText: formatPercent(to.with_card_percent, locale),
+		secondaryCountText: formatCount(to.with_card, locale),
+		rawPrimaryTurnout: primaryPct,
+		rawVoters: to.voters,
+		rawSecondaryTurnout: to.with_card_percent,
+		rawSecondaryCount: to.with_card,
+	};
+	return { row, csvCells: makeCells(activeContest.options) };
+}
+
+/** Build the places table model (yardstick, references, places, child districts, postal units, and CSV). */
 export function buildPlacesTable(
 	detail: ElectionDetail,
 	activeContest: ContestResult,
@@ -378,6 +391,25 @@ export function buildPlacesTable(
 			...buildTurnoutCells(yardstickContest, yardstickBasis, locale),
 		});
 		csvRowCells.set("yardstick", buildPlaceCells(allCsvPartyCols, yardstickContest, locale));
+	}
+
+	if (!hasMixedBases && (yardstickBasis === "ballot_box" || yardstickBasis === "all")) {
+		const sameKindPf = (detail.places_findings ?? []).filter((item) => item.contest === activeContest.kind);
+		const spreads = (sameKindPf.at(ordinal === 1 ? 0 : -1) ?? sameKindPf[0])?.parties ?? [];
+		for (const ref of detail.references) {
+			const built = buildReferenceRow({
+				ref,
+				activeContest,
+				visibleOptions,
+				yardstickContest,
+				yardstickBasis,
+				spreads,
+				locale,
+			});
+			if (!built) continue;
+			rows.push(built.row);
+			csvRowCells.set(built.row.id, built.csvCells);
+		}
 	}
 
 	for (const [placeIdx, place] of (detail.places as readonly PlaceResult[]).entries()) {

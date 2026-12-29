@@ -1,7 +1,6 @@
 ---
-// Next-election summary card for the Start page.
-// Reuses buildComingViewModel from coming-models.ts and shows the calendar
-// download link only when the displayed next election has a fixed day.
+// Slim next-election strip for the Start page (Concept section 2).
+// Replaces the big next-election card while keeping semantic <time> for fixed days.
 import { copy } from "../../copy/index.ts";
 import type { ComingList } from "../../lib/api/client.ts";
 import { buildComingViewModel } from "../../lib/coming-models.ts";
@@ -16,111 +15,75 @@ interface Props {
 
 const { locale, coming } = Astro.props;
 const t = copy[locale];
+const fr = t.findings.rows;
 const portal = loadWahlenPortalConfigSync();
 const vm = buildComingViewModel(coming, locale, portal.site);
 const next = vm.entries[0] ?? null;
 ---
 
 {next && (
-	<section
-		class="home-next-card arbo-surface"
-		aria-labelledby="home-next-heading"
+	<aside
+		class="home-next-strip"
+		aria-label={t.home.nextElectionHeading}
 		data-home-next-election
 		data-certainty={next.certainty}
 	>
-		<div class="home-next-head">
-			<h2 id="home-next-heading" class="eyebrow">
-				{t.home.nextElectionHeading}
-			</h2>
-			<span class={`badge ${next.certainty === "fixed" ? "badge-accent" : ""}`} data-home-next-certainty>
-				{next.certaintyLabel}
+		<p class="home-next-text">
+			<span>{fr.nextStripPrefix}</span> <strong data-home-next-title>{next.title}</strong>,{" "}
+			<span data-home-next-when>
+				{next.fixedIsoDate ? <time datetime={next.fixedIsoDate}>{next.when}</time> : next.when}
 			</span>
-		</div>
-
-		<p class="display-md home-next-title" data-home-next-title>
-			{next.title}
 		</p>
-
-		<p class="home-next-when" data-home-next-when>
-			{next.fixedIsoDate ? <time datetime={next.fixedIsoDate}>{next.when}</time> : next.when}
-		</p>
-
-		<div class="home-next-actions">
-			{next.fixedIsoDate && (
-				<a class="home-ics-link" href={vm.icsHref} download={vm.icsFileName} data-home-next-ics>
-					{t.home.nextElectionCalendar}
-				</a>
-			)}
-			<a class="text-link" href={datesPath(locale)} data-home-next-dates-link>
-				{t.home.nextElectionAllDates}&#x2060;<span aria-hidden="true">›</span>
-			</a>
-		</div>
-	</section>
+		<a class="home-next-link" href={datesPath(locale)} data-home-next-dates-link>
+			{fr.nextStripLink}&#x2060;<span aria-hidden="true">›</span>
+		</a>
+	</aside>
 )}
 
 <style>
-.home-next-card {
-	padding: clamp(0.9rem, 2.4vw, 1.35rem);
-	display: grid;
-	grid-template-rows: auto auto 1fr auto;
-	gap: 0.45rem;
-	min-width: 0;
-}
-
-.home-next-head {
+.home-next-strip {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.35rem 0.75rem;
+	gap: 0.1rem 1rem;
+	padding: 0.3rem 0.9rem;
+	border-inline-start: 3px solid var(--area);
+	border-radius: 8px;
+	background: var(--area-soft);
+	font-size: 0.94rem;
+	line-height: 1.4;
 }
 
-.home-next-title {
+.home-next-text {
 	margin: 0;
 	color: var(--ink);
 }
 
-.home-next-when {
-	margin: 0;
-	font-size: 0.96rem;
-	font-weight: 560;
-	color: var(--ink);
+.home-next-text strong {
+	font-weight: 660;
 }
 
-.home-next-actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.45rem 1rem;
-	margin-top: 0.25rem;
-	padding-top: 0.5rem;
-	border-top: 1px solid var(--arbo-hairline);
-}
-
-.home-ics-link {
+.home-next-link {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
-	padding: 0 0.85rem;
-	border: 1px solid var(--area-text);
-	border-radius: 999px;
-	background: var(--area-soft);
-	color: var(--area-text);
-	font-size: 0.88rem;
-	font-weight: 600;
-	text-decoration: none;
+	color: var(--blue);
+	font-weight: 590;
+	font-size: 0.92rem;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	white-space: nowrap;
 }
 
-.home-ics-link:hover {
-	background: var(--area-text);
-	color: var(--surface);
+.home-next-link:hover {
+	color: var(--blue-hover);
 }
 
 @media (forced-colors: active) {
-	.home-ics-link {
-		border-color: LinkText;
-		background: Canvas;
-		color: LinkText;
+	.home-next-strip {
+		border: 1px solid CanvasText;
+		border-inline-start-width: 3px;
 	}
 }
 </style>
