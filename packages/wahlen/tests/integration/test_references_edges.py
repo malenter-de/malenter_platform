@@ -160,6 +160,7 @@ def test_unknown_foreign_party_with_votes_fails_check_and_can_be_accepted(
         released_at="2026-12-28T00:00:00Z",
     )
     conn = _load_fake_release_conn()()
+    conn.register_dataset()
     load_election_file(
         conn,
         instance_dir=inst_acc,
@@ -338,6 +339,7 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
     )
 
     conn = _load_fake_release_conn()()
+    conn.register_dataset()
     for inst in (inst1, inst2):
         load_election_file(
             conn,

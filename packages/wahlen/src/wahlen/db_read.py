@@ -178,29 +178,33 @@ def read_election_inputs_from_db(
                 second_inputs.append(sec_in)
                 second_metas.append(sec_meta)
 
-            refs = read_references_for_election(
-                cur,
-                election_kind=kind,
-                election_date=el_date,
-                round_no=round_no,
-                ars=ars,
-                source_sha256=primary_meta.sha256,
-            )
             reference_error: str | None = None
-            if not refs:
-                for chk in read_checks_from_db(cur, load_id=primary_ids[0]):
-                    if (
-                        chk.name == "reference_official_total"
-                        and chk.passed is False
-                        and chk.note is not None
-                        and chk.note.startswith(REFERENCE_READ_ERROR_PREFIX)
-                    ):
-                        raw_err = chk.note.removeprefix(REFERENCE_READ_ERROR_PREFIX)
-                        if chk.accepted_reason and " | " in chk.accepted_reason:
-                            en_part = chk.accepted_reason.split(" | ", 1)[1]
-                            raw_err = raw_err.removesuffix(f" (accepted: {en_part})")
-                        reference_error = raw_err
-                        break
+            for chk in read_checks_from_db(cur, load_id=primary_ids[0]):
+                if (
+                    chk.name == "reference_official_total"
+                    and chk.passed is False
+                    and chk.note is not None
+                    and chk.note.startswith(REFERENCE_READ_ERROR_PREFIX)
+                ):
+                    raw_err = chk.note.removeprefix(REFERENCE_READ_ERROR_PREFIX)
+                    if chk.accepted_reason and " | " in chk.accepted_reason:
+                        en_part = chk.accepted_reason.split(" | ", 1)[1]
+                        raw_err = raw_err.removesuffix(f" (accepted: {en_part})")
+                    reference_error = raw_err
+                    break
+
+            refs = (
+                ()
+                if reference_error is not None
+                else read_references_for_election(
+                    cur,
+                    election_kind=kind,
+                    election_date=el_date,
+                    round_no=round_no,
+                    ars=ars,
+                    source_sha256=primary_meta.sha256,
+                )
+            )
 
             results.append(
                 ElectionInput(
