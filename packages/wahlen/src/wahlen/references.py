@@ -32,7 +32,7 @@ from wahlen.model import (
     OptionRow,
     ReadingContradictionError,
 )
-from wahlen.parties import PartyAlliance, PartyRegistry
+from wahlen.parties import PartyAlliance, PartyMappingError, PartyRegistry
 
 ReferenceAreaLevel = Literal["country", "state"]
 ReferenceRuleLevel = Literal["country", "state", "none"]
@@ -417,17 +417,26 @@ def load_official_national_totals() -> Mapping[
 def resolve_reference_option_key(
     opt: ReferenceOptionInput,
     party_registry: PartyRegistry,
-) -> str | None:
-    """Resolve one printed reference option against ``party_registry``."""
-    return party_registry.lookup(
-        OptionRow(
-            position=opt.option_position,
-            kind=opt.option_kind,
-            printed_name=opt.printed_name,
-            printed_short=opt.printed_short,
-            source_column=opt.printed_name,
+) -> tuple[str | None, bool]:
+    """Resolve one printed reference option against ``party_registry``.
+
+    Returns ``(party_key, True)`` when the registry knows the label (including
+    explicitly unaligned labels and sum groups) and ``(None, False)`` when the
+    label is unknown to ``party_registry``.
+    """
+    try:
+        key = party_registry.lookup(
+            OptionRow(
+                position=opt.option_position,
+                kind=opt.option_kind,
+                printed_name=opt.printed_name,
+                printed_short=opt.printed_short,
+                source_column=opt.printed_name,
+            )
         )
-    )
+    except PartyMappingError:
+        return None, False
+    return key, True
 
 
 def area_totals_to_reference_input(

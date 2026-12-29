@@ -60,7 +60,7 @@ def resolve_reference_contest(
         party_registry.for_election(election_kind) if election_kind is not None else party_registry
     )
     resolved_keys: list[tuple[ReferenceOptionInput, str | None]] = [
-        (opt, resolve_reference_option_key(opt, reg)) for opt in basis_input.options
+        (opt, resolve_reference_option_key(opt, reg)[0]) for opt in basis_input.options
     ]
     standing_by_alliance: dict[str, list[tuple[ReferenceOptionInput, str]]] = {}
     for opt, pkey in resolved_keys:
