@@ -19,8 +19,10 @@ from election_files import ElectionKind
 from malenter.areas import find_area
 from malenter.freeze import format_iso_utc
 from wahlen._db_read_load import read_load_as_election_input, read_single_load
+from wahlen._db_read_ref import read_references_for_election
 from wahlen.answers import prepare_wahlen_data
 from wahlen.checks import CheckStatus
+from wahlen.checks_reference import REFERENCE_READ_ERROR_PREFIX
 from wahlen.freeze import freeze_prepared_data
 from wahlen.instance import load_elections_instance
 from wahlen.model import BilingualText, ElectionInput, ReleaseMeta, SourceMeta
@@ -176,6 +178,34 @@ def read_election_inputs_from_db(
                 second_inputs.append(sec_in)
                 second_metas.append(sec_meta)
 
+            reference_error: str | None = None
+            for chk in read_checks_from_db(cur, load_id=primary_ids[0]):
+                if (
+                    chk.name == "reference_official_total"
+                    and chk.passed is False
+                    and chk.note is not None
+                    and chk.note.startswith(REFERENCE_READ_ERROR_PREFIX)
+                ):
+                    raw_err = chk.note.removeprefix(REFERENCE_READ_ERROR_PREFIX)
+                    if chk.accepted_reason and " | " in chk.accepted_reason:
+                        en_part = chk.accepted_reason.split(" | ", 1)[1]
+                        raw_err = raw_err.removesuffix(f" (accepted: {en_part})")
+                    reference_error = raw_err
+                    break
+
+            refs = (
+                ()
+                if reference_error is not None
+                else read_references_for_election(
+                    cur,
+                    election_kind=kind,
+                    election_date=el_date,
+                    round_no=round_no,
+                    ars=ars,
+                    source_sha256=primary_meta.sha256,
+                )
+            )
+
             results.append(
                 ElectionInput(
                     slug=primary_in.slug,
@@ -192,6 +222,8 @@ def read_election_inputs_from_db(
                     second_sources=tuple(second_inputs),
                     seats=primary_in.seats,
                     reader_notes=primary_in.reader_notes,
+                    references=refs,
+                    reference_error=reference_error,
                 )
             )
         return tuple(results)

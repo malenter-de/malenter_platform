@@ -620,6 +620,7 @@
 			]
 		}
 	],
+	"reference_series": [],
 	"turnout": {
 		"kind": "federal",
 		"points": [

@@ -14,9 +14,11 @@ from __future__ import annotations
 import sys
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from election_files import ElectionFileError
 from malenter.freeze import (
     ContractValidationError,
     ContractValidator,
@@ -53,8 +55,16 @@ from wahlen.instance import (
     ElectionSourceDecl,
     load_elections_instance,
 )
+from wahlen.load_source import default_reader_label
 from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
-from wahlen.reader import read_election_file_sandboxed
+from wahlen.parties import PartyRegistry
+from wahlen.reader import read_election_file_sandboxed, total_federal_zip_sandboxed
+from wahlen.references import (
+    ReferenceRegistry,
+    ReferenceTotalInput,
+    area_totals_to_reference_input,
+    load_reference_registry,
+)
 from wahlen.votes import DirectVotesConfig
 
 DEFAULT_SPEC_PATH = Path("spec/api/wahlen.openapi.yaml")
@@ -172,6 +182,8 @@ def read_verified_election_source(
     area_name: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
     verify_sha256: bool = True,
+    party_registry: PartyRegistry | None = None,
+    reference_registry: ReferenceRegistry | None = None,
 ) -> tuple[ElectionInput, str, int]:
     """Verify hashes, read ``file_path`` inside the sandbox and return ``(input, sha256, bytes)``.
 
@@ -229,6 +241,34 @@ def read_verified_election_source(
             f"but {file_path.name!r} produced municipality-only totals (expected municipal_table)"
         )
 
+    references: list[ReferenceTotalInput] = []
+    reference_error: str | None = None
+    if source_decl.format == "federal_zip" and source_decl.meta.role == "primary":
+        ref_reg = load_reference_registry() if reference_registry is None else reference_registry
+        expected_area, _ = ref_reg.expected_for(decl.kind, ars)
+        if expected_area is not None and expected_area.level == "country":
+            try:
+                area_totals = total_federal_zip_sandboxed(
+                    file_path,
+                    area_key_prefix=expected_area.prefix,
+                    publisher_url=source_decl.meta.official_url,
+                    intake_exceptions=intake_exceptions,
+                )
+            except ElectionFileError as exc:
+                reference_error = str(exc)
+            else:
+                references.append(
+                    area_totals_to_reference_input(
+                        area_totals,
+                        area=expected_area,
+                        election_kind=decl.kind,
+                        election_date=decl.election_date,
+                        round_no=decl.round,
+                        source_key=source_decl.meta.id,
+                        reader=default_reader_label("federal_zip_totals"),
+                    )
+                )
+
     election_input = reading_to_election_input(
         reading,
         slug=decl.slug,
@@ -240,6 +280,12 @@ def read_verified_election_source(
         votes_per_voter=decl.votes_per_voter,
         reader_notes=(decl.note,) if decl.note is not None else (),
     )
+    if references or reference_error is not None:
+        election_input = replace(
+            election_input,
+            references=tuple(references),
+            reference_error=reference_error,
+        )
     return election_input, actual_sha, file_bytes
 
 
@@ -251,6 +297,7 @@ def _read_verified_source(
     ars: str,
     area_name: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
+    party_registry: PartyRegistry | None = None,
 ) -> ElectionInput:
     root = _resolve_archive_root(archive_dir, source_decl.archive, source_id=source_decl.meta.id)
     file_path = root / source_decl.file
@@ -264,6 +311,7 @@ def _read_verified_source(
         area_name=area_name,
         intake_exceptions=intake_exceptions,
         verify_sha256=True,
+        party_registry=party_registry,
     )
     return election_input
 
@@ -286,6 +334,7 @@ def load_election_inputs_from_archive(
             ars=cfg.area.ars,
             area_name=cfg.area.name,
             intake_exceptions=cfg.intake_exceptions,
+            party_registry=cfg.parties,
         )
 
     if len(tasks) <= 1:
@@ -324,6 +373,8 @@ def load_election_inputs_from_archive(
                 sources=tuple(all_sources),
                 second_sources=tuple(second_inputs),
                 reader_notes=primary_in.reader_notes,
+                references=primary_in.references,
+                reference_error=primary_in.reference_error,
             )
         )
     return tuple(inputs)

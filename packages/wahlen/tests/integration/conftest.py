@@ -208,6 +208,30 @@ note = { de = "Europawahl 2019 fehlt im Beispielarchiv.", en = "2019 European el
 """,
         encoding="utf-8",
     )
+    (inst / "elections" / "checks.toml").write_text(
+        """
+[[accepted]]
+election = "bundestagswahl-2013"
+check = "reference_official_total"
+reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", en = "Synthetic test archive without nationwide districts." }
+
+[[accepted]]
+election = "bundestagswahl-2017"
+check = "reference_official_total"
+reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", en = "Synthetic test archive without nationwide districts." }
+
+[[accepted]]
+election = "bundestagswahl-2021"
+check = "reference_official_total"
+reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", en = "Synthetic test archive without nationwide districts." }
+
+[[accepted]]
+election = "europawahl-2024"
+check = "reference_official_total"
+reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", en = "Synthetic test archive without nationwide districts." }
+""",
+        encoding="utf-8",
+    )
     (inst / "elections" / "sources.toml").write_text(
         f"""
 [[election]]

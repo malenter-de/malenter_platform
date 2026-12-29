@@ -657,6 +657,11 @@
 			]
 		}
 	],
+	"references": [],
+	"references_reason": {
+		"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+		"en": "No larger-area reference result is stored for this fixture election."
+	},
 	"places": [
 		{
 			"slug": "oberdorf",

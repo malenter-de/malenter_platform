@@ -478,3 +478,65 @@ rather than guessed.
   Every refusal names the violated rule and its location in the file, and one
   central formatter ensures no refusal repeats more than 80 characters of file
   content in total across all excerpts, numbers, and snippets.
+
+## Area totals (`AreaTotals`)
+
+The rule **"a reader reads and adds up nothing"** holds for every `Reading`
+reader. Beside `Reading`, `packages/election_files` provides a separate type
+`AreaTotals` and entry point `total_federal_zip(path, *, area_key_prefix=None,
+...)` for summing a federal polling-district ZIP archive **inside the sandbox**
+and returning totals only.
+
+**Why this exists beside `Reading`:** one federal archive holds ~85,000–95,000
+polling and postal districts across Germany; serializing every row as neutral
+`Reading` JSON produces ~500 MiB of output and requires several gigabytes of
+memory, whereas summing inside the sandbox returns a few kilobytes of validated
+totals well below 2 GiB and 30 s per file. `total_federal_zip` reuses the exact
+member classification, encodings, heading parser, key normalization, integer
+parser, and `Bezirksart` mapping of `read_federal_zip`; nothing is parsed a
+second way, and no area name or key is hardcoded.
+
+### Top-level fields (`AreaTotals`, `schema_version = 1`)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema_version` | `int` (`1`) | Version of the `AreaTotals` JSON contract |
+| `document` | `DocumentMeta` | `sha256`, `filename`, `publisher_url` |
+| `election` | `ElectionMeta` | `kind`, `election_date`, `year`, `round` |
+| `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated` |
+| `area_key_prefix` | `str \| null` | Caller-supplied 1–12 digit key prefix (`null` = whole file, e.g. `"01"` = one state) |
+| `contests` | `Contest[]` | Ordered contests declared by the file (`first_vote`, `second_vote`, `single`) |
+| `totals` | `ContestTotals[]` | Per contest, three `BasisTotals` entries in order: `all`, `ballot_box`, `postal` |
+| `notes` | `ReadingNote[]` | Remarks from the archive description plus any missing-figure or empty-cell notes |
+
+Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
+(row count), `entitled`, `entitled_with_card`, `voters`, `voters_with_card`,
+`invalid`, `valid`, and `votes[]` (`option_position`, `votes`).
+
+### Rules and `Bezirksart` classification
+
+- **`Bezirksart` 0, 5, 6 and 8:** per the Bundeswahlleiterin's
+  *Hinweise zur Wahlbezirksstatistik* inside every archive (e.g.
+  `btw25_wbz_hinweise.pdf`, `ew24_hinweise_wbz.pdf`, `btw02_Hinweise_Wbz.pdf`),
+  `"0"` is `Urnenwahlbezirk`, `"5"` is `Briefwahlbezirk`, `"6"` is
+  `Sonderwahlbezirk` (special ballot-box stations in hospitals, nursing homes
+  and institutions; the notes explicitly warn that not all municipalities mark
+  them separately from `"0"`), and `"8"` is `Bezirk für Wahlberechtigte ohne
+  nähere Angaben` (usually holding only entitled voters, and in `ew24_wbz.zip`
+  lines 65078 and 67804 carrying 480 and 281 voters of whom 443 and 273 voted
+  without a polling card — physically possible only at a ballot box).
+  Accordingly, `"5"` maps to `postal` and `"0"`, `"6"`, `"8"` (matching
+  `district_kind_and_mode`) map to `ballot_box`.
+- **Null is never smaller:** if any matched district leaves a turnout column
+  empty, the affected total in that basis and in `all` is `null` with a
+  `missing_turnout_figure` note. If an option cell is left blank and the
+  remaining non-negative options in that row already sum to printed `valid`,
+  the blank cell is mathematically proven zero (not on ballot / unprinted zero)
+  and recorded in an `empty_option_cell_verified_zero` note; otherwise (missing
+  `valid`, or present options sum below `valid`), that option's total becomes
+  `null` with a `missing_option_votes` note.
+- **Checked before returning:** every row with no missing option cells must
+  satisfy `sum(options) == valid` (and rows with empty option cells may never
+  exceed `valid`), and every contest must satisfy `all == ballot_box + postal`
+  for `districts`, every turnout count, and every option vote count; any
+  violation raises `ElectionFileError`.

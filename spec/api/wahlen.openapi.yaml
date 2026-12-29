@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Elections, read API
-  version: 0.1.0
+  version: 0.2.0
   summary: The released official election results of a municipality and its places.
   description: |
     Every answer comes from one release of the dataset `wahlen` and names
@@ -20,13 +20,25 @@ info:
     affected by a source note stating that a ballot box was counted with
     another or that postal votes stand under a joint district's key are
     never compared by this API; where a comparison is refused,
-    `comparison.reason` or `break_reason` says why, in German and English.
+    `comparison.reason`, `against[].reason` or `break_reason` says why, in
+    German and English.
+
+    Reference comparisons (`references`, `OptionResult.against`,
+    `reference_series`): wherever a larger area held the same ballot
+    (for example the whole country in federal and European elections),
+    views carry that reference area's result on the same contest and
+    counting basis. For a place whose postal votes are pooled across the
+    municipality, only the ballot-box figures (`basis: ballot_box`) are
+    comparable — never the total including postal votes. Alliances of
+    parties that never stand in the same state (such as `CDU/CSU`) are
+    summed once in the reference area's result only, never in the
+    municipality's own result.
 
     Rounding rule: percentages (`share_percent`, `of_entitled_percent`,
     `turnout_percent`, `ballot_box_percent`, `with_card_percent`) and
-    percentage-point changes (`comparison.points`) are computed from exact
-    integer counts and rounded once, half up (away from zero on ties), to one
-    decimal place, normalising `-0.0` to `0.0`.
+    percentage-point differences (`comparison.points`, `against[].points`)
+    are computed from exact integer counts and rounded once, half up (away
+    from zero on ties), to one decimal place, normalising `-0.0` to `0.0`.
 
     Folding rule (`folded`): one neutral rule for every election. In an
     `OptionResult`, `folded` is `true` if `kind` is `group`, or if
@@ -181,6 +193,71 @@ components:
       additionalProperties: false
       required: [ars, name]
       properties: {ars: {type: string}, name: {type: string}}
+    ReferenceArea:
+      type: object
+      description: A larger area (country or federal state) whose result is shown beside a municipality or place.
+      additionalProperties: false
+      required: [level, key, name]
+      properties:
+        level: {type: string, enum: [country, state]}
+        key: {type: string, description: Official key of the reference area.}
+        name: {$ref: "#/components/schemas/Text"}
+    ReferenceOption:
+      type: object
+      description: One party or combined alliance in a reference area's contest result.
+      additionalProperties: false
+      required: [party_key, alliance_key, printed_short, votes, share_percent]
+      properties:
+        party_key: {type: [string, "null"], description: "Stable party key; null for an alliance or a party-less option."}
+        alliance_key: {type: [string, "null"], description: "Stable alliance key when member parties are summed once; null otherwise."}
+        printed_short: {type: string, description: "Short name of the party or alliance as printed."}
+        votes: {type: [integer, "null"], description: "Votes across the reference area on this basis; null when omitted by any district."}
+        share_percent: {type: [number, "null"], description: "Share of valid votes of the same basis, rounded once half up to one decimal."}
+    ReferenceContestResult:
+      type: object
+      description: One contest of a reference area on one counting basis.
+      additionalProperties: false
+      required: [kind, turnout, options]
+      properties:
+        kind: {type: string, enum: [first_vote, second_vote, single, question]}
+        turnout: {$ref: "#/components/schemas/Turnout"}
+        options: {type: array, description: "By votes, most first.", items: {$ref: "#/components/schemas/ReferenceOption"}}
+    ElectionReference:
+      type: object
+      description: How one larger reference area voted in the same election.
+      additionalProperties: false
+      required: [area, result, ballot_box_result, reason, source_id]
+      properties:
+        area: {$ref: "#/components/schemas/ReferenceArea"}
+        result:
+          type: array
+          description: "The reference area with everything counted (`basis: all`), one entry per contest."
+          items: {$ref: "#/components/schemas/ReferenceContestResult"}
+        ballot_box_result:
+          type: array
+          description: >-
+            The reference area at the ballot box only (`basis: ballot_box`),
+            the yardstick for a place whose postal votes are pooled.
+          items: {$ref: "#/components/schemas/ReferenceContestResult"}
+        reason:
+          description: Optional reader-facing explanation (for example why an alliance was summed); null when none applies.
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
+        source_id: {type: string, description: "Identifier matching `sources[].id`."}
+    OptionAgainst:
+      type: object
+      description: >-
+        Comparison of this option against the municipality (beside a place) or
+        against a larger reference area on the same contest and counting basis.
+      additionalProperties: false
+      required: [area_key, name, share_percent, points, reason]
+      properties:
+        area_key: {type: string, description: "Official key of the area compared against (municipality ARS or reference area key)."}
+        name: {type: [string, "null"], description: "Printed short name of the party or alliance in the comparison area; null when absent or refused."}
+        share_percent: {type: [number, "null"], description: "Comparison area's share on the same basis, rounded once half up to one decimal; null when absent or refused."}
+        points: {type: [number, "null"], description: "Own share minus comparison share in percentage points, from exact counts rounded once half up to one decimal; null when refused."}
+        reason:
+          description: "Why no comparison is given or why an alliance was used; null when directly comparable."
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
     Source:
       type: object
       description: One official file the answer rests on.
@@ -293,6 +370,13 @@ components:
         votes: {type: [integer, "null"]}
         share_percent: {type: [number, "null"], description: "Of the valid votes of the same basis, rounded once half up to one decimal."}
         comparison: {$ref: "#/components/schemas/Comparison"}
+        against:
+          type: array
+          description: >-
+            Comparisons against the municipality (beside a place) and larger
+            reference areas on the same contest and counting basis. Present on
+            `result`, `ballot_box_result` and `places`; omitted on `units`.
+          items: {$ref: "#/components/schemas/OptionAgainst"}
         folded: {type: boolean, description: "True if `kind` is `group`, or `share_percent` is null or < 5.0; false otherwise."}
     ContestResult:
       type: object
@@ -366,7 +450,7 @@ components:
     ElectionDetail:
       type: object
       additionalProperties: false
-      required: [release, area, election, previous, next, result, ballot_box_result, places, units, seats, checks, sources]
+      required: [release, area, election, previous, next, result, ballot_box_result, references, references_reason, places, units, seats, checks, sources]
       properties:
         release: {$ref: "#/components/schemas/Release"}
         area: {$ref: "#/components/schemas/Area"}
@@ -383,6 +467,15 @@ components:
             The municipality at the ballot box only, the yardstick of a
             place; empty where the places hold their postal votes.
           items: {$ref: "#/components/schemas/ContestResult"}
+        references:
+          type: array
+          description: >-
+            Results of larger reference areas that held the same ballot;
+            empty when no reference area applies or totals are not yet loaded.
+          items: {$ref: "#/components/schemas/ElectionReference"}
+        references_reason:
+          description: Why `references` is empty, in both languages; null when `references` is non-empty.
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         places: {type: array, items: {$ref: "#/components/schemas/PlaceResult"}}
         units: {type: array, description: Postal districts included., items: {$ref: "#/components/schemas/UnitResult"}}
         seats: {oneOf: [{$ref: "#/components/schemas/Seats"}, {type: "null"}]}
@@ -442,6 +535,14 @@ components:
         contest: {type: string, enum: [first_vote, second_vote, single]}
         folded: {type: boolean, description: "False if at least one point has `share_percent >= 5.0`; true otherwise."}
         points: {type: array, description: Oldest first., items: {$ref: "#/components/schemas/SeriesPoint"}}
+    ReferenceSeries:
+      type: object
+      description: One reference area's time series for the same parties as the series beside it, point by point on the same counting basis.
+      additionalProperties: false
+      required: [area, series]
+      properties:
+        area: {$ref: "#/components/schemas/ReferenceArea"}
+        series: {type: array, items: {$ref: "#/components/schemas/PartySeries"}}
     TurnoutSeries:
       type: object
       additionalProperties: false
@@ -463,12 +564,18 @@ components:
     History:
       type: object
       additionalProperties: false
-      required: [release, area, kind, series, turnout, seats, gaps, sources]
+      required: [release, area, kind, series, reference_series, turnout, seats, gaps, sources]
       properties:
         release: {$ref: "#/components/schemas/Release"}
         area: {$ref: "#/components/schemas/Area"}
         kind: {$ref: "#/components/schemas/ElectionKind"}
         series: {type: array, items: {$ref: "#/components/schemas/PartySeries"}}
+        reference_series:
+          type: array
+          description: >-
+            Per reference area, the same parties as `series`, point by point on
+            the same counting basis. Empty when no reference area applies.
+          items: {$ref: "#/components/schemas/ReferenceSeries"}
         turnout: {$ref: "#/components/schemas/TurnoutSeries"}
         seats:
           type: array
@@ -542,7 +649,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [kind, series, municipality_series, turnout]
+            required: [kind, series, municipality_series, reference_series, turnout]
             properties:
               kind: {$ref: "#/components/schemas/ElectionKind"}
               series: {type: array, items: {$ref: "#/components/schemas/PartySeries"}}
@@ -550,6 +657,14 @@ components:
                 type: array
                 description: The municipality on the same basis as the place, point by point.
                 items: {$ref: "#/components/schemas/PartySeries"}
+              reference_series:
+                type: array
+                description: >-
+                  Per reference area, the same parties as `series`, point by
+                  point on the same counting basis as the place (ballot box only
+                  where postal votes are pooled). Empty when no reference area
+                  applies.
+                items: {$ref: "#/components/schemas/ReferenceSeries"}
               turnout: {$ref: "#/components/schemas/TurnoutSeries"}
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
     ComingList:

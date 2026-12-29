@@ -574,6 +574,24 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         ).fetchone()
         assert wahlen_contest_id is not None
 
+        wahlen_ref_load_id = conn.execute(
+            """
+            INSERT INTO wahlen.reference_load (
+                election_kind, election_date, round, area_id, area_level, area_key,
+                area_name_de, area_name_en, document_id, source_key, sha256,
+                version, reader, result_status, is_current
+            ) VALUES (
+                'federal', '2025-02-23', 1, %s, 'country', '900000000000',
+                'Musterland', 'Sampleland', %s, 'probe-ref',
+                'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                1, 'federal_totals 0.1.0', 'final', true
+            )
+            RETURNING id
+            """,
+            (area_id[0], doc_id[0]),
+        ).fetchone()
+        assert wahlen_ref_load_id is not None
+
         probes: dict[tuple[str, str], Callable[[psycopg.Connection[Any], str], None]] = {
             ("core.area_level", "hierarchy"): lambda c, val: (
                 c.execute(
@@ -2384,6 +2402,199 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                         True if val == "passed" else (False if val == "failed" else None),
                         val,
                     ),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_load", "election_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_load (
+                        election_kind, election_date, round, area_id, area_level, area_key,
+                        area_name_de, area_name_en, document_id, source_key, sha256,
+                        version, reader, result_status, is_current
+                    ) VALUES (
+                        %s, '2025-02-24', 1, %s, 'country', '900000000000',
+                        'Musterland', 'Sampleland', %s, 'probe-ref-kind',
+                        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                        1, 'federal_totals 0.1.0', 'final', false
+                    )
+                    """,
+                    (val, area_id[0], doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_load", "area_level"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_load (
+                        election_kind, election_date, round, area_id, area_level, area_key,
+                        area_name_de, area_name_en, document_id, source_key, sha256,
+                        version, reader, result_status, is_current
+                    ) VALUES (
+                        'federal', '2025-02-25', 1, %s, %s, '900000000000',
+                        'Musterland', 'Sampleland', %s, 'probe-ref-lvl',
+                        'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+                        1, 'federal_totals 0.1.0', 'final', false
+                    )
+                    """,
+                    (area_id[0], val, doc_id[0]),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_load", "result_status"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_load (
+                        election_kind, election_date, round, area_id, area_level, area_key,
+                        area_name_de, area_name_en, document_id, source_key, sha256,
+                        version, reader, result_status, is_current
+                    ) VALUES (
+                        'federal', '2025-02-26', 1, %s, 'country', '900000000000',
+                        'Musterland', 'Sampleland', %s, 'probe-ref-stat',
+                        'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+                        1, 'federal_totals 0.1.0', %s, false
+                    )
+                    """,
+                    (area_id[0], doc_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_turnout", "contest_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_turnout (
+                        reference_load_id, contest_kind, contest_position, basis, districts
+                    ) VALUES (%s, %s, 1, 'all', 1)
+                    """,
+                    (wahlen_ref_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_turnout", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_turnout (
+                        reference_load_id, contest_kind, contest_position, basis, districts
+                    ) VALUES (%s, 'second_vote', 2, %s, 1)
+                    """,
+                    (wahlen_ref_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_vote", "contest_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_vote (
+                        reference_load_id, contest_kind, contest_position, basis,
+                        option_position, printed_name, option_kind, votes
+                    ) VALUES (%s, %s, 1, 'all', 1, 'Option', 'list', 10)
+                    """,
+                    (wahlen_ref_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_vote", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_vote (
+                        reference_load_id, contest_kind, contest_position, basis,
+                        option_position, printed_name, option_kind, votes
+                    ) VALUES (%s, 'second_vote', 2, %s, 1, 'Option', 'list', 10)
+                    """,
+                    (wahlen_ref_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_vote", "option_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_vote (
+                        reference_load_id, contest_kind, contest_position, basis,
+                        option_position, printed_name, option_kind, votes
+                    ) VALUES (%s, 'second_vote', 3, 'all', 1, 'Option', %s, 10)
+                    """,
+                    (wahlen_ref_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_reference_turnout", "area_level"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_reference_turnout (
+                        release_id, area_level, area_key, area_name_de, area_name_en,
+                        election_slug, contest_kind, contest_position, basis, districts,
+                        source_id, sha256
+                    ) VALUES (
+                        %s, %s, '900000000000', 'Musterland', 'Sampleland',
+                        'probe-election-2025', 'second_vote', 1, 'all', 1,
+                        'probe-src', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_reference_turnout", "contest_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_reference_turnout (
+                        release_id, area_level, area_key, area_name_de, area_name_en,
+                        election_slug, contest_kind, contest_position, basis, districts,
+                        source_id, sha256
+                    ) VALUES (
+                        %s, 'country', '900000000000', 'Musterland', 'Sampleland',
+                        'probe-election-2025', %s, 2, 'all', 1,
+                        'probe-src', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_reference_turnout", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_reference_turnout (
+                        release_id, area_level, area_key, area_name_de, area_name_en,
+                        election_slug, contest_kind, contest_position, basis, districts,
+                        source_id, sha256
+                    ) VALUES (
+                        %s, 'country', '900000000000', 'Musterland', 'Sampleland',
+                        'probe-election-2025', 'second_vote', 3, %s, 1,
+                        'probe-src', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_reference", "contest_kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_reference (
+                        release_id, area_key, election_slug, contest_kind, contest_position,
+                        basis, option_position, printed_short, votes
+                    ) VALUES (
+                        %s, '900000000000', 'probe-election-2025', %s, 1,
+                        'all', 1, 'Opt', 10
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_reference", "basis"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_reference (
+                        release_id, area_key, election_slug, contest_kind, contest_position,
+                        basis, option_position, printed_short, votes
+                    ) VALUES (
+                        %s, '900000000000', 'probe-election-2025', 'second_vote', 2,
+                        %s, 1, 'Opt', 10
+                    )
+                    """,
+                    (release_id[0], val),
                 ),
                 None,
             )[1],

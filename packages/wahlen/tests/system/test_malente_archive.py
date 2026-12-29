@@ -169,7 +169,14 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         lead = next(c for c in detail["result"] if c["leads"])
         t = lead["turnout"]
         assert (t["entitled"], t["voters"], t["valid"]) == (exp_ent, exp_vot, exp_val), slug
-        assert all(chk["passed"] is True for chk in detail["checks"]), slug
+        # The area total of Europe 2009 has no published figure to compare with yet.
+        uncompared = {c["name"] for c in detail["checks"] if c.get("status") == "not_compared"}
+        assert uncompared == (
+            {"reference_official_total"} if slug == "europawahl-2009" else set()
+        ), slug
+        assert all(c["passed"] is True for c in detail["checks"] if c["name"] not in uncompared), (
+            slug
+        )
         if slug in municipality_only:
             assert detail["election"]["coverage"] == "municipality", slug
             assert detail["places"] == [], slug

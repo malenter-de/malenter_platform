@@ -65,13 +65,15 @@ def _iter_sql_strings(path: Path) -> list[tuple[int, str]]:
 def test_every_wahlen_sql_insert_and_table_ref_matches_spec_tables() -> None:
     """Every INSERT/FROM targeting ``wahlen.*`` matches declared tables and NOT NULL columns."""
     specs = _load_wahlen_specs()
-    assert len(specs) == 13
+    assert len(specs) == 17
 
     target_files = [
         WAHLEN_SRC_DIR / "load.py",
         WAHLEN_SRC_DIR / "_load_meta.py",
         WAHLEN_SRC_DIR / "_load_db.py",
+        WAHLEN_SRC_DIR / "_load_ref_db.py",
         WAHLEN_SRC_DIR / "_db_read_load.py",
+        WAHLEN_SRC_DIR / "_db_read_ref.py",
         WAHLEN_SRC_DIR / "db_read.py",
         REPO_ROOT / "packages" / "malenter" / "tests" / "system" / "test_database.py",
     ]

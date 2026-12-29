@@ -222,6 +222,60 @@ export interface components {
 			ars: string;
 			name: string;
 		};
+		/** @description A larger area (country or federal state) whose result is shown beside a municipality or place. */
+		ReferenceArea: {
+			/** @enum {string} */
+			level: "country" | "state";
+			/** @description Official key of the reference area. */
+			key: string;
+			name: components["schemas"]["Text"];
+		};
+		/** @description One party or combined alliance in a reference area's contest result. */
+		ReferenceOption: {
+			/** @description Stable party key; null for an alliance or a party-less option. */
+			party_key: string | null;
+			/** @description Stable alliance key when member parties are summed once; null otherwise. */
+			alliance_key: string | null;
+			/** @description Short name of the party or alliance as printed. */
+			printed_short: string;
+			/** @description Votes across the reference area on this basis; null when omitted by any district. */
+			votes: number | null;
+			/** @description Share of valid votes of the same basis, rounded once half up to one decimal. */
+			share_percent: number | null;
+		};
+		/** @description One contest of a reference area on one counting basis. */
+		ReferenceContestResult: {
+			/** @enum {string} */
+			kind: "first_vote" | "second_vote" | "single" | "question";
+			turnout: components["schemas"]["Turnout"];
+			/** @description By votes, most first. */
+			options: components["schemas"]["ReferenceOption"][];
+		};
+		/** @description How one larger reference area voted in the same election. */
+		ElectionReference: {
+			area: components["schemas"]["ReferenceArea"];
+			/** @description The reference area with everything counted (`basis: all`), one entry per contest. */
+			result: components["schemas"]["ReferenceContestResult"][];
+			/** @description The reference area at the ballot box only (`basis: ballot_box`), the yardstick for a place whose postal votes are pooled. */
+			ballot_box_result: components["schemas"]["ReferenceContestResult"][];
+			/** @description Optional reader-facing explanation (for example why an alliance was summed); null when none applies. */
+			reason: components["schemas"]["Text"] | null;
+			/** @description Identifier matching `sources[].id`. */
+			source_id: string;
+		};
+		/** @description Comparison of this option against the municipality (beside a place) or against a larger reference area on the same contest and counting basis. */
+		OptionAgainst: {
+			/** @description Official key of the area compared against (municipality ARS or reference area key). */
+			area_key: string;
+			/** @description Printed short name of the party or alliance in the comparison area; null when absent or refused. */
+			name: string | null;
+			/** @description Comparison area's share on the same basis, rounded once half up to one decimal; null when absent or refused. */
+			share_percent: number | null;
+			/** @description Own share minus comparison share in percentage points, from exact counts rounded once half up to one decimal; null when refused. */
+			points: number | null;
+			/** @description Why no comparison is given or why an alliance was used; null when directly comparable. */
+			reason: components["schemas"]["Text"] | null;
+		};
 		/** @description One official file the answer rests on. */
 		Source: {
 			id: string;
@@ -316,6 +370,8 @@ export interface components {
 			/** @description Of the valid votes of the same basis, rounded once half up to one decimal. */
 			share_percent: number | null;
 			comparison: components["schemas"]["Comparison"];
+			/** @description Comparisons against the municipality (beside a place) and larger reference areas on the same contest and counting basis. Present on `result`, `ballot_box_result` and `places`; omitted on `units`. */
+			against?: components["schemas"]["OptionAgainst"][];
 			/** @description True if `kind` is `group`, or `share_percent` is null or < 5.0; false otherwise. */
 			folded: boolean;
 		};
@@ -381,6 +437,10 @@ export interface components {
 			result: components["schemas"]["ContestResult"][];
 			/** @description The municipality at the ballot box only, the yardstick of a place; empty where the places hold their postal votes. */
 			ballot_box_result: components["schemas"]["ContestResult"][];
+			/** @description Results of larger reference areas that held the same ballot; empty when no reference area applies or totals are not yet loaded. */
+			references: components["schemas"]["ElectionReference"][];
+			/** @description Why `references` is empty, in both languages; null when `references` is non-empty. */
+			references_reason: components["schemas"]["Text"] | null;
 			places: components["schemas"]["PlaceResult"][];
 			/** @description Postal districts included. */
 			units: components["schemas"]["UnitResult"][];
@@ -425,6 +485,11 @@ export interface components {
 			/** @description Oldest first. */
 			points: components["schemas"]["SeriesPoint"][];
 		};
+		/** @description One reference area's time series for the same parties as the series beside it, point by point on the same counting basis. */
+		ReferenceSeries: {
+			area: components["schemas"]["ReferenceArea"];
+			series: components["schemas"]["PartySeries"][];
+		};
 		TurnoutSeries: {
 			kind: components["schemas"]["ElectionKind"];
 			points: {
@@ -441,6 +506,8 @@ export interface components {
 			area: components["schemas"]["Area"];
 			kind: components["schemas"]["ElectionKind"];
 			series: components["schemas"]["PartySeries"][];
+			/** @description Per reference area, the same parties as `series`, point by point on the same counting basis. Empty when no reference area applies. */
+			reference_series: components["schemas"]["ReferenceSeries"][];
 			turnout: components["schemas"]["TurnoutSeries"];
 			seats: {
 				election: string;
@@ -493,6 +560,8 @@ export interface components {
 				series: components["schemas"]["PartySeries"][];
 				/** @description The municipality on the same basis as the place, point by point. */
 				municipality_series: components["schemas"]["PartySeries"][];
+				/** @description Per reference area, the same parties as `series`, point by point on the same counting basis as the place (ballot box only where postal votes are pooled). Empty when no reference area applies. */
+				reference_series: components["schemas"]["ReferenceSeries"][];
 				turnout: components["schemas"]["TurnoutSeries"];
 			}[];
 			sources: components["schemas"]["Source"][];

@@ -45,6 +45,12 @@ those changes live outside `election_files` and are tracked separately):
     summary boxes ignored as rows and noted; remarks preserved as notes).
 
 Without `--key`, every municipality in the file is returned as JSON on stdout.
+For whole-country or prefix-filtered reference totals from a Bundeswahlleiterin
+`.zip` archive, `election_files.total_federal_zip` streams the archive once into
+an `AreaTotals` structure (`area_totals_to_json` / `area_totals_from_json`) with
+per-contest, per-basis (`all`, `ballot_box`, `postal`) turnout and option sums
+without holding every district row in memory, verifying per-row option sums and
+`all == ballot_box + postal` independently before returning.
 Pass `--max-member-bytes` to cap decompressed ZIP/XLSX member size in memory
 (defaults: 64 MiB for federal `.zip` archives, 128 MiB for `.xlsx` spreadsheets
 and companions; member count capped at 1,000).

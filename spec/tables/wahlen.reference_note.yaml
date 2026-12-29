@@ -1,0 +1,24 @@
+table: wahlen.reference_note
+description: >-
+  Diagnostic or data-description notes recorded when summing a reference
+  archive.
+primary_key: [reference_load_id, position]
+columns:
+  - name: reference_load_id
+    type: integer
+    description: The reference load.
+    references: wahlen.reference_load.id
+  - name: position
+    type: integer
+    unit: position
+    description: 1-based order of the note.
+  - name: code
+    type: text
+    description: Machine-readable note code.
+  - name: message
+    type: text
+    description: Human-readable explanation.
+  - name: source_ref
+    type: text
+    nullable: true
+    description: Exact line or member reference where known; null for file-wide notes.

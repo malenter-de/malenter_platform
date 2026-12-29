@@ -137,6 +137,7 @@
 			]
 		}
 	],
+	"reference_series": [],
 	"turnout": {
 		"kind": "municipal_council",
 		"points": [

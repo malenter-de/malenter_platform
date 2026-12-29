@@ -199,6 +199,10 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "unmapped_empty_code_column",
         # The option carries every name of the shared code; a name no party answers to fails.
         "shared_option_code",
+        # Area-total notes from election_files.total_federal_zip; missing totals are null in fields.
+        "empty_option_cell_verified_zero",
+        "missing_option_votes",
+        "missing_turnout_figure",
     }
 )
 NOTE_CODE_MERGED_BALLOT_BOX = "merged_ballot_box"

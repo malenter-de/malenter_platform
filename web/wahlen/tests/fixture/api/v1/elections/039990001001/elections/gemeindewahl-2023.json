@@ -152,6 +152,11 @@
 		}
 	],
 	"ballot_box_result": [],
+	"references": [],
+	"references_reason": {
+		"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
+		"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+	},
 	"places": [
 		{
 			"slug": "oberdorf",

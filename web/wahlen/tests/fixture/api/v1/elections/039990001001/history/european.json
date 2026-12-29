@@ -158,6 +158,7 @@
 			]
 		}
 	],
+	"reference_series": [],
 	"turnout": {
 		"kind": "european",
 		"points": [

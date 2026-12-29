@@ -47,7 +47,7 @@ export const dataDe = {
 			"Jede eingelesene amtliche Originaldatei mit Herausgeber, Adresse, SHA-256-Prüfsumme, Abrufdatum und Lizenz.",
 		"checks.csv": "Alle rechnerischen Prüfungen und Zweitquellen-Abgleiche je Wahl und Quelldatei.",
 		"datapackage.json":
-			"Maschinenlesbare Beschreibung aller zwölf CSV-Tabellen mit Spalten, Einheiten und Codes (Frictionless).",
+			"Maschinenlesbare Beschreibung aller vierzehn CSV-Tabellen mit Spalten, Einheiten und Codes (Frictionless).",
 		"manifest.json":
 			"Verzeichnis dieser Veröffentlichung mit Version, Quellenübersicht sowie Größe und SHA-256 jeder Datei.",
 		"LICENSE.txt":

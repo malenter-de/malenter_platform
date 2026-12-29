@@ -134,6 +134,7 @@ def build_party_series(
     allowed_party_contests: frozenset[tuple[str, ContestKind]] | None = None,
     area_name: str | None = None,
     place_level: bool = False,
+    omit_null_printed_name: bool = False,
 ) -> list[dict[str, Any]]:
     """Build ``PartySeries[]`` ordered by contest precedence, peak share desc, party key asc."""
     ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
@@ -197,18 +198,18 @@ def build_party_series(
                 point_printed_name: str | None = None
             else:
                 point_printed_name = raw_printed
-            points.append(
-                {
-                    "election": sl.slug,
-                    "date": sl.election_date.isoformat(),
-                    "basis": sl.contest_basis(c_kind),
-                    "votes": entry.votes,
-                    "share_percent": entry.share_percent,
-                    "printed_name": point_printed_name,
-                    "joined": joined,
-                    "break_reason": None if break_reason is None else break_reason.to_dict(),
-                }
-            )
+            pt: dict[str, Any] = {
+                "election": sl.slug,
+                "date": sl.election_date.isoformat(),
+                "basis": sl.contest_basis(c_kind),
+                "votes": entry.votes,
+                "share_percent": entry.share_percent,
+            }
+            if point_printed_name is not None or not omit_null_printed_name:
+                pt["printed_name"] = point_printed_name
+            pt["joined"] = joined
+            pt["break_reason"] = None if break_reason is None else break_reason.to_dict()
+            points.append(pt)
             prev_slice = sl
 
         if not points:
@@ -286,4 +287,162 @@ def build_turnout_series(
     return {
         "kind": kind,
         "points": points,
+    }
+
+
+def to_series_slice(
+    pe: Any,
+    contests: Sequence[Any],
+    *,
+    basis: Basis,
+    place_period_index: int | None = None,
+    counted_with_other: bool = False,
+    joint_postal: bool = False,
+    extra_refusal: BilingualText | None = None,
+) -> SeriesElectionSlice:
+    """Build a :class:`SeriesElectionSlice` from one election's contests."""
+    leading = next((c.contest.kind for c in contests if c.leads), None)
+    return SeriesElectionSlice(
+        slug=pe.election.slug,
+        kind=pe.election.kind,
+        election_date=pe.election.election_date,
+        basis=basis,
+        leading_contest=leading,
+        turnout_by_contest={c.contest.kind: c.turnout for c in contests},
+        options_by_contest={
+            c.contest.kind: {
+                opt.party_key: SeriesOptionEntry(
+                    party_key=opt.party_key,
+                    votes=opt.votes,
+                    share_percent=opt.share_percent,
+                    printed_name=opt.option.printed_name,
+                )
+                for opt in c.options
+                if opt.party_key is not None
+            }
+            for c in contests
+        },
+        basis_by_contest={c.contest.kind: c.basis for c in contests},
+        declared_party_keys_by_contest={c.contest.kind: c.declared_party_keys for c in contests},
+        place_period_index=place_period_index,
+        counted_with_other=counted_with_other,
+        joint_postal=joint_postal,
+        extra_refusal=extra_refusal,
+    )
+
+
+def build_turnout_history_payload(
+    *,
+    release_dict: dict[str, Any],
+    area_dict_val: dict[str, Any],
+    elections: Sequence[Any],
+    kind_order: Mapping[str, int],
+    to_slice: Any,
+    gaps: Sequence[GapDef],
+    sources: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Assemble ``getTurnoutHistory`` across all election kinds."""
+    kinds = sorted(
+        {pe.election.kind for pe in elections},
+        key=lambda k: (kind_order.get(k, 99), k),
+    )
+    series_list: list[dict[str, Any]] = []
+    for kind in kinds:
+        of_kind = [pe for pe in elections if pe.election.kind == kind]
+        all_dates = [pe.election.election_date for pe in of_kind]
+        slices = [
+            to_slice(
+                pe,
+                pe.result_contests,
+                basis=pe.result_contests[0].basis,
+                counted_with_other=pe.anomalies.counted_with_other_global,
+                joint_postal=pe.anomalies.has_joint_postal,
+                extra_refusal=pe.anomalies.municipality_extra_refusal(),
+            )
+            for pe in of_kind
+            if pe.result_contests
+        ]
+        kind_gaps = [g for g in gaps if g.kind == kind]
+        series_list.append(
+            build_turnout_series(kind, slices, all_dates_of_kind=all_dates, gaps=kind_gaps)
+        )
+    return {
+        "release": release_dict,
+        "area": area_dict_val,
+        "series": series_list,
+        "sources": sources,
+    }
+
+
+def build_history_payload(
+    *,
+    release_dict: dict[str, Any],
+    area_dict_val: dict[str, Any],
+    kind: ElectionKind,
+    of_kind: Sequence[Any],
+    slices: Sequence[SeriesElectionSlice],
+    parties_by_key: Mapping[str, PartyIdentity],
+    all_dates: Sequence[date],
+    kind_gaps: Sequence[GapDef],
+    area_name: str,
+    sources: list[dict[str, Any]],
+    build_ref_series: Any,
+    collect_ref_areas: Any,
+    party_registry: Any,
+) -> dict[str, Any]:
+    """Assemble ``getHistory`` including ``reference_series``."""
+    main_series = build_party_series(
+        slices,
+        parties_by_key=parties_by_key,
+        all_dates_of_kind=all_dates,
+        gaps=kind_gaps,
+        area_name=area_name,
+    )
+    allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in main_series)
+    allowed_points = frozenset(
+        (s["party"]["key"], s["contest"], p["election"]) for s in main_series for p in s["points"]
+    )
+    own_break_reasons = {
+        (s["party"]["key"], s["contest"], p["election"]): p["break_reason"]
+        for s in main_series
+        for p in s["points"]
+    }
+    ref_areas = collect_ref_areas([pe.references for pe in of_kind if pe.result_contests])
+    ref_series_out = [
+        build_ref_series(
+            [
+                (
+                    pe.election.slug,
+                    pe.election.kind,
+                    pe.election.election_date,
+                    tuple((c.contest.kind, c.basis) for c in pe.result_contests),
+                    next((r for r in pe.references if r.area.key == ref_area.key), None),
+                )
+                for pe in of_kind
+                if pe.result_contests
+            ],
+            area=ref_area,
+            party_registry=party_registry,
+            all_dates_of_kind=all_dates,
+            allowed_party_contests=allowed_pairs,
+            allowed_points=allowed_points,
+            own_break_reasons=own_break_reasons,
+            gaps=kind_gaps,
+        )
+        for ref_area in ref_areas
+    ]
+    return {
+        "release": release_dict,
+        "area": area_dict_val,
+        "kind": kind,
+        "series": main_series,
+        "reference_series": ref_series_out,
+        "turnout": build_turnout_series(kind, slices, all_dates_of_kind=all_dates, gaps=kind_gaps),
+        "seats": [
+            {"election": pe.election.slug, "seats": pe.seats.to_dict()}
+            for pe in of_kind
+            if pe.seats is not None
+        ],
+        "gaps": [g.to_dict() for g in kind_gaps],
+        "sources": sources,
     }

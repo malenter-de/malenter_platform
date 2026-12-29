@@ -1,0 +1,65 @@
+table: wahlen.reference_load
+description: >-
+  One loaded area-total snapshot of a larger reference area (country or state)
+  for an election, shared across all municipalities in the database.
+primary_key: [id]
+unique: [[election_kind, election_date, round, area_id, document_id, version]]
+columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: election_kind
+    type: text
+    description: Kind of election.
+    codes: [federal, european, state, district_council, municipal_council, mayor, district_administrator, state_referendum, municipal_referendum]
+  - name: election_date
+    type: date
+    description: Calendar day of the vote.
+  - name: round
+    type: smallint
+    unit: round
+    description: Ballot round (1 main election, 2 run-off).
+  - name: area_id
+    type: integer
+    description: Reference area row in `core.area`.
+    references: core.area.id
+  - name: area_level
+    type: text
+    description: Level of the reference area.
+    codes: [country, state]
+  - name: area_key
+    type: text
+    description: Official key of the reference area.
+  - name: area_name_de
+    type: text
+    description: German name of the reference area.
+  - name: area_name_en
+    type: text
+    description: English name of the reference area.
+  - name: document_id
+    type: integer
+    description: Source archive document in `core.document`.
+    references: core.document.id
+  - name: source_key
+    type: text
+    description: Source identifier of the load that supplied this reference total.
+  - name: sha256
+    type: char(64)
+    description: SHA-256 hex digest of the source file summed.
+  - name: version
+    type: integer
+    unit: version
+    description: Monotonic version number per election, reference area and source file.
+  - name: reader
+    type: text
+    description: Reader name and version that summed the archive.
+  - name: result_status
+    type: text
+    description: Result status reported by the source file.
+    codes: [preliminary, final, corrected, unstated]
+  - name: is_current
+    type: boolean
+    description: True for the active reference total of this election, area and source file.
+  - name: loaded_at
+    type: timestamptz
+    description: "When the row was written (`default now()`)."

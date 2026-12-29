@@ -53,6 +53,8 @@ EXPECTED_DATA_FILES = frozenset(
         "council.csv",
         "sources.csv",
         "checks.csv",
+        "reference_turnout.csv",
+        "references.csv",
     }
 )
 EXPECTED_TOP_FILES = EXPECTED_DATA_FILES | {"LICENSE.txt", "datapackage.json", "manifest.json"}

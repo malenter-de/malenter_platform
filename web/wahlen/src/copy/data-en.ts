@@ -45,7 +45,7 @@ export const dataEn: DataCopy = {
 			"Every official source file read into the release with publisher, URL, SHA-256 digest, retrieval date, and licence.",
 		"checks.csv": "All arithmetic checks and second-source cross-checks per election and source file.",
 		"datapackage.json":
-			"Machine-readable Frictionless Data Package describing all twelve CSV tables with columns, units, and codes.",
+			"Machine-readable Frictionless Data Package describing all fourteen CSV tables with columns, units, and codes.",
 		"manifest.json":
 			"Release manifest listing the version, publisher summary, byte size, and SHA-256 digest of every file.",
 		"LICENSE.txt":

@@ -3047,8 +3047,7 @@ def test_migration_0033_creates_wahlen_schema_tables_constraints_and_privileges(
 ) -> None:
     """Revision 0033 creates all 13 wahlen tables, constraints, trigger and narrow role grants."""
     specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
-    wahlen_tables = sorted(t for t in specs if t.startswith("wahlen."))
-    assert wahlen_tables == [
+    wahlen_tables = [
         "wahlen.check",
         "wahlen.contest",
         "wahlen.election",
@@ -3063,6 +3062,7 @@ def test_migration_0033_creates_wahlen_schema_tables_constraints_and_privileges(
         "wahlen.unit",
         "wahlen.vote",
     ]
+    assert set(wahlen_tables).issubset(specs)
 
     step_up = io.StringIO()
     with contextlib.redirect_stdout(step_up):
@@ -3131,8 +3131,7 @@ def test_migration_0037_creates_published_wahlen_tables_and_privileges(
 ) -> None:
     """Revision 0037 creates all 12 published.wahlen_* tables under malenter_owner."""
     specs = {spec["table"]: spec for _, spec in _load_specs(spec_tables_dir)}
-    pub_tables = sorted(t for t in specs if t.startswith("published.wahlen_"))
-    assert pub_tables == [
+    pub_tables = [
         "published.wahlen_check",
         "published.wahlen_council",
         "published.wahlen_date",
@@ -3146,6 +3145,7 @@ def test_migration_0037_creates_published_wahlen_tables_and_privileges(
         "published.wahlen_unit",
         "published.wahlen_vote",
     ]
+    assert set(pub_tables).issubset(specs)
 
     step_up = io.StringIO()
     with contextlib.redirect_stdout(step_up):
