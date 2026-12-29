@@ -153,9 +153,9 @@ const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 			</div>
 		{/if}
 
-		{#if model.hasSparklines && !isFolded}
+		{#if model.hasSparklines}
 			<div class="pr-spark" aria-hidden="true">
-				{#if geom.sparkline}
+				{#if !isFolded && geom.sparkline}
 					<svg
 						class="pr-spark-svg"
 						viewBox="0 0 100 100"
@@ -324,13 +324,13 @@ const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 	{/if}
 
 	{#if model.foldedRows.length > 0}
-		<details class="wa-fold" data-folded-options>
+		<details class="wa-fold pr-folded-wrap" data-folded-options>
 			<summary class="wa-fold-summary">
 				<span class="pr-folded-swatch" aria-hidden="true"></span>
 				<span>{model.foldedSummary}</span>
 			</summary>
 			<div class="wa-fold-body">
-				<div class="pr-grid-wrap" class:is-single={!model.hasComparison}>
+				<div class="pr-grid-wrap" class:is-single={!model.hasComparison} class:has-spark={model.hasSparklines}>
 					<ul class="pr-list" aria-label={model.foldedAriaLabel}>
 						{#each model.foldedRows as item (item.id)}
 							{@const geom = foldedLayoutById.get(item.id)}

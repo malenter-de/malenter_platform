@@ -314,24 +314,19 @@
 	flex: none;
 }
 
-.pr-key-ref-svg {
+.pr-key-ref-svg,
+.pr-key-line-svg {
 	display: inline-block;
 	flex: none;
 	overflow: visible;
 }
 
-.pr-note {
+.pr-note,
+.pr-reasons {
 	margin: 0;
 	font-size: 0.84rem;
 	color: var(--muted);
-	line-height: 1.45;
-	max-width: 66ch;
-}
-
-.pr-reasons {
-	font-size: 0.83rem;
-	color: var(--muted);
-	line-height: 1.42;
+	line-height: 1.44;
 	max-width: 66ch;
 }
 
@@ -402,6 +397,23 @@
 	padding-top: 0.55rem;
 }
 
+/* Folded party rows share the exact outer width and column tracks as visible rows above. */
+.pr-folded-wrap {
+	border: 0;
+	background: transparent;
+	padding: 0;
+}
+.pr-folded-wrap > .wa-fold-summary {
+	padding: 0 0.8rem;
+	border: 1px solid var(--arbo-hairline-strong);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+}
+.pr-folded-wrap > .wa-fold-body {
+	border-top: 0;
+	padding-top: 0.25rem;
+}
+
 .pr-folded-swatch {
 	flex: none;
 	width: 0.72rem;
@@ -449,12 +461,6 @@
 
 	.pr-key-item.pr-key-spark-ref {
 		display: inline-flex;
-	}
-
-	.pr-key-line-svg {
-		display: inline-block;
-		flex: none;
-		overflow: visible;
 	}
 
 	.pr-key-line {
