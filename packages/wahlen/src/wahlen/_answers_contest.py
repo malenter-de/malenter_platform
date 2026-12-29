@@ -173,6 +173,7 @@ def serialize_contest(
             ),
             ref_contests_by_area=ref_map,
             curr_declared_party_keys=agg.declared_party_keys,
+            curr_declared_printed_names=agg.declared_printed_names,
             area_name=area_name,
             names_persons=names_persons,
         )

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Elections, read API
-  version: 0.3.1
+  version: 0.3.2
   summary: The released official election results of a municipality and its places.
   description: |
     Every answer comes from one release of the dataset `wahlen` and names
@@ -322,6 +322,10 @@ components:
         from: {type: string, format: date}
         to: {type: string, format: date}
         missing: {type: string, enum: [everything, votes, districts, places]}
+        contest:
+          type: [string, "null"]
+          enum: [first_vote, second_vote, single, question, null]
+          description: "Contest affected by this gap, or null when the gap applies to all contests."
         note: {$ref: "#/components/schemas/Text"}
     Party:
       type: object

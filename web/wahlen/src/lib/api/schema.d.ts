@@ -324,6 +324,11 @@ export interface components {
 			to: string;
 			/** @enum {string} */
 			missing: "everything" | "votes" | "districts" | "places";
+			/**
+			 * @description Contest affected by this gap, or null when the gap applies to all contests.
+			 * @enum {string|null}
+			 */
+			contest?: "first_vote" | "second_vote" | "single" | "question" | null;
 			note: components["schemas"]["Text"];
 		};
 		/** @description The identity over the years, not the name on a ballot. */

@@ -518,4 +518,4 @@ def test_parse_gaps_optional_contest_field(tmp_path: Path) -> None:
     gaps = _parse_gaps_toml(p)
     assert len(gaps) == 1
     assert gaps[0].contest == "first_vote"
-    assert "contest" not in gaps[0].to_dict()
+    assert gaps[0].to_dict()["contest"] == "first_vote"

@@ -11,6 +11,12 @@ from datetime import date
 from typing import Any
 
 from election_files import ContestKind, ElectionKind
+from wahlen._references_notes import (
+    REASON_REFERENCE_MIXED_POSTAL,
+    ballots_voters_mismatch_reason,
+    mixed_postal_contests,
+    mixed_postal_reference_note,
+)
 from wahlen.aggregate import AggContest, AggOption, _build_turnout_dict
 from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry, build_party_series
 from wahlen.findings import compute_series_findings
@@ -249,10 +255,15 @@ def prepare_reference(
                 if al not in applied_alliances:
                     applied_alliances.append(al)
 
+    mixed_contests = mixed_postal_contests(ref_input.notes)
     reason_parts: list[BilingualText] = list(dict.fromkeys(scope_notes))
     for al in applied_alliances:
         if al.reason not in reason_parts:
             reason_parts.append(al.reason)
+    if (ballots_note := ballots_voters_mismatch_reason(ref_input.notes)) is not None:
+        reason_parts.append(ballots_note)
+    if (mixed_note := mixed_postal_reference_note(mixed_contests)) is not None:
+        reason_parts.append(mixed_note)
     reason: BilingualText | None = None
     if reason_parts:
         reason = BilingualText(
@@ -267,6 +278,7 @@ def prepare_reference(
         ballot_box_contests=tuple(bb_list),
         postal_contests=tuple(po_list),
         reason=reason,
+        mixed_postal_contests=mixed_contests,
     )
 
 
@@ -488,6 +500,11 @@ def _compare_against_reference(
         return _against_entry(area_key, None, None, None, REASON_DIFFERENT_AREA_BASIS)
     ref_contest = ref.contest_for(own_contest.contest.kind, own_contest.basis)
     if ref_contest is None:
+        if (
+            own_contest.basis in ("ballot_box", "postal")
+            and own_contest.contest.kind in ref.mixed_postal_contests
+        ):
+            return _against_entry(area_key, None, None, None, REASON_REFERENCE_MIXED_POSTAL)
         has_other_basis = any(
             c.kind == own_contest.contest.kind
             for c in (*ref.result_contests, *ref.ballot_box_contests, *ref.postal_contests)

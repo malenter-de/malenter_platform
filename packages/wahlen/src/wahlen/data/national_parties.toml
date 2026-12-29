@@ -118,7 +118,7 @@ parties = [
   { key = "fwd", short_name = "FWD", name = "Freie Wähler Deutschland", kind = "party", aliases = ["FWD"] },
   { key = "hp", short_name = "HP", name = "Humanistische Partei", kind = "party", aliases = ["HP"] },
   { key = "humanwirtschaftspartei", short_name = "HUMANWIRTSCHAFTSPARTEI", name = "Humanwirtschaftspartei", kind = "party", aliases = ["HUMANWIRTSCHAFTSPARTEI"] },
-  { key = "kpd", short_name = "KPD", name = "Kommunistische Partei Deutschlands", kind = "party", aliases = ["KPD"] },
+  { key = "kpd", short_name = "KPD", name = "Kommunistische Partei Deutschlands", kind = "party", aliases = ["KPD"], evidence = "Archived federal election files print only the short label 'KPD' in 1983, 1990 and 1994 without full names or party-history details (Bundeswahlleiterin, btw83_wbz.zip, btw90_wbz.zip, btw94_wbz.zip). Kept under one key because no archived source readable here separates them by date; note that the printed label is one while the 1983 party and the 1990/1994 party may not be the same organisation." },
   { key = "mieterpartei", short_name = "MIETERPARTEI", name = "Mieterpartei", kind = "party", aliases = ["MIETERPARTEI"] },
   { key = "nein", short_name = "NEIN", name = "NEIN!-Idee", kind = "party", aliases = ["NEIN"] },
   { key = "neue-liberale", short_name = "Neue Liberale", name = "Neue Liberale – Die Sozialliberalen", kind = "party", aliases = ["Neue Liberale", "NL"] },

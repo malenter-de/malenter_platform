@@ -415,16 +415,19 @@ def gap_between(
     contest: ContestKind | None = None,
 ) -> GapDef | None:
     """Return the first declared gap of ``kind`` strictly between ``prev_date`` and ``curr_date``."""
+    place_match: GapDef | None = None
     for gap in gaps:
         if gap.kind != kind:
             continue
-        if not place_level and gap.missing not in ("everything", "votes"):
-            continue
         if gap.contest is not None and gap.contest != contest:
             continue
-        if prev_date < gap.from_date < curr_date or prev_date < gap.to_date < curr_date:
+        if not (prev_date < gap.from_date < curr_date or prev_date < gap.to_date < curr_date):
+            continue
+        if gap.missing in ("everything", "votes"):
             return gap
-    return None
+        if place_level and place_match is None:
+            place_match = gap
+    return place_match
 
 
 def gap_covering(
@@ -436,16 +439,19 @@ def gap_covering(
     contest: ContestKind | None = None,
 ) -> GapDef | None:
     """Return the first declared gap of ``kind`` covering ``on_date``."""
+    place_match: GapDef | None = None
     for gap in gaps:
         if gap.kind != kind:
             continue
-        if not place_level and gap.missing not in ("everything", "votes"):
-            continue
         if gap.contest is not None and gap.contest != contest:
             continue
-        if gap.from_date <= on_date <= gap.to_date:
+        if not (gap.from_date <= on_date <= gap.to_date):
+            continue
+        if gap.missing in ("everything", "votes"):
             return gap
-    return None
+        if place_level and place_match is None:
+            place_match = gap
+    return place_match
 
 
 def comparison_refusal_reason(

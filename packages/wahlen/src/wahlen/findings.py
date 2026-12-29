@@ -181,6 +181,7 @@ def compute_contest_findings(
     comparison_allowed: bool = True,
     ref_contests_by_area: Mapping[str, Row] | None = None,
     curr_declared_party_keys: frozenset[str] = frozenset(),
+    curr_declared_printed_names: frozenset[str] = frozenset(),
     area_name: str | None = None,
     names_persons: bool = False,
 ) -> dict[str, Any] | None:
@@ -259,10 +260,13 @@ def compute_contest_findings(
             ):
                 continue
             item = _finding_opt(po)
+            is_declared = (isinstance(pk, str) and pk in curr_declared_party_keys) or (
+                pk is None
+                and str(po.get("printed_name", "")).strip().casefold()
+                in curr_declared_printed_names
+            )
             item["reason"] = (
-                reason_zero_or_not_on_ballot_current(area_name).to_dict()
-                if isinstance(pk, str) and pk in curr_declared_party_keys
-                else None
+                reason_zero_or_not_on_ballot_current(area_name).to_dict() if is_declared else None
             )
             gone.append(item)
 
