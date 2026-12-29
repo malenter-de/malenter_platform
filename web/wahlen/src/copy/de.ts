@@ -416,13 +416,14 @@ export const de = {
 	},
 	sources: {
 		heading: "Amtliche Quellen",
+		headingMixed: "Quellen",
 		primary: "Hauptquelle",
 		secondSource: "Zweitquelle (Abgleich)",
 		channels: {
 			official: "Amtliche Veröffentlichung",
 			archived: "Archivierte amtliche Datei",
 			mirror: "Aufbewahrte Kopie einer amtlichen Datei",
-			transcribed: "Doppelt transkribierter Bericht",
+			transcribed: "Übertragung eines gedruckten amtlichen Berichts",
 		} as Record<string, string>,
 		retrievedOn: "Abgerufen am {date}",
 		licencePrefix: "Lizenz:",
@@ -431,6 +432,7 @@ export const de = {
 		licenceOtherClosed: "keine freie Lizenz (Rechte beim Herausgeber)",
 		openOfficial: "Amtliche Originaldatei auf {host} öffnen",
 		openMirror: "Aufbewahrte Kopie auf {host} öffnen",
+		openTranscribed: "Übertragung auf {host} öffnen",
 		foldSummary: "{count} amtliche Quellen ({publishers})",
 		foldSummaryMixed: "{count} Quellen ({publishers})",
 		archivedPageLink: "Archivierte amtliche Seite ({host})",

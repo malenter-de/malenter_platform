@@ -1,0 +1,155 @@
+---
+import { copy } from "../copy/index.ts";
+import type { Source } from "../lib/api/client.ts";
+import { formatIsoDate } from "../lib/format.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+
+export interface RenderedSourceItem {
+	src: Source;
+	archived: boolean;
+	baseLabel: string;
+	fileName: string;
+	visibleLabel: string;
+	lic: { label: string; url: string | null };
+	roleLabel: string;
+	channelLabel: string;
+	noteText: string | null;
+}
+
+interface Props {
+	items: readonly RenderedSourceItem[];
+	locale: Locale;
+	dataLang: string | undefined;
+}
+
+const { items, locale, dataLang } = Astro.props;
+const t = copy[locale].sources;
+---
+
+<ul class="source-list">
+	{items.map(({ src, archived, baseLabel, fileName, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
+		<li class="source-item">
+			<p class="source-title">
+				<strong lang={dataLang}>{src.title}</strong>
+				{" · "}
+				<span class="source-role">{roleLabel}</span>
+			</p>
+			<p class="source-meta">
+				<span lang={dataLang}>{src.publisher}</span>
+				{" · "}
+				<span>{channelLabel}</span>
+				{" · "}
+				<span>{fill(t.retrievedOn, { date: formatIsoDate(src.retrieved_on, locale) })}</span>
+				{" · "}
+				<span>
+					{t.licencePrefix}{" "}
+					{lic.url ? (
+						<a class="source-inline-link" href={lic.url} rel="noopener noreferrer external">
+							{lic.label}
+						</a>
+					) : (
+						lic.label
+					)}
+				</span>
+			</p>
+			{noteText && (
+				<p class="source-note" data-source-note>
+					{noteText}
+				</p>
+			)}
+			<p class="source-hash mono">SHA-256: {src.sha256}</p>
+			<p class="source-link-row">
+				<a
+					class="text-link source-ext"
+					href={src.official_url}
+					rel="noopener noreferrer external"
+					aria-label={`${visibleLabel}: ${src.title}`}
+				>
+					{baseLabel}
+					{archived ? " – " : " "}
+					<span class="source-file">{archived ? fileName : `(${fileName})`}</span>
+				</a>
+			</p>
+		</li>
+	))}
+</ul>
+
+<style>
+.source-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.55rem;
+}
+
+.source-item {
+	display: grid;
+	gap: 0.16rem;
+}
+
+.source-item + .source-item {
+	padding-top: 0.5rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.source-item p {
+	margin: 0;
+	line-height: 1.35;
+}
+
+.source-title strong {
+	color: var(--ink);
+}
+
+.source-role {
+	font-size: 0.78rem;
+	font-weight: 580;
+	color: var(--area-text);
+}
+
+.source-meta {
+	font-size: 0.8rem;
+}
+
+.source-note {
+	font-size: 0.82rem;
+	color: var(--ink);
+}
+
+.source-hash {
+	font-size: 0.75rem;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+}
+
+.source-link-row {
+	display: grid;
+	gap: 0.1rem;
+}
+
+.source-ext {
+	width: fit-content;
+	max-width: 100%;
+	padding-block: 0.35rem;
+}
+
+/* An office's file name is one long word: it takes a line of its own where it
+   does not fit beside the label, and breaks where a phone is narrower still. */
+.source-file {
+	display: inline-block;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.source-inline-link {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.source-inline-link:hover {
+	color: var(--blue-hover);
+}
+</style>

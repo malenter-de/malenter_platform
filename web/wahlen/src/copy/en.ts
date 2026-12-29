@@ -407,13 +407,14 @@ export const en: Copy = {
 	},
 	sources: {
 		heading: "Official sources",
+		headingMixed: "Sources",
 		primary: "Primary source",
 		secondSource: "Second source (cross-check)",
 		channels: {
 			official: "Official publication",
 			archived: "Archived official file",
 			mirror: "Kept copy of an official file",
-			transcribed: "Double-transcribed report",
+			transcribed: "Transcription of a printed official report",
 		},
 		retrievedOn: "Retrieved {date}",
 		licencePrefix: "Licence:",
@@ -422,6 +423,7 @@ export const en: Copy = {
 		licenceOtherClosed: "no open licence (rights reserved by the publisher)",
 		openOfficial: "Open official file on {host}",
 		openMirror: "Open kept copy on {host}",
+		openTranscribed: "Open transcription on {host}",
 		foldSummary: "{count} official sources ({publishers})",
 		foldSummaryMixed: "{count} sources ({publishers})",
 		archivedPageLink: "Archived official page ({host})",

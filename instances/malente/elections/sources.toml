@@ -108,14 +108,14 @@ format = "municipal_table"
 file = "kommunal/sh_1994.xlsx"
 state_prefix = "010"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 1994 in Schleswig-Holstein – Kreiswahl nach Gemeinden (aufbewahrte Kopie)"
+title = "Kommunalwahlen 1994 in Schleswig-Holstein – Kreiswahl nach Gemeinden (Übertragung des Berichts)"
 official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_1994.xlsx"
 sha256 = "28358d30944daf882d55a713ebe7eafd0c11de12b787bb66a4106caa9f46f00d"
 retrieved_on = 2026-12-29
 licence = "other-closed"
-channel = "mirror"
+channel = "transcribed"
 role = "primary"
-note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; alle Zahlen für Malente (8.376 Wahlberechtigte, 5.969 Wählerinnen und Wähler, 5.861 gültige Stimmen) stimmen mit dem gedruckten Statistischen Bericht B VII 3/5 1994 (S. 84–85) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; all figures for Malente (8,376 entitled, 5,969 voters, 5,861 valid votes) agree with printed statistical report B VII 3/5 1994 (pp. 84–85)." }
+note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 1994, weil keine maschinenlesbare Datei des Amtes online vorliegt; alle Zahlen der Zeile Malente (8.376 Wahlberechtigte, 5.969 Wählerinnen und Wähler, 5.861 gültige Stimmen) wurden am Scan von B VII 3/5 1994 (S. 84–85) geprüft und stimmen überein.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 1994 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; every figure on Malente's row (8,376 entitled, 5,969 voters, 5,861 valid votes) was verified against the scan of B VII 3/5 1994 (pp. 84–85) and agrees." }
 
 [[election]]
 slug = "bundestagswahl-1994"
@@ -176,14 +176,14 @@ format = "municipal_table"
 file = "kommunal/sh_1998.xlsx"
 state_prefix = "010"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 1998 in Schleswig-Holstein – Kreiswahl nach Gemeinden (aufbewahrte Kopie)"
+title = "Kommunalwahlen 1998 in Schleswig-Holstein – Kreiswahl nach Gemeinden (Übertragung des Berichts)"
 official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_1998.xlsx"
 sha256 = "7efa7c5cbe318aae55fb4191ed5e36788428426cfc3290b680bfc2415a8bd98f"
 retrieved_on = 2026-12-29
 licence = "other-closed"
-channel = "mirror"
+channel = "transcribed"
 role = "primary"
-note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; die in der Datei vertauschten Spaltenköpfe FDP/GRÜNE/PDS wurden anhand des gedruckten Statistischen Berichts B VII 3/5 1998 T1 (S. 66–67) auf GRÜNE/F.D.P./STATT berichtigt, womit alle Zahlen für Malente (8.700 / 5.530 / 5.416; SPD 2.263, CDU 2.167, F.D.P. 396, GRÜNE 248, Wählergruppen 342) übereinstimmen.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; swapped FDP/GRÜNE/PDS column headings in the copy were restored to GRÜNE/F.D.P./STATT from printed report B VII 3/5 1998 T1 (pp. 66–67), matching every figure for Malente (8,700 / 5,530 / 5,416; SPD 2,263, CDU 2,167, F.D.P. 396, GRÜNE 248, Wählergruppen 342)." }
+note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 1998 T1, weil keine maschinenlesbare Datei des Amtes online vorliegt; die aus 2003 übernommenen Spaltenköpfe FDP/GRÜNE/PDS wurden anhand des Scans von B VII 3/5 1998 T1 (S. 66–67) auf GRÜNE/F.D.P./STATT berichtigt, womit alle Zahlen der Zeile Malente (8.700 / 5.530 / 5.416; SPD 2.263, CDU 2.167, F.D.P. 396, GRÜNE 248, Wählergruppen 342) übereinstimmen.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 1998 T1 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; the 2003 FDP/GRÜNE/PDS column headings in the transcription were restored to GRÜNE/F.D.P./STATT from the scan of B VII 3/5 1998 T1 (pp. 66–67), matching every figure on Malente's row (8,700 / 5,530 / 5,416; SPD 2,263, CDU 2,167, F.D.P. 396, GRÜNE 248, Wählergruppen 342)." }
 
 [[election]]
 slug = "bundestagswahl-1998"
@@ -263,14 +263,14 @@ format = "municipal_table"
 file = "kommunal/sh_2003.xlsx"
 state_prefix = "010"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 2003 in Schleswig-Holstein – Kreiswahl nach Gemeinden (aufbewahrte Kopie)"
+title = "Kommunalwahlen 2003 in Schleswig-Holstein – Kreiswahl nach Gemeinden (Übertragung des Berichts)"
 official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_2003.xlsx"
 sha256 = "c5c749310a55d0cf5e6387a1a01d3c52ade7a9a842f1900f5da9b9081156e607"
 retrieved_on = 2026-12-29
 licence = "other-closed"
-channel = "mirror"
+channel = "transcribed"
 role = "primary"
-note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; alle Zahlen für Malente (8.757 Wahlberechtigte, 4.779 Wählerinnen und Wähler, 4.721 gültige Stimmen) sowie alle Landessummen stimmen exakt mit dem gedruckten Statistischen Bericht B VII 3/5 2003 T1 (Tab. 1.1 S. 5 und S. 66–67) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; all figures for Malente (8,757 entitled, 4,779 voters, 4,721 valid votes) and every statewide total agree to the vote with printed statistical report B VII 3/5 2003 T1 (table 1.1 p. 5 and pp. 66–67)." }
+note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 2003 T1, weil keine maschinenlesbare Datei des Amtes online vorliegt; alle Zahlen der Zeile Malente (8.757 Wahlberechtigte, 4.779 Wählerinnen und Wähler, 4.721 gültige Stimmen) sowie alle Landessummen wurden an B VII 3/5 2003 T1 (Tab. 1.1 S. 5 und S. 66–67) geprüft und stimmen exakt überein.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 2003 T1 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; every figure on Malente's row (8,757 entitled, 4,779 voters, 4,721 valid votes) and every statewide total were verified against B VII 3/5 2003 T1 (table 1.1 p. 5 and pp. 66–67) and agree to the vote." }
 
 [[election]]
 slug = "landtagswahl-2005"

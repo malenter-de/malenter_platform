@@ -1,18 +1,21 @@
-# Kept copies of official Schleswig-Holstein state and county election files
-# (1994 to 2013) held by the GERDA research archive (awiedem/german_election_data,
-# commit 5d042a48) because Statistisches Amt für Hamburg und Schleswig-Holstein
-# does not serve these older raw files online. Only raw files of the office are
-# loaded; GERDA's own compiled tables are never used.
+# Kept copies of official Schleswig-Holstein election files (state 1996, 2000,
+# 2012; county 2013) and 2024 Excel transcriptions of the printed official
+# county reports B VII 3/5 (1994, 1998, 2003) held in the GERDA research archive
+# (awiedem/german_election_data, commit 5d042a48) because Statistisches Amt für
+# Hamburg und Schleswig-Holstein does not serve these older tables online.
+# GERDA's own harmonized/compiled analysis tables are never used; every loaded
+# file is verified on Malente's rows against the official printed reports or
+# county result pages.
 # Archived in the dataset catalogue as GERDA/WAHLDATEIEN_SH (~/code/infra/datasets).
 id = "wahlen_gerda"
 dataset = "wahlen"
 # What the loader records about the source in core.source. German, as the
 # publisher names itself (Statistisches Landesamt Schleswig-Holstein merged into
 # Statistisches Amt für Hamburg und Schleswig-Holstein in 2004).
-title = "Wahlen in Schleswig-Holstein – aufbewahrte Kopien amtlicher Dateien (GERDA, Commit 5d042a48)"
+title = "Wahlen in Schleswig-Holstein – aufbewahrte Dateien und Berichtsübertragungen (GERDA, Commit 5d042a48)"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://github.com/awiedem/german_election_data/tree/5d042a48"
-terms = "Raw files of Statistisches Amt für Hamburg und Schleswig-Holstein / Statistisches Landesamt Schleswig-Holstein kept by GERDA (commit 5d042a48); checked against official printed reports and county pages."
+terms = "Kept copies of older raw files of Statistisches Amt für Hamburg und Schleswig-Holstein (state 1996, 2000, 2012; county 2013) and 2024 Excel transcriptions of printed reports B VII 3/5 (county 1994, 1998, 2003) from GERDA (commit 5d042a48); verified on Malente's rows against official printed reports and county pages."
 
 [manual_check]
 month = 10

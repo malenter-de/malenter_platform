@@ -18,10 +18,11 @@ export function isArchiveHost(rawUrlOrHost: string): boolean {
 
 /**
  * Format a source link's visible label: mirrored copies read
- * "Aufbewahrte Kopie auf <host> öffnen" / "Open kept copy on <host>" and
- * archived hosts read "Archivierte amtliche Seite (<host>)" /
- * "Archived official page (<host>)" instead of presenting either as the
- * publisher's official original address.
+ * "Aufbewahrte Kopie auf <host> öffnen" / "Open kept copy on <host>",
+ * transcriptions read "Übertragung auf <host> öffnen" /
+ * "Open transcription on <host>", and archived hosts read
+ * "Archivierte amtliche Seite (<host>)" / "Archived official page (<host>)"
+ * instead of presenting any of them as the publisher's official original address.
  */
 export function formatSourceLinkLabel(
 	rawUrl: string,
@@ -32,6 +33,9 @@ export function formatSourceLinkLabel(
 	const host = urlHost(rawUrl);
 	if (channel === "mirror") {
 		return fill(copy[locale].sources.openMirror, { host });
+	}
+	if (channel === "transcribed") {
+		return fill(copy[locale].sources.openTranscribed, { host });
 	}
 	if (isArchiveHost(host)) {
 		return fill(copy[locale].sources.archivedPageLink, { host });
