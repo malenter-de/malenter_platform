@@ -111,8 +111,6 @@ export const findingsEn: FindingsCopy = {
 		ppFoldSummary: "What are percentage points?",
 		ppFoldText:
 			"Percentage points measure the difference between two percentages: a share rising from 20.0% to 25.0% is a change of +5.0 percentage points. Changes are calculated from exact vote counts; checking with rounded shares can differ by a tenth.",
-		scaleAria: "Scale from 0 to {max} percent",
-		changeScaleAria: "Change scale from {min} to {max}",
 		factsPrevTurnout: "In the {year} election",
 		factsInvalidValidSub: "{valid} valid votes",
 		factsInvalidValidSummedSub: "{valid} valid votes (summed)",

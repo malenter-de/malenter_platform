@@ -21,7 +21,6 @@ interface Props {
 	phonePartyLegend: string;
 	csvLabel: string;
 	csvMeta: string;
-	csvIncludesFoldedNote?: string;
 	missingYardstickSegments?: readonly TermTextSegment[];
 	embedded?: boolean;
 	dataLang?: string;
@@ -38,7 +37,6 @@ const {
 	phonePartyLegend,
 	csvLabel,
 	csvMeta,
-	csvIncludesFoldedNote,
 	missingYardstickSegments,
 	embedded = false,
 	dataLang,
@@ -239,7 +237,4 @@ function fillPlace(tpl: string, place: string): string {
 		<a class="text-link" href={model.csvHref} download={model.csvFileName} data-csv-download>{csvLabel}</a>
 		<span class="csv-meta">{csvMeta}</span>
 	</p>
-	{#if model.csvIncludesFolded && csvIncludesFoldedNote}
-		<p class="places-note" data-csv-folded-note>{csvIncludesFoldedNote}</p>
-	{/if}
 </div>

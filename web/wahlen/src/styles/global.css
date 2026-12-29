@@ -180,8 +180,6 @@
 }
 
 @media (forced-colors: active) {
-	.bar-mark,
-	.bar-fill,
 	.seat-segment,
 	.row-dot,
 	.seat-mark-fill,
@@ -193,7 +191,6 @@
 		forced-color-adjust: none;
 	}
 
-	.bar-track-wrap,
 	.seat-bar,
 	.badge,
 	.filter-link,

@@ -109,8 +109,6 @@ export const findingsDe = {
 		ppFoldSummary: "Was sind Prozentpunkte?",
 		ppFoldText:
 			"Prozentpunkte zeigen den Unterschied zwischen zwei Prozentzahlen: Steigt ein Anteil von 20,0 % auf 25,0 %, sind das +5,0 Prozentpunkte. Gerechnet wird mit den genauen Stimmenzahlen; beim Nachrechnen mit gerundeten Anteilen kann ein Zehntel abweichen.",
-		scaleAria: "Skala von 0 bis {max} Prozent",
-		changeScaleAria: "Veränderungsskala von {min} bis {max}",
 		factsPrevTurnout: "Bei der Wahl {year}",
 		factsInvalidValidSub: "{valid} gültige Stimmen",
 		factsInvalidValidSummedSub: "{valid} gültige Stimmen (aufaddiert)",
