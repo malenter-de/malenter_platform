@@ -5,7 +5,6 @@ import type { ChartsCopy } from "./charts-de.ts";
 
 export const chartsEn: ChartsCopy = {
 	readoutNoChange: "–",
-	announceYear: "{title}: {summary}",
 	glSlotNew: "new",
 	glSlotReturned: "back",
 	glSlotNotStated: "not stated",

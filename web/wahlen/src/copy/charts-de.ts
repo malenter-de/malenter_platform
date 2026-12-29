@@ -3,7 +3,6 @@
 
 export const chartsDe = {
 	readoutNoChange: "–",
-	announceYear: "{title}: {summary}",
 	glSlotNew: "neu",
 	glSlotReturned: "wieder dabei",
 	glSlotNotStated: "keine Angabe",
