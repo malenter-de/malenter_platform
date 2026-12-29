@@ -433,6 +433,70 @@ def test_intra_municipality_postal_overflow_in_prev_election_names_previous_elec
             ),
         ),
     )
+    # Following election on basis="all": place A's share comparison against 2012 comes alive,
+    # while its turnout series breaks with the reason for 2012's withheld turnout.
+    e_2016_all = helpers.make_election(
+        "landtagswahl-2016",
+        kind="state",
+        election_date=date(2016, 5, 8),
+        units=(
+            _bb_unit(
+                helpers.invented_ars,
+                "1",
+                postal_mode="included",
+                entitled=360,
+                with_card=30,
+                voters=240,
+                voters_postal=25,
+                votes=((1, 130), (2, 108)),
+                source_ref="p16:r2",
+            ),
+            _bb_unit(
+                helpers.invented_ars,
+                "2",
+                postal_mode="included",
+                entitled=330,
+                with_card=30,
+                voters=220,
+                voters_postal=25,
+                votes=((1, 110), (2, 108)),
+                source_ref="p16:r3",
+            ),
+        ),
+    )
+    data_all = prepare_wahlen_data(
+        release=helpers.test_release,
+        area=helpers.invented_area,
+        elections=(e_2009, e_2012, e_2016_all),
+        places_config=pl,
+        party_registry=BASE_REG,
+    )
+    det_16 = get_election(data_all, helpers.invented_ars, "landtagswahl-2016")
+    place_a_all = get_place(data_all, helpers.invented_ars, "a")
+    wahlen_validator.validate("getElection", "/test/getElection", det_16)
+    wahlen_validator.validate("getPlace", "/test/getPlace", place_a_all)
+
+    pa_16 = next(p for p in det_16["places"] if p["slug"] == "a")
+    assert pa_16["basis"] == "all"
+    assert pa_16["contests"][0]["options"][0]["comparison"]["with"] == "landtagswahl-2012"
+    cdu_pts_all = next(
+        s["points"] for s in place_a_all["kinds"][0]["series"] if s["party"]["key"] == "cdu"
+    )
+    assert next(pt for pt in cdu_pts_all if pt["election"] == "landtagswahl-2012")["joined"] is True
+    assert next(pt for pt in cdu_pts_all if pt["election"] == "landtagswahl-2016")["joined"] is True
+    turnout_pts = place_a_all["kinds"][0]["turnout"]["points"]
+    t_12 = next(pt for pt in turnout_pts if pt["election"] == "landtagswahl-2012")
+    t_16 = next(pt for pt in turnout_pts if pt["election"] == "landtagswahl-2016")
+    assert t_12["turnout"]["turnout_percent"] is None
+    assert t_12["joined"] is False
+    assert t_12["break_reason"] is not None
+    assert "Briefwahlstimmen" in t_12["break_reason"]["de"]
+    assert t_16["joined"] is False
+    assert t_16["break_reason"] is not None
+    assert "vorherigen Wahl" in t_16["break_reason"]["de"]
+
+    # Following election on basis="ballot_box" (2017): place A gets different-basis reason,
+    # never claiming 2017 shares are not calculated.
     data = prepare_wahlen_data(
         release=helpers.test_release,
         area=helpers.invented_area,
@@ -453,11 +517,8 @@ def test_intra_municipality_postal_overflow_in_prev_election_names_previous_elec
     assert reason_17 is not None
     assert "werden für diesen Ort nicht berechnet" not in reason_17["de"]
     assert "are not calculated for this place" not in reason_17["en"]
-    assert "vorherigen Wahl" in reason_17["de"] or "Zählgrundlage" in reason_17["de"]
-    assert (
-        "previous election" in reason_17["en"].lower()
-        or "counting basis" in reason_17["en"].lower()
-    )
+    assert "Zählgrundlage" in reason_17["de"]
+    assert "counting basis" in reason_17["en"].lower()
 
     # Same on /ort/a/ series point for 2017.
     cdu_series_pts = next(

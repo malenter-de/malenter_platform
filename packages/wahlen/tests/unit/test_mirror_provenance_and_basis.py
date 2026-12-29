@@ -16,7 +16,6 @@ from wahlen.instance import _parse_sources_toml as parse_sources_toml
 from wahlen.math_rules import (
     READER_NOTE_COLLECTS_OTHER_POSTAL,
     READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
-    REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
     REASON_OTHER_MUNICIPALITY_POSTAL,
 )
 from wahlen.model import (
@@ -261,16 +260,15 @@ def test_intra_municipality_postal_overflow_keeps_municipality_all_and_withholds
     assert READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW.to_dict() in det["notes"]
     assert READER_NOTE_COLLECTS_OTHER_POSTAL.to_dict() not in det["notes"]
 
-    # Place A (district 1) is withheld with the true reason; Place B stays basis="all" & compared.
+    # Place A (district 1) keeps basis="all" with shares and comparison live,
+    # withholding turnout alone with the intra-municipality overflow reason.
+    # Place B stays basis="all" with turnout, shares, and comparison.
     pa = next(p for p in det["places"] if p["slug"] == "a")
     pb = next(p for p in det["places"] if p["slug"] == "b")
-    assert pa["basis"] == "unknown"
+    assert pa["basis"] == "all"
     assert pa["contests"][0]["turnout"]["turnout_percent"] is None
-    assert pa["contests"][0]["options"][0]["comparison"]["with"] is None
-    assert (
-        pa["contests"][0]["options"][0]["comparison"]["reason"]
-        == REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW.to_dict()
-    )
+    assert all(o["share_percent"] is not None for o in pa["contests"][0]["options"])
+    assert pa["contests"][0]["options"][0]["comparison"]["with"] == "landtagswahl-2009"
     assert pb["basis"] == "all"
     assert pb["contests"][0]["turnout"]["turnout_percent"] == 67.6
     assert pb["contests"][0]["options"][0]["comparison"]["with"] == "landtagswahl-2009"

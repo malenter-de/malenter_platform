@@ -125,3 +125,50 @@ test("Findings 2 & 7: mirror and transcribed sources show their note and neither
 		await rm(outDir, { recursive: true, force: true });
 	}
 });
+
+test("Finding 2 (round 2): election where every place is basis='all' and one place withholds turnout says neither 'nur an der Urne' nor 'gemischt'", async () => {
+	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "wahlen-overflow-all-"));
+	const apiCopy = path.join(tmpRoot, "api");
+	const outDir = path.join(pkgRoot, `.astro/test-dist-overflow-${process.pid}`);
+	try {
+		await cp(fixtureApiDir, apiCopy, { recursive: true });
+		const grwPath = path.join(apiCopy, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
+		const grw = JSON.parse(await readFile(grwPath, "utf8"));
+		// Set every place to basis='all', withhold turnout_percent on the first place while keeping its shares,
+		// and attach the intra-municipality overflow reader note.
+		const overflowNote = {
+			de: "Mindestens ein Wahlbezirk weist mehr Briefwahlstimmen als eigene Wahlscheine aus, während die Wahlscheine der gesamten Gemeinde alle Briefwahlstimmen abdecken. Das Gemeindeergebnis und alle Orte umfassen die Briefwahlstimmen; für den betroffenen Ort wird die Wahlbeteiligung wegen der höheren Zahl an Briefwahlstimmen nicht berechnet, die Stimmenanteile und Vergleiche bleiben ausgewiesen.",
+			en: "At least one polling district records more postal votes than its own polling cards, while the municipality's total polling cards cover all postal votes. The municipality result and all places include postal votes; turnout is withheld for the affected place because postal votes exceed its own polling cards, while vote shares and comparisons remain shown.",
+		};
+		for (const [idx, place] of grw.places.entries()) {
+			place.basis = "all";
+			for (const c of place.contests) {
+				c.turnout.basis = "all";
+				if (idx === 0) {
+					c.turnout.turnout_percent = null;
+					c.turnout.with_card_percent = null;
+				}
+			}
+		}
+		grw.notes = [...(grw.notes ?? []), overflowNote];
+		await writeFile(grwPath, JSON.stringify(grw), "utf8");
+
+		const res = runWahlenBuild(apiCopy, outDir, {
+			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+		});
+		assert.equal(res.status, 0, `wahlen build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const deHtml = await readFile(path.join(outDir, "wahl/gemeindewahl-2023/index.html"), "utf8");
+		const enHtml = await readFile(path.join(outDir, "en/election/gemeindewahl-2023/index.html"), "utf8");
+		assert.doesNotMatch(deHtml, /nur an der Urne/, "DE page must not claim places counted at ballot box only");
+		assert.doesNotMatch(deHtml, /gemischt \(Urne \/ gesamt\)/, "DE page must not claim mixed place bases");
+		assert.doesNotMatch(deHtml, /Gezählt: gemischt/, "DE page must not claim mixed counting basis");
+		assert.doesNotMatch(enHtml, /ballot box only/, "EN page must not claim places counted at ballot box only");
+		assert.doesNotMatch(enHtml, /mixed \(ballot box \/ all\)/, "EN page must not claim mixed place bases");
+		assert.ok(deHtml.includes(overflowNote.de), "DE page must render the intra-municipality turnout note");
+		assert.ok(enHtml.includes(overflowNote.en), "EN page must render the intra-municipality turnout note");
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+		await rm(outDir, { recursive: true, force: true });
+	}
+});
