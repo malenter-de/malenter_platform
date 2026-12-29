@@ -102,6 +102,7 @@ export interface TrendPanelsModel {
 	readonly timeline: readonly TrendTimelineSlotInput[];
 	readonly steps: readonly TrendElectionStep[];
 	readonly panels: readonly TrendPanelItem[];
+	readonly ownLegendText: string;
 	readonly hasMunicipalityLine: boolean;
 	readonly municipalityLegendText: string | null;
 	readonly referenceLegendItems: readonly TrendLegendRef[];

@@ -338,4 +338,67 @@ const gaps = history.gaps.map((g) => ({
 	color: var(--muted);
 	max-width: 72ch;
 }
+
+.tp-elections-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.tp-election-item {
+	padding-block: 0.5rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	display: grid;
+	gap: 0.14rem;
+}
+
+.tp-election-item:last-child {
+	border-bottom: 0;
+}
+
+.tp-election-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.75rem;
+	color: var(--blue);
+	font-size: 0.94rem;
+	font-weight: 620;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
+}
+
+.tp-election-link:hover {
+	color: var(--blue-hover);
+}
+
+.tp-election-top {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.15rem 0.7rem;
+	font-size: 0.84rem;
+	color: var(--ink);
+}
+
+.tp-election-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	white-space: nowrap;
+}
+
+.tp-election-meta {
+	margin: 0;
+	font-size: 0.82rem;
+	color: var(--muted);
+}
+
+@media (min-width: 60rem) {
+	.tp-elections-list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 2.25rem;
+	}
+}
 </style>

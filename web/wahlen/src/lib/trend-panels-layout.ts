@@ -83,7 +83,8 @@ export interface LayoutTrendLine {
 export interface LayoutTrendFirstLabel {
 	readonly text: string;
 	readonly xPct: number;
-	readonly bottomPct: number;
+	readonly topPct: number | null;
+	readonly bottomPct: number | null;
 	readonly align: "start" | "center" | "end";
 }
 
@@ -294,12 +295,18 @@ export function computeTrendShareLayout(
 		if (firstOwnPt && firstOwnPt.value !== null && own.points.length > 0) {
 			const firstPlaced = own.points[0];
 			const xPct = round2((firstPlaced.x / SHARE_W) * 100);
-			const rawBottomPct = ((SHARE_H - firstPlaced.y) / SHARE_H) * 100 + 11;
-			const bottomPct = round2(Math.max(14, Math.min(86, rawBottomPct)));
 			const align: "start" | "center" | "end" = xPct <= 18 ? "start" : xPct >= 82 ? "end" : "center";
+			// Place below the first dot when the dot sits in the upper 45% of the plot so the
+			// label never protrudes above .tp-plot into the reference caption (.tp-refs).
+			const placeBelow = firstPlaced.y < plotTop + plotHeight * 0.45;
+			const topPct = placeBelow ? round2(Math.min(62, (firstPlaced.y / SHARE_H) * 100 + 9)) : null;
+			const bottomPct = placeBelow
+				? null
+				: round2(Math.max(14, Math.min(62, ((SHARE_H - firstPlaced.y) / SHARE_H) * 100 + 10)));
 			firstLabel = {
 				text: firstOwnPt.valueText,
 				xPct: align === "start" ? 0 : align === "end" ? 100 : xPct,
+				topPct,
 				bottomPct,
 				align,
 			};

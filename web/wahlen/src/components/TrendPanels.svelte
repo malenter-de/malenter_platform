@@ -277,7 +277,9 @@ function isSquare(shape: MarkerShape): boolean {
 							{#if geom.firstLabel}
 								<span
 									class={`tp-first-lb is-${geom.firstLabel.align} tnum`}
-									style={`left:${geom.firstLabel.xPct}%;bottom:${geom.firstLabel.bottomPct}%`}
+									style={geom.firstLabel.topPct !== null
+										? `left:${geom.firstLabel.xPct}%;top:${geom.firstLabel.topPct}%`
+										: `left:${geom.firstLabel.xPct}%;bottom:${geom.firstLabel.bottomPct}%`}
 								>
 									{geom.firstLabel.text}
 								</span>
@@ -295,6 +297,12 @@ function isSquare(shape: MarkerShape): boolean {
 		</ul>
 
 		<p class="tp-legend" data-trend-legend>
+			<span class="tp-legend-item" data-trend-legend-own>
+				<svg class="tp-legend-svg" viewBox="0 0 24 6" width="24" height="6" aria-hidden="true" focusable="false">
+					<line class="tp-legend-own" x1="1" y1="3" x2="23" y2="3" />
+				</svg>
+				<span>{model.ownLegendText}</span>
+			</span>
 			{#if model.municipalityLegendText}
 				<span class="tp-legend-item" data-trend-legend-muni>
 					<svg class="tp-legend-svg" viewBox="0 0 24 6" width="24" height="6" aria-hidden="true" focusable="false">

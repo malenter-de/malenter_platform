@@ -506,6 +506,7 @@ function buildCoreTrendModel(params: {
 		timeline: timelineSlots,
 		steps,
 		panels,
+		ownLegendText: fill(tr.legendOwn, { area: ownAreaName }),
 		hasMunicipalityLine,
 		municipalityLegendText: hasMunicipalityLine
 			? fill(tr.legendMunicipality, { municipality: municipalityName })
