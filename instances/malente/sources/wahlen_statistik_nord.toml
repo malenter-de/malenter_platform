@@ -112,7 +112,7 @@ skip_reason = "Companion field-description PDF for DatenK2008Wb.xls."
 
 [[load.documents]]
 path = "kommunal-2013/SH_KW_2013_Endg_Bericht_Internet.pdf"
-skip_reason = "Statistical report PDF (2013 local elections); documented gap in elections/gaps.toml."
+skip_reason = "Statistical report PDF (2013 local elections); reference documentation, not a tabular data file."
 
 [[load.documents]]
 path = "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx"
@@ -152,7 +152,7 @@ skip_reason = "Companion field-description PDF for DatenL2009Wb.xls."
 
 [[load.documents]]
 path = "landtag-2012/InfodatL2012.pdf"
-skip_reason = "Field-description PDF for 2012 state election; results file is a documented gap in elections/gaps.toml."
+skip_reason = "Field-description PDF for 2012 state election; the district workbook is loaded from wahlen_gerda (kept copy)."
 
 [[load.documents]]
 path = "landtag-2017/LTW2017_e_Inter_Down_5.csv"

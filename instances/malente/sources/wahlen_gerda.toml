@@ -1,0 +1,80 @@
+# Kept copies of official Schleswig-Holstein state and county election files
+# (1994 to 2013) held by the GERDA research archive (awiedem/german_election_data,
+# commit 5d042a48) because Statistisches Amt für Hamburg und Schleswig-Holstein
+# does not serve these older raw files online. Only raw files of the office are
+# loaded; GERDA's own compiled tables are never used.
+# Archived in the dataset catalogue as GERDA/WAHLDATEIEN_SH (~/code/infra/datasets).
+id = "wahlen_gerda"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself (Statistisches Landesamt Schleswig-Holstein merged into
+# Statistisches Amt für Hamburg und Schleswig-Holstein in 2004).
+title = "Wahlen in Schleswig-Holstein – aufbewahrte Kopien amtlicher Dateien (GERDA, Commit 5d042a48)"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+address = "https://github.com/awiedem/german_election_data/tree/5d042a48"
+terms = "Raw files of Statistisches Amt für Hamburg und Schleswig-Holstein / Statistisches Landesamt Schleswig-Holstein kept by GERDA (commit 5d042a48); checked against official printed reports and county pages."
+
+[manual_check]
+month = 10
+reason = "Pinned snapshot of older statistical-office files kept by GERDA (commit 5d042a48); replace a kept copy with an official primary release whenever Statistikamt Nord republishes it."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_gerda.toml"
+catalogue = "GERDA/WAHLDATEIEN_SH"
+
+[load]
+archive = "gerda"
+order = 95
+
+[[load.documents]]
+path = "kommunal/sh_1994.xlsx"
+fetched_at = "2026-12-29"
+
+[[load.documents]]
+path = "kommunal/sh_1998.xlsx"
+fetched_at = "2026-12-29"
+
+[[load.documents]]
+path = "kommunal/sh_2003.xlsx"
+fetched_at = "2026-12-29"
+
+[[load.documents]]
+path = "kommunal/sh_gemeindewahlen_1994.xlsx"
+skip_reason = "Duplicate copy of kommunal/sh_1994.xlsx; compared against sh_1994.xlsx (identical on Malente's row)."
+
+[[load.documents]]
+path = "kommunal/sh_gemeindewahlen_1998.xlsx"
+skip_reason = "Duplicate copy of kommunal/sh_1998.xlsx with additional OCR corruption in other municipalities; compared against sh_1998.xlsx (identical on Malente's row)."
+
+[[load.documents]]
+path = "kommunal/sh_gemeindewahlen_2003.xlsx"
+skip_reason = "Duplicate copy of kommunal/sh_2003.xlsx; compared against sh_2003.xlsx (identical on Malente's row)."
+
+[[load.documents]]
+path = "kommunal/sh_gemeindewahlen_2013.xlsx"
+fetched_at = "2026-12-29"
+
+[[load.documents]]
+path = "landtag/README SH LTW 1996- 2005.docx"
+skip_reason = "Companion notes of the archive on state election files 1996 to 2005, not a tabular data file."
+
+[[load.documents]]
+path = "landtag/README SH LTW 2012 - 22.docx"
+skip_reason = "Companion notes of the archive on state election files 2012 to 2022, not a tabular data file."
+
+[[load.documents]]
+path = "landtag/Schleswig-Holstein_1996_Landtagswahl_Infodat.doc"
+skip_reason = "Companion field-description document (Datensatzbeschreibung) for the 1996 state election file."
+
+[[load.documents]]
+path = "landtag/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx"
+fetched_at = "2026-12-29"
+
+[[load.documents]]
+path = "landtag/Schleswig-Holstein_2000_Landtagswahl.xls"
+fetched_at = "2026-12-29"
+
+[[load.documents]]
+path = "landtag/Schleswig-Holstein_2012_Landtag.xls"
+fetched_at = "2026-12-29"

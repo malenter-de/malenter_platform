@@ -24,6 +24,7 @@ kind = "voter_group"
 aliases = ["\"für Malente\"", "für Malente"]
 
 # Printed as "FWG" in KW2013/wahl.html (Kreis Ostholstein),
+# as "FWG (Ostholstein)" in sh_gemeindewahlen_2013.xlsx (GERDA copy of Statistikamt Nord),
 # as "Freie Wählergemeinschaft" in SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_ergänzt.xlsx,
 # and as "Freie Wählergemeinschaft (FWG)" in KW_2018_Endgueltiger_Bericht_Korrektur3.pdf (Statistikamt Nord).
 [[party]]
@@ -31,7 +32,7 @@ key = "fwg-ostholstein"
 short_name = "FWG"
 name = "Freie Wählergemeinschaft"
 kind = "voter_group"
-aliases = ["FWG", "Freie Wählergemeinschaft"]
+aliases = ["FWG", "FWG (Ostholstein)", "Freie Wählergemeinschaft"]
 
 # Printed as "UMB" in GW2008/malente.htm (Kreis Ostholstein); kept verbatim without expanding the abbreviation.
 [[party]]

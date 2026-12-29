@@ -1,8 +1,8 @@
-"""Real-archive PostgreSQL round-trip test for all 36 archived Malente election files.
+"""Real-archive PostgreSQL round-trip test for all 43 archived Malente election files.
 
-Skipped when ``MALENTER_TEST_DATABASE_URL`` or any of the six election
+Skipped when ``MALENTER_TEST_DATABASE_URL`` or any of the seven election
 archive environment variables are unset. Automatically selected by
-``just test-archive`` when all six archives (and Postgres) are available.
+``just test-archive`` when all seven archives (and Postgres) are available.
 """
 
 from __future__ import annotations
@@ -35,10 +35,11 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
     kreis_oh_archive: Path,
     kreis_ploen_archive: Path,
     malente_archive: Path,
+    gerda_archive: Path,
     tmp_path: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    """Req. 5 & 11: loading all 36 Malente archive files into Postgres freezes byte-for-byte equal."""
+    """Req. 5 & 11: loading all 43 Malente archive files into Postgres freezes byte-for-byte equal."""
     _ = sandbox_worker_if_no_bwrap
     db.upgrade(database_url, "head")
 
@@ -49,6 +50,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         "kreis_oh": kreis_oh_archive,
         "kreis_ploen": kreis_ploen_archive,
         "malente_de": malente_archive,
+        "gerda": gerda_archive,
     }
     source_order = (
         ("wahlen_bundeswahlleiterin", federal_archive),
@@ -57,6 +59,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         ("wahlen_kreis_ostholstein", kreis_oh_archive),
         ("wahlen_kreis_ploen", kreis_ploen_archive),
         ("wahlen_gemeinde_malente", malente_archive),
+        ("wahlen_gerda", gerda_archive),
     )
 
     loaded: list[tuple[str, Path, str]] = []
@@ -78,7 +81,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
                 assert res.action == "inserted", f"{source_id}:{doc['path']}"
                 loaded.append((source_id, arch_root / doc["path"], doc["fetched_at"]))
 
-        assert len(loaded) == 36
+        assert len(loaded) == 43
 
         # A second load of every file finds nothing to change.
         for source_id, file_path, fetched_at in loaded:
@@ -117,7 +120,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         written_db = freeze_from_db(conn, MALENTE_INSTANCE, out_db)
         written_files = freeze_instance(MALENTE_INSTANCE, archives, out_files)
 
-    assert len(written_db) == 53
+    assert len(written_db) == 58
     assert [p.relative_to(out_db) for p in written_db] == [
         p.relative_to(out_files) for p in written_files
     ]

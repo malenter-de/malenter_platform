@@ -58,9 +58,9 @@ def clean(label: str) -> str:
 
 
 def whole(text: str) -> int | None:
-    """Read a printed count (``9.134`` is nine thousand; ``-125`` in correction rows); ``None`` when empty."""
+    """Read a printed count (``9.134`` is nine thousand; ``-125`` in correction rows); ``None`` when empty or dash."""
     text = text.strip()
-    if not text:
+    if not text or text in ("-", "–", "—", "_"):
         return None
     if not re.fullmatch(r"-?(\d+|\d{1,3}(\.\d{3})+)", text):
         raise ValueError(f"not a count: {text!r}")
@@ -264,11 +264,11 @@ def xlsx_sheets(path: Path) -> dict[str, list[list[str]]]:
 
 
 def xls_rows(path: Path) -> list[list[str]]:
-    """The rows of an old XLS workbook, converted by catdoc's ``xls2csv``."""
+    """The rows of an old XLS workbook's first sheet, converted by catdoc's ``xls2csv``."""
     text = subprocess.run(
         ["xls2csv", "-s", "cp1252", "-d", "utf-8", str(path)], capture_output=True, check=True
     ).stdout.decode("utf-8")
-    return list(csv.reader(io.StringIO(text.replace("\f", ""), newline="")))
+    return list(csv.reader(io.StringIO(text.split("\f", 1)[0], newline="")))
 
 
 def _cell(row: list[str], index: int) -> str:
@@ -421,6 +421,18 @@ def read_group_total(rows: list[list[str]], layout: dict) -> Source:
     }
     total = Row("", "total", False, {layout["kind"]: _figures(turnout, votes)})
     return Source(totals=[total], seats=seats)
+
+
+def read_summary_total(rows: list[list[str]], layout: dict) -> Source:
+    """A municipality-per-row summary table with explicit column letters and dashes for None."""
+    col_i = column_index(layout["match"]["column"])
+    want = layout["equals"].strip()
+    row = next(r for r in rows if _cell(r, col_i).strip() == want)
+    turnout = {k: whole(_cell(row, column_index(v))) for k, v in layout["turnout"].items()}
+    start = column_index(layout["first"])
+    votes = {name: whole(_cell(row, start + i)) for i, name in enumerate(layout["options"])}
+    total = Row("", "total", False, {layout["kind"]: _figures(turnout, votes)})
+    return Source(totals=[total])
 
 
 # --- PC-Wahl pages and scripts ------------------------------------------------

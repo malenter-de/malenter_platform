@@ -42,11 +42,32 @@ missing = "places"
 note = { de = "Bundestagswahl 1990: Die Wahlbezirke sind in der Datei der Bundeswahlleiterin in abweichender Reihenfolge nummeriert; eine Zuordnung zu den Orten ist erst nach Auskunft der Gemeinde möglich.", en = "1990 federal election: the polling districts in the file of Die Bundeswahlleiterin follow a different numbering order; place assignment awaits confirmation from the municipality." }
 
 [[gap]]
+kind = "district_council"
+from = 1994-03-20
+to = 1994-03-20
+missing = "districts"
+note = { de = "Kreistagswahl 1994: Aus dem Statistischen Bericht B VII 3/5 1994 (über eine aufbewahrte Kopie) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "1994 county council election: only the municipality total is available from statistical report B VII 3/5 1994 (via a kept copy); per-district results are not published." }
+
+[[gap]]
 kind = "state_referendum"
 from = 1997-11-30
 to = 1997-11-30
 missing = "votes"
 note = { de = "Volksentscheid 1997: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht (nur Landes- und Kreisergebnisse im Statistischen Monatsheft 1/1998).", en = "1997 state referendum: no official result is published for the municipality (state and county figures only in Statistische Monatshefte 1/1998)." }
+
+[[gap]]
+kind = "district_council"
+from = 1998-03-22
+to = 1998-03-22
+missing = "districts"
+note = { de = "Kreistagswahl 1998: Aus dem Statistischen Bericht B VII 3/5 1998 T1 (über eine aufbewahrte Kopie) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "1998 county council election: only the municipality total is available from statistical report B VII 3/5 1998 T1 (via a kept copy); per-district results are not published." }
+
+[[gap]]
+kind = "municipal_council"
+from = 1998-03-22
+to = 1998-03-22
+missing = "votes"
+note = { de = "Gemeindewahl 1998: Der Statistische Bericht B VII 3/5 1998 T2 nennt nur die 23 Sitze; amtliche Stimmenzahlen sind nicht veröffentlicht.", en = "1998 municipal council election: statistical report B VII 3/5 1998 T2 prints the 23 seats only; official vote counts are not published." }
 
 [[gap]]
 kind = "state_referendum"
@@ -56,18 +77,11 @@ missing = "votes"
 note = { de = "Volksentscheid 1998: Für die Gemeinde ist kein amtliches Ergebnis veröffentlicht (nur Landes- und Kreisergebnisse im Statistischen Monatsheft 11/12 1998).", en = "1998 state referendum: no official result is published for the municipality (state and county figures only in Statistische Monatshefte 11/12 1998)." }
 
 [[gap]]
-kind = "state"
-from = 2000-02-27
-to = 2000-02-27
-missing = "everything"
-note = { de = "Landtagswahl 2000: Keine amtliche Ergebnisdatei online veröffentlicht (nur eine nichtamtliche Kopie in einem Forschungsarchiv bekannt).", en = "2000 state election: no official result file is published online (only an unofficial copy in a research archive is known)." }
-
-[[gap]]
 kind = "district_council"
 from = 2003-03-02
 to = 2003-03-02
-missing = "everything"
-note = { de = "Kreistagswahl 2003: Im Statistischen Bericht B VII 3/5 2003 T1 liegt nur das Gemeindeergebnis vor (noch nicht eingelesen); amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: statistical report B VII 3/5 2003 T1 prints the municipality total only (not read yet); official per-district results are not published." }
+missing = "districts"
+note = { de = "Kreistagswahl 2003: Aus dem Statistischen Bericht B VII 3/5 2003 T1 (über eine aufbewahrte Kopie) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: only the municipality total is available from statistical report B VII 3/5 2003 T1 (via a kept copy); per-district results are not published." }
 
 [[gap]]
 kind = "municipal_council"
@@ -103,13 +117,6 @@ from = 2008-05-25
 to = 2008-05-25
 missing = "votes"
 note = { de = "Bürgermeisterwahl 2008: Auf einer archivierten Seite der Gemeinde ist nur der Stimmenanteil (66,84 %) überliefert; amtliche Stimmenzahlen und Wahlbezirke sind nicht veröffentlicht.", en = "2008 mayoral election: only the winner's share (66.84 %) survives on an archived municipal page; official vote counts and district figures are not published." }
-
-[[gap]]
-kind = "district_council"
-from = 2013-05-26
-to = 2013-05-26
-missing = "districts"
-note = { de = "Kreistagswahl 2013: Amtlich liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nur als nichtamtliche Kopie in einem Forschungsarchiv bekannt.", en = "2013 county council election: only the official municipality total is published; per-district figures exist only as an unofficial copy in a research archive." }
 
 [[gap]]
 kind = "municipal_council"

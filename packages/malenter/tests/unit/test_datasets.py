@@ -85,6 +85,7 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         ("ELECTION_FILES_KREIS_OH_ARCHIVE", ("kreis_oh",)),
         ("ELECTION_FILES_KREIS_PLOEN_ARCHIVE", ("kreis_ploen",)),
         ("ELECTION_FILES_MALENTE_ARCHIVE", ("malente_de",)),
+        ("ELECTION_FILES_GERDA_ARCHIVE", ("gerda",)),
     )
     assert registry.archive_fixtures() == frozenset(
         {
@@ -98,6 +99,7 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
             "kreis_oh_archive",
             "kreis_ploen_archive",
             "malente_archive",
+            "gerda_archive",
         }
     )
     assert registry.workspace_package_dirs(REPO_ROOT) == (

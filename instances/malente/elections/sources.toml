@@ -7,6 +7,7 @@
 # - archive = "kreis_oh":           KREIS_OH/WAHLEN (2026-12-25)
 # - archive = "kreis_ploen":        KREIS_PLOEN/LANDTAGSWAHL (2026-12-25)
 # - archive = "malente_de":         MALENTE_DE/WAHLEN (2026-12-25)
+# - archive = "gerda":              GERDA/WAHLDATEIEN_SH (2026-12-29, commit 5d042a48)
 
 [[election]]
 slug = "bundestagswahl-1980"
@@ -93,6 +94,30 @@ channel = "official"
 role = "primary"
 
 [[election]]
+slug = "kreiswahl-1994"
+kind = "district_council"
+date = 1994-03-20
+round = 1
+title = { de = "Kreistagswahl 1994 (Anteil Malente)", en = "County council election 1994 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[election.source]]
+id = "gerda-kw-1994"
+archive = "gerda"
+format = "municipal_table"
+file = "kommunal/sh_1994.xlsx"
+state_prefix = "010"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Kommunalwahlen 1994 in Schleswig-Holstein – Kreiswahl nach Gemeinden (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_1994.xlsx"
+sha256 = "28358d30944daf882d55a713ebe7eafd0c11de12b787bb66a4106caa9f46f00d"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; alle Zahlen für Malente (8.376 Wahlberechtigte, 5.969 Wählerinnen und Wähler, 5.861 gültige Stimmen) stimmen mit dem gedruckten Statistischen Bericht B VII 3/5 1994 (S. 84–85) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; all figures for Malente (8,376 entitled, 5,969 voters, 5,861 valid votes) agree with printed statistical report B VII 3/5 1994 (pp. 84–85)." }
+
+[[election]]
 slug = "bundestagswahl-1994"
 kind = "federal"
 date = 1994-10-16
@@ -112,6 +137,53 @@ sha256 = "c62c56414bab5a569dc1449fe88193402d7ff90baa822d82eb7832e82d7d83d8"
 retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
+
+[[election]]
+slug = "landtagswahl-1996"
+kind = "state"
+date = 1996-03-24
+round = 1
+title = { de = "Landtagswahl 1996", en = "State election 1996" }
+note = { de = "Bei der Landtagswahl 1996 hatten Wählerinnen und Wähler eine Stimme (Einführung der Zweitstimme erst ab 2000). Die Briefwahlstimmen sind in den einzelnen Wahlbezirken mitgezählt.", en = "In the 1996 state election voters cast a single vote (two-vote ballots were introduced in 2000). Postal votes are included inside each polling district." }
+
+[[election.source]]
+id = "gerda-ltw-1996"
+archive = "gerda"
+format = "state_workbook"
+file = "landtag/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 1996 in Schleswig-Holstein – Ergebnisse der Wahlbezirke (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx"
+sha256 = "6db90106e50720a58bcef4cd1557a97a9d801b42bac7aceed633ec3724891ea7"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; jede Landes-Parteiensumme stimmt exakt mit dem Statistischen Bericht B VII 2/5 05 (Tab. 1.2, S. 7: 2.112.522 Wahlberechtigte, 1.516.309 Wählerinnen und Wähler, SPD 597.751, CDU 559.107) und Malente mit B VII 2/5 1996 (8.448 / 6.309 / 667 Briefwahl) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; every statewide party total agrees to the vote with printed statistical report B VII 2/5 05 (table 1.2, p. 7: 2,112,522 entitled, 1,516,309 voters, SPD 597,751, CDU 559,107) and Malente with B VII 2/5 1996 (8,448 / 6,309 / 667 postal)." }
+
+[[election]]
+slug = "kreiswahl-1998"
+kind = "district_council"
+date = 1998-03-22
+round = 1
+title = { de = "Kreistagswahl 1998 (Anteil Malente)", en = "County council election 1998 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[election.source]]
+id = "gerda-kw-1998"
+archive = "gerda"
+format = "municipal_table"
+file = "kommunal/sh_1998.xlsx"
+state_prefix = "010"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Kommunalwahlen 1998 in Schleswig-Holstein – Kreiswahl nach Gemeinden (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_1998.xlsx"
+sha256 = "7efa7c5cbe318aae55fb4191ed5e36788428426cfc3290b680bfc2415a8bd98f"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; die in der Datei vertauschten Spaltenköpfe FDP/GRÜNE/PDS wurden anhand des gedruckten Statistischen Berichts B VII 3/5 1998 T1 (S. 66–67) auf GRÜNE/F.D.P./STATT berichtigt, womit alle Zahlen für Malente (8.700 / 5.530 / 5.416; SPD 2.263, CDU 2.167, F.D.P. 396, GRÜNE 248, Wählergruppen 342) übereinstimmen.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; swapped FDP/GRÜNE/PDS column headings in the copy were restored to GRÜNE/F.D.P./STATT from printed report B VII 3/5 1998 T1 (pp. 66–67), matching every figure for Malente (8,700 / 5,530 / 5,416; SPD 2,263, CDU 2,167, F.D.P. 396, GRÜNE 248, Wählergruppen 342)." }
 
 [[election]]
 slug = "bundestagswahl-1998"
@@ -135,6 +207,28 @@ channel = "official"
 role = "primary"
 
 [[election]]
+slug = "landtagswahl-2000"
+kind = "state"
+date = 2000-02-27
+round = 1
+title = { de = "Landtagswahl 2000", en = "State election 2000" }
+
+[[election.source]]
+id = "gerda-ltw-2000"
+archive = "gerda"
+format = "state_workbook"
+file = "landtag/Schleswig-Holstein_2000_Landtagswahl.xls"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 2000 in Schleswig-Holstein – Ergebnisse der Wahlbezirke (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_2000_Landtagswahl.xls"
+sha256 = "c09e4f35950b83623242d31aba80bb817fad032b27548446e5915385b1c47896"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; jede Landes-Parteiensumme der Erst- und Zweitstimmen stimmt exakt mit dem gedruckten Statistischen Bericht B VII 2/5 05 (Tab. 1.2, S. 7: Zweitstimmen SPD 630.728, CDU 515.421) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; every statewide first-vote and second-vote party total agrees to the vote with printed statistical report B VII 2/5 05 (table 1.2, p. 7: second votes SPD 630,728, CDU 515,421)." }
+
+[[election]]
 slug = "bundestagswahl-2002"
 kind = "federal"
 date = 2002-09-22
@@ -153,6 +247,30 @@ sha256 = "dcefcc7d43a38cd0f3bac3ffdc80af7f2ec752e2bf94123e939fb7b024234555"
 retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
+
+[[election]]
+slug = "kreiswahl-2003"
+kind = "district_council"
+date = 2003-03-02
+round = 1
+title = { de = "Kreistagswahl 2003 (Anteil Malente)", en = "County council election 2003 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[election.source]]
+id = "gerda-kw-2003"
+archive = "gerda"
+format = "municipal_table"
+file = "kommunal/sh_2003.xlsx"
+state_prefix = "010"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Kommunalwahlen 2003 in Schleswig-Holstein – Kreiswahl nach Gemeinden (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_2003.xlsx"
+sha256 = "c5c749310a55d0cf5e6387a1a01d3c52ade7a9a842f1900f5da9b9081156e607"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; alle Zahlen für Malente (8.757 Wahlberechtigte, 4.779 Wählerinnen und Wähler, 4.721 gültige Stimmen) sowie alle Landessummen stimmen exakt mit dem gedruckten Statistischen Bericht B VII 3/5 2003 T1 (Tab. 1.1 S. 5 und S. 66–67) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; all figures for Malente (8,757 entitled, 4,779 voters, 4,721 valid votes) and every statewide total agree to the vote with printed statistical report B VII 3/5 2003 T1 (table 1.1 p. 5 and pp. 66–67)." }
 
 [[election]]
 slug = "landtagswahl-2005"
@@ -309,6 +427,21 @@ round = 1
 title = { de = "Landtagswahl 2012", en = "State election 2012" }
 
 [[election.source]]
+id = "gerda-ltw-2012"
+archive = "gerda"
+format = "state_workbook"
+file = "landtag/Schleswig-Holstein_2012_Landtag.xls"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 2012 in Schleswig-Holstein – Ergebnisse in den Wahlbezirken (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_2012_Landtag.xls"
+sha256 = "b8ce1b1f14b9f7726a7a9d6384f250f476b0fdfdc355ffe90038ee322d264367"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei von Statistikamt Nord, weil das Amt die Datei nicht mehr online bereitstellt (404); alle 16 Wahlbezirke und das Gesamtergebnis für Malente (8.885 Wahlberechtigte, 5.443 Wählerinnen und Wähler, 5.354 gültige Zweitstimmen) stimmen exakt mit der amtlichen Seite des Kreises Plön (ltw2012.js) überein.", en = "Read from a copy of Statistikamt Nord's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves the file online (404); all 16 polling districts and Malente's total (8,885 entitled, 5,443 voters, 5,354 valid second votes) agree to the vote with the official page of Kreis Plön (ltw2012.js)." }
+
+[[election.source]]
 id = "kp-ltw-2012"
 archive = "kreis_ploen"
 format = "pcwahl_js"
@@ -320,7 +453,7 @@ sha256 = "94265f1459e88aa9416447380684ef31c865b2659e94c4b4a93082856de42776"
 retrieved_on = 2026-12-25
 licence = "other-closed"
 channel = "official"
-role = "primary"
+role = "second_source"
 
 [[election]]
 slug = "kreiswahl-2013"
@@ -329,6 +462,22 @@ date = 2013-05-26
 round = 1
 title = { de = "Kreistagswahl 2013 (Anteil Malente)", en = "County council election 2013 (Malente share)" }
 note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
+
+[[election.source]]
+id = "gerda-kw-2013"
+archive = "gerda"
+format = "state_workbook"
+file = "kommunal/sh_gemeindewahlen_2013.xlsx"
+state_prefix = "010"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Kommunalwahlen 2013 in Schleswig-Holstein – Kreistagswahlen nach Wahlbezirken (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_gemeindewahlen_2013.xlsx"
+sha256 = "743cc048e6ee41b7202b85e1d9be81688fe2f3dc66a924c389cf223599e405e1"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei von Statistikamt Nord, weil das Amt die Wahlbezirksdatei nicht online bereitstellt; die Summe aller 16 Wahlbezirke für Malente (9.163 Wahlberechtigte, 4.285 Wählerinnen und Wähler, 4.198 gültige Stimmen) stimmt exakt mit der amtlichen Seite des Kreises Ostholstein (KW2013/wahl.html) überein.", en = "Read from a copy of Statistikamt Nord's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office does not serve the polling-district file online; the sum of all 16 districts for Malente (9,163 entitled, 4,285 voters, 4,198 valid votes) agrees to the vote with the official page of Kreis Ostholstein (KW2013/wahl.html)." }
 
 [[election.source]]
 id = "koh-kw-2013"
@@ -342,7 +491,7 @@ sha256 = "bcb32cce7000491623b6425d770af06e5171cfb5e8b609c45ceb57337a2f1814"
 retrieved_on = 2026-12-25
 licence = "other-closed"
 channel = "official"
-role = "primary"
+role = "second_source"
 
 [[election]]
 slug = "bundestagswahl-2013"
