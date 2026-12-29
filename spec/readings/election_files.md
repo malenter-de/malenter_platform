@@ -627,23 +627,35 @@ Supported `row_kind` values in `contests[].rows[]`:
 ### Proof checks (every failure raises `ElectionFileError`)
 
 - `report.sha256` and `report.file` match the registered PDF source when supplied.
+- Every row's `pdf_pages` must be a subset of `report.pdf_pages`.
+- County (`district_council`) and municipal (`municipal_council`) transcriptions
+  must carry `evidence.election_kind` with a verbatim `quote` and a positive
+  `pdf_page`.
 - Row `counts` / `seats` / `direct_seats` keys match `headings[]` in exact printed order.
 - Turnout parts (`A1 + A2 + A3 == A`, `B1 + B2a + B2b == B` or `B1 + B2 == B`,
   and `B2a + B2b == B2` whenever voters-with-card sub-columns are printed),
   `voters <= entitled` (non-postal rows), `voters_postal <= voters`,
-  `invalid + valid == voters`, and `sum(option votes) == valid`. A non-postal
-  vote row with an `entitled` heading whose count is `null` must carry a
-  non-empty remark.
+  `voters_with_card <= voters`, `invalid + valid == voters`, and
+  `sum(option votes) == valid`. Whenever the page prints a column for a
+  turnout or ballot figure (`entitled`, `entitled_without_card`,
+  `entitled_with_card`, `voters_without_card`, `invalid`, `voters_postal`, or
+  an unproven `entitled_added`, `voters_with_card`, or
+  `voters_ballot_box_with_card`), a `null` value requires a non-empty remark.
 - Split-table triads (`municipality_ballot_box`, `amt_total`, `amt_postal`)
   verify identical entitled counts (including parts) and
   `ballot_box + postal == amt_total` across every voter, turnout-part,
   ballot, and option column.
 - For seat tables: `sum(option seats) == seats_total`, `sum(direct_seats) == direct_seats_total`,
-  and `direct_seats <= seats` per option.
+  and `direct_seats <= seats` per option. Whenever `direct_seats` is printed,
+  a `null` total or a `null` direct-seat count on an option that won seats
+  requires a non-empty remark.
 - Unless a vote row or reference table explicitly sets `prints_percents = false`
   (which emits a `no_printed_percents` note stating that figures without a
   column sum are unchecked by row percentages), `printed_percents` must be
-  non-empty, must cover every non-null option whose share rounds to `>= 0.1 %`
+  non-empty, must include the printed turnout percentage on non-postal rows
+  with `entitled > 0` (unless `prints_turnout_percent = false` with a
+  non-empty remark explaining why turnout percentage is not printed on that
+  row), must cover every non-null option whose share rounds to `>= 0.1 %`
   (`2000 * count >= valid`), and every entry must agree with
   `count * 100 / denominator` rounded half-up to the printed number of decimal
   places.

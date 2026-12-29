@@ -296,6 +296,7 @@
             "NPD": 16,
             "EINZELBEWERB.": null
           },
+          "prints_turnout_percent": false,
           "printed_percents": {
             "UNGUELTIGE STIMMEN": "0,9",
             "SPD": "39,4",
