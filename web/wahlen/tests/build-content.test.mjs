@@ -65,11 +65,12 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 		// Headline sentences carry exact turnout percent (and counting basis is stated directly above the bars).
 		const latestCard = html.match(/data-latest-election[\s\S]*?<\/article>/)?.[0] ?? "";
 		const latestText = visibleText(latestCard);
-		assert.ok(
-			latestText.includes(String(Math.round(leading.turnout.turnout_percent))) ||
-				latestText.includes(formatPercent(leading.turnout.turnout_percent, locale)),
-			`${rel}: start latest card missing turnout figure`,
-		);
+		const ofHundred = formatCount(leading.findings.turnout_of_100, locale);
+		const turnoutSentence =
+			locale === "de"
+				? `${ofHundred} von 100 Wahlberechtigten haben gewählt.`
+				: `${ofHundred} in 100 entitled voters voted.`;
+		assert.ok(latestText.includes(turnoutSentence), `${rel}: start latest card missing "${turnoutSentence}"`);
 		assert.match(latestCard, /data-counting-basis/, `${rel}: start latest card missing counting basis`);
 		if (latest.result.length > 1) {
 			const expectedContest = locale === "de" ? "Zweitstimme" : "Second vote";

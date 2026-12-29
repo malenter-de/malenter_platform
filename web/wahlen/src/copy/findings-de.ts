@@ -57,6 +57,7 @@ export const findingsDe = {
 		againstNoBelow: "Keine Partei ab 5 % lag darunter.",
 		againstAlias: "{own} (gegen {ref})",
 		vanishedSince: "{ref} standen auch zur Wahl: {list}.",
+		vanishedSinceTitled: "Bei der Wahl davor ({ref}) standen auch zur Wahl: {list}.",
 		vanishedPlain: "Bei der Wahl davor standen auch zur Wahl: {list}.",
 		oneVoteMatters: "Bei {valid} gültigen Stimmen verschiebt schon eine einzelne Stimme die Prozentzahl.",
 		placesLedAll: "Die meisten Stimmen: {party} in allen {count} Orten.",

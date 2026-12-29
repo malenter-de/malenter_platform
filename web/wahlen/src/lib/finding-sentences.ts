@@ -382,8 +382,10 @@ export function buildVanishedSentence(params: {
 		),
 		locale,
 	);
+	// The compared election is named by its year, or by its title when both fall into one year.
+	const since = refLabel !== null && /^\d{4}$/.test(refLabel) ? s.vanishedSince : s.vanishedSinceTitled;
 	return renderTemplate(
-		refLabel ? s.vanishedSince : s.vanishedPlain,
+		refLabel ? since : s.vanishedPlain,
 		{ ref: { text: refLabel ?? "" }, list: { text: list } },
 		termTracker,
 	);

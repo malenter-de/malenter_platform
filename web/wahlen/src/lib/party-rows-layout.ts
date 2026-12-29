@@ -195,11 +195,14 @@ export function computePartyRowsLayout(
 		}
 	}
 
-	const barScaleMax = chooseBarScaleMax(maxBarVal);
-	const changeScaleMax = chooseNiceSymmetricScale(maxChangeAbs, options.changeMode);
-	const sparkScaleMax = chooseBarScaleMax(Math.max(maxBarVal, maxSparkVal));
-
 	const sortedDates = [...new Set(options.timelineDates ?? [])].sort((a, b) => parseIsoDateUtc(a) - parseIsoDateUtc(b));
+	const drawsSparklines = sortedDates.length >= 3;
+	// One scale per card: a line beside the bars must read like the bars.
+	const scaleMax = chooseBarScaleMax(drawsSparklines ? Math.max(maxBarVal, maxSparkVal) : maxBarVal);
+	const barScaleMax = scaleMax;
+	const changeScaleMax = chooseNiceSymmetricScale(maxChangeAbs, options.changeMode);
+	const sparkScaleMax = scaleMax;
+
 	const minTime = sortedDates.length > 0 ? parseIsoDateUtc(sortedDates[0]) : 0;
 	const maxTime = sortedDates.length > 0 ? parseIsoDateUtc(sortedDates[sortedDates.length - 1]) : minTime;
 
@@ -243,7 +246,7 @@ export function computePartyRowsLayout(
 		}
 
 		let sparkline: LayoutSparkline | null = null;
-		if (row.sparkline && sortedDates.length >= 3) {
+		if (row.sparkline && drawsSparklines) {
 			const main = buildSparkSegments(row.sparkline.points, xForDate, yForSpark);
 			const refSegments = (row.sparkline.refLines ?? []).map((rl) => ({
 				areaKey: rl.areaKey,

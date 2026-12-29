@@ -458,3 +458,22 @@ test("L3: PartyRows renders votes_only change when points is null and votes is n
 	assert.equal(modelEn.visibleRows[1].changePrimary, "+142\u00A0votes");
 	assert.ok(modelEn.uncomparedReasons.some((r) => r.reason.includes("only vote change is known")));
 });
+
+test("one scale per card: the lines beside the bars use the bars' own maximum", () => {
+	const dates = ["2005-02-20", "2009-09-27", "2022-05-08"];
+	const points = [52.3, 34.1, 46.4].map((value, i) => ({ date: dates[i], value, joined: i > 0 }));
+	const row = {
+		id: "a",
+		value: 34.1,
+		municipalityValue: null,
+		referenceMarks: [],
+		changeValue: null,
+		sparkline: { points },
+	};
+	const options = { changeMode: "points", timelineDates: dates };
+	const layout = computePartyRowsLayout([row], [], options);
+	assert.equal(layout.sparkScaleMax, layout.barScaleMax);
+	assert.equal(layout.barScaleMax, 75);
+	// Without a drawn line the history does not stretch the bars.
+	assert.equal(computePartyRowsLayout([row], [], { ...options, timelineDates: dates.slice(1) }).barScaleMax, 50);
+});

@@ -68,9 +68,6 @@ export interface LayoutStripRow {
 	readonly colourClass: string;
 	readonly height: number;
 	readonly centerY: number;
-	readonly rangeX1: number;
-	readonly rangeX2: number;
-	readonly hasRange: boolean;
 	readonly municipalityX: number | null;
 	readonly strokeTop: number;
 	readonly strokeBottom: number;
@@ -201,12 +198,8 @@ export function computePlacesStripLayout(
 		const strokeTop = round1(centerY - strokeHalf);
 		const strokeBottom = round1(centerY + strokeHalf);
 
-		let minX = Number.POSITIVE_INFINITY;
-		let maxX = Number.NEGATIVE_INFINITY;
 		const layoutDots: LayoutStripDot[] = placed.map(({ dot, dy }, dotIdx) => {
 			const cy = round1(centerY + dy);
-			if (dot.cx < minX) minX = dot.cx;
-			if (dot.cx > maxX) maxX = dot.cx;
 			const isInitialTabStop = dotIdx === 0;
 			return {
 				placeSlug: dot.placeSlug,
@@ -220,7 +213,6 @@ export function computePlacesStripLayout(
 			};
 		});
 
-		const hasRange = layoutDots.length >= 2 && maxX > minX;
 		const municipalityX = row.municipalityValue !== null ? xForValue(row.municipalityValue) : null;
 		const markBaseY = round1(Math.max(9, strokeTop - 1));
 		const referenceMarks: LayoutStripReferenceMark[] = row.referenceMarks.map((ref) => {
@@ -241,9 +233,6 @@ export function computePlacesStripLayout(
 			colourClass: row.colourClass,
 			height,
 			centerY,
-			rangeX1: hasRange ? minX : 0,
-			rangeX2: hasRange ? maxX : 0,
-			hasRange,
 			municipalityX,
 			strokeTop,
 			strokeBottom,

@@ -295,6 +295,17 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 		locale: "en",
 	});
 	assert.equal(vanishedEn?.plainText, "Also stood in 2018: Delta (12.2%) and Liste Nord (9.1%).");
+	// A runoff is compared with an election of the same year, named by its title.
+	const titled = (locale, refLabel) =>
+		buildVanishedSentence({ gone: [opt("Delta", 12.2, 400)], refLabel, locale })?.plainText;
+	assert.equal(
+		titled("de", "Bürgermeisterwahl 2022"),
+		"Bei der Wahl davor (Bürgermeisterwahl 2022) standen auch zur Wahl: Delta (12,2\u00A0%).",
+	);
+	assert.equal(
+		titled("en", "Mayoral election 2022"),
+		"Also stood in the previous election (Mayoral election 2022): Delta (12.2%).",
+	);
 
 	const oneVoteDe = buildOneVoteSentence({ oneVoteMatters: true, validVotes: 246, locale: "de" });
 	assert.equal(oneVoteDe?.plainText, "Bei 246 gültigen Stimmen verschiebt schon eine einzelne Stimme die Prozentzahl.");
