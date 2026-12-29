@@ -139,6 +139,13 @@ export function buildTurnoutViewModel(
 		const latestFull = [...s.points]
 			.reverse()
 			.find((pt) => pt.turnout.basis === "all" && pt.turnout.turnout_percent !== null);
+		const latestBallotBox = [...s.points]
+			.reverse()
+			.find(
+				(pt) =>
+					(pt.turnout.basis === "ballot_box" || pt.turnout.basis === "without_postal") &&
+					pt.turnout.ballot_box_percent !== null,
+			);
 		if (latestFull && latestFull.turnout.turnout_percent !== null) {
 			const ref = electionBySlug.get(latestFull.election);
 			const title = ref ? ref.title[locale] : `${t.kinds[s.kind]} ${isoYear(latestFull.date)}`;
@@ -174,15 +181,22 @@ export function buildTurnoutViewModel(
 						: fill(t.turnout.sentencePercent, { title, percent: pct }),
 				);
 			}
+			if (
+				latestBallotBox &&
+				latestBallotBox.turnout.ballot_box_percent !== null &&
+				latestBallotBox.date > latestFull.date
+			) {
+				const bbRef = electionBySlug.get(latestBallotBox.election);
+				const bbTitle = bbRef ? bbRef.title[locale] : `${t.kinds[s.kind]} ${isoYear(latestBallotBox.date)}`;
+				sentences.push(
+					fill(t.turnout.sentenceBallotBoxOnly, {
+						title: bbTitle,
+						percent: formatPercent(latestBallotBox.turnout.ballot_box_percent, locale),
+					}),
+				);
+			}
 		} else {
 			omittedKinds.push({ kind: s.kind, why: omittedWhy(s) });
-			const latestBallotBox = [...s.points]
-				.reverse()
-				.find(
-					(pt) =>
-						(pt.turnout.basis === "ballot_box" || pt.turnout.basis === "without_postal") &&
-						pt.turnout.ballot_box_percent !== null,
-				);
 			if (latestBallotBox && latestBallotBox.turnout.ballot_box_percent !== null) {
 				const ref = electionBySlug.get(latestBallotBox.election);
 				const title = ref ? ref.title[locale] : `${t.kinds[s.kind]} ${isoYear(latestBallotBox.date)}`;
@@ -393,15 +407,15 @@ export function buildHomeTurnoutSummary(
 
 	for (const s of electionSeries) {
 		const fullPts = s.points.filter((pt) => pt.turnout.basis === "all" && pt.turnout.turnout_percent !== null);
+		const bbPt = [...s.points]
+			.reverse()
+			.find(
+				(pt) =>
+					(pt.turnout.basis === "ballot_box" || pt.turnout.basis === "without_postal") &&
+					pt.turnout.ballot_box_percent !== null,
+			);
 		if (fullPts.length === 0) {
 			omittedKindLabels.push(t.kinds[s.kind]);
-			const bbPt = [...s.points]
-				.reverse()
-				.find(
-					(pt) =>
-						(pt.turnout.basis === "ballot_box" || pt.turnout.basis === "without_postal") &&
-						pt.turnout.ballot_box_percent !== null,
-				);
 			if (bbPt && bbPt.turnout.ballot_box_percent !== null) {
 				ballotBoxLines.push(
 					fill(t.home.turnoutBallotBoxLine, {
@@ -449,6 +463,15 @@ export function buildHomeTurnoutSummary(
 
 		const lastPt = fullPts.at(-1);
 		if (!lastPt) continue;
+		if (bbPt && bbPt.turnout.ballot_box_percent !== null && bbPt.date > lastPt.date) {
+			ballotBoxLines.push(
+				fill(t.home.turnoutBallotBoxLine, {
+					kind: t.kindsShort[s.kind],
+					year: isoYear(bbPt.date),
+					percent: formatPercent(bbPt.turnout.ballot_box_percent, locale),
+				}),
+			);
+		}
 		const refLatest =
 			extractReferenceTurnout(detailsBySlug?.get(lastPt.election), lastPt.turnout.basis, "turnout", locale)[0] ?? null;
 		if (refLatest) referenceAreaName ??= refLatest.areaName;

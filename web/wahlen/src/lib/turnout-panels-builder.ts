@@ -93,9 +93,7 @@ function collectTurnoutBreaks(
 		const label = t.kindsShort[s.kind];
 		const validDates: string[] = [];
 		let prevDate: string | null = null;
-		let prevAnyDate: string | null = null;
 		let pendingReason: string | null = null;
-		let pendingDate: string | null = null;
 
 		for (const pt of s.points) {
 			const val =
@@ -105,25 +103,18 @@ function collectTurnoutBreaks(
 						: null
 					: pt.turnout.with_card_percent;
 			if (val === null) {
-				if (pt.break_reason) {
+				if (prevDate !== null && pt.break_reason) {
 					pendingReason ??= pt.break_reason[locale];
-					pendingDate ??= pt.date;
 				}
-				prevAnyDate = pt.date;
 				continue;
 			}
 			validDates.push(pt.date);
-			if (!pt.joined || pendingReason !== null) {
+			if (prevDate !== null && (!pt.joined || pendingReason !== null)) {
 				const reason = pt.break_reason ? pt.break_reason[locale] : pendingReason;
-				if (reason) record(entryIdx, prevDate ?? prevAnyDate ?? pt.date, pt.date, reason, label);
+				if (reason) record(entryIdx, prevDate, pt.date, reason, label);
 			}
 			pendingReason = null;
-			pendingDate = null;
 			prevDate = pt.date;
-			prevAnyDate = pt.date;
-		}
-		if (prevDate !== null && pendingReason !== null && pendingDate !== null) {
-			record(entryIdx, prevDate, pendingDate, pendingReason, label);
 		}
 		const lastValid = validDates.at(-1);
 		entryDateSpans.push(validDates.length > 0 && lastValid ? { first: validDates[0], last: lastValid } : null);
