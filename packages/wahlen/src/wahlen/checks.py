@@ -382,6 +382,18 @@ def _check_reference_official_total(
     )
 
 
+def _derive_state_prefix(election: ElectionInput) -> str | None:
+    for unit in (*election.units, *election.printed_totals):
+        clean_key = unit.area_key.strip()
+        if (
+            len(clean_key) >= 2
+            and clean_key[:2].isdigit()
+            and any(ch != "0" for ch in clean_key[:2])
+        ):
+            return clean_key[:2]
+    return None
+
+
 def run_election_checks(
     election: ElectionInput,
     *,
@@ -389,6 +401,7 @@ def run_election_checks(
     party_registry: PartyRegistry,
     accepted_checks: Sequence[AcceptedCheck] = (),
     official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
+    state_prefix: str | None = None,
 ) -> tuple[CheckResult, ...]:
     """Run every applicable check on ``election`` and enforce acceptance rules.
 
@@ -402,8 +415,13 @@ def run_election_checks(
     ``status='not_compared'``.
     """
     anomalies = inspect_anomalies(election.notes, election.units)
-    party_registry = party_registry.for_election(election.kind)
-    party_registry.map_contests(
+    eff_state = state_prefix if state_prefix is not None else _derive_state_prefix(election)
+    scoped_registry = party_registry.for_election(
+        election.kind,
+        state_prefix=eff_state,
+        election_date=election.election_date,
+    )
+    scoped_registry.map_contests(
         election.contests,
         election=election.slug,
         active_positions=active_positions_map(election),
@@ -416,7 +434,7 @@ def run_election_checks(
     accepted_map: Mapping[str, BilingualText] = {acc.check: acc.reason for acc in matching_accepted}
     second_acceptances = [acc for acc in matching_accepted if acc.check == "second_source"]
 
-    second_result, second_outcome = _check_second_sources(election, party_registry)
+    second_result, second_outcome = _check_second_sources(election, scoped_registry)
     raw_results: list[CheckResult] = []
     for maybe in (
         _check_mixed_election_kinds(election),

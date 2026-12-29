@@ -22,21 +22,21 @@ parties = [
   { key = "csu", short_name = "CSU", name = "Christlich-Soziale Union in Bayern", kind = "party", aliases = ["CSU"] },
   { key = "cdu-csu", short_name = "CDU/CSU", name = "Christlich Demokratische Union / Christlich-Soziale Union", kind = "party", aliases = ["CDU/CSU"] },
   { key = "spd", short_name = "SPD", name = "Sozialdemokratische Partei Deutschlands", kind = "party", aliases = ["SPD"] },
-  { key = "gruene", short_name = "GRÜNE", name = "BÜNDNIS 90/DIE GRÜNEN", kind = "party", aliases = ["GRÜNE", "BÜNDNIS 90/DIE GRÜNEN", "GRÜNE/B 90"] },
-  { key = "b90-gr", short_name = "B90/Gr", name = "Bündnis 90/Grüne – BürgerInnenbewegungen", kind = "party", aliases = ["B90/Gr"] },
+  { key = "gruene", short_name = "GRÜNE", name = "BÜNDNIS 90/DIE GRÜNEN", kind = "party", aliases = ["GRÜNE", "BÜNDNIS 90/DIE GRÜNEN", "GRÜNE/B 90"], evidence = "DIE GRÜNEN (Bundestag 1980–1990) merged with Bündnis 90 on 14 May 1993 to form BÜNDNIS 90/DIE GRÜNEN (Bundestag from 1994 onward); both appear under the short name 'GRÜNE' in Bundeswahlleiterin archives. The separate 1990 East German list 'B90/Gr' keeps its own key ('b90-gr')." },
+  { key = "b90-gr", short_name = "B90/Gr", name = "Bündnis 90/Grüne – BürgerInnenbewegungen", kind = "party", aliases = ["B90/Gr"], evidence = "Separate East German joint list in the 1990 Bundestag election alongside the West German 'GRÜNE' column (Bundeswahlleiterin, btw90_wbz.zip)." },
   { key = "fdp", short_name = "FDP", name = "Freie Demokratische Partei", kind = "party", aliases = ["FDP"] },
   { key = "afd", short_name = "AfD", name = "Alternative für Deutschland", kind = "party", aliases = ["AfD"] },
-  { key = "die-linke", short_name = "Die Linke", name = "Die Linke", kind = "party", aliases = ["Die Linke", "DIE LINKE", "PDS", "Die Linke."] },
+  { key = "die-linke", short_name = "Die Linke", name = "Die Linke", kind = "party", aliases = ["Die Linke", "DIE LINKE", "PDS", "Die Linke."], evidence = "PDS (Bundestag 1990–2002) renamed Die Linkspartei.PDS ('Die Linke.', Bundestag 2005) and merged with WASG on 16 June 2007 into DIE LINKE / Die Linke (Bundeswahlleiterin, Bundestag 1990–2025)." },
   { key = "bsw", short_name = "BSW", name = "Bündnis Sahra Wagenknecht", kind = "party", aliases = ["BSW"] },
   { key = "ssw", short_name = "SSW", name = "Südschleswigscher Wählerverband", kind = "party", aliases = ["SSW"] },
   # B_VII_2_5_09_S.pdf (Statistikamt Nord, LTW 2009 final report, sec. 2.1) spells FW-SH as "Freie Wähler Schleswig-Holstein";
   # LTW_2017_Endgueltiger_Bericht_INTERNET.pdf (Statistikamt Nord, p. 70 fn. 1): "Namensänderung: Landtagswahl 2012: Freie Wähler Schleswig-Holstein (FREIE WÄHLER)"
-  { key = "freie-waehler", short_name = "FREIE WÄHLER", name = "FREIE WÄHLER", kind = "party", aliases = ["FREIE WÄHLER", "FW FREIE WÄHLER", "FW-SH"] },
+  { key = "freie-waehler", short_name = "FREIE WÄHLER", name = "FREIE WÄHLER", kind = "party", aliases = ["FREIE WÄHLER", "FW FREIE WÄHLER", "FW-SH"], evidence = "Statistikamt Nord LTW 2009 final report sec. 2.1 ('FW-SH' = Freie Wähler Schleswig-Holstein) and LTW 2017 final report p. 70 fn. 1 (renamed to FREIE WÄHLER)." },
   { key = "die-partei", short_name = "Die PARTEI", name = "Partei für Arbeit, Rechtsstaat, Tierschutz, Elitenförderung und basisdemokratische Initiative", kind = "party", aliases = ["Die PARTEI", "DIE PARTEI", "Die Partei"] },
-  { key = "tierschutzpartei", short_name = "Tierschutzpartei", name = "PARTEI MENSCH UMWELT TIERSCHUTZ", kind = "party", aliases = ["Tierschutzpartei", "Die Tierschutzpartei", "Tierschutz", "TIERSCHUTZ"] },
+  { key = "tierschutzpartei", short_name = "Tierschutzpartei", name = "PARTEI MENSCH UMWELT TIERSCHUTZ", kind = "party", aliases = ["Tierschutzpartei", "Die Tierschutzpartei", "Tierschutz", "TIERSCHUTZ"], evidence = "Short-name spelling variants of PARTEI MENSCH UMWELT TIERSCHUTZ across federal archives (Bundeswahlleiterin, 1994–2025)." },
   { key = "volt", short_name = "Volt", name = "Volt Deutschland", kind = "party", aliases = ["Volt"] },
   { key = "piraten", short_name = "PIRATEN", name = "Piratenpartei Deutschland", kind = "party", aliases = ["PIRATEN"] },
-  { key = "oedp", short_name = "ÖDP", name = "Ökologisch-Demokratische Partei", kind = "party", aliases = ["ÖDP", "ödp", "OEDP"] },
+  { key = "oedp", short_name = "ÖDP", name = "Ökologisch-Demokratische Partei", kind = "party", aliases = ["ÖDP", "ödp", "OEDP"], evidence = "Case and umlaut spelling variants of Ökologisch-Demokratische Partei (Bundeswahlleiterin, 1983–2025)." },
   { key = "familie", short_name = "FAMILIE", name = "Familien-Partei Deutschlands", kind = "party", aliases = ["FAMILIE"] },
   { key = "diebasis", short_name = "dieBasis", name = "Basisdemokratische Partei Deutschland", kind = "party", aliases = ["dieBasis", "DieBasis"] },
   { key = "buendnis-deutschland", short_name = "BÜNDNIS DEUTSCHLAND", name = "BÜNDNIS DEUTSCHLAND", kind = "party", aliases = ["BÜNDNIS DEUTSCHLAND"] },
@@ -44,16 +44,16 @@ parties = [
   { key = "team-todenhoefer", short_name = "Team Todenhöfer", name = "Team Todenhöfer – Die Gerechtigkeitspartei", kind = "party", aliases = ["Team Todenhöfer"] },
   { key = "mlpd", short_name = "MLPD", name = "Marxistisch-Leninistische Partei Deutschlands", kind = "party", aliases = ["MLPD"] },
   { key = "dkp", short_name = "DKP", name = "Deutsche Kommunistische Partei", kind = "party", aliases = ["DKP"] },
-  { key = "heimat", short_name = "HEIMAT", name = "Die Heimat (bis 2023 NPD)", kind = "party", aliases = ["HEIMAT", "NPD"] },
+  { key = "heimat", short_name = "HEIMAT", name = "Die Heimat (bis 2023 NPD)", kind = "party", aliases = ["HEIMAT", "NPD"], evidence = "Nationaldemokratische Partei Deutschlands (NPD, Bundestag 1980–2021) renamed Die Heimat ('HEIMAT') in June 2023 (Bundeswahlleiterin, EW 2024)." },
   { key = "bp", short_name = "BP", name = "Bayernpartei", kind = "party", aliases = ["BP"] },
-  { key = "bueso", short_name = "BüSo", name = "Bürgerrechtsbewegung Solidarität", kind = "party", aliases = ["BüSo", "BÜSO", "Solidarität"] },
+  { key = "bueso", short_name = "BüSo", name = "Bürgerrechtsbewegung Solidarität", kind = "party", aliases = ["BüSo", "BÜSO", "Solidarität"], evidence = "Printed as 'Solidarität' in BTW 1994 first votes and 'BüSo' in BTW 1994 second votes and subsequent elections (Bundeswahlleiterin, btw94_wbz.zip)." },
   { key = "buendnis-c", short_name = "Bündnis C", name = "Bündnis C – Christen für Deutschland", kind = "party", aliases = ["Bündnis C"] },
   { key = "pbc", short_name = "PBC", name = "Partei Bibeltreuer Christen", kind = "party", aliases = ["PBC"] },
   { key = "auf", short_name = "AUF", name = "AUF – Partei für Arbeit, Umwelt und Familie", kind = "party", aliases = ["AUF"] },
   { key = "pdh", short_name = "PdH", name = "Partei der Humanisten", kind = "party", aliases = ["PdH", "Die Humanisten"] },
   { key = "pdf", short_name = "PdF", name = "Partei des Fortschritts", kind = "party", aliases = ["PdF"] },
-  { key = "sgp", short_name = "SGP", name = "Sozialistische Gleichheitspartei", kind = "party", aliases = ["SGP", "PSG", "BSA"] },
-  { key = "verjuengungsforschung", short_name = "Verjüngungsforschung", name = "Partei für schulmedizinische Verjüngungsforschung", kind = "party", aliases = ["Verjüngungsforschung", "Gesundheitsforschung", "Partei für schulmedizinische Verjüngungsforschung"] },
+  { key = "sgp", short_name = "SGP", name = "Sozialistische Gleichheitspartei", kind = "party", aliases = ["SGP", "PSG", "BSA"], evidence = "Bund Sozialistischer Arbeiter (BSA, BTW 1990/1994) renamed Partei für Soziale Gleichheit (PSG, 1997; BTW 1998–2013) and Sozialistische Gleichheitspartei (SGP, 2017; BTW 2017–2025; Bundeswahlleiterin)." },
+  { key = "verjuengungsforschung", short_name = "Verjüngungsforschung", name = "Partei für schulmedizinische Verjüngungsforschung", kind = "party", aliases = ["Verjüngungsforschung", "Gesundheitsforschung", "Partei für schulmedizinische Verjüngungsforschung"], evidence = "Partei für Gesundheitsforschung (BTW 2017/2021) renamed Partei für schulmedizinische Verjüngungsforschung in 2022 (Bundeswahlleiterin, EW 2024 / BTW 2025)." },
   { key = "menschliche-welt", short_name = "MENSCHLICHE WELT", name = "MENSCHLICHE WELT", kind = "party", aliases = ["MENSCHLICHE WELT"] },
   { key = "mera25", short_name = "MERA25", name = "MERA25 – Gemeinsam für Europäische Unabhängigkeit", kind = "party", aliases = ["MERA25"] },
   { key = "v-partei3", short_name = "V-Partei³", name = "V-Partei³ – Partei für Veränderung, Vegetarier und Veganer", kind = "party", aliases = ["V-Partei³"] },
@@ -75,11 +75,12 @@ parties = [
   { key = "liebe", short_name = "LIEBE", name = "Europäische Partei LIEBE", kind = "party", aliases = ["LIEBE"] },
   { key = "dritter-weg", short_name = "III. Weg", name = "DER DRITTE WEG", kind = "party", aliases = ["III. Weg"] },
   { key = "die-rechte", short_name = "DIE RECHTE", name = "DIE RECHTE", kind = "party", aliases = ["DIE RECHTE"] },
-  { key = "die-frauen", short_name = "DIE FRAUEN", name = "Feministische Partei DIE FRAUEN", kind = "party", aliases = ["DIE FRAUEN", "FRAUEN", "Frauen"] },
+  { key = "frauenpartei", short_name = "FRAUEN", name = "Frauenpartei", kind = "party", aliases = ["Frauenpartei"], evidence = "Frauenpartei (founded 1979; printed as 'FRAUEN' in BTW 1987 and 'FRAUEN'/'Frauen' in BTW 1990; distinct from Feministische Partei DIE FRAUEN founded in 1995; Bundeswahlleiterin, btw87_wbz.zip, btw90_wbz.zip)." },
+  { key = "die-frauen", short_name = "DIE FRAUEN", name = "Feministische Partei DIE FRAUEN", kind = "party", aliases = ["DIE FRAUEN", "FRAUEN"], evidence = "Feministische Partei DIE FRAUEN (founded 1995; printed as 'DIE FRAUEN' in BTW 1998/2005+ and 'FRAUEN' in BTW 2002; Bundeswahlleiterin). Pre-1995 'FRAUEN'/'Frauen' resolves to 'frauenpartei' via [[alias_rules]]." },
   { key = "die-violetten", short_name = "DIE VIOLETTEN", name = "DIE VIOLETTEN", kind = "party", aliases = ["DIE VIOLETTEN", "VIOLETTEN", "Violetten"] },
-  { key = "graue", short_name = "GRAUE", name = "DIE GRAUEN – Graue Panther", kind = "party", aliases = ["GRAUE"] },
-  # 2009 European election: DIE GRAUEN – Generationspartei (distinct from 2017+ Die Grauen; 1990 pre-2000 file also printed DIE GRAUEN for Graue Panther)
-  { key = "die-grauen-generationspartei", short_name = "DIE GRAUEN", name = "DIE GRAUEN – Generationspartei", kind = "party", aliases = ["DIE GRAUEN"] },
+  { key = "graue", short_name = "GRAUE", name = "DIE GRAUEN – Graue Panther", kind = "party", aliases = ["GRAUE"], evidence = "DIE GRAUEN – Graue Panther (founded 1989, dissolved March 2008; printed as 'DIE GRAUEN' in BTW 1990 and 'GRAUE' in BTW 1994–2005; Bundeswahlleiterin). Mapped from 'DIE GRAUEN' through 2008-03-31 via [[alias_rules]]." },
+  # 2009 European election: DIE GRAUEN – Generationspartei (distinct from 1989–2008 Graue Panther and 2017+ Die Grauen)
+  { key = "die-grauen-generationspartei", short_name = "DIE GRAUEN", name = "DIE GRAUEN – Generationspartei", kind = "party", aliases = ["DIE GRAUEN"], evidence = "DIE GRAUEN – Generationspartei (founded 2008; stood as 'DIE GRAUEN' in EW 2009; distinct from 1990 'DIE GRAUEN' Graue Panther; Bundeswahlleiterin, ew09_wbz.zip)." },
   { key = "die-grauen", short_name = "Die Grauen", name = "Die Grauen – Für alle Generationen", kind = "party", aliases = ["Die Grauen"] },
   { key = "graue-panther", short_name = "Graue Panther", name = "Graue Panther", kind = "party", aliases = ["Graue Panther"] },
   { key = "rentner", short_name = "RENTNER", name = "RENTNER Partei Deutschland", kind = "party", aliases = ["RENTNER"] },
@@ -93,7 +94,7 @@ parties = [
   { key = "thp", short_name = "THP", name = "Thüringer Heimatpartei", kind = "party", aliases = ["THP"] },
   { key = "bergpartei", short_name = "B*", name = "Bergpartei, die ÜberPartei", kind = "party", aliases = ["B*", "Bergpartei"] },
   { key = "pdv", short_name = "PDV", name = "Partei der Vernunft", kind = "party", aliases = ["PDV", "PARTEI DER VERNUNFT"] },
-  { key = "volksabstimmung", short_name = "Volksabstimmung", name = "Ab jetzt…Demokratie durch Volksabstimmung", kind = "party", aliases = ["Volksabstimmung", "Deutschland", "DEUTSCHLAND"] },
+  { key = "volksabstimmung", short_name = "Volksabstimmung", name = "Ab jetzt…Demokratie durch Volksabstimmung", kind = "party", aliases = ["Volksabstimmung", "Deutschland", "DEUTSCHLAND"], evidence = "Ab jetzt...Bündnis für Deutschland ('Deutschland', BTW 1998) renamed Ab jetzt...Demokratie durch Volksabstimmung ('Volksabstimmung', BTW 2005–2017; Bundeswahlleiterin)." },
   { key = "fuer-volksentscheide", short_name = "FÜR VOLKSENTSCHEIDE", name = "FÜR VOLKSENTSCHEIDE", kind = "voter_group", aliases = ["FÜR VOLKSENTSCHEIDE"] },
   { key = "rep", short_name = "REP", name = "DIE REPUBLIKANER", kind = "party", aliases = ["REP"] },
   { key = "dvu", short_name = "DVU", name = "Deutsche Volksunion", kind = "party", aliases = ["DVU"] },
@@ -122,7 +123,7 @@ parties = [
   { key = "nein", short_name = "NEIN", name = "NEIN!-Idee", kind = "party", aliases = ["NEIN"] },
   { key = "neue-liberale", short_name = "Neue Liberale", name = "Neue Liberale – Die Sozialliberalen", kind = "party", aliases = ["Neue Liberale", "NL"] },
   { key = "newropeans", short_name = "Newropeans", name = "Newropeans", kind = "voter_group", aliases = ["Newropeans"] },
-  { key = "nichtwaehler", short_name = "Partei der Nichtwähler", name = "Partei der Nichtwähler", kind = "party", aliases = ["Partei der Nichtwähler", "Nichtwähler"] },
+  { key = "nichtwaehler", short_name = "Partei der Nichtwähler", name = "Partei der Nichtwähler", kind = "party", aliases = ["Partei der Nichtwähler", "Nichtwähler"], evidence = "Short-name variants of Partei der Nichtwähler (BTW 1998 and BTW 2013; Bundeswahlleiterin)." },
   { key = "oekolinx", short_name = "ÖkoLinX", name = "ÖkoLinX – Antirassistische Liste", kind = "party", aliases = ["ÖkoLinX"] },
   { key = "prg", short_name = "PRG", name = "Partei für RentenGerechtigkeit und Familie", kind = "party", aliases = ["PRG"] },
   { key = "pro-deutschland", short_name = "pro Deutschland", name = "Bürgerbewegung pro Deutschland", kind = "party", aliases = ["pro Deutschland"] },
@@ -160,9 +161,9 @@ parties = [
   { key = "kbw", short_name = "KBW", name = "Kommunistischer Bund Westdeutschland", kind = "party", aliases = ["KBW"] },
   { key = "ld", short_name = "LD", name = "Liberale Demokraten", kind = "party", aliases = ["LD"] },
   { key = "liga", short_name = "LIGA", name = "Christliche Liga", kind = "party", aliases = ["LIGA"] },
-  { key = "muendige-buerger", short_name = "Mündige Bürger", name = "Mündige Bürger", kind = "party", aliases = ["Mündige Bürger", "Mündige"] },
+  { key = "muendige-buerger", short_name = "Mündige Bürger", name = "Mündige Bürger", kind = "party", aliases = ["Mündige Bürger", "Mündige"], evidence = "Printed as 'Mündige Bürger' in BTW 1987/1990 first votes and 'Mündige' in BTW 1990 second votes (Bundeswahlleiterin)." },
   { key = "naturgesetz", short_name = "NATURGESETZ", name = "Naturgesetz Partei", kind = "party", aliases = ["NATURGESETZ"] },
-  { key = "oeko-union", short_name = "ÖKO-UNION", name = "Ökologische Union", kind = "party", aliases = ["ÖKO-UNION", "ÖKO-Union"] },
+  { key = "oeko-union", short_name = "ÖKO-UNION", name = "Ökologische Union", kind = "party", aliases = ["ÖKO-UNION", "ÖKO-Union"], evidence = "Case variants of Ökologische Union in BTW 1990 first and second votes (Bundeswahlleiterin, btw90_wbz.zip)." },
   { key = "pass", short_name = "PASS", name = "Partei der Arbeitslosen und Sozial Schwachen", kind = "party", aliases = ["PASS"] },
   { key = "patrioten", short_name = "Patrioten", name = "Patrioten für Deutschland", kind = "party", aliases = ["Patrioten"] },
   { key = "spad", short_name = "SpAD", name = "Spartakist-Arbeiterpartei Deutschlands", kind = "party", aliases = ["SpAD"] },
@@ -174,11 +175,47 @@ parties = [
 
 # Alliances whose member parties never stand in the same state: in a reference
 # area whose totals contain further members, their votes are summed once and
-# compared under the alliance name. Applied to the reference area only, never
-# to a municipality's own result.
+# compared under the alliance name. Where an older file prints the combined
+# alliance column (such as 'CDU/CSU' in 1980–1990), ``default_member`` and
+# ``state_members`` resolve it to the single party standing in that state,
+# leaving the combined alliance intact for the nationwide reference area.
 [[alliances]]
 key = "cdu-csu"
 printed_short = "CDU/CSU"
 name = "Christlich Demokratische Union / Christlich-Soziale Union"
 members = ["cdu", "csu"]
+default_member = "cdu"
+state_members = { "09" = "csu" }
 reason = { de = "CDU und CSU treten nie im selben Bundesland an; im übergeordneten Vergleich werden ihre Stimmen zusammen als CDU/CSU gezählt.", en = "CDU and CSU never stand in the same state; in the larger-area comparison their votes are counted together as CDU/CSU." }
+
+# Date-scoped alias overrides when the same printed label belongs to different
+# parties in different periods (evaluated before flat party aliases).
+[[alias_rules]]
+label = "DIE GRAUEN"
+key = "graue"
+to = 2008-03-31
+evidence = "DIE GRAUEN – Graue Panther (1989–2008; stood as 'DIE GRAUEN' in BTW 1990 and 'GRAUE' in BTW 1994–2005; Bundeswahlleiterin)."
+
+[[alias_rules]]
+label = "DIE GRAUEN"
+key = "die-grauen-generationspartei"
+from = 2008-04-01
+evidence = "DIE GRAUEN – Generationspartei (founded 2008; stood as 'DIE GRAUEN' in EW 2009; distinct from 1990 Graue Panther; Bundeswahlleiterin)."
+
+[[alias_rules]]
+label = "FRAUEN"
+key = "frauenpartei"
+to = 1994-12-31
+evidence = "Frauenpartei (founded 1979; stood as 'FRAUEN' in BTW 1987 and BTW 1990; distinct from Feministische Partei DIE FRAUEN founded in 1995; Bundeswahlleiterin)."
+
+[[alias_rules]]
+label = "Frauen"
+key = "frauenpartei"
+to = 1994-12-31
+evidence = "Frauenpartei (printed as 'Frauen' in BTW 1990 second votes; distinct from Feministische Partei DIE FRAUEN founded in 1995; Bundeswahlleiterin)."
+
+[[alias_rules]]
+label = "FRAUEN"
+key = "die-frauen"
+from = 1995-01-01
+evidence = "Feministische Partei DIE FRAUEN (founded 1995; printed as 'FRAUEN' in BTW 2002; Bundeswahlleiterin)."

@@ -18,7 +18,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 
-from election_files import ElectionKind
+from election_files import ContestKind, ElectionKind
 from wahlen.anomalies import (
     KNOWN_INFO_NOTE_CODES,
     KNOWN_NOTE_CODES,
@@ -412,12 +412,15 @@ def gap_between(
     curr_date: date,
     *,
     place_level: bool = False,
+    contest: ContestKind | None = None,
 ) -> GapDef | None:
     """Return the first declared gap of ``kind`` strictly between ``prev_date`` and ``curr_date``."""
     for gap in gaps:
         if gap.kind != kind:
             continue
         if not place_level and gap.missing not in ("everything", "votes"):
+            continue
+        if gap.contest is not None and gap.contest != contest:
             continue
         if prev_date < gap.from_date < curr_date or prev_date < gap.to_date < curr_date:
             return gap
@@ -441,6 +444,7 @@ def comparison_refusal_reason(
     prev_date: date | None = None,
     curr_date: date | None = None,
     place_level: bool = False,
+    contest: ContestKind | None = None,
 ) -> BilingualText | None:
     """Return a bilingual refusal reason if two figures may not be compared, else ``None``."""
     if prev_kind != curr_kind:
@@ -456,6 +460,7 @@ def comparison_refusal_reason(
             prev_date,
             curr_date,
             place_level=place_level,
+            contest=contest,
         )
         if prev_date is not None and curr_date is not None and gaps
         else None

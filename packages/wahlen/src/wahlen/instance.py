@@ -14,8 +14,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from election_files import ElectionKind
-from election_files.reading import ELECTION_KINDS
+from election_files import ContestKind, ElectionKind
+from election_files.reading import CONTEST_KINDS, ELECTION_KINDS
 from malenter.instance import (
     AreaConfig,
     InstanceConfigError,
@@ -341,6 +341,13 @@ def _parse_gaps_toml(path: Path) -> tuple[GapDef, ...]:
                 f"{prefix}.missing",
                 f"must be one of {sorted(_GAP_MISSING)}, got {missing_raw!r}",
             )
+        contest_raw = optional_non_empty_str(g_raw, "contest", path, f"{prefix}.contest")
+        if contest_raw is not None and contest_raw not in CONTEST_KINDS:
+            raise field_error(
+                path,
+                f"{prefix}.contest",
+                f"must be one of {sorted(CONTEST_KINDS)}, got {contest_raw!r}",
+            )
         note = _parse_text(g_raw.get("note"), path, f"{prefix}.note")
         gaps.append(
             GapDef(
@@ -349,6 +356,7 @@ def _parse_gaps_toml(path: Path) -> tuple[GapDef, ...]:
                 to_date=to_d,
                 missing=cast("GapMissing", missing_raw),
                 note=note,
+                contest=cast("ContestKind | None", contest_raw),
             )
         )
     return tuple(gaps)

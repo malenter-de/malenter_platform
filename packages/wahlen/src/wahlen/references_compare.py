@@ -68,10 +68,18 @@ def resolve_reference_contest(
     party_registry: PartyRegistry,
     *,
     election_kind: ElectionKind | None = None,
+    state_prefix: str | None = None,
+    election_date: date | None = None,
 ) -> ResolvedReferenceContest:
     """Resolve one reference contest basis, summing active alliances once."""
     reg = (
-        party_registry.for_election(election_kind) if election_kind is not None else party_registry
+        party_registry.for_election(
+            election_kind,
+            state_prefix=state_prefix,
+            election_date=election_date,
+        )
+        if election_kind is not None
+        else party_registry
     )
     resolved_keys: list[tuple[ReferenceOptionInput, str | None]] = [
         (opt, resolve_reference_option_key(opt, reg)[0]) for opt in basis_input.options
@@ -104,6 +112,7 @@ def resolve_reference_contest(
     resolved_opts: list[ResolvedReferenceOption] = []
     by_lookup: dict[str, ResolvedReferenceOption] = {}
     emitted_alliances: set[str] = set()
+    applied_alliances_list: list[PartyAlliance] = list(active_alliances.values())
 
     for opt, pkey in resolved_keys:
         if pkey is not None and pkey not in ambiguous_pkeys:
@@ -132,6 +141,30 @@ def resolve_reference_contest(
                 resolved_opts.append(r_opt)
                 for mk in member_keys:
                     by_lookup[mk] = r_opt
+                continue
+            direct_alliance = reg.alliances_by_key.get(pkey)
+            if direct_alliance is not None and direct_alliance.key not in active_alliances:
+                if opt.votes == 0 and basis_input.districts > 0:
+                    continue
+                if direct_alliance.key in emitted_alliances:
+                    continue
+                emitted_alliances.add(direct_alliance.key)
+                if direct_alliance not in applied_alliances_list:
+                    applied_alliances_list.append(direct_alliance)
+                r_opt = ResolvedReferenceOption(
+                    party_key=None,
+                    alliance_key=direct_alliance.key,
+                    printed_short=direct_alliance.printed_short,
+                    votes=opt.votes,
+                    share_percent=round_percent(opt.votes, basis_input.valid),
+                    alliance_reason=direct_alliance.reason,
+                    member_party_keys=direct_alliance.members,
+                    option_kind="list",
+                )
+                resolved_opts.append(r_opt)
+                for mk in direct_alliance.members:
+                    by_lookup[mk] = r_opt
+                by_lookup[direct_alliance.key] = r_opt
                 continue
 
         if opt.votes == 0 and basis_input.districts > 0:
@@ -174,7 +207,7 @@ def resolve_reference_contest(
         valid=basis_input.valid,
         options=tuple(resolved_opts),
         by_lookup_party=by_lookup,
-        applied_alliances=tuple(active_alliances.values()),
+        applied_alliances=tuple(applied_alliances_list),
         voters_with_card=basis_input.voters_with_card,
         ambiguous_party_keys=ambiguous_pkeys,
     )
@@ -185,6 +218,7 @@ def prepare_reference(
     party_registry: PartyRegistry,
     *,
     source_id: str | None = None,
+    scope_notes: Sequence[BilingualText] = (),
 ) -> PreparedReference:
     """Resolve all contests and bases of ``ref_input`` into a :class:`PreparedReference`."""
     contest_sort = {"second_vote": 0, "single": 1, "question": 2, "first_vote": 3}
@@ -203,18 +237,27 @@ def prepare_reference(
             if b_in is None or b_in.districts == 0:
                 continue
             resolved = resolve_reference_contest(
-                contest, b_in, party_registry, election_kind=ref_input.election_kind
+                contest,
+                b_in,
+                party_registry,
+                election_kind=ref_input.election_kind,
+                state_prefix=ref_input.area.prefix,
+                election_date=ref_input.election_date,
             )
             target.append(resolved)
             for al in resolved.applied_alliances:
                 if al not in applied_alliances:
                     applied_alliances.append(al)
 
+    reason_parts: list[BilingualText] = list(dict.fromkeys(scope_notes))
+    for al in applied_alliances:
+        if al.reason not in reason_parts:
+            reason_parts.append(al.reason)
     reason: BilingualText | None = None
-    if applied_alliances:
+    if reason_parts:
         reason = BilingualText(
-            de=" ".join(a.reason.de for a in applied_alliances),
-            en=" ".join(a.reason.en for a in applied_alliances),
+            de=" ".join(r.de for r in reason_parts),
+            en=" ".join(r.en for r in reason_parts),
         )
     return PreparedReference(
         area=ref_input.area,
