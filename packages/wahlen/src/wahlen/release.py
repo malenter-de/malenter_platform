@@ -200,11 +200,18 @@ def _build_release_spec(
         declared_filenames = {
             s.meta.id: Path(s.file).name for d in cfg.elections for s in d.sources
         }
+        declared_notes = {
+            s.meta.id: s.meta.note
+            for d in cfg.elections
+            for s in d.sources
+            if s.meta.note is not None
+        }
         inputs = read_election_inputs_from_db(
             cur.connection,
             ars=ars,
             source_order=pre_state.declared_order,
             source_filenames=declared_filenames,
+            source_notes=declared_notes,
         )
         if not inputs:
             raise ReleaseError(f"No loaded primary elections found in database for ARS {ars!r}.")

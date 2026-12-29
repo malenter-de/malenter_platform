@@ -269,6 +269,7 @@ class PreparedReference:
     ballot_box_contests: tuple[ResolvedReferenceContest, ...]
     postal_contests: tuple[ResolvedReferenceContest, ...]
     reason: BilingualText | None = None
+    mixed_postal_contests: frozenset[ContestKind] = frozenset()
 
     def contest_for(
         self, contest_kind: ContestKind, basis: Basis

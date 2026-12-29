@@ -25,7 +25,11 @@ from election_files.excel_io import (
 from election_files.federal_assemble import record_duplicate_unit_notes
 from election_files.federal_checks import RowCheckInput, validate_contest_options
 from election_files.federal_columns import clean_optional_label, parse_query_key
-from election_files.headerless import HeaderlessLayout, lookup_headerless_layout
+from election_files.headerless import (
+    HeaderlessLayout,
+    lookup_headerless_layout,
+    repair_text_encoding,
+)
 from election_files.reading import (
     DocumentMeta,
     ElectionFileError,
@@ -57,6 +61,36 @@ from election_files.state_workbook_headers import (
 )
 from election_files.state_workbook_postal import index_workbook_postal_rows
 from election_files.zip_io import sha256_file
+
+
+def _verify_expected_totals(
+    raw_rows: Sequence[tuple[int, tuple[Any, ...]]],
+    expected_totals: Sequence[tuple[int, str, str, int]],
+    *,
+    filename: str,
+    sheet_name: str,
+) -> None:
+    """Verify full-file column sums against declared printed totals before accepting a layout."""
+    if not expected_totals:
+        return
+    sums = [0] * len(expected_totals)
+    for row_no, row in raw_rows:
+        for i, (col_idx, code, _heading, _expected) in enumerate(expected_totals):
+            val = parse_excel_int(
+                cell_at(row, col_idx),
+                filename=filename,
+                sheet=sheet_name,
+                row_no=row_no,
+                col_name=code,
+            )
+            if val is not None:
+                sums[i] += val
+    for (col_idx, code, heading, expected), actual in zip(expected_totals, sums, strict=True):
+        if actual != expected:
+            raise ElectionFileError(
+                f"Headerless layout total mismatch in {filename} ({sheet_name}) for column "
+                f"{code} ({heading}, col {col_idx + 1}): summed {actual}, expected {expected}"
+            )
 
 
 def _check_workbook_offenders_on_full_file(
@@ -163,6 +197,12 @@ def read_state_workbook(
         raise ElectionFileError(
             f"Workbook {path.name} ({sheet.name}) contains headings but no data rows"
         )
+    _verify_expected_totals(
+        pidx.raw_data_rows,
+        spec.expected_totals,
+        filename=path.name,
+        sheet_name=sheet.name,
+    )
 
     notes: list[ReadingNote] = [*spec.notes, *extra_sheet_notes(sheets)]
     has_postal_col = "voters_postal" in roles
@@ -306,13 +346,17 @@ def read_state_workbook(
 
         unit_name = (
             clean_optional_label(
-                cell_to_clean_str(
-                    cell_at(row, roles["unit_name"]),
-                    filename=path.name,
-                    sheet=sheet.name,
-                    row_no=row_no,
-                    col_name="unit_name",
+                repair_text_encoding(
+                    cell_to_clean_str(
+                        cell_at(row, roles["unit_name"]),
+                        filename=path.name,
+                        sheet=sheet.name,
+                        row_no=row_no,
+                        col_name="unit_name",
+                    ),
+                    spec.text_encoding_repair,
                 )
+                or ""
             )
             if "unit_name" in roles
             else None
@@ -431,13 +475,17 @@ def read_state_workbook(
             if idx is None:
                 return None
             return clean_optional_label(
-                cell_to_clean_str(
-                    cell_at(_row, idx),
-                    filename=path.name,
-                    sheet=sheet.name,
-                    row_no=_rno,
-                    col_name=role_name,
+                repair_text_encoding(
+                    cell_to_clean_str(
+                        cell_at(_row, idx),
+                        filename=path.name,
+                        sheet=sheet.name,
+                        row_no=_rno,
+                        col_name=role_name,
+                    ),
+                    spec.text_encoding_repair,
                 )
+                or ""
             )
 
         areas = build_state_areas(

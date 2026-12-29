@@ -315,9 +315,13 @@ def read_original(path: Path, companion: Path | None, layout: dict, *, ars: str)
                 raise ValueError(f"{path.name}: its field description is not declared")
             names = src.companion_names(companion, layout["companion"])
             return src.read_coded(src.csv_rows(path), layout, names)
+        if path.suffix.lower() == ".xls":
+            return src.read_coded(src.xls_rows(path), layout)
         return src.read_coded(next(iter(src.xlsx_sheets(path).values())), layout)
     if reader == "group_total":
         return src.read_group_total(next(iter(src.xlsx_sheets(path).values())), layout)
+    if reader == "summary_total":
+        return src.read_summary_total(next(iter(src.xlsx_sheets(path).values())), layout)
     if reader == "pcwahl":
         return src.read_pcwahl(path, layout)
     if reader == "html_total":

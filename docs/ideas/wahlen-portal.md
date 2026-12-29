@@ -6,9 +6,13 @@
 > the internal `wahlen` database, places, checks, answers, release and freeze
 > (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)),
-> 31 official elections for Malente (Bundestag back to 1980 with Germany
-> beside them, eight villages from 1983 except 1990; the other kinds from
-> 2005 on), the independent recount (`wa-proof`), and `web/wahlen` with Start (slim next-election strip, latest election opening
+> 36 official elections for Malente (Bundestag back to 1980 with Germany
+> beside them, eight villages from 1983 except 1990; state elections back to
+> 1996 and county elections back to 1994 using kept copies of the office's
+> older files (`channel = "mirror"`, 1996/2000/2012/2013) and 2024 Excel
+> transcriptions of printed reports (`channel = "transcribed"`, 1994/1998/2003)
+> kept by GERDA; municipal and European elections from 2008/2009),
+> the independent recount (`wa-proof`), and `web/wahlen` with Start (slim next-election strip, latest election opening
 > with headline finding sentences, counting basis, unified party rows with
 > change and larger-area reference marks, places, latest of other kinds,
 > trend panels of the latest kind without controls, turnout, and council with
@@ -37,8 +41,8 @@
 > (`/abstimmungen/`), Data (`/daten/`), Method (`/methode/`), Glossary
 > (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. Still to
 > come: council/turnout rebuild (`P3`), shared web package extraction
-> (`web-shared`), mirrored copies (`wa-history-mirrors`), the state beside
-> state elections (`wa-reference-state`) and printed reports back to 1972
+> (`web-shared`), the state beside state elections (`wa-reference-state`)
+> and the remaining printed reports back to 1972
 > (`wa-history-reports`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
@@ -487,12 +491,12 @@ streams looks precise and would, for Malente, be made up to a good part.
 
 | | Question | Proposal | Because |
 |---|---|---|---|
-| 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on. Widened 2026-12-27: as far back as official figures reach.** Built 2026-12-29: federal files 1980–1998 (`wa-history-federal`, villages from 1983, 1990 unresolved); next: mirrors (`wa-history-mirrors`) and printed reports from 1972 (`wa-history-reports`) | first the years people remember, in one style of file; then the long view. What is missing: [the gaps](../research/elections-2026-12.md) |
+| 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on. Widened 2026-12-27: as far back as official figures reach.** Built 2026-12-29: federal files 1980–1998 (`wa-history-federal`, villages from 1983, 1990 unresolved) and kept copies of SH state/county files 1994–2013 (`wa-history-mirrors`, state from 1996, county from 1994); next: state reference (`wa-reference-state`) and remaining printed reports from 1972 (`wa-history-reports`) | first the years people remember, in one style of file; then the long view. What is missing: [the gaps](../research/elections-2026-12.md) |
 | 2 | Nine places, the centre as one? | **As proposed (Kyell, 2026-12-25):** yes | the only cut that carries a series; single districts open below it |
 | 3 | An estimate of transitions? | **As proposed (Kyell, 2026-12-25):** not in the first version; a study later | see above |
 | 4 | Members of the council by name? | **Decided 2026-12-25: yes, with what public documents say of the office:** name, group, functions, committees, term, each change with its notice. **Address, telephone and mail stay out;** whoever needs them follows the link to the member's page in the council's information system | it is a public office and the question residents ask; published is not the same as free to republish, and a private address answers no question about the council. (The rule "no person" of 2026-12-25 is about the bodies of enterprises) |
 | 5 | Preliminary results? | **As proposed (Kyell, 2026-12-25):** only from the day after an election, marked, until the final one | the night belongs to the returning officers |
-| 6 | Mirrored files (state 2000, county 2013)? | **As proposed (Kyell, 2026-12-25):** use them, marked as such, until the office sends its own | the totals agree with official ones |
+| 6 | Mirrored files (state 1996, 2000, 2012; county 1994, 1998, 2003, 2013)? | **Built (2026-12-29, `wa-history-mirrors`):** state 1996, 2000, 2012 and county 2013 loaded from GERDA kept copies of the office's files (`channel = "mirror"`); county 1994, 1998, 2003 loaded from 2024 Excel transcriptions of printed reports B VII 3/5 kept by GERDA (`channel = "transcribed"`, commit `5d042a48`), each carrying a bilingual provenance sentence in both API answers and portal pages (never called official originals), until the office serves its own files again | Malente's totals agree with the printed reports or official county pages (state 1996, 2000 and county 2003 also agree statewide; 1994/1998 have transcription errors in other municipalities, documented in the research note) |
 | 7 | When? | **As proposed (Kyell, 2026-12-25):** online as a prototype before the state election on 18 April 2027 | that is when people look, and the first test of adding an election |
 | 8 | Beside the budget or after it? | **Decided 2026-12-25: beside it.** Reader and data now, since they touch nothing of the budget; shared parts between two budget packages | the budget's lanes keep their way |
 | 9 | Who writes to the municipality, the statistical office and the counties? | **As proposed (Kyell, 2026-12-25):** Kyell, from drafts | permission and missing years come from them alone |

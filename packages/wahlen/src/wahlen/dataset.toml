@@ -81,3 +81,8 @@ fixture = "kreis_ploen_archive"
 env = "ELECTION_FILES_MALENTE_ARCHIVE"
 archive_keys = ["malente_de"]
 fixture = "malente_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_GERDA_ARCHIVE"
+archive_keys = ["gerda"]
+fixture = "gerda_archive"

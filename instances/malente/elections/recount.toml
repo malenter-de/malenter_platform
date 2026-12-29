@@ -71,6 +71,78 @@ reader = "federal_zip"
 slug = "europawahl-2024"
 reader = "federal_zip"
 
+# Columns from B_VII_3_5_1994.pdf (pp. 84-85) and sh_1994.xlsx.
+[[election]]
+slug = "kreiswahl-1994"
+reader = "summary_total"
+kind = "single"
+match = { column = "A" }
+equals = "55 028"
+turnout = { entitled = "C", with_card = "E", voters = "G", invalid = "K", valid = "M" }
+first = "N"
+options = ["SPD", "CDU", "F.D.P", "GRUENE", "SSW", "REP", "DKP", "STATT  PARTEI", "WAEHLER-GRUPPEN", "ANDERE"]
+
+# Columns from Schleswig-Holstein_1996_Landtagswahl_Infodat.doc (p. 3) and B_VII_2_5_05_S.pdf (table 1.2).
+[[election]]
+slug = "landtagswahl-1996"
+reader = "letters"
+number = "A"
+name = "D"
+match = [{ column = "C", equals = "Malente" }]
+turnout = { entitled = "P", with_card = "N", voters = "T" }
+
+[[election.contest]]
+kind = "single"
+invalid = "U"
+valid = "V"
+first = "W"
+options = ["SPD", "CDU", "DVU", "F.D.P.", "GRÜNE", "SSW", "DKP", "DLVH", "ÖDP", "PBC", "WSH", "EzB 1", "EzB 2"]
+
+# Columns from B_VII_3_5_1998_T1.pdf (pp. 66-67) and sh_1998.xlsx (swapped headers restored).
+[[election]]
+slug = "kreiswahl-1998"
+reader = "summary_total"
+kind = "single"
+match = { column = "A" }
+equals = "55 028"
+turnout = { entitled = "C", with_card = "E", voters = "G", invalid = "K", valid = "L" }
+first = "M"
+options = ["SPD", "CDU", "GRÜNE", "F.D.P.", "SSW", "STATT", "Wählergruppen", "Andere"]
+
+# Columns verified against every state party total in B_VII_2_5_05_S.pdf (table 1.2, p. 7).
+[[election]]
+slug = "landtagswahl-2000"
+reader = "letters"
+number = "A"
+name = "D"
+match = [{ column = "C", equals = "Malente" }]
+turnout = { entitled = "P", with_card = "N", voters = "T" }
+
+[[election.contest]]
+kind = "first_vote"
+invalid = "U"
+valid = "V"
+first = "W"
+options = ["SPD", "CDU", "GRÜNE", "FDP", "SSW", "PBC", "DIE FRAUEN", "NPD", "PDS", "STATT Partei", "DKP", "BP", "Einzelbewerber/-innen"]
+
+[[election.contest]]
+kind = "second_vote"
+invalid = "AJ"
+valid = "AK"
+first = "AL"
+options = ["SPD", "CDU", "GRÜNE", "FDP", "SSW", "PBC", "GRAUE", "DIE FRAUEN", "NPD", "PDS", "STATT Partei"]
+
+# Columns from B_VII_3_-_5_2003_T1.pdf (pp. 66-67) and sh_2003.xlsx.
+[[election]]
+slug = "kreiswahl-2003"
+reader = "summary_total"
+kind = "single"
+match = { column = "A" }
+equals = "55 028"
+turnout = { entitled = "C", with_card = "E", voters = "G", invalid = "K", valid = "L" }
+first = "M"
+options = ["SPD", "CDU", "FDP", "GRÜNE", "SSW", "PDS", "Wählergruppen", "Andere"]
+
 # Columns as "Datensatzbeschreibung" of the publisher lists them (PDF beside the file).
 [[election]]
 slug = "landtagswahl-2005"
@@ -141,28 +213,48 @@ turnout = { entitled = "Wahlberechtigte", voters = "Wähler/-innen", invalid = "
 
 [[election]]
 slug = "landtagswahl-2012"
-reader = "pcwahl"
-row = "^Malente (\\d+) \\("
+reader = "coded"
+number = "Statistische Kennziffer"
+name = "Name bzw. Bezeichnung des Wahlbezirkes"
+header_row = 1
+name_row = 1
+match = [{ column = "Gemeindename", equals = "Malente" }]
+turnout = { entitled = "A", with_card = "A2", voters = "B" }
 
 [[election.contest]]
 kind = "first_vote"
-names = "pnamen"
-values = "erg"
+invalid = "C"
+valid = "D"
+option_prefix = "D"
 
 [[election.contest]]
 kind = "second_vote"
-names = "zwpnamen"
-values = "zwerg"
+invalid = "E"
+valid = "F"
+option_prefix = "F"
 
 [[election]]
 slug = "kreiswahl-2013"
-reader = "pcwahl"
-row = "^Malente GW WK"
+reader = "letters"
+number = "A"
+name = "D"
+match = [{ column = "C", equals = "Malente" }]
+turnout = { entitled = "R", with_card = "P", voters = "V" }
 
 [[election.contest]]
 kind = "single"
-names = "pnamen"
-values = "erg"
+invalid = "W"
+valid = "X"
+first = "Y"
+options = [
+    "CDU", "SPD", "GRÜNE", "FDP", "PIRATEN", "SSW", "DIE LINKE", "NPD", "FREIE WÄHLER",
+    "BfB (Schleswig-Flensburg)", "BfB (Neumünster)", "Bürgerbewegung \"miteinander\"", "BfL",
+    "Bürgerliste Steinburg", "Flensburg WÄHLEN!", "Forum21", "FUL", "FWG (Ostholstein)",
+    "FWG Kreis Plön", "FWG Preetz/Kreis Plön", "kWGp", "KWV Burg", "Die PARTEI",
+    "Rechtsstaatliche Liga", "UWA", "UWD", "UWG-Kreis Plön", "VERBRAUCHERSCHUTZPARTEI",
+    "WaKB", "WG-NF", "WiF", "WIR", "WiSt", "WSDV", "Joachim Dose", "Hans-Peter Farysej",
+    "Christian Grantz", "Jens Kleinschmidt", "Helge Normann", "Joachim Raeder", "Helmut Radunski",
+]
 
 [[election]]
 slug = "buergermeisterwahl-2016"

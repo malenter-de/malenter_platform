@@ -184,6 +184,7 @@ def build_get_place(
                     counted_with_other=matched.counted_with_other,
                     joint_postal=(matched.basis != "ballot_box" and pe.anomalies.has_joint_postal),
                     extra_refusal=matched.extra_refusal,
+                    turnout_extra_refusal=matched.turnout_extra_refusal,
                 )
             )
             muni_contests: Sequence[AggContest]

@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 
 from election_files import ContestKind
+from wahlen._anomaly_texts import printed_sum_reason_for_missing_option
 from wahlen.math_rules import (
     REASON_FIRST_ELECTION,
     REASON_MISSING_CONTEST,
@@ -46,8 +47,15 @@ def join_decision(
     place_break: BilingualText | None,
     place_level: bool = False,
     contest: ContestKind | None = None,
+    for_turnout: bool = False,
 ) -> tuple[bool, BilingualText | None]:
     """Decide whether two consecutive series points may be joined with a line."""
+    prev_extra = (
+        (prev.turnout_extra_refusal or prev.extra_refusal) if for_turnout else prev.extra_refusal
+    )
+    curr_extra = (
+        (curr.turnout_extra_refusal or curr.extra_refusal) if for_turnout else curr.extra_refusal
+    )
     refusal = comparison_refusal_reason(
         prev_kind=prev.kind,
         curr_kind=curr.kind,
@@ -58,8 +66,8 @@ def join_decision(
         curr_counted_with_other=curr.counted_with_other,
         prev_joint_postal=prev.joint_postal,
         curr_joint_postal=curr.joint_postal,
-        prev_extra_refusal=prev.extra_refusal,
-        curr_extra_refusal=curr.extra_refusal,
+        prev_extra_refusal=prev_extra,
+        curr_extra_refusal=curr_extra,
         gaps=gaps,
         prev_date=prev.election_date,
         curr_date=curr.election_date,
@@ -97,6 +105,7 @@ def series_point_comparison(
     place_break_lookup: Mapping[tuple[str, str], BilingualText | None] | None,
     area_name: str | None,
     place_level: bool,
+    party_kind: str | None = None,
 ) -> dict[str, Any]:
     """Build ``SeriesPoint.comparison`` for one party in one election slice."""
     earlier_dates = [d for d in all_dates_of_kind if d < sl.election_date]
@@ -161,6 +170,13 @@ def series_point_comparison(
             c_kind, frozenset()
         ):
             return _no_comparison(reason_zero_or_not_on_ballot(area_name))
+        sum_reason = printed_sum_reason_for_missing_option(
+            imm_prev.group_options_by_contest.get(c_kind, ()),
+            party_kind=party_kind,
+            option_kind=entry.option_kind,
+        )
+        if sum_reason is not None:
+            return _no_comparison(sum_reason)
         return _no_comparison(REASON_NOT_ON_BALLOT)
 
     curr_valid = sl.turnout_by_contest.get(c_kind, {}).get("valid")

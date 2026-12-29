@@ -72,10 +72,11 @@ class SourceMeta:
     licence: str | None
     channel: SourceChannel
     role: SourceRole
+    note: BilingualText | None = None
 
-    def to_dict(self) -> dict[str, str | None]:
+    def to_dict(self) -> dict[str, object]:
         """Serialise to the OpenAPI ``Source`` schema."""
-        return {
+        out: dict[str, object] = {
             "id": self.id,
             "publisher": self.publisher,
             "title": self.title,
@@ -86,6 +87,9 @@ class SourceMeta:
             "channel": self.channel,
             "role": self.role,
         }
+        if self.note is not None:
+            out["note"] = self.note.to_dict()
+        return out
 
 
 @dataclass(frozen=True)
@@ -106,6 +110,7 @@ class GapDef:
             "from": self.from_date.isoformat(),
             "to": self.to_date.isoformat(),
             "missing": self.missing,
+            "contest": self.contest,
             "note": self.note.to_dict(),
         }
 
@@ -191,13 +196,7 @@ class UnitContestRow:
 
 @dataclass(frozen=True)
 class UnitRow:
-    """One counted unit: polling district, postal district, or printed total.
-
-    Unlike the initial ``election_files`` validator, ``postal_mode`` may be
-    ``None`` on a ``total`` unit to handle the follow-up reading contract where
-    a source prints a municipality total without stating whether postal votes
-    are included.
-    """
+    """One counted unit: polling district, postal district, or printed total."""
 
     area_key: str
     number: str

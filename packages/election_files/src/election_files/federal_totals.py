@@ -230,6 +230,23 @@ def _total_csv_member(
                 column=headings[cc.valid_index],
                 source_ref=source_ref,
             )
+            if (
+                voters is not None
+                and inv_val is not None
+                and val_val is not None
+                and inv_val + val_val != voters
+            ):
+                b_diff = (inv_val + val_val) - voters
+                notes.append(
+                    ReadingNote(
+                        code="ballots_voters_mismatch",
+                        message=(
+                            f"Invalid ({inv_val}) + valid ({val_val}) = {inv_val + val_val} "
+                            f"differs from voters ({voters}) by {b_diff:+d} ({cc.kind})"
+                        ),
+                        source_ref=source_ref,
+                    )
+                )
             for acc in buckets:
                 acc.districts += 1
                 acc.entitled.add(entitled, source_ref)

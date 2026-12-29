@@ -32,6 +32,7 @@ class AggContest:
     options: tuple[AggOption, ...]
     by_party: Mapping[str, AggOption]
     declared_party_keys: frozenset[str] = frozenset()
+    declared_printed_names: frozenset[str] = frozenset()
     valid_derived_from_options: bool = False
 
 
@@ -141,6 +142,7 @@ def aggregate_contest(
     option_party_map: Mapping[tuple[str, int, int], str | None],
     active_positions: frozenset[int] | None = None,
     suppress_percentages: bool = False,
+    suppress_turnout_percentages: bool = False,
 ) -> AggContest:
     """Aggregate one contest over ``units`` on ``basis``."""
     ckey = (contest.kind, contest.position)
@@ -206,15 +208,18 @@ def aggregate_contest(
         voters=voters,
         invalid=invalid,
         valid=valid,
-        suppress_percentages=suppress_percentages,
+        suppress_percentages=suppress_percentages or suppress_turnout_percentages,
     )
 
     agg_options: list[AggOption] = []
     declared_pkeys: set[str] = set()
+    declared_pnames: set[str] = set()
     for opt in contest.options:
         pkey = option_party_map[(contest.kind, contest.position, opt.position)]
         if pkey is not None:
             declared_pkeys.add(pkey)
+        else:
+            declared_pnames.add(opt.printed_name.strip().casefold())
         if active_positions is not None and opt.position not in active_positions:
             continue
         opt_votes = sum_strict(unit_votes_by_opt[opt.position])
@@ -247,6 +252,7 @@ def aggregate_contest(
         options=tuple(agg_options),
         by_party=by_party,
         declared_party_keys=frozenset(declared_pkeys),
+        declared_printed_names=frozenset(declared_pnames),
         valid_derived_from_options=valid_derived,
     )
 

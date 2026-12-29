@@ -3,18 +3,14 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from datetime import date
 
 from election_files.excel_io import SheetData, cell_at
-from election_files.headerless import HeaderlessLayout
 from election_files.reading import (
-    Contest,
     ContestKind,
     ElectionFileError,
     ElectionKind,
     Option,
-    OptionKind,
     ReadingNote,
     ResultStatus,
     UnknownColumnError,
@@ -24,6 +20,15 @@ from election_files.state_keys import (
     infer_state_prefix_from_text,
     parse_german_date,
 )
+from election_files.state_workbook_spec import (
+    ContestSpec,
+    OptionCol,
+    WorkbookSpec,
+    spec_from_headerless,
+)
+from election_files.state_workbook_spec import (
+    classify_option as _classify_option,
+)
 
 _CODE_D_RE = re.compile(r"^D(\d+)$")
 _CODE_F_RE = re.compile(r"^F(\d+)$")
@@ -31,6 +36,7 @@ _YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 
 _META_HEADING_ROLES: dict[str, str] = {
     "statistische kennziffer": "statistical_key",
+    "stat. kennziffer": "statistical_key",
     "kreisname": "district_name",
     "kreis": "district_name",
     "gemeindename": "municipality_name",
@@ -49,13 +55,14 @@ _META_HEADING_ROLES: dict[str, str] = {
     "bundestagswahl-kreisname": "federal_constituency_name",
     "bundestagswahlkreisname": "federal_constituency_name",
     "gemeindegrößenklassenschlüssel": "size_class_code",
+    "gemeindegrößen-klassenschlüssel": "size_class_code",
     "bezeichnung der gemeindegrößenklasse": "size_class_name",
+    "bezeichnung der gemeindegrößen-klasse": "size_class_name",
     "gemeindegrößenklasse nach § 8 gkwg": "gkwg_size_class_code",
     "bezeichnung der gemeindegrößenklasse nach § 8 gkwg": "gkwg_size_class_name",
     "landesschlüssel": "state_prefix_col",
 }
 
-_GROUP_OPTION_NAMES: frozenset[str] = frozenset({"übrige", "sonstige", "wählergruppen", "ezb"})
 _TURNOUT_CODES: dict[str, str] = {
     "A1": "entitled_without_card",
     "A2": "entitled_with_card",
@@ -68,65 +75,6 @@ _TURNOUT_CODES: dict[str, str] = {
 }
 
 
-@dataclass(frozen=True)
-class OptionCol:
-    """One option column located in a state workbook."""
-
-    col_idx: int
-    option: Option
-
-
-@dataclass(frozen=True)
-class ContestSpec:
-    """Column indices for one contest inside a state workbook."""
-
-    kind: ContestKind
-    position: int
-    invalid_col: int | None
-    valid_col: int
-    options: tuple[OptionCol, ...]
-
-    def to_contest(self) -> Contest:
-        return Contest(
-            kind=self.kind,
-            position=self.position,
-            options=tuple(c.option for c in self.options),
-        )
-
-
-@dataclass(frozen=True)
-class WorkbookSpec:
-    """Normalized structural specification for reading a state workbook sheet."""
-
-    data_start_idx: int
-    roles: dict[str, int]
-    contests: tuple[ContestSpec, ...]
-    election_kind: ElectionKind | None
-    mixed_kreisfreie: bool
-    election_date: date | None
-    year: int | None
-    result_status: ResultStatus
-    state_prefix: str | None
-    notes: tuple[ReadingNote, ...]
-
-
-def _classify_option(
-    name: str, contest_kind: ContestKind, override: OptionKind | None
-) -> OptionKind:
-    if override is not None:
-        return override
-    low = name.strip().lower()
-    if low in _GROUP_OPTION_NAMES:
-        return "group"
-    if contest_kind == "first_vote":
-        return "candidate"
-    if "," in name and not any(
-        tok in low for tok in ("e.v.", "partei", "gemeinschaft", "bündnis", "liste", "initiative")
-    ):
-        return "candidate"
-    return "list"
-
-
 def _strip_vote_suffix(raw_name: str, contest_kind: ContestKind) -> str:
     cleaned = clean_wrapped_heading(raw_name)
     if contest_kind == "first_vote":
@@ -137,10 +85,10 @@ def _strip_vote_suffix(raw_name: str, contest_kind: ContestKind) -> str:
 
 
 def find_code_row(sheet: SheetData) -> int | None:
-    """Locate the letter-code row (``A, B, C, D, D1``) within the first 15 rows."""
+    """Locate the letter-code row (``A, B, C, D``) within the first 15 rows."""
     for idx in range(min(len(sheet.rows), 15)):
         cells = {str(c).strip() for c in sheet.rows[idx] if isinstance(c, str) and c.strip()}
-        if {"A", "B", "C", "D", "D1"}.issubset(cells):
+        if {"A", "B", "C", "D"}.issubset(cells):
             return idx
     return None
 
@@ -390,6 +338,7 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
     seen_d_names: dict[str, str] = {}
     seen_f_names: dict[str, str] = {}
     has_second = "F" in codes
+    has_d_codes = any(_CODE_D_RE.fullmatch(c) for c in codes)
     d_inv = d_val = f_inv = f_val = None
     d_opts: list[OptionCol] = []
     f_opts: list[OptionCol] = []
@@ -410,6 +359,28 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
                 raise ElectionFileError(
                     f"Empty heading and code at column {c + 1} in {filename} ({sheet.name})"
                 )
+            if not has_second and not has_d_codes and d_val is not None:
+                opt_name = _resolve_option_heading(
+                    grid,
+                    header_start=header_start,
+                    code_row_idx=code_row_idx,
+                    col_idx=c,
+                    code=stack_text,
+                    contest_kind=first_kind,
+                    multi_opt_cells=multi_opt_cells,
+                    seen_names=seen_d_names,
+                    filename=filename,
+                    sheet_name=sheet.name,
+                )
+                opt = Option(
+                    len(d_opts) + 1,
+                    _classify_option(opt_name, first_kind, None),
+                    opt_name,
+                    opt_name,
+                    opt_name,
+                )
+                d_opts.append(OptionCol(c, opt))
+                continue
             role = _META_HEADING_ROLES.get(stack_low)
             if role is None:
                 raise UnknownColumnError(stack_text, member=f"{filename}:{sheet.name}")
@@ -505,6 +476,17 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
     el_kind, mixed, el_date, year, status, state_prefix = _infer_meta_from_title(
         title_lines, filename=filename, sheet_name=sheet.name
     )
+    spec_notes: tuple[ReadingNote, ...] = ()
+    if el_kind is None:
+        spec_notes = (
+            ReadingNote(
+                code="election_kind_unstated",
+                message=(
+                    f"Workbook header in {filename} ({sheet.name}) does not state the election "
+                    "kind; election.kind is left null for the instance declaration to specify."
+                ),
+            ),
+        )
     return WorkbookSpec(
         data_start_idx=code_row_idx + 1,
         roles=roles,
@@ -515,80 +497,15 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
         year=year,
         result_status=status,
         state_prefix=state_prefix,
-        notes=(),
+        notes=spec_notes,
     )
 
 
-def spec_from_headerless(layout: HeaderlessLayout, *, filename: str) -> WorkbookSpec:
-    """Build a ``WorkbookSpec`` from a SHA-256-registered ``HeaderlessLayout``."""
-    roles: dict[str, int] = {}
-    first_inv = first_val = second_inv = second_val = single_inv = single_val = None
-    first_opts: list[OptionCol] = []
-    second_opts: list[OptionCol] = []
-    single_opts: list[OptionCol] = []
-
-    opt_targets: dict[str, tuple[ContestKind, list[OptionCol]]] = {
-        "first_option": ("first_vote", first_opts),
-        "second_option": ("second_vote", second_opts),
-        "single_option": ("single", single_opts),
-    }
-    for idx, col in enumerate(layout.columns):
-        role = col.role
-        if role == "first_invalid":
-            first_inv = idx
-        elif role == "first_valid":
-            first_val = idx
-        elif role == "second_invalid":
-            second_inv = idx
-        elif role == "second_valid":
-            second_val = idx
-        elif role == "single_invalid":
-            single_inv = idx
-        elif role == "single_valid":
-            single_val = idx
-        elif role in opt_targets:
-            ck, bucket = opt_targets[role]
-            opt = Option(
-                len(bucket) + 1,
-                _classify_option(col.heading, ck, col.option_kind),
-                col.heading,
-                col.heading,
-                col.code,
-            )
-            bucket.append(OptionCol(idx, opt))
-        else:
-            roles[role] = idx
-
-    contests: list[ContestSpec] = []
-    if first_val is not None:
-        contests.append(ContestSpec("first_vote", 1, first_inv, first_val, tuple(first_opts)))
-    if second_val is not None:
-        contests.append(ContestSpec("second_vote", 2, second_inv, second_val, tuple(second_opts)))
-    if single_val is not None:
-        contests.append(ContestSpec("single", 1, single_inv, single_val, tuple(single_opts)))
-    if not contests:
-        raise ElectionFileError(f"Headerless layout for {filename} declares no contests")
-
-    notes: list[ReadingNote] = [
-        ReadingNote(
-            code="headerless_layout",
-            message=(
-                f"Headerless workbook read by declared layout from {layout.description_document} "
-                f"(p. {layout.description_page}, sha256={layout.sha256})"
-            ),
-        )
-    ]
-    if layout.note:
-        notes.append(ReadingNote(code="source_remark", message=layout.note))
-    return WorkbookSpec(
-        data_start_idx=0,
-        roles=roles,
-        contests=tuple(contests),
-        election_kind=layout.election_kind,
-        mixed_kreisfreie=layout.mixed_kreisfreie,
-        election_date=layout.election_date,
-        year=layout.year,
-        result_status=layout.result_status,
-        state_prefix=layout.state_prefix,
-        notes=tuple(notes),
-    )
+__all__ = [
+    "ContestSpec",
+    "OptionCol",
+    "WorkbookSpec",
+    "find_code_row",
+    "parse_headed_spec",
+    "spec_from_headerless",
+]

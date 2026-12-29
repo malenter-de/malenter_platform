@@ -362,3 +362,56 @@ def test_total_federal_zip_omits_impure_muni_level_ballot_box_split(tmp_path: Pa
     assert first_ct.bases[0].voters == 150
     assert [b.basis for b in second_ct.bases if b.districts > 0] == ["all", "ballot_box", "postal"]
     assert any(n.code == "municipality_level_mixed_postal" for n in totals.notes)
+
+
+def test_total_federal_zip_records_ballots_voters_mismatch_without_changing_figures(
+    tmp_path: Path,
+) -> None:
+    """Finding 1: rows where invalid + valid != voters emit ballots_voters_mismatch notes."""
+    csv_text = "\n".join(
+        [
+            "Bundestagswahl 1980",
+            _BTW_HEADER,
+            # Row 1: voters=170, invalid=5, valid=95 (5 + 95 = 100, -70 short of voters)
+            "1;91;0;01;0001;001;001;0;200;160;40;0;170;2;5;95;55;40;5;95;55;40",
+            # Row 2: voters=60, invalid=2, valid=48 (2 + 48 = 50, -10 short of voters)
+            "1;91;0;01;0001;001;901;5;0;0;0;0;60;60;2;48;28;20;2;48;28;20",
+        ]
+    )
+    zp = _write_zip(tmp_path / "ballots_short.zip", {"btw80_wbz.csv": csv_text})
+    totals = total_federal_zip(zp)
+    sec_all = next(
+        b
+        for c in totals.totals
+        if c.contest_kind == "second_vote"
+        for b in c.bases
+        if b.basis == "all"
+    )
+    assert sec_all.voters == 230
+    assert sec_all.invalid == 7
+    assert sec_all.valid == 143
+    mm = [n for n in totals.notes if n.code == "ballots_voters_mismatch"]
+    assert len(mm) == 4  # 2 rows * 2 contests
+    assert any("-70" in n.message and "line 3" in (n.source_ref or "") for n in mm)
+    assert any("-10" in n.message and "line 4" in (n.source_ref or "") for n in mm)
+
+
+def test_total_federal_zip_rejects_per_basis_drift_above_bound_with_unit_row_errors(
+    tmp_path: Path,
+) -> None:
+    """Finding 6: two +1 ballot-box rows and two -1 postal rows cancel in all, caught by per-basis bound."""
+    csv_text = "\n".join(
+        [
+            "Bundestagswahl 1980",
+            _BTW_HEADER,
+            # Two ballot-box rows, each +1 (within per-row bound 1, but ballot_box total drift = +2)
+            "1;91;0;01;0001;001;001;0;200;160;40;0;100;0;0;100;60;40;0;100;61;40",
+            "1;91;0;01;0001;001;002;0;200;160;40;0;100;0;0;100;60;40;0;100;61;40",
+            # Two postal rows, each -1 (postal total drift = -2; all total drift = 0)
+            "1;91;0;01;0001;001;901;5;0;0;0;0;50;50;0;50;30;20;0;50;29;20",
+            "1;91;0;01;0001;001;902;5;0;0;0;0;50;50;0;50;30;20;0;50;29;20",
+        ]
+    )
+    zp = _write_zip(tmp_path / "basis_drift.zip", {"btw80_wbz.csv": csv_text})
+    with pytest.raises(ElectionFileError, match=r"ballot_box.*differs from printed valid by \+2"):
+        total_federal_zip(zp)

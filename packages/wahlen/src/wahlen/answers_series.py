@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from election_files import ContestKind, ElectionKind
+from election_files import ContestKind, ElectionKind, OptionKind
 from wahlen._answers_series_cmp import join_decision as _join_decision
 from wahlen._answers_series_cmp import series_point_comparison as _series_point_comparison
 from wahlen.findings import compute_series_findings, turnout_of_100
@@ -41,6 +41,7 @@ class SeriesOptionEntry:
     votes: int | None
     share_percent: float | None
     printed_name: str | None = None
+    option_kind: OptionKind = "list"
 
 
 @dataclass(frozen=True)
@@ -61,11 +62,13 @@ class SeriesElectionSlice:
     declared_party_keys_by_contest: Mapping[ContestKind, frozenset[str]] = field(
         default_factory=dict
     )
+    group_options_by_contest: Mapping[ContestKind, tuple[str, ...]] = field(default_factory=dict)
     place_period_index: int | None = None
     place_break_from_prev: BilingualText | None = None
     counted_with_other: bool = False
     joint_postal: bool = False
     extra_refusal: BilingualText | None = None
+    turnout_extra_refusal: BilingualText | None = None
 
     def contest_basis(self, contest: ContestKind) -> Basis:
         """Return the counting basis of ``contest``, falling back to ``self.basis``."""
@@ -172,6 +175,7 @@ def build_party_series(
                     place_break_lookup=place_break_lookup,
                     area_name=area_name,
                     place_level=place_level,
+                    party_kind=party.kind,
                 )
             pt["joined"] = joined
             pt["break_reason"] = None if break_reason is None else break_reason.to_dict()
@@ -238,6 +242,7 @@ def build_turnout_series(
                 unresolved_dates=unresolved_dates,
                 place_break=p_break,
                 place_level=place_level,
+                for_turnout=True,
             )
         points.append(
             {
@@ -266,6 +271,7 @@ def to_series_slice(
     counted_with_other: bool = False,
     joint_postal: bool = False,
     extra_refusal: BilingualText | None = None,
+    turnout_extra_refusal: BilingualText | None = None,
 ) -> SeriesElectionSlice:
     """Build a :class:`SeriesElectionSlice` from one election's contests."""
     leading = next((c.contest.kind for c in contests if c.leads), None)
@@ -283,6 +289,7 @@ def to_series_slice(
                     votes=opt.votes,
                     share_percent=opt.share_percent,
                     printed_name=opt.option.printed_name,
+                    option_kind=effective_option_kind(opt.option.kind, opt.option.printed_name),
                 )
                 for opt in c.options
                 if opt.party_key is not None
@@ -304,10 +311,23 @@ def to_series_slice(
             for c in contests
         },
         declared_party_keys_by_contest={c.contest.kind: c.declared_party_keys for c in contests},
+        group_options_by_contest={
+            c.contest.kind: tuple(
+                opt.option.printed_name
+                for opt in c.options
+                if effective_option_kind(opt.option.kind, opt.option.printed_name) == "group"
+                and (
+                    (opt.votes is not None and opt.votes > 0)
+                    or (opt.share_percent is not None and opt.share_percent > 0)
+                )
+            )
+            for c in contests
+        },
         place_period_index=place_period_index,
         counted_with_other=counted_with_other,
         joint_postal=joint_postal,
         extra_refusal=extra_refusal,
+        turnout_extra_refusal=turnout_extra_refusal,
     )
 
 

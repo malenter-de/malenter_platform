@@ -74,6 +74,7 @@ def read_election_inputs_from_db(
     election_slugs: Sequence[str] | None = None,
     source_order: Mapping[str, Sequence[str]] | None = None,
     source_filenames: Mapping[str, str] | None = None,
+    source_notes: Mapping[str, BilingualText] | None = None,
 ) -> tuple[ElectionInput, ...]:
     """Read every current primary election (with current second sources) for ``ars``."""
     with connection.cursor() as cur:
@@ -162,6 +163,8 @@ def read_election_inputs_from_db(
                 title=title,
                 reader_notes=reader_notes,
             )
+            if source_notes and primary_meta.id in source_notes:
+                primary_meta = replace(primary_meta, note=source_notes[primary_meta.id])
             second_inputs: list[ElectionInput] = []
             second_metas: list[SourceMeta] = []
             for sid in second_ids:
@@ -175,6 +178,9 @@ def read_election_inputs_from_db(
                     title=title,
                     reader_notes=reader_notes,
                 )
+                if source_notes and sec_meta.id in source_notes:
+                    sec_meta = replace(sec_meta, note=source_notes[sec_meta.id])
+                    sec_in = replace(sec_in, sources=(sec_meta,))
                 second_inputs.append(sec_in)
                 second_metas.append(sec_meta)
 
@@ -239,11 +245,15 @@ def freeze_from_db(
     cfg = load_elections_instance(instance_dir)
     declared_order = {d.slug: tuple(s.meta.id for s in d.sources) for d in cfg.elections}
     declared_filenames = {s.meta.id: Path(s.file).name for d in cfg.elections for s in d.sources}
+    declared_notes = {
+        s.meta.id: s.meta.note for d in cfg.elections for s in d.sources if s.meta.note is not None
+    }
     inputs = read_election_inputs_from_db(
         connection,
         ars=cfg.area.ars,
         source_order=declared_order,
         source_filenames=declared_filenames,
+        source_notes=declared_notes,
     )
     if not inputs:
         raise ValueError(f"No loaded primary elections found in database for ARS {cfg.area.ars!r}")

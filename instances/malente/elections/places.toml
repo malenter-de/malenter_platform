@@ -1,11 +1,11 @@
 # The nine places of Malente and their polling districts over time.
 # Source: docs/research/elections-2026-12.md ("Places over time") and the
-# printed polling-district names in the official state/county files of 2005,
-# 2008 and 2009 (STATISTIK_NORD/WAHLEN_SH).
+# printed polling-district names in the state/county files of 1996, 2000,
+# 2005, 2008, 2009, 2012 and 2013 (GERDA/WAHLDATEIEN_SH and STATISTIK_NORD/WAHLEN_SH).
 #
 # Assignments from 2012 onward are verified against the municipal street lists
 # of 2012, 2013, 2016, 2017 and 2023. Assignments before 2012 are plausible
-# from the polling venues printed in 2005-2009 and register sizes, not proven,
+# from the polling venues printed in 1996-2009 and register sizes, not proven,
 # because the oldest available municipal street list is from 2012.
 #
 # Per-election overrides cover the older federal numbering formats:
@@ -39,13 +39,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["7", "10", "11", "12", "13", "14", "15", "16", "17"]
-evidence = { de = "Wahlbezirk 7 (2005–2009 als Kneipp-Sanatorium Landhaus am Holzberg in Neversfelde geführt) zusammen mit den Ortskern-Wahlbezirken 10 bis 17 – alle neun Bezirke zusammen 5.773–6.259 Wahlberechtigte (1994–2009). Vor 2012 gab es innere Zuschnittsänderungen; die Zuordnung ist nach Wahllokalen und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 7 (printed 2005-2009 as Kneipp-Sanatorium Landhaus am Holzberg in Neversfelde) plus centre districts 10-17, totalling 5,773-6,259 entitled across all nine districts combined in 1994-2009. Internal borders changed before 2012; grouping before 2012 is plausible from polling venues and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 7 (1996/2000 als Kurhotel Gliemann, Neversfelde, 2005–2009 als Kneipp-Sanatorium Landhaus am Holzberg in Neversfelde geführt) zusammen mit den Ortskern-Wahlbezirken 10 bis 17 (1996/2000 u. a. Klinik Buchenholm, Sport- und Bildungszentrum LSV, Curtiusklinik/Hotel Neue Börse, Grundschule, Haus des Kurgastes, Deutsches Haus/Haupt- u. Realschule, Gaststätte Dynastie, AWO-Heim) – alle neun Bezirke zusammen 5.746–6.259 Wahlberechtigte (1994–2009). Vor 2012 gab es innere Zuschnittsänderungen; die Zuordnung ist nach Wahllokalen und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 7 (printed 1996/2000 as Kurhotel Gliemann, Neversfelde and 2005-2009 as Kneipp-Sanatorium Landhaus am Holzberg in Neversfelde) plus centre districts 10-17 (1996/2000 including Klinik Buchenholm, Sport- und Bildungszentrum LSV, Curtiusklinik/Hotel Neue Börse, Grundschule, Haus des Kurgastes, Deutsches Haus/Haupt- u. Realschule, Gaststätte Dynastie, AWO-Heim), totalling 5,746-6,259 entitled across all nine districts combined in 1994-2009. Internal borders changed before 2012; grouping before 2012 is plausible from polling venues and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["9", "10", "11", "12", "13", "14", "15", "16"]
-evidence = { de = "Wahlbezirke 9 bis 16 (Bad Malente-Gremsmühlen mit Neversfelde) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 sowie den Wahllokalangaben der Bürgermeisterwahlen 2016 und 2022 und der Gemeindewahl 2018 (u. a. Buchenholm, Landessportverband, Grundschule Malente, Haus des Kurgastes, Schule an den Auewiesen, AWO-Bürgerhaus/Kinderhaus; 6.062–6.464 Wahlberechtigte).", en = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 and the polling venues printed in the 2016 and 2022 mayoral elections and the 2018 municipal election (including Buchenholm, Landessportverband, Grundschule Malente, Haus des Kurgastes, Schule an den Auewiesen, AWO-Bürgerhaus/Kinderhaus; 6,062-6,464 entitled)." }
+evidence = { de = "Wahlbezirke 9 bis 16 (Bad Malente-Gremsmühlen mit Neversfelde) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 sowie den Wahllokalangaben der Landtagswahl 2012, der Kreistagswahl 2013, der Bürgermeisterwahlen 2016 und 2022 und der Gemeindewahl 2018 (u. a. Buchenholm, Landessportverband, Restaurant Marktplatz, Grundschule Malente, Haus des Kurgastes, Schule an den Auewiesen, AWO-Bürgerhaus/Kinderhaus; 6.062–6.464 Wahlberechtigte).", en = "Districts 9-16 (Bad Malente-Gremsmühlen including Neversfelde) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 and the polling venues printed in the 2012 state election, 2013 county election, 2016 and 2022 mayoral elections and 2018 municipal election (including Buchenholm, Landessportverband, Restaurant Marktplatz, Grundschule Malente, Haus des Kurgastes, Schule an den Auewiesen, AWO-Bürgerhaus/Kinderhaus; 6,062-6,464 entitled)." }
 
 [[place]]
 slug = "benz"
@@ -66,13 +66,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["2"]
-evidence = { de = "Wahlbezirk 2 (2005, 2008 und 2009 in den amtlichen Dateien als Hotel \"Benzer Hof\" geführt; 297–350 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 2 (printed in the 2005, 2008 and 2009 official files as Hotel \"Benzer Hof\"; 297-350 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 2 (1996, 2000, 2005, 2008 und 2009 als Hotel \"Benzer Hof\" geführt; 297–350 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 2 (printed in 1996, 2000, 2005, 2008 and 2009 as Hotel \"Benzer Hof\"; 297-350 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["2"]
-evidence = { de = "Wahlbezirk 2 (2016 und 2018 als Feuerwehrgerätehaus Benz, 2022 als Benz geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (307–355 Wahlberechtigte).", en = "District 2 (printed as Feuerwehrgerätehaus Benz in 2016 and 2018, Benz in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (307-355 entitled)." }
+evidence = { de = "Wahlbezirk 2 (2012 und 2013 als Hotel \"Benzer Hof\", 2016 und 2018 als Feuerwehrgerätehaus Benz, 2022 als Benz geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (307–355 Wahlberechtigte).", en = "District 2 (printed as Hotel \"Benzer Hof\" in 2012 and 2013, Feuerwehrgerätehaus Benz in 2016 and 2018, Benz in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (307-355 entitled)." }
 
 [[place]]
 slug = "kreuzfeld"
@@ -93,13 +93,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["9"]
-evidence = { de = "Wahlbezirk 9 (2005, 2008 und 2009 als Dorfgemeinschaftshaus Kreuzfeld geführt; ab 2012 Nummer 8; 291–334 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 9 (printed in 2005, 2008 and 2009 as Dorfgemeinschaftshaus Kreuzfeld; renumbered to 8 from 2012; 291-334 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 9 (1996, 2000, 2005, 2008 und 2009 als Dorfgemeinschaftshaus Kreuzfeld geführt; ab 2012 Nummer 8; 291–334 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 9 (printed in 1996, 2000, 2005, 2008 and 2009 as Dorfgemeinschaftshaus Kreuzfeld; renumbered to 8 from 2012; 291-334 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["8"]
-evidence = { de = "Wahlbezirk 8 (Kreuzfeld mit Drögendiek; 2016 und 2018 als Dorfgemeinschaftshaus Kreuzfeld, 2022 als Kreuzfeld geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (288–320 Wahlberechtigte).", en = "District 8 (Kreuzfeld mit Drögendiek; printed as Dorfgemeinschaftshaus Kreuzfeld in 2016 and 2018, Kreuzfeld in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (288-320 entitled)." }
+evidence = { de = "Wahlbezirk 8 (Kreuzfeld mit Drögendiek; 2012, 2013, 2016 und 2018 als Dorfgemeinschaftshaus Kreuzfeld, 2022 als Kreuzfeld geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (288–329 Wahlberechtigte).", en = "District 8 (Kreuzfeld mit Drögendiek; printed as Dorfgemeinschaftshaus Kreuzfeld in 2012, 2013, 2016 and 2018, Kreuzfeld in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (288-329 entitled)." }
 
 [[place]]
 slug = "krummsee"
@@ -120,13 +120,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["4"]
-evidence = { de = "Wahlbezirk 4 (in den amtlichen Dateien 2005 und 2009 als Hotel u. Restaurant Bruhn's Koppel, 2008 als Berghotel Bruhnskoppel in Krummsee geführt; 288–356 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 4 (printed in 2005 and 2009 as Hotel u. Restaurant Bruhn's Koppel and in 2008 as Berghotel Bruhnskoppel, located in Krummsee; 288-356 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 4 (1996 als Sem.-Ferienhotel Krummsee, 2000 als Sem.- u. Ferienhotel Bruhnskoppel, 2005 und 2009 als Hotel u. Restaurant Bruhn's Koppel, 2008 als Berghotel Bruhnskoppel in Krummsee geführt; 288–356 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 4 (printed in 1996 as Sem.-Ferienhotel Krummsee, in 2000 as Sem.- u. Ferienhotel Bruhnskoppel, in 2005 and 2009 as Hotel u. Restaurant Bruhn's Koppel and in 2008 as Berghotel Bruhnskoppel, located in Krummsee; 288-356 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["4"]
-evidence = { de = "Wahlbezirk 4 (2016 als Buchwald Pflanzencenter, 2018 als Pflanzencenter Buchwald, 2022 als Krummsee geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (304–336 Wahlberechtigte).", en = "District 4 (printed as Buchwald Pflanzencenter in 2016, Pflanzencenter Buchwald in 2018, Krummsee in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (304-336 entitled)." }
+evidence = { de = "Wahlbezirk 4 (2012 als Finanzschule Krummsee, 2013 als Landesfinanzschule Malente, 2016 als Buchwald Pflanzencenter, 2018 als Pflanzencenter Buchwald, 2022 als Krummsee geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (304–352 Wahlberechtigte).", en = "District 4 (printed as Finanzschule Krummsee in 2012, Landesfinanzschule Malente in 2013, Buchwald Pflanzencenter in 2016, Pflanzencenter Buchwald in 2018, Krummsee in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (304-352 entitled)." }
 
 [[place]]
 slug = "malkwitz-soehren"
@@ -147,13 +147,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["3"]
-evidence = { de = "Wahlbezirk 3 (2005, 2008 und 2009 in den amtlichen Dateien als Feuerwehrgerätehaus Malkwitz geführt; Söhren wird im Namen des Wahllokals nicht eigens genannt; 361–400 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 3 (printed in the 2005, 2008 and 2009 official files as Feuerwehrgerätehaus Malkwitz, without naming Söhren in the venue label; 361-400 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 3 (1996 als Dörpskrug, Malkwitz, 2000 als Grundschule Sieversdorf bei unveränderter Größe von 380 Wahlberechtigten gegenüber Bezirk 5 Sieversdorf mit 276, 2005, 2008 und 2009 als Feuerwehrgerätehaus Malkwitz geführt; Söhren wird im Namen des Wahllokals nicht eigens genannt; 361–400 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 3 (printed in 1996 as Dörpskrug, Malkwitz, in 2000 as Grundschule Sieversdorf with unchanged register size of 380 entitled beside district 5 Sieversdorf at 276, and in 2005, 2008 and 2009 as Feuerwehrgerätehaus Malkwitz, without naming Söhren in the venue label; 361-400 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["3"]
-evidence = { de = "Wahlbezirk 3 (2016 und 2018 als Feuerwehrgerätehaus Malkwitz, 2022 als Malkwitz geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (332–366 Wahlberechtigte).", en = "District 3 (printed as Feuerwehrgerätehaus Malkwitz in 2016 and 2018, Malkwitz in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (332-366 entitled)." }
+evidence = { de = "Wahlbezirk 3 (2012, 2013, 2016 und 2018 als Feuerwehrgerätehaus Malkwitz, 2022 als Malkwitz geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (332–367 Wahlberechtigte).", en = "District 3 (printed as Feuerwehrgerätehaus Malkwitz in 2012, 2013, 2016 and 2018, Malkwitz in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (332-367 entitled)." }
 
 [[place]]
 slug = "neukirchen"
@@ -174,13 +174,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["6"]
-evidence = { de = "Wahlbezirk 6 (2005, 2008 und 2009 als Neukirchener Hof bzw. Hotel \"Neukirchener Hof\" geführt; 310–364 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 6 (printed in 2005, 2008 and 2009 as Neukirchener Hof / Hotel \"Neukirchener Hof\"; 310-364 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 6 (1996, 2000, 2005, 2008 und 2009 als Neukirchener Hof bzw. Hotel \"Neukirchener Hof\" geführt; 310–364 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 6 (printed in 1996, 2000, 2005, 2008 and 2009 as Neukirchener Hof / Hotel \"Neukirchener Hof\"; 310-364 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["6"]
-evidence = { de = "Wahlbezirk 6 (2016 und 2018 als Hotel Neukirchener Hof, 2022 als Neukirchen geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (328–359 Wahlberechtigte).", en = "District 6 (printed as Hotel Neukirchener Hof in 2016 and 2018, Neukirchen in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (328-359 entitled)." }
+evidence = { de = "Wahlbezirk 6 (2012, 2013, 2016 und 2018 als Neukirchener Hof bzw. Hotel Neukirchener Hof, 2022 als Neukirchen geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (328–359 Wahlberechtigte).", en = "District 6 (printed as Neukirchener Hof / Hotel Neukirchener Hof in 2012, 2013, 2016 and 2018, Neukirchen in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (328-359 entitled)." }
 
 [[place]]
 slug = "nuechel"
@@ -201,13 +201,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["1"]
-evidence = { de = "Wahlbezirk 1 (2005, 2008 und 2009 als Gasthof Nüchel geführt; 245–363 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 1 (printed in 2005, 2008 and 2009 as Gasthof Nüchel; 245-363 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 1 (1996, 2000, 2005, 2008 und 2009 als Gasthof Nüchel geführt; 245–363 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 1 (printed in 1996, 2000, 2005, 2008 and 2009 as Gasthof Nüchel; 245-363 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["1"]
-evidence = { de = "Wahlbezirk 1 (2016 und 2018 als Gasthof Nüchel, 2022 als Nüchel geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (362–436 Wahlberechtigte).", en = "District 1 (printed as Gasthof Nüchel in 2016 and 2018, Nüchel in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (362-436 entitled)." }
+evidence = { de = "Wahlbezirk 1 (2012, 2013, 2016 und 2018 als Gasthof Nüchel, 2022 als Nüchel geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (362–436 Wahlberechtigte).", en = "District 1 (printed as Gasthof Nüchel in 2012, 2013, 2016 and 2018, Nüchel in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (362-436 entitled)." }
 
 [[place]]
 slug = "sieversdorf"
@@ -228,13 +228,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["5"]
-evidence = { de = "Wahlbezirk 5 (2005, 2008 und 2009 als Feuerwehrgerätehaus Sieversdorf geführt; 238–341 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 5 (printed in 2005, 2008 and 2009 as Feuerwehrgerätehaus Sieversdorf; 238-341 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 5 (1996 und 2000 als Gasthaus Sieversdorf, 2005, 2008 und 2009 als Feuerwehrgerätehaus Sieversdorf geführt; 238–341 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 5 (printed in 1996 and 2000 as Gasthaus Sieversdorf and in 2005, 2008 and 2009 as Feuerwehrgerätehaus Sieversdorf; 238-341 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["5"]
-evidence = { de = "Wahlbezirk 5 (2016 und 2018 als Feuerwehrgerätehaus Sieversdorf, 2022 als Sieversdorf geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (329–384 Wahlberechtigte).", en = "District 5 (printed as Feuerwehrgerätehaus Sieversdorf in 2016 and 2018, Sieversdorf in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (329-384 entitled)." }
+evidence = { de = "Wahlbezirk 5 (2012, 2013, 2016 und 2018 als Feuerwehrgerätehaus Sieversdorf, 2022 als Sieversdorf geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (329–384 Wahlberechtigte).", en = "District 5 (printed as Feuerwehrgerätehaus Sieversdorf in 2012, 2013, 2016 and 2018, Sieversdorf in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (329-384 entitled)." }
 
 [[place]]
 slug = "timmdorf"
@@ -255,13 +255,13 @@ comparable_with_next = true
 [[place.units]]
 elections = { from = 1983-03-06, to = 2009-09-27 }
 numbers = ["8"]
-evidence = { de = "Wahlbezirk 8 (2005 als Landgasthaus Kasch, Timmdorf sowie 2008 und 2009 als Feuerwehrgerätehaus Timmdorf geführt; ab 2012 Nummer 7; 398–424 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 8 (printed in 2005 as Landgasthaus Kasch, Timmdorf and in 2008 and 2009 as Feuerwehrgerätehaus Timmdorf; renumbered to 7 from 2012; 398-424 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
+evidence = { de = "Wahlbezirk 8 (1996 und 2005 als Landgasthaus Kasch, Timmdorf, 2000 als Restaurant \"Zu d. 5 Seen\" Timmdorf sowie 2008 und 2009 als Feuerwehrgerätehaus Timmdorf geführt; ab 2012 Nummer 7; 398–424 Wahlberechtigte 1983–2009). Die Zuordnung vor 2012 ist nach Wahllokal und Größe plausibel, aber nicht belegt, da das älteste vorliegende Straßenverzeichnis der Gemeinde von 2012 stammt.", en = "District 8 (printed in 1996 and 2005 as Landgasthaus Kasch, Timmdorf, in 2000 as Restaurant \"Zu d. 5 Seen\" Timmdorf and in 2008 and 2009 as Feuerwehrgerätehaus Timmdorf; renumbered to 7 from 2012; 398-424 entitled in 1983-2009). Assignment before 2012 is plausible from polling venue and register size, not proven: the oldest available municipal street list is from 2012." }
 comparable_with_next = true
 
 [[place.units]]
 elections = { from = 2012-05-06 }
 numbers = ["7"]
-evidence = { de = "Wahlbezirk 7 (2016 und 2018 als Feuerwehrgerätehaus Timmdorf, 2022 als Timmdorf geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (388–417 Wahlberechtigte).", en = "District 7 (printed as Feuerwehrgerätehaus Timmdorf in 2016 and 2018, Timmdorf in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (388-417 entitled)." }
+evidence = { de = "Wahlbezirk 7 (2012, 2013, 2016 und 2018 als Feuerwehrgerätehaus Timmdorf, 2022 als Timmdorf geführt) laut den Straßenverzeichnissen der Gemeinde von 2012, 2013, 2016, 2017 und 2023 (388–417 Wahlberechtigte).", en = "District 7 (printed as Feuerwehrgerätehaus Timmdorf in 2012, 2013, 2016 and 2018, Timmdorf in 2022) in the municipal street lists of 2012, 2013, 2016, 2017 and 2023 (388-417 entitled)." }
 
 [[unresolved]]
 election = "bundestagswahl-1990"

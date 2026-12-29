@@ -175,11 +175,11 @@ def test_column_driven_postal_mode_rules() -> None:
 
 def test_declared_headerless_layouts_load_with_sha_and_pages() -> None:
     layouts = load_headerless_layouts()
-    assert len(layouts) == 3
+    assert len(layouts) == 5
     for digest, layout in layouts.items():
         assert len(digest) == 64
         assert layout.sha256 == digest
-        assert layout.description_document.endswith(".pdf")
+        assert layout.description_document.endswith((".pdf", ".doc", ".docx"))
         assert layout.description_page >= 1
         assert len(layout.columns) >= 30
 

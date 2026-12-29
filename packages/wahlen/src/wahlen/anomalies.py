@@ -12,158 +12,27 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from wahlen._anomaly_texts import (
+    READER_NOTE_AREA_KEY_MISMATCH,
+    READER_NOTE_COLLECTS_OTHER_POSTAL,
+    READER_NOTE_INCLUDED_WITH_POSTAL,
+    READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
+    READER_NOTE_MIXED_ELECTION_KINDS,
+    READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL,
+    READER_NOTE_OTHER_MUNICIPALITY_POSTAL,
+    READER_NOTE_POSTAL_EXCEEDS_CARDS,
+    READER_NOTE_POSTAL_IN_BALLOT_BOX,
+    READER_NOTE_UNLINKED_POSTAL,
+    READER_NOTE_UNSTATED_POSTAL_MODE,
+    REASON_AREA_KEY_MISMATCH,
+    REASON_INCLUDED_WITH_POSTAL,
+    REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
+    REASON_MIXED_POSTAL_WITHOUT_POSTAL,
+    REASON_OTHER_MUNICIPALITY_POSTAL,
+    REASON_POSTAL_IN_BALLOT_BOX,
+)
 from wahlen.model import BilingualText, NoteRow, UnitRow
 from wahlen.places import canonical_unit_number
-
-REASON_OTHER_MUNICIPALITY_POSTAL = BilingualText(
-    de=(
-        "Briefwahlstimmen anderer Gemeinden sind enthalten; "
-        "Anteile und Wahlbeteiligung werden nicht berechnet."
-    ),
-    en=(
-        "Postal votes from other municipalities are included; "
-        "shares and turnout are not calculated."
-    ),
-)
-REASON_POSTAL_IN_BALLOT_BOX = BilingualText(
-    de=(
-        "Ein Urnenwahlbezirk enthält trotz eigener Briefwahlbezirke "
-        "auch Briefwählerinnen und Briefwähler."
-    ),
-    en="A ballot-box district also records postal voters despite separate postal districts.",
-)
-REASON_AREA_KEY_MISMATCH = BilingualText(
-    de="Gebietsschlüssel und Wahlbezirksnummer weichen in der Quelldatei voneinander ab.",
-    en="The area key and polling district number disagree in the source file.",
-)
-REASON_INCLUDED_WITH_POSTAL = BilingualText(
-    de=(
-        "Widersprüchliche Briefwahlangabe: Wahlbezirke sind als einschließlich Briefwahl "
-        "markiert, daneben gibt es eigene Briefwahlbezirke."
-    ),
-    en=(
-        "Conflicting postal-vote accounting: polling districts are marked as including "
-        "postal votes alongside separate postal districts."
-    ),
-)
-REASON_MIXED_POSTAL_WITHOUT_POSTAL = BilingualText(
-    de=(
-        "Uneinheitliche Briefwahlangabe: Wahlbezirke mit und ohne Briefwahl ohne "
-        "gesonderten Briefwahlbezirk."
-    ),
-    en=(
-        "Mixed postal-vote accounting: polling districts marked included alongside "
-        "districts marked separate without a postal district."
-    ),
-)
-
-READER_NOTE_POSTAL_EXCEEDS_CARDS = BilingualText(
-    de=(
-        "Der Briefwahlbezirk in der Quelldatei enthält Briefwahlstimmen weiterer Gemeinden. "
-        "Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
-        "Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden nicht berechnet."
-    ),
-    en=(
-        "The postal district in the source file contains postal votes from other municipalities. "
-        "The municipality result therefore shows ballot-box votes only (without postal votes); "
-        "overall turnout and vote shares are not calculated."
-    ),
-)
-READER_NOTE_UNLINKED_POSTAL = BilingualText(
-    de=(
-        "Der Briefwahlbezirk in der Quelldatei ist keiner Gemeinde eindeutig zugeordnet. "
-        "Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
-        "Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden nicht berechnet."
-    ),
-    en=(
-        "The postal district in the source file is not linked unambiguously to a municipality. "
-        "The municipality result therefore shows ballot-box votes only (without postal votes); "
-        "overall turnout and vote shares are not calculated."
-    ),
-)
-READER_NOTE_OTHER_MUNICIPALITY_POSTAL = READER_NOTE_POSTAL_EXCEEDS_CARDS
-READER_NOTE_COLLECTS_OTHER_POSTAL = BilingualText(
-    de=(
-        "Mindestens ein Wahlbezirk in der Quelldatei enthält Briefwahlstimmen anderer Gemeinden. "
-        "Wahlbeteiligung und Stimmenanteile werden für die betroffenen Ergebnisse nicht berechnet."
-    ),
-    en=(
-        "At least one polling district in the source file contains postal votes from other "
-        "municipalities. Turnout and vote shares are not calculated for the affected results."
-    ),
-)
-READER_NOTE_MIXED_ELECTION_KINDS = BilingualText(
-    de=(
-        "Die amtliche Quelldatei fasst Gemeindewahlen in kreisfreien Städten und Kreiswahlen "
-        "in den Kreisen zusammen; ausgewertet werden nur die Wahlbezirke dieser Wahlart."
-    ),
-    en=(
-        "The official source file combines municipal council elections in independent cities "
-        "with county council elections in counties; only districts of this election kind "
-        "are included here."
-    ),
-)
-READER_NOTE_POSTAL_IN_BALLOT_BOX = BilingualText(
-    de=(
-        "Mindestens ein Urnenwahlbezirk weist trotz eigener Briefwahlbezirke auch "
-        "Briefwählerinnen und Briefwähler aus; Urnenvergleiche für betroffene Bezirke "
-        "unterbleiben."
-    ),
-    en=(
-        "At least one ballot-box district records postal voters despite separate postal "
-        "districts; ballot-box comparisons for affected districts are withheld."
-    ),
-)
-READER_NOTE_AREA_KEY_MISMATCH = BilingualText(
-    de=(
-        "Bei mindestens einem Wahlbezirk weichen Gebietsschlüssel und Wahlbezirksnummer in "
-        "der Quelldatei voneinander ab; Vergleiche für betroffene Orte unterbleiben."
-    ),
-    en=(
-        "In at least one polling district the area key and district number disagree in the "
-        "source file; comparisons for affected places are withheld."
-    ),
-)
-READER_NOTE_UNSTATED_POSTAL_MODE = BilingualText(
-    de=(
-        "Bei mindestens einem Wahlbezirk gibt die amtliche Quelldatei nicht an, ob "
-        "Briefwahlstimmen enthalten sind. Wahlbeteiligung, ein gesondertes Urnenergebnis "
-        "und Vergleiche mit anderen Wahlen werden daher nicht ausgewiesen."
-    ),
-    en=(
-        "For at least one polling district the official source file does not state whether "
-        "postal votes are included. Overall turnout, a separate ballot-box result, and "
-        "comparisons with other elections are therefore withheld."
-    ),
-)
-READER_NOTE_INCLUDED_WITH_POSTAL = BilingualText(
-    de=(
-        "Die Quelldatei weist Wahlbezirke einschließlich Briefwahl und zugleich gesonderte "
-        "Briefwahlbezirke aus. Alle gezählten Stimmen sind enthalten; Wahlbeteiligung, "
-        "ein gesondertes Urnenergebnis und Vergleiche mit anderen Wahlen werden wegen der "
-        "widersprüchlichen Briefwahlangabe nicht ausgewiesen."
-    ),
-    en=(
-        "The source file marks polling districts as including postal votes while also "
-        "listing separate postal districts. All counted votes are kept; overall turnout, "
-        "a separate ballot-box result, and comparisons with other elections are withheld "
-        "due to the conflicting postal-vote accounting."
-    ),
-)
-READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL = BilingualText(
-    de=(
-        "Die Quelldatei weist nebeneinander Wahlbezirke mit und ohne Briefwahl aus, "
-        "enthält aber keinen gesonderten Briefwahlbezirk. Wahlbeteiligung, ein "
-        "gesondertes Urnenergebnis und Vergleiche mit anderen Wahlen werden daher nicht "
-        "ausgewiesen."
-    ),
-    en=(
-        "The source file mixes polling districts marked as including postal votes with "
-        "districts marked as separate, without a separate postal district. Overall "
-        "turnout, a separate ballot-box result, and comparisons with other elections are "
-        "therefore withheld."
-    ),
-)
 
 # Informational note codes emitted by packages/election_files that do not
 # invalidate district comparability on their own.
@@ -183,7 +52,8 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "ambiguous_leitband_name",
         "empty_option_column",
         "key_association_changed",
-        # The reading says so in its fields as well (status, basis).
+        # The reading says so in its fields as well (status, basis, election kind).
+        "election_kind_unstated",
         "partial_repeat_election",
         "postal_mode_unstated",
         # Two printed figures disagree; the checks compare the figures themselves.
@@ -200,6 +70,7 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         # The option carries every name of the shared code; a name no party answers to fails.
         "shared_option_code",
         # Area-total notes from election_files.total_federal_zip; missing totals are null in fields.
+        "ballots_voters_mismatch",
         "empty_option_cell_verified_zero",
         "missing_option_votes",
         "missing_turnout_figure",
@@ -266,6 +137,7 @@ class ElectionAnomalies:
     has_unlinked_postal: bool = False
     collects_other_postal_refs: frozenset[str] = frozenset()
     collects_other_postal_all: bool = False
+    collects_other_postal_within_municipality: bool = False
     has_mixed_election_kinds: bool = False
     postal_in_ballot_box_refs: frozenset[str] = frozenset()
     postal_in_ballot_box_all: bool = False
@@ -283,7 +155,16 @@ class ElectionAnomalies:
     @property
     def has_collects_other_postal(self) -> bool:
         """Return whether any ballot box collects postal votes from other municipalities."""
-        return self.collects_other_postal_all or bool(self.collects_other_postal_refs)
+        return (
+            self.collects_other_postal_all or bool(self.collects_other_postal_refs)
+        ) and not self.collects_other_postal_within_municipality
+
+    @property
+    def has_intra_municipality_postal_overflow(self) -> bool:
+        """Return whether district-level postal overflow is covered by the municipality's cards."""
+        return self.collects_other_postal_within_municipality and bool(
+            self.collects_other_postal_refs
+        )
 
     @property
     def municipality_withholds_percentages(self) -> bool:
@@ -355,13 +236,22 @@ class ElectionAnomalies:
         return None
 
     def place_extra_refusal(self, units: Sequence[UnitRow]) -> BilingualText | None:
-        """Return an anomaly-specific refusal reason for a place, if any."""
-        if self.place_collects_other_postal(units):
+        """Return an anomaly-specific refusal reason for a place's share comparisons, if any."""
+        if (
+            self.place_collects_other_postal(units)
+            and not self.has_intra_municipality_postal_overflow
+        ):
             return REASON_OTHER_MUNICIPALITY_POSTAL
         if self.place_postal_in_ballot_box(units):
             return REASON_POSTAL_IN_BALLOT_BOX
         if self.place_area_key_mismatch(units):
             return REASON_AREA_KEY_MISMATCH
+        return None
+
+    def place_turnout_extra_refusal(self, units: Sequence[UnitRow]) -> BilingualText | None:
+        """Return an anomaly-specific refusal reason for a place's turnout series, if any."""
+        if self.has_intra_municipality_postal_overflow and self.place_collects_other_postal(units):
+            return REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
         return None
 
     def reader_notes(self) -> tuple[BilingualText, ...]:
@@ -373,6 +263,8 @@ class ElectionAnomalies:
             notes.append(READER_NOTE_UNLINKED_POSTAL)
         if self.has_collects_other_postal:
             notes.append(READER_NOTE_COLLECTS_OTHER_POSTAL)
+        if self.has_intra_municipality_postal_overflow:
+            notes.append(READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW)
         if self.has_mixed_election_kinds:
             notes.append(READER_NOTE_MIXED_ELECTION_KINDS)
         if self.has_postal_in_ballot_box:
@@ -502,6 +394,33 @@ def inspect_anomalies(notes: Sequence[NoteRow], units: Sequence[UnitRow]) -> Ele
         and not has_joint_postal
         and not has_other_muni
     )
+    within_muni_overflow = False
+    if (
+        bool(collects_other_refs)
+        and not collects_other_all
+        and not has_postal_units
+        and not has_joint_postal
+        and not has_other_muni
+        and len(ballot_boxes) >= 2
+        and collects_other_refs.issubset(bb_by_ref)
+        and bool(non_collect_bb)
+        and bb_modes == {"included"}
+    ):
+        turnouts = [u.contests[0].turnout for u in ballot_boxes if u.contests]
+        if len(turnouts) == len(ballot_boxes) and all(
+            t.entitled is not None
+            and t.entitled_with_card is not None
+            and t.voters is not None
+            and t.voters_postal is not None
+            for t in turnouts
+        ):
+            muni_postal = sum(t.voters_postal or 0 for t in turnouts)
+            muni_cards = sum(
+                (t.entitled_with_card or 0) + (t.entitled_added or 0) for t in turnouts
+            )
+            muni_voters = sum(t.voters or 0 for t in turnouts)
+            muni_entitled = sum(t.entitled or 0 for t in turnouts)
+            within_muni_overflow = 0 < muni_postal <= muni_cards and muni_voters <= muni_entitled
 
     return ElectionAnomalies(
         counted_with_other_refs=frozenset(counted_refs),
@@ -512,6 +431,7 @@ def inspect_anomalies(notes: Sequence[NoteRow], units: Sequence[UnitRow]) -> Ele
         has_unlinked_postal=has_unlinked_postal,
         collects_other_postal_refs=frozenset(collects_other_refs),
         collects_other_postal_all=collects_other_all,
+        collects_other_postal_within_municipality=within_muni_overflow,
         has_mixed_election_kinds=has_mixed_election_kinds,
         postal_in_ballot_box_refs=frozenset(postal_in_bb_refs),
         postal_in_ballot_box_all=postal_in_bb_all,
@@ -537,6 +457,7 @@ __all__ = [
     "READER_NOTE_AREA_KEY_MISMATCH",
     "READER_NOTE_COLLECTS_OTHER_POSTAL",
     "READER_NOTE_INCLUDED_WITH_POSTAL",
+    "READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW",
     "READER_NOTE_MIXED_ELECTION_KINDS",
     "READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL",
     "READER_NOTE_OTHER_MUNICIPALITY_POSTAL",
@@ -544,6 +465,7 @@ __all__ = [
     "READER_NOTE_UNSTATED_POSTAL_MODE",
     "REASON_AREA_KEY_MISMATCH",
     "REASON_INCLUDED_WITH_POSTAL",
+    "REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW",
     "REASON_MIXED_POSTAL_WITHOUT_POSTAL",
     "REASON_OTHER_MUNICIPALITY_POSTAL",
     "REASON_POSTAL_IN_BALLOT_BOX",

@@ -1,0 +1,28 @@
+{
+  "28358d30944daf882d55a713ebe7eafd0c11de12b787bb66a4106caa9f46f00d": {
+    "description_document": "B_VII_3_5_1994.pdf (pp. 84-85)",
+    "election_kind": "district_council",
+    "mixed_kreisfreie": true,
+    "election_date": "1994-03-20",
+    "year": 1994,
+    "result_status": "unstated",
+    "note": "Transcription workbook sh_1994.xlsx misprints the printed heading 'WAEHLER-GRUPPEN' as 'WAELERGRUPPEN'; heading restored from printed official report B_VII_3_5_1994.pdf (p. 85).",
+    "column_renames": {
+      "21": {"from": "WAELERGRUPPEN", "to": "WAEHLER-GRUPPEN"}
+    }
+  },
+  "7efa7c5cbe318aae55fb4191ed5e36788428426cfc3290b680bfc2415a8bd98f": {
+    "description_document": "B_VII_3_5_1998_T1.pdf (p. 67) and B_VII_3_-_5_2003_T1.pdf (table 1.1, p. 5)",
+    "election_kind": "district_council",
+    "mixed_kreisfreie": true,
+    "election_date": "1998-03-22",
+    "year": 1998,
+    "result_status": "unstated",
+    "note": "Mirrored workbook sh_1998.xlsx carries 2003 column headings ('FDP', 'GRÜNE', 'PDS') over the 1998 printed table ('GRÜNE', 'F.D.P.', 'STATT'); column headings corrected from the printed official report B_VII_3_5_1998_T1.pdf (p. 67) and state totals in B_VII_3_-_5_2003_T1.pdf (table 1.1, p. 5).",
+    "column_renames": {
+      "14": {"from": "FDP", "to": "GRÜNE"},
+      "15": {"from": "GRÜNE", "to": "F.D.P."},
+      "17": {"from": "PDS", "to": "STATT"}
+    }
+  }
+}

@@ -148,6 +148,18 @@ def malente_archive() -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def gerda_archive() -> Path:
+    """Return the kept copies of older SH official files (GERDA) when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_GERDA_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_GERDA_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_GERDA_ARCHIVE does not exist: {path}")
+    return path
+
+
 def make_source(
     source_id: str,
     *,

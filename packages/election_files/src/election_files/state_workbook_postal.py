@@ -68,7 +68,7 @@ def _is_ignorable_row(row: tuple[Any, ...]) -> bool:
     first = str(row[0]).strip() if row[0] is not None else ""
     if not any(v not in (None, "") and str(v).strip() for v in row):
         return True
-    if first == "\x1a" and len(row) == 1:
+    if first == "\x1a" and all(v in (None, "") or not str(v).strip() for v in row[1:]):
         return True
     return bool(first.startswith("©") and sum(1 for v in row if v not in (None, "")) == 1)
 

@@ -41,6 +41,9 @@ _PRINTED_SUM_GROUP_LABELS = frozenset(
         "einzelbewerber:innen",
         "einzelbewerber/einzelbewerberinnen",
         "wählergruppen",
+        "waelergruppen",
+        "waehler-gruppen",
+        "andere",
     }
 )
 

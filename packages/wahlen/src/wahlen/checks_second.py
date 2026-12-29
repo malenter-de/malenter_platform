@@ -75,7 +75,7 @@ class SecondSourceCheckOutcome:
 def _contest_basis_and_units(
     election: ElectionInput,
     contest: ContestRow,
-) -> tuple[Basis, bool, list[UnitRow], list[UnitRow], tuple[UnitRow, ...]]:
+) -> tuple[Basis, bool, list[UnitRow], list[UnitRow], list[UnitRow], tuple[UnitRow, ...]]:
     anomalies = inspect_anomalies(election.notes, election.units)
     ckey = (contest.kind, contest.position)
     u_with = [
@@ -101,7 +101,7 @@ def _contest_basis_and_units(
         anomalies,
         municipality=True,
     )
-    return resolved.basis, blocked, bb_units, postal_units, resolved.units
+    return resolved.basis, blocked, bb_units, part_units, postal_units, resolved.units
 
 
 def evaluate_second_sources(
@@ -180,10 +180,10 @@ def evaluate_second_sources(
             s_contest = second_by_key[ckey]
             p_active = None if p_active_map is None else p_active_map.get(ckey)
             s_active = None if s_active_map is None else s_active_map.get(ckey)
-            p_basis, p_blocked, p_bb, p_postal, p_resolved = _contest_basis_and_units(
+            p_basis, p_blocked, p_bb, _p_part, p_postal, p_resolved = _contest_basis_and_units(
                 election, p_contest
             )
-            s_basis, s_blocked, s_bb, s_postal, s_resolved = _contest_basis_and_units(
+            s_basis, s_blocked, s_bb, s_part, s_postal, s_resolved = _contest_basis_and_units(
                 second, s_contest
             )
             if p_blocked or s_blocked:
@@ -192,21 +192,39 @@ def evaluate_second_sources(
                 )
                 uncompared_bilingual.append(reason_joint_postal(c_kind))
                 continue
-            if p_basis == "unknown" or s_basis == "unknown":
-                uncompared_reasons.append(f"{label} {c_label}: counting basis is unknown")
-                uncompared_bilingual.append(reason_unknown_basis(c_kind))
-                continue
-            if p_basis != s_basis:
-                uncompared_reasons.append(
-                    f"{label} {c_label}: different counting basis "
-                    f"(primary {p_basis} vs second {s_basis})"
-                )
-                uncompared_bilingual.append(reason_different_basis(c_kind, p_basis, s_basis))
-                continue
+            # When the primary source proves postal votes are included inside each
+            # polling district (basis="all", no separate postal units) and a local
+            # second source (such as a county PC-Wahl page without a B2b column)
+            # carries unstated-postal polling districts or municipality parts with no
+            # separate postal units, compare every district (or the municipality sum)
+            # directly so any discrepancy is caught instead of skipped.
+            local_included_cross = (
+                p_basis == "all"
+                and bool(p_bb)
+                and not p_postal
+                and s_basis == "unknown"
+                and not s_postal
+                and (bool(s_bb) or bool(s_part))
+                and all(u.postal_mode is None for u in (*s_bb, *s_part))
+            )
+            if not local_included_cross:
+                if p_basis == "unknown" or s_basis == "unknown":
+                    uncompared_reasons.append(f"{label} {c_label}: counting basis is unknown")
+                    uncompared_bilingual.append(reason_unknown_basis(c_kind))
+                    continue
+                if p_basis != s_basis:
+                    uncompared_reasons.append(
+                        f"{label} {c_label}: different counting basis "
+                        f"(primary {p_basis} vs second {s_basis})"
+                    )
+                    uncompared_bilingual.append(reason_different_basis(c_kind, p_basis, s_basis))
+                    continue
 
             p_bb_modes = {u.postal_mode for u in p_bb}
             s_bb_modes = {u.postal_mode for u in s_bb}
-            can_compare_units = bool(p_bb) and bool(s_bb) and p_bb_modes == s_bb_modes
+            can_compare_units = (
+                bool(p_bb) and bool(s_bb) and (p_bb_modes == s_bb_modes or local_included_cross)
+            )
             compared_contest = False
             omitted_fields: set[str] = set()
             omitted_parties: set[str] = set()

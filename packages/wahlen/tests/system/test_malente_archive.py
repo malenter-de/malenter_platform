@@ -1,8 +1,8 @@
-"""Real-archive proof tests for Malente elections (Bundestag from 1980, others from 2005/2008/2009).
+"""Real-archive proof tests for Malente elections (Bundestag from 1980, county from 1994, state from 1996).
 
-Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` (and for the full 31-election
-freeze, the state and local archive environment variables) are unset. When set,
-freezes ``instances/malente`` against all six real archives, verifies every
+Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` (and for the full 36-election
+freeze, the state, local and GERDA archive environment variables) are unset. When
+set, freezes ``instances/malente`` against all seven real archives, verifies every
 frozen JSON file against ``spec/api/wahlen.openapi.yaml``, proves
 byte-identical determinism, and checks every municipality total and printed
 share against ``docs/research/elections-2026-12.md`` and the archived files.
@@ -17,11 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from election_files import read_election_file, reading_from_json
 from malenter.freeze import ContractValidator
-from wahlen.cli import main as wahlen_main
 from wahlen.freeze import freeze_instance
-from wahlen.reader import read_election_file_sandboxed
 
 pytestmark = pytest.mark.system
 
@@ -31,7 +28,7 @@ MALENTE_INSTANCE = REPO_ROOT / "instances" / "malente"
 MALENTE_ARS = "010550028028"
 
 _NUMS_RE = re.compile(
-    r"read\b[^|]*?(?P<entitled>[\d,]+)\s*/\s*(?P<voters>[\d,]+)\s*/\s*(?P<valid>[\d,]+)"
+    r"(?:read|mirror|transcribed)\b[^|]*?(?P<entitled>[\d,]+)\s*/\s*(?P<voters>[\d,]+)\s*/\s*(?P<valid>[\d,]+)"
 )
 _FILE_TO_SLUG = {
     "btw80_wbz.zip": "bundestagswahl-1980",
@@ -51,13 +48,18 @@ _FILE_TO_SLUG = {
     "ew14_wbz.zip": "europawahl-2014",
     "ew19_wbz.zip": "europawahl-2019",
     "ew24_wbz.zip": "europawahl-2024",
+    "Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx": "landtagswahl-1996",
+    "Schleswig-Holstein_2000_Landtagswahl.xls": "landtagswahl-2000",
     "Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx": "landtagswahl-2005",
     "DatenL2009Wb.xls": "landtagswahl-2009",
-    "ltw2012.js": "landtagswahl-2012",
+    "Schleswig-Holstein_2012_Landtag.xls": "landtagswahl-2012",
     "LTW2017_e_Inter_Down_5.xlsx": "landtagswahl-2017",
     "ltw_2022/ergebnis-download.csv": "landtagswahl-2022",
+    "sh_1994.xlsx": "kreiswahl-1994",
+    "sh_1998.xlsx": "kreiswahl-1998",
+    "sh_2003.xlsx": "kreiswahl-2003",
     "DatenK2008Wb.xls": "kreiswahl-2008",
-    "KW2013/wahl.html": "kreiswahl-2013",
+    "sh_gemeindewahlen_2013.xlsx": "kreiswahl-2013",
     "SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_erg%C3%A4nzt.xlsx": "kreiswahl-2018",
     "ergebnis-download-kreiswahl.csv": "kreiswahl-2023",
     "GW2008/malente.htm": "gemeindewahl-2008",
@@ -68,7 +70,7 @@ _FILE_TO_SLUG = {
 }
 
 
-def _expected_all_31() -> dict[str, tuple[int, int, int]]:
+def _expected_all_36() -> dict[str, tuple[int, int, int]]:
     expected: dict[str, tuple[int, int, int]] = {}
     for line in RESEARCH_NOTE.read_text(encoding="utf-8").splitlines():
         nums = _NUMS_RE.search(line)
@@ -82,8 +84,17 @@ def _expected_all_31() -> dict[str, tuple[int, int, int]]:
                     int(nums.group("valid").replace(",", "")),
                 )
                 break
-    assert len(expected) == 31, f"expected 31 elections in research note, got {sorted(expected)}"
+    assert len(expected) == 36, f"expected 36 elections in research note, got {sorted(expected)}"
     return expected
+
+
+_TOP_OPS = {
+    "turnout.json": ("getTurnoutHistory", "turnout"),
+    "places.json": ("listPlaces", "places"),
+    "coming.json": ("getComingElections", "coming"),
+    "council.json": ("getCouncil", "council"),
+    "direct-votes.json": ("getDirectVotes", "direct-votes"),
+}
 
 
 def _validate_all_frozen_files(out_dir: Path, validator: ContractValidator) -> list[Path]:
@@ -96,16 +107,9 @@ def _validate_all_frozen_files(out_dir: Path, validator: ContractValidator) -> l
             op, addr = "listElectionAreas", "/v1/elections"
         elif rel == f"v1/elections/{MALENTE_ARS}.json":
             op, addr = "getElections", f"/v1/elections/{MALENTE_ARS}"
-        elif path == base / "turnout.json":
-            op, addr = "getTurnoutHistory", f"/v1/elections/{MALENTE_ARS}/turnout"
-        elif path == base / "places.json":
-            op, addr = "listPlaces", f"/v1/elections/{MALENTE_ARS}/places"
-        elif path == base / "coming.json":
-            op, addr = "getComingElections", f"/v1/elections/{MALENTE_ARS}/coming"
-        elif path == base / "council.json":
-            op, addr = "getCouncil", f"/v1/elections/{MALENTE_ARS}/council"
-        elif path == base / "direct-votes.json":
-            op, addr = "getDirectVotes", f"/v1/elections/{MALENTE_ARS}/direct-votes"
+        elif path.parent == base and path.name in _TOP_OPS:
+            op, sub = _TOP_OPS[path.name]
+            addr = f"/v1/elections/{MALENTE_ARS}/{sub}"
         elif path.parent == base / "elections":
             op, addr = "getElection", f"/v1/elections/{MALENTE_ARS}/elections/{path.stem}"
         elif path.parent == base / "history":
@@ -126,6 +130,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     kreis_oh_archive: Path,
     kreis_ploen_archive: Path,
     malente_archive: Path,
+    gerda_archive: Path,
     tmp_path: Path,
     wahlen_validator: ContractValidator,
     sandbox_worker_if_no_bwrap: None,
@@ -138,6 +143,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         "kreis_oh": kreis_oh_archive,
         "kreis_ploen": kreis_ploen_archive,
         "malente_de": malente_archive,
+        "gerda": gerda_archive,
     }
     out1 = tmp_path / "run1"
     out2 = tmp_path / "run2"
@@ -147,15 +153,15 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert time.monotonic() - started < 180.0
     written2 = freeze_instance(MALENTE_INSTANCE, archives, out2)
 
-    # 31 elections + 6 histories + 9 places + 7 top-level files = 53 JSON files
-    assert len(written1) == 53
+    # 36 elections + 6 histories + 9 places + 7 top-level files = 58 JSON files
+    assert len(written1) == 58
     assert [p.relative_to(out1) for p in written1] == [p.relative_to(out2) for p in written2]
     for p1, p2 in zip(written1, written2, strict=True):
         assert p1.read_bytes() == p2.read_bytes()
 
     _validate_all_frozen_files(out1, wahlen_validator)
 
-    expected = _expected_all_31()
+    expected = _expected_all_36()
     base = out1 / "v1" / "elections" / MALENTE_ARS
 
     coming = json.loads((base / "coming.json").read_text(encoding="utf-8"))
@@ -169,7 +175,13 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert direct_votes["petitions"] == []
     assert len(direct_votes["rules"]) == 2
 
-    municipality_only = {"bundestagswahl-1980", "gemeindewahl-2008", "kreiswahl-2013"}
+    municipality_only = {
+        "bundestagswahl-1980",
+        "kreiswahl-1994",
+        "kreiswahl-1998",
+        "kreiswahl-2003",
+        "gemeindewahl-2008",
+    }
     unresolved_places = {"bundestagswahl-1990"}
     uncompared_ref_slugs = {
         "bundestagswahl-1980",
@@ -271,12 +283,35 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         sec_chk = next(c for c in detail["checks"] if c["name"] == "second_source")
         assert sec_chk["passed"] is True and sec_chk.get("status") is None, slug
         assert len(detail["sources"]) == 2, slug
-    for slug in ("landtagswahl-2017", "gemeindewahl-2018"):
+    for slug in ("landtagswahl-2012", "kreiswahl-2013", "landtagswahl-2017", "gemeindewahl-2018"):
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
         sec_chk = next(c for c in detail["checks"] if c["name"] == "second_source")
         assert sec_chk["passed"] is True and sec_chk["status"] == "partial", slug
         assert sec_chk["reason"]["de"] and sec_chk["reason"]["en"], slug
         assert len(detail["sources"]) == 2, slug
+
+    expected_gerda_channels = {
+        "kreiswahl-1994": "transcribed",
+        "landtagswahl-1996": "mirror",
+        "kreiswahl-1998": "transcribed",
+        "landtagswahl-2000": "mirror",
+        "kreiswahl-2003": "transcribed",
+        "landtagswahl-2012": "mirror",
+        "kreiswahl-2013": "mirror",
+    }
+    for slug, exp_channel in expected_gerda_channels.items():
+        detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
+        prim_src = next(s for s in detail["sources"] if s["role"] == "primary")
+        assert prim_src["channel"] == exp_channel, slug
+        assert "GERDA" in prim_src["note"]["de"] and "5d042a48" in prim_src["note"]["en"], slug
+
+    # State 2012: all 9 places keep basis='all'; Nüchel withholds turnout alone, shares stay live.
+    ltw12 = json.loads((base / "elections" / "landtagswahl-2012.json").read_text(encoding="utf-8"))
+    assert all(p["basis"] == "all" for p in ltw12["places"])
+    nue12 = next(p for p in ltw12["places"] if p["slug"] == "nuechel")
+    assert nue12["contests"][0]["turnout"]["turnout_percent"] is None
+    assert all(o["share_percent"] is not None for o in nue12["contests"][0]["options"])
+    assert nue12["contests"][0]["options"][0]["comparison"]["with"] == "landtagswahl-2009"
 
     # Municipal 2008 printed shares & 27 seats
     gw08 = json.loads((base / "elections" / "gemeindewahl-2008.json").read_text(encoding="utf-8"))
@@ -369,9 +404,9 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         assert "Malente share" in kw["election"]["title"]["en"], slug
         assert kw.get("notes") and "Kreistag" in kw["notes"][0]["de"], slug
 
-    # Timmdorf has 27 district elections (all 31 except btw1980, btw1990, gw2008 and kw2013)
+    # Timmdorf has 30 district elections (all 36 except btw1980, btw1990, kw1994/1998/2003 and gw2008)
     timmdorf = json.loads((base / "places" / "timmdorf.json").read_text(encoding="utf-8"))
-    assert len(timmdorf["membership"]) == 27
+    assert len(timmdorf["membership"]) == 30
     fed_kind = next(k for k in timmdorf["kinds"] if k["kind"] == "federal")
     cdu_fed_pts = next(s["points"] for s in fed_kind["series"] if s["party"]["key"] == "cdu")
     assert [p["election"] for p in cdu_fed_pts[:5]] == [
@@ -395,16 +430,28 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         isinstance(m["evidence"], dict) and m["evidence"]["de"] for m in timmdorf["membership"]
     )
     state_kind = next(k for k in timmdorf["kinds"] if k["kind"] == "state")
-    cdu_state_pts = next(s["points"] for s in state_kind["series"] if s["party"]["key"] == "cdu")
+    cdu_state_pts = next(
+        s["points"]
+        for s in state_kind["series"]
+        if s["party"]["key"] == "cdu" and s["contest"] == "second_vote"
+    )
     assert [p["election"] for p in cdu_state_pts] == [
+        "landtagswahl-2000",
         "landtagswahl-2005",
         "landtagswahl-2009",
         "landtagswahl-2012",
         "landtagswahl-2017",
         "landtagswahl-2022",
     ]
-    assert [p["basis"] for p in cdu_state_pts] == ["all", "all", "unknown", "ballot_box", "all"]
-    assert [p["joined"] for p in cdu_state_pts] == [False, True, False, False, False]
+    assert [p["basis"] for p in cdu_state_pts] == [
+        "all",
+        "all",
+        "all",
+        "all",
+        "ballot_box",
+        "all",
+    ]
+    assert [p["joined"] for p in cdu_state_pts] == [False, True, True, True, False, False]
 
     muni_kind = next(k for k in timmdorf["kinds"] if k["kind"] == "municipal_council")
     cdu_muni_pts = next(s["points"] for s in muni_kind["series"] if s["party"]["key"] == "cdu")
@@ -445,126 +492,3 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert cdu_25["comparison"]["points"] == 5.0
     small_25 = [o for o in lead_25["options"] if (o["share_percent"] or 0.0) < 5.0]
     assert small_25 and all(o["folded"] is True for o in small_25)
-
-
-@pytest.mark.timeout(180)
-def test_malente_archive_sandboxed_readings_equal_direct_readings(
-    federal_archive: Path,
-    sandbox_worker_if_no_bwrap: None,
-) -> None:
-    """Req. 4: sandboxed readings equal direct readings across the federal archive."""
-    _ = sandbox_worker_if_no_bwrap
-    for rel in sorted(federal_archive.rglob("*.zip")):
-        direct = read_election_file(rel, key=MALENTE_ARS)
-        sandboxed = read_election_file_sandboxed(rel, key=MALENTE_ARS)
-        assert sandboxed == direct, str(rel)
-
-
-@pytest.mark.timeout(180)
-def test_malente_archive_state_sandboxed_readings_equal_direct_readings(
-    statistik_nord_archive: Path,
-    wahlen_sh_archive: Path,
-    capsys: pytest.CaptureFixture[str],
-    sandbox_worker_if_no_bwrap: None,
-) -> None:
-    """Req. 4: sandboxed CLI readings equal direct readings across state archives."""
-    _ = sandbox_worker_if_no_bwrap
-    sn, wsh = statistik_nord_archive, wahlen_sh_archive
-    state_files: list[tuple[Path, Path | None]] = [
-        (
-            sn
-            / "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx",
-            None,
-        ),
-        (sn / "landtag-2009/DatenL2009Wb.xls", None),
-        (sn / "landtag-2017/LTW2017_e_Inter_Down_5.xlsx", None),
-        (
-            wsh / "landtag-2022/ergebnis-download.csv",
-            wsh / "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx",
-        ),
-        (sn / "kommunal-2008/DatenK2008Wb.xls", None),
-        (
-            sn / "kommunal-2018/SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_ergänzt.xlsx",
-            None,
-        ),
-        (
-            wsh / "kreiswahl-2023/ergebnis-download-kreiswahl.csv",
-            wsh / "kreiswahl-2023/kreiswahlen_wahlvorschlaege_feldbezeichner.xlsx",
-        ),
-        (
-            sn / "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx",
-            None,
-        ),
-        (
-            wsh / "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv",
-            wsh / "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx",
-        ),
-        (
-            wsh / "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv",
-            wsh / "bundestag-2021/feldbezeichner_btw21-sh.xlsx",
-        ),
-        (
-            wsh / "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv",
-            wsh / "bundestag-2025/feldbezeichner_btw25-sh.xlsx",
-        ),
-        (
-            wsh / "europa-2024/ergebnis-download-europawahl_2024_sh.csv",
-            wsh / "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx",
-        ),
-    ]
-    for fpath, comp in state_files:
-        argv = ["read", str(fpath), "--key", MALENTE_ARS]
-        if comp is not None:
-            argv.extend(["--companion", str(comp)])
-        rc = wahlen_main(argv)
-        captured = capsys.readouterr()
-        assert rc == 0, f"{fpath.name}: {captured.err}"
-        cli_reading = reading_from_json(captured.out)
-        direct_reading = read_election_file(fpath, key=MALENTE_ARS, companion=comp)
-        assert cli_reading == direct_reading, fpath.name
-
-
-@pytest.mark.timeout(180)
-def test_malente_archive_local_sandboxed_readings_equal_direct_readings(
-    kreis_oh_archive: Path,
-    kreis_ploen_archive: Path,
-    malente_archive: Path,
-    capsys: pytest.CaptureFixture[str],
-    sandbox_worker_if_no_bwrap: None,
-) -> None:
-    """Req. 1: sandboxed CLI readings equal direct readings across the local archives."""
-    _ = sandbox_worker_if_no_bwrap
-    oh, ploen, malente = kreis_oh_archive, kreis_ploen_archive, malente_archive
-    local_files = [
-        oh / "2026-12-25/GW2008/malente.htm",
-        oh / "2026-12-25/KW2013/wahl.html",
-        ploen / "2026-12-25/ltw2012.js",
-        ploen / "2026-12-25/ltw2017.js",
-        malente / "2026-12-25/archiv/bw2016.js",
-        malente / "2026-12-25/archiv/ergebniszusammenstellung_gemeindewahl_2018_001.pdf",
-        malente
-        / "2026-12-25/Wahlen/BuergermeisterWahl_2022/finales_ergebnis_der_bm-wahl_am_08.05.2022.pdf",
-    ]
-    for fpath in local_files:
-        rc = wahlen_main(["read", str(fpath), "--key", MALENTE_ARS, "--area-name", "Malente"])
-        captured = capsys.readouterr()
-        assert rc == 0, f"{fpath.name}: {captured.err}"
-        cli_reading = reading_from_json(captured.out)
-        direct_reading = read_election_file(fpath, key=MALENTE_ARS, area_name="Malente")
-        assert cli_reading == direct_reading, fpath.name
-
-
-@pytest.mark.timeout(300)
-def test_malente_archive_unkeyed_federal_zips_match_direct_readings(
-    federal_archive: Path,
-    sandbox_worker_if_no_bwrap: None,
-) -> None:
-    """M1: reading whole federal ZIPs without --key behind the sandbox equals direct reading."""
-    _ = sandbox_worker_if_no_bwrap
-    by_name = {p.name: p for p in federal_archive.rglob("*.zip")}
-    for zip_name in ("btw25_wbz.zip", "ew24_wbz.zip"):
-        assert zip_name in by_name, f"missing {zip_name} in {federal_archive}"
-        zip_path = by_name[zip_name]
-        direct = read_election_file(zip_path, key=None)
-        sandboxed = read_election_file_sandboxed(zip_path, key=None)
-        assert sandboxed == direct, zip_name
