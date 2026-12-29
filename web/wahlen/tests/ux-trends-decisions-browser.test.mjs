@@ -4,7 +4,7 @@
 // - Decision 9: break note omits area names and prints years + reason only when break spans all lines
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
@@ -29,6 +29,35 @@ before(async () => {
 	await cp(fixtureApiDir, apiDir, { recursive: true });
 	await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
 	await prepareInventedTrendsApi(apiDir);
+
+	// Extend synthetic federal history with a 2nd larger area ("Nordland", Decision 6)
+	// whose SPD line has a single isolated point in 2025 (no neighbour -> small grey dot).
+	const fedPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+	const fed = JSON.parse(await readFile(fedPath, "utf8"));
+	const ger = fed.reference_series[0];
+	fed.reference_series.push({
+		area: { key: "nordland", level: "state", name: { de: "Nordland", en: "Nordland" } },
+		series: [
+			{
+				...structuredClone(ger.series[0]),
+				points: ger.series[0].points.map((pt) => ({
+					...pt,
+					printed_name: null,
+					share_percent: pt.share_percent !== null ? Math.round((pt.share_percent - 1.0) * 10) / 10 : null,
+				})),
+			},
+			{
+				...structuredClone(ger.series[1]),
+				points: ger.series[1].points.map((pt, idx, arr) => ({
+					...pt,
+					share_percent: idx === arr.length - 1 ? 19.2 : null,
+					joined: false,
+				})),
+			},
+		],
+		findings: [],
+	});
+	await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
 
 	const res = runWahlenBuild(apiDir, distDir);
 	assert.equal(res.status, 0, `Decisions fixture build failed:\n${res.stdout}\n${res.stderr}`);
@@ -80,4 +109,114 @@ test("Decision 9: break note never appends area names and keeps party names dedu
 	const breakText = await browser.eval(`document.querySelector("[data-trend-breaks]")?.textContent ?? ""`);
 	assert.ok(breakText.length > 0, "Expected break box on /ort/oberdorf/");
 	assert.doesNotMatch(breakText, /\(Erlenhagen\)|\(Deutschland\)/, `Break note must not list area names: ${breakText}`);
+});
+
+test("Decision 1 (M1): every visible .tp-cbar sets print-color-adjust: exact under print media", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	await browser.eval(`document.querySelector('[data-trend-view-btn="change"]')?.click()`);
+	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+	try {
+		const printBars = await browser.eval(`(() => {
+			const bars = [...document.querySelectorAll('[data-trend-view="change"] .tp-cbar')].filter(
+				(el) => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0,
+			);
+			const bad = bars
+				.map((el) => ({
+					yr: el.getAttribute("data-trend-bar-year"),
+					pca: getComputedStyle(el).printColorAdjust,
+				}))
+				.filter((x) => x.pca !== "exact");
+			return { count: bars.length, bad: bad.slice(0, 6) };
+		})()`);
+		assert.ok(printBars.count > 20, "Expected visible change bars under print emulation");
+		assert.deepEqual(
+			printBars.bad,
+			[],
+			`Change bars missing print-color-adjust: exact: ${JSON.stringify(printBars.bad)}`,
+		);
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "" });
+	}
+});
+
+test("Decision 2 (L1): <=8 elections >=768px show 'neu' word for new party; phone & >8 show hollow dot + key; first election has no dot", async () => {
+	// 1. <= 8 elections (/ort/erlenhagen-mitte/, 6 elections 2005–2025, AfD new in 2013):
+	await browser.setViewport(768, 900);
+	await browser.goto(`${server.origin}/ort/erlenhagen-mitte/`);
+	await browser.eval(`document.querySelector('[data-trend-view-btn="change"]')?.click()`);
+	const deskFew = await browser.eval(`(() => {
+		const afd = document.querySelector('[data-trend-view="change"] [data-trend-change-panel="afd"]');
+		const cdu = document.querySelector('[data-trend-view="change"] [data-trend-change-panel="cdu"]');
+		const afdWord = afd?.querySelector('.tp-cword[data-trend-bar-year="bundestagswahl-2013"]');
+		const afdDot = afd?.querySelector('.tp-cmissing[data-trend-bar-year="bundestagswahl-2013"]');
+		const cduFirstDot = cdu?.querySelector('.tp-cmissing[data-trend-bar-year="bundestagswahl-2005"]');
+		return {
+			afdWordText: afdWord && getComputedStyle(afdWord).display !== "none" ? afdWord.textContent.trim() : "",
+			afdDotVisible: Boolean(afdDot && getComputedStyle(afdDot).display !== "none"),
+			cduFirstDotExists: Boolean(cduFirstDot),
+		};
+	})()`);
+	assert.equal(deskFew.afdWordText, "neu", "At >=768px with <=8 elections, new party slot must show 'neu'");
+	assert.equal(deskFew.afdDotVisible, false, "At >=768px with <=8 elections, new party slot must hide hollow dot");
+	assert.equal(deskFew.cduFirstDotExists, false, "Very first election of a series must draw no dot at all");
+
+	// On phone (390px) for the same <=8 series, hollow dot shows and key explains hollow dot.
+	await browser.setViewport(390, 844);
+	const phoneFew = await browser.eval(`(() => {
+		const afd = document.querySelector('[data-trend-view="change"] [data-trend-change-panel="afd"]');
+		const afdWord = afd?.querySelector('.tp-cword[data-trend-bar-year="bundestagswahl-2013"]');
+		const afdDot = afd?.querySelector('.tp-cmissing[data-trend-bar-year="bundestagswahl-2013"]');
+		const keyText = document.querySelector("[data-trend-change-key]")?.textContent?.trim() ?? "";
+		return {
+			afdWordVisible: Boolean(afdWord && getComputedStyle(afdWord).display !== "none"),
+			afdDotVisible: Boolean(afdDot && getComputedStyle(afdDot).display !== "none"),
+			keyText,
+		};
+	})()`);
+	assert.equal(phoneFew.afdWordVisible, false, "On phone, 'neu' word stays hidden");
+	assert.equal(phoneFew.afdDotVisible, true, "On phone, hollow dot marks new party slot");
+	assert.match(phoneFew.keyText, /Leerer Punkt/, `Change key must name the hollow dot: ${phoneFew.keyText}`);
+
+	// 2. > 8 elections (/verlauf/bundestag/, 20 elections 1953–2025): first election 1953 has no dot, AfD 2013 has hollow dot + key.
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	await browser.eval(`document.querySelector('[data-trend-view-btn="change"]')?.click()`);
+	const deskMany = await browser.eval(`(() => {
+		const cdu = document.querySelector('[data-trend-view="change"] [data-trend-change-panel="cdu"]');
+		const afd = document.querySelector('[data-trend-view="change"] [data-trend-change-panel="afd"]');
+		const afdDot = afd?.querySelector('.tp-cmissing[data-trend-bar-year="bundestagswahl-2013"]');
+		return {
+			cduFirstDotExists: Boolean(cdu?.querySelector('.tp-cmissing[data-trend-bar-year="bundestagswahl-1953"]')),
+			afdDotVisible: Boolean(afdDot && getComputedStyle(afdDot).display !== "none"),
+			keyText: document.querySelector("[data-trend-change-key]")?.textContent?.trim() ?? "",
+		};
+	})()`);
+	assert.equal(deskMany.cduFirstDotExists, false, "20-election series first election 1953 must have no dot");
+	assert.equal(deskMany.afdDotVisible, true, ">8 elections AfD 2013 keeps hollow dot on desktop");
+	assert.match(deskMany.keyText, /Leerer Punkt/);
+});
+
+test("Decision 6 (L5): second larger area renders wide-dotted (round, no dashes) and lone ref value draws a grey dot", async () => {
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	const refCheck = await browser.eval(`(() => {
+		const cdu = document.querySelector('[data-trend-view="share"] [data-trend-panel="cdu"]');
+		const spd = document.querySelector('[data-trend-view="share"] [data-trend-panel="spd"]');
+		const wideLine = cdu?.querySelector(".tp-line-ref.is-dotted-wide");
+		const wideLegend = document.querySelector(".tp-legend-ref.is-dotted-wide");
+		const spdRefDots = spd?.querySelectorAll("circle.tp-dot-ref").length ?? 0;
+		return {
+			hasWideLine: Boolean(wideLine),
+			wideLineCap: wideLine ? getComputedStyle(wideLine).strokeLinecap : "",
+			wideLineDash: wideLine ? getComputedStyle(wideLine).strokeDasharray : "",
+			hasWideLegend: Boolean(wideLegend),
+			spdRefDots,
+		};
+	})()`);
+	assert.equal(refCheck.hasWideLine, true, "Second reference area must render .tp-line-ref.is-dotted-wide");
+	assert.equal(refCheck.wideLineCap, "round", "Second reference area must be dotted (round linecap), never dashed");
+	assert.match(refCheck.wideLineDash, /^0\.1px,/, `Expected wide dotted dasharray, got ${refCheck.wideLineDash}`);
+	assert.equal(refCheck.hasWideLegend, true, "Legend must render .tp-legend-ref.is-dotted-wide");
+	assert.equal(refCheck.spdRefDots, 1, "Single reference value without neighbour must draw 1 .tp-dot-ref circle");
 });

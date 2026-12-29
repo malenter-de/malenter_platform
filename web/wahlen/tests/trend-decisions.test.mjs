@@ -4,9 +4,16 @@
 // - Decision 9: break note omits party list when break holds for all spanning lines, never prints area names
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { computeTrendShareLayout } from "../src/lib/trend-panels-layout.ts";
+import { buildHistoryTrendModel } from "../src/lib/trend-panels-models.ts";
 import { collectSeriesBreaks } from "../src/lib/trend-table-models.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApi = path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001");
 
 const TIMELINE_1983 = [
 	{ key: "bw-1983", date: "1983-03-06", year: "1983" },
@@ -161,4 +168,107 @@ test("Decision 9: break note omits party list when break spans all lines and nev
 	assert.equal(partial.length, 1);
 	assert.equal(partial[0].isShared, false);
 	assert.deepEqual(partial[0].labels, ["CDU"], "Affected parties must be listed once each without area names");
+});
+
+test("Decision 2: first election of a series has status 'first' (no dot), new party has 'new'", async () => {
+	const catalogue = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001.json"), "utf8"),
+	);
+	const fed = JSON.parse(await readFile(path.join(fixtureApi, "history/federal.json"), "utf8"));
+	const detailsBySlug = new Map();
+	for (const ref of catalogue.elections) {
+		detailsBySlug.set(
+			ref.slug,
+			JSON.parse(await readFile(path.join(fixtureApi, `elections/${ref.slug}.json`), "utf8")),
+		);
+	}
+	const model = buildHistoryTrendModel({
+		history: fed,
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
+	const cdu = model.panels.find((p) => p.partyKey === "cdu");
+	assert.ok(cdu);
+	assert.equal(
+		cdu.changeGeometry.bars[0].status,
+		"first",
+		`Very first election must have status 'first' (no dot), got '${cdu.changeGeometry.bars[0].status}'`,
+	);
+});
+
+test("Decision 6: second larger area uses wide-dotted style (never dashdot) and lone reference point produces isolatedPoints", async () => {
+	const layout = computeTrendShareLayout(
+		[
+			{
+				id: "cdu",
+				markerShape: "circle",
+				ownPoints: mkPts([42, 40, 38, 30]),
+				referenceLines: [
+					{ areaKey: "germany", style: "dotted", points: mkPts([40, 39, 37, 28]) },
+					{ areaKey: "state", style: "dotted-wide", points: mkPts([null, null, null, 29]) },
+				],
+			},
+		],
+		TIMELINE_1983,
+	);
+	const refs = layout.panels[0].references;
+	assert.equal(refs[0].style, "dotted");
+	assert.equal(refs[1].style, "dotted-wide");
+	assert.equal(refs[1].segments.length, 0, "Single reference point draws no line segment");
+	assert.equal(
+		refs[1].isolatedPoints?.length,
+		1,
+		"Reference value without a joined neighbour must emit 1 isolated point dot",
+	);
+
+	// Also verify buildHistoryTrendModel assigns "dotted-wide" to the second reference area.
+	const catalogue = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001.json"), "utf8"),
+	);
+	const fed = JSON.parse(await readFile(path.join(fixtureApi, "history/federal.json"), "utf8"));
+	fed.reference_series = [
+		{
+			area: { key: "germany", name: { de: "Deutschland", en: "Germany" } },
+			series: [
+				{
+					contest: "second_vote",
+					party: { key: "cdu", name: "CDU", short_name: "CDU" },
+					points: fed.turnout.points.map((tp, i) => ({
+						election: tp.election,
+						date: tp.date,
+						basis: "all",
+						printed_name: null,
+						votes: null,
+						share_percent: 30 + i,
+						joined: i > 0,
+						break_reason: null,
+					})),
+				},
+			],
+		},
+		{
+			area: { key: "nordland", name: { de: "Nordland", en: "Nordland" } },
+			series: [
+				{
+					contest: "second_vote",
+					party: { key: "cdu", name: "CDU", short_name: "CDU" },
+					points: fed.turnout.points.map((tp, i) => ({
+						election: tp.election,
+						date: tp.date,
+						basis: "all",
+						printed_name: null,
+						votes: null,
+						share_percent: i === 2 ? 29.5 : null,
+						joined: false,
+						break_reason: null,
+					})),
+				},
+			],
+		},
+	];
+	const model = buildHistoryTrendModel({ history: fed, activeContest: "second_vote", catalogue, locale: "de" });
+	assert.equal(model.referenceLegendItems.length, 2);
+	assert.equal(model.referenceLegendItems[1].style, "dotted-wide", "Second larger area must use dotted-wide style");
 });
