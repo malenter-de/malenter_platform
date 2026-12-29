@@ -444,7 +444,7 @@ answered (2026-12-25); the table there holds the decisions.)*
 
 | Built and online | In work | Still to do |
 |---|---|---|
-| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-web-data`, `wa-deploy`, `wa-proof` ([no difference](docs/reviews/2026-12-27-wahlen-recount.md)) | `wa-web-charts`, `wa-history-federal` (Bundestag 1980–1998, villages from 1983) | `wa-web-changes`; `web-shared`; then `wa-transitions-study`; then the remaining older elections: `wa-history-mirrors`, `wa-history-reports` |
+| `wa-reader-federal`, `wa-reader-state`, `wa-reader-local`, `wa-safe-files`, `wa-safe-text`, `wa-answers`, `wa-answers-state`, `wa-answers-local`, `wa-load` (the database), `wa-release` (`published.wahlen_*` and the open files), `wa-records`, `wa-votes`, `wa-web-base`, `wa-web-places` (with `wa-web-election` and `wa-web-history`), `wa-web-council`, `wa-web-home`, `wa-web-data`, `wa-deploy`, `wa-proof` ([no difference](docs/reviews/2026-12-27-wahlen-recount.md)), `wa-history-federal` (Bundestag 1980–1998, villages from 1983), `wa-history-mirrors` (state 1996, 2000, 2012 and county 1994, 1998, 2003, 2013 from GERDA kept copies, marked as copies) | `wa-web-charts` | `wa-web-changes`; `web-shared`; `wa-reference-state`; then `wa-transitions-study`; then `wa-history-reports` |
 
 The municipal elections of 2003 and 2013 have no machine-readable source; they
 are asked for by letter.
@@ -532,8 +532,8 @@ and traps: [the research note](docs/research/elections-2026-12.md)):
 | Package | Builds | Needs | Profile | Done when |
 |---|---|---|---|---|
 | `wa-history-federal` | Bundestag 1980 to 1998 from the archived federal files, eight villages from 1983 | `wa-web-charts` | default | The six totals of the research note; 1990 without places, with the reason |
-| `wa-history-mirrors` | State election 2000 and county election 2013 per district from the kept copies of the office's files, marked as copies; how postal votes were counted in 2012 and 2013 | `wa-history-federal` | default | Each total equals the printed one; a break that stays says why |
-| `wa-history-reports` | The printed reports per municipality: Bundestag 1972 and 1976, Europe 1984 to 2004, state 1979 to 1996, county 1974 to 2003, seats of the municipal council 1974 to 2003 | the scans in the archive | default | Every figure read twice, independently, and equal; sums and printed shares agree |
+| `wa-history-mirrors` | **Built (2026-12-29):** State elections 1996, 2000 and 2012 and county elections 1994, 1998, 2003 and 2013 from kept copies of the office's files (GERDA, commit `5d042a48`), marked as copies with `channel = "mirror"` and bilingual provenance `note`; postal-vote counting basis set from file columns (`B2b`), 2012/2013 cross-checked against county pages | `wa-history-federal` | default | Each total equals the printed report or county page; every break names its true reason |
+| `wa-history-reports` | The remaining printed reports per municipality: Bundestag 1972 and 1976, Europe 1984 to 2004, state 1979 to 1992, county 1974 to 1990, seats of the municipal council 1974 to 2003 | the scans in the archive | default | Every figure read twice, independently, and equal; sums and printed shares agree |
 
 **After W2:** `wa-municipality` (what the municipality sends), `wa-transitions-study` (a
 report, no page), and only on a yes `wa-transitions`.
