@@ -466,3 +466,21 @@ def test_intra_municipality_postal_overflow_in_prev_election_names_previous_elec
     pt_17 = next(pt for pt in cdu_series_pts if pt["election"] == "landtagswahl-2017")
     assert pt_17["break_reason"] == reason_17
     assert pt_17["comparison"]["reason"] == reason_17
+
+
+def test_malente_1994_1998_2003_gerda_sources_are_marked_transcribed_from_printed_reports(
+    helpers: Any,
+) -> None:
+    """Finding 2: sh_1994/1998/2003 are 2024 transcriptions of printed reports, never office files."""
+    from wahlen.instance import _parse_sources_toml as parse_sources_toml
+
+    decls = parse_sources_toml(helpers.repo_root / "instances/malente/elections/sources.toml")
+    by_id = {src.meta.id: src.meta for decl in decls for src in decl.sources}
+    for sid in ("gerda-kw-1994", "gerda-kw-1998", "gerda-kw-2003"):
+        meta = by_id[sid]
+        assert meta.channel == "transcribed", sid
+        assert meta.note is not None, sid
+        assert "B VII 3/5" in meta.note.de, sid
+        assert "B VII 3/5" in meta.note.en, sid
+        assert "Datei des Statistischen Landesamtes" not in meta.note.de, sid
+        assert "copy of the statistical office's file" not in meta.note.en.lower(), sid
