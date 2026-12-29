@@ -453,6 +453,12 @@ const placeChangesTable =
 									</div>
 								</dl>
 
+								{row.turnoutReason && (
+									<p class="place-fold-lead" data-place-turnout-reason>
+										<TermText segments={annotateTextWithTerms(row.turnoutReason, termTracker)} />
+									</p>
+								)}
+
 								{row.strongest.length > 0 && (
 									<div class="pe-strongest tnum">
 										{row.strongest.map((top) => (

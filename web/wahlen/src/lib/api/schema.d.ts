@@ -345,12 +345,15 @@ export interface components {
 			basis: components["schemas"]["Basis"];
 			entitled: number | null;
 			voters: number | null;
-			/** @description Voters by entitled, only where `basis` is `all`. Null elsewhere, because the postal voters are entitled here and counted there. */
+			/** @description Voters by entitled, only where `basis` is `all`. Null when `basis` is not `all` (because postal voters are entitled here and counted there), and also null together with `basis: all` when voters and entitled are present but turnout is withheld for a stated reason (given in `turnout_reason`, for example when a district counted more postal votes than its own polling cards while the municipality's total polling cards cover all postal votes). */
 			turnout_percent: number | null;
+			/** @description Bilingual reason why `turnout_percent` is withheld despite `basis: all` and present voter/entitled counts; omitted or null otherwise. */
+			turnout_reason?: components["schemas"]["Text"] | null;
 			/** @description Voters at the ballot box by entitled, where `basis` is `ballot_box`. */
 			ballot_box_percent?: number | null;
 			/** @description Entitled voters with a polling card. */
 			with_card: number | null;
+			/** @description Entitled voters with a polling card by entitled, everywhere except `basis: postal` (and unknown/unreliable bases). Published even when `turnout_percent` alone is withheld because postal votes counted in a district do not affect its polling-card register. */
 			with_card_percent: number | null;
 			invalid: number | null;
 			/** @description Valid votes as printed by the official file. Where a single-vote source omits a separate valid-votes field and every option carries a complete integer count not exceeding `voters`, `valid` is the sum of those option votes and an explanatory note stands in `ElectionDetail.notes` (`votes_equal_valid` is not run). */

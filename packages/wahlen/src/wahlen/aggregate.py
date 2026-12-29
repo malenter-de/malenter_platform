@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from wahlen.math_rules import round_decimal_str, round_percent
-from wahlen.model import Basis, ContestRow, ElectionInput, OptionRow, UnitRow
+from wahlen.model import Basis, BilingualText, ContestRow, ElectionInput, OptionRow, UnitRow
 
 
 @dataclass(frozen=True)
@@ -100,6 +100,8 @@ def _build_turnout_dict(
     invalid: int | None,
     valid: int | None,
     suppress_percentages: bool = False,
+    suppress_turnout_only: bool = False,
+    turnout_reason: BilingualText | None = None,
 ) -> dict[str, Any]:
     if basis == "postal":
         eff_entitled = None if entitled in (None, 0) else entitled
@@ -113,14 +115,22 @@ def _build_turnout_dict(
         bb_pct = None
         card_pct = None
     else:
-        turnout_pct = round_percent(voters, eff_entitled) if basis == "all" else None
-        bb_pct = round_percent(voters, eff_entitled) if basis == "ballot_box" else None
+        turnout_pct = (
+            None
+            if suppress_turnout_only
+            else (round_percent(voters, eff_entitled) if basis == "all" else None)
+        )
+        bb_pct = (
+            None
+            if suppress_turnout_only
+            else (round_percent(voters, eff_entitled) if basis == "ballot_box" else None)
+        )
         card_pct = (
             round_percent(eff_with_card, eff_entitled)
             if basis != "postal" and eff_with_card is not None
             else None
         )
-    return {
+    out: dict[str, Any] = {
         "basis": basis,
         "entitled": eff_entitled,
         "voters": voters,
@@ -131,6 +141,9 @@ def _build_turnout_dict(
         "invalid": invalid,
         "valid": valid,
     }
+    if turnout_reason is not None and turnout_pct is None and bb_pct is None:
+        out["turnout_reason"] = turnout_reason.to_dict()
+    return out
 
 
 def aggregate_contest(
@@ -143,6 +156,7 @@ def aggregate_contest(
     active_positions: frozenset[int] | None = None,
     suppress_percentages: bool = False,
     suppress_turnout_percentages: bool = False,
+    turnout_reason: BilingualText | None = None,
 ) -> AggContest:
     """Aggregate one contest over ``units`` on ``basis``."""
     ckey = (contest.kind, contest.position)
@@ -208,7 +222,9 @@ def aggregate_contest(
         voters=voters,
         invalid=invalid,
         valid=valid,
-        suppress_percentages=suppress_percentages or suppress_turnout_percentages,
+        suppress_percentages=suppress_percentages,
+        suppress_turnout_only=suppress_turnout_percentages,
+        turnout_reason=turnout_reason,
     )
 
     agg_options: list[AggOption] = []

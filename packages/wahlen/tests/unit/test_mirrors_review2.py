@@ -13,6 +13,7 @@ import pytest
 
 from wahlen._anomaly_texts import (
     REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY,
+    REASON_PREV_VOTER_GROUPS_SUM_ONLY,
     printed_sum_reason_for_missing_option,
 )
 from wahlen._references_notes import (
@@ -20,7 +21,7 @@ from wahlen._references_notes import (
     ballots_voters_mismatch_reason,
 )
 from wahlen.anomalies import inspect_anomalies
-from wahlen.answers import get_election, get_history, prepare_wahlen_data
+from wahlen.answers import get_election, get_place, prepare_wahlen_data
 from wahlen.db_read import read_election_inputs_from_db
 from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_input
@@ -153,76 +154,85 @@ def test_ballots_voters_mismatch_counts_distinct_rows_and_does_not_sum_across_co
 
 
 def test_history_series_ignores_zero_vote_group_as_printed_sum(helpers: Any) -> None:
-    """Finding 7.1: a group with 0 votes in the previous election must not mask absence in history."""
+    """Finding 1 (round 3): group with 0 votes in place A and 40 in B must not mask A's absence."""
     reg = _registry_with_local_vg()
-    pl = _places(("a", ["1"]))
+    pl = _places(("a", ["1"]), ("b", ["2"]))
 
-    def _el(
-        slug: str, dt: date, opts: tuple[OptionRow, ...], votes: tuple[tuple[int, int], ...]
-    ) -> ElectionInput:
+    def _unit(num: str, slug: str, votes: tuple[tuple[int, int], ...]) -> UnitRow:
         valid = sum(v for _, v in votes)
-        return ElectionInput(
-            slug=slug,
-            kind="district_council",
-            election_date=dt,
-            round=1,
-            title=helpers.make_election(slug).title,
-            result_status="final",
-            sources=(helpers.make_source(f"src-{slug}"),),
-            contests=(ContestRow("single", 1, opts),),
-            units=(
-                UnitRow(
-                    area_key=helpers.invented_ars,
-                    number="1",
-                    printed_name="Saal 1",
-                    kind="ballot_box",
-                    postal_mode="included",
-                    source_ref=f"{slug}:u1",
-                    contests=(
-                        UnitContestRow(
-                            "single",
-                            1,
-                            TurnoutRow(
-                                entitled=valid + 100,
-                                entitled_without_card=valid + 80,
-                                entitled_with_card=20,
-                                entitled_added=0,
-                                voters=valid + 5,
-                                voters_without_card=valid - 10,
-                                voters_ballot_box_with_card=0,
-                                voters_postal=15,
-                                invalid=5,
-                                valid=valid,
-                            ),
-                            tuple(VoteRow(pos, v) for pos, v in votes),
-                        ),
-                    ),
-                ),
-            ),
-            printed_totals=(),
-            notes=(),
+        tr = TurnoutRow(
+            entitled=valid + 100,
+            entitled_without_card=valid + 80,
+            entitled_with_card=20,
+            entitled_added=0,
+            voters=valid + 5,
+            voters_without_card=valid - 10,
+            voters_ballot_box_with_card=0,
+            voters_postal=15,
+            invalid=5,
+            valid=valid,
+        )
+        return UnitRow(
+            area_key=helpers.invented_ars,
+            number=num,
+            printed_name=f"Saal {num}",
+            kind="ballot_box",
+            postal_mode="included",
+            source_ref=f"{slug}:u{num}",
+            contests=(UnitContestRow("single", 1, tr, tuple(VoteRow(p, v) for p, v in votes)),),
         )
 
-    # Previous election has Wählergruppen with 0 votes; current has named FWG Muster.
-    e_prev = _el(
-        "kreiswahl-2003",
-        date(2003, 3, 2),
-        (
-            OptionRow(1, "list", "CDU", "CDU", "D1"),
-            OptionRow(2, "list", "SPD", "SPD", "D2"),
-            OptionRow(3, "group", "Wählergruppen", "Wählergruppen", "D3"),
+    e_prev = ElectionInput(
+        slug="kreiswahl-2003",
+        kind="district_council",
+        election_date=date(2003, 3, 2),
+        round=1,
+        title=helpers.make_election("kreiswahl-2003").title,
+        result_status="final",
+        sources=(helpers.make_source("src-kreiswahl-2003"),),
+        contests=(
+            ContestRow(
+                "single",
+                1,
+                (
+                    OptionRow(1, "list", "CDU", "CDU", "D1"),
+                    OptionRow(2, "list", "SPD", "SPD", "D2"),
+                    OptionRow(3, "group", "Wählergruppen", "Wählergruppen", "D3"),
+                ),
+            ),
         ),
-        ((1, 150), (2, 100), (3, 0)),
+        units=(
+            _unit("1", "kreiswahl-2003", ((1, 150), (2, 100), (3, 0))),
+            _unit("2", "kreiswahl-2003", ((1, 140), (2, 110), (3, 40))),
+        ),
+        printed_totals=(),
+        notes=(),
     )
-    e_curr = _el(
-        "kreiswahl-2008",
-        date(2008, 5, 25),
-        (
-            OptionRow(1, "list", "CDU", "CDU", "D1"),
-            OptionRow(2, "list", "SPD", "SPD", "D2"),
-            OptionRow(3, "list", "FWG Muster", "FWG Muster", "D3"),
+    e_curr = ElectionInput(
+        slug="kreiswahl-2008",
+        kind="district_council",
+        election_date=date(2008, 5, 25),
+        round=1,
+        title=helpers.make_election("kreiswahl-2008").title,
+        result_status="final",
+        sources=(helpers.make_source("src-kreiswahl-2008"),),
+        contests=(
+            ContestRow(
+                "single",
+                1,
+                (
+                    OptionRow(1, "list", "CDU", "CDU", "D1"),
+                    OptionRow(2, "list", "SPD", "SPD", "D2"),
+                    OptionRow(3, "list", "FWG Muster", "FWG Muster", "D3"),
+                ),
+            ),
         ),
-        ((1, 130), (2, 90), (3, 30)),
+        units=(
+            _unit("1", "kreiswahl-2008", ((1, 130), (2, 90), (3, 20))),
+            _unit("2", "kreiswahl-2008", ((1, 120), (2, 95), (3, 30))),
+        ),
+        printed_totals=(),
+        notes=(),
     )
     data = prepare_wahlen_data(
         release=helpers.test_release,
@@ -231,9 +241,22 @@ def test_history_series_ignores_zero_vote_group_as_printed_sum(helpers: Any) -> 
         places_config=pl,
         party_registry=reg,
     )
-    hist = get_history(data, helpers.invented_ars, "district_council")
-    fwg_series = next(s for s in hist["series"] if s["party"]["key"] == "fwg-muster")
-    assert fwg_series["points"][0]["comparison"]["reason"] == REASON_NOT_ON_BALLOT.to_dict()
+    # Place A (0 votes for Wählergruppen in 2003) -> REASON_NOT_ON_BALLOT in place series AND election
+    place_a = get_place(data, helpers.invented_ars, "a")
+    dc_a = next(k for k in place_a["kinds"] if k["kind"] == "district_council")
+    fwg_a = next(s for s in dc_a["series"] if s["party"]["key"] == "fwg-muster")
+    assert fwg_a["points"][0]["comparison"]["reason"] == REASON_NOT_ON_BALLOT.to_dict()
+
+    det = get_election(data, helpers.invented_ars, "kreiswahl-2008")
+    el_pa = next(p for p in det["places"] if p["slug"] == "a")
+    el_fwg_a = next(o for o in el_pa["contests"][0]["options"] if o["party_key"] == "fwg-muster")
+    assert el_fwg_a["comparison"]["reason"] == REASON_NOT_ON_BALLOT.to_dict()
+
+    # Contrast: Place B (40 votes for Wählergruppen in 2003) -> voter-groups printed-sum reason
+    place_b = get_place(data, helpers.invented_ars, "b")
+    dc_b = next(k for k in place_b["kinds"] if k["kind"] == "district_council")
+    fwg_b = next(s for s in dc_b["series"] if s["party"]["key"] == "fwg-muster")
+    assert fwg_b["points"][0]["comparison"]["reason"] == REASON_PREV_VOTER_GROUPS_SUM_ONLY.to_dict()
 
 
 def test_single_candidate_printed_sum_reason_triggers_for_candidates_only() -> None:

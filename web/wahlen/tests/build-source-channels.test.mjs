@@ -127,7 +127,7 @@ test("Findings 2 & 7: mirror and transcribed sources show their note and neither
 	}
 });
 
-test("Finding 2 (round 2): election where every place is basis='all' and one place withholds turnout says neither 'nur an der Urne' nor 'gemischt'", async () => {
+test("Findings 2 & 4 (round 3): place with basis='all' and withheld turnout renders turnout_reason and card share on place page, contrasted against unknown basis", async () => {
 	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "wahlen-overflow-all-"));
 	const apiCopy = path.join(tmpRoot, "api");
 	const outDir = path.join(pkgRoot, `.astro/test-dist-overflow-${process.pid}`);
@@ -135,30 +135,47 @@ test("Finding 2 (round 2): election where every place is basis='all' and one pla
 		await cp(fixtureApiDir, apiCopy, { recursive: true });
 		const grwPath = path.join(apiCopy, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
 		const grw = JSON.parse(await readFile(grwPath, "utf8"));
-		// Set every place to basis='all', withhold turnout_percent on the first place while keeping its shares,
-		// and attach the intra-municipality overflow reader note.
 		const overflowNote = {
 			de: "Mindestens ein Wahlbezirk weist mehr Briefwahlstimmen als eigene Wahlscheine aus, während die Wahlscheine der gesamten Gemeinde alle Briefwahlstimmen abdecken. Das Gemeindeergebnis und alle Orte umfassen die Briefwahlstimmen; für den betroffenen Ort wird die Wahlbeteiligung wegen der höheren Zahl an Briefwahlstimmen nicht berechnet, die Stimmenanteile und Vergleiche bleiben ausgewiesen.",
 			en: "At least one polling district records more postal votes than its own polling cards, while the municipality's total polling cards cover all postal votes. The municipality result and all places include postal votes; turnout is withheld for the affected place because postal votes exceed its own polling cards, while vote shares and comparisons remain shown.",
 		};
+		const turnoutReason = {
+			de: "In diesem Ort wurden mehr Briefwahlstimmen gezählt als eigene Wahlscheine ausgegeben wurden; die Wahlbeteiligung wird daher nicht berechnet.",
+			en: "This place recorded more postal votes than its own polling cards; turnout is therefore withheld.",
+		};
+		const affectedSlug = grw.places[0].slug;
 		for (const [idx, place] of grw.places.entries()) {
 			place.basis = "all";
 			for (const c of place.contests) {
 				c.turnout.basis = "all";
 				if (idx === 0) {
 					c.turnout.turnout_percent = null;
-					c.turnout.with_card_percent = null;
+					c.turnout.turnout_reason = turnoutReason;
+					c.turnout.with_card = 27;
+					c.turnout.with_card_percent = 7.5;
 				}
 			}
 		}
 		grw.notes = [...(grw.notes ?? []), overflowNote];
 		await writeFile(grwPath, JSON.stringify(grw), "utf8");
 
+		// Contrast election: one place has basis='unknown' so the election page MUST say 'mixed' / 'gemischt'.
+		const btw21Path = path.join(apiCopy, "v1/elections/039990001001/elections/bundestagswahl-2021.json");
+		const btw21 = JSON.parse(await readFile(btw21Path, "utf8"));
+		btw21.places[0].basis = "unknown";
+		for (const c of btw21.places[0].contests) {
+			c.turnout.basis = "unknown";
+			c.turnout.turnout_percent = null;
+			c.turnout.ballot_box_percent = null;
+		}
+		await writeFile(btw21Path, JSON.stringify(btw21), "utf8");
+
 		const res = runWahlenBuild(apiCopy, outDir, {
 			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
 		});
 		assert.equal(res.status, 0, `wahlen build failed:\n${res.stdout}\n${res.stderr}`);
 
+		// 1. Election page with all places basis='all': neither 'nur an der Urne' nor 'gemischt'.
 		const deHtml = await readFile(path.join(outDir, "wahl/gemeindewahl-2023/index.html"), "utf8");
 		const enHtml = await readFile(path.join(outDir, "en/election/gemeindewahl-2023/index.html"), "utf8");
 		assert.doesNotMatch(deHtml, /nur an der Urne/, "DE page must not claim places counted at ballot box only");
@@ -168,12 +185,37 @@ test("Finding 2 (round 2): election where every place is basis='all' and one pla
 		assert.doesNotMatch(enHtml, /mixed \(ballot box \/ all\)/, "EN page must not claim mixed place bases");
 		assert.ok(
 			visibleText(deHtml).includes("für den betroffenen Ort wird die Wahlbeteiligung"),
-			"DE page must render the intra-municipality turnout note",
+			"DE election page must render the intra-municipality turnout note",
 		);
 		assert.ok(
 			visibleText(enHtml).includes("turnout is withheld for the affected place"),
-			"EN page must render the intra-municipality turnout note",
+			"EN election page must render the intra-municipality turnout note",
 		);
+
+		// 2. Contrast election with one place basis='unknown': MUST warn about mixed basis
+		// (proves the assertions above cannot pass vacuously).
+		const contrastDe = await readFile(path.join(outDir, "wahl/bundestagswahl-2021/index.html"), "utf8");
+		const contrastEn = await readFile(path.join(outDir, "en/election/bundestagswahl-2021/index.html"), "utf8");
+		assert.match(contrastDe, /gemischt/, "DE contrast page with unknown place basis must show mixed warning");
+		assert.match(contrastEn, /mixed/, "EN contrast page with unknown place basis must show mixed warning");
+
+		// 3. Affected place page (DE & EN): renders turnout_reason AND published with_card_percent (7.5%).
+		const placeDe = await readFile(path.join(outDir, `ort/${affectedSlug}/gemeinde/index.html`), "utf8");
+		const placeEn = await readFile(path.join(outDir, `en/place/${affectedSlug}/municipal-council/index.html`), "utf8");
+		const placeDeText = visibleText(placeDe);
+		const placeEnText = visibleText(placeEn);
+		assert.ok(
+			placeDeText.includes("mehr Briefwahlstimmen gezählt als eigene Wahlscheine"),
+			"DE place page must explain why turnout is withheld",
+		);
+		assert.ok(
+			placeEnText.includes("recorded more postal votes than its own polling cards"),
+			"EN place page must explain why turnout is withheld",
+		);
+		assert.match(placeDeText, /7,5\s*%/, "DE place page must publish polling-card share (7,5 %)");
+		assert.match(placeEnText, /7\.5\s*%/, "EN place page must publish polling-card share (7.5%)");
+		assert.match(placeDe, /data-place-turnout-reason/, "DE place election row must mark turnout reason");
+		assert.match(placeEn, /data-place-turnout-reason/, "EN place election row must mark turnout reason");
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 		await rm(outDir, { recursive: true, force: true });

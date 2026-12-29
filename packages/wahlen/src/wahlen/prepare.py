@@ -329,6 +329,7 @@ def prepare_wahlen_data(
             p_basis = p_res.basis
             p_suppress = p_res.suppress_percentages
             p_suppress_turnout = p_res.suppress_turnout_percentages
+            p_turnout_refusal = anomalies.place_turnout_extra_refusal(rp.units)
             p_contests = tuple(
                 aggregate_contest(
                     contest,
@@ -343,6 +344,7 @@ def prepare_wahlen_data(
                     ),
                     suppress_percentages=p_suppress,
                     suppress_turnout_percentages=p_suppress_turnout,
+                    turnout_reason=p_turnout_refusal if p_suppress_turnout else None,
                 )
                 for contest in sorted_contests
                 if any(
@@ -362,7 +364,7 @@ def prepare_wahlen_data(
                     contests=p_contests,
                     counted_with_other=anomalies.place_counted_with_other(rp.units),
                     extra_refusal=anomalies.place_extra_refusal(rp.units),
-                    turnout_extra_refusal=anomalies.place_turnout_extra_refusal(rp.units),
+                    turnout_extra_refusal=p_turnout_refusal,
                 )
             )
 
@@ -372,6 +374,7 @@ def prepare_wahlen_data(
             ub = u_res.basis
             u_suppress = u_res.suppress_percentages
             u_suppress_turnout = u_res.suppress_turnout_percentages
+            u_turnout_refusal = anomalies.place_turnout_extra_refusal((unit,))
             u_contests = tuple(
                 aggregate_contest(
                     contest,
@@ -386,6 +389,7 @@ def prepare_wahlen_data(
                     ),
                     suppress_percentages=u_suppress,
                     suppress_turnout_percentages=u_suppress_turnout,
+                    turnout_reason=u_turnout_refusal if u_suppress_turnout else None,
                 )
                 for contest in sorted_contests
                 if any(

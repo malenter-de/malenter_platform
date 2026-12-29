@@ -490,6 +490,8 @@ export function buildPlaceTurnoutParagraph(params: {
 				termTracker,
 			),
 		);
+	} else if (turnout.basis === "all" && turnout.turnout_percent === null && turnout.turnout_reason) {
+		parts.push(renderTemplate(turnout.turnout_reason[locale], {}, termTracker));
 	} else if (isBallotBoxOnly(turnout.basis) && turnout.ballot_box_percent !== null) {
 		parts.push(
 			renderTemplate(

@@ -10,6 +10,12 @@ from typing import Any
 import pytest
 
 from malenter.freeze import ContractValidator
+from wahlen._anomaly_texts import (
+    REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
+    REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY,
+    REASON_PREV_VOTER_GROUPS_SUM_ONLY,
+    printed_sum_reason_for_missing_option,
+)
 from wahlen.answers import get_election, get_history, prepare_wahlen_data
 from wahlen.checks import CheckFailureError, run_election_checks
 from wahlen.instance import _parse_sources_toml as parse_sources_toml
@@ -21,13 +27,14 @@ from wahlen.math_rules import (
 from wahlen.model import (
     BilingualText,
     NoteRow,
+    OptionRow,
     SourceMeta,
     TurnoutRow,
     UnitContestRow,
     UnitRow,
     VoteRow,
 )
-from wahlen.parties import load_party_registry
+from wahlen.parties import is_printed_sum_group_label, load_party_registry
 from wahlen.places import parse_places_config
 
 pytestmark = pytest.mark.unit
@@ -260,18 +267,42 @@ def test_intra_municipality_postal_overflow_keeps_municipality_all_and_withholds
     assert READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW.to_dict() in det["notes"]
     assert READER_NOTE_COLLECTS_OTHER_POSTAL.to_dict() not in det["notes"]
 
-    # Place A (district 1) keeps basis="all" with shares and comparison live,
-    # withholding turnout alone with the intra-municipality overflow reason.
-    # Place B stays basis="all" with turnout, shares, and comparison.
+    # Place A (district 1) keeps basis="all" with shares, card share (27/362=7.5%) and
+    # comparison live, withholding turnout alone with turnout_reason.
+    # Place B stays basis="all" with turnout, card share, shares, and comparison.
     pa = next(p for p in det["places"] if p["slug"] == "a")
     pb = next(p for p in det["places"] if p["slug"] == "b")
     assert pa["basis"] == "all"
     assert pa["contests"][0]["turnout"]["turnout_percent"] is None
+    assert pa["contests"][0]["turnout"]["with_card_percent"] == 7.5
+    assert (
+        pa["contests"][0]["turnout"]["turnout_reason"]
+        == REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW.to_dict()
+    )
     assert all(o["share_percent"] is not None for o in pa["contests"][0]["options"])
     assert pa["contests"][0]["options"][0]["comparison"]["with"] == "landtagswahl-2009"
     assert pb["basis"] == "all"
     assert pb["contests"][0]["turnout"]["turnout_percent"] == 67.6
+    assert pb["contests"][0]["turnout"]["with_card_percent"] == 9.6
+    assert "turnout_reason" not in pb["contests"][0]["turnout"]
     assert pb["contests"][0]["options"][0]["comparison"]["with"] == "landtagswahl-2009"
+
+    # Finding 5: units[] matches places[] — district 1 withholds turnout with reason while
+    # keeping with_card_percent and option shares live; district 2 keeps turnout live.
+    u1 = next(u for u in det["units"] if u["number"] == "1")
+    u2 = next(u for u in det["units"] if u["number"] == "2")
+    assert u1["basis"] == "all"
+    assert u1["contests"][0]["turnout"]["turnout_percent"] is None
+    assert u1["contests"][0]["turnout"]["with_card_percent"] == 7.5
+    assert (
+        u1["contests"][0]["turnout"]["turnout_reason"]
+        == REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW.to_dict()
+    )
+    assert all(o["share_percent"] is not None for o in u1["contests"][0]["options"])
+    assert u2["basis"] == "all"
+    assert u2["contests"][0]["turnout"]["turnout_percent"] == 67.6
+    assert u2["contests"][0]["turnout"]["with_card_percent"] == 9.6
+    assert "turnout_reason" not in u2["contests"][0]["turnout"]
 
     # Contrast: when municipality sum(B2b) > sum(A2), municipality STILL withholds rates!
     e_cross = h.make_election(
@@ -477,3 +508,40 @@ def test_second_source_compares_included_primary_against_pcwahl_ballot_box_and_p
     sec_p = next(c for c in checks_part if c.name == "second_source")
     assert sec_p.passed is True
     assert sec_p.status == "partial"
+
+
+@pytest.mark.parametrize(
+    ("label", "expected_reason", "party_kind", "option_kind"),
+    [
+        ("Wählergruppen", REASON_PREV_VOTER_GROUPS_SUM_ONLY, "voter_group", "list"),
+        ("WAELERGRUPPEN", REASON_PREV_VOTER_GROUPS_SUM_ONLY, "voter_group", "list"),
+        ("WAEHLER-GRUPPEN", REASON_PREV_VOTER_GROUPS_SUM_ONLY, "voter_group", "list"),
+        ("Einzelbewerber", REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY, None, "candidate"),
+        ("Einzelbewerber/-in", REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY, None, "candidate"),
+        ("Einzelbewerber/-innen", REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY, None, "candidate"),
+        ("Einzelbewerber/in", REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY, None, "candidate"),
+        ("Einzelbewerber:in", REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY, None, "candidate"),
+        ("Einzelbewerber:innen", REASON_PREV_SINGLE_CANDIDATES_SUM_ONLY, None, "candidate"),
+        ("Andere", None, "party", "list"),
+    ],
+)
+def test_residual_sum_group_spellings_agreed_across_parties_and_anomaly_texts(
+    label: str,
+    expected_reason: BilingualText | None,
+    party_kind: Any,
+    option_kind: Any,
+) -> None:
+    """Finding 5: every residual sum spelling is recognised by parties, registry, and anomaly texts."""
+    assert is_printed_sum_group_label(label) is True
+    assert REG.lookup(OptionRow(1, "list", label, label, label)) is None
+    got = printed_sum_reason_for_missing_option(
+        (label,),
+        party_kind=party_kind,
+        option_kind=option_kind,
+    )
+    if expected_reason is None:
+        assert got is not None
+    else:
+        assert got == expected_reason
+    if label == "WAEHLER-GRUPPEN":
+        assert label in REG.unaligned_labels

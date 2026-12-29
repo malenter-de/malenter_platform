@@ -231,7 +231,10 @@ official scans (`kommunal-1974-1998/B_VII_3_5_1994.pdf` pp. 84–85,
 election; `sh_1998.xlsx` carries the 2003 column headings (`FDP`, `GRÜNE`,
 `PDS`) over the 1998 figures (`GRÜNE`, `F.D.P.`, `STATT`) and contains OCR
 artefacts in other municipalities (`51 077 -` at row 72, `’44`, `36?`, `50’`,
-so unkeyed reads are refused); and `sh_1994.xlsx`'s statewide sums differ from
+so unkeyed reads are refused); `sh_1994.xlsx` misspells the printed column
+heading `WAEHLER-GRUPPEN` as `WAELERGRUPPEN` (corrected from the scan of
+`B_VII_3_5_1994.pdf` p. 85 via SHA-256-pinned heading override) and its
+statewide sums differ from
 `B_VII_3_-_5_2003_T1.pdf` Table 1.1 in other municipalities (entitled
 2,095,095 vs 2,093,895; voters 1,476,239 vs 1,476,237; SPD 572,475 vs 572,455;
 STATT 12,405 vs 11,961; voter groups 55,072 vs 55,516), while `sh_2003.xlsx`
