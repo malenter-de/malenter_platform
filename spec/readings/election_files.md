@@ -607,7 +607,7 @@ know no municipality, state, year, or party.
 | `election` | `object` | `kind`, `election_date` (ISO), `year`, `round`, `result_status` |
 | `evidence` | `object` | Optional verbatim quotes + pages proving `election_kind`, `postal` (`basis`: `included` \| `excluded` \| `unknown` + `reason`), and `amt_equivalence` |
 | `contests[]` | `object[]` | `kind`, `position`, ordered `headings[]` (`column`, `role`, optional `option_kind`), and `rows[]` |
-| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`, `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `printed_percents`, `remarks[]`) |
+| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded`, `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `printed_percents`, `remarks[]`) |
 
 Supported `row_kind` values in `contests[].rows[]`:
 
@@ -628,11 +628,26 @@ Supported `row_kind` values in `contests[].rows[]`:
 
 - `report.sha256` and `report.file` match the registered PDF source when supplied.
 - Row `counts` / `seats` / `direct_seats` keys match `headings[]` in exact printed order.
-- Turnout parts (`A1 + A2 + A3 == A`, `B1 + B2a + B2b == B` or `B1 + B2 == B`),
+- Turnout parts (`A1 + A2 + A3 == A`, `B1 + B2a + B2b == B` or `B1 + B2 == B`,
+  and `B2a + B2b == B2` whenever voters-with-card sub-columns are printed),
   `voters <= entitled` (non-postal rows), `voters_postal <= voters`,
-  `invalid + valid == voters`, and `sum(option votes) == valid`.
+  `invalid + valid == voters`, and `sum(option votes) == valid`. A non-postal
+  vote row with an `entitled` heading whose count is `null` must carry a
+  non-empty remark.
+- Split-table triads (`municipality_ballot_box`, `amt_total`, `amt_postal`)
+  verify identical entitled counts (including parts) and
+  `ballot_box + postal == amt_total` across every voter, turnout-part,
+  ballot, and option column.
 - For seat tables: `sum(option seats) == seats_total`, `sum(direct_seats) == direct_seats_total`,
   and `direct_seats <= seats` per option.
-- Every figure in `printed_percents` agrees with `count * 100 / denominator`
-  rounded half-up to the printed number of decimal places.
+- Unless a vote row or reference table explicitly sets `prints_percents = false`
+  (which emits a `no_printed_percents` note stating that figures without a
+  column sum are unchecked by row percentages), `printed_percents` must be
+  non-empty, must cover every non-null option whose share rounds to `>= 0.1 %`
+  (`2000 * count >= valid`), and every entry must agree with
+  `count * 100 / denominator` rounded half-up to the printed number of decimal
+  places.
+- Each `reference_tables[]` entry must declare `postal_mode` (`included` ->
+  populates `basis = "all"`; `excluded` -> populates `basis = "ballot_box"`
+  only, with `postal_excluded_in_reference`, never `basis = "all"`).
 - Nothing is computed or stored in the JSON file; any failure refuses the load.

@@ -139,6 +139,14 @@ def parse_str_list(value: Any, *, ctx: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def parse_prints_percents(mapping: Mapping[str, Any], *, ctx: str) -> bool:
+    """Read optional boolean ``prints_percents`` (default True)."""
+    raw = mapping.get("prints_percents", True)
+    if not isinstance(raw, bool):
+        raise ElectionFileError(f"{ctx}: prints_percents must be a boolean, got {raw!r}")
+    return raw
+
+
 def format_source_ref(
     report_file: str,
     table: str,
@@ -284,16 +292,42 @@ def _round_percent_half_up(numerator: int, denominator: int, decimals: int) -> D
 def verify_printed_percents(
     printed_percents: Any,
     *,
+    prints_percents: bool,
     counts: Mapping[str, int | None],
     role_by_col: Mapping[str, str],
     entitled: int | None,
     voters: int | None,
     valid: int | None,
+    source_ref: str,
+    notes: list[ReadingNote] | None,
     ctx: str,
 ) -> None:
-    if printed_percents is None:
+    if not prints_percents:
+        if printed_percents not in (None, {}):
+            raise ElectionFileError(
+                f"{ctx}.printed_percents: must be empty when prints_percents is false"
+            )
+        if notes is not None:
+            notes.append(
+                ReadingNote(
+                    code="no_printed_percents",
+                    message=(
+                        "Table prints no percentages; figures without a column sum (such as "
+                        "entitled voters) are unchecked by row percentages."
+                    ),
+                    source_ref=source_ref,
+                )
+            )
         return
+    if printed_percents is None:
+        raise ElectionFileError(
+            f"{ctx}.printed_percents: required unless prints_percents is explicitly false"
+        )
     pct_map = req_mapping(printed_percents, ctx=f"{ctx}.printed_percents")
+    if not pct_map:
+        raise ElectionFileError(
+            f"{ctx}.printed_percents: must not be empty unless prints_percents is explicitly false"
+        )
     for col, raw_pct in pct_map.items():
         if col not in role_by_col:
             raise ElectionFileError(f"{ctx}.printed_percents: column {col!r} is not in headings")
@@ -344,6 +378,17 @@ def verify_printed_percents(
                 f"({num}/{den} at {decimals} decimal(s))"
             )
 
+    if valid is not None and valid > 0:
+        for col, role in role_by_col.items():
+            if role != "option":
+                continue
+            val = counts.get(col)
+            if val is not None and 2000 * val >= valid and col not in pct_map:
+                raise ElectionFileError(
+                    f"{ctx}.printed_percents: missing printed percentage for option {col!r} "
+                    f"({val}/{valid})"
+                )
+
 
 def validate_vote_counts(
     raw_counts: Any,
@@ -351,6 +396,9 @@ def validate_vote_counts(
     *,
     is_postal_row: bool,
     printed_percents: Any,
+    prints_percents: bool = True,
+    remarks: Sequence[str] = (),
+    notes: list[ReadingNote] | None = None,
     filename: str,
     source_ref: str,
     ctx: str,
@@ -395,12 +443,27 @@ def validate_vote_counts(
         invalid=role_val.get("invalid"),
         valid=role_val.get("valid"),
     )
+    if not is_postal_row and "entitled" in role_val and turnout.entitled is None and not remarks:
+        raise ElectionFileError(
+            f"{ctx}: null entitled count on non-postal row requires a non-empty remark"
+        )
     check_turnout_parts(
         turnout,
         is_postal_row=is_postal_row,
         filename=filename,
         source_ref=source_ref,
     )
+    if (
+        turnout.voters_with_card is not None
+        and "voters_ballot_box_with_card" in role_val
+        and "voters_postal" in role_val
+    ):
+        card_parts = (turnout.voters_ballot_box_with_card or 0) + (turnout.voters_postal or 0)
+        if not (is_postal_row and card_parts == 0) and card_parts != turnout.voters_with_card:
+            raise ElectionFileError(
+                f"{ctx}: voter-with-card parts sum to {card_parts}, printed voters_with_card "
+                f"is {turnout.voters_with_card}"
+            )
     if (
         not is_postal_row
         and turnout.entitled is not None
@@ -434,11 +497,14 @@ def validate_vote_counts(
 
     verify_printed_percents(
         printed_percents,
+        prints_percents=prints_percents,
         counts=counts,
         role_by_col=role_by_col,
         entitled=turnout.entitled,
         voters=turnout.voters,
         valid=turnout.valid,
+        source_ref=source_ref,
+        notes=notes,
         ctx=ctx,
     )
     return counts, turnout, option_values
@@ -511,77 +577,3 @@ def validate_seat_row(
             f"{ctx}: direct seats sum to {direct_sum}, printed direct_seats total is {direct_total}"
         )
     return SeatAllocation(awarded=seats_total, regular=None, options=tuple(opt_seats))
-
-
-def extract_evidence_notes(
-    evidence: Mapping[str, Any],
-    *,
-    report_file: str,
-    notes: list[ReadingNote],
-) -> tuple[str | None, str | None, bool]:
-    """Validate evidence blocks, emit remark notes, and return postal basis/reason + amt flag."""
-    postal_basis: str | None = None
-    postal_reason: str | None = None
-    has_amt_evidence = False
-
-    if "election_kind" in evidence and evidence["election_kind"] is not None:
-        ek = req_mapping(evidence["election_kind"], ctx=f"{report_file}:evidence.election_kind")
-        quote = req_str(ek, "quote", ctx=f"{report_file}:evidence.election_kind")
-        pdf_p = opt_nonneg_int(
-            ek.get("pdf_page"), ctx=f"{report_file}:evidence.election_kind.pdf_page"
-        )
-        ref = f"{report_file}:pdf p.{pdf_p}" if pdf_p else report_file
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Election kind evidence: {quote}",
-                source_ref=ref,
-            )
-        )
-
-    if "postal" in evidence and evidence["postal"] is not None:
-        po = req_mapping(evidence["postal"], ctx=f"{report_file}:evidence.postal")
-        postal_basis = req_str(po, "basis", ctx=f"{report_file}:evidence.postal")
-        if postal_basis not in ("included", "excluded", "unknown"):
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal.basis must be included, excluded, or unknown"
-            )
-        postal_reason = opt_str(po, "reason", ctx=f"{report_file}:evidence.postal")
-        quote = opt_str(po, "quote", ctx=f"{report_file}:evidence.postal")
-        pdf_p = opt_nonneg_int(po.get("pdf_page"), ctx=f"{report_file}:evidence.postal.pdf_page")
-        if postal_basis == "unknown" and not postal_reason:
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal with basis 'unknown' requires a non-empty reason"
-            )
-        if postal_basis in ("included", "excluded") and not (quote and pdf_p):
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal with basis {postal_basis!r} requires "
-                "quote and pdf_page"
-            )
-        ref = f"{report_file}:pdf p.{pdf_p}" if pdf_p else report_file
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Postal basis ({postal_basis}): {postal_reason or quote}",
-                source_ref=ref,
-            )
-        )
-
-    if "amt_equivalence" in evidence and evidence["amt_equivalence"] is not None:
-        ae = req_mapping(evidence["amt_equivalence"], ctx=f"{report_file}:evidence.amt_equivalence")
-        quote = req_str(ae, "quote", ctx=f"{report_file}:evidence.amt_equivalence")
-        pdf_p = opt_nonneg_int(
-            ae.get("pdf_page"), ctx=f"{report_file}:evidence.amt_equivalence.pdf_page"
-        )
-        if not pdf_p:
-            raise ElectionFileError(f"{report_file}: evidence.amt_equivalence requires pdf_page")
-        has_amt_evidence = True
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Amt equivalence: {quote}",
-                source_ref=f"{report_file}:pdf p.{pdf_p}",
-            )
-        )
-
-    return postal_basis, postal_reason, has_amt_evidence

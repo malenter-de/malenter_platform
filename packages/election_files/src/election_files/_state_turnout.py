@@ -63,6 +63,18 @@ def check_turnout_parts(
                     f"in {filename} ({source_ref})"
                 )
 
+    if (
+        turnout.voters_with_card is not None
+        and turnout.voters_ballot_box_with_card is not None
+        and turnout.voters_postal is not None
+    ):
+        card_parts = turnout.voters_ballot_box_with_card + turnout.voters_postal
+        if not (is_postal_row and card_parts == 0) and card_parts != turnout.voters_with_card:
+            raise ElectionFileError(
+                f"Voter-with-card parts sum to {card_parts}, printed voters_with_card is "
+                f"{turnout.voters_with_card} in {filename} ({source_ref})"
+            )
+
 
 def turnout_collects_other_postal_votes(turnout: Turnout) -> bool:
     """Return True when a ballot box's columns contradict 'with its own postal votes'."""

@@ -16,7 +16,6 @@ from typing import Any, cast
 from election_files._report_transcription_checks import (
     REPORT_TRANSCRIPTION_FORMAT,
     REPORT_TRANSCRIPTION_SCHEMA_VERSION,
-    extract_evidence_notes,
     format_source_ref,
     load_json_payload,
     opt_nonneg_int,
@@ -24,6 +23,7 @@ from election_files._report_transcription_checks import (
     parse_election_meta,
     parse_headings,
     parse_int_list,
+    parse_prints_percents,
     parse_report_meta,
     parse_str_list,
     req_mapping,
@@ -31,13 +31,7 @@ from election_files._report_transcription_checks import (
     validate_seat_row,
     validate_vote_counts,
 )
-from election_files._totals_acc import row_matches_prefix, validate_prefix
-from election_files.area_totals import (
-    AreaTotals,
-    BasisOptionTotal,
-    BasisTotals,
-    ContestTotals,
-)
+from election_files._report_transcription_refs import total_report_transcription
 from election_files.federal_columns import parse_query_key
 from election_files.local_common import DEFAULT_LOCAL_LIMITS, LocalReaderLimits
 from election_files.reading import (
@@ -72,6 +66,92 @@ _ALL_ROW_KINDS = frozenset(
         "municipality_seats",
     }
 )
+_SPLIT_SUM_ROLES = frozenset(
+    {
+        "voters",
+        "voters_without_card",
+        "voters_with_card",
+        "voters_ballot_box_with_card",
+        "voters_postal",
+        "invalid",
+        "valid",
+        "option",
+    }
+)
+
+
+def _extract_evidence_notes(
+    evidence: Mapping[str, Any],
+    *,
+    report_file: str,
+    notes: list[ReadingNote],
+) -> tuple[str | None, str | None, bool]:
+    """Validate evidence blocks, emit remark notes, and return postal basis/reason + amt flag."""
+    postal_basis: str | None = None
+    postal_reason: str | None = None
+    has_amt_evidence = False
+
+    if "election_kind" in evidence and evidence["election_kind"] is not None:
+        ek = req_mapping(evidence["election_kind"], ctx=f"{report_file}:evidence.election_kind")
+        quote = req_str(ek, "quote", ctx=f"{report_file}:evidence.election_kind")
+        pdf_p = opt_nonneg_int(
+            ek.get("pdf_page"), ctx=f"{report_file}:evidence.election_kind.pdf_page"
+        )
+        ref = f"{report_file}:pdf p.{pdf_p}" if pdf_p else report_file
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=f"Election kind evidence: {quote}",
+                source_ref=ref,
+            )
+        )
+
+    if "postal" in evidence and evidence["postal"] is not None:
+        po = req_mapping(evidence["postal"], ctx=f"{report_file}:evidence.postal")
+        postal_basis = req_str(po, "basis", ctx=f"{report_file}:evidence.postal")
+        if postal_basis not in ("included", "excluded", "unknown"):
+            raise ElectionFileError(
+                f"{report_file}: evidence.postal.basis must be included, excluded, or unknown"
+            )
+        postal_reason = opt_str(po, "reason", ctx=f"{report_file}:evidence.postal")
+        quote = opt_str(po, "quote", ctx=f"{report_file}:evidence.postal")
+        pdf_p = opt_nonneg_int(po.get("pdf_page"), ctx=f"{report_file}:evidence.postal.pdf_page")
+        if postal_basis == "unknown" and not postal_reason:
+            raise ElectionFileError(
+                f"{report_file}: evidence.postal with basis 'unknown' requires a non-empty reason"
+            )
+        if postal_basis in ("included", "excluded") and not (quote and pdf_p):
+            raise ElectionFileError(
+                f"{report_file}: evidence.postal with basis {postal_basis!r} requires "
+                "quote and pdf_page"
+            )
+        ref = f"{report_file}:pdf p.{pdf_p}" if pdf_p else report_file
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=f"Postal basis ({postal_basis}): {postal_reason or quote}",
+                source_ref=ref,
+            )
+        )
+
+    if "amt_equivalence" in evidence and evidence["amt_equivalence"] is not None:
+        ae = req_mapping(evidence["amt_equivalence"], ctx=f"{report_file}:evidence.amt_equivalence")
+        quote = req_str(ae, "quote", ctx=f"{report_file}:evidence.amt_equivalence")
+        pdf_p = opt_nonneg_int(
+            ae.get("pdf_page"), ctx=f"{report_file}:evidence.amt_equivalence.pdf_page"
+        )
+        if not pdf_p:
+            raise ElectionFileError(f"{report_file}: evidence.amt_equivalence requires pdf_page")
+        has_amt_evidence = True
+        notes.append(
+            ReadingNote(
+                code="source_remark",
+                message=f"Amt equivalence: {quote}",
+                source_ref=f"{report_file}:pdf p.{pdf_p}",
+            )
+        )
+
+    return postal_basis, postal_reason, has_amt_evidence
 
 
 def is_report_transcription_json(text: str) -> bool:
@@ -113,7 +193,7 @@ def read_report_transcription(
 
     notes: list[ReadingNote] = []
     evidence = req_mapping(data.get("evidence", {}), ctx=f"{path.name}:evidence")
-    postal_basis, postal_reason, has_amt_evidence = extract_evidence_notes(
+    postal_basis, postal_reason, has_amt_evidence = _extract_evidence_notes(
         evidence, report_file=report.file, notes=notes
     )
 
@@ -237,11 +317,15 @@ def read_report_transcription(
                         f"{c_ctx}: row postal_mode={p_mode!r} does not match "
                         f"evidence.postal.basis={postal_basis!r}"
                     )
+                row_remarks = parse_str_list(r_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
                 _counts, turnout, opt_vals = validate_vote_counts(
                     r_obj.get("counts"),
                     headings,
                     is_postal_row=False,
                     printed_percents=r_obj.get("printed_percents"),
+                    prints_percents=parse_prints_percents(r_obj, ctx=f"{c_ctx}:{area_key}"),
+                    remarks=row_remarks,
+                    notes=notes if matches_query else None,
                     filename=report.file,
                     source_ref=src_ref,
                     ctx=f"{c_ctx}:{area_key}",
@@ -256,7 +340,7 @@ def read_report_transcription(
                                 source_ref=src_ref,
                             )
                         )
-                    for rem in parse_str_list(r_obj.get("remarks", []), ctx=f"{c_ctx}.remarks"):
+                    for rem in row_remarks:
                         notes.append(
                             ReadingNote(code="source_remark", message=rem, source_ref=src_ref)
                         )
@@ -293,11 +377,17 @@ def read_report_transcription(
             bb_obj, ags, bb_ref = by_kind["municipality_ballot_box"]
             amt_obj, _ags2, amt_ref = by_kind["amt_total"]
             po_obj, _ags3, po_ref = by_kind["amt_postal"]
+            bb_remarks = parse_str_list(bb_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
+            amt_remarks = parse_str_list(amt_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
+            po_remarks = parse_str_list(po_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
             bb_counts, bb_turnout, bb_opts = validate_vote_counts(
                 bb_obj.get("counts"),
                 headings,
                 is_postal_row=False,
                 printed_percents=bb_obj.get("printed_percents"),
+                prints_percents=parse_prints_percents(bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"),
+                remarks=bb_remarks,
+                notes=notes if matches_query else None,
                 filename=report.file,
                 source_ref=bb_ref,
                 ctx=f"{c_ctx}:{area_key}:ballot_box",
@@ -307,6 +397,9 @@ def read_report_transcription(
                 headings,
                 is_postal_row=False,
                 printed_percents=amt_obj.get("printed_percents"),
+                prints_percents=parse_prints_percents(amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"),
+                remarks=amt_remarks,
+                notes=notes if matches_query else None,
                 filename=report.file,
                 source_ref=amt_ref,
                 ctx=f"{c_ctx}:{area_key}:amt_total",
@@ -316,6 +409,9 @@ def read_report_transcription(
                 headings,
                 is_postal_row=True,
                 printed_percents=po_obj.get("printed_percents"),
+                prints_percents=parse_prints_percents(po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"),
+                remarks=po_remarks,
+                notes=notes if matches_query else None,
                 filename=report.file,
                 source_ref=po_ref,
                 ctx=f"{c_ctx}:{area_key}:amt_postal",
@@ -331,7 +427,7 @@ def read_report_transcription(
                         f"{c_ctx}:{area_key}: Amt {ent_f} differs from municipality {ent_f}"
                     )
             for h in headings:
-                if h.role in ("voters", "invalid", "valid", "option"):
+                if h.role in _SPLIT_SUM_ROLES:
                     bb_v = bb_counts[h.column] or 0
                     po_v = po_counts[h.column] or 0
                     amt_v = amt_counts[h.column] or 0
@@ -341,8 +437,12 @@ def read_report_transcription(
                             f"postal ({po_v}) != Amt total ({amt_v})"
                         )
             if matches_query:
-                for row_obj, ref in ((bb_obj, bb_ref), (amt_obj, amt_ref), (po_obj, po_ref)):
-                    for rem in parse_str_list(row_obj.get("remarks", []), ctx=f"{c_ctx}.remarks"):
+                for row_remarks, ref in (
+                    (bb_remarks, bb_ref),
+                    (amt_remarks, amt_ref),
+                    (po_remarks, po_ref),
+                ):
+                    for rem in row_remarks:
                         notes.append(ReadingNote(code="source_remark", message=rem, source_ref=ref))
                 bb_key: tuple[str, UnitKind, PostalMode | None] = (area_key, "total", "excluded")
                 po_key: tuple[str, UnitKind, PostalMode | None] = (area_key, "postal", None)
@@ -423,167 +523,6 @@ def read_report_transcription(
         contests=tuple(contests_out),
         units=(),
         printed_totals=tuple(printed_totals),
-        notes=tuple(notes),
-    )
-
-
-def total_report_transcription(
-    path: Path,
-    *,
-    area_key_prefix: str | None = None,
-    publisher_url: str | None = None,
-    expected_report_sha256: str | None = None,
-    expected_report_filename: str | None = None,
-    limits: LocalReaderLimits | None = None,
-) -> AreaTotals:
-    """Extract strictly verified higher-area reference totals from a transcription JSON."""
-    eff_limits = DEFAULT_LOCAL_LIMITS if limits is None else limits
-    prefix = validate_prefix(area_key_prefix)
-    data = load_json_payload(path, limits=eff_limits)
-    report = parse_report_meta(
-        data,
-        filename=path.name,
-        expected_report_sha256=expected_report_sha256,
-        expected_report_filename=expected_report_filename,
-    )
-    election_meta, result_status = parse_election_meta(data, filename=path.name)
-
-    raw_refs = data.get("reference_tables", [])
-    if not isinstance(raw_refs, list):
-        raise ElectionFileError(f"{path.name}: reference_tables must be a list")
-
-    contests_out: list[Contest] = []
-    totals_out: list[ContestTotals] = []
-    notes: list[ReadingNote] = []
-
-    for idx, r_raw in enumerate(raw_refs):
-        r_ctx = f"{path.name}:reference_tables[{idx}]"
-        r_obj = req_mapping(r_raw, ctx=r_ctx)
-        raw_area_key = req_str(r_obj, "area_key", ctx=r_ctx)
-        area_key, ags, _assoc, _ward = normalize_portal_area_key(raw_area_key, source_ref=r_ctx)
-        ck_raw = req_str(r_obj, "contest_kind", ctx=r_ctx)
-        if ck_raw not in CONTEST_KINDS:
-            raise ElectionFileError(f"{r_ctx}: unsupported contest_kind {ck_raw!r}")
-        c_kind = cast("ContestKind", ck_raw)
-        c_pos = opt_nonneg_int(r_obj.get("contest_position"), ctx=f"{r_ctx}.contest_position")
-        if c_pos is None or c_pos < 1:
-            raise ElectionFileError(f"{r_ctx}: contest_position must be a positive integer")
-        headings = parse_headings(r_obj.get("headings"), ctx=r_ctx)
-        r_pdf_pages = parse_int_list(r_obj.get("pdf_pages"), ctx=f"{r_ctx}.pdf_pages")
-        r_printed_pages = parse_str_list(
-            r_obj.get("printed_pages", []), ctx=f"{r_ctx}.printed_pages"
-        )
-        r_table = req_str(r_obj, "table", ctx=r_ctx)
-        src_ref = format_source_ref(report.file, r_table, r_pdf_pages, r_printed_pages)
-
-        _counts, turnout, opt_vals = validate_vote_counts(
-            r_obj.get("counts"),
-            headings,
-            is_postal_row=False,
-            printed_percents=r_obj.get("printed_percents"),
-            filename=report.file,
-            source_ref=src_ref,
-            ctx=r_ctx,
-        )
-        if not row_matches_prefix(ags, area_key, prefix):
-            continue
-
-        for rem in parse_str_list(r_obj.get("remarks", []), ctx=f"{r_ctx}.remarks"):
-            notes.append(ReadingNote(code="source_remark", message=rem, source_ref=src_ref))
-
-        kept_options: list[Option] = []
-        basis_votes: list[BasisOptionTotal] = []
-        opt_headings = [h for h in headings if h.role == "option"]
-        for h, (_orig_pos, val) in zip(opt_headings, opt_vals, strict=True):
-            if val is None or h.option_kind is None:
-                continue
-            pos = len(kept_options) + 1
-            kept_options.append(
-                Option(
-                    position=pos,
-                    kind=h.option_kind,
-                    printed_name=h.column,
-                    printed_short=h.column,
-                    source_column=h.column,
-                )
-            )
-            basis_votes.append(BasisOptionTotal(option_position=pos, votes=val))
-
-        all_basis = BasisTotals(
-            basis="all",
-            districts=1,
-            entitled=turnout.entitled,
-            entitled_with_card=turnout.entitled_with_card,
-            voters=turnout.voters,
-            voters_with_card=turnout.voters_with_card,
-            invalid=turnout.invalid,
-            valid=turnout.valid,
-            votes=tuple(basis_votes),
-        )
-        empty_votes = tuple(
-            BasisOptionTotal(option_position=v.option_position, votes=None) for v in basis_votes
-        )
-        ct = ContestTotals(
-            contest_kind=c_kind,
-            contest_position=c_pos,
-            bases=(
-                all_basis,
-                BasisTotals(
-                    basis="ballot_box",
-                    districts=0,
-                    entitled=None,
-                    entitled_with_card=None,
-                    voters=None,
-                    voters_with_card=None,
-                    invalid=None,
-                    valid=None,
-                    votes=empty_votes,
-                ),
-                BasisTotals(
-                    basis="postal",
-                    districts=0,
-                    entitled=None,
-                    entitled_with_card=None,
-                    voters=None,
-                    voters_with_card=None,
-                    invalid=None,
-                    valid=None,
-                    votes=empty_votes,
-                ),
-            ),
-        )
-        contests_out.append(Contest(kind=c_kind, position=c_pos, options=tuple(kept_options)))
-        totals_out.append(ct)
-        notes.append(
-            ReadingNote(
-                code="unsplit_postal_basis",
-                message=(
-                    "Printed report higher-area summary does not split ballot-box and postal "
-                    "totals; ballot_box and postal totals omitted"
-                ),
-                source_ref=src_ref,
-            )
-        )
-
-    if prefix is not None and not totals_out:
-        notes.append(
-            ReadingNote(
-                code="key_not_found",
-                message=f"Area key prefix {prefix!r} matched no reference_tables in {path.name}",
-            )
-        )
-
-    return AreaTotals(
-        document=DocumentMeta(
-            sha256=report.sha256,
-            filename=report.file,
-            publisher_url=publisher_url,
-        ),
-        election=election_meta,
-        result_status=result_status,
-        area_key_prefix=prefix,
-        contests=tuple(contests_out),
-        totals=tuple(totals_out),
         notes=tuple(notes),
     )
 

@@ -132,6 +132,7 @@
             "SHB": 865,
             "SHLP": null
           },
+          "prints_percents": false,
           "printed_percents": {},
           "remarks": [
             "Table C prints absolute counts only (no percentage row per municipality). Malente appears under Kreis Eutin (pre-1970 county reform), Gem. Nr. 116."
@@ -146,7 +147,7 @@
       "printed_name": "SCHLESWIG-HOLSTEIN",
       "contest_kind": "single",
       "contest_position": 1,
-      "postal_mode": null,
+      "postal_mode": "included",
       "table": "A. Ergebnis in den Wahlkreisen (1. Wahlberechtigte und Wähler; 2. Stimmenverteilung a) absolut, b) Verhältniszahlen) und B.1",
       "pdf_pages": [
         9,

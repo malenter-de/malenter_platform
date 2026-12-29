@@ -119,6 +119,7 @@
             "NPD": 33,
             "FSU": null
           },
+          "prints_percents": false,
           "printed_percents": {},
           "remarks": [
             "Printed percentages in line 3 apply to second votes only (Erläuterungen 4, PDF p. 4)."

@@ -268,7 +268,7 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
                                 "ALP": 300,
                                 "BLP": 190,
                             },
-                            "printed_percents": {"Wähler": "50,0"},
+                            "printed_percents": {"Wähler": "50,0", "ALP": "61,2", "BLP": "38,8"},
                             "remarks": [],
                         },
                         {
@@ -288,7 +288,7 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
                                 "ALP": 360,
                                 "BLP": 228,
                             },
-                            "printed_percents": {"Wähler": "60,0"},
+                            "printed_percents": {"Wähler": "60,0", "ALP": "61,2", "BLP": "38,8"},
                             "remarks": [],
                         },
                         {
@@ -308,7 +308,7 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
                                 "ALP": 60,
                                 "BLP": 38,
                             },
-                            "printed_percents": {},
+                            "printed_percents": {"ALP": "61,2", "BLP": "38,8"},
                             "remarks": [],
                         },
                     ],

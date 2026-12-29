@@ -330,7 +330,12 @@ def test_split_table_amt_equivalence_and_unknown_postal_basis(tmp_path: Path) ->
                             "BLP": 180,
                             "SONSTIGE": 10,
                         },
-                        "printed_percents": {"Wähler": "50,0", "ALP": "61,2"},
+                        "printed_percents": {
+                            "Wähler": "50,0",
+                            "ALP": "61,2",
+                            "BLP": "36,7",
+                            "SONSTIGE": "2,0",
+                        },
                         "remarks": [],
                     },
                     {
@@ -351,7 +356,12 @@ def test_split_table_amt_equivalence_and_unknown_postal_basis(tmp_path: Path) ->
                             "BLP": 218,
                             "SONSTIGE": 10,
                         },
-                        "printed_percents": {"Wähler": "60,0", "ALP": "61,2"},
+                        "printed_percents": {
+                            "Wähler": "60,0",
+                            "ALP": "61,2",
+                            "BLP": "37,1",
+                            "SONSTIGE": "1,7",
+                        },
                         "remarks": [],
                     },
                     {
@@ -372,7 +382,7 @@ def test_split_table_amt_equivalence_and_unknown_postal_basis(tmp_path: Path) ->
                             "BLP": 38,
                             "SONSTIGE": None,
                         },
-                        "printed_percents": {"ALP": "61,2"},
+                        "printed_percents": {"ALP": "61,2", "BLP": "38,8"},
                         "remarks": [],
                     },
                 ],
@@ -404,6 +414,7 @@ def test_split_table_amt_equivalence_and_unknown_postal_basis(tmp_path: Path) ->
     bad_sum["contests"][0]["rows"][2]["counts"]["ALP"] = 59
     bad_sum["contests"][0]["rows"][2]["counts"]["BLP"] = 39
     bad_sum["contests"][0]["rows"][2]["printed_percents"]["ALP"] = "60,2"
+    bad_sum["contests"][0]["rows"][2]["printed_percents"]["BLP"] = "39,8"
     with pytest.raises(ElectionFileError, match=r"ballot_box .* postal .* Amt total"):
         read_report_transcription(_write_json(tmp_path / "eu_bad_sum.json", bad_sum))
 
