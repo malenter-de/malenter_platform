@@ -231,8 +231,7 @@ test("computeSeatStripLayouts scales strip widths proportionally to seat totals 
 	assert.equal(strips[0].majorityLeftPct, 52);
 	assert.equal(strips[1].majorityLeftPct, 55);
 	assert.equal(strips[0].segments[0].widthPct, 44);
-	assert.equal(strips[0].segments[0].showIcon, true);
-	assert.equal(strips[0].segments[0].showCount, true);
+	assert.equal(strips[0].segments[0].seats, 11);
 });
 
 function makeSeatsPayload(groupSizes) {

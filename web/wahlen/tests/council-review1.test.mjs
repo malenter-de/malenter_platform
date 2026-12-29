@@ -18,7 +18,7 @@ async function loadFixture() {
 	return { catalogue, council };
 }
 
-test("Decisions #6: every seat strip segment shows its seat number, and its mark beside it only where both fit", async () => {
+test("Decisions #6 / Review 2 L1: computeSeatStripLayouts computes exact seat proportions for responsive container-query marks", async () => {
 	const layouts = computeSeatStripLayouts([
 		{
 			id: "muni-2008",
@@ -35,20 +35,14 @@ test("Decisions #6: every seat strip segment shows its seat number, and its mark
 		},
 	]);
 	const segs = layouts[0].segments;
-	for (const seg of segs) {
-		assert.equal(seg.showCount, true, `Segment ${seg.key} (${seg.seats}/27) must ALWAYS show its seat count`);
-	}
-	const cdu = segs.find((s) => s.key === "cdu");
-	const fdp = segs.find((s) => s.key === "fdp");
-	const fwm = segs.find((s) => s.key === "fwm");
-	const umb = segs.find((s) => s.key === "umb");
-	assert.ok(cdu && fdp && fwm && umb);
-	assert.equal(cdu.showIcon, true, "12/27 wide segment fits both mark and number");
-	assert.equal(fdp.showIcon, true, "3/27 (11.1%) wide segment fits both mark and number");
-	assert.equal(fwm.showIcon, false, "2/27 (7.4%) narrow segment shows number only, not cramped mark");
-	assert.equal(umb.showIcon, false, "1/27 (3.7%) narrow segment shows number only, not cramped mark");
+	assert.deepEqual(
+		segs.map((s) => s.seats),
+		[12, 7, 3, 2, 2, 1],
+	);
+	assert.equal(segs[0].widthPct, 44.44);
+	assert.equal(segs[5].widthPct, 3.7);
 
-	// Also verify buildCouncilViewModel preserves showCount = true on every strip group.
+	// Also verify buildCouncilViewModel assigns distinct shapes to the two neutral groups in the 2008 strip.
 	const { catalogue, council } = await loadFixture();
 	const mutated = structuredClone(council);
 	mutated.earlier.push({
@@ -71,13 +65,10 @@ test("Decisions #6: every seat strip segment shows its seat number, and its mark
 	const vm = buildCouncilViewModel(mutated, catalogue, "de");
 	const strip2008 = vm.strips.find((s) => s.year === "2008");
 	assert.ok(strip2008);
-	for (const grp of strip2008.groups) {
-		assert.equal(grp.showCount, true, `Council 2008 group ${grp.name} must always show its seat number`);
-	}
 	const vmFwm = strip2008.groups.find((g) => g.name === "FWM");
 	const vmUmb = strip2008.groups.find((g) => g.name === "UMB");
-	assert.equal(vmFwm?.showIcon, false, "Council 2008 FWM (2/27) shows number only");
-	assert.equal(vmUmb?.showIcon, false, "Council 2008 UMB (1/27) shows number only");
+	assert.ok(vmFwm && vmUmb);
+	assert.notEqual(vmFwm.shape, vmUmb.shape, "Two neutral groups in 2008 strip carry distinct shapes");
 });
 
 test("L1: combined earlier group (party_key: null) is shown as not stated ('–'), never 'kein Sitz' / 'no seat'", async () => {

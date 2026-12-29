@@ -186,8 +186,9 @@
 	color: var(--blue);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
-	display: inline-block;
-	padding-block: 0.1rem;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
 }
 
 .council-section .strip-source-link {
@@ -195,8 +196,9 @@
 	color: var(--blue);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
-	display: inline-block;
-	padding-block: 0.1rem;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
 }
 
 .council-section .seat-strip-track {
@@ -213,6 +215,7 @@
 }
 
 .council-section .seat-strip-seg {
+	container-type: inline-size;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -226,6 +229,18 @@
 	overflow: hidden;
 	print-color-adjust: exact;
 	-webkit-print-color-adjust: exact;
+}
+
+.council-section .seg-icon {
+	display: none;
+	flex: none;
+	align-items: center;
+}
+
+@container (min-width: 32px) {
+	.council-section .seg-icon {
+		display: inline-flex;
+	}
 }
 
 .council-section .seg-count {
@@ -304,11 +319,11 @@
 	flex-wrap: wrap;
 	align-items: baseline;
 	column-gap: 0.45rem;
-	row-gap: 0.05rem;
-	padding-block: 0.16rem;
+	row-gap: 0.02rem;
+	padding-block: 0.06rem;
 	border-bottom: 1px solid var(--arbo-hairline);
 	font-size: 0.88rem;
-	line-height: 1.28;
+	line-height: 1.25;
 }
 
 .council-section .member-line:last-child {
@@ -316,8 +331,9 @@
 }
 
 .council-section .member-link {
-	display: inline-block;
-	padding-block: 0.12rem;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
 	color: var(--blue);
 	font-weight: 560;
 	text-decoration: underline;
@@ -334,6 +350,9 @@
 }
 
 .council-section .member-since-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
 	color: var(--blue);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
@@ -344,7 +363,7 @@
 	padding: 0;
 	list-style: none;
 	display: grid;
-	gap: 0.28rem;
+	gap: 0.2rem;
 	font-size: 0.86rem;
 	line-height: 1.35;
 }
@@ -354,7 +373,15 @@
 	white-space: nowrap;
 }
 
-.council-section .change-notice-link,
+.council-section .change-notice-link {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+}
+
 .council-section .source-inline-link {
 	color: var(--blue);
 	text-decoration: underline;
@@ -389,8 +416,9 @@
 }
 
 .council-section .elsewhere-link {
-	display: inline-block;
-	padding-block: 0.12rem;
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
 	color: var(--blue);
 	font-size: 0.88rem;
 	font-weight: 600;

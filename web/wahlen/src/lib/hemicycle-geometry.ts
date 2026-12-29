@@ -73,8 +73,6 @@ export interface SeatStripSegmentLayout {
 	readonly key: string;
 	readonly seats: number;
 	readonly widthPct: number;
-	readonly showIcon: boolean;
-	readonly showCount: boolean;
 }
 
 export interface SeatStripLayout {
@@ -434,8 +432,6 @@ export function computeSeatStripLayouts(councils: readonly SeatStripInput[]): Se
 				key: seg.key,
 				seats: seg.seats,
 				widthPct: segPct,
-				showIcon: segPct >= 10.5,
-				showCount: true,
 			};
 		});
 		return { id: c.id, widthPct, majorityLeftPct, segments };

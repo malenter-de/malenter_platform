@@ -147,28 +147,20 @@ function buildCompareTable(params: {
 	const prevHasUnseparated = previous ? previous.seats.groups.some((g) => g.party_key === null) : false;
 
 	const prevByPartyKey = new Map<string, Seats["groups"][number]>();
-	const prevByUnmappedName = new Map<string, Seats["groups"][number]>();
 	if (previous) {
 		for (const g of previous.seats.groups) {
-			if (g.party_key !== null) {
-				if (!prevByPartyKey.has(g.party_key)) prevByPartyKey.set(g.party_key, g);
-			} else if (!prevByUnmappedName.has(g.name)) {
-				prevByUnmappedName.set(g.name, g);
+			if (g.party_key !== null && !prevByPartyKey.has(g.party_key)) {
+				prevByPartyKey.set(g.party_key, g);
 			}
 		}
 	}
 
 	const matchedPrevKeys = new Set<string>();
-	const matchedPrevUnmappedNames = new Set<string>();
 	const rows: CouncilCompareRow[] = council.seats.groups.map((group) => {
 		const key = stableGroupKey(group);
-		const prevMatch =
-			group.party_key !== null
-				? (prevByPartyKey.get(group.party_key) ?? null)
-				: (prevByUnmappedName.get(group.name) ?? null);
-		if (prevMatch) {
-			if (group.party_key !== null) matchedPrevKeys.add(group.party_key);
-			else matchedPrevUnmappedNames.add(group.name);
+		const prevMatch = group.party_key !== null ? (prevByPartyKey.get(group.party_key) ?? null) : null;
+		if (prevMatch && group.party_key !== null) {
+			matchedPrevKeys.add(group.party_key);
 		}
 
 		const previousSeats = prevMatch ? prevMatch.seats : null;
@@ -198,7 +190,6 @@ function buildCompareTable(params: {
 	if (previous) {
 		for (const prevGroup of previous.seats.groups) {
 			if (prevGroup.party_key !== null && matchedPrevKeys.has(prevGroup.party_key)) continue;
-			if (prevGroup.party_key === null && matchedPrevUnmappedNames.has(prevGroup.name)) continue;
 			const key = stableGroupKey(prevGroup);
 			const currentIsNotStated = prevGroup.party_key === null;
 			rows.push({
@@ -338,18 +329,15 @@ export function buildCouncilViewModel(
 			sourceUrl: rc.sourceUrl,
 			sourceLabel,
 			sourceAria: sourceLabel && sourceHost && isArchiveHost(sourceHost) ? `${sourceLabel}: ${rc.year}` : undefined,
-			groups: rc.seats.groups.map((g, gIdx) => {
+			groups: rc.seats.groups.map((g) => {
 				const key = stableGroupKey(g);
 				const colourClass = resolvePartyColourClass(g.party_key, partyMap);
-				const seg = lay?.segments[gIdx];
 				return {
 					name: g.name,
 					seats: g.seats,
 					colourClass,
 					isNeutral: colourClass === "party-neutral",
 					shape: shapeByKey.get(key) ?? "circle",
-					showIcon: seg?.showIcon ?? false,
-					showCount: seg?.showCount ?? true,
 				};
 			}),
 		};

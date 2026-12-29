@@ -38,8 +38,6 @@ export interface CouncilStripGroup {
 	readonly colourClass: string;
 	readonly isNeutral: boolean;
 	readonly shape: MarkerShape;
-	readonly showIcon: boolean;
-	readonly showCount: boolean;
 }
 
 export interface CouncilStripItem {

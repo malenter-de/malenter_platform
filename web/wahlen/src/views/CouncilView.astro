@@ -237,15 +237,10 @@ const membersNoteText = vm.electionDateFormatted
 											data-strip-shape={grp.shape}
 											style={`flex:${grp.seats} 1 0`}
 										>
-											{grp.showIcon && (
-												<PartyShapeMark
-													shape={grp.shape}
-													colourClass={grp.colourClass}
-													size={grp.showCount ? 10 : 9}
-													inverted={true}
-												/>
-											)}
-											{grp.showCount && <span class="seg-count tnum">{grp.seats}</span>}
+											<span class="seg-icon" aria-hidden="true">
+												<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={10} inverted={true} />
+											</span>
+											<span class="seg-count tnum">{grp.seats}</span>
 										</span>
 									))}
 									<span
@@ -325,15 +320,10 @@ const membersNoteText = vm.electionDateFormatted
 													data-strip-shape={grp.shape}
 													style={`flex:${grp.seats} 1 0`}
 												>
-													{grp.showIcon && (
-														<PartyShapeMark
-															shape={grp.shape}
-															colourClass={grp.colourClass}
-															size={grp.showCount ? 10 : 9}
-															inverted={true}
-														/>
-													)}
-													{grp.showCount && <span class="seg-count tnum">{grp.seats}</span>}
+													<span class="seg-icon" aria-hidden="true">
+														<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={10} inverted={true} />
+													</span>
+													<span class="seg-count tnum">{grp.seats}</span>
 												</span>
 											))}
 											<span

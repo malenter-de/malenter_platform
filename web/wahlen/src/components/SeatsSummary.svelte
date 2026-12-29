@@ -89,14 +89,11 @@ const groupItems = $derived(
 	seats.groups.map((group, idx) => {
 		const colourClass = resolvePartyColourClass(group.party_key, partyMap);
 		const shape = shapes[idx] ?? "circle";
-		const seg = stripLayout?.segments[idx];
 		return {
 			group,
 			colourClass,
 			isNeutral: colourClass === "party-neutral",
 			shape,
-			showIcon: seg?.showIcon ?? false,
-			showCount: seg?.showCount ?? true,
 			words: formatSeatGroupWords(group, locale),
 		};
 	}),
@@ -122,12 +119,10 @@ const groupItems = $derived(
 					data-seat-bar-shape={item.shape}
 					style={`flex: ${item.group.seats} 1 0`}
 				>
-					{#if item.showIcon}
-						<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={11} inverted={true} />
-					{/if}
-					{#if item.showCount}
-						<span class="seat-seg-count tnum">{item.group.seats}</span>
-					{/if}
+					<span class="seat-seg-icon" aria-hidden="true">
+						<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={10} inverted={true} />
+					</span>
+					<span class="seat-seg-count tnum">{item.group.seats}</span>
 				</span>
 			{/each}
 			{#if stripLayout}
@@ -239,10 +234,11 @@ const groupItems = $derived(
 }
 
 .seat-segment {
+	container-type: inline-size;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 0.22rem;
+	gap: 0.2rem;
 	min-width: 14px;
 	background: var(--wa-party-color);
 	color: var(--surface);
@@ -252,6 +248,18 @@ const groupItems = $derived(
 	overflow: hidden;
 	print-color-adjust: exact;
 	-webkit-print-color-adjust: exact;
+}
+
+.seat-seg-icon {
+	display: none;
+	flex: none;
+	align-items: center;
+}
+
+@container (min-width: 32px) {
+	.seat-seg-icon {
+		display: inline-flex;
+	}
 }
 
 .seat-seg-count {
