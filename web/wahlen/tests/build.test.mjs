@@ -454,6 +454,11 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 		"Party rows must not repeat (ggü. Bundestagswahl 2021)",
 	);
 	assert.match(btw25Html, /data-change-status="new"/, "New party row renders explicit new-party status");
+	assert.match(
+		btw25Html,
+		/Trat bei der Bundestagswahl 2021 nicht an/,
+		"M1: new/uncomparable row keeps the answer's full official reason in the card",
+	);
 
 	const leavingMatches = [...btw25Html.matchAll(/Verlässt dieses Portal/g)].length;
 	assert.equal(leavingMatches, 1, `Leaving-portal notice must appear once per source list, got ${leavingMatches}`);

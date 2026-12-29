@@ -39,6 +39,18 @@ test("PartyRows states: with change, new, uncompared reason, vanished parties, a
 		votes: null,
 		reason: { de: "Zählgrundlage der Vorwahl unklar.", en: "Previous election basis unclear." },
 	};
+	// Force folded row 0 to be uncompared with its own official reason (M1).
+	const firstFolded = contest.options.find((o) => o.folded);
+	assert.ok(firstFolded);
+	firstFolded.comparison = {
+		against: "bundestagswahl-2021",
+		points: null,
+		votes: null,
+		reason: {
+			de: "Bei der vorherigen Wahl keine Stimmen im Ort oder nicht angetreten.",
+			en: "No votes in the previous election or did not stand.",
+		},
+	};
 	contest.findings.gone = [
 		{ party_key: "piraten", printed_name: "PIRATEN", printed_short: "PIRATEN", votes: 210, share_percent: 5.4 },
 	];
@@ -64,8 +76,22 @@ test("PartyRows states: with change, new, uncompared reason, vanished parties, a
 	assert.equal(model.visibleRows[2].changeSecondary, "trat 2021 nicht an");
 	assert.equal(model.visibleRows[3].changeStatus, "not_stated");
 	assert.equal(model.visibleRows[3].changePrimary, "keine Angabe");
-	assert.equal(model.uncomparedReasons.length, 1);
-	assert.equal(model.uncomparedReasons[0].reason, "Zählgrundlage der Vorwahl unklar.");
+	// M1: both visible `new` and `not_stated` rows carry the answer's full reason below the rows,
+	// and folded uncompared rows carry their official reasons inside the folded rest.
+	assert.ok(
+		model.uncomparedReasons.some((r) => r.reason === "Zählgrundlage der Vorwahl unklar."),
+		"visible not_stated reason must be recorded",
+	);
+	assert.ok(
+		model.uncomparedReasons.some((r) => /trat bei der vorwahl nicht an/i.test(r.reason)),
+		"visible new-party row must carry the answer's own reason",
+	);
+	assert.ok(
+		(model.foldedUncomparedReasons ?? []).some((r) =>
+			r.reason.includes("Bei der vorherigen Wahl keine Stimmen im Ort oder nicht angetreten."),
+		),
+		"folded uncompared row must carry the answer's own reason inside the fold",
+	);
 	assert.equal(model.vanishedSentence?.plainText, "2021 standen auch zur Wahl: PIRATEN (5,4\u00A0%).");
 	assert.match(model.foldedSummary, /Übrige: 6 weitere unter 5 % \(7,4\u00A0%\)/);
 	assert.equal(model.showPpFold, true);
