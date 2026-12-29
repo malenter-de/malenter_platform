@@ -1,0 +1,9 @@
+# Contest continuations for election kinds that changed from a single vote to
+# a two-vote ballot. Each rule declares which contest continues the earlier
+# single vote and cites the statistical office's published comparison rule.
+
+[[contest_continuation]]
+election_kind = "state"
+from_contest = "single"
+to_contest = "second_vote"
+evidence = "Statistisches Amt für Hamburg und Schleswig-Holstein, Statistischer Bericht B VII 2 - 5/05 S (2005), Erläuterungen 2.7 'Zweitstimmenwahlrecht' (p. 5) and Table 1.2 (p. 7, footnote a): 1996 single votes stand beside 2000 and 2005 second votes."

@@ -144,7 +144,7 @@ kind = "state"
 date = 1996-03-24
 round = 1
 title = { de = "Landtagswahl 1996", en = "State election 1996" }
-note = { de = "Bei der Landtagswahl 1996 hatten Wählerinnen und Wähler eine Stimme (Einführung der Zweitstimme erst ab 2000). Die Briefwahlstimmen sind in den einzelnen Wahlbezirken mitgezählt.", en = "In the 1996 state election voters cast a single vote (two-vote ballots were introduced in 2000). Postal votes are included inside each polling district." }
+note = { de = "Die Briefwahlstimmen sind in den einzelnen Wahlbezirken mitgezählt.", en = "Postal votes are included inside each polling district." }
 
 [[election.source]]
 id = "gerda-ltw-1996"

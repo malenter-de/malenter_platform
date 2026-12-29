@@ -272,18 +272,30 @@ def to_series_slice(
     joint_postal: bool = False,
     extra_refusal: BilingualText | None = None,
     turnout_extra_refusal: BilingualText | None = None,
+    contest_map: Mapping[ContestKind, ContestKind] | None = None,
 ) -> SeriesElectionSlice:
     """Build a :class:`SeriesElectionSlice` from one election's contests."""
-    leading = next((c.contest.kind for c in contests if c.leads), None)
+    raw_kinds = {c.contest.kind for c in contests}
+
+    def _canon(ck: ContestKind) -> ContestKind:
+        if not contest_map:
+            return ck
+        mapped = contest_map.get(ck)
+        if mapped is not None and mapped not in raw_kinds:
+            return mapped
+        return ck
+
+    leading_raw = next((c.contest.kind for c in contests if c.leads), None)
+    leading = None if leading_raw is None else _canon(leading_raw)
     return SeriesElectionSlice(
         slug=pe.election.slug,
         kind=pe.election.kind,
         election_date=pe.election.election_date,
         basis=basis,
         leading_contest=leading,
-        turnout_by_contest={c.contest.kind: c.turnout for c in contests},
+        turnout_by_contest={_canon(c.contest.kind): c.turnout for c in contests},
         options_by_contest={
-            c.contest.kind: {
+            _canon(c.contest.kind): {
                 opt.party_key: SeriesOptionEntry(
                     party_key=opt.party_key,
                     votes=opt.votes,
@@ -296,9 +308,9 @@ def to_series_slice(
             }
             for c in contests
         },
-        basis_by_contest={c.contest.kind: c.basis for c in contests},
+        basis_by_contest={_canon(c.contest.kind): c.basis for c in contests},
         all_options_by_contest={
-            c.contest.kind: tuple(
+            _canon(c.contest.kind): tuple(
                 {
                     "party_key": opt.party_key,
                     "printed_name": opt.option.printed_name,
@@ -310,9 +322,11 @@ def to_series_slice(
             )
             for c in contests
         },
-        declared_party_keys_by_contest={c.contest.kind: c.declared_party_keys for c in contests},
+        declared_party_keys_by_contest={
+            _canon(c.contest.kind): c.declared_party_keys for c in contests
+        },
         group_options_by_contest={
-            c.contest.kind: tuple(
+            _canon(c.contest.kind): tuple(
                 opt.option.printed_name
                 for opt in c.options
                 if effective_option_kind(opt.option.kind, opt.option.printed_name) == "group"
@@ -422,6 +436,7 @@ def build_history_payload(
     build_ref_series: Any,
     collect_ref_areas: Any,
     party_registry: Any,
+    contest_map: Mapping[ContestKind, ContestKind] | None = None,
 ) -> dict[str, Any]:
     """Assemble ``getHistory`` including ``reference_series``."""
     main_series = build_party_series(
@@ -462,6 +477,7 @@ def build_history_payload(
             allowed_points=allowed_points,
             own_break_reasons=own_break_reasons,
             gaps=kind_gaps,
+            contest_map=contest_map,
         )
         for ref_area in ref_areas
     ]

@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from election_files import ElectionKind
+from election_files import ContestKind, ElectionKind
 from malenter.freeze import ProblemError, area_dict
 from wahlen._answers_contest import serialize_contest as _serialize_contest
 from wahlen.answers_places import build_get_place, build_list_places
@@ -28,6 +28,7 @@ from wahlen.answers_series import (
     build_turnout_history_payload,
     to_series_slice,
 )
+from wahlen.contest_continuations import contest_map_for_kind, resolve_prev_contest
 from wahlen.findings import compute_places_findings
 from wahlen.math_rules import (
     REASON_COUNTED_WITH_OTHER,
@@ -41,6 +42,7 @@ from wahlen.model import SourceMeta
 from wahlen.parties import is_person_election
 from wahlen.places import place_break_between
 from wahlen.prepare import (
+    AggContest,
     PreparedElection,
     PreparedWahlenData,
     prepare_wahlen_data,
@@ -145,17 +147,23 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
     )
     names_persons = is_person_election(pe.election.kind)
 
+    def _prev_res_for(ck: ContestKind) -> AggContest | None:
+        return resolve_prev_contest(prev_res, ck, pe.election.kind, data.active_continuations)
+
+    def _prev_bb_for(ck: ContestKind) -> AggContest | None:
+        return resolve_prev_contest(prev_bb, ck, pe.election.kind, data.active_continuations)
+
     result_out = [
         _serialize_contest(
             agg,
             area_name=area.name,
             prev_slug=prev_slug,
-            prev_contest=prev_res.get(agg.contest.kind),
+            prev_contest=(prev_c := _prev_res_for(agg.contest.kind)),
             refusal=(
                 comparison_refusal_reason(
                     prev_kind=prev_el.election.kind,
                     curr_kind=pe.election.kind,
-                    prev_basis=prev_res[agg.contest.kind].basis,
+                    prev_basis=prev_c.basis,
                     curr_basis=agg.basis,
                     prev_counted_with_other=prev_el.anomalies.counted_with_other_global,
                     curr_counted_with_other=pe.anomalies.counted_with_other_global,
@@ -169,7 +177,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     place_level=False,
                     contest=agg.contest.kind,
                 )
-                if prev_el is not None and agg.contest.kind in prev_res
+                if prev_el is not None and prev_c is not None
                 else (
                     g.note
                     if prev_el is not None
@@ -201,16 +209,12 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
             agg,
             area_name=area.name,
             prev_slug=prev_slug,
-            prev_contest=prev_bb.get(agg.contest.kind),
+            prev_contest=(prev_bb_c := _prev_bb_for(agg.contest.kind)),
             refusal=(
                 comparison_refusal_reason(
                     prev_kind=prev_el.election.kind,
                     curr_kind=pe.election.kind,
-                    prev_basis=(
-                        prev_bb[agg.contest.kind].basis
-                        if agg.contest.kind in prev_bb
-                        else prev_res[agg.contest.kind].basis
-                    ),
+                    prev_basis=prev_basis_c.basis,
                     curr_basis=agg.basis,
                     prev_counted_with_other=prev_el.anomalies.counted_with_other_global,
                     curr_counted_with_other=pe.anomalies.counted_with_other_global,
@@ -223,7 +227,12 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     contest=agg.contest.kind,
                 )
                 if prev_el is not None
-                and (agg.contest.kind in prev_bb or agg.contest.kind in prev_res)
+                and (
+                    prev_basis_c := (
+                        prev_bb_c if prev_bb_c is not None else _prev_res_for(agg.contest.kind)
+                    )
+                )
+                is not None
                 else (
                     g.note
                     if prev_el is not None
@@ -288,18 +297,25 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                         agg,
                         area_name=area.name,
                         prev_slug=eff_prev_slug,
-                        prev_contest=prev_pp_c.get(agg.contest.kind),
+                        prev_contest=(
+                            prev_p_c := resolve_prev_contest(
+                                prev_pp_c,
+                                agg.contest.kind,
+                                pe.election.kind,
+                                data.active_continuations,
+                            )
+                        ),
                         refusal=(
                             comparison_refusal_reason(
                                 prev_kind=prev_el.election.kind,
                                 curr_kind=pe.election.kind,
-                                prev_basis=prev_pp_c[agg.contest.kind].basis,
+                                prev_basis=prev_p_c.basis,
                                 curr_basis=agg.basis,
                                 place_break=p_break,
                                 prev_counted_with_other=prev_pp.counted_with_other,
                                 curr_counted_with_other=pp.counted_with_other,
                                 prev_joint_postal=(
-                                    prev_pp_c[agg.contest.kind].basis != "ballot_box"
+                                    prev_p_c.basis != "ballot_box"
                                     and prev_el.anomalies.has_joint_postal
                                 ),
                                 curr_joint_postal=(
@@ -313,9 +329,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                                 place_level=True,
                                 contest=agg.contest.kind,
                             )
-                            if prev_el is not None
-                            and prev_pp is not None
-                            and agg.contest.kind in prev_pp_c
+                            if prev_el is not None and prev_pp is not None and prev_p_c is not None
                             else (
                                 g.note
                                 if prev_el is not None
@@ -408,6 +422,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
     area = data.require_area(ars)
     of_kind = _elections_of_kind(data, kind)
     all_dates = [pe.election.election_date for pe in of_kind]
+    cmap = contest_map_for_kind(kind, data.active_continuations)
     slices = [
         to_series_slice(
             pe,
@@ -416,6 +431,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
             counted_with_other=pe.anomalies.counted_with_other_global,
             joint_postal=pe.anomalies.has_joint_postal,
             extra_refusal=pe.anomalies.municipality_extra_refusal(),
+            contest_map=cmap,
         )
         for pe in of_kind
         if pe.result_contests
@@ -435,6 +451,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
         build_ref_series=build_reference_series,
         collect_ref_areas=collect_reference_areas,
         party_registry=data.party_registry,
+        contest_map=cmap,
     )
 
 

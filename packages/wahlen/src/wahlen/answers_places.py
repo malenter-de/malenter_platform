@@ -14,6 +14,7 @@ from wahlen.answers_series import (
     build_series_contest_entries,
     build_turnout_series,
 )
+from wahlen.contest_continuations import contest_map_for_kind
 from wahlen.findings import compute_series_findings
 from wahlen.math_rules import REASON_COUNTED_WITH_OTHER
 from wahlen.model import Basis, BilingualText
@@ -164,6 +165,7 @@ def build_get_place(
             if pe.resolution.unresolved_reason is not None
         ]
         kind_gaps = [g for g in data.gaps if g.kind == kind]
+        cmap = contest_map_for_kind(kind, data.active_continuations)
 
         place_slices: list[SeriesElectionSlice] = []
         muni_slices: list[SeriesElectionSlice] = []
@@ -185,6 +187,7 @@ def build_get_place(
                     joint_postal=(matched.basis != "ballot_box" and pe.anomalies.has_joint_postal),
                     extra_refusal=matched.extra_refusal,
                     turnout_extra_refusal=matched.turnout_extra_refusal,
+                    contest_map=cmap,
                 )
             )
             muni_contests: Sequence[AggContest]
@@ -204,6 +207,7 @@ def build_get_place(
                     counted_with_other=pe.anomalies.counted_with_other_global,
                     joint_postal=(muni_basis != "ballot_box" and pe.anomalies.has_joint_postal),
                     extra_refusal=muni_extra_refusal,
+                    contest_map=cmap,
                 )
             )
 
@@ -273,6 +277,7 @@ def build_get_place(
                 gaps=kind_gaps,
                 unresolved_dates=unresolved_dates,
                 place_level=True,
+                contest_map=cmap,
             )
             for ref_area in ref_areas
         ]

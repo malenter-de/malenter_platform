@@ -294,13 +294,7 @@ def prepare_reference(
 
 def build_reference_series(
     area_entries: Sequence[
-        tuple[
-            str,
-            Any,
-            Any,
-            Sequence[tuple[ContestKind, Basis]],
-            PreparedReference | None,
-        ]
+        tuple[str, Any, Any, Sequence[tuple[ContestKind, Basis]], PreparedReference | None]
     ],
     *,
     area: ReferenceAreaDef,
@@ -312,6 +306,7 @@ def build_reference_series(
     gaps: Sequence[GapDef] = (),
     unresolved_dates: Sequence[tuple[Any, BilingualText]] = (),
     place_level: bool = False,
+    contest_map: Mapping[ContestKind, ContestKind] | None = None,
 ) -> dict[str, Any]:
     """Build one ``ReferenceSeries`` entry for ``area`` matching ``allowed_party_contests``."""
     ref_slices: list[SeriesElectionSlice] = []
@@ -325,10 +320,13 @@ def build_reference_series(
         turnout_by_contest: dict[ContestKind, dict[str, Any]] = {}
         first_basis: Basis | None = None
         iso_date = election_date.isoformat()
-        for c_kind, target_basis in target_contests:
-            rc = ref.contest_for(c_kind, target_basis)
+        raw_kinds_here = {ck for ck, _ in target_contests}
+        for raw_c_kind, target_basis in target_contests:
+            rc = ref.contest_for(raw_c_kind, target_basis)
             if rc is None:
                 continue
+            mapped = contest_map.get(raw_c_kind) if contest_map else None
+            c_kind = mapped if mapped is not None and mapped not in raw_kinds_here else raw_c_kind
             uncut_opts: list[dict[str, Any]] = []
             for ropt in rc.options:
                 if effective_option_kind(ropt.option_kind, ropt.printed_short) == "group":
@@ -443,15 +441,15 @@ def build_reference_series(
 def _against_entry(
     area_key: str,
     name: str | None,
-    share_percent: float | None,
-    points: float | None,
+    share: float | None,
+    pts: float | None,
     reason: BilingualText | None,
 ) -> dict[str, Any]:
     return {
         "area_key": area_key,
         "name": name,
-        "share_percent": share_percent,
-        "points": points,
+        "share_percent": share,
+        "points": pts,
         "reason": None if reason is None else reason.to_dict(),
     }
 
