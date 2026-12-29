@@ -150,6 +150,7 @@ export const en: Copy = {
 	},
 	event: {
 		datesHeading: "Upcoming dates",
+		pastDatesHeading: "Past dates",
 		singleDateHeading: "Date",
 		descriptionHeading: "Description",
 		textSourcePrefix: "Text:",

@@ -232,8 +232,9 @@ function renderResolvedEvent(
 	}
 
 	const datesBox = el("section", { class: "arbo-surface cal-box", "data-live-event-dates": "true" });
+	const seriesHeading = isOver ? t.event.pastDatesHeading : t.event.datesHeading;
 	datesBox.append(
-		el("h2", { class: "display-md" }, occurrences.length > 1 ? t.event.datesHeading : t.event.singleDateHeading),
+		el("h2", { class: "display-md" }, occurrences.length > 1 ? seriesHeading : t.event.singleDateHeading),
 	);
 	const list = el("ul", { class: "cal-date-list" });
 	for (const occ of occurrences) {
