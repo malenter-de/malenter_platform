@@ -14,10 +14,19 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
-from psycopg.pq import TransactionStatus
 
 from malenter.freeze import FreezeError, ProblemError
 from malenter.load import parse_fetched_at
+from termine._round_changes import (
+    compute_release_config_sha256,
+    detect_changes_for_release,
+    load_event_tag_rows,
+    load_mutated_db,
+    load_occurrence_date_rows,
+    match_mutated_db,
+    max_event_updated_at,
+)
+from termine._round_conn import ensure_idle_connection
 from termine._round_report import (
     EXIT_LOCK,
     STEP_EXIT_CODES,
@@ -165,13 +174,6 @@ def save_round_state(path: Path, state: RoundState) -> None:
     write_bytes_atomic(path, raw)
 
 
-def ensure_idle_connection(conn: psycopg.Connection[Any]) -> None:
-    """Close any open read-only psycopg transaction so the connection is IDLE."""
-    conn_info = getattr(conn, "info", None)
-    if conn_info is not None and conn_info.transaction_status != TransactionStatus.IDLE:
-        conn.rollback()
-
-
 def _advisory_lock_key(ars: str) -> int:
     digest = hashlib.blake2b(f"termine-round:{ars}".encode(), digest_size=8).digest()
     return int.from_bytes(digest, "big", signed=True)
@@ -213,15 +215,3 @@ def try_load_latest_release(
         return None
     finally:
         ensure_idle_connection(conn)
-
-
-# Re-export release change-detection helpers after ensure_idle_connection is defined.
-from termine._round_changes import (  # noqa: E402
-    compute_release_config_sha256,
-    detect_changes_for_release,
-    load_event_tag_rows,
-    load_mutated_db,
-    load_occurrence_date_rows,
-    match_mutated_db,
-    max_event_updated_at,
-)

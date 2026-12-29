@@ -24,7 +24,7 @@ from termine._release_fields import (
     resolve_event_tags,
     split_shown_and_joined,
 )
-from termine._round_helpers import ensure_idle_connection
+from termine._round_conn import ensure_idle_connection
 from termine.answers import PublishedTermineRelease
 from termine.feeds import (
     FeedsCatalog,
