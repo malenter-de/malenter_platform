@@ -28,6 +28,7 @@ export function buildReleasePartyMarkers(params: {
 
 	const recordSeriesSet = (
 		kind: ElectionKind,
+		turnoutPoints: readonly { readonly election: string }[],
 		series: readonly {
 			readonly contest: string;
 			readonly folded: boolean;
@@ -39,30 +40,46 @@ export function buildReleasePartyMarkers(params: {
 			}[];
 		}[],
 	) => {
-		const byContest = new Map<string, string[]>();
+		const byContest = new Map<string, (typeof series)[number][]>();
 		for (const s of series) {
 			allKeys.add(s.party.key);
 			if (s.folded) continue;
 			const list = byContest.get(s.contest) ?? [];
-			list.push(s.party.key);
+			list.push(s);
 			byContest.set(s.contest, list);
-			for (const pt of s.points) {
-				if (pt.share_percent !== null || pt.votes !== null) {
-					panelElectionAppearances.push({ partyKey: s.party.key, electionId: `${kind}:${pt.election}` });
+		}
+		if (turnoutPoints.length < 3) return;
+		const latestSlug = turnoutPoints.at(-1)?.election ?? "";
+		const hasLatest = (s: (typeof series)[number]): boolean => {
+			if (!latestSlug) return true;
+			const pt = s.points.find((p) => p.election === latestSlug);
+			return Boolean(pt && (pt.share_percent !== null || pt.votes !== null));
+		};
+		for (const unfolded of byContest.values()) {
+			let shown = unfolded;
+			if (unfolded.length > 10) {
+				const active = unfolded.filter(hasLatest);
+				shown = active.length > 0 ? active : unfolded.slice(0, 10);
+			}
+			const keys: string[] = [];
+			for (const s of shown) {
+				keys.push(s.party.key);
+				for (const pt of s.points) {
+					if (pt.share_percent !== null || pt.votes !== null) {
+						panelElectionAppearances.push({ partyKey: s.party.key, electionId: `${kind}:${pt.election}` });
+					}
 				}
 			}
-		}
-		for (const keys of byContest.values()) {
 			if (keys.length > 0) coOccurringPictures.push(keys);
 		}
 	};
 
 	for (const history of historiesByKind.values()) {
-		recordSeriesSet(history.kind, history.series);
+		recordSeriesSet(history.kind, history.turnout.points, history.series);
 	}
 	for (const placeDetail of placesBySlug.values()) {
 		for (const kindEntry of placeDetail.kinds) {
-			recordSeriesSet(kindEntry.kind, kindEntry.series);
+			recordSeriesSet(kindEntry.kind, kindEntry.turnout.points, kindEntry.series);
 		}
 	}
 
