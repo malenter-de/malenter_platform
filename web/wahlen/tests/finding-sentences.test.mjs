@@ -425,6 +425,43 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 		buildCouncilSentence({ seats: tieSeats, locale: "en" })?.plainText,
 		"Most seats: Alpha and Beta with 8 of 20 each. A majority requires 11. No group holds a majority alone.",
 	);
+
+	// M2: Seats.groups carries no guaranteed order — largest group & ties must be found by comparing seats.
+	const unsortedMajority = {
+		total: 25,
+		majority: 13,
+		groups: [
+			{ name: "Alpha", party_key: "a", seats: 5, direct_seats: 0 },
+			{ name: "Beta", party_key: "b", seats: 14, direct_seats: 10 },
+			{ name: "Gamma", party_key: "c", seats: 6, direct_seats: 0 },
+		],
+	};
+	assert.equal(
+		buildCouncilSentence({ seats: unsortedMajority, locale: "de" })?.plainText,
+		"Die meisten Sitze: Beta mit 14 von 25. Für eine Mehrheit braucht es 13. Beta hat allein die Mehrheit.",
+	);
+	assert.equal(
+		buildCouncilSentence({ seats: unsortedMajority, locale: "en" })?.plainText,
+		"Most seats: Beta with 14 of 25. A majority requires 13. Beta holds a majority alone.",
+	);
+
+	const unsortedTie = {
+		total: 25,
+		majority: 13,
+		groups: [
+			{ name: "Alpha", party_key: "a", seats: 5, direct_seats: 0 },
+			{ name: "Beta", party_key: "b", seats: 10, direct_seats: 4 },
+			{ name: "Gamma", party_key: "c", seats: 10, direct_seats: 3 },
+		],
+	};
+	assert.equal(
+		buildCouncilSentence({ seats: unsortedTie, locale: "de" })?.plainText,
+		"Die meisten Sitze: Beta und Gamma mit je 10 von 25. Für eine Mehrheit braucht es 13. Keine Partei hat allein die Mehrheit.",
+	);
+	assert.equal(
+		buildCouncilSentence({ seats: unsortedTie, locale: "en" })?.plainText,
+		"Most seats: Beta and Gamma with 10 of 25 each. A majority requires 13. No group holds a majority alone.",
+	);
 });
 
 test("H1 & L4: against-area sentences name alliance aliases (above & below) and cover one-sided above/below in DE and EN", () => {
@@ -482,7 +519,7 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 		assert.match(text, /SPD-Bund/, `${loc} below must name against_name SPD-Bund`);
 	}
 
-	// L4: One-sided — only above (no party below), DE & EN
+	// M1 & L4: One-sided — only above (no party >= 5% below), DE & EN
 	const onlyAbove = [
 		{
 			area_key: "000000000000",
@@ -492,10 +529,10 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 			most_below: [],
 		},
 	];
-	assert.match(run(onlyAbove, "all", "de"), /Keine Partei lag darunter\./);
-	assert.match(run(onlyAbove, "all", "en"), /No party stood below\./);
+	assert.match(run(onlyAbove, "all", "de"), /Keine Partei ab 5 % lag darunter\./);
+	assert.match(run(onlyAbove, "all", "en"), /No party with 5% or more was below\./);
 
-	// L4: One-sided — only below (no party above), DE & EN
+	// M1 & L4: One-sided — only below (no party >= 5% above), DE & EN
 	const onlyBelow = [
 		{
 			area_key: "000000000000",
@@ -505,6 +542,14 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 			],
 		},
 	];
-	assert.match(run(onlyBelow, "ballot_box", "de"), /Verglichen mit Republik an der Urne lag keine Partei darüber\./);
-	assert.match(run(onlyBelow, "ballot_box", "en"), /Compared with Republic at the ballot box, no party stood above\./);
+	assert.match(
+		run(onlyBelow, "ballot_box", "de"),
+		/Verglichen mit Republik an der Urne lag keine Partei ab 5 % darüber\./,
+	);
+	assert.match(
+		run(onlyBelow, "ballot_box", "en"),
+		/Compared with Republic at the ballot box, no party with 5% or more was above\./,
+	);
+	assert.match(run(onlyBelow, "all", "de"), /Verglichen mit Republik lag keine Partei ab 5 % darüber\./);
+	assert.match(run(onlyBelow, "all", "en"), /Compared with Republic, no party with 5% or more was above\./);
 });
