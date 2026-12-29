@@ -59,6 +59,13 @@ from election_files.reading import (
     UnknownColumnError,
     ZipLimitError,
 )
+from election_files.report_transcription import (
+    REPORT_TRANSCRIPTION_FORMAT,
+    REPORT_TRANSCRIPTION_SCHEMA_VERSION,
+    is_report_transcription_json,
+    read_report_transcription,
+    total_report_transcription,
+)
 from election_files.state_totals import total_state_workbook, total_wahlen_sh_csv
 from election_files.state_workbook import read_state_workbook
 from election_files.wahlen_sh_csv import read_wahlen_sh_csv
@@ -71,6 +78,8 @@ __all__ = [
     "AREA_TOTALS_SCHEMA_VERSION",
     "DEFAULT_LOCAL_LIMITS",
     "DEFAULT_MAX_MEMBER_BYTES",
+    "REPORT_TRANSCRIPTION_FORMAT",
+    "REPORT_TRANSCRIPTION_SCHEMA_VERSION",
     "SCHEMA_VERSION",
     "AreaKeySource",
     "AreaRef",
@@ -108,6 +117,7 @@ __all__ = [
     "area_totals_from_json",
     "area_totals_to_dict",
     "area_totals_to_json",
+    "is_report_transcription_json",
     "load_headerless_layouts",
     "read_election_file",
     "read_federal_zip",
@@ -116,6 +126,7 @@ __all__ = [
     "read_pcwahl_html",
     "read_pcwahl_js",
     "read_pdf_table",
+    "read_report_transcription",
     "read_state_workbook",
     "read_wahlen_sh_csv",
     "reading_from_dict",
@@ -123,6 +134,7 @@ __all__ = [
     "reading_to_dict",
     "reading_to_json",
     "total_federal_zip",
+    "total_report_transcription",
     "total_state_workbook",
     "total_wahlen_sh_csv",
 ]

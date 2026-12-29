@@ -27,6 +27,10 @@ from election_files.pcwahl_extract import is_pcwahl_html, is_pcwahl_js
 from election_files.pdf_extract import is_pdf_bytes
 from election_files.pdf_table import read_pdf_table
 from election_files.reading import Reading
+from election_files.report_transcription import (
+    is_report_transcription_json,
+    read_report_transcription,
+)
 from election_files.state_workbook import read_state_workbook
 from election_files.state_workbook_headers import find_code_row
 from election_files.wahlen_sh_companion import CompanionMap
@@ -123,6 +127,13 @@ def read_election_file(
                         path,
                         key=key,
                         area_name=area_name,
+                        publisher_url=publisher_url,
+                        limits=eff_limits,
+                    )
+                if is_report_transcription_json(text):
+                    return read_report_transcription(
+                        path,
+                        key=key,
                         publisher_url=publisher_url,
                         limits=eff_limits,
                     )
