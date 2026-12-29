@@ -148,7 +148,31 @@
 					},
 					"folded": true
 				}
-			]
+			],
+			"folded_rest": {
+				"count": 1,
+				"votes": 295,
+				"share_percent": 4.0
+			},
+			"findings": {
+				"most_votes": [
+					{
+						"party_key": "cdu",
+						"printed_name": "Christlich Demokratische Union Deutschlands",
+						"printed_short": "CDU",
+						"votes": 2214,
+						"share_percent": 30
+					}
+				],
+				"compared_with": null,
+				"change_state": "not_compared",
+				"largest_gain": [],
+				"largest_loss": [],
+				"gone": [],
+				"against": [],
+				"one_vote_matters": false,
+				"turnout_of_100": 50
+			}
 		}
 	],
 	"ballot_box_result": [],
@@ -291,7 +315,31 @@
 							},
 							"folded": true
 						}
-					]
+					],
+					"folded_rest": {
+						"count": 1,
+						"votes": 64,
+						"share_percent": 4.0
+					},
+					"findings": {
+						"most_votes": [
+							{
+								"party_key": "cdu",
+								"printed_name": "Christlich Demokratische Union Deutschlands",
+								"printed_short": "CDU",
+								"votes": 546,
+								"share_percent": 34
+							}
+						],
+						"compared_with": null,
+						"change_state": "not_compared",
+						"largest_gain": [],
+						"largest_loss": [],
+						"gone": [],
+						"against": [],
+						"one_vote_matters": false,
+						"turnout_of_100": 54
+					}
 				}
 			]
 		},
@@ -428,7 +476,31 @@
 							},
 							"folded": true
 						}
-					]
+					],
+					"folded_rest": {
+						"count": 1,
+						"votes": 72,
+						"share_percent": 4.0
+					},
+					"findings": {
+						"most_votes": [
+							{
+								"party_key": "cdu",
+								"printed_name": "Christlich Demokratische Union Deutschlands",
+								"printed_short": "CDU",
+								"votes": 540,
+								"share_percent": 30
+							}
+						],
+						"compared_with": null,
+						"change_state": "not_compared",
+						"largest_gain": [],
+						"largest_loss": [],
+						"gone": [],
+						"against": [],
+						"one_vote_matters": false,
+						"turnout_of_100": 51
+					}
 				}
 			]
 		},
@@ -566,7 +638,31 @@
 							},
 							"folded": true
 						}
-					]
+					],
+					"folded_rest": {
+						"count": 1,
+						"votes": 159,
+						"share_percent": 4.0
+					},
+					"findings": {
+						"most_votes": [
+							{
+								"party_key": "cdu",
+								"printed_name": "Christlich Demokratische Union Deutschlands",
+								"printed_short": "CDU",
+								"votes": 1128,
+								"share_percent": 28.4
+							}
+						],
+						"compared_with": null,
+						"change_state": "not_compared",
+						"largest_gain": [],
+						"largest_loss": [],
+						"gone": [],
+						"against": [],
+						"one_vote_matters": false,
+						"turnout_of_100": 48
+					}
 				}
 			]
 		}
@@ -869,6 +965,170 @@
 			"licence": "other-open",
 			"channel": "official",
 			"role": "primary"
+		}
+	],
+	"places_findings": [
+		{
+			"contest": "single",
+			"basis": "all",
+			"places_count": 3,
+			"led": [
+				{
+					"party_key": "cdu",
+					"printed_name": "Christlich Demokratische Union Deutschlands",
+					"printed_short": "CDU",
+					"count": 3,
+					"places": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"tied": false
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"tied": false
+						},
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"tied": false
+						}
+					]
+				}
+			],
+			"parties": [
+				{
+					"party_key": "cdu",
+					"printed_name": "Christlich Demokratische Union Deutschlands",
+					"printed_short": "CDU",
+					"lowest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 28.4,
+							"votes": 1128
+						}
+					],
+					"highest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 34,
+							"votes": 546
+						}
+					],
+					"municipality": {
+						"share_percent": 30,
+						"votes": 2214
+					},
+					"references": []
+				},
+				{
+					"party_key": "spd",
+					"printed_name": "Sozialdemokratische Partei Deutschlands",
+					"printed_short": "SPD",
+					"lowest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 20,
+							"votes": 321
+						}
+					],
+					"highest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 25.2,
+							"votes": 1000
+						}
+					],
+					"municipality": {
+						"share_percent": 24,
+						"votes": 1771
+					},
+					"references": []
+				},
+				{
+					"party_key": "ube",
+					"printed_name": "Unabhängige Bürger Erlenhagen",
+					"printed_short": "UBE",
+					"lowest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 18.4,
+							"votes": 731
+						}
+					],
+					"highest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 24,
+							"votes": 385
+						}
+					],
+					"municipality": {
+						"share_percent": 20,
+						"votes": 1476
+					},
+					"references": []
+				},
+				{
+					"party_key": "gruene",
+					"printed_name": "BÜNDNIS 90/DIE GRÜNEN",
+					"printed_short": "GRÜNE",
+					"lowest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 10,
+							"votes": 161
+						}
+					],
+					"highest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 13.3,
+							"votes": 527
+						}
+					],
+					"municipality": {
+						"share_percent": 12,
+						"votes": 886
+					},
+					"references": []
+				},
+				{
+					"party_key": "zukunft_erlen",
+					"printed_name": "Zukunft für Erlenhagen",
+					"printed_short": "ZfE",
+					"lowest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 8,
+							"votes": 128
+						}
+					],
+					"highest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 10.8,
+							"votes": 430
+						}
+					],
+					"municipality": {
+						"share_percent": 10,
+						"votes": 738
+					},
+					"references": []
+				}
+			]
 		}
 	]
 }

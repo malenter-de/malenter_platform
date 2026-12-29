@@ -166,7 +166,31 @@
 					},
 					"folded": true
 				}
-			]
+			],
+			"folded_rest": {
+				"count": 2,
+				"votes": 227,
+				"share_percent": 10.0
+			},
+			"findings": {
+				"most_votes": [
+					{
+						"party_key": "cdu",
+						"printed_name": "Christlich Demokratische Union Deutschlands",
+						"printed_short": "CDU",
+						"votes": 730,
+						"share_percent": 32.0
+					}
+				],
+				"compared_with": null,
+				"change_state": "not_compared",
+				"largest_gain": [],
+				"largest_loss": [],
+				"gone": [],
+				"against": [],
+				"one_vote_matters": false,
+				"turnout_of_100": null
+			}
 		}
 	],
 	"ballot_box_result": [],
@@ -213,5 +237,6 @@
 			"channel": "archived",
 			"role": "second_source"
 		}
-	]
+	],
+	"places_findings": []
 }

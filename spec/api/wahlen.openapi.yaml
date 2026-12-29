@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Elections, read API
-  version: 0.2.0
+  version: 0.3.0
   summary: The released official election results of a municipality and its places.
   description: |
     Every answer comes from one release of the dataset `wahlen` and names
@@ -11,8 +11,22 @@ info:
 
     Two kinds of answer: **data**, the released rows as they are
     (`/results`), and **views** worked out from them. A client does no
-    arithmetic: shares, changes and what may be compared are in the views,
-    each with its basis.
+    arithmetic: shares, changes, headline findings, folded sums, seat
+    changes and what may be compared are in the views, each with its basis.
+
+    Findings rule: `ContestResult.findings` (present on `result`,
+    `ballot_box_result` and `places`; null where nothing is counted; omitted
+    on `units`), `ElectionDetail.places_findings`, `History.findings`,
+    `PlaceDetail.kinds[].findings`, `ReferenceSeries.findings`, and
+    `ContestResult.folded_rest` are computed purely from the answer counts
+    and treat every party identically. Gains, losses and area differences
+    exclude `kind: group` options, rank by exact rational differences, and
+    report every option tied on printed one-decimal points. `one_vote_matters`
+    is `true` strictly below 1,000 valid votes (where one vote shifts the
+    printed decimal: 100 / 1,000 = 0.1). `turnout_of_100` rounds exact
+    `voters / entitled * 100` once, half up, to a whole integer when
+    `basis` is `all` and `turnout_percent` is non-null, and is `null`
+    elsewhere.
 
     Every figure carries a `basis`: what was counted. Figures of different
     bases, figures with `basis: unknown`, figures crossing a comparability
@@ -378,6 +392,229 @@ components:
             `result`, `ballot_box_result` and `places`; omitted on `units`.
           items: {$ref: "#/components/schemas/OptionAgainst"}
         folded: {type: boolean, description: "True if `kind` is `group`, or `share_percent` is null or < 5.0; false otherwise."}
+    FindingOption:
+      type: object
+      description: Compact option summary carried by headline findings so a page never joins back into `options[]`.
+      additionalProperties: false
+      required: [party_key, printed_name, printed_short, votes, share_percent]
+      properties:
+        party_key: {type: [string, "null"]}
+        printed_name: {type: string}
+        printed_short: {type: [string, "null"]}
+        votes: {type: [integer, "null"]}
+        share_percent: {type: [number, "null"]}
+    FindingChange:
+      type: object
+      description: One option with its signed percentage-point change against the previous election.
+      additionalProperties: false
+      required: [option, points]
+      properties:
+        option: {$ref: "#/components/schemas/FindingOption"}
+        points: {type: number, description: "Signed percentage-point change, rounded once half up to one decimal."}
+    FindingAgainstItem:
+      type: object
+      description: One option standing furthest above or below a comparison area in percentage points.
+      additionalProperties: false
+      required: [option, against_name, against_share_percent, points]
+      properties:
+        option: {$ref: "#/components/schemas/FindingOption"}
+        against_name: {type: [string, "null"], description: "Printed short name of the party or alliance in the comparison area."}
+        against_share_percent: {type: [number, "null"], description: "Share in the comparison area on the same counting basis."}
+        points: {type: number, description: "Own share minus comparison share in percentage points, rounded once half up to one decimal."}
+    FindingAgainstArea:
+      type: object
+      description: >-
+        Largest positive and negative percentage-point differences against one
+        comparison area among non-`group` options reaching at least 5.0 % here
+        or in the comparison area. Ranked by exact rational difference; ties
+        include every option sharing the top or bottom printed points.
+      additionalProperties: false
+      required: [area_key, most_above, most_below]
+      properties:
+        area_key: {type: string, description: "Official key of the area compared against."}
+        most_above: {type: array, description: "Option(s) furthest above the comparison area (`points > 0`); empty when none.", items: {$ref: "#/components/schemas/FindingAgainstItem"}}
+        most_below: {type: array, description: "Option(s) furthest below the comparison area (`points < 0`); empty when none.", items: {$ref: "#/components/schemas/FindingAgainstItem"}}
+    FoldedRest:
+      type: object
+      description: "Combined count, exact summed votes and exact share of all options with `folded: true` in one contest."
+      additionalProperties: false
+      required: [count, votes, share_percent]
+      properties:
+        count: {type: integer, minimum: 1, description: "Number of folded options combined."}
+        votes: {type: [integer, "null"], description: "Exact sum of folded option votes; null if any folded option omits integer votes."}
+        share_percent: {type: [number, "null"], description: "Share of `votes` in valid votes, rounded once half up to one decimal; null when votes or valid are missing or percentages are suppressed."}
+    ContestFindings:
+      type: object
+      description: >-
+        Ready-to-print headline facts for one contest result. Computed purely
+        from the contest's own counts and comparison models; null on a contest
+        where nothing is counted.
+      additionalProperties: false
+      required: [most_votes, compared_with, change_state, largest_gain, largest_loss, gone, against, one_vote_matters, turnout_of_100]
+      properties:
+        most_votes:
+          type: array
+          description: "All non-`group` options tied on first place by votes (or share when votes are unstated)."
+          items: {$ref: "#/components/schemas/FindingOption"}
+        compared_with: {type: [string, "null"], description: "Slug of the previous election compared against when at least one non-`group` option has a comparison; null otherwise."}
+        change_state:
+          type: string
+          enum: [compared, no_gain, no_loss, not_compared]
+          description: >-
+            `not_compared` when no non-`group` option has a comparison;
+            `no_gain` when compared with at least one loss and no gain;
+            `no_loss` when compared with at least one gain and no loss;
+            `compared` otherwise (both gain and loss present, or all compared options unchanged at 0.0 points).
+        largest_gain:
+          type: array
+          description: "Non-`group` compared option(s) (folded included) with the largest positive change, ranked by exact difference with ties on equal printed points."
+          items: {$ref: "#/components/schemas/FindingChange"}
+        largest_loss:
+          type: array
+          description: "Non-`group` compared option(s) (folded included) with the largest negative change, ranked by exact difference with ties on equal printed points."
+          items: {$ref: "#/components/schemas/FindingChange"}
+        gone:
+          type: array
+          description: "Non-`group` party options of the previous comparable election with `share_percent >= 5.0` that did not stand this time, with their share then."
+          items: {$ref: "#/components/schemas/FindingOption"}
+        against:
+          type: array
+          description: "Per comparison area (municipality for places, plus larger reference areas), options furthest above and below."
+          items: {$ref: "#/components/schemas/FindingAgainstArea"}
+        one_vote_matters:
+          type: boolean
+          description: "True when valid votes are strictly between 0 and 1,000, where a single vote shifts the printed one-decimal share (100 / 1,000 = 0.1)."
+        turnout_of_100:
+          type: [integer, "null"]
+          description: "Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes (`basis != all` or `turnout_percent` is null)."
+    SeriesLeaderElection:
+      type: object
+      description: One election in which a party led a contest series.
+      additionalProperties: false
+      required: [election, date, year, tied]
+      properties:
+        election: {type: string}
+        date: {type: string, format: date}
+        year: {type: integer}
+        tied: {type: boolean, description: "True when two or more parties shared first place in this election."}
+    SeriesLeader:
+      type: object
+      description: How often and in which elections a party finished first in a contest series.
+      additionalProperties: false
+      required: [party, count, elections]
+      properties:
+        party: {$ref: "#/components/schemas/Party"}
+        count: {type: integer, minimum: 1, description: "Number of elections in which this party placed first (ties counted for each tied party)."}
+        elections: {type: array, description: "Oldest first.", items: {$ref: "#/components/schemas/SeriesLeaderElection"}}
+    SeriesSnapshotOption:
+      type: object
+      description: One party's figure in the top-two snapshot of the first or last election of a series.
+      additionalProperties: false
+      required: [party, printed_name, votes, share_percent]
+      properties:
+        party: {$ref: "#/components/schemas/Party"}
+        printed_name: {type: [string, "null"], description: "Ballot or alliance name when it differs from `party.short_name` and `party.name`; null otherwise."}
+        votes: {type: [integer, "null"]}
+        share_percent: {type: [number, "null"]}
+    SeriesElectionSnapshot:
+      type: object
+      description: The top two (including ties at the second-place cutoff) of one election in a series.
+      additionalProperties: false
+      required: [election, date, year, top_two]
+      properties:
+        election: {type: string}
+        date: {type: string, format: date}
+        year: {type: integer}
+        top_two: {type: array, items: {$ref: "#/components/schemas/SeriesSnapshotOption"}}
+    SeriesContestFindings:
+      type: object
+      description: Headline findings over all elections of one contest in a history, place or reference series.
+      additionalProperties: false
+      required: [contest, elections_count, compared_elections_count, led, first, last]
+      properties:
+        contest: {type: string, enum: [first_vote, second_vote, single, question]}
+        elections_count: {type: integer, minimum: 1, description: "Number of elections with a counted result in this contest series."}
+        compared_elections_count: {type: integer, minimum: 0, description: "Number of elections in this contest series carrying at least one valid comparison (a portal shows the change view from 3 on)."}
+        led: {type: array, description: "Parties that placed first at least once, most elections first; ties counted for each and marked.", items: {$ref: "#/components/schemas/SeriesLeader"}}
+        first: {$ref: "#/components/schemas/SeriesElectionSnapshot"}
+        last: {$ref: "#/components/schemas/SeriesElectionSnapshot"}
+    PlacesLeaderPlace:
+      type: object
+      description: One place in which an option placed first.
+      additionalProperties: false
+      required: [slug, name, tied]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        tied: {type: boolean, description: "True when two or more options tied for first place in this place."}
+    PlacesLeader:
+      type: object
+      description: An option that placed first in one or more places of an election.
+      additionalProperties: false
+      required: [party_key, printed_name, printed_short, count, places]
+      properties:
+        party_key: {type: [string, "null"]}
+        printed_name: {type: string}
+        printed_short: {type: [string, "null"]}
+        count: {type: integer, minimum: 1}
+        places: {type: array, items: {$ref: "#/components/schemas/PlacesLeaderPlace"}}
+    PlaceShareRef:
+      type: object
+      description: One place's share and votes for a party at the low or high end of the spread.
+      additionalProperties: false
+      required: [slug, name, share_percent, votes]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        share_percent: {type: [number, "null"]}
+        votes: {type: [integer, "null"]}
+    AreaShareRef:
+      type: object
+      description: The municipality's share and votes on the same counting basis as the places.
+      additionalProperties: false
+      required: [share_percent, votes]
+      properties:
+        share_percent: {type: [number, "null"]}
+        votes: {type: [integer, "null"]}
+    PlaceReferenceShareRef:
+      type: object
+      description: A larger reference area's share and votes on the same counting basis as the places.
+      additionalProperties: false
+      required: [area_key, name, share_percent, votes]
+      properties:
+        area_key: {type: string}
+        name: {type: string}
+        share_percent: {type: [number, "null"]}
+        votes: {type: [integer, "null"]}
+    PlacesPartySpread:
+      type: object
+      description: Lowest and highest place(s) (ties name all), municipality and reference area(s) on the same counting basis for one unfolded party.
+      additionalProperties: false
+      required: [party_key, printed_name, printed_short, lowest, highest, municipality, references]
+      properties:
+        party_key: {type: [string, "null"]}
+        printed_name: {type: string}
+        printed_short: {type: [string, "null"]}
+        lowest: {type: array, description: "Place(s) with the lowest printed share on the shared basis (ties name all); empty when basis is unknown or mixed.", items: {$ref: "#/components/schemas/PlaceShareRef"}}
+        highest: {type: array, description: "Place(s) with the highest printed share on the shared basis (ties name all); empty when basis is unknown or mixed.", items: {$ref: "#/components/schemas/PlaceShareRef"}}
+        municipality:
+          description: "Municipality result on the same counting basis as the places, or null when bases are mixed or unknown."
+          oneOf: [{$ref: "#/components/schemas/AreaShareRef"}, {type: "null"}]
+        references:
+          type: array
+          description: "Reference area result(s) on the same counting basis as the places; empty when none applies or basis is unknown/mixed."
+          items: {$ref: "#/components/schemas/PlaceReferenceShareRef"}
+    PlacesContestFindings:
+      type: object
+      description: "Headline findings across all places for one contest of an election."
+      additionalProperties: false
+      required: [contest, basis, places_count, led, parties]
+      properties:
+        contest: {type: string, enum: [first_vote, second_vote, single, question]}
+        basis: {$ref: "#/components/schemas/Basis"}
+        places_count: {type: integer, minimum: 1, description: "Number of places with a counted result in this contest."}
+        led: {type: array, description: "Options that placed first in at least one place, most places first.", items: {$ref: "#/components/schemas/PlacesLeader"}}
+        parties: {type: array, description: "Spread across places for every unfolded option (`folded: false`) of the contest, in result order.", items: {$ref: "#/components/schemas/PlacesPartySpread"}}
     ContestResult:
       type: object
       additionalProperties: false
@@ -389,6 +626,12 @@ components:
         votes_per_voter: {type: [integer, "null"]}
         turnout: {$ref: "#/components/schemas/Turnout"}
         options: {type: array, description: "By votes, most first.", items: {$ref: "#/components/schemas/OptionResult"}}
+        folded_rest:
+          description: "Combined count, exact votes and exact share of folded options; null when no options are folded or nothing is counted; omitted on `units`."
+          oneOf: [{$ref: "#/components/schemas/FoldedRest"}, {type: "null"}]
+        findings:
+          description: "Headline findings for this contest on `result`, `ballot_box_result` and `places`; null where nothing is counted; omitted on `units`."
+          oneOf: [{$ref: "#/components/schemas/ContestFindings"}, {type: "null"}]
     UnitResult:
       type: object
       description: One polling or postal district as it was counted.
@@ -430,6 +673,7 @@ components:
               direct_seats: {type: [integer, "null"]}
               women: {type: [integer, "null"], description: "Elected women as printed in the official seat table; null when unstated."}
               men: {type: [integer, "null"], description: "Elected men as printed in the official seat table; null when unstated."}
+              seat_change: {type: [integer, "null"], description: "Change in seats relative to the council term immediately before (present in `getCouncil`); null for the oldest term, for unseparated groups (`party_key` is null), or when absent from an earlier term that contains an unseparated group."}
     AreaList:
       type: object
       additionalProperties: false
@@ -477,6 +721,10 @@ components:
           description: Why `references` is empty, in both languages; null when `references` is non-empty.
           oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         places: {type: array, items: {$ref: "#/components/schemas/PlaceResult"}}
+        places_findings:
+          type: array
+          description: "Headline findings across all places per contest; empty when `places` is empty or no place has a counted result."
+          items: {$ref: "#/components/schemas/PlacesContestFindings"}
         units: {type: array, description: Postal districts included., items: {$ref: "#/components/schemas/UnitResult"}}
         seats: {oneOf: [{$ref: "#/components/schemas/Seats"}, {type: "null"}]}
         notes:
@@ -524,6 +772,14 @@ components:
             Name printed on the ballot in this election when it differs from
             the party identity's `short_name` and `name`; null when it equals
             the series name.
+        comparison:
+          $ref: "#/components/schemas/Comparison"
+          description: >-
+            Change against the election before on the same contest and basis,
+            or null fields with a bilingual reason across a break, gap,
+            different basis or first appearance. Present on `History.series`
+            and `PlaceDetail.kinds[].series`; omitted on `municipality_series`
+            and `reference_series`.
         joined: {type: boolean, description: Whether a line may join it to the point before.}
         break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
     PartySeries:
@@ -543,6 +799,10 @@ components:
       properties:
         area: {$ref: "#/components/schemas/ReferenceArea"}
         series: {type: array, items: {$ref: "#/components/schemas/PartySeries"}}
+        findings:
+          type: array
+          description: "Headline findings over elections for this reference area's series, per contest."
+          items: {$ref: "#/components/schemas/SeriesContestFindings"}
     TurnoutSeries:
       type: object
       additionalProperties: false
@@ -559,6 +819,7 @@ components:
               election: {type: string}
               date: {type: string, format: date}
               turnout: {$ref: "#/components/schemas/Turnout"}
+              turnout_of_100: {type: [integer, "null"], description: "Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes."}
               joined: {type: boolean}
               break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
     History:
@@ -570,6 +831,10 @@ components:
         area: {$ref: "#/components/schemas/Area"}
         kind: {$ref: "#/components/schemas/ElectionKind"}
         series: {type: array, items: {$ref: "#/components/schemas/PartySeries"}}
+        findings:
+          type: array
+          description: "Headline findings over all elections of this kind, per contest."
+          items: {$ref: "#/components/schemas/SeriesContestFindings"}
         reference_series:
           type: array
           description: >-
@@ -653,6 +918,10 @@ components:
             properties:
               kind: {$ref: "#/components/schemas/ElectionKind"}
               series: {type: array, items: {$ref: "#/components/schemas/PartySeries"}}
+              findings:
+                type: array
+                description: "Headline findings over all elections of this kind for this place, per contest."
+                items: {$ref: "#/components/schemas/SeriesContestFindings"}
               municipality_series:
                 type: array
                 description: The municipality on the same basis as the place, point by point.

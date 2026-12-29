@@ -20,11 +20,12 @@ from malenter.instance import read_toml
 from wahlen.model import (
     BilingualText,
     ElectionInput,
+    OptionRow,
     SeatGroupRow,
     SeatsRow,
     compute_majority,
 )
-from wahlen.parties import PartyRegistry
+from wahlen.parties import PartyMappingError, PartyRegistry, is_printed_sum_group_label
 from wahlen.records import (
     normalize_name,
     optional_str,
@@ -161,12 +162,22 @@ def _parse_seat_groups(
         seen_names.add(norm)
 
         party_key = optional_str(g_raw, "party", path, g_label)
-        if (
-            party_key is not None
-            and party_registry is not None
-            and party_key not in party_registry.parties_by_key
-        ):
-            raise rec_error(path, g_label, f"references unknown party key {party_key!r}.")
+        if party_key is not None:
+            if party_registry is not None and party_key not in party_registry.parties_by_key:
+                raise rec_error(path, g_label, f"references unknown party key {party_key!r}.")
+        elif party_registry is not None and not is_printed_sum_group_label(name):
+            try:
+                party_key = party_registry.for_election("municipal_council").lookup(
+                    OptionRow(
+                        position=idx + 1,
+                        kind="list",
+                        printed_name=name,
+                        printed_short=name,
+                        source_column=name,
+                    )
+                )
+            except PartyMappingError:
+                party_key = None
 
         if "seats" not in g_raw:
             raise rec_error(path, g_label, "field 'seats' is missing.")

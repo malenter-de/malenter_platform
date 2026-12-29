@@ -202,7 +202,31 @@
 					},
 					"folded": true
 				}
-			]
+			],
+			"folded_rest": {
+				"count": 3,
+				"votes": 166,
+				"share_percent": 4.5
+			},
+			"findings": {
+				"most_votes": [
+					{
+						"party_key": "cdu",
+						"printed_name": "Christlich Demokratische Union Deutschlands",
+						"printed_short": "CDU",
+						"votes": 1304,
+						"share_percent": 35.4
+					}
+				],
+				"compared_with": null,
+				"change_state": "not_compared",
+				"largest_gain": [],
+				"largest_loss": [],
+				"gone": [],
+				"against": [],
+				"one_vote_matters": false,
+				"turnout_of_100": 76
+			}
 		}
 	],
 	"ballot_box_result": [
@@ -358,7 +382,31 @@
 					},
 					"folded": true
 				}
-			]
+			],
+			"folded_rest": {
+				"count": 3,
+				"votes": 132,
+				"share_percent": 4.6
+			},
+			"findings": {
+				"most_votes": [
+					{
+						"party_key": "cdu",
+						"printed_name": "Christlich Demokratische Union Deutschlands",
+						"printed_short": "CDU",
+						"votes": 1002,
+						"share_percent": 35.1
+					}
+				],
+				"compared_with": null,
+				"change_state": "not_compared",
+				"largest_gain": [],
+				"largest_loss": [],
+				"gone": [],
+				"against": [],
+				"one_vote_matters": false,
+				"turnout_of_100": null
+			}
 		}
 	],
 	"references": [],
@@ -554,7 +602,31 @@
 							},
 							"folded": true
 						}
-					]
+					],
+					"folded_rest": {
+						"count": 3,
+						"votes": 64,
+						"share_percent": 5.0
+					},
+					"findings": {
+						"most_votes": [
+							{
+								"party_key": "cdu",
+								"printed_name": "Christlich Demokratische Union Deutschlands",
+								"printed_short": "CDU",
+								"votes": 460,
+								"share_percent": 36.1
+							}
+						],
+						"compared_with": null,
+						"change_state": "not_compared",
+						"largest_gain": [],
+						"largest_loss": [],
+						"gone": [],
+						"against": [],
+						"one_vote_matters": false,
+						"turnout_of_100": null
+					}
 				}
 			]
 		},
@@ -746,7 +818,31 @@
 							},
 							"folded": true
 						}
-					]
+					],
+					"folded_rest": {
+						"count": 3,
+						"votes": 68,
+						"share_percent": 4.3
+					},
+					"findings": {
+						"most_votes": [
+							{
+								"party_key": "cdu",
+								"printed_name": "Christlich Demokratische Union Deutschlands",
+								"printed_short": "CDU",
+								"votes": 542,
+								"share_percent": 34.3
+							}
+						],
+						"compared_with": null,
+						"change_state": "not_compared",
+						"largest_gain": [],
+						"largest_loss": [],
+						"gone": [],
+						"against": [],
+						"one_vote_matters": false,
+						"turnout_of_100": null
+					}
 				}
 			]
 		}
@@ -1265,6 +1361,215 @@
 			"licence": "CC-BY-4.0",
 			"channel": "official",
 			"role": "primary"
+		}
+	],
+	"places_findings": [
+		{
+			"contest": "second_vote",
+			"basis": "ballot_box",
+			"places_count": 2,
+			"led": [
+				{
+					"party_key": "cdu",
+					"printed_name": "Christlich Demokratische Union Deutschlands",
+					"printed_short": "CDU",
+					"count": 2,
+					"places": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"tied": false
+						},
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"tied": false
+						}
+					]
+				}
+			],
+			"parties": [
+				{
+					"party_key": "cdu",
+					"printed_name": "Christlich Demokratische Union Deutschlands",
+					"printed_short": "CDU",
+					"lowest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 34.3,
+							"votes": 542
+						}
+					],
+					"highest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 36.1,
+							"votes": 460
+						}
+					],
+					"municipality": {
+						"share_percent": 35.1,
+						"votes": 1002
+					},
+					"references": []
+				},
+				{
+					"party_key": "spd",
+					"printed_name": "Sozialdemokratische Partei Deutschlands",
+					"printed_short": "SPD",
+					"lowest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 25.1,
+							"votes": 320
+						}
+					],
+					"highest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 26.3,
+							"votes": 416
+						}
+					],
+					"municipality": {
+						"share_percent": 25.8,
+						"votes": 736
+					},
+					"references": []
+				},
+				{
+					"party_key": "fdp",
+					"printed_name": "Freie Demokratische Partei",
+					"printed_short": "FDP",
+					"lowest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 11.4,
+							"votes": 145
+						},
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 11.4,
+							"votes": 180
+						}
+					],
+					"highest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 11.4,
+							"votes": 180
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 11.4,
+							"votes": 145
+						}
+					],
+					"municipality": {
+						"share_percent": 11.4,
+						"votes": 325
+					},
+					"references": []
+				},
+				{
+					"party_key": "gruene",
+					"printed_name": "BÜNDNIS 90/DIE GRÜNEN",
+					"printed_short": "GRÜNE",
+					"lowest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 9.6,
+							"votes": 122
+						}
+					],
+					"highest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 10.7,
+							"votes": 170
+						}
+					],
+					"municipality": {
+						"share_percent": 10.2,
+						"votes": 292
+					},
+					"references": []
+				},
+				{
+					"party_key": "afd",
+					"printed_name": "Alternative für Deutschland",
+					"printed_short": "AfD",
+					"lowest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 7.8,
+							"votes": 100
+						},
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 7.8,
+							"votes": 124
+						}
+					],
+					"highest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 7.8,
+							"votes": 124
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 7.8,
+							"votes": 100
+						}
+					],
+					"municipality": {
+						"share_percent": 7.8,
+						"votes": 224
+					},
+					"references": []
+				},
+				{
+					"party_key": "die-linke",
+					"printed_name": "Die Linke",
+					"printed_short": "Die Linke",
+					"lowest": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 5.1,
+							"votes": 65
+						}
+					],
+					"highest": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 5.2,
+							"votes": 82
+						}
+					],
+					"municipality": {
+						"share_percent": 5.1,
+						"votes": 147
+					},
+					"references": []
+				}
+			]
 		}
 	]
 }

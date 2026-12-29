@@ -226,33 +226,21 @@ def load_election_input(
 
         muni_id = ensure_area(cur, cfg.area)
         ensure_source(cur, publisher_source)
+        doc_kwargs: dict[str, Any] = {
+            "source_id": publisher_source.id,
+            "kind": DOCUMENT_KIND,
+            "title": source_decl.meta.title,
+            "official_url": source_decl.meta.official_url,
+            "filename": clean_name,
+            "sha256": sha256,
+            "file_bytes": file_bytes,
+            "fetched_at": fetched_dt,
+        }
         document_id = ensure_document(
-            cur,
-            source_id=publisher_source.id,
-            kind=DOCUMENT_KIND,
-            title=source_decl.meta.title,
-            official_url=source_decl.meta.official_url,
-            filename=clean_name,
-            sha256=sha256,
-            file_bytes=file_bytes,
-            fetched_at=fetched_dt,
-            update_official_url=True,
-            validate_sha256=True,
+            cur, **doc_kwargs, update_official_url=True, validate_sha256=True
         )
-        # ensure_document checks update_official_url and update_title in separate branches,
-        # so follow up with update_title=True to propagate title corrections too.
-        ensure_document(
-            cur,
-            source_id=publisher_source.id,
-            kind=DOCUMENT_KIND,
-            title=source_decl.meta.title,
-            official_url=source_decl.meta.official_url,
-            filename=clean_name,
-            sha256=sha256,
-            file_bytes=file_bytes,
-            fetched_at=fetched_dt,
-            update_title=True,
-        )
+        # ensure_document checks update_official_url and update_title in separate branches.
+        ensure_document(cur, **doc_kwargs, update_title=True)
         cur.execute(
             "UPDATE core.document SET fetched_at = %s WHERE id = %s",
             (fetched_dt, document_id),
@@ -349,23 +337,15 @@ def load_election_input(
 
         if is_unchanged and current_same is not None:
             existing_load_id = int(current_same[0])
-            if (str(current_same[5]), current_same[6], current_same[8]) != (
+            new_meta = (
                 source_decl.meta.channel,
                 source_decl.meta.licence,
                 election_input.reference_error,
-            ):
+            )
+            if (str(current_same[5]), current_same[6], current_same[8]) != new_meta:
                 cur.execute(
-                    """
-                    UPDATE wahlen.load
-                    SET channel = %s, licence = %s, reference_error = %s
-                    WHERE id = %s
-                    """,
-                    (
-                        source_decl.meta.channel,
-                        source_decl.meta.licence,
-                        election_input.reference_error,
-                        existing_load_id,
-                    ),
+                    "UPDATE wahlen.load SET channel = %s, licence = %s, reference_error = %s WHERE id = %s",
+                    (*new_meta, existing_load_id),
                 )
             refresh_unchanged_load_annotations(
                 cur,

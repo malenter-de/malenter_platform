@@ -69,7 +69,16 @@
 							"votes": 157,
 							"share_percent": 26.2,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -78,7 +87,13 @@
 							"votes": 210,
 							"share_percent": 30.3,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": 4.1,
+								"votes": 53,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -99,7 +114,16 @@
 							"votes": 180,
 							"share_percent": 30.1,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -108,7 +132,13 @@
 							"votes": 160,
 							"share_percent": 23.1,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -7,
+								"votes": -20,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -129,7 +159,16 @@
 							"votes": 60,
 							"share_percent": 10.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -138,7 +177,13 @@
 							"votes": 120,
 							"share_percent": 17.3,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": 7.3,
+								"votes": 60,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -159,7 +204,16 @@
 							"votes": 90,
 							"share_percent": 15.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -168,7 +222,13 @@
 							"votes": 85,
 							"share_percent": 12.2,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -2.8,
+								"votes": -5,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -189,7 +249,16 @@
 							"votes": 72,
 							"share_percent": 12.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -198,7 +267,13 @@
 							"votes": 40,
 							"share_percent": 5.8,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -6.2,
+								"votes": -32,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -219,7 +294,16 @@
 							"votes": 30,
 							"share_percent": 4.3,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -240,7 +324,16 @@
 							"votes": 18,
 							"share_percent": 3.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -249,7 +342,13 @@
 							"votes": 21,
 							"share_percent": 3.0,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": 0,
+								"votes": 3,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -270,7 +369,16 @@
 							"votes": 11,
 							"share_percent": 1.8,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -279,7 +387,13 @@
 							"votes": 11,
 							"share_percent": 1.6,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -0.2,
+								"votes": 0,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -300,7 +414,16 @@
 							"votes": 7,
 							"share_percent": 1.2,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -309,7 +432,13 @@
 							"votes": 7,
 							"share_percent": 1.0,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -0.2,
+								"votes": 0,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -330,7 +459,16 @@
 							"votes": 4,
 							"share_percent": 0.7,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+									"en": "Place was not recorded separately in the previous election."
+								}
+							}
 						}
 					]
 				},
@@ -351,7 +489,16 @@
 							"votes": 4,
 							"share_percent": 0.6,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -372,7 +519,16 @@
 							"votes": 3,
 							"share_percent": 0.4,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -393,7 +549,16 @@
 							"votes": 3,
 							"share_percent": 0.4,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -414,7 +579,16 @@
 							"votes": 234,
 							"share_percent": 33.8,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -435,7 +609,16 @@
 							"votes": 182,
 							"share_percent": 26.3,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -456,7 +639,16 @@
 							"votes": 120,
 							"share_percent": 17.3,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -477,7 +669,16 @@
 							"votes": 80,
 							"share_percent": 11.6,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -498,7 +699,16 @@
 							"votes": 41,
 							"share_percent": 5.9,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -519,7 +729,16 @@
 							"votes": 35,
 							"share_percent": 5.1,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				}
@@ -1036,7 +1255,190 @@
 						"break_reason": null
 					}
 				]
-			}
+			},
+			"findings": [
+				{
+					"contest": "second_vote",
+					"elections_count": 2,
+					"compared_elections_count": 1,
+					"led": [
+						{
+							"party": {
+								"key": "spd",
+								"short_name": "SPD",
+								"name": "Sozialdemokratische Partei Deutschlands",
+								"kind": "party"
+							},
+							"count": 1,
+							"elections": [
+								{
+									"election": "bundestagswahl-2021",
+									"date": "2021-09-26",
+									"year": 2021,
+									"tied": false
+								}
+							]
+						},
+						{
+							"party": {
+								"key": "cdu",
+								"short_name": "CDU",
+								"name": "Christlich Demokratische Union Deutschlands",
+								"kind": "party"
+							},
+							"count": 1,
+							"elections": [
+								{
+									"election": "bundestagswahl-2025",
+									"date": "2025-02-23",
+									"year": 2025,
+									"tied": false
+								}
+							]
+						}
+					],
+					"first": {
+						"election": "bundestagswahl-2021",
+						"date": "2021-09-26",
+						"year": 2021,
+						"top_two": [
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 180,
+								"share_percent": 30.1
+							},
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 157,
+								"share_percent": 26.2
+							}
+						]
+					},
+					"last": {
+						"election": "bundestagswahl-2025",
+						"date": "2025-02-23",
+						"year": 2025,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 210,
+								"share_percent": 30.3
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 160,
+								"share_percent": 23.1
+							}
+						]
+					}
+				},
+				{
+					"contest": "first_vote",
+					"elections_count": 1,
+					"compared_elections_count": 0,
+					"led": [
+						{
+							"party": {
+								"key": "cdu",
+								"short_name": "CDU",
+								"name": "Christlich Demokratische Union Deutschlands",
+								"kind": "party"
+							},
+							"count": 1,
+							"elections": [
+								{
+									"election": "bundestagswahl-2025",
+									"date": "2025-02-23",
+									"year": 2025,
+									"tied": false
+								}
+							]
+						}
+					],
+					"first": {
+						"election": "bundestagswahl-2025",
+						"date": "2025-02-23",
+						"year": 2025,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 234,
+								"share_percent": 33.8
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 182,
+								"share_percent": 26.3
+							}
+						]
+					},
+					"last": {
+						"election": "bundestagswahl-2025",
+						"date": "2025-02-23",
+						"year": 2025,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 234,
+								"share_percent": 33.8
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 182,
+								"share_percent": 26.3
+							}
+						]
+					}
+				}
+			]
 		},
 		{
 			"kind": "municipal_council",
@@ -1058,7 +1460,16 @@
 							"votes": 540,
 							"share_percent": 30.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1079,7 +1490,16 @@
 							"votes": 450,
 							"share_percent": 25.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1100,7 +1520,16 @@
 							"votes": 360,
 							"share_percent": 20.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1121,7 +1550,16 @@
 							"votes": 198,
 							"share_percent": 11.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1142,7 +1580,16 @@
 							"votes": 180,
 							"share_percent": 10.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1163,7 +1610,16 @@
 							"votes": 72,
 							"share_percent": 4.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				}
@@ -1318,7 +1774,91 @@
 						"break_reason": null
 					}
 				]
-			}
+			},
+			"findings": [
+				{
+					"contest": "single",
+					"elections_count": 1,
+					"compared_elections_count": 0,
+					"led": [
+						{
+							"party": {
+								"key": "cdu",
+								"short_name": "CDU",
+								"name": "Christlich Demokratische Union Deutschlands",
+								"kind": "party"
+							},
+							"count": 1,
+							"elections": [
+								{
+									"election": "gemeindewahl-2023",
+									"date": "2023-05-14",
+									"year": 2023,
+									"tied": false
+								}
+							]
+						}
+					],
+					"first": {
+						"election": "gemeindewahl-2023",
+						"date": "2023-05-14",
+						"year": 2023,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 540,
+								"share_percent": 30.0
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 450,
+								"share_percent": 25.0
+							}
+						]
+					},
+					"last": {
+						"election": "gemeindewahl-2023",
+						"date": "2023-05-14",
+						"year": 2023,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 540,
+								"share_percent": 30.0
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 450,
+								"share_percent": 25.0
+							}
+						]
+					}
+				}
+			]
 		}
 	],
 	"sources": [

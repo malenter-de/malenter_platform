@@ -14,12 +14,19 @@ from datetime import date
 from typing import Any
 
 from election_files import ContestKind, ElectionKind
+from wahlen.findings import compute_series_findings, turnout_of_100
 from wahlen.math_rules import (
+    REASON_FIRST_ELECTION,
+    REASON_MISSING_CONTEST,
     REASON_MISSING_ELECTION_BETWEEN,
+    REASON_MISSING_VOTES,
+    REASON_NOT_ON_BALLOT,
+    REASON_PLACE_MISSING_PREV,
     comparison_refusal_reason,
     gap_between,
     is_series_folded,
     reason_zero_or_not_on_ballot,
+    round_diff_percent,
 )
 from wahlen.model import Basis, BilingualText, GapDef
 from wahlen.parties import PartyIdentity
@@ -123,6 +130,100 @@ def _join_decision(
     return True, None
 
 
+def _series_no_comparison(reason: BilingualText) -> dict[str, Any]:
+    return {"with": None, "points": None, "votes": None, "reason": reason.to_dict()}
+
+
+def _series_point_comparison(
+    *,
+    p_key: str,
+    c_kind: ContestKind,
+    entry: SeriesOptionEntry,
+    sl: SeriesElectionSlice,
+    slice_idx: int,
+    ordered: Sequence[SeriesElectionSlice],
+    all_dates_of_kind: Sequence[date],
+    gaps: Sequence[GapDef],
+    unresolved_dates: Sequence[tuple[date, BilingualText]],
+    place_break_lookup: Mapping[tuple[str, str], BilingualText | None] | None,
+    area_name: str | None,
+    place_level: bool,
+) -> dict[str, Any]:
+    earlier_dates = [d for d in all_dates_of_kind if d < sl.election_date]
+    if not earlier_dates:
+        return _series_no_comparison(REASON_FIRST_ELECTION)
+
+    imm_prev = ordered[slice_idx - 1] if slice_idx > 0 else None
+    latest_earlier = max(earlier_dates)
+    if imm_prev is None or imm_prev.election_date < latest_earlier:
+        for unres_date, reason in unresolved_dates:
+            if unres_date == latest_earlier:
+                return _series_no_comparison(reason)
+        if imm_prev is not None:
+            gap = gap_between(
+                gaps,
+                sl.kind,
+                imm_prev.election_date,
+                sl.election_date,
+                place_level=place_level,
+            )
+            if gap is not None:
+                return _series_no_comparison(gap.note)
+        return _series_no_comparison(
+            REASON_PLACE_MISSING_PREV if place_level else REASON_MISSING_ELECTION_BETWEEN
+        )
+
+    if c_kind not in imm_prev.options_by_contest:
+        return _series_no_comparison(REASON_MISSING_CONTEST)
+
+    p_break = (
+        place_break_lookup.get((imm_prev.slug, sl.slug))
+        if place_break_lookup is not None
+        else sl.place_break_from_prev
+    )
+    ok, refusal = _join_decision(
+        prev=imm_prev,
+        curr=sl,
+        prev_basis=imm_prev.contest_basis(c_kind),
+        curr_basis=sl.contest_basis(c_kind),
+        all_dates_of_kind=all_dates_of_kind,
+        gaps=gaps,
+        unresolved_dates=unresolved_dates,
+        place_break=p_break,
+        place_level=place_level,
+    )
+    if not ok:
+        assert refusal is not None
+        return _series_no_comparison(refusal)
+
+    prev_entry = imm_prev.options_by_contest[c_kind].get(p_key)
+    if prev_entry is None:
+        if area_name is not None and p_key in imm_prev.declared_party_keys_by_contest.get(
+            c_kind, frozenset()
+        ):
+            return _series_no_comparison(reason_zero_or_not_on_ballot(area_name))
+        return _series_no_comparison(REASON_NOT_ON_BALLOT)
+
+    curr_valid = sl.turnout_by_contest.get(c_kind, {}).get("valid")
+    prev_valid = imm_prev.turnout_by_contest.get(c_kind, {}).get("valid")
+    if (
+        entry.votes is None
+        or prev_entry.votes is None
+        or not isinstance(curr_valid, int)
+        or not isinstance(prev_valid, int)
+        or curr_valid <= 0
+        or prev_valid <= 0
+    ):
+        return _series_no_comparison(REASON_MISSING_VOTES)
+
+    return {
+        "with": imm_prev.slug,
+        "points": round_diff_percent(entry.votes, curr_valid, prev_entry.votes, prev_valid),
+        "votes": entry.votes - prev_entry.votes,
+        "reason": None,
+    }
+
+
 def build_party_series(
     slices: Sequence[SeriesElectionSlice],
     *,
@@ -135,6 +236,7 @@ def build_party_series(
     area_name: str | None = None,
     place_level: bool = False,
     omit_null_printed_name: bool = False,
+    include_comparison: bool = False,
 ) -> list[dict[str, Any]]:
     """Build ``PartySeries[]`` ordered by contest precedence, peak share desc, party key asc."""
     ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
@@ -156,7 +258,7 @@ def build_party_series(
         points: list[dict[str, Any]] = []
         shares: list[float | None] = []
         prev_slice: SeriesElectionSlice | None = None
-        for sl in ordered:
+        for slice_idx, sl in enumerate(ordered):
             opt_map = sl.options_by_contest.get(c_kind)
             if opt_map is None or p_key not in opt_map:
                 continue
@@ -207,6 +309,21 @@ def build_party_series(
             }
             if point_printed_name is not None or not omit_null_printed_name:
                 pt["printed_name"] = point_printed_name
+            if include_comparison:
+                pt["comparison"] = _series_point_comparison(
+                    p_key=p_key,
+                    c_kind=c_kind,
+                    entry=entry,
+                    sl=sl,
+                    slice_idx=slice_idx,
+                    ordered=ordered,
+                    all_dates_of_kind=all_dates_of_kind,
+                    gaps=gaps,
+                    unresolved_dates=unresolved_dates,
+                    place_break_lookup=place_break_lookup,
+                    area_name=area_name,
+                    place_level=place_level,
+                )
             pt["joined"] = joined
             pt["break_reason"] = None if break_reason is None else break_reason.to_dict()
             points.append(pt)
@@ -278,6 +395,7 @@ def build_turnout_series(
                 "election": sl.slug,
                 "date": sl.election_date.isoformat(),
                 "turnout": turnout,
+                "turnout_of_100": turnout_of_100(turnout),
                 "joined": joined,
                 "break_reason": None if break_reason is None else break_reason.to_dict(),
             }
@@ -397,6 +515,7 @@ def build_history_payload(
         all_dates_of_kind=all_dates,
         gaps=kind_gaps,
         area_name=area_name,
+        include_comparison=True,
     )
     allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in main_series)
     allowed_points = frozenset(
@@ -436,6 +555,7 @@ def build_history_payload(
         "area": area_dict_val,
         "kind": kind,
         "series": main_series,
+        "findings": compute_series_findings(main_series),
         "reference_series": ref_series_out,
         "turnout": build_turnout_series(kind, slices, all_dates_of_kind=all_dates, gaps=kind_gaps),
         "seats": [

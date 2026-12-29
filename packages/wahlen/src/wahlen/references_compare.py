@@ -13,6 +13,7 @@ from typing import Any
 from election_files import ContestKind, ElectionKind
 from wahlen.aggregate import AggContest, AggOption, _build_turnout_dict
 from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry, build_party_series
+from wahlen.findings import compute_series_findings
 from wahlen.math_rules import (
     REASON_CURR_UNKNOWN_BASIS,
     REASON_MISSING_ELECTION_BETWEEN,
@@ -324,6 +325,7 @@ def build_reference_series(
     return {
         "area": area.to_dict(),
         "series": series,
+        "findings": compute_series_findings(series),
     }
 
 

@@ -85,7 +85,16 @@
 							"votes": 542,
 							"share_percent": 34.3,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2021",
@@ -94,7 +103,16 @@
 							"votes": 335,
 							"share_percent": 24.9,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -103,7 +121,13 @@
 							"votes": 440,
 							"share_percent": 27.7,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": 2.8,
+								"votes": 105,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -124,7 +148,16 @@
 							"votes": 416,
 							"share_percent": 26.3,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2021",
@@ -133,7 +166,16 @@
 							"votes": 405,
 							"share_percent": 30.1,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -142,7 +184,13 @@
 							"votes": 365,
 							"share_percent": 23.0,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -7.1,
+								"votes": -40,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -163,7 +211,16 @@
 							"votes": 124,
 							"share_percent": 7.8,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2021",
@@ -172,7 +229,16 @@
 							"votes": 135,
 							"share_percent": 10.0,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -181,7 +247,13 @@
 							"votes": 275,
 							"share_percent": 17.3,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": 7.3,
+								"votes": 140,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -202,7 +274,16 @@
 							"votes": 170,
 							"share_percent": 10.7,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2021",
@@ -211,7 +292,16 @@
 							"votes": 208,
 							"share_percent": 15.5,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -220,7 +310,13 @@
 							"votes": 215,
 							"share_percent": 13.5,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -2,
+								"votes": 7,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -241,7 +337,16 @@
 							"votes": 180,
 							"share_percent": 11.4,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2021",
@@ -250,7 +355,16 @@
 							"votes": 164,
 							"share_percent": 12.2,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -259,7 +373,13 @@
 							"votes": 95,
 							"share_percent": 6.0,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -6.2,
+								"votes": -69,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -280,7 +400,16 @@
 							"votes": 82,
 							"share_percent": 5.2,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2021",
@@ -289,7 +418,16 @@
 							"votes": 42,
 							"share_percent": 3.1,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -298,7 +436,13 @@
 							"votes": 52,
 							"share_percent": 3.3,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": 0.2,
+								"votes": 10,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -319,7 +463,16 @@
 							"votes": 74,
 							"share_percent": 4.7,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -340,7 +493,16 @@
 							"votes": 22,
 							"share_percent": 1.4,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2021",
@@ -349,7 +511,16 @@
 							"votes": 29,
 							"share_percent": 2.2,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -358,7 +529,13 @@
 							"votes": 25,
 							"share_percent": 1.6,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -0.6,
+								"votes": -4,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -379,7 +556,16 @@
 							"votes": 29,
 							"share_percent": 1.8,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2021",
@@ -388,7 +574,16 @@
 							"votes": 11,
 							"share_percent": 0.8,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						}
 					]
 				},
@@ -409,7 +604,16 @@
 							"votes": 17,
 							"share_percent": 1.3,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+									"en": "Polling district boundaries changed compared with 2017."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -418,7 +622,13 @@
 							"votes": 19,
 							"share_percent": 1.2,
 							"joined": true,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": "bundestagswahl-2021",
+								"points": -0.1,
+								"votes": 2,
+								"reason": null
+							}
 						}
 					]
 				},
@@ -439,7 +649,16 @@
 							"votes": 17,
 							"share_percent": 1.1,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+									"en": "No earlier federal election is included in this release."
+								}
+							}
 						},
 						{
 							"election": "bundestagswahl-2025",
@@ -451,6 +670,15 @@
 							"break_reason": {
 								"de": "Trat bei der dazwischenliegenden Bundestagswahl 2021 nicht an.",
 								"en": "Did not stand in the intervening 2021 federal election."
+							},
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
 							}
 						}
 					]
@@ -472,7 +700,16 @@
 							"votes": 11,
 							"share_percent": 0.7,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -493,7 +730,16 @@
 							"votes": 10,
 							"share_percent": 0.6,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -514,7 +760,16 @@
 							"votes": 500,
 							"share_percent": 31.6,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -535,7 +790,16 @@
 							"votes": 410,
 							"share_percent": 25.9,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -556,7 +820,16 @@
 							"votes": 280,
 							"share_percent": 17.7,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -577,7 +850,16 @@
 							"votes": 205,
 							"share_percent": 13.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -598,7 +880,16 @@
 							"votes": 99,
 							"share_percent": 6.3,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				},
@@ -619,7 +910,16 @@
 							"votes": 89,
 							"share_percent": 5.6,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
+									"en": "Did not stand in the 2021 federal election."
+								}
+							}
 						}
 					]
 				}
@@ -1237,7 +1537,196 @@
 						"break_reason": null
 					}
 				]
-			}
+			},
+			"findings": [
+				{
+					"contest": "second_vote",
+					"elections_count": 3,
+					"compared_elections_count": 1,
+					"led": [
+						{
+							"party": {
+								"key": "cdu",
+								"short_name": "CDU",
+								"name": "Christlich Demokratische Union Deutschlands",
+								"kind": "party"
+							},
+							"count": 2,
+							"elections": [
+								{
+									"election": "bundestagswahl-2017",
+									"date": "2017-09-24",
+									"year": 2017,
+									"tied": false
+								},
+								{
+									"election": "bundestagswahl-2025",
+									"date": "2025-02-23",
+									"year": 2025,
+									"tied": false
+								}
+							]
+						},
+						{
+							"party": {
+								"key": "spd",
+								"short_name": "SPD",
+								"name": "Sozialdemokratische Partei Deutschlands",
+								"kind": "party"
+							},
+							"count": 1,
+							"elections": [
+								{
+									"election": "bundestagswahl-2021",
+									"date": "2021-09-26",
+									"year": 2021,
+									"tied": false
+								}
+							]
+						}
+					],
+					"first": {
+						"election": "bundestagswahl-2017",
+						"date": "2017-09-24",
+						"year": 2017,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 542,
+								"share_percent": 34.3
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 416,
+								"share_percent": 26.3
+							}
+						]
+					},
+					"last": {
+						"election": "bundestagswahl-2025",
+						"date": "2025-02-23",
+						"year": 2025,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 440,
+								"share_percent": 27.7
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 365,
+								"share_percent": 23.0
+							}
+						]
+					}
+				},
+				{
+					"contest": "first_vote",
+					"elections_count": 1,
+					"compared_elections_count": 0,
+					"led": [
+						{
+							"party": {
+								"key": "cdu",
+								"short_name": "CDU",
+								"name": "Christlich Demokratische Union Deutschlands",
+								"kind": "party"
+							},
+							"count": 1,
+							"elections": [
+								{
+									"election": "bundestagswahl-2025",
+									"date": "2025-02-23",
+									"year": 2025,
+									"tied": false
+								}
+							]
+						}
+					],
+					"first": {
+						"election": "bundestagswahl-2025",
+						"date": "2025-02-23",
+						"year": 2025,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 500,
+								"share_percent": 31.6
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 410,
+								"share_percent": 25.9
+							}
+						]
+					},
+					"last": {
+						"election": "bundestagswahl-2025",
+						"date": "2025-02-23",
+						"year": 2025,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 500,
+								"share_percent": 31.6
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 410,
+								"share_percent": 25.9
+							}
+						]
+					}
+				}
+			]
 		},
 		{
 			"kind": "municipal_council",
@@ -1259,7 +1748,16 @@
 							"votes": 1128,
 							"share_percent": 28.4,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1280,7 +1778,16 @@
 							"votes": 1000,
 							"share_percent": 25.2,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1301,7 +1808,16 @@
 							"votes": 731,
 							"share_percent": 18.4,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1322,7 +1838,16 @@
 							"votes": 527,
 							"share_percent": 13.3,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1343,7 +1868,16 @@
 							"votes": 430,
 							"share_percent": 10.8,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				},
@@ -1364,7 +1898,16 @@
 							"votes": 159,
 							"share_percent": 4.0,
 							"joined": false,
-							"break_reason": null
+							"break_reason": null,
+							"comparison": {
+								"with": null,
+								"points": null,
+								"votes": null,
+								"reason": {
+									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+									"en": "No vote counts are available for the 2018 municipal council election."
+								}
+							}
 						}
 					]
 				}
@@ -1519,7 +2062,91 @@
 						"break_reason": null
 					}
 				]
-			}
+			},
+			"findings": [
+				{
+					"contest": "single",
+					"elections_count": 1,
+					"compared_elections_count": 0,
+					"led": [
+						{
+							"party": {
+								"key": "cdu",
+								"short_name": "CDU",
+								"name": "Christlich Demokratische Union Deutschlands",
+								"kind": "party"
+							},
+							"count": 1,
+							"elections": [
+								{
+									"election": "gemeindewahl-2023",
+									"date": "2023-05-14",
+									"year": 2023,
+									"tied": false
+								}
+							]
+						}
+					],
+					"first": {
+						"election": "gemeindewahl-2023",
+						"date": "2023-05-14",
+						"year": 2023,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 1128,
+								"share_percent": 28.4
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 1000,
+								"share_percent": 25.2
+							}
+						]
+					},
+					"last": {
+						"election": "gemeindewahl-2023",
+						"date": "2023-05-14",
+						"year": 2023,
+						"top_two": [
+							{
+								"party": {
+									"key": "cdu",
+									"short_name": "CDU",
+									"name": "Christlich Demokratische Union Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 1128,
+								"share_percent": 28.4
+							},
+							{
+								"party": {
+									"key": "spd",
+									"short_name": "SPD",
+									"name": "Sozialdemokratische Partei Deutschlands",
+									"kind": "party"
+								},
+								"printed_name": null,
+								"votes": 1000,
+								"share_percent": 25.2
+							}
+						]
+					}
+				}
+			]
 		}
 	],
 	"sources": [
