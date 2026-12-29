@@ -519,7 +519,10 @@ export function buildCouncilSentence(params: {
 	if (seats.groups.length === 0) return null;
 	const s = copy[locale].findings.sentences;
 	const dataLang = locale === "de" ? undefined : "de";
-	const topSeats = seats.groups[0].seats;
+	let topSeats = seats.groups[0].seats;
+	for (const group of seats.groups) {
+		if (group.seats > topSeats) topSeats = group.seats;
+	}
 	const leaders = seats.groups.filter((g) => g.seats === topSeats);
 	const names = joinList(
 		leaders.map((g) => g.name),

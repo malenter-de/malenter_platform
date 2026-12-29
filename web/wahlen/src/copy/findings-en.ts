@@ -53,10 +53,10 @@ export const findingsEn: FindingsCopy = {
 		againstAboveAll: "Compared with {area}, furthest above: {party} ({points} percentage points).",
 		againstAboveBallotBox:
 			"Compared with {area} at the ballot box, furthest above: {party} ({points} percentage points).",
-		againstNoAboveAll: "Compared with {area}, no party stood above.",
-		againstNoAboveBallotBox: "Compared with {area} at the ballot box, no party stood above.",
+		againstNoAboveAll: "Compared with {area}, no party with 5% or more was above.",
+		againstNoAboveBallotBox: "Compared with {area} at the ballot box, no party with 5% or more was above.",
 		againstBelow: "Furthest below: {party} ({points} percentage points).",
-		againstNoBelow: "No party stood below.",
+		againstNoBelow: "No party with 5% or more was below.",
 		againstAlias: "{own} (against {ref})",
 		vanishedSince: "Also stood in {ref}: {list}.",
 		vanishedPlain: "Also stood in the previous election: {list}.",
