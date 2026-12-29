@@ -1,5 +1,10 @@
 /* Regular events block, compact Heute/Wochenende lines, switch control, and quieter month cards. */
 
+/* Hide SSR regular block before first paint when URL selects a view without it (zero CLS). */
+html[data-cal-no-regular-block="1"] [data-regular-block] {
+	display: none;
+}
+
 .cal-regular-block {
 	padding: 0.95rem 1.1rem;
 	display: grid;

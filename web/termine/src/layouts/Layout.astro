@@ -165,6 +165,7 @@ const footerGroups = [
 		{!noindex && <link rel="alternate" hreflang="x-default" href={absolute(alternates[defaultLocale])}>}
 		{jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />}
 		<ThemeScript />
+		<slot name="head" />
 	</head>
 	<body>
 		<a class="skip" href="#main">{t.ui.skip}</a>

@@ -19,6 +19,7 @@ import { buildCalendarFilterOptions } from "../lib/filter-options.ts";
 import { buildTagMap, buildVillageLabelMap, formatDateTimeBerlin, formatMonthHeading } from "../lib/format.ts";
 import {
 	buildRegularEventSummaries,
+	countCompactViewItems,
 	formatRegularHitCount,
 	groupUpcomingByEventId,
 	isRegularDate,
@@ -211,24 +212,17 @@ const listPrepared = $derived.by(() => {
 	);
 });
 
-const compactCounts = $derived.by(() => {
-	if (!compactRegularMode) return { cards: 0, regularEvents: 0 };
-	let cards = 0;
-	const ids = new Set<string>();
-	for (let i = 0; i < filteredPrepared.length; i += 1) {
-		const d = filteredPrepared[i].date;
-		if (!isRegularDate(d) || isRegularException(d, todayKey)) {
-			cards += 1;
-		} else {
-			ids.add(d.event);
-		}
-	}
-	return { cards, regularEvents: ids.size };
-});
+const compactCounts = $derived(
+	compactRegularMode ? countCompactViewItems(filteredDates, todayKey) : { cards: 0, regularEvents: 0 },
+);
 
 const subscribeSelectedDates = $derived.by(() => {
 	if (!fullDatasetLoaded && !hasActiveFilter && initialRegularSummaries.length > 0) {
-		return [...filteredDates, ...initialRegularSummaries.map((s) => s.nextDate)];
+		const seen = new Set(filteredDates.map((d) => `${d.event}|${d.starts_on}|${d.starts_at ?? ""}`));
+		const extra = initialRegularSummaries
+			.map((s) => s.nextDate)
+			.filter((d) => !seen.has(`${d.event}|${d.starts_on}|${d.starts_at ?? ""}`));
+		return extra.length > 0 ? [...filteredDates, ...extra] : filteredDates;
 	}
 	return filteredDates;
 });
@@ -398,6 +392,7 @@ onMount(() => {
 	monat = todayKey.slice(0, 7);
 
 	applyFromUrl();
+	delete document.documentElement.dataset.calNoRegularBlock;
 
 	const mq = window.matchMedia("(min-width: 640px)");
 	isWideScreen = mq.matches;

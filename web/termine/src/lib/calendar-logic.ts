@@ -378,14 +378,38 @@ export function selectInitialSsrWindow(
 	const listGroups = groupPreparedDatesLimited(listUpcomingPrepared, todayKey, listUpcomingPrepared.length);
 	const totalUpcomingCount = listUpcomingPrepared.length;
 
-	const initialDates: CalendarDate[] = [];
+	const initialListDates: CalendarDate[] = [];
 	let includedGroupCount = 0;
 	for (const group of listGroups) {
 		if (group.dayKey > cutoff) break;
-		if (initialDates.length > 0 && initialDates.length + group.dates.length > maxItems) break;
-		initialDates.push(...group.dates);
+		if (initialListDates.length > 0 && initialListDates.length + group.dates.length > maxItems) break;
+		initialListDates.push(...group.dates);
 		includedGroupCount += 1;
 	}
+
+	// Include regular dates within the SSR window (always covering the next 7 days for
+	// "Heute"/"Wochenende", then whole days up to maxItems) so those views and ?regelmaessig=1
+	// stay complete before dates.json arrives or when fetches fail, while HTML stays < 1 MB.
+	const includedSet = new Set<CalendarDate>(initialListDates);
+	const nearCutoff = addDaysToDateKey(todayKey, 7);
+	const extraRegularPrepared: PreparedDate[] = [];
+	for (let i = 0; i < prepared.length; i += 1) {
+		const entry = prepared[i];
+		if (entry.displayDay === null || entry.displayDay > cutoff) continue;
+		if (isRegularDate(entry.date) && !includedSet.has(entry.date)) {
+			extraRegularPrepared.push(entry);
+		}
+	}
+	const extraRegularGroups = groupPreparedDatesLimited(extraRegularPrepared, todayKey, extraRegularPrepared.length);
+	const extraRegularDates: CalendarDate[] = [];
+	for (const group of extraRegularGroups) {
+		const isNear = group.dayKey <= nearCutoff;
+		if (!isNear && extraRegularDates.length > 0 && extraRegularDates.length + group.dates.length > maxItems) {
+			break;
+		}
+		extraRegularDates.push(...group.dates);
+	}
+	const initialDates = [...initialListDates, ...extraRegularDates];
 
 	const remainingMonths = new Set<string>();
 	for (let i = includedGroupCount; i < listGroups.length; i += 1) {
@@ -405,7 +429,7 @@ export function selectInitialSsrWindow(
 		moreMonths: [...remainingMonths].sort(),
 		totalUpcomingCount,
 		totalRegularEventCount: initialRegularSummaries.length,
-		remainingUpcomingCount: totalUpcomingCount - initialDates.length,
+		remainingUpcomingCount: totalUpcomingCount - initialListDates.length,
 		fullFeedCounts,
 		fullUpcomingTagSlugs: [...upcomingTagSlugSet],
 	};

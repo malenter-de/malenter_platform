@@ -75,6 +75,24 @@ export function splitDayForCompactView(
 	return { cards, compactRegular };
 }
 
+/** Count full cards and distinct compact regular events for Heute/Wochenende hit counts. */
+export function countCompactViewItems(
+	dates: readonly CalendarDate[],
+	todayKey: string,
+): { cards: number; regularEvents: number } {
+	let cards = 0;
+	const ids = new Set<string>();
+	for (let i = 0; i < dates.length; i += 1) {
+		const d = dates[i];
+		if (!isRegularDate(d) || isRegularException(d, todayKey)) {
+			cards += 1;
+		} else {
+			ids.add(d.event);
+		}
+	}
+	return { cards, regularEvents: ids.size };
+}
+
 /** Group upcoming dates by event id in a single linear pass. */
 export function groupUpcomingByEventId(dates: readonly CalendarDate[]): Map<string, CalendarDate[]> {
 	const map = new Map<string, CalendarDate[]>();

@@ -49,6 +49,15 @@ const dataCounts = `dates=${data.dates.dates.length},feeds=${data.feeds.feeds.le
 	dataWrittenAt={data.dates.written_at}
 	{dataCounts}
 >
+	<script slot="head" is:inline>
+	(() => {
+		const p = new URLSearchParams(location.search);
+		const z = p.get("zeit");
+		if (z === "heute" || z === "wochenende" || p.get("regelmaessig") === "1" || p.get("ansicht") === "monat") {
+			document.documentElement.dataset.calNoRegularBlock = "1";
+		}
+	})();
+	</script>
 	<CalendarApp
 		client:load
 		{locale}
