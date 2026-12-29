@@ -46,7 +46,6 @@ export interface PlacesStripModel {
 	readonly municipalityLegendLabel: string | null;
 	readonly hasMunicipalityStroke: boolean;
 	readonly referenceAreas: readonly StripLegendArea[];
-	readonly chartAriaLabel: string;
 	readonly places: readonly StripPlaceOption[];
 	readonly rows: readonly StripRowInput[];
 	readonly foldedOmittedNote: string | null;
@@ -316,7 +315,6 @@ export function buildPlacesStripModel(params: {
 			: null,
 		hasMunicipalityStroke,
 		referenceAreas,
-		chartAriaLabel: fill(ct.stripChartAria, { parties: rows.map((r) => r.shortName).join(", ") }),
 		places,
 		rows,
 		foldedOmittedNote,

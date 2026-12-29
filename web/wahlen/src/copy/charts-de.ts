@@ -66,7 +66,6 @@ export const chartsDe = {
 	changesCsvPointsUnit: "Pp.",
 	changesCsvVotesUnit: "Stimmen",
 	stripHeading: "So verschieden haben die Orte gewählt",
-	stripChartAria: "Ergebnisse nach Orten in Prozent: {parties}",
 	stripDotAria: "{place} hervorheben: {party} {share}",
 	stripLegendDot: "ein Ort",
 	stripAnnouncePlace: "{place} hervorgehoben: {summary}",

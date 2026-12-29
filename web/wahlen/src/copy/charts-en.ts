@@ -68,7 +68,6 @@ export const chartsEn: ChartsCopy = {
 	changesCsvPointsUnit: "pp",
 	changesCsvVotesUnit: "votes",
 	stripHeading: "How differently the places voted",
-	stripChartAria: "Results by place in percent: {parties}",
 	stripDotAria: "Highlight {place}: {party} {share}",
 	stripLegendDot: "one place",
 	stripAnnouncePlace: "{place} highlighted: {summary}",
