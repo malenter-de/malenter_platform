@@ -76,9 +76,9 @@ REASON_REFERENCE_NOT_LOADED = BilingualText(
     de="Für diese Wahl liegt kein Vergleichsergebnis eines größeren Gebiets vor.",
     en="No larger-area reference result is on file for this election.",
 )
-REASON_REFERENCE_ROW_ERROR = BilingualText(
-    de="Das bundesweite Wahlbezirksarchiv hat die Zeilenprüfung in einem anderen Wahlbezirk nicht bestanden; daher wird kein übergeordnetes Vergleichsergebnis ausgewiesen.",
-    en="The federal polling-district archive failed its row-sum check in another district, so no larger-area reference total is shown.",
+REASON_REFERENCE_READ_ERROR = BilingualText(
+    de="Die übergeordnete Referenzdatei konnte nicht vollständig eingelesen werden; daher wird kein Vergleichsergebnis ausgewiesen.",
+    en="The larger-area reference file could not be read completely, so no comparison result is shown.",
 )
 
 
@@ -407,7 +407,7 @@ def prepare_wahlen_data(
         if prepared_refs:
             refs_reason: BilingualText | None = None
         elif election.reference_error is not None:
-            refs_reason = REASON_REFERENCE_ROW_ERROR
+            refs_reason = REASON_REFERENCE_READ_ERROR
         else:
             _, absent_reason = ref_reg.expected_for(election.kind, area.ars)
             refs_reason = absent_reason or REASON_REFERENCE_NOT_LOADED

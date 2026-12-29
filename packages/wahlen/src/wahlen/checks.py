@@ -27,7 +27,7 @@ from election_files import ElectionKind
 from wahlen.aggregate import active_positions_map
 from wahlen.checks_reasons import reason_accepted_failure
 from wahlen.checks_reference import (
-    REFERENCE_ROW_ERROR_PREFIX,
+    REFERENCE_READ_ERROR_PREFIX,
     evaluate_reference_official_totals,
 )
 from wahlen.checks_second import SecondSourceCheckOutcome, SecondSourceDiff, evaluate_second_sources
@@ -356,7 +356,7 @@ def _check_reference_official_total(
         return CheckResult(
             name="reference_official_total",
             passed=False,
-            note=f"{REFERENCE_ROW_ERROR_PREFIX}{election.reference_error}",
+            note=f"{REFERENCE_READ_ERROR_PREFIX}{election.reference_error}",
             status="failed",
         )
     outcome = evaluate_reference_official_totals(

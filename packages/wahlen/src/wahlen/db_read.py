@@ -22,7 +22,7 @@ from wahlen._db_read_load import read_load_as_election_input, read_single_load
 from wahlen._db_read_ref import read_references_for_election
 from wahlen.answers import prepare_wahlen_data
 from wahlen.checks import CheckStatus
-from wahlen.checks_reference import REFERENCE_ROW_ERROR_PREFIX
+from wahlen.checks_reference import REFERENCE_READ_ERROR_PREFIX
 from wahlen.freeze import freeze_prepared_data
 from wahlen.instance import load_elections_instance
 from wahlen.model import BilingualText, ElectionInput, ReleaseMeta, SourceMeta
@@ -193,9 +193,9 @@ def read_election_inputs_from_db(
                         chk.name == "reference_official_total"
                         and chk.passed is False
                         and chk.note is not None
-                        and chk.note.startswith(REFERENCE_ROW_ERROR_PREFIX)
+                        and chk.note.startswith(REFERENCE_READ_ERROR_PREFIX)
                     ):
-                        raw_err = chk.note.removeprefix(REFERENCE_ROW_ERROR_PREFIX)
+                        raw_err = chk.note.removeprefix(REFERENCE_READ_ERROR_PREFIX)
                         if chk.accepted_reason and " | " in chk.accepted_reason:
                             en_part = chk.accepted_reason.split(" | ", 1)[1]
                             raw_err = raw_err.removesuffix(f" (accepted: {en_part})")

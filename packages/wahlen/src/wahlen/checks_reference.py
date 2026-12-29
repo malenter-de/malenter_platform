@@ -23,7 +23,7 @@ from wahlen.references import (
 
 ReferenceCheckStatus = Literal["passed", "partial", "failed", "not_compared"]
 
-REFERENCE_ROW_ERROR_PREFIX = "Reference archive row check failed: "
+REFERENCE_READ_ERROR_PREFIX = "Reference file could not be read completely: "
 
 REASON_NO_OFFICIAL_REFERENCE = BilingualText(
     de="Kein amtliches Gesamtergebnis zum Abgleich hinterlegt.",
@@ -187,7 +187,7 @@ def evaluate_reference_official_totals(
 
 __all__ = [
     "REASON_NO_OFFICIAL_REFERENCE",
-    "REFERENCE_ROW_ERROR_PREFIX",
+    "REFERENCE_READ_ERROR_PREFIX",
     "ReferenceCheckStatus",
     "ReferenceOfficialCheckOutcome",
     "evaluate_reference_official_totals",
