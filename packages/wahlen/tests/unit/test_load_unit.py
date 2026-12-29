@@ -25,6 +25,7 @@ from wahlen.load_source import (
     default_reader_label,
     load_publisher_source,
     resolve_election_file,
+    resolve_election_file_all,
 )
 from wahlen.model import (
     BilingualText,
@@ -441,3 +442,70 @@ def test_l2_two_question_referendum_has_single_leading_contest_and_loads(
     assert res.action == "inserted"
     assert sum(1 for c in conn.contests if c["leads"]) == 1
     assert read_election_inputs_from_db(conn, ars=bundle.ars) == (two_q,)
+
+
+def test_finding5_resolve_election_file_all_refuses_ambiguous_non_report_formats(
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """Finding 5: resolve_election_file_all refuses duplicate filenames unless all are report_transcription."""
+    from dataclasses import replace
+
+    bundle = invented_municipality
+    src_by_stem = load_publisher_source(bundle.instance_dir, "wahlen_niedersachsen")
+
+    # 1. Two non-report_transcription declarations sharing one file -> LoadError
+    first = bundle.cfg.elections[0]
+    dup_decl = replace(
+        first,
+        slug=f"{first.slug}-dup",
+        sources=(
+            replace(
+                first.sources[0],
+                meta=replace(first.sources[0].meta, id=f"{first.sources[0].meta.id}-dup"),
+            ),
+        ),
+    )
+    cfg_dup_non_tx = replace(bundle.cfg, elections=(first, dup_decl))
+    dup_file = tmp_path / first.sources[0].file
+    dup_file.parent.mkdir(parents=True, exist_ok=True)
+    dup_file.write_bytes(b"zip")
+    with pytest.raises(LoadError, match="multiple declarations"):
+        resolve_election_file_all(cfg_dup_non_tx, src_by_stem, dup_file)
+
+    # 2. Two report_transcription declarations sharing one PDF -> allowed by resolve_election_file_all
+    tx1 = replace(
+        first,
+        slug="kreiswahl-1986",
+        sources=(
+            replace(
+                first.sources[0],
+                format="report_transcription",
+                file="shared_report.pdf",
+                companion=None,
+                transcription="transcriptions/kw.json",
+                meta=replace(first.sources[0].meta, id="tx-kw"),
+            ),
+        ),
+    )
+    tx2 = replace(
+        first,
+        slug="gemeindewahl-1986",
+        sources=(
+            replace(
+                first.sources[0],
+                format="report_transcription",
+                file="shared_report.pdf",
+                companion=None,
+                transcription="transcriptions/gw.json",
+                meta=replace(first.sources[0].meta, id="tx-gw"),
+            ),
+        ),
+    )
+    cfg_two_tx = replace(bundle.cfg, elections=(tx1, tx2))
+    pdf_file = tmp_path / "shared_report.pdf"
+    pdf_file.write_bytes(b"%PDF-1.4\n")
+    matched = resolve_election_file_all(cfg_two_tx, src_by_stem, pdf_file)
+    assert [m.source_decl.meta.id for m in matched] == ["tx-kw", "tx-gw"]
+    with pytest.raises(LoadError, match="multiple declarations"):
+        resolve_election_file(cfg_two_tx, src_by_stem, pdf_file)

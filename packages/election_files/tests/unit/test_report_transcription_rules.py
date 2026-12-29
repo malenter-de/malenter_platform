@@ -6,6 +6,7 @@ state, year, or party is named.
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from election_files import (
     ElectionFileError,
     area_totals_from_json,
     area_totals_to_json,
+    is_report_transcription_json,
     read_report_transcription,
     total_report_transcription,
 )
@@ -298,3 +300,208 @@ def test_finding6_reference_table_accepts_unknown_with_reason_and_refuses_withou
     doc["reference_tables"][0]["postal_reason"] = None
     with pytest.raises(ElectionFileError, match="postal_reason"):
         total_report_transcription(_write(tmp_path, "ref_unk_no_reason.json", doc))
+
+
+def _vote_doc() -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "format": "report_transcription",
+        "report": {
+            "file": "muster_1984.pdf",
+            "sha256": _SHA,
+            "title": "Landtagswahl 1984",
+            "publisher": "Statistisches Landesamt Musterland",
+            "table": "Tabelle 1",
+            "pdf_pages": [12],
+            "printed_pages": ["12"],
+        },
+        "election": {
+            "kind": "state",
+            "election_date": "1984-05-13",
+            "year": 1984,
+            "round": 1,
+            "result_status": "final",
+        },
+        "evidence": {
+            "postal": {
+                "basis": "included",
+                "pdf_page": 4,
+                "printed_page": "4",
+                "quote": "Briefwähler sind enthalten.",
+                "reason": "Report includes postal voters.",
+            }
+        },
+        "contests": [
+            {
+                "kind": "single",
+                "position": 1,
+                "headings": [
+                    {"column": "Wahlberechtigte", "role": "entitled"},
+                    {"column": "Wähler", "role": "voters"},
+                    {"column": "Ungültig", "role": "invalid"},
+                    {"column": "Gültig", "role": "valid"},
+                    {"column": "ALP", "role": "option", "option_kind": "list"},
+                    {"column": "BLP", "role": "option", "option_kind": "list"},
+                ],
+                "rows": [
+                    {
+                        "row_kind": "municipality_total",
+                        "area_key": "910110001001",
+                        "printed_key": "11 001",
+                        "printed_name": "Musterstadt",
+                        "postal_mode": "included",
+                        "pdf_pages": [12],
+                        "printed_pages": ["12"],
+                        "table": "Tabelle 1",
+                        "counts": {
+                            "Wahlberechtigte": 2000,
+                            "Wähler": 1000,
+                            "Ungültig": 0,
+                            "Gültig": 1000,
+                            "ALP": 600,
+                            "BLP": 400,
+                        },
+                        "printed_percents": {"Wähler": "50,0", "ALP": "60,0", "BLP": "40,0"},
+                        "remarks": [],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_finding5_reader_rules_kill_all_ten_surviving_mutants(tmp_path: Path) -> None:
+    """Finding 5: pin every remaining reader rule named in review_reports.md."""
+    # 1. voters_with_card above voters
+    d_vwc = _vote_doc()
+    d_vwc["contests"][0]["headings"].insert(2, {"column": "Mit WS", "role": "voters_with_card"})
+    d_vwc["contests"][0]["rows"][0]["counts"] = {
+        "Wahlberechtigte": 2000,
+        "Wähler": 1000,
+        "Mit WS": 1001,
+        "Ungültig": 0,
+        "Gültig": 1000,
+        "ALP": 600,
+        "BLP": 400,
+    }
+    with pytest.raises(ElectionFileError, match="voters_with_card"):
+        read_report_transcription(_write(tmp_path, "f5_vwc.json", d_vwc))
+
+    # 2. Duplicate heading column
+    d_dup_h = _vote_doc()
+    d_dup_h["contests"][0]["headings"].append(
+        {"column": "ALP", "role": "option", "option_kind": "list"}
+    )
+    with pytest.raises(ElectionFileError, match="duplicate heading"):
+        read_report_transcription(_write(tmp_path, "f5_dup_h.json", d_dup_h))
+
+    # 3a. Duplicate non-option role in vote row
+    d_dup_role = _vote_doc()
+    d_dup_role["contests"][0]["headings"].insert(3, {"column": "Ungültig 2", "role": "invalid"})
+    d_dup_role["contests"][0]["rows"][0]["counts"] = {
+        "Wahlberechtigte": 2000,
+        "Wähler": 1000,
+        "Ungültig": 0,
+        "Ungültig 2": 0,
+        "Gültig": 1000,
+        "ALP": 600,
+        "BLP": 400,
+    }
+    with pytest.raises(ElectionFileError, match="duplicate non-option role"):
+        read_report_transcription(_write(tmp_path, "f5_dup_role.json", d_dup_role))
+
+    # 3b. Duplicate seats_total role in seat row
+    d_dup_st = _seat_doc(
+        seats={"Sitze": 10, "ALP": 6, "BLP": 4, "CLP": None},
+        direct_seats=None,
+        remarks=[],
+    )
+    d_dup_st["contests"][0]["headings"].insert(1, {"column": "Sitze 2", "role": "seats_total"})
+    d_dup_st["contests"][0]["rows"][0]["seats"] = {
+        "Sitze": 10,
+        "Sitze 2": 10,
+        "ALP": 6,
+        "BLP": 4,
+        "CLP": None,
+    }
+    with pytest.raises(ElectionFileError, match="duplicate seats_total"):
+        read_report_transcription(_write(tmp_path, "f5_dup_st.json", d_dup_st))
+
+    # 4. Printed percentages supplied beside prints_percents = false
+    d_pct_false = _vote_doc()
+    d_pct_false["contests"][0]["rows"][0]["prints_percents"] = False
+    with pytest.raises(ElectionFileError, match="must be empty"):
+        read_report_transcription(_write(tmp_path, "f5_pct_false.json", d_pct_false))
+
+    # 5. Printed percentage for a null count
+    d_pct_null = _vote_doc()
+    d_pct_null["contests"][0]["headings"].append(
+        {"column": "CLP", "role": "option", "option_kind": "list"}
+    )
+    d_pct_null["contests"][0]["rows"][0]["counts"]["CLP"] = None
+    d_pct_null["contests"][0]["rows"][0]["printed_percents"]["CLP"] = "0,0"
+    with pytest.raises(ElectionFileError, match="null count"):
+        read_report_transcription(_write(tmp_path, "f5_pct_null.json", d_pct_null))
+
+    # 6a. Wrong column order in seats
+    d_seat_ord = _seat_doc(
+        seats={"ALP": 6, "Sitze": 10, "BLP": 4, "CLP": None},
+        direct_seats=None,
+        remarks=[],
+    )
+    with pytest.raises(ElectionFileError, match="exact printed order"):
+        read_report_transcription(_write(tmp_path, "f5_seat_ord.json", d_seat_ord))
+
+    # 6b. Wrong column order in direct_seats
+    d_dir_ord = _seat_doc(
+        seats={"Sitze": 10, "ALP": 6, "BLP": 4, "CLP": None},
+        direct_seats={"ALP": 4, "Sitze": 6, "BLP": 2, "CLP": None},
+        remarks=[],
+    )
+    with pytest.raises(ElectionFileError, match="exact printed order"):
+        read_report_transcription(_write(tmp_path, "f5_dir_ord.json", d_dir_ord))
+
+    # 7. Unsupported schema_version
+    d_ver = _vote_doc()
+    d_ver["schema_version"] = 2
+    assert not is_report_transcription_json(json.dumps(d_ver))
+    with pytest.raises(ElectionFileError, match="schema_version"):
+        read_report_transcription(_write(tmp_path, "f5_ver.json", d_ver))
+
+    # 8a & 8b. Zero or missing seats_total
+    d_zero_st = _seat_doc(
+        seats={"Sitze": 0, "ALP": None, "BLP": None, "CLP": None},
+        direct_seats=None,
+        remarks=[],
+    )
+    with pytest.raises(ElectionFileError, match="seats_total"):
+        read_report_transcription(_write(tmp_path, "f5_zero_st.json", d_zero_st))
+    d_null_st = _seat_doc(
+        seats={"Sitze": None, "ALP": 6, "BLP": 4, "CLP": None},
+        direct_seats=None,
+        remarks=[],
+    )
+    with pytest.raises(ElectionFileError, match="seats_total"):
+        read_report_transcription(_write(tmp_path, "f5_null_st.json", d_null_st))
+
+    # 9. evidence.amt_equivalence without pdf_page
+    d_amt_nop = _vote_doc()
+    d_amt_nop["evidence"]["amt_equivalence"] = {
+        "pdf_page": None,
+        "printed_page": None,
+        "quote": "Amtsfreie Gemeinde.",
+    }
+    with pytest.raises(ElectionFileError, match="amt_equivalence requires pdf_page"):
+        read_report_transcription(_write(tmp_path, "f5_amt_nop.json", d_amt_nop))
+
+    # 10. municipality_seats mixed with a vote row for the same area
+    d_mix = _seat_doc(
+        seats={"Sitze": 10, "ALP": 6, "BLP": 4, "CLP": None},
+        direct_seats=None,
+        remarks=[],
+    )
+    vote_row = copy.deepcopy(_vote_doc()["contests"][0]["rows"][0])
+    vote_row["pdf_pages"] = [70]
+    d_mix["contests"][0]["rows"].append(vote_row)
+    with pytest.raises(ElectionFileError, match="cannot be combined with vote rows"):
+        read_report_transcription(_write(tmp_path, "f5_mix.json", d_mix))
