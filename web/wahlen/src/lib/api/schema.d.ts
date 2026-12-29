@@ -432,7 +432,7 @@ export interface components {
 			largest_gain: components["schemas"]["FindingChange"][];
 			/** @description Non-`group` compared option(s) (folded included) with the largest negative change, ranked by exact difference with ties on equal printed points. */
 			largest_loss: components["schemas"]["FindingChange"][];
-			/** @description Non-`group` party options of the previous comparable election with `share_percent >= 5.0` that did not stand this time, with their share then. */
+			/** @description Non-`group` options of the previous comparable election with `share_percent >= 5.0` that did not stand this time (matched by `party_key` when present, otherwise by `printed_name`), with their votes and share then. Empty when comparison is refused. */
 			gone: components["schemas"]["FindingOption"][];
 			/** @description Per comparison area (municipality for places, plus larger reference areas), options furthest above and below. */
 			against: components["schemas"]["FindingAgainstArea"][];

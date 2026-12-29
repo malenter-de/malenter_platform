@@ -475,7 +475,7 @@ components:
           items: {$ref: "#/components/schemas/FindingChange"}
         gone:
           type: array
-          description: "Non-`group` party options of the previous comparable election with `share_percent >= 5.0` that did not stand this time, with their share then."
+          description: "Non-`group` options of the previous comparable election with `share_percent >= 5.0` that did not stand this time (matched by `party_key` when present, otherwise by `printed_name`), with their votes and share then. Empty when comparison is refused."
           items: {$ref: "#/components/schemas/FindingOption"}
         against:
           type: array

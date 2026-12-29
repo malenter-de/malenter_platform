@@ -14,6 +14,7 @@ from fractions import Fraction
 from typing import Any
 
 from wahlen._findings_places import (
+    _match_key,
     _match_ref_option,
     _opt_label,
     annotate_council_seat_changes,
@@ -236,12 +237,12 @@ def compute_contest_findings(
 
     gone: list[dict[str, Any]] = []
     if comparison_allowed and prev_contest is not None:
-        curr_keys = {o.get("party_key") for o in options if o.get("party_key") is not None}
+        curr_keys = {_match_key(o) for o in options if o.get("kind") != "group"}
         gone = [
             _finding_opt(po)
             for po in prev_contest.get("options", ())
             if po.get("kind") != "group"
-            and po.get("party_key") not in (None, *curr_keys)
+            and _match_key(po) not in curr_keys
             and po.get("share_percent") is not None
             and float(po["share_percent"]) >= FOLD_THRESHOLD_PERCENT
         ]
