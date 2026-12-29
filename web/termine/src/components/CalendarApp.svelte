@@ -92,11 +92,11 @@ const sourceMap = $derived(Object.fromEntries(sources.map((s) => [s.id, s])) as 
 const builtEventSet = $derived(new Set(builtEventIds));
 
 // svelte-ignore state_referenced_locally
-let allDates = $state<readonly CalendarDate[]>(initialDates);
+let allDates = $state.raw<readonly CalendarDate[]>(initialDates);
 // svelte-ignore state_referenced_locally
-let allTexts = $state<readonly EventText[]>(initialTexts);
+let allTexts = $state.raw<readonly EventText[]>(initialTexts);
 // svelte-ignore state_referenced_locally
-let allTags = $state<readonly Tag[]>(initialTags);
+let allTags = $state.raw<readonly Tag[]>(initialTags);
 // svelte-ignore state_referenced_locally
 let writtenAt = $state<string>(initialWrittenAt);
 // svelte-ignore state_referenced_locally

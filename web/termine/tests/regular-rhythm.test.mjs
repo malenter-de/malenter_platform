@@ -402,3 +402,29 @@ test("the month links lead to every month after the window, also where only regu
 	assert.equal(cut.moreMonths[0], "2026-05");
 	assert.equal(cut.laterDateCount, 90 - 60 + 39);
 });
+
+test("typing a letter does not work the rhythm out again, a new day or new dates do", () => {
+	let timesRead = 0;
+	const market = weekly("2026-05-21", 20).map((d) => {
+		const start = d.starts_at;
+		return Object.defineProperty({ ...d }, "starts_at", {
+			enumerable: true,
+			get() {
+				timesRead += 1;
+				return start;
+			},
+		});
+	});
+	const byEvent = groupUpcomingByEventId(market);
+	const rhythm = (dates, today) => buildRegularEventSummaries(dates, byEvent, today)[0].rhythm.de;
+
+	assert.equal(rhythm(market, "2026-05-15"), "donnerstags 8–12 Uhr");
+	const afterFirst = timesRead;
+	assert.ok(afterFirst >= market.length, "the first time reads every date");
+
+	assert.equal(rhythm(market.slice(3, 9), "2026-05-15"), "donnerstags 8–12 Uhr");
+	assert.equal(timesRead, afterFirst, "a filter must not read the times again");
+
+	assert.equal(rhythm(market, "2026-05-01"), "donnerstags 8–12 Uhr, ab 21. Mai");
+	assert.ok(timesRead > afterFirst, "another day works it out anew");
+});

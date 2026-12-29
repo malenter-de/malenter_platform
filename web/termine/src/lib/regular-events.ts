@@ -109,6 +109,25 @@ export function groupUpcomingByEventId(dates: readonly CalendarDate[]): Map<stri
 	return map;
 }
 
+type RhythmTexts = RegularEventSummary["rhythm"];
+const rhythmCache = new WeakMap<readonly CalendarDate[], { readonly todayKey: string; readonly texts: RhythmTexts }>();
+
+/**
+ * The rhythm of an event in both languages, worked out once per list of its dates: it does
+ * not depend on search or filters, and reading Berlin times for every date at every typed
+ * letter is what a slow device feels.
+ */
+function rhythmTexts(eventDates: readonly CalendarDate[], todayKey: string): RhythmTexts {
+	const known = rhythmCache.get(eventDates);
+	if (known?.todayKey === todayKey) return known.texts;
+	const texts = {
+		de: formatRegularRhythm(eventDates, todayKey, "de"),
+		en: formatRegularRhythm(eventDates, todayKey, "en"),
+	};
+	rhythmCache.set(eventDates, { todayKey, texts });
+	return texts;
+}
+
 /**
  * Collapse filtered regular dates into one sorted summary per regular event
  * (Requirements 4, 5, 9, 17). Sorted by next date, then title.
@@ -153,10 +172,7 @@ export function buildRegularEventSummaries(
 			tags: nextDate.tags ?? [],
 			nextDate,
 			nextThreeDates,
-			rhythm: {
-				de: formatRegularRhythm(rhythmDates, todayKey, "de"),
-				en: formatRegularRhythm(rhythmDates, todayKey, "en"),
-			},
+			rhythm: rhythmTexts(rhythmDates, todayKey),
 		});
 	}
 
