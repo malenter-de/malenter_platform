@@ -1,8 +1,9 @@
 # Idea: one account for the whole platform
 
-> **Status: TO-BE, nothing built.** Kyell set the direction on 2026-12-28; what
-> is decided and what is a proposal is marked below. First user: dates entered
-> in the calendar ([calendar.md](calendar.md), "Dates from people").
+> **Status: TO-BE, nothing built.** Kyell set the direction on 2026-12-28; the
+> software was tried on 2026-12-29 and is still to be chosen. What is decided and
+> what is a proposal is marked below. First user: dates entered in the calendar
+> ([calendar.md](calendar.md), "Dates from people").
 
 ## What it is for
 
@@ -45,8 +46,9 @@ flowchart LR
   L --> T[Participation]
 ```
 
-- **Signing in:** a passkey (fingerprint, face or device code), or a code by
-  mail for whoever has none. No password exists that could be forgotten,
+- **Signing in:** a passkey (fingerprint, face or device code), or a link by
+  mail for whoever has none. A link, not a code: in the trial the page for the code
+  showed who has an account. No password exists that could be forgotten,
   guessed or stolen.
 - **Standard:** OpenID Connect. Every part of the platform asks the login
   service, none keeps accounts of its own, and the service can be replaced.
@@ -67,27 +69,15 @@ flowchart LR
   and goes when the contribution goes, and is in no download. **Why:** what lies in
   other people's copies nobody can delete.
 
-**Which software?** Looked at on 2026-12-28 in the projects' own documentation,
-not tried:
-
-| | Authentik 2026.11 | Pocket ID 3.5 | Rauthy 0.38 | Keycloak 26.8 |
-|---|---|---|---|---|
-| Passkey, code by mail | yes, both | yes, both | yes, both | to be looked at |
-| Invitation | yes | yes | an admin creates the account | to be looked at |
-| Application with fields of our own | yes, its forms are put together in the console | no | no | to be looked at |
-| Locked until an admin releases | yes ("create users as inactive") | no | no | to be looked at |
-| Blocking ends the sessions | yes | not found | not found | to be looked at |
-| Data in Postgres | yes | yes | yes | yes |
-| Needs | 2 CPU cores, 2 GB of memory | little | about 35 MB of memory | to be looked at |
-
-Not looked at yet: Zitadel, Kanidm, Ory.
-
-**Authentik** is the proposal: it brings the application and the release, which
-with the two small ones would be code of ours. Its price is size, and that the
-contact details lie in the service that has the public door. So it asks for no
-more than the check needs, and keeps no copy of an identity card. Decided after a
-trial on the workstation with invented people, Keycloak and whatever else holds
-up on paper beside it, that goes through every line of "What is decided".
+**Which software?** Seven were compared and two tried on 2026-12-29 with
+invented people; the tables, the trial and what it found are in
+[the research note](../research/accounts-2026-12.md). **Authentik is the
+recommendation, Keycloak the alternative; Kyell decides.** In Authentik a locked
+applicant is a state of the account that shuts every door, in Keycloak a rule that
+has to be built into every way in. Its price is size, more security releases to
+keep up with, and that the contact details lie in the service that has the public
+door. So it asks for no more than the check needs, and keeps no copy of an identity
+card.
 
 ## Rules for releasing people
 
@@ -130,7 +120,7 @@ only through an organisation.
 
 | Step | Builds |
 |---|---|
-| 1. `ac-trial` | Authentik and Keycloak in containers on the workstation, invented people, the list above; the choice |
+| 1. `ac-trial` | Done on 2026-12-29 but for the choice: [Authentik and Keycloak tried](../research/accounts-2026-12.md) |
 | 2. `ac-login` | The chosen one with its Postgres on the platform's host: sign-in, application, release, organisations, blocking, deletion, mail, backup |
 | 3. `te-submit` | The first use: dates and calendars from released people |
 | 4. later | Blog and participation. A ready-made participation platform signs people in through the same login ([ARCHITECTURE.md](../../ARCHITECTURE.md)) |
