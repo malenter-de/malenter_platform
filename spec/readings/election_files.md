@@ -530,10 +530,10 @@ state, year, or party is hardcoded.
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated` |
 | `area_key_prefix` | `str \| null` | Caller-supplied 1–12 digit key prefix (`null` = whole file, e.g. `"01"` = one state) |
 | `contests` | `Contest[]` | Ordered contests declared by the file (`first_vote`, `second_vote`, `single`) |
-| `totals` | `ContestTotals[]` | Per contest, three `BasisTotals` entries in order: `all`, `ballot_box`, `postal` (empty `[]` when a state-reader file covers only one municipality or county) |
+| `totals` | `ContestTotals[]` | Per contest, `BasisTotals` entries in order: `all`, `ballot_box`, `postal` (plus `unknown` when a printed higher-area summary does not state postal-vote coverage; empty `[]` when a state-reader file covers only one municipality or county) |
 | `notes` | `ReadingNote[]` | Remarks from the archive/file description plus any missing-figure, empty-cell, basis-split, or sub-state coverage notes |
 
-Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
+Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`, or `unknown`), `districts`
 (row count), `entitled`, `entitled_with_card`, `voters`, `voters_with_card`,
 `invalid`, `valid`, and `votes[]` (`option_position`, `votes`).
 
@@ -607,7 +607,7 @@ know no municipality, state, year, or party.
 | `election` | `object` | `kind`, `election_date` (ISO), `year`, `round`, `result_status` |
 | `evidence` | `object` | Optional verbatim quotes + pages proving `election_kind`, `postal` (`basis`: `included` \| `excluded` \| `unknown` + `reason`), and `amt_equivalence` |
 | `contests[]` | `object[]` | `kind`, `position`, ordered `headings[]` (`column`, `role`, optional `option_kind`), and `rows[]` |
-| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded`, `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `printed_percents`, `remarks[]`) |
+| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded` \| `unknown`, `postal_reason` (required when `unknown`), `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `prints_turnout_percent` (default `true`), `printed_percents`, `remarks[]`) |
 
 Supported `row_kind` values in `contests[].rows[]`:
 
@@ -667,5 +667,8 @@ Supported `row_kind` values in `contests[].rows[]`:
   places.
 - Each `reference_tables[]` entry must declare `postal_mode` (`included` ->
   populates `basis = "all"`; `excluded` -> populates `basis = "ballot_box"`
-  only, with `postal_excluded_in_reference`, never `basis = "all"`).
+  only, with `postal_excluded_in_reference`, never `basis = "all"`;
+  `unknown` -> requires a non-empty `postal_reason`, populates `basis = "unknown"`
+  only with a `postal_mode_unstated` note, leaves `all`/`ballot_box`/`postal`
+  empty, and is never treated as a comparable basis).
 - Nothing is computed or stored in the JSON file; any failure refuses the load.

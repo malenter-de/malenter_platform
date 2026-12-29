@@ -393,9 +393,10 @@ def _compare_reference_totals(
     for ref in answer.get("references", ()):
         area_key = ref["area"]["key"]
         area_level = ref["area"]["level"]
-        for basis, field_name in (("all", "result"), ("ballot_box", "ballot_box_result")):
-            by_kind = totals.get(basis, {})
+        for field_name in ("result", "ballot_box_result"):
             for contest in ref.get(field_name, ()):
+                basis = contest["turnout"]["basis"]
+                by_kind = totals.get(basis, {})
                 kind = contest["kind"]
                 if kind not in by_kind:
                     tally.differences.append(f"{tally.slug} ref {area_key} {basis} {kind}: missing")

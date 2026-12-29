@@ -75,8 +75,8 @@ against its PDF SHA-256, column sums and printed percentages):
   Nüchel's place page and its polling-card share published). All **13 state
   elections (1954, 1979–2022)** carry Schleswig-Holstein statewide reference
   totals, compared where both sides count the same way: not for 1954, where
-  the report does not say whether Malente's row holds postal votes, nor for
-  1979 and 1983, where it holds none (1954 and 1979–1992 from each printed
+  the report does not say whether Malente's row or the state's summary holds
+  postal votes (`basis: unknown` on both), nor for 1979 and 1983, where Malente holds none (1954 and 1979–1992 from each printed
   report's own state summary table; **1979–1992** cross-checked party by
   party against the independent retrospective columns in the subsequent
   printed reports `B_VII_2_5_1983.pdf`–`B_VII_2_5_1996.pdf`, **1996–2017**

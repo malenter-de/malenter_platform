@@ -41,9 +41,15 @@ from election_files.reading import (
 
 AREA_TOTALS_SCHEMA_VERSION = 1
 
-AreaTotalsBasis = Literal["all", "ballot_box", "postal"]
-AREA_TOTALS_BASES: frozenset[str] = frozenset({"all", "ballot_box", "postal"})
+AreaTotalsBasis = Literal["all", "ballot_box", "postal", "unknown"]
+AREA_TOTALS_BASES: frozenset[str] = frozenset({"all", "ballot_box", "postal", "unknown"})
 AREA_TOTALS_BASIS_ORDER: tuple[AreaTotalsBasis, ...] = ("all", "ballot_box", "postal")
+AREA_TOTALS_BASIS_ORDER_WITH_UNKNOWN: tuple[AreaTotalsBasis, ...] = (
+    "all",
+    "ballot_box",
+    "postal",
+    "unknown",
+)
 
 _PREFIX_RE = re.compile(r"^[0-9]{1,12}$")
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -109,10 +115,10 @@ class ContestTotals:
         ):
             raise ReadingValidationError("contest_totals.bases must be a tuple of BasisTotals")
         seen = [b.basis for b in self.bases]
-        if tuple(seen) != AREA_TOTALS_BASIS_ORDER:
+        if tuple(seen) not in (AREA_TOTALS_BASIS_ORDER, AREA_TOTALS_BASIS_ORDER_WITH_UNKNOWN):
             raise ReadingValidationError(
-                f"contest_totals.bases must carry {AREA_TOTALS_BASIS_ORDER!r} in order, "
-                f"got {tuple(seen)!r}"
+                f"contest_totals.bases must carry {AREA_TOTALS_BASIS_ORDER!r} or "
+                f"{AREA_TOTALS_BASIS_ORDER_WITH_UNKNOWN!r} in order, got {tuple(seen)!r}"
             )
 
     def by_basis(self, basis: AreaTotalsBasis) -> BasisTotals:

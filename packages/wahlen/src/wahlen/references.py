@@ -281,7 +281,7 @@ class PreparedReference:
             pool = self.postal_contests
         else:
             return None
-        return next((c for c in pool if c.kind == contest_kind), None)
+        return next((c for c in pool if c.kind == contest_kind and c.basis == basis), None)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise to the OpenAPI ``ElectionReference`` schema."""

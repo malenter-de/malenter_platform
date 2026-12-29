@@ -15,6 +15,7 @@ from election_files._report_transcription_checks import (
     format_source_ref,
     load_json_payload,
     opt_nonneg_int,
+    opt_str,
     parse_election_meta,
     parse_headings,
     parse_int_list,
@@ -45,7 +46,7 @@ from election_files.reading import (
 )
 from election_files.state_keys import normalize_portal_area_key
 
-_REFERENCE_POSTAL_MODES = frozenset({"included", "excluded"})
+_REFERENCE_POSTAL_MODES = frozenset({"included", "excluded", "unknown"})
 
 
 def total_report_transcription(
@@ -92,8 +93,14 @@ def total_report_transcription(
         pm_raw = r_obj.get("postal_mode")
         if pm_raw not in _REFERENCE_POSTAL_MODES:
             raise ElectionFileError(
-                f"{r_ctx}: reference_tables entry requires postal_mode 'included' or "
-                f"'excluded', got {pm_raw!r}"
+                f"{r_ctx}: reference_tables entry requires postal_mode 'included', "
+                f"'excluded', or 'unknown', got {pm_raw!r}"
+            )
+        postal_reason = opt_str(r_obj, "postal_reason", ctx=r_ctx)
+        if pm_raw == "unknown" and not postal_reason:
+            raise ElectionFileError(
+                f"{r_ctx}: reference_tables entry with postal_mode 'unknown' requires "
+                "a non-empty postal_reason"
             )
         headings = parse_headings(r_obj.get("headings"), ctx=r_ctx)
         r_pdf_pages = parse_int_list(r_obj.get("pdf_pages"), ctx=f"{r_ctx}.pdf_pages")
@@ -203,7 +210,7 @@ def total_report_transcription(
                     source_ref=src_ref,
                 )
             )
-        else:
+        elif pm_raw == "excluded":
             filled_bb = BasisTotals(
                 basis="ballot_box",
                 districts=1,
@@ -215,7 +222,7 @@ def total_report_transcription(
                 valid=turnout.valid,
                 votes=tuple(basis_votes),
             )
-            bases = (empty_all, filled_bb, empty_po)
+            bases: tuple[BasisTotals, ...] = (empty_all, filled_bb, empty_po)
             notes.append(
                 ReadingNote(
                     code="postal_excluded_in_reference",
@@ -223,6 +230,26 @@ def total_report_transcription(
                         "Printed report higher-area summary excludes postal votes; all and "
                         "postal totals omitted"
                     ),
+                    source_ref=src_ref,
+                )
+            )
+        else:
+            filled_unknown = BasisTotals(
+                basis="unknown",
+                districts=1,
+                entitled=turnout.entitled,
+                entitled_with_card=turnout.entitled_with_card,
+                voters=turnout.voters,
+                voters_with_card=turnout.voters_with_card,
+                invalid=turnout.invalid,
+                valid=turnout.valid,
+                votes=tuple(basis_votes),
+            )
+            bases = (empty_all, empty_bb, empty_po, filled_unknown)
+            notes.append(
+                ReadingNote(
+                    code="postal_mode_unstated",
+                    message=f"Reference postal basis (unknown): {postal_reason}",
                     source_ref=src_ref,
                 )
             )

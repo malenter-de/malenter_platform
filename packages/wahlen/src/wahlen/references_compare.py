@@ -12,7 +12,14 @@ from typing import Any
 
 from election_files import ContestKind, ElectionKind
 from wahlen._references_notes import (
+    REASON_DIFFERENT_AREA_BASIS,
+    REASON_NOT_IN_REFERENCE,
+    REASON_REFERENCE_AMBIGUOUS_PARTY,
+    REASON_REFERENCE_CONTEST_ABSENT,
+    REASON_REFERENCE_MISSING_FIGURE,
     REASON_REFERENCE_MIXED_POSTAL,
+    REASON_REFERENCE_OMITTED_TO_MATCH_AREA,
+    REASON_REFERENCE_UNKNOWN_BASIS,
     ballots_voters_mismatch_reason,
     mixed_postal_contests,
     mixed_postal_reference_note,
@@ -41,31 +48,6 @@ from wahlen.references import (
     ResolvedReferenceContest,
     ResolvedReferenceOption,
     resolve_reference_option_key,
-)
-
-REASON_NOT_IN_REFERENCE = BilingualText(
-    de="Trat im Vergleichsgebiet nicht an.",
-    en="Did not stand in the comparison area.",
-)
-REASON_REFERENCE_MISSING_FIGURE = BilingualText(
-    de="Im Vergleichsgebiet fehlt mindestens eine Angabe eines Bezirks.",
-    en="At least one district in the comparison area omitted a required figure.",
-)
-REASON_REFERENCE_CONTEST_ABSENT = BilingualText(
-    de="Dieser Stimmtyp liegt für das Vergleichsgebiet nicht vor.",
-    en="This vote type is not available for the comparison area.",
-)
-REASON_REFERENCE_OMITTED_TO_MATCH_AREA = BilingualText(
-    de="Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
-    en="No entry in the municipality or place result for the election in between.",
-)
-REASON_DIFFERENT_AREA_BASIS = BilingualText(
-    de="Unterschiedliche Zählgrundlage zwischen beiden Gebieten.",
-    en="Different counting basis between the two areas.",
-)
-REASON_REFERENCE_AMBIGUOUS_PARTY = BilingualText(
-    de="Im Vergleichsgebiet ordnen sich mehrere Spalten dieser Partei zu.",
-    en="Multiple columns in the comparison area map to this party.",
 )
 
 
@@ -244,7 +226,12 @@ def prepare_reference(
     applied_alliances: list[PartyAlliance] = []
 
     for contest in sorted_contests:
-        for basis_name, target in (("all", all_list), ("ballot_box", bb_list), ("postal", po_list)):
+        for basis_name, target in (
+            ("all", all_list),
+            ("unknown", all_list),
+            ("ballot_box", bb_list),
+            ("postal", po_list),
+        ):
             b_in = contest.by_basis(basis_name)
             if b_in is None or b_in.districts == 0:
                 continue
@@ -507,6 +494,10 @@ def _compare_against_reference(
         return _against_entry(area_key, None, None, None, REASON_DIFFERENT_AREA_BASIS)
     ref_contest = ref.contest_for(own_contest.contest.kind, own_contest.basis)
     if ref_contest is None:
+        if any(
+            c.kind == own_contest.contest.kind and c.basis == "unknown" for c in ref.result_contests
+        ):
+            return _against_entry(area_key, None, None, None, REASON_REFERENCE_UNKNOWN_BASIS)
         if (
             own_contest.basis in ("ballot_box", "postal")
             and own_contest.contest.kind in ref.mixed_postal_contests

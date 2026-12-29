@@ -206,14 +206,21 @@ def total_report_transcription(
     """Read and independently verify ``reference_tables`` from a ``report_transcription`` JSON."""
     doc = json.loads(transcription_path.read_text("utf-8"))
     _verify_report_pdf(pdf_path, doc["report"])
-    out: dict[str, dict[str, src.Figures]] = {"all": {}, "ballot_box": {}, "postal": {}}
+    out: dict[str, dict[str, src.Figures]] = {
+        "all": {},
+        "ballot_box": {},
+        "postal": {},
+        "unknown": {},
+    }
+    mode_to_basis = {"included": "all", "excluded": "ballot_box", "unknown": "unknown"}
     for ref in doc.get("reference_tables", ()):
         kind = ref["contest_kind"]
+        basis = mode_to_basis[ref["postal_mode"]]
         fig = _check_and_extract_figures(
             f"{transcription_path.name}:ref:{ref['area_key']}:{kind}",
             ref["counts"],
             ref.get("printed_percents", {}),
             ref["headings"],
         )
-        out["all"][kind] = fig
+        out[basis][kind] = fig
     return out
