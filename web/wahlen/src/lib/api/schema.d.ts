@@ -388,6 +388,21 @@ export interface components {
 			/** @description Share of valid votes rounded once half up to one decimal, or null when suppressed or unstated. */
 			share_percent: number | null;
 		};
+		/** @description Compact summary of a previously significant option absent from this contest's counted options, with an additive reason when the current file printed a zero-vote column for it. */
+		FindingGoneOption: {
+			/** @description Canonical party or voter-group key when mapped; null for party-less lists. */
+			party_key: string | null;
+			/** @description Full ballot name as printed in the previous election's source. */
+			printed_name: string;
+			/** @description Short ballot label as printed in the previous election's source, or null when unstated. */
+			printed_short: string | null;
+			/** @description Vote count for this option in the previous election, or null when unstated. */
+			votes: number | null;
+			/** @description Share of valid votes in the previous election rounded once half up to one decimal, or null when suppressed or unstated. */
+			share_percent: number | null;
+			/** @description Null when the option is absent from this election's source file (did not stand this time); bilingual explanation ('no votes here, or did not stand') when the file printed a zero-vote column for the party so zero votes cannot be distinguished from not standing here. */
+			reason?: components["schemas"]["Text"] | null;
+		};
 		/** @description One option with its signed percentage-point change against the previous election. */
 		FindingChange: {
 			/** @description Compact option summary of the compared non-`group` option. */
@@ -439,8 +454,8 @@ export interface components {
 			largest_gain: components["schemas"]["FindingChange"][];
 			/** @description Non-`group` compared option(s) (folded included) with the largest negative change, ranked by exact difference with ties on equal printed points. */
 			largest_loss: components["schemas"]["FindingChange"][];
-			/** @description Non-`group` options of the previous comparable election with `share_percent >= 5.0` that did not stand this time (matched by `party_key` when present, otherwise by `printed_name`), with their votes and share then. Empty when comparison is refused. */
-			gone: components["schemas"]["FindingOption"][];
+			/** @description Non-`group` options of the previous comparable election with `share_percent >= 5.0` absent from this contest's counted options (matched by `party_key` when present, otherwise by `printed_name` on non-person ballots; party-less options on ballots of persons are never listed), with their votes and share then. When this election's source file printed a zero-vote column for the party, `reason` states 'no votes here, or did not stand'; otherwise `reason` is null. Empty when comparison is refused. */
+			gone: components["schemas"]["FindingGoneOption"][];
 			/** @description Per comparison area (municipality for places, plus larger reference areas), options furthest above and below. */
 			against: components["schemas"]["FindingAgainstArea"][];
 			/** @description True when valid votes are strictly between 0 and 1,000, where a single vote shifts the printed one-decimal share (100 / 1,000 = 0.1). */

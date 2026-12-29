@@ -130,6 +130,7 @@ def build_party_series(
                     unresolved_dates=unresolved_dates,
                     place_break=p_break,
                     place_level=place_level,
+                    contest=c_kind,
                 )
                 if break_reason == REASON_MISSING_ELECTION_BETWEEN and area_name is not None:
                     declared_between = any(

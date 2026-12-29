@@ -268,8 +268,9 @@ function buildReferenceCells(params: {
 		const yardAgainst = yardstickByKey.get(optionLookupKey(opt))?.against?.find((a) => a.area_key === areaKey);
 		const directRef = opt.party_key ? refOptByPartyKey.get(opt.party_key) : undefined;
 		const refName = spreadRef?.name ?? yardAgainst?.name ?? directRef?.printed_short ?? null;
-		const aliasRef =
-			refName && refName !== shortName ? refContest.options.find((o) => o.printed_short === refName) : undefined;
+		// The larger area's sum of an alliance has no party key; it is found by the name the answer gives it,
+		// also where this ballot already printed that name.
+		const aliasRef = refName ? refContest.options.find((o) => o.printed_short === refName) : undefined;
 		const rawShare =
 			spreadRef?.share_percent ??
 			yardAgainst?.share_percent ??
@@ -339,6 +340,8 @@ export function buildPlacesTable(
 	linkedPlaceSlugs?: ReadonlySet<string>,
 ): PlacesTableModel | null {
 	if (detail.places.length === 0) return null;
+	// One vote of an election may be counted by place and the other for the municipality only.
+	if (!detail.places.some((p) => p.contests.some((c) => c.kind === activeContest.kind))) return null;
 
 	const t = copy[locale];
 	const resolvedIdx = activeContestIndex ?? detail.result.indexOf(activeContest);

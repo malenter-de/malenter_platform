@@ -84,19 +84,27 @@ def check_election(answer: dict) -> Sum:
 
     for whole in answer["result"]:
         kind, basis = whole["kind"], whole["turnout"]["basis"]
+        place_parts = parts(kind, with_postal=True)
+        if not any(not is_postal for _, is_postal in place_parts):
+            outcome.missing(f"{kind}: places do not carry this contest")
+            continue
         fits = (basis == "all" and (bases == {"all"} or (bases == {"ballot_box"} and postal))) or (
             basis == "unknown" and bases == {"unknown"}
         )
         if fits:
-            _compare(outcome, kind, whole, parts(kind, with_postal=True))
+            _compare(outcome, kind, whole, place_parts)
         elif basis == "without_postal" and bases <= {"ballot_box", "without_postal"}:
             _compare(outcome, kind, whole, parts(kind, with_postal=False))
         else:
             outcome.missing(f"{kind}: municipality basis {basis}, places {sorted(bases)}")
     for whole in answer["ballot_box_result"]:
+        kind = whole["kind"]
+        bb_parts = parts(kind, with_postal=False)
+        if not bb_parts:
+            outcome.missing(f"{kind} ballot boxes: places do not carry this contest")
+            continue
         if bases == {"ballot_box"}:
-            kind = whole["kind"]
-            _compare(outcome, f"{kind} ballot boxes", whole, parts(kind, with_postal=False))
+            _compare(outcome, f"{kind} ballot boxes", whole, bb_parts)
         else:
             outcome.missing(f"ballot boxes: places are {sorted(bases)}")
     return outcome

@@ -147,14 +147,51 @@ def added(rows: list[src.Row], kind: str) -> src.Figures:
     return out
 
 
+def _row_entitled(row: src.Row) -> int | None:
+    vals = {fig.turnout["entitled"] for fig in row.contests.values() if "entitled" in fig.turnout}
+    return next(iter(vals)) if len(vals) == 1 else None
+
+
+def _unit_entitled(unit: dict) -> int | None:
+    vals = {
+        c["turnout"]["entitled"]
+        for c in unit["contests"]
+        if c["turnout"].get("entitled") is not None
+    }
+    return next(iter(vals)) if len(vals) == 1 else None
+
+
 def _unit_of(answer: dict, row: src.Row) -> dict | None:
+    candidates: list[dict] = []
     for unit in answer["units"]:
         if row.number:
             if unit["number"] == row.number and (unit["basis"] == "postal") == row.postal:
-                return unit
+                candidates.append(unit)
         elif unit["printed_name"] == row.name:
-            return unit
+            candidates.append(unit)
+    if len(candidates) <= 1:
+        return candidates[0] if candidates else None
+    ent = _row_entitled(row)
+    if ent is not None:
+        matched = [u for u in candidates if _unit_entitled(u) == ent]
+        if len(matched) == 1:
+            return matched[0]
     return None
+
+
+def _added_muni(rows: list[src.Row], kind: str) -> src.Figures:
+    """Add up municipality rows for ``kind`` (excluding postal from entitled/with_card)."""
+    non_postal = [r.contests[kind] for r in rows if not r.postal]
+    all_parts = [r.contests[kind] for r in rows]
+    out = src.Figures()
+    for name in src.TURNOUT:
+        src_parts = non_postal if name in ("entitled", "with_card") and non_postal else all_parts
+        if src_parts and all(name in p.turnout for p in src_parts):
+            out.turnout[name] = sum(p.turnout[name] for p in src_parts)
+    for name in dict.fromkeys(n for p in all_parts for n in p.votes):
+        if all(name in p.votes for p in all_parts):
+            out.votes[name] = sum(p.votes[name] for p in all_parts)
+    return out
 
 
 def compare_election(answer: dict, source: src.Source, *, seed: int, districts: int = 5) -> Tally:
@@ -167,34 +204,42 @@ def compare_election(answer: dict, source: src.Source, *, seed: int, districts: 
         if kind not in read:
             continue
         check_shares(tally, f"municipality {kind}", contest)
-        for total in source.totals:
+        total_rows = [r for r in source.totals if kind in r.contests]
+        district_rows = [r for r in source.districts if kind in r.contests]
+        if total_rows:
             tally.basis_of_total = "printed total"
-            tally.municipality += compare_contest(
-                tally, f"printed total {kind}", contest, total.contests[kind], postal=False
+            printed_total = (
+                total_rows[0].contests[kind]
+                if len(total_rows) == 1
+                else _added_muni(total_rows, kind)
             )
-        if source.districts:
+            tally.municipality += compare_contest(
+                tally, f"printed total {kind}", contest, printed_total, postal=False
+            )
+        if district_rows:
             tally.basis_of_total = (
-                "printed total and districts added here"
-                if source.totals
-                else "districts added here"
+                "printed total and districts added here" if total_rows else "districts added here"
             )
             tally.municipality += compare_contest(
                 tally,
                 f"municipality {kind}",
                 contest,
-                added(source.districts, kind),
+                added(district_rows, kind),
                 postal=False,
             )
     for contest in answer["ballot_box_result"]:
-        rows = [r for r in source.districts if not r.postal]
-        check_shares(tally, f"ballot boxes {contest['kind']}", contest)
-        tally.municipality += compare_contest(
-            tally,
-            f"ballot boxes {contest['kind']}",
-            contest,
-            added(rows, contest["kind"]),
-            postal=False,
-        )
+        kind = contest["kind"]
+        check_shares(tally, f"ballot boxes {kind}", contest)
+        bb_districts = [r for r in source.districts if not r.postal and kind in r.contests]
+        bb_totals = [r for r in source.totals if not r.postal and kind in r.contests]
+        if bb_districts:
+            tally.municipality += compare_contest(
+                tally, f"ballot boxes {kind}", contest, added(bb_districts, kind), postal=False
+            )
+        elif bb_totals:
+            tally.municipality += compare_contest(
+                tally, f"ballot boxes {kind}", contest, bb_totals[0].contests[kind], postal=False
+            )
     for place in answer["places"]:
         for contest in place["contests"]:
             check_shares(tally, f"place {place['slug']} {contest['kind']}", contest)
@@ -210,7 +255,7 @@ def _compare_districts(
         tally.missing("districts: the original prints the municipality only")
         return
     tally.same("number of districts", len(answer["units"]), len(source.districts))
-    keys = {(r.number, r.name, r.postal): r for r in source.districts}
+    keys = {(r.number, r.name, r.postal, _row_entitled(r) or 0): r for r in source.districts}
     if len(keys) != len(source.districts):
         tally.differences.append(f"{tally.slug}: two district rows with one key")
     tally.of_districts = len(keys)
@@ -303,7 +348,7 @@ def recount(
     declared = tomllib.loads((instance / "elections" / "sources.toml").read_text("utf-8"))
     layouts = tomllib.loads((instance / "elections" / "recount.toml").read_text("utf-8"))
     by_slug = {entry["slug"]: entry for entry in layouts["election"]}
-    aliases, alliances = ref_recount.load_party_tables(instance)
+    aliases, alliances, alias_rules = ref_recount.load_party_tables(instance)
     base = answers / "v1" / "elections" / area["ars"] / "elections"
     tallies: list[Tally] = []
     for election in declared["election"]:
@@ -339,7 +384,12 @@ def recount(
                 prim_entry["sha256"],
             )
             ref_recount.compare_references(
-                tally, answer, prim_path, aliases=aliases, alliances=alliances
+                tally,
+                answer,
+                prim_path,
+                aliases=aliases,
+                alliances=alliances,
+                alias_rules=alias_rules,
             )
         elif answer.get("places"):
             ref_recount.check_against(tally, answer, alliances)

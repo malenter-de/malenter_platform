@@ -73,9 +73,10 @@ def build_unit_keys(unit_rows: Sequence[Sequence[Any]]) -> dict[int, str]:
         slug = str(row[2])
         area_key = str(row[3])
         kind = str(row[6])
+        prints_municipality = bool(row[5]) and not str(row[8] or "").strip()
         seen = used_per_election.setdefault(slug, set())
 
-        if kind == "total":
+        if kind == "total" or prints_municipality:
             count = total_counts.get(slug, 0) + 1
             total_counts[slug] = count
             candidate = f"{ars}:{slug}:total" if count == 1 else f"{ars}:{slug}:total:{count}"

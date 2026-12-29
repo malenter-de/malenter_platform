@@ -361,6 +361,24 @@ test("M2: PartyRows surfaces sparkline reference-area legend entries including a
 	assert.equal(modelEn.sparklineReferenceAreas?.length, 1);
 	assert.match(modelEn.sparklineReferenceAreas?.[0]?.legendText ?? "", /Republic/);
 	assert.match(modelEn.sparklineReferenceAreas?.[0]?.legendText ?? "", /CDU\/CSU/);
+
+	// A ballot that prints the alliance's own name needs no "CDU/CSU against CDU/CSU".
+	const older = structuredClone(btw25.result[0]);
+	const olderCdu = older.options.find((o) => o.party_key === "cdu");
+	olderCdu.printed_name = "CDU/CSU";
+	olderCdu.printed_short = "CDU/CSU";
+	const modelOlder = buildPartyRowsModel({
+		contest: older,
+		areaName: btw25.area.name,
+		areaArs: btw25.area.ars,
+		references: btw25.references,
+		parties: catalogue.parties,
+		elections: catalogue.elections,
+		currentDate: btw25.election.date,
+		locale: "de",
+		history,
+	});
+	assert.doesNotMatch(modelOlder.sparklineReferenceAreas?.[0]?.legendText ?? "", /gegen/);
 });
 
 test("L3 & Review 3 L2: every findings copy key has a dot-access outside comments, and no dead bar CSS or PlacesTable prop remains", async () => {

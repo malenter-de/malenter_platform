@@ -223,10 +223,14 @@ def test_m3_m4_m6_malente_places_and_gaps_honesty() -> None:
     raw_places = tomllib.loads(places_text)
     for place in raw_places["place"]:
         for period in place["units"]:
-            from_d = period["elections"]["from"]
             ev_tbl = period["evidence"]
             assert isinstance(ev_tbl, dict) and ev_tbl.get("de") and ev_tbl.get("en")
-            if from_d < date(2012, 1, 1):
+            is_pre_2012 = (
+                period["elections"]["from"] < date(2012, 1, 1)
+                if "elections" in period
+                else period["election"] in ("bundestagswahl-1983", "bundestagswahl-1987")
+            )
+            if is_pre_2012:
                 ev_en = ev_tbl["en"].lower()
                 ev_de = ev_tbl["de"].lower()
                 assert "plausible" in ev_en and "not proven" in ev_en and "2012" in ev_en, (

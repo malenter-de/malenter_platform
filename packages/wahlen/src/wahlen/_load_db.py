@@ -11,7 +11,7 @@ import psycopg
 
 from election_files import ElectionKind
 from malenter.load import LoadError
-from wahlen._load_meta import resolve_unit_area_id
+from wahlen._load_meta import has_own_area, resolve_unit_area_id
 from wahlen.aggregate import is_leading_contest
 from wahlen.checks import AcceptedCheck, CheckResult
 from wahlen.model import ElectionInput, UnitRow
@@ -230,7 +230,7 @@ def write_load_payload(
     ]
     for pos, (is_total, unit) in enumerate(all_units, start=1):
         occ: int | None = None
-        if unit.kind not in ("total", "municipality_part"):
+        if has_own_area(unit.kind, unit.number):
             uk = ("polling" if unit.kind == "ballot_box" else "postal", unit.number)
             seen = occ_counts.get(uk, 0) + 1
             occ_counts[uk] = seen

@@ -53,15 +53,16 @@ class Source:
 
 def clean(label: str) -> str:
     """Join a header cell broken over several lines and collapse white space."""
-    return " ".join(label.replace("-\n", "").split())
+    text = " ".join(label.replace("-\n", "").split())
+    return text[:-1] if text.endswith('"') and '"' not in text[:-1] else text
 
 
 def whole(text: str) -> int | None:
-    """Read a printed count (``9.134`` is nine thousand); ``None`` when the cell is empty."""
+    """Read a printed count (``9.134`` is nine thousand; ``-125`` in correction rows); ``None`` when empty."""
     text = text.strip()
     if not text:
         return None
-    if not re.fullmatch(r"\d+|\d{1,3}(\.\d{3})+", text):
+    if not re.fullmatch(r"-?(\d+|\d{1,3}(\.\d{3})+)", text):
         raise ValueError(f"not a count: {text!r}")
     return int(text.replace(".", ""))
 
@@ -93,10 +94,11 @@ _FEDERAL = {
 
 
 def read_federal_zip(path: Path, *, ars: str) -> Source:
-    """Read the district rows of one municipality from a federal ``*_wbz.zip``."""
+    """Read the district and municipality-total rows of one municipality from a federal ``*_wbz.zip``."""
     # Compared as numbers: one publisher year writes "01", another "1".
-    key = {"Land": int(ars[:2]), "Kreis": int(ars[3:5]), "Gemeinde": int(ars[9:])}
-    by_district: dict[tuple[str, bool], Row] = {}
+    land_want, kreis_want, gem_want = int(ars[:2]), int(ars[3:5]), int(ars[9:])
+    by_district: dict[tuple[str, bool, int | None], Row] = {}
+    by_total: dict[bool, Row] = {}
     with zipfile.ZipFile(path) as archive:
         members = [
             name
@@ -107,31 +109,73 @@ def read_federal_zip(path: Path, *, ars: str) -> Source:
             text = decode(archive.read(member))
             separator = "\t" if text.count("\t") > text.count(";") else ";"
             table = list(csv.reader(io.StringIO(text, newline=""), delimiter=separator))
-            start = next(i for i, r in enumerate(table) if "Land" in r and "Gemeinde" in r)
+            start = next(
+                i
+                for i, r in enumerate(table)
+                if "Land" in r and ("Gemeinde" in r or "Verbandsgemeinde und Gemeinde" in r)
+            )
             header = [clean(cell) for cell in table[start]]
             columns = _federal_contests(header, member)
+            is_muni_member = "gemeinden" in member.lower() or "Wahlbezirk" not in header
+            has_shared = {
+                name: next((h for h in header if re.fullmatch(pattern, h)), None)
+                for name, pattern in _FEDERAL.items()
+            }
             for cells in table[start + 1 :]:
                 record = dict(zip(header, cells, strict=False))
                 district = record.get("Regierungsbezirk", record.get("Reg.-Bezirk"))
-                if district != ars[2] or any(
-                    not record.get(k, "").isdigit() or int(record[k]) != v for k, v in key.items()
-                ):
+                if district != ars[2]:
                     continue
-                number, postal = record["Wahlbezirk"], record.get("Bezirksart") == "5"
-                row = by_district.setdefault((number, postal), Row(number, "", postal, {}))
+                land_s = record.get("Land", "").strip()
+                kreis_s = record.get("Kreis", "").strip()
+                if not (land_s.isdigit() and int(land_s) == land_want):
+                    continue
+                if not (kreis_s.isdigit() and int(kreis_s) == kreis_want):
+                    continue
+                if "Gemeinde" in record:
+                    gem_s = record["Gemeinde"].strip()
+                    if not (gem_s.isdigit() and int(gem_s) == gem_want):
+                        continue
+                else:
+                    vg_gem = record.get("Verbandsgemeinde und Gemeinde", "").strip()
+                    if len(vg_gem) < 3 or not vg_gem[-3:].isdigit() or int(vg_gem[-3:]) != gem_want:
+                        continue
+                postal = record.get("Bezirksart", "").strip() == "5"
                 shared = {
-                    name: whole(next(record[h] for h in header if re.fullmatch(pattern, h)))
-                    for name, pattern in _FEDERAL.items()
+                    name: whole(record[h]) if h is not None else None
+                    for name, h in has_shared.items()
                 }
+                if is_muni_member:
+                    row = by_total.setdefault(postal, Row("", "", postal, {}))
+                else:
+                    number = record["Wahlbezirk"].strip()
+                    ent = shared.get("entitled")
+                    dkey = (number, postal, None if postal else ent)
+                    if dkey not in by_district:
+                        # Reuse existing row when a second CSV member adds another contest for the same district.
+                        existing = [
+                            r
+                            for (num, po, _e), r in by_district.items()
+                            if num == number
+                            and po == postal
+                            and not any(k in r.contests for k in columns)
+                        ]
+                        if len(existing) == 1:
+                            row = existing[0]
+                        else:
+                            row = Row(number, "", postal, {})
+                            by_district[dkey] = row
+                    else:
+                        row = by_district[dkey]
                 for kind, (invalid, valid, options) in columns.items():
                     if kind in row.contests:
-                        raise ValueError(f"{path.name}: district {number} twice for {kind}")
+                        raise ValueError(f"{path.name}: district {row.number} twice for {kind}")
                     turnout = dict(shared)
                     turnout["invalid"] = whole(record[invalid])
                     turnout["valid"] = whole(record[valid])
                     votes = {name: whole(record[h]) for name, h in options.items()}
                     row.contests[kind] = _figures(turnout, votes)
-    return Source(districts=list(by_district.values()))
+    return Source(districts=list(by_district.values()), totals=list(by_total.values()))
 
 
 def _federal_contests(header: list[str], member: str) -> dict[str, tuple[str, str, dict[str, str]]]:

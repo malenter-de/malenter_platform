@@ -5,8 +5,10 @@
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
 > the internal `wahlen` database, places, checks, answers, release and freeze
 > (`packages/wahlen`, against
-> [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)) and
-> `web/wahlen` with Start (slim next-election strip, latest election opening
+> [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)),
+> 31 official elections for Malente (Bundestag back to 1980 with Germany
+> beside them, eight villages from 1983 except 1990; the other kinds from
+> 2005 on), the independent recount (`wa-proof`), and `web/wahlen` with Start (slim next-election strip, latest election opening
 > with headline finding sentences, counting basis, unified party rows with
 > change and larger-area reference marks, places, latest of other kinds,
 > turnout, and council with sentence), All elections, One election (opening
@@ -26,10 +28,11 @@
 > (`/wahlbeteiligung/`, with year selection on the line charts), Municipal
 > council, Coming elections with the `.ics` calendar, Direct votes
 > (`/abstimmungen/`), Data (`/daten/`), Method (`/methode/`), Glossary
-> (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. The proof
-> against the originals (`wa-proof`), trend panels (`P2`), council/turnout
-> rebuild (`P3`), and shared web package extraction (`web-shared`) are still
-> to come. What is decided already stands in
+> (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. Still to
+> come: trend panels (`P2`), council/turnout rebuild (`P3`), shared web
+> package extraction (`web-shared`), mirrored copies (`wa-history-mirrors`),
+> the state beside state elections (`wa-reference-state`) and printed reports
+> back to 1972 (`wa-history-reports`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
@@ -445,7 +448,7 @@ streams looks precise and would, for Malente, be made up to a good part.
 
 | | Question | Proposal | Because |
 |---|---|---|---|
-| 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on. Widened 2026-12-27: as far back as official figures reach,** at the end of the queue: the federal files from 1980, then the printed reports from 1972 | first the years people remember, in one style of file; then the long view. What is missing: [the gaps](../research/elections-2026-12.md) |
+| 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on. Widened 2026-12-27: as far back as official figures reach.** Built 2026-12-29: federal files 1980–1998 (`wa-history-federal`, villages from 1983, 1990 unresolved); next: mirrors (`wa-history-mirrors`) and printed reports from 1972 (`wa-history-reports`) | first the years people remember, in one style of file; then the long view. What is missing: [the gaps](../research/elections-2026-12.md) |
 | 2 | Nine places, the centre as one? | **As proposed (Kyell, 2026-12-25):** yes | the only cut that carries a series; single districts open below it |
 | 3 | An estimate of transitions? | **As proposed (Kyell, 2026-12-25):** not in the first version; a study later | see above |
 | 4 | Members of the council by name? | **Decided 2026-12-25: yes, with what public documents say of the office:** name, group, functions, committees, term, each change with its notice. **Address, telephone and mail stay out;** whoever needs them follows the link to the member's page in the council's information system | it is a public office and the question residents ask; published is not the same as free to republish, and a private address answers no question about the council. (The rule "no person" of 2026-12-25 is about the bodies of enterprises) |

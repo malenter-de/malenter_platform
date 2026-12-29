@@ -305,6 +305,7 @@ export const en: Copy = {
 		methodMoreLink: "More on the method",
 		turnoutWithoutPostalNote: "This source omits postal votes, so an overall turnout figure is not stated.",
 		placesHeading: "By place",
+		placesEmptyContest: "These votes are available for the whole municipality only, not by place.",
 		placesEmpty:
 			"No figures by place or polling district are included in this release for this election – municipality total only.",
 		placesUnresolved:

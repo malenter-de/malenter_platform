@@ -258,6 +258,16 @@ def refresh_runs_after_links(
     return prev_by_id
 
 
+def has_own_area(kind: str, number: str) -> bool:
+    """Whether a unit is a district with an area of its own.
+
+    A total, a part of the municipality and a row the file prints for the whole
+    municipality without a district number (its postal votes, say) are the
+    municipality itself.
+    """
+    return kind not in ("total", "municipality_part") and bool(number.strip())
+
+
 def resolve_unit_area_id(
     cur: psycopg.Cursor[Any],
     *,
@@ -269,7 +279,7 @@ def resolve_unit_area_id(
     occurrence: int | None,
 ) -> int:
     """Resolve or store ``core.area`` + ``core.area_relation`` for one counted unit."""
-    if unit.kind in ("total", "municipality_part"):
+    if not has_own_area(unit.kind, unit.number):
         return muni_id
 
     unit_kind = "polling" if unit.kind == "ballot_box" else "postal"

@@ -91,6 +91,7 @@ def _run_checked(
             places_config=cfg.places,
             party_registry=cfg.parties,
             accepted_checks=cfg.accepted_checks,
+            state_prefix=cfg.area.ars.strip()[:2] or None,
         )
     except (CheckFailureError, PlaceAssignmentError, PartyMappingError) as exc:
         raise LoadError(f"{filename}: {exc}") from exc
@@ -247,14 +248,24 @@ def load_election_input(
         )
 
         # Compute option party mapping & coverage before creating/updating election.
+        state_prefix = cfg.area.ars.strip()[:2] or None
         try:
             active_by_contest = active_positions_map(election_input)
-            option_party_map = cfg.parties.for_election(election_input.kind).map_contests(
+            scoped_parties = cfg.parties.for_election(
+                election_input.kind,
+                state_prefix=state_prefix,
+                election_date=election_input.election_date,
+            )
+            option_party_map = scoped_parties.map_contests(
                 election_input.contests,
                 election=election_input.slug,
                 active_positions=active_by_contest,
             )
-            seats = extract_election_seats(election_input, option_party_map)
+            seats = extract_election_seats(
+                election_input,
+                option_party_map,
+                state_prefix=state_prefix,
+            )
         except (PartyMappingError, ValueError) as exc:
             raise LoadError(f"{clean_name}: {exc}") from exc
 

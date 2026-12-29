@@ -16,6 +16,7 @@ from wahlen.math_rules import (
     REASON_PLACE_MISSING_PREV,
     comparison_refusal_reason,
     gap_between,
+    gap_covering,
     reason_zero_or_not_on_ballot,
     round_diff_percent,
 )
@@ -44,6 +45,7 @@ def join_decision(
     unresolved_dates: Sequence[tuple[date, BilingualText]],
     place_break: BilingualText | None,
     place_level: bool = False,
+    contest: ContestKind | None = None,
 ) -> tuple[bool, BilingualText | None]:
     """Decide whether two consecutive series points may be joined with a line."""
     refusal = comparison_refusal_reason(
@@ -62,6 +64,7 @@ def join_decision(
         prev_date=prev.election_date,
         curr_date=curr.election_date,
         place_level=place_level,
+        contest=contest,
     )
     if refusal is not None:
         return False, refusal
@@ -115,13 +118,21 @@ def series_point_comparison(
                 imm_prev.election_date,
                 sl.election_date,
                 place_level=False,
+                contest=c_kind,
             )
             if gap is not None:
                 return _no_comparison(gap.note)
         return _no_comparison(REASON_MISSING_ELECTION_BETWEEN)
 
     if c_kind not in imm_prev.options_by_contest:
-        return _no_comparison(REASON_MISSING_CONTEST)
+        gap = gap_covering(
+            gaps,
+            sl.kind,
+            imm_prev.election_date,
+            place_level=place_level,
+            contest=c_kind,
+        )
+        return _no_comparison(gap.note if gap is not None else REASON_MISSING_CONTEST)
 
     p_break = (
         place_break_lookup.get((imm_prev.slug, sl.slug))
@@ -138,6 +149,7 @@ def series_point_comparison(
         unresolved_dates=unresolved_dates,
         place_break=p_break,
         place_level=place_level,
+        contest=c_kind,
     )
     if not ok:
         assert refusal is not None

@@ -90,7 +90,9 @@ def _contest_basis_and_units(
     ]
     bb_units = [u for u in u_with if u.kind == "ballot_box"]
     part_units = [u for u in u_with if u.kind == "municipality_part"]
-    postal_units = [u for u in u_with if u.kind == "postal"]
+    postal_units = [u for u in u_with if u.kind == "postal"] or [
+        u for u in t_with if u.kind == "postal"
+    ]
     total_units = [u for u in (*u_with, *t_with) if u.kind == "total"]
 
     blocked = anomalies.has_joint_postal or anomalies.municipality_withholds_percentages

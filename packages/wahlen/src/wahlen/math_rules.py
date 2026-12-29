@@ -18,7 +18,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 
-from election_files import ElectionKind
+from election_files import ContestKind, ElectionKind
 from wahlen.anomalies import (
     KNOWN_INFO_NOTE_CODES,
     KNOWN_NOTE_CODES,
@@ -119,6 +119,19 @@ def reason_zero_or_not_on_ballot(area_name: str) -> BilingualText:
     return BilingualText(
         de=f"Bei der vorherigen Wahl keine Stimmen in {area_name} oder nicht angetreten.",
         en=f"No votes in {area_name} in the previous election, or did not stand.",
+    )
+
+
+def reason_zero_or_not_on_ballot_current(area_name: str | None = None) -> BilingualText:
+    """Reason when a previously standing party has a zero-vote column in this election's file."""
+    if area_name:
+        return BilingualText(
+            de=f"Bei dieser Wahl keine Stimmen in {area_name} oder nicht angetreten.",
+            en=f"No votes in {area_name} in this election, or did not stand.",
+        )
+    return BilingualText(
+        de="Keine Stimmen hier oder nicht angetreten.",
+        en="No votes here, or did not stand.",
     )
 
 
@@ -399,6 +412,7 @@ def gap_between(
     curr_date: date,
     *,
     place_level: bool = False,
+    contest: ContestKind | None = None,
 ) -> GapDef | None:
     """Return the first declared gap of ``kind`` strictly between ``prev_date`` and ``curr_date``."""
     for gap in gaps:
@@ -406,7 +420,30 @@ def gap_between(
             continue
         if not place_level and gap.missing not in ("everything", "votes"):
             continue
+        if gap.contest is not None and gap.contest != contest:
+            continue
         if prev_date < gap.from_date < curr_date or prev_date < gap.to_date < curr_date:
+            return gap
+    return None
+
+
+def gap_covering(
+    gaps: Sequence[GapDef],
+    kind: ElectionKind,
+    on_date: date,
+    *,
+    place_level: bool = False,
+    contest: ContestKind | None = None,
+) -> GapDef | None:
+    """Return the first declared gap of ``kind`` covering ``on_date``."""
+    for gap in gaps:
+        if gap.kind != kind:
+            continue
+        if not place_level and gap.missing not in ("everything", "votes"):
+            continue
+        if gap.contest is not None and gap.contest != contest:
+            continue
+        if gap.from_date <= on_date <= gap.to_date:
             return gap
     return None
 
@@ -428,6 +465,7 @@ def comparison_refusal_reason(
     prev_date: date | None = None,
     curr_date: date | None = None,
     place_level: bool = False,
+    contest: ContestKind | None = None,
 ) -> BilingualText | None:
     """Return a bilingual refusal reason if two figures may not be compared, else ``None``."""
     if prev_kind != curr_kind:
@@ -443,6 +481,7 @@ def comparison_refusal_reason(
             prev_date,
             curr_date,
             place_level=place_level,
+            contest=contest,
         )
         if prev_date is not None and curr_date is not None and gaps
         else None
@@ -515,10 +554,12 @@ __all__ = [
     "UnknownNoteCodeError",
     "comparison_refusal_reason",
     "gap_between",
+    "gap_covering",
     "inspect_anomalies",
     "is_option_folded",
     "is_series_folded",
     "reason_zero_or_not_on_ballot",
+    "reason_zero_or_not_on_ballot_current",
     "resolve_postal_basis",
     "round_decimal_str",
     "round_diff_percent",

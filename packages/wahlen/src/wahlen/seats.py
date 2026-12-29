@@ -39,6 +39,7 @@ def extract_election_seats(
     option_party_map: Mapping[tuple[str, int, int], str | None],
     *,
     party_registry: PartyRegistry | None = None,
+    state_prefix: str | None = None,
 ) -> SeatsRow | None:
     """Return official ``SeatsRow`` for ``election``, or ``None`` when none is printed.
 
@@ -64,7 +65,11 @@ def extract_election_seats(
             second_found = _find_printed_seat_allocation(second)
             if second_found is not None:
                 found = second_found
-                effective_map = party_registry.for_election(election.kind).map_contests(
+                effective_map = party_registry.for_election(
+                    election.kind,
+                    state_prefix=state_prefix,
+                    election_date=election.election_date,
+                ).map_contests(
                     second.contests,
                     election=election.slug,
                     active_positions=active_positions_map(second),

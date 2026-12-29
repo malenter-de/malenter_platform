@@ -86,7 +86,11 @@ def _check_one_reference(
     catalogue: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal],
     party_registry: PartyRegistry,
 ) -> ReferenceOfficialCheckOutcome:
-    reg = party_registry.for_election(ref_input.election_kind)
+    reg = party_registry.for_election(
+        ref_input.election_kind,
+        state_prefix=ref_input.area.prefix,
+        election_date=ref_input.election_date,
+    )
     file_label = ref_input.filename or ref_input.source_key
     structural_notes: list[str] = []
 

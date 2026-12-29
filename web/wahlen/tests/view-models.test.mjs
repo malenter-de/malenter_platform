@@ -478,6 +478,36 @@ test("buildPlacesTable appends reference area rows on matching counting basis an
 	assert.ok(tableEn);
 	const refRowsEn = tableEn.rows.filter((r) => r.kind === "reference");
 	assert.equal(refRowsEn[1].label, "Republic, ballot box");
+
+	// Older ballots print the alliance's name themselves; the larger area's sum has no party key.
+	const older = structuredClone(detail);
+	for (const contests of [older.result, older.ballot_box_result]) {
+		for (const opt of contests.flatMap((c) => c.options).filter((o) => o.party_key === "cdu")) {
+			opt.printed_name = "CDU/CSU";
+			opt.printed_short = "CDU/CSU";
+		}
+	}
+	const allianceSum = older.references[1].ballot_box_result[0].options.find((o) => o.printed_short === "CDU/CSU");
+	allianceSum.party_key = null;
+	const olderTable = buildPlacesTable(older, pickLeadingContest(older), catalogue.parties, "de");
+	assert.ok(olderTable);
+	const olderIdx = olderTable.parties.findIndex((c) => c.shortName === "CDU/CSU");
+	const olderCell = olderTable.rows.filter((r) => r.kind === "reference")[1].cells[olderIdx];
+	assert.equal(olderCell.rawVotes, allianceSum.votes);
+	assert.equal(olderCell.subLabel, undefined);
 	const csvEn = decodeURIComponent(tableEn.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(csvEn.split("\r\n")[0], /CDU\/CSU \(%\),CDU\/CSU \(votes\)/);
+});
+
+test("a vote counted for the municipality only gives no table of empty places", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+	const first = detail.result.find((c) => c.kind === "first_vote");
+	const second = detail.result.find((c) => c.kind === "second_vote");
+	assert.ok(first && second);
+	for (const place of detail.places) place.contests = place.contests.filter((c) => c.kind !== "first_vote");
+	assert.equal(buildPlacesTable(detail, first, catalogue.parties, "de"), null);
+	assert.ok(buildPlacesTable(detail, second, catalogue.parties, "de"));
 });

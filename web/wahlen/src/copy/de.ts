@@ -310,6 +310,7 @@ export const de = {
 		turnoutWithoutPostalNote:
 			"Diese Quelle weist keine Briefwahlstimmen aus; eine Gesamt-Wahlbeteiligung wird daher nicht genannt.",
 		placesHeading: "In den Orten",
+		placesEmptyContest: "Diese Stimmen liegen nur für die ganze Gemeinde vor, nicht nach Orten.",
 		placesEmpty:
 			"Für diese Wahl liegen in dieser Veröffentlichung keine Ergebnisse nach Orten oder Wahlbezirken vor – nur das Gesamtergebnis der Gemeinde.",
 		placesUnresolved:

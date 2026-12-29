@@ -200,7 +200,14 @@ const csvIncludesFoldedSegments = placesModel?.csvIncludesFolded
 	: undefined;
 const placesEmptySegments =
 	!placesModel && activeContest
-		? annotateTextWithTerms(hasUnresolvedDistricts ? t.election.placesUnresolved : t.election.placesEmpty, termTracker)
+		? annotateTextWithTerms(
+				detail.places.length > 0
+					? t.election.placesEmptyContest
+					: hasUnresolvedDistricts
+						? t.election.placesUnresolved
+						: t.election.placesEmpty,
+				termTracker,
+			)
 		: undefined;
 
 const resultCardHeading =

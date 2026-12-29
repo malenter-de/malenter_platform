@@ -1,6 +1,6 @@
-"""Real-archive proof tests for Malente elections since 2002.
+"""Real-archive proof tests for Malente elections (Bundestag from 1980, others from 2005/2008/2009).
 
-Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` (and for the full 25-election
+Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` (and for the full 31-election
 freeze, the state and local archive environment variables) are unset. When set,
 freezes ``instances/malente`` against all six real archives, verifies every
 frozen JSON file against ``spec/api/wahlen.openapi.yaml``, proves
@@ -34,6 +34,12 @@ _NUMS_RE = re.compile(
     r"read\b[^|]*?(?P<entitled>[\d,]+)\s*/\s*(?P<voters>[\d,]+)\s*/\s*(?P<valid>[\d,]+)"
 )
 _FILE_TO_SLUG = {
+    "btw80_wbz.zip": "bundestagswahl-1980",
+    "btw83_wbz.zip": "bundestagswahl-1983",
+    "btw87_wbz.zip": "bundestagswahl-1987",
+    "btw90_wbz.zip": "bundestagswahl-1990",
+    "btw94_wbz.zip": "bundestagswahl-1994",
+    "btw98_wbz.zip": "bundestagswahl-1998",
     "btw02_wbz.zip": "bundestagswahl-2002",
     "btw05_wbz.zip": "bundestagswahl-2005",
     "btw09_wbz.zip": "bundestagswahl-2009",
@@ -62,7 +68,7 @@ _FILE_TO_SLUG = {
 }
 
 
-def _expected_all_25() -> dict[str, tuple[int, int, int]]:
+def _expected_all_31() -> dict[str, tuple[int, int, int]]:
     expected: dict[str, tuple[int, int, int]] = {}
     for line in RESEARCH_NOTE.read_text(encoding="utf-8").splitlines():
         nums = _NUMS_RE.search(line)
@@ -76,7 +82,7 @@ def _expected_all_25() -> dict[str, tuple[int, int, int]]:
                     int(nums.group("valid").replace(",", "")),
                 )
                 break
-    assert len(expected) == 25, f"expected 25 elections in research note, got {sorted(expected)}"
+    assert len(expected) == 31, f"expected 31 elections in research note, got {sorted(expected)}"
     return expected
 
 
@@ -141,15 +147,15 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert time.monotonic() - started < 180.0
     written2 = freeze_instance(MALENTE_INSTANCE, archives, out2)
 
-    # 25 elections + 6 histories + 9 places + 7 top-level files = 47 JSON files
-    assert len(written1) == 47
+    # 31 elections + 6 histories + 9 places + 7 top-level files = 53 JSON files
+    assert len(written1) == 53
     assert [p.relative_to(out1) for p in written1] == [p.relative_to(out2) for p in written2]
     for p1, p2 in zip(written1, written2, strict=True):
         assert p1.read_bytes() == p2.read_bytes()
 
     _validate_all_frozen_files(out1, wahlen_validator)
 
-    expected = _expected_all_25()
+    expected = _expected_all_31()
     base = out1 / "v1" / "elections" / MALENTE_ARS
 
     coming = json.loads((base / "coming.json").read_text(encoding="utf-8"))
@@ -163,16 +169,25 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert direct_votes["petitions"] == []
     assert len(direct_votes["rules"]) == 2
 
-    municipality_only = {"gemeindewahl-2008", "kreiswahl-2013"}
+    municipality_only = {"bundestagswahl-1980", "gemeindewahl-2008", "kreiswahl-2013"}
+    unresolved_places = {"bundestagswahl-1990"}
+    uncompared_ref_slugs = {
+        "bundestagswahl-1980",
+        "bundestagswahl-1983",
+        "bundestagswahl-1987",
+        "bundestagswahl-1990",
+        "bundestagswahl-1994",
+        "bundestagswahl-1998",
+        "europawahl-2009",
+    }
     for slug, (exp_ent, exp_vot, exp_val) in expected.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
         lead = next(c for c in detail["result"] if c["leads"])
         t = lead["turnout"]
         assert (t["entitled"], t["voters"], t["valid"]) == (exp_ent, exp_vot, exp_val), slug
-        # The area total of Europe 2009 has no published figure to compare with yet.
         uncompared = {c["name"] for c in detail["checks"] if c.get("status") == "not_compared"}
         assert uncompared == (
-            {"reference_official_total"} if slug == "europawahl-2009" else set()
+            {"reference_official_total"} if slug in uncompared_ref_slugs else set()
         ), slug
         assert all(c["passed"] is True for c in detail["checks"] if c["name"] not in uncompared), (
             slug
@@ -180,9 +195,75 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         if slug in municipality_only:
             assert detail["election"]["coverage"] == "municipality", slug
             assert detail["places"] == [], slug
+        elif slug in unresolved_places:
+            assert detail["election"]["coverage"] == "districts", slug
+            assert detail["places"] == [], slug
         else:
             assert detail["election"]["coverage"] == "districts", slug
             assert len(detail["places"]) == 9, slug
+
+    # Historical Bundestag 1980-1998 checks: postal totals, no second_source, first-vote availability,
+    # CDU/CSU -> cdu, date-scoped DIE GRAUEN / FRAUEN, historical Germany scope notes, comparisons.
+    expected_postal_1980_1998 = {
+        "bundestagswahl-1980": 793,
+        "bundestagswahl-1983": 790,
+        "bundestagswahl-1987": 749,
+        "bundestagswahl-1990": 633,
+        "bundestagswahl-1994": 1035,
+        "bundestagswahl-1998": 1020,
+    }
+    prev_slug_map = {
+        "bundestagswahl-1980": None,
+        "bundestagswahl-1983": "bundestagswahl-1980",
+        "bundestagswahl-1987": "bundestagswahl-1983",
+        "bundestagswahl-1990": "bundestagswahl-1987",
+        "bundestagswahl-1994": "bundestagswahl-1990",
+        "bundestagswahl-1998": "bundestagswahl-1994",
+        "bundestagswahl-2002": "bundestagswahl-1998",
+    }
+    for slug, exp_postal in expected_postal_1980_1998.items():
+        detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
+        assert not any(c["name"] == "second_source" for c in detail["checks"]), slug
+        if slug == "bundestagswahl-1990":
+            assert not any(c["name"] == "places_complete" for c in detail["checks"]), slug
+        notes_de = " ".join(n["de"] for n in detail.get("notes", []))
+        notes_en = " ".join(n["en"] for n in detail.get("notes", []))
+        assert "Bundesarchiv" not in notes_de, slug
+        assert "zweite amtliche Datei" in notes_de and "No second official file" in notes_en, slug
+        lead = next(c for c in detail["result"] if c["leads"])
+        bb = next(c for c in detail["ballot_box_result"] if c["leads"])
+        assert lead["turnout"]["voters"] - bb["turnout"]["voters"] == exp_postal, slug
+        has_first = any(c["kind"] == "first_vote" for c in detail["result"])
+        assert has_first == (slug != "bundestagswahl-1987"), slug
+        for pl in detail["places"]:
+            assert not any(c["kind"] == "first_vote" for c in pl["contests"]), slug
+        cdu = next(o for o in lead["options"] if o["party_key"] == "cdu")
+        assert cdu["comparison"]["with"] == prev_slug_map[slug], slug
+        assert cdu["against"][0]["area_key"] == "000000000000", slug
+        assert cdu["against"][0]["name"] == "CDU/CSU", slug
+        ref_en = (detail["references"][0].get("reason") or {}).get("en", "")
+        if slug in ("bundestagswahl-1980", "bundestagswahl-1983", "bundestagswahl-1987"):
+            assert "ten West German states" in ref_en, slug
+        elif slug == "bundestagswahl-1990":
+            assert "separate five-percent thresholds" in ref_en, slug
+
+    btw87 = json.loads(
+        (base / "elections" / "bundestagswahl-1987.json").read_text(encoding="utf-8")
+    )
+    assert any(
+        o["party_key"] == "frauenpartei" and o["votes"] == 13 for o in btw87["result"][0]["options"]
+    )
+    btw90 = json.loads(
+        (base / "elections" / "bundestagswahl-1990.json").read_text(encoding="utf-8")
+    )
+    assert any(
+        o["party_key"] == "graue" and o["votes"] == 40 for o in btw90["result"][0]["options"]
+    )
+    btw02 = json.loads(
+        (base / "elections" / "bundestagswahl-2002.json").read_text(encoding="utf-8")
+    )
+    cdu02 = next(o for o in btw02["result"][0]["options"] if o["party_key"] == "cdu")
+    assert cdu02["comparison"]["with"] == "bundestagswahl-1998"
 
     # Second-source checks: full pass on 2021/2024/2025, partial with bilingual reason on 2017/2018
     for slug in ("bundestagswahl-2021", "europawahl-2024", "bundestagswahl-2025"):
@@ -288,9 +369,28 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         assert "Malente share" in kw["election"]["title"]["en"], slug
         assert kw.get("notes") and "Kreistag" in kw["notes"][0]["de"], slug
 
-    # Timmdorf has 23 district elections (all 25 except gw2008 and kw2013)
+    # Timmdorf has 27 district elections (all 31 except btw1980, btw1990, gw2008 and kw2013)
     timmdorf = json.loads((base / "places" / "timmdorf.json").read_text(encoding="utf-8"))
-    assert len(timmdorf["membership"]) == 23
+    assert len(timmdorf["membership"]) == 27
+    fed_kind = next(k for k in timmdorf["kinds"] if k["kind"] == "federal")
+    cdu_fed_pts = next(s["points"] for s in fed_kind["series"] if s["party"]["key"] == "cdu")
+    assert [p["election"] for p in cdu_fed_pts[:5]] == [
+        "bundestagswahl-1983",
+        "bundestagswahl-1987",
+        "bundestagswahl-1994",
+        "bundestagswahl-1998",
+        "bundestagswahl-2002",
+    ]
+    assert [p["joined"] for p in cdu_fed_pts[:5]] == [False, True, False, True, True]
+    assert "1990" in cdu_fed_pts[2]["break_reason"]["en"]
+    cdu_fed_first = next(
+        s["points"]
+        for s in fed_kind["series"]
+        if s["party"]["key"] == "cdu" and s["contest"] == "first_vote"
+    )
+    assert cdu_fed_first[0]["election"] == "bundestagswahl-2002"
+    assert "1983" in cdu_fed_first[0]["comparison"]["reason"]["de"]
+    assert "2002" in cdu_fed_first[0]["comparison"]["reason"]["en"]
     assert all(
         isinstance(m["evidence"], dict) and m["evidence"]["de"] for m in timmdorf["membership"]
     )

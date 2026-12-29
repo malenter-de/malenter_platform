@@ -390,10 +390,15 @@ def verify_loaded_matches_instance(
             None if row[16] is None else str(row[16]),
         )
 
+    state_prefix = cfg.area.ars.strip()[:2] or None
     for inp in inputs:
         active_for_inp = active_by_slug.get(inp.slug)
         try:
-            mapped = cfg.parties.for_election(inp.kind).map_contests(
+            mapped = cfg.parties.for_election(
+                inp.kind,
+                state_prefix=state_prefix,
+                election_date=inp.election_date,
+            ).map_contests(
                 inp.contests,
                 election=inp.slug,
                 active_positions=active_for_inp,

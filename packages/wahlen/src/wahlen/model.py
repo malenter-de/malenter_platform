@@ -1,8 +1,7 @@
 """Plain frozen row types and reading adapter for ``wahlen``.
 
-All core rules in ``places``, ``parties``, ``checks`` and ``answers`` operate
-on these plain frozen dataclasses so that later database loaders and release
-pipelines can supply the exact same row shapes without changing any rule.
+Core rules in ``places``, ``parties``, ``checks`` and ``answers`` operate on these
+plain frozen dataclasses so loaders and release pipelines share the exact same shapes.
 """
 
 from __future__ import annotations
@@ -98,6 +97,7 @@ class GapDef:
     to_date: date
     missing: GapMissing
     note: BilingualText
+    contest: ContestKind | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Serialise to the OpenAPI ``Gap`` schema."""

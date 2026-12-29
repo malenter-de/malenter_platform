@@ -534,6 +534,7 @@ export function buildPartyRowsModel(params: {
 				const aliases = sparkRefAliasesByParty.get(partyKey)?.get(rs.area.key);
 				if (!aliases) continue;
 				for (const refAlias of aliases) {
+					if (refAlias === ownLabel) continue;
 					const part = fill(fr.legendSparklineAliasItem, { own: ownLabel, ref: refAlias });
 					if (!aliasParts.includes(part)) aliasParts.push(part);
 				}

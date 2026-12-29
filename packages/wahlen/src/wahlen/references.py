@@ -70,12 +70,45 @@ class ElectionKindReferenceRule:
 
 
 @dataclass(frozen=True)
+class ReferenceScopeNote:
+    """Historical scope or electoral-rule note for one reference area and period."""
+
+    area_key: str
+    election_kind: ElectionKind
+    from_date: date | None
+    to_date: date | None
+    note: BilingualText
+
+    def matches(self, area_key: str, election_kind: ElectionKind, election_date: date) -> bool:
+        """Return whether this note applies to ``(area_key, election_kind, election_date)``."""
+        if self.area_key != area_key or self.election_kind != election_kind:
+            return False
+        if self.from_date is not None and election_date < self.from_date:
+            return False
+        return self.to_date is None or election_date <= self.to_date
+
+
+@dataclass(frozen=True)
 class ReferenceRegistry:
     """Package-level mapping from election kinds and municipality keys to reference areas."""
 
     country: ReferenceAreaDef
     states_by_prefix: Mapping[str, ReferenceAreaDef]
     rules_by_kind: Mapping[ElectionKind, ElectionKindReferenceRule]
+    scope_notes: tuple[ReferenceScopeNote, ...] = ()
+
+    def scope_notes_for(
+        self,
+        area_key: str,
+        election_kind: ElectionKind,
+        election_date: date,
+    ) -> tuple[BilingualText, ...]:
+        """Return matching historical scope notes for ``(area_key, election_kind, election_date)``."""
+        return tuple(
+            entry.note
+            for entry in self.scope_notes
+            if entry.matches(area_key, election_kind, election_date)
+        )
 
     def state_for_municipality(self, ars: str) -> ReferenceAreaDef | None:
         """Derive the federal state from a municipality's official key."""
@@ -262,6 +295,12 @@ class PreparedReference:
         }
 
 
+def _parse_optional_iso_date(val: Any) -> date | None:
+    if val is None:
+        return None
+    return val if isinstance(val, date) else date.fromisoformat(str(val))
+
+
 def _parse_bilingual(raw: Any, path: Path, field: str) -> BilingualText:
     if not isinstance(raw, Mapping):
         raise field_error(path, field, "must be a table with 'de' and 'en'")
@@ -336,10 +375,37 @@ def parse_reference_registry(raw: Mapping[str, Any], path: Path) -> ReferenceReg
             pending_reason=pending_reason,
         )
 
+    notes_raw = raw.get("reference_notes", [])
+    if not isinstance(notes_raw, list):
+        raise field_error(path, "reference_notes", "must be a list of tables")
+    scope_notes: list[ReferenceScopeNote] = []
+    for idx, item in enumerate(notes_raw):
+        p = f"reference_notes[{idx}]"
+        if not isinstance(item, Mapping):
+            raise field_error(path, p, "must be a table")
+        area_key = require_non_empty_str(item, "area_key", path, f"{p}.area_key")
+        kind_raw = require_non_empty_str(item, "election_kind", path, f"{p}.election_kind")
+        if kind_raw not in ELECTION_KINDS:
+            raise field_error(path, f"{p}.election_kind", f"unknown election kind {kind_raw!r}")
+        from_d = _parse_optional_iso_date(item.get("from"))
+        to_d = _parse_optional_iso_date(item.get("to"))
+        if from_d is not None and to_d is not None and to_d < from_d:
+            raise field_error(path, f"{p}.to", f"({to_d}) precedes from ({from_d})")
+        scope_notes.append(
+            ReferenceScopeNote(
+                area_key=area_key,
+                election_kind=cast("ElectionKind", kind_raw),
+                from_date=from_d,
+                to_date=to_d,
+                note=_parse_bilingual(item.get("note"), path, f"{p}.note"),
+            )
+        )
+
     return ReferenceRegistry(
         country=country,
         states_by_prefix=states_by_prefix,
         rules_by_kind=rules_by_kind,
+        scope_notes=tuple(scope_notes),
     )
 
 

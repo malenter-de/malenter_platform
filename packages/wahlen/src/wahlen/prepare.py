@@ -209,7 +209,11 @@ def _municipality_contests_for_election(
         all_postal = [u for u in election.units if u.kind == "postal"]
         bb_units = all_bb if any(u.kind == "ballot_box" for u in u_with) else []
         part_units = all_parts if any(u.kind == "municipality_part" for u in u_with) else []
-        postal_units = all_postal if any(u.kind == "postal" for u in u_with) else []
+        postal_units = (
+            all_postal
+            if any(u.kind == "postal" for u in u_with)
+            else [u for u in t_with if u.kind == "postal"]
+        )
         total_units = [u for u in (*u_with, *t_with) if u.kind == "total"]
 
         def _agg(
@@ -267,6 +271,8 @@ def prepare_wahlen_data(
     used_party_keys: set[str] = set()
     elections_with_seats: list[ElectionInput] = []
 
+    state_prefix = area.ars.strip()[:2] or None
+
     for election in ordered_inputs:
         checks = run_election_checks(
             election,
@@ -274,9 +280,14 @@ def prepare_wahlen_data(
             party_registry=party_registry,
             accepted_checks=accepted_checks,
             official_totals=official_totals,
+            state_prefix=state_prefix,
         )
         active_by_contest = active_positions_map(election)
-        option_party_map = party_registry.for_election(election.kind).map_contests(
+        option_party_map = party_registry.for_election(
+            election.kind,
+            state_prefix=state_prefix,
+            election_date=election.election_date,
+        ).map_contests(
             election.contests,
             election=election.slug,
             active_positions=active_by_contest,
@@ -285,6 +296,7 @@ def prepare_wahlen_data(
             election,
             option_party_map,
             party_registry=party_registry,
+            state_prefix=state_prefix,
         )
         if seats is not None and election.seats is None:
             elections_with_seats.append(replace(election, seats=seats))
@@ -398,6 +410,9 @@ def prepare_wahlen_data(
                 ref_in,
                 party_registry,
                 source_id=source_id_by_sha.get(ref_in.sha256, ref_in.source_key),
+                scope_notes=ref_reg.scope_notes_for(
+                    ref_in.area.key, ref_in.election_kind, ref_in.election_date
+                ),
             )
             for ref_in in sorted(
                 election.references,

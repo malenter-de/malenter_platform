@@ -120,3 +120,19 @@ reason = { de = "Für einen Volksentscheid gibt es kein bundesweites Vergleichse
 [election_kind_reference.municipal_referendum]
 level = "none"
 reason = { de = "Für einen Bürgerentscheid gibt es kein übergeordnetes Vergleichsergebnis: Jede Gemeinde stimmt über ihre eigene Frage ab.", en = "There is no higher-level comparison for a municipal referendum: each municipality votes on its own question." }
+
+# Historical scope notes for reference areas when territorial coverage or
+# electoral rules differed from today (attached to ElectionReference.reason).
+[[reference_notes]]
+area_key = "000000000000"
+election_kind = "federal"
+from = 1957-01-01
+to = 1990-10-02
+note = { de = "Das Vergleichsgebiet umfasst das frühere Bundesgebiet ohne Berlin (zehn westdeutsche Länder vor der Wiedervereinigung).", en = "The comparison area covers the former West German federal territory excluding Berlin (ten West German states before reunification)." }
+
+[[reference_notes]]
+area_key = "000000000000"
+election_kind = "federal"
+from = 1990-12-02
+to = 1990-12-02
+note = { de = "Erste gesamtdeutsche Bundestagswahl mit getrennten Wahlgebieten West und Ost (getrennte Fünf-Prozent-Hürden) und teils eigenen Landeslisten (GRÜNE im Westen, B90/Gr im Osten).", en = "First all-German Bundestag election with separate West and East electoral territories (separate five-percent thresholds) and partly distinct state lists (GRÜNE in the West, B90/Gr in the East)." }

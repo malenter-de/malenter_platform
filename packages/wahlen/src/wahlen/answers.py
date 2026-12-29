@@ -35,8 +35,10 @@ from wahlen.math_rules import (
     REASON_PLACE_MISSING_PREV,
     REASON_UNIT_NOT_COMPARED,
     comparison_refusal_reason,
+    gap_covering,
 )
 from wahlen.model import SourceMeta
+from wahlen.parties import is_person_election
 from wahlen.places import place_break_between
 from wahlen.prepare import (
     PreparedElection,
@@ -141,6 +143,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
     bb_own_refusal = pe.anomalies.ballot_box_extra_refusal() or (
         REASON_COUNTED_WITH_OTHER if pe.anomalies.counted_with_other_global else None
     )
+    names_persons = is_person_election(pe.election.kind)
 
     result_out = [
         _serialize_contest(
@@ -164,14 +167,30 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     prev_date=prev_el.election.election_date,
                     curr_date=pe.election.election_date,
                     place_level=False,
+                    contest=agg.contest.kind,
                 )
                 if prev_el is not None and agg.contest.kind in prev_res
-                else None
+                else (
+                    g.note
+                    if prev_el is not None
+                    and (
+                        g := gap_covering(
+                            data.gaps,
+                            pe.election.kind,
+                            prev_el.election.election_date,
+                            place_level=False,
+                            contest=agg.contest.kind,
+                        )
+                    )
+                    is not None
+                    else None
+                )
             ),
             missing_prev_reason=REASON_FIRST_ELECTION,
             include_against=True,
             references=pe.references,
             own_against_refusal=muni_own_refusal,
+            names_persons=names_persons,
         )
         for agg in pe.result_contests
     ]
@@ -200,15 +219,31 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     prev_date=prev_el.election.election_date,
                     curr_date=pe.election.election_date,
                     place_level=True,
+                    contest=agg.contest.kind,
                 )
                 if prev_el is not None
                 and (agg.contest.kind in prev_bb or agg.contest.kind in prev_res)
-                else None
+                else (
+                    g.note
+                    if prev_el is not None
+                    and (
+                        g := gap_covering(
+                            data.gaps,
+                            pe.election.kind,
+                            prev_el.election.election_date,
+                            place_level=True,
+                            contest=agg.contest.kind,
+                        )
+                    )
+                    is not None
+                    else None
+                )
             ),
             missing_prev_reason=REASON_FIRST_ELECTION,
             include_against=True,
             references=pe.references,
             own_against_refusal=bb_own_refusal,
+            names_persons=names_persons,
         )
         for agg in pe.ballot_box_contests
     ]
@@ -274,11 +309,27 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                                 prev_date=prev_el.election.election_date,
                                 curr_date=pe.election.election_date,
                                 place_level=True,
+                                contest=agg.contest.kind,
                             )
                             if prev_el is not None
                             and prev_pp is not None
                             and agg.contest.kind in prev_pp_c
-                            else None
+                            else (
+                                g.note
+                                if prev_el is not None
+                                and prev_pp is not None
+                                and (
+                                    g := gap_covering(
+                                        data.gaps,
+                                        pe.election.kind,
+                                        prev_el.election.election_date,
+                                        place_level=True,
+                                        contest=agg.contest.kind,
+                                    )
+                                )
+                                is not None
+                                else None
+                            )
                         ),
                         missing_prev_reason=missing_reason,
                         include_against=True,
@@ -297,6 +348,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                         municipality_against_refusal=(
                             bb_own_refusal if agg.basis == "ballot_box" else muni_own_refusal
                         ),
+                        names_persons=names_persons,
                     )
                     for agg in pp.contests
                 ],

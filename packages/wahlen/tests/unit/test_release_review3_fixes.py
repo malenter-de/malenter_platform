@@ -16,6 +16,7 @@ import pytest
 
 from malenter.instance import load_instance
 from malenter.release import ReleaseError
+from wahlen._load_meta import has_own_area
 from wahlen._release_rows import build_unit_keys
 from wahlen.instance import ElectionsInstanceConfig, ElectionSourceDecl, load_elections_instance
 from wahlen.load import load_election_input
@@ -201,6 +202,28 @@ def test_m2_build_unit_keys_gives_municipality_part_its_own_key_form() -> None:
     assert keys == {
         1: f"{ars}:kreiswahl-2013:part:1",
         2: f"{ars}:kreiswahl-2013:part:2",
+    }
+
+
+def test_printed_postal_row_without_a_number_is_the_municipality_itself() -> None:
+    """A file that prints the municipality's postal votes on a row of their own gives no district."""
+    ars = "010550028028"
+    slug = "bundestagswahl-1980"
+    assert not has_own_area("postal", "")
+    assert not has_own_area("ballot_box", " ")
+    assert not has_own_area("municipality_part", "3")
+    assert has_own_area("postal", "901")
+    keys = build_unit_keys(
+        [
+            (1, ars, slug, ars, 1, True, "total", None, ""),
+            (2, ars, slug, ars, 2, True, "postal", None, ""),
+            (3, ars, slug, f"{ars}:{slug}:postal:901", 3, True, "postal", None, "901"),
+        ]
+    )
+    assert keys == {
+        1: f"{ars}:{slug}:total",
+        2: f"{ars}:{slug}:total:2",
+        3: f"{ars}:{slug}:postal:901",
     }
 
 
