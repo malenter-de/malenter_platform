@@ -20,8 +20,16 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 WAHLEN_SRC = REPO_ROOT / "packages" / "wahlen" / "src" / "wahlen"
 ELECTION_FILES_TOTALS = (
     REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "area_totals.py",
-    REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "_federal_totals_acc.py",
+    REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "_totals_acc.py",
     REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "federal_totals.py",
+    REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "state_totals.py",
+    REPO_ROOT
+    / "packages"
+    / "election_files"
+    / "src"
+    / "election_files"
+    / "state_workbook_totals.py",
+    REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "wahlen_sh_totals.py",
 )
 
 _MUNICIPALITIES = (

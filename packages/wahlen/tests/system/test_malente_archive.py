@@ -191,6 +191,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         "bundestagswahl-1994",
         "bundestagswahl-1998",
         "europawahl-2009",
+        "landtagswahl-2022",
     }
     for slug, (exp_ent, exp_vot, exp_val) in expected.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
@@ -430,12 +431,14 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         isinstance(m["evidence"], dict) and m["evidence"]["de"] for m in timmdorf["membership"]
     )
     state_kind = next(k for k in timmdorf["kinds"] if k["kind"] == "state")
+    assert {s["contest"] for s in state_kind["series"]} == {"second_vote", "first_vote"}
     cdu_state_pts = next(
         s["points"]
         for s in state_kind["series"]
         if s["party"]["key"] == "cdu" and s["contest"] == "second_vote"
     )
     assert [p["election"] for p in cdu_state_pts] == [
+        "landtagswahl-1996",
         "landtagswahl-2000",
         "landtagswahl-2005",
         "landtagswahl-2009",
@@ -448,10 +451,70 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         "all",
         "all",
         "all",
+        "all",
         "ballot_box",
         "all",
     ]
-    assert [p["joined"] for p in cdu_state_pts] == [False, True, True, True, False, False]
+    assert [p["joined"] for p in cdu_state_pts] == [False, True, True, True, True, False, False]
+
+    # Statewide Schleswig-Holstein references on all 7 state elections, CDU vs CDU, single->second_vote
+    state_slugs = (
+        "landtagswahl-1996",
+        "landtagswahl-2000",
+        "landtagswahl-2005",
+        "landtagswahl-2009",
+        "landtagswahl-2012",
+        "landtagswahl-2017",
+        "landtagswahl-2022",
+    )
+    for slug in state_slugs:
+        st_el = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
+        assert st_el["references_reason"] is None, slug
+        assert len(st_el["references"]) == 1, slug
+        assert st_el["references"][0]["area"]["level"] == "state", slug
+        assert st_el["references"][0]["area"]["key"] == "010000000000", slug
+        lead_st = next(c for c in st_el["result"] if c["leads"])
+        cdu_st = next(o for o in lead_st["options"] if o["party_key"] == "cdu")
+        assert cdu_st["against"][0]["area_key"] == "010000000000", slug
+        assert cdu_st["against"][0]["name"] == "CDU", slug
+        assert cdu_st["against"][0]["reason"] is None, slug
+    ltw96 = json.loads((base / "elections" / "landtagswahl-1996.json").read_text(encoding="utf-8"))
+    assert ltw96["result"][0]["kind"] == "single"
+    expected_cont_de = (
+        "Bis 1996 hatte man eine Stimme, seit 2000 zwei. Verglichen wird mit der Zweitstimme."
+    )
+    assert any(n["de"] == expected_cont_de for n in ltw96.get("notes", []))
+    ltw00 = json.loads((base / "elections" / "landtagswahl-2000.json").read_text(encoding="utf-8"))
+    assert any(n["de"] == expected_cont_de for n in ltw00.get("notes", []))
+    sec00 = next(c for c in ltw00["result"] if c["kind"] == "second_vote")
+    assert next(o for o in sec00["options"] if o["party_key"] == "cdu")["comparison"]["with"] == (
+        "landtagswahl-1996"
+    )
+    first00 = next(c for c in ltw00["result"] if c["kind"] == "first_vote")
+    assert first00["options"][0]["comparison"]["with"] is None
+    hist_state = json.loads((base / "history" / "state.json").read_text(encoding="utf-8"))
+    assert any(n["de"] == expected_cont_de for n in hist_state.get("notes", []))
+    assert {s["contest"] for s in hist_state["series"]} == {"second_vote", "first_vote"}
+    hist_cdu_pts = next(
+        s["points"]
+        for s in hist_state["series"]
+        if s["party"]["key"] == "cdu" and s["contest"] == "second_vote"
+    )
+    assert hist_cdu_pts[0]["source_contest"] == "single"
+    assert "source_contest" not in hist_cdu_pts[1]
+    assert len(hist_state["reference_series"]) == 1
+    assert hist_state["reference_series"][0]["area"]["key"] == "010000000000"
+    ref_cdu_pts = next(
+        s["points"]
+        for s in hist_state["reference_series"][0]["series"]
+        if s["party"]["key"] == "cdu" and s["contest"] == "second_vote"
+    )
+    assert [p["election"] for p in ref_cdu_pts] == list(state_slugs)
+    assert ref_cdu_pts[0]["source_contest"] == "single"
+    assert "source_contest" not in ref_cdu_pts[1]
+    assert any(n["de"] == expected_cont_de for n in state_kind.get("notes", []))
+    assert cdu_state_pts[0]["source_contest"] == "single"
+    assert "source_contest" not in cdu_state_pts[1]
 
     muni_kind = next(k for k in timmdorf["kinds"] if k["kind"] == "municipal_council")
     cdu_muni_pts = next(s["points"] for s in muni_kind["series"] if s["party"]["key"] == "cdu")

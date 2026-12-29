@@ -59,6 +59,7 @@ from election_files.reading import (
     UnknownColumnError,
     ZipLimitError,
 )
+from election_files.state_totals import total_state_workbook, total_wahlen_sh_csv
 from election_files.state_workbook import read_state_workbook
 from election_files.wahlen_sh_csv import read_wahlen_sh_csv
 from election_files.zip_io import DEFAULT_MAX_MEMBER_BYTES
@@ -122,4 +123,6 @@ __all__ = [
     "reading_to_dict",
     "reading_to_json",
     "total_federal_zip",
+    "total_state_workbook",
+    "total_wahlen_sh_csv",
 ]

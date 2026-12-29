@@ -187,6 +187,19 @@ export function distinctSeriesContests(series: readonly PartySeries[]): PartySer
 	return SERIES_CONTEST_PRECEDENCE.filter((c) => present.has(c));
 }
 
+/**
+ * The notes of a kind, only for the contest whose line runs across a change of the ballot
+ * (a point counted from another contest): on the other contests the notes would be untrue.
+ */
+export function seriesContestNotes<N>(
+	notes: readonly N[] | undefined,
+	series: readonly PartySeries[],
+	contest: PartySeries["contest"],
+): readonly N[] {
+	const continued = series.some((s) => s.contest === contest && s.points.some((p) => p.source_contest !== undefined));
+	return continued ? (notes ?? []) : [];
+}
+
 export function placePath(
 	locale: Locale,
 	slug: string,

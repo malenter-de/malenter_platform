@@ -15,12 +15,43 @@ figure. Imports nothing of this project.
 from __future__ import annotations
 
 import json
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 _FIGURES = ("entitled", "with_card", "voters", "invalid", "valid")
 # A postal district has no register of its own: these are null there, not missing.
 _NOT_POSTAL = ("entitled", "with_card")
+_ELECTION_KINDS_TOML = (
+    Path(__file__).resolve().parents[2] / "src" / "wahlen" / "data" / "election_kinds.toml"
+)
+
+
+def _load_contest_continuations() -> dict[tuple[str, str], str]:
+    """Map ``(election_kind, to_contest) -> from_contest`` from package data."""
+    if not _ELECTION_KINDS_TOML.is_file():
+        return {}
+    raw = tomllib.loads(_ELECTION_KINDS_TOML.read_text("utf-8"))
+    return {
+        (entry["election_kind"], entry["to_contest"]): entry["from_contest"]
+        for entry in raw.get("contest_continuation", ())
+    }
+
+
+def _match_contest(
+    contests: list[dict],
+    contest_kind: str,
+    election_kind: str | None,
+    continuations: dict[tuple[str, str], str],
+) -> dict | None:
+    direct = next((c for c in contests if c["kind"] == contest_kind), None)
+    if direct is not None:
+        return direct
+    if election_kind is not None:
+        prev_kind = continuations.get((election_kind, contest_kind))
+        if prev_kind is not None:
+            return next((c for c in contests if c["kind"] == prev_kind), None)
+    return None
 
 
 @dataclass
@@ -127,47 +158,68 @@ def _same(outcome: Sum, label: str, said: object, source: object) -> None:
         outcome.differences.append(f"{label}: says {said}, the election answer {source}")
 
 
-def _series(outcome: Sum, label: str, series: list[dict], contests_of) -> None:
+def _series(
+    outcome: Sum,
+    label: str,
+    series: list[dict],
+    contests_of,
+    *,
+    election_kind: str | None = None,
+    continuations: dict[tuple[str, str], str] | None = None,
+) -> None:
     """Party series against the options of the contests ``contests_of(election)`` returns."""
+    cont = {} if continuations is None else continuations
     for line in series:
         key = line["party"]["key"]
         for point in line["points"]:
-            option = next(
-                (
-                    o
-                    for c in contests_of(point["election"])
-                    if c["kind"] == line["contest"]
-                    for o in c["options"]
-                    if o["party_key"] == key
-                ),
-                {},
+            target_contest = point.get("source_contest") or line["contest"]
+            matched = _match_contest(
+                contests_of(point["election"]), target_contest, election_kind, cont
+            )
+            option = (
+                next((o for o in matched["options"] if o["party_key"] == key), {})
+                if matched is not None
+                else {}
             )
             where = f"{label} {point['election']} {line['contest']} {key}"
             _same(outcome, f"{where} votes", point["votes"], option.get("votes"))
             _same(outcome, f"{where} share", point["share_percent"], option.get("share_percent"))
 
 
-def _reference_series(outcome: Sum, label: str, ref_series_list: list[dict], refs_of) -> None:
+def _reference_series(
+    outcome: Sum,
+    label: str,
+    ref_series_list: list[dict],
+    refs_of,
+    *,
+    election_kind: str | None = None,
+    continuations: dict[tuple[str, str], str] | None = None,
+) -> None:
     """Reference series against ``ElectionDetail.references[]`` on the matching basis."""
+    cont = {} if continuations is None else continuations
     for entry in ref_series_list:
         area_key = entry["area"]["key"]
         for line in entry["series"]:
             key = line["party"]["key"]
             for point in line["points"]:
                 contests = refs_of(point["election"], area_key, point["basis"])
-                option = next(
-                    (
-                        o
-                        for c in contests
-                        if c["kind"] == line["contest"]
-                        for o in c["options"]
-                        if o["party_key"] == key
-                        or (
-                            o.get("alliance_key") is not None
-                            and point.get("printed_name") == o.get("printed_short")
-                        )
-                    ),
-                    {},
+                target_contest = point.get("source_contest") or line["contest"]
+                matched = _match_contest(contests, target_contest, election_kind, cont)
+                option = (
+                    next(
+                        (
+                            o
+                            for o in matched["options"]
+                            if o["party_key"] == key
+                            or (
+                                o.get("alliance_key") is not None
+                                and point.get("printed_name") == o.get("printed_short")
+                            )
+                        ),
+                        {},
+                    )
+                    if matched is not None
+                    else {}
                 )
                 where = f"{label} ref {area_key} {point['election']} {line['contest']} {key}"
                 _same(outcome, f"{where} votes", point["votes"], option.get("votes"))
@@ -215,11 +267,25 @@ def check_repeats(answers: Path) -> list[Sum]:
                 return ref["result"]
             return []
 
+        continuations = _load_contest_continuations()
         for path in sorted((area / "history").glob("*.json")):
             history, outcome = load(path), Sum(f"history/{path.stem}")
-            _series(outcome, outcome.slug, history["series"], municipality)
+            el_kind = history.get("kind")
+            _series(
+                outcome,
+                outcome.slug,
+                history["series"],
+                municipality,
+                election_kind=el_kind,
+                continuations=continuations,
+            )
             _reference_series(
-                outcome, outcome.slug, history.get("reference_series", ()), ref_contests
+                outcome,
+                outcome.slug,
+                history.get("reference_series", ()),
+                ref_contests,
+                election_kind=el_kind,
+                continuations=continuations,
             )
             _turnouts(outcome, outcome.slug, history["turnout"]["points"], municipality)
             for entry in history["seats"]:
@@ -235,7 +301,7 @@ def check_repeats(answers: Path) -> list[Sum]:
             _turnouts(outcome, outcome.slug, series["points"], municipality)
         outcomes.append(outcome)
         for path in sorted((area / "places").glob("*.json")):
-            outcomes.append(_check_place(load(path), elections))
+            outcomes.append(_check_place(load(path), elections, continuations))
         outcome = Sum("places")
         for place in load(area / "places.json")["places"]:
             here = _place(elections[place["entitled_in"]], place["slug"])
@@ -254,7 +320,11 @@ def _place(answer: dict, slug: str) -> dict:
     return next((p for p in answer["places"] if p["slug"] == slug), {"contests": [], "basis": None})
 
 
-def _check_place(place: dict, elections: dict) -> Sum:
+def _check_place(
+    place: dict,
+    elections: dict,
+    continuations: dict[tuple[str, str], str] | None = None,
+) -> Sum:
     slug = place["slug"]
     outcome = Sum(f"places/{slug}")
 
@@ -283,8 +353,30 @@ def _check_place(place: dict, elections: dict) -> Sum:
         return []
 
     for kind in place["kinds"]:
-        _series(outcome, outcome.slug, kind["series"], here)
-        _series(outcome, f"{outcome.slug} municipality", kind["municipality_series"], around)
-        _reference_series(outcome, outcome.slug, kind.get("reference_series", ()), ref_for_place)
+        el_kind = kind.get("kind")
+        _series(
+            outcome,
+            outcome.slug,
+            kind["series"],
+            here,
+            election_kind=el_kind,
+            continuations=continuations,
+        )
+        _series(
+            outcome,
+            f"{outcome.slug} municipality",
+            kind["municipality_series"],
+            around,
+            election_kind=el_kind,
+            continuations=continuations,
+        )
+        _reference_series(
+            outcome,
+            outcome.slug,
+            kind.get("reference_series", ()),
+            ref_for_place,
+            election_kind=el_kind,
+            continuations=continuations,
+        )
         _turnouts(outcome, outcome.slug, kind["turnout"]["points"], here)
     return outcome

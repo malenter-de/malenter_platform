@@ -220,8 +220,99 @@ def total_federal_zip_sandboxed(
     )
 
 
+def total_state_workbook_sandboxed(
+    path: Path,
+    *,
+    area_key_prefix: str | None = None,
+    publisher_url: str | None = None,
+    max_member_bytes: int | None = None,
+    state_prefix: str | None = None,
+    intake_exceptions: Sequence[IntakeException] = (),
+    limits: SandboxLimits | None = None,
+) -> AreaTotals:
+    """Sum one statistical-office polling-district workbook inside ``malenter.sandbox``."""
+    suffix = path.suffix.lower()
+    if suffix not in {".xls", ".xlsx"}:
+        preflight_file(path, exceptions=intake_exceptions)
+        raise ElectionFileError(
+            f"Unsupported state workbook extension {path.suffix!r} for {path.name}"
+        )
+    kind = "xls" if suffix == ".xls" else "xlsx"
+    kwargs: dict[str, Any] = {
+        "area_key_prefix": area_key_prefix,
+        "publisher_url": publisher_url,
+        "state_prefix": state_prefix,
+    }
+    if max_member_bytes is not None:
+        kwargs["max_member_bytes"] = max_member_bytes
+    effective_limits = limits if limits is not None else DEFAULT_LIMITS
+    return run_reader_in_sandbox(
+        path,
+        "election_files.state_workbook_totals:total_state_workbook",
+        AreaTotals,
+        kind=kind,
+        kwargs=kwargs,
+        exceptions=intake_exceptions,
+        error_types=(ElectionFileError,),
+        limits=effective_limits,
+    )
+
+
+def total_wahlen_sh_csv_sandboxed(
+    path: Path,
+    *,
+    companion: Path | None = None,
+    area_key_prefix: str | None = None,
+    publisher_url: str | None = None,
+    max_member_bytes: int | None = None,
+    state_prefix: str | None = None,
+    intake_exceptions: Sequence[IntakeException] = (),
+    limits: SandboxLimits | None = None,
+) -> AreaTotals:
+    """Sum one ``wahlen-sh.de`` coded CSV inside ``malenter.sandbox`` (companion first)."""
+    preflight_file(path, kind="csv", exceptions=intake_exceptions)
+    if companion is None:
+        raise ElectionFileError(
+            f"Coded CSV {path.name} requires a companion field-name workbook (--companion)"
+        )
+    effective_limits = limits if limits is not None else DEFAULT_LIMITS
+    comp_kwargs: dict[str, Any] = {}
+    if max_member_bytes is not None:
+        comp_kwargs["max_member_bytes"] = max_member_bytes
+    companion_map = run_reader_in_sandbox(
+        companion,
+        "election_files.wahlen_sh_companion:read_companion_xlsx",
+        CompanionMap,
+        kind="xlsx",
+        kwargs=comp_kwargs,
+        exceptions=intake_exceptions,
+        error_types=(ElectionFileError,),
+        limits=effective_limits,
+    )
+    csv_kwargs: dict[str, Any] = {
+        "companion_map": to_json_data(companion_map),
+        "area_key_prefix": area_key_prefix,
+        "publisher_url": publisher_url,
+        "state_prefix": state_prefix,
+    }
+    if max_member_bytes is not None:
+        csv_kwargs["max_member_bytes"] = max_member_bytes
+    return run_reader_in_sandbox(
+        path,
+        "election_files.wahlen_sh_totals:total_wahlen_sh_csv",
+        AreaTotals,
+        kind="csv",
+        kwargs=csv_kwargs,
+        exceptions=intake_exceptions,
+        error_types=(ElectionFileError,),
+        limits=effective_limits,
+    )
+
+
 __all__ = [
     "read_election_file_sandboxed",
     "read_federal_zip_sandboxed",
     "total_federal_zip_sandboxed",
+    "total_state_workbook_sandboxed",
+    "total_wahlen_sh_csv_sandboxed",
 ]

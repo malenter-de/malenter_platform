@@ -7,7 +7,7 @@ municipality totals, municipality ballot-box totals, places and units.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from election_files import ElectionKind, ResultStatus
@@ -21,6 +21,11 @@ from wahlen.aggregate import (
     is_leading_contest,
 )
 from wahlen.checks import AcceptedCheck, CheckResult, run_election_checks
+from wahlen.contest_continuations import (
+    ActiveContestTransition,
+    ContestContinuationRegistry,
+    load_contest_continuations,
+)
 from wahlen.council import CouncilConfig, validate_council_seats_against_elections
 from wahlen.math_rules import ElectionAnomalies, inspect_anomalies, resolve_postal_basis
 from wahlen.model import (
@@ -133,6 +138,9 @@ class PreparedWahlenData:
     parties_used: tuple[PartyIdentity, ...]
     coming: ComingConfig | None = None
     council: CouncilConfig | None = None
+    active_continuations: Mapping[ElectionKind, ActiveContestTransition] = field(
+        default_factory=dict
+    )
 
     def require_area(self, ars: str) -> AreaConfig:
         """Return ``self.area`` if ``ars`` matches, else raise ``ProblemError``."""
@@ -262,6 +270,7 @@ def prepare_wahlen_data(
     council: CouncilConfig | None = None,
     reference_registry: ReferenceRegistry | None = None,
     official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
+    contest_continuations: ContestContinuationRegistry | None = None,
 ) -> PreparedWahlenData:
     """Validate, check and pre-aggregate ``elections`` into ``PreparedWahlenData``."""
     ordered_inputs = sorted(elections, key=lambda e: (e.election_date, e.round, e.slug))
@@ -320,6 +329,7 @@ def prepare_wahlen_data(
             p_basis = p_res.basis
             p_suppress = p_res.suppress_percentages
             p_suppress_turnout = p_res.suppress_turnout_percentages
+            p_turnout_refusal = anomalies.place_turnout_extra_refusal(rp.units)
             p_contests = tuple(
                 aggregate_contest(
                     contest,
@@ -334,6 +344,7 @@ def prepare_wahlen_data(
                     ),
                     suppress_percentages=p_suppress,
                     suppress_turnout_percentages=p_suppress_turnout,
+                    turnout_reason=p_turnout_refusal if p_suppress_turnout else None,
                 )
                 for contest in sorted_contests
                 if any(
@@ -353,7 +364,7 @@ def prepare_wahlen_data(
                     contests=p_contests,
                     counted_with_other=anomalies.place_counted_with_other(rp.units),
                     extra_refusal=anomalies.place_extra_refusal(rp.units),
-                    turnout_extra_refusal=anomalies.place_turnout_extra_refusal(rp.units),
+                    turnout_extra_refusal=p_turnout_refusal,
                 )
             )
 
@@ -363,6 +374,7 @@ def prepare_wahlen_data(
             ub = u_res.basis
             u_suppress = u_res.suppress_percentages
             u_suppress_turnout = u_res.suppress_turnout_percentages
+            u_turnout_refusal = anomalies.place_turnout_extra_refusal((unit,))
             u_contests = tuple(
                 aggregate_contest(
                     contest,
@@ -377,6 +389,7 @@ def prepare_wahlen_data(
                     ),
                     suppress_percentages=u_suppress,
                     suppress_turnout_percentages=u_suppress_turnout,
+                    turnout_reason=u_turnout_refusal if u_suppress_turnout else None,
                 )
                 for contest in sorted_contests
                 if any(
@@ -484,6 +497,29 @@ def prepare_wahlen_data(
                     active_party_keys=pe.active_party_keys | seat_keys,
                 )
 
+    cont_reg = (
+        load_contest_continuations() if contest_continuations is None else contest_continuations
+    )
+    active_continuations = cont_reg.active_transitions(prepared_list)
+    if active_continuations:
+        for idx, pe in enumerate(prepared_list):
+            tr = active_continuations.get(pe.election.kind)
+            if tr is None:
+                continue
+            has_from = any(
+                c.contest.kind == tr.continuation.from_contest for c in pe.result_contests
+            )
+            has_to = any(c.contest.kind == tr.continuation.to_contest for c in pe.result_contests)
+            is_single_before = has_from and not has_to
+            is_first_transition = has_to and pe.election.election_date.year == tr.first_to_year
+            if is_single_before or is_first_transition:
+                cont_note = tr.reader_note()
+                if cont_note not in pe.reader_notes:
+                    prepared_list[idx] = replace(
+                        pe,
+                        reader_notes=(cont_note, *pe.reader_notes),
+                    )
+
     parties_used = tuple(
         party_registry.parties_by_key[k]
         for k in sorted(used_party_keys)
@@ -502,6 +538,7 @@ def prepare_wahlen_data(
         parties_used=parties_used,
         coming=coming,
         council=council,
+        active_continuations=active_continuations,
     )
 
 

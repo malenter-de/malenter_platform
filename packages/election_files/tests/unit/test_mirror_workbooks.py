@@ -474,6 +474,8 @@ def test_1994_summary_override_restores_waehler_gruppen_as_group(tmp_path: Path)
     overrides = _load_summary_overrides()
     sha94 = "28358d30944daf882d55a713ebe7eafd0c11de12b787bb66a4106caa9f46f00d"
     assert sha94 in overrides
+    assert overrides[sha94].election_date == date(1994, 3, 20)
+    assert overrides[sha94].year == 1994
     assert overrides[sha94].column_renames[21] == ("WAELERGRUPPEN", "WAEHLER-GRUPPEN")
 
     # Verify 'WAEHLER-GRUPPEN' is classified as a residual 'group' option.

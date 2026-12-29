@@ -395,6 +395,25 @@ def recount(
                 alliances=alliances,
                 alias_rules=alias_rules,
             )
+        elif layout["reader"] in ("letters", "coded") and answer.get("references"):
+            prim_entry = next(s for s in election["source"] if s["role"] == "primary")
+            prim_root = archives[prim_entry.get("archive", "default")]
+            prim_path = _verified(prim_root, prim_entry["file"], prim_entry["sha256"])
+            prim_comp = (
+                _verified(prim_root, prim_entry["companion"], prim_entry.get("companion_sha256"))
+                if "companion" in prim_entry
+                else None
+            )
+            ref_recount.compare_state_references(
+                tally,
+                answer,
+                prim_path,
+                prim_comp,
+                layout,
+                aliases=aliases,
+                alliances=alliances,
+                alias_rules=alias_rules,
+            )
         elif answer.get("places"):
             ref_recount.check_against(tally, answer, alliances)
         if primary.seats:

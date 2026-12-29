@@ -8,7 +8,9 @@
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)),
 > 36 official elections for Malente (Bundestag back to 1980 with Germany
 > beside them, eight villages from 1983 except 1990; state elections back to
-> 1996 and county elections back to 1994 using kept copies of the office's
+> 1996 with Schleswig-Holstein beside them on the same counting basis — single-vote
+> 1996 continuing into the two-vote second-vote line — and county elections back to
+> 1994 using kept copies of the office's
 > older files (`channel = "mirror"`, 1996/2000/2012/2013) and 2024 Excel
 > transcriptions of printed reports (`channel = "transcribed"`, 1994/1998/2003)
 > kept by GERDA; municipal and European elections from 2008/2009),
@@ -41,8 +43,7 @@
 > (`/abstimmungen/`), Data (`/daten/`), Method (`/methode/`), Glossary
 > (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. Still to
 > come: council/turnout rebuild (`P3`), shared web package extraction
-> (`web-shared`), the state beside state elections (`wa-reference-state`)
-> and the remaining printed reports back to 1972
+> (`web-shared`) and the remaining printed reports back to 1972
 > (`wa-history-reports`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
@@ -84,7 +85,22 @@ usable without script and at 320 px. What elections add:
    `< 0,1 %` (`< 0.1 %`); the CSV keeps the raw figure from the answer.
 2. **One line, one kind of election.** A Bundestag result is never joined
    to a municipal one by a line. Turnout of all kinds may share a picture,
-   one line per kind.
+   one line per kind. Where an election kind changed from a single vote to
+   a two-vote ballot (as Schleswig-Holstein's state election did between
+   1996 and 2000; `B VII 2 - 5/05 S`, Erläuterungen 2.7 p. 5 and Table 1.2
+   p. 7 place both first and second votes beside 1996's single vote), a
+   data-declared continuation rule (`election_kinds.toml`) continues the
+   single vote into the seat-determining party-vote (`second_vote`) line as
+   the project's choice. Each remapped series point carries
+   `source_contest: "single"`, and a bilingual reader note naming both
+   transition years from the data appears on every single-vote election, on
+   the first two-vote election, and in the history and place answers and
+   pages; the first vote keeps its own series from the first two-vote
+   election on. Unifying earlier single-vote state elections into
+   `second_vote` retires the separate `ergebnis`/`result` contest tab
+   addresses (`/verlauf/landtag/ergebnis/...`, `/ort/<slug>/landtag/ergebnis/`,
+   and their English equivalents — 32 pages for Malente, bringing the built
+   site from 429 to 397 pages) with no redirects declared.
 3. **Every figure says what was counted.** At the ballot box, by post, or
    both. Where postal votes are pooled, a village shows its ballot-box
    result, says so, and is compared with the municipality's ballot-box
@@ -119,18 +135,25 @@ usable without script and at 320 px. What elections add:
     results of the returning officers; its own figures come with the final
     result. A preliminary one may be shown before, marked at the figure.
 12. **Comparisons with a larger area keep the same basis and combine CDU/CSU
-    in the reference only.** Where a larger area held the same ballot
-    (Germany in federal and European elections), a municipality total (`all`)
-    is compared with the country's total (`all`), whereas a place whose
-    postal votes are pooled (`ballot_box`) is compared only with the
-    country's ballot-box districts (`ballot_box`), never with the country's
+    at the country level only.** Where a larger area held the same ballot
+    (Germany in federal and European elections; the municipality's federal
+    state in state elections, e.g. Schleswig-Holstein for Malente), a
+    municipality total (`all`) is compared with that area's total (`all`),
+    whereas a place whose postal votes are pooled (`ballot_box`) is compared
+    only with that area's ballot-box districts (`ballot_box`), never with its
     total — in the 2025 Bundestag election, for example, AfD took 20.8 % of
     all valid second votes nationwide but 25.3 % at the ballot box, so
-    mixing bases would fabricate a gap. Because CDU and CSU never stand in
-    the same federal state (2025 nationwide: CDU alone 22.6 %, CDU/CSU
-    together 28.5 %), voters outside Bavaria can vote for CDU only; the
-    national reference therefore sums CDU and CSU once as `CDU/CSU` while
-    leaving the municipality's own result untouched as `CDU`. One limit of
+    mixing bases would fabricate a gap. Where a state file mixes polling
+    districts that include postal votes with separate postal districts (as in
+    Schleswig-Holstein 2017 and 2022) or counts postal votes inside all
+    polling districts (1996–2012), only the statewide `all` total is emitted
+    and any `ballot_box` comparison is refused with the stated reason.
+    Because CDU and CSU never stand in the same federal state (2025
+    nationwide: CDU alone 22.6 %, CDU/CSU together 28.5 %), voters outside
+    Bavaria can vote for CDU only; the `country`-level alliance rule sums
+    CDU and CSU once as `CDU/CSU` nationwide while leaving the municipality's
+    own result untouched as `CDU` — and on `state`-level references no
+    country alliance applies, so `CDU` stands beside `CDU`. One limit of
     the nationwide ballot-box reference is that ballot-box district rows
     (`Bezirksart` 0, 6 and 8) include voters who voted in person with a
     polling card (*Wähler mit Wahlschein*, `B1`): across the eleven archived
@@ -491,7 +514,7 @@ streams looks precise and would, for Malente, be made up to a good part.
 
 | | Question | Proposal | Because |
 |---|---|---|---|
-| 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on. Widened 2026-12-27: as far back as official figures reach.** Built 2026-12-29: federal files 1980–1998 (`wa-history-federal`, villages from 1983, 1990 unresolved) and kept copies of SH state/county files 1994–2013 (`wa-history-mirrors`, state from 1996, county from 1994); next: state reference (`wa-reference-state`) and remaining printed reports from 1972 (`wa-history-reports`) | first the years people remember, in one style of file; then the long view. What is missing: [the gaps](../research/elections-2026-12.md) |
+| 1 | Which history goes online first? | **Decided 2026-12-25: elections from 2000 on. Widened 2026-12-27: as far back as official figures reach.** Built 2026-12-29: federal files 1980–1998 (`wa-history-federal`, villages from 1983, 1990 unresolved), kept copies of SH state/county files 1994–2013 (`wa-history-mirrors`, state from 1996, county from 1994), and Schleswig-Holstein statewide references beside all state elections 1996–2022 with single-to-two-vote series continuation (`wa-reference-state`); next: remaining printed reports from 1972 (`wa-history-reports`) | first the years people remember, in one style of file; then the long view. What is missing: [the gaps](../research/elections-2026-12.md) |
 | 2 | Nine places, the centre as one? | **As proposed (Kyell, 2026-12-25):** yes | the only cut that carries a series; single districts open below it |
 | 3 | An estimate of transitions? | **As proposed (Kyell, 2026-12-25):** not in the first version; a study later | see above |
 | 4 | Members of the council by name? | **Decided 2026-12-25: yes, with what public documents say of the office:** name, group, functions, committees, term, each change with its notice. **Address, telephone and mail stay out;** whoever needs them follows the link to the member's page in the council's information system | it is a public office and the question residents ask; published is not the same as free to republish, and a private address answers no question about the council. (The rule "no person" of 2026-12-25 is about the bodies of enterprises) |

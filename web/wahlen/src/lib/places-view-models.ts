@@ -67,6 +67,7 @@ export interface PlaceElectionRow {
 	readonly basisLabel: string;
 	readonly primaryPercentText: string;
 	readonly votersOfEntitledText: string | null;
+	readonly turnoutReason: string | null;
 	readonly withCardPercentText: string;
 	readonly withCardCountText: string | null;
 	readonly strongest: readonly StrongestEntry[];
@@ -170,6 +171,7 @@ export function buildPlaceElectionRows(
 		const to = chosen.turnout;
 		const primaryPct =
 			to.basis === "ballot_box" ? to.ballot_box_percent : to.basis === "all" ? to.turnout_percent : null;
+		const turnoutReason = primaryPct === null && to.turnout_reason ? to.turnout_reason[locale] : null;
 		const votersOfEntitledText =
 			to.voters !== null && to.entitled !== null
 				? fill(t.place.votersOfEntitled, {
@@ -201,6 +203,7 @@ export function buildPlaceElectionRows(
 			basisLabel: t.basisShort[to.basis],
 			primaryPercentText: formatPercent(primaryPct, locale),
 			votersOfEntitledText,
+			turnoutReason,
 			withCardPercentText: formatPercent(to.with_card_percent, locale),
 			withCardCountText,
 			strongest,

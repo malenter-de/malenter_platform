@@ -345,12 +345,15 @@ export interface components {
 			basis: components["schemas"]["Basis"];
 			entitled: number | null;
 			voters: number | null;
-			/** @description Voters by entitled, only where `basis` is `all`. Null elsewhere, because the postal voters are entitled here and counted there. */
+			/** @description Voters by entitled, only where `basis` is `all`. Null when `basis` is not `all` (because postal voters are entitled here and counted there), and also null together with `basis: all` when voters and entitled are present but turnout is withheld for a stated reason (given in `turnout_reason`, for example when a district counted more postal votes than its own polling cards while the municipality's total polling cards cover all postal votes). */
 			turnout_percent: number | null;
+			/** @description Bilingual reason why `turnout_percent` is withheld despite `basis: all` and present voter/entitled counts; omitted or null otherwise. */
+			turnout_reason?: components["schemas"]["Text"] | null;
 			/** @description Voters at the ballot box by entitled, where `basis` is `ballot_box`. */
 			ballot_box_percent?: number | null;
 			/** @description Entitled voters with a polling card. */
 			with_card: number | null;
+			/** @description Entitled voters with a polling card by entitled, everywhere except `basis: postal` (and unknown/unreliable bases). Published even when `turnout_percent` alone is withheld because postal votes counted in a district do not affect its polling-card register. */
 			with_card_percent: number | null;
 			invalid: number | null;
 			/** @description Valid votes as printed by the official file. Where a single-vote source omits a separate valid-votes field and every option carries a complete integer count not exceeding `voters`, `valid` is the sum of those option votes and an explanatory note stands in `ElectionDetail.notes` (`votes_equal_valid` is not run). */
@@ -734,7 +737,12 @@ export interface components {
 			share_percent: number | null;
 			/** @description Name printed on the ballot in this election when it differs from the party identity's `short_name` and `name`; null when it equals the series name. */
 			printed_name?: string | null;
-			/** @description Change against the election before on the same contest and basis, or null fields with a bilingual reason across a break, gap, different basis or first appearance. Present on `History.series` and `PlaceDetail.kinds[].series`; omitted on `municipality_series` and `reference_series`. Carrying the full comparison with its bilingual refusal reason on every series point grows frozen history and place files by more than a quarter so a page never joins two answers or derives refusal text itself. */
+			/**
+			 * @description Original contest kind on this election's ballot when it differs from `PartySeries.contest` (for example `single` on single-vote elections continued into a `second_vote` series). Omitted when it equals `PartySeries.contest`.
+			 * @enum {string}
+			 */
+			source_contest?: "first_vote" | "second_vote" | "single";
+			/** @description Change against the election before on the same contest (or across a declared single-vote to party-vote continuation, marked by `source_contest` on the earlier point and explained in `notes`) and basis, or null fields with a bilingual reason across a break, gap, different basis or first appearance. Present on `History.series` and `PlaceDetail.kinds[].series`; omitted on `municipality_series` and `reference_series`. Carrying the full comparison with its bilingual refusal reason on every series point grows frozen history and place files by more than a quarter so a page never joins two answers or derives refusal text itself. */
 			comparison?: components["schemas"]["Comparison"];
 			/** @description Whether a line may join it to the point before. */
 			joined: boolean;
@@ -742,7 +750,10 @@ export interface components {
 		};
 		PartySeries: {
 			party: components["schemas"]["Party"];
-			/** @enum {string} */
+			/**
+			 * @description Contest kind of the series. Where an election kind switched from a single vote to a two-vote ballot, earlier single-vote elections may continue into `second_vote`, marked by `source_contest: single` on those points and explained in `notes`.
+			 * @enum {string}
+			 */
 			contest: "first_vote" | "second_vote" | "single";
 			/** @description False if at least one point has `share_percent >= 5.0`; true otherwise. */
 			folded: boolean;
@@ -784,6 +795,8 @@ export interface components {
 				seats: components["schemas"]["Seats"];
 			}[];
 			gaps: components["schemas"]["Gap"][];
+			/** @description Optional reader-facing notes in both languages explaining series rules (such as a single-vote ballot continuing into the two-vote `second_vote` line). Omitted when empty. */
+			notes?: components["schemas"]["Text"][];
 			sources: components["schemas"]["Source"][];
 		};
 		TurnoutHistory: {
@@ -835,6 +848,8 @@ export interface components {
 				/** @description Per reference area, the same parties as `series`, point by point on the same counting basis as the place (ballot box only where postal votes are pooled). Empty when no reference area applies. */
 				reference_series: components["schemas"]["ReferenceSeries"][];
 				turnout: components["schemas"]["TurnoutSeries"];
+				/** @description Optional reader-facing notes in both languages for this election kind at this place (such as a single-vote ballot continuing into `second_vote`). Omitted when empty. */
+				notes?: components["schemas"]["Text"][];
 			}[];
 			sources: components["schemas"]["Source"][];
 		};

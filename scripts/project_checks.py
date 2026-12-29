@@ -3246,9 +3246,12 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "election_files.pcwahl_tokenizer": frozenset({"tokenize_js", "parse_pcwahl_assignments"}),
     "election_files.pdf_extract": frozenset({"extract_pdf_geometry"}),
     "election_files.pdf_table": frozenset({"read_pdf_table"}),
+    "election_files.state_totals": frozenset({"total_state_workbook", "total_wahlen_sh_csv"}),
     "election_files.state_workbook": frozenset({"read_state_workbook"}),
+    "election_files.state_workbook_totals": frozenset({"total_state_workbook"}),
     "election_files.wahlen_sh_companion": frozenset({"read_companion_xlsx"}),
     "election_files.wahlen_sh_csv": frozenset({"read_wahlen_sh_csv"}),
+    "election_files.wahlen_sh_totals": frozenset({"total_wahlen_sh_csv"}),
     "election_files.xls_formulas": frozenset({"inspect_xls_formulas", "inspect_xls_metadata"}),
 }
 
