@@ -156,6 +156,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         "bundestagswahl-1994",
         "bundestagswahl-1998",
         "europawahl-2009",
+        "landtagswahl-1954",
         "landtagswahl-2022",
     }
     for slug, (exp_ent, exp_vot, exp_val) in expected.items():

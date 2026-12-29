@@ -117,7 +117,7 @@
           ],
           "table": "C. Wahlberechtigte, Wahlbeteiligung und Stimmenverteilung nach Gemeinden",
           "counts": {
-            "Wahlberechtigte": 7254,
+            "Wahlberechtigte": 7234,
             "Abgegebene Stimmen insgesamt": 6011,
             "Abgegebene Stimmen darunter ungültig": 99,
             "Gültige Stimmen insges.": 5912,
@@ -135,7 +135,7 @@
           "prints_percents": false,
           "printed_percents": {},
           "remarks": [
-            "Table C prints absolute counts only (no percentage row per municipality). Malente appears under Kreis Eutin (pre-1970 county reform), Gem. Nr. 116."
+            "Table C prints absolute counts only (no percentage row per municipality). Malente appears under Kreis Eutin (pre-1970 county reform), Gem. Nr. 116; entitled voters (7,234) verified at 600 dpi and against the Kreis Eutin column total (61,992 minus 54,758 for the other nine municipalities = 7,234)."
           ]
         }
       ]

@@ -28,8 +28,8 @@
       "basis": "included",
       "pdf_page": 54,
       "printed_page": "54",
-      "quote": "WAEHLERINNEN/WAEHLER INSGESAMT = URNENWAHL OHNE WAHLSCHEIN + URNENWAHL MIT WAHLSCHEIN + BRIEFWAHL (6029 = 5437 + 2 + 590)",
-      "reason": "Table 6 prints BRIEFWAHL (590) as a component inside WAEHLERINNEN/WAEHLER INSGESAMT (6029 = 5437 + 2 + 590)."
+      "quote": "WAEHLERINNEN/WAEHLER: INSGESAMT | URNENWAHL OHNE WAHLSCHEIN | URNENWAHL MIT WAHLSCHEIN | BRIEFWAHL",
+      "reason": "Table 6 column headings (p. 54) list BRIEFWAHL directly as a sub-column inside WAEHLERINNEN/WAEHLER INSGESAMT; on Malente's row 55 028, 5437 + 2 + 590 = 6029."
     }
   },
   "contests": [

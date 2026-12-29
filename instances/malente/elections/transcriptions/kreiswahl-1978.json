@@ -33,8 +33,8 @@
       "basis": "included",
       "pdf_page": 72,
       "printed_page": "72",
-      "quote": "WAEHLER INSGESAMT 6022, DAR. MIT WAHLSCHEIN ZUSAM. 468, PERS. (leer), BRIEFW. 468 (7,8 %)",
-      "reason": "Table 3 prints postal voters (BRIEFW. = 468) directly inside WAEHLER INSGESAMT (6022)."
+      "quote": "WAEHLER: INSGESAMT | DAR. MIT WAHLSCHEIN ZUSAM. | PERS. | BRIEFW.",
+      "reason": "Table 3 column headings (p. 72) list BRIEFW. directly under WAEHLER INSGESAMT / DAR. MIT WAHLSCHEIN ZUSAM.; on Malente's row 55 028, WAEHLER INSGESAMT is 6,022 including 468 postal voters (7.8 %)."
     }
   },
   "contests": [

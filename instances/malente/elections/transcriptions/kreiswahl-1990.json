@@ -33,8 +33,8 @@
       "basis": "included",
       "pdf_page": 88,
       "printed_page": "84",
-      "quote": "WAEHLER INSGESAMT 5987 = URNENWAEHLER OHNE WAHLSCHEIN 5420 + URNENWAEHLER MIT WAHLSCHEIN 3 + BRIEFWAEHLER 564 (9,4 %)",
-      "reason": "Table 3 prints BRIEFWAEHLER (564) as a component inside WAEHLER INSGESAMT (5987 = 5420 + 3 + 564)."
+      "quote": "WAEHLER: INSGESAMT | URNENWAEHLER OHNE WAHLSCHEIN | URNENWAEHLER MIT WAHLSCHEIN | BRIEFWAEHLER",
+      "reason": "Table 3 column headings (PDF p. 88, printed p. 84) list BRIEFWAEHLER directly as a sub-column inside WAEHLER INSGESAMT; on Malente's row 55 028, 5420 + 3 + 564 = 5987 (9.4 % postal)."
     }
   },
   "contests": [

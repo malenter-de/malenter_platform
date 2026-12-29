@@ -36,10 +36,10 @@
       "reason": "Report notes (2.8 Ergebnisse der Briefwahl, p. 4) prove that postal votes are excluded from Table 6 and included (with a separate darunter Briefwähler/-innen row) for amtsfreie Gemeinden in Table 7."
     },
     "amt_equivalence": {
-      "pdf_page": 154,
-      "printed_page": "154",
-      "quote": "Table 7 ('Amt / amtsfreie Gemeinde') row 55 49 Malente has identical entitled voters (8 508 = 8 083 + 425) to Table 6 row 55 028 Malente, proving Malente is an amtsfreie Gemeinde whose Table 7 row is its full result including postal votes (397 postal voters).",
-      "reason": "Table 7 heading ('Amt / amtsfreie Gemeinde') and exact match of entitled voters (8,508 = 8,083 + 425) confirm row 55 49 Malente is the amtsfreie Gemeinde Malente."
+      "pdf_page": 4,
+      "printed_page": "4",
+      "quote": "2.7 Ergebnisse nach Ämtern und amtsfreien Gemeinden",
+      "reason": "Erläuterungen 2.7–2.8 (p. 4) and the Table 7 heading 'Noch: 7. Ergebnisse nach Ämtern / Amt / amtsfreie Gemeinde' (p. 154) place amtsfreie Gemeinden in Table 7 with postal votes; Table 7 row 55 49 Malente has identical entitled voters (8,508 = 8,083 + 425) to Table 6 row 55 028 Malente, proving it is the amtsfreie Gemeinde Malente including 397 postal voters."
     }
   },
   "contests": [

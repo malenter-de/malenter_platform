@@ -28,8 +28,8 @@
       "basis": "included",
       "pdf_page": 52,
       "printed_page": "52",
-      "quote": "WAEHLER INSGESAMT = URNENWAEHLER OHNE WAHLSCHEIN + URNENWAEHLER MIT WAHLSCHEIN + BRIEFWAEHLER (6477 = 5750 + 1 + 726)",
-      "reason": "Table 6 prints BRIEFWAEHLER (726) as a component inside WAEHLER INSGESAMT (6477 = 5750 + 1 + 726), continuing the inclusion introduced in 1987."
+      "quote": "WAEHLER: INSGESAMT | URNENWAEHLER OHNE WAHLSCHEIN | URNENWAEHLER MIT WAHLSCHEIN | BRIEFWAEHLER",
+      "reason": "Table 6 column headings (p. 52) list BRIEFWAEHLER directly as a sub-column inside WAEHLER INSGESAMT; on Malente's row 55 028, 5750 + 1 + 726 = 6477, continuing the inclusion introduced in 1987."
     }
   },
   "contests": [

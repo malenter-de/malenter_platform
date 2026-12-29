@@ -37,7 +37,7 @@ kind = "municipal_council"
 from = 1974-03-24
 to = 1994-03-20
 missing = "votes"
-note = { de = "Gemeindewahlen 1974 bis 1994: Die gedruckten Statistischen Berichte B VII 3/5 weisen für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus (die Stimmen in derselben Tabelle gehören zur Kreiswahl); amtliche Stimmenzahlen der Gemeindewahl sind nicht veröffentlicht.", en = "1974 to 1994 municipal council elections: printed statistical reports B VII 3/5 print municipal-council seats only for county municipalities (the vote counts in the same table belong to the county election); official municipal vote counts are not published." }
+note = { de = "Gemeindewahlen 1974 bis 1994: Die gedruckten Statistischen Berichte B VII 3/5 weisen für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus (die Stimmen in derselben Tabelle gehören zur Kreiswahl); Stimmenzahlen der Gemeindewahl sind in diesen Statistischen Berichten nicht ausgewiesen.", en = "1974 to 1994 municipal council elections: printed statistical reports B VII 3/5 print municipal-council seats only for county municipalities (the vote counts in the same table belong to the county election); municipal-council vote counts are not printed in these statistical reports." }
 
 [[gap]]
 kind = "federal"
@@ -59,7 +59,7 @@ kind = "european"
 from = 1984-06-17
 to = 1999-06-13
 missing = "districts"
-note = { de = "Europawahlen 1984 bis 1999: Aus den gedruckten Statistischen Berichten B VII 5/5 liegen das Gemeindeergebnis (Urne und Briefwahl über das Amt Malente) vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht, und ein amtliches Gesamtergebnis für Deutschland ist nicht als Referenzdatei hinterlegt.", en = "1984 to 1999 European elections: printed statistical reports B VII 5/5 provide the municipality total (ballot box and postal via Amt Malente); per-district figures are not published, and no official Germany-wide reference file is on file." }
+note = { de = "Europawahlen 1984 bis 1999: Aus den gedruckten Statistischen Berichten B VII 5/5 liegt das Gemeindeergebnis vor (Urnen- und Briefwahl über Tabelle 7 für die amtsfreie Gemeinde Malente); Ergebnisse nach Wahlbezirken sind in diesen Berichten nicht ausgewiesen, und ein amtliches Gesamtergebnis für Deutschland ist nicht als Referenzdatei hinterlegt.", en = "1984 to 1999 European elections: printed statistical reports B VII 5/5 provide the municipality total (ballot box and postal via Table 7 for the amtsfreie Gemeinde Malente); per-district figures are not printed in these reports, and no official Germany-wide reference file is on file." }
 
 [[gap]]
 kind = "federal"

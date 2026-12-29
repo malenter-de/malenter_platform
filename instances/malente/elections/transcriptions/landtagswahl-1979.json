@@ -28,8 +28,8 @@
       "basis": "excluded",
       "pdf_page": 13,
       "printed_page": "12",
-      "quote": "BRIEFWAEHLER 165806 (Tabelle 3.11 S. 12 / Tabelle 5.21 S. 17 gesondert ausgewiesen außerhalb der Gemeindesummen); bestätigt in B VII 2 - 5/87 S. 4 (5. Briefwähler): 'Seit dieser Landtagswahl sind die Briefwähler in den Ergebnissen jeder Gemeinde enthalten.'",
-      "reason": "Tables 3 and 5 of B VII 2 - 5/79 (PDF pp. 13–14, 18) report postal voters (165,806) in a separate row outside municipality totals, Table 6 has no postal-voter column, and B VII 2 - 5/87 (PDF p. 6 / printed p. 4) explicitly confirms that postal votes were first included in municipal results from 1987 onward."
+      "quote": "BRIEFWAEHLER",
+      "reason": "Tables 3.11 (PDF p. 13, printed p. 12) and 5.21 (PDF p. 18, printed p. 17) of B VII 2 - 5/79 print postal voters (165,806) in a separate 'BRIEFWAEHLER' row outside municipality totals, Table 6 has no postal-voter column, and B VII 2 - 5/87 (PDF p. 6 / printed p. 4, 5. Briefwähler) explicitly confirms: 'Seit dieser Landtagswahl sind die Briefwähler in den Ergebnissen jeder Gemeinde enthalten.'"
     }
   },
   "contests": [

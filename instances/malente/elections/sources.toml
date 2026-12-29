@@ -63,7 +63,7 @@ kind = "municipal_council"
 date = 1974-03-24
 round = 1
 title = { de = "Gemeindewahl 1974", en = "Municipal council election 1974" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1974 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind nicht veröffentlicht.", en = "The printed 1974 municipal election statistical report publishes council seats only for county municipalities; official municipal vote counts are not published." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1974 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1974 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
 
 [[election.source]]
 id = "sb-gw-1974"
@@ -135,7 +135,7 @@ kind = "municipal_council"
 date = 1978-03-05
 round = 1
 title = { de = "Gemeindewahl 1978", en = "Municipal council election 1978" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1978 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind nicht veröffentlicht.", en = "The printed 1978 municipal election statistical report publishes council seats only for county municipalities; official municipal vote counts are not published." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1978 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1978 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
 
 [[election.source]]
 id = "sb-gw-1978"
@@ -207,7 +207,7 @@ kind = "municipal_council"
 date = 1982-03-07
 round = 1
 title = { de = "Gemeindewahl 1982", en = "Municipal council election 1982" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1982 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind nicht veröffentlicht.", en = "The printed 1982 municipal election statistical report publishes council seats only for county municipalities; official municipal vote counts are not published." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1982 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1982 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
 
 [[election.source]]
 id = "sb-gw-1982"
@@ -303,7 +303,7 @@ kind = "municipal_council"
 date = 1986-03-02
 round = 1
 title = { de = "Gemeindewahl 1986", en = "Municipal council election 1986" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1986 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind nicht veröffentlicht.", en = "The printed 1986 municipal election statistical report publishes council seats only for county municipalities; official municipal vote counts are not published." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1986 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1986 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
 
 [[election.source]]
 id = "sb-gw-1986"
@@ -423,7 +423,7 @@ kind = "municipal_council"
 date = 1990-03-25
 round = 1
 title = { de = "Gemeindewahl 1990", en = "Municipal council election 1990" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1990 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind nicht veröffentlicht.", en = "The printed 1990 municipal election statistical report publishes council seats only for county municipalities; official municipal vote counts are not published." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1990 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1990 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
 
 [[election.source]]
 id = "sb-gw-1990"
@@ -495,7 +495,7 @@ kind = "municipal_council"
 date = 1994-03-20
 round = 1
 title = { de = "Gemeindewahl 1994", en = "Municipal council election 1994" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1994 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind nicht veröffentlicht.", en = "The printed 1994 municipal election statistical report publishes council seats only for county municipalities; official municipal vote counts are not published." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1994 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1994 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
 
 [[election.source]]
 id = "sb-gw-1994"
@@ -543,7 +543,7 @@ kind = "municipal_council"
 date = 1998-03-22
 round = 1
 title = { de = "Gemeindewahl 1998", en = "Municipal council election 1998" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1998 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind nicht veröffentlicht.", en = "The printed 1998 municipal election statistical report publishes council seats only for county municipalities; official municipal vote counts are not published." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1998 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1998 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
 
 [[election.source]]
 id = "sb-gw-1998"
