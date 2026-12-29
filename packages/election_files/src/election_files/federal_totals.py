@@ -22,16 +22,18 @@ Knows no municipality, state, year, or party.
 from __future__ import annotations
 
 import itertools
-import re
 import zipfile
 from pathlib import Path
 
-from election_files._federal_totals_acc import (
-    MAX_COMPENSATING_BASIS_DRIFT,
-    finalize_contest,
+from election_files._totals_acc import (
+    accumulate_contest_row,
+    drop_basis_split,
+    finalize_contest_totals,
     make_bucket,
+    row_matches_prefix,
+    validate_prefix,
 )
-from election_files.area_totals import AreaTotals, BasisOptionTotal, BasisTotals, ContestTotals
+from election_files.area_totals import AreaTotals, ContestTotals
 from election_files.federal import (
     _classify_zip_members,
     _infer_election_from_texts,
@@ -64,29 +66,11 @@ from election_files.zip_io import (
     sha256_file,
 )
 
-_PREFIX_RE = re.compile(r"^[0-9]{1,12}$")
 _PEEK_ROWS = 200
 
 
-def _validate_prefix(area_key_prefix: str | None) -> str | None:
-    if area_key_prefix is None:
-        return None
-    cleaned = area_key_prefix.strip()
-    if not _PREFIX_RE.fullmatch(cleaned):
-        raise ElectionFileError(
-            f"area_key_prefix must be 1 to 12 ASCII digits, got {area_key_prefix!r}"
-        )
-    return cleaned
-
-
 def _row_matches_prefix(row_key: RowKey, prefix: str | None) -> bool:
-    if prefix is None:
-        return True
-    if len(prefix) <= 5:
-        return row_key.ags.startswith(prefix)
-    if len(prefix) == 8:
-        return row_key.ags == prefix
-    return row_key.area_key.startswith(prefix)
+    return row_matches_prefix(row_key.ags, row_key.area_key, prefix)
 
 
 def _total_csv_member(
@@ -230,99 +214,29 @@ def _total_csv_member(
                 column=headings[cc.valid_index],
                 source_ref=source_ref,
             )
-            if (
-                voters is not None
-                and inv_val is not None
-                and val_val is not None
-                and inv_val + val_val != voters
-            ):
-                b_diff = (inv_val + val_val) - voters
-                notes.append(
-                    ReadingNote(
-                        code="ballots_voters_mismatch",
-                        message=(
-                            f"Invalid ({inv_val}) + valid ({val_val}) = {inv_val + val_val} "
-                            f"differs from voters ({voters}) by {b_diff:+d} ({cc.kind})"
-                        ),
-                        source_ref=source_ref,
-                    )
-                )
-            for acc in buckets:
-                acc.districts += 1
-                acc.entitled.add(entitled, source_ref)
-                acc.entitled_with_card.add(ent_card, source_ref)
-                acc.voters.add(voters, source_ref)
-                acc.voters_with_card.add(vot_card, source_ref)
-                acc.invalid.add(inv_val, source_ref)
-                acc.valid.add(val_val, source_ref)
-
-            present_sum = 0
-            has_negative = False
-            empty_opt_indices: list[int] = []
-            for o_idx, ocol in enumerate(cc.options):
-                parsed = parse_optional_int(
+            opt_vals = [
+                parse_optional_int(
                     row[ocol.column_index],
                     column=ocol.option.source_column,
                     source_ref=source_ref,
                     is_option_column=True,
                 )
-                if parsed is None:
-                    empty_opt_indices.append(o_idx)
-                else:
-                    if parsed < 0:
-                        has_negative = True
-                        notes.append(
-                            ReadingNote(
-                                code="negative_vote_count",
-                                message=(
-                                    f"Source printed negative vote count {parsed} in column "
-                                    f"{ocol.option.source_column!r}"
-                                ),
-                                source_ref=source_ref,
-                            )
-                        )
-                    present_sum += parsed
-                    for acc in buckets:
-                        acc.options[o_idx].add_present(parsed)
-
-            if val_val is not None:
-                if not empty_opt_indices:
-                    diff = present_sum - val_val
-                    if diff != 0:
-                        if abs(diff) > MAX_COMPENSATING_BASIS_DRIFT:
-                            raise ElectionFileError(
-                                f"Option votes sum to {present_sum}, printed valid is {val_val} "
-                                f"({cc.kind}, {source_ref})"
-                            )
-                        for acc in buckets:
-                            acc.complete_row_sum_diff += diff
-                        notes.append(
-                            ReadingNote(
-                                code="votes_sum_mismatch",
-                                message=(
-                                    f"Option votes sum to {present_sum}, printed valid is {val_val} "
-                                    f"({cc.kind})"
-                                ),
-                                source_ref=source_ref,
-                            )
-                        )
-                elif not has_negative and present_sum == val_val:
-                    for o_idx in empty_opt_indices:
-                        for acc in buckets:
-                            acc.options[o_idx].add_verified_zero(source_ref)
-                elif not has_negative and present_sum > val_val:
-                    raise ElectionFileError(
-                        f"Present option votes sum to {present_sum}, exceeding printed valid "
-                        f"{val_val} ({cc.kind}, {source_ref})"
-                    )
-                else:
-                    for o_idx in empty_opt_indices:
-                        for acc in buckets:
-                            acc.options[o_idx].add_missing(source_ref)
-            else:
-                for o_idx in empty_opt_indices:
-                    for acc in buckets:
-                        acc.options[o_idx].add_missing(source_ref)
+                for ocol in cc.options
+            ]
+            accumulate_contest_row(
+                buckets=buckets,
+                contest_kind=cc.kind,
+                entitled=entitled,
+                entitled_with_card=ent_card,
+                voters=voters,
+                voters_with_card=vot_card,
+                invalid=inv_val,
+                valid=val_val,
+                option_values=opt_vals,
+                option_columns=[ocol.option.source_column for ocol in cc.options],
+                source_ref=source_ref,
+                notes=notes,
+            )
 
     if not saw_data_row:
         raise ElectionFileError(f"Result CSV {member_name!r} contains headings but no data rows")
@@ -341,11 +255,13 @@ def _total_csv_member(
     contests_out: list[Contest] = []
     totals_out: list[ContestTotals] = []
     for c_idx, cc in enumerate(header.contests):
-        contest, c_totals = finalize_contest(
-            cc,
-            all_accs[c_idx],
-            bb_accs[c_idx],
-            po_accs[c_idx],
+        contest, c_totals = finalize_contest_totals(
+            kind=cc.kind,
+            position=cc.position,
+            options=tuple(ocol.option for ocol in cc.options),
+            all_acc=all_accs[c_idx],
+            bb=bb_accs[c_idx],
+            po=po_accs[c_idx],
             member_name=member_name,
             notes=notes,
         )
@@ -365,7 +281,7 @@ def total_federal_zip(
     """Sum one Bundeswahlleiterin polling-district ZIP archive into :class:`AreaTotals`."""
     if not path.is_file():
         raise ElectionFileError(f"Election archive not found: {path}")
-    prefix = _validate_prefix(area_key_prefix)
+    prefix = validate_prefix(area_key_prefix)
     digest = sha256_file(path)
 
     try:
@@ -433,42 +349,7 @@ def total_federal_zip(
                     and po_b is not None
                     and po_b.voters not in district_postal_voters
                 ):
-                    all_b = next(b for b in ct.bases if b.basis == "all")
-                    empty_votes = tuple(
-                        BasisOptionTotal(option_position=v.option_position, votes=None)
-                        for v in all_b.votes
-                    )
-                    totals.append(
-                        ContestTotals(
-                            contest_kind=ct.contest_kind,
-                            contest_position=ct.contest_position,
-                            bases=(
-                                all_b,
-                                BasisTotals(
-                                    basis="ballot_box",
-                                    districts=0,
-                                    entitled=None,
-                                    entitled_with_card=None,
-                                    voters=None,
-                                    voters_with_card=None,
-                                    invalid=None,
-                                    valid=None,
-                                    votes=empty_votes,
-                                ),
-                                BasisTotals(
-                                    basis="postal",
-                                    districts=0,
-                                    entitled=None,
-                                    entitled_with_card=None,
-                                    voters=None,
-                                    voters_with_card=None,
-                                    invalid=None,
-                                    valid=None,
-                                    votes=empty_votes,
-                                ),
-                            ),
-                        )
-                    )
+                    totals.append(drop_basis_split(ct))
                     table_notes.append(
                         ReadingNote(
                             code="municipality_level_mixed_postal",

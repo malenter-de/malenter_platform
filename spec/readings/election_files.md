@@ -502,18 +502,23 @@ rather than guessed.
 
 The rule **"a reader reads and adds up nothing"** holds for every `Reading`
 reader. Beside `Reading`, `packages/election_files` provides a separate type
-`AreaTotals` and entry point `total_federal_zip(path, *, area_key_prefix=None,
-...)` for summing a federal polling-district ZIP archive **inside the sandbox**
-and returning totals only.
+`AreaTotals` and entry points `total_federal_zip(path, *, area_key_prefix=None,
+...)`, `total_state_workbook(path, *, area_key_prefix=None, state_prefix=None,
+...)`, and `total_wahlen_sh_csv(path, *, companion=..., area_key_prefix=None,
+state_prefix=None, ...)` for summing a federal polling-district ZIP archive or
+statewide polling-district workbook/CSV **inside the sandbox** and returning
+totals only. All three share one accumulator, null-handling, option-sum, and
+basis-split module (`_totals_acc.py`).
 
 **Why this exists beside `Reading`:** one federal archive holds ~85,000–95,000
-polling and postal districts across Germany; serializing every row as neutral
-`Reading` JSON produces ~500 MiB of output and requires several gigabytes of
-memory, whereas summing inside the sandbox returns a few kilobytes of validated
-totals well below 2 GiB and 30 s per file. `total_federal_zip` reuses the exact
-member classification, encodings, heading parser, key normalization, integer
-parser, and `Bezirksart` mapping of `read_federal_zip`; nothing is parsed a
-second way, and no area name or key is hardcoded.
+polling and postal districts across Germany (and a statewide polling-district
+file holds ~2,500–3,000 districts across a state); serializing every row as
+neutral `Reading` JSON produces megabytes to hundreds of megabytes of output,
+whereas summing inside the sandbox returns a few kilobytes of validated totals
+well below 2 GiB and 30 s per file. Each totals entry point reuses the exact
+header, key, companion, integer-parsing, and postal-district rules of its
+matching `Reading` reader; nothing is parsed a second way, and no area name,
+state, year, or party is hardcoded.
 
 ### Top-level fields (`AreaTotals`, `schema_version = 1`)
 
@@ -525,16 +530,16 @@ second way, and no area name or key is hardcoded.
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated` |
 | `area_key_prefix` | `str \| null` | Caller-supplied 1–12 digit key prefix (`null` = whole file, e.g. `"01"` = one state) |
 | `contests` | `Contest[]` | Ordered contests declared by the file (`first_vote`, `second_vote`, `single`) |
-| `totals` | `ContestTotals[]` | Per contest, three `BasisTotals` entries in order: `all`, `ballot_box`, `postal` |
-| `notes` | `ReadingNote[]` | Remarks from the archive description plus any missing-figure or empty-cell notes |
+| `totals` | `ContestTotals[]` | Per contest, three `BasisTotals` entries in order: `all`, `ballot_box`, `postal` (empty `[]` when a state-reader file covers only one municipality or county) |
+| `notes` | `ReadingNote[]` | Remarks from the archive/file description plus any missing-figure, empty-cell, basis-split, or sub-state coverage notes |
 
 Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
 (row count), `entitled`, `entitled_with_card`, `voters`, `voters_with_card`,
 `invalid`, `valid`, and `votes[]` (`option_position`, `votes`).
 
-### Rules and `Bezirksart` classification
+### Rules, basis splitting and sub-state files
 
-- **`Bezirksart` 0, 5, 6 and 8:** per the Bundeswahlleiterin's
+- **`Bezirksart` 0, 5, 6 and 8 (federal ZIPs):** per the Bundeswahlleiterin's
   *Hinweise zur Wahlbezirksstatistik* inside every archive (e.g.
   `btw25_wbz_hinweise.pdf`, `ew24_hinweise_wbz.pdf`, `btw02_Hinweise_Wbz.pdf`),
   `"0"` is `Urnenwahlbezirk`, `"5"` is `Briefwahlbezirk`, `"6"` is
@@ -546,6 +551,20 @@ Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
   without a polling card — physically possible only at a ballot box).
   Accordingly, `"5"` maps to `postal` and `"0"`, `"6"`, `"8"` (matching
   `district_kind_and_mode`) map to `ballot_box`.
+- **Basis splitting in state workbooks and coded CSVs:** `ballot_box` and
+  `postal` totals are emitted only when every non-postal row in the matched
+  file is cleanly separated from postal votes (`all == ballot_box + postal`).
+  When polling districts include their postal votes (`postal_included_in_ballot_boxes`),
+  when a file mixes postal-included polling districts with separate postal
+  districts (`mixed_postal_basis`), or when the file does not state separate
+  bases (`unsplit_postal_basis`), `ballot_box` and `postal` are omitted (zero
+  districts, `null` counts) and the matching note explains why; `all` stays
+  complete and checked.
+- **Sub-state files:** when `total_state_workbook` or `total_wahlen_sh_csv` is
+  asked for whole-file or state-level (`<= 2`-digit prefix) totals on a file
+  that covers only one municipality or one county (or uses a county/municipality
+  companion), it emits `totals = []` with a `sub_state_coverage_only` note
+  stating the single covered area.
 - **Null is never smaller:** if any matched district leaves a turnout column
   empty, the affected total in that basis and in `all` is `null` with a
   `missing_turnout_figure` note. If an option cell is left blank and the
@@ -556,6 +575,7 @@ Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
   `null` with a `missing_option_votes` note.
 - **Checked before returning:** every row with no missing option cells must
   satisfy `sum(options) == valid` (and rows with empty option cells may never
-  exceed `valid`), and every contest must satisfy `all == ballot_box + postal`
-  for `districts`, every turnout count, and every option vote count; any
-  violation raises `ElectionFileError`.
+  exceed `valid`), headerless layouts check every declared `expected_totals`
+  column sum against the printed total, and every split contest must satisfy
+  `all == ballot_box + postal` for `districts`, every turnout count, and every
+  option vote count; any violation raises `ElectionFileError`.
