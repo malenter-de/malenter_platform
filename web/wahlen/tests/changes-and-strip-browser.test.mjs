@@ -52,54 +52,6 @@ async function runAxe() {
 	})()`);
 }
 
-async function auditVisibleSvgTextAndCollisions(selector) {
-	return browser.eval(`(() => {
-		const svgs = [...document.querySelectorAll(${JSON.stringify(selector)})].filter((svg) => {
-			const cs = getComputedStyle(svg);
-			const r = svg.getBoundingClientRect();
-			return cs.display !== "none" && cs.visibility !== "hidden" && r.width > 0 && r.height > 0;
-		});
-		const collisions = [];
-		const smallTexts = [];
-		for (const svg of svgs) {
-			const texts = [...svg.querySelectorAll("text")].filter((el) => {
-				if (!el.textContent || !el.textContent.trim()) return false;
-				let cur = el;
-				while (cur && cur !== svg.parentElement) {
-					const cs = getComputedStyle(cur);
-					if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false;
-					cur = cur.parentElement;
-				}
-				const r = el.getBoundingClientRect();
-				return r.width > 0 && r.height > 0;
-			});
-			const svgRect = svg.getBoundingClientRect();
-			const vb = svg.viewBox.baseVal;
-			const scale = vb && vb.width > 0 ? svgRect.width / vb.width : 1;
-			const boxes = texts.map((el) => {
-				const r = el.getBoundingClientRect();
-				const px = Number.parseFloat(getComputedStyle(el).fontSize) * scale;
-				if (px < 10.95) {
-					smallTexts.push({ text: el.textContent.trim(), px: Math.round(px * 100) / 100 });
-				}
-				return { text: el.textContent.trim(), l: r.left, r: r.right, t: r.top, b: r.bottom };
-			});
-			for (let i = 0; i < boxes.length; i++) {
-				for (let j = i + 1; j < boxes.length; j++) {
-					const a = boxes[i];
-					const b = boxes[j];
-					const overlapX = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-					const overlapY = Math.min(a.b, b.b) - Math.max(a.t, b.t);
-					if (overlapX > 1 && overlapY > 1) {
-						collisions.push({ a: a.text, b: b.text, overlapX: Math.round(overlapX), overlapY: Math.round(overlapY) });
-					}
-				}
-			}
-		}
-		return { svgCount: svgs.length, collisions, smallTexts };
-	})()`);
-}
-
 test("bundled chart-controls script stays below 4 KB compressed and is loaded on election pages with places", () => {
 	const astroDir = path.join(distDir, "_astro");
 	const chartScripts = readdirSync(astroDir).filter((f) => f.endsWith(".js") && f.includes("ChartControlsScript"));
@@ -211,10 +163,13 @@ test("Req 2 & 3: Places strip chart with folded PlacesTable, interactive selecti
 	// Tap a dot -> rings all its dots, reveals row values, updates select + polite live region without touching storage.
 	const afterTap = await browser.eval(`(async () => {
 		const strip = document.querySelector("[data-places-strip]");
-		const dot = strip.querySelector('[data-strip-dot="oberdorf"]');
+		const svg = [...strip.querySelectorAll("svg.strip-svg")].find((s) => s.getBoundingClientRect().width > 0);
+		const dot = svg.querySelector('[data-strip-dot="oberdorf"]');
 		dot.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		const selectedOverlays = strip.querySelectorAll('[data-strip-overlay="oberdorf"].is-selected').length;
+		const selectedOverlays = [...strip.querySelectorAll("svg.strip-svg")]
+			.filter((s) => s.getBoundingClientRect().width > 0)
+			.reduce((n, s) => n + s.querySelectorAll('[data-strip-overlay="oberdorf"].is-selected').length, 0);
 		const visibleRowVals = [...strip.querySelectorAll('[data-strip-row-val="oberdorf"]')].filter((el) => !el.hidden).length;
 		const selectVal = strip.querySelector("[data-strip-select]").value;
 		const liveText = strip.querySelector("[data-strip-live]").textContent.trim();
@@ -229,7 +184,8 @@ test("Req 2 & 3: Places strip chart with folded PlacesTable, interactive selecti
 	// Keyboard ArrowRight switches to next place and announces once.
 	const afterKey = await browser.eval(`(async () => {
 		const strip = document.querySelector("[data-places-strip]");
-		const dot = strip.querySelector('[data-strip-dot="oberdorf"]');
+		const svg = [...strip.querySelectorAll("svg.strip-svg")].find((s) => s.getBoundingClientRect().width > 0);
+		const dot = svg.querySelector('[data-strip-dot="oberdorf"]');
 		dot.focus();
 		dot.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
 		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -242,7 +198,9 @@ test("Req 2 & 3: Places strip chart with folded PlacesTable, interactive selecti
 	assert.ok(afterKey.selectVal.length > 0);
 	assert.ok(afterKey.liveText.length > 0);
 
-	// Check strip across widths and place selections in DE and EN.
+	// H3 & M3: Check rendered strip geometry across 320, 390, 768, 1280 px in DE and EN:
+	// every visible strip SVG must be >= 44 px tall (tap area), every dot >= 8 px and <= 16 px wide,
+	// and zero HTML labels may overlap the strip SVG.
 	const widths = [320, 390, 768, 1280];
 	for (const route of ["/wahl/bundestagswahl-2025/", "/en/election/bundestagswahl-2025/"]) {
 		for (const width of widths) {
@@ -258,10 +216,54 @@ test("Req 2 & 3: Places strip chart with folded PlacesTable, interactive selecti
 					sel.value = ${JSON.stringify(val)};
 					sel.dispatchEvent(new Event("change", { bubbles: true }));
 				})()`);
-				const audit = await auditVisibleSvgTextAndCollisions("[data-places-strip] svg.strip-svg");
-				assert.ok(audit.svgCount >= 5, `${route} @ ${width}px: expected per-party strip SVGs`);
-				assert.deepEqual(audit.collisions, [], `${route} @ ${width}px: SVG collisions`);
-				assert.deepEqual(audit.smallTexts, [], `${route} @ ${width}px: SVG text < 11px`);
+				const geom = await browser.eval(`(() => {
+					const rows = [...document.querySelectorAll("[data-strip-party-row]")];
+					let minSvgH = Infinity;
+					let minDotW = Infinity;
+					let maxDotW = 0;
+					let visibleSvgs = 0;
+					const overlaps = [];
+					for (const row of rows) {
+						const svg = [...row.querySelectorAll("svg.strip-svg")].find((s) => s.getBoundingClientRect().width > 0);
+						if (!svg) continue;
+						visibleSvgs++;
+						const sr = svg.getBoundingClientRect();
+						if (sr.height < minSvgH) minSvgH = sr.height;
+						for (const dot of svg.querySelectorAll(".strip-dot")) {
+							const dr = dot.getBoundingClientRect();
+							if (dr.width < minDotW) minDotW = dr.width;
+							if (dr.width > maxDotW) maxDotW = dr.width;
+						}
+						for (const labelEl of row.querySelectorAll(".st-hd, .st-ends, .st-pick-item:not([hidden])")) {
+							const lr = labelEl.getBoundingClientRect();
+							if (lr.width === 0 || lr.height === 0) continue;
+							if (lr.left < sr.right && lr.right > sr.left && lr.top < sr.bottom - 0.5 && lr.bottom > sr.top + 0.5) {
+								overlaps.push(labelEl.className);
+							}
+						}
+					}
+					return {
+						visibleSvgs,
+						minSvgH: Number(minSvgH.toFixed(1)),
+						minDotW: Number(minDotW.toFixed(1)),
+						maxDotW: Number(maxDotW.toFixed(1)),
+						overlaps,
+					};
+				})()`);
+				assert.ok(geom.visibleSvgs >= 5, `${route} @ ${width}px: expected >= 5 visible strip SVGs`);
+				assert.ok(
+					geom.minSvgH >= 44,
+					`${route} @ ${width}px (place="${val}"): strip SVG height ${geom.minSvgH} px < 44 px minimum tap target`,
+				);
+				assert.ok(
+					geom.minDotW >= 8,
+					`${route} @ ${width}px (place="${val}"): strip dot diameter ${geom.minDotW} px < 8 px minimum`,
+				);
+				assert.ok(
+					geom.maxDotW <= 16,
+					`${route} @ ${width}px (place="${val}"): strip dot diameter ${geom.maxDotW} px > 16 px (inflated)`,
+				);
+				assert.deepEqual(geom.overlaps, [], `${route} @ ${width}px: HTML labels overlap strip SVG`);
 			}
 		}
 	}
@@ -379,7 +381,7 @@ test("H1: a tap on a dot chooses its place, a tap beside it the nearest dot, a t
 		await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 		const probe = await browser.eval(`(() => {
 			const strip = document.querySelector("[data-places-strip]");
-			const svg = strip.querySelector("svg.strip-svg");
+			const svg = [...strip.querySelectorAll("svg.strip-svg")].find((el) => el.getBoundingClientRect().width > 0);
 			const select = strip.querySelector("[data-strip-select]");
 			svg.scrollIntoView({ block: "center" });
 			const dots = [...svg.querySelectorAll(".strip-dot")].map((el, i) => {
@@ -397,7 +399,7 @@ test("H1: a tap on a dot chooses its place, a tap beside it the nearest dot, a t
 			const wrong = [];
 			let taps = 0;
 			for (const dot of dots) {
-				for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 8], [0, -8]]) {
+				for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 14], [0, -14]]) {
 					const x = Math.round(dot.x + dx);
 					const y = Math.round(dot.y + dy);
 					const got = tap(x, y);
@@ -423,7 +425,7 @@ test("Escape clears the place and leaves the keyboard on the same dot", async ()
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 	const result = await browser.eval(`(() => {
 		const strip = document.querySelector("[data-places-strip]");
-		const svg = strip.querySelector("svg.strip-svg");
+		const svg = [...strip.querySelectorAll("svg.strip-svg")].find((el) => el.getBoundingClientRect().width > 0);
 		const dot = [...svg.querySelectorAll("[data-strip-dot]")].at(-1);
 		dot.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		const chosen = strip.querySelector("[data-strip-select]").value;
@@ -443,7 +445,7 @@ test("L2: arrow keys keep keyboard focus on the active strip row and every SVG h
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 	const result = await browser.eval(`(async () => {
 		const strip = document.querySelector("[data-places-strip]");
-		const svgs = [...strip.querySelectorAll("svg.strip-svg")];
+		const svgs = [...strip.querySelectorAll("svg.strip-svg")].filter((el) => el.getBoundingClientRect().width > 0);
 		const initialTabStopsEvery = svgs.every((s) => s.querySelectorAll('[data-strip-dot][tabindex="0"]').length === 1);
 		const lastSvg = svgs.at(-1);
 		const dot = lastSvg.querySelector('[data-strip-dot="oberdorf"]');
