@@ -13,7 +13,7 @@ export const methodEn: MethodCopy = {
 		heading: "From the official file to the figure",
 		paragraphs: [
 			"This portal shows official election results only – no forecasts, no exit polls, and no political commentary. Figures appear here with the final result; preliminary ones, clearly marked, on the day after the election at the earliest.",
-			"Every official original file is archived unchanged with its SHA-256 checksum, never redistributed here. Below every result a direct link leads to the publisher's own address – or, where that page is no longer online, to an archived copy.",
+			"Every file read is archived unchanged with its SHA-256 checksum, never redistributed here. Below every result a direct link leads to the source – to the publisher's own address or, where no current official file is online, to the archived copy or transcription of the printed report.",
 		],
 		publishersLead: "Publishers in this release:",
 		linkDataLabel: "All files and sources on “Sources and data”",

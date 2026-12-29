@@ -59,7 +59,15 @@ _OVERRIDES_PATH = Path(__file__).with_name("summary_header_overrides.json")
 _DASH_TOKENS = frozenset({"-", "–", "—", "_"})
 _INT_STR_RE = re.compile(r"^-?\d+$")
 _GROUP_SUMMARY_NAMES = frozenset(
-    {"wählergruppen", "waelergruppen", "waehlergruppen", "andere", "sonstige", "übrige"}
+    {
+        "wählergruppen",
+        "waelergruppen",
+        "waehlergruppen",
+        "waehler-gruppen",
+        "andere",
+        "sonstige",
+        "übrige",
+    }
 )
 
 
@@ -490,16 +498,9 @@ def read_municipality_summary_table(
             f"Summary table {path.name} ({sheet.name}) contains headings but no data rows"
         )
 
-    initial_contest = Contest(
-        kind="single",
-        position=1,
-        options=tuple(opt for _, opt in spec.options),
-        votes_per_voter=None,
-    )
+    initial_contest = Contest("single", 1, tuple(opt for _, opt in spec.options))
     checked_contests, checked_ucs, val_notes = validate_contest_options(
-        (initial_contest,),
-        check_inputs,
-        member_name=f"{path.name}:{sheet.name}",
+        (initial_contest,), check_inputs, member_name=f"{path.name}:{sheet.name}"
     )
     notes.extend(val_notes)
 
@@ -507,24 +508,19 @@ def read_municipality_summary_table(
     for (ags, source_ref, row, row_no), ucs in zip(matched_rows, checked_ucs, strict=True):
         uc = ucs[0]
         t = uc.turnout
+        zero_postal = (
+            t.voters is not None
+            and t.voters_without_card is not None
+            and t.voters_without_card + (t.voters_ballot_box_with_card or 0) == t.voters
+        )
         postal_mode: PostalMode | None = (
-            "included"
-            if has_postal_col
-            and (
-                t.voters_postal is not None
-                or (
-                    t.voters is not None
-                    and t.voters_without_card is not None
-                    and t.voters_without_card + (t.voters_ballot_box_with_card or 0) == t.voters
-                )
-            )
-            else None
+            "included" if has_postal_col and (t.voters_postal is not None or zero_postal) else None
         )
         if postal_mode is None:
             notes.append(
                 ReadingNote(
-                    code="postal_mode_unstated",
-                    message=f"File does not state postal-vote coverage for municipality total {ags}",
+                    "postal_mode_unstated",
+                    f"File does not state postal-vote coverage for municipality total {ags}",
                     source_ref=source_ref,
                 )
             )
@@ -547,14 +543,14 @@ def read_municipality_summary_table(
         )
         printed_totals.append(
             Unit(
-                area_key=ags,
-                number="",
-                printed_name=None,
-                kind="total",
-                postal_mode=postal_mode,
-                source_ref=source_ref,
-                areas=areas,
-                contests=(uc,),
+                ags,
+                "",
+                None,
+                "total",
+                postal_mode,
+                source_ref,
+                areas,
+                (uc,),
                 election_kind=u_el_kind,
             )
         )
@@ -562,8 +558,8 @@ def read_municipality_summary_table(
     if query_key is not None and not printed_totals:
         notes.append(
             ReadingNote(
-                code="key_not_found",
-                message=f"Official key {query_key.raw!r} matched no rows in {path.name}",
+                "key_not_found",
+                f"Official key {query_key.raw!r} matched no rows in {path.name}",
             )
         )
 
@@ -576,12 +572,7 @@ def read_municipality_summary_table(
     )
     return Reading(
         document=DocumentMeta(sha256=digest, filename=path.name, publisher_url=publisher_url),
-        election=ElectionMeta(
-            kind=reading_el_kind,
-            election_date=spec.election_date,
-            year=spec.year,
-            round=None,
-        ),
+        election=ElectionMeta(reading_el_kind, spec.election_date, spec.year, None),
         result_status=spec.result_status,
         contests=checked_contests,
         units=(),

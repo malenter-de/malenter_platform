@@ -12,7 +12,7 @@ export const methodDe = {
 		heading: "Von der amtlichen Datei zur Zahl",
 		paragraphs: [
 			"Dieses Portal zeigt ausschließlich amtliche Wahlergebnisse – keine Hochrechnungen, keine Umfragen und keinen politischen Kommentar. Zahlen erscheinen hier erst mit dem endgültigen Ergebnis, vorläufige frühestens am Tag nach der Wahl und deutlich gekennzeichnet.",
-			"Jede eingelesene Originaldatei wird unverändert mit ihrer SHA-256-Prüfsumme archiviert, aber nicht von uns weiterverbreitet. Unter jedem Ergebnis führt dich ein direkter Link zur Originaladresse beim Herausgeber – oder, falls die Seite dort nicht mehr abrufbar ist, zu einer archivierten Kopie.",
+			"Jede eingelesene Datei wird unverändert mit ihrer SHA-256-Prüfsumme archiviert, aber nicht von uns weiterverbreitet. Unter jedem Ergebnis führt dich ein direkter Link zur Quelle – zur Originaladresse beim Herausgeber oder, wo keine aktuelle amtliche Datei online liegt, zur archivierten Kopie oder Übertragung des gedruckten Berichts.",
 		],
 		publishersLead: "Herausgeber in dieser Veröffentlichung:",
 		linkDataLabel: "Alle Dateien und Quellen auf „Quellen und Daten“",

@@ -80,7 +80,7 @@ match = { column = "A" }
 equals = "55 028"
 turnout = { entitled = "C", with_card = "E", voters = "G", invalid = "K", valid = "M" }
 first = "N"
-options = ["SPD", "CDU", "F.D.P", "GRUENE", "SSW", "REP", "DKP", "STATT  PARTEI", "WAELERGRUPPEN", "ANDERE"]
+options = ["SPD", "CDU", "F.D.P", "GRUENE", "SSW", "REP", "DKP", "STATT  PARTEI", "WAEHLER-GRUPPEN", "ANDERE"]
 
 # Columns from Schleswig-Holstein_1996_Landtagswahl_Infodat.doc (p. 3) and B_VII_2_5_05_S.pdf (table 1.2).
 [[election]]

@@ -6,7 +6,9 @@ from collections.abc import Sequence
 
 from wahlen.model import BilingualText
 
-_VOTER_GROUP_SUM_LABELS = frozenset({"wählergruppen", "waelergruppen", "waehlergruppen"})
+_VOTER_GROUP_SUM_LABELS = frozenset(
+    {"wählergruppen", "waelergruppen", "waehlergruppen", "waehler-gruppen"}
+)
 _SINGLE_CANDIDATE_SUM_LABELS = frozenset(
     {
         "einzelbewerber",

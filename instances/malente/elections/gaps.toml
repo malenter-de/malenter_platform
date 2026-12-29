@@ -46,7 +46,7 @@ kind = "district_council"
 from = 1994-03-20
 to = 1994-03-20
 missing = "districts"
-note = { de = "Kreistagswahl 1994: Aus dem Statistischen Bericht B VII 3/5 1994 (über eine aufbewahrte Kopie) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "1994 county council election: only the municipality total is available from statistical report B VII 3/5 1994 (via a kept copy); per-district results are not published." }
+note = { de = "Kreistagswahl 1994: Aus dem Statistischen Bericht B VII 3/5 1994 (über eine 2024 erstellte Übertragung) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "1994 county council election: only the municipality total is available from statistical report B VII 3/5 1994 (via a 2024 transcription); per-district results are not published." }
 
 [[gap]]
 kind = "state_referendum"
@@ -60,7 +60,7 @@ kind = "district_council"
 from = 1998-03-22
 to = 1998-03-22
 missing = "districts"
-note = { de = "Kreistagswahl 1998: Aus dem Statistischen Bericht B VII 3/5 1998 T1 (über eine aufbewahrte Kopie) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "1998 county council election: only the municipality total is available from statistical report B VII 3/5 1998 T1 (via a kept copy); per-district results are not published." }
+note = { de = "Kreistagswahl 1998: Aus dem Statistischen Bericht B VII 3/5 1998 T1 (über eine 2024 erstellte Übertragung) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "1998 county council election: only the municipality total is available from statistical report B VII 3/5 1998 T1 (via a 2024 transcription); per-district results are not published." }
 
 [[gap]]
 kind = "municipal_council"
@@ -81,7 +81,7 @@ kind = "district_council"
 from = 2003-03-02
 to = 2003-03-02
 missing = "districts"
-note = { de = "Kreistagswahl 2003: Aus dem Statistischen Bericht B VII 3/5 2003 T1 (über eine aufbewahrte Kopie) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: only the municipality total is available from statistical report B VII 3/5 2003 T1 (via a kept copy); per-district results are not published." }
+note = { de = "Kreistagswahl 2003: Aus dem Statistischen Bericht B VII 3/5 2003 T1 (über eine 2024 erstellte Übertragung) liegt nur das Gemeindeergebnis vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2003 county council election: only the municipality total is available from statistical report B VII 3/5 2003 T1 (via a 2024 transcription); per-district results are not published." }
 
 [[gap]]
 kind = "municipal_council"

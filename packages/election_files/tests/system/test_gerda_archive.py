@@ -169,7 +169,15 @@ def test_gerda_county_summaries_compare_against_duplicate_copies_and_2012_2013_d
     opts94_all = _sum_options(r94_all, "single")
     assert opts94_all["SPD"] == 572_475
     assert opts94_all["STATT PARTEI"] == 12_405
-    assert opts94_all["WAELERGRUPPEN"] == 55_072
+    assert opts94_all["WAEHLER-GRUPPEN"] == 55_072
+    r94_m = read_election_file(
+        gerda_archive / "kommunal/sh_1994.xlsx",
+        key=MALENTE_ARS,
+        state_prefix="010",
+    )
+    assert any(
+        o.printed_name == "WAEHLER-GRUPPEN" and o.kind == "group" for o in r94_m.contests[0].options
+    )
 
     with pytest.raises(ElectionFileError, match="51 077 -"):
         read_election_file(

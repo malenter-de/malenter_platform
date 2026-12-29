@@ -55,7 +55,10 @@ Every municipality instance declares its election metadata and overrides under
     - `publisher`, `title`, `official_url`, `sha256` (64 lowercase hex digits),
       `retrieved_on` (`YYYY-MM-DD`), optional `licence`, `channel`
       (`"official"`, `"archived"`, `"mirror"`, `"transcribed"`), `role`
-      (`"primary"` or `"second_source"`).
+      (`"primary"` or `"second_source"`), and optional bilingual
+      `note = { de = "...", en = "..." }` (provenance note serialized to
+      OpenAPI `Source.note`, e.g. why a kept copy or transcription is used and
+      which official figure it agrees with).
 - **`places.toml`** (required):
   - `[[place]]` — `slug`, `name`, and `[[place.units]]` entries with either
     `elections = { from = YYYY-MM-DD, to = YYYY-MM-DD }` (optional `to`) or a
@@ -87,8 +90,8 @@ Every municipality instance declares its election metadata and overrides under
   - `[[gap]]` — `kind`, `from` (`YYYY-MM-DD`), `to` (`YYYY-MM-DD`), `missing`
     (`"everything"`, `"votes"`, `"districts"` or `"places"`), optional
     `contest` (`"first_vote"`, `"second_vote"`, `"single"`, `"question"`;
-    internal scope for series breaks and missing-contest comparison reasons,
-    not serialized to OpenAPI `Gap`), and `note = { de = "...", en = "..." }`.
+    serialized to OpenAPI `Gap.contest`, `null` means all contests), and
+    `note = { de = "...", en = "..." }`.
 - **Package reference data (`data/reference_areas.toml`)**:
   - `[country]`, `[[states]]`, `[election_kind_reference.<kind>]`, and optional
     `[[reference_notes]]` (`area_key`, `election_kind`, optional `from` / `to`,
@@ -124,6 +127,7 @@ uv run --locked python -m wahlen freeze \
   --instance instances/malente \
   --archive bundeswahlleiterin=~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
   --archive statistik_nord=~/datasets/STATISTIK_NORD/WAHLEN_SH \
+  --archive gerda=~/datasets/GERDA/WAHLDATEIEN_SH \
   --archive wahlen_sh=~/datasets/WAHLEN_SH/WAHLBEZIRKE \
   --archive kreis_oh=~/datasets/KREIS_OH/WAHLEN \
   --archive kreis_ploen=~/datasets/KREIS_PLOEN/LANDTAGSWAHL \
@@ -167,6 +171,7 @@ uv run --locked python packages/wahlen/tests/system/recount.py --answers <answer
   --instance instances/malente \
   --archive bundeswahlleiterin=~/datasets/BUNDESWAHLLEITERIN/WAHLBEZIRKE \
   --archive statistik_nord=~/datasets/STATISTIK_NORD/WAHLEN_SH \
+  --archive gerda=~/datasets/GERDA/WAHLDATEIEN_SH \
   --archive wahlen_sh=~/datasets/WAHLEN_SH/WAHLBEZIRKE \
   --archive kreis_oh=~/datasets/KREIS_OH/WAHLEN \
   --archive kreis_ploen=~/datasets/KREIS_PLOEN/LANDTAGSWAHL \
