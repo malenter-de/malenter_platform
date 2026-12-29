@@ -574,12 +574,11 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 		const p = buildPlaceResultSentences({
 			electionTitle: "Wahl 2024",
 			municipalityName: "Erlenhagen",
-			placeFindings: wpFindings,
+			findings: wpFindings,
 			municipalityFindings: wpFindings,
 			...base,
 		});
-		assert.match(p.headline?.plainText ?? "", expected);
-		assert.match(p.municipality?.plainText ?? "", expected);
+		assert.match(p.lead?.plainText ?? "", expected);
 		assert.match(buildPlacesLedSentence({ placesFindings: ledSample, locale })?.plainText ?? "", expected);
 	}
 });

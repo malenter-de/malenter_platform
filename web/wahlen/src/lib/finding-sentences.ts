@@ -56,6 +56,8 @@ const againstItemLabel = (item: AgainstEntryItem, locale: Locale): string => {
 	return own;
 };
 
+const isBallotBoxOnly = (basis: Basis): boolean => basis === "ballot_box" || basis === "without_postal";
+
 function buildMostVotesClause(
 	mostVotes: readonly FindingOption[],
 	basis: Basis,
@@ -65,7 +67,7 @@ function buildMostVotesClause(
 	if (mostVotes.length === 0) return null;
 	const s = copy[locale].findings.sentences;
 	const dataLang = locale === "de" ? undefined : "de";
-	const bb = basis === "ballot_box";
+	const bb = isBallotBoxOnly(basis);
 	const first = mostVotes[0];
 	const names = joinList(mostVotes.map(optionLabel), locale);
 	const isTie = mostVotes.length > 1;
@@ -170,7 +172,7 @@ function buildAgainstSentences(
 	if (references.length === 0 || findings.against.length === 0) return [];
 	const s = copy[locale].findings.sentences;
 	const dataLang = locale === "de" ? undefined : "de";
-	const bb = basis === "ballot_box";
+	const bb = isBallotBoxOnly(basis);
 	const againstByKey = new Map(findings.against.map((entry) => [entry.area_key, entry]));
 	const out: SentenceModel[] = [];
 
@@ -296,7 +298,7 @@ export function buildPlaceResultSentences(params: {
 
 	const s = copy[locale].findings.sentences;
 	const dataLang = locale === "de" ? undefined : "de";
-	const bb = basis === "ballot_box";
+	const bb = isBallotBoxOnly(basis);
 	const leadParts: SentenceModel[] = [];
 
 	if (findings.most_votes.length > 0 && findings.most_votes[0].share_percent !== null) {
@@ -414,7 +416,7 @@ export function buildPlacesLedSentence(params: {
 
 	const s = copy[locale].findings.sentences;
 	const dataLang = locale === "de" ? undefined : "de";
-	const bb = placesFindings.basis === "ballot_box";
+	const bb = isBallotBoxOnly(placesFindings.basis);
 	const { led, places_count: total } = placesFindings;
 
 	if (led.length === 1 && led[0].count === total && !led[0].places.some((p) => p.tied)) {
@@ -486,7 +488,7 @@ export function buildPlaceTurnoutParagraph(params: {
 				termTracker,
 			),
 		);
-	} else if (turnout.basis === "ballot_box" && turnout.ballot_box_percent !== null) {
+	} else if (isBallotBoxOnly(turnout.basis) && turnout.ballot_box_percent !== null) {
 		parts.push(
 			renderTemplate(
 				s.placeTurnoutBallotBox,
