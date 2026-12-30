@@ -1,0 +1,245 @@
+"""Branch-complete unit tests for ``classify_line_break`` and ``reconcile_reference_breaks``."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+import pytest
+
+from wahlen._answers_series_cmp import classify_line_break, reconcile_reference_breaks
+from wahlen._references_series import REASON_REFERENCE_OMITTED_TO_MATCH_AREA
+from wahlen.answers_series import SeriesElectionSlice
+from wahlen.math_rules import (
+    REASON_AREA_KEY_MISMATCH,
+    REASON_COUNTED_WITH_OTHER,
+    REASON_INCLUDED_WITH_POSTAL,
+    REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
+    REASON_MISSING_ELECTION_BETWEEN,
+    REASON_MIXED_POSTAL_WITHOUT_POSTAL,
+    REASON_OTHER_MUNICIPALITY_POSTAL,
+    REASON_POSTAL_IN_BALLOT_BOX,
+    comparison_refusal_with_code,
+)
+from wahlen.model import Basis, BilingualText, GapDef
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected_code"),
+    [
+        ({"prev_kind": "federal", "curr_kind": "state"}, "different_basis"),
+        ({"curr_extra_refusal": REASON_INCLUDED_WITH_POSTAL}, "different_basis"),
+        ({"curr_extra_refusal": REASON_MIXED_POSTAL_WITHOUT_POSTAL}, "different_basis"),
+        ({"curr_extra_refusal": REASON_POSTAL_IN_BALLOT_BOX}, "different_basis"),
+        ({"curr_extra_refusal": REASON_OTHER_MUNICIPALITY_POSTAL}, "figure_withheld"),
+        ({"curr_extra_refusal": REASON_AREA_KEY_MISMATCH}, "figure_withheld"),
+        ({"prev_extra_refusal": REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW}, "figure_withheld"),
+        (
+            {
+                "curr_basis": "unknown",
+                "gaps": (
+                    GapDef(
+                        "federal",
+                        date(2019, 1, 1),
+                        date(2019, 12, 31),
+                        "everything",
+                        BilingualText("Lücke", "Gap"),
+                    ),
+                ),
+            },
+            "missing_election",
+        ),
+        ({"prev_basis": "unknown", "curr_basis": "unknown"}, "different_basis"),
+        ({"curr_basis": "unknown"}, "different_basis"),
+        ({"prev_basis": "unknown"}, "different_basis"),
+        ({"curr_joint_postal": True}, "different_basis"),
+        ({"prev_joint_postal": True}, "different_basis"),
+        ({"curr_counted_with_other": True}, "place_break"),
+        ({"prev_counted_with_other": True}, "place_break"),
+        ({"prev_basis": "without_postal", "curr_basis": "all"}, "different_basis"),
+        ({"place_break": BilingualText("Zuschnitt", "Redrawn")}, "place_break"),
+        (
+            {
+                "gaps": (
+                    GapDef(
+                        "federal",
+                        date(2019, 1, 1),
+                        date(2019, 12, 31),
+                        "everything",
+                        BilingualText("Lücke", "Gap"),
+                    ),
+                ),
+            },
+            "missing_election",
+        ),
+    ],
+)
+def test_comparison_refusal_with_code_every_branch(
+    kwargs: dict[str, Any], expected_code: str
+) -> None:
+    """Every refusal branch in ``comparison_refusal_with_code`` returns its exact code and text."""
+    params: dict[str, Any] = {
+        "prev_kind": "federal",
+        "curr_kind": "federal",
+        "prev_basis": "all",
+        "curr_basis": "all",
+        "prev_date": date(2017, 9, 24),
+        "curr_date": date(2021, 9, 26),
+    }
+    params.update(kwargs)
+    res = comparison_refusal_with_code(**params)
+    assert res is not None
+    reason, code = res
+    assert code == expected_code
+    assert reason.de and reason.en
+
+
+def test_classify_line_break_unresolved_and_counted_with_other_and_gap_unknown() -> None:
+    """M3: exercise unresolved place election, counted_with_other, joint_postal, and gap+unknown."""
+    s1 = SeriesElectionSlice("e1", "federal", date(2017, 9, 24), "all", "second_vote", {}, {})
+    s2 = SeriesElectionSlice("e2", "federal", date(2021, 9, 26), "all", "second_vote", {}, {})
+    s3 = SeriesElectionSlice("e3", "federal", date(2025, 2, 23), "all", "second_vote", {}, {})
+
+    unres = BilingualText("Ungeklärt 2021.", "Unresolved 2021.")
+    res_unres = classify_line_break(
+        prev=s1,
+        curr=s3,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s1.election_date, s2.election_date, s3.election_date),
+        gaps=(),
+        unresolved_dates=((s2.election_date, unres),),
+        place_break=None,
+        place_level=True,
+        contest="second_vote",
+    )
+    assert res_unres[0] is False
+    assert res_unres[1] == unres
+    assert res_unres[2] == "missing_election"
+
+    s2_merged = SeriesElectionSlice(
+        "e2",
+        "federal",
+        date(2021, 9, 26),
+        "ballot_box",
+        "second_vote",
+        {},
+        {},
+        counted_with_other=True,
+    )
+    res_merged = classify_line_break(
+        prev=s1,
+        curr=s2_merged,
+        prev_basis="ballot_box",
+        curr_basis="ballot_box",
+        all_dates_of_kind=(s1.election_date, s2_merged.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+        place_level=True,
+    )
+    assert res_merged[0] is False
+    assert res_merged[1] == REASON_COUNTED_WITH_OTHER
+    assert res_merged[2] == "place_break"
+
+    gap = GapDef(
+        "federal", date(2019, 1, 1), date(2019, 12, 31), "everything", BilingualText("Lücke", "Gap")
+    )
+    unk_basis: Basis = "unknown"
+    res_gap_unk = classify_line_break(
+        prev=s1,
+        curr=s2,
+        prev_basis="all",
+        curr_basis=unk_basis,
+        all_dates_of_kind=(s1.election_date, s2.election_date),
+        gaps=(gap,),
+        unresolved_dates=(),
+        place_break=None,
+    )
+    assert res_gap_unk[0] is False
+    assert res_gap_unk[1] == gap.note
+    assert res_gap_unk[2] == "missing_election"
+
+
+def test_reconcile_reference_breaks_all_paths() -> None:
+    """L1+M3: direct unit test of every branch in ``reconcile_reference_breaks``."""
+    missing = REASON_MISSING_ELECTION_BETWEEN.to_dict()
+    own_place = BilingualText("Zuschnitt geändert.", "Boundaries redrawn.").to_dict()
+    own_zero = BilingualText(
+        "Bei der vorherigen Wahl keine Stimmen in Musterhausen oder nicht angetreten.",
+        "No votes in Musterhausen in the previous election, or did not stand.",
+    ).to_dict()
+    fallback = REASON_REFERENCE_OMITTED_TO_MATCH_AREA
+
+    def _series(code: str, reason: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        return [
+            {
+                "party": {"key": "delta"},
+                "contest": "second_vote",
+                "points": [
+                    {
+                        "election": "e1",
+                        "date": "2017-09-24",
+                        "joined": False,
+                        "break_reason": None,
+                    },
+                    {
+                        "election": "e3",
+                        "date": "2025-02-23",
+                        "joined": False,
+                        "break_code": code,
+                        "break_reason": reason if reason is not None else dict(missing),
+                    },
+                ],
+            }
+        ]
+
+    # 1. Reference has votes in between -> omitted_to_match_area even if own had zero-vote text.
+    s_ref_votes = _series("party_did_not_stand")
+    reconcile_reference_breaks(
+        s_ref_votes,
+        available_dates={("delta", "second_vote"): {date(2021, 9, 26)}},
+        own_break_reasons={("delta", "second_vote", "e3"): own_zero},
+        own_break_codes={("delta", "second_vote", "e3"): "party_did_not_stand"},
+        fallback_reason=fallback,
+    )
+    assert s_ref_votes[0]["points"][1]["break_code"] == "omitted_to_match_area"
+    assert s_ref_votes[0]["points"][1]["break_reason"] == own_zero
+
+    # 2. Reference has votes in between and own had generic missing text -> fallback text + code.
+    s_ref_fallback = _series("party_did_not_stand")
+    reconcile_reference_breaks(
+        s_ref_fallback,
+        available_dates={("delta", "second_vote"): {date(2021, 9, 26)}},
+        own_break_reasons={("delta", "second_vote", "e3"): missing},
+        own_break_codes={("delta", "second_vote", "e3"): "party_did_not_stand"},
+        fallback_reason=fallback,
+    )
+    assert s_ref_fallback[0]["points"][1]["break_code"] == "omitted_to_match_area"
+    assert s_ref_fallback[0]["points"][1]["break_reason"] == fallback.to_dict()
+
+    # 3. Reference has NO votes in between; own had place_break -> copies own place_break.
+    s_own_place = _series("missing_election")
+    reconcile_reference_breaks(
+        s_own_place,
+        available_dates={},
+        own_break_reasons={("delta", "second_vote", "e3"): own_place},
+        own_break_codes={("delta", "second_vote", "e3"): "place_break"},
+        fallback_reason=fallback,
+    )
+    assert s_own_place[0]["points"][1]["break_code"] == "place_break"
+    assert s_own_place[0]["points"][1]["break_reason"] == own_place
+
+    # 4. Reference has NO votes in between and own also had missing -> keeps reference's own code.
+    s_absent = _series("party_did_not_stand")
+    reconcile_reference_breaks(
+        s_absent,
+        available_dates={},
+        own_break_reasons={("delta", "second_vote", "e3"): missing},
+        own_break_codes={("delta", "second_vote", "e3"): "party_did_not_stand"},
+        fallback_reason=fallback,
+    )
+    assert s_absent[0]["points"][1]["break_code"] == "party_did_not_stand"
+    assert s_absent[0]["points"][1]["break_reason"] == missing

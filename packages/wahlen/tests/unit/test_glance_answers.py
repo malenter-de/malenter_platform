@@ -401,7 +401,9 @@ def test_scenario_mixed_series_ended_party_returning_party_and_reference(
     ref_delta = next(
         s for s in hist["reference_series"][0]["series"] if s["party"]["key"] == "delta"
     )
-    assert ref_delta["points"][1]["break_code"] == "party_did_not_stand"
+    # In 2021 the reference area recorded 50 votes for delta; the point is omitted only to match
+    # the municipality's points, never because delta did not stand in the reference area.
+    assert ref_delta["points"][1]["break_code"] == "omitted_to_match_area"
 
     t_pts = turnout_hist["series"][0]["points"]
     assert t_pts[1]["break_code"] == "different_basis"

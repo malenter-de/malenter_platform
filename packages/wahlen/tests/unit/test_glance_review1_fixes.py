@@ -343,3 +343,196 @@ def test_zero_votes_at_latest_is_not_ended(
     assert pl_own["gamma"] is False
     assert pl_muni["gamma"] is False
     assert pl_ref["gamma"] is False
+
+
+def _build_three_election_scenario(
+    helpers: Any,
+    *,
+    mid_contest: ContestRow,
+    mid_u1: tuple[tuple[int, int], ...],
+    mid_u2: tuple[tuple[int, int], ...],
+    mid_postal: tuple[tuple[int, int], ...],
+    mid_ref_all: tuple[tuple[str, int], ...],
+    mid_ref_bb: tuple[tuple[str, int], ...],
+) -> Any:
+    c3 = ContestRow(
+        "second_vote",
+        1,
+        (
+            helpers.make_option(1, "ALP"),
+            helpers.make_option(2, "BET"),
+            helpers.make_option(3, "DEL"),
+        ),
+    )
+    el1 = replace(
+        helpers.make_election(
+            "wahl-2017",
+            election_date=date(2017, 9, 24),
+            contests=(c3,),
+            units=_two_place_units(
+                helpers,
+                ((1, 100), (2, 80), (3, 20)),
+                ((1, 150), (2, 120), (3, 30)),
+                ((1, 50), (2, 40), (3, 10)),
+            ),
+        ),
+        references=(
+            _make_ref(
+                "wahl-2017",
+                date(2017, 9, 24),
+                (("ALP", 500), ("BET", 300), ("DEL", 40)),
+                (("ALP", 350), ("BET", 200), ("DEL", 25)),
+            ),
+        ),
+    )
+    el2 = replace(
+        helpers.make_election(
+            "wahl-2021",
+            election_date=date(2021, 9, 26),
+            contests=(mid_contest,),
+            units=_two_place_units(helpers, mid_u1, mid_u2, mid_postal),
+        ),
+        references=(_make_ref("wahl-2021", date(2021, 9, 26), mid_ref_all, mid_ref_bb),),
+    )
+    el3 = replace(
+        helpers.make_election(
+            "wahl-2025",
+            election_date=date(2025, 2, 23),
+            contests=(c3,),
+            units=_two_place_units(
+                helpers,
+                ((1, 130), (2, 85), (3, 15)),
+                ((1, 190), (2, 125), (3, 25)),
+                ((1, 65), (2, 45), (3, 10)),
+            ),
+        ),
+        references=(
+            _make_ref(
+                "wahl-2025",
+                date(2025, 2, 23),
+                (("ALP", 540), ("BET", 330), ("DEL", 60)),
+                (("ALP", 370), ("BET", 220), ("DEL", 40)),
+            ),
+        ),
+    )
+    return prepare_wahlen_data(
+        release=helpers.test_release,
+        area=helpers.invented_area,
+        elections=(el1, el2, el3),
+        places_config=_places_cfg(),
+        party_registry=_registry(),
+    )
+
+
+def test_party_printed_with_zero_votes_is_not_called_absent(
+    helpers: Any, wahlen_validator: ContractValidator
+) -> None:
+    """H1+M2: a party printed with 0 votes locally gets no_votes_or_absent; active ref gets omitted_to_match_area."""
+    c3 = ContestRow(
+        "second_vote",
+        1,
+        (
+            helpers.make_option(1, "ALP"),
+            helpers.make_option(2, "BET"),
+            helpers.make_option(3, "DEL"),
+        ),
+    )
+    data = _build_three_election_scenario(
+        helpers,
+        mid_contest=c3,
+        mid_u1=((1, 120), (2, 90), (3, 0)),
+        mid_u2=((1, 180), (2, 130), (3, 0)),
+        mid_postal=((1, 60), (2, 50), (3, 0)),
+        mid_ref_all=(("ALP", 520), ("BET", 320), ("DEL", 55)),
+        mid_ref_bb=(("ALP", 360), ("BET", 210), ("DEL", 35)),
+    )
+    ars = helpers.invented_ars
+    hist = get_history(data, ars, "federal")
+    pl = get_place(data, ars, "zedernhof")
+    wahlen_validator.validate("getHistory", f"/v1/elections/{ars}/history/federal", hist)
+    wahlen_validator.validate("getPlace", f"/v1/elections/{ars}/places/zedernhof", pl)
+
+    own_del = next(s for s in hist["series"] if s["party"]["key"] == "delta")
+    pt_own = own_del["points"][1]
+    assert pt_own["break_code"] == "no_votes_or_absent"
+    assert isinstance(pt_own.get("break_text"), dict)
+    assert "No votes" in pt_own["break_text"]["en"]
+
+    ref_del = next(s for s in hist["reference_series"][0]["series"] if s["party"]["key"] == "delta")
+    pt_ref = ref_del["points"][1]
+    assert pt_ref["break_code"] == "omitted_to_match_area"
+    assert isinstance(pt_ref.get("break_text"), dict)
+    assert "municipality or place" in pt_ref["break_text"]["en"]
+
+    pl_del = next(s for s in pl["kinds"][0]["series"] if s["party"]["key"] == "delta")
+    assert pl_del["points"][1]["break_code"] == "no_votes_or_absent"
+    pl_ref_del = next(
+        s for s in pl["kinds"][0]["reference_series"][0]["series"] if s["party"]["key"] == "delta"
+    )
+    assert pl_ref_del["points"][1]["break_code"] == "omitted_to_match_area"
+
+
+def test_party_inside_a_pooled_row_is_not_called_absent(
+    helpers: Any, wahlen_validator: ContractValidator
+) -> None:
+    """H1+M2: when an intervening election has a pooled sum row, code is pooled_in_group."""
+    c_pooled = ContestRow(
+        "second_vote",
+        1,
+        (
+            helpers.make_option(1, "ALP"),
+            helpers.make_option(2, "BET"),
+            helpers.make_option(3, "Übrige", kind="group"),
+        ),
+    )
+    data = _build_three_election_scenario(
+        helpers,
+        mid_contest=c_pooled,
+        mid_u1=((1, 120), (2, 90), (3, 25)),
+        mid_u2=((1, 180), (2, 130), (3, 35)),
+        mid_postal=((1, 60), (2, 50), (3, 15)),
+        mid_ref_all=(("ALP", 520), ("BET", 320), ("DEL", 55)),
+        mid_ref_bb=(("ALP", 360), ("BET", 210), ("DEL", 35)),
+    )
+    ars = helpers.invented_ars
+    hist = get_history(data, ars, "federal")
+    wahlen_validator.validate("getHistory", f"/v1/elections/{ars}/history/federal", hist)
+
+    own_del = next(s for s in hist["series"] if s["party"]["key"] == "delta")
+    pt_own = own_del["points"][1]
+    assert pt_own["break_code"] == "pooled_in_group"
+    assert isinstance(pt_own.get("break_text"), dict)
+    assert "combined total" in pt_own["break_text"]["en"]
+
+    ref_del = next(s for s in hist["reference_series"][0]["series"] if s["party"]["key"] == "delta")
+    assert ref_del["points"][1]["break_code"] == "omitted_to_match_area"
+
+
+def test_true_absent_party_has_matching_break_text(
+    helpers: Any, wahlen_validator: ContractValidator
+) -> None:
+    """M2: party_did_not_stand carries break_text saying the party did not stand, never missing-entry."""
+    c2 = ContestRow(
+        "second_vote", 1, (helpers.make_option(1, "ALP"), helpers.make_option(2, "BET"))
+    )
+    data = _build_three_election_scenario(
+        helpers,
+        mid_contest=c2,
+        mid_u1=((1, 120), (2, 90)),
+        mid_u2=((1, 180), (2, 130)),
+        mid_postal=((1, 60), (2, 50)),
+        mid_ref_all=(("ALP", 520), ("BET", 320)),
+        mid_ref_bb=(("ALP", 360), ("BET", 210)),
+    )
+    ars = helpers.invented_ars
+    hist = get_history(data, ars, "federal")
+    wahlen_validator.validate("getHistory", f"/v1/elections/{ars}/history/federal", hist)
+
+    for series_list in (hist["series"], hist["reference_series"][0]["series"]):
+        del_s = next(s for s in series_list if s["party"]["key"] == "delta")
+        pt = del_s["points"][1]
+        assert pt["break_code"] == "party_did_not_stand"
+        assert isinstance(pt.get("break_text"), dict)
+        assert "Did not stand" in pt["break_text"]["en"]
+        assert "nicht an" in pt["break_text"]["de"]
+        assert "election without an entry" not in pt["break_text"]["en"].lower()
