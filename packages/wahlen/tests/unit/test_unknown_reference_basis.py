@@ -34,7 +34,7 @@ from wahlen.model import (
     VoteRow,
 )
 from wahlen.parties import PartyIdentity, build_party_registry
-from wahlen.places import PlacesConfig
+from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
 from wahlen.references import (
     OfficialExpectedTotal,
     ReferenceAreaDef,
@@ -186,6 +186,8 @@ def test_unknown_reference_basis_publishes_unknown_and_is_never_comparable() -> 
         party_registry=_PARTIES,
     )
     ans = get_election(data, _AREA.ars, "landtagswahl-1954")
+    ref_reason = ans["references"][0]["reason"]
+    assert ref_reason is not None and ref_reason["de"] and ref_reason["en"]
     ref_to = ans["references"][0]["result"][0]["turnout"]
     assert ref_to["basis"] == "unknown"
     assert ref_to["turnout_percent"] is None
@@ -228,3 +230,99 @@ def test_unknown_reference_basis_publishes_unknown_and_is_never_comparable() -> 
     assert outcome.status == "failed"
     assert outcome.passed is False
     assert outcome.note is not None and "missing 'all' basis" in outcome.note
+
+
+def test_unknown_reference_is_no_yardstick_for_places() -> None:
+    """An unknown-basis reference never appears in places_findings when places are basis='all'."""
+    ref_in = area_totals_to_reference_input(
+        _unknown_area_totals(),
+        area=_STATE_REF,
+        election_kind="state",
+        election_date=date(1954, 9, 12),
+        round_no=1,
+        source_key="src-1954",
+    )
+    ev = BilingualText(de="Beleg", en="Evidence")
+    cfg = PlacesConfig(
+        places=tuple(
+            PlaceDef(
+                slug=slug,
+                name=name,
+                periods=(PlacePeriod(date(1950, 1, 1), None, (unit_no,), ev, True, None),),
+            )
+            for slug, name, unit_no in (("nord", "Norddorf", "001"), ("sued", "Sueddorf", "002"))
+        ),
+        unresolved=(),
+    )
+
+    def _unit(unit_no: str, name: str, votes_a: int, votes_b: int) -> UnitRow:
+        return UnitRow(
+            area_key=_AREA.ars,
+            number=unit_no,
+            printed_name=name,
+            kind="ballot_box",
+            postal_mode="included",
+            source_ref=f"s:{unit_no}",
+            contests=(
+                UnitContestRow(
+                    contest_kind="single",
+                    contest_position=1,
+                    turnout=TurnoutRow(
+                        entitled=200,
+                        voters=votes_a + votes_b,
+                        invalid=0,
+                        valid=votes_a + votes_b,
+                    ),
+                    votes=(VoteRow(1, votes_a), VoteRow(2, votes_b)),
+                ),
+            ),
+        )
+
+    election = ElectionInput(
+        slug="landtagswahl-1954",
+        kind="state",
+        election_date=date(1954, 9, 12),
+        round=1,
+        title=BilingualText(de="Landtagswahl 1954", en="State election 1954"),
+        result_status="final",
+        contests=(
+            ContestRow(
+                kind="single",
+                position=1,
+                options=(
+                    OptionRow(1, "list", "ALP", "ALP", "A"),
+                    OptionRow(2, "list", "BLP", "BLP", "B"),
+                ),
+            ),
+        ),
+        units=(_unit("001", "Norddorf", 80, 20), _unit("002", "Sueddorf", 30, 70)),
+        printed_totals=(),
+        notes=(),
+        sources=(
+            SourceMeta(
+                id="src-1954",
+                publisher="Statistisches Landesamt Musterland",
+                title="Landtagswahl 1954",
+                official_url="https://example.invalid/1954.pdf",
+                sha256="a" * 64,
+                retrieved_on=date(2026, 1, 1),
+                licence="other-closed",
+                channel="transcribed",
+                role="primary",
+            ),
+        ),
+        references=(ref_in,),
+    )
+    data = prepare_wahlen_data(
+        release=_RELEASE,
+        area=_AREA,
+        elections=(election,),
+        places_config=cfg,
+        party_registry=_PARTIES,
+    )
+    ans = get_election(data, _AREA.ars, election.slug)
+    assert ans["references"][0]["result"][0]["turnout"]["basis"] == "unknown"
+    assert ans["result"][0]["options"][0]["against"][0]["points"] is None
+    pf = ans["places_findings"][0]
+    assert pf["basis"] == "all"
+    assert pf["parties"][0]["references"] == []
