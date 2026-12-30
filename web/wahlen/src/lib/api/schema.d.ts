@@ -660,6 +660,12 @@ export interface components {
 			places?: components["schemas"]["PlaceShareRef"][];
 			/** @description Places without a comparable figure for this option, in the places' own order, each carrying a bilingual reason and never represented as 0. */
 			missing_places?: components["schemas"]["PlaceMissingRef"][];
+			/** @description Municipality result on `shared_basis` beside `places`, or null when `comparable` is false or the municipality has no result on `shared_basis`. */
+			ranking_municipality?: components["schemas"]["AreaShareRef"] | null;
+			/** @description Bilingual reason why `ranking_municipality` is null; null whenever `ranking_municipality` is present. */
+			ranking_municipality_reason?: components["schemas"]["Text"] | null;
+			/** @description Reference area result(s) on `shared_basis` beside `places`; empty when `comparable` is false or no reference applies on `shared_basis`. */
+			ranking_references?: components["schemas"]["PlaceReferenceShareRef"][];
 			/** @description Place(s) with the lowest printed share on the shared basis (ties name all); empty when basis is unknown or mixed. */
 			lowest: components["schemas"]["PlaceShareRef"][];
 			/** @description Place(s) with the highest printed share on the shared basis (ties name all); empty when basis is unknown or mixed. */

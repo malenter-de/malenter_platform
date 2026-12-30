@@ -754,6 +754,16 @@ components:
           type: array
           description: "Places without a comparable figure for this option, in the places' own order, each carrying a bilingual reason and never represented as 0."
           items: {$ref: "#/components/schemas/PlaceMissingRef"}
+        ranking_municipality:
+          description: "Municipality result on `shared_basis` beside `places`, or null when `comparable` is false or the municipality has no result on `shared_basis`."
+          oneOf: [{$ref: "#/components/schemas/AreaShareRef"}, {type: "null"}]
+        ranking_municipality_reason:
+          description: "Bilingual reason why `ranking_municipality` is null; null whenever `ranking_municipality` is present."
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
+        ranking_references:
+          type: array
+          description: "Reference area result(s) on `shared_basis` beside `places`; empty when `comparable` is false or no reference applies on `shared_basis`."
+          items: {$ref: "#/components/schemas/PlaceReferenceShareRef"}
         lowest: {type: array, description: "Place(s) with the lowest printed share on the shared basis (ties name all); empty when basis is unknown or mixed.", items: {$ref: "#/components/schemas/PlaceShareRef"}}
         highest: {type: array, description: "Place(s) with the highest printed share on the shared basis (ties name all); empty when basis is unknown or mixed.", items: {$ref: "#/components/schemas/PlaceShareRef"}}
         municipality:

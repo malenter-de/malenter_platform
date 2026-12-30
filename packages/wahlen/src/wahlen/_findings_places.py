@@ -7,6 +7,8 @@ from fractions import Fraction
 from typing import Any
 
 from wahlen._glance_rules import (
+    REASON_MUNICIPALITY_DIFFERENT_BASIS,
+    REASON_OPTION_NOT_IN_MUNICIPALITY,
     REASON_OPTION_NOT_IN_PLACE,
     REASON_PLACE_CONTEST_ABSENT,
     REASON_PLACE_MISSING_FIGURE,
@@ -262,6 +264,40 @@ def _place_extremes(
     )
 
 
+def _match_references_on_basis(
+    opt: Row,
+    c_kind: str,
+    basis: str,
+    references: Sequence[Row],
+    probe: Row | None,
+) -> list[dict[str, Any]]:
+    refs_out: list[dict[str, Any]] = []
+    if basis not in ("all", "ballot_box") or opt.get("party_key") is None:
+        return refs_out
+    rfield = "result" if basis == "all" else "ballot_box_result"
+    for ref in references:
+        ak = str(ref["area"]["key"])
+        rc = next((c for c in ref.get(rfield, ()) if c["kind"] == c_kind), None)
+        if rc is None:
+            continue
+        ag = (
+            next((a for a in probe.get("against", ()) if a["area_key"] == ak), None)
+            if probe
+            else None
+        )
+        ro = _match_ref_option(rc, opt["party_key"], None if ag is None else ag.get("name"))
+        if ro is not None:
+            refs_out.append(
+                {
+                    "area_key": ak,
+                    "name": ro["printed_short"],
+                    "share_percent": ro["share_percent"],
+                    "votes": ro["votes"],
+                }
+            )
+    return refs_out
+
+
 def _place_party_spread(
     opt: Row,
     c_kind: str,
@@ -272,8 +308,10 @@ def _place_party_spread(
     *,
     all_places: Sequence[Row],
     place_entries: Sequence[Row],
+    shared_basis: SeriesBasis,
     contest_comparable: bool,
     comparison_reason: Mapping[str, str] | None,
+    shared_muni_by_key: Mapping[tuple[str, str], Row] | None,
 ) -> dict[str, Any]:
     okey = _match_key(opt)
     lo, hi, p_opts = _place_extremes(okey, counted) if basis != "unknown" else ([], [], [])
@@ -287,36 +325,43 @@ def _place_party_spread(
     )
     mo = muni_by_key.get(okey)
     muni_ref = None if mo is None else {"share_percent": mo["share_percent"], "votes": mo["votes"]}
-    refs_out: list[dict[str, Any]] = []
-    if basis in ("all", "ballot_box") and opt.get("party_key") is not None:
-        rfield = "result" if basis == "all" else "ballot_box_result"
-        probe = mo if mo is not None else (p_opts[0] if p_opts else None)
-        for ref in references:
-            ak = str(ref["area"]["key"])
-            rc = next((c for c in ref.get(rfield, ()) if c["kind"] == c_kind), None)
-            if rc is None:
-                continue
-            ag = (
-                next((a for a in probe.get("against", ()) if a["area_key"] == ak), None)
-                if probe
-                else None
+    probe = mo if mo is not None else (p_opts[0] if p_opts else None)
+    refs_out = _match_references_on_basis(opt, c_kind, basis, references, probe)
+
+    if not contest_comparable:
+        ranking_muni_ref: dict[str, Any] | None = None
+        ranking_muni_reason: dict[str, str] | None = (
+            dict(comparison_reason)
+            if comparison_reason is not None
+            else REASON_MUNICIPALITY_DIFFERENT_BASIS.to_dict()
+        )
+        ranking_refs_out: list[dict[str, Any]] = []
+    else:
+        smo = None if shared_muni_by_key is None else shared_muni_by_key.get(okey)
+        if smo is not None:
+            ranking_muni_ref = {"share_percent": smo["share_percent"], "votes": smo["votes"]}
+            ranking_muni_reason = None
+        else:
+            ranking_muni_ref = None
+            ranking_muni_reason = (
+                REASON_MUNICIPALITY_DIFFERENT_BASIS.to_dict()
+                if shared_muni_by_key is None
+                else REASON_OPTION_NOT_IN_MUNICIPALITY.to_dict()
             )
-            ro = _match_ref_option(rc, opt["party_key"], None if ag is None else ag.get("name"))
-            if ro is not None:
-                refs_out.append(
-                    {
-                        "area_key": ak,
-                        "name": ro["printed_short"],
-                        "share_percent": ro["share_percent"],
-                        "votes": ro["votes"],
-                    }
-                )
+        shared_probe = smo if smo is not None else probe
+        ranking_refs_out = _match_references_on_basis(
+            opt, c_kind, shared_basis, references, shared_probe
+        )
+
     return {
         "party_key": opt.get("party_key"),
         "printed_name": opt["printed_name"],
         "printed_short": opt.get("printed_short"),
         "places": ranked_places,
         "missing_places": missing_places,
+        "ranking_municipality": ranking_muni_ref,
+        "ranking_municipality_reason": ranking_muni_reason,
+        "ranking_references": ranking_refs_out,
         "lowest": lo,
         "highest": hi,
         "municipality": muni_ref,
@@ -393,10 +438,17 @@ def compute_places_findings(
             )
         ]
         res_c = res_map.get(c_kind)
-        muni_c = _select_muni_contest(basis, res_c, bb_map.get(c_kind))
-        src = res_c if res_c is not None else muni_c
+        bb_c = bb_map.get(c_kind)
+        muni_c = _select_muni_contest(basis, res_c, bb_c)
+        shared_muni_c = _select_muni_contest(shared_basis, res_c, bb_c)
+        src = res_c if res_c is not None else (muni_c if muni_c is not None else shared_muni_c)
         unfolded = [o for o in src["options"] if not o.get("folded")] if src is not None else []
         muni_by_key = {_match_key(o): o for o in muni_c["options"]} if muni_c is not None else {}
+        shared_muni_by_key = (
+            {_match_key(o): o for o in shared_muni_c["options"]}
+            if shared_muni_c is not None
+            else None
+        )
         out.append(
             {
                 "contest": c_kind,
@@ -417,8 +469,10 @@ def compute_places_findings(
                         refs,
                         all_places=places,
                         place_entries=place_entries,
+                        shared_basis=shared_basis,
                         contest_comparable=contest_comparable,
                         comparison_reason=comparison_reason,
+                        shared_muni_by_key=shared_muni_by_key,
                     )
                     for o in unfolded
                 ],

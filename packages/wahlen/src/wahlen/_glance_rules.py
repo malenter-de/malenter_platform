@@ -67,6 +67,14 @@ REASON_PLACE_MISSING_FIGURE = BilingualText(
     de="In diesem Ort fehlt eine Angabe zur Berechnung des Anteils.",
     en="A figure needed to calculate the share is missing in this place.",
 )
+REASON_MUNICIPALITY_DIFFERENT_BASIS = BilingualText(
+    de="Für die Gemeinde liegt kein Ergebnis auf derselben Zählgrundlage wie für die Orte vor.",
+    en="No municipality result is available on the same counting basis as the places.",
+)
+REASON_OPTION_NOT_IN_MUNICIPALITY = BilingualText(
+    de="Für diesen Wahlvorschlag liegt im Gemeindeergebnis dieser Zählgrundlage kein Wert vor.",
+    en="No figure is reported for this option in the municipality result on this basis.",
+)
 REASON_PARTY_DID_NOT_STAND_BETWEEN = BilingualText(
     de="Trat in mindestens einer Wahl dazwischen nicht an.",
     en="Did not stand in at least one intervening election.",
@@ -193,8 +201,10 @@ def party_stood_in_latest(
 
 __all__ = [
     "PARTY_SERIES_CONTESTS",
+    "REASON_MUNICIPALITY_DIFFERENT_BASIS",
     "REASON_NO_COMPARABLE_OPTIONS",
     "REASON_NO_VOTES_OR_ABSENT_BETWEEN",
+    "REASON_OPTION_NOT_IN_MUNICIPALITY",
     "REASON_OPTION_NOT_IN_PLACE",
     "REASON_PARTY_DID_NOT_STAND_BETWEEN",
     "REASON_PLACES_DIFFERENT_BASIS",
