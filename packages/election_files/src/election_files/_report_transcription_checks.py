@@ -148,6 +148,11 @@ def parse_prints_percents(mapping: Mapping[str, Any], *, ctx: str) -> bool:
     return _opt_bool(mapping, "prints_percents", ctx=ctx)
 
 
+def parse_percents_reason(mapping: Mapping[str, Any], *, ctx: str) -> str | None:
+    """Read optional non-empty ``percents_reason`` string."""
+    return opt_str(mapping, "percents_reason", ctx=ctx)
+
+
 def parse_prints_turnout_percent(mapping: Mapping[str, Any], *, ctx: str) -> bool:
     """Read optional boolean ``prints_turnout_percent`` (default True)."""
     return _opt_bool(mapping, "prints_turnout_percent", ctx=ctx)
@@ -402,6 +407,7 @@ def validate_vote_counts(
     is_postal_row: bool,
     printed_percents: Any,
     prints_percents: bool = True,
+    percents_reason: str | None = None,
     prints_turnout_percent: bool = True,
     turnout_percent_reason: str | None = None,
     missing: Mapping[str, str] | None = None,
@@ -524,6 +530,7 @@ def validate_vote_counts(
     verify_printed_percents(
         printed_percents,
         prints_percents=prints_percents,
+        percents_reason=percents_reason,
         prints_turnout_percent=prints_turnout_percent,
         turnout_percent_reason=turnout_percent_reason,
         is_postal_row=is_postal_row,

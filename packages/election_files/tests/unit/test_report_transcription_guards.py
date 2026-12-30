@@ -246,14 +246,20 @@ def test_finding6_new_proof_checks_refuse_missing_percents_null_entitled_card_pa
     with pytest.raises(ElectionFileError, match="ALP"):
         read_report_transcription(_write(tmp_path, "missing_alp_pct.json", doc_missing_opt_pct))
 
-    # 3. Explicit prints_percents=false passes and emits a no_printed_percents note
+    # 3. Explicit prints_percents=false with percents_reason passes and emits a no_printed_percents note
     doc_explicit_no_pct = _base_vote_doc()
     doc_explicit_no_pct["contests"][0]["rows"][0]["prints_percents"] = False
+    doc_explicit_no_pct["contests"][0]["rows"][0]["percents_reason"] = (
+        "Table prints absolute counts only."
+    )
     doc_explicit_no_pct["contests"][0]["rows"][0]["printed_percents"] = {}
     reading = read_report_transcription(
         _write(tmp_path, "explicit_no_pct.json", doc_explicit_no_pct)
     )
-    assert any(n.code == "no_printed_percents" for n in reading.notes)
+    assert any(
+        n.code == "no_printed_percents" and "Table prints absolute counts only." in n.message
+        for n in reading.notes
+    )
 
     # 4. Null Wahlberechtigte on non-postal row without a remark -> refused
     doc_null_ent = _base_vote_doc()

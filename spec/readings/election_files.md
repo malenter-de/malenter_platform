@@ -607,7 +607,7 @@ know no municipality, state, year, or party.
 | `election` | `object` | `kind`, `election_date` (ISO), `year`, `round`, `result_status` |
 | `evidence` | `object` | Optional verbatim quotes + pages proving `election_kind`, `postal` (`basis`: `included` \| `excluded` \| `unknown` + `reason`), and `amt_equivalence` |
 | `contests[]` | `object[]` | `kind`, `position`, ordered `headings[]` (`column`, `role`, optional `option_kind`), and `rows[]` |
-| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded` \| `unknown`, `postal_reason` (required when `unknown`), `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `prints_turnout_percent` (default `true`), `turnout_percent_reason` (required when `prints_turnout_percent = false`), `printed_percents`, `missing`, `remarks[]`) |
+| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded` \| `unknown`, `postal_reason` (required when `unknown`), `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `percents_reason` (required when `prints_percents = false`), `prints_turnout_percent` (default `true`), `turnout_percent_reason` (required when `prints_turnout_percent = false`), `printed_percents`, `missing`, `remarks[]`) |
 
 Supported `row_kind` values in `contests[].rows[]`:
 
@@ -664,9 +664,12 @@ Supported `row_kind` values in `contests[].rows[]`:
   total or sum below total), unprinted direct seats stay `null`; sums above
   total or unreachable totals refuse the load.
 - Unless a vote row or reference table explicitly sets `prints_percents = false`
-  (which emits a `no_printed_percents` note stating that figures without a
-  column sum are unchecked by row percentages), `printed_percents` must be
-  non-empty, must include the printed turnout percentage on non-postal rows
+  together with a dedicated non-empty `percents_reason` (unrelated row
+  `remarks` never excuse omitting percentages; setting `percents_reason` when
+  `prints_percents` is `true` is refused; emits a `no_printed_percents` note
+  stating the reason and that figures without a column sum are unchecked by row
+  percentages), `printed_percents` must be non-empty, must include the printed
+  turnout percentage on non-postal rows
   with `entitled > 0` (unless `prints_turnout_percent = false` together with a
   dedicated non-empty `turnout_percent_reason`; unrelated row `remarks` never
   excuse omitting the turnout percentage, and setting `turnout_percent_reason`

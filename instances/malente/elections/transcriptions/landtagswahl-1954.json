@@ -134,6 +134,7 @@
             "SHLP": null
           },
           "prints_percents": false,
+          "percents_reason": "Table C prints absolute counts only (no percentage row per municipality).",
           "printed_percents": {},
           "remarks": [
             "Table C prints absolute counts only (no percentage row per municipality). Malente appears under Kreis Eutin (pre-1970 county reform), Gem. Nr. 116; entitled voters (7,234) verified at 600 dpi and against the Kreis Eutin column total (61,992 minus 54,758 for the other nine municipalities = 7,234)."

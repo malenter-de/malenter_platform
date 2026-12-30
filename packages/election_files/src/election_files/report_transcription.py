@@ -24,6 +24,7 @@ from election_files._report_transcription_checks import (
     parse_headings,
     parse_int_list,
     parse_missing_reasons,
+    parse_percents_reason,
     parse_prints_percents,
     parse_prints_turnout_percent,
     parse_report_meta,
@@ -291,6 +292,7 @@ def read_report_transcription(
                     is_postal_row=False,
                     printed_percents=r_obj.get("printed_percents"),
                     prints_percents=parse_prints_percents(r_obj, ctx=f"{c_ctx}:{area_key}"),
+                    percents_reason=parse_percents_reason(r_obj, ctx=f"{c_ctx}:{area_key}"),
                     prints_turnout_percent=parse_prints_turnout_percent(
                         r_obj, ctx=f"{c_ctx}:{area_key}"
                     ),
@@ -362,6 +364,7 @@ def read_report_transcription(
                 is_postal_row=False,
                 printed_percents=bb_obj.get("printed_percents"),
                 prints_percents=parse_prints_percents(bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"),
+                percents_reason=parse_percents_reason(bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"),
                 prints_turnout_percent=parse_prints_turnout_percent(
                     bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"
                 ),
@@ -381,6 +384,7 @@ def read_report_transcription(
                 is_postal_row=False,
                 printed_percents=amt_obj.get("printed_percents"),
                 prints_percents=parse_prints_percents(amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"),
+                percents_reason=parse_percents_reason(amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"),
                 prints_turnout_percent=parse_prints_turnout_percent(
                     amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"
                 ),
@@ -399,6 +403,7 @@ def read_report_transcription(
                 is_postal_row=True,
                 printed_percents=po_obj.get("printed_percents"),
                 prints_percents=parse_prints_percents(po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"),
+                percents_reason=parse_percents_reason(po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"),
                 prints_turnout_percent=parse_prints_turnout_percent(
                     po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"
                 ),

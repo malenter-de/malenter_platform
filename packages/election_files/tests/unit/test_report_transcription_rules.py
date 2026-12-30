@@ -261,6 +261,7 @@ def test_finding6_reference_table_accepts_unknown_with_reason_and_refuses_withou
                             "BLP": 400,
                         },
                         "prints_percents": False,
+                        "percents_reason": "Table C prints absolute counts only.",
                         "printed_percents": {},
                         "remarks": ["No percentages printed."],
                     }

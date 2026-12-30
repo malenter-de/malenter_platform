@@ -34,6 +34,7 @@ def verify_printed_percents(
     printed_percents: Any,
     *,
     prints_percents: bool,
+    percents_reason: str | None = None,
     prints_turnout_percent: bool = True,
     turnout_percent_reason: str | None = None,
     is_postal_row: bool = False,
@@ -56,18 +57,25 @@ def verify_printed_percents(
             raise ElectionFileError(
                 f"{ctx}.printed_percents: must be empty when prints_percents is false"
             )
+        if not percents_reason:
+            raise ElectionFileError(
+                f"{ctx}: prints_percents=false requires a non-empty percents_reason"
+            )
         if notes is not None:
             notes.append(
                 ReadingNote(
                     code="no_printed_percents",
                     message=(
-                        "Table prints no percentages; figures without a column sum (such as "
-                        "entitled voters) are unchecked by row percentages."
+                        f"Table prints no percentages ({percents_reason}); figures without a "
+                        "column sum (such as entitled voters) are unchecked by row percentages."
                     ),
                     source_ref=source_ref,
                 )
             )
         return
+
+    if percents_reason is not None:
+        raise ElectionFileError(f"{ctx}: percents_reason requires prints_percents=false")
     if printed_percents is None:
         raise ElectionFileError(
             f"{ctx}.printed_percents: required unless prints_percents is explicitly false"
