@@ -18,6 +18,7 @@ export const GENERATED_CSP_MARKER = "# generated-csp-by-wahlen-live-build";
 
 const SCRIPT_EXEC_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 const HTTPS_MARKER_RE = /# HTTPS_REDIRECT_START[\s\S]*?# HTTPS_REDIRECT_END/;
+const LATEST_MARKER_RE = /# LATEST_REWRITE_START[\s\S]*?# LATEST_REWRITE_END/;
 const DATE_PREFIX_RE = /^(\d{4}-\d{2}-\d{2})/;
 const RELEASE_LABEL_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$/;
 const SAFE_DATA_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:csv|parquet|json|txt)$/;
@@ -161,11 +162,12 @@ export function buildWahlenCsp(scriptHashes) {
 }
 
 /**
- * Apply canonical HTTPS host redirect and generated CSP header to `.htaccess`.
- * @param {{ template: string; host: string; scriptHashes: readonly string[] }} opts
+ * Apply canonical HTTPS host redirect, fixed `/daten/wahlen/aktuell/` rewrite
+ * for the active release, and generated CSP header to `.htaccess`.
+ * @param {{ template: string; host: string; scriptHashes: readonly string[]; releaseLabel?: string }} opts
  * @returns {string}
  */
-export function renderWahlenHtaccess({ template, host, scriptHashes }) {
+export function renderWahlenHtaccess({ template, host, scriptHashes, releaseLabel }) {
 	const escaped = escapeApacheRegex(host);
 	const canonicalRedirect = [
 		"# HTTPS_REDIRECT_START",
@@ -178,10 +180,27 @@ export function renderWahlenHtaccess({ template, host, scriptHashes }) {
 	if (!HTTPS_MARKER_RE.test(template)) {
 		throw new Error("wahlen live-build: public/.htaccess is missing HTTPS_REDIRECT_START/END markers.");
 	}
-	const base = template
+	let base = template
 		.replace(HTTPS_MARKER_RE, canonicalRedirect)
 		.replace(/\n*# generated-csp-by-wahlen-live-build[\s\S]*$/, "")
 		.trimEnd();
+
+	if (releaseLabel !== undefined) {
+		if (!RELEASE_LABEL_RE.test(releaseLabel)) {
+			throw new Error(`wahlen live-build: invalid release label "${releaseLabel}" for /daten/wahlen/aktuell/ rewrite.`);
+		}
+		if (!LATEST_MARKER_RE.test(base)) {
+			throw new Error("wahlen live-build: public/.htaccess is missing LATEST_REWRITE_START/END markers.");
+		}
+		const latestBlock = [
+			"# LATEST_REWRITE_START",
+			"\t# Fixed address for the newest release (internal rewrite, status 200, no redirect)",
+			`\tRewriteRule ^daten/wahlen/aktuell/(.+)$ /daten/wahlen/${releaseLabel}/$1 [E=latest:1,L]`,
+			"\t# LATEST_REWRITE_END",
+		].join("\n");
+		base = base.replace(LATEST_MARKER_RE, latestBlock);
+	}
+
 	const csp = buildWahlenCsp(scriptHashes);
 	return `${base}\n\n${GENERATED_CSP_MARKER}\n<IfModule mod_headers.c>\n\tHeader always set Content-Security-Policy "${csp}"\n</IfModule>\n`;
 }
@@ -380,7 +399,12 @@ export async function emitWahlenDeployFiles({ outDir, site, apiDir }) {
 	}
 	const htaccessTemplate = await readFile(htaccessPath, "utf8");
 	const scriptHashes = [...hashSet].sort(byCodePoint);
-	const renderedHtaccess = renderWahlenHtaccess({ template: htaccessTemplate, host, scriptHashes });
+	const renderedHtaccess = renderWahlenHtaccess({
+		template: htaccessTemplate,
+		host,
+		scriptHashes,
+		releaseLabel: meta.label,
+	});
 	await writeFile(htaccessPath, renderedHtaccess, "utf8");
 	await writeFile(path.join(outDir, ".portal-id"), "wahlen\n", "utf8");
 

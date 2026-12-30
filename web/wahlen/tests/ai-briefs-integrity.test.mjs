@@ -270,7 +270,7 @@ test("M4: cell-by-cell verification matches every election, place, and turnout f
 				const table = parseFirstTable(sub.lines);
 				assert.ok(table, `${locale} ${ref.slug}: missing party table`);
 				assert.equal(table.rows.length, contest.options.length, `${locale} ${ref.slug}: option row count mismatch`);
-				const hasChangeCol = table.headers.includes(locale === "de" ? "Veränd." : "Change");
+				const hasChangeCol = table.headers.some((h) => h.startsWith(locale === "de" ? "Veränd." : "Change"));
 				for (let oi = 0; oi < contest.options.length; oi++) {
 					const opt = contest.options[oi];
 					const row = table.rows[oi];

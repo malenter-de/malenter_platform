@@ -11,6 +11,9 @@ import {
 	datasetPrefixRoute,
 	frozenApiPrefixRoute,
 	frozenApiUrl,
+	LATEST_API_PREFIX,
+	LATEST_DATASET_PREFIX,
+	latestFrozenApiUrl,
 	llmsPath,
 	OPENAPI_PATH,
 } from "./routes.ts";
@@ -41,7 +44,10 @@ export interface AktuellManifest {
 	};
 	readonly api_prefix: string;
 	readonly dataset_prefix: string;
+	readonly latest_api_prefix: string;
+	readonly latest_dataset_prefix: string;
 	readonly elections_url: string;
+	readonly latest_elections_url: string;
 	readonly openapi: string;
 	readonly llms: {
 		readonly de: string;
@@ -95,7 +101,10 @@ export function buildAktuellManifest(params: {
 		},
 		api_prefix: frozenApiPrefixRoute(release.label),
 		dataset_prefix: datasetPrefixRoute(release.label),
+		latest_api_prefix: LATEST_API_PREFIX,
+		latest_dataset_prefix: LATEST_DATASET_PREFIX,
 		elections_url: frozenApiUrl(site, release.label, `/v1/elections/${area.ars}`),
+		latest_elections_url: latestFrozenApiUrl(site, `/v1/elections/${area.ars}`),
 		openapi: absUrl(site, OPENAPI_PATH),
 		llms: {
 			de: absUrl(site, llmsPath("de")),

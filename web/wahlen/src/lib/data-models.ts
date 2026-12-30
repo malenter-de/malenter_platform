@@ -26,6 +26,8 @@ import {
 	historyPath,
 	homePath,
 	icsPath,
+	LATEST_API_PREFIX,
+	latestFrozenApiUrl,
 	llmsPath,
 	methodPath,
 	OPENAPI_PATH,
@@ -99,6 +101,10 @@ export interface DataGuideModel {
 	readonly citeUrl: string;
 	readonly apiPrefixRoute: string;
 	readonly apiPrefixUrl: string;
+	readonly latestApiPrefixRoute: string;
+	readonly latestEndpoints: readonly ApiEndpointItem[];
+	readonly latestWorkedCatalogueUrl: string;
+	readonly latestWorkedElectionUrl: string | null;
 	readonly aktuellUrl: string;
 	readonly openApiUrl: string;
 	readonly llmsDeUrl: string;
@@ -267,9 +273,18 @@ export function buildDataGuideModel(input: DataGuideInput): DataGuideModel {
 		});
 	}
 
+	const latestEndpoints: ApiEndpointItem[] = endpoints.map((ep) => ({
+		operationPath: ep.operationPath,
+		url: latestFrozenApiUrl(site, ep.operationPath),
+		description: ep.description,
+	}));
 	const workedCatalogueUrl = frozenApiUrl(site, release.label, `/v1/elections/${ars}`);
 	const workedElectionUrl = sampleElection
 		? frozenApiUrl(site, release.label, `/v1/elections/${ars}/elections/${sampleElection.slug}`)
+		: null;
+	const latestWorkedCatalogueUrl = latestFrozenApiUrl(site, `/v1/elections/${ars}`);
+	const latestWorkedElectionUrl = sampleElection
+		? latestFrozenApiUrl(site, `/v1/elections/${ars}/elections/${sampleElection.slug}`)
 		: null;
 	const workedElectionTitle = sampleElection ? sampleElection.title[locale] : null;
 	const hasManifestFile = allFiles.some((f) => f.path === "manifest.json");
@@ -361,6 +376,10 @@ export function buildDataGuideModel(input: DataGuideInput): DataGuideModel {
 		citeUrl,
 		apiPrefixRoute,
 		apiPrefixUrl,
+		latestApiPrefixRoute: LATEST_API_PREFIX,
+		latestEndpoints,
+		latestWorkedCatalogueUrl,
+		latestWorkedElectionUrl,
 		aktuellUrl,
 		openApiUrl,
 		llmsDeUrl,
@@ -410,9 +429,10 @@ export function renderLlmsTxt(model: DataGuideModel, locale: Locale, site: URL |
 
 	const apiLines = [
 		`- ${l.aktuellLabel}: ${model.aktuellUrl}`,
+		`- ${l.latestApiPrefixLabel}: \`${model.latestApiPrefixRoute}\` (${l.apiEntryLabel}: ${model.latestEndpoints[0].url})`,
 		`- ${l.apiPrefixLabel}: \`${model.apiPrefixRoute}\` (${l.apiEntryLabel}: ${model.endpoints[0].url})`,
 		`- ${l.openApiLabel}: ${model.openApiUrl}`,
-		...model.endpoints.map((ep) => `- ${ep.description} ${ep.url}`),
+		...model.latestEndpoints.map((ep) => `- ${ep.description} ${ep.url}`),
 	];
 
 	const workedLines = [
@@ -420,8 +440,9 @@ export function renderLlmsTxt(model: DataGuideModel, locale: Locale, site: URL |
 		"",
 		l.workedIntro,
 		"",
-		`curl -s "${model.workedCatalogueUrl}"`,
-		...(model.workedElectionUrl ? [`curl -s "${model.workedElectionUrl}"`] : []),
+		`curl -s "${model.latestWorkedCatalogueUrl}"`,
+		...(model.latestWorkedElectionUrl ? [`curl -s "${model.latestWorkedElectionUrl}"`] : []),
+		`# ${l.apiPrefixLabel}: ${model.workedCatalogueUrl}`,
 	];
 
 	const fileLines =

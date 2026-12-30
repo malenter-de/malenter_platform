@@ -179,22 +179,102 @@ export async function readWahlenOpenApiSpec(): Promise<string> {
 	return readFile(resolveWahlenOpenApiPath(), "utf8");
 }
 
+export interface OpenApiPathAvailability {
+	readonly hasPlaces?: boolean;
+	readonly hasCouncil?: boolean;
+	readonly hasComing?: boolean;
+	readonly hasDirectVotes?: boolean;
+}
+
+function isPathOfferedOnSite(
+	pathKey: string,
+	blockLines: readonly string[],
+	availability?: OpenApiPathAvailability,
+): boolean {
+	if (!blockLines.some((line) => /^\s+x-frozen:\s*true\s*$/.test(line))) return false;
+	if (!availability) return true;
+	if (availability.hasPlaces === false && (pathKey.endsWith("/places") || pathKey.endsWith("/places/{place}"))) {
+		return false;
+	}
+	if (availability.hasCouncil === false && pathKey.endsWith("/council")) return false;
+	if (availability.hasComing === false && pathKey.endsWith("/coming")) return false;
+	if (availability.hasDirectVotes === false && pathKey.endsWith("/direct-votes")) return false;
+	return true;
+}
+
+function filterServedOpenApiPaths(specYaml: string, availability?: OpenApiPathAvailability): string {
+	const lines = specYaml.split("\n");
+	const out: string[] = [];
+	let inPaths = false;
+	let currentKey: string | null = null;
+	let currentBlock: string[] = [];
+
+	const flushBlock = (): void => {
+		if (currentKey !== null && isPathOfferedOnSite(currentKey, currentBlock, availability)) {
+			out.push(...currentBlock);
+		}
+		currentKey = null;
+		currentBlock = [];
+	};
+
+	for (const line of lines) {
+		if (!inPaths) {
+			out.push(line);
+			if (/^paths:\s*$/.test(line)) inPaths = true;
+			continue;
+		}
+		if (/^[A-Za-z0-9_-]+:/.test(line)) {
+			flushBlock();
+			inPaths = false;
+			out.push(line);
+			continue;
+		}
+		const pathMatch = line.match(/^ {2}(\/[^:\s]*):\s*$/);
+		if (pathMatch) {
+			flushBlock();
+			currentKey = pathMatch[1];
+			currentBlock = [line];
+			continue;
+		}
+		if (currentKey !== null) {
+			currentBlock.push(line);
+		} else {
+			out.push(line);
+		}
+	}
+	flushBlock();
+	return out.join("\n");
+}
+
 /**
- * Bind the top-level `servers:` block of `spec/api/wahlen.openapi.yaml` to the
- * active release's concrete frozen API prefix while preserving all other lines.
+ * Bind `spec/api/wahlen.openapi.yaml` for serving on this static site:
+ * - `servers:` lists only the active release's dated frozen prefix and (when
+ *   provided) the fixed `/daten/wahlen/aktuell/api` prefix — never a running `/`.
+ * - `paths:` keeps only frozen endpoints that actually answer on this site.
  */
-export function bindWahlenOpenApiServer(specYaml: string, frozenServerUrl: string, releaseLabel: string): string {
+export function bindWahlenOpenApiServer(
+	specYaml: string,
+	frozenServerUrl: string,
+	releaseLabel: string,
+	latestServerUrl?: string,
+	availability?: OpenApiPathAvailability,
+): string {
 	if (!SERVERS_BLOCK_RE.test(specYaml)) {
 		throw new Error("OpenAPI specification is missing a top-level `servers:` block.");
 	}
 	const cleanUrl = frozenServerUrl.replace(/\/+$/, "");
+	const latestEntries = latestServerUrl
+		? [
+				`  - url: ${latestServerUrl.replace(/\/+$/, "")}`,
+				'    description: "Fixed address for the newest release\'s frozen JSON answers (append `.json` to each path; always points to the current release without redirect)."',
+			]
+		: [];
 	const replacement = [
 		"servers:",
 		`  - url: ${cleanUrl}`,
-		`    description: "Frozen release ${releaseLabel} answers served as static JSON files (append \`.json\` to any \`x-frozen: true\` path). Cite this versioned address for permanent references because its contents never change."`,
-		"  - url: /",
-		"    description: A running read-API server, wherever this document is served from.",
+		`    description: "Frozen release ${releaseLabel} answers served as static JSON files (append \`.json\` to each path). Cite this versioned address for permanent references because its contents never change."`,
+		...latestEntries,
 		"",
 	].join("\n");
-	return specYaml.replace(SERVERS_BLOCK_RE, replacement);
+	return filterServedOpenApiPaths(specYaml.replace(SERVERS_BLOCK_RE, replacement), availability);
 }

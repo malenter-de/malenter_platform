@@ -31,6 +31,7 @@ import {
 	formatSignedCount,
 } from "./format.ts";
 import { type BriefTopicId, briefPartRoute } from "./routes.ts";
+import { isNewPartyReason } from "./series-tables.ts";
 
 /** Hard character limit for every plain-text brief file. */
 export const MAX_BRIEF_FILE_CHARS = 9_000;
@@ -304,6 +305,8 @@ export function formatOptionChangeCell(opt: OptionResult, locale: Locale): strin
 	}
 	if (cmp.points !== null) return cleanBriefText(formatPoints(cmp.points, locale));
 	if (cmp.votes !== null) return cleanBriefText(formatSignedCount(cmp.votes, locale));
+	if (isNewPartyReason(cmp.reason)) return copy[locale].findings.rows.newWord;
+	if (cmp.reason) return copy[locale].briefs.notComparableCell;
 	return copy[locale].briefs.dash;
 }
 

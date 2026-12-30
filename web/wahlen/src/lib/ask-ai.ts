@@ -137,7 +137,7 @@ function fitPromptToLimit(
 	);
 }
 
-/** Pick at most two focused non-index brief files matching a topic and optional item keys. */
+/** Pick at most two focused brief files covering every requested key (falling back to the topic index when > 2 parts). */
 function selectFocusedFiles(
 	allFiles: readonly BriefFile[],
 	topicId: BriefTopicId,
@@ -145,19 +145,23 @@ function selectFocusedFiles(
 ): BriefFile[] {
 	const pool = allFiles.filter((f) => !f.isIndex && f.topic === topicId);
 	if (pool.length === 0) return [];
+	const topicIndex = allFiles.find((f) => f.isIndex && f.topic === topicId) ?? null;
+
 	if (targetKeys && targetKeys.length > 0) {
 		const matched: BriefFile[] = [];
 		const seen = new Set<string>();
-		for (const key of targetKeys) {
-			const hit = pool.find((f) => f.itemKeys?.includes(key));
-			if (hit && !seen.has(hit.path)) {
-				seen.add(hit.path);
-				matched.push(hit);
+		for (const f of pool) {
+			if (targetKeys.some((k) => f.itemKeys?.includes(k)) && !seen.has(f.path)) {
+				seen.add(f.path);
+				matched.push(f);
 			}
-			if (matched.length >= 2) break;
 		}
-		if (matched.length > 0) return matched;
+		if (matched.length > 0) {
+			if (matched.length <= 2) return matched;
+			return topicIndex ? [topicIndex] : matched.slice(0, 2);
+		}
 	}
+	if (pool.length > 2 && topicIndex) return [topicIndex];
 	return pool.slice(0, 2);
 }
 

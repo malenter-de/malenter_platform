@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatPoints, formatSignedCount } from "../../src/lib/format.ts";
 import { publishedElectionKinds } from "../../src/lib/routes.ts";
+import { isNewPartyReason } from "../../src/lib/series-tables.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const fixtureApiDir = path.join(pkgRoot, "tests/fixture/api");
@@ -107,6 +108,8 @@ export function expectedChangeCell(opt, locale) {
 	}
 	if (c.points !== null) return cleanBrief(formatPoints(c.points, locale));
 	if (c.votes !== null) return cleanBrief(formatSignedCount(c.votes, locale));
+	if (isNewPartyReason(c.reason)) return locale === "de" ? "neu" : "new";
+	if (c.reason) return locale === "de" ? "nicht vergl." : "not comp.";
 	return "–";
 }
 
@@ -209,7 +212,7 @@ export function buildSynthetic60WithGaps(inputs, gapCount = 24) {
 			kind,
 			from: `${y}-05-01`,
 			to: `${y}-05-01`,
-			missing: i % 2 === 0 ? "districts" : "result",
+			missing: i % 2 === 0 ? "districts" : "votes",
 			note: {
 				de: `Lücke Nummer ${i + 1}: Für diese Wahl liegen im Archiv der Wahlleitung keine maschinenlesbaren Bezirksdaten vor; eine schriftliche Anfrage beim statistischen Landesamt ist offen und dokumentiert.`,
 				en: `Gap number ${i + 1}: No machine-readable polling-district files are held in the election office archive for this election; a written request to the state statistical office remains open and documented.`,

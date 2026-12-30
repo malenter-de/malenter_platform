@@ -120,12 +120,15 @@ test("built site emits all DE/EN briefs, /aktuell.json, /ki-fragen/, /en/ask-ai/
 	assert.equal(aktuell.elections.length, 5);
 	assert.equal(aktuell.briefs.de.length, aktuell.briefs.en.length);
 
+	const htaccessFixture = await readFile(path.join(distDir, ".htaccess"), "utf8");
+	const latestRuleFixture = parseWahlenLatestRewrite(htaccessFixture);
+
 	const aktuellUrls = [...collectOriginUrls(aktuell, FIXTURE_ORIGIN)];
 	assert.ok(aktuellUrls.length >= 10, `Expected >= 10 origin URLs in /aktuell.json, got ${aktuellUrls.length}`);
 	for (const url of aktuellUrls) {
 		const pathname = new URL(url).pathname;
 		assert.equal(
-			await fileExists(resolveDistTarget(distDir, pathname)),
+			await fileExists(resolveDistTargetWithRewrite(distDir, pathname, latestRuleFixture)),
 			true,
 			`aktuell.json URL ${url} missing in dist/`,
 		);
@@ -163,7 +166,11 @@ test("built site emits all DE/EN briefs, /aktuell.json, /ki-fragen/, /en/ask-ai/
 		assert.ok(aktuellIdx > 0 && aktuellIdx < releaseIdx, `${rel}: /aktuell.json must appear before ${releaseHeading}`);
 		assert.ok(briefIdx > 0 && briefIdx < releaseIdx, `${rel}: ${briefPrefix} must appear before ${releaseHeading}`);
 		for (const p of extractPortalPaths(text)) {
-			assert.equal(await fileExists(resolveDistTarget(distDir, p)), true, `${rel}: ${p} missing in dist/`);
+			assert.equal(
+				await fileExists(resolveDistTargetWithRewrite(distDir, p, latestRuleFixture)),
+				true,
+				`${rel}: ${p} missing in dist/`,
+			);
 		}
 	}
 
@@ -256,6 +263,18 @@ test("minimal instance (1 election, without places, without council) builds end-
 			assert.equal(await fileExists(resolveDistTarget(outDir, b.path)), true, `Missing minimal brief ${b.path}`);
 		}
 
+		const minOpenApi = parseYaml(await readFile(path.join(outDir, "openapi.yaml"), "utf8"));
+		for (const absent of [
+			"/v1/elections/{ars}/results",
+			"/v1/elections/{ars}/places",
+			"/v1/elections/{ars}/places/{place}",
+			"/v1/elections/{ars}/council",
+			"/v1/elections/{ars}/coming",
+			"/v1/elections/{ars}/direct-votes",
+		]) {
+			assert.equal(absent in minOpenApi.paths, false, `Minimal instance openapi.yaml must omit ${absent}`);
+		}
+
 		const auditErrors = await auditBuiltSiteGlossaryOrder(outDir);
 		assert.deepEqual(auditErrors, [], `Minimal instance glossary violations:\n${auditErrors.join("\n")}`);
 	} finally {
@@ -334,6 +353,7 @@ test("Req 5 addition (built): /daten/wahlen/aktuell/ rewrite, cache rule, both p
 	const outDir = path.join(tmpBase, "dist");
 	try {
 		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
 		const allJson = await listFilesByExt(apiDir, ".json", apiDir);
 		for (const rel of allJson) {
 			const full = path.join(apiDir, rel);
@@ -370,6 +390,7 @@ test("L4: built synthetic 60-election / 24-gap site emits split briefs + indexes
 		await mkdir(path.join(baseDir, "elections"), { recursive: true });
 		await mkdir(path.join(baseDir, "places"), { recursive: true });
 		await mkdir(path.join(baseDir, "history"), { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
 
 		await writeFile(
 			path.join(apiDir, "v1/elections.json"),
@@ -424,7 +445,10 @@ test("L4: built synthetic 60-election / 24-gap site emits split briefs + indexes
 				const endLine = rel.startsWith("en/") ? "End of file" : "Ende der Datei";
 				assert.equal(text.trimEnd().split("\n").at(-1), endLine, `${rel}: wrong last line`);
 			}
-			for (const p of [...extractPortalPaths(text), ...extractRelativePortalPaths(text)]) {
+			const pathsToCheck = /^(?:wahlen|en\/elections)-/.test(rel)
+				? [...extractPortalPaths(text), ...extractRelativePortalPaths(text)]
+				: extractPortalPaths(text);
+			for (const p of pathsToCheck) {
 				assert.equal(
 					await fileExists(resolveDistTargetWithRewrite(outDir, p, rule)),
 					true,

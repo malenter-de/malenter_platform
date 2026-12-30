@@ -44,6 +44,37 @@ import {
 } from "./routes.ts";
 import { gapMissingLabel, optionLookupKey } from "./view-models.ts";
 
+function resolveContestComparedSlug(contest: ContestResult): string | null {
+	if (contest.findings?.compared_with) return contest.findings.compared_with;
+	const slugs = new Set<string>();
+	for (const opt of contest.options) {
+		if ((opt.comparison.points !== null || opt.comparison.votes !== null) && opt.comparison.with) {
+			slugs.add(opt.comparison.with);
+		}
+	}
+	return slugs.size === 1 ? [...slugs][0] : null;
+}
+
+function collectAgainstReasons(
+	contest: ContestResult,
+	matchedAreaKeys: ReadonlySet<string>,
+	locale: Locale,
+): readonly string[] {
+	const out: string[] = [];
+	const seen = new Set<string>();
+	for (const opt of contest.options) {
+		for (const ag of opt.against ?? []) {
+			if (!ag.reason || ag.share_percent !== null || matchedAreaKeys.has(ag.area_key)) continue;
+			const text = cleanBriefText(ag.reason[locale]);
+			if (text && !seen.has(text)) {
+				seen.add(text);
+				out.push(text);
+			}
+		}
+	}
+	return out;
+}
+
 function renderContestLines(params: {
 	readonly contest: ContestResult;
 	readonly contestIdx: number;
@@ -73,11 +104,16 @@ function renderContestLines(params: {
 	}
 
 	const hasAnyChange = contest.options.some((o) => o.comparison.points !== null || o.comparison.votes !== null);
+	const comparedSlug = hasAnyChange ? resolveContestComparedSlug(contest) : null;
+	const comparedRefLabel = comparedSlug
+		? resolveComparisonRefLabel(comparedSlug, detail.election.date, elections, locale)
+		: null;
+	const changeColHeader = comparedRefLabel ? fill(b.colChangeSince, { ref: comparedRefLabel }) : b.colChange;
 	const headers = [
 		b.colParty,
 		b.colShare,
 		b.colVotes,
-		...(hasAnyChange ? [b.colChange] : []),
+		...(hasAnyChange ? [changeColHeader] : []),
 		...matchedRefs.map((m) => fill(b.refColumnHeader, { area: m.ref.area.name[locale] })),
 	];
 
@@ -99,9 +135,30 @@ function renderContestLines(params: {
 		lines.push(...renderBriefTable(headers, rows, b.dash));
 	}
 
-	if (!hasAnyChange) {
-		const sharedReason = contest.options.find((o) => o.comparison.reason !== null)?.comparison.reason?.[locale];
-		if (sharedReason) lines.push(fill(b.noComparisonNote, { reason: cleanBriefText(sharedReason) }));
+	if (hasAnyChange) {
+		const reasonsByText = new Map<string, string[]>();
+		for (const opt of contest.options) {
+			if (opt.comparison.points !== null || !opt.comparison.reason) continue;
+			const text = cleanBriefText(opt.comparison.reason[locale]);
+			if (!text) continue;
+			const list = reasonsByText.get(text) ?? [];
+			const name = opt.printed_short ?? opt.printed_name;
+			if (!list.includes(name)) list.push(name);
+			reasonsByText.set(text, list);
+		}
+		for (const [reason, parties] of reasonsByText.entries()) {
+			lines.push(fill(b.changeReasonLine, { parties: parties.join(", "), reason }));
+		}
+	} else {
+		const seenReasons = new Set<string>();
+		for (const opt of contest.options) {
+			if (!opt.comparison.reason) continue;
+			const text = cleanBriefText(opt.comparison.reason[locale]);
+			if (text && !seenReasons.has(text)) {
+				seenReasons.add(text);
+				lines.push(fill(b.noComparisonNote, { reason: text }));
+			}
+		}
 	}
 
 	if (contest.findings && contest.findings.gone.length > 0) {
@@ -110,12 +167,16 @@ function renderContestLines(params: {
 		if (vanished) lines.push(cleanBriefText(vanished.plainText));
 	}
 
+	const matchedKeys = new Set(matchedRefs.map((m) => m.ref.area.key));
 	for (const { ref } of matchedRefs) {
 		lines.push(fill(b.refColumnNote, { area: ref.area.name[locale] }));
 		if (ref.reason) lines.push(cleanBriefText(ref.reason[locale]));
 	}
 	if (matchedRefs.length === 0 && detail.references_reason) {
 		lines.push(cleanBriefText(detail.references_reason[locale]));
+	}
+	for (const agReason of collectAgainstReasons(contest, matchedKeys, locale)) {
+		lines.push(agReason);
 	}
 
 	return lines;
@@ -296,6 +357,9 @@ function renderPlaceContestSection(params: {
 	const matchedRefs = resolveMatchingReferences(detail.references, placeContest);
 
 	lines.push(formatContestTurnoutLine({ contest: placeContest, detail, matchedRefs, locale }));
+	if (placeContest.turnout.turnout_reason) {
+		lines.push(cleanBriefText(placeContest.turnout.turnout_reason[locale]));
+	}
 
 	const muniCol = municipalityContest
 		? `${catalogue.area.name} (${t.basisShort[municipalityContest.turnout.basis]})`
@@ -330,12 +394,16 @@ function renderPlaceContestSection(params: {
 
 	if (rows.length > 0) lines.push(...renderBriefTable(headers, rows, b.dash));
 
+	const matchedKeys = new Set(matchedRefs.map((m) => m.ref.area.key));
 	for (const { ref } of matchedRefs) {
 		lines.push(fill(b.refColumnNote, { area: ref.area.name[locale] }));
 		if (ref.reason) lines.push(cleanBriefText(ref.reason[locale]));
 	}
 	if (matchedRefs.length === 0 && detail.references_reason) {
 		lines.push(cleanBriefText(detail.references_reason[locale]));
+	}
+	for (const agReason of collectAgainstReasons(placeContest, matchedKeys, locale)) {
+		lines.push(agReason);
 	}
 
 	return lines;

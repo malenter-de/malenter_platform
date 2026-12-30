@@ -190,7 +190,18 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 		}
 	}
 
-	// H1: Every portal URL printed in /llms.txt and /en/llms.txt must resolve to a real file in dist/ (zero skips).
+	// H1: Every portal URL printed in /llms.txt and /en/llms.txt must resolve to a real file in dist/ (zero skips,
+	// resolving /daten/wahlen/aktuell/ through the built .htaccess internal rewrite rule).
+	const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+	const latestMatch = htaccess.match(
+		/^[\t ]*RewriteRule\s+\^daten\/wahlen\/aktuell\/\(\.\+\)\$\s+(\/daten\/wahlen\/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[E=latest:1,L\]$/m,
+	);
+	assert.ok(latestMatch, "Missing /daten/wahlen/aktuell/ rewrite in dist/.htaccess");
+	const resolveLlmsTarget = (urlPath) =>
+		urlPath.startsWith("/daten/wahlen/aktuell/")
+			? resolveDistTarget(distDir, `${latestMatch[1]}${urlPath.slice("/daten/wahlen/aktuell/".length)}`)
+			: resolveDistTarget(distDir, urlPath);
+
 	for (const rel of ["llms.txt", "en/llms.txt"]) {
 		const text = await readFile(path.join(distDir, rel), "utf8");
 		assert.ok(text.startsWith("# "), `${rel}: must start with markdown heading`);
@@ -200,7 +211,7 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 		assert.ok(portalUrls.length >= 15, `${rel}: expected >= 15 portal URLs, got ${portalUrls.length}`);
 		for (const urlPath of portalUrls) {
 			assert.equal(
-				await fileExists(resolveDistTarget(distDir, urlPath)),
+				await fileExists(resolveLlmsTarget(urlPath)),
 				true,
 				`${rel}: printed URL ${urlPath} does not exist in dist/`,
 			);
@@ -374,7 +385,17 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			}
 		}
 
-		// llms.txt & en/llms.txt list every staged file and every printed portal URL exists on disk (H1).
+		// llms.txt & en/llms.txt list every staged file and every printed portal URL exists on disk (H1,
+		// resolving /daten/wahlen/aktuell/ via the built .htaccess internal rewrite rule).
+		const popHtaccess = await readFile(path.join(outDir, ".htaccess"), "utf8");
+		const popLatest = popHtaccess.match(
+			/^[\t ]*RewriteRule\s+\^daten\/wahlen\/aktuell\/\(\.\+\)\$\s+(\/daten\/wahlen\/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[E=latest:1,L\]$/m,
+		);
+		assert.ok(popLatest, "Missing /daten/wahlen/aktuell/ rewrite in populated dist/.htaccess");
+		const resolvePopTarget = (urlPath) =>
+			urlPath.startsWith("/daten/wahlen/aktuell/")
+				? resolveDistTarget(outDir, `${popLatest[1]}${urlPath.slice("/daten/wahlen/aktuell/".length)}`)
+				: resolveDistTarget(outDir, urlPath);
 		for (const rel of ["llms.txt", "en/llms.txt"]) {
 			const text = await readFile(path.join(outDir, rel), "utf8");
 			for (const [name] of [...syntheticFiles, ["manifest.json", ""]]) {
@@ -383,7 +404,7 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			}
 			for (const urlPath of extractPortalUrlPaths(text)) {
 				assert.equal(
-					await fileExists(resolveDistTarget(outDir, urlPath)),
+					await fileExists(resolvePopTarget(urlPath)),
 					true,
 					`${rel}: printed URL ${urlPath} does not exist in populated dist/`,
 				);

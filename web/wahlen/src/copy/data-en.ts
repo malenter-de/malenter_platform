@@ -146,8 +146,9 @@ export const dataEn: DataCopy = {
 		counterpartLlmsLabel: "German guide (llms.txt)",
 		apiHeading: "Frozen read API",
 		apiNote:
-			"Every path marked as a static file (x-frozen: true) in the OpenAPI description is served as a fixed JSON file under this release's path prefix (path + .json).",
-		apiPrefixLabel: "Path prefix",
+			"Every path in /openapi.yaml is served as a static JSON file (path + .json). Use the fixed prefix `/daten/wahlen/aktuell/api` to read the newest release, and this release's dated prefix for permanent citations.",
+		apiPrefixLabel: "Dated prefix for citing (immutable)",
+		latestApiPrefixLabel: "Fixed prefix for reading (newest release)",
 		apiEntryLabel: "Entry point",
 		openApiLabel: "OpenAPI 3.1 (YAML)",
 		workedHeading: "Worked example",

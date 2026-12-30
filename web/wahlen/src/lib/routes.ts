@@ -70,6 +70,8 @@ const ICS_PATHS: Readonly<Record<Locale, string>> = { de: "/termine/wahlen.ics",
 const LLMS_PATHS: Readonly<Record<Locale, string>> = { de: "/llms.txt", en: "/en/llms.txt" };
 export const OPENAPI_PATH = "/openapi.yaml";
 export const AKTUELL_JSON_PATH = "/aktuell.json";
+export const LATEST_DATASET_PREFIX = "/daten/wahlen/aktuell/";
+export const LATEST_API_PREFIX = "/daten/wahlen/aktuell/api";
 
 const BRIEF_FIXED_PARTS: Readonly<Record<BriefFixedTopic, Readonly<Record<Locale, string>>>> = {
 	overview: { de: "kompakt", en: "brief" },
@@ -202,6 +204,16 @@ export function frozenApiPath(releaseLabel: string, operationPath: string): stri
 
 export function frozenApiUrl(site: URL | string | undefined, releaseLabel: string, operationPath: string): string {
 	const rel = frozenApiPath(releaseLabel, operationPath);
+	return site ? new URL(rel, site).href : rel;
+}
+
+export function latestFrozenApiPath(operationPath: string): string {
+	const normalized = operationPath.startsWith("/") ? operationPath : `/${operationPath}`;
+	return `${LATEST_API_PREFIX}${normalized}.json`;
+}
+
+export function latestFrozenApiUrl(site: URL | string | undefined, operationPath: string): string {
+	const rel = latestFrozenApiPath(operationPath);
 	return site ? new URL(rel, site).href : rel;
 }
 

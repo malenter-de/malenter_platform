@@ -53,8 +53,9 @@ own ([ARCHITECTURE.md](ARCHITECTURE.md), "Repository layout").
   election, Places, One place, Over the years, Turnout, Council, Dates with
   `.ics`, Direct votes, Data, Ask AI `/ki-fragen/` and `/en/ask-ai/`, Method,
   Glossary, plain-text AI briefs `/wahlen-kompakt.txt` / `/wahlen-<part>.txt`
-  and English twins, `/aktuell.json`, `/llms.txt`, `/en/llms.txt`,
-  and `/openapi.yaml`, against `spec/api/wahlen.openapi.yaml`); and the deploy
+  and English twins, `/aktuell.json`, fixed `/daten/wahlen/aktuell/` rewrite,
+  `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`, against
+  `spec/api/wahlen.openapi.yaml`); and the deploy
   workflow `.github/workflows/haushalt.yml`. A running
   API server, the MCP server and the other datasets of
   [ARCHITECTURE.md](ARCHITECTURE.md) are still the plan; a decision in it

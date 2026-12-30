@@ -151,8 +151,9 @@ export const dataDe = {
 		counterpartLlmsLabel: "Englische Übersicht (llms.txt)",
 		apiHeading: "Eingefrorene Lese-Schnittstelle (API)",
 		apiNote:
-			"Jeder als statische Datei markierte Pfad (x-frozen: true) in der OpenAPI-Beschreibung liegt als feste JSON-Datei unter dem Pfad-Präfix dieser Veröffentlichung (Pfad + .json).",
-		apiPrefixLabel: "Pfad-Präfix",
+			"Jeder Pfad in /openapi.yaml liegt als statische JSON-Datei vor (Pfad + .json). Zum Lesen der jeweils aktuellen Veröffentlichung den festen Präfix `/daten/wahlen/aktuell/api` nutzen, zum dauerhaften Zitieren den datierten Präfix dieser Version.",
+		apiPrefixLabel: "Datierter Präfix zum Zitieren (unveränderlich)",
+		latestApiPrefixLabel: "Fester Präfix zum Lesen (neueste Version)",
 		apiEntryLabel: "Einstieg",
 		openApiLabel: "OpenAPI 3.1 (YAML)",
 		workedHeading: "Beispielabruf",
