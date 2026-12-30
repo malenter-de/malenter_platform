@@ -41,8 +41,8 @@ info:
     another or that postal votes stand under a joint district's key are
     never compared by this API; where a comparison is refused,
     `comparison.reason`, `against[].reason`, `change_reason`,
-    `comparison_reason`, `break_code` or `break_reason` says why, in
-    German and English.
+    `comparison_reason`, `break_code`, `break_text` or `break_reason` says
+    why, in German and English.
 
     Reference comparisons (`references`, `OptionResult.against`,
     `reference_series`): wherever a larger area held the same ballot

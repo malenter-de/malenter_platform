@@ -11,8 +11,9 @@
 > `PlacesContestFindings` shared-basis comparability and ranked `places` /
 > `missing_places` per unfolded party, `ContestFindings.basis` and
 > `change_reason`, `PartySeries.stood_in_latest`, line-interruption
-> `break_code`, and `turnout_of_100` beside `turnout_percent` on every
-> all-votes `Turnout` and `DirectVoteResult`),
+> `break_code` paired with bilingual `break_text`, and `turnout_of_100`
+> beside `turnout_percent` on every all-votes `Turnout` and
+> `DirectVoteResult`),
 > 60 official elections for Malente (Bundestag back to 1972 — 1972/1976 from
 > printed reports, 1980–2025 with Germany beside them, eight villages from
 > 1983 except 1990; state elections back to 1954 — 1954 and 1979–1992 from
