@@ -237,6 +237,66 @@ test("buildFactTiles: with one election (no comparison) only 2 tiles remain; unk
 	);
 });
 
+test("buildFactTiles (H1): renders largest_loss for change_state='no_gain' and largest_gain for change_state='no_loss'", () => {
+	const noGainContest = makeContest({
+		findings: {
+			most_votes: [opt("Alpha", 48.0, 1400)],
+			compared_with: "bundestagswahl-2021",
+			change_state: "no_gain",
+			largest_gain: [],
+			largest_loss: [{ option: opt("Alpha", 48.0, 1400), points: -2.3 }],
+			gone: [],
+			against: [],
+			one_vote_matters: false,
+			turnout_of_100: 82,
+		},
+	});
+	const noGainDe = buildFactTiles({
+		contest: noGainContest,
+		parties: PARTIES,
+		elections: ELECTIONS,
+		currentDate: "2025-02-23",
+		areaKey: "039990001001",
+		electionSlug: "bundestagswahl-2025",
+		locale: "de",
+	});
+	assert.deepEqual(
+		noGainDe.map((t) => t.kind),
+		["most_votes", "turnout", "largest_loss"],
+	);
+	assert.equal(noGainDe[2].label, "Größter Rückgang seit 2021");
+	assert.equal(noGainDe[2].subText, "−2,3 Prozentpunkte");
+
+	const noLossContest = makeContest({
+		findings: {
+			most_votes: [opt("Beta", 52.0, 1500)],
+			compared_with: "bundestagswahl-2021",
+			change_state: "no_loss",
+			largest_gain: [{ option: opt("Beta", 52.0, 1500), points: 4.1 }],
+			largest_loss: [],
+			gone: [],
+			against: [],
+			one_vote_matters: false,
+			turnout_of_100: 82,
+		},
+	});
+	const noLossEn = buildFactTiles({
+		contest: noLossContest,
+		parties: PARTIES,
+		elections: ELECTIONS,
+		currentDate: "2025-02-23",
+		areaKey: "039990001001",
+		electionSlug: "bundestagswahl-2025",
+		locale: "en",
+	});
+	assert.deepEqual(
+		noLossEn.map((t) => t.kind),
+		["most_votes", "turnout", "largest_gain"],
+	);
+	assert.equal(noLossEn[2].label, "Biggest gain since 2021");
+	assert.equal(noLossEn[2].subText, "+4.1 percentage points");
+});
+
 test("buildVanishedSentence & buildOneVoteSentence (plain & place-specific) in DE and EN", () => {
 	const gone = [opt("Piraten", 5.4, 210)];
 	assert.equal(
