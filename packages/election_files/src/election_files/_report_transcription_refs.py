@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import cast
 
 from election_files._report_transcription_checks import (
+    check_pdf_page_bound,
     format_source_ref,
     load_json_payload,
     opt_nonneg_int,
@@ -105,6 +106,10 @@ def total_report_transcription(
             )
         headings = parse_headings(r_obj.get("headings"), ctx=r_ctx)
         r_pdf_pages = parse_int_list(r_obj.get("pdf_pages"), ctx=f"{r_ctx}.pdf_pages")
+        for page in r_pdf_pages:
+            check_pdf_page_bound(
+                page, pdf_page_count=report.pdf_page_count, ctx=f"{r_ctx}.pdf_pages"
+            )
         r_printed_pages = parse_str_list(
             r_obj.get("printed_pages", []), ctx=f"{r_ctx}.printed_pages"
         )

@@ -81,6 +81,7 @@ class ReportMeta:
     table: str
     pdf_pages: tuple[int, ...]
     printed_pages: tuple[str, ...]
+    pdf_page_count: int
 
 
 def req_mapping(value: Any, *, ctx: str) -> Mapping[str, Any]:
@@ -201,6 +202,14 @@ def load_json_payload(path: Path, *, limits: LocalReaderLimits) -> Mapping[str, 
     return data
 
 
+def check_pdf_page_bound(page: int, *, pdf_page_count: int, ctx: str) -> None:
+    """Refuse a 1-based PDF page number exceeding ``report.pdf_page_count``."""
+    if page > pdf_page_count:
+        raise ElectionFileError(
+            f"{ctx}: page {page} exceeds report.pdf_page_count ({pdf_page_count})"
+        )
+
+
 def parse_report_meta(
     raw: Mapping[str, Any],
     *,
@@ -223,16 +232,27 @@ def parse_report_meta(
             f"{filename}: report file {r_file!r} does not match registered source "
             f"{expected_report_filename!r}"
         )
+    pdf_pages = parse_int_list(rep.get("pdf_pages"), ctx=f"{filename}:report.pdf_pages")
+    pdf_page_count = opt_nonneg_int(
+        rep.get("pdf_page_count"), ctx=f"{filename}:report.pdf_page_count"
+    )
+    if pdf_page_count is None or pdf_page_count < 1:
+        raise ElectionFileError(f"{filename}:report.pdf_page_count must be a positive integer")
+    for page in pdf_pages:
+        check_pdf_page_bound(
+            page, pdf_page_count=pdf_page_count, ctx=f"{filename}:report.pdf_pages"
+        )
     return ReportMeta(
         file=r_file,
         sha256=r_sha,
         title=req_str(rep, "title", ctx=f"{filename}:report"),
         publisher=req_str(rep, "publisher", ctx=f"{filename}:report"),
         table=req_str(rep, "table", ctx=f"{filename}:report"),
-        pdf_pages=parse_int_list(rep.get("pdf_pages"), ctx=f"{filename}:report.pdf_pages"),
+        pdf_pages=pdf_pages,
         printed_pages=parse_str_list(
             rep.get("printed_pages", []), ctx=f"{filename}:report.printed_pages"
         ),
+        pdf_page_count=pdf_page_count,
     )
 
 

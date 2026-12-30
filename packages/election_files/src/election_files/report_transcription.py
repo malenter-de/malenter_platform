@@ -32,6 +32,7 @@ from election_files._report_transcription_checks import (
     req_str,
     validate_vote_counts,
 )
+from election_files._report_transcription_evidence import extract_evidence_notes
 from election_files._report_transcription_refs import total_report_transcription
 from election_files._report_transcription_seats import (
     derive_proven_zero_direct_seats,
@@ -85,83 +86,6 @@ _SPLIT_SUM_ROLES = frozenset(
 )
 
 
-def _extract_evidence_notes(
-    evidence: Mapping[str, Any],
-    *,
-    report_file: str,
-    notes: list[ReadingNote],
-) -> tuple[str | None, str | None, bool, bool]:
-    """Validate evidence blocks, emit remark notes, and return postal/amt/election_kind flags."""
-    postal_basis: str | None = None
-    postal_reason: str | None = None
-    has_amt_evidence = False
-    has_election_kind_evidence = False
-
-    if "election_kind" in evidence and evidence["election_kind"] is not None:
-        ek = req_mapping(evidence["election_kind"], ctx=f"{report_file}:evidence.election_kind")
-        quote = req_str(ek, "quote", ctx=f"{report_file}:evidence.election_kind")
-        pdf_p = opt_nonneg_int(
-            ek.get("pdf_page"), ctx=f"{report_file}:evidence.election_kind.pdf_page"
-        )
-        if not pdf_p:
-            raise ElectionFileError(f"{report_file}: evidence.election_kind requires pdf_page")
-        has_election_kind_evidence = True
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Election kind evidence: {quote}",
-                source_ref=f"{report_file}:pdf p.{pdf_p}",
-            )
-        )
-
-    if "postal" in evidence and evidence["postal"] is not None:
-        po = req_mapping(evidence["postal"], ctx=f"{report_file}:evidence.postal")
-        postal_basis = req_str(po, "basis", ctx=f"{report_file}:evidence.postal")
-        if postal_basis not in ("included", "excluded", "unknown"):
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal.basis must be included, excluded, or unknown"
-            )
-        postal_reason = opt_str(po, "reason", ctx=f"{report_file}:evidence.postal")
-        quote = opt_str(po, "quote", ctx=f"{report_file}:evidence.postal")
-        pdf_p = opt_nonneg_int(po.get("pdf_page"), ctx=f"{report_file}:evidence.postal.pdf_page")
-        if postal_basis == "unknown" and not postal_reason:
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal with basis 'unknown' requires a non-empty reason"
-            )
-        if postal_basis in ("included", "excluded") and not (quote and pdf_p):
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal with basis {postal_basis!r} requires "
-                "quote and pdf_page"
-            )
-        ref = f"{report_file}:pdf p.{pdf_p}" if pdf_p else report_file
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Postal basis ({postal_basis}): {postal_reason or quote}",
-                source_ref=ref,
-            )
-        )
-
-    if "amt_equivalence" in evidence and evidence["amt_equivalence"] is not None:
-        ae = req_mapping(evidence["amt_equivalence"], ctx=f"{report_file}:evidence.amt_equivalence")
-        quote = req_str(ae, "quote", ctx=f"{report_file}:evidence.amt_equivalence")
-        pdf_p = opt_nonneg_int(
-            ae.get("pdf_page"), ctx=f"{report_file}:evidence.amt_equivalence.pdf_page"
-        )
-        if not pdf_p:
-            raise ElectionFileError(f"{report_file}: evidence.amt_equivalence requires pdf_page")
-        has_amt_evidence = True
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Amt equivalence: {quote}",
-                source_ref=f"{report_file}:pdf p.{pdf_p}",
-            )
-        )
-
-    return postal_basis, postal_reason, has_amt_evidence, has_election_kind_evidence
-
-
 def is_report_transcription_json(text: str) -> bool:
     """Return True when ``text`` is a JSON object declaring ``format = 'report_transcription'``."""
     stripped = text.lstrip()
@@ -202,7 +126,12 @@ def read_report_transcription(
     notes: list[ReadingNote] = []
     evidence = req_mapping(data.get("evidence", {}), ctx=f"{path.name}:evidence")
     postal_basis, postal_reason, has_amt_evidence, has_election_kind_evidence = (
-        _extract_evidence_notes(evidence, report_file=report.file, notes=notes)
+        extract_evidence_notes(
+            evidence,
+            report_file=report.file,
+            pdf_page_count=report.pdf_page_count,
+            notes=notes,
+        )
     )
     if (
         election_meta.kind in ("district_council", "municipal_council")

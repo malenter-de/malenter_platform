@@ -69,6 +69,7 @@ def _seat_doc(
             "table": "Tabelle 3",
             "pdf_pages": [70],
             "printed_pages": ["70"],
+            "pdf_page_count": 100,
         },
         "election": {
             "kind": "municipal_council",
@@ -211,6 +212,7 @@ def test_finding6_reference_table_accepts_unknown_with_reason_and_refuses_withou
             "table": "Tabelle C",
             "pdf_pages": [20],
             "printed_pages": ["60"],
+            "pdf_page_count": 60,
         },
         "election": {
             "kind": "state",
@@ -326,6 +328,7 @@ def _vote_doc() -> dict[str, Any]:
             "table": "Tabelle 1",
             "pdf_pages": [12],
             "printed_pages": ["12"],
+            "pdf_page_count": 40,
         },
         "election": {
             "kind": "state",

@@ -603,7 +603,7 @@ know no municipality, state, year, or party.
 |---|---|---|
 | `schema_version` | `int` (`1`) | Contract version |
 | `format` | `str` (`"report_transcription"`) | Content-detected format tag |
-| `report` | `object` | `file`, `sha256` (64-hex of the PDF), `title`, `publisher`, `table`, `pdf_pages[]` (1-based), `printed_pages[]` |
+| `report` | `object` | `file`, `sha256` (64-hex of the PDF), `title`, `publisher`, `table`, `pdf_pages[]` (1-based), `printed_pages[]`, `pdf_page_count` (total PDF page count, positive integer `>= max(pdf_pages)`) |
 | `election` | `object` | `kind`, `election_date` (ISO), `year`, `round`, `result_status` |
 | `evidence` | `object` | Optional verbatim quotes + pages proving `election_kind`, `postal` (`basis`: `included` \| `excluded` \| `unknown` + `reason`), and `amt_equivalence` |
 | `contests[]` | `object[]` | `kind`, `position`, ordered `headings[]` (`column`, `role`, optional `option_kind`), and `rows[]` |
@@ -627,7 +627,10 @@ Supported `row_kind` values in `contests[].rows[]`:
 ### Proof checks (every failure raises `ElectionFileError`)
 
 - `report.sha256` and `report.file` match the registered PDF source when supplied.
-- Every row's `pdf_pages` must be a subset of `report.pdf_pages`.
+- Every page cited anywhere in the transcription (`report.pdf_pages`,
+  `rows[].pdf_pages`, `reference_tables[].pdf_pages`, and `evidence.*.pdf_page`)
+  must lie within `1..report.pdf_page_count`, and every row's `pdf_pages` must
+  be a subset of `report.pdf_pages`.
 - County (`district_council`) and municipal (`municipal_council`) transcriptions
   must carry `evidence.election_kind` with a verbatim `quote` and a positive
   `pdf_page`.

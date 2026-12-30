@@ -74,6 +74,7 @@ def _make_report_doc(
             "table": "Tabelle 1",
             "pdf_pages": [12],
             "printed_pages": ["12"],
+            "pdf_page_count": 40,
         },
         "election": {
             "kind": "state",

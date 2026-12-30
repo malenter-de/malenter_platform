@@ -36,6 +36,7 @@ def _base_vote_doc() -> dict[str, Any]:
             "table": "Tabelle 1",
             "pdf_pages": [12],
             "printed_pages": ["12"],
+            "pdf_page_count": 40,
         },
         "election": {
             "kind": "state",
@@ -108,6 +109,7 @@ def _base_split_doc() -> dict[str, Any]:
             "table": "Tabellen 6 und 7",
             "pdf_pages": [20, 40],
             "printed_pages": ["20", "40"],
+            "pdf_page_count": 60,
         },
         "election": {
             "kind": "european",

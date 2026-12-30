@@ -119,6 +119,7 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
                 "table": "6. Gemeinden",
                 "pdf_pages": [52],
                 "printed_pages": ["52"],
+                "pdf_page_count": 80,
             },
             "election": {
                 "kind": "state",
@@ -217,6 +218,7 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
                 "table": "6. Gemeinden / 7. Ämter",
                 "pdf_pages": [50, 120],
                 "printed_pages": ["50", "120"],
+                "pdf_page_count": 150,
             },
             "election": {
                 "kind": "european",
@@ -330,6 +332,7 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
                 "table": "3. Gemeinden (Zeile 3)",
                 "pdf_pages": [70],
                 "printed_pages": ["70"],
+                "pdf_page_count": 100,
             },
             "election": {
                 "kind": "municipal_council",
