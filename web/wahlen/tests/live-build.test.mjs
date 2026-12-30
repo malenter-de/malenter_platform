@@ -68,8 +68,15 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 		"Missing CORS * rule for /daten/wahlen/ release files",
 	);
 
-	// L4 (Review 1): Evaluate parsed .htaccess MIME, Cache-Control, and CORS directives against concrete URLs.
-	const evaluateHtaccess = (uri) => {
+	// L4 (Review 1) & Req 5: Evaluate parsed .htaccess MIME, Cache-Control, and CORS directives against concrete URLs.
+	const latestRule = htaccess.match(
+		/^[\t ]*RewriteRule\s+\^daten\/wahlen\/aktuell\/\(\.\+\)\$\s+(\/daten\/wahlen\/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[E=latest:1,L\]$/m,
+	);
+	assert.ok(latestRule, "Missing internal RewriteRule for /daten/wahlen/aktuell/");
+	const evaluateHtaccess = (inputUri) => {
+		const isLatest = inputUri.startsWith("/daten/wahlen/aktuell/");
+		const uri = isLatest ? `${latestRule[1]}${inputUri.slice("/daten/wahlen/aktuell/".length)}` : inputUri;
+		const env = isLatest ? { REDIRECT_latest: "1" } : {};
 		const headers = {};
 		let mime = null;
 		for (const m of htaccess.matchAll(/^[\t ]*AddType\s+"([^"]+)"\s+(\.\w+)/gm)) {
@@ -90,6 +97,8 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 					if (pos) return new RegExp(pos[1]).test(uri);
 					const neg = clause.match(/%\{REQUEST_URI\}\s*!~\s*m#([^#]+)#/);
 					if (neg) return !new RegExp(neg[1]).test(uri);
+					const envEq = clause.match(/reqenv\('([A-Za-z0-9_]+)'\)\s*==\s*'([^']*)'/);
+					if (envEq) return (env[envEq[1]] ?? "") === envEq[2];
 					throw new Error(`Unsupported .htaccess <If> clause: ${clause}`);
 				});
 				body = m[4];
@@ -102,6 +111,10 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 		}
 		return { mime, headers };
 	};
+
+	const latestApi = evaluateHtaccess("/daten/wahlen/aktuell/api/v1/elections.json");
+	assert.equal(latestApi.headers["Cache-Control"], "public, max-age=300", "/daten/wahlen/aktuell/ Cache-Control");
+	assert.equal(latestApi.headers["Access-Control-Allow-Origin"], "*", "/daten/wahlen/aktuell/ CORS");
 
 	const openapi = evaluateHtaccess("/openapi.yaml");
 	assert.equal(openapi.mime, "application/yaml; charset=utf-8");

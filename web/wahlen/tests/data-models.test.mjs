@@ -129,18 +129,21 @@ test("listReleaseDataFiles returns [] without manifest and orders primary files 
 	}
 });
 
-test("bindWahlenOpenApiServer binds servers[0] to the concrete frozen API prefix and yields valid OpenAPI YAML", async () => {
+test("bindWahlenOpenApiServer binds static servers, drops non-frozen /results, and yields valid OpenAPI YAML", async () => {
 	const raw = await readWahlenOpenApiSpec();
 	const bound = bindWahlenOpenApiServer(
 		raw,
 		"https://wahlen.erlenhagen.example/daten/wahlen/2026-03-01.1/api/",
 		"2026-03-01.1",
+		"https://wahlen.erlenhagen.example/daten/wahlen/aktuell/api/",
 	);
 	const doc = parseYaml(bound);
 	assert.equal(doc.openapi, "3.1.0");
+	assert.equal(doc.servers.length, 2);
 	assert.equal(doc.servers[0].url, "https://wahlen.erlenhagen.example/daten/wahlen/2026-03-01.1/api");
-	assert.equal(doc.servers[1].url, "/");
-	assert.ok(doc.paths["/v1/elections"], "OpenAPI paths must stay intact");
+	assert.equal(doc.servers[1].url, "https://wahlen.erlenhagen.example/daten/wahlen/aktuell/api");
+	assert.ok(doc.paths["/v1/elections"], "Frozen OpenAPI paths must stay intact");
+	assert.equal("/v1/elections/{ars}/results" in doc.paths, false, "Running-API-only /results must be omitted");
 	assert.throws(() => bindWahlenOpenApiServer("openapi: 3.1.0\npaths: {}\n", "https://a.example", "1"), /servers:/);
 });
 

@@ -54,12 +54,19 @@ export const dataEn: DataCopy = {
 		"Every frozen read-API answer is published as a static JSON file under this release. Simply append “.json” to any path listed below or marked as a static file in the OpenAPI description.",
 	apiPrefixLabel: "Path prefix of this release:",
 	apiOpenApiDesc: "Machine-readable OpenAPI 3.1 description of all addresses and fields, bound to this release.",
+	apiAktuellDesc:
+		"Fixed address without a release date: names the current release, its path prefix, all elections, the OpenAPI specification and the short text files.",
+	apiBriefsDesc:
+		"Short plain-text overview with the latest elections, dates, gaps and links to all further text files (at most 9,000 characters each).",
+	apiAskAiLabel: "Ask with ChatGPT, Gemini or Claude",
+	apiAskAiBadge: "Guide",
+	apiAskAiDesc: "Short guide for copying the text-file addresses together with three plain-language example questions.",
 	apiLlmsDeDesc: "Compact German guide for AI assistants and scripts with all URLs and rules.",
 	apiLlmsEnDesc: "Compact English guide for AI assistants and scripts built from the same facts.",
 	apiRunningOnlyNote:
-		"Raw rows via /v1/elections/{ars}/results are served only by a running data server; for all raw rows use votes.csv or votes.parquet above on this page.",
+		"For full raw rows use votes.csv or votes.parquet above on this page; every JSON address below is served as a static file in this release.",
 	apiRunningOnlyEmptyNote:
-		"Raw rows via /v1/elections/{ars}/results are served only by a running data server; in this release use the static JSON addresses below or the CSV tables directly on the election, place, and history pages.",
+		"In this release use the static JSON addresses below or the CSV tables directly on the election, place, and history pages.",
 	workedHeading: "Worked example",
 	workedLead: "In two steps you first fetch the list of all elections and then retrieve one full election result:",
 	workedStep1: "1. Fetch all elections and named gaps for the municipality:",
@@ -109,6 +116,11 @@ export const dataEn: DataCopy = {
 		summary:
 			"Official election results for {municipality} (ARS {ars}) – no forecasts, no commentary; every figure carries its counting basis and official source.",
 		independence: "Independent project – this is not an official website of {municipality}.",
+		compactHeading: "Compact text files for AI assistants",
+		compactSummary:
+			"Each file is self-contained, at most 9,000 characters long, and states the rules, counting basis and page addresses. Open only the one or two files that fit the question.",
+		aktuellLabel: "Stable discovery address of the current release (JSON)",
+		askAiPageLabel: 'Guide "Ask with ChatGPT, Gemini or Claude"',
 		releaseHeading: "Release",
 		municipalityLabel: "Municipality",
 		arsLabel: "Official regional key (ARS)",
@@ -134,8 +146,9 @@ export const dataEn: DataCopy = {
 		counterpartLlmsLabel: "German guide (llms.txt)",
 		apiHeading: "Frozen read API",
 		apiNote:
-			"Every path marked as a static file (x-frozen: true) in the OpenAPI description is served as a fixed JSON file under this release's path prefix (path + .json).",
-		apiPrefixLabel: "Path prefix",
+			"Every path in /openapi.yaml is served as a static JSON file (path + .json). Use the fixed prefix `/daten/wahlen/aktuell/api` to read the newest release, and this release's dated prefix for permanent citations.",
+		apiPrefixLabel: "Dated prefix for citing (immutable)",
+		latestApiPrefixLabel: "Fixed prefix for reading (newest release)",
 		apiEntryLabel: "Entry point",
 		openApiLabel: "OpenAPI 3.1 (YAML)",
 		workedHeading: "Worked example",

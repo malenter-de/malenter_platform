@@ -3,6 +3,8 @@
 // both forms out ("Wählerinnen und Wähler", "Bürgerinnen und Bürger").
 
 import type { Basis, ElectionKind } from "../lib/api/client.ts";
+import { askAiDe } from "./ask-ai-de.ts";
+import { briefsDe } from "./briefs-de.ts";
 import { chartsDe } from "./charts-de.ts";
 import { dataDe } from "./data-de.ts";
 import { findingsDe } from "./findings-de.ts";
@@ -72,6 +74,8 @@ export const de = {
 		methodDescription:
 			"Wie amtliche Wahlergebnisse für {municipality} geprüft, Orten zugeordnet, gerundet und verglichen werden – und was fehlt.",
 		glossaryDescription: "Die wichtigsten Begriffe des Wahlportals für {municipality}, jeweils in einem Satz erklärt.",
+		askAiDescription:
+			"Wahlergebnisse von {municipality} mit ChatGPT, Gemini oder Claude in eigenen Worten abfragen – über kurze Textdateien ohne Anmeldung.",
 	},
 	kinds: {
 		federal: "Bundestagswahl",
@@ -451,6 +455,7 @@ export const de = {
 			glossary: "Glossar",
 			method: "Methode",
 			data: "Quellen und Daten",
+			askAi: "KI fragen",
 			licence: "Datenlizenz: {licence} ({host})",
 			sourceCode: "Quellcode ({host})",
 			project: "{project}, das Projekt hinter dem Portal ({host})",
@@ -592,6 +597,8 @@ export const de = {
 		} as Record<"municipality" | "state", string>,
 		linkFromElections: "Zu Bürgerentscheiden und Volksentscheiden",
 	},
+	askAi: askAiDe,
+	briefs: briefsDe,
 	charts: chartsDe,
 	data: dataDe,
 	findings: findingsDe,

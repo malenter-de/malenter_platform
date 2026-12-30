@@ -9,6 +9,9 @@ ErrorDocument 404 /404.html
 	RewriteCond %{SERVER_PORT} !=443
 	RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]
 	# HTTPS_REDIRECT_END
+
+	# LATEST_REWRITE_START
+	# LATEST_REWRITE_END
 </IfModule>
 
 <IfModule mod_mime.c>
@@ -31,10 +34,20 @@ ErrorDocument 404 /404.html
 	<If "%{REQUEST_URI} =~ m#^/daten/wahlen/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+/#">
 		Header set Cache-Control "public, max-age=31536000, immutable"
 	</If>
+	<If "%{REQUEST_URI} =~ m#^/daten/wahlen/# && reqenv('REDIRECT_latest') == '1'">
+		Header set Cache-Control "public, max-age=300"
+	</If>
 	<If "%{REQUEST_URI} =~ m#^/daten/wahlen/.+# && %{REQUEST_URI} !~ m#(?:/|\.html)$#">
 		Header set Access-Control-Allow-Origin "*"
 	</If>
 	<If "%{REQUEST_URI} =~ m#^/(?:openapi\.yaml|llms\.txt|en/llms\.txt)$#">
+		Header set Access-Control-Allow-Origin "*"
+	</If>
+	<If "%{REQUEST_URI} =~ m#^/aktuell\.json$#">
+		Header set Cache-Control "no-cache"
+		Header set Access-Control-Allow-Origin "*"
+	</If>
+	<If "%{REQUEST_URI} =~ m#^/(?:wahlen|en/elections)-[a-z0-9-]+\.txt$#">
 		Header set Access-Control-Allow-Origin "*"
 	</If>
 

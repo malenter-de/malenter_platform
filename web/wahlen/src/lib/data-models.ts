@@ -7,8 +7,12 @@ import { resolveLicence } from "../shared/licences.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { Catalogue, ComingList, Council, DirectVotes, ElectionKind, PlaceList } from "./api/client.ts";
+import type { BriefFile } from "./brief-format.ts";
 import { formatBytes, formatCount, formatIsoDate, isoYear } from "./format.ts";
 import {
+	AKTUELL_JSON_PATH,
+	askAiPath,
+	briefOverviewPath,
 	councilPath,
 	dataPath,
 	datasetFileRoute,
@@ -22,6 +26,8 @@ import {
 	historyPath,
 	homePath,
 	icsPath,
+	LATEST_API_PREFIX,
+	latestFrozenApiUrl,
 	llmsPath,
 	methodPath,
 	OPENAPI_PATH,
@@ -60,6 +66,16 @@ export interface DataGuideInput {
 	readonly coming: ComingList | null;
 	readonly directVotes: DirectVotes | null;
 	readonly releaseFiles: readonly ReleaseDataFile[];
+	readonly briefs?: readonly BriefFile[];
+}
+
+export interface MachineFileItem {
+	readonly href: string;
+	readonly label: string;
+	readonly badge: string;
+	readonly accent: boolean;
+	readonly mono: boolean;
+	readonly desc: string;
 }
 
 export interface DataGuideModel {
@@ -85,9 +101,17 @@ export interface DataGuideModel {
 	readonly citeUrl: string;
 	readonly apiPrefixRoute: string;
 	readonly apiPrefixUrl: string;
+	readonly latestApiPrefixRoute: string;
+	readonly latestEndpoints: readonly ApiEndpointItem[];
+	readonly latestWorkedCatalogueUrl: string;
+	readonly latestWorkedElectionUrl: string | null;
+	readonly aktuellUrl: string;
 	readonly openApiUrl: string;
 	readonly llmsDeUrl: string;
 	readonly llmsEnUrl: string;
+	readonly askAiUrl: string;
+	readonly briefs: readonly { readonly promptLabel: string; readonly url: string }[];
+	readonly machineFiles: readonly MachineFileItem[];
 	readonly endpoints: readonly ApiEndpointItem[];
 	readonly workedCatalogueUrl: string;
 	readonly workedElectionUrl: string | null;
@@ -164,9 +188,15 @@ export function buildDataGuideModel(input: DataGuideInput): DataGuideModel {
 	const datasetPrefixUrl = absUrl(site, datasetPrefixRoute(release.label));
 	const apiPrefixRoute = frozenApiPrefixRoute(release.label);
 	const apiPrefixUrl = absUrl(site, apiPrefixRoute);
+	const aktuellUrl = absUrl(site, AKTUELL_JSON_PATH);
 	const openApiUrl = absUrl(site, OPENAPI_PATH);
 	const llmsDeUrl = absUrl(site, llmsPath("de"));
 	const llmsEnUrl = absUrl(site, llmsPath("en"));
+	const askAiUrl = absUrl(site, askAiPath(locale));
+	const briefLinks =
+		input.briefs && input.briefs.length > 0
+			? input.briefs.filter((f) => !f.isIndex).map((f) => ({ promptLabel: f.promptLabel, url: absUrl(site, f.path) }))
+			: [{ promptLabel: t.briefs.overviewPromptLabel, url: absUrl(site, briefOverviewPath(locale)) }];
 
 	const sampleElection = catalogue.elections[0] ?? null;
 	const samplePlace = placeList?.places[0] ?? null;
@@ -243,9 +273,18 @@ export function buildDataGuideModel(input: DataGuideInput): DataGuideModel {
 		});
 	}
 
+	const latestEndpoints: ApiEndpointItem[] = endpoints.map((ep) => ({
+		operationPath: ep.operationPath,
+		url: latestFrozenApiUrl(site, ep.operationPath),
+		description: ep.description,
+	}));
 	const workedCatalogueUrl = frozenApiUrl(site, release.label, `/v1/elections/${ars}`);
 	const workedElectionUrl = sampleElection
 		? frozenApiUrl(site, release.label, `/v1/elections/${ars}/elections/${sampleElection.slug}`)
+		: null;
+	const latestWorkedCatalogueUrl = latestFrozenApiUrl(site, `/v1/elections/${ars}`);
+	const latestWorkedElectionUrl = sampleElection
+		? latestFrozenApiUrl(site, `/v1/elections/${ars}/elections/${sampleElection.slug}`)
 		: null;
 	const workedElectionTitle = sampleElection ? sampleElection.title[locale] : null;
 	const hasManifestFile = allFiles.some((f) => f.path === "manifest.json");
@@ -259,6 +298,57 @@ export function buildDataGuideModel(input: DataGuideInput): DataGuideModel {
 		url: citeUrl,
 		licence: licenceName,
 	});
+
+	const machineFiles: MachineFileItem[] = [
+		{
+			href: askAiPath(locale),
+			label: d.apiAskAiLabel,
+			badge: d.apiAskAiBadge,
+			accent: true,
+			mono: false,
+			desc: d.apiAskAiDesc,
+		},
+		{
+			href: briefOverviewPath(locale),
+			label: briefOverviewPath(locale),
+			badge: locale === "de" ? "Text · DE" : "Text · EN",
+			accent: false,
+			mono: true,
+			desc: d.apiBriefsDesc,
+		},
+		{
+			href: AKTUELL_JSON_PATH,
+			label: AKTUELL_JSON_PATH,
+			badge: "JSON",
+			accent: false,
+			mono: true,
+			desc: d.apiAktuellDesc,
+		},
+		{
+			href: OPENAPI_PATH,
+			label: OPENAPI_PATH,
+			badge: "OpenAPI 3.1 (YAML)",
+			accent: true,
+			mono: true,
+			desc: d.apiOpenApiDesc,
+		},
+		{
+			href: llmsPath("de"),
+			label: llmsPath("de"),
+			badge: "Text · DE",
+			accent: false,
+			mono: true,
+			desc: d.apiLlmsDeDesc,
+		},
+		{
+			href: llmsPath("en"),
+			label: llmsPath("en"),
+			badge: "Text · EN",
+			accent: false,
+			mono: true,
+			desc: d.apiLlmsEnDesc,
+		},
+	];
 
 	return {
 		municipality,
@@ -286,9 +376,17 @@ export function buildDataGuideModel(input: DataGuideInput): DataGuideModel {
 		citeUrl,
 		apiPrefixRoute,
 		apiPrefixUrl,
+		latestApiPrefixRoute: LATEST_API_PREFIX,
+		latestEndpoints,
+		latestWorkedCatalogueUrl,
+		latestWorkedElectionUrl,
+		aktuellUrl,
 		openApiUrl,
 		llmsDeUrl,
 		llmsEnUrl,
+		askAiUrl,
+		briefs: briefLinks,
+		machineFiles,
 		endpoints,
 		workedCatalogueUrl,
 		workedElectionUrl,
@@ -323,15 +421,18 @@ export function renderLlmsTxt(model: DataGuideModel, locale: Locale, site: URL |
 			? [`- ${l.datesPageLabel}: ${abs(datesPath(locale))}`, `- ${l.icsLabel}: ${abs(icsPath(locale))}`]
 			: []),
 		`- ${l.dataPageLabel}: ${abs(dataPath(locale))}`,
+		`- ${l.askAiPageLabel}: ${model.askAiUrl}`,
 		`- ${l.methodPageLabel}: ${abs(methodPath(locale))}`,
 		`- ${l.glossaryPageLabel}: ${abs(glossaryPath(locale))}`,
 		`- ${l.counterpartLlmsLabel}: ${abs(llmsPath(counterpartLocale))}`,
 	];
 
 	const apiLines = [
+		`- ${l.aktuellLabel}: ${model.aktuellUrl}`,
+		`- ${l.latestApiPrefixLabel}: \`${model.latestApiPrefixRoute}\` (${l.apiEntryLabel}: ${model.latestEndpoints[0].url})`,
 		`- ${l.apiPrefixLabel}: \`${model.apiPrefixRoute}\` (${l.apiEntryLabel}: ${model.endpoints[0].url})`,
 		`- ${l.openApiLabel}: ${model.openApiUrl}`,
-		...model.endpoints.map((ep) => `- ${ep.description} ${ep.url}`),
+		...model.latestEndpoints.map((ep) => `- ${ep.description} ${ep.url}`),
 	];
 
 	const workedLines = [
@@ -339,8 +440,9 @@ export function renderLlmsTxt(model: DataGuideModel, locale: Locale, site: URL |
 		"",
 		l.workedIntro,
 		"",
-		`curl -s "${model.workedCatalogueUrl}"`,
-		...(model.workedElectionUrl ? [`curl -s "${model.workedElectionUrl}"`] : []),
+		`curl -s "${model.latestWorkedCatalogueUrl}"`,
+		...(model.latestWorkedElectionUrl ? [`curl -s "${model.latestWorkedElectionUrl}"`] : []),
+		`# ${l.apiPrefixLabel}: ${model.workedCatalogueUrl}`,
 	];
 
 	const fileLines =
@@ -357,6 +459,14 @@ export function renderLlmsTxt(model: DataGuideModel, locale: Locale, site: URL |
 		`> ${fill(l.summary, { municipality: model.municipality, ars: model.ars })}`,
 		"",
 		fill(l.independence, { municipality: model.municipality }),
+		"",
+		`## ${l.compactHeading}`,
+		"",
+		l.compactSummary,
+		"",
+		`- ${l.aktuellLabel}: ${model.aktuellUrl}`,
+		...model.briefs.map((b) => `- ${b.promptLabel}: ${b.url}`),
+		`- ${l.askAiPageLabel}: ${model.askAiUrl}`,
 		"",
 		`## ${l.releaseHeading}`,
 		"",

@@ -25,6 +25,7 @@ import {
 	type TurnoutHistory,
 } from "../lib/api/client.ts";
 import { buildDataGuideModel } from "../lib/data-models.ts";
+import { renderCompactBriefs } from "../lib/compact-brief.ts";
 import { buildMethodViewModel } from "../lib/method-models.ts";
 import { buildPageList, type PageDefinition, pathToRouteParam, publishedElectionKinds } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
@@ -44,6 +45,7 @@ import PlacesView from "../views/PlacesView.astro";
 import PlaceView from "../views/PlaceView.astro";
 import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildReleasePartyMarkers } from "../lib/release-party-markers.ts";
+import AskAiView from "../views/AskAiView.astro";
 import TurnoutView from "../views/TurnoutView.astro";
 
 interface Props {
@@ -212,6 +214,24 @@ const methodModel =
 				directVotes,
 			})
 		: null;
+const askAiBriefFiles =
+	page.view === "askAi"
+		? renderCompactBriefs(
+				{
+					site: Astro.site ?? portal.site,
+					catalogue,
+					detailsBySlug,
+					placeList,
+					placesBySlug,
+					historiesByKind,
+					turnoutHistory,
+					council,
+					coming,
+					directVotes,
+				},
+				locale,
+			)
+		: null;
 ---
 
 <Layout
@@ -311,4 +331,14 @@ const methodModel =
 	{page.view === "data" && dataModel && <DataPageView locale={locale} model={dataModel} />}
 	{page.view === "method" && methodModel && <MethodView locale={locale} model={methodModel} />}
 	{page.view === "glossary" && <GlossaryView locale={locale} />}
+	{page.view === "askAi" && askAiBriefFiles && (
+		<AskAiView
+			locale={locale}
+			site={Astro.site ?? portal.site}
+			catalogue={catalogue}
+			placeList={placeList}
+			council={council}
+			briefFiles={askAiBriefFiles}
+		/>
+	)}
 </Layout>

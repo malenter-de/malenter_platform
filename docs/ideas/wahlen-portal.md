@@ -53,8 +53,16 @@
 > proportional seat strips for all councils, compact grouped member lines,
 > seats filled anew, and official links elsewhere), Coming elections with the
 > `.ics` calendar, Direct votes (`/abstimmungen/`), Data (`/daten/`), Method
-> (`/methode/`), Glossary (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and
-> `/openapi.yaml`. Still to come: shared web package extraction
+> (`/methode/`), Glossary (`/glossar/`), Ask AI (`/ki-fragen/` and
+> `/en/ask-ai/`), self-contained plain-text AI briefs (`/wahlen-kompakt.txt`,
+> `/wahlen-<part>.txt` and English `/en/elections-*.txt` twins, at most 9,000
+> characters each, aligned across languages when split by older years or
+> places), `/aktuell.json` (fixed discovery address naming the current
+> release, dated and fixed `/daten/wahlen/aktuell/` prefixes, elections,
+> OpenAPI and briefs), `/daten/wahlen/aktuell/...` (internal `.htaccess`
+> rewrite serving the active release without redirect), `/llms.txt`,
+> `/en/llms.txt`, and `/openapi.yaml` (offering only frozen paths that answer
+> on this site). Still to come: shared web package extraction
 > (`web-shared`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
@@ -192,6 +200,7 @@ usable without script and at 320 px. What elections add:
 | Direct votes | `/abstimmungen/` | Bürgerentscheid and Volksentscheid, and how one comes about |
 | Dates | `/termine/` | Coming elections, as a list and as a calendar to subscribe to |
 | Data | `/daten/` | Files, interface, licence, version |
+| Ask AI | `/ki-fragen/` | How to ask ChatGPT, Gemini or Claude using the short plain-text briefs |
 | Method, glossary | `/methode/`, `/glossar/` | How places are formed, what postal votes do to a figure |
 
 Everything exists in English under `/en/`. Three entries in the header:
