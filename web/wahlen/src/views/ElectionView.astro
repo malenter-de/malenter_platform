@@ -1,31 +1,35 @@
 ---
-// Single election view rendered at `/wahl/<slug>/`, `/wahl/<slug>/<contest>/`,
-// `/en/election/<slug>/`, and `/en/election/<slug>/<contest>/` (Concept section 2).
-// Order: date, title & finding sentences -> contest switch -> ONE result card
-// (counting basis, unified PartyRows with desktop sparkline, turnout facts,
-// prev/next/history/all links) -> seats (when present) -> Places card
-// (finding sentence, counting basis, strip + folded PlacesTable) -> method & source.
+// Single election view (`/wahl/<slug>/`, `/en/election/<slug>/` and contest routes):
+// header with single-line yearnav, result card (FactTiles + PartyRows), seats,
+// optional places card (omitted when absent), and single source fold.
 import ChartControlsScript from "../components/ChartControlsScript.astro";
 import CountingBasis from "../components/CountingBasis.svelte";
-import ElectionCardLinks from "../components/ElectionCardLinks.astro";
-import ElectionFacts from "../components/ElectionFacts.astro";
 import ElectionMethodSection from "../components/ElectionMethodSection.astro";
+import FactTiles from "../components/FactTiles.astro";
 import PartyRows from "../components/PartyRows.svelte";
 import PlacesStripChart from "../components/PlacesStripChart.svelte";
 import PlacesTable from "../components/PlacesTable.svelte";
 import SeatsSummary from "../components/SeatsSummary.svelte";
-import SentenceText from "../components/SentenceText.svelte";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ContestResult, Council, ElectionDetail, History, PlaceList } from "../lib/api/client.ts";
+import type {
+	Catalogue,
+	ContestResult,
+	Council,
+	ElectionDetail,
+	ElectionRef,
+	History,
+	PlaceList,
+} from "../lib/api/client.ts";
 import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildHoistedContestBasis } from "../lib/counting-basis.ts";
-import { extractElectionNotes, hasSummedValidVotes } from "../lib/election-notes.ts";
 import { resolveElectionHistoryLink } from "../lib/election-nav.ts";
-import { buildContestSentences } from "../lib/finding-sentences.ts";
-import { formatIsoDate, isoYear } from "../lib/format.ts";
+import { hasSummedValidVotes, partitionElectionNotes, quietElectionNotes } from "../lib/election-notes.ts";
+import { buildFactTiles } from "../lib/fact-tiles.ts";
+import { formatCount, formatIsoDate, formatPercent, isoYear } from "../lib/format.ts";
 import {
 	contestDisplayLabel,
+	directVotesPath,
 	electionContestPath,
 	electionPath,
 	electionsPath,
@@ -36,7 +40,6 @@ import {
 import { buildPartyRowsModel } from "../lib/party-rows-models.ts";
 import { buildPlacesStripModel } from "../lib/places-strip-models.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
-import { annotateTurnout } from "../lib/term-annotations.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import {
 	buildElectionTitleIndex,
@@ -67,7 +70,6 @@ const {
 	locale,
 	catalogue,
 	detail,
-	detailsBySlug,
 	history,
 	placeList,
 	contestKind,
@@ -80,7 +82,6 @@ const t = copy[locale];
 const fr = t.findings.rows;
 const dataLang = locale === "de" ? undefined : "de";
 const termTracker = createPageTermTracker(locale, `election-${detail.election.slug}`);
-const readerNotes = extractElectionNotes(detail, locale);
 const validAddedUp = hasSummedValidVotes(detail);
 
 const activeContest = pickContest(detail, contestKind, contestIndex);
@@ -104,37 +105,22 @@ const isCandidateContest =
 	activeContest.options.length > 0 &&
 	activeContest.options.every((opt) => opt.kind === "candidate");
 
+const currentYear = isoYear(detail.election.date);
 const prevRef = detail.previous ? catalogue.elections.find((e) => e.slug === detail.previous) : undefined;
 const nextRef = detail.next ? catalogue.elections.find((e) => e.slug === detail.next) : undefined;
-const prevShortLabel = prevRef
-	? isoYear(prevRef.date) !== isoYear(detail.election.date)
-		? isoYear(prevRef.date)
-		: prevRef.title[locale]
-	: detail.previous
-		? (titleIndex.get(detail.previous) ?? detail.previous)
-		: null;
-const nextShortLabel = nextRef
-	? isoYear(nextRef.date) !== isoYear(detail.election.date)
-		? isoYear(nextRef.date)
-		: nextRef.title[locale]
-	: detail.next
-		? (titleIndex.get(detail.next) ?? detail.next)
-		: null;
+// Two rounds in one year are told apart by the round, so the line stays short.
+const shortLabel = (ref: ElectionRef | undefined, slug: string | null | undefined): string | null => {
+	if (!ref) return slug ? (titleIndex.get(slug) ?? slug) : null;
+	const year = isoYear(ref.date);
+	if (year !== currentYear) return year;
+	if (ref.round === detail.election.round) return ref.title[locale];
+	return ref.round === 2 ? t.elections.roundSecond : t.elections.roundFirst;
+};
+const prevShortLabel = shortLabel(prevRef, detail.previous);
+const nextShortLabel = shortLabel(nextRef, detail.next);
 
-const comparedSlug = activeContest?.findings?.compared_with ?? detail.previous;
-const prevDetail = comparedSlug && detailsBySlug ? detailsBySlug.get(comparedSlug) : undefined;
-const prevMatchingContest =
-	prevDetail && activeContest
-		? (prevDetail.result.find((c) => c.kind === activeContest.kind) ?? prevDetail.result[0] ?? null)
-		: null;
-const prevTurnout =
-	prevDetail && prevMatchingContest
-		? { year: isoYear(prevDetail.election.date), turnout: prevMatchingContest.turnout }
-		: null;
-
-const historyLink = !isReferendumKind(detail.election.kind)
-	? resolveElectionHistoryLink({ detail, activeContest, history, council, locale })
-	: null;
+const isRef = isReferendumKind(detail.election.kind);
+const historyLink = !isRef ? resolveElectionHistoryLink({ detail, activeContest, history, council, locale }) : null;
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -146,28 +132,26 @@ const turnout = activeContest?.turnout ?? null;
 
 // Annotate running text strictly in DOM order so first-use glossary linking matches <main>.
 const hoistedBasisModel = buildHoistedContestBasis({ contest: activeContest, detail, locale, termTracker });
-const hoistedGovernsBallotBox = Boolean(hoistedBasisModel?.visible && hoistedBasisModel.kind === "ballot_box");
 
-const sentences = activeContest
-	? buildContestSentences({
-			findings: activeContest.findings,
-			basis: activeContest.turnout.basis,
-			currentDate: detail.election.date,
+const { visible: readingNote, folded: foldedNotes } = quietElectionNotes(
+	partitionElectionNotes(detail, locale),
+	Boolean(hoistedBasisModel?.visible),
+);
+const readingNoteSegments = readingNote ? annotateTextWithTerms(readingNote.text, termTracker) : null;
+
+const factTiles = activeContest
+	? buildFactTiles({
+			contest: activeContest,
+			parties: catalogue.parties,
 			elections: catalogue.elections,
-			references: detail.references,
-			locale,
-			termTracker,
-			omitBasisPhrase: hoistedGovernsBallotBox,
+			currentDate: detail.election.date,
 			areaKey: detail.area.ars,
 			electionSlug: detail.election.slug,
-			contestKind: activeContest.kind,
+			locale,
+			termTracker,
 		})
-	: null;
-
-const readerNoteSegments = readerNotes.map((note) => ({
-	...note,
-	segments: annotateTextWithTerms(note.text, termTracker),
-}));
+	: [];
+const hasTurnoutTile = factTiles.some((tile) => tile.kind === "turnout");
 
 const partyRowsModel = activeContest
 	? buildPartyRowsModel({
@@ -181,16 +165,39 @@ const partyRowsModel = activeContest
 			currentDate: detail.election.date,
 			locale,
 			detail,
-			history,
 			showPpFold: true,
 			termTracker,
-			skipBasisBoxTerms: Boolean(hoistedBasisModel?.visible),
+			idPrefix: `el-${detail.election.slug}-${activeContest.kind}`,
 		})
 	: null;
 
-const turnoutAnnotated = annotateTurnout(turnout, locale, termTracker, {
-	suppressBasisNotes: Boolean(hoistedBasisModel?.visible),
-});
+// Compact secondary turnout figures that do not duplicate the turnout tile.
+const votersFallbackText =
+	turnout && !hasTurnoutTile && turnout.voters !== null
+		? fill(t.election.turnoutVotersOnly, { voters: formatCount(turnout.voters, locale) })
+		: null;
+const withCardText =
+	turnout && turnout.with_card_percent !== null
+		? fill(t.election.turnoutWithCardSentence, { percent: formatPercent(turnout.with_card_percent, locale) })
+		: turnout && turnout.with_card !== null
+			? fill(t.election.turnoutWithCardCountOnly, { count: formatCount(turnout.with_card, locale) })
+			: null;
+const ballotsText =
+	turnout && turnout.invalid !== null && turnout.valid !== null
+		? fill(t.election.turnoutInvalidSentence, {
+				invalid: formatCount(turnout.invalid, locale),
+				valid: formatCount(turnout.valid, locale),
+			})
+		: turnout && turnout.invalid !== null
+			? fill(t.election.turnoutInvalidOnly, { invalid: formatCount(turnout.invalid, locale) })
+			: turnout && turnout.valid !== null
+				? fill(t.election.turnoutValidOnly, { valid: formatCount(turnout.valid, locale) })
+				: null;
+
+const votersFallbackSegments = votersFallbackText ? annotateTextWithTerms(votersFallbackText, termTracker) : undefined;
+const withCardSegments = withCardText ? annotateTextWithTerms(withCardText, termTracker) : undefined;
+const ballotsSegments = ballotsText ? annotateTextWithTerms(ballotsText, termTracker) : undefined;
+const hasSecondaryLine = Boolean(votersFallbackSegments || withCardSegments || ballotsSegments);
 
 const municipalNoteSegments =
 	detail.seats && detail.election.kind === "municipal_council" && portal.seatsMunicipalNote?.[locale]
@@ -217,22 +224,16 @@ const missingYardstickSegments = placesModel?.missingYardstickNote
 const csvIncludesFoldedSegments = placesModel?.csvIncludesFolded
 	? annotateTextWithTerms(t.election.csvIncludesFoldedNote, termTracker)
 	: undefined;
-const placesEmptySegments =
-	!placesModel && activeContest
-		? annotateTextWithTerms(
-				detail.places.length > 0
-					? t.election.placesEmptyContest
-					: hasUnresolvedDistricts
-						? t.election.placesUnresolved
-						: t.election.placesEmpty,
-				termTracker,
-			)
-		: undefined;
 
-const resultCardHeading =
-	partyRowsModel && detail.result.length > 1 && activeContest
-		? `${partyRowsModel.heading} (${contestDisplayLabel(detail.result, activeIndex, locale)})`
-		: (partyRowsModel?.heading ?? "");
+const placesEmptyNote =
+	// Without any place the method sentence in the same fold already says so.
+	!placesModel && activeContest && detail.places.length > 0 ? t.election.placesEmptyContest : null;
+
+const activeContestTitle =
+	detail.result.length > 1 && activeContest
+		? `${t.election.resultHeading} · ${contestDisplayLabel(detail.result, activeIndex, locale)}`
+		: t.election.resultHeading;
+const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, termTracker);
 ---
 
 <section class="section election-section" data-election-detail={detail.election.slug}>
@@ -242,8 +243,7 @@ const resultCardHeading =
 		<header class="election-header">
 			<div class="header-main">
 				<p class="eyebrow">
-					{fill(t.election.subtitle, { municipality: detail.area.name })} ·
-					{formatIsoDate(detail.election.date, locale)}
+					{formatIsoDate(detail.election.date, locale)} · <span lang={dataLang}>{detail.area.name}</span>
 				</p>
 				<h1 class="display-xl">{detail.election.title[locale]}</h1>
 				{(detail.election.result_status !== "final" || detail.election.round === 2 || !activeContest) && (
@@ -259,102 +259,115 @@ const resultCardHeading =
 						)}
 					</div>
 				)}
-				{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
-				{sentences && (sentences.headline || sentences.turnout || sentences.against.length > 0) && (
-					<div class="election-findings" data-election-findings>
-						{sentences.headline && (
-							<p class="wa-finding" data-finding-key={sentences.headline.findingKey}>
-								<SentenceText sentence={sentences.headline} />
-							</p>
-						)}
-						{sentences.turnout && (
-							<p class="wa-finding" data-finding-key={sentences.turnout.findingKey}>
-								<SentenceText sentence={sentences.turnout} />
-							</p>
-						)}
-						{sentences.against.map((sent) => (
-							<p class="wa-finding" data-election-against-finding data-finding-key={sent.findingKey}>
-								<SentenceText sentence={sent} />
-							</p>
-						))}
-					</div>
-				)}
 			</div>
-		</header>
 
-		{detail.result.length > 1 && activeContest && (
-			<nav class="contest-switch" aria-label={t.election.contestSwitchLabel} data-contest-switch>
-				{detail.result.map((_contest, idx) => {
-					const href = electionContestPath(locale, detail.election.slug, detail.result, idx);
-					const isCurrent = idx === activeIndex;
-					return (
-						<a class="contest-link" href={href} aria-current={isCurrent ? "page" : undefined}>
-							{contestDisplayLabel(detail.result, idx, locale)}
-						</a>
-					);
-				})}
+			<nav class="yearnav" aria-label={t.election.navLabel} data-election-nav>
+				{detail.previous && prevShortLabel && (
+					<a class="yn-link" href={electionPath(locale, detail.previous)} data-election-prev>
+						<span aria-hidden="true">‹</span> {prevShortLabel}
+					</a>
+				)}
+				<span class="yn-cur tnum" aria-current="page">
+					{currentYear}
+				</span>
+				{detail.next && nextShortLabel && (
+					<a class="yn-link" href={electionPath(locale, detail.next)} data-election-next>
+						{nextShortLabel} <span aria-hidden="true">›</span>
+					</a>
+				)}
+				{historyLink && (
+					<a class="yn-all" href={historyLink.href} data-election-history-link>
+						{historyLink.label}
+					</a>
+				)}
+				{isRef && hasDirectVotes && (
+					<a class="yn-all" href={directVotesPath(locale)}>
+						{t.directVotes.navLabel}
+					</a>
+				)}
 			</nav>
-		)}
-
-		{readerNoteSegments.length > 0 && (
-			<aside class="election-notes arbo-surface" aria-labelledby="election-notes-heading" data-election-notes>
-				<h2 id="election-notes-heading" class="notes-heading">
-					{t.election.notesHeading}
-				</h2>
-				<ul class="notes-list">
-					{readerNoteSegments.map((note) => (
-						<li data-election-note data-valid-summed-note={note.isValidSummed ? "true" : undefined}>
-							<TermText segments={note.segments} />
-						</li>
-					))}
-				</ul>
-			</aside>
-		)}
+		</header>
 
 		{activeContest && partyRowsModel && (
 			<section class="results-card arbo-surface" data-election-result-card>
-				<h2 class="display-md contest-heading" data-contest-heading>
-					{resultCardHeading}
-				</h2>
+				<div class="res-card-head">
+					<h2 class="display-md contest-heading" data-contest-heading>
+						<TermText segments={activeContestTitleSegments} />
+					</h2>
+
+					{detail.result.length > 1 && (
+						<nav class="contest-switch" aria-label={t.election.contestSwitchLabel} data-contest-switch>
+							{detail.result.map((_contest, idx) => {
+								const href = electionContestPath(locale, detail.election.slug, detail.result, idx);
+								const isCurrent = idx === activeIndex;
+								return (
+									<a class="contest-link" href={href} aria-current={isCurrent ? "page" : undefined}>
+										{contestDisplayLabel(detail.result, idx, locale)}
+									</a>
+								);
+							})}
+						</nav>
+					)}
+				</div>
+
 				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
 
-				<PartyRows
-					model={partyRowsModel}
-					locale={locale}
-					showBasisBox={!hoistedBasisModel?.visible}
-					dataLang={dataLang}
-				/>
+				{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
 
-				{turnout && (
-					<ElectionFacts
-						locale={locale}
-						turnout={turnout}
-						prevTurnout={prevTurnout}
-						validAddedUp={validAddedUp}
-						annotated={turnoutAnnotated}
-					/>
+				{readingNote && readingNoteSegments && (
+					<p
+						class="el-reading-note"
+						data-election-note
+						data-valid-summed-note={readingNote.isValidSummed ? "true" : undefined}
+					>
+						<TermText segments={readingNoteSegments} />
+					</p>
 				)}
 
-				<ElectionCardLinks
-					locale={locale}
-					detail={detail}
-					prevShortLabel={prevShortLabel}
-					nextShortLabel={nextShortLabel}
-					historyLink={historyLink}
-					hasDirectVotes={hasDirectVotes}
-				/>
+				<FactTiles tiles={factTiles} />
+
+				<PartyRows model={partyRowsModel} locale={locale} showCountingBasis={false} />
+
+				{hasSecondaryLine && (
+					<p class="el-meta-line tnum" data-election-secondary-figures>
+						{votersFallbackSegments && (
+							<span class="el-meta-part">
+								<TermText segments={votersFallbackSegments} />
+							</span>
+						)}
+						{withCardSegments && (
+							<span class="el-meta-part">
+								<TermText segments={withCardSegments} />
+							</span>
+						)}
+						{ballotsSegments && (
+							<span class="el-meta-part" data-valid-derived={validAddedUp ? "true" : undefined}>
+								<TermText segments={ballotsSegments} />
+								{validAddedUp && ` (${t.election.validAddedUpNote})`}
+							</span>
+						)}
+					</p>
+				)}
+
+				{fallbackCsv && (
+					<p class="csv-bar">
+						<a class="text-link" href={fallbackCsv.csvHref} download={fallbackCsv.csvFileName} data-csv-download>
+							{t.election.csvDownloadResults}
+						</a>
+						<span class="csv-meta">{t.election.csvMeta}</span>
+					</p>
+				)}
 			</section>
 		)}
 
-		{!activeContest && (
-			<ElectionCardLinks
-				locale={locale}
-				detail={detail}
-				prevShortLabel={prevShortLabel}
-				nextShortLabel={nextShortLabel}
-				historyLink={historyLink}
-				hasDirectVotes={hasDirectVotes}
-			/>
+		{!activeContest && readingNote && readingNoteSegments && (
+			<p
+				class="el-reading-note"
+				data-election-note
+				data-valid-summed-note={readingNote.isValidSummed ? "true" : undefined}
+			>
+				<TermText segments={readingNoteSegments} />
+			</p>
 		)}
 
 		{detail.seats && (
@@ -386,9 +399,9 @@ const resultCardHeading =
 			</div>
 		)}
 
-		{(placesModel || activeContest) && (
+		{placesModel && (
 			<div data-places-section>
-				{placesModel && placesStripModel ? (
+				{placesStripModel ? (
 					<PlacesStripChart
 						model={placesStripModel}
 						locale={locale}
@@ -409,7 +422,7 @@ const resultCardHeading =
 						}}
 						dataLang={dataLang}
 					/>
-				) : placesModel ? (
+				) : (
 					<section class="results-card arbo-surface">
 						<PlacesTable
 							model={placesModel}
@@ -431,23 +444,6 @@ const resultCardHeading =
 							</p>
 						)}
 					</section>
-				) : (
-					<section class="results-card arbo-surface places-empty-block">
-						<h2 class="display-md">{t.election.placesHeading}</h2>
-						{placesEmptySegments && (
-							<p class="pr-note" data-places-empty>
-								<TermText segments={placesEmptySegments} />
-							</p>
-						)}
-						{fallbackCsv && (
-							<p class="csv-bar">
-								<a class="text-link" href={fallbackCsv.csvHref} download={fallbackCsv.csvFileName} data-csv-download>
-									{t.election.csvDownloadResults}
-								</a>
-								<span class="csv-meta">{t.election.csvMeta}</span>
-							</p>
-						)}
-					</section>
 				)}
 			</div>
 		)}
@@ -460,6 +456,8 @@ const resultCardHeading =
 	activeContest={activeContest}
 	placesModel={placesModel}
 	hasUnresolvedDistricts={hasUnresolvedDistricts}
+	provenanceNotes={foldedNotes}
+	placesEmptyNote={placesEmptyNote}
 	termTracker={termTracker}
 />
 
@@ -467,124 +465,114 @@ const resultCardHeading =
 
 <style>
 .election-section {
-	padding-block: clamp(0.6rem, 1.8vw, 1.4rem) clamp(0.8rem, 2vw, 1.6rem);
+	padding-block: clamp(0.65rem, 1.8vw, 1.4rem) clamp(0.85rem, 2vw, 1.6rem);
 }
 
 .election-stack {
-	gap: clamp(0.55rem, 1.6vw, 1rem);
+	gap: clamp(0.7rem, 1.8vw, 1.15rem);
 }
 
 .election-header {
 	display: grid;
-	gap: 0.35rem;
+	gap: 0.4rem;
 }
 
 .header-main {
 	display: grid;
-	gap: 0.25rem;
+	gap: 0.2rem;
 }
 
 .header-badges {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.35rem;
-}
-
-.election-findings {
-	display: grid;
-	gap: 0.15rem;
 	margin-top: 0.15rem;
 }
 
-.contest-switch {
-	display: inline-flex;
+/* Single-line election-to-election navigation right under the title */
+.yearnav {
+	display: flex;
 	flex-wrap: wrap;
-	gap: 0.3rem;
-	padding: 0.2rem;
-	width: fit-content;
-	border: 1px solid var(--arbo-border);
-	border-radius: var(--radius);
-	background: var(--surface-2);
+	align-items: center;
+	gap: 0.2rem clamp(0.45rem, 2.2vw, 0.75rem);
+	font-size: clamp(0.8125rem, 2.5vw, 0.92rem);
 }
 
-.contest-link {
+.yn-link,
+.yn-all {
 	display: inline-flex;
 	align-items: center;
+	gap: 0.24rem;
 	min-height: var(--arbo-target);
-	padding: 0 0.85rem;
-	border-radius: calc(var(--radius) - 2px);
-	color: var(--muted);
-	font-size: 0.9rem;
+	padding-inline: 0.1rem;
+	color: var(--blue);
 	font-weight: 580;
-	text-decoration: none;
+	white-space: nowrap;
+	text-decoration-line: underline;
+	text-underline-offset: 0.2em;
 }
 
-.contest-link:hover {
+.yn-link:hover,
+.yn-all:hover {
+	color: var(--blue-hover);
+}
+.yn-cur {
+	font-weight: 700;
 	color: var(--ink);
-	background: var(--surface);
+	white-space: nowrap;
 }
-
-.contest-link[aria-current="page"] {
-	background: var(--surface);
-	color: var(--area-text);
-	font-weight: 660;
-	box-shadow: var(--arbo-shadow-soft);
+.yn-all {
+	padding-inline-start: clamp(0.45rem, 2.2vw, 0.75rem);
+	border-inline-start: 1px solid var(--arbo-border-strong);
 }
 
 .results-card {
-	padding: clamp(0.65rem, 2vw, 1.3rem);
+	padding: clamp(0.85rem, 2.2vw, 1.4rem);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: 0.45rem;
+	gap: 0.75rem;
 	min-width: 0;
 }
 
-.election-notes {
-	padding: 0.85rem 1.1rem;
-	border-inline-start: 3px solid var(--area);
-	display: grid;
-	gap: 0.4rem;
+.res-card-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem 1rem;
 }
 
-.notes-heading {
+.contest-heading {
 	margin: 0;
-	font-size: 0.92rem;
-	font-weight: 640;
-	color: var(--ink);
-}
-
-.notes-list {
-	margin: 0;
-	padding-inline-start: 1.2rem;
-	display: grid;
-	gap: 0.3rem;
-	color: var(--muted);
-	font-size: 0.88rem;
-	line-height: 1.5;
-	max-width: 72ch;
 }
 
 .contest-question {
 	margin: 0;
-	font-size: 1.02rem;
+	font-size: 1rem;
 	font-weight: 600;
 	color: var(--ink);
 }
 
-.places-empty-block {
-	gap: 0.55rem;
+.el-reading-note {
+	margin: 0;
+	font-size: 0.88rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
 }
 
-.csv-bar {
+.el-meta-line {
 	margin: 0;
+	padding-top: 0.45rem;
+	border-top: 1px solid var(--arbo-hairline);
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0.25rem 0.65rem;
+	gap: 0.2rem 1rem;
+	font-size: 0.84rem;
+	color: var(--muted);
 }
 
-.csv-meta {
-	font-size: 0.82rem;
-	color: var(--muted);
+.el-meta-part {
+	display: inline;
 }
 </style>

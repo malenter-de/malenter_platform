@@ -448,8 +448,25 @@ test("Req 9: 320 px with all folds open, 390 px with 200% text scaling, and >= 2
 			}
 			const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
 			const tooSmall = [];
+			const isInRunningProse = (el) => {
+				const p = el.closest("p");
+				if (!p) return false;
+				// A link standing alone in a <p> (e.g. a card footer or CSV bar) is NOT running prose
+				// and MUST satisfy the 24 px target minimum; only skip links surrounded by prose text.
+				for (const node of p.childNodes) {
+					if (node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0) return true;
+					if (node.nodeType === Node.ELEMENT_NODE && node !== el && !node.contains(el)) {
+						if (!node.matches("a, button, summary, input, select, .csv-meta") && node.textContent.trim().length > 0) {
+							return true;
+						}
+					}
+				}
+				return false;
+			};
 			for (const el of document.querySelectorAll("a, button, summary, select, input:not([type='hidden'])")) {
-				if (el.closest("[hidden], .sr-only, .wa-term-pop, p")) continue;
+				if (el.closest("[hidden], .sr-only, .wa-term-pop")) continue;
+				if (el.classList.contains("pr-cmp-input")) continue;
+				if (isInRunningProse(el)) continue;
 				if (el.classList.contains("wa-term-btn") || el.classList.contains("wa-term-link") || el.classList.contains("source-inline-link")) continue;
 				const st = getComputedStyle(el);
 				if (st.display === "none" || st.visibility === "hidden") continue;

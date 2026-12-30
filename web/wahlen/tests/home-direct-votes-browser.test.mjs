@@ -116,7 +116,7 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 			`${route}: latest election must begin inside the first screen at 375x812, got latest.top=${phone.latest.top.toFixed(1)}`,
 		);
 
-		// 1280 px desktop: latest on the left beside right rail (other elections + turnout); council full width below
+		// 1280 px desktop (P2 concept layout): latest full width above side-by-side other elections & turnout; council below
 		await browser.setViewport(1280, 900);
 		const desktop = await browser.eval(`(() => {
 			const rect = (sel) => {
@@ -132,16 +132,16 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 		})()`);
 
 		assert.ok(
-			Math.abs(desktop.latest.top - desktop.earlier.top) <= 4 && desktop.earlier.left >= desktop.latest.right,
-			`${route} @1280: latest election and right rail must stand side by side`,
+			desktop.earlier.top >= desktop.latest.bottom - 2,
+			`${route} @1280: other elections must sit below the full-width latest election card`,
 		);
 		assert.ok(
-			desktop.turnout.top >= desktop.earlier.bottom - 2 && Math.abs(desktop.turnout.left - desktop.earlier.left) <= 4,
-			`${route} @1280: turnout must sit under other elections in the right rail`,
+			Math.abs(desktop.earlier.top - desktop.turnout.top) <= 4 && desktop.turnout.left >= desktop.earlier.right,
+			`${route} @1280: other elections and turnout must stand side by side`,
 		);
 		assert.ok(
-			desktop.council.top >= desktop.latest.bottom - 2,
-			`${route} @1280: council card must sit below the top grid`,
+			desktop.council.top >= desktop.turnout.bottom - 2,
+			`${route} @1280: council card must sit below the mid grid`,
 		);
 
 		// Req 6, Review 2 L7, Round 3 #9: single party list on Start, source box type >= 0.75rem (12px),
@@ -414,7 +414,7 @@ test("Req 7 & Council M1: Start and Direct Votes print light with >= 4.5:1 SVG t
 				);
 			}
 			if (route === "/") {
-				const border = `getComputedStyle(document.querySelector(".pr-bar-rail")).borderLeftColor`;
+				const border = `getComputedStyle(document.querySelector(".pr-bar")).borderLeftColor`;
 				const fromDark = await browser.eval(border);
 				await browser.eval(`document.documentElement.dataset.theme = "light"`);
 				assert.equal(fromDark, await browser.eval(border), "bar tracks must print alike from both themes");

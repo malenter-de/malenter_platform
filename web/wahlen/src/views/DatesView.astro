@@ -9,7 +9,7 @@ import type { ComingList } from "../lib/api/client.ts";
 import { buildComingViewModel } from "../lib/coming-models.ts";
 import { formatIsoDate } from "../lib/format.ts";
 import { datesPath, homePath } from "../lib/pages.ts";
-import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
+import { loadWahlenPortalConfigSync, urlHost } from "../lib/portal-config.ts";
 import { formatSourceLinkLabel } from "../lib/source-links.ts";
 import { type ReleasePublisherIndex, resolveSourcePublisher } from "../lib/source-publishers.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
@@ -21,9 +21,11 @@ interface Props {
 	locale: Locale;
 	coming: ComingList;
 	publisherIndex?: ReleasePublisherIndex;
+	municipalitySourceUrl?: string | null;
 }
 
-const { locale, coming, publisherIndex } = Astro.props;
+const { locale, coming, publisherIndex, municipalitySourceUrl = null } = Astro.props;
+const municipalityHost = municipalitySourceUrl ? urlHost(municipalitySourceUrl) : null;
 const t = copy[locale];
 const d = t.dates;
 const dataLang = locale === "de" ? undefined : "de";
@@ -53,6 +55,7 @@ const sourcePublishers = [
 				municipality: vm.municipality,
 				locale,
 				publisherIndex,
+				municipalityHost,
 				kind: entry.kind,
 				certainty: entry.certainty,
 			}),

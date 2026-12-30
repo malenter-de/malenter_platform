@@ -6,7 +6,7 @@
 // and optional folded PlacesTable inside the same card.
 
 import { copy } from "../copy/index.ts";
-import type { ReferenceMarkShape } from "../lib/party-rows-layout.ts";
+import type { ReferenceMarkShape } from "../lib/places-strip-layout.ts";
 import { computePlacesStripLayout, type LayoutStripRow, type PlacesStripLayout } from "../lib/places-strip-layout.ts";
 import type { PlacesStripModel } from "../lib/places-strip-models.ts";
 import type { TermTextSegment } from "../lib/terms.ts";

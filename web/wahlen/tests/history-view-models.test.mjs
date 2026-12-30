@@ -130,22 +130,13 @@ test("buildTurnoutViewModel separates kinds without overall turnout, builds turn
 	assert.match(csv, /Europawahl 2024,2024-06-09/);
 });
 
-test("buildHomeTurnoutSummary builds neutral 0–100% sparkline rows, earliest/latest years, reference values, and ballot-box/omitted notes", async () => {
-	const { catalogue, turnoutHistory } = await loadFixture();
-	const detailsBySlug = new Map();
-	for (const ref of catalogue.elections) {
-		detailsBySlug.set(
-			ref.slug,
-			JSON.parse(await readFile(path.join(fixtureApi, `elections/${ref.slug}.json`), "utf8")),
-		);
-	}
-	const summary = buildHomeTurnoutSummary(turnoutHistory, "de", { catalogue, detailsBySlug });
-	assert.equal(summary.earliestYear, "2017");
-	assert.equal(summary.latestYear, "2025");
+test("buildHomeTurnoutSummary builds one 0–100% bar per kind ('82 von 100') with ballot-box and omitted notes", async () => {
+	const { turnoutHistory } = await loadFixture();
+	const summary = buildHomeTurnoutSummary(turnoutHistory, "de");
 	assert.equal(summary.rows.length, 2);
-	assert.equal(summary.rows[0].lastValueText, "82,0\u00A0%");
+	assert.equal(summary.rows[0].of100Text, "82 von 100");
 	assert.equal(summary.rows[0].lastYear, "2025");
-	assert.ok(summary.rows[0].sparkline.ownPoints.length >= 1);
+	assert.equal(summary.rows[0].barWidthPct, 82);
 	assert.equal(summary.omittedNotes.length, 1);
 	assert.match(summary.omittedNotes[0], /Europawahl/);
 });

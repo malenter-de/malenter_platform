@@ -440,8 +440,8 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 	const btw25Html = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
 	assert.match(
 		btw25Html,
-		/Ergebnis und Veränderung seit 2021/,
-		"Comparison year named in the unified result card heading",
+		/Größter Zuwachs seit 2021[\s\S]*Wahl 2021/,
+		"Comparison year named in tiles and comparison control",
 	);
 	assert.doesNotMatch(
 		btw25Html,
@@ -458,8 +458,8 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 		/\(ggü\. Bundestagswahl 2021\)/,
 		"Party rows must not repeat (ggü. Bundestagswahl 2021)",
 	);
-	assert.match(btw25Html, /data-change-status="new"/, "New party row renders explicit new-party status");
-	assert.match(btw25Html, /trat 2021 nicht an/, "New party row explains why directly on the row");
+	assert.match(btw25Html, /data-cmp-status="new"/, "New party row renders explicit new-party status");
+	assert.match(btw25Html, /trat 2021 nicht an/, "New party row carries accessible reason");
 	assert.doesNotMatch(
 		btw25Html,
 		/data-uncompared-reasons[\s\S]*Trat bei der Bundestagswahl 2021 nicht an/,

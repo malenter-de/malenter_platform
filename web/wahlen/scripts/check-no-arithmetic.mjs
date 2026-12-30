@@ -50,7 +50,7 @@ export const ALLOWED_GEOMETRY_FILES = new Map([
 	],
 	[
 		"src/lib/party-rows-layout.ts",
-		"Computes shared bar scale (0-50, 0-75, 0-100%), bar widths, municipality tick and reference-area mark positions, symmetric diverging change scale/rects, and optional desktop sparkline coordinates for PartyRows.",
+		"Computes shared bar scale (0-50, 0-75, 0-100%), bar widths, and single comparison tick positions for PartyRows.",
 	],
 	[
 		"src/lib/places-strip-layout.ts",
@@ -59,10 +59,6 @@ export const ALLOWED_GEOMETRY_FILES = new Map([
 	[
 		"src/lib/nearest-dot.ts",
 		"Measures the distance on the screen from a tap to the dots of PlacesStripChart, so the nearest one is chosen.",
-	],
-	[
-		"src/lib/turnout-sparkline-layout.ts",
-		"Computes proportional date-to-X and 0-to-100%-to-Y SVG sparkline coordinates for the Start page turnout rows.",
 	],
 ]);
 

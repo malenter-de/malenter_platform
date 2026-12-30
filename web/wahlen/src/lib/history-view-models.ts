@@ -16,21 +16,12 @@ import { electionPath, isReferendumKind } from "./pages.ts";
 import { TURNOUT_KIND_COLOUR_CLASS } from "./party-colours.ts";
 import type { PageTermTracker } from "./terms.ts";
 import { trendMarkerShapeAt } from "./trend-marker-shapes.ts";
-import {
-	type LayoutTurnoutSparkline,
-	sortDatesChronologically,
-	type TrendPointGeometryInput,
-	type TurnoutSparklineRowInput,
-} from "./trend-panels-layout.ts";
 import type { TrendPanelsModel } from "./trend-panels-types.ts";
 import {
 	buildTurnoutPanelsModel,
 	collectMissingTurnoutElectionNotes,
 	extractReferenceTurnout,
-	formatPlainDecimal,
-	type RefPointInfo,
 } from "./turnout-panels-builder.ts";
-import { computeTurnoutSparklineLayout } from "./turnout-sparkline-layout.ts";
 
 export interface TurnoutTableReferenceRow {
 	readonly areaKey: string;
@@ -92,17 +83,13 @@ export interface TurnoutViewModel {
 export interface HomeTurnoutRow {
 	readonly kind: ElectionKind;
 	readonly label: string;
-	readonly lastValueText: string;
 	readonly lastYear: string;
-	readonly refText: string | null;
-	readonly sparkline: LayoutTurnoutSparkline;
+	readonly of100Text: string;
+	readonly barWidthPct: number;
 }
 
 export interface HomeTurnoutSummary {
-	readonly earliestYear: string | null;
-	readonly latestYear: string | null;
 	readonly rows: readonly HomeTurnoutRow[];
-	readonly referenceAreaNames: readonly string[];
 	readonly ballotBoxLines: readonly string[];
 	readonly omittedNotes: readonly string[];
 }
@@ -410,29 +397,14 @@ export function buildTurnoutViewModel(
 	};
 }
 
-/** Build the compact neutral-colour turnout rows for Start (/, Concept 3.6 & Req 4). */
-export function buildHomeTurnoutSummary(
-	turnoutHistory: TurnoutHistory,
-	locale: Locale,
-	options?: {
-		readonly catalogue?: Catalogue;
-		readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
-	},
-): HomeTurnoutSummary {
+/** Build the Start-page turnout bars: one bar per kind (`82 von 100`, 0–100%). */
+export function buildHomeTurnoutSummary(turnoutHistory: TurnoutHistory, locale: Locale): HomeTurnoutSummary {
 	const t = copy[locale];
-	const detailsBySlug = options?.detailsBySlug;
 	const electionSeries = turnoutHistory.series.filter((s) => !isReferendumKind(s.kind));
 
-	const allFullDates: string[] = [];
-	const rowInputs: {
-		readonly kind: ElectionKind;
-		readonly lastPt: TurnoutSeries["points"][number];
-		readonly refLatest: RefPointInfo | null;
-		readonly sparkInput: TurnoutSparklineRowInput;
-	}[] = [];
+	const rows: HomeTurnoutRow[] = [];
 	const omittedKindLabels: string[] = [];
 	const ballotBoxLines: string[] = [];
-	const referenceAreaNames = new Set<string>();
 
 	for (const s of electionSeries) {
 		const fullPts = s.points.filter((pt) => pt.turnout.basis === "all" && pt.turnout.turnout_percent !== null);
@@ -457,51 +429,8 @@ export function buildHomeTurnoutSummary(
 			continue;
 		}
 
-		const ownPoints: TrendPointGeometryInput[] = [];
-		const refPoints: TrendPointGeometryInput[] = [];
-
-		let hasReferencePoint = false;
-
-		for (const pt of s.points) {
-			const val = pt.turnout.basis === "all" ? pt.turnout.turnout_percent : null;
-			let referencePoint: TrendPointGeometryInput = {
-				key: pt.date,
-				date: pt.date,
-				value: null,
-				valueText: "",
-				joined: pt.joined,
-			};
-			ownPoints.push({
-				key: pt.date,
-				date: pt.date,
-				value: val,
-				valueText: val !== null ? formatPlainDecimal(val, locale) : "",
-				joined: pt.joined,
-			});
-			if (val !== null) {
-				allFullDates.push(pt.date);
-				const firstRef = extractReferenceTurnout(
-					detailsBySlug?.get(pt.election),
-					pt.turnout.basis,
-					"turnout",
-					locale,
-				)[0];
-				if (firstRef) {
-					referenceAreaNames.add(firstRef.areaName);
-					hasReferencePoint = true;
-					referencePoint = {
-						...referencePoint,
-						value: firstRef.value,
-						valueText: formatPlainDecimal(firstRef.value, locale),
-					};
-				}
-			}
-			// An election without a figure for the area interrupts its line, as it does the own line.
-			refPoints.push(referencePoint);
-		}
-
 		const lastPt = fullPts.at(-1);
-		if (!lastPt) continue;
+		if (!lastPt || lastPt.turnout.turnout_percent === null) continue;
 		if (bbPt && bbPt.turnout.ballot_box_percent !== null && bbPt.date > lastPt.date) {
 			ballotBoxLines.push(
 				fill(t.home.turnoutBallotBoxLine, {
@@ -511,62 +440,27 @@ export function buildHomeTurnoutSummary(
 				}),
 			);
 		}
-		const refLatest =
-			extractReferenceTurnout(detailsBySlug?.get(lastPt.election), lastPt.turnout.basis, "turnout", locale)[0] ?? null;
 
-		rowInputs.push({
+		const of100 = lastPt.turnout.turnout_of_100 ?? lastPt.turnout_of_100 ?? null;
+		const of100Text =
+			of100 !== null
+				? fill(t.findings.tiles.of100, { count: formatCount(of100, locale) })
+				: formatPercent(lastPt.turnout.turnout_percent, locale);
+
+		rows.push({
 			kind: s.kind,
-			lastPt,
-			refLatest,
-			sparkInput: {
-				id: `home-tr-${s.kind}`,
-				ownPoints,
-				referencePoints: hasReferencePoint ? refPoints : undefined,
-			},
+			label: t.kinds[s.kind],
+			lastYear: isoYear(lastPt.date),
+			of100Text,
+			barWidthPct: lastPt.turnout.turnout_percent,
 		});
 	}
-
-	const sortedDates = sortDatesChronologically(allFullDates);
-	const sparkLayouts = computeTurnoutSparklineLayout(
-		rowInputs.map((r) => r.sparkInput),
-		sortedDates,
-	);
-	const sparkById = new Map(sparkLayouts.map((l) => [l.id, l]));
-
-	const rows: HomeTurnoutRow[] = rowInputs.map((item) => {
-		const val = item.lastPt.turnout.turnout_percent;
-		const sparkline = sparkById.get(item.sparkInput.id) ?? {
-			id: item.sparkInput.id,
-			viewBox: "0 0 140 34",
-			gridYs: [30, 17, 4],
-			ownSegments: [],
-			ownPoints: [],
-			refSegments: [],
-			refIsolatedPoints: [],
-		};
-		return {
-			kind: item.kind,
-			label: t.kindsShort[item.kind],
-			lastValueText: formatPercent(val, locale),
-			lastYear: isoYear(item.lastPt.date),
-			refText: item.refLatest
-				? fill(t.home.turnoutRowRefValue, {
-						area: item.refLatest.areaName,
-						percent: formatPercent(item.refLatest.value, locale),
-					})
-				: null,
-			sparkline,
-		};
-	});
 
 	const omittedNotes =
 		omittedKindLabels.length > 0 ? [fill(t.home.turnoutRowsOmitted, { kinds: omittedKindLabels.join(", ") })] : [];
 
 	return {
-		earliestYear: sortedDates[0] ? isoYear(sortedDates[0]) : null,
-		latestYear: sortedDates.at(-1) ? isoYear(sortedDates.at(-1) ?? sortedDates[0]) : null,
 		rows,
-		referenceAreaNames: [...referenceAreaNames],
 		ballotBoxLines,
 		omittedNotes,
 	};

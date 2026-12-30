@@ -107,6 +107,7 @@ export function buildDirectVotesSourceSummary(
 	vm: DirectVotesViewModel,
 	locale: Locale,
 	publisherIndex?: ReleasePublisherIndex,
+	municipalityHost?: string | null,
 ): DirectVotesSourceSummary {
 	const t = copy[locale];
 	const dv = t.directVotes;
@@ -129,6 +130,7 @@ export function buildDirectVotesSourceSummary(
 			municipality: vm.municipality,
 			locale,
 			publisherIndex,
+			municipalityHost,
 			sourceTitle,
 			kind,
 			defaultToMunicipality,

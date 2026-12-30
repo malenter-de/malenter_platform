@@ -420,7 +420,7 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			["en/election/gemeindewahl-2023/index.html", "whole county council"],
 		]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
-			assert.match(html, /data-election-notes/, `${rel}: missing data-election-notes`);
+			assert.equal(html.match(/data-election-note(?=[ >])/g)?.length, 1, `${rel}: one note sentence in sight`);
 			assert.ok(html.includes(expectedNoteFragment), `${rel}: missing note "${expectedNoteFragment}"`);
 			assert.match(html, /data-valid-derived/, `${rel}: summed turnout.valid must carry data-valid-derived`);
 		}

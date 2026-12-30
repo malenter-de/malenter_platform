@@ -1,6 +1,6 @@
 /* Mobile spacing adjustments for One Place (/ort/<slug>/) so every place and
-   kind stays compact below 4,600 px at 390 px default state while keeping
-   every touch target >= 44 px and every text element >= 11 px. */
+   kind stays compact at 390 px default state while keeping every touch target
+   >= 44 px and every text element >= 11 px. */
 
 @media (max-width: 47.99rem) {
 	.place-view-section {
@@ -20,18 +20,13 @@
 		font-size: 0.85rem;
 	}
 	.place-view-section .place-stack {
-		gap: 0.45rem;
+		gap: 0.55rem;
 	}
 	.place-view-section .chart-card {
-		padding: 0.52rem 0.72rem;
-		gap: 0.32rem;
+		padding: 0.7rem 0.8rem;
+		gap: 0.55rem;
 	}
-	.place-view-section .chart-card > h2 {
-		font-size: 1.15rem;
-		line-height: 1.2;
-	}
-	.place-view-section .place-trend-findings,
-	.place-view-section .place-findings {
+	.place-view-section .place-trend-findings {
 		gap: 0.14rem;
 	}
 	.place-view-section .wa-finding {
@@ -39,15 +34,7 @@
 		line-height: 1.32;
 	}
 	.place-view-section .pr-row {
-		padding-block: 0.22rem;
-	}
-	.place-view-section .pr-meta {
-		font-size: 0.73rem;
-		line-height: 1.2;
-		gap: 0.04rem 0.45rem;
-	}
-	.place-view-section .pr-cmpl {
-		gap: 0.02rem 0.45rem;
+		padding-block: 0.38rem;
 	}
 	.place-view-section .trend-panels-block {
 		gap: 0.45rem;

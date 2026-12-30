@@ -1,19 +1,19 @@
 ---
 // Single place view rendered at `/ort/<slug>/`, `/ort/<slug>/<kind>/`,
 // `/en/place/<slug>/`, `/en/place/<slug>/<kind>/` (and non-leading contests).
-// Strictly follows Concept section 2 (Village) & Decision 7 (< 4,600 px at 390 px):
-// 1. Name, eligible voters & districts, change place
-// 2. Kind switch (one address per kind) & contest switch
-// 3. Headline sentences comparing the place with municipality & reference areas
-// 4. Latest result card (PartyRows with municipality tick, reference marks,
-//    change, turnout + one-vote paragraph, link to all places)
-// 5. Trend card from 3 elections on (TrendPanels: solid place, dashed
-//    municipality, dotted reference; Share | Change from 3 comparisons;
-//    folded full table + changes table) — or 1 sentence for 1–2 elections
-// 6. Folded: elections of this kind in this place, official sources, membership.
+// P2 layout:
+// 1. Name, eligible voters & districts, "Ort wechseln"
+// 2. Kind chips (one kind at a time, with only that kind's sources)
+// 3. Latest result card (title + contest switch, CountingBasis exception fold
+//    explaining the ballot-box vs total figure pair, 4 FactTiles, PartyRows
+//    with municipality first, few-votes note, link to all places)
+// 4. Years card (TrendPanels moved as a whole, untouched internally)
+// 5. Folded: elections of this kind in this place, kind-scoped SourceNotice,
+//    membership fold.
 import ChangesTableFold from "../components/ChangesTableFold.astro";
 import ChartControlsScript from "../components/ChartControlsScript.astro";
 import CountingBasis from "../components/CountingBasis.svelte";
+import FactTiles from "../components/FactTiles.astro";
 import PartyRows from "../components/PartyRows.svelte";
 import PlaceMembershipFold from "../components/PlaceMembershipFold.astro";
 import SentenceText from "../components/SentenceText.svelte";
@@ -31,14 +31,15 @@ import type {
 	PlaceList,
 	Source,
 } from "../lib/api/client.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildHoistedContestBasis } from "../lib/counting-basis.ts";
-import { buildPlaceResultSentences, buildPlaceTurnoutParagraph } from "../lib/finding-sentences.ts";
+import { buildFactTiles } from "../lib/fact-tiles.ts";
+import { buildOneVoteSentence } from "../lib/finding-sentences.ts";
 import { formatCount, isoYear } from "../lib/format.ts";
-import { distinctSeriesContests, seriesContestNotes, homePath, placePath, placesPath } from "../lib/pages.ts";
+import { distinctSeriesContests, homePath, placePath, placesPath, seriesContestNotes } from "../lib/pages.ts";
 import { buildPartyRowsModel } from "../lib/party-rows-models.ts";
 import { pickLatestPlaceResultForKind } from "../lib/place-latest-result.ts";
 import { buildPlaceElectionRows, buildPlaceMembershipRows, formatDistrictNumbers } from "../lib/places-view-models.ts";
-import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildPlaceChangesTableModel } from "../lib/series-tables.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import { buildPlaceTrendModel } from "../lib/trend-panels-models.ts";
@@ -149,26 +150,20 @@ const hoistedBasisModel = latestResult
 			termTracker,
 		})
 	: null;
-const hoistedGovernsBallotBox = Boolean(hoistedBasisModel?.visible && hoistedBasisModel.kind === "ballot_box");
 
-const latestSentences = latestResult
-	? buildPlaceResultSentences({
-			electionTitle: latestResult.detail.election.title[locale],
-			findings: latestResult.placeContest.findings,
-			basis: latestResult.placeContest.turnout.basis,
-			municipalityName: latestResult.detail.area.name,
-			municipalityFindings: latestResult.municipalityContest?.findings,
-			currentDate: latestResult.detail.election.date,
+const factTiles = latestResult
+	? buildFactTiles({
+			contest: latestResult.placeContest,
+			parties: catalogue.parties,
 			elections: catalogue.elections,
-			references: latestResult.detail.references,
+			currentDate: latestResult.detail.election.date,
+			areaKey: placeDetail.slug,
+			electionSlug: latestResult.detail.election.slug,
 			locale,
 			termTracker,
-			omitBasisPhrase: hoistedGovernsBallotBox,
-			placeSlug: placeDetail.slug,
-			electionSlug: latestResult.detail.election.slug,
-			contestKind: latestResult.placeContest.kind,
 		})
-	: null;
+	: [];
+const hasTurnoutTile = factTiles.some((tile) => tile.kind === "turnout");
 
 const latestPartyRowsModel = latestResult
 	? buildPartyRowsModel({
@@ -184,19 +179,24 @@ const latestPartyRowsModel = latestResult
 			isPlaceResult: true,
 			detail: latestResult.detail,
 			termTracker,
-			skipBasisBoxTerms: Boolean(hoistedBasisModel?.visible),
+			idPrefix: `pl-${placeDetail.slug}-${latestResult.detail.election.slug}-${latestResult.placeContest.kind}`,
 		})
 	: null;
 
-const latestTurnoutParagraph = latestResult
-	? buildPlaceTurnoutParagraph({
-			turnout: latestResult.placeContest.turnout,
+const smallVotesSentence = latestResult
+	? buildOneVoteSentence({
 			oneVoteMatters: latestResult.placeContest.findings?.one_vote_matters ?? false,
+			validVotes: latestResult.placeContest.turnout.valid,
+			placeName: placeDetail.name,
 			locale,
 			termTracker,
-			omitBasisPhrase: hoistedGovernsBallotBox,
 		})
 	: null;
+
+const withheldTurnoutReason =
+	latestResult && !hasTurnoutTile && latestResult.placeContest.turnout.turnout_reason
+		? annotateTextWithTerms(latestResult.placeContest.turnout.turnout_reason[locale], termTracker)
+		: undefined;
 
 const trendModel = resolvedKind
 	? buildPlaceTrendModel({
@@ -225,6 +225,7 @@ const trendHeading = trendModel
 		}${availableContests.length > 1 ? ` · ${t.contests[resolvedContest] ?? resolvedContest}` : ""}`
 	: "";
 
+// Strictly kind-scoped sources: only elections of the active kind.
 const activeKindSources: Source[] = [];
 const seenSourceKeys = new Set<string>();
 for (const row of kindElectionRows) {
@@ -301,7 +302,52 @@ const placeChangesTable =
 			</nav>
 		)}
 
-		{availableContests.length > 1 && resolvedKind && (
+		{latestResult && latestPartyRowsModel && (
+			<section class="chart-card arbo-surface" data-place-latest-result={latestResult.detail.election.slug}>
+				<div class="place-res-head">
+					<h2 class="display-md">{latestResult.detail.election.title[locale]}</h2>
+					{availableContests.length > 1 && resolvedKind && (
+						<nav class="contest-switch" aria-label={t.place.contestSwitchLabel} data-place-contest-switch>
+							{availableContests.map((contest, idx) => (
+								<a
+									class="contest-link"
+									href={placePath(locale, placeDetail.slug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
+									aria-current={contest === resolvedContest ? "page" : undefined}
+								>
+									{t.contests[contest] ?? contest}
+								</a>
+							))}
+						</nav>
+					)}
+				</div>
+
+				{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
+
+				<FactTiles tiles={factTiles} />
+
+				<PartyRows model={latestPartyRowsModel} locale={locale} showCountingBasis={false} />
+
+				{smallVotesSentence && (
+					<p class="place-small-votes tnum" data-place-small-votes>
+						<SentenceText sentence={smallVotesSentence} />
+					</p>
+				)}
+
+				{withheldTurnoutReason && (
+					<p class="pr-note" data-place-turnout-reason>
+						<TermText segments={withheldTurnoutReason} />
+					</p>
+				)}
+
+				<div>
+					<a class="text-link" href={latestResult.electionHref} data-place-all-places-link>
+						{fr.placeAllPlacesLink}&#x2060;<span aria-hidden="true">›</span>
+					</a>
+				</div>
+			</section>
+		)}
+
+		{!latestResult && availableContests.length > 1 && resolvedKind && (
 			<nav class="contest-switch" aria-label={t.place.contestSwitchLabel} data-place-contest-switch>
 				{availableContests.map((contest, idx) => (
 					<a
@@ -313,50 +359,6 @@ const placeChangesTable =
 					</a>
 				))}
 			</nav>
-		)}
-
-		{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
-
-		{latestSentences && (latestSentences.lead || latestSentences.change || latestSentences.against.length > 0) && (
-			<div class="place-findings" data-place-findings>
-				{latestSentences.lead && (
-					<p class="wa-finding" data-finding-key={latestSentences.lead.findingKey}>
-						<SentenceText sentence={latestSentences.lead} />
-					</p>
-				)}
-				{latestSentences.change && (
-					<p class="wa-finding" data-finding-key={latestSentences.change.findingKey}>
-						<SentenceText sentence={latestSentences.change} />
-					</p>
-				)}
-				{latestSentences.against.map((sent) => (
-					<p class="wa-finding" data-place-against-finding data-finding-key={sent.findingKey}>
-						<SentenceText sentence={sent} />
-					</p>
-				))}
-			</div>
-		)}
-
-		{latestResult && latestPartyRowsModel && (
-			<section class="chart-card arbo-surface" data-place-latest-result={latestResult.detail.election.slug}>
-				<h2 class="display-md">{latestResult.detail.election.title[locale]}</h2>
-				<PartyRows
-					model={latestPartyRowsModel}
-					locale={locale}
-					showBasisBox={!hoistedBasisModel?.visible}
-					dataLang={dataLang}
-				/>
-				{latestTurnoutParagraph && (
-					<p class="pr-note tnum" data-place-turnout-note>
-						<SentenceText sentence={latestTurnoutParagraph} />
-					</p>
-				)}
-				<div>
-					<a class="text-link" href={latestResult.electionHref} data-place-all-places-link>
-						{fr.placeAllPlacesLink}&#x2060;<span aria-hidden="true">›</span>
-					</a>
-				</div>
-			</section>
 		)}
 
 		{trendModel && !trendModel.isFewElections && trendModel.panels.length > 0 ? (
@@ -562,6 +564,27 @@ const placeChangesTable =
 <style>
 .place-stack {
 	gap: clamp(0.85rem, 2vw, 1.15rem);
+}
+.place-res-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.45rem 1rem;
+}
+.place-res-head h2 {
+	margin: 0;
+}
+.place-small-votes {
+	margin: 0;
+	padding: 0.55rem 0.8rem;
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	border: 1px solid var(--arbo-hairline);
+	font-size: 0.86rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
 }
 .place-trend-findings {
 	display: grid;

@@ -287,8 +287,8 @@ test("theme toggle with JS, print media, and forced-colors mode work cleanly", a
 		})()`);
 		assert.deepEqual(unreadable, [], `forced-colors (${scheme}): text below 4.5:1`);
 		const fcMetrics = await browser.eval(`(() => {
-			const tracks = [...document.querySelectorAll(".pr-bar-rail")];
-			const fills = [...document.querySelectorAll(".pr-bar-fill")];
+			const tracks = [...document.querySelectorAll(".pr-bar")];
+			const fills = [...document.querySelectorAll(".pr-fill")];
 			const activeLink = document.querySelector('[data-contest-switch] a[aria-current="page"]');
 			return {
 				trackBordersVisible: tracks.length > 0 && tracks.every((el) => Number.parseFloat(getComputedStyle(el).borderTopWidth) >= 1),

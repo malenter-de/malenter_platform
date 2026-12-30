@@ -166,11 +166,15 @@ const placeKindExtraKeys = activePlaceKind
 			),
 		]
 	: undefined;
-const releasePublisherIndex = buildReleasePublisherIndex([
-	...[...detailsBySlug.values()].flatMap((d) => d.sources),
-	...[...historiesByKind.values()].flatMap((h) => h.sources),
-	...turnoutHistory.sources,
-]);
+const releasePublisherIndex = buildReleasePublisherIndex(
+	[
+		...[...detailsBySlug.values()].flatMap((d) => d.sources),
+		...[...historiesByKind.values()].flatMap((h) => h.sources),
+		...turnoutHistory.sources,
+	],
+	{ directVotes, locale },
+);
+const municipalitySourceHost = council?.source_url ?? null;
 const defaultHistoryKind = latestHistoryKind(catalogue, historiesByKind);
 const hasElections = catalogue.elections.length > 0 || catalogue.gaps.length > 0;
 const hasPlaces = placeList !== null && placeList.places.length > 0;
@@ -351,7 +355,12 @@ const askAiBriefFiles =
 		/>
 	)}
 	{page.view === "dates" && coming && (
-		<DatesView locale={locale} coming={coming} publisherIndex={releasePublisherIndex} />
+		<DatesView
+			locale={locale}
+			coming={coming}
+			publisherIndex={releasePublisherIndex}
+			municipalitySourceUrl={municipalitySourceHost}
+		/>
 	)}
 	{page.view === "directVotes" && directVotes && (
 		<DirectVotesView
@@ -359,6 +368,7 @@ const askAiBriefFiles =
 			catalogue={catalogue}
 			directVotes={directVotes}
 			publisherIndex={releasePublisherIndex}
+			municipalitySourceUrl={municipalitySourceHost}
 		/>
 	)}
 	{page.view === "data" && dataModel && <DataPageView locale={locale} model={dataModel} />}

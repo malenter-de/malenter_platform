@@ -334,11 +334,9 @@ test("0.0 share with positive votes displays '< 0,1 %' on places table while CSV
 
 test("removed bar exports leave no dead comparison or home-turnout exports", async () => {
 	const viewModels = await import("../src/lib/view-models.ts");
-	const termAnnotations = await import("../src/lib/term-annotations.ts");
 	assert.equal("resolveComparisonBanner" in viewModels, false);
 	assert.equal("buildBarItems" in viewModels, false);
 	assert.equal("formatHomeTurnoutLine" in viewModels, false);
-	assert.equal("annotateBarItems" in termAnnotations, false);
 });
 
 test("buildPlacesTable appends reference area rows on matching counting basis and preserves alliance subLabels", async () => {

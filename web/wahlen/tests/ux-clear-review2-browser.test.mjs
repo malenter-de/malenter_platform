@@ -65,20 +65,15 @@ test("M1: counting exception stands once per resident page above governed findin
 		)
 		.map((rel) => `/${rel.replace(/index\.html$/, "")}`);
 
-	await browser.setViewport(390, 844);
-	for (const route of residentRoutes) {
-		await browser.goto(`${server.origin}${route}`);
-		const res = await browser.eval(`(() => {
-			const main = document.querySelector("main");
-			if (!main) return { basisLines: [], legacyWordLines: [] };
-			const clone = main.cloneNode(true);
-			for (const el of clone.querySelectorAll("table, .sr-only, .wa-term-pop")) el.remove();
-			for (const d of clone.querySelectorAll("details:not([data-counting-basis])")) {
-				if (!d.open) {
-					const sum = d.querySelector(":scope > summary");
-					d.replaceWith(sum ? sum.cloneNode(true) : document.createTextNode(""));
-				}
-			}
+	const MEASURE_BASIS_LINES_JS = `(() => {
+		const main = document.querySelector("main");
+		if (!main) return { basisLines: [], legacyWordLines: [] };
+		const hidden = [];
+		for (const el of main.querySelectorAll("table, .sr-only, .wa-term-pop, [data-fact-tile='turnout']")) {
+			hidden.push([el, el.style.display]);
+			el.style.display = "none";
+		}
+		try {
 			const basisRe = /Urne|Wahllokal|ballot.box|polling.station|ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i;
 			const legacyRe = /\\bUrne\\w*|ballot.box/i;
 			const lines = main.innerText
@@ -89,7 +84,15 @@ test("M1: counting exception stands once per resident page above governed findin
 				basisLines: lines.filter((l) => basisRe.test(l)),
 				legacyWordLines: lines.filter((l) => legacyRe.test(l)),
 			};
-		})()`);
+		} finally {
+			for (const [el, prev] of hidden) el.style.display = prev;
+		}
+	})()`;
+
+	await browser.setViewport(390, 844);
+	for (const route of residentRoutes) {
+		await browser.goto(`${server.origin}${route}`);
+		const res = await browser.eval(MEASURE_BASIS_LINES_JS);
 
 		assert.ok(
 			res.basisLines.length <= 1,
@@ -102,21 +105,40 @@ test("M1: counting exception stands once per resident page above governed findin
 		);
 	}
 
-	// Box must stand above the first sentence or figure it governs.
+	// Mutation check (H2): planting three extra counting-basis paragraphs must make
+	// the exact same measurement detect >= 3 lines so the check is proven able to fail.
+	for (const route of ["/", "/wahl/bundestagswahl-2025/", "/ort/oberdorf/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		await browser.eval(`(() => {
+			const main = document.querySelector("main");
+			for (let i = 0; i < 3; i += 1) {
+				const p = document.createElement("p");
+				p.textContent = "Nur Stimmen aus dem Wahllokal.";
+				main.appendChild(p);
+			}
+		})()`);
+		const mutated = await browser.eval(MEASURE_BASIS_LINES_JS);
+		assert.ok(
+			mutated.basisLines.length >= 3,
+			`${route} (H2 mutation check): expected >= 3 basis lines after planting 3 extra paragraphs, got ${mutated.basisLines.length}`,
+		);
+	}
+
+	// Box must stand above the first tile or figure it governs.
 	for (const route of ["/ort/oberdorf/", "/en/place/oberdorf/"]) {
 		await browser.goto(`${server.origin}${route}`);
 		const order = await browser.eval(`(() => {
 			const basis = document.querySelector("main [data-counting-basis]");
-			const findings = document.querySelector("main [data-place-findings]");
-			const card = document.querySelector("main [data-place-latest-result]");
-			if (!basis || !findings || !card) return { ok: false, reason: "missing element" };
-			const beforeFindings = Boolean(basis.compareDocumentPosition(findings) & Node.DOCUMENT_POSITION_FOLLOWING);
-			const beforeCard = Boolean(basis.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
-			return { ok: beforeFindings && beforeCard, beforeFindings, beforeCard };
+			const tiles = document.querySelector("main [data-fact-tiles]");
+			const rows = document.querySelector("main [data-party-rows]");
+			if (!basis || !tiles || !rows) return { ok: false, reason: "missing element" };
+			const beforeTiles = Boolean(basis.compareDocumentPosition(tiles) & Node.DOCUMENT_POSITION_FOLLOWING);
+			const beforeRows = Boolean(basis.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING);
+			return { ok: beforeTiles && beforeRows, beforeTiles, beforeRows };
 		})()`);
 		assert.ok(
 			order.ok,
-			`${route}: CountingBasis must precede place findings and latest result card: ${JSON.stringify(order)}`,
+			`${route}: CountingBasis must precede place fact tiles and party rows: ${JSON.stringify(order)}`,
 		);
 	}
 
