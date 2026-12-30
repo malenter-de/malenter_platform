@@ -235,12 +235,12 @@ test("round2 L2: x-axis year labels show first and last year without touching at
 	}
 });
 
-test("round2 M3: ballot-box place reading names what its percentage is in DE and EN", async (t) => {
+test("round2 M3 / review M2: ballot-box place reading names polling station in DE and EN", async (t) => {
 	if (!chromeBin) return t.skip("No headless Chromium");
 	await browser.setViewport(1280, 900);
 	for (const [route, wantRe] of [
-		["/ort/oberdorf/", /gewählt|Beteiligung/i],
-		["/en/place/oberdorf/", /voted|turnout/i],
+		["/ort/oberdorf/", /im Wahllokal gewählt/i],
+		["/en/place/oberdorf/", /voted at the polling station/i],
 	]) {
 		await browser.goto(`${server.origin}${route}`);
 		const sub = await browser.eval(`(() => {
@@ -249,7 +249,7 @@ test("round2 M3: ballot-box place reading names what its percentage is in DE and
 		})()`);
 		assert.ok(sub.length > 0, `${route}: missing reading subtitle`);
 		assert.doesNotMatch(sub, /\d\s*%$/, `M3 ${route}: reading subtitle must not end with a bare percentage: "${sub}"`);
-		assert.match(sub, wantRe, `M3 ${route}: reading subtitle must name what the percentage is: "${sub}"`);
+		assert.match(sub, wantRe, `M2 ${route}: ballot-box reading must name the polling station: "${sub}"`);
 	}
 });
 
@@ -304,6 +304,15 @@ test("round2 M4 & L5: smaller parties stand in a closed reading fold (absent whe
 		];
 		const secondVoteSeries = fed.series.find((s) => s.contest === "second_vote" && s.points.length > 0);
 		if (secondVoteSeries) secondVoteSeries.points[0].source_contest = "single";
+		// M1 setup: add a Schleswig-Holstein reference column + wide folded party so col 1 exceeds 320/390px at 200%
+		const foldedSeries = fed.series.find((s) => s.contest === "second_vote" && s.folded);
+		if (foldedSeries) foldedSeries.party.short_name = "BasisdemokratischeBürgerlisteSH";
+		fed.reference_series = [
+			{
+				area: { key: "sh", level: "state", name: { de: "Schleswig-Holstein", en: "Schleswig-Holstein" } },
+				series: fed.series.filter((s) => s.contest === "second_vote").slice(0, 2),
+			},
+		];
 		await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
 
 		const res = runWahlenBuild(apiDir, outDir);
@@ -321,6 +330,21 @@ test("round2 M4 & L5: smaller parties stand in a closed reading fold (absent whe
 		assert.equal(l5.found, true, "L5: contest note must be rendered");
 		assert.equal(l5.insideGapFold, false, "L5: contest note must stand outside the gaps fold");
 		assert.equal(l5.visible, true, "L5: contest note must be visible directly under the picture");
+
+		// Review M1: opening the smaller-parties fold with a wide table must not widen the document at 200% text
+		for (const width of [390, 320]) {
+			await synthBrowser.setViewport(width, 900);
+			await synthBrowser.goto(`${synthServer.origin}/verlauf/bundestag/`);
+			const ov = await synthBrowser.eval(`(() => {
+				document.documentElement.style.fontSize = "200%";
+				for (const d of document.querySelectorAll("[data-yp-folded-parties]")) d.open = true;
+				return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+			})()`);
+			assert.ok(
+				ov.sw <= ov.cw,
+				`M1 @ ${width}px/200%: opening Kleinere Parteien widened document (${ov.sw} > ${ov.cw})`,
+			);
+		}
 	} finally {
 		await synthBrowser?.close();
 		await synthServer?.close();
