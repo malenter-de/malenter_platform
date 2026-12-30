@@ -140,11 +140,11 @@ def latest_election_by_contest(slices: Sequence[Any]) -> dict[ContestKind, str]:
     return latest
 
 
-def counted_parties_in_latest(
+def standing_parties_in_latest(
     slices: Sequence[Any],
     latest_by_contest: Mapping[ContestKind, str],
 ) -> dict[ContestKind, frozenset[str]]:
-    """Return party keys with a counted result at each contest's latest election."""
+    """Return party keys with a counted result or declared ballot entry at each contest's latest."""
     by_slug = {sl.slug: sl for sl in slices}
     out: dict[ContestKind, frozenset[str]] = {}
     for c_kind, slug in latest_by_contest.items():
@@ -152,11 +152,13 @@ def counted_parties_in_latest(
         if sl is None:
             continue
         opt_map = sl.options_by_contest.get(c_kind, {})
-        out[c_kind] = frozenset(
+        counted = {
             pk
             for pk, entry in opt_map.items()
             if entry.votes is not None or entry.share_percent is not None
-        )
+        }
+        declared = sl.declared_party_keys_by_contest.get(c_kind, frozenset())
+        out[c_kind] = frozenset(counted | declared)
     return out
 
 
@@ -192,12 +194,12 @@ __all__ = [
     "REASON_PLACE_MISSING_FIGURE",
     "LineBreakCode",
     "SeriesBasis",
-    "counted_parties_in_latest",
     "latest_election_by_contest",
     "party_stood_in_latest",
     "previous_share_percent",
     "resolve_change_reason",
     "round_whole_percent",
+    "standing_parties_in_latest",
     "summarize_basis",
     "turnout_of_100",
 ]

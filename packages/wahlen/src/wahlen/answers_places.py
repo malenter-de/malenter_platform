@@ -9,8 +9,8 @@ from election_files import ElectionKind
 from malenter.freeze import ProblemError, area_dict
 from malenter.instance import AreaConfig
 from wahlen._glance_rules import (
-    counted_parties_in_latest,
     latest_election_by_contest,
+    standing_parties_in_latest,
 )
 from wahlen.answers_series import (
     SeriesElectionSlice,
@@ -245,7 +245,7 @@ def build_get_place(
             if pe.result_contests
         ]
         latest_by_contest = latest_election_by_contest(kind_muni_slices)
-        kind_standing = counted_parties_in_latest(kind_muni_slices, latest_by_contest)
+        kind_standing = standing_parties_in_latest(kind_muni_slices, latest_by_contest)
 
         place_series = build_party_series(
             place_slices,
@@ -312,7 +312,7 @@ def build_get_place(
                         if ref.area.key == ref_area.key
                         for rc in ref.result_contests
                         if (cmap.get(rc.kind, rc.kind) if cmap else rc.kind) == c_kind
-                        for pk in rc.by_lookup_party
+                        for pk in (*rc.by_lookup_party, *rc.declared_party_keys)
                     )
                     for c_kind, latest_slug in latest_by_contest.items()
                     if latest_slug not in period_by_slug

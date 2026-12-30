@@ -19,6 +19,7 @@ from wahlen._answers_series_cmp import series_point_comparison as _series_point_
 from wahlen._glance_rules import (
     PARTY_SERIES_CONTESTS,
     party_stood_in_latest,
+    standing_parties_in_latest,
 )
 from wahlen._glance_rules import latest_election_by_contest as derive_latest_election_by_contest
 from wahlen.findings import compute_series_findings, turnout_of_100
@@ -97,7 +98,16 @@ def build_party_series(
     ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
     pair_set: set[tuple[str, ContestKind]] = set()
     contest_dates_map: dict[ContestKind, set[date]] = {}
-    default_latest_by_contest = derive_latest_election_by_contest(ordered)
+    effective_latest = (
+        latest_election_by_contest
+        if latest_election_by_contest is not None
+        else derive_latest_election_by_contest(ordered)
+    )
+    effective_standing = (
+        standing_in_latest_by_contest
+        if standing_in_latest_by_contest is not None
+        else standing_parties_in_latest(ordered, effective_latest)
+    )
     for sl in ordered:
         for c_kind, opt_map in sl.options_by_contest.items():
             if c_kind not in PARTY_SERIES_CONTESTS:
@@ -200,16 +210,8 @@ def build_party_series(
         if not points:
             continue
         peak = max((sh for sh in shares if sh is not None), default=-1.0)
-        latest_slug = (
-            latest_election_by_contest.get(c_kind)
-            if latest_election_by_contest is not None
-            else default_latest_by_contest.get(c_kind)
-        )
-        standing_set = (
-            standing_in_latest_by_contest.get(c_kind)
-            if standing_in_latest_by_contest is not None
-            else None
-        )
+        latest_slug = effective_latest.get(c_kind)
+        standing_set = effective_standing.get(c_kind)
         series_dict: dict[str, Any] = {
             "party": party.to_dict(),
             "contest": c_kind,

@@ -817,7 +817,7 @@ export interface components {
 			contest: "first_vote" | "second_vote" | "single";
 			/** @description False if at least one point has `share_percent >= 5.0`; true otherwise. */
 			folded: boolean;
-			/** @description True when this party stood with a counted result in the latest election of this kind for this contest; false when the party ended earlier. */
+			/** @description True when this party stood in the latest counted election of this kind for this contest (with counted votes or declared on that election's file in this area); false when the party ended earlier. */
 			stood_in_latest?: boolean;
 			/** @description Oldest first. */
 			points: components["schemas"]["SeriesPoint"][];

@@ -14,12 +14,12 @@ from wahlen._glance_rules import (
     REASON_PLACE_MISSING_FIGURE,
     REASON_PLACES_DIFFERENT_BASIS,
     REASON_PLACES_UNKNOWN_BASIS,
-    counted_parties_in_latest,
     latest_election_by_contest,
     party_stood_in_latest,
     previous_share_percent,
     resolve_change_reason,
     round_whole_percent,
+    standing_parties_in_latest,
     summarize_basis,
     turnout_of_100,
 )
@@ -135,11 +135,12 @@ def test_party_stood_in_latest_rule() -> None:
             "second_vote": {"alpha": SeriesOptionEntry("alpha", 20, 60.0)},
             "first_vote": {"beta": SeriesOptionEntry("beta", 15, 45.0)},
         },
+        declared_party_keys_by_contest={"second_vote": frozenset({"alpha", "delta"})},
     )
     latest = latest_election_by_contest([s2, s1])
     assert latest == {"second_vote": "e2", "first_vote": "e2"}
-    assert counted_parties_in_latest([s1, s2], latest) == {
-        "second_vote": frozenset({"alpha"}),
+    assert standing_parties_in_latest([s1, s2], latest) == {
+        "second_vote": frozenset({"alpha", "delta"}),
         "first_vote": frozenset({"beta"}),
     }
 
