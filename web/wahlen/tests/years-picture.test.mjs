@@ -552,3 +552,31 @@ test("round2 L4: turnout with multiple elections in a single calendar year uses 
 		assert.match(yp.singleElectionSentence, locale === "de" ? /einem Jahr/i : /one year/i);
 	}
 });
+
+test("review L2: turnout explains leading and trailing elections without total turnout figures", async () => {
+	const { catalogue, turnoutHistory, detailsBySlug } = await loadFixture();
+	const th = structuredClone(turnoutHistory);
+	const fed = th.series.find((s) => s.kind === "federal");
+	assert.ok(fed && fed.points.length >= 2);
+	fed.points.unshift({
+		...structuredClone(fed.points[0]),
+		election: "bundestagswahl-1972",
+		date: "1972-11-19",
+		joined: false,
+		turnout: { entitled: 8000, voters: 6200, turnout_percent: null, turnout_of_100: null, basis: "without_postal" },
+	});
+	fed.points.push({
+		...structuredClone(fed.points.at(-1)),
+		election: "bundestagswahl-2029",
+		date: "2029-09-23",
+		joined: false,
+		turnout: { entitled: 8000, voters: 6200, turnout_percent: null, turnout_of_100: null, basis: "without_postal" },
+	});
+	for (const locale of ["de", "en"]) {
+		const yp = buildTurnoutViewModel(th, catalogue, locale, detailsBySlug).yearsPicture;
+		assert.ok(yp);
+		const texts = yp.breakExplanations.map((b) => `${b.period ?? ""} ${b.text}`).join(" | ");
+		assert.match(texts, /1972/, `L2 (${locale}): leading missing turnout year 1972 must be explained: ${texts}`);
+		assert.match(texts, /2029/, `L2 (${locale}): trailing missing turnout year 2029 must be explained: ${texts}`);
+	}
+});

@@ -1,9 +1,10 @@
 // Round-2 review reproduction and regression tests (H1, M1, M2, L2).
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startStaticServer } from "./helpers/chrome.mjs";
 
@@ -432,5 +433,62 @@ test("round2 L3: party survives History -> Turnout -> History and unknown year f
 		assert.equal(missingYear.p, "cdu", `L3 ${route}: missing year must keep party cdu, got ${missingYear.p}`);
 		assert.equal(missingYear.y, "2025", `L3 ${route}: missing year must fall back to latest year 2025`);
 		assert.equal(missingYear.roYear, "2025", `L3 ${route}: visible reading must show latest year 2025`);
+	}
+});
+
+test("review L1, L3, L4: party survives non-chart/missing-party kinds, script stays < 4 KB gzip, phone plot >= 55%", async (t) => {
+	// L3: script size budget (< 4 KB gzip) and no extra inline scripts
+	const astroFiles = await readdir(path.join(distDir, "_astro"));
+	const ctrlFile = astroFiles.find((f) => f.includes("ChartControlsScript") && f.endsWith(".js"));
+	assert.ok(ctrlFile, "L3: ChartControlsScript bundle not found in dist/_astro");
+	const gzBytes = gzipSync(await readFile(path.join(distDir, "_astro", ctrlFile))).length;
+	assert.ok(gzBytes < 4096, `L3: ChartControlsScript must stay below 4 KB gzip (got ${gzBytes} B)`);
+	const fedHtml = await readFile(path.join(distDir, "verlauf/bundestag/index.html"), "utf8");
+	const inlineScripts = [...fedHtml.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/ld\+json)[^>]*>/gi)];
+	assert.ok(inlineScripts.length <= 1, `L3: expected <= 1 inline script (ThemeScript), found ${inlineScripts.length}`);
+
+	if (!chromeBin) return t.skip("No headless Chromium");
+	await browser.setViewport(1280, 900);
+
+	// L1a: Bundestag #cdu-2021 -> Europa (1-election, no chart) -> Bundestag keeps CDU
+	await browser.goto(`${server.origin}/`);
+	await browser.goto(`${server.origin}/verlauf/bundestag/#cdu-2021`);
+	const europaHref = await browser.eval(
+		`document.querySelector('[data-history-kind-switch] a[href*="/verlauf/europa/"]')?.href ?? ""`,
+	);
+	assert.ok(europaHref.endsWith("#cdu"), `L1: Europa link must carry #cdu, got ${europaHref}`);
+	await browser.goto(europaHref);
+	const backBtHref = await browser.eval(
+		`document.querySelector('[data-history-kind-switch] a[href*="/verlauf/bundestag/"]')?.href ?? ""`,
+	);
+	assert.ok(
+		backBtHref.endsWith("#cdu"),
+		`L1: single-election kind must preserve #cdu on onward links, got ${backBtHref}`,
+	);
+
+	// L1b: History page whose chips lack the incoming party (#piraten-2025) preserves #piraten on onward links
+	await browser.goto(`${server.origin}/`);
+	await browser.goto(`${server.origin}/verlauf/bundestag/#piraten-2025`);
+	const onwardPiraten = await browser.eval(`[...document.querySelectorAll("[data-keep-party]")].map((a) => a.hash)`);
+	assert.ok(
+		onwardPiraten.length >= 2 && onwardPiraten.every((h) => h === "#piraten"),
+		`L1: unknown party #piraten must stay on onward links, got ${JSON.stringify(onwardPiraten)}`,
+	);
+
+	// L4: at 390 px, plot canvas width is at least 55% of the plot container
+	await browser.setViewport(390, 900);
+	for (const route of ["/", "/verlauf/bundestag/", "/verlauf/wahlbeteiligung/", "/ort/oberdorf/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		const ratio = await browser.eval(`(() => {
+			const plot = document.querySelector(".yp-plot");
+			const canvas = document.querySelector(".yp-canvas");
+			const pw = plot.getBoundingClientRect().width;
+			const cw = canvas.getBoundingClientRect().width;
+			return { pw: Math.round(pw), cw: Math.round(cw), pct: Math.round((cw / pw) * 1000) / 10 };
+		})()`);
+		assert.ok(
+			ratio.pct >= 55,
+			`L4 ${route} @ 390px: canvas width must be >= 55% of plot (got ${ratio.cw}/${ratio.pw} = ${ratio.pct}%)`,
+		);
 	}
 });
