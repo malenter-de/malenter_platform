@@ -276,13 +276,13 @@ test("M3, L2, L3 & council legend comma: synthetic build verifies +seat_change, 
 			"EN council lost-seats chips must not have a stray comma",
 		);
 
-		// L3: place with ballot_box latest election AND mixed trend series must render BOTH basis boxes.
+		// L3: place with ballot_box latest election AND mixed trend series keeps latest basis box and labels every column in folded table.
 		const dePlace = await readFile(path.join(outDir, "ort/oberdorf/index.html"), "utf8");
 		const enPlace = await readFile(path.join(outDir, "en/place/oberdorf/index.html"), "utf8");
 		assert.match(dePlace, /data-counting-basis="ballot_box"/, "DE place must show latest ballot_box basis");
-		assert.match(dePlace, /data-counting-basis="mixed"/, "DE place must keep trend's own mixed basis (L3)");
+		assert.match(dePlace, /col-basis-sub/, "DE place folded table must label mixed counting bases per election");
 		assert.match(enPlace, /data-counting-basis="ballot_box"/, "EN place must show latest ballot_box basis");
-		assert.match(enPlace, /data-counting-basis="mixed"/, "EN place must keep trend's own mixed basis (L3)");
+		assert.match(enPlace, /col-basis-sub/, "EN place folded table must label mixed counting bases per election");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

@@ -2,13 +2,36 @@
 // Permitted by scripts/check-no-arithmetic.mjs solely to compute proportional
 // date-to-X and 0..100%-to-Y SVG coordinates; never reads API figure fields.
 
-import { parseIsoDateUtc } from "./chart-layout.ts";
-import type {
-	LayoutTrendPoint,
-	LayoutTurnoutSparkline,
-	TrendPointGeometryInput,
-	TurnoutSparklineRowInput,
-} from "./trend-panels-layout.ts";
+import { parseIsoDateUtc } from "./years-picture-layout.ts";
+
+export interface TurnoutSparklinePointInput {
+	readonly key: string;
+	readonly date: string;
+	readonly value: number | null;
+	readonly joined: boolean;
+}
+
+export interface TurnoutSparklineRowInput {
+	readonly id: string;
+	readonly ownPoints: readonly TurnoutSparklinePointInput[];
+	readonly referencePoints?: readonly TurnoutSparklinePointInput[];
+}
+
+export interface LayoutSparklinePoint {
+	readonly key: string;
+	readonly x: number;
+	readonly y: number;
+}
+
+export interface LayoutTurnoutSparkline {
+	readonly id: string;
+	readonly viewBox: string;
+	readonly gridYs: readonly number[];
+	readonly ownSegments: readonly string[];
+	readonly ownPoints: readonly LayoutSparklinePoint[];
+	readonly refSegments: readonly string[];
+	readonly refIsolatedPoints: readonly LayoutSparklinePoint[];
+}
 
 const SPARK_W = 140;
 const SPARK_H = 34;
@@ -21,15 +44,15 @@ function round1(n: number): number {
 }
 
 function buildSparkSegments(
-	points: readonly TrendPointGeometryInput[],
+	points: readonly TurnoutSparklinePointInput[],
 	xForDate: (date: string) => number,
 	yForValue: (v: number) => number,
-): { segments: string[]; placed: LayoutTrendPoint[]; isolated: LayoutTrendPoint[] } {
+): { segments: string[]; placed: LayoutSparklinePoint[]; isolated: LayoutSparklinePoint[] } {
 	const segments: string[] = [];
-	const placed: LayoutTrendPoint[] = [];
+	const placed: LayoutSparklinePoint[] = [];
 	const inSeg = new Set<string>();
 	let current: string[] = [];
-	let prev: LayoutTrendPoint | null = null;
+	let prev: LayoutSparklinePoint | null = null;
 
 	for (const pt of points) {
 		if (pt.value === null) {
@@ -40,7 +63,7 @@ function buildSparkSegments(
 		}
 		const x = xForDate(pt.date);
 		const y = yForValue(pt.value);
-		const cur: LayoutTrendPoint = { key: pt.key, x, y };
+		const cur: LayoutSparklinePoint = { key: pt.key, x, y };
 		placed.push(cur);
 		if (current.length === 0 || !pt.joined) {
 			if (current.length >= 2) segments.push(current.join(" "));

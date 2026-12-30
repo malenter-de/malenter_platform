@@ -1,11 +1,10 @@
-// Single bundled client module for interactive TrendPanels and
-// PlacesStripChart. The server draws every SVG, caption, readout, and formatted
-// number; this script only toggles hidden, disabled, aria-*, tabindex,
-// CSS classes, and polite live-region announcements from server-rendered
-// data-announce* attributes. Zero arithmetic, zero number formatting, zero
-// fetches, zero dependencies.
+// Single bundled client module for interactive YearsPicture and
+// PlacesStripChart. The server draws every SVG, reading table, end label, and
+// formatted number; this script only toggles checked, hidden, disabled, aria-*,
+// tabindex, URL hash, CSS classes, and polite live-region announcements.
+// Zero arithmetic, zero number formatting, zero fetches, zero dependencies.
 
-import { nearestDot } from "../lib/nearest-dot.ts";
+import { classifyPointerMove, nearestDot } from "../lib/nearest-dot.ts";
 
 function adjacentKey(keys: readonly string[], current: string, direction: "prev" | "next"): string | null {
 	let prev: string | null = null;
@@ -21,21 +20,98 @@ function adjacentKey(keys: readonly string[], current: string, direction: "prev"
 	return null;
 }
 
-function initTrendScope(scope: HTMLElement): void {
-	const liveEl = scope.querySelector<HTMLElement>("[data-trend-live]");
-	const select = scope.querySelector<HTMLSelectElement>("[data-trend-select]");
-	const stepper = scope.querySelector<HTMLElement>("[data-trend-stepper]");
-	const chosenYearEl = scope.querySelector<HTMLElement>("[data-trend-chosen-year]");
-	const prevBtn = scope.querySelector<HTMLButtonElement>("[data-trend-step='prev']");
-	const nextBtn = scope.querySelector<HTMLButtonElement>("[data-trend-step='next']");
-	const optionEls = select ? [...select.options] : [];
-	const yearKeys = optionEls.map((opt) => opt.value);
+function adjacentInput(
+	inputs: readonly HTMLInputElement[],
+	current: HTMLInputElement | undefined,
+	direction: "prev" | "next",
+): HTMLInputElement | null {
+	if (!current) return null;
+	let prev: HTMLInputElement | null = null;
+	let returnNext = false;
+	for (const input of inputs) {
+		if (returnNext) return input;
+		if (input === current) {
+			if (direction === "prev") return prev;
+			returnNext = true;
+		}
+		prev = input;
+	}
+	return null;
+}
 
-	let activeView: "share" | "change" | "all" = "share";
-	const defaultYear = scope.dataset.trendDefault || yearKeys.at(-1) || "";
-	let activeYear = yearKeys.includes(defaultYear) ? defaultYear : yearKeys.at(-1) || "";
-	if (select && activeYear && select.value !== activeYear) select.value = activeYear;
-	let focusedParty: string | null = null;
+function findZoneInputAtClientX(zones: readonly HTMLElement[], clientX: number): HTMLInputElement | null {
+	let firstInput: HTMLInputElement | null = null;
+	let lastInput: HTMLInputElement | null = null;
+	let firstLeft = 0;
+	let lastRight = 0;
+	for (const zone of zones) {
+		const rect = zone.getBoundingClientRect();
+		const input = zone.querySelector<HTMLInputElement>("input[type='radio']");
+		if (!input) continue;
+		if (firstInput === null) {
+			firstInput = input;
+			firstLeft = rect.left;
+		}
+		lastInput = input;
+		lastRight = rect.right;
+		if (clientX >= rect.left && clientX <= rect.right) {
+			return input;
+		}
+	}
+	if (firstInput && clientX < firstLeft) return firstInput;
+	if (lastInput && clientX > lastRight) return lastInput;
+	return null;
+}
+
+function parseYearsHash(
+	rawHash: string,
+	partyInputs: readonly HTMLInputElement[],
+	yearInputs: readonly HTMLInputElement[],
+	allToken: string,
+): { partyInput: HTMLInputElement | null; yearInput: HTMLInputElement | null } {
+	const cleaned = rawHash.replace(/^#/, "").trim().toLowerCase();
+	if (!cleaned) return { partyInput: null, yearInput: null };
+
+	const resolveParty = (token: string): HTMLInputElement | null => {
+		const normalized = token === "alle" || token === "all" ? allToken : token;
+		return partyInputs.find((i) => (i.dataset.ypPartyKey ?? "").toLowerCase() === normalized) ?? null;
+	};
+	const resolveYear = (token: string): HTMLInputElement | null =>
+		yearInputs.find((i) => (i.dataset.ypYearToken ?? "").toLowerCase() === token) ?? null;
+
+	// 1. Exact party-only hash (e.g. `#cdu` when switching kinds)
+	const exactParty = resolveParty(cleaned);
+	if (exactParty) return { partyInput: exactParty, yearInput: null };
+
+	// 2. Exact year-only hash (e.g. `#1983`)
+	const exactYear = resolveYear(cleaned);
+	if (exactYear) return { partyInput: null, yearInput: exactYear };
+
+	// 3. Combined `<party>-<yearToken>` hash (handles hyphenated party keys like `die-linke-2025`)
+	for (const yInput of yearInputs) {
+		const yTok = (yInput.dataset.ypYearToken ?? "").toLowerCase();
+		if (!yTok) continue;
+		const suffix = `-${yTok}`;
+		if (cleaned.endsWith(suffix)) {
+			const pTok = cleaned.slice(0, cleaned.lastIndexOf(suffix));
+			const pMatch = resolveParty(pTok);
+			if (pMatch) return { partyInput: pMatch, yearInput: yInput };
+		}
+	}
+	return { partyInput: null, yearInput: null };
+}
+
+function initYearsPicture(root: HTMLElement): void {
+	const partyInputs = [...root.querySelectorAll<HTMLInputElement>("input.yp-p")];
+	const yearInputs = [...root.querySelectorAll<HTMLInputElement>("input.yp-y")];
+	const zones = [...root.querySelectorAll<HTMLElement>("[data-yp-zone]")];
+	const canvas = root.querySelector<HTMLElement>("[data-yp-canvas]");
+	const prevBtn = root.querySelector<HTMLButtonElement>("[data-yp-step='prev']");
+	const nextBtn = root.querySelector<HTMLButtonElement>("[data-yp-step='next']");
+	const liveEl = root.querySelector<HTMLElement>("[data-yp-live]");
+	const syncHash = root.dataset.ypSyncHash === "true";
+	const allToken = root.dataset.ypAllToken || "alle";
+	const keepPartyLinks = syncHash ? [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party]")] : [];
 
 	const announce = (text: string | undefined) => {
 		if (!liveEl || !text) return;
@@ -45,37 +121,17 @@ function initTrendScope(scope: HTMLElement): void {
 		});
 	};
 
-	const setView = (view: "share" | "change" | "all", announceText?: string) => {
-		activeView = view;
-		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-trend-view-btn]")) {
-			btn.setAttribute("aria-pressed", btn.dataset.trendViewBtn === view ? "true" : "false");
-		}
-		for (const panel of scope.querySelectorAll<HTMLElement>("[data-trend-view]")) {
-			panel.hidden = panel.dataset.trendView !== view;
-		}
-		if (stepper) stepper.hidden = view === "all";
-		if (chosenYearEl) chosenYearEl.hidden = view === "all";
-		announce(announceText);
-	};
+	const activeParty = () => partyInputs.find((i) => i.checked) ?? partyInputs[0];
+	const activeYear = () => yearInputs.find((i) => i.checked) ?? yearInputs.at(-1);
 
-	const setYear = (key: string, shouldAnnounce: boolean) => {
-		if (!key || !yearKeys.includes(key)) return;
-		activeYear = key;
-		if (select && select.value !== key) select.value = key;
+	const syncButtonsAndLinks = (writeHash: boolean) => {
+		const currentYear = activeYear();
+		const currentParty = activeParty();
+		const firstYear = yearInputs[0];
+		const lastYear = yearInputs.at(-1);
 
-		for (const el of scope.querySelectorAll<HTMLElement>("[data-trend-year]")) {
-			el.hidden = el.dataset.trendYear !== key;
-		}
-		for (const el of scope.querySelectorAll<SVGElement>("[data-trend-svg-year]")) {
-			const isMatch = key === "latest" ? el.dataset.trendSvgLatest === "true" : el.dataset.trendSvgYear === key;
-			el.classList.toggle("is-selected-year", isMatch);
-		}
-		for (const el of scope.querySelectorAll<HTMLElement>("[data-trend-bar-year]")) {
-			el.classList.toggle("is-selected-year", el.dataset.trendBarYear === key);
-		}
-
-		const prevWillDisable = key === yearKeys[0];
-		const nextWillDisable = key === yearKeys.at(-1);
+		const prevWillDisable = !currentYear || currentYear === firstYear;
+		const nextWillDisable = !currentYear || currentYear === lastYear;
 		if (prevBtn && prevWillDisable && document.activeElement === prevBtn && nextBtn && !nextWillDisable) {
 			nextBtn.focus();
 		} else if (nextBtn && nextWillDisable && document.activeElement === nextBtn && prevBtn && !prevWillDisable) {
@@ -84,48 +140,107 @@ function initTrendScope(scope: HTMLElement): void {
 		if (prevBtn) prevBtn.disabled = prevWillDisable;
 		if (nextBtn) nextBtn.disabled = nextWillDisable;
 
-		if (shouldAnnounce) {
-			const opt = optionEls.find((o) => o.value === key);
-			announce(activeView === "change" ? opt?.dataset.announceChange : opt?.dataset.announceShare);
+		if (syncHash && currentParty) {
+			const pKey = currentParty.dataset.ypPartyKey ?? allToken;
+			const yTok = currentYear?.dataset.ypYearToken ?? "";
+			if (writeHash && yTok) {
+				const nextHash = `#${pKey}-${yTok}`;
+				if (location.hash !== nextHash) {
+					history.replaceState(null, "", nextHash);
+				}
+			}
+			for (const link of keepPartyLinks) {
+				link.hash = pKey === allToken ? "" : `#${pKey}`;
+			}
 		}
 	};
-
-	const setFocusParty = (partyKey: string | null, announceText?: string) => {
-		focusedParty = partyKey;
-		for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-trend-focus-btn]")) {
-			btn.setAttribute("aria-pressed", btn.dataset.trendFocusBtn === partyKey ? "true" : "false");
-		}
-		for (const el of scope.querySelectorAll<SVGElement>("[data-trend-all-in-one] [data-series-party]")) {
-			const own = el.dataset.seriesParty ?? "";
-			el.classList.toggle("is-dimmed", Boolean(partyKey && own !== partyKey));
-			el.classList.toggle("is-highlighted", Boolean(partyKey && own === partyKey));
-		}
-		announce(announceText);
-	};
-
-	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-trend-view-btn]")) {
-		const raw = btn.dataset.trendViewBtn;
-		const view = raw === "change" || raw === "all" ? raw : "share";
-		btn.addEventListener("click", () => setView(view, btn.dataset.announce));
-	}
 
 	prevBtn?.addEventListener("click", () => {
-		const targetKey = adjacentKey(yearKeys, activeYear, "prev");
-		if (targetKey) setYear(targetKey, true);
+		const target = adjacentInput(yearInputs, activeYear(), "prev");
+		if (!target) return;
+		target.checked = true;
+		syncButtonsAndLinks(true);
+		announce(target.dataset.ypAnnounce);
 	});
-	nextBtn?.addEventListener("click", () => {
-		const targetKey = adjacentKey(yearKeys, activeYear, "next");
-		if (targetKey) setYear(targetKey, true);
-	});
-	select?.addEventListener("change", () => setYear(select.value, true));
 
-	const focusWrap = scope.querySelector<HTMLElement>("[data-trend-focus-chips]");
-	for (const btn of scope.querySelectorAll<HTMLButtonElement>("[data-trend-focus-btn]")) {
-		const key = btn.dataset.trendFocusBtn ?? "";
-		btn.addEventListener("click", () => {
-			if (focusedParty === key) setFocusParty(null, focusWrap?.dataset.announceClear);
-			else setFocusParty(key, btn.dataset.announceSelect);
+	nextBtn?.addEventListener("click", () => {
+		const target = adjacentInput(yearInputs, activeYear(), "next");
+		if (!target) return;
+		target.checked = true;
+		syncButtonsAndLinks(true);
+		announce(target.dataset.ypAnnounce);
+	});
+
+	root.addEventListener("change", (ev) => {
+		syncButtonsAndLinks(true);
+		if (ev.target instanceof HTMLInputElement) {
+			announce(ev.target.dataset.ypAnnounce);
+		}
+	});
+
+	if (canvas && zones.length > 0) {
+		let dragState: "idle" | "pending" | "active" = "idle";
+		let startX = 0;
+		let startY = 0;
+		const pickAt = (clientX: number) => {
+			const target = findZoneInputAtClientX(zones, clientX);
+			if (target && !target.checked) {
+				target.checked = true;
+				syncButtonsAndLinks(true);
+				announce(target.dataset.ypAnnounce);
+			}
+		};
+
+		canvas.addEventListener("pointerdown", (ev) => {
+			if (ev.button !== 0 && ev.pointerType === "mouse") return;
+			startX = ev.clientX;
+			startY = ev.clientY;
+			if (ev.pointerType === "touch") {
+				dragState = "pending";
+				return;
+			}
+			dragState = "active";
+			pickAt(ev.clientX);
 		});
+		canvas.addEventListener("pointermove", (ev) => {
+			if (dragState === "idle") return;
+			if (dragState === "pending") {
+				const dir = classifyPointerMove(startX, startY, ev.clientX, ev.clientY);
+				if (dir === "vertical") {
+					dragState = "idle";
+					return;
+				}
+				if (dir === "horizontal") {
+					dragState = "active";
+					pickAt(ev.clientX);
+				}
+				return;
+			}
+			pickAt(ev.clientX);
+		});
+		const stopDrag = (ev: PointerEvent) => {
+			if (dragState === "pending") {
+				pickAt(ev.clientX);
+			}
+			dragState = "idle";
+		};
+		addEventListener("pointerup", stopDrag);
+		addEventListener("pointercancel", () => {
+			dragState = "idle";
+		});
+	}
+
+	if (syncHash) {
+		const applyHash = () => {
+			const parsed = parseYearsHash(location.hash, partyInputs, yearInputs, allToken);
+			if (parsed.partyInput) parsed.partyInput.checked = true;
+			if (parsed.yearInput) parsed.yearInput.checked = true;
+			syncButtonsAndLinks(false);
+		};
+		applyHash();
+		addEventListener("hashchange", applyHash);
+	} else {
+		syncButtonsAndLinks(false);
 	}
 }
 
@@ -189,15 +304,12 @@ function initPlacesStrip(root: HTMLElement): void {
 		selectPlace(select.value, true);
 	});
 
-	// Clearing the choice must not move the keyboard to another place's dot.
 	const keepTabStop = (dot: SVGGElement) => {
 		for (const other of dot.closest("svg")?.querySelectorAll("[data-strip-dot]") ?? []) {
 			other.setAttribute("tabindex", other === dot ? "0" : "-1");
 		}
 	};
 
-	// The dots of a row lie closer together than a finger is wide, so no dot has an
-	// area of its own: a tap chooses the nearest one within 24 px.
 	for (const svg of root.querySelectorAll<SVGSVGElement>("svg.strip-svg")) {
 		svg.classList.add("is-live");
 		svg.addEventListener("click", (ev) => {
@@ -242,8 +354,8 @@ function initPlacesStrip(root: HTMLElement): void {
 	}
 }
 
-for (const scope of document.querySelectorAll<HTMLElement>("[data-trend-scope]")) {
-	initTrendScope(scope);
+for (const picture of document.querySelectorAll<HTMLElement>("[data-years-picture]")) {
+	initYearsPicture(picture);
 }
 
 for (const strip of document.querySelectorAll<HTMLElement>("[data-places-strip]")) {

@@ -173,8 +173,9 @@ export function buildWahlenCsp(scriptHashes) {
 }
 
 /**
- * Build Apache RewriteRule lines for `/verlauf/`, `/en/history/`, and the retired
- * `/wahlen/<kind>/` and `/en/elections/<kind>/` routes.
+ * Build Apache RewriteRule lines for `/verlauf/`, `/en/history/`, retired
+ * `/wahlen/<kind>/`, `/en/elections/<kind>/`, `/wahlbeteiligung/`, `/en/turnout/`,
+ * and single-year history pages (`/verlauf/<kind>/<year>/` -> `/verlauf/<kind>/#alle-<year>`).
  * @param {{ publishedKinds: readonly string[]; latestKind: string | null }} opts
  * @returns {string[]}
  */
@@ -186,6 +187,8 @@ export function buildWahlenRouteRedirects({ publishedKinds, latestKind }) {
 	const enHistoryTarget = latestSlugs ? `/en/history/${latestSlugs.en}/` : "/en/elections/";
 	rules.push(`RewriteRule ^verlauf/?$ ${deHistoryTarget} [R=302,L]`);
 	rules.push(`RewriteRule ^en/history/?$ ${enHistoryTarget} [R=302,L]`);
+	rules.push("RewriteRule ^wahlbeteiligung/?$ /verlauf/wahlbeteiligung/ [R=301,L]");
+	rules.push("RewriteRule ^en/turnout/?$ /en/history/turnout/ [R=301,L]");
 
 	for (const [kind, slugs] of Object.entries(ELECTION_KIND_REDIRECT_SLUGS)) {
 		const isPublished = publishedSet.has(kind);
@@ -193,6 +196,20 @@ export function buildWahlenRouteRedirects({ publishedKinds, latestKind }) {
 		const enTarget = isPublished ? `/en/history/${slugs.en}/` : "/en/elections/";
 		rules.push(`RewriteRule ^wahlen/${slugs.de}/?$ ${deTarget} [R=301,L]`);
 		rules.push(`RewriteRule ^en/elections/${slugs.en}/?$ ${enTarget} [R=301,L]`);
+		if (isPublished) {
+			rules.push(
+				`RewriteRule ^verlauf/${slugs.de}/(erststimme|zweitstimme|ergebnis)/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /verlauf/${slugs.de}/$1/#alle-$2 [R=301,NE,L]`,
+			);
+			rules.push(
+				`RewriteRule ^verlauf/${slugs.de}/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /verlauf/${slugs.de}/#alle-$1 [R=301,NE,L]`,
+			);
+			rules.push(
+				`RewriteRule ^en/history/${slugs.en}/(first-vote|second-vote|result)/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /en/history/${slugs.en}/$1/#all-$2 [R=301,NE,L]`,
+			);
+			rules.push(
+				`RewriteRule ^en/history/${slugs.en}/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /en/history/${slugs.en}/#all-$1 [R=301,NE,L]`,
+			);
+		}
 	}
 	return rules;
 }

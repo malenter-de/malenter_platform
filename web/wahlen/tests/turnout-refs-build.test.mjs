@@ -59,7 +59,7 @@ test("M1 (built, no script): Germany's earlier turnout and polling-card figures 
 		for (const [locale, rel, areaName, checks] of [
 			[
 				"de",
-				"wahlbeteiligung/index.html",
+				"verlauf/wahlbeteiligung/index.html",
 				"Deutschland",
 				[
 					["bundestagswahl-2025", "82,5", "36,8"],
@@ -68,7 +68,7 @@ test("M1 (built, no script): Germany's earlier turnout and polling-card figures 
 			],
 			[
 				"en",
-				"en/turnout/index.html",
+				"en/history/turnout/index.html",
 				"Germany",
 				[
 					["bundestagswahl-2025", "82.5", "36.8"],

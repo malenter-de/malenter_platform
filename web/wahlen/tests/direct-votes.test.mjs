@@ -211,9 +211,9 @@ test("Req 4: referendums are excluded from election kinds, history routes, and t
 	});
 	const turnoutVm = buildTurnoutViewModel(turnoutWithRef, catalogue, "de");
 	assert.equal(
-		turnoutVm.turnoutPanels?.panels.some((p) => p.id.includes("referendum")),
+		turnoutVm.yearsPicture?.series.some((s) => s.id.includes("referendum")),
 		false,
-		"Turnout panels must exclude referendum series",
+		"Turnout picture must exclude referendum series",
 	);
 	assert.equal(
 		turnoutVm.rows.some((r) => isReferendumKind(r.kind)),

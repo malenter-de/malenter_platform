@@ -45,23 +45,15 @@ test("Council M1: printing from dark theme renders light ground and >= 4.5:1 SVG
 			checkRing: true,
 		},
 		{
-			route: "/wahlbeteiligung/",
+			route: "/verlauf/wahlbeteiligung/",
 			textSelectors: [],
-			htmlTextSelectors: [
-				"[data-trend-panels] .tp-name",
-				"[data-trend-panels] .tp-val:not([hidden])",
-				"[data-trend-panels] .tp-xax span",
-			],
+			htmlTextSelectors: ["[data-years-picture] .yp-end", "[data-years-picture] .yp-ax"],
 			checkRing: false,
 		},
 		{
 			route: "/ort/oberdorf/",
 			textSelectors: [],
-			htmlTextSelectors: [
-				"[data-trend-panels] .tp-name",
-				"[data-trend-panels] .tp-val:not([hidden])",
-				"[data-trend-panels] .tp-xax span",
-			],
+			htmlTextSelectors: ["[data-years-picture] .yp-end", "[data-years-picture] .yp-ax"],
 			checkRing: false,
 		},
 		{
@@ -208,7 +200,7 @@ test("the printed turnout table keeps every column on an upright A4 sheet", asyn
 	}
 	// 210 mm less 2 x 10 mm margin at 96 px per inch.
 	await browser.setViewport(718, 1000);
-	await browser.goto(`${server.origin}/wahlbeteiligung/`);
+	await browser.goto(`${server.origin}/verlauf/wahlbeteiligung/`);
 	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 	const widths = await browser.eval(`(() => {
 		document.querySelector("[data-turnout-table-fold]").open = true;

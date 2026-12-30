@@ -359,7 +359,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 		const runoffHtml = await readFile(path.join(outDir, `wahl/${mayorRunoffRef.slug}/index.html`), "utf8");
 		assert.match(runoffHtml, /580 Wählerinnen und Wähler/, "basis=unknown election page must report counted voters");
 
-		const turnoutDeHtml = await readFile(path.join(outDir, "wahlbeteiligung/index.html"), "utf8");
+		const turnoutDeHtml = await readFile(path.join(outDir, "verlauf/wahlbeteiligung/index.html"), "utf8");
 		assert.doesNotMatch(
 			turnoutDeHtml,
 			/weist die Quelle keine Wahlbeteiligung aus/,
@@ -371,7 +371,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			"M2 DE: must explain unstated postal basis",
 		);
 
-		const turnoutEnHtml = await readFile(path.join(outDir, "en/turnout/index.html"), "utf8");
+		const turnoutEnHtml = await readFile(path.join(outDir, "en/history/turnout/index.html"), "utf8");
 		assert.doesNotMatch(
 			turnoutEnHtml,
 			/The source states no turnout figure/i,

@@ -11,7 +11,7 @@ import { before, test } from "node:test";
 import { buildCouncilViewModel } from "../src/lib/council-models.ts";
 import { buildCountingBasisModel, buildHoistedContestBasis } from "../src/lib/counting-basis.ts";
 import { resolveSourcePublisher } from "../src/lib/source-publishers.ts";
-import { buildHistoryTrendModel } from "../src/lib/trend-panels-models.ts";
+import { buildHistoryYearsModel } from "../src/lib/years-picture-models.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot } from "./helpers/build.mjs";
 
 const ARS = "039990001001";
@@ -193,27 +193,13 @@ test("L2: resolveSourcePublisher never guesses a publisher from the election kin
 	);
 });
 
-test("L4: fewElectionReasons carry model-derived findingKey and views never construct few_reason loop-index keys", async () => {
+test("L4: single-election history carries singleElectionSentence and views never construct few_reason loop-index keys", async () => {
 	const catalogue = await readApiJson(`../${ARS}.json`);
 	const eu = structuredClone(await readApiJson("history/european.json"));
-	eu.turnout.points[0].break_reason = {
-		de: "Abweichende Wahlbezirke im ersten Jahr.",
-		en: "Different polling districts in the first year.",
-	};
-	const model = buildHistoryTrendModel({ history: eu, activeContest: "single", catalogue, locale: "de" });
-	assert.equal(model.isFewElections, true);
-	assert.ok(model.fewElectionReasons.length >= 1, "Expected at least one fewElectionReason");
-	for (const item of model.fewElectionReasons) {
-		assert.ok(
-			typeof item.findingKey === "string" && item.findingKey.startsWith("finding:"),
-			`TrendFewElectionReason must carry model-derived findingKey, got: ${JSON.stringify(item)}`,
-		);
-		assert.doesNotMatch(
-			item.findingKey,
-			/:few_reason:\d+$/,
-			`findingKey must not end with list index: ${item.findingKey}`,
-		);
-	}
+	const model = buildHistoryYearsModel({ history: eu, activeContest: "single", catalogue, locale: "de" });
+	assert.equal(model.isSingleElection, true);
+	assert.equal(model.singleElectionSentence, "Bisher gibt es Zahlen für eine Wahl.");
+	assert.ok(model.singleReading, "Expected single-election reading");
 
 	for (const rel of [
 		"src/views/PlaceView.astro",
@@ -221,6 +207,6 @@ test("L4: fewElectionReasons carry model-derived findingKey and views never cons
 		"src/components/home/HomeTrendCard.astro",
 	]) {
 		const src = await readFile(path.join(pkgRoot, rel), "utf8");
-		assert.doesNotMatch(src, /few_reason:\$\{idx\}/, `${rel}: must use model-derived item.findingKey, not loop index`);
+		assert.doesNotMatch(src, /few_reason:\$\{idx\}/, `${rel}: must never construct loop-index findingKey`);
 	}
 });

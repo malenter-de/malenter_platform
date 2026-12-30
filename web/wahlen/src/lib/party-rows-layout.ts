@@ -5,7 +5,7 @@
 // change scale and bar rects, and optional desktop sparkline polyline paths.
 // Never reads raw vote/share API fields or imports api/client.ts.
 
-import { parseIsoDateUtc } from "./chart-layout.ts";
+import { parseIsoDateUtc } from "./years-picture-layout.ts";
 
 export type ReferenceMarkShape = "triangle" | "diamond";
 

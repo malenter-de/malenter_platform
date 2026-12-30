@@ -1,0 +1,293 @@
+// Unit tests for YearsPicture layout, history/place/turnout models, honest gaps,
+// shortened >12-year gaps, ended parties, single-election mode, and reference aliases.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { buildTurnoutViewModel } from "../src/lib/history-view-models.ts";
+import { buildYearsPictureStateCss, computeYearsPictureLayout } from "../src/lib/years-picture-layout.ts";
+import { buildHistoryYearsModel, buildPlaceYearsModel } from "../src/lib/years-picture-models.ts";
+
+const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const fixtureApi = path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001");
+
+async function loadFixture() {
+	const catalogue = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001.json"), "utf8"),
+	);
+	const federalHistory = JSON.parse(await readFile(path.join(fixtureApi, "history/federal.json"), "utf8"));
+	const oberdorf = JSON.parse(await readFile(path.join(fixtureApi, "places/oberdorf.json"), "utf8"));
+	const turnoutHistory = JSON.parse(await readFile(path.join(fixtureApi, "turnout.json"), "utf8"));
+	const detailsBySlug = new Map();
+	for (const ref of catalogue.elections) {
+		detailsBySlug.set(
+			ref.slug,
+			JSON.parse(await readFile(path.join(fixtureApi, `elections/${ref.slug}.json`), "utf8")),
+		);
+	}
+	return { catalogue, federalHistory, oberdorf, turnoutHistory, detailsBySlug };
+}
+
+test("layout never overlaps end labels for 2 to 9 parties across 1 to 17 elections, even when clustered", () => {
+	for (const electionCount of [2, 5, 11, 17]) {
+		const slots = Array.from({ length: electionCount }, (_, i) => {
+			const year = String(1961 + i * 4);
+			return { key: `el-${year}`, yearToken: year, date: `${year}-09-20`, year, label: year };
+		});
+		for (const partyCount of [2, 6, 9]) {
+			const series = Array.from({ length: partyCount }, (_, p) => ({
+				id: `s-${p}`,
+				key: `p${p}`,
+				label: `Partei ${p + 1}`,
+				isEnded: false,
+				ownPoints: slots.map((sl, sIdx) => ({
+					slotKey: sl.key,
+					date: sl.date,
+					// Deliberately cluster every party's last point around 12–16%.
+					value: sIdx === slots.length - 1 ? 12 + p * 0.4 : 5 + ((p * 7 + sIdx * 3) % 35),
+					valueText: "15 %",
+					joined: sIdx > 0,
+				})),
+				referenceLines: [],
+			}));
+
+			const layout = computeYearsPictureLayout(series, slots);
+			assert.ok(layout.scaleMax >= 20 && layout.scaleMax <= 100);
+			const endTops = layout.series
+				.map((s) => s.endLabel?.topPct)
+				.filter((v) => v !== undefined)
+				.sort((a, b) => a - b);
+			assert.equal(endTops.length, partyCount, `All ${partyCount} active series must have end labels`);
+			for (let i = 1; i < endTops.length; i++) {
+				const gapPct = endTops[i] - endTops[i - 1];
+				const gapRem = (gapPct / 100) * layout.canvasHeightRem;
+				assert.ok(
+					gapRem >= 1.15,
+					`End labels overlapped for ${partyCount} parties / ${electionCount} elections: gap ${gapRem.toFixed(2)} rem`,
+				);
+			}
+			for (const top of endTops) {
+				assert.ok(top >= 0 && top <= 100, `End label out of bounds: ${top}%`);
+			}
+		}
+	}
+});
+
+test("gaps longer than 12 years are shortened and hatched, and lines never cross them", () => {
+	const slots = [
+		{ key: "e-1954", yearToken: "1954", date: "1954-09-12", year: "1954", label: "1954" },
+		{ key: "e-1979", yearToken: "1979", date: "1979-04-29", year: "1979", label: "1979" },
+		{ key: "e-1983", yearToken: "1983", date: "1983-03-13", year: "1983", label: "1983" },
+		{ key: "e-1992", yearToken: "1992", date: "1992-04-05", year: "1992", label: "1992" },
+	];
+	const series = [
+		{
+			id: "s-cdu",
+			key: "cdu",
+			label: "CDU",
+			isEnded: false,
+			ownPoints: [
+				{ slotKey: "e-1954", date: "1954-09-12", value: 38, valueText: "38 %", joined: false },
+				// Even if a caller passed joined: true, a shortened gap must still break the line.
+				{ slotKey: "e-1979", date: "1979-04-29", value: 49, valueText: "49 %", joined: true },
+				{ slotKey: "e-1983", date: "1983-03-13", value: 51, valueText: "51 %", joined: true },
+				{ slotKey: "e-1992", date: "1992-04-05", value: 36, valueText: "36 %", joined: true },
+			],
+			referenceLines: [],
+		},
+	];
+
+	const layout = computeYearsPictureLayout(series, slots);
+	assert.equal(layout.shortenedGaps.length, 1, "Only the 25-year gap (1954->1979) exceeds 12 years");
+	assert.equal(layout.shortenedGaps[0].fromYear, "1954");
+	assert.equal(layout.shortenedGaps[0].toYear, "1979");
+	assert.equal(layout.shortenedGaps[0].yearsText, "25");
+	assert.ok(
+		layout.shortenedGaps[0].widthPct > 0 && layout.shortenedGaps[0].widthPct < 35,
+		`Shortened 25-year gap should take < 35% width, got ${layout.shortenedGaps[0].widthPct}%`,
+	);
+
+	// 1954 must NOT be joined across the hatched gap to 1979 (only 1979->1983->1992 forms a line segment).
+	const cdu = layout.series[0];
+	const dot1954 = cdu.dots.find((d) => d.slotIndex === 0);
+	const dot1979 = cdu.dots.find((d) => d.slotIndex === 1);
+	assert.ok(dot1954 && dot1979);
+	assert.equal(cdu.linePath.match(/M/g)?.length ?? 0, 1, "Only 1979->1983->1992 forms a connected segment");
+	assert.ok(
+		cdu.linePath.startsWith(`M${dot1979.xPct} `),
+		`Line must start at 1979 (${dot1979.xPct}), not 1954 (${dot1954.xPct}): ${cdu.linePath}`,
+	);
+});
+
+test("honest lines stop at counting-basis changes and missing elections, and read break_code via code_texts", async () => {
+	const { catalogue, federalHistory, detailsBySlug } = await loadFixture();
+	const mutated = structuredClone(federalHistory);
+	mutated.code_texts = {
+		line_breaks: {
+			different_basis: {
+				de: "Geänderte Zählgrundlage zwischen den Wahlen.",
+				en: "Counting basis changed between elections.",
+			},
+		},
+	};
+	for (const s of mutated.series) {
+		if (s.contest === "second_vote" && s.points.length >= 2) {
+			s.points[1].joined = false;
+			s.points[1].break_reason = null;
+			s.points[1].break_code = "different_basis";
+		}
+	}
+
+	const model = buildHistoryYearsModel({
+		history: mutated,
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
+	assert.ok(
+		model.breakExplanations.some((b) => b.text === "Geänderte Zählgrundlage zwischen den Wahlen."),
+		"break_code must resolve through code_texts.line_breaks",
+	);
+
+	const layout = computeYearsPictureLayout(model.series, model.slots);
+	const cdu = layout.series.find((s) => s.key === "cdu");
+	assert.ok(cdu);
+	// 2017 is isolated before the 2017->2021 break; 2021->2025 is one segment starting at 2021.
+	const dot2017 = cdu.dots.find((d) => d.slotIndex === 0);
+	assert.ok(dot2017);
+	assert.equal(cdu.linePath.match(/M/g)?.length ?? 0, 1);
+	assert.ok(!cdu.linePath.startsWith(`M${dot2017.xPct}`));
+});
+
+test("ended parties (latest_presence === 'ended_or_absent') are marked isEnded and omit right-edge end labels", async () => {
+	const { catalogue, federalHistory, detailsBySlug } = await loadFixture();
+	const mutated = structuredClone(federalHistory);
+	const piraten = mutated.series.find((s) => s.contest === "second_vote" && s.party.key === "piraten");
+	assert.ok(piraten);
+	piraten.folded = false;
+	piraten.latest_presence = "ended_or_absent";
+
+	const model = buildHistoryYearsModel({
+		history: mutated,
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
+	const piratenSeries = model.series.find((s) => s.key === "piraten");
+	assert.ok(piratenSeries);
+	assert.equal(piratenSeries.isEnded, true);
+
+	const layout = computeYearsPictureLayout(model.series, model.slots);
+	const piratenLayout = layout.series.find((s) => s.key === "piraten");
+	assert.equal(piratenLayout?.endLabel, null, "Ended party must not place an end label on the all-lines view");
+});
+
+test("Requirement 9: single-election kind produces singleElectionSentence (DE & EN) and singleReading without line chart", async () => {
+	const { catalogue, federalHistory, detailsBySlug } = await loadFixture();
+	const single = structuredClone(federalHistory);
+	const latestSlug = single.turnout.points.at(-1).election;
+	single.turnout.points = single.turnout.points.filter((p) => p.election === latestSlug);
+	for (const s of single.series) {
+		s.points = s.points.filter((p) => p.election === latestSlug);
+	}
+
+	const de = buildHistoryYearsModel({
+		history: single,
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
+	assert.equal(de.isSingleElection, true);
+	assert.equal(de.singleElectionSentence, "Bisher gibt es Zahlen für eine Wahl.");
+	assert.ok(de.singleReading);
+	assert.ok(de.singleReading.rows.length > 0);
+	assert.equal(de.singleReading.detailHref, `/wahl/${latestSlug}/`);
+
+	const en = buildHistoryYearsModel({
+		history: single,
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "en",
+	});
+	assert.equal(en.isSingleElection, true);
+	assert.equal(en.singleElectionSentence, "So far there are figures for one election.");
+	assert.ok(en.singleReading);
+});
+
+test("Requirement 6: reference area printed_name alias (CDU/CSU) appears on every election including 2025", async () => {
+	const { catalogue, federalHistory, detailsBySlug } = await loadFixture();
+	const mutated = structuredClone(federalHistory);
+	const cduOwn = mutated.series.find((s) => s.contest === "second_vote" && s.party.key === "cdu");
+	assert.ok(cduOwn);
+	mutated.reference_series = [
+		{
+			area: { key: "germany", name: { de: "Deutschland", en: "Germany" } },
+			series: [
+				{
+					...structuredClone(cduOwn),
+					points: cduOwn.points.map((pt) => ({ ...pt, printed_name: "CDU/CSU" })),
+				},
+			],
+		},
+	];
+
+	const model = buildHistoryYearsModel({
+		history: mutated,
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
+	for (const reading of model.readings) {
+		const cduRow = reading.rows.find((r) => r.label === "CDU");
+		assert.ok(cduRow, `${reading.yearToken}: CDU row missing`);
+		assert.equal(cduRow.referenceAlias, "CDU/CSU", `${reading.yearToken}: CDU/CSU alias must be shown`);
+	}
+	const refTableRow = model.table.rows.find((r) => r.partyKey === "cdu" && r.level === "reference");
+	assert.ok(refTableRow?.areaLabel.includes("CDU/CSU"), "Folded table must also name CDU/CSU");
+});
+
+test("Start compact mode, Place mode, Turnout mode, and pure-CSS state rules", async () => {
+	const { catalogue, federalHistory, oberdorf, turnoutHistory, detailsBySlug } = await loadFixture();
+
+	const startModel = buildHistoryYearsModel({
+		history: federalHistory,
+		activeContest: "second_vote",
+		mode: "start",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
+	assert.equal(startModel.compact, true);
+	assert.equal(startModel.syncHash, false);
+
+	const placeModel = buildPlaceYearsModel({
+		placeDetail: oberdorf,
+		activeKind: "federal",
+		activeContest: "second_vote",
+		catalogue,
+		detailsBySlug,
+		locale: "de",
+	});
+	assert.ok(placeModel);
+	assert.equal(placeModel.mode, "place");
+	assert.equal(placeModel.syncHash, true);
+	assert.ok(placeModel.municipalityLegendText);
+
+	const turnoutVm = buildTurnoutViewModel(turnoutHistory, catalogue, "de", detailsBySlug);
+	assert.ok(turnoutVm.yearsPicture);
+	assert.equal(turnoutVm.yearsPicture.mode, "turnout");
+	assert.equal(turnoutVm.yearsPicture.forceScaleMax, 100);
+	assert.equal(turnoutVm.yearsPicture.syncHash, true);
+
+	const css = buildYearsPictureStateCss(3, 4);
+	assert.ok(css.includes('[data-yp-p="2"]:checked'));
+	assert.ok(css.includes('[data-yp-y="3"]:checked'));
+	assert.equal(css.includes('[data-yp-p="3"]'), false);
+});

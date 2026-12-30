@@ -5,7 +5,7 @@ import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { ContestResult, Council, ElectionDetail, History } from "./api/client.ts";
 import { isoYear } from "./format.ts";
-import { councilPath, distinctSeriesContests, electionsWithYearPage, historyPath, historyYearToken } from "./pages.ts";
+import { councilPath, distinctSeriesContests, historyPath, historyYearToken, pointsWithContest } from "./pages.ts";
 
 /**
  * Resolve the follow-on "over the years" link for an election.
@@ -61,11 +61,17 @@ export function resolveElectionHistoryLink(params: {
 			? activeContest.kind
 			: leadingContest;
 	const isLeading = !matchingContest || matchingContest === leadingContest;
-	const hasYearPage =
-		matchingContest !== undefined &&
-		electionsWithYearPage(history.turnout.points, history.series, matchingContest).some(
-			(p) => p.election === detail.election.slug,
-		);
-	const yearToken = hasYearPage ? historyYearToken(history.turnout.points, detail.election.slug) : undefined;
-	return { href: historyPath(locale, kind, matchingContest, isLeading, yearToken), label: sinceLabel };
+	const baseHref = historyPath(locale, kind, matchingContest, isLeading);
+	const contestPoints = matchingContest
+		? pointsWithContest(history.turnout.points, history.series, matchingContest)
+		: history.turnout.points;
+	const isLatest = contestPoints.at(-1)?.election === detail.election.slug;
+	const hasSeries =
+		matchingContest !== undefined && history.series.some((s) => s.contest === matchingContest && !s.folded);
+	if (!isLatest && hasSeries && contestPoints.some((p) => p.election === detail.election.slug)) {
+		const allToken = locale === "de" ? "alle" : "all";
+		const yearToken = historyYearToken(history.turnout.points, detail.election.slug);
+		return { href: `${baseHref}#${allToken}-${yearToken}`, label: sinceLabel };
+	}
+	return { href: baseHref, label: sinceLabel };
 }

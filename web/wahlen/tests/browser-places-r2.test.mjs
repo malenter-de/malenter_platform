@@ -268,14 +268,14 @@ test("L1: no kind label on Start or Turnout contains an ellipsis or clips in DE 
 		t.skip("No headless Chromium binary available");
 		return;
 	}
-	const routes = ["/", "/en/", "/wahlbeteiligung/", "/en/turnout/"];
+	const routes = ["/", "/en/", "/verlauf/wahlbeteiligung/", "/en/history/turnout/"];
 	for (const width of [320, 375, 1280]) {
 		await browser.setViewport(width, 900);
 		for (const route of routes) {
 			await browser.goto(`${server.origin}${route}`);
 			const labels = await browser.eval(`(() => {
 				const out = [];
-				for (const el of document.querySelectorAll("[data-home-turnout-rows] .ht-kind, [data-turnout-chart] .tp-name, [data-postal-chart] .tp-name")) {
+				for (const el of document.querySelectorAll("[data-home-turnout-rows] .ht-kind, [data-turnout-chart] .yp-opt > span, [data-turnout-chart] .yp-end")) {
 					const r = el.getBoundingClientRect();
 					if (r.width <= 0 || r.height <= 0) continue;
 					out.push({

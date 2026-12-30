@@ -269,20 +269,20 @@ test("Req 2 & 3: Places strip chart with folded PlacesTable, interactive selecti
 	}
 });
 
-test("Req 5: History <-> Election bidirectional links select the matching year WITH and WITHOUT script", async () => {
+test("Req 5: History <-> Election bidirectional links select the matching year via hash and link back", async () => {
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2021/`);
 	const href21 = await browser.eval(
 		`document.querySelector("[data-election-history-link]")?.getAttribute("href") ?? ""`,
 	);
-	assert.equal(href21, "/verlauf/bundestag/2021/");
+	assert.equal(href21, "/verlauf/bundestag/#alle-2021");
 
-	// Secondary contest keeps both contest and year!
+	// Secondary contest keeps both contest and year hash!
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2021/erststimme/`);
 	const href21First = await browser.eval(
 		`document.querySelector("[data-election-history-link]")?.getAttribute("href") ?? ""`,
 	);
-	assert.equal(href21First, "/verlauf/bundestag/erststimme/2021/");
+	assert.equal(href21First, "/verlauf/bundestag/erststimme/#alle-2021");
 
 	// Latest election links to canonical history root where 2025 is chosen.
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
@@ -291,31 +291,30 @@ test("Req 5: History <-> Election bidirectional links select the matching year W
 	);
 	assert.equal(href25, "/verlauf/bundestag/");
 
-	// Visiting /verlauf/bundestag/2021/ WITHOUT script shows 2021 selected AND links back to /wahl/bundestagswahl-2021/!
-	await withoutScript(browser, async (page) => {
-		await page.setViewport(1280, 900);
-		await page.goto(`${server.origin}/verlauf/bundestag/2021/`);
-		const hist21 = await page.eval(`(() => {
-			const scope = document.querySelector("[data-trend-scope]");
-			const activeVal = scope?.querySelector('.tp-val[data-trend-year="bundestagswahl-2021"]:not([hidden])');
-			const cursor21 = scope?.querySelector('.tp-cursor[data-trend-svg-year="bundestagswahl-2021"]');
-			const tableLinks = [...document.querySelectorAll("[data-trend-table-fold] thead th a")].map((a) =>
-				a.getAttribute("href"),
-			);
-			return {
-				defaultKey: scope?.getAttribute("data-trend-default"),
-				hasActiveVal: Boolean(activeVal && activeVal.textContent.trim().length > 0),
-				cursorActive: cursor21?.classList.contains("is-selected-year") ?? false,
-				tableLinks,
-			};
-		})()`);
-		assert.equal(hist21.defaultKey, "bundestagswahl-2021");
-		assert.equal(hist21.hasActiveVal, true);
-		assert.equal(hist21.cursorActive, true);
-		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2017/"));
-		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2021/"));
-		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2025/"));
-	});
+	// Opening /verlauf/bundestag/#alle-2021 selects 2021 and links back to /wahl/bundestagswahl-2021/!
+	await browser.goto(`${server.origin}/verlauf/bundestag/#alle-2021`);
+	const hist21 = await browser.eval(`(() => {
+		const root = document.querySelector("[data-years-picture]");
+		const checkedYear = root?.querySelector('.yp-y:checked')?.getAttribute("data-yp-year-token");
+		const visibleReading = [...(root?.querySelectorAll(".yp-ro") ?? [])].find(
+			(el) => getComputedStyle(el).display !== "none",
+		);
+		const tableLinks = [...document.querySelectorAll("[data-trend-table-fold] thead th a")].map((a) =>
+			a.getAttribute("href"),
+		);
+		return {
+			checkedYear,
+			readingYear: visibleReading?.getAttribute("data-yp-reading-year"),
+			readingLink: visibleReading?.querySelector("a.yp-ro-more")?.getAttribute("href"),
+			tableLinks,
+		};
+	})()`);
+	assert.equal(hist21.checkedYear, "2021");
+	assert.equal(hist21.readingYear, "2021");
+	assert.equal(hist21.readingLink, "/wahl/bundestagswahl-2021/");
+	assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2017/"));
+	assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2021/"));
+	assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2025/"));
 });
 
 test("axe-core WCAG 2.1 AA, zero overflow, and print state across 320..1280 px in light and dark themes", async () => {
@@ -323,7 +322,7 @@ test("axe-core WCAG 2.1 AA, zero overflow, and print state across 320..1280 px i
 		"/wahl/bundestagswahl-2025/",
 		"/en/election/bundestagswahl-2025/",
 		"/ort/oberdorf/",
-		"/verlauf/bundestag/2021/",
+		"/verlauf/bundestag/",
 	];
 	for (const route of routes) {
 		for (const width of [320, 390, 768, 1280]) {

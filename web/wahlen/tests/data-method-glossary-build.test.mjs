@@ -425,10 +425,10 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			assert.match(html, /data-valid-derived/, `${rel}: summed turnout.valid must carry data-valid-derived`);
 		}
 
-		// M1: Turnout page (/wahlbeteiligung/ and /en/turnout/) and its CSV must mark summed valid votes too.
+		// M1: Turnout page (/verlauf/wahlbeteiligung/ and /en/history/turnout/) and its CSV must mark summed valid votes too.
 		for (const [rel, expectedMark] of [
-			["wahlbeteiligung/index.html", "aus den Wahlvorschlägen aufsummiert"],
-			["en/turnout/index.html", "summed from reported options"],
+			["verlauf/wahlbeteiligung/index.html", "aus den Wahlvorschlägen aufsummiert"],
+			["en/history/turnout/index.html", "summed from reported options"],
 		]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
 			const rowHtml = html.match(/<tr[^>]*data-turnout-row="gemeindewahl-2023"[^>]*>[\s\S]*?<\/tr>/)?.[0] ?? "";
@@ -486,13 +486,12 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 
 		for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
-			const breaksPanel = html.match(/<div[^>]*data-chart-breaks[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
-			assert.ok(breaksPanel.length > 0, `${rel}: missing data-chart-breaks`);
-			assert.match(breaksPanel, /data-term="bruch-zeitreihe"/, `${rel}: LineChart breaks heading must link term`);
+			const breaksPanel = html.match(/<details[^>]*data-yp-gaps-fold[^>]*>[\s\S]*?<\/details>/)?.[0] ?? "";
+			assert.ok(breaksPanel.length > 0, `${rel}: missing data-yp-gaps-fold`);
 			assert.match(
 				breaksPanel,
 				/data-term="zaehlgrundlage"/,
-				`${rel}: LineChart break reason must link counting basis`,
+				`${rel}: YearsPicture break reason must link counting basis`,
 			);
 			assert.match(html, /data-term="briefwahl"/, `${rel}: place page must link postal votes on first use`);
 		}

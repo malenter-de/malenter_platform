@@ -1,0 +1,470 @@
+/* Unified styles for YearsPicture.svelte across History, Place, Turnout, and Start.
+   Pure CSS :has() drives party highlighting and year selection without JavaScript;
+   supports light/dark themes, 320 px reflow, 200% text zoom, reduced motion,
+   forced-colors, and print. */
+
+.yp-root {
+	display: grid;
+	gap: 0.9rem;
+	min-width: 0;
+}
+
+.yp-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	border: 0;
+	margin: 0;
+	padding: 0;
+	min-width: 0;
+}
+
+.yp-legend {
+	float: left;
+	width: 100%;
+	font-size: 0.9rem;
+	color: var(--muted);
+	padding: 0;
+	margin-bottom: 0.35rem;
+}
+
+.yp-opt {
+	position: relative;
+	cursor: pointer;
+	border-radius: 999px;
+	max-width: 100%;
+}
+
+.yp-p,
+.yp-y {
+	position: absolute;
+	opacity: 0;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	pointer-events: none;
+}
+
+.yp-opt > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.38rem;
+	min-height: var(--arbo-target);
+	padding: 0.32rem 0.78rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	font-weight: 580;
+	font-size: 0.92rem;
+	line-height: 1.2;
+	background: var(--surface);
+	color: var(--ink);
+	max-width: 100%;
+	overflow-wrap: break-word;
+}
+
+.yp-opt:hover > span {
+	background: var(--surface-2);
+}
+
+.yp-opt:has(:checked) > span {
+	border-color: var(--area-text);
+	box-shadow: inset 0 0 0 1px var(--area-text);
+	background: var(--area-soft);
+	color: var(--ink);
+}
+
+.yp-opt.is-ended > span {
+	border-style: dashed;
+	color: var(--muted);
+}
+
+.yp-opt.is-ended:has(:checked) > span {
+	color: var(--ink);
+}
+
+.yp-opt:has(:focus-visible),
+.yp-z:has(:focus-visible) {
+	outline: 3px solid var(--arbo-focus);
+	outline-offset: 2px;
+}
+
+.yp-grid {
+	display: grid;
+	gap: 1.1rem;
+	min-width: 0;
+}
+
+@media (min-width: 60rem) {
+	.yp-root:not(.is-compact) .yp-grid {
+		grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+		gap: 1.8rem;
+		align-items: start;
+	}
+
+	.yp-root:not(.is-compact) {
+		--yp-h-active: var(--yp-h-desktop, 22.5rem);
+	}
+}
+
+.yp-fig {
+	display: grid;
+	gap: 0.55rem;
+	min-width: 0;
+}
+
+.yp-plot {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) min(6.4rem, 30%);
+	padding-top: 1.9rem;
+	border: 0;
+	margin: 0;
+	padding-inline: 0;
+	padding-bottom: 0;
+	min-width: 0;
+}
+
+.yp-root.is-compact .yp-plot {
+	padding-top: 0.65rem;
+}
+
+.yp-canvas {
+	margin-left: min(2.35rem, 13%);
+	position: relative;
+	height: var(--yp-h-active, var(--yp-h, 20rem));
+	margin-bottom: 1.65rem;
+	touch-action: pan-y;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.yp-svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.yp-svg path {
+	vector-effect: non-scaling-stroke;
+	fill: none;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.yp-ln {
+	stroke: var(--wa-party-color);
+	stroke-width: 2.4;
+}
+
+.yp-rf {
+	stroke: var(--muted);
+	stroke-width: 2.1;
+	stroke-dasharray: 0.1 5;
+	display: none;
+}
+
+.yp-rf.is-wide {
+	stroke-dasharray: 1 7.5;
+}
+
+.yp-mu {
+	stroke: var(--wa-compare-muni);
+	stroke-width: 1.9;
+	stroke-dasharray: 6 5;
+	display: none;
+}
+
+.yp-ar {
+	fill: var(--wa-party-color);
+	opacity: 0.08;
+	stroke: none;
+	display: none;
+}
+
+.yp-s.is-ended,
+.yp-dot.is-ended {
+	display: none;
+}
+
+.yp-g {
+	position: absolute;
+	left: 0;
+	right: 0;
+	border-top: 1px solid var(--arbo-border);
+	font-style: normal;
+}
+
+.yp-g > em {
+	position: absolute;
+	right: calc(100% + 0.4rem);
+	transform: translateY(-50%);
+	font-style: normal;
+	font-size: 0.76rem;
+	font-weight: 520;
+	line-height: 1;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.yp-gap {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	background: repeating-linear-gradient(135deg, var(--arbo-border-strong) 0 1px, transparent 1px 7px);
+	opacity: 0.55;
+}
+
+.yp-overlay {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.yp-dot {
+	position: absolute;
+	width: 7px;
+	height: 7px;
+	margin: -3.5px;
+	border-radius: 50%;
+	background: var(--wa-party-color);
+	display: block;
+}
+
+.yp-root.is-compact .yp-dot {
+	width: 5px;
+	height: 5px;
+	margin: -2.5px;
+}
+
+.yp-iso-dot {
+	position: absolute;
+	width: 6px;
+	height: 6px;
+	margin: -3px;
+	border-radius: 50%;
+	display: none;
+}
+
+.yp-iso-dot.is-mu {
+	background: var(--wa-compare-muni);
+}
+
+.yp-iso-dot.is-rf {
+	background: var(--surface);
+	border: 2px solid var(--muted);
+}
+
+.yp-val {
+	position: absolute;
+	transform: translate(-50%, -1.85rem);
+	font-size: 0.9rem;
+	font-weight: 700;
+	color: var(--ink);
+	background: var(--surface);
+	padding: 0.02rem 0.28rem;
+	border-radius: 0.3rem;
+	white-space: nowrap;
+	display: none;
+	visibility: hidden;
+	z-index: 3;
+}
+
+.yp-val.is-left {
+	transform: translate(calc(-100% + 0.55rem), -1.85rem);
+}
+
+.yp-val.is-right {
+	transform: translate(-0.4rem, -1.85rem);
+}
+
+.yp-val.is-below {
+	transform: translate(-50%, 0.6rem);
+}
+
+.yp-val.is-below.is-left {
+	transform: translate(calc(-100% + 0.55rem), 0.6rem);
+}
+
+.yp-val.is-below.is-right {
+	transform: translate(-0.4rem, 0.6rem);
+}
+
+.yp-cur {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	border-left: 2px solid var(--arbo-border-strong);
+	display: none;
+}
+
+.yp-yl {
+	position: absolute;
+	top: -1.95rem;
+	transform: translateX(-50%);
+	background: var(--ink);
+	color: var(--surface);
+	border-radius: 0.45rem;
+	padding: 0.04rem 0.48rem;
+	font-size: 0.86rem;
+	font-weight: 650;
+	white-space: nowrap;
+	display: none;
+	z-index: 3;
+}
+
+.yp-yl.is-left {
+	transform: translateX(-85%);
+}
+
+.yp-yl.is-right {
+	transform: translateX(-15%);
+}
+
+.yp-ax {
+	position: absolute;
+	bottom: -1.55rem;
+	transform: translateX(-50%);
+	font-size: 0.82rem;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.yp-ax.is-start {
+	transform: translateX(-8%);
+}
+
+.yp-ax.is-end {
+	transform: translateX(-92%);
+}
+
+.yp-z {
+	position: absolute;
+	top: -1.85rem;
+	bottom: -1.6rem;
+	z-index: 4;
+	cursor: pointer;
+}
+
+.yp-z:hover {
+	background: color-mix(in oklch, var(--area) 9%, transparent);
+}
+
+.yp-ends {
+	position: relative;
+	height: var(--yp-h-active, var(--yp-h, 20rem));
+	min-width: 0;
+}
+
+.yp-end {
+	position: absolute;
+	left: 0.4rem;
+	right: 0;
+	transform: translateY(-50%);
+	font-size: 0.8rem;
+	font-weight: 620;
+	line-height: 1.12;
+	color: var(--ink);
+	overflow-wrap: anywhere;
+	hyphens: auto;
+	display: block;
+}
+
+.yp-end:not(.is-shaped)::before {
+	content: "";
+	display: inline-block;
+	vertical-align: middle;
+	width: 0.5rem;
+	height: 3px;
+	background: var(--wa-party-color);
+	margin-right: 0.3rem;
+	border-radius: 2px;
+}
+
+.yp-end-mk {
+	display: inline-flex;
+	align-items: center;
+	vertical-align: -0.05em;
+	color: var(--wa-party-color);
+	margin-right: 0.25rem;
+}
+
+.yp-leg {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1rem;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.yp-leg-one {
+	display: none;
+	align-items: center;
+	gap: 0.42rem;
+}
+
+.yp-hint-all {
+	display: inline;
+}
+
+.yp-root:not(:has([data-yp-p="all"]:checked)) .yp-leg-one {
+	display: inline-flex;
+}
+
+.yp-root:not(:has([data-yp-p="all"]:checked)) .yp-hint-all {
+	display: none;
+}
+
+.yp-root:not(:has([data-yp-p="all"]:checked)) .yp-dot {
+	display: none;
+}
+
+.yp-root:not(:has([data-yp-p="all"]:checked)) .yp-end {
+	color: var(--muted);
+	font-weight: 500;
+}
+
+.yp-k {
+	display: inline-block;
+	width: 1.5rem;
+	height: 0;
+}
+
+.yp-k.is-own {
+	border-top: 3px solid var(--ink);
+}
+
+.yp-k.is-mu {
+	border-top: 2px dashed var(--wa-compare-muni);
+}
+
+.yp-k.is-rf {
+	border-top: 3px dotted var(--muted);
+}
+
+.yp-k.is-rf-wide {
+	border-top: 3px dotted var(--muted);
+}
+
+.yp-gaps-fold {
+	margin-top: 0.1rem;
+}
+
+.yp-gaps-body {
+	display: grid;
+	gap: 0.4rem;
+	padding-top: 0.35rem;
+	font-size: 0.9rem;
+	color: var(--muted);
+	max-width: 58ch;
+}
+
+.yp-gaps-lead,
+.yp-gap-item {
+	margin: 0;
+}
+
+.yp-gap-item strong {
+	color: var(--ink);
+}

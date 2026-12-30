@@ -1,0 +1,276 @@
+/* Reading column, single-election layout, print/reduced-motion/forced-colors,
+   and zero-JS :has() state rules for YearsPicture.svelte. */
+
+/* Reading column beside (desktop) or below (phone) the picture */
+.yp-read {
+	min-width: 0;
+	border-top: 1px solid var(--arbo-border);
+	padding-top: 0.85rem;
+}
+
+@media (min-width: 60rem) {
+	.yp-read {
+		border-top: 0;
+		border-left: 1px solid var(--arbo-border);
+		padding: 0 0 0 1.5rem;
+	}
+}
+
+.yp-step {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	color: var(--muted);
+	font-size: 0.88rem;
+	margin-bottom: 0.65rem;
+}
+
+.yp-step-hint {
+	text-align: center;
+}
+
+.yp-step-btn {
+	flex: none;
+	min-width: var(--arbo-target);
+	min-height: var(--arbo-target);
+	border-radius: 999px;
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	font-family: inherit;
+	font-size: 1.35rem;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+	display: inline-grid;
+	place-items: center;
+}
+
+.yp-step-btn:hover:not(:disabled) {
+	background: var(--surface-2);
+}
+
+.yp-step-btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.yp-ro {
+	display: none;
+	min-width: 0;
+}
+
+.yp-ro-head {
+	display: grid;
+	gap: 0.15rem;
+}
+
+.yp-ro-head h3 {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 660;
+	color: var(--ink);
+}
+
+.yp-sub {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+}
+
+.yp-ro-wrap {
+	overflow-x: auto;
+	max-width: 100%;
+}
+
+.yp-ro-table {
+	width: 100%;
+	border-collapse: collapse;
+	margin-top: 0.45rem;
+	font-size: 0.92rem;
+}
+
+.yp-ro-table th,
+.yp-ro-table td {
+	padding: 0.38rem 0 0.38rem 0.45rem;
+	text-align: right;
+	border-bottom: 1px solid var(--arbo-hairline);
+	vertical-align: bottom;
+}
+
+.yp-ro-table tbody th {
+	text-align: left;
+	font-weight: 580;
+	padding-left: 0;
+	color: var(--ink);
+}
+
+.yp-ro-table thead th {
+	font-size: 0.78rem;
+	font-weight: 540;
+	color: var(--muted);
+	line-height: 1.35;
+	hyphens: auto;
+}
+
+.yp-col-party {
+	width: 1%;
+}
+
+.yp-col-sub {
+	display: block;
+	margin-top: 0.15rem;
+	font-size: 0.72rem;
+	font-weight: 480;
+}
+
+.yp-ro-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.38rem;
+}
+
+.yp-ro-own strong {
+	white-space: nowrap;
+}
+
+.yp-ro-chg {
+	display: block;
+	font-size: 0.76rem;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.yp-ro-ref {
+	white-space: nowrap;
+}
+
+.yp-ref-alias {
+	display: block;
+	font-size: 0.72rem;
+	color: var(--muted);
+}
+
+.yp-ro-more {
+	margin-top: 0.35rem;
+}
+
+/* Single-election view (Requirement 9) */
+.yp-single {
+	display: grid;
+	gap: 0.75rem;
+	min-width: 0;
+}
+
+.yp-single-sentence {
+	margin: 0;
+	font-size: 0.96rem;
+	color: var(--muted);
+}
+
+.yp-single-reading {
+	min-width: 0;
+	max-width: 36rem;
+}
+
+/* Contest inline switcher inside the history card */
+.yp-contest-line {
+	margin: 0;
+	font-size: 0.92rem;
+	color: var(--muted);
+}
+
+.yp-contest-line strong {
+	color: var(--ink);
+}
+
+@media (max-width: 24rem) {
+	.yp-plot {
+		grid-template-columns: minmax(0, 1fr) 5rem;
+	}
+
+	.yp-canvas {
+		margin-left: 2.05rem;
+	}
+
+	.yp-end {
+		font-size: 0.75rem;
+	}
+
+	.yp-ro-table {
+		font-size: 0.86rem;
+	}
+
+	.yp-ro-table th,
+	.yp-ro-table td {
+		padding-left: 0.25rem;
+	}
+
+	.yp-ro-table thead th {
+		font-size: 0.72rem;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.yp-s,
+	.yp-end {
+		transition: opacity 0.16s ease;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.yp-s,
+	.yp-end {
+		transition: none;
+	}
+}
+
+@media print {
+	.yp-root,
+	.yp-grid,
+	.yp-read,
+	.yp-ros {
+		display: block;
+	}
+
+	.yp-read {
+		border-left: 0;
+		padding-left: 0;
+		margin-top: 0.85rem;
+	}
+
+	.yp-ro-wrap {
+		overflow: visible;
+		break-inside: avoid;
+	}
+
+	.yp-ro-table {
+		break-inside: avoid;
+	}
+
+	.yp-step,
+	.yp-chips {
+		display: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.yp-ln {
+		stroke: CanvasText;
+	}
+
+	.yp-dot {
+		background: CanvasText;
+	}
+
+	.yp-opt > span,
+	.yp-step-btn {
+		border: 1px solid CanvasText;
+	}
+
+	.yp-opt:has(:checked) > span {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}

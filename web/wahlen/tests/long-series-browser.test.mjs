@@ -87,48 +87,36 @@ test("Review 2 L5: 16-election near-100% turnout panels and Start rows have zero
 
 	for (const width of [320, 1280]) {
 		await browser.setViewport(width, 900);
-		await browser.goto(`${server.origin}/wahlbeteiligung/`);
+		await browser.goto(`${server.origin}/verlauf/wahlbeteiligung/`);
 		const turnoutAudit = await browser.eval(`(() => {
 			const overlaps = [];
-			for (const panel of document.querySelectorAll("[data-turnout-view] .tp-panel")) {
-				const items = [...panel.querySelectorAll("span, strong, text")]
-					.filter((el) => {
-						const hasOwnText = [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim().length > 0);
-						return (
-							hasOwnText &&
-							!el.closest("[hidden], .sr-only") &&
-							getComputedStyle(el).visibility !== "hidden" &&
-							el.getClientRects().length > 0
-						);
-					})
-					.map((el) => ({ el, text: el.textContent.trim(), r: el.getBoundingClientRect() }))
-					.filter((b) => b.r.width > 1 && b.r.height > 1);
-				for (let i = 0; i < items.length; i++) {
-					for (let j = i + 1; j < items.length; j++) {
-						const a = items[i];
-						const b = items[j];
-						if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-						const overlapX = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-						const overlapY = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-						if (overlapX > 1 && overlapY > 2) {
-							overlaps.push([a.text, b.text]);
-						}
+			const ends = [...document.querySelectorAll("[data-turnout-view] .yp-end")]
+				.filter((el) => el.getClientRects().length > 0)
+				.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
+			for (let i = 0; i < ends.length; i++) {
+				for (let j = i + 1; j < ends.length; j++) {
+					const a = ends[i];
+					const b = ends[j];
+					const overlapX = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+					const overlapY = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+					if (overlapX > 1 && overlapY > 1) {
+						overlaps.push([a.text, b.text]);
 					}
 				}
 			}
-			const select = document.querySelector("[data-turnout-chart] [data-trend-select]");
+			const zoneCount = document.querySelectorAll("[data-turnout-chart] [data-yp-zone]").length;
 			return {
 				overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-				optionCount: select ? select.options.length : 0,
+				zoneCount,
 				overlaps,
 			};
 		})()`);
-		assert.equal(turnoutAudit.overflow, false, `16-election /wahlbeteiligung/ @ ${width}px must not overflow`);
-		assert.ok(turnoutAudit.optionCount >= 17, `Expected >= 17 steps @ ${width}px, got ${turnoutAudit.optionCount}`);
+		assert.equal(turnoutAudit.overflow, false, `16-election /verlauf/wahlbeteiligung/ @ ${width}px must not overflow`);
+		assert.ok(turnoutAudit.zoneCount >= 16, `Expected >= 16 year zones @ ${width}px, got ${turnoutAudit.zoneCount}`);
 		assert.deepEqual(
 			turnoutAudit.overlaps,
 			[],
-			`16-election /wahlbeteiligung/ @ ${width}px has overlapping panel text: ${JSON.stringify(turnoutAudit.overlaps)}`,
+			`16-election /verlauf/wahlbeteiligung/ @ ${width}px has overlapping end labels: ${JSON.stringify(turnoutAudit.overlaps)}`,
 		);
 
 		await browser.goto(`${server.origin}/`);

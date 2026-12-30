@@ -14,8 +14,10 @@ import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 
 function extractPanelShapes(html) {
 	const out = new Map();
-	for (const m of html.matchAll(/data-trend-panel="([^"]+)"[\s\S]*?data-marker-shape="([^"]+)"/g)) {
-		out.set(m[1], m[2]);
+	for (const m of html.matchAll(/<label\b[^>]*class="[^"]*yp-opt[^"]*"[^>]*>([\s\S]*?)<\/label>/g)) {
+		const key = m[1].match(/data-yp-party-key="([^"]+)"/)?.[1];
+		const shape = m[1].match(/data-marker-shape="([^"]+)"/)?.[1];
+		if (key && shape) out.set(key, shape);
 	}
 	return out;
 }

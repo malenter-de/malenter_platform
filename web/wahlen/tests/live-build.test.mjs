@@ -41,6 +41,40 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 		"Missing 301 HTTPS RewriteRule keeping path and query",
 	);
 
+	// Retired turnout & single-year history routes redirect cleanly (NE preserves # fragments).
+	assert.ok(
+		htaccess.includes("RewriteRule ^wahlbeteiligung/?$ /verlauf/wahlbeteiligung/ [R=301,L]"),
+		"Missing 301 redirect /wahlbeteiligung/ -> /verlauf/wahlbeteiligung/",
+	);
+	assert.ok(
+		htaccess.includes("RewriteRule ^en/turnout/?$ /en/history/turnout/ [R=301,L]"),
+		"Missing 301 redirect /en/turnout/ -> /en/history/turnout/",
+	);
+	assert.ok(
+		htaccess.includes(
+			"RewriteRule ^verlauf/bundestag/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /verlauf/bundestag/#alle-$1 [R=301,NE,L]",
+		),
+		"Missing 301 NE redirect for /verlauf/bundestag/<year>/",
+	);
+	assert.ok(
+		htaccess.includes(
+			"RewriteRule ^verlauf/bundestag/(erststimme|zweitstimme|ergebnis)/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /verlauf/bundestag/$1/#alle-$2 [R=301,NE,L]",
+		),
+		"Missing 301 NE redirect for /verlauf/bundestag/<contest>/<year>/",
+	);
+	assert.ok(
+		htaccess.includes(
+			"RewriteRule ^en/history/federal/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /en/history/federal/#all-$1 [R=301,NE,L]",
+		),
+		"Missing 301 NE redirect for /en/history/federal/<year>/",
+	);
+	assert.ok(
+		htaccess.includes(
+			"RewriteRule ^en/history/federal/(first-vote|second-vote|result)/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /en/history/federal/$1/#all-$2 [R=301,NE,L]",
+		),
+		"Missing 301 NE redirect for /en/history/federal/<contest>/<year>/",
+	);
+
 	// MIME, cache, and CORS rules (including .yaml, /llms.txt, and /daten/wahlen/<label>/).
 	assert.match(htaccess, /AddDefaultCharset utf-8/i);
 	assert.match(htaccess, /AddType "text\/calendar; charset=utf-8" \.ics/);

@@ -1,19 +1,7 @@
-// German interface text for folded history changes table and places strip chart.
+// German interface text for the places strip chart.
 // Written in short, neutral "du" form matching the rest of the portal.
 
 export const chartsDe = {
-	readoutNoChange: "–",
-	glSlotNew: "neu",
-	glSlotReturned: "wieder dabei",
-	glSlotNotStated: "keine Angabe",
-	glReasonsHeading: "Warum einzelne Wahlen keinen Vergleich haben",
-	changesTableToggle: "Veränderungen von Wahl zu Wahl als Tabelle aufklappen",
-	changesTableHeading: "Veränderungen von Wahl zu Wahl",
-	changesTableLead: "Veränderung in Prozentpunkten und Stimmen gegenüber der jeweils vorherigen Wahl.",
-	changesTableComparedSub: "ggü. {year}",
-	changesCsvDownload: "Veränderungen als CSV herunterladen",
-	changesCsvPointsUnit: "Pp.",
-	changesCsvVotesUnit: "Stimmen",
 	stripHeading: "So verschieden haben die Orte gewählt",
 	stripDotAria: "{place} hervorheben: {party} {share}",
 	stripLegendDot: "ein Ort",
