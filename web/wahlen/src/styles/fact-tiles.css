@@ -1,0 +1,118 @@
+/* Four glanceable fact tiles for Start, Election, and Place result cards. */
+
+.ft-grid {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.55rem;
+}
+
+.ft-grid[data-tile-count="1"] {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 48rem) {
+	.ft-grid[data-tile-count="4"] {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+
+	.ft-grid[data-tile-count="3"] {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+/* Reflow cleanly to 1 column at very narrow viewports or 200% text scaling. */
+@media (max-width: 21rem) {
+	.ft-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.ft-tile {
+	margin: 0;
+	padding: 0.65rem 0.8rem;
+	background: var(--surface-2);
+	border: 1px solid var(--arbo-hairline);
+	border-radius: var(--radius);
+	display: grid;
+	align-content: start;
+	gap: 0.16rem;
+	min-width: 0;
+}
+
+.ft-label {
+	margin: 0;
+	font-size: 0.78rem;
+	font-weight: 560;
+	line-height: 1.3;
+	color: var(--muted);
+}
+
+.ft-value {
+	margin: 0;
+	font-size: clamp(1.05rem, 1.8vw, 1.25rem);
+	font-weight: 680;
+	line-height: 1.2;
+	color: var(--ink);
+	overflow-wrap: break-word;
+}
+
+.ft-parties {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.25rem;
+}
+
+.ft-party {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 0.35rem;
+	min-width: 0;
+}
+
+.ft-sep {
+	margin-inline-end: -0.2rem;
+	font-weight: 500;
+	color: var(--muted);
+}
+
+.ft-dot {
+	flex: none;
+	align-self: center;
+	width: 0.56rem;
+	height: 0.56rem;
+	border-radius: 2px;
+	background: var(--wa-party-color);
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+
+.ft-sub {
+	margin: 0;
+	font-size: 0.82rem;
+	line-height: 1.35;
+	color: var(--muted);
+	overflow-wrap: break-word;
+}
+
+@media print {
+	.ft-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.ft-tile {
+		break-inside: avoid;
+	}
+}
+
+@media (forced-colors: active) {
+	.ft-tile {
+		border: 1px solid CanvasText;
+	}
+
+	.ft-dot {
+		forced-color-adjust: none;
+		border: 1px solid CanvasText;
+	}
+}

@@ -263,16 +263,14 @@ test("M1: buildTurnoutViewModel exposes reference turnout and polling-card share
 	}
 });
 
-test("M2: buildHomeTurnoutSummary omits reference when latest election has no reference (never falls back to older election)", async () => {
-	const { catalogue, turnoutHistory, detailsBySlug } = await loadFixture();
-	detailsBySlug.set("bundestagswahl-2021", withGermanyRef(detailsBySlug.get("bundestagswahl-2021"), 76.4, 47.3));
-	detailsBySlug.set("bundestagswahl-2025", { ...detailsBySlug.get("bundestagswahl-2025"), references: [] });
-
-	const summary = buildHomeTurnoutSummary(turnoutHistory, "de", { catalogue, detailsBySlug });
+test("Start turnout bar uses the latest full-basis election ('82 von 100') and omits ballot-box-only kinds", async () => {
+	const { turnoutHistory } = await loadFixture();
+	const summary = buildHomeTurnoutSummary(turnoutHistory, "de");
 	const fedRow = summary.rows.find((r) => r.kind === "federal");
 	assert.ok(fedRow);
 	assert.equal(fedRow.lastYear, "2025");
-	assert.equal(fedRow.refText, null, `2025 has no reference, got "${fedRow.refText}"`);
+	assert.equal(fedRow.of100Text, "82 von 100");
+	assert.equal(fedRow.barWidthPct, 82);
 });
 
 test("Decisions #7: turnout break note is emitted ONLY when a point is drawn on BOTH sides of the break", async () => {
@@ -587,7 +585,7 @@ function turnoutPoint(year, turnout) {
 	};
 }
 
-test("a ballot-box figure between two full ones is a gap, in the turnout panel and in the row on Start", async () => {
+test("a ballot-box figure between two full ones is a gap in the turnout panel", async () => {
 	const { catalogue } = await loadFixture();
 	const points = [
 		turnoutPoint(2009, { turnout_percent: 70 }),
@@ -600,11 +598,12 @@ test("a ballot-box figure between two full ones is a gap, in the turnout panel a
 		panel.shareGeometry.ownPoints.map((p) => p.value),
 		[70, null, 72],
 	);
-	const [row] = buildHomeTurnoutSummary(history, "de", { catalogue }).rows;
-	assert.equal(row.sparkline.ownPoints.length, 2, "Start must draw the two full figures only");
+	const [row] = buildHomeTurnoutSummary(history, "de").rows;
+	assert.equal(row.lastYear, "2019");
+	assert.equal(row.barWidthPct, 72);
 });
 
-test("an election without a figure for the larger area interrupts that area's line", async () => {
+test("an election without a figure for the larger area interrupts that area's line in the turnout panel", async () => {
 	const { catalogue, detailsBySlug } = await loadFixture();
 	const [anyDetail] = detailsBySlug.values();
 	const points = [2009, 2014, 2019].map((year) => turnoutPoint(year, { turnout_percent: 70 }));
@@ -620,26 +619,4 @@ test("an election without a figure for the larger area interrupts that area's li
 		[[60, null, 62]],
 		"the panel must not bridge 2014",
 	);
-	const [row] = buildHomeTurnoutSummary(history, "de", { catalogue, detailsBySlug: details }).rows;
-	assert.deepEqual(row.sparkline.refSegments, [], "Start must not bridge 2014");
-	assert.equal(row.sparkline.refIsolatedPoints.length, 2);
-});
-
-test("the legend on Start names every larger area whose line is drawn", async () => {
-	const { catalogue, detailsBySlug } = await loadFixture();
-	const [anyDetail] = detailsBySlug.values();
-	const inState = structuredClone(withGermanyRef(anyDetail, 60, null));
-	inState.references[0].area = { key: "state-91", name: { de: "Musterland", en: "Sampleland" } };
-	const history = {
-		series: [
-			{ kind: "federal", points: [turnoutPoint(2009, { turnout_percent: 70 })] },
-			{ kind: "state", points: [turnoutPoint(2014, { turnout_percent: 60 })] },
-		],
-	};
-	const details = new Map([
-		["europawahl-2009", withGermanyRef(anyDetail, 60, null)],
-		["europawahl-2014", inState],
-	]);
-	const summary = buildHomeTurnoutSummary(history, "de", { catalogue, detailsBySlug: details });
-	assert.deepEqual(summary.referenceAreaNames, ["Deutschland", "Musterland"]);
 });

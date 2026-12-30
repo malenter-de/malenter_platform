@@ -101,7 +101,7 @@ test("Req 6 & P1 Req 4: Start page shows place picker inside latest card + compa
 	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/seefeld\/"/);
 	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/erlenhagen-mitte\/"/);
 	assert.match(homeDe, /data-home-turnout-card[\s\S]*data-home-turnout-rows/);
-	assert.match(homeDe, /data-home-turnout-row="federal"[\s\S]*82,0/);
+	assert.match(homeDe, /data-home-turnout-row="federal"[\s\S]*82 von 100/);
 	assert.match(homeDe, /href="\/wahlbeteiligung\/"/);
 
 	const homeEn = await readFile(path.join(distDir, "en/index.html"), "utf8");
@@ -431,8 +431,8 @@ test("Places M1: Start turnout rows list full-turnout kinds and omitted note, hi
 			"de",
 			"index.html",
 			[
-				["federal", "Bundestag", "82,0 %", "2025"],
-				["municipal_council", "Gemeinde", "50,0 %", "2023"],
+				["federal", "Bundestagswahl", "82 von 100", "2025"],
+				["municipal_council", "Gemeindewahl", "50 von 100", "2023"],
 			],
 			"Europawahl",
 		],
@@ -440,8 +440,8 @@ test("Places M1: Start turnout rows list full-turnout kinds and omitted note, hi
 			"en",
 			"en/index.html",
 			[
-				["federal", "Federal", "82.0%", "2025"],
-				["municipal_council", "Municipal council", "50.0%", "2023"],
+				["federal", "Federal election", "82 in 100", "2025"],
+				["municipal_council", "Municipal council election", "50 in 100", "2023"],
 			],
 			"European election",
 		],

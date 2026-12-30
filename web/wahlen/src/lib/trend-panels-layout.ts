@@ -122,22 +122,6 @@ export interface TrendShareLayoutOptions {
 	readonly forceScaleMax?: number;
 }
 
-export interface TurnoutSparklineRowInput {
-	readonly id: string;
-	readonly ownPoints: readonly TrendPointGeometryInput[];
-	readonly referencePoints?: readonly TrendPointGeometryInput[];
-}
-
-export interface LayoutTurnoutSparkline {
-	readonly id: string;
-	readonly viewBox: string;
-	readonly gridYs: readonly number[];
-	readonly ownSegments: readonly string[];
-	readonly ownPoints: readonly LayoutTrendPoint[];
-	readonly refSegments: readonly string[];
-	readonly refIsolatedPoints: readonly LayoutTrendPoint[];
-}
-
 /** Order ISO dates chronologically for visual X-axis placement (zero arithmetic in callers). */
 export function sortDatesChronologically(dates: readonly string[]): string[] {
 	return [...new Set(dates)].sort((a, b) => parseIsoDateUtc(a) - parseIsoDateUtc(b));

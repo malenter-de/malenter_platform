@@ -1,7 +1,9 @@
-// Pure zero-arithmetic view-model builder for PartyRows.svelte (Concept 3.1, 3.8, 3.9).
-// Combines each party's share, votes, change against the previous election,
-// municipality mark (on place pages), larger reference area mark(s), folded rest,
-// vanished parties, counting basis, and optional desktop history sparkline.
+// Pure zero-arithmetic view-model builder for PartyRows (P2):
+// - Party rows with one chosen comparison (native radio group), zero-JS default.
+// - Start & Election: previous election first, then comparable reference areas.
+// - Place: municipality first, then comparable reference areas, then previous election.
+// - A comparison on a different counting basis is never offered.
+// - One tick on the bar, one comparison figure beside it.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -11,156 +13,230 @@ import type {
 	ElectionDetail,
 	ElectionRef,
 	ElectionReference,
-	History,
 	OptionResult,
 	Party,
-	Text,
 } from "./api/client.ts";
 import { buildCountingBasisModel, type CountingBasisModel, extractBallotBoxExamplePair } from "./counting-basis.ts";
 import { buildVanishedSentence, resolveComparisonRefLabel, type SentenceModel } from "./finding-sentences.ts";
-import { formatCount, formatSharePercent, formatSignedCount, formatSignedDecimal, isoYear } from "./format.ts";
+import { formatCount, formatPercent, formatSharePercent, formatSignedCount, formatSignedDecimal } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
-import type { PartyRowGeometryInput, ReferenceMarkShape } from "./party-rows-layout.ts";
-import { isNewPartyReason, isPlainNewPartyReason } from "./series-tables.ts";
+import {
+	type BarScaleMax,
+	computePartyRowsLayout,
+	type PartyRowGeometryInput,
+	type PartyRowsLayout,
+} from "./party-rows-layout.ts";
+import { isNewPartyReason } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 
-export interface PartyRowReferenceDisplay {
-	readonly areaKey: string;
-	readonly areaName: string;
-	readonly shape: ReferenceMarkShape;
-	readonly label: string;
-	readonly value: number;
+export type ComparisonModeKind = "previous" | "municipality" | "reference";
+
+export interface PartyComparisonMode {
+	readonly id: string;
+	readonly kind: ComparisonModeKind;
+	readonly radioLabel: string;
+	readonly captionText: string;
+	readonly allianceNote: string | null;
+	readonly allianceNoteSegments?: readonly TermTextSegment[];
 }
 
-export interface PartyRowReasonItem {
-	readonly key: string;
-	readonly partyLabels: readonly string[];
-	readonly isShared: boolean;
-	readonly reason: string;
-	readonly reasonSegments?: readonly TermTextSegment[];
+export interface PartyRowComparisonCell {
+	readonly status: "value" | "votes_only" | "new" | "not_stated" | "none";
+	readonly primaryText: string;
+	readonly secondaryText: string | null;
+	readonly tickValue: number | null;
+	readonly srText: string;
 }
-
-export type PartyRowChangeStatus = "value" | "new" | "not_stated" | "votes_only" | "none";
 
 export interface PartyRowItem {
 	readonly id: string;
 	readonly shortName: string;
 	readonly fullName: string;
+	readonly isAbbreviated: boolean;
 	readonly colourClass: string;
-	readonly folded: boolean;
-	readonly sharePercent: number | null;
+	readonly shareValue: number | null;
 	readonly shareText: string;
-	readonly votesLine: string;
-	readonly municipalityText: string | null;
-	readonly municipalityValue: number | null;
-	readonly referenceItems: readonly PartyRowReferenceDisplay[];
-	readonly changeStatus: PartyRowChangeStatus;
-	readonly changePrimary: string;
-	readonly changeSecondary: string;
-	readonly changeSrUnit: string;
-	readonly changeValue: number | null;
-	readonly geometry: PartyRowGeometryInput;
+	readonly votesText: string;
+	readonly comparisons: readonly PartyRowComparisonCell[];
+	readonly folded: boolean;
 }
 
-export interface PartyRowsLegendArea {
-	readonly areaKey: string;
-	readonly name: string;
-	readonly shape: ReferenceMarkShape;
-}
-
-export interface PartyRowsSparklineRefArea {
-	readonly areaKey: string;
-	readonly name: string;
-	readonly style: "dotted" | "dashed";
-	readonly legendText: string;
+export interface UncomparedOptionNote {
+	readonly optionName: string;
+	readonly reason: string;
+	readonly reasonSegments?: readonly TermTextSegment[];
 }
 
 export interface PartyRowsModel {
-	readonly heading: string;
+	readonly idPrefix: string;
+	readonly barScaleMax: BarScaleMax;
+	readonly layout: PartyRowsLayout;
 	readonly countingBasis: CountingBasisModel;
-	readonly hasComparison: boolean;
-	readonly changeMode: "points" | "count";
-	readonly colShareLabel: string;
-	readonly colShareSegments?: readonly TermTextSegment[];
-	readonly colChangeLabel: string;
-	readonly colSparklineLabel: string | null;
-	readonly hasSparklines: boolean;
-	readonly timelineDates: readonly string[];
-	readonly hasMunicipalityMark: boolean;
-	readonly municipalityLegendLabel: string | null;
-	readonly referenceAreas: readonly PartyRowsLegendArea[];
-	readonly sparklineReferenceAreas: readonly PartyRowsSparklineRefArea[];
-	readonly visibleRows: readonly PartyRowItem[];
-	readonly foldedRows: readonly PartyRowItem[];
-	readonly foldedSummary: string;
-	readonly foldedAriaLabel: string;
-	readonly vanishedSentence: SentenceModel | null;
-	readonly noComparisonReason: string | null;
-	readonly noComparisonReasonSegments?: readonly TermTextSegment[];
-	readonly uncomparedReasons: readonly PartyRowReasonItem[];
-	readonly foldedUncomparedReasons: readonly PartyRowReasonItem[];
-	readonly referencesReason: string | null;
-	readonly referencesReasonSegments?: readonly TermTextSegment[];
-	readonly showPpFold: boolean;
-	readonly ppFoldSegments?: readonly TermTextSegment[];
 	readonly votesPerVoterNote: string | null;
 	readonly votesPerVoterSegments?: readonly TermTextSegment[];
+	readonly hasPreviousComparison: boolean;
+	readonly comparisonModes: readonly PartyComparisonMode[];
+	readonly noComparisonReason: string | null;
+	readonly noComparisonSegments?: readonly TermTextSegment[];
+	readonly referencesReason: string | null;
+	readonly referencesReasonSegments?: readonly TermTextSegment[];
+	readonly visibleRows: readonly PartyRowItem[];
+	readonly foldedRows: readonly PartyRowItem[];
+	readonly foldedSummary: string | null;
+	readonly uncomparedReasons: readonly UncomparedOptionNote[];
+	readonly foldedUncomparedReasons: readonly UncomparedOptionNote[];
+	readonly vanishedSentence: SentenceModel | null;
+	readonly showPpFold: boolean;
+	readonly ppFoldSegments?: readonly TermTextSegment[];
 }
 
-function pickNoComparisonReason(options: readonly OptionResult[], locale: Locale): string {
-	let firstFallback: string | null = null;
-	for (const opt of options) {
-		if (!opt.comparison.reason) continue;
-		const text = opt.comparison.reason[locale];
-		if (!isNewPartyReason(opt.comparison.reason)) return text;
-		firstFallback ??= text;
-	}
-	return firstFallback ?? copy[locale].findings.rows.noComparisonFallback;
-}
-
-function resolveComparedSlug(contest: ContestResult): string | null {
-	if (contest.findings?.compared_with) return contest.findings.compared_with;
-	const slugs = new Set<string>();
-	for (const opt of contest.options) {
-		if (opt.comparison.points !== null || opt.comparison.votes !== null) {
-			if (opt.comparison.with) slugs.add(opt.comparison.with);
-		}
-	}
-	if (slugs.size === 1) return [...slugs][0];
-	return null;
-}
-
-function formatVotesText(votes: number | null, locale: Locale): string {
+function formatVotesUnit(votes: number | null, locale: Locale): string {
 	const te = copy[locale].election;
 	if (votes === null) return te.notReported;
 	const unit = votes === 1 ? te.voteSingular : te.votesUnit;
 	return `${formatCount(votes, locale)}\u00A0${unit}`;
 }
 
-function formatSignedVotesText(votes: number, locale: Locale): string {
+function formatSignedVotes(votes: number, locale: Locale): string {
 	const te = copy[locale].election;
 	const unit = votes === 1 || votes === -1 ? te.voteSingular : te.votesUnit;
 	return `${formatSignedCount(votes, locale)}\u00A0${unit}`;
 }
 
-/** Build the unified PartyRowsModel for Start, Election, and Place result views. */
+function formatShortName(opt: OptionResult): string {
+	return opt.printed_short ?? opt.printed_name;
+}
+
+function hasExtraNewContext(reason: { de: string; en: string }): boolean {
+	return /[;:,()]/.test(reason.de) || /[;:,()]/.test(reason.en);
+}
+
+function collectNoComparisonReason(contest: ContestResult, locale: Locale): string {
+	let firstFallback: string | null = null;
+	for (const opt of contest.options) {
+		const r = opt.comparison?.reason;
+		if (!r) continue;
+		if (!isNewPartyReason(r)) return r[locale];
+		if (firstFallback === null) firstFallback = r[locale];
+	}
+	if (contest.findings?.change_reason) return contest.findings.change_reason[locale];
+	return firstFallback ?? copy[locale].findings.rows.noComparisonFallback;
+}
+
+function buildPreviousCell(opt: OptionResult, refLabel: string | null, locale: Locale): PartyRowComparisonCell {
+	const fr = copy[locale].findings.rows;
+	const cmp = opt.comparison;
+
+	if (cmp && cmp.points !== null) {
+		const signed = formatSignedDecimal(cmp.points, locale);
+		const prevShare = cmp.previous_share_percent ?? null;
+		const secondaryText = prevShare !== null ? fill(fr.cmpShareSub, { share: formatPercent(prevShare, locale) }) : null;
+		const srPoints = refLabel ? fill(fr.srPointsSince, { ref: refLabel }) : fr.srPointsPlain;
+		const srShare = prevShare !== null ? `, ${formatPercent(prevShare, locale)}` : "";
+		return {
+			status: "value",
+			primaryText: signed,
+			secondaryText,
+			tickValue: prevShare,
+			srText: `${signed} ${srPoints}${srShare}`,
+		};
+	}
+
+	if (cmp && cmp.votes !== null) {
+		const signed = formatSignedVotes(cmp.votes, locale);
+		return {
+			status: "votes_only",
+			primaryText: signed,
+			secondaryText: null,
+			tickValue: null,
+			srText: signed,
+		};
+	}
+
+	if (cmp && isNewPartyReason(cmp.reason)) {
+		const sub = refLabel ? fill(fr.newSubSince, { ref: refLabel }) : fr.newSubPlain;
+		return {
+			status: "new",
+			primaryText: fr.newWord,
+			secondaryText: null,
+			tickValue: null,
+			srText: `${fr.newWord}, ${sub}`,
+		};
+	}
+
+	if (cmp?.reason) {
+		return {
+			status: "not_stated",
+			primaryText: "–",
+			secondaryText: null,
+			tickValue: null,
+			srText: fr.noComparisonWord,
+		};
+	}
+
+	return {
+		status: "none",
+		primaryText: "–",
+		secondaryText: null,
+		tickValue: null,
+		srText: fr.noComparisonWord,
+	};
+}
+
+function buildAreaCell(opt: OptionResult, areaKey: string, areaName: string, locale: Locale): PartyRowComparisonCell {
+	const fr = copy[locale].findings.rows;
+	const shortName = formatShortName(opt);
+	const ag = opt.against?.find((a) => a.area_key === areaKey);
+
+	if (ag && ag.share_percent !== null) {
+		const shareText = formatPercent(ag.share_percent, locale);
+		const aliasName = ag.name && ag.name !== shortName ? ag.name : null;
+		const primaryText = ag.points !== null ? formatSignedDecimal(ag.points, locale) : shareText;
+		const secondaryText =
+			ag.points !== null
+				? aliasName
+					? fill(fr.cmpAliasShareSub, { alias: aliasName, share: shareText })
+					: fill(fr.cmpShareSub, { share: shareText })
+				: aliasName;
+		const aliasSr = aliasName ? ` ${aliasName}` : "";
+		const srText =
+			ag.points !== null
+				? `${primaryText} ${fr.srPointsPlain}, ${areaName}${aliasSr} ${shareText}`
+				: `${areaName}${aliasSr} ${shareText}`;
+		return {
+			status: "value",
+			primaryText,
+			secondaryText,
+			tickValue: ag.share_percent,
+			srText,
+		};
+	}
+
+	return {
+		status: "not_stated",
+		primaryText: "–",
+		secondaryText: null,
+		tickValue: null,
+		srText: fr.noComparisonWord,
+	};
+}
+
+/** Build the complete PartyRows view model and its shared bar-and-tick geometry. */
 export function buildPartyRowsModel(params: {
 	readonly contest: ContestResult;
 	readonly areaName: string;
 	readonly areaArs: string;
 	readonly references: readonly ElectionReference[];
-	readonly referencesReason?: Text | null;
+	readonly referencesReason?: { de: string; en: string } | null;
 	readonly parties: readonly Party[];
 	readonly elections: readonly ElectionRef[];
 	readonly currentDate: string;
 	readonly locale: Locale;
 	readonly isPlaceResult?: boolean;
-	readonly detail?: ElectionDetail;
-	readonly history?: History;
 	readonly showPpFold?: boolean;
-	readonly showReferencesReason?: boolean;
 	readonly termTracker?: PageTermTracker;
-	readonly skipBasisBoxTerms?: boolean;
+	readonly detail?: ElectionDetail;
+	readonly idPrefix?: string;
 }): PartyRowsModel {
 	const {
 		contest,
@@ -173,428 +249,244 @@ export function buildPartyRowsModel(params: {
 		currentDate,
 		locale,
 		isPlaceResult = false,
-		detail,
-		history,
 		showPpFold = false,
-		showReferencesReason = true,
 		termTracker,
-		skipBasisBoxTerms = false,
+		detail,
+		idPrefix,
 	} = params;
 
 	const t = copy[locale];
 	const fr = t.findings.rows;
 	const partyMap = indexParties(parties);
+	const options = contest.options;
 
-	const hasComparison = contest.options.some((o) => o.comparison.points !== null || o.comparison.votes !== null);
-	const hasPoints = contest.options.some((o) => o.comparison.points !== null);
-	const changeMode: "points" | "count" = hasPoints ? "points" : "count";
-	const comparedSlug = resolveComparedSlug(contest);
-	const comparedRefLabel = resolveComparisonRefLabel(comparedSlug, currentDate, elections, locale);
+	const hasPreviousComparison =
+		contest.findings?.change_state === "compared" ||
+		options.some((o) => o.comparison && (o.comparison.points !== null || o.comparison.votes !== null));
+	const comparedWith =
+		contest.findings?.compared_with ?? options.find((o) => o.comparison?.with)?.comparison?.with ?? null;
+	const refLabel = resolveComparisonRefLabel(comparedWith, currentDate, elections, locale);
 
-	const heading =
-		hasComparison && comparedRefLabel ? fill(fr.headingWithChange, { ref: comparedRefLabel }) : fr.headingPlain;
-	const colChangeLabel =
-		changeMode === "points"
-			? comparedRefLabel
-				? fill(fr.colChangeSince, { ref: comparedRefLabel })
-				: fr.colChangePlain
-			: comparedRefLabel
-				? fill(fr.colChangeVotesSince, { ref: comparedRefLabel })
-				: fr.colChangeVotesPlain;
-	const srPointsUnit = comparedRefLabel ? fill(fr.srPointsSince, { ref: comparedRefLabel }) : fr.srPointsPlain;
+	// Check which areas actually have comparable same-basis values in `against`.
+	const hasMunicipalityComparison =
+		isPlaceResult && options.some((o) => o.against?.some((a) => a.area_key === areaArs && a.share_percent !== null));
 
-	// Discover larger reference areas that actually carry values on this contest,
-	// preserving the order declared by the answer's `references[]`.
-	const refByKey = new Map(references.map((r) => [r.area.key, r]));
-	const seenRefKeys = new Set<string>();
-	for (const opt of contest.options) {
-		for (const ag of opt.against ?? []) {
-			if (ag.area_key === areaArs || ag.share_percent === null) continue;
-			if (refByKey.has(ag.area_key)) seenRefKeys.add(ag.area_key);
-		}
-	}
-	const referenceAreas: PartyRowsLegendArea[] = [];
+	const activeReferenceAreas: { readonly ref: ElectionReference; readonly allianceNote: string | null }[] = [];
+	const allianceNotesForBasis: string[] = [];
+	const seenAlliance = new Set<string>();
+
 	for (const ref of references) {
-		if (!seenRefKeys.has(ref.area.key)) continue;
-		referenceAreas.push({
-			areaKey: ref.area.key,
-			name: ref.area.name[locale],
-			shape: referenceAreas.length === 0 ? "triangle" : "diamond",
+		const hasComparable = options.some((o) =>
+			o.against?.some((a) => a.area_key === ref.area.key && a.share_percent !== null),
+		);
+		if (!hasComparable) continue;
+
+		let modeAlliance: string | null = null;
+		for (const opt of options) {
+			const ag = opt.against?.find((a) => a.area_key === ref.area.key);
+			if (ag?.reason) {
+				modeAlliance = ag.reason[locale];
+				break;
+			}
+		}
+		if (!modeAlliance && ref.reason) {
+			modeAlliance = ref.reason[locale];
+		}
+		if (modeAlliance && !seenAlliance.has(modeAlliance)) {
+			seenAlliance.add(modeAlliance);
+			allianceNotesForBasis.push(modeAlliance);
+		}
+		activeReferenceAreas.push({ ref, allianceNote: modeAlliance });
+	}
+
+	// Build ordered comparison modes:
+	// - Place: municipality first, then reference areas, then previous election.
+	// - Start & Election: previous election first, then reference areas.
+	const comparisonModes: PartyComparisonMode[] = [];
+	const modeBuilders: ((opt: OptionResult) => PartyRowComparisonCell)[] = [];
+
+	const addPreviousMode = () => {
+		if (!hasPreviousComparison) return;
+		comparisonModes.push({
+			id: "previous",
+			kind: "previous",
+			radioLabel: refLabel ? fill(fr.cmpModeElection, { ref: refLabel }) : fr.cmpModePrevPlain,
+			captionText: refLabel ? fill(fr.cmpCapPrevious, { ref: refLabel }) : fr.cmpCapPreviousPlain,
+			allianceNote: null,
 		});
-	}
-	const legendAreaByKey = new Map(referenceAreas.map((a) => [a.areaKey, a]));
+		modeBuilders.push((opt) => buildPreviousCell(opt, refLabel, locale));
+	};
 
-	// Collect alliance explanations (such as CDU/CSU) from the answer wherever an
-	// option's comparison uses a combined alliance name differing from its ballot name.
-	const allianceNotes: string[] = [];
-	for (const opt of contest.options) {
-		const shortName = opt.printed_short ?? opt.printed_name;
-		for (const ag of opt.against ?? []) {
-			if (ag.area_key === areaArs || ag.share_percent === null) continue;
-			if (ag.name && ag.name !== shortName) {
-				if (ag.reason) {
-					allianceNotes.push(ag.reason[locale]);
-				} else {
-					const ref = refByKey.get(ag.area_key);
-					if (ref?.reason) allianceNotes.push(ref.reason[locale]);
-				}
-			}
-		}
-	}
+	const addMunicipalityMode = () => {
+		if (!hasMunicipalityComparison) return;
+		comparisonModes.push({
+			id: `area-${areaArs}`,
+			kind: "municipality",
+			radioLabel: areaName,
+			captionText: fill(fr.cmpCapArea, { area: areaName }),
+			allianceNote: null,
+		});
+		modeBuilders.push((opt) => buildAreaCell(opt, areaArs, areaName, locale));
+	};
 
-	const examplePair = extractBallotBoxExamplePair(detail, contest, locale);
-	const countingBasis = buildCountingBasisModel({
-		basis: contest.turnout.basis,
-		municipalityName: areaName,
-		referenceAreaNames: referenceAreas.map((a) => a.name),
-		examplePair,
-		allianceNotes,
-		locale,
-		termTracker: skipBasisBoxTerms ? undefined : termTracker,
-	});
-
-	// Optional desktop sparklines (Election page only, when history holds >= 3 elections for this contest).
-	const sparkSeriesByParty = new Map<
-		string,
-		{
-			points: readonly { date: string; value: number | null; joined: boolean }[];
-			refLines: readonly {
-				areaKey: string;
-				points: readonly { date: string; value: number | null; joined: boolean }[];
-			}[];
-		}
-	>();
-	const sparkRefAliasesByParty = new Map<string, Map<string, Set<string>>>();
-	let timelineDates: string[] = [];
-	let colSparklineLabel: string | null = null;
-	if (history && (contest.kind === "first_vote" || contest.kind === "second_vote" || contest.kind === "single")) {
-		const matchingSeries = history.series.filter((s) => s.contest === contest.kind);
-		const dateSet = new Set<string>();
-		for (const s of matchingSeries) {
-			for (const pt of s.points) {
-				if (pt.share_percent !== null) dateSet.add(pt.date);
-			}
-		}
-		if (dateSet.size >= 3) {
-			timelineDates = history.turnout.points.map((p) => p.date).filter((d) => dateSet.has(d));
-			if (timelineDates.length >= 3) {
-				const firstYear = isoYear(timelineDates[0]);
-				const lastYear = isoYear(timelineDates.at(-1) ?? timelineDates[0]);
-				colSparklineLabel = fill(fr.colSparkline, { from: firstYear, to: lastYear });
-				for (const s of matchingSeries) {
-					const aliasMap = new Map<string, Set<string>>();
-					const refLines = history.reference_series
-						.map((rs) => {
-							const matchRef = rs.series.find(
-								(item) => item.contest === contest.kind && item.party.key === s.party.key,
-							);
-							if (!matchRef) return null;
-							const aliases = new Set<string>();
-							for (const p of matchRef.points) {
-								if (p.share_percent !== null && p.printed_name && p.printed_name !== s.party.short_name) {
-									aliases.add(p.printed_name);
-								}
-							}
-							if (aliases.size > 0) aliasMap.set(rs.area.key, aliases);
-							return {
-								areaKey: rs.area.key,
-								points: matchRef.points.map((p) => ({
-									date: p.date,
-									value: p.share_percent,
-									joined: p.joined,
-								})),
-							};
-						})
-						.filter((item): item is NonNullable<typeof item> => item !== null);
-					if (aliasMap.size > 0) sparkRefAliasesByParty.set(s.party.key, aliasMap);
-					sparkSeriesByParty.set(s.party.key, {
-						points: s.points.map((p) => ({ date: p.date, value: p.share_percent, joined: p.joined })),
-						refLines,
-					});
-				}
-			}
-		}
-	}
-
-	const reasonAcc = new Map<string, { reason: string; partyLabels: string[] }>();
-	const foldedReasonAcc = new Map<string, { reason: string; partyLabels: string[] }>();
-	const recordReason = (partyLabel: string, reasonText: string, folded: boolean) => {
-		const target = folded ? foldedReasonAcc : reasonAcc;
-		const existing = target.get(reasonText);
-		if (existing) {
-			if (!existing.partyLabels.includes(partyLabel)) existing.partyLabels.push(partyLabel);
-		} else {
-			target.set(reasonText, { reason: reasonText, partyLabels: [partyLabel] });
+	const addReferenceModes = () => {
+		for (const { ref, allianceNote } of activeReferenceAreas) {
+			const name = ref.area.name[locale];
+			comparisonModes.push({
+				id: `area-${ref.area.key}`,
+				kind: "reference",
+				radioLabel: name,
+				captionText: fill(fr.cmpCapArea, { area: name }),
+				allianceNote,
+			});
+			modeBuilders.push((opt) => buildAreaCell(opt, ref.area.key, name, locale));
 		}
 	};
 
-	let hasMunicipalityMark = false;
-	const allItems: PartyRowItem[] = contest.options.map((opt, idx) => {
-		const shortName = opt.printed_short ?? opt.printed_name;
-		const colourClass = resolvePartyColourClass(opt.party_key, partyMap);
-		const shareText = formatSharePercent(opt.share_percent, opt.votes, locale);
-		const votesLine = formatVotesText(opt.votes, locale);
+	if (isPlaceResult) {
+		addMunicipalityMode();
+		addReferenceModes();
+		addPreviousMode();
+	} else {
+		addPreviousMode();
+		addReferenceModes();
+	}
 
-		let municipalityValue: number | null = null;
-		let municipalityText: string | null = null;
-		const referenceItems: PartyRowReferenceDisplay[] = [];
+	const uncomparedReasons: UncomparedOptionNote[] = [];
+	const foldedUncomparedReasons: UncomparedOptionNote[] = [];
 
-		for (const ag of opt.against ?? []) {
-			if (ag.share_percent === null) continue;
-			if (isPlaceResult && ag.area_key === areaArs) {
-				hasMunicipalityMark = true;
-				municipalityValue = ag.share_percent;
-				municipalityText = `${areaName} ${formatSharePercent(ag.share_percent, null, locale)}`;
-				continue;
-			}
-			const area = legendAreaByKey.get(ag.area_key);
-			if (!area) continue;
-			const refPartyLabel = ag.name && ag.name !== shortName ? ` ${ag.name}` : "";
-			const refShare = formatSharePercent(ag.share_percent, null, locale);
-			referenceItems.push({
-				areaKey: area.areaKey,
-				areaName: area.name,
-				shape: area.shape,
-				label: `${area.name}${refPartyLabel} ${refShare}`,
-				value: ag.share_percent,
-			});
-		}
+	const mapOption = (opt: OptionResult, idx: number): PartyRowItem => {
+		const shortName = formatShortName(opt);
+		const cmp = opt.comparison;
 
-		// Preserve declared `references` order for the reference items on each row.
-		const orderedRefs: PartyRowReferenceDisplay[] = [];
-		for (const area of referenceAreas) {
-			const match = referenceItems.find((item) => item.areaKey === area.areaKey);
-			if (match) orderedRefs.push(match);
-		}
-
-		let changeStatus: PartyRowChangeStatus = "none";
-		let changePrimary = "";
-		let changeSecondary = "";
-		let changeSrUnit = "";
-		let changeValue: number | null = null;
-
-		if (hasComparison) {
-			const pts = opt.comparison.points;
-			const vts = opt.comparison.votes;
-			if (changeMode === "points" && pts !== null) {
-				changeStatus = "value";
-				changePrimary = formatSignedDecimal(pts, locale);
-				changeSecondary = vts !== null ? formatSignedVotesText(vts, locale) : "";
-				changeSrUnit = srPointsUnit;
-				changeValue = pts;
-			} else if (changeMode === "count" && vts !== null) {
-				changeStatus = "value";
-				changePrimary = formatSignedCount(vts, locale);
-				changeSecondary = vts === 1 || vts === -1 ? t.election.voteSingular : t.election.votesUnit;
-				changeSrUnit = changeSecondary;
-				changeValue = vts;
-			} else if (changeMode === "points" && vts !== null) {
-				changeStatus = "votes_only";
-				changePrimary = formatSignedVotesText(vts, locale);
-				changeSecondary = "";
-				changeValue = null;
-				if (opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale], opt.folded);
-			} else if (isNewPartyReason(opt.comparison.reason)) {
-				changeStatus = "new";
-				changePrimary = fr.newWord;
-				changeSecondary = comparedRefLabel ? fill(fr.newSubSince, { ref: comparedRefLabel }) : fr.newSubPlain;
-				changeValue = null;
-				if (opt.comparison.reason && !isPlainNewPartyReason(opt.comparison.reason)) {
-					recordReason(shortName, opt.comparison.reason[locale], opt.folded);
-				}
-			} else {
-				changeStatus = "not_stated";
-				changePrimary = fr.noComparisonWord;
-				changeSecondary = "";
-				changeValue = null;
-				if (opt.comparison.reason) recordReason(shortName, opt.comparison.reason[locale], opt.folded);
+		if (hasPreviousComparison && cmp && cmp.points === null && cmp.reason) {
+			if (!isNewPartyReason(cmp.reason) || hasExtraNewContext(cmp.reason)) {
+				const target = opt.folded ? foldedUncomparedReasons : uncomparedReasons;
+				target.push({ optionName: shortName, reason: cmp.reason[locale] });
 			}
 		}
-
-		const id = `pr-${idx}`;
-		const sparkline = !opt.folded && opt.party_key ? sparkSeriesByParty.get(opt.party_key) : undefined;
-		const geometry: PartyRowGeometryInput = {
-			id,
-			value: opt.share_percent,
-			municipalityValue,
-			referenceMarks: orderedRefs.map((r) => ({ areaKey: r.areaKey, shape: r.shape, value: r.value })),
-			changeValue,
-			sparkline,
-		};
 
 		return {
-			id,
+			id: `opt-${idx}`,
 			shortName,
 			fullName: opt.printed_name,
-			colourClass,
+			isAbbreviated: shortName !== opt.printed_name,
+			colourClass: resolvePartyColourClass(opt.party_key, partyMap),
+			shareValue: opt.share_percent,
+			shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
+			votesText: formatVotesUnit(opt.votes, locale),
+			comparisons: modeBuilders.map((fn) => fn(opt)),
 			folded: opt.folded,
-			sharePercent: opt.share_percent,
-			shareText,
-			votesLine,
-			municipalityText,
-			municipalityValue,
-			referenceItems: orderedRefs,
-			changeStatus,
-			changePrimary,
-			changeSecondary,
-			changeSrUnit,
-			changeValue,
-			geometry,
 		};
+	};
+
+	const allRows = options.map(mapOption);
+	const visibleRows = allRows.filter((r) => !r.folded);
+	const foldedRows = allRows.filter((r) => r.folded);
+
+	const toGeom = (r: PartyRowItem): PartyRowGeometryInput => ({
+		id: r.id,
+		value: r.shareValue,
+		tickValues: r.comparisons.map((c) => c.tickValue),
 	});
+	const layout = computePartyRowsLayout(visibleRows.map(toGeom), foldedRows.map(toGeom));
 
-	const colShareSegments = termTracker ? annotateTextWithTerms(fr.colShare, termTracker) : undefined;
-
-	const votesPerVoterNote =
-		contest.votes_per_voter !== null && contest.votes_per_voter > 1
-			? fill(t.election.votesPerVoterNote, { count: contest.votes_per_voter })
-			: null;
-	const votesPerVoterSegments =
-		votesPerVoterNote && termTracker ? annotateTextWithTerms(votesPerVoterNote, termTracker) : undefined;
-
-	const visibleRows = allItems.filter((item) => !item.folded);
-	const foldedRows = allItems.filter((item) => item.folded);
-
-	const foldedRest = contest.folded_rest ?? null;
-	const foldedCount = foldedRest ? foldedRest.count : foldedRows.length;
-	const foldedShareText =
-		foldedRest && foldedRest.share_percent !== null
-			? formatSharePercent(foldedRest.share_percent, foldedRest.votes, locale)
-			: null;
-	let foldedSummary = "";
-	if (foldedCount > 0) {
-		if (foldedShareText) {
-			foldedSummary = fill(foldedCount === 1 ? fr.foldedSummarySingularWithShare : fr.foldedSummaryWithShare, {
-				count: formatCount(foldedCount, locale),
-				share: foldedShareText,
-			});
+	const rest = contest.folded_rest;
+	let foldedSummary: string | null = null;
+	if (foldedRows.length > 0) {
+		const count = rest ? rest.count : foldedRows.length;
+		const share = rest && rest.share_percent !== null ? formatPercent(rest.share_percent, locale) : null;
+		if (count === 1) {
+			foldedSummary = share ? fill(fr.foldedSummarySingularWithShare, { share }) : fr.foldedSummarySingularCountOnly;
 		} else {
-			foldedSummary = fill(foldedCount === 1 ? fr.foldedSummarySingularCountOnly : fr.foldedSummaryCountOnly, {
-				count: formatCount(foldedCount, locale),
-			});
+			foldedSummary = share
+				? fill(fr.foldedSummaryWithShare, { count: formatCount(count, locale), share })
+				: fill(fr.foldedSummaryCountOnly, { count: formatCount(count, locale) });
 		}
 	}
 
-	const vanishedSentence = buildVanishedSentence({
-		gone: contest.findings?.gone ?? [],
-		refLabel: comparedRefLabel,
+	const basis = contest.turnout.basis;
+	const countingBasis = buildCountingBasisModel({
+		basis,
+		municipalityName: areaName,
+		referenceAreaNames: activeReferenceAreas.map((r) => r.ref.area.name[locale]),
+		allianceNotes: allianceNotesForBasis,
+		examplePair: detail ? extractBallotBoxExamplePair(detail, contest, locale) : undefined,
 		locale,
 		termTracker,
 	});
 
-	const rawNoComparisonReason = !hasComparison ? pickNoComparisonReason(contest.options, locale) : null;
-	// Suppress a comparison reason that only restates the without_postal counting
-	// basis already explained by the hoisted CountingBasis box above the card.
-	const isRedundantWithoutPostalReason =
-		Boolean(skipBasisBoxTerms) &&
-		contest.turnout.basis === "without_postal" &&
+	const votesPerVoterNote =
+		contest.votes_per_voter !== null && contest.votes_per_voter > 1
+			? fill(t.election.votesPerVoterNote, { count: formatCount(contest.votes_per_voter, locale) })
+			: null;
+	const votesPerVoterSegments =
+		votesPerVoterNote && termTracker ? annotateTextWithTerms(votesPerVoterNote, termTracker) : undefined;
+
+	const annotatedFoldedUncomparedReasons: UncomparedOptionNote[] = foldedUncomparedReasons.map((item) => ({
+		...item,
+		reasonSegments: termTracker ? annotateTextWithTerms(item.reason, termTracker) : undefined,
+	}));
+
+	const annotatedModes: PartyComparisonMode[] = comparisonModes.map((mode) => ({
+		...mode,
+		allianceNoteSegments:
+			mode.allianceNote && termTracker ? annotateTextWithTerms(mode.allianceNote, termTracker) : undefined,
+	}));
+
+	const vanishedSentence = hasPreviousComparison
+		? buildVanishedSentence({
+				gone: contest.findings?.gone ?? [],
+				refLabel,
+				locale,
+				termTracker,
+			})
+		: null;
+
+	const rawNoComparisonReason = !hasPreviousComparison ? collectNoComparisonReason(contest, locale) : null;
+	// CountingBasis already explains without_postal and unknown counting bases once
+	// at the top of the card; omit a redundant basis-restatement underneath the rows.
+	const isRedundantBasisNoCmp =
 		rawNoComparisonReason !== null &&
-		/ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i.test(rawNoComparisonReason);
-	const noComparisonReason = isRedundantWithoutPostalReason ? null : rawNoComparisonReason;
-	const noComparisonReasonSegments =
-		noComparisonReason && termTracker
-			? annotateTextWithTerms(`${fr.noComparisonPrefix} ${noComparisonReason}`, termTracker)
-			: undefined;
+		(basis === "without_postal" || basis === "unknown") &&
+		/Briefwahl|postal|Zählgrundlage|counting basis/i.test(rawNoComparisonReason);
+	const noComparisonReason = isRedundantBasisNoCmp ? null : rawNoComparisonReason;
+	const noComparisonSegments =
+		noComparisonReason && termTracker ? annotateTextWithTerms(noComparisonReason, termTracker) : undefined;
 
-	const uncomparedVisibleCount = visibleRows.filter(
-		(r) => r.changeStatus === "new" || r.changeStatus === "not_stated" || r.changeStatus === "votes_only",
-	).length;
-	const uncomparedReasons: PartyRowReasonItem[] = [...reasonAcc.values()].map((item) => ({
-		key: item.reason,
-		partyLabels: item.partyLabels,
-		isShared: uncomparedVisibleCount > 1 && item.partyLabels.length >= uncomparedVisibleCount,
-		reason: item.reason,
-		reasonSegments: termTracker ? annotateTextWithTerms(item.reason, termTracker) : undefined,
-	}));
-
-	const referencesReasonText =
-		showReferencesReason && referenceAreas.length === 0 && referencesReason ? referencesReason[locale] : null;
+	const resolvedReferencesReason =
+		activeReferenceAreas.length === 0 && referencesReason ? referencesReason[locale] : null;
 	const referencesReasonSegments =
-		referencesReasonText && termTracker ? annotateTextWithTerms(referencesReasonText, termTracker) : undefined;
+		resolvedReferencesReason && termTracker ? annotateTextWithTerms(resolvedReferencesReason, termTracker) : undefined;
 
-	const uncomparedFoldedCount = foldedRows.filter(
-		(r) => r.changeStatus === "new" || r.changeStatus === "not_stated" || r.changeStatus === "votes_only",
-	).length;
-	const foldedUncomparedReasons: PartyRowReasonItem[] = [...foldedReasonAcc.values()].map((item) => ({
-		key: item.reason,
-		partyLabels: item.partyLabels,
-		isShared: uncomparedFoldedCount > 1 && item.partyLabels.length >= uncomparedFoldedCount,
-		reason: item.reason,
+	const annotatedUncomparedReasons: UncomparedOptionNote[] = uncomparedReasons.map((item) => ({
+		...item,
 		reasonSegments: termTracker ? annotateTextWithTerms(item.reason, termTracker) : undefined,
 	}));
 
-	const ppFoldSegments =
-		showPpFold && hasComparison && termTracker ? annotateTextWithTerms(fr.ppFoldText, termTracker) : undefined;
-
-	const hasSparklines = colSparklineLabel !== null && visibleRows.some((r) => r.geometry.sparkline !== undefined);
-	const sparklineReferenceAreas: PartyRowsSparklineRefArea[] = [];
-	if (hasSparklines && history) {
-		const visiblePartyKeys = new Map<string, string>();
-		for (const opt of contest.options) {
-			if (!opt.folded && opt.party_key) {
-				visiblePartyKeys.set(opt.party_key, opt.printed_short ?? opt.printed_name);
-			}
-		}
-		const usedAreaKeys = new Set<string>();
-		for (const row of visibleRows) {
-			for (const rl of row.geometry.sparkline?.refLines ?? []) {
-				if (rl.points.some((p) => p.value !== null)) usedAreaKeys.add(rl.areaKey);
-			}
-		}
-		for (const rs of history.reference_series) {
-			if (!usedAreaKeys.has(rs.area.key)) continue;
-			const name = rs.area.name[locale];
-			const aliasParts: string[] = [];
-			for (const [partyKey, ownLabel] of visiblePartyKeys) {
-				const aliases = sparkRefAliasesByParty.get(partyKey)?.get(rs.area.key);
-				if (!aliases) continue;
-				for (const refAlias of aliases) {
-					if (refAlias === ownLabel) continue;
-					const part = fill(fr.legendSparklineAliasItem, { own: ownLabel, ref: refAlias });
-					if (!aliasParts.includes(part)) aliasParts.push(part);
-				}
-			}
-			sparklineReferenceAreas.push({
-				areaKey: rs.area.key,
-				name,
-				style: sparklineReferenceAreas.length === 0 ? "dotted" : "dashed",
-				legendText:
-					aliasParts.length > 0
-						? fill(fr.legendSparklineRefWithAlias, { area: name, aliases: aliasParts.join(", ") })
-						: fill(fr.legendSparklineRef, { area: name }),
-			});
-		}
-	}
+	const hasPointsComparison = annotatedModes.length > 0;
+	const effectiveShowPpFold = showPpFold && hasPointsComparison;
 
 	return {
-		heading,
+		idPrefix: idPrefix ?? `pr-${areaArs}-${contest.kind}`,
+		barScaleMax: layout.barScaleMax,
+		layout,
 		countingBasis,
-		hasComparison,
-		changeMode,
-		colShareLabel: fr.colShare,
-		colShareSegments,
-		colChangeLabel,
-		colSparklineLabel,
-		hasSparklines,
-		timelineDates,
-		hasMunicipalityMark,
-		municipalityLegendLabel: hasMunicipalityMark ? fill(fr.legendMunicipality, { municipality: areaName }) : null,
-		referenceAreas,
-		sparklineReferenceAreas,
+		votesPerVoterNote,
+		votesPerVoterSegments,
+		hasPreviousComparison,
+		comparisonModes: annotatedModes,
+		noComparisonReason,
+		noComparisonSegments,
+		referencesReason: resolvedReferencesReason,
+		referencesReasonSegments,
 		visibleRows,
 		foldedRows,
 		foldedSummary,
-		foldedAriaLabel: fr.foldedAriaLabel,
+		uncomparedReasons: annotatedUncomparedReasons,
+		foldedUncomparedReasons: annotatedFoldedUncomparedReasons,
 		vanishedSentence,
-		noComparisonReason,
-		noComparisonReasonSegments,
-		uncomparedReasons,
-		foldedUncomparedReasons,
-		referencesReason: referencesReasonText,
-		referencesReasonSegments,
-		showPpFold: showPpFold && hasComparison,
-		ppFoldSegments,
-		votesPerVoterNote,
-		votesPerVoterSegments,
+		showPpFold: effectiveShowPpFold,
+		ppFoldSegments: effectiveShowPpFold && termTracker ? annotateTextWithTerms(fr.ppFoldText, termTracker) : undefined,
 	};
 }

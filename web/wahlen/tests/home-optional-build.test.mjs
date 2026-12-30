@@ -116,12 +116,7 @@ test("Start page renders next election (with fixed-day ICS link) and council car
 		}
 		assert.ok(councilCard.includes(`href="${councilHref}"`), `${locale}: missing council link`);
 
-		assert.match(html, /class="home-main-grid home-main-two"[^>]*data-home-main-grid/, `${locale}: main 2-col class`);
-		assert.match(
-			html,
-			/class="home-right-rail home-right-rail-two"[^>]*data-home-right-rail/,
-			`${locale}: right rail holds both other elections and turnout`,
-		);
+		assert.match(html, /class="home-mid-grid home-mid-two"[^>]*data-home-mid-grid/, `${locale}: mid 2-col class`);
 	}
 
 	await assertAllInternalLinksResolve(distDir, "full fixture");
@@ -277,8 +272,8 @@ test("Req 5: instance builds cleanly without each optional file and without all 
 				}
 				assert.match(
 					html,
-					/class="home-main-grid home-main-two"[^>]*data-home-main-grid/,
-					`${sc.name} (${file}): main grid keeps 2-col layout while other elections exist`,
+					/class="home-mid-grid home-mid-two"[^>]*data-home-mid-grid/,
+					`${sc.name} (${file}): mid grid keeps 2-col layout while other elections and turnout exist`,
 				);
 			}
 

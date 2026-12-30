@@ -72,7 +72,7 @@ test("M1: counting exception stands once per resident page above governed findin
 			const main = document.querySelector("main");
 			if (!main) return { basisLines: [], legacyWordLines: [] };
 			const clone = main.cloneNode(true);
-			for (const el of clone.querySelectorAll("table, .sr-only, .wa-term-pop")) el.remove();
+			for (const el of clone.querySelectorAll("table, .sr-only, .wa-term-pop, [data-fact-tile='turnout']")) el.remove();
 			for (const d of clone.querySelectorAll("details:not([data-counting-basis])")) {
 				if (!d.open) {
 					const sum = d.querySelector(":scope > summary");
@@ -81,7 +81,7 @@ test("M1: counting exception stands once per resident page above governed findin
 			}
 			const basisRe = /Urne|Wahllokal|ballot.box|polling.station|ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i;
 			const legacyRe = /\\bUrne\\w*|ballot.box/i;
-			const lines = main.innerText
+			const lines = clone.textContent
 				.split("\\n")
 				.map((s) => s.trim())
 				.filter(Boolean);
@@ -102,21 +102,21 @@ test("M1: counting exception stands once per resident page above governed findin
 		);
 	}
 
-	// Box must stand above the first sentence or figure it governs.
+	// Box must stand above the first tile or figure it governs.
 	for (const route of ["/ort/oberdorf/", "/en/place/oberdorf/"]) {
 		await browser.goto(`${server.origin}${route}`);
 		const order = await browser.eval(`(() => {
 			const basis = document.querySelector("main [data-counting-basis]");
-			const findings = document.querySelector("main [data-place-findings]");
-			const card = document.querySelector("main [data-place-latest-result]");
-			if (!basis || !findings || !card) return { ok: false, reason: "missing element" };
-			const beforeFindings = Boolean(basis.compareDocumentPosition(findings) & Node.DOCUMENT_POSITION_FOLLOWING);
-			const beforeCard = Boolean(basis.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
-			return { ok: beforeFindings && beforeCard, beforeFindings, beforeCard };
+			const tiles = document.querySelector("main [data-fact-tiles]");
+			const rows = document.querySelector("main [data-party-rows]");
+			if (!basis || !tiles || !rows) return { ok: false, reason: "missing element" };
+			const beforeTiles = Boolean(basis.compareDocumentPosition(tiles) & Node.DOCUMENT_POSITION_FOLLOWING);
+			const beforeRows = Boolean(basis.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING);
+			return { ok: beforeTiles && beforeRows, beforeTiles, beforeRows };
 		})()`);
 		assert.ok(
 			order.ok,
-			`${route}: CountingBasis must precede place findings and latest result card: ${JSON.stringify(order)}`,
+			`${route}: CountingBasis must precede place fact tiles and party rows: ${JSON.stringify(order)}`,
 		);
 	}
 

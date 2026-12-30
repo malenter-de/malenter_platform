@@ -6,13 +6,17 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type { ElectionKind, Source } from "./api/client.ts";
+import type { DirectVotes, ElectionKind, Source } from "./api/client.ts";
 import { urlHost } from "./portal-config.ts";
 import { isArchiveHost } from "./source-links.ts";
 
 export interface ReleasePublisherIndex {
 	readonly byUrl: ReadonlyMap<string, string>;
 	readonly byHost: ReadonlyMap<string, string>;
+}
+
+function normalizeHost(host: string): string {
+	return host.toLowerCase().replace(/^www\./, "");
 }
 
 /** Unwrap a web archive URL (e.g. web.archive.org/web/<ts>/<url>) to its original URL. */
@@ -24,23 +28,6 @@ export function unwrapArchiveUrl(rawUrl: string): { readonly url: string; readon
 	return { url: rawUrl, archived: true };
 }
 
-/** Build a lookup from source URL / host to official publisher name across a release. */
-export function buildReleasePublisherIndex(sources: readonly Source[]): ReleasePublisherIndex {
-	const byUrl = new Map<string, string>();
-	const byHost = new Map<string, string>();
-	for (const src of sources) {
-		const pub = src.publisher.trim();
-		if (!pub) continue;
-		const { url } = unwrapArchiveUrl(src.official_url);
-		if (!byUrl.has(url)) byUrl.set(url, pub);
-		const host = urlHost(url).toLowerCase();
-		if (host && !isArchiveHost(host) && !byHost.has(host)) {
-			byHost.set(host, pub);
-		}
-	}
-	return { byUrl, byHost };
-}
-
 /** Extract a leading `"Publisher: Document"` prefix from a localised source title, if present. */
 export function extractPublisherFromTitle(title: string | null | undefined): string | null {
 	if (!title) return null;
@@ -50,8 +37,52 @@ export function extractPublisherFromTitle(title: string | null | undefined): str
 	return prefix.length >= 3 ? prefix : null;
 }
 
+/** Build a lookup from source URL / normalized host to official publisher name across a release. */
+export function buildReleasePublisherIndex(
+	sources: readonly Source[],
+	options?: {
+		readonly directVotes?: DirectVotes | null;
+		readonly locale?: Locale;
+	},
+): ReleasePublisherIndex {
+	const byUrl = new Map<string, string>();
+	const byHost = new Map<string, string>();
+	const record = (rawUrl: string, pub: string) => {
+		const trimmed = pub.trim();
+		if (!trimmed) return;
+		const { url } = unwrapArchiveUrl(rawUrl);
+		if (!byUrl.has(url)) byUrl.set(url, trimmed);
+		const host = normalizeHost(urlHost(url));
+		if (host && !isArchiveHost(host) && !byHost.has(host)) {
+			byHost.set(host, trimmed);
+		}
+	};
+
+	for (const src of sources) {
+		record(src.official_url, src.publisher);
+	}
+
+	const dv = options?.directVotes;
+	const locale = options?.locale ?? "de";
+	if (dv) {
+		const recordTitle = (url: string | null, title: { de: string; en: string } | null) => {
+			if (!url || !title) return;
+			const pub = extractPublisherFromTitle(title[locale]);
+			if (pub) record(url, pub);
+		};
+		for (const v of dv.votes) {
+			recordTitle(v.source_url, v.source_title);
+			for (const r of v.results) recordTitle(r.source_url, r.source_title);
+		}
+		for (const p of dv.petitions) recordTitle(p.source_url, p.source_title);
+		for (const r of dv.rules) recordTitle(r.source_url, r.source_title);
+	}
+
+	return { byUrl, byHost };
+}
+
 function registrableDomain(host: string): string {
-	const parts = host.toLowerCase().split(".").filter(Boolean);
+	const parts = normalizeHost(host).split(".").filter(Boolean);
 	if (parts.length <= 2) return parts.join(".");
 	return parts.slice(-2).join(".");
 }
@@ -96,7 +127,7 @@ export function resolveSourcePublisher(params: {
 	} = params;
 	const s = copy[locale].sources;
 	const { url: innerUrl, archived } = unwrapArchiveUrl(url);
-	const innerHost = urlHost(innerUrl).toLowerCase();
+	const innerHost = normalizeHost(urlHost(innerUrl));
 
 	let publisher =
 		extractPublisherFromTitle(sourceTitle) ??

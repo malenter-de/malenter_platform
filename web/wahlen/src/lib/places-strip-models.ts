@@ -21,8 +21,12 @@ import { buildPlacesLedSentence, formatSpreadEndpoints, type SentenceModel } fro
 import { formatCount, formatSharePercent } from "./format.ts";
 import { contestOrdinalInKind } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
-import type { ReferenceMarkShape } from "./party-rows-layout.ts";
-import type { StripDotInput, StripReferenceMarkInput, StripRowInput } from "./places-strip-layout.ts";
+import type {
+	ReferenceMarkShape,
+	StripDotInput,
+	StripReferenceMarkInput,
+	StripRowInput,
+} from "./places-strip-layout.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 import { optionLookupKey } from "./view-models.ts";
 

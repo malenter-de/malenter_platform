@@ -430,13 +430,13 @@ test("Review 2 L4 & L5: Start shows references_reason for local latest election,
 			const latestCard = html.match(/data-latest-election[\s\S]*?<\/article>/)?.[0] ?? "";
 			assert.match(latestCard, /data-references-reason/, `${rel}: L4 Start must print references_reason`);
 			assert.ok(latestCard.includes(expectedReason), `${rel}: L4 Start must include "${expectedReason}"`);
-			// M1: CountingBasis stands above the first finding/figure it governs (before findings & .pr-grid-wrap).
+			// M1: CountingBasis stands above the first tile/bar it governs (before FactTiles & PartyRows).
 			const basisPos = latestCard.indexOf("data-counting-basis");
-			const findingsPos = latestCard.indexOf("data-home-findings");
-			const gridPos = latestCard.indexOf('<div class="pr-grid-wrap');
-			assert.ok(basisPos > 0 && gridPos > basisPos, `${rel}: CountingBasis must precede .pr-grid-wrap`);
-			if (findingsPos > 0) {
-				assert.ok(basisPos < findingsPos, `${rel}: CountingBasis must stand above home findings`);
+			const tilesPos = latestCard.indexOf("data-fact-tiles");
+			const rowsPos = latestCard.indexOf("data-party-rows");
+			assert.ok(basisPos > 0 && rowsPos > basisPos, `${rel}: CountingBasis must precede PartyRows`);
+			if (tilesPos > 0) {
+				assert.ok(basisPos < tilesPos, `${rel}: CountingBasis must stand above FactTiles`);
 			}
 			assert.match(latestCard, /3\s+Stimmen|3\s+votes/, `${rel}: votes_per_voter note must still appear in the card`);
 		}

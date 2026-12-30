@@ -106,31 +106,33 @@ test("Req 1 & 4: Unified PartyRows (share + change in one card, no duplicate par
 	const prInfo = await browser.eval(`(() => {
 		const resCard = document.querySelector(".results-card");
 		const heading = resCard.querySelector("h2")?.textContent?.trim();
+		const cmpText = resCard.querySelector("[data-cmp-single], [data-cmp-group]")?.textContent?.trim() ?? "";
 		const bswRow = [...resCard.querySelectorAll(".pr-list > [data-party-row]")].find((r) =>
 			r.querySelector(".pr-name")?.textContent?.trim() === "BSW",
 		);
-		const bswHasBar = Boolean(bswRow?.querySelector(".pr-div-fill"));
-		const bswWord = bswRow?.querySelector(".pr-chg")?.textContent?.trim();
+		const bswHasTick = Boolean(bswRow?.querySelector("[data-cmp-tick]"));
+		const bswWord = bswRow?.querySelector(".pr-cmp-main")?.textContent?.trim();
 		const foldedSummary = resCard.querySelector("[data-folded-options] summary")?.textContent?.trim() ?? "";
 		const foldedRows = resCard.querySelectorAll("[data-folded-options] [data-folded-row]").length;
-		return { heading, bswHasBar, bswWord, foldedSummary, foldedRows };
+		return { heading, cmpText, bswHasTick, bswWord, foldedSummary, foldedRows };
 	})()`);
-	assert.match(prInfo.heading ?? "", /Ergebnis und Veränderung seit 2021/);
-	assert.equal(prInfo.bswHasBar, false, "New party draws no diverging bar");
+	assert.match(prInfo.heading ?? "", /Ergebnis/);
+	assert.match(prInfo.cmpText, /Wahl 2021/);
+	assert.equal(prInfo.bswHasTick, false, "New party draws no comparison tick");
 	assert.equal(prInfo.bswWord, "neu");
-	assert.match(prInfo.foldedSummary, /6 weitere.*7,4/);
-	assert.equal(prInfo.foldedRows, 6, "Folded options keep their rows under Übrige");
+	assert.match(prInfo.foldedSummary, /6 kleinere Parteien.*7,4/);
+	assert.equal(prInfo.foldedRows, 6, "Folded options keep their rows under kleinere Parteien");
 
-	// Election without comparisons renders single column with one official reason sentence, zero change bars.
+	// Election without comparisons renders single column with one official reason sentence, zero ticks.
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2017/`);
 	const emptyComp = await browser.eval(`(() => ({
-		hasComparison: document.querySelector("[data-party-rows]")?.getAttribute("data-has-comparison"),
+		cmpCount: document.querySelector("[data-party-rows]")?.getAttribute("data-comparison-count"),
 		reason: document.querySelector("[data-no-comparison-reason]")?.textContent?.trim() ?? "",
-		divBarCount: document.querySelectorAll(".pr-div-fill").length,
+		tickCount: document.querySelectorAll("[data-cmp-tick]").length,
 	}))()`);
-	assert.equal(emptyComp.hasComparison, "false");
+	assert.equal(emptyComp.cmpCount, "0");
 	assert.ok(emptyComp.reason.length > 10, "No-comparison election prints one official reason sentence");
-	assert.equal(emptyComp.divBarCount, 0, "No-comparison election renders no diverging bars");
+	assert.equal(emptyComp.tickCount, 0, "No-comparison election renders no ticks");
 });
 
 test("Req 2 & 3: Places strip chart with folded PlacesTable, interactive selection, and zero SVG collisions", async () => {

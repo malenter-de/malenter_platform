@@ -12,6 +12,7 @@ import { copy } from "../src/copy/index.ts";
 import { buildAskAiExampleQuestions, buildAskAiPrompt } from "../src/lib/ask-ai.ts";
 import { MAX_BRIEF_FILE_CHARS, MAX_BRIEF_HEAD_CHARS, renderCompactBriefsPair } from "../src/lib/compact-brief.ts";
 import { hasSummedValidVotes } from "../src/lib/election-notes.ts";
+import { buildCouncilSentence } from "../src/lib/finding-sentences.ts";
 import {
 	formatCount,
 	formatIsoDate,
@@ -20,7 +21,7 @@ import {
 	isoYear,
 	readableUnitNumber,
 } from "../src/lib/format.ts";
-import { publishedElectionKinds } from "../src/lib/routes.ts";
+import { councilPath, directVotesPath, publishedElectionKinds } from "../src/lib/routes.ts";
 import { gapMissingLabel } from "../src/lib/view-models.ts";
 import { fill } from "../src/shared/text.ts";
 import {
@@ -103,6 +104,59 @@ function assertBriefsComplete(inputs, pair, label) {
 					`${label} (${locale}): coming election "${expected}" count mismatch`,
 				);
 			}
+		}
+
+		// 2b. Overview coverage lines: places, council, and direct votes.
+		const coverageSec = splitH2Sections(ov.text).find((s) => s.heading === t.briefs.secCoverageHeading);
+		assert.ok(coverageSec, `${label} (${locale}): overview missing coverage section`);
+		const coverageText = coverageSec.lines.join("\n");
+		if (inputs.placeList && inputs.placeList.places.length > 0) {
+			const expectedCount = cleanBrief(formatCount(inputs.placeList.places.length, locale));
+			assert.ok(
+				coverageText.includes(expectedCount),
+				`${label} (${locale}): overview coverage line omits places count ${expectedCount}`,
+			);
+			const placesTopic =
+				files.find((f) => f.topic === "places" && f.isIndex) ?? files.find((f) => f.topic === "places");
+			const hasCompactPlacesUrl = Boolean(placesTopic && coverageText.includes(placesTopic.path));
+			if (!hasCompactPlacesUrl) {
+				for (const p of inputs.placeList.places) {
+					assert.ok(
+						coverageText.includes(p.name),
+						`${label} (${locale}): overview coverage line omits place name "${p.name}"`,
+					);
+				}
+			}
+		} else {
+			assert.ok(
+				coverageText.includes(t.briefs.coveragePlacesNo),
+				`${label} (${locale}): overview coverage line omits empty-places note`,
+			);
+		}
+		if (inputs.council) {
+			assert.ok(
+				coverageText.includes(councilPath(locale)),
+				`${label} (${locale}): overview coverage line omits council path`,
+			);
+			const councilSummary = buildCouncilSentence({ seats: inputs.council.seats, locale })?.plainText;
+			if (councilSummary) {
+				assert.ok(
+					coverageText.includes(cleanBrief(councilSummary)),
+					`${label} (${locale}): overview coverage line omits council summary`,
+				);
+			}
+		} else {
+			assert.ok(
+				coverageText.includes(t.briefs.coverageCouncilNo),
+				`${label} (${locale}): overview coverage line omits absent-council note`,
+			);
+		}
+		if (inputs.directVotes && inputs.directVotes.votes.length > 0) {
+			const dvCount = cleanBrief(formatCount(inputs.directVotes.votes.length, locale));
+			assert.ok(
+				coverageText.includes(dvCount) && coverageText.includes(directVotesPath(locale)),
+				`${label} (${locale}): overview coverage line omits direct votes count/path`,
+			);
 		}
 
 		// 3. Every election in catalogue appears exactly once in its kind's joined parts, with status, coverage, seats, notes, reasons, vanished.
@@ -235,12 +289,37 @@ function assertBriefsComplete(inputs, pair, label) {
 					const detail = inputs.detailsBySlug.get(latestRef.slug);
 					const pRes = detail.places.find((p) => p.slug === entry.slug);
 					const pLead = pRes.contests.find((c) => c.leads) ?? pRes.contests[0];
+					const expectedPlaceBasis = t.basisShort[pLead.turnout.basis];
+					assert.ok(
+						matchedSub.heading.endsWith(` · ${expectedPlaceBasis}`),
+						`${label} (${locale}): place ${entry.slug} ${latestRef.slug} heading "${matchedSub.heading}" must end with basis label " · ${expectedPlaceBasis}"`,
+					);
+					const tab = parseFirstTable(matchedSub.lines);
+					const muniPool = pLead.turnout.basis === "ballot_box" ? detail.ballot_box_result : detail.result;
+					const muniMatch = muniPool.find((c) => c.kind === pLead.kind) ?? null;
+					const allRefuseMuni =
+						pLead.options.length > 0 &&
+						pLead.options.every((opt) => {
+							const ag = opt.against?.find((a) => a.area_key === inputs.catalogue.area.ars);
+							return Boolean(ag && ag.share_percent === null && ag.reason);
+						});
+					if (
+						pLead.turnout.basis !== "unknown" &&
+						!allRefuseMuni &&
+						muniMatch &&
+						muniMatch.turnout.basis === pLead.turnout.basis
+					) {
+						const expectedMuniHeader = `${inputs.catalogue.area.name} (${t.basisShort[muniMatch.turnout.basis]})`;
+						assert.ok(
+							tab.headers.includes(expectedMuniHeader),
+							`${label} (${locale}): place ${entry.slug} ${latestRef.slug} table must include municipality basis column "${expectedMuniHeader}", got ${JSON.stringify(tab.headers)}`,
+						);
+					}
 					if (pLead.turnout.basis === "ballot_box") {
 						const bbMuni = detail.ballot_box_result.find(
 							(c) => c.kind === pLead.kind && c.turnout.basis === "ballot_box",
 						);
 						if (bbMuni?.options[0]) {
-							const tab = parseFirstTable(matchedSub.lines);
 							const firstOpt = pLead.options[0];
 							const mOpt = bbMuni.options.find(
 								(m) => (m.party_key && m.party_key === firstOpt.party_key) || m.printed_name === firstOpt.printed_name,
@@ -311,7 +390,7 @@ function assertBriefsComplete(inputs, pair, label) {
 			}
 		}
 
-		// 6. Council: official list, every member (with role & since date), seat changes, earlier councils, elsewhere.
+		// 6. Council: official list, dates, majority, every member (with role & since date), seat changes, earlier councils, elsewhere.
 		if (inputs.council) {
 			const councilText = joinTopic("council");
 			assert.ok(
@@ -319,6 +398,23 @@ function assertBriefsComplete(inputs, pair, label) {
 				`${label} (${locale}): council dropped official source_url`,
 			);
 			const baseElectedIso = inputs.catalogue.elections.find((e) => e.slug === inputs.council.election)?.date ?? null;
+			if (baseElectedIso) {
+				assert.ok(
+					councilText.includes(formatIsoDate(baseElectedIso, locale)),
+					`${label} (${locale}): council dropped election date ${baseElectedIso}`,
+				);
+			}
+			assert.ok(
+				councilText.includes(formatIsoDate(inputs.council.as_of, locale)),
+				`${label} (${locale}): council dropped checked date ${inputs.council.as_of}`,
+			);
+			const expectedMajority = fill(t.council.majorityLabel, {
+				majority: formatCount(inputs.council.seats.majority, locale),
+			});
+			assert.ok(
+				councilText.includes(cleanBrief(expectedMajority)),
+				`${label} (${locale}): council dropped majority "${expectedMajority}"`,
+			);
 			const memberLines = councilText.split("\n").filter((l) => l.startsWith("- "));
 			for (const m of inputs.council.members) {
 				const hits = memberLines.filter((l) => l === `- ${m.name}` || l.startsWith(`- ${m.name} (`));
@@ -357,12 +453,16 @@ function assertBriefsComplete(inputs, pair, label) {
 			}
 		}
 
-		// 6b. Glossary terms: every term appears in terms brief.
+		// 6b. Glossary terms: every term and its definition appear in terms brief.
 		const termsText = joinTopic("terms");
 		for (const entry of t.glossary.terms) {
 			assert.ok(
 				termsText.includes(entry.term),
 				`${label} (${locale}): terms brief dropped glossary term "${entry.term}"`,
+			);
+			assert.ok(
+				termsText.includes(cleanBrief(entry.definition)),
+				`${label} (${locale}): terms brief dropped definition for glossary term "${entry.term}"`,
 			);
 		}
 

@@ -54,8 +54,16 @@
 > Places and Dates, postal-share history and unresolved elections on Method,
 > and Municipal council with seats told once via half circle plus legend
 > changes, replacements merged into members, and earlier-only strips with one
-> shared legend). Still to come: UX redesign packages P2–P4 and shared web
-> package extraction (`web-shared`). What is decided already stands in
+> shared legend) and `wa-ux-glance` (UX redesign package P2: four glanceable
+> fact tiles on Start, Election and Place replacing finding paragraphs,
+> `PartyRows` with one chosen comparison in a native zero-JS `:has(:checked)`
+> radio group — municipality first on Place, pure CSS share bars with clean
+> rounded ends and one vertical tick, Start in concept order with prominent
+> phone first-screen place picker and `82 von 100` turnout bars per kind,
+> single-line `.yearnav` election-to-election navigation, printed-report
+> provenance notes moved into the source fold, and no empty "In den Orten"
+> card when place results are absent). Still to come: UX redesign packages
+> P3–P4 and shared web package extraction (`web-shared`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of

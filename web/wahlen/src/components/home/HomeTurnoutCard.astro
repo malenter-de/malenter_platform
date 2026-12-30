@@ -1,15 +1,12 @@
 ---
-// Compact turnout rows card for the Start page (Concept 3.6 & Brief Req 4):
-// one neutral colour, name of the kind, small 0–100% line over the common
-// years (with dotted reference area where available), last value & year,
-// Germany's value beside it where there is one, and link to /wahlbeteiligung/.
+// Turnout card for the Start page (P2): one pure CSS 0–100% bar per election
+// kind ("82 von 100" / "82 in 100"), honest ballot-box / omitted notes where
+// applicable, and link to /wahlbeteiligung/.
 import { copy } from "../../copy/index.ts";
 import type { HomeTurnoutSummary } from "../../lib/history-view-models.ts";
 import { turnoutPath } from "../../lib/pages.ts";
 import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
-import { joinList } from "../../lib/sentence-format.ts";
 import type { Locale } from "../../shared/locales.ts";
-import { fill } from "../../shared/text.ts";
 import TermText from "../TermText.astro";
 
 interface Props {
@@ -21,16 +18,6 @@ interface Props {
 const { locale, turnoutSummary, termTracker: sharedTracker } = Astro.props;
 const t = copy[locale];
 const termTracker = sharedTracker ?? createPageTermTracker(locale, "home-turnout");
-
-const scaleNote =
-	turnoutSummary.earliestYear && turnoutSummary.latestYear
-		? turnoutSummary.earliestYear === turnoutSummary.latestYear
-			? fill(t.home.turnoutRowsScaleSingleYear, { year: turnoutSummary.earliestYear })
-			: fill(t.home.turnoutRowsScaleNote, {
-					from: turnoutSummary.earliestYear,
-					to: turnoutSummary.latestYear,
-				})
-		: null;
 ---
 
 <section class="home-turnout-card arbo-surface" aria-labelledby="home-turnout-heading" data-home-turnout-card>
@@ -48,52 +35,19 @@ const scaleNote =
 		<ul class="home-turnout-rows tnum" data-home-turnout-rows>
 			{turnoutSummary.rows.map((row) => (
 				<li class="ht-row" data-home-turnout-row={row.kind}>
-					<span class="ht-kind">
-						<TermText segments={annotateTextWithTerms(row.label, termTracker)} />
-					</span>
-					<div class="ht-plot" aria-hidden="true">
-						<svg class="ht-svg" viewBox={row.sparkline.viewBox} aria-hidden="true" focusable="false">
-							{row.sparkline.gridYs.map((gy, gIdx) => (
-								<line class={gIdx === 0 ? "ht-grid-base" : "ht-grid-line"} x1="0" x2="140" y1={gy} y2={gy} />
-							))}
-							{row.sparkline.refSegments.map((seg) => (
-								<path class="ht-line-ref" d={seg} />
-							))}
-							{row.sparkline.refIsolatedPoints.map((pt) => (
-								<circle class="ht-dot-ref" cx={pt.x} cy={pt.y} r="1.8" />
-							))}
-							{row.sparkline.ownSegments.map((seg) => (
-								<path class="ht-line-own" d={seg} />
-							))}
-							{row.sparkline.ownPoints.map((pt) => (
-								<circle class="ht-dot-own" cx={pt.x} cy={pt.y} r="2.1" />
-							))}
-						</svg>
+					<div class="ht-row-top">
+						<span class="ht-kind">
+							<TermText segments={annotateTextWithTerms(row.label, termTracker)} />{" "}
+							<span class="ht-year">{row.lastYear}</span>
+						</span>
+						<strong class="ht-of100">{row.of100Text}</strong>
 					</div>
-					<span class="ht-val">
-						<strong class="ht-pct">{row.lastValueText}</strong>
-						<span class="ht-year">{row.lastYear}</span>
-						{row.refText && <span class="ht-ref">{row.refText}</span>}
+					<span class="ht-bar" aria-hidden="true">
+						<i class="ht-bar-fill" style={`width: ${row.barWidthPct}%`}></i>
 					</span>
 				</li>
 			))}
 		</ul>
-	)}
-
-	{scaleNote && (
-		<p class="ht-key">
-			<span>{scaleNote}</span>
-			{turnoutSummary.referenceAreaNames.length > 0 && (
-				<span class="ht-key-ref">
-					<svg class="ht-legend-svg" viewBox="0 0 20 6" width="20" height="6" aria-hidden="true" focusable="false">
-						<line class="ht-legend-ref-line" x1="1" y1="3" x2="19" y2="3" />
-					</svg>
-					<span>
-						{fill(t.home.turnoutRowsRefLegend, { area: joinList(turnoutSummary.referenceAreaNames, locale) })}
-					</span>
-				</span>
-			)}
-		</p>
 	)}
 
 	{turnoutSummary.ballotBoxLines.map((line) => (
@@ -120,7 +74,7 @@ const scaleNote =
 	padding: clamp(0.85rem, 2.2vw, 1.35rem);
 	display: flex;
 	flex-direction: column;
-	gap: 0.45rem;
+	gap: 0.6rem;
 	min-width: 0;
 }
 
@@ -135,186 +89,91 @@ const scaleNote =
 	padding: 0;
 	list-style: none;
 	display: grid;
-	/* One set of columns for all rows, so the lines stand exactly below each other. */
-	grid-template-columns: minmax(0, 35%) minmax(1.5rem, 1fr) minmax(0, 42%);
-	column-gap: 0.45rem;
-	flex: 1;
-	align-content: space-between;
+	gap: 0.65rem;
 	min-width: 0;
 }
 
 .ht-row {
 	display: grid;
-	grid-column: 1 / -1;
-	grid-template-columns: subgrid;
-	align-items: center;
-	padding-block: 0.36rem;
-	border-bottom: 1px solid var(--arbo-hairline);
+	gap: 0.28rem;
 	min-width: 0;
 }
 
-.ht-row:last-child {
-	border-bottom: 0;
+.ht-row-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.15rem 0.65rem;
+	min-width: 0;
 }
 
 .ht-kind {
 	font-weight: 600;
-	font-size: 0.88rem;
+	font-size: 0.9rem;
 	color: var(--ink);
-	line-height: 1.2;
+	line-height: 1.25;
 	min-width: 0;
-	overflow-wrap: break-word;
-	hyphens: auto;
-}
-
-.ht-plot {
-	min-width: 0;
-}
-
-.ht-svg {
-	display: block;
-	width: 100%;
-	height: 2.1rem;
-	overflow: visible;
-}
-
-.ht-grid-line {
-	stroke: var(--arbo-hairline);
-	stroke-width: 1;
-	vector-effect: non-scaling-stroke;
-}
-
-.ht-grid-base {
-	stroke: var(--arbo-border-strong);
-	stroke-width: 1;
-	vector-effect: non-scaling-stroke;
-}
-
-.ht-line-own {
-	fill: none;
-	stroke: var(--wa-turnout-line);
-	stroke-width: 2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-	vector-effect: non-scaling-stroke;
-}
-
-.ht-dot-own {
-	fill: var(--wa-turnout-line);
-}
-
-.ht-line-ref {
-	fill: none;
-	stroke: var(--muted);
-	stroke-width: 1.6;
-	stroke-dasharray: 0.1 4.4;
-	stroke-linecap: round;
-	vector-effect: non-scaling-stroke;
-}
-
-.ht-dot-ref {
-	fill: var(--muted);
-}
-
-.ht-val {
-	display: grid;
-	justify-items: end;
-	text-align: right;
-	line-height: 1.15;
-	min-width: 0;
-	overflow-wrap: break-word;
-}
-
-.ht-pct {
-	font-weight: 700;
-	font-size: 0.94rem;
-	color: var(--ink);
 	overflow-wrap: break-word;
 }
 
 .ht-year {
-	font-size: 0.74rem;
+	font-weight: 500;
 	color: var(--muted);
 }
 
-.ht-ref {
-	font-size: 0.71rem;
-	color: var(--muted);
-	overflow-wrap: break-word;
+.ht-of100 {
+	font-weight: 700;
+	font-size: 0.92rem;
+	color: var(--ink);
+	white-space: nowrap;
 }
 
-.ht-key {
-	margin: 0.1rem 0 0;
-	font-size: 0.76rem;
-	color: var(--muted);
-	line-height: 1.35;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.15rem 0.65rem;
+.ht-bar {
+	display: block;
+	width: 100%;
+	height: 0.65rem;
+	border-radius: 4px;
+	background: var(--surface-2);
+	overflow: hidden;
 }
 
-.ht-key-ref {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-}
-
-.ht-legend-svg {
-	flex: none;
-	overflow: visible;
-}
-
-.ht-legend-ref-line {
-	stroke: var(--muted);
-	stroke-width: 2;
-	stroke-dasharray: 0.1 4.5;
-	stroke-linecap: round;
+.ht-bar-fill {
+	display: block;
+	height: 100%;
+	min-width: 2px;
+	border-radius: 0 4px 4px 0;
+	background: var(--area);
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
 }
 
 .ht-note {
 	margin: 0;
-	font-size: 0.78rem;
+	font-size: 0.8rem;
 	color: var(--muted);
-	line-height: 1.35;
+	line-height: 1.38;
 }
 
 .ht-foot {
-	margin: auto 0 0;
+	margin: 0;
 	padding-top: 0.1rem;
 }
 
-@media (max-width: 23rem) {
-	.home-turnout-rows {
-		grid-template-columns: minmax(0, 35%) minmax(1rem, 1fr) minmax(0, 42%);
-		column-gap: 0.35rem;
-	}
-	.ht-kind {
-		font-size: 0.82rem;
-	}
-	.ht-pct {
-		font-size: 0.86rem;
-	}
-	.ht-ref {
-		font-size: 0.68rem;
-		/* A long name wraps, so the line beside it keeps its width. */
-		max-width: 6.2rem;
-		white-space: normal;
+@media print {
+	.ht-bar {
+		border: 1px solid var(--arbo-hairline-strong);
 	}
 }
 
 @media (forced-colors: active) {
-	.ht-line-own {
-		stroke: CanvasText;
+	.ht-bar {
+		border: 1px solid CanvasText;
 	}
-	.ht-dot-own {
-		fill: CanvasText;
-	}
-	.ht-line-ref {
-		stroke: GrayText;
-	}
-	.ht-dot-ref {
-		fill: GrayText;
+
+	.ht-bar-fill {
+		forced-color-adjust: none;
+		background: Highlight;
 	}
 }
 </style>

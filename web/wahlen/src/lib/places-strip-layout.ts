@@ -4,7 +4,7 @@
 // tick positions, and larger reference-area mark positions above the strip.
 // Never reads raw vote/share API fields or imports api/client.ts.
 
-import type { ReferenceMarkShape } from "./party-rows-layout.ts";
+export type ReferenceMarkShape = "triangle" | "diamond" | "square";
 
 export interface StripDotInput {
 	readonly placeSlug: string;

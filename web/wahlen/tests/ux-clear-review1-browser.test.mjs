@@ -395,11 +395,11 @@ test("L1 & L3: empty places/coming lists omit menu entries, and 'Über die Jahre
 });
 
 test("L2, L4, L5 & L6: turnout lead fits percentages, place button keeps question, /abstimmungen/ uses one source bar, and dead code is gone", async () => {
-	// L2 & L4 on Start page.
+	// L2 & L4 on Start page (P2 uses '82 von 100' bars matching the Concept §5 lead).
 	const homeDe = await readFile(path.join(distDir, "index.html"), "utf8");
 	const homeEn = await readFile(path.join(distDir, "en/index.html"), "utf8");
 	const turnoutDe = visibleText(homeDe.match(/data-home-turnout-card[\s\S]*?<\/section>/)?.[0] ?? "");
-	assert.doesNotMatch(turnoutDe, /Von 100 Wahlberechtigten haben zuletzt gewählt:/, "L2: lead must match % trend rows");
+	assert.match(turnoutDe, /Von 100 Wahlberechtigten haben zuletzt gewählt:/, "P2: lead must match 82-of-100 bar rows");
 	const placeBtnDe = visibleText(
 		homeDe.match(/<summary[^>]*class="wa-place-pick-btn"[^>]*>([\s\S]*?)<\/summary>/)?.[1] ?? "",
 	);
