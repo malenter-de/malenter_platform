@@ -48,6 +48,10 @@ REASON_PLACES_UNKNOWN_BASIS = BilingualText(
         "the places cannot be compared side by side."
     ),
 )
+REASON_PLACES_SINGLE_PLACE = BilingualText(
+    de="Nur ein Ort hat vergleichbare Zahlen; ein Vergleich mit einem anderen Ort ist nicht möglich.",
+    en="Only one place has comparable figures; no other place can stand beside it.",
+)
 REASON_PLACE_CONTEST_ABSENT = BilingualText(
     de="Dieser Stimmtyp liegt für diesen Ort nicht vor.",
     en="This vote type is not available for this place.",
@@ -138,6 +142,7 @@ __all__ = [
     "REASON_NO_COMPARABLE_OPTIONS",
     "REASON_OPTION_NOT_IN_PLACE",
     "REASON_PLACES_DIFFERENT_BASIS",
+    "REASON_PLACES_SINGLE_PLACE",
     "REASON_PLACES_UNKNOWN_BASIS",
     "REASON_PLACE_CONTEST_ABSENT",
     "REASON_PLACE_MISSING_FIGURE",

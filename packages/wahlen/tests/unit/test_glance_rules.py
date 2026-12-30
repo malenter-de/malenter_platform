@@ -400,7 +400,7 @@ def test_evaluate_places_shared_basis_edges() -> None:
                         {
                             "party_key": "alpha",
                             "printed_name": "ALP",
-                            "votes": 40 if share is not None else None,
+                            "votes": int(share) if share is not None else None,
                             "share_percent": share,
                         }
                     ],

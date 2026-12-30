@@ -635,9 +635,9 @@ export interface components {
 			/** @description Display name of the place. */
 			name: string;
 			basis: components["schemas"]["Basis"];
-			/** @description True when this place stands on the contest's shared known counting basis without a place-level refusal. */
+			/** @description True when this place shares a known counting basis with at least one other comparable place of this contest without a place-level refusal. */
 			comparable: boolean;
-			/** @description Bilingual reason why this place cannot stand beside others on the shared basis; null when `comparable` is true. */
+			/** @description Bilingual reason why this place cannot stand beside another place on the same counting basis; null when `comparable` is true. */
 			reason: components["schemas"]["Text"] | null;
 		};
 		/** @description Ranked places, missing places with reasons, lowest and highest place(s), municipality and reference area(s) on the same counting basis for one unfolded party. */

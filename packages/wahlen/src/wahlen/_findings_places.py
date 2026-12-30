@@ -11,6 +11,7 @@ from wahlen._glance_rules import (
     REASON_PLACE_CONTEST_ABSENT,
     REASON_PLACE_MISSING_FIGURE,
     REASON_PLACES_DIFFERENT_BASIS,
+    REASON_PLACES_SINGLE_PLACE,
     REASON_PLACES_UNKNOWN_BASIS,
     SeriesBasis,
     summarize_basis,
@@ -76,105 +77,112 @@ def evaluate_places_shared_basis(
     ``place_entries`` follows the places' own order and states each place's basis,
     comparability flag, and bilingual refusal reason (when incomparable).
     """
-    contest_bases: list[Basis] = []
-    for pl in places:
-        pc = _place_contest_for(pl, contest_kind)
-        if pc is not None:
-            contest_bases.append(pc["turnout"]["basis"])
-    shared_basis = summarize_basis(contest_bases)
-
-    if shared_basis in ("mixed", "unknown"):
-        reason_dict = (
-            REASON_PLACES_DIFFERENT_BASIS.to_dict()
-            if shared_basis == "mixed"
-            else REASON_PLACES_UNKNOWN_BASIS.to_dict()
-        )
-        entries: list[dict[str, Any]] = []
-        for pl in places:
-            pc = _place_contest_for(pl, contest_kind)
-            pl_basis: Basis = pc["turnout"]["basis"] if pc is not None else pl["basis"]
-            pl_reason = REASON_PLACE_CONTEST_ABSENT.to_dict() if pc is None else reason_dict
-            entries.append(
-                {
-                    "slug": pl["slug"],
-                    "name": pl["name"],
-                    "basis": pl_basis,
-                    "comparable": False,
-                    "reason": pl_reason,
-                }
-            )
-        return shared_basis, False, reason_dict, entries
-
-    entries = []
-    comparable_count = 0
+    # Classify each place individually first; uncounted or refused places never
+    # poison ``shared_basis`` for the counted places.
+    pre: list[tuple[str, str, Basis, dict[str, str] | None]] = []
+    counted_bases: list[Basis] = []
+    known_basis_counts: dict[Basis, int] = {}
     first_refusal: dict[str, str] | None = None
+
     for pl in places:
         slug = str(pl["slug"])
+        name = str(pl["name"])
         pc = _place_contest_for(pl, contest_kind)
         if pc is None:
             reason_d = REASON_PLACE_CONTEST_ABSENT.to_dict()
-            entries.append(
-                {
-                    "slug": slug,
-                    "name": pl["name"],
-                    "basis": pl["basis"],
-                    "comparable": False,
-                    "reason": reason_d,
-                }
-            )
+            pre.append((slug, name, pl["basis"], reason_d))
             if first_refusal is None:
                 first_refusal = reason_d
             continue
-        pl_basis = pc["turnout"]["basis"]
+        pl_basis: Basis = pc["turnout"]["basis"]
         refusal = None if place_refusals is None else place_refusals.get(slug)
         if refusal is not None:
             reason_d = refusal.to_dict()
-            entries.append(
-                {
-                    "slug": slug,
-                    "name": pl["name"],
-                    "basis": pl_basis,
-                    "comparable": False,
-                    "reason": reason_d,
-                }
-            )
+            pre.append((slug, name, pl_basis, reason_d))
             if first_refusal is None:
                 first_refusal = reason_d
             continue
         has_any_share = any(o.get("share_percent") is not None for o in pc.get("options", ()))
         if not has_any_share:
             reason_d = REASON_PLACE_MISSING_FIGURE.to_dict()
-            entries.append(
-                {
-                    "slug": slug,
-                    "name": pl["name"],
-                    "basis": pl_basis,
-                    "comparable": False,
-                    "reason": reason_d,
-                }
-            )
+            pre.append((slug, name, pl_basis, reason_d))
             if first_refusal is None:
                 first_refusal = reason_d
             continue
-        comparable_count += 1
+        counted_bases.append(pl_basis)
+        if pl_basis == "unknown":
+            reason_d = REASON_PLACES_UNKNOWN_BASIS.to_dict()
+            pre.append((slug, name, pl_basis, reason_d))
+            if first_refusal is None:
+                first_refusal = reason_d
+            continue
+        known_basis_counts[pl_basis] = known_basis_counts.get(pl_basis, 0) + 1
+        pre.append((slug, name, pl_basis, None))
+
+    if counted_bases:
+        shared_basis = summarize_basis(counted_bases)
+    else:
+        fallback_bases = [
+            pc["turnout"]["basis"]
+            for pl in places
+            if (pc := _place_contest_for(pl, contest_kind)) is not None
+        ]
+        shared_basis = summarize_basis(fallback_bases)
+
+    entries: list[dict[str, Any]] = []
+    for slug, name, pl_basis, pre_reason in pre:
+        if pre_reason is not None:
+            entries.append(
+                {
+                    "slug": slug,
+                    "name": name,
+                    "basis": pl_basis,
+                    "comparable": False,
+                    "reason": pre_reason,
+                }
+            )
+            continue
+        if known_basis_counts.get(pl_basis, 0) >= 2:
+            entries.append(
+                {
+                    "slug": slug,
+                    "name": name,
+                    "basis": pl_basis,
+                    "comparable": True,
+                    "reason": None,
+                }
+            )
+            continue
+        lone_reason = (
+            REASON_PLACES_DIFFERENT_BASIS.to_dict()
+            if shared_basis == "mixed"
+            else REASON_PLACES_SINGLE_PLACE.to_dict()
+        )
         entries.append(
             {
                 "slug": slug,
-                "name": pl["name"],
+                "name": name,
                 "basis": pl_basis,
-                "comparable": True,
-                "reason": None,
+                "comparable": False,
+                "reason": lone_reason,
             }
         )
 
-    if comparable_count == 0:
-        return (
-            shared_basis,
-            False,
-            first_refusal or REASON_PLACE_MISSING_FIGURE.to_dict(),
-            entries,
-        )
-    return shared_basis, True, None, entries
+    if shared_basis == "mixed":
+        return shared_basis, False, REASON_PLACES_DIFFERENT_BASIS.to_dict(), entries
+    if shared_basis == "unknown":
+        return shared_basis, False, REASON_PLACES_UNKNOWN_BASIS.to_dict(), entries
+    comparable_count = sum(1 for e in entries if e["comparable"])
+    if comparable_count >= 2:
+        return shared_basis, True, None, entries
+    if sum(known_basis_counts.values()) == 1:
+        return shared_basis, False, REASON_PLACES_SINGLE_PLACE.to_dict(), entries
+    return (
+        shared_basis,
+        False,
+        first_refusal or REASON_PLACE_MISSING_FIGURE.to_dict(),
+        entries,
+    )
 
 
 def rank_places_for_option(
