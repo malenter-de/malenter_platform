@@ -25,7 +25,13 @@ from wahlen._glance_rules import (
 )
 from wahlen.answers_series import SeriesElectionSlice
 from wahlen.findings import evaluate_places_shared_basis, rank_places_for_option
-from wahlen.math_rules import REASON_COUNTED_WITH_OTHER, REASON_FIRST_ELECTION
+from wahlen.math_rules import (
+    REASON_COUNTED_WITH_OTHER,
+    REASON_FIRST_ELECTION,
+    REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
+    REASON_OTHER_MUNICIPALITY_POSTAL,
+    REASON_POSTAL_IN_BALLOT_BOX,
+)
 from wahlen.model import BilingualText, GapDef
 
 pytestmark = pytest.mark.unit
@@ -487,3 +493,93 @@ def test_evaluate_places_shared_basis_edges() -> None:
     assert s_reason is not None
     assert s_entries[0]["comparable"] is False
     assert s_entries[0]["reason"] == s_reason
+
+
+def test_withheld_turnout_is_coded_figure_withheld() -> None:
+    """L4: a withheld turnout/share anomaly is coded figure_withheld, not different_basis."""
+    s1 = SeriesElectionSlice("e1", "federal", date(2017, 9, 24), "all", "second_vote", {}, {})
+    s2_turnout = SeriesElectionSlice(
+        "e2",
+        "federal",
+        date(2021, 9, 26),
+        "all",
+        "second_vote",
+        {},
+        {},
+        turnout_extra_refusal=REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
+    )
+    s3 = SeriesElectionSlice("e3", "federal", date(2025, 2, 23), "all", "second_vote", {}, {})
+
+    joined, reason, code = classify_line_break(
+        prev=s1,
+        curr=s2_turnout,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s1.election_date, s2_turnout.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+        for_turnout=True,
+    )
+    assert joined is False
+    assert reason == REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
+    assert code == "figure_withheld"
+
+    joined_prev, reason_prev, code_prev = classify_line_break(
+        prev=s2_turnout,
+        curr=s3,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s2_turnout.election_date, s3.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+        for_turnout=True,
+    )
+    assert joined_prev is False
+    assert reason_prev is not None
+    assert code_prev == "figure_withheld"
+
+    s2_other = SeriesElectionSlice(
+        "e2",
+        "federal",
+        date(2021, 9, 26),
+        "all",
+        "second_vote",
+        {},
+        {},
+        extra_refusal=REASON_OTHER_MUNICIPALITY_POSTAL,
+    )
+    _, _, code_other = classify_line_break(
+        prev=s1,
+        curr=s2_other,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s1.election_date, s2_other.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+    )
+    assert code_other == "figure_withheld"
+
+    s2_postal_bb = SeriesElectionSlice(
+        "e2",
+        "federal",
+        date(2021, 9, 26),
+        "ballot_box",
+        "second_vote",
+        {},
+        {},
+        extra_refusal=REASON_POSTAL_IN_BALLOT_BOX,
+    )
+    _, _, code_postal_bb = classify_line_break(
+        prev=s1,
+        curr=s2_postal_bb,
+        prev_basis="ballot_box",
+        curr_basis="ballot_box",
+        all_dates_of_kind=(s1.election_date, s2_postal_bb.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+    )
+    assert code_postal_bb == "different_basis"
