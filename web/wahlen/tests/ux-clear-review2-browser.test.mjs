@@ -81,12 +81,15 @@ test("M1: counting exception stands once per resident page above governed findin
 			}
 			const basisRe = /Urne|Wahllokal|ballot.box|polling.station|ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i;
 			const legacyRe = /\\bUrne\\w*|ballot.box/i;
+			const readingSubTexts = new Set(
+				[...main.querySelectorAll(".yp-ro-head .yp-sub")].map((el) => el.textContent.trim()).filter(Boolean),
+			);
 			const lines = main.innerText
 				.split("\\n")
 				.map((s) => s.trim())
 				.filter(Boolean);
 			return {
-				basisLines: lines.filter((l) => basisRe.test(l)),
+				basisLines: lines.filter((l) => !readingSubTexts.has(l) && basisRe.test(l)),
 				legacyWordLines: lines.filter((l) => legacyRe.test(l)),
 			};
 		})()`);

@@ -127,9 +127,7 @@ export function formatReadingSubtitle(
 	}
 	if (to.basis === "ballot_box" && to.ballot_box_percent !== null) {
 		const pct = formatPercent(to.ballot_box_percent, locale);
-		return omitBallotBoxPhrase
-			? `${dateText} · ${fill(tr.readingBallotBoxTurnoutShort, { percent: pct })}`
-			: `${dateText} · ${fill(tr.readingBallotBoxTurnout, { percent: pct })}`;
+		return `${dateText} · ${fill(tr.readingBallotBoxTurnout, { percent: pct })}`;
 	}
 	if (to.basis === "ballot_box" || to.basis === "without_postal") {
 		return omitBallotBoxPhrase ? dateText : `${dateText} · ${tr.readingBallotBoxOnly}`;

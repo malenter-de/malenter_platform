@@ -90,6 +90,7 @@
 }
 
 .yp-ro-wrap {
+	position: relative;
 	overflow-x: auto;
 	width: 100%;
 	min-width: 0;

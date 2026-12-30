@@ -114,7 +114,6 @@ export const findingsDe = {
 		colReference: "Vergleich",
 		readingTurnout: "{percent} haben gewählt",
 		readingBallotBoxTurnout: "{percent} haben im Wahllokal gewählt",
-		readingBallotBoxTurnoutShort: "{percent} haben vor Ort gewählt",
 		readingBallotBoxOnly: "nur im Wahllokal gezählt",
 		readingBasisUnknown: "Briefwahl unklar",
 		smallerPartiesFold: "Kleinere Parteien",
