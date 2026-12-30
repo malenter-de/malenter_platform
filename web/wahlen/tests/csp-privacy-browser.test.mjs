@@ -54,6 +54,8 @@ const EVERY_PAGE_KIND = [
 	"/en/method/",
 	"/glossar/",
 	"/en/glossary/",
+	"/ki-fragen/",
+	"/en/ask-ai/",
 	"/does-not-exist-404/",
 ];
 

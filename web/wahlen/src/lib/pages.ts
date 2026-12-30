@@ -20,6 +20,7 @@ import type {
 import { formatIsoDate } from "./format.ts";
 import {
 	activeElectionKinds,
+	askAiPath,
 	contestDisplayLabel,
 	councilPath,
 	dataPath,
@@ -474,6 +475,17 @@ export function buildPageList(
 			descriptions: {
 				de: fill(copy.de.meta.glossaryDescription, { municipality }),
 				en: fill(copy.en.meta.glossaryDescription, { municipality }),
+			},
+		},
+		{
+			id: "ask-ai",
+			view: "askAi",
+			navKey: "askAi",
+			paths: { de: askAiPath("de"), en: askAiPath("en") },
+			titles: { de: copy.de.askAi.heading, en: copy.en.askAi.heading },
+			descriptions: {
+				de: fill(copy.de.meta.askAiDescription, { municipality }),
+				en: fill(copy.en.meta.askAiDescription, { municipality }),
 			},
 		},
 	);

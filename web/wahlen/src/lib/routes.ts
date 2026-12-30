@@ -21,9 +21,13 @@ export type ViewKind =
 	| "directVotes"
 	| "data"
 	| "method"
-	| "glossary";
+	| "glossary"
+	| "askAi";
 export type HeaderNavKey = "elections" | "places" | "council";
-export type NavKey = "home" | HeaderNavKey | "dates" | "directVotes" | "data" | "method" | "glossary";
+export type NavKey = "home" | HeaderNavKey | "dates" | "directVotes" | "data" | "method" | "glossary" | "askAi";
+
+export type BriefFixedTopic = "overview" | "places" | "turnout" | "council" | "terms";
+export type BriefTopicId = BriefFixedTopic | `kind:${ElectionKind}`;
 
 /** Return true for direct-vote referendum kinds, which are not election kinds. */
 export function isReferendumKind(kind: ElectionKind): boolean {
@@ -61,9 +65,25 @@ const DIRECT_VOTES_ROUTES: Readonly<Record<Locale, string>> = { de: "/abstimmung
 const DATA_ROUTES: Readonly<Record<Locale, string>> = { de: "/daten/", en: "/en/data/" };
 const METHOD_ROUTES: Readonly<Record<Locale, string>> = { de: "/methode/", en: "/en/method/" };
 const GLOSSARY_ROUTES: Readonly<Record<Locale, string>> = { de: "/glossar/", en: "/en/glossary/" };
+const ASK_AI_ROUTES: Readonly<Record<Locale, string>> = { de: "/ki-fragen/", en: "/en/ask-ai/" };
 const ICS_PATHS: Readonly<Record<Locale, string>> = { de: "/termine/wahlen.ics", en: "/en/dates/elections.ics" };
 const LLMS_PATHS: Readonly<Record<Locale, string>> = { de: "/llms.txt", en: "/en/llms.txt" };
 export const OPENAPI_PATH = "/openapi.yaml";
+export const AKTUELL_JSON_PATH = "/aktuell.json";
+
+const BRIEF_FIXED_PARTS: Readonly<Record<BriefFixedTopic, Readonly<Record<Locale, string>>>> = {
+	overview: { de: "kompakt", en: "brief" },
+	places: { de: "orte", en: "places" },
+	turnout: { de: "wahlbeteiligung", en: "turnout" },
+	council: { de: "gemeindevertretung", en: "council" },
+	terms: { de: "begriffe", en: "terms" },
+};
+
+export const AI_APP_LINKS = [
+	{ id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" },
+	{ id: "gemini", name: "Gemini", url: "https://gemini.google.com/" },
+	{ id: "claude", name: "Claude", url: "https://claude.ai/" },
+] as const;
 
 /** Static top-level route table: only views that exist today are registered here. */
 export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Locale, string>>>>> = {
@@ -76,6 +96,7 @@ export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Loca
 	data: DATA_ROUTES,
 	method: METHOD_ROUTES,
 	glossary: GLOSSARY_ROUTES,
+	askAi: ASK_AI_ROUTES,
 };
 
 const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "council"];
@@ -130,6 +151,26 @@ export function glossaryPath(locale: Locale): string {
 
 export function glossaryAnchor(locale: Locale, id: GlossaryTermId): string {
 	return `${GLOSSARY_ROUTES[locale]}#${id}`;
+}
+
+export function askAiPath(locale: Locale): string {
+	return ASK_AI_ROUTES[locale];
+}
+
+export function briefFixedPart(locale: Locale, topic: BriefFixedTopic): string {
+	return BRIEF_FIXED_PARTS[topic][locale];
+}
+
+export function briefKindPart(locale: Locale, kind: ElectionKind): string {
+	return KIND_SLUGS[kind][locale];
+}
+
+export function briefPartRoute(locale: Locale, part: string): string {
+	return locale === "de" ? `/wahlen-${part}.txt` : `/en/elections-${part}.txt`;
+}
+
+export function briefOverviewPath(locale: Locale): string {
+	return briefPartRoute(locale, briefFixedPart(locale, "overview"));
 }
 
 export function llmsPath(locale: Locale): string {

@@ -9,6 +9,7 @@ import LanguageLinks from "../components/LanguageLinks.astro";
 import { copy } from "../copy/index.ts";
 import type { ElectionKind, Release } from "../lib/api/client.ts";
 import {
+	askAiPath,
 	councilPath,
 	dataPath,
 	datesPath,
@@ -125,6 +126,7 @@ const footerGroups = [
 		heading: t.footer.groups.data,
 		links: [
 			{ href: dataPath(locale), label: t.footer.links.data, external: false },
+			{ href: askAiPath(locale), label: t.footer.links.askAi, external: false },
 			ext(licence.url, t.footer.links.licence, { licence: licence.name[locale] }),
 			ext(portal.sourceCode, t.footer.links.sourceCode),
 		],

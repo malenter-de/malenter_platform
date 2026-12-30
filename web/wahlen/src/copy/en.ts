@@ -1,6 +1,8 @@
 // British English interface text of the elections portal.
 // Must satisfy the exact shape of de.ts.
 
+import { askAiEn } from "./ask-ai-en.ts";
+import { briefsEn } from "./briefs-en.ts";
 import { chartsEn } from "./charts-en.ts";
 import { dataEn } from "./data-en.ts";
 import type { Copy } from "./de.ts";
@@ -67,6 +69,8 @@ export const en: Copy = {
 			"How official election results for {municipality} are checked, assigned to places, rounded, and compared – and what is missing.",
 		glossaryDescription:
 			"Key terms used across the elections portal for {municipality}, each explained in one sentence.",
+		askAiDescription:
+			"Ask questions about election results in {municipality} with ChatGPT, Gemini or Claude – via short plain-text files with no sign-up.",
 	},
 	kinds: {
 		federal: "Federal election",
@@ -442,6 +446,7 @@ export const en: Copy = {
 			glossary: "Glossary",
 			method: "Method",
 			data: "Sources and data",
+			askAi: "Ask AI",
 			licence: "Data licence: {licence} ({host})",
 			sourceCode: "Source code ({host})",
 			project: "{project}, the project behind this portal ({host})",
@@ -582,6 +587,8 @@ export const en: Copy = {
 		},
 		linkFromElections: "View direct votes and referendums",
 	},
+	askAi: askAiEn,
+	briefs: briefsEn,
 	charts: chartsEn,
 	data: dataEn,
 	findings: findingsEn,

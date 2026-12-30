@@ -54,6 +54,13 @@ export const dataEn: DataCopy = {
 		"Every frozen read-API answer is published as a static JSON file under this release. Simply append “.json” to any path listed below or marked as a static file in the OpenAPI description.",
 	apiPrefixLabel: "Path prefix of this release:",
 	apiOpenApiDesc: "Machine-readable OpenAPI 3.1 description of all addresses and fields, bound to this release.",
+	apiAktuellDesc:
+		"Fixed address without a release date: names the current release, its path prefix, all elections, the OpenAPI specification and the short text files.",
+	apiBriefsDesc:
+		"Short plain-text overview with the latest elections, dates, gaps and links to all further text files (at most 9,000 characters each).",
+	apiAskAiLabel: "Ask with ChatGPT, Gemini or Claude",
+	apiAskAiBadge: "Guide",
+	apiAskAiDesc: "Short guide for copying the text-file addresses together with three plain-language example questions.",
 	apiLlmsDeDesc: "Compact German guide for AI assistants and scripts with all URLs and rules.",
 	apiLlmsEnDesc: "Compact English guide for AI assistants and scripts built from the same facts.",
 	apiRunningOnlyNote:
@@ -109,6 +116,11 @@ export const dataEn: DataCopy = {
 		summary:
 			"Official election results for {municipality} (ARS {ars}) – no forecasts, no commentary; every figure carries its counting basis and official source.",
 		independence: "Independent project – this is not an official website of {municipality}.",
+		compactHeading: "Compact text files for AI assistants",
+		compactSummary:
+			"Each file is self-contained, at most 9,000 characters long, and states the rules, counting basis and page addresses. Open only the one or two files that fit the question.",
+		aktuellLabel: "Stable discovery address of the current release (JSON)",
+		askAiPageLabel: 'Guide "Ask with ChatGPT, Gemini or Claude"',
 		releaseHeading: "Release",
 		municipalityLabel: "Municipality",
 		arsLabel: "Official regional key (ARS)",

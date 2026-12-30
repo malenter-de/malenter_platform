@@ -6,7 +6,7 @@
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { DataGuideModel } from "../lib/data-models.ts";
-import { dataPath, homePath, llmsPath, methodPath, OPENAPI_PATH } from "../lib/pages.ts";
+import { dataPath, homePath, methodPath } from "../lib/pages.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import LicenceLink from "../shared/LicenceLink.astro";
 import type { Locale } from "../shared/locales.ts";
@@ -147,27 +147,19 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 		</div>
 
 		<ul class="file-list" data-machine-files>
-			<li class="file-card arbo-surface">
-				<div class="file-head">
-					<a class="file-link mono" href={OPENAPI_PATH} data-machine-link>{OPENAPI_PATH}</a>
-					<span class="badge badge-accent">OpenAPI 3.1 (YAML)</span>
-				</div>
-				<p class="file-desc">{d.apiOpenApiDesc}</p>
-			</li>
-			<li class="file-card arbo-surface">
-				<div class="file-head">
-					<a class="file-link mono" href={llmsPath("de")} data-machine-link>{llmsPath("de")}</a>
-					<span class="badge">Text · DE</span>
-				</div>
-				<p class="file-desc">{d.apiLlmsDeDesc}</p>
-			</li>
-			<li class="file-card arbo-surface">
-				<div class="file-head">
-					<a class="file-link mono" href={llmsPath("en")} data-machine-link>{llmsPath("en")}</a>
-					<span class="badge">Text · EN</span>
-				</div>
-				<p class="file-desc">{d.apiLlmsEnDesc}</p>
-			</li>
+			{model.machineFiles.map((item) => (
+				<li class="file-card arbo-surface">
+					<div class="file-head">
+						<a class:list={["file-link", { mono: item.mono }]} href={item.href} data-machine-link>
+							{item.label}
+						</a>
+						<span class:list={["badge", { "badge-accent": item.accent }]}>{item.badge}</span>
+					</div>
+					<p class="file-desc">
+						<TermText segments={annotateTextWithTerms(item.desc, tracker)} />
+					</p>
+				</li>
+			))}
 		</ul>
 
 		<article class="worked-card arbo-surface" data-worked-example>

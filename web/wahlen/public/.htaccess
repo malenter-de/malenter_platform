@@ -37,6 +37,13 @@ ErrorDocument 404 /404.html
 	<If "%{REQUEST_URI} =~ m#^/(?:openapi\.yaml|llms\.txt|en/llms\.txt)$#">
 		Header set Access-Control-Allow-Origin "*"
 	</If>
+	<If "%{REQUEST_URI} =~ m#^/aktuell\.json$#">
+		Header set Cache-Control "no-cache"
+		Header set Access-Control-Allow-Origin "*"
+	</If>
+	<If "%{REQUEST_URI} =~ m#^/(?:wahlen|en/elections)-[a-z0-9-]+\.txt$#">
+		Header set Access-Control-Allow-Origin "*"
+	</If>
 
 	Header always set Strict-Transport-Security "max-age=31536000"
 	Header always set X-Content-Type-Options "nosniff"

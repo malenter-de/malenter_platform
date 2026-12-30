@@ -15,6 +15,7 @@ import {
 	type PlaceList,
 	resolveMunicipality,
 } from "../lib/api/client.ts";
+import { type BriefFile, loadAndRenderCompactBriefsPair } from "../lib/compact-brief.ts";
 import { buildDataGuideModel, renderLlmsTxt } from "../lib/data-models.ts";
 import { llmsRouteParam } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
@@ -29,29 +30,33 @@ interface Props {
 	coming: ComingList | null;
 	directVotes: DirectVotes | null;
 	releaseFiles: readonly ReleaseDataFile[];
+	briefs: readonly BriefFile[];
 }
 
 export const getStaticPaths: GetStaticPaths = async () => {
+	const portal = loadWahlenPortalConfigSync();
+	const configuredSite = new URL(portal.site);
 	const selected = await resolveMunicipality();
 	const ars = selected.area.ars;
 	const releaseLabel = selected.release.label;
-	const [catalogue, placeList, council, coming, directVotes, releaseFiles] = await Promise.all([
+	const [catalogue, placeList, council, coming, directVotes, releaseFiles, briefsPair] = await Promise.all([
 		getElections(ars, releaseLabel),
 		getOptionalPlaces(ars, releaseLabel),
 		getOptionalCouncil(ars, releaseLabel),
 		getOptionalComingElections(ars, releaseLabel),
 		getOptionalDirectVotes(ars, releaseLabel),
 		listReleaseDataFiles(),
+		loadAndRenderCompactBriefsPair(configuredSite),
 	]);
 
 	return locales.map((locale) => ({
 		params: { llms: llmsRouteParam(locale) },
-		props: { locale, catalogue, placeList, council, coming, directVotes, releaseFiles },
+		props: { locale, catalogue, placeList, council, coming, directVotes, releaseFiles, briefs: briefsPair[locale] },
 	}));
 };
 
 export const GET: APIRoute = ({ props, site }) => {
-	const { locale, catalogue, placeList, council, coming, directVotes, releaseFiles } = props as Props;
+	const { locale, catalogue, placeList, council, coming, directVotes, releaseFiles, briefs } = props as Props;
 	const portal = loadWahlenPortalConfigSync();
 	const origin = site ?? portal.site;
 	const model = buildDataGuideModel({
@@ -64,6 +69,7 @@ export const GET: APIRoute = ({ props, site }) => {
 		coming,
 		directVotes,
 		releaseFiles,
+		briefs,
 	});
 	return new Response(renderLlmsTxt(model, locale, origin), {
 		headers: {

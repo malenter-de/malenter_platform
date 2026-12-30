@@ -57,6 +57,14 @@ export const dataDe = {
 	apiPrefixLabel: "Pfad-Präfix dieser Veröffentlichung:",
 	apiOpenApiDesc:
 		"Maschinenlesbare Beschreibung aller Abrufadressen und Felder (OpenAPI 3.1), gebunden an diese Veröffentlichung.",
+	apiAktuellDesc:
+		"Feste Adresse ohne Datum: nennt die aktuelle Veröffentlichung, ihr Pfad-Präfix, alle Wahlen, die OpenAPI-Beschreibung und die kurzen Textdateien.",
+	apiBriefsDesc:
+		"Kurze Textdatei mit den letzten Wahlen, Terminen, Lücken und Links zu allen weiteren Textdateien (je höchstens 9.000 Zeichen).",
+	apiAskAiLabel: "Mit ChatGPT, Gemini oder Claude fragen",
+	apiAskAiBadge: "Anleitung",
+	apiAskAiDesc:
+		"Kurze Anleitung zum Kopieren der Textdatei-Adressen mit drei Beispielfragen für gängige KI-Assistenten.",
 	apiLlmsDeDesc: "Kompakter Einstieg auf Deutsch für KI-Assistenten und Skripte mit allen Adressen und Regeln.",
 	apiLlmsEnDesc: "Kompakter Einstieg auf Englisch für KI-Assistenten und Skripte aus denselben Daten.",
 	apiRunningOnlyNote:
@@ -113,6 +121,11 @@ export const dataDe = {
 		summary:
 			"Amtliche Wahlergebnisse für {municipality} (ARS {ars}) – keine Prognosen, kein Kommentar, jede Zahl mit Zählgrundlage und amtlicher Quelle.",
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",
+		compactHeading: "Kompakte Textdateien für KI-Assistenten",
+		compactSummary:
+			"Jede Datei ist eigenständig, höchstens 9.000 Zeichen lang und nennt Regeln, Zählgrundlage und Seitenadressen. Öffne nur die ein oder zwei Dateien, die zur Frage passen.",
+		aktuellLabel: "Feste Einstiegsadresse der aktuellen Veröffentlichung (JSON)",
+		askAiPageLabel: "Anleitung „Mit ChatGPT, Gemini oder Claude fragen“",
 		releaseHeading: "Veröffentlichung",
 		municipalityLabel: "Gemeinde",
 		arsLabel: "Amtlicher Regionalschlüssel (ARS)",
