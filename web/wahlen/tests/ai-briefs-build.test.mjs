@@ -91,10 +91,25 @@ async function runAxe(label) {
 	assert.deepEqual(violations, [], `${label}: axe-core violations:\n${JSON.stringify(violations, null, 2)}`);
 }
 
+function collectOriginUrls(value, origin, out = new Set()) {
+	if (typeof value === "string") {
+		if (value.startsWith(origin)) out.add(value);
+		return out;
+	}
+	if (Array.isArray(value)) {
+		for (const item of value) collectOriginUrls(item, origin, out);
+		return out;
+	}
+	if (value && typeof value === "object") {
+		for (const v of Object.values(value)) collectOriginUrls(v, origin, out);
+	}
+	return out;
+}
+
 test("built site emits all DE/EN briefs, /aktuell.json, /ki-fragen/, /en/ask-ai/, and every printed address resolves in dist/", async () => {
 	const distDir = ensureFixtureDist();
 
-	// 1. /aktuell.json exists, is valid JSON, and every URL inside it resolves in dist/.
+	// 1. /aktuell.json exists, is valid JSON, and EVERY string starting with the site's origin resolves in dist/.
 	const aktuellPath = path.join(distDir, "aktuell.json");
 	assert.equal(await fileExists(aktuellPath), true, "Missing dist/aktuell.json");
 	const aktuell = JSON.parse(await readFile(aktuellPath, "utf8"));
@@ -103,17 +118,8 @@ test("built site emits all DE/EN briefs, /aktuell.json, /ki-fragen/, /en/ask-ai/
 	assert.equal(aktuell.elections.length, 5);
 	assert.equal(aktuell.briefs.de.length, aktuell.briefs.en.length);
 
-	const aktuellUrls = [
-		aktuell.elections_url,
-		aktuell.openapi,
-		aktuell.llms.de,
-		aktuell.llms.en,
-		aktuell.ask_ai.de,
-		aktuell.ask_ai.en,
-		...aktuell.elections.flatMap((e) => [e.api_url, e.page.de, e.page.en]),
-		...aktuell.briefs.de.map((b) => b.url),
-		...aktuell.briefs.en.map((b) => b.url),
-	];
+	const aktuellUrls = [...collectOriginUrls(aktuell, FIXTURE_ORIGIN)];
+	assert.ok(aktuellUrls.length >= 10, `Expected >= 10 origin URLs in /aktuell.json, got ${aktuellUrls.length}`);
 	for (const url of aktuellUrls) {
 		const pathname = new URL(url).pathname;
 		assert.equal(
