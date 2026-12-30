@@ -18,7 +18,9 @@ from election_files import (
     ReadingNote,
 )
 from malenter.instance import AreaConfig
+from wahlen._references_notes import REASON_REFERENCE_UNKNOWN_BASIS
 from wahlen.answers import get_election, get_history, prepare_wahlen_data
+from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.model import (
     BilingualText,
     ContestRow,
@@ -34,6 +36,7 @@ from wahlen.model import (
 from wahlen.parties import PartyIdentity, build_party_registry
 from wahlen.places import PlacesConfig
 from wahlen.references import (
+    OfficialExpectedTotal,
     ReferenceAreaDef,
     area_totals_to_reference_input,
 )
@@ -195,10 +198,33 @@ def test_unknown_reference_basis_publishes_unknown_and_is_never_comparable() -> 
     assert alp_opt["against"][0]["area_key"] == "910000000000"
     assert alp_opt["against"][0]["points"] is None
     assert alp_opt["against"][0]["share_percent"] is None
-    assert alp_opt["against"][0]["reason"] is not None
+    assert alp_opt["against"][0]["reason"] == REASON_REFERENCE_UNKNOWN_BASIS.to_dict()
 
     # History reference_series never draws a point from an unknown-basis reference
     hist = get_history(data, _AREA.ars, "state")
     assert hist["reference_series"] == [] or all(
         s["points"] == [] for rs in hist["reference_series"] for s in rs["series"]
     )
+
+    # Finding 4: official total held against an unknown-basis reference fails with missing 'all' basis
+    expected = OfficialExpectedTotal(
+        area_key="910000000000",
+        election_kind="state",
+        year=1954,
+        contest_kind="single",
+        official_url="https://example.invalid/official-1954.pdf",
+        entitled=20000,
+        voters=10200,
+        invalid=200,
+        valid=10000,
+        votes_by_party={"alp": 6000, "blp": 4000},
+    )
+    outcome = evaluate_reference_official_totals(
+        (ref_in,),
+        party_registry=_PARTIES,
+        official_totals={("910000000000", "state", 1954, "single"): expected},
+    )
+    assert outcome is not None
+    assert outcome.status == "failed"
+    assert outcome.passed is False
+    assert outcome.note is not None and "missing 'all' basis" in outcome.note

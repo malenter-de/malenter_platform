@@ -252,3 +252,100 @@ def test_review1_finding6_omitted_direct_seats_object_requires_missing_reason(
     doc_no_ds_rem["contests"][0]["rows"][0]["missing"] = {}
     with pytest.raises(ElectionFileError, match="direct_seats"):
         read_report_transcription(_write(tmp_path, "f6_no_ds_rem.json", doc_no_ds_rem))
+
+
+def test_review1_finding4_kills_remaining_reader_mutants_and_new_guard_edges(
+    tmp_path: Path,
+) -> None:
+    """Finding 4: pin turnout % with prints_turnout_percent=false, election_kind page, null parts, stale missing."""
+    # 1. Turnout percentage supplied beside prints_turnout_percent = false -> refused
+    doc_tp = _vote_doc_with_unrelated_remark()
+    doc_tp["contests"][0]["rows"][0]["prints_turnout_percent"] = False
+    with pytest.raises(ElectionFileError, match="prints_turnout_percent is false"):
+        read_report_transcription(_write(tmp_path, "f4_tp_present.json", doc_tp))
+
+    # 2. evidence.election_kind without pdf_page -> refused
+    doc_ek_nop = _seat_doc_with_unrelated_remark()
+    doc_ek_nop["evidence"]["election_kind"]["pdf_page"] = None
+    with pytest.raises(ElectionFileError, match="election_kind requires pdf_page"):
+        read_report_transcription(_write(tmp_path, "f4_ek_nop.json", doc_ek_nop))
+
+    # 3. Null entitled_without_card without column-specific missing entry -> refused
+    doc_ewoc = _vote_doc_with_unrelated_remark()
+    doc_ewoc["contests"][0]["headings"].insert(
+        1, {"column": "Ohne Wahlschein", "role": "entitled_without_card"}
+    )
+    doc_ewoc["contests"][0]["rows"][0]["counts"] = {
+        "Wahlberechtigte": 2000,
+        "Ohne Wahlschein": None,
+        "Mit Wahlschein": 200,
+        "Wähler": 1000,
+        "Briefwähler": 150,
+        "Ungültig": 0,
+        "Gültig": 1000,
+        "ALP": 600,
+        "BLP": 400,
+    }
+    with pytest.raises(ElectionFileError, match="null entitled_without_card"):
+        read_report_transcription(_write(tmp_path, "f4_ewoc.json", doc_ewoc))
+
+    # 4. Null voters_without_card without column-specific missing entry -> refused
+    doc_vwoc = _vote_doc_with_unrelated_remark()
+    doc_vwoc["contests"][0]["headings"].insert(
+        3, {"column": "Urne ohne WS", "role": "voters_without_card"}
+    )
+    doc_vwoc["contests"][0]["rows"][0]["counts"] = {
+        "Wahlberechtigte": 2000,
+        "Mit Wahlschein": 200,
+        "Wähler": 1000,
+        "Urne ohne WS": None,
+        "Briefwähler": 150,
+        "Ungültig": 0,
+        "Gültig": 1000,
+        "ALP": 600,
+        "BLP": 400,
+    }
+    with pytest.raises(ElectionFileError, match="null voters_without_card"):
+        read_report_transcription(_write(tmp_path, "f4_vwoc.json", doc_vwoc))
+
+    # 5. Stale or unknown keys in missing are refused on both vote and seat rows
+    doc_stale_vote = _vote_doc_with_unrelated_remark()
+    doc_stale_vote["contests"][0]["rows"][0]["missing"] = {"Ungültig": "Not actually null."}
+    with pytest.raises(ElectionFileError, match="non-null"):
+        read_report_transcription(_write(tmp_path, "f4_stale_vote.json", doc_stale_vote))
+
+    doc_unk_vote = _vote_doc_with_unrelated_remark()
+    doc_unk_vote["contests"][0]["rows"][0]["missing"] = {"TypoCol": "Does not exist."}
+    with pytest.raises(ElectionFileError, match="unknown column"):
+        read_report_transcription(_write(tmp_path, "f4_unk_vote.json", doc_unk_vote))
+
+    doc_stale_seat = _seat_doc_with_unrelated_remark()
+    doc_stale_seat["contests"][0]["rows"][0]["missing"]["direct_seats"] = "Present."
+    with pytest.raises(ElectionFileError, match="cannot be declared missing"):
+        read_report_transcription(_write(tmp_path, "f4_stale_seat_blk.json", doc_stale_seat))
+
+    doc_stale_seat_col = _seat_doc_with_unrelated_remark()
+    doc_stale_seat_col["contests"][0]["rows"][0]["missing"]["ALP"] = "Present."
+    with pytest.raises(ElectionFileError, match="non-null"):
+        read_report_transcription(_write(tmp_path, "f4_stale_seat_col.json", doc_stale_seat_col))
+
+    # 6. report.pdf_page_count missing or smaller than report.pdf_pages -> refused
+    doc_no_pc = _vote_doc_with_unrelated_remark()
+    del doc_no_pc["report"]["pdf_page_count"]
+    with pytest.raises(ElectionFileError, match="pdf_page_count"):
+        read_report_transcription(_write(tmp_path, "f4_no_pc.json", doc_no_pc))
+
+    doc_small_pc = _vote_doc_with_unrelated_remark()
+    doc_small_pc["report"]["pdf_page_count"] = 10
+    with pytest.raises(ElectionFileError, match="pdf_page_count"):
+        read_report_transcription(_write(tmp_path, "f4_small_pc.json", doc_small_pc))
+
+    # 7. evidence.amt_equivalence.pdf_page beyond report.pdf_page_count -> refused
+    doc_amt_oob = _vote_doc_with_unrelated_remark()
+    doc_amt_oob["evidence"]["amt_equivalence"] = {
+        "pdf_page": 99,
+        "printed_page": "99",
+        "quote": "Amtsfreie Gemeinde.",
+    }
+    with pytest.raises(ElectionFileError, match="pdf_page_count"):
+        read_report_transcription(_write(tmp_path, "f4_amt_oob.json", doc_amt_oob))
