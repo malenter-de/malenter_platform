@@ -311,10 +311,10 @@ export interface components {
 		 */
 		SeriesBasis: "all" | "ballot_box" | "postal" | "without_postal" | "unknown" | "mixed";
 		/**
-		 * @description Machine-readable cause of an interruption between two consecutive points of a line (paired with the bilingual `break_reason` texts): `different_basis` (different, unknown or incompatible counting basis), `missing_election` (declared gap, unresolved place election, or missing election/contest between the points), `party_did_not_stand` (intervening election(s) exist for this contest without this party), or `place_break` (district/place composition changed or a ballot box was counted with another).
+		 * @description Machine-readable cause of an interruption between two consecutive points of a line: `different_basis` (different, unknown or incompatible counting basis), `figure_withheld` (a source anomaly caused turnout or shares to be withheld), `missing_election` (declared gap, unresolved place election, or missing election/contest between the points), `party_did_not_stand` (intervening election(s) exist for this contest without this party), or `place_break` (district/place composition changed or a ballot box was counted with another).
 		 * @enum {string}
 		 */
-		LineBreakCode: "different_basis" | "missing_election" | "party_did_not_stand" | "place_break";
+		LineBreakCode: "different_basis" | "figure_withheld" | "missing_election" | "party_did_not_stand" | "place_break";
 		ElectionRef: {
 			slug: string;
 			kind: components["schemas"]["ElectionKind"];

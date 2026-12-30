@@ -17,13 +17,13 @@ from fractions import Fraction
 from typing import Any, Literal
 
 from election_files import ContestKind
+from wahlen._comparison_rules import LineBreakCode as LineBreakCode
 from wahlen.math_rules import round_percent
 from wahlen.model import Basis, BilingualText
 
 PARTY_SERIES_CONTESTS: frozenset[ContestKind] = frozenset({"first_vote", "second_vote", "single"})
 
 SeriesBasis = Literal["all", "ballot_box", "postal", "without_postal", "unknown", "mixed"]
-LineBreakCode = Literal["different_basis", "missing_election", "party_did_not_stand", "place_break"]
 
 _WHOLE = Decimal("1")
 

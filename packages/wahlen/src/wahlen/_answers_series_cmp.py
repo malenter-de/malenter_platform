@@ -10,14 +10,13 @@ from election_files import ContestKind
 from wahlen._anomaly_texts import printed_sum_reason_for_missing_option
 from wahlen._glance_rules import LineBreakCode, previous_share_percent
 from wahlen.math_rules import (
-    REASON_COUNTED_WITH_OTHER,
     REASON_FIRST_ELECTION,
     REASON_MISSING_CONTEST,
     REASON_MISSING_ELECTION_BETWEEN,
     REASON_MISSING_VOTES,
     REASON_NOT_ON_BALLOT,
     REASON_PLACE_MISSING_PREV,
-    comparison_refusal_reason,
+    comparison_refusal_with_code,
     gap_between,
     gap_covering,
     reason_zero_or_not_on_ballot,
@@ -66,7 +65,7 @@ def classify_line_break(
     curr_extra = (
         (curr.turnout_extra_refusal or curr.extra_refusal) if for_turnout else curr.extra_refusal
     )
-    refusal = comparison_refusal_reason(
+    refusal = comparison_refusal_with_code(
         prev_kind=prev.kind,
         curr_kind=curr.kind,
         prev_basis=prev_basis,
@@ -85,42 +84,8 @@ def classify_line_break(
         contest=contest,
     )
     if refusal is not None:
-        gap = (
-            gap_between(
-                gaps,
-                curr.kind,
-                prev.election_date,
-                curr.election_date,
-                place_level=place_level,
-                contest=contest,
-            )
-            if gaps
-            else None
-        )
-        if prev.kind != curr.kind or curr_extra is not None or prev_extra is not None:
-            code: LineBreakCode = "different_basis"
-        elif gap is not None and "unknown" in (curr_basis, prev_basis):
-            code = "missing_election"
-        elif (
-            curr_basis == "unknown"
-            or prev_basis == "unknown"
-            or curr.joint_postal
-            or prev.joint_postal
-        ):
-            code = "different_basis"
-        elif (
-            curr.counted_with_other
-            or prev.counted_with_other
-            or refusal == REASON_COUNTED_WITH_OTHER
-        ):
-            code = "place_break"
-        elif prev_basis != curr_basis:
-            code = "different_basis"
-        elif place_break is not None:
-            code = "place_break"
-        else:
-            code = "missing_election"
-        return False, refusal, code
+        reason, code = refusal
+        return False, reason, code
 
     unres_reason = _unresolved_between(unresolved_dates, prev.election_date, curr.election_date)
     if unres_reason is not None:
