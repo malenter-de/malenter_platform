@@ -21,6 +21,7 @@ from wahlen._glance_rules import (
     PARTY_SERIES_CONTESTS,
     LatestContestAvailability,
     build_code_texts,
+    canonical_contest_kind,
     classify_latest_presence,
     latest_contest_availability_from_slices,
 )
@@ -324,12 +325,7 @@ def to_series_slice(
     raw_kinds = {c.contest.kind for c in contests}
 
     def _canon(ck: ContestKind) -> ContestKind:
-        if not contest_map:
-            return ck
-        mapped = contest_map.get(ck)
-        if mapped is not None and mapped not in raw_kinds:
-            return mapped
-        return ck
+        return canonical_contest_kind(ck, raw_kinds, contest_map)
 
     leading_raw = next((c.contest.kind for c in contests if c.leads), None)
     leading = None if leading_raw is None else _canon(leading_raw)

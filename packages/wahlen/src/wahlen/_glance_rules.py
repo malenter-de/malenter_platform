@@ -17,6 +17,7 @@ where appropriate) and knows no municipality, state, year, or party:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -82,6 +83,18 @@ REASON_MUNICIPALITY_DIFFERENT_BASIS = BilingualText(
 REASON_OPTION_NOT_IN_MUNICIPALITY = BilingualText(
     de="Für diesen Wahlvorschlag liegt im Gemeindeergebnis dieser Zählgrundlage kein Wert vor.",
     en="No figure is reported for this option in the municipality result on this basis.",
+)
+REASON_NO_REFERENCE_AREA = BilingualText(
+    de="Für diese Wahl liegt kein übergeordnetes Vergleichsgebiet vor.",
+    en="No larger-area comparison is published for this election.",
+)
+REASON_REFERENCE_DIFFERENT_BASIS = BilingualText(
+    de="Für das Vergleichsgebiet liegt kein Ergebnis auf derselben Zählgrundlage wie für die Orte vor.",
+    en="No larger-area comparison result is available on the same counting basis as the places.",
+)
+REASON_OPTION_NOT_IN_REFERENCE = BilingualText(
+    de="Für diesen Wahlvorschlag liegt im Vergleichsgebiet dieser Zählgrundlage kein Wert vor.",
+    en="No figure is reported for this option in the comparison area on this basis.",
 )
 
 CODE_TEXTS_LINE_BREAKS: Mapping[LineBreakCode, BilingualText] = {
@@ -172,6 +185,27 @@ def turnout_of_100(turnout: Mapping[str, Any]) -> int | None:
     if isinstance(voters, int) and isinstance(entitled, int) and entitled > 0:
         return round_whole_percent(voters, entitled)
     return int(Decimal(str(turnout["turnout_percent"])).quantize(_WHOLE, rounding=ROUND_HALF_UP))
+
+
+def exact_option_share(votes: int | None, valid: int | None, share_percent: float) -> Fraction:
+    """Return exact rational share ``votes / valid`` when available, else ``Fraction(str(share_percent))``."""
+    if isinstance(votes, int) and isinstance(valid, int) and valid > 0:
+        return Fraction(votes, valid)
+    return Fraction(str(share_percent))
+
+
+def canonical_contest_kind(
+    raw_kind: ContestKind,
+    raw_kinds_present: AbstractSet[ContestKind],
+    contest_map: Mapping[ContestKind, ContestKind] | None,
+) -> ContestKind:
+    """Map a historical contest kind onto its continuation line when the target is absent here."""
+    if not contest_map:
+        return raw_kind
+    mapped = contest_map.get(raw_kind)
+    if mapped is not None and mapped not in raw_kinds_present:
+        return mapped
+    return raw_kind
 
 
 def previous_share_percent(prev_votes: int | None, prev_valid: int | None) -> float | None:
@@ -279,12 +313,11 @@ def reference_latest_contest_availability(
             continue
         all_rcs = (*ref.result_contests, *ref.ballot_box_contests, *ref.postal_contests)
         raw_kinds = {rc.kind for rc in all_rcs}
-        matching = []
-        for rc in all_rcs:
-            mapped = contest_map.get(rc.kind) if contest_map else None
-            eff_kind = mapped if mapped is not None and mapped not in raw_kinds else rc.kind
-            if eff_kind == c_kind:
-                matching.append(rc)
+        matching = [
+            rc
+            for rc in all_rcs
+            if canonical_contest_kind(rc.kind, raw_kinds, contest_map) == c_kind
+        ]
         if not matching:
             out[c_kind] = LatestContestAvailability(has_result=False)
             continue
@@ -333,19 +366,24 @@ __all__ = [
     "PARTY_SERIES_CONTESTS",
     "REASON_MUNICIPALITY_DIFFERENT_BASIS",
     "REASON_NO_COMPARABLE_OPTIONS",
+    "REASON_NO_REFERENCE_AREA",
     "REASON_OPTION_NOT_IN_MUNICIPALITY",
     "REASON_OPTION_NOT_IN_PLACE",
+    "REASON_OPTION_NOT_IN_REFERENCE",
     "REASON_PLACES_DIFFERENT_BASIS",
     "REASON_PLACES_SINGLE_PLACE",
     "REASON_PLACES_UNKNOWN_BASIS",
     "REASON_PLACE_CONTEST_ABSENT",
     "REASON_PLACE_MISSING_FIGURE",
+    "REASON_REFERENCE_DIFFERENT_BASIS",
     "LatestContestAvailability",
     "LatestPresence",
     "LineBreakCode",
     "SeriesBasis",
     "build_code_texts",
+    "canonical_contest_kind",
     "classify_latest_presence",
+    "exact_option_share",
     "has_positive_votes",
     "latest_contest_availability_from_slices",
     "latest_election_by_contest",

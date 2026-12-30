@@ -8,16 +8,21 @@ from typing import Any
 
 from wahlen._glance_rules import (
     REASON_MUNICIPALITY_DIFFERENT_BASIS,
+    REASON_NO_REFERENCE_AREA,
     REASON_OPTION_NOT_IN_MUNICIPALITY,
     REASON_OPTION_NOT_IN_PLACE,
+    REASON_OPTION_NOT_IN_REFERENCE,
     REASON_PLACE_CONTEST_ABSENT,
     REASON_PLACE_MISSING_FIGURE,
     REASON_PLACES_DIFFERENT_BASIS,
     REASON_PLACES_SINGLE_PLACE,
     REASON_PLACES_UNKNOWN_BASIS,
+    REASON_REFERENCE_DIFFERENT_BASIS,
     SeriesBasis,
+    exact_option_share,
     summarize_basis,
 )
+from wahlen.math_rules import REASON_NO_PARTY_IDENTITY
 from wahlen.model import Basis, BilingualText
 
 Row = Mapping[str, Any]
@@ -187,6 +192,32 @@ def evaluate_places_shared_basis(
     )
 
 
+def _resolve_ranking_basis(place_entries: Sequence[Row]) -> Basis | None:
+    """Return the single known basis for ranked places, or ``None`` when none can be chosen.
+
+    When exactly one known basis has two or more comparable places, that basis is used even
+    if another place counted differently (that other place is listed in ``missing_places``).
+    When a single counted place exists on one known basis (``REASON_PLACES_SINGLE_PLACE``),
+    it still carries its figure on that basis rather than being reported as missing.
+    """
+    comp_bases = {
+        e["basis"] for e in place_entries if e.get("comparable") and e.get("basis") != "unknown"
+    }
+    if len(comp_bases) == 1:
+        return next(iter(comp_bases))
+    if len(comp_bases) > 1:
+        return None
+    single_dict = REASON_PLACES_SINGLE_PLACE.to_dict()
+    single_bases = {
+        e["basis"]
+        for e in place_entries
+        if e.get("reason") == single_dict and e.get("basis") != "unknown"
+    }
+    if len(single_bases) == 1:
+        return next(iter(single_bases))
+    return None
+
+
 def rank_places_for_option(
     okey: tuple[str, str],
     *,
@@ -204,12 +235,18 @@ def rank_places_for_option(
     present: list[tuple[Fraction, int, dict[str, Any]]] = []
     missing: list[dict[str, Any]] = []
     fallback_reason = comparison_reason or REASON_PLACE_MISSING_FIGURE.to_dict()
+    ranking_basis = _resolve_ranking_basis(place_entries)
+    single_dict = REASON_PLACES_SINGLE_PLACE.to_dict()
 
     for idx, (pl, entry) in enumerate(zip(places, place_entries, strict=True)):
-        if not contest_comparable:
+        if ranking_basis is None:
             missing.append(_place_missing_ref(pl, entry.get("reason") or fallback_reason))
             continue
-        if not entry.get("comparable"):
+        eligible = (
+            entry.get("comparable")
+            or (not contest_comparable and entry.get("reason") == single_dict)
+        ) and entry.get("basis") == ranking_basis
+        if not eligible:
             missing.append(_place_missing_ref(pl, entry.get("reason") or fallback_reason))
             continue
         pc = _place_contest_for(pl, contest_kind)
@@ -224,12 +261,7 @@ def rank_places_for_option(
             missing.append(_place_missing_ref(pl, REASON_PLACE_MISSING_FIGURE.to_dict()))
             continue
         sh = float(po["share_percent"])
-        pv, pval = po.get("votes"), pc["turnout"].get("valid")
-        exact = (
-            Fraction(pv, pval)
-            if isinstance(pv, int) and isinstance(pval, int) and pval > 0
-            else Fraction(str(sh))
-        )
+        exact = exact_option_share(po.get("votes"), pc["turnout"].get("valid"), sh)
         present.append((exact, idx, _place_share_ref(pl, po)))
 
     present.sort(key=lambda item: (-item[0], item[1]))
@@ -246,12 +278,8 @@ def _place_extremes(
         if po is None or po.get("share_percent") is None:
             continue
         place_opts.append(po)
-        sh, pv, pval = float(po["share_percent"]), po.get("votes"), pc["turnout"].get("valid")
-        exact = (
-            Fraction(pv, pval)
-            if isinstance(pv, int) and isinstance(pval, int) and pval > 0
-            else Fraction(str(sh))
-        )
+        sh = float(po["share_percent"])
+        exact = exact_option_share(po.get("votes"), pc["turnout"].get("valid"), sh)
         pts.append((exact, sh, pl, po))
     if not pts:
         return [], [], place_opts
@@ -298,6 +326,42 @@ def _match_references_on_basis(
     return refs_out
 
 
+def _ranking_references_reason(
+    opt: Row,
+    c_kind: str,
+    ranking_basis: Basis | None,
+    references: Sequence[Row],
+    references_reason: Mapping[str, str] | None,
+    comparison_reason: Mapping[str, str] | None,
+    ranking_refs_out: Sequence[Row],
+) -> dict[str, str] | None:
+    if ranking_refs_out:
+        return None
+    if ranking_basis is None:
+        return (
+            dict(comparison_reason)
+            if comparison_reason is not None
+            else REASON_REFERENCE_DIFFERENT_BASIS.to_dict()
+        )
+    if not references:
+        return (
+            {"de": str(references_reason["de"]), "en": str(references_reason["en"])}
+            if isinstance(references_reason, Mapping)
+            and "de" in references_reason
+            and "en" in references_reason
+            else REASON_NO_REFERENCE_AREA.to_dict()
+        )
+    if opt.get("party_key") is None:
+        return REASON_NO_PARTY_IDENTITY.to_dict()
+    if ranking_basis not in ("all", "ballot_box"):
+        return REASON_REFERENCE_DIFFERENT_BASIS.to_dict()
+    rfield = "result" if ranking_basis == "all" else "ballot_box_result"
+    has_ref_contest = any(c["kind"] == c_kind for ref in references for c in ref.get(rfield, ()))
+    if not has_ref_contest:
+        return REASON_REFERENCE_DIFFERENT_BASIS.to_dict()
+    return REASON_OPTION_NOT_IN_REFERENCE.to_dict()
+
+
 def _place_party_spread(
     opt: Row,
     c_kind: str,
@@ -308,10 +372,11 @@ def _place_party_spread(
     *,
     all_places: Sequence[Row],
     place_entries: Sequence[Row],
-    shared_basis: SeriesBasis,
+    ranking_basis: Basis | None,
     contest_comparable: bool,
     comparison_reason: Mapping[str, str] | None,
     shared_muni_by_key: Mapping[tuple[str, str], Row] | None,
+    references_reason: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     okey = _match_key(opt)
     lo, hi, p_opts = _place_extremes(okey, counted) if basis != "unknown" else ([], [], [])
@@ -328,7 +393,7 @@ def _place_party_spread(
     probe = mo if mo is not None else (p_opts[0] if p_opts else None)
     refs_out = _match_references_on_basis(opt, c_kind, basis, references, probe)
 
-    if not contest_comparable:
+    if ranking_basis is None:
         ranking_muni_ref: dict[str, Any] | None = None
         ranking_muni_reason: dict[str, str] | None = (
             dict(comparison_reason)
@@ -350,8 +415,17 @@ def _place_party_spread(
             )
         shared_probe = smo if smo is not None else probe
         ranking_refs_out = _match_references_on_basis(
-            opt, c_kind, shared_basis, references, shared_probe
+            opt, c_kind, ranking_basis, references, shared_probe
         )
+    ranking_refs_reason = _ranking_references_reason(
+        opt,
+        c_kind,
+        ranking_basis,
+        references,
+        references_reason,
+        comparison_reason,
+        ranking_refs_out,
+    )
 
     return {
         "party_key": opt.get("party_key"),
@@ -362,6 +436,7 @@ def _place_party_spread(
         "ranking_municipality": ranking_muni_ref,
         "ranking_municipality_reason": ranking_muni_reason,
         "ranking_references": ranking_refs_out,
+        "ranking_references_reason": ranking_refs_reason,
         "lowest": lo,
         "highest": hi,
         "municipality": muni_ref,
@@ -440,7 +515,10 @@ def compute_places_findings(
         res_c = res_map.get(c_kind)
         bb_c = bb_map.get(c_kind)
         muni_c = _select_muni_contest(basis, res_c, bb_c)
-        shared_muni_c = _select_muni_contest(shared_basis, res_c, bb_c)
+        ranking_basis = _resolve_ranking_basis(place_entries)
+        shared_muni_c = (
+            _select_muni_contest(ranking_basis, res_c, bb_c) if ranking_basis is not None else None
+        )
         src = res_c if res_c is not None else (muni_c if muni_c is not None else shared_muni_c)
         unfolded = [o for o in src["options"] if not o.get("folded")] if src is not None else []
         muni_by_key = {_match_key(o): o for o in muni_c["options"]} if muni_c is not None else {}
@@ -449,6 +527,8 @@ def compute_places_findings(
             if shared_muni_c is not None
             else None
         )
+        raw_refs_reason = detail.get("references_reason")
+        refs_reason = raw_refs_reason if isinstance(raw_refs_reason, Mapping) else None
         out.append(
             {
                 "contest": c_kind,
@@ -469,10 +549,11 @@ def compute_places_findings(
                         refs,
                         all_places=places,
                         place_entries=place_entries,
-                        shared_basis=shared_basis,
+                        ranking_basis=ranking_basis,
                         contest_comparable=contest_comparable,
                         comparison_reason=comparison_reason,
                         shared_muni_by_key=shared_muni_by_key,
+                        references_reason=refs_reason,
                     )
                     for o in unfolded
                 ],

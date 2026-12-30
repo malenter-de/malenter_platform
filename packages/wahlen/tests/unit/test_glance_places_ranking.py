@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date
+from fractions import Fraction
 from typing import Any
 
 import pytest
 
 from malenter.freeze import ContractValidator
+from wahlen._glance_rules import exact_option_share
 from wahlen.answers import get_election, prepare_wahlen_data
 from wahlen.findings import (
     compute_places_findings,
@@ -460,3 +462,10 @@ def test_two_same_basis_places_plus_one_other_basis_ranks_the_two_and_marks_thir
         {"area_key": "990000000000", "name": "ALP", "share_percent": 45.0, "votes": 9}
     ]
     assert party["ranking_references_reason"] is None
+
+
+def test_exact_option_share_uses_rational_votes_and_falls_back_to_share() -> None:
+    """``exact_option_share`` prefers votes/valid and falls back to printed share when unstated."""
+    assert exact_option_share(1, 3, 33.3) == Fraction(1, 3)
+    assert exact_option_share(None, 100, 33.3) == Fraction("33.3")
+    assert exact_option_share(10, 0, 10.0) == Fraction("10.0")

@@ -324,7 +324,7 @@ export interface components {
 			| "place_break"
 			| "pooled_in_group";
 		/**
-		 * @description Whether a party appears with votes in this area's result of the latest counted election of this kind (explained in `code_texts.latest_presence`): `stood` (the area's result of the latest election shows votes for the party), `ended_or_absent` (that result exists and shows no votes for the party — zero votes here or did not stand), or `unknown` (this area has no result for the latest election of this kind).
+		 * @description Whether a party appears with votes in this area's result of the latest counted election of this kind (explained in `code_texts.latest_presence`): `stood` (the area's result of the latest election shows votes for the party), `ended_or_absent` (that result exists and shows no votes for the party — zero votes here or did not stand), or `unknown` (this area has no separate result for the party in the latest election of this kind, either because the area has no result or because options of this kind were pooled into a combined sum row).
 		 * @enum {string}
 		 */
 		LatestPresence: "stood" | "ended_or_absent" | "unknown";
@@ -683,16 +683,18 @@ export interface components {
 			printed_name: string;
 			/** @description Short ballot label as printed in the municipality result, or null when unstated. */
 			printed_short: string | null;
-			/** @description Places with a comparable figure on the shared counting basis, ordered from the largest exact share down (ties keep the places' own order); empty when places do not share a comparable basis. */
+			/** @description Places with a figure on the single shared known counting basis (including a lone counted place or the comparable subset when another place counted differently), ordered from the largest exact share down (ties keep the places' own order); empty when no single known basis exists. */
 			places: components["schemas"]["PlaceShareRef"][];
-			/** @description Places without a comparable figure for this option, in the places' own order, each carrying a bilingual reason and never represented as 0. */
+			/** @description Places without a comparable figure on that basis for this option, in the places' own order, each carrying a bilingual reason and never represented as 0. */
 			missing_places: components["schemas"]["PlaceMissingRef"][];
-			/** @description Municipality result on `shared_basis` beside `places`, or null when `comparable` is false or the municipality has no result on `shared_basis`. */
+			/** @description Municipality result on the ranking's counting basis beside `places`, or null when no single known basis exists or the municipality has no result on it. */
 			ranking_municipality: components["schemas"]["AreaShareRef"] | null;
 			/** @description Bilingual reason why `ranking_municipality` is null; null whenever `ranking_municipality` is present. */
 			ranking_municipality_reason: components["schemas"]["Text"] | null;
-			/** @description Reference area result(s) on `shared_basis` beside `places`; empty when `comparable` is false or no reference applies on `shared_basis`. */
+			/** @description Reference area result(s) on the ranking's counting basis beside `places`; empty when no single known basis exists or no reference applies on that basis. */
 			ranking_references: components["schemas"]["PlaceReferenceShareRef"][];
+			/** @description Bilingual reason why `ranking_references` is empty; null whenever `ranking_references` is non-empty. */
+			ranking_references_reason: components["schemas"]["Text"] | null;
 			/** @description Place(s) with the lowest printed share on the shared basis (ties name all); empty when basis is unknown or mixed. */
 			lowest: components["schemas"]["PlaceShareRef"][];
 			/** @description Place(s) with the highest printed share on the shared basis (ties name all); empty when basis is unknown or mixed. */

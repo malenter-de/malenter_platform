@@ -8,7 +8,9 @@ from typing import Any
 
 import pytest
 
+from election_files import ContestKind
 from malenter.freeze import ContractValidator
+from wahlen._glance_rules import canonical_contest_kind
 from wahlen.answers import get_history, get_place, prepare_wahlen_data
 from wahlen.model import (
     BilingualText,
@@ -332,3 +334,12 @@ def test_party_pooled_in_general_uebrige_at_latest_is_unknown(
     assert by_key["alpha"] == "stood"
     assert by_key["gamma"] == "unknown"
     assert by_key["delta"] == "ended_or_absent"
+
+
+def test_canonical_contest_kind_maps_only_when_target_is_absent() -> None:
+    """``canonical_contest_kind`` remaps single->second_vote unless second_vote is already present."""
+    cmap: dict[ContestKind, ContestKind] = {"single": "second_vote"}
+    assert canonical_contest_kind("single", {"single"}, cmap) == "second_vote"
+    assert canonical_contest_kind("single", {"single", "second_vote"}, cmap) == "single"
+    assert canonical_contest_kind("first_vote", {"first_vote"}, cmap) == "first_vote"
+    assert canonical_contest_kind("single", {"single"}, None) == "single"

@@ -10,6 +10,7 @@ from election_files import ContestKind
 from wahlen._answers_series_cmp import reconcile_reference_breaks
 from wahlen._glance_rules import (
     LatestContestAvailability,
+    canonical_contest_kind,
     reference_latest_contest_availability,
 )
 from wahlen._glance_rules import latest_election_by_contest as derive_latest_election_by_contest
@@ -65,8 +66,7 @@ def build_reference_series(
             rc = ref.contest_for(raw_c_kind, target_basis)
             if rc is None:
                 continue
-            mapped = contest_map.get(raw_c_kind) if contest_map else None
-            c_kind = mapped if mapped is not None and mapped not in raw_kinds_here else raw_c_kind
+            c_kind = canonical_contest_kind(raw_c_kind, raw_kinds_here, contest_map)
             if c_kind != raw_c_kind:
                 src_by_contest[c_kind] = raw_c_kind
             uncut_opts: list[dict[str, Any]] = []

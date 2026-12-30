@@ -356,7 +356,9 @@ components:
         `stood` (the area's result of the latest election shows votes for the
         party), `ended_or_absent` (that result exists and shows no votes for
         the party — zero votes here or did not stand), or `unknown` (this area
-        has no result for the latest election of this kind).
+        has no separate result for the party in the latest election of this
+        kind, either because the area has no result or because options of this
+        kind were pooled into a combined sum row).
       enum: [stood, ended_or_absent, unknown]
     LineBreakTexts:
       type: object
@@ -790,29 +792,32 @@ components:
       type: object
       description: Ranked places, missing places with reasons, lowest and highest place(s), municipality and reference area(s) on the same counting basis for one unfolded party.
       additionalProperties: false
-      required: [party_key, printed_name, printed_short, places, missing_places, ranking_municipality, ranking_municipality_reason, ranking_references, lowest, highest, municipality, references]
+      required: [party_key, printed_name, printed_short, places, missing_places, ranking_municipality, ranking_municipality_reason, ranking_references, ranking_references_reason, lowest, highest, municipality, references]
       properties:
         party_key: {type: [string, "null"], description: "Canonical party or voter-group key when mapped; null for party-less options."}
         printed_name: {type: string, description: "Full ballot name as printed in the municipality result."}
         printed_short: {type: [string, "null"], description: "Short ballot label as printed in the municipality result, or null when unstated."}
         places:
           type: array
-          description: "Places with a comparable figure on the shared counting basis, ordered from the largest exact share down (ties keep the places' own order); empty when places do not share a comparable basis."
+          description: "Places with a figure on the single shared known counting basis (including a lone counted place or the comparable subset when another place counted differently), ordered from the largest exact share down (ties keep the places' own order); empty when no single known basis exists."
           items: {$ref: "#/components/schemas/PlaceShareRef"}
         missing_places:
           type: array
-          description: "Places without a comparable figure for this option, in the places' own order, each carrying a bilingual reason and never represented as 0."
+          description: "Places without a comparable figure on that basis for this option, in the places' own order, each carrying a bilingual reason and never represented as 0."
           items: {$ref: "#/components/schemas/PlaceMissingRef"}
         ranking_municipality:
-          description: "Municipality result on `shared_basis` beside `places`, or null when `comparable` is false or the municipality has no result on `shared_basis`."
+          description: "Municipality result on the ranking's counting basis beside `places`, or null when no single known basis exists or the municipality has no result on it."
           oneOf: [{$ref: "#/components/schemas/AreaShareRef"}, {type: "null"}]
         ranking_municipality_reason:
           description: "Bilingual reason why `ranking_municipality` is null; null whenever `ranking_municipality` is present."
           oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         ranking_references:
           type: array
-          description: "Reference area result(s) on `shared_basis` beside `places`; empty when `comparable` is false or no reference applies on `shared_basis`."
+          description: "Reference area result(s) on the ranking's counting basis beside `places`; empty when no single known basis exists or no reference applies on that basis."
           items: {$ref: "#/components/schemas/PlaceReferenceShareRef"}
+        ranking_references_reason:
+          description: "Bilingual reason why `ranking_references` is empty; null whenever `ranking_references` is non-empty."
+          oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         lowest: {type: array, description: "Place(s) with the lowest printed share on the shared basis (ties name all); empty when basis is unknown or mixed.", items: {$ref: "#/components/schemas/PlaceShareRef"}}
         highest: {type: array, description: "Place(s) with the highest printed share on the shared basis (ties name all); empty when basis is unknown or mixed.", items: {$ref: "#/components/schemas/PlaceShareRef"}}
         municipality:
