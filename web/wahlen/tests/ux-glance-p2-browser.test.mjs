@@ -449,6 +449,28 @@ test("M2: PartyRows renders one visible comparison column header with unit and c
 			);
 		}
 	}
+
+	// Keyboard ArrowRight switches comparison radio and updates column header & all rows (L2).
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/ort/oberdorf/`);
+	const beforeKb = await browser.eval(`(() => {
+		document.querySelector("[data-cmp-group] [data-cmp-radio]")?.focus();
+		return [...document.querySelectorAll("[data-cmp-header] [data-cmp-col-label]")].filter((el) => getComputedStyle(el).display !== "none")[0]?.textContent?.trim() ?? "";
+	})()`);
+	const arrowKey = { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39 };
+	await browser.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...arrowKey });
+	await browser.send("Input.dispatchKeyEvent", { type: "keyUp", ...arrowKey });
+	const afterKb = await browser.eval(`(() => {
+		const checkedIdx = [...document.querySelectorAll("[data-cmp-group] [data-cmp-radio]")].findIndex((r) => r.checked);
+		const label = [...document.querySelectorAll("[data-cmp-header] [data-cmp-col-label]")].filter((el) => getComputedStyle(el).display !== "none")[0]?.textContent?.trim() ?? "";
+		const rows = [...document.querySelectorAll("[data-party-rows] .pr-row")].map((row) =>
+			[...row.querySelectorAll("[data-cmp-cell]")].filter((el) => getComputedStyle(el).display !== "none").length,
+		);
+		return { checkedIdx, label, allOneCell: rows.length > 0 && rows.every((n) => n === 1) };
+	})()`);
+	assert.equal(afterKb.checkedIdx, 1, "ArrowRight must select the next comparison radio");
+	assert.notEqual(afterKb.label, beforeKb, "ArrowRight must update the visible comparison column label");
+	assert.equal(afterKb.allOneCell, true, "Every row must still show exactly 1 comparison cell after ArrowRight");
 });
 
 test("Req 5 & 7: Place page puts municipality FIRST, explains ballot-box figure pair, shows few-votes note, and scopes sources to active kind", async () => {
@@ -492,9 +514,13 @@ test("Req 5 & 7: Place page puts municipality FIRST, explains ballot-box figure 
 	// "Ort wechseln" & kind chips
 	assert.equal(place.switcher, "Ort wechseln");
 	assert.ok(place.kindChips.length >= 2);
-	// Sources on federal place page must NOT include europawahl or gemeindewahl URLs
+	// Sources on federal place page must only contain federal URLs (never /ew24/, /gw23/, europa, or gemeindewahl)
+	assert.ok(
+		place.sourceLinks.some((u) => /\/btw\d+\//i.test(u ?? "")),
+		`Expected federal /btw/ source URL on federal place page, got ${JSON.stringify(place.sourceLinks)}`,
+	);
 	assert.equal(
-		place.sourceLinks.some((u) => /europa|gemeindewahl/i.test(u ?? "")),
+		place.sourceLinks.some((u) => /\/ew\d+\/|\/gw\d+\/|europa|gemeindewahl/i.test(u ?? "")),
 		false,
 		`Cross-kind source leaked: ${JSON.stringify(place.sourceLinks)}`,
 	);

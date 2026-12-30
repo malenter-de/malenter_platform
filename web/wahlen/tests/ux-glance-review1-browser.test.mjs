@@ -6,11 +6,12 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
-import { findHeadlessChrome, launchCdpBrowser, startStaticServer } from "./helpers/chrome.mjs";
+import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startStaticServer } from "./helpers/chrome.mjs";
 
 let server = null;
 let browser = null;
 let distDir = "";
+let axeSource = "";
 
 before(async () => {
 	const chromeBin = findHeadlessChrome();
@@ -20,6 +21,8 @@ before(async () => {
 	distDir = ensureFixtureDist();
 	server = await startStaticServer(distDir);
 	browser = await launchCdpBrowser(chromeBin);
+	const loaded = await loadAxeCoreSource();
+	axeSource = loaded?.source ?? "";
 });
 
 after(async () => {
@@ -167,6 +170,113 @@ test("L1: all children of [data-election-nav] share one vertical centre on munic
 					`${route} @ ${width}px: [data-election-nav] wrapped onto multiple lines (centre spread ${nav.maxSpread.toFixed(1)}px): ${JSON.stringify(nav.children)}`,
 				);
 			}
+		}
+	} finally {
+		await synServer?.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("L2: CSS bars at 320/390/1280 px, 1 comparison on every visible+folded row, unique finding keys, 200% text, keyboard, and .htaccess redirects", async () => {
+	const routes = ["/", "/wahl/bundestagswahl-2025/", "/ort/oberdorf/"];
+
+	// 1. Bars keep clean non-oval ends and zero overflow (all folds open) at 320, 390, and 1280 px.
+	for (const route of routes) {
+		for (const width of [320, 390, 1280]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${server.origin}${route}`);
+			const check = await browser.eval(`(() => {
+				for (const d of document.querySelectorAll("details")) d.open = true;
+				const svgs = document.querySelectorAll("[data-party-rows] .pr-bar svg").length;
+				const fills = [...document.querySelectorAll("[data-party-rows] .pr-fill")].map((el) => {
+					const cs = getComputedStyle(el);
+					const r = el.getBoundingClientRect();
+					return { tr: cs.borderTopRightRadius, br: cs.borderBottomRightRadius, h: r.height };
+				});
+				const keys = [...document.querySelectorAll("main [data-finding-key]")].map((el) => el.dataset.findingKey);
+				const rows = [...document.querySelectorAll("[data-party-rows] .pr-row")].map((row) => ({
+					cells: [...row.querySelectorAll("[data-cmp-cell]")].filter((el) => getComputedStyle(el).display !== "none").length,
+					ticks: [...row.querySelectorAll("[data-cmp-tick]")].filter((el) => getComputedStyle(el).display !== "none").length,
+				}));
+				return {
+					svgs,
+					fills,
+					keys,
+					rows,
+					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+				};
+			})()`);
+			assert.equal(check.svgs, 0, `${route} @ ${width}px: no SVG inside .pr-bar`);
+			assert.ok(check.fills.length > 0, `${route} @ ${width}px: expected .pr-fill bars`);
+			for (const f of check.fills) {
+				assert.equal(f.tr, "4px", `${route} @ ${width}px: top-right bar radius must be 4px`);
+				assert.equal(f.br, "4px", `${route} @ ${width}px: bottom-right bar radius must be 4px`);
+				assert.ok(f.h > 0 && f.h <= 24, `${route} @ ${width}px: unexpected bar height ${f.h}`);
+			}
+			assert.equal(check.overflow, false, `${route} @ ${width}px: overflow with folds open`);
+			assert.equal(new Set(check.keys).size, check.keys.length, `${route}: duplicate data-finding-key`);
+			assert.ok(check.rows.length > 0, `${route}: expected party rows`);
+			for (const row of check.rows) {
+				assert.equal(row.cells, 1, `${route} @ ${width}px: every row (incl. folded) must show 1 comparison cell`);
+				assert.ok(row.ticks <= 1, `${route} @ ${width}px: every row must show <= 1 tick`);
+			}
+		}
+
+		// 2. 200% text scaling at 390 px without horizontal overflow.
+		await browser.setViewport(390, 900);
+		await browser.goto(`${server.origin}${route}`);
+		const zoomOverflow = await browser.eval(`(() => {
+			document.documentElement.style.fontSize = "200%";
+			return document.documentElement.scrollWidth > document.documentElement.clientWidth;
+		})()`);
+		assert.equal(zoomOverflow, false, `${route} @ 390px 200% text: horizontal overflow`);
+	}
+
+	// 3. Built .htaccess keeps redirects for retired addresses.
+	const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+	assert.match(htaccess, /RewriteRule \^verlauf\/\?\$ \/verlauf\/bundestag\/ \[R=302,L\]/);
+	assert.match(htaccess, /RewriteRule \^wahlen\/bundestag\/\?\$ \/verlauf\/bundestag\/ \[R=301,L\]/);
+	assert.match(htaccess, /RewriteRule \^wahlen\/landrat\/\?\$ \/wahlen\/ \[R=301,L\]/);
+	assert.match(htaccess, /RewriteRule \^en\/elections\/district-administrator\/\?\$ \/en\/elections\/ \[R=301,L\]/);
+});
+
+test("L2: Start page builds soundly with no council data (zero overflow, axe WCAG 2.2 AA clean)", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-l2-no-council-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let synServer = null;
+
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		await rm(path.join(apiDir, "v1/elections/039990001001/council.json"), { force: true });
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `No-council build failed:\n${res.stderr}`);
+		synServer = await startStaticServer(outDir);
+
+		await browser.setViewport(390, 844);
+		await browser.goto(`${synServer.origin}/`);
+		const state = await browser.eval(`(() => ({
+			hasCouncilCard: Boolean(document.querySelector("[data-home-council]")),
+			hasTiles: document.querySelectorAll("[data-fact-tile]").length,
+			overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+		}))()`);
+		assert.equal(state.hasCouncilCard, false, "Start without council.json must omit council card");
+		assert.equal(state.hasTiles, 4);
+		assert.equal(state.overflow, false);
+
+		if (axeSource) {
+			await browser.eval(`if (!window.axe) { ${axeSource} }`);
+			const violations = await browser.eval(`(async () => {
+				const r = await window.axe.run(document, {
+					runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+				});
+				return r.violations.map((v) => ({ id: v.id, nodes: v.nodes.length }));
+			})()`);
+			assert.deepEqual(violations, [], "No-council Start page must pass axe WCAG 2.2 AA");
 		}
 	} finally {
 		await synServer?.close();
