@@ -29,8 +29,12 @@ read = ["~/.cache/uv", "~/.local/share/uv/python", "/home/linuxbrew", "~/code/.p
 # and 22 of 53 third reviews still ended in "fix".
 fix_rounds = 1
 
-# Reviewers carry the full model name, Opus 5.6 or Sonnet 5.6 (Kyell,
-# 2026-12-24): what `opus` or `sonnet` means depends on the installed CLI. No
+# Opus 5.6 reviews every package Gemini built, at the level the profile asks
+# for (Kyell, 2026-12-30): on three `deep` packages of this repository it found
+# at `xhigh` 24 of Fable's 27 defects for 29 % of the price, and at `medium` it
+# costs what Sonnet 5.6 does at `high` and reads better (workpack's
+# docs/models.md). Reviewers carry the full model name (Kyell, 2026-12-24):
+# what `opus` means depends on the installed CLI. No
 # second reviewer stands behind them, because the only one of that family in
 # `agy` is 5.5; a review that fails for want of quota is started again.
 [[reviewer]]
@@ -40,24 +44,24 @@ effort = "high"
 
 [[profile.light.reviewer]]
 harness = "claude"
-model = "claude-sonnet-5-6"
-effort = "high"
+model = "claude-opus-5-6"
+effort = "medium"
 
 [[profile.deep.reviewer]]
 harness = "claude"
-model = "fable"
-effort = "high"
+model = "claude-opus-5-6"
+effort = "xhigh"
 
 # answers: figures and remarks that move from the portal into the API's answers.
 # The same figures before and after are proven by comparison and by a rebuild,
-# so the cheaper reader is enough.
+# so a reader at `medium` is enough.
 [profile.answers]
 for = "a package that moves a finished rule from web/haushalt/ into an answer of the API, all figures staying the same"
 
 [[profile.answers.reviewer]]
 harness = "claude"
-model = "claude-sonnet-5-6"
-effort = "high"
+model = "claude-opus-5-6"
+effort = "medium"
 
 # neon: a second opinion on what a Claude session wrote or reviewed here, by
 # the other family. Review only:
@@ -71,16 +75,16 @@ model = "gemini-4-neon-xhigh"
 
 # ux: the portal packages of the usability series (Kyell, 2026-12-18: agy
 # does the heavy work, the Claude subscription is spared). The builder is
-# the default's; the review stays with the other family, on Sonnet instead
-# of Opus, which the gate and the web tests back up. Contract, data and
+# the default's; the review stays with the other family, at `medium` instead
+# of `high`, which the gate and the web tests back up. Contract, data and
 # release packages keep the default or `deep`.
 [profile.ux]
 for = "a portal package under web/haushalt/ of the usability series: layout, views, components, copy"
 
 [[profile.ux.reviewer]]
 harness = "claude"
-model = "claude-sonnet-5-6"
-effort = "high"
+model = "claude-opus-5-6"
+effort = "medium"
 
 # proof: proof-reading of what agents wrote and of the totals (Kyell,
 # 2026-12-22: Sonnet 5.6 does it). The texts and most corrections came from
