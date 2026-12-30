@@ -32,6 +32,7 @@ export function visibleText(fragment) {
 			label.trim(),
 		);
 	return decodeHtml(cleaned.replace(/<[^>]+>/g, " "))
+		.replace(/\u2060/g, "")
 		.replace(/\s+/g, " ")
 		.trim();
 }
