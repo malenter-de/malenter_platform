@@ -178,12 +178,9 @@ function initYearsPicture(root: HTMLElement): void {
 					history.replaceState(null, "", nextHash);
 				}
 			}
+			const carry = isTurnoutMode ? carriedPartyToken : pKey === allToken ? carriedPartyToken : pKey;
 			for (const link of keepPartyLinks) {
-				if (isTurnoutMode) {
-					link.hash = carriedPartyToken ? `#${carriedPartyToken}` : "";
-				} else {
-					link.hash = pKey === allToken ? "" : `#${pKey}`;
-				}
+				link.hash = carry ? `#${carry}` : "";
 			}
 		}
 	};
@@ -205,6 +202,9 @@ function initYearsPicture(root: HTMLElement): void {
 	});
 
 	root.addEventListener("change", (ev) => {
+		if (!isTurnoutMode && ev.target instanceof HTMLInputElement && ev.target.classList.contains("yp-p")) {
+			carriedPartyToken = "";
+		}
 		syncButtonsAndLinks(true);
 		if (ev.target instanceof HTMLInputElement) {
 			announce(ev.target.dataset.ypAnnounce);
@@ -279,15 +279,19 @@ function initYearsPicture(root: HTMLElement): void {
 	if (syncHash) {
 		const applyHash = () => {
 			const parsed = parseYearsHash(location.hash, partyInputs, yearInputs, allToken);
-			if (parsed.partyInput) parsed.partyInput.checked = true;
+			if (parsed.partyInput) {
+				parsed.partyInput.checked = true;
+				carriedPartyToken = "";
+			} else if (parsed.unmatchedPartyToken) {
+				carriedPartyToken = parsed.unmatchedPartyToken;
+			} else if (!location.hash) {
+				carriedPartyToken = "";
+			}
 			if (parsed.yearInput) {
 				parsed.yearInput.checked = true;
 			} else if (parsed.unknownYear) {
 				const latest = yearInputs.at(-1);
 				if (latest) latest.checked = true;
-			}
-			if (isTurnoutMode && parsed.unmatchedPartyToken) {
-				carriedPartyToken = parsed.unmatchedPartyToken;
 			}
 			syncButtonsAndLinks(false);
 		};
@@ -408,8 +412,31 @@ function initPlacesStrip(root: HTMLElement): void {
 	}
 }
 
-for (const picture of document.querySelectorAll<HTMLElement>("[data-years-picture]")) {
+function initKeepPartyLinksOnly(): void {
+	const links = [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party]")];
+	if (links.length === 0) return;
+	const sync = () => {
+		const cleaned = location.hash.replace(/^#/, "").trim().toLowerCase();
+		let token = "";
+		if (cleaned && cleaned !== "alle" && cleaned !== "all" && !/^\d{4}$/.test(cleaned)) {
+			const m = cleaned.match(/^(.+?)-\d{4}$/);
+			const candidate = m ? m[1] : cleaned;
+			if (candidate && candidate !== "alle" && candidate !== "all") token = candidate;
+		}
+		for (const link of links) {
+			link.hash = token ? `#${token}` : "";
+		}
+	};
+	sync();
+	addEventListener("hashchange", sync);
+}
+
+const pictures = [...document.querySelectorAll<HTMLElement>("[data-years-picture]")];
+for (const picture of pictures) {
 	initYearsPicture(picture);
+}
+if (!pictures.some((p) => p.dataset.ypSyncHash === "true")) {
+	initKeepPartyLinksOnly();
 }
 
 for (const strip of document.querySelectorAll<HTMLElement>("[data-places-strip]")) {

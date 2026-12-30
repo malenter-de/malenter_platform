@@ -117,7 +117,7 @@
 
 .yp-plot {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) min(9.5rem, 45%);
+	grid-template-columns: minmax(0, 1fr) min(var(--yp-ends-w, 6rem), 32%);
 	padding-top: 1.9rem;
 	border: 0;
 	margin: 0;
@@ -427,6 +427,40 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 0.35rem;
+}
+
+.yp-end.is-long {
+	white-space: normal;
+	overflow-wrap: normal;
+}
+
+@container (max-width: 24rem) {
+	.yp-plot {
+		grid-template-columns: minmax(0, 1fr) min(var(--yp-ends-w, 5.8rem), 30%);
+	}
+
+	.yp-canvas {
+		margin-left: 2.35rem;
+	}
+
+	.yp-root[data-years-picture="turnout"] .yp-canvas {
+		margin-left: 2.8rem;
+	}
+
+	.yp-g > em {
+		font-size: 0.7rem;
+		right: calc(100% + 0.3rem);
+	}
+
+	.yp-end {
+		font-size: 0.74rem;
+	}
+
+	.yp-val {
+		font-size: 0.74rem;
+		padding: 0.02rem 0.22rem;
+		transform: translate(-50%, -1.65rem);
+	}
 }
 
 @container (max-width: 14rem) {

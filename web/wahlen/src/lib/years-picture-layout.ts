@@ -101,6 +101,7 @@ export interface YearsPictureLayout {
 	readonly scaleMax: number;
 	readonly canvasHeightRem: number;
 	readonly desktopHeightRem: number;
+	readonly endLabelWidthRem: number;
 	readonly gridLines: readonly YearsLayoutGridLine[];
 	readonly shortenedGaps: readonly YearsLayoutShortenedGap[];
 	readonly zones: readonly YearsLayoutZone[];
@@ -412,10 +413,12 @@ export function computeYearsPictureLayout(
 	}
 
 	const baseRem = compact ? 17.5 : 20;
-	const minRequiredRem = activeCount > 1 ? round2(activeCount * MIN_LABEL_GAP_REM + 1.5) : baseRem;
+	const hasWrappedLabel = seriesInput.some((s) => !s.isEnded && s.label.length > 12 && s.label.includes(" "));
+	const labelGapRem = hasWrappedLabel ? 2.1 : MIN_LABEL_GAP_REM;
+	const minRequiredRem = activeCount > 1 ? round2(activeCount * labelGapRem + 1.5) : baseRem;
 	const canvasHeightRem = Math.max(baseRem, minRequiredRem);
 	const desktopHeightRem = compact ? canvasHeightRem : Math.max(22.5, canvasHeightRem);
-	const minGapPct = round2((MIN_LABEL_GAP_REM / canvasHeightRem) * 100);
+	const minGapPct = round2((labelGapRem / canvasHeightRem) * 100);
 
 	const shortenedAfterSlots = new Set(rawShortened.map((g) => g.prevIdx));
 
@@ -497,10 +500,15 @@ export function computeYearsPictureLayout(
 		};
 	});
 
+	const activeLabels = series.filter((s) => s.endLabel && !s.isEnded).map((s) => s.label);
+	const maxLabelChars = activeLabels.reduce((m, lbl) => Math.max(m, lbl.length), 0);
+	const endLabelWidthRem = round2(Math.min(8.2, Math.max(4.4, 1.55 + Math.min(maxLabelChars, 14) * 0.44)));
+
 	return {
 		scaleMax,
 		canvasHeightRem,
 		desktopHeightRem,
+		endLabelWidthRem,
 		gridLines,
 		shortenedGaps,
 		zones,

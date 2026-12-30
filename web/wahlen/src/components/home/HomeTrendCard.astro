@@ -23,6 +23,7 @@ interface Props {
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	governedByBasisKind?: CountingBasisKind | null;
+	/** Retained for parallel wa-ux-glance HomeView.astro compatibility; remove at merge. */
 	showAllianceNotes?: boolean;
 	termTracker?: PageTermTracker;
 }

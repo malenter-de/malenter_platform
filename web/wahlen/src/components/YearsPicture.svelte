@@ -33,7 +33,9 @@ const layout = $derived(
 
 const layoutSeriesById = $derived(new Map(layout.series.map((s) => [s.id, s])));
 const hasGapFold = $derived(layout.shortenedGaps.length > 0 || model.breakExplanations.length > 0);
-const canvasStyle = $derived(`--yp-h:${layout.canvasHeightRem}rem;--yp-h-desktop:${layout.desktopHeightRem}rem`);
+const canvasStyle = $derived(
+	`--yp-h:${layout.canvasHeightRem}rem;--yp-h-desktop:${layout.desktopHeightRem}rem;--yp-ends-w:${layout.endLabelWidthRem}rem`,
+);
 const partyGroupName = $derived(`${model.idPrefix}-party`);
 const yearGroupName = $derived(`${model.idPrefix}-year`);
 const partyColHeader = $derived(model.mode === "turnout" ? t.turnout.colKind : t.history.colParty);
@@ -374,6 +376,7 @@ const stateCss = $derived(
 							class={`yp-end ${s.colourClass}`}
 							class:is-shaped={model.mode === "turnout"}
 							class:is-ended={s.isEnded}
+							class:is-long={s.label.length > 12 && s.label.includes(" ")}
 							data-yp-s={sIdx}
 							data-yp-end-label={s.key}
 							style={`top:${geom.endLabel.topPct}%`}

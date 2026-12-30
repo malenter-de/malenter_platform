@@ -94,7 +94,10 @@ const gaps = history.gaps.map((g) => ({
 	note: g.note[locale],
 }));
 
-const showInteractiveControls = !yearsModel.isSingleElection && yearsModel.series.length > 0;
+const showInteractiveControls =
+	(!yearsModel.isSingleElection && yearsModel.series.length > 0) ||
+	availableKinds.length > 0 ||
+	otherContests.length > 0;
 ---
 
 <section class="section" data-history-view={history.kind}>

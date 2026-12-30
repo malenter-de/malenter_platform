@@ -232,7 +232,11 @@ for (const row of kindElectionRows) {
 	}
 }
 const shownSources = activeKindSources.length > 0 ? activeKindSources : placeDetail.sources;
-const showYearsControls = Boolean(yearsModel && !yearsModel.isSingleElection && yearsModel.series.length > 0);
+const showYearsControls = Boolean(
+	(yearsModel && !yearsModel.isSingleElection && yearsModel.series.length > 0) ||
+		placeDetail.kinds.length > 1 ||
+		availableContests.length > 1,
+);
 ---
 
 <section class="section place-view-section" data-place-detail={placeDetail.slug}>

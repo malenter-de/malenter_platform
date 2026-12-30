@@ -178,6 +178,8 @@ export function buildTurnoutYearsModel(params: {
 			if (val === null) {
 				if (prevDrawnYear !== null) {
 					pendingSkipped.push({ year: ptYear, basis: pt.turnout.basis, reason: ptBreakText });
+				} else {
+					addBreak(ptYear, ptYear, kindShort, ptBreakText ?? turnoutMissingReason(pt.turnout.basis, locale));
 				}
 				ownPoints.push({ slotKey, date: pt.date, value: null, valueText: "", joined: false });
 				continue;
@@ -232,6 +234,11 @@ export function buildTurnoutYearsModel(params: {
 				referenceAreaName: firstRef ? firstRef.areaName : null,
 				rawShare: val,
 			});
+		}
+
+		for (const skip of pendingSkipped) {
+			const reason = skip.reason ?? turnoutMissingReason(skip.basis, locale);
+			addBreak(skip.year, skip.year, kindShort, reason);
 		}
 
 		const referenceLines: YearsReferenceLineInput[] = [...refPointsByArea.entries()]
