@@ -18,7 +18,10 @@ from election_files import (
     ReadingNote,
 )
 from malenter.instance import AreaConfig
-from wahlen._references_notes import REASON_REFERENCE_UNKNOWN_BASIS
+from wahlen._references_notes import (
+    REASON_REFERENCE_UNKNOWN_BASIS,
+    REASON_REFERENCE_UNKNOWN_BASIS_NOTE,
+)
 from wahlen.answers import get_election, get_history, prepare_wahlen_data
 from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.model import (
@@ -186,8 +189,7 @@ def test_unknown_reference_basis_publishes_unknown_and_is_never_comparable() -> 
         party_registry=_PARTIES,
     )
     ans = get_election(data, _AREA.ars, "landtagswahl-1954")
-    ref_reason = ans["references"][0]["reason"]
-    assert ref_reason is not None and ref_reason["de"] and ref_reason["en"]
+    assert ans["references"][0]["reason"] == REASON_REFERENCE_UNKNOWN_BASIS_NOTE.to_dict()
     ref_to = ans["references"][0]["result"][0]["turnout"]
     assert ref_to["basis"] == "unknown"
     assert ref_to["turnout_percent"] is None

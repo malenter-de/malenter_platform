@@ -258,7 +258,7 @@ export interface components {
 			result: components["schemas"]["ReferenceContestResult"][];
 			/** @description The reference area at the ballot box only (`basis: ballot_box`), the yardstick for a place whose postal votes are pooled. */
 			ballot_box_result: components["schemas"]["ReferenceContestResult"][];
-			/** @description Optional reader-facing explanation (for example why an alliance was summed); null when none applies. */
+			/** @description Optional reader-facing explanation (for example why an alliance was summed or why postal coverage is unknown); null when none applies. */
 			reason: components["schemas"]["Text"] | null;
 			/** @description Identifier matching `sources[].id`. */
 			source_id: string;
@@ -353,7 +353,7 @@ export interface components {
 			ballot_box_percent?: number | null;
 			/** @description Entitled voters with a polling card. */
 			with_card: number | null;
-			/** @description Entitled voters with a polling card by entitled, everywhere except `basis: postal` (and unknown/unreliable bases). Published even when `turnout_percent` alone is withheld because postal votes counted in a district do not affect its polling-card register. */
+			/** @description Entitled voters with a polling card by entitled, everywhere except `basis: postal` (and elections whose percentages are withheld entirely due to an unreliable register). Published even when `turnout_percent` is withheld (including `basis: unknown`, `basis: without_postal`, or intra-municipality postal overflow), because postal votes do not affect the polling-card register. */
 			with_card_percent: number | null;
 			invalid: number | null;
 			/** @description Valid votes as printed by the official file. Where a single-vote source omits a separate valid-votes field and every option carries a complete integer count not exceeding `voters`, `valid` is the sum of those option votes and an explanatory note stands in `ElectionDetail.notes` (`votes_equal_valid` is not run). */

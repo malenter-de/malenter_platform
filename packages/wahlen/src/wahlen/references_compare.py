@@ -20,6 +20,7 @@ from wahlen._references_notes import (
     REASON_REFERENCE_MIXED_POSTAL,
     REASON_REFERENCE_OMITTED_TO_MATCH_AREA,
     REASON_REFERENCE_UNKNOWN_BASIS,
+    REASON_REFERENCE_UNKNOWN_BASIS_NOTE,
     ballots_voters_mismatch_reason,
     mixed_postal_contests,
     mixed_postal_reference_note,
@@ -261,6 +262,8 @@ def prepare_reference(
         reason_parts.append(ballots_note)
     if (mixed_note := mixed_postal_reference_note(mixed_contests)) is not None:
         reason_parts.append(mixed_note)
+    if any(c.basis == "unknown" for c in all_list):
+        reason_parts.append(REASON_REFERENCE_UNKNOWN_BASIS_NOTE)
     reason: BilingualText | None = None
     if reason_parts:
         reason = BilingualText(

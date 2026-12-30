@@ -23,6 +23,16 @@ REASON_REFERENCE_UNKNOWN_BASIS = BilingualText(
     de="Die Quelle des Vergleichsgebiets gibt nicht an, ob Briefwahlstimmen enthalten sind.",
     en="The comparison area's source does not state whether postal votes are included.",
 )
+REASON_REFERENCE_UNKNOWN_BASIS_NOTE = BilingualText(
+    de=(
+        "Die Quelle des Vergleichsgebiets gibt nicht an, ob Briefwahlstimmen enthalten "
+        "sind; Wahlbeteiligung und Vergleiche werden daher zurückgehalten."
+    ),
+    en=(
+        "The comparison area's source does not state whether postal votes are included; "
+        "turnout and comparisons are therefore withheld."
+    ),
+)
 REASON_NOT_IN_REFERENCE = BilingualText(
     de="Trat im Vergleichsgebiet nicht an.",
     en="Did not stand in the comparison area.",
