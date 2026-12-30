@@ -29,6 +29,7 @@ _FILE_TO_SLUG = {
     "B_VII_5_5_1989.pdf": "europawahl-1989",
     "B_VII_5_5_1994.pdf": "europawahl-1994",
     "B_VII_5_5_1999.pdf": "europawahl-1999",
+    "B_VII_5_5_04_S.pdf": "europawahl-2004",
     "ew09_wbz.zip": "europawahl-2009",
     "ew14_wbz.zip": "europawahl-2014",
     "ew19_wbz.zip": "europawahl-2019",
@@ -66,8 +67,8 @@ _FILE_TO_SLUG = {
 }
 
 
-def expected_all_53_vote_elections(research_note: Path) -> dict[str, tuple[int, int, int]]:
-    """Read expected (entitled, voters, valid) totals for all 53 vote elections from the research note."""
+def expected_vote_elections(research_note: Path) -> dict[str, tuple[int, int, int]]:
+    """Read expected (entitled, voters, valid) totals for all 54 vote elections from the research note."""
     expected: dict[str, tuple[int, int, int]] = {}
     for line in research_note.read_text(encoding="utf-8").splitlines():
         nums = _NUMS_RE.search(line)
@@ -81,14 +82,14 @@ def expected_all_53_vote_elections(research_note: Path) -> dict[str, tuple[int, 
                     int(nums.group("valid").replace(",", "")),
                 )
                 break
-    assert len(expected) == 53, (
-        f"expected 53 vote elections in research note, got {sorted(expected)}"
+    assert len(expected) == 54, (
+        f"expected 54 vote elections in research note, got {sorted(expected)}"
     )
     return expected
 
 
 def assert_historical_report_elections(base: Path) -> None:
-    """Assert provenance, postal bases, references and seats for the 24 printed-report elections."""
+    """Assert provenance, postal bases, references and seats for the 25 transcribed-report elections."""
     council = json.loads((base / "council.json").read_text(encoding="utf-8"))
     assert [e["election"] for e in council["earlier"]] == [
         "gemeindewahl-2018",
@@ -143,6 +144,7 @@ def assert_historical_report_elections(base: Path) -> None:
         "europawahl-1989": 482,
         "europawahl-1994": 462,
         "europawahl-1999": 397,
+        "europawahl-2004": 362,
     }
     for slug, exp_postal in expected_eu_postal.items():
         eu_h = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))

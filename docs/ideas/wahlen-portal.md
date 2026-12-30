@@ -6,14 +6,14 @@
 > the internal `wahlen` database, places, checks, answers, release and freeze
 > (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)),
-> 60 official elections for Malente (Bundestag back to 1972 — 1972/1976 from
+> 61 official elections for Malente (Bundestag back to 1972 — 1972/1976 from
 > printed reports, 1980–2025 with Germany beside them, eight villages from
 > 1983 except 1990; state elections back to 1954 — 1954 and 1979–1992 from
 > printed reports with Schleswig-Holstein beside them, 1958–1975 named as a
 > gap, 1996–2022 per district with Schleswig-Holstein beside them on the same
 > counting basis and single-vote 1954–1996 continuing into the two-vote
-> second-vote line; European elections 1984–1999 from printed reports with
-> Amt postal split and 2009–2024 per district, 2004 named as a gap; county
+> second-vote line; European elections 1984–2004 from the statistical
+> reports with Amt postal split and 2009–2024 per district; county
 > elections back to 1974 — 1974–1990 from printed reports, 1994/1998/2003
 > from 2024 Excel transcriptions kept by GERDA (`channel = "transcribed"`),
 > 2008–2023 per district with 2013 and state 1996/2000/2012 from kept office

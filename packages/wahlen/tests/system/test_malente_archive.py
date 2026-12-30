@@ -1,6 +1,6 @@
-"""Real-archive proof tests for Malente elections (1954–2025, 60 official elections).
+"""Real-archive proof tests for Malente elections (1954–2025, 61 official elections).
 
-Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` (and for the full 60-election
+Skipped when ``ELECTION_FILES_FEDERAL_ARCHIVE`` (and for the full 61-election
 freeze, the state, local, GERDA and Statistische Bibliothek archive environment
 variables) are unset. When set, freezes ``instances/malente`` against all eight
 real archives, verifies every frozen JSON file against
@@ -100,15 +100,15 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert time.monotonic() - started < 180.0
     written2 = freeze_instance(MALENTE_INSTANCE, archives, out2)
 
-    # 60 elections + 6 histories + 9 places + 7 top-level files = 82 JSON files
-    assert len(written1) == 82
+    # 61 elections + 6 histories + 9 places + 7 top-level files = 83 JSON files
+    assert len(written1) == 83
     assert [p.relative_to(out1) for p in written1] == [p.relative_to(out2) for p in written2]
     for p1, p2 in zip(written1, written2, strict=True):
         assert p1.read_bytes() == p2.read_bytes()
 
     _validate_all_frozen_files(out1, wahlen_validator)
 
-    expected = _hist.expected_all_53_vote_elections(RESEARCH_NOTE)
+    expected = _hist.expected_vote_elections(RESEARCH_NOTE)
     base = out1 / "v1" / "elections" / MALENTE_ARS
 
     coming = json.loads((base / "coming.json").read_text(encoding="utf-8"))
@@ -131,6 +131,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         "europawahl-1989",
         "europawahl-1994",
         "europawahl-1999",
+        "europawahl-2004",
         "landtagswahl-1954",
         "landtagswahl-1979",
         "landtagswahl-1983",

@@ -849,6 +849,30 @@ role = "primary"
 note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 2003 T1, weil keine maschinenlesbare Datei des Amtes online vorliegt; alle Zahlen der Zeile Malente (8.757 Wahlberechtigte, 4.779 Wählerinnen und Wähler, 4.721 gültige Stimmen) sowie alle Landessummen wurden an B VII 3/5 2003 T1 (Tab. 1.1 S. 5 und S. 66–67) geprüft und stimmen exakt überein.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 2003 T1 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; every figure on Malente's row (8,757 entitled, 4,779 voters, 4,721 valid votes) and every statewide total were verified against B VII 3/5 2003 T1 (table 1.1 p. 5 and pp. 66–67) and agree to the vote." }
 
 [[election]]
+slug = "europawahl-2004"
+kind = "european"
+date = 2004-06-13
+round = 1
+title = { de = "Europawahl 2004", en = "European election 2004" }
+note = { de = "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2004 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken und ein amtliches Gesamtergebnis für Deutschland sind nicht hinterlegt.", en = "Statistical report B VII 5/5 for the 2004 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures and an official Germany-wide reference file are not on file." }
+
+[[election.source]]
+id = "sn-ew-2004"
+archive = "statistik_nord"
+format = "report_transcription"
+file = "europa-2004/B_VII_5_5_04_S.pdf"
+transcription = "transcriptions/europawahl-2004.json"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Europawahl in Schleswig-Holstein am 13. Juni 2004 – Endgültiges Ergebnis"
+official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Statistische_Berichte/B_VII_5/B_VII_5_5_04_S.pdf"
+sha256 = "76a43298ecbeb0441b78650d8c89c273e2a0b7d49eb30a419017da8c9addb9d0"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "transcribed"
+role = "primary"
+note = { de = "Diese Zahlen wurden von diesem Projekt aus dem amtlichen Bericht B_VII_5_5_04_S.pdf (S. 60–61 und 154–155) übertragen und einzeln mit dem Text der Datei verglichen.", en = "These figures were transcribed by this project from the official report B_VII_5_5_04_S.pdf (pp. 60–61 and 154–155) and compared one by one with the text of the file." }
+
+[[election]]
 slug = "landtagswahl-2005"
 kind = "state"
 date = 2005-02-20

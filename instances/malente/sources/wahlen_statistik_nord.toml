@@ -60,11 +60,11 @@ skip_reason = "Statistical report PDF; reference documentation, not a tabular da
 
 [[load.documents]]
 path = "europa-2004/B_VII_5_5_04_S.pdf"
-skip_reason = "Statistical report PDF (2004 European election); not yet transcribed or declared in elections/sources.toml."
+fetched_at = "2026-12-25"
 
 [[load.documents]]
 path = "europa-2004/B_VII_5_6_04_S.pdf"
-skip_reason = "Statistical report PDF (2004 European election); not yet transcribed or declared in elections/sources.toml."
+skip_reason = "Report on turnout and votes by age and sex in the state; it states nothing about the municipality."
 
 [[load.documents]]
 path = "europa-2009/B_VII_5_5_09_S.pdf"

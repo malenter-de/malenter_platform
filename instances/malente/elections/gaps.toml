@@ -57,9 +57,9 @@ note = { de = "Bundestagswahlen 1983 bis 1998 (Erststimmen): Die Dateien der Bun
 [[gap]]
 kind = "european"
 from = 1984-06-17
-to = 1999-06-13
+to = 2004-06-13
 missing = "districts"
-note = { de = "Europawahlen 1984 bis 1999: Aus den gedruckten Statistischen Berichten B VII 5/5 liegt das Gemeindeergebnis vor (Urnen- und Briefwahl über Tabelle 7 für die amtsfreie Gemeinde Malente); Ergebnisse nach Wahlbezirken sind in diesen Berichten nicht ausgewiesen, und ein amtliches Gesamtergebnis für Deutschland ist nicht als Referenzdatei hinterlegt.", en = "1984 to 1999 European elections: printed statistical reports B VII 5/5 provide the municipality total (ballot box and postal via Table 7 for the amtsfreie Gemeinde Malente); per-district figures are not printed in these reports, and no official Germany-wide reference file is on file." }
+note = { de = "Europawahlen 1984 bis 2004: Aus den Statistischen Berichten B VII 5/5 liegt das Gemeindeergebnis vor (Urnen- und Briefwahl über Tabelle 7 für die amtsfreie Gemeinde Malente); Ergebnisse nach Wahlbezirken sind in diesen Berichten nicht ausgewiesen, und ein amtliches Gesamtergebnis für Deutschland ist nicht als Referenzdatei hinterlegt.", en = "1984 to 2004 European elections: statistical reports B VII 5/5 provide the municipality total (ballot box and postal via Table 7 for the amtsfreie Gemeinde Malente); per-district figures are not printed in these reports, and no official Germany-wide reference file is on file." }
 
 [[gap]]
 kind = "federal"
@@ -124,13 +124,6 @@ from = 2003-03-02
 to = 2003-03-02
 missing = "votes"
 note = { de = "Gemeindewahl 2003: Der Statistische Bericht B VII 3/5 2003 T2 nennt nur die 23 Sitze; die Stimmen der Gemeindewahl sind darin nicht ausgewiesen.", en = "2003 municipal council election: statistical report B VII 3/5 2003 T2 prints the 23 seats only; it does not state the votes of the municipal election." }
-
-[[gap]]
-kind = "european"
-from = 2004-06-13
-to = 2004-06-13
-missing = "everything"
-note = { de = "Europawahl 2004: Im Statistischen Bericht B VII 5/5 04 liegt nur das Gemeinde- bzw. Amtsergebnis vor (noch nicht eingelesen); amtliche Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "2004 European election: statistical report B VII 5/5 04 provides municipality/Amt totals only (not read yet); official per-district results are not published." }
 
 [[gap]]
 kind = "district_administrator"

@@ -5,7 +5,7 @@
 > from the publisher's file, and the ones the plan rests on were read a
 > second time. The files are archived in the dataset catalogue
 > (`~/code/infra/datasets`; which entry holds what: "The archive" below).
-> The elections portal is built with 60 official elections (see "What is in
+> The elections portal is built with 61 official elections (see "What is in
 > the portal" below). What is made of it:
 > [wahlen-portal.md](../ideas/wahlen-portal.md).
 
@@ -29,7 +29,7 @@
 
 ## What is in the portal
 
-60 official elections are declared and loaded for Malente
+61 official elections are declared and loaded for Malente
 (`instances/malente/elections/sources.toml`), with Germany comparison
 totals for Bundestag 1980–2025 and Europe 2009–2024, kept copies of the
 statistical office's older Schleswig-Holstein files (state 1996, 2000,
@@ -37,8 +37,9 @@ statistical office's older Schleswig-Holstein files (state 1996, 2000,
 printed official county reports B VII 3/5 (1994, 1998, 2003,
 `channel = "transcribed"`) held by GERDA (commit `5d042a48`), and visual
 transcriptions of the printed official Schleswig-Holstein statistical
-reports (1954–1999, `channel = "transcribed"`, 24 elections across 19 PDFs
-archived in `STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH`, each checked
+reports (1954–2004, `channel = "transcribed"`, 25 elections across 20 PDFs
+archived in `STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH` and, for 2004, in
+`STATISTIK_NORD/WAHLEN_SH`, each checked
 against its PDF SHA-256, column sums and printed percentages):
 
 - **Bundestag:** all **15 elections from 1972 to 2025** (**1972 and 1976**
@@ -49,16 +50,14 @@ against its PDF SHA-256, column sums and printed percentages):
   unresolved for places because its districts follow a different numbering
   order; first votes municipality-only in 1972, 1976, 1980, 1983, 1990,
   1994 and 1998, absent from the 1987 archive, per district from 2002).
-- **European Parliament:** **8 elections, 1984 to 1999 and 2009 to 2024**
-  (**1984, 1989, 1994 and 1999** from printed reports
-  `B_VII_5_5_1984.pdf`–`B_VII_5_5_1999.pdf`, each combining the Table 6
+- **European Parliament:** **9 elections, 1984 to 2024**
+  (**1984, 1989, 1994, 1999 and 2004** from the reports
+  `B_VII_5_5_1984.pdf`–`B_VII_5_5_1999.pdf` and `B_VII_5_5_04_S.pdf`, each combining the Table 6
   municipality ballot-box row with the Table 7 *amtsfreie Gemeinde* Malente
   total and postal-voter sub-row after proving `amtsfreie Gemeinde` identity
   from matching entitled voters and exact `ballot_box + postal = amt_total`
   sums, giving both `all` and `ballot_box` results with no Germany
-  comparison on file yet; 2004 remains a documented gap because its archived
-  report `~/datasets/STATISTIK_NORD/WAHLEN_SH/europa-2004/B_VII_5_5_04_S.pdf`
-  is not transcribed or loaded yet; 2009 to 2024 per district).
+  comparison on file yet; 2009 to 2024 per district).
 - **State parliament (Landtag):** **13 elections: 1954 and 1979 to 2022**
   (**1954** from `1226-1-7-80-9-54.pdf` with postal status unstated;
   **1979 and 1983** ballot-box municipality totals without postal votes
@@ -106,10 +105,8 @@ against its PDF SHA-256, column sums and printed percentages):
 - **Mayor:** 2016 (first ballot, preliminary) and 2022 (final), per district.
 
 Remaining historical gaps (named in `gaps.toml`): state elections 1958–1975
-(reports not archived), European election 2004 (`B_VII_5_5_04_S.pdf` is
-archived under `STATISTIK_NORD/WAHLEN_SH/europa-2004/` but not transcribed or
-loaded yet), municipal council votes 1974–2003 and 2013, and Germany
-comparison totals for Bundestag 1972/1976 and Europe 1984–1999.
+(reports not archived), municipal council votes 1974–2003 and 2013, and Germany
+comparison totals for Bundestag 1972/1976 and Europe 1984–2004.
 
 ## Coverage
 
@@ -156,7 +153,7 @@ Second source for 2005 to 2021: `{SN}/Bundestagswahlen/<year>/`; for
 | 1989-06-18 | M | own (482 via Amt) | `{SB}/SHHeft_derivate_00008009/B_VII_5_5_1989.pdf` | transcribed 8,168 / 5,230 / 5,174 |
 | 1994-06-12 | M | own (462 via Amt) | `{SB}/SHHeft_derivate_00008008/B_VII_5_5_1994.pdf` | transcribed 8,422 / 5,668 / 5,516 |
 | 1999-06-13 | M | own (397 via Amt) | `{SB}/SHHeft_derivate_00008007/B_VII_5_5_1999.pdf` | transcribed 8,508 / 3,662 / 3,619 |
-| 2004-06-13 | M | out | `{SN}/Statistische_Berichte/B_VII_5/B_VII_5_5_04_S.pdf`, pp. 60, 154 | read 8,633 / 3,223 / 3,176 with postal votes (row of the Amt) |
+| 2004-06-13 | M | own (362 via Amt) | `{SN}/Statistische_Berichte/B_VII_5/B_VII_5_5_04_S.pdf`, pp. 60, 154 | transcribed 8,633 / 3,223 / 3,176 |
 | 2009-06-07 | D (17) | own (395) | `{BWL}/e35c7261-c670-4e74-a672-d5dbeafb8946/ew09_wbz.zip` | read 8,946 / 3,370 / 3,329 |
 | 2014-05-25 | D (16) | own (602) | `{BWL}/82fe3e9b-79f4-4086-8a8f-5b47e71ed058/ew14_wbz.zip` | read 8,875 / 3,794 / 3,773 |
 | 2019-05-26 | D (16) | own (1,037) | `{BWL}/3e04812d-44aa-4de0-a64a-ad474b13f9c9/ew19_wbz.zip` | read 9,010 / 5,130 / 5,088 |

@@ -86,7 +86,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
                 )
                 loaded.append((source_id, arch_root / doc["path"], doc["fetched_at"]))
 
-        assert len(loaded) == 62
+        assert len(loaded) == 63
 
         # A second load of every file finds nothing to change.
         for source_id, file_path, fetched_at in loaded:
@@ -127,7 +127,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         written_db = freeze_from_db(conn, MALENTE_INSTANCE, out_db)
         written_files = freeze_instance(MALENTE_INSTANCE, archives, out_files)
 
-    assert len(written_db) == 82
+    assert len(written_db) == 83
     assert [p.relative_to(out_db) for p in written_db] == [
         p.relative_to(out_files) for p in written_files
     ]

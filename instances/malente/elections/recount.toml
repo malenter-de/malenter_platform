@@ -483,3 +483,7 @@ reader = "report_transcription"
 [[election]]
 slug = "europawahl-1999"
 reader = "report_transcription"
+
+[[election]]
+slug = "europawahl-2004"
+reader = "report_transcription"

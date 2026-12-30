@@ -1,7 +1,7 @@
 """Archive proof test verifying every transcription's ``report.pdf_page_count`` against its PDF.
 
-Skipped when ``ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE`` is unset or
-``pdfinfo`` is unavailable.
+Skipped when ``ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE`` or
+``ELECTION_FILES_STATISTIK_NORD_ARCHIVE`` is unset, or ``pdfinfo`` is unavailable.
 """
 
 from __future__ import annotations
@@ -37,14 +37,16 @@ def _pdf_page_count(pdf_path: Path) -> int:
 @pytest.mark.timeout(120)
 def test_report_transcription_pdf_page_counts_match_archive_pdfs(
     statistische_bibliothek_archive: Path,
+    statistik_nord_archive: Path,
 ) -> None:
     """Every instance transcription's report.pdf_page_count and SHA-256 match its archived PDF."""
     if shutil.which("pdfinfo") is None:
         pytest.skip("pdfinfo is not available on PATH")
 
     pdfs_by_name: dict[str, list[Path]] = {}
-    for pdf in statistische_bibliothek_archive.rglob("*.pdf"):
-        pdfs_by_name.setdefault(pdf.name, []).append(pdf)
+    for archive in (statistische_bibliothek_archive, statistik_nord_archive):
+        for pdf in archive.rglob("*.pdf"):
+            pdfs_by_name.setdefault(pdf.name, []).append(pdf)
 
     tx_dir = (
         Path(__file__).resolve().parents[4]
