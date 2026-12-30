@@ -10,7 +10,7 @@
 > and leader plus `Basis` per snapshot, required `Comparison.previous_share_percent`,
 > `PlacesContestFindings` shared-basis comparability and ranked `places` /
 > `missing_places` with `ranking_municipality`, `ranking_municipality_reason`,
-> and `ranking_references` per unfolded party, `ContestFindings.basis` and
+> `ranking_references`, and `ranking_references_reason` per unfolded party, `ContestFindings.basis` and
 > `change_reason`, three-state `PartySeries.latest_presence` (`stood`,
 > `ended_or_absent`, `unknown`), line-interruption `break_code`, answer-level
 > bilingual `code_texts` (`line_breaks` and `latest_presence`) on `History`,
