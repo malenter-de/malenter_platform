@@ -154,6 +154,15 @@ test("M2: overview and places name the vote kind for multi-contest elections and
 		assert.ok(row, `${locale}: missing first-vote option row in place brief`);
 		assert.equal(row[2], cleanBrief(formatCount(firstOpt.votes, locale)));
 	}
+
+	// If a place lacks one of the election's contests, the place brief explicitly says so.
+	const missingFirstInputs = await loadFixtureInputs();
+	const btwCopy = structuredClone(missingFirstInputs.detailsBySlug.get("bundestagswahl-2025"));
+	btwCopy.places[0].contests = btwCopy.places[0].contests.filter((c) => c.kind !== "first_vote");
+	missingFirstInputs.detailsBySlug.set("bundestagswahl-2025", btwCopy);
+	const pairMissing = renderCompactBriefsPair(missingFirstInputs);
+	assert.match(pairMissing.de.find((f) => f.topic === "places").text, /Erststimme:.*nicht gesondert ausgewiesen/);
+	assert.match(pairMissing.en.find((f) => f.topic === "places").text, /First vote:.*not reported separately/);
 });
 
 test("M3: with 60 elections and 24 long gaps, /wahlen-kompakt.txt holds latest elections and each example prompt names <= 2 files", async () => {
@@ -331,6 +340,28 @@ test("M4: cell-by-cell verification matches every election, place, and turnout f
 				assert.equal(row[7], to.invalid === null ? "–" : cleanBrief(formatCount(to.invalid, locale)));
 			}
 		}
+	}
+
+	// 4. Explicit null-invalid check: missing invalid votes must render as "–" (never "0") in kind and turnout briefs.
+	const nullInvalidInputs = await loadFixtureInputs();
+	const gem23 = structuredClone(nullInvalidInputs.detailsBySlug.get("gemeindewahl-2023"));
+	gem23.result[0].turnout.invalid = null;
+	nullInvalidInputs.detailsBySlug.set("gemeindewahl-2023", gem23);
+	const gemSeries = nullInvalidInputs.turnoutHistory.series.find((s) => s.kind === "municipal_council");
+	gemSeries.points[0].turnout.invalid = null;
+	const nullPair = renderCompactBriefsPair(nullInvalidInputs);
+	for (const locale of ["de", "en"]) {
+		const muniText = nullPair[locale].find((f) => f.topic === "kind:municipal_council").text;
+		assert.ok(
+			muniText.includes(locale === "de" ? "Ungültig: –" : "Invalid: –"),
+			`${locale}: null invalid must render as "–", never 0`,
+		);
+		const tText = nullPair[locale].find((f) => f.topic === "turnout").text;
+		const muniSec = splitH2Sections(tText).find((s) =>
+			s.heading.includes(locale === "de" ? "Gemeindewahl" : "Municipal council"),
+		);
+		const tTable = parseFirstTable(muniSec.lines);
+		assert.equal(tTable.rows[0][7], "–", `${locale}: turnout table null invalid must be "–", never 0`);
 	}
 });
 

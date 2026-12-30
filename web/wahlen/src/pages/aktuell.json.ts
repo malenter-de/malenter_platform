@@ -22,7 +22,7 @@ export const GET: APIRoute = async ({ site }) => {
 		briefsDe: briefs.de,
 		briefsEn: briefs.en,
 	});
-	return new Response(`${JSON.stringify(manifest, null, 2)}\n`, {
+	return new Response(`${JSON.stringify(manifest)}\n`, {
 		headers: {
 			"content-type": "application/json; charset=utf-8",
 		},

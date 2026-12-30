@@ -26,7 +26,7 @@ export type ViewKind =
 export type HeaderNavKey = "elections" | "places" | "council";
 export type NavKey = "home" | HeaderNavKey | "dates" | "directVotes" | "data" | "method" | "glossary" | "askAi";
 
-export type BriefFixedTopic = "overview" | "places" | "turnout" | "council" | "terms";
+export type BriefFixedTopic = "overview" | "places" | "turnout" | "council" | "terms" | "gaps";
 export type BriefTopicId = BriefFixedTopic | `kind:${ElectionKind}`;
 
 /** Return true for direct-vote referendum kinds, which are not election kinds. */
@@ -77,6 +77,7 @@ const BRIEF_FIXED_PARTS: Readonly<Record<BriefFixedTopic, Readonly<Record<Locale
 	turnout: { de: "wahlbeteiligung", en: "turnout" },
 	council: { de: "gemeindevertretung", en: "council" },
 	terms: { de: "begriffe", en: "terms" },
+	gaps: { de: "luecken", en: "gaps" },
 };
 
 export const AI_APP_LINKS = [

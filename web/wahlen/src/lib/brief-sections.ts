@@ -1,5 +1,6 @@
 // Pure section renderers for the plain-text AI brief files:
-// turnout across all election kinds, municipal council, and glossary terms.
+// turnout across all election kinds, municipal council, glossary terms,
+// and dedicated data-gaps files when gaps are too large for the overview.
 // Performs zero arithmetic, zero sorting, and zero hardcoding of any
 // municipality, year, party or election kind.
 
@@ -11,15 +12,15 @@ import {
 	type BilingualBlock,
 	type BriefFile,
 	type BriefLocaleCtx,
-	buildBilingualSplittableFiles,
 	cleanBriefText,
 	renderBriefTable,
 	resolveMatchingReferences,
 	type TopicMeta,
 } from "./brief-format.ts";
+import { buildBilingualSplittableFiles } from "./brief-split.ts";
 import { hasSummedValidVotes } from "./election-notes.ts";
 import { buildCouncilSentence } from "./finding-sentences.ts";
-import { formatCount, formatIsoDate, formatPercent, formatSignedCount, isoYear } from "./format.ts";
+import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, formatSignedCount, isoYear } from "./format.ts";
 import {
 	briefFixedPart,
 	councilPath,
@@ -29,6 +30,7 @@ import {
 	pickLeadingContestIndex,
 	turnoutPath,
 } from "./routes.ts";
+import { gapMissingLabel } from "./view-models.ts";
 
 function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readonly string[] {
 	const { locale, turnoutHistory, detailsBySlug } = ctx;
@@ -36,6 +38,25 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 	const b = t.briefs;
 	const series = turnoutHistory.series.find((s) => s.kind === kind);
 	if (!series || series.points.length === 0) return [];
+
+	// Disambiguate years that hold more than one ballot (e.g. first ballot + run-off).
+	const seenYears = new Set<string>();
+	const duplicateYears = new Set<string>();
+	const seenDates = new Set<string>();
+	const duplicateDates = new Set<string>();
+	for (const pt of series.points) {
+		const y = isoYear(pt.date);
+		if (seenYears.has(y)) duplicateYears.add(y);
+		else seenYears.add(y);
+		if (seenDates.has(pt.date)) duplicateDates.add(pt.date);
+		else seenDates.add(pt.date);
+	}
+	const pointLabel = (pt: { readonly date: string; readonly election: string }): string => {
+		const y = isoYear(pt.date);
+		if (!duplicateYears.has(y)) return y;
+		const d = formatIsoDate(pt.date, locale);
+		return duplicateDates.has(pt.date) ? `${d} (${pt.election})` : d;
+	};
 
 	const refAreas: { key: string; name: string }[] = [];
 	const seenRef = new Set<string>();
@@ -61,12 +82,13 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 		b.colWithCard,
 		b.colValid,
 		b.colInvalid,
-		...refAreas.map((r) => r.name),
+		...refAreas.map((r) => fill(b.refColumnHeader, { area: r.name })),
 	];
 
 	const notes: string[] = [];
 	const rows = series.points.map((pt) => {
 		const to = pt.turnout;
+		const lbl = pointLabel(pt);
 		const detail = detailsBySlug.get(pt.election);
 		const turnoutCell =
 			to.basis === "all" && to.turnout_percent !== null
@@ -82,14 +104,10 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 				: b.dash;
 
 		if (pt.break_reason) {
-			notes.push(
-				fill(b.turnoutBreakNote, { election: isoYear(pt.date), reason: cleanBriefText(pt.break_reason[locale]) }),
-			);
+			notes.push(fill(b.turnoutBreakNote, { election: lbl, reason: cleanBriefText(pt.break_reason[locale]) }));
 		}
 		if (to.turnout_reason) {
-			notes.push(
-				fill(b.turnoutReasonNote, { election: isoYear(pt.date), reason: cleanBriefText(to.turnout_reason[locale]) }),
-			);
+			notes.push(fill(b.turnoutReasonNote, { election: lbl, reason: cleanBriefText(to.turnout_reason[locale]) }));
 		}
 
 		const lead = detail ? detail.result[pickLeadingContestIndex(detail.result)] : undefined;
@@ -105,7 +123,7 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 		});
 
 		return [
-			isoYear(pt.date),
+			lbl,
 			t.basisShort[to.basis],
 			cleanBriefText(formatCount(to.entitled, locale)),
 			cleanBriefText(formatCount(to.voters, locale)),
@@ -117,7 +135,14 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 		];
 	});
 
-	return [`## ${t.kinds[kind]} · ${turnoutPath(locale)}`, ...renderBriefTable(headers, rows, b.dash), ...notes, ""];
+	const refNotes = refAreas.map((r) => fill(b.refColumnNote, { area: r.name }));
+	return [
+		`## ${t.kinds[kind]} · ${turnoutPath(locale)}`,
+		...renderBriefTable(headers, rows, b.dash),
+		...refNotes,
+		...notes,
+		"",
+	];
 }
 
 /** Render the turnout brief file across all kinds over the years. */
@@ -233,7 +258,8 @@ function buildCouncilBlocksForLocale(
 		"",
 	];
 
-	// Members grouped in seat-group order, exact names, roles, and entry dates as on CouncilView.
+	// Members grouped in seat-group order, one line per member under ### group
+	// so large councils (e.g. 180 members) subdivide cleanly across split files.
 	const byGroup = new Map<string, typeof council.members>();
 	for (const m of council.members) {
 		const list = byGroup.get(m.group) ?? [];
@@ -252,26 +278,21 @@ function buildCouncilBlocksForLocale(
 		if (!seenGroups.has(groupName)) orderedGroups.push(groupName);
 	}
 
-	const memberLines: string[] = [
-		`## ${t.council.membersHeading}`,
-		fill(b.councilMembersNote, { path: cPath }),
-		...orderedGroups.map((groupName) => {
-			const members = byGroup.get(groupName) ?? [];
-			const formatted = members
-				.map((m) => {
-					const extras: string[] = [];
-					if (m.role) extras.push(cleanBriefText(m.role[locale]));
-					if (m.since === null) extras.push(t.council.memberSinceUnknown);
-					else if (!electedIso || m.since !== electedIso) {
-						extras.push(fill(t.council.memberSincePrefix, { date: formatIsoDate(m.since, locale) }));
-					}
-					return extras.length > 0 ? `${m.name} (${extras.join(", ")})` : m.name;
-				})
-				.join("; ");
-			return `- ${groupName}: ${formatted}`;
-		}),
-		"",
-	];
+	const memberLines: string[] = [`## ${t.council.membersHeading}`, fill(b.councilMembersNote, { path: cPath })];
+	for (const groupName of orderedGroups) {
+		const members = byGroup.get(groupName) ?? [];
+		memberLines.push(`### ${groupName}`);
+		for (const m of members) {
+			const extras: string[] = [];
+			if (m.role) extras.push(cleanBriefText(m.role[locale]));
+			if (m.since === null) extras.push(t.council.memberSinceUnknown);
+			else if (!electedIso || m.since !== electedIso) {
+				extras.push(fill(t.council.memberSincePrefix, { date: formatIsoDate(m.since, locale) }));
+			}
+			memberLines.push(extras.length > 0 ? `- ${m.name} (${extras.join(", ")})` : `- ${m.name}`);
+		}
+	}
+	memberLines.push("");
 
 	const changesLines: string[] = [
 		`## ${t.council.changesHeading}`,
@@ -337,6 +358,7 @@ export function renderCouncilBriefFiles(
 		const enBlk = enBlocks[idx];
 		return {
 			label: { de: deBlk.label, en: enBlk?.label ?? deBlk.label },
+			itemKeys: [deBlk.key],
 			lines: { de: deBlk.lines, en: enBlk?.lines ?? [] },
 		};
 	});
@@ -354,6 +376,10 @@ export function renderCouncilBriefFiles(
 		baseParts: { de: briefFixedPart("de", "council"), en: briefFixedPart("en", "council") },
 		metas: { de: makeMeta("de"), en: makeMeta("en") },
 		blocks,
+		prefixLines: {
+			de: [copy.de.briefs.missingLegend, ""],
+			en: [copy.en.briefs.missingLegend, ""],
+		},
 		splitStrategy: {
 			formatDescription: (locale, _subset, partNum, totalParts, sections) =>
 				fill(copy[locale].briefs.splitDescriptionSections, {
@@ -363,6 +389,75 @@ export function renderCouncilBriefFiles(
 				}),
 			formatPromptLabel: (locale, _subset, sections) =>
 				fill(copy[locale].briefs.splitPromptSections, { label: copy[locale].briefs.councilTitle, sections }),
+		},
+	});
+}
+
+/** Render dedicated data-gaps brief file(s) when gaps would overflow the overview. */
+export function renderGapsBriefFiles(
+	ctxDe: BriefLocaleCtx,
+	ctxEn: BriefLocaleCtx,
+): { readonly de: BriefFile[]; readonly en: BriefFile[] } {
+	const blocks: BilingualBlock[] = [];
+	let first = true;
+
+	for (const g of ctxDe.catalogue.gaps) {
+		const makeLines = (locale: Locale, includeHeading: boolean): string[] => {
+			const t = copy[locale];
+			const b = t.briefs;
+			const bullet = `- ${fill(b.gapLine, {
+				kind: t.kinds[g.kind],
+				period: formatGapPeriod(g.from, g.to, locale),
+				missing: gapMissingLabel(g.kind, g.missing, locale),
+				note: cleanBriefText(g.note[locale]),
+			})}`;
+			return includeHeading ? [`## ${b.secGapsHeading}`, bullet] : [bullet];
+		};
+		blocks.push({
+			label: { de: copy.de.kinds[g.kind], en: copy.en.kinds[g.kind] },
+			lines: { de: makeLines("de", first), en: makeLines("en", first) },
+		});
+		first = false;
+	}
+
+	for (const unres of ctxDe.placeList?.unresolved ?? []) {
+		const makeLines = (locale: Locale, includeHeading: boolean): string[] => {
+			const b = copy[locale].briefs;
+			const title = ctxDe.catalogue.elections.find((e) => e.slug === unres.election)?.title[locale] ?? unres.election;
+			const bullet = `- ${fill(b.unresolvedLine, { election: title, reason: cleanBriefText(unres.reason[locale]) })}`;
+			return includeHeading ? [`## ${b.secGapsHeading}`, bullet] : [bullet];
+		};
+		blocks.push({
+			label: { de: copy.de.briefs.overviewSecGaps, en: copy.en.briefs.overviewSecGaps },
+			lines: { de: makeLines("de", first), en: makeLines("en", first) },
+		});
+		first = false;
+	}
+
+	if (blocks.length === 0) return { de: [], en: [] };
+
+	const makeMeta = (locale: Locale): TopicMeta => ({
+		title: copy[locale].briefs.gapsTitle,
+		description: copy[locale].briefs.gapsDescription,
+		promptLabel: copy[locale].briefs.gapsPromptLabel,
+	});
+
+	return buildBilingualSplittableFiles({
+		ctxDe,
+		ctxEn,
+		topic: "gaps",
+		baseParts: { de: briefFixedPart("de", "gaps"), en: briefFixedPart("en", "gaps") },
+		metas: { de: makeMeta("de"), en: makeMeta("en") },
+		blocks,
+		splitStrategy: {
+			formatDescription: (locale, _subset, partNum, totalParts, sections) =>
+				fill(copy[locale].briefs.splitDescriptionSections, {
+					sections,
+					partNum: String(partNum),
+					total: String(totalParts),
+				}),
+			formatPromptLabel: (locale, _subset, sections) =>
+				fill(copy[locale].briefs.splitPromptSections, { label: copy[locale].briefs.gapsTitle, sections }),
 		},
 	});
 }

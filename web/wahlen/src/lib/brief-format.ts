@@ -1,7 +1,6 @@
-// Pure formatting, head-building and bilingual aligned splitting helpers for
-// the plain-text AI brief files (/wahlen-kompakt.txt, /wahlen-<part>.txt and
-// English twins). Performs zero arithmetic, zero sorting and zero mutation of
-// API figures; guarantees German and English emit identical parts and splits.
+// Pure formatting and head-building helpers for the plain-text AI brief files
+// (/wahlen-kompakt.txt, /wahlen-<part>.txt and English twins). Performs zero
+// arithmetic, zero sorting and zero mutation of API figures.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -63,6 +62,7 @@ export interface BriefFile {
 	readonly chars: number;
 	readonly headChars: number;
 	readonly isIndex?: boolean;
+	readonly itemKeys?: readonly string[];
 }
 
 export interface BriefLocaleCtx {
@@ -85,6 +85,7 @@ export interface BriefLocaleCtx {
 export interface BilingualBlock {
 	readonly label: Readonly<Record<Locale, string>>;
 	readonly yearTag?: string;
+	readonly itemKeys?: readonly string[];
 	readonly lines: Readonly<Record<Locale, readonly string[]>>;
 }
 
@@ -157,7 +158,7 @@ export function createLocaleCtx(shared: BriefSharedInputs, locale: Locale): Brie
 	};
 }
 
-function renderHeadText(ctx: BriefLocaleCtx, title: string, description: string): string {
+export function renderHeadText(ctx: BriefLocaleCtx, title: string, description: string): string {
 	const b = copy[ctx.locale].briefs;
 	const ruleNums: number[] = [];
 	const meta = fill(b.headMeta, {
@@ -193,6 +194,7 @@ export function wrapBriefFile(
 		readonly promptLabel: string;
 		readonly bodyLines: readonly string[];
 		readonly isIndex?: boolean;
+		readonly itemKeys?: readonly string[];
 	},
 	enforce = true,
 ): BriefFile {
@@ -203,7 +205,7 @@ export function wrapBriefFile(
 	if (enforce && text.length > ctx.maxChars) {
 		throw new Error(`Elections brief ${routePath} is ${text.length} characters (limit ${ctx.maxChars}).`);
 	}
-	const result: BriefFile = {
+	return {
 		path: routePath,
 		topic: spec.topic,
 		part: spec.part,
@@ -213,184 +215,7 @@ export function wrapBriefFile(
 		headChars: head.length,
 		text,
 		...(spec.isIndex ? { isIndex: true } : {}),
-	};
-	return result;
-}
-
-function fitSplitDescription(
-	ctx: BriefLocaleCtx,
-	routePath: string,
-	title: string,
-	labels: readonly string[],
-	formatDesc: (joined: string) => string,
-	fallbackDesc: string,
-): string {
-	const b = copy[ctx.locale].briefs;
-	const fits = (desc: string): boolean => renderHeadText(ctx, title, desc).length <= MAX_BRIEF_HEAD_CHARS;
-
-	const full = formatDesc(labels.join(", "));
-	if (fits(full)) return full;
-
-	const kept = [...labels];
-	const dropped: string[] = [];
-	while (kept.length > 1) {
-		const removed = kept.pop();
-		if (removed !== undefined) dropped.push(removed);
-		const suffix = fill(b.splitMoreSuffix, { count: formatCount(dropped.length, ctx.locale) });
-		const candidate = formatDesc(`${kept.join(", ")}, ${suffix}`);
-		if (fits(candidate)) return candidate;
-	}
-
-	if (fits(fallbackDesc)) return fallbackDesc;
-	throw new Error(
-		`Brief head for ${routePath} exceeds ${MAX_BRIEF_HEAD_CHARS} characters even with fallback description.`,
-	);
-}
-
-function yearRangeLabel(subset: readonly BilingualBlock[]): string {
-	const years = subset.map((blk) => blk.yearTag).filter((y): y is string => Boolean(y));
-	if (years.length === 0) return "";
-	const first = years[0];
-	const last = years.at(-1) ?? first;
-	return first === last ? first : `${first}–${last}`;
-}
-
-/**
- * Emit one file per language when both languages fit within `maxChars`; else
- * pack blocks with identical boundaries across German and English so both
- * languages always have the exact same parts and split chunks, plus a short
- * base index file at `<base>.txt` linking the numbered parts.
- */
-export function buildBilingualSplittableFiles(params: {
-	readonly ctxDe: BriefLocaleCtx;
-	readonly ctxEn: BriefLocaleCtx;
-	readonly topic: BriefTopicId;
-	readonly baseParts: Readonly<Record<Locale, string>>;
-	readonly metas: Readonly<Record<Locale, TopicMeta>>;
-	readonly blocks: readonly BilingualBlock[];
-	readonly prefixLines?: Readonly<Record<Locale, readonly string[]>>;
-	readonly splitStrategy: SplitLabelStrategy;
-	readonly extraIndexLines?: Readonly<Record<Locale, readonly string[]>>;
-}): { readonly de: BriefFile[]; readonly en: BriefFile[] } {
-	const { ctxDe, ctxEn, topic, baseParts, metas, blocks, prefixLines, splitStrategy, extraIndexLines } = params;
-
-	const renderBody = (locale: Locale, subset: readonly BilingualBlock[], includePrefix: boolean): string[] => [
-		...(includePrefix && prefixLines ? prefixLines[locale] : []),
-		...subset.flatMap((blk) => blk.lines[locale]),
-	];
-
-	const singleDe = wrapBriefFile(
-		ctxDe,
-		{ topic, part: baseParts.de, ...metas.de, bodyLines: renderBody("de", blocks, true) },
-		false,
-	);
-	const singleEn = wrapBriefFile(
-		ctxEn,
-		{ topic, part: baseParts.en, ...metas.en, bodyLines: renderBody("en", blocks, true) },
-		false,
-	);
-	if (singleDe.chars <= ctxDe.maxChars && singleEn.chars <= ctxEn.maxChars) {
-		return { de: [singleDe], en: [singleEn] };
-	}
-
-	if (blocks.length <= 1) {
-		const offending = singleDe.chars > ctxDe.maxChars ? singleDe : singleEn;
-		throw new Error(
-			`Brief file ${offending.path} exceeds ${ctxDe.maxChars} characters: ${offending.chars} characters.`,
-		);
-	}
-
-	const renderChunkForLocale = (
-		ctx: BriefLocaleCtx,
-		subset: readonly BilingualBlock[],
-		partNum: number,
-		totalParts: number,
-		isFirstChunk: boolean,
-		enforce: boolean,
-	): BriefFile => {
-		const b = copy[ctx.locale].briefs;
-		const meta = metas[ctx.locale];
-		const part = `${baseParts[ctx.locale]}-${partNum}`;
-		const title = fill(b.splitTitle, { title: meta.title, partNum: String(partNum) });
-		const routePath = briefPartRoute(ctx.locale, part);
-		const labels = splitStrategy.useYearRange
-			? [yearRangeLabel(subset) || subset.map((blk) => blk.label[ctx.locale]).join(", ")]
-			: subset.map((blk) => blk.label[ctx.locale]);
-		const description = fitSplitDescription(
-			ctx,
-			routePath,
-			title,
-			labels,
-			(joined) => splitStrategy.formatDescription(ctx.locale, subset, partNum, totalParts, joined),
-			meta.description,
-		);
-		const promptLabel = splitStrategy.formatPromptLabel(ctx.locale, subset, labels.join(", "));
-		const chunkSpec = {
-			part,
-			topic,
-			title,
-			promptLabel,
-			description,
-			bodyLines: renderBody(ctx.locale, subset, isFirstChunk),
-		};
-		return wrapBriefFile(ctx, chunkSpec, enforce);
-	};
-
-	// First pass: greedy aligned packing using an upper-bound placeholder total ("99")
-	// so part counts in the head never push a committed chunk over maxChars.
-	const grouped: BilingualBlock[][] = [];
-	const partNums: number[] = [];
-	let current: BilingualBlock[] = [];
-	for (const blk of blocks) {
-		const candidate = [...current, blk];
-		const probeNum = [...partNums, 0].length;
-		const isFirst = grouped.length === 0;
-		const probeDe = renderChunkForLocale(ctxDe, candidate, probeNum, 99, isFirst, false);
-		const probeEn = renderChunkForLocale(ctxEn, candidate, probeNum, 99, isFirst, false);
-		if (current.length > 0 && (probeDe.chars > ctxDe.maxChars || probeEn.chars > ctxEn.maxChars)) {
-			grouped.push(current);
-			partNums.push(0);
-			current = [blk];
-		} else {
-			current = candidate;
-		}
-	}
-	if (current.length > 0) {
-		grouped.push(current);
-		partNums.push(0);
-	}
-
-	const totalParts = grouped.length;
-	const outDe: BriefFile[] = [];
-	const outEn: BriefFile[] = [];
-	const emitNums: number[] = [];
-	for (const subset of grouped) {
-		const partNum = emitNums.push(0);
-		const isFirst = partNum === 1;
-		outDe.push(renderChunkForLocale(ctxDe, subset, partNum, totalParts, isFirst, true));
-		outEn.push(renderChunkForLocale(ctxEn, subset, partNum, totalParts, isFirst, true));
-	}
-
-	const makeIndex = (ctx: BriefLocaleCtx, chunks: readonly BriefFile[]): BriefFile => {
-		const b = copy[ctx.locale].briefs;
-		const extra = extraIndexLines?.[ctx.locale] ?? [];
-		const bodyLines = [
-			`## ${b.splitIndexHeading}`,
-			"",
-			fill(b.splitIndexIntro, {
-				count: formatCount(chunks.length, ctx.locale),
-				limit: formatCount(ctx.maxChars, ctx.locale),
-			}),
-			"",
-			...chunks.map((c) => `- ${c.promptLabel}: ${briefAbsUrl(ctx.site, c.path)}`),
-			...(extra.length > 0 ? ["", ...extra] : []),
-		];
-		return wrapBriefFile(ctx, { topic, part: baseParts[ctx.locale], ...metas[ctx.locale], bodyLines, isIndex: true });
-	};
-
-	return {
-		de: [...outDe, makeIndex(ctxDe, outDe)],
-		en: [...outEn, makeIndex(ctxEn, outEn)],
+		...(spec.itemKeys && spec.itemKeys.length > 0 ? { itemKeys: spec.itemKeys } : {}),
 	};
 }
 
@@ -456,11 +281,11 @@ export function formatContestTurnoutLine(params: {
 	}
 
 	for (const { ref, refContest } of matchedRefs) {
-		const refPct =
-			to.basis === "ballot_box" ? (refContest.turnout.ballot_box_percent ?? null) : refContest.turnout.turnout_percent;
+		const isBallotBox = to.basis === "ballot_box";
+		const refPct = isBallotBox ? (refContest.turnout.ballot_box_percent ?? null) : refContest.turnout.turnout_percent;
 		if (refPct !== null) {
 			parts.push(
-				fill(b.refTurnoutPart, {
+				fill(isBallotBox ? b.refTurnoutBallotBoxPart : b.refTurnoutPart, {
 					area: ref.area.name[locale],
 					percent: cleanBriefText(formatPercent(refPct, locale)),
 				}),
@@ -482,7 +307,7 @@ export function formatOptionChangeCell(opt: OptionResult, locale: Locale): strin
 	return copy[locale].briefs.dash;
 }
 
-/** Format one option's reference-area share on the same counting basis (naming alliances like CDU/CSU). */
+/** Format one option's reference-area share on the same counting basis (naming alliances where present). */
 export function formatOptionReferenceCell(
 	opt: OptionResult,
 	areaKey: string,

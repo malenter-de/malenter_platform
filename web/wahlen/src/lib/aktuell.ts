@@ -1,14 +1,14 @@
 // Pure builder for `/aktuell.json`: the small discovery manifest at a fixed
-// address naming the current release, its dated prefix, the election list,
-// the OpenAPI specification, and every plain-text brief file. Zero arithmetic.
+// address naming the current release, its dated prefix, the OpenAPI spec, the
+// plain-text brief files (first so truncated readers always see them), and the
+// compact election list. Every URL in the manifest resolves to a built file.
 
-import type { Catalogue, ElectionKind, ElectionRef } from "./api/client.ts";
+import type { Catalogue, ElectionKind } from "./api/client.ts";
 import type { BriefFile } from "./brief-format.ts";
 import {
 	askAiPath,
 	type BriefTopicId,
 	datasetPrefixRoute,
-	electionPath,
 	frozenApiPrefixRoute,
 	frozenApiUrl,
 	llmsPath,
@@ -17,8 +17,6 @@ import {
 
 export interface AktuellBriefEntry {
 	readonly topic: BriefTopicId;
-	readonly part: string;
-	readonly title: string;
 	readonly path: string;
 	readonly url: string;
 	readonly chars: number;
@@ -28,15 +26,7 @@ export interface AktuellElectionEntry {
 	readonly slug: string;
 	readonly kind: ElectionKind;
 	readonly date: string;
-	readonly round: ElectionRef["round"];
-	readonly title: ElectionRef["title"];
-	readonly result_status: ElectionRef["result_status"];
-	readonly coverage: ElectionRef["coverage"];
 	readonly api_url: string;
-	readonly page: {
-		readonly de: string;
-		readonly en: string;
-	};
 }
 
 export interface AktuellManifest {
@@ -50,9 +40,7 @@ export interface AktuellManifest {
 		readonly licence: string;
 	};
 	readonly api_prefix: string;
-	readonly api_prefix_url: string;
 	readonly dataset_prefix: string;
-	readonly dataset_prefix_url: string;
 	readonly elections_url: string;
 	readonly openapi: string;
 	readonly llms: {
@@ -63,11 +51,11 @@ export interface AktuellManifest {
 		readonly de: string;
 		readonly en: string;
 	};
-	readonly elections: readonly AktuellElectionEntry[];
 	readonly briefs: {
 		readonly de: readonly AktuellBriefEntry[];
 		readonly en: readonly AktuellBriefEntry[];
 	};
+	readonly elections: readonly AktuellElectionEntry[];
 }
 
 function absUrl(site: URL | string, pathname: string): string {
@@ -79,15 +67,13 @@ function mapBriefEntries(files: readonly BriefFile[], site: URL | string): reado
 		.filter((f) => !f.isIndex)
 		.map((f) => ({
 			topic: f.topic,
-			part: f.part,
-			title: f.title,
 			path: f.path,
 			url: absUrl(site, f.path),
 			chars: f.chars,
 		}));
 }
 
-/** Build the stable `/aktuell.json` manifest from the active release catalogue and briefs. */
+/** Build the compact stable `/aktuell.json` manifest from the active release catalogue and briefs. */
 export function buildAktuellManifest(params: {
 	readonly site: URL | string;
 	readonly catalogue: Catalogue;
@@ -96,8 +82,6 @@ export function buildAktuellManifest(params: {
 }): AktuellManifest {
 	const { site, catalogue, briefsDe, briefsEn } = params;
 	const { area, release } = catalogue;
-	const apiPrefix = frozenApiPrefixRoute(release.label);
-	const datasetPrefix = datasetPrefixRoute(release.label);
 
 	return {
 		municipality: {
@@ -109,10 +93,8 @@ export function buildAktuellManifest(params: {
 			released_at: release.released_at,
 			licence: release.licence,
 		},
-		api_prefix: apiPrefix,
-		api_prefix_url: absUrl(site, apiPrefix),
-		dataset_prefix: datasetPrefix,
-		dataset_prefix_url: absUrl(site, datasetPrefix),
+		api_prefix: frozenApiPrefixRoute(release.label),
+		dataset_prefix: datasetPrefixRoute(release.label),
 		elections_url: frozenApiUrl(site, release.label, `/v1/elections/${area.ars}`),
 		openapi: absUrl(site, OPENAPI_PATH),
 		llms: {
@@ -123,23 +105,15 @@ export function buildAktuellManifest(params: {
 			de: absUrl(site, askAiPath("de")),
 			en: absUrl(site, askAiPath("en")),
 		},
-		elections: catalogue.elections.map((ref) => ({
-			slug: ref.slug,
-			kind: ref.kind,
-			date: ref.date,
-			round: ref.round,
-			title: ref.title,
-			result_status: ref.result_status,
-			coverage: ref.coverage,
-			api_url: frozenApiUrl(site, release.label, `/v1/elections/${area.ars}/elections/${ref.slug}`),
-			page: {
-				de: absUrl(site, electionPath("de", ref.slug)),
-				en: absUrl(site, electionPath("en", ref.slug)),
-			},
-		})),
 		briefs: {
 			de: mapBriefEntries(briefsDe, site),
 			en: mapBriefEntries(briefsEn, site),
 		},
+		elections: catalogue.elections.map((ref) => ({
+			slug: ref.slug,
+			kind: ref.kind,
+			date: ref.date,
+			api_url: frozenApiUrl(site, release.label, `/v1/elections/${area.ars}/elections/${ref.slug}`),
+		})),
 	};
 }

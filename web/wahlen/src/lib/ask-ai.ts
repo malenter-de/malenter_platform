@@ -1,7 +1,7 @@
 // Pure helpers for /ki-fragen/ and /en/ask-ai/:
 // builds the prepared main prompt (<= 1,500 characters) and three plain-word
-// example questions answered by the release's actual brief files, with zero
-// arithmetic and zero hardcoded municipality, year, party or election kind.
+// example questions answered by at most 1–2 focused brief files each, with
+// zero arithmetic and zero hardcoded municipality, year, party or kind.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -125,7 +125,7 @@ function fitPromptToLimit(
 		if (shrunk.length < shortest.length) shortest = shrunk;
 	}
 
-	// Final fallback when a release has very many distinct kinds: keep overview + terms (overview links every file).
+	// Final fallback when a release has very many distinct kinds: keep overview (it links every file).
 	const overviewOnly = working.filter((f) => f.topic === "overview");
 	if (overviewOnly.length > 0 && overviewOnly.length < working.length) {
 		const fallback = render(overviewOnly);
@@ -135,6 +135,30 @@ function fitPromptToLimit(
 	throw new Error(
 		`Ask-AI ${kindLabel} (${locale}) exceeds ${MAX_ASK_AI_PROMPT_CHARS} characters: ${shortest.length} characters.`,
 	);
+}
+
+/** Pick at most two focused non-index brief files matching a topic and optional item keys. */
+function selectFocusedFiles(
+	allFiles: readonly BriefFile[],
+	topicId: BriefTopicId,
+	targetKeys?: readonly string[],
+): BriefFile[] {
+	const pool = allFiles.filter((f) => !f.isIndex && f.topic === topicId);
+	if (pool.length === 0) return [];
+	if (targetKeys && targetKeys.length > 0) {
+		const matched: BriefFile[] = [];
+		const seen = new Set<string>();
+		for (const key of targetKeys) {
+			const hit = pool.find((f) => f.itemKeys?.includes(key));
+			if (hit && !seen.has(hit.path)) {
+				seen.add(hit.path);
+				matched.push(hit);
+			}
+			if (matched.length >= 2) break;
+		}
+		if (matched.length > 0) return matched;
+	}
+	return pool.slice(0, 2);
 }
 
 /** Build the prepared main prompt listing the release's brief addresses (<= 1,500 chars). */
@@ -150,30 +174,19 @@ export function buildAskAiPrompt(
 	return fitPromptToLimit(dataFiles, files, render, locale, "prompt");
 }
 
-/** Build the focused copy prompt for one example question naming only the matching brief file(s). */
-export function buildExampleQuestionPrompt(
-	locale: Locale,
-	municipality: string,
-	site: URL | string | undefined,
-	allFiles: readonly BriefFile[],
-	topicIds: readonly BriefTopicId[],
-	questionText: string,
-): string {
-	const dataFiles = allFiles.filter((f) => !f.isIndex);
-	const selected: BriefFile[] = [];
-	const seenPaths = new Set<string>();
-	for (const topicId of topicIds) {
-		for (const f of dataFiles) {
-			if (f.topic === topicId && !seenPaths.has(f.path)) {
-				seenPaths.add(f.path);
-				selected.push(f);
-			}
-		}
-	}
+/** Build the focused copy prompt for one example question naming only the matching 1–2 brief files. */
+function buildFocusedQuestionPrompt(params: {
+	readonly locale: Locale;
+	readonly municipality: string;
+	readonly site: URL | string | undefined;
+	readonly allFiles: readonly BriefFile[];
+	readonly selected: readonly BriefFile[];
+	readonly questionText: string;
+}): string {
+	const { locale, municipality, site, allFiles, selected, questionText } = params;
 	if (selected.length === 0) {
-		throw new Error(`Example question topics [${topicIds.join(", ")}] selected 0 files.`);
+		throw new Error(`Example question "${questionText}" selected 0 brief files.`);
 	}
-
 	const ai = copy[locale].askAi;
 	const renderBase = (list: readonly BriefFile[]) => {
 		const tpl = list.length === 1 ? ai.questionPromptSingle : ai.questionPromptMulti;
@@ -185,7 +198,7 @@ export function buildExampleQuestionPrompt(
 
 /**
  * Build three plain-word example questions guaranteed to be answered by the
- * release's actual brief files (adapting cleanly when places or council are absent).
+ * release's actual brief files, each naming at most 1–2 focused brief files.
  */
 export function buildAskAiExampleQuestions(params: {
 	readonly locale: Locale;
@@ -204,62 +217,86 @@ export function buildAskAiExampleQuestions(params: {
 	const hasPlaces = Boolean(placeList && placeList.places.length > 0 && files.some((f) => f.topic === "places"));
 	const hasCouncil = Boolean(council && files.some((f) => f.topic === "council"));
 
-	const specs: { readonly id: string; readonly text: string; readonly topics: readonly BriefTopicId[] }[] = [];
+	const specs: {
+		readonly id: string;
+		readonly text: string;
+		readonly topics: readonly BriefTopicId[];
+		readonly selected: readonly BriefFile[];
+	}[] = [];
 
-	// Question 1: latest election result (overview + latest kind brief when available)
+	// Question 1: latest election result -> only the single kind part holding `latestRef.slug` (1 file)
 	if (latestRef) {
+		const kindTopic: BriefTopicId = `kind:${latestRef.kind}`;
+		const chosen = selectFocusedFiles(files, kindTopic, [latestRef.slug]);
+		const fallback = chosen.length > 0 ? chosen : selectFocusedFiles(files, "overview");
 		specs.push({
 			id: "ask-ai-q-1",
 			text: fill(ai.exampleLatestKind, { municipality, kind: t.kinds[latestRef.kind] }),
-			topics: ["overview", `kind:${latestRef.kind}`],
+			topics: [kindTopic],
+			selected: fallback,
 		});
 	} else {
 		specs.push({
 			id: "ask-ai-q-1",
 			text: fill(ai.exampleLatestGeneric, { municipality }),
 			topics: ["overview"],
+			selected: selectFocusedFiles(files, "overview"),
 		});
 	}
 
-	// Question 2: place comparison when places exist; else turnout over the years
+	// Question 2: named place -> only the single places part holding `samplePlace.slug` (1 file); else turnout
 	if (hasPlaces && placeList) {
-		const samplePlace = placeList.places[0].name;
+		const samplePlace = placeList.places[0];
 		specs.push({
 			id: "ask-ai-q-2",
-			text: fill(ai.examplePlace, { place: samplePlace, municipality }),
+			text: fill(ai.examplePlace, { place: samplePlace.name, municipality }),
 			topics: ["places"],
+			selected: selectFocusedFiles(files, "places", [samplePlace.slug]),
 		});
 	} else {
 		specs.push({
 			id: "ask-ai-q-2",
 			text: fill(ai.exampleTurnout, { municipality }),
 			topics: ["turnout"],
+			selected: selectFocusedFiles(files, "turnout"),
 		});
 	}
 
-	// Question 3: council when present; else turnout (if Q2 was places) or terms (minimal instance)
+	// Question 3: council -> seats + members part(s) (1–2 files); else turnout or terms
 	if (hasCouncil) {
 		specs.push({
 			id: "ask-ai-q-3",
 			text: fill(ai.exampleCouncil, { municipality }),
 			topics: ["council"],
+			selected: selectFocusedFiles(files, "council", ["seats", "members"]),
 		});
 	} else if (hasPlaces) {
 		specs.push({
 			id: "ask-ai-q-3",
 			text: fill(ai.exampleTurnout, { municipality }),
 			topics: ["turnout"],
+			selected: selectFocusedFiles(files, "turnout"),
 		});
 	} else {
 		specs.push({
 			id: "ask-ai-q-3",
 			text: fill(ai.exampleTerms, { municipality }),
 			topics: ["terms"],
+			selected: selectFocusedFiles(files, "terms"),
 		});
 	}
 
 	return specs.map((spec) => ({
-		...spec,
-		copyText: buildExampleQuestionPrompt(locale, municipality, site, files, spec.topics, spec.text),
+		id: spec.id,
+		text: spec.text,
+		topics: spec.topics,
+		copyText: buildFocusedQuestionPrompt({
+			locale,
+			municipality,
+			site,
+			allFiles: files,
+			selected: spec.selected,
+			questionText: spec.text,
+		}),
 	}));
 }

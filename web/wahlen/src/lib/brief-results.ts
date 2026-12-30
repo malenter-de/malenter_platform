@@ -1,17 +1,18 @@
 // Pure result-section renderers for the plain-text AI brief files:
 // per-kind election results and per-place latest results.
-// Performs zero arithmetic, zero sorting, and zero hardcoding of any
-// municipality, year, party or election kind.
+// Emits every option (never folding below-threshold parties), labels every
+// contest vote kind on multi-contest elections/places, marks whole reference
+// areas clearly, prints references_reason when absent, and performs zero
+// arithmetic or sorting.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type { ContestResult, ElectionDetail, ElectionKind, ElectionRef, History } from "./api/client.ts";
+import type { ContestResult, ElectionDetail, ElectionKind, ElectionRef, History, PlaceResult } from "./api/client.ts";
 import {
 	type BilingualBlock,
 	type BriefFile,
 	type BriefLocaleCtx,
-	buildBilingualSplittableFiles,
 	cleanBriefText,
 	formatContestTurnoutLine,
 	formatOptionChangeCell,
@@ -20,6 +21,7 @@ import {
 	resolveMatchingReferences,
 	type TopicMeta,
 } from "./brief-format.ts";
+import { buildBilingualSplittableFiles } from "./brief-split.ts";
 import { formatSeatGroupWords } from "./council-models.ts";
 import { buildVanishedSentence, resolveComparisonRefLabel } from "./finding-sentences.ts";
 import {
@@ -30,7 +32,6 @@ import {
 	isoYear,
 	readableUnitNumber,
 } from "./format.ts";
-import { pickLatestPlaceResultForKind } from "./place-latest-result.ts";
 import {
 	briefFixedPart,
 	briefKindPart,
@@ -77,14 +78,11 @@ function renderContestLines(params: {
 		b.colShare,
 		b.colVotes,
 		...(hasAnyChange ? [b.colChange] : []),
-		...matchedRefs.map((m) => m.ref.area.name[locale]),
+		...matchedRefs.map((m) => fill(b.refColumnHeader, { area: m.ref.area.name[locale] })),
 	];
 
-	const useFoldedSummary =
-		contest.folded_rest !== null && contest.folded_rest !== undefined && contest.folded_rest.count > 0;
-	const visibleOpts = useFoldedSummary ? contest.options.filter((o) => !o.folded) : contest.options;
-
-	const rows: string[][] = visibleOpts.map((opt) => {
+	// Emit every option in the contest (never fold/hide below-threshold parties in plain-text briefs).
+	const rows: string[][] = contest.options.map((opt) => {
 		const name = opt.printed_short ?? opt.printed_name;
 		const share = cleanBriefText(formatSharePercent(opt.share_percent, opt.votes, locale));
 		const votes = cleanBriefText(formatCount(opt.votes, locale));
@@ -96,17 +94,6 @@ function renderContestLines(params: {
 			...matchedRefs.map((m) => formatOptionReferenceCell(opt, m.ref.area.key, m.refContest, locale)),
 		];
 	});
-
-	if (useFoldedSummary && contest.folded_rest) {
-		const rest = contest.folded_rest;
-		rows.push([
-			fill(b.foldedRowLabel, { count: formatCount(rest.count, locale) }),
-			cleanBriefText(formatSharePercent(rest.share_percent, rest.votes, locale)),
-			cleanBriefText(formatCount(rest.votes, locale)),
-			...(hasAnyChange ? [b.dash] : []),
-			...matchedRefs.map(() => b.dash),
-		]);
-	}
 
 	if (rows.length > 0) {
 		lines.push(...renderBriefTable(headers, rows, b.dash));
@@ -124,7 +111,11 @@ function renderContestLines(params: {
 	}
 
 	for (const { ref } of matchedRefs) {
+		lines.push(fill(b.refColumnNote, { area: ref.area.name[locale] }));
 		if (ref.reason) lines.push(cleanBriefText(ref.reason[locale]));
+	}
+	if (matchedRefs.length === 0 && detail.references_reason) {
+		lines.push(cleanBriefText(detail.references_reason[locale]));
 	}
 
 	return lines;
@@ -191,6 +182,7 @@ export function renderKindBriefFiles(
 		blocks.push({
 			label: { de: ref.title.de, en: ref.title.en },
 			yearTag: isoYear(ref.date),
+			itemKeys: [ref.slug],
 			lines: {
 				de: renderOneElectionBlock(detail, ctxDe.catalogue.elections, "de"),
 				en: renderOneElectionBlock(detail, ctxEn.catalogue.elections, "en"),
@@ -200,26 +192,24 @@ export function renderKindBriefFiles(
 
 	const kindGaps = ctxDe.catalogue.gaps.filter((g) => g.kind === kind);
 	if (kindGaps.length > 0) {
-		const buildGapLines = (locale: Locale): string[] => {
-			const b = copy[locale].briefs;
-			return [
-				`## ${b.secGapsHeading}`,
-				...kindGaps.map(
-					(g) =>
-						`- ${fill(b.gapLine, {
-							kind: copy[locale].kinds[g.kind],
-							period: formatGapPeriod(g.from, g.to, locale),
-							missing: gapMissingLabel(g.kind, g.missing, locale),
-							note: cleanBriefText(g.note[locale]),
-						})}`,
-				),
-				"",
-			];
-		};
-		blocks.push({
-			label: { de: copy.de.briefs.overviewSecGaps, en: copy.en.briefs.overviewSecGaps },
-			lines: { de: buildGapLines("de"), en: buildGapLines("en") },
-		});
+		let first = true;
+		for (const g of kindGaps) {
+			const makeGapLines = (locale: Locale, includeHeading: boolean): string[] => {
+				const b = copy[locale].briefs;
+				const bullet = `- ${fill(b.gapLine, {
+					kind: copy[locale].kinds[g.kind],
+					period: formatGapPeriod(g.from, g.to, locale),
+					missing: gapMissingLabel(g.kind, g.missing, locale),
+					note: cleanBriefText(g.note[locale]),
+				})}`;
+				return includeHeading ? [`## ${b.secGapsHeading}`, bullet] : [bullet];
+			};
+			blocks.push({
+				label: { de: copy.de.briefs.overviewSecGaps, en: copy.en.briefs.overviewSecGaps },
+				lines: { de: makeGapLines("de", first), en: makeGapLines("en", first) },
+			});
+			first = false;
+		}
 	}
 
 	const makePrefix = (locale: Locale, history?: History): readonly string[] => {
@@ -262,8 +252,97 @@ export function renderKindBriefFiles(
 	});
 }
 
+function findLatestElectionForPlaceKind(
+	ctx: BriefLocaleCtx,
+	placeSlug: string,
+	kind: ElectionKind,
+): { readonly detail: ElectionDetail; readonly placeResult: PlaceResult } | null {
+	for (const ref of ctx.catalogue.elections) {
+		if (ref.kind !== kind) continue;
+		const detail = ctx.detailsBySlug.get(ref.slug);
+		if (!detail) continue;
+		const placeResult = detail.places.find((p) => p.slug === placeSlug);
+		if (placeResult?.contests.some((c) => c.options.length > 0)) {
+			return { detail, placeResult };
+		}
+	}
+	return null;
+}
+
+function renderPlaceContestSection(params: {
+	readonly ctx: BriefLocaleCtx;
+	readonly detail: ElectionDetail;
+	readonly placeResult: PlaceResult;
+	readonly placeContest: ContestResult;
+	readonly contestIdx: number;
+	readonly titleText: string;
+}): readonly string[] {
+	const { ctx, detail, placeResult, placeContest, contestIdx, titleText } = params;
+	const { locale, catalogue } = ctx;
+	const t = copy[locale];
+	const b = t.briefs;
+	const lines: string[] = [];
+
+	const multiContest = detail.result.length > 1 || placeResult.contests.length > 1;
+	const contestLabel = multiContest ? contestDisplayLabel(placeResult.contests, contestIdx, locale) : null;
+	const heading = contestLabel
+		? `### ${titleText} – ${contestLabel} · ${t.basisShort[placeContest.turnout.basis]}`
+		: `### ${titleText} · ${t.basisShort[placeContest.turnout.basis]}`;
+	lines.push(heading);
+
+	const muniPool = placeContest.turnout.basis === "ballot_box" ? detail.ballot_box_result : detail.result;
+	const muniMatch = muniPool.find((c) => c.kind === placeContest.kind) ?? null;
+	const municipalityContest = muniMatch && muniMatch.turnout.basis === placeContest.turnout.basis ? muniMatch : null;
+	const matchedRefs = resolveMatchingReferences(detail.references, placeContest);
+
+	lines.push(formatContestTurnoutLine({ contest: placeContest, detail, matchedRefs, locale }));
+
+	const muniCol = municipalityContest
+		? `${catalogue.area.name} (${t.basisShort[municipalityContest.turnout.basis]})`
+		: null;
+	const muniByKey = new Map((municipalityContest?.options ?? []).map((o) => [optionLookupKey(o), o]));
+
+	const headers = [
+		b.colParty,
+		b.colShare,
+		b.colVotes,
+		...(muniCol ? [muniCol] : []),
+		...matchedRefs.map((m) => fill(b.refColumnHeader, { area: m.ref.area.name[locale] })),
+	];
+
+	// Emit every option for the place (never fold/hide below-threshold parties).
+	const rows: string[][] = placeContest.options.map((opt) => {
+		const name = opt.printed_short ?? opt.printed_name;
+		const share = cleanBriefText(formatSharePercent(opt.share_percent, opt.votes, locale));
+		const votes = cleanBriefText(formatCount(opt.votes, locale));
+		const muniMatchOpt = muniByKey.get(optionLookupKey(opt));
+		const muniAgainst = opt.against?.find((a) => a.area_key === catalogue.area.ars);
+		const muniShareVal = muniAgainst?.share_percent ?? muniMatchOpt?.share_percent ?? null;
+		const muniVotesVal = muniMatchOpt?.votes ?? null;
+		return [
+			name,
+			share,
+			votes,
+			...(muniCol ? [cleanBriefText(formatSharePercent(muniShareVal, muniVotesVal, locale))] : []),
+			...matchedRefs.map((m) => formatOptionReferenceCell(opt, m.ref.area.key, m.refContest, locale)),
+		];
+	});
+
+	if (rows.length > 0) lines.push(...renderBriefTable(headers, rows, b.dash));
+
+	for (const { ref } of matchedRefs) {
+		lines.push(fill(b.refColumnNote, { area: ref.area.name[locale] }));
+		if (ref.reason) lines.push(cleanBriefText(ref.reason[locale]));
+	}
+	if (matchedRefs.length === 0 && detail.references_reason) {
+		lines.push(cleanBriefText(detail.references_reason[locale]));
+	}
+
+	return lines;
+}
+
 function renderOnePlaceLines(ctx: BriefLocaleCtx, placeSlug: string): readonly string[] {
-	const { locale, catalogue, detailsBySlug, placeList, placesBySlug } = ctx;
+	const { locale, catalogue, placeList, placesBySlug } = ctx;
 	const t = copy[locale];
 	const b = t.briefs;
 	const entry = placeList?.places.find((p) => p.slug === placeSlug);
@@ -287,75 +366,41 @@ function renderOnePlaceLines(ctx: BriefLocaleCtx, placeSlug: string): readonly s
 	const kinds = publishedElectionKinds(catalogue);
 	let renderedAny = false;
 	for (const kind of kinds) {
-		const latest = pickLatestPlaceResultForKind({
-			placeDetail,
-			kind,
-			catalogue,
-			detailsBySlug,
-			locale,
-		});
-		if (!latest) continue;
+		const found = findLatestElectionForPlaceKind(ctx, placeSlug, kind);
+		if (!found) continue;
 		renderedAny = true;
 
-		const { detail, placeContest, municipalityContest } = latest;
-		const matchedRefs = resolveMatchingReferences(detail.references, placeContest);
+		const { detail, placeResult } = found;
 		const yearStr = isoYear(detail.election.date);
 		const titleText = detail.election.title[locale].includes(yearStr)
 			? detail.election.title[locale]
 			: `${detail.election.title[locale]} (${yearStr})`;
-		lines.push(`### ${titleText} · ${t.basisShort[placeContest.turnout.basis]}`);
-		lines.push(formatContestTurnoutLine({ contest: placeContest, detail, matchedRefs, locale }));
 
-		const muniCol = municipalityContest
-			? `${catalogue.area.name} (${t.basisShort[municipalityContest.turnout.basis]})`
-			: null;
-		const muniByKey = new Map((municipalityContest?.options ?? []).map((o) => [optionLookupKey(o), o]));
-
-		const headers = [
-			b.colParty,
-			b.colShare,
-			b.colVotes,
-			...(muniCol ? [muniCol] : []),
-			...matchedRefs.map((m) => m.ref.area.name[locale]),
+		const leadIdx = pickLeadingContestIndex(placeResult.contests);
+		const orderedContests: { readonly contest: ContestResult; readonly idx: number }[] = [
+			{ contest: placeResult.contests[leadIdx], idx: leadIdx },
+			...placeResult.contests.map((contest, idx) => ({ contest, idx })).filter((item) => item.idx !== leadIdx),
 		];
-
-		const useFolded =
-			placeContest.folded_rest !== null && placeContest.folded_rest !== undefined && placeContest.folded_rest.count > 0;
-		const visibleOpts = useFolded ? placeContest.options.filter((o) => !o.folded) : placeContest.options;
-
-		const rows: string[][] = visibleOpts.map((opt) => {
-			const name = opt.printed_short ?? opt.printed_name;
-			const share = cleanBriefText(formatSharePercent(opt.share_percent, opt.votes, locale));
-			const votes = cleanBriefText(formatCount(opt.votes, locale));
-			const muniMatch = muniByKey.get(optionLookupKey(opt));
-			const muniAgainst = opt.against?.find((a) => a.area_key === catalogue.area.ars);
-			const muniShareVal = muniAgainst?.share_percent ?? muniMatch?.share_percent ?? null;
-			const muniVotesVal = muniMatch?.votes ?? null;
-			return [
-				name,
-				share,
-				votes,
-				...(muniCol ? [cleanBriefText(formatSharePercent(muniShareVal, muniVotesVal, locale))] : []),
-				...matchedRefs.map((m) => formatOptionReferenceCell(opt, m.ref.area.key, m.refContest, locale)),
-			];
-		});
-
-		if (useFolded && placeContest.folded_rest) {
-			const rest = placeContest.folded_rest;
-			const muniFolded = municipalityContest?.folded_rest;
-			const muniFoldedCell = muniFolded
-				? cleanBriefText(formatSharePercent(muniFolded.share_percent, muniFolded.votes, locale))
-				: b.dash;
-			rows.push([
-				fill(b.foldedRowLabel, { count: formatCount(rest.count, locale) }),
-				cleanBriefText(formatSharePercent(rest.share_percent, rest.votes, locale)),
-				cleanBriefText(formatCount(rest.votes, locale)),
-				...(muniCol ? [muniFoldedCell] : []),
-				...matchedRefs.map(() => b.dash),
-			]);
+		const renderedKinds = new Set<ContestResult["kind"]>();
+		for (const item of orderedContests) {
+			if (item.contest.options.length === 0) continue;
+			renderedKinds.add(item.contest.kind);
+			lines.push(
+				...renderPlaceContestSection({
+					ctx,
+					detail,
+					placeResult,
+					placeContest: item.contest,
+					contestIdx: item.idx,
+					titleText,
+				}),
+			);
 		}
-
-		if (rows.length > 0) lines.push(...renderBriefTable(headers, rows, b.dash));
+		for (const detailContest of detail.result) {
+			if (!renderedKinds.has(detailContest.kind)) {
+				lines.push(fill(b.placeMissingContestNote, { contest: t.contests[detailContest.kind] }));
+			}
+		}
 	}
 
 	if (!renderedAny) lines.push(b.placeNoResults);
@@ -371,7 +416,7 @@ function renderOnePlaceLines(ctx: BriefLocaleCtx, placeSlug: string): readonly s
 	return lines;
 }
 
-/** Render the places brief file (split by whole places when > 9,000 chars); empty when release has no places. */
+/** Render the places brief file (split by whole places, or subdivided if one place exceeds 9,000 chars). */
 export function renderPlacesBriefFiles(
 	ctxDe: BriefLocaleCtx,
 	ctxEn: BriefLocaleCtx,
@@ -380,6 +425,7 @@ export function renderPlacesBriefFiles(
 
 	const blocks: BilingualBlock[] = ctxDe.placeList.places.map((p) => ({
 		label: { de: p.name, en: p.name },
+		itemKeys: [p.slug],
 		lines: {
 			de: renderOnePlaceLines(ctxDe, p.slug),
 			en: renderOnePlaceLines(ctxEn, p.slug),
