@@ -56,13 +56,21 @@ test("Req 7: every plotted point in YearsPicture matches its folded table cell o
 	if (!chromeBin) return t.skip("No headless Chromium");
 	await browser.setViewport(1280, 900);
 
-	// 1. History & Place parity against TrendTableFold
-	for (const route of ["/verlauf/bundestag/", "/en/history/federal/", "/ort/oberdorf/", "/en/place/oberdorf/"]) {
+	// 1. History, Place, and Start (M2) parity against TrendTableFold
+	for (const route of [
+		"/",
+		"/en/",
+		"/verlauf/bundestag/",
+		"/en/history/federal/",
+		"/ort/oberdorf/",
+		"/en/place/oberdorf/",
+	]) {
 		await browser.goto(`${server.origin}${route}`);
 		const parity = await browser.eval(`(() => {
 			const norm = (s) => s.replace(/\\u00A0/g, " ").replace(/\\s+/g, " ").trim();
 			const root = document.querySelector("[data-years-picture]");
 			const fold = document.querySelector("[data-trend-table-fold]");
+			if (!fold) return { missingFold: true, checked: 0, mismatches: [] };
 			const colSlugs = [...root.querySelectorAll(".yp-y")].map((i) => i.getAttribute("data-yp-slot"));
 			const tableByParty = new Map();
 			for (const tr of fold.querySelectorAll('tbody tr[data-trend-table-level="own"]')) {
@@ -70,21 +78,40 @@ test("Req 7: every plotted point in YearsPicture matches its folded table cell o
 				const shares = [...tr.querySelectorAll("td .cell-share")].map((el) => norm(el.textContent));
 				if (pk) tableByParty.set(pk, shares);
 			}
+			const colHeaders = [...fold.querySelectorAll("thead th[data-trend-col-slug]")].map((th) =>
+				th.getAttribute("data-trend-col-slug"),
+			);
+			const effectiveSlugs = colSlugs.length > 0 ? colSlugs : colHeaders;
 			const mismatches = [];
 			let checked = 0;
 			for (const dot of root.querySelectorAll("[data-yp-dot-party]")) {
 				const pk = dot.getAttribute("data-yp-dot-party");
 				const slot = dot.getAttribute("data-yp-dot-slot");
 				const val = norm(dot.getAttribute("data-yp-dot-value") ?? "");
-				const colIdx = colSlugs.indexOf(slot);
+				const colIdx = effectiveSlugs.indexOf(slot);
 				const tblVal = tableByParty.get(pk)?.[colIdx] ?? null;
 				checked++;
 				if (tblVal !== val) mismatches.push({ pk, slot, picture: val, table: tblVal });
 			}
-			return { checked, mismatches };
+			const plotImg = root.querySelector('.yp-plot[role="img"]');
+			return {
+				missingFold: false,
+				checked,
+				mismatches,
+				compactAriaLabel: plotImg?.getAttribute("aria-label") ?? null,
+			};
 		})()`);
+		assert.equal(parity.missingFold, false, `${route}: missing folded data table for YearsPicture`);
 		assert.ok(parity.checked >= 10, `${route}: expected >= 10 plotted dots, got ${parity.checked}`);
 		assert.deepEqual(parity.mismatches, [], `${route}: picture vs table mismatches`);
+		if (route === "/" || route === "/en/") {
+			assert.ok(parity.compactAriaLabel, `${route}: compact YearsPicture needs descriptive aria-label`);
+			assert.doesNotMatch(
+				parity.compactAriaLabel,
+				/wählen|Choose/i,
+				`${route}: compact YearsPicture aria-label must describe content, not a non-existent year picker (${parity.compactAriaLabel})`,
+			);
+		}
 	}
 
 	// 2. Turnout parity against folded turnout table
@@ -128,10 +155,25 @@ test("Req 7: every plotted point in YearsPicture matches its folded table cell o
 	}
 });
 
-test("Reqs 2, 3, 4 & 10: tap, drag, 44 px ‹ ›, arrow keys, URL hash, and kind-switch keep-party all reach the same state", async (t) => {
+async function dispatchKey(key, code, keyCode) {
+	await browser.send("Input.dispatchKeyEvent", {
+		type: "rawKeyDown",
+		key,
+		code,
+		windowsVirtualKeyCode: keyCode,
+		nativeVirtualKeyCode: keyCode,
+	});
+	await browser.send("Input.dispatchKeyEvent", {
+		type: "keyUp",
+		key,
+		code,
+		windowsVirtualKeyCode: keyCode,
+		nativeVirtualKeyCode: keyCode,
+	});
+}
+
+test("Reqs 2, 3, 4 & 10: tap, drag, touch, 44 px ‹ ›, real arrow/Home/End keys, URL hash, and keep-party across themes & reduced motion", async (t) => {
 	if (!chromeBin) return t.skip("No headless Chromium");
-	await browser.setViewport(1280, 900);
-	await browser.goto(`${server.origin}/verlauf/bundestag/`);
 
 	const readState = () =>
 		browser.eval(`(() => {
@@ -156,97 +198,155 @@ test("Reqs 2, 3, 4 & 10: tap, drag, 44 px ‹ ›, arrow keys, URL hash, and kin
 			};
 		})()`);
 
-	// Default state: latest year (2025), all parties, 44x44 stepper buttons.
-	const initial = await readState();
-	assert.equal(initial.p, "alle");
-	assert.equal(initial.y, "2025");
-	assert.equal(initial.roYear, "2025");
-	assert.equal(initial.nextDisabled, true);
-	assert.ok(initial.prevSize[0] >= 44 && initial.prevSize[1] >= 44, `‹ button < 44px: ${initial.prevSize}`);
-	assert.ok(initial.nextSize[0] >= 44 && initial.nextSize[1] >= 44, `› button < 44px: ${initial.nextSize}`);
+	const modes = [
+		{ theme: "light", reducedMotion: "no-preference" },
+		{ theme: "dark", reducedMotion: "reduce" },
+	];
 
-	// 1. Click ‹ button -> 2021
-	await browser.eval(`document.querySelector('[data-yp-step="prev"]').click()`);
-	const afterStep = await readState();
-	assert.equal(afterStep.y, "2021");
-	assert.equal(afterStep.roYear, "2021");
-	assert.equal(afterStep.hash, "#alle-2021");
+	try {
+		for (const mode of modes) {
+			await browser.setViewport(1280, 900);
+			await browser.send("Emulation.setEmulatedMedia", {
+				media: "screen",
+				features: [
+					{ name: "prefers-color-scheme", value: mode.theme },
+					{ name: "prefers-reduced-motion", value: mode.reducedMotion },
+				],
+			});
+			await browser.goto(`${server.origin}/`);
+			await browser.goto(`${server.origin}/verlauf/bundestag/`);
+			await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(mode.theme)}`);
 
-	// 2. Tap a party button (CDU) -> brings CDU forward with area fill + value badge, updates hash to #cdu-2021
-	const partyCheck = await browser.eval(`(() => {
-		const root = document.querySelector("[data-years-picture]");
-		const cduInput = root.querySelector('.yp-p[data-yp-party-key="cdu"]');
-		cduInput.click();
-		const sIdx = cduInput.getAttribute("data-yp-p");
-		const line = root.querySelector('.yp-s[data-yp-s="' + sIdx + '"] .yp-ln');
-		const area = root.querySelector('.yp-s[data-yp-s="' + sIdx + '"] .yp-ar');
-		const val = root.querySelector('.yp-val[data-yp-s="' + sIdx + '"][data-yp-y="1"]');
-		const keepLinks = [...document.querySelectorAll("[data-keep-party]")].map((a) => a.getAttribute("href"));
-		return {
-			strokeWidth: getComputedStyle(line).strokeWidth,
-			areaDisplay: getComputedStyle(area).display,
-			valVisible: getComputedStyle(val).visibility === "visible" && getComputedStyle(val).display !== "none",
-			hash: window.location.hash,
-			keepLinks,
-		};
-	})()`);
-	assert.equal(partyCheck.areaDisplay, "block");
-	assert.equal(partyCheck.valVisible, true);
-	assert.equal(partyCheck.hash, "#cdu-2021");
-	assert.ok(
-		partyCheck.keepLinks.every((h) => h?.endsWith("#cdu")),
-		`data-keep-party links must append #cdu: ${JSON.stringify(partyCheck.keepLinks)}`,
-	);
+			const initial = await readState();
+			assert.equal(initial.p, "alle");
+			assert.equal(initial.y, "2025");
+			assert.equal(initial.roYear, "2025");
+			assert.equal(initial.nextDisabled, true);
+			assert.ok(initial.prevSize[0] >= 44 && initial.prevSize[1] >= 44, `‹ button < 44px: ${initial.prevSize}`);
+			assert.ok(initial.nextSize[0] >= 44 && initial.nextSize[1] >= 44, `› button < 44px: ${initial.nextSize}`);
 
-	// 3. Tap year zone 2017 -> #cdu-2017
-	await browser.eval(`document.querySelector('.yp-y[data-yp-year-token="2017"]').click()`);
-	const afterTap = await readState();
-	assert.equal(afterTap.y, "2017");
-	assert.equal(afterTap.roYear, "2017");
-	assert.equal(afterTap.hash, "#cdu-2017");
+			// 1. Click ‹ button -> 2021
+			await browser.eval(`document.querySelector('[data-yp-step="prev"]').click()`);
+			const afterStep = await readState();
+			assert.equal(afterStep.y, "2021");
+			assert.equal(afterStep.roYear, "2021");
+			assert.equal(afterStep.hash, "#alle-2021");
 
-	// 4. Keyboard ArrowRight -> 2021
-	await browser.eval(`(() => {
-		const y17 = document.querySelector('.yp-y[data-yp-year-token="2017"]');
-		y17.focus();
-		const y21 = document.querySelector('.yp-y[data-yp-year-token="2021"]');
-		y21.checked = true;
-		y21.dispatchEvent(new Event("change", { bubbles: true }));
-	})()`);
-	const afterKey = await readState();
-	assert.equal(afterKey.y, "2021");
-	assert.equal(afterKey.hash, "#cdu-2021");
+			// 2. Tap a party button (CDU) -> brings CDU forward, updates hash & data-keep-party links
+			const partyCheck = await browser.eval(`(() => {
+				const root = document.querySelector("[data-years-picture]");
+				const cduInput = root.querySelector('.yp-p[data-yp-party-key="cdu"]');
+				cduInput.click();
+				const sIdx = cduInput.getAttribute("data-yp-p");
+				const area = root.querySelector('.yp-s[data-yp-s="' + sIdx + '"] .yp-ar');
+				const val = root.querySelector('.yp-val[data-yp-s="' + sIdx + '"][data-yp-y="1"]');
+				const keepLinks = [...document.querySelectorAll("[data-keep-party]")].map((a) => a.getAttribute("href"));
+				return {
+					areaDisplay: getComputedStyle(area).display,
+					valVisible: getComputedStyle(val).visibility === "visible" && getComputedStyle(val).display !== "none",
+					hash: window.location.hash,
+					keepLinks,
+				};
+			})()`);
+			assert.equal(partyCheck.areaDisplay, "block");
+			assert.equal(partyCheck.valVisible, true);
+			assert.equal(partyCheck.hash, "#cdu-2021");
+			assert.ok(partyCheck.keepLinks.length >= 2 && partyCheck.keepLinks.every((h) => h?.endsWith("#cdu")));
 
-	// 5. Pointer drag across canvas to rightmost zone (2025)
-	await browser.eval(`(() => {
-		const canvas = document.querySelector("[data-yp-canvas]");
-		const r = canvas.getBoundingClientRect();
-		const startX = r.left + r.width * 0.1;
-		const endX = r.left + r.width * 0.95;
-		const y = r.top + r.height * 0.5;
-		canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: startX, clientY: y, button: 0, pointerId: 1, bubbles: true }));
-		canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: endX, clientY: y, buttons: 1, pointerId: 1, bubbles: true }));
-		canvas.dispatchEvent(new PointerEvent("pointerup", { clientX: endX, clientY: y, pointerId: 1, bubbles: true }));
-	})()`);
-	const afterDrag = await readState();
-	assert.equal(afterDrag.y, "2025");
-	assert.equal(afterDrag.roYear, "2025");
-	assert.equal(afterDrag.hash, "#cdu-2025");
+			// 3. Real CDP keyboard events: ArrowLeft -> 2017, ArrowRight -> 2021, Home -> 2017, End -> 2025 (M3 & L1)
+			await browser.eval(`document.querySelector('.yp-y[data-yp-year-token="2021"]').focus()`);
+			await dispatchKey("ArrowLeft", "ArrowLeft", 37);
+			assert.equal((await readState()).y, "2017", `${mode.theme}: ArrowLeft must move 2021 -> 2017`);
+			await dispatchKey("ArrowRight", "ArrowRight", 39);
+			assert.equal((await readState()).y, "2021", `${mode.theme}: ArrowRight must move 2017 -> 2021`);
+			await dispatchKey("Home", "Home", 36);
+			assert.equal((await readState()).y, "2017", `${mode.theme}: Home must jump to first year 2017`);
+			await dispatchKey("End", "End", 35);
+			assert.equal((await readState()).y, "2025", `${mode.theme}: End must jump to last year 2025`);
 
-	// 6. Direct URL hash load (#spd-2017) opens directly at SPD + 2017 (navigate away first for a fresh page load)
-	await browser.goto(`${server.origin}/`);
-	await browser.goto(`${server.origin}/verlauf/bundestag/#spd-2017`);
-	const fromHash = await readState();
-	assert.equal(fromHash.p, "spd");
-	assert.equal(fromHash.y, "2017");
-	assert.equal(fromHash.roYear, "2017");
+			// 4. Mouse pointer drag across canvas from 2025 -> 2017 -> 2025
+			await browser.eval(`(() => {
+				const canvas = document.querySelector("[data-yp-canvas]");
+				const r = canvas.getBoundingClientRect();
+				const x0 = r.left + r.width * 0.95;
+				const x1 = r.left + r.width * 0.08;
+				const y = r.top + r.height * 0.5;
+				canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: x0, clientY: y, button: 0, pointerId: 1, bubbles: true }));
+				canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: x1, clientY: y, buttons: 1, pointerId: 1, bubbles: true }));
+				canvas.dispatchEvent(new PointerEvent("pointerup", { clientX: x1, clientY: y, pointerId: 1, bubbles: true }));
+			})()`);
+			assert.equal((await readState()).y, "2017", `${mode.theme}: mouse drag to left edge must select 2017`);
 
-	// 7. Live hashchange updates state cleanly
-	await browser.eval(`window.location.hash = "#cdu-2021"`);
-	const afterHashChange = await readState();
-	assert.equal(afterHashChange.p, "cdu");
-	assert.equal(afterHashChange.y, "2021");
-	assert.equal(afterHashChange.roYear, "2021");
+			// 5. Real CDP touch tap + horizontal touch drag at 390 px (M3)
+			await browser.setViewport(390, 844);
+			const box = await browser.eval(`(() => {
+				const canvas = document.querySelector("[data-yp-canvas]");
+				canvas.scrollIntoView({ block: "center" });
+				const r = canvas.getBoundingClientRect();
+				return { left: r.left, width: r.width, midY: r.top + r.height * 0.5 };
+			})()`);
+			const tapX = Math.round(box.left + box.width * 0.5);
+			const tapY = Math.round(box.midY);
+			await browser.send("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x: tapX, y: tapY, id: 1 }],
+			});
+			await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			assert.equal((await readState()).y, "2021", `${mode.theme}: real touch tap in middle must select 2021`);
+
+			const dragEndX = Math.round(box.left + box.width * 0.94);
+			await browser.send("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x: tapX, y: tapY, id: 2 }],
+			});
+			await browser.send("Input.dispatchTouchEvent", {
+				type: "touchMove",
+				touchPoints: [{ x: dragEndX, y: tapY, id: 2 }],
+			});
+			await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			assert.equal((await readState()).y, "2025", `${mode.theme}: horizontal touch drag to right must select 2025`);
+
+			// 6. Direct URL hash load + live hashchange
+			await browser.goto(`${server.origin}/`);
+			await browser.goto(`${server.origin}/verlauf/bundestag/#spd-2017`);
+			const fromHash = await readState();
+			assert.equal(fromHash.p, "spd");
+			assert.equal(fromHash.y, "2017");
+			await browser.eval(`window.location.hash = "#cdu-2021"`);
+			const afterHashChange = await readState();
+			assert.equal(afterHashChange.p, "cdu");
+			assert.equal(afterHashChange.y, "2021");
+		}
+
+		// M1: Place page keeps chosen party across kind and contest switches
+		await browser.setViewport(1280, 900);
+		await browser.goto(`${server.origin}/`);
+		await browser.goto(`${server.origin}/ort/oberdorf/#cdu-2021`);
+		const placeKeep = await browser.eval(`(() => {
+			const kindLinks = [...document.querySelectorAll("[data-place-kind-switch] a")];
+			const contestLinks = [...document.querySelectorAll("[data-place-contest-switch] a")];
+			return {
+				kindCount: kindLinks.length,
+				kindHasAttr: kindLinks.every((a) => a.hasAttribute("data-keep-party")),
+				kindHashes: kindLinks.map((a) => a.hash),
+				contestHasAttr: contestLinks.every((a) => a.hasAttribute("data-keep-party")),
+				contestHashes: contestLinks.map((a) => a.hash),
+			};
+		})()`);
+		assert.ok(placeKeep.kindCount >= 2, "Place page should have >= 2 kind switch links");
+		assert.equal(placeKeep.kindHasAttr, true, "M1: Place kind links must carry data-keep-party");
+		assert.ok(
+			placeKeep.kindHashes.every((h) => h === "#cdu"),
+			`M1: Place kind links must preserve #cdu, got ${JSON.stringify(placeKeep.kindHashes)}`,
+		);
+		assert.equal(placeKeep.contestHasAttr, true, "M1: Place contest links must carry data-keep-party");
+		assert.ok(
+			placeKeep.contestHashes.every((h) => h === "#cdu"),
+			`M1: Place contest links must preserve #cdu, got ${JSON.stringify(placeKeep.contestHashes)}`,
+		);
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
+	}
 });
 
 test("Req 3 & 10: vertical touch scrolling over the canvas stays pan-y and never hijacks scroll", async (t) => {
@@ -368,10 +468,60 @@ test("Reqs 6 & 10: 320/390/1280 px, light & dark, reduced motion, 200% zoom, zer
 						`${route} (${theme} @ ${width}px) overlapping end labels: ${JSON.stringify(check.overlaps)}`,
 					);
 					assert.equal(check.transitionDur, "0s", `${route}: reduced motion must disable transitions`);
-					if (width === 390 || width === 1280) {
-						await runAxe(`${route} (${theme} @ ${width}px)`);
-					}
+					await runAxe(`${route} (${theme} @ ${width}px)`);
 				}
+			}
+
+			// M3, H1 & M4: genuine 200% root text scaling at 320 px and 390 px
+			for (const width of [320, 390]) {
+				await browser.setViewport(width, 900);
+				await browser.goto(`${server.origin}${route}`);
+				await browser.eval(`document.documentElement.style.fontSize = "200%"`);
+				const z200 = await browser.eval(`(() => {
+					const ends = [...document.querySelectorAll(".yp-end")]
+						.filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
+						.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
+					const overlaps = [];
+					for (let i = 0; i < ends.length; i++) {
+						for (let j = i + 1; j < ends.length; j++) {
+							const a = ends[i];
+							const b = ends[j];
+							const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+							const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+							if (ox > 1 && oy > 1) overlaps.push([a.text, b.text]);
+						}
+					}
+					const unfocusableScrollers = [...document.querySelectorAll(".yp-ro-wrap")]
+						.filter((el) => getComputedStyle(el).display !== "none" && el.scrollWidth > el.clientWidth + 1)
+						.filter((el) => el.tabIndex < 0).length;
+					const controlsPastEdge = [...document.querySelectorAll(".yp-step-btn")]
+						.filter((el) => el.getBoundingClientRect().width > 0)
+						.filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).length;
+					return {
+						overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+						scrollWidth: document.documentElement.scrollWidth,
+						clientWidth: document.documentElement.clientWidth,
+						overlaps,
+						unfocusableScrollers,
+						controlsPastEdge,
+					};
+				})()`);
+				assert.equal(
+					z200.overflow,
+					false,
+					`M4 ${route} @ ${width}px/200% overflowed (${z200.scrollWidth} > ${z200.clientWidth})`,
+				);
+				assert.deepEqual(
+					z200.overlaps,
+					[],
+					`H1 ${route} @ ${width}px/200% overlapping end labels: ${JSON.stringify(z200.overlaps)}`,
+				);
+				assert.equal(
+					z200.unfocusableScrollers,
+					0,
+					`M4 ${route} @ ${width}px/200%: scrolling .yp-ro-wrap lacks tabindex`,
+				);
+				assert.equal(z200.controlsPastEdge, 0, `M4 ${route} @ ${width}px/200%: step button extends past viewport`);
 			}
 		}
 	} finally {
