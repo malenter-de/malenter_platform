@@ -50,7 +50,8 @@
 						"with": "bundestagswahl-2017",
 						"points": -7.4,
 						"votes": -234,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 35.4
 					}
 				},
 				{
@@ -65,10 +66,12 @@
 						"with": "bundestagswahl-2021",
 						"points": 3,
 						"votes": 190,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 28.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -110,7 +113,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 4.6,
 						"votes": 210,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 25.4
 					}
 				},
 				{
@@ -125,10 +129,12 @@
 						"with": "bundestagswahl-2021",
 						"points": -7.1,
 						"votes": -216,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 30.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -170,7 +176,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 5.4,
 						"votes": 221,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 10.6
 					}
 				},
 				{
@@ -185,10 +192,12 @@
 						"with": "bundestagswahl-2021",
 						"points": -2.2,
 						"votes": -51,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 16.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -230,7 +239,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 0.7,
 						"votes": 38,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 7.3
 					}
 				},
 				{
@@ -245,10 +255,12 @@
 						"with": "bundestagswahl-2021",
 						"points": 6.8,
 						"votes": 294,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 8.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -290,7 +302,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 0.5,
 						"votes": 33,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 11.5
 					}
 				},
 				{
@@ -305,10 +318,12 @@
 						"with": "bundestagswahl-2021",
 						"points": -6.1,
 						"votes": -218,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 12.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -350,7 +365,8 @@
 						"with": "bundestagswahl-2017",
 						"points": -2.2,
 						"votes": -78,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 5.2
 					}
 				},
 				{
@@ -365,10 +381,12 @@
 						"with": "bundestagswahl-2021",
 						"points": 0.2,
 						"votes": 15,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 3.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -398,7 +416,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -440,10 +459,12 @@
 						"with": "bundestagswahl-2017",
 						"points": -1.5,
 						"votes": -54,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 2.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": false
 		},
 		{
 			"party": {
@@ -485,7 +506,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 0.1,
 						"votes": 5,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 1.4
 					}
 				},
 				{
@@ -500,10 +522,12 @@
 						"with": "bundestagswahl-2021",
 						"points": 0,
 						"votes": 5,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 1.5
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -552,9 +576,11 @@
 							"de": "Trat bei der Bundestagswahl 2021 nicht an.",
 							"en": "Did not stand in the 2021 federal election."
 						}
-					}
+					},
+					"break_code": "party_did_not_stand"
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -596,10 +622,12 @@
 						"with": "bundestagswahl-2021",
 						"points": 0.1,
 						"votes": 8,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 1.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -629,7 +657,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -659,7 +688,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -698,10 +728,12 @@
 						"with": "bundestagswahl-2021",
 						"points": 4,
 						"votes": 236,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 31.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -740,10 +772,12 @@
 						"with": "bundestagswahl-2021",
 						"points": -7,
 						"votes": -205,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 33.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -782,10 +816,12 @@
 						"with": "bundestagswahl-2021",
 						"points": 7,
 						"votes": 303,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 8.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -824,10 +860,12 @@
 						"with": "bundestagswahl-2021",
 						"points": -2,
 						"votes": -45,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 15.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -866,10 +904,12 @@
 						"with": "bundestagswahl-2021",
 						"points": -4,
 						"votes": -138,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 10.0
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -914,7 +954,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		}
 	],
 	"reference_series": [],
@@ -933,7 +974,8 @@
 					"with_card": 882,
 					"with_card_percent": 18.0,
 					"invalid": 42,
-					"valid": 3682
+					"valid": 3682,
+					"turnout_of_100": 76
 				},
 				"joined": false,
 				"break_reason": null
@@ -950,7 +992,8 @@
 					"with_card": 1386,
 					"with_card_percent": 28.0,
 					"invalid": 41,
-					"valid": 3820
+					"valid": 3820,
+					"turnout_of_100": 78
 				},
 				"joined": true,
 				"break_reason": null
@@ -967,7 +1010,8 @@
 					"with_card": 1200,
 					"with_card_percent": 24.0,
 					"invalid": 40,
-					"valid": 4060
+					"valid": 4060,
+					"turnout_of_100": 82
 				},
 				"joined": true,
 				"break_reason": null
@@ -1041,15 +1085,18 @@
 							"election": "bundestagswahl-2017",
 							"date": "2017-09-24",
 							"year": 2017,
-							"tied": false
+							"tied": false,
+							"basis": "all"
 						},
 						{
 							"election": "bundestagswahl-2025",
 							"date": "2025-02-23",
 							"year": 2025,
-							"tied": false
+							"tied": false,
+							"basis": "all"
 						}
-					]
+					],
+					"basis": "all"
 				},
 				{
 					"party": {
@@ -1064,9 +1111,11 @@
 							"election": "bundestagswahl-2021",
 							"date": "2021-09-26",
 							"year": 2021,
-							"tied": false
+							"tied": false,
+							"basis": "all"
 						}
-					]
+					],
+					"basis": "all"
 				}
 			],
 			"first": {
@@ -1096,7 +1145,8 @@
 						"votes": 936,
 						"share_percent": 25.4
 					}
-				]
+				],
+				"basis": "all"
 			},
 			"last": {
 				"election": "bundestagswahl-2025",
@@ -1125,8 +1175,10 @@
 						"votes": 930,
 						"share_percent": 22.9
 					}
-				]
-			}
+				],
+				"basis": "all"
+			},
+			"basis": "all"
 		},
 		{
 			"contest": "first_vote",
@@ -1146,9 +1198,11 @@
 							"election": "bundestagswahl-2021",
 							"date": "2021-09-26",
 							"year": 2021,
-							"tied": false
+							"tied": false,
+							"basis": "all"
 						}
-					]
+					],
+					"basis": "all"
 				},
 				{
 					"party": {
@@ -1163,9 +1217,11 @@
 							"election": "bundestagswahl-2025",
 							"date": "2025-02-23",
 							"year": 2025,
-							"tied": false
+							"tied": false,
+							"basis": "all"
 						}
-					]
+					],
+					"basis": "all"
 				}
 			],
 			"first": {
@@ -1195,7 +1251,8 @@
 						"votes": 1182,
 						"share_percent": 31.0
 					}
-				]
+				],
+				"basis": "all"
 			},
 			"last": {
 				"election": "bundestagswahl-2025",
@@ -1224,8 +1281,10 @@
 						"votes": 1053,
 						"share_percent": 26.0
 					}
-				]
-			}
+				],
+				"basis": "all"
+			},
+			"basis": "all"
 		}
 	]
 }

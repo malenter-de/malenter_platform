@@ -24,7 +24,8 @@
 						"with_card": 882,
 						"with_card_percent": 18.0,
 						"invalid": 42,
-						"valid": 3682
+						"valid": 3682,
+						"turnout_of_100": 76
 					},
 					"joined": false,
 					"break_reason": null,
@@ -42,7 +43,8 @@
 						"with_card": 1386,
 						"with_card_percent": 28.0,
 						"invalid": 41,
-						"valid": 3820
+						"valid": 3820,
+						"turnout_of_100": 78
 					},
 					"joined": true,
 					"break_reason": null,
@@ -60,7 +62,8 @@
 						"with_card": 1200,
 						"with_card_percent": 24.0,
 						"invalid": 40,
-						"valid": 4060
+						"valid": 4060,
+						"turnout_of_100": 82
 					},
 					"joined": true,
 					"break_reason": null,
@@ -83,7 +86,8 @@
 						"with_card": null,
 						"with_card_percent": null,
 						"invalid": 20,
-						"valid": 2280
+						"valid": 2280,
+						"turnout_of_100": null
 					},
 					"joined": false,
 					"break_reason": null,
@@ -106,7 +110,8 @@
 						"with_card": 601,
 						"with_card_percent": 12.0,
 						"invalid": 45,
-						"valid": 7380
+						"valid": 7380,
+						"turnout_of_100": 50
 					},
 					"joined": false,
 					"break_reason": null,

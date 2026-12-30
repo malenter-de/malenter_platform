@@ -37,7 +37,8 @@
 				"with_card": null,
 				"with_card_percent": null,
 				"invalid": 20,
-				"valid": 2280
+				"valid": 2280,
+				"turnout_of_100": null
 			},
 			"options": [
 				{
@@ -189,7 +190,12 @@
 				"gone": [],
 				"against": [],
 				"one_vote_matters": false,
-				"turnout_of_100": null
+				"turnout_of_100": null,
+				"basis": "without_postal",
+				"change_reason": {
+					"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+					"en": "Counted without postal votes – cannot be compared with a full total."
+				}
 			}
 		}
 	],

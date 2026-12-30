@@ -38,7 +38,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -68,7 +69,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -98,7 +100,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -128,7 +131,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -158,7 +162,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		},
 		{
 			"party": {
@@ -188,7 +193,8 @@
 						}
 					}
 				}
-			]
+			],
+			"stood_in_latest": true
 		}
 	],
 	"reference_series": [],
@@ -207,7 +213,8 @@
 					"with_card": 601,
 					"with_card_percent": 12.0,
 					"invalid": 45,
-					"valid": 7380
+					"valid": 7380,
+					"turnout_of_100": 50
 				},
 				"joined": false,
 				"break_reason": null
@@ -299,9 +306,11 @@
 							"election": "gemeindewahl-2023",
 							"date": "2023-05-14",
 							"year": 2023,
-							"tied": false
+							"tied": false,
+							"basis": "all"
 						}
-					]
+					],
+					"basis": "all"
 				}
 			],
 			"first": {
@@ -331,7 +340,8 @@
 						"votes": 1771,
 						"share_percent": 24.0
 					}
-				]
+				],
+				"basis": "all"
 			},
 			"last": {
 				"election": "gemeindewahl-2023",
@@ -360,8 +370,10 @@
 						"votes": 1771,
 						"share_percent": 24.0
 					}
-				]
-			}
+				],
+				"basis": "all"
+			},
+			"basis": "all"
 		}
 	]
 }
