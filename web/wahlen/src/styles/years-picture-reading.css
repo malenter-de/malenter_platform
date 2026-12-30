@@ -295,7 +295,7 @@
 		stroke: CanvasText;
 	}
 
-	.yp-dot {
+	.yp-dot:not(.is-shaped) {
 		background: CanvasText;
 	}
 

@@ -125,7 +125,7 @@ const stateCss = $derived(
 			<div class="wa-fold-body">
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable smaller-parties reading table (WCAG 2.1.1) -->
-				<section class="yp-ro-wrap" tabindex="0" aria-label={tr.smallerPartiesFold}>
+				<section class="yp-ro-wrap" tabindex="0" aria-label={`${tr.smallerPartiesFold} – ${ro.title}`}>
 					{@render renderReadingTableContent(ro, ro.foldedRows, true)}
 				</section>
 			</div>

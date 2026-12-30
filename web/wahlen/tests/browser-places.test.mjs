@@ -212,7 +212,17 @@ test("print media and forced-colors mode work cleanly on place, history, and tur
 					const lines = [...document.querySelectorAll(".yp-svg .yp-ln")];
 					const lineStrokes = [...new Set(lines.map((el) => getComputedStyle(el).stroke))];
 					const solidMarkers = [...document.querySelectorAll(".yp-dot:not(.is-ended)")];
-					const markerFills = [...new Set(solidMarkers.map((el) => getComputedStyle(el).backgroundColor))];
+					const markerFills = [
+						...new Set(
+							solidMarkers.map((el) => {
+								const mark = el.querySelector(".psm-mark");
+								if (!mark) return getComputedStyle(el).backgroundColor;
+								return mark.classList.contains("is-hollow")
+									? getComputedStyle(mark).stroke
+									: getComputedStyle(mark).fill;
+							}),
+						),
+					];
 					return { canvasText, svgCount: lines.length, lineStrokes, markerFills };
 				})()`);
 				assert.ok(fcCheck.svgCount > 0, `${route}: expected rendered chart lines in forced-colors (${scheme})`);
