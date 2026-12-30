@@ -68,24 +68,25 @@ test("M1: counting exception stands once per resident page above governed findin
 	const MEASURE_BASIS_LINES_JS = `(() => {
 		const main = document.querySelector("main");
 		if (!main) return { basisLines: [], legacyWordLines: [] };
-		const clone = main.cloneNode(true);
-		for (const el of clone.querySelectorAll("table, .sr-only, .wa-term-pop, [data-fact-tile='turnout']")) el.remove();
-		for (const d of clone.querySelectorAll("details:not([data-counting-basis])")) {
-			if (!d.open) {
-				const sum = d.querySelector(":scope > summary");
-				d.replaceWith(sum ? sum.cloneNode(true) : document.createTextNode(""));
-			}
+		const hidden = [];
+		for (const el of main.querySelectorAll("table, .sr-only, .wa-term-pop, [data-fact-tile='turnout']")) {
+			hidden.push([el, el.style.display]);
+			el.style.display = "none";
 		}
-		const basisRe = /Urne|Wahllokal|ballot.box|polling.station|ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i;
-		const legacyRe = /\\bUrne\\w*|ballot.box/i;
-		const lines = clone.textContent
-			.split("\\n")
-			.map((s) => s.trim())
-			.filter(Boolean);
-		return {
-			basisLines: lines.filter((l) => basisRe.test(l)),
-			legacyWordLines: lines.filter((l) => legacyRe.test(l)),
-		};
+		try {
+			const basisRe = /Urne|Wahllokal|ballot.box|polling.station|ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i;
+			const legacyRe = /\\bUrne\\w*|ballot.box/i;
+			const lines = main.innerText
+				.split("\\n")
+				.map((s) => s.trim())
+				.filter(Boolean);
+			return {
+				basisLines: lines.filter((l) => basisRe.test(l)),
+				legacyWordLines: lines.filter((l) => legacyRe.test(l)),
+			};
+		} finally {
+			for (const [el, prev] of hidden) el.style.display = prev;
+		}
 	})()`;
 
 	await browser.setViewport(390, 844);
