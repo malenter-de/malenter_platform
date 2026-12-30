@@ -1,0 +1,225 @@
+// Round-2 review reproduction and regression tests (H1, M1, M2, L2).
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startStaticServer } from "./helpers/chrome.mjs";
+
+const chromeBin = findHeadlessChrome();
+let distDir = "";
+let server = null;
+let browser = null;
+
+before(async () => {
+	distDir = ensureFixtureDist();
+	if (!chromeBin) return;
+	server = await startStaticServer(distDir);
+	browser = await launchCdpBrowser(chromeBin);
+});
+
+after(async () => {
+	await browser?.close();
+	await server?.close();
+});
+
+test("round2 H1: active dots are visibly displayed on /, kind, place, and on an unjoined compact series", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	await browser.setViewport(1280, 900);
+
+	for (const route of ["/", "/verlauf/bundestag/", "/ort/oberdorf/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		const dotCheck = await browser.eval(`(() => {
+			const dots = [...document.querySelectorAll(".yp-dot:not(.is-ended)")];
+			const visible = dots.filter((el) => {
+				const cs = getComputedStyle(el);
+				const r = el.getBoundingClientRect();
+				return cs.display !== "none" && cs.visibility !== "hidden" && r.width > 0 && r.height > 0;
+			});
+			return { total: dots.length, visible: visible.length };
+		})()`);
+		assert.ok(dotCheck.total >= 6, `${route}: expected >= 6 active dots, got ${dotCheck.total}`);
+		assert.equal(
+			dotCheck.visible,
+			dotCheck.total,
+			`H1 ${route}: all ${dotCheck.total} active dots must be displayed on screen, got ${dotCheck.visible}`,
+		);
+	}
+
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-r2-unjoined-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let synthServer;
+	let synthBrowser;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const fedPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+		const fed = JSON.parse(await readFile(fedPath, "utf8"));
+		for (const s of fed.series) {
+			for (const pt of s.points) pt.joined = false;
+		}
+		await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Unjoined build failed:\n${res.stdout}\n${res.stderr}`);
+
+		synthServer = await startStaticServer(outDir);
+		synthBrowser = await launchCdpBrowser(chromeBin);
+		await synthBrowser.setViewport(1280, 900);
+		await synthBrowser.goto(`${synthServer.origin}/`);
+		const unjoined = await synthBrowser.eval(`(() => {
+			const root = document.querySelector("[data-years-picture]");
+			const dots = [...root.querySelectorAll(".yp-dot:not(.is-ended)")];
+			const visible = dots.filter((el) => {
+				const cs = getComputedStyle(el);
+				const r = el.getBoundingClientRect();
+				return cs.display !== "none" && r.width > 0 && r.height > 0;
+			});
+			return { total: dots.length, visible: visible.length };
+		})()`);
+		assert.ok(unjoined.total >= 6);
+		assert.equal(
+			unjoined.visible,
+			unjoined.total,
+			`H1: unjoined compact series on / must display all ${unjoined.total} dots on screen, got ${unjoined.visible}`,
+		);
+	} finally {
+		await synthBrowser?.close();
+		await synthServer?.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("round2 M1: end labels sit on one line at their line ends with thin leaders when displaced, and move below picture with marker shapes at 320px/200%", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/bundestag/`);
+	await browser.eval(`document.documentElement.style.fontSize = "100%"`);
+
+	const m1Desktop = await browser.eval(`(() => {
+		const root = document.querySelector("[data-years-picture]");
+		const ends = [...root.querySelectorAll(".yp-end:not(.is-ended)")];
+		return ends.map((el) => {
+			const key = el.getAttribute("data-yp-end-label");
+			const sIdx = el.getAttribute("data-yp-s");
+			const er = el.getBoundingClientRect();
+			const dots = [...root.querySelectorAll('.yp-dot[data-yp-dot-party="' + key + '"]')];
+			const lastDot = dots.at(-1);
+			const dr = lastDot?.getBoundingClientRect();
+			const leader = root.querySelector('.yp-leader[data-yp-s="' + sIdx + '"]');
+			const hasLeader = Boolean(leader && getComputedStyle(leader).display !== "none");
+			const distPx = dr ? Math.abs((er.top + er.bottom) / 2 - (dr.top + dr.bottom) / 2) : 999;
+			return {
+				key,
+				heightPx: Math.round(er.height),
+				distPx: Math.round(distPx),
+				hasLeader,
+			};
+		});
+	})()`);
+	assert.ok(m1Desktop.length >= 3);
+	for (const item of m1Desktop) {
+		assert.ok(item.heightPx <= 24, `M1: end label "${item.key}" wrapped at 1280px/100% (height ${item.heightPx}px)`);
+		assert.ok(
+			item.distPx <= 32,
+			`M1: end label "${item.key}" sits too far from its line end (${item.distPx}px at 1280px/100%)`,
+		);
+		if (item.distPx >= 8) {
+			assert.equal(
+				item.hasLeader,
+				true,
+				`M1: displaced end label "${item.key}" (${item.distPx}px) must have a visible leader line`,
+			);
+		}
+	}
+
+	// Narrow 320px/200%: side end labels hide and below-picture list with marker shapes is displayed
+	for (const route of ["/", "/verlauf/bundestag/", "/ort/oberdorf/"]) {
+		await browser.setViewport(320, 900);
+		await browser.goto(`${server.origin}${route}`);
+		await browser.eval(`document.documentElement.style.fontSize = "200%"`);
+		const narrow = await browser.eval(`(() => {
+			const root = document.querySelector("[data-years-picture]");
+			const endsEl = root.querySelector(".yp-ends");
+			const endsHidden = !endsEl || getComputedStyle(endsEl).display === "none";
+			const belowList = root.querySelector("[data-yp-below-list]");
+			const belowVisible = Boolean(
+				belowList && getComputedStyle(belowList).display !== "none" && belowList.getBoundingClientRect().height > 0,
+			);
+			const belowShapes = belowList ? belowList.querySelectorAll("[data-marker-shape]").length : 0;
+			return { endsHidden, belowVisible, belowShapes };
+		})()`);
+		assert.equal(narrow.endsHidden, true, `M1 ${route} @ 320px/200%: side end labels must move below the picture`);
+		assert.equal(narrow.belowVisible, true, `M1 ${route} @ 320px/200%: below-picture label list must be visible`);
+		assert.ok(narrow.belowShapes >= 3, `M1 ${route} @ 320px/200%: below-picture list must include marker shapes`);
+	}
+});
+
+test("round2 M2: turnout lines carry each kind's own marker shape on the plotted dots themselves", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	await browser.setViewport(1280, 900);
+	await browser.goto(`${server.origin}/verlauf/wahlbeteiligung/`);
+	await browser.eval(`document.documentElement.style.fontSize = "100%"`);
+
+	const m2Turnout = await browser.eval(`(() => {
+		const root = document.querySelector("[data-years-picture]");
+		const kinds = [...root.querySelectorAll('.yp-p:not([data-yp-p="all"])')].map((inp) => ({
+			key: inp.getAttribute("data-yp-party-key"),
+			chipShape: inp.closest("label")?.querySelector("[data-marker-shape]")?.getAttribute("data-marker-shape") ?? null,
+		}));
+		return kinds.map((k) => {
+			const dot = root.querySelector('.yp-dot[data-yp-dot-party="' + k.key + '"]');
+			const dotShape = dot?.querySelector("[data-marker-shape]")?.getAttribute("data-marker-shape") ?? null;
+			const dotVisible = Boolean(dot && getComputedStyle(dot).display !== "none" && dot.getBoundingClientRect().width > 0);
+			return { ...k, dotShape, dotVisible };
+		});
+	})()`);
+	assert.ok(m2Turnout.length >= 2, "Expected >= 2 turnout kinds");
+	const distinctDotShapes = new Set(m2Turnout.map((k) => k.dotShape).filter(Boolean));
+	assert.equal(
+		distinctDotShapes.size,
+		m2Turnout.length,
+		`M2: every turnout kind must carry a distinct marker shape on its plotted dots: ${JSON.stringify(m2Turnout)}`,
+	);
+	for (const k of m2Turnout) {
+		assert.equal(k.dotVisible, true, `M2: turnout dot for ${k.key} must be visible`);
+		assert.equal(k.dotShape, k.chipShape, `M2: turnout dot shape for ${k.key} must match its chip shape`);
+	}
+});
+
+test("round2 L2: x-axis year labels show first and last year without touching at 320px/200%", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	for (const route of ["/", "/verlauf/bundestag/", "/ort/oberdorf/", "/verlauf/wahlbeteiligung/"]) {
+		await browser.setViewport(320, 900);
+		await browser.goto(`${server.origin}${route}`);
+		await browser.eval(`document.documentElement.style.fontSize = "200%"`);
+		const tickCheck = await browser.eval(`(() => {
+			const root = document.querySelector("[data-years-picture]");
+			const ticks = [...root.querySelectorAll(".yp-ax")].map((el) => ({
+				text: el.textContent.trim(),
+				r: el.getBoundingClientRect(),
+			}));
+			const overlaps = [];
+			for (let i = 0; i < ticks.length; i++) {
+				for (let j = i + 1; j < ticks.length; j++) {
+					const a = ticks[i];
+					const b = ticks[j];
+					const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+					const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+					if (ox > 0 && oy > 0) overlaps.push([a.text, b.text]);
+				}
+			}
+			return { count: ticks.length, overlaps };
+		})()`);
+		assert.ok(tickCheck.count >= 1 && tickCheck.count <= 2);
+		assert.deepEqual(
+			tickCheck.overlaps,
+			[],
+			`L2 ${route} @ 320px/200%: x-axis year labels overlap: ${JSON.stringify(tickCheck.overlaps)}`,
+		);
+	}
+});
