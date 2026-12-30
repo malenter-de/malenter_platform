@@ -6,6 +6,17 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
+from wahlen._glance_rules import (
+    REASON_OPTION_NOT_IN_PLACE,
+    REASON_PLACE_CONTEST_ABSENT,
+    REASON_PLACE_MISSING_FIGURE,
+    REASON_PLACES_DIFFERENT_BASIS,
+    REASON_PLACES_UNKNOWN_BASIS,
+    SeriesBasis,
+    summarize_basis,
+)
+from wahlen.model import Basis, BilingualText
+
 Row = Mapping[str, Any]
 _CONTEST_ORD: Mapping[str, int] = {"second_vote": 0, "single": 1, "question": 2, "first_vote": 3}
 
@@ -39,6 +50,180 @@ def _place_share_ref(place: Row, opt: Row) -> dict[str, Any]:
         "share_percent": opt["share_percent"],
         "votes": opt["votes"],
     }
+
+
+def _place_missing_ref(place: Row, reason: Mapping[str, str]) -> dict[str, Any]:
+    return {
+        "slug": place["slug"],
+        "name": place["name"],
+        "reason": {"de": str(reason["de"]), "en": str(reason["en"])},
+    }
+
+
+def _place_contest_for(place: Row, contest_kind: str) -> Row | None:
+    return next((c for c in place.get("contests", ()) if c["kind"] == contest_kind), None)
+
+
+def evaluate_places_shared_basis(
+    places: Sequence[Row],
+    contest_kind: str,
+    *,
+    place_refusals: Mapping[str, BilingualText] | None = None,
+) -> tuple[SeriesBasis, bool, dict[str, str] | None, list[dict[str, Any]]]:
+    """Evaluate whether places of ``contest_kind`` share one comparable counting basis.
+
+    Returns ``(shared_basis, comparable, comparison_reason, place_entries)`` where
+    ``place_entries`` follows the places' own order and states each place's basis,
+    comparability flag, and bilingual refusal reason (when incomparable).
+    """
+    contest_bases: list[Basis] = []
+    for pl in places:
+        pc = _place_contest_for(pl, contest_kind)
+        if pc is not None:
+            contest_bases.append(pc["turnout"]["basis"])
+    shared_basis = summarize_basis(contest_bases)
+
+    if shared_basis in ("mixed", "unknown"):
+        reason_dict = (
+            REASON_PLACES_DIFFERENT_BASIS.to_dict()
+            if shared_basis == "mixed"
+            else REASON_PLACES_UNKNOWN_BASIS.to_dict()
+        )
+        entries: list[dict[str, Any]] = []
+        for pl in places:
+            pc = _place_contest_for(pl, contest_kind)
+            pl_basis: Basis = pc["turnout"]["basis"] if pc is not None else pl["basis"]
+            pl_reason = REASON_PLACE_CONTEST_ABSENT.to_dict() if pc is None else reason_dict
+            entries.append(
+                {
+                    "slug": pl["slug"],
+                    "name": pl["name"],
+                    "basis": pl_basis,
+                    "comparable": False,
+                    "reason": pl_reason,
+                }
+            )
+        return shared_basis, False, reason_dict, entries
+
+    entries = []
+    comparable_count = 0
+    first_refusal: dict[str, str] | None = None
+    for pl in places:
+        slug = str(pl["slug"])
+        pc = _place_contest_for(pl, contest_kind)
+        if pc is None:
+            reason_d = REASON_PLACE_CONTEST_ABSENT.to_dict()
+            entries.append(
+                {
+                    "slug": slug,
+                    "name": pl["name"],
+                    "basis": pl["basis"],
+                    "comparable": False,
+                    "reason": reason_d,
+                }
+            )
+            if first_refusal is None:
+                first_refusal = reason_d
+            continue
+        pl_basis = pc["turnout"]["basis"]
+        refusal = None if place_refusals is None else place_refusals.get(slug)
+        if refusal is not None:
+            reason_d = refusal.to_dict()
+            entries.append(
+                {
+                    "slug": slug,
+                    "name": pl["name"],
+                    "basis": pl_basis,
+                    "comparable": False,
+                    "reason": reason_d,
+                }
+            )
+            if first_refusal is None:
+                first_refusal = reason_d
+            continue
+        has_any_share = any(o.get("share_percent") is not None for o in pc.get("options", ()))
+        if not has_any_share:
+            reason_d = REASON_PLACE_MISSING_FIGURE.to_dict()
+            entries.append(
+                {
+                    "slug": slug,
+                    "name": pl["name"],
+                    "basis": pl_basis,
+                    "comparable": False,
+                    "reason": reason_d,
+                }
+            )
+            if first_refusal is None:
+                first_refusal = reason_d
+            continue
+        comparable_count += 1
+        entries.append(
+            {
+                "slug": slug,
+                "name": pl["name"],
+                "basis": pl_basis,
+                "comparable": True,
+                "reason": None,
+            }
+        )
+
+    if comparable_count == 0:
+        return (
+            shared_basis,
+            False,
+            first_refusal or REASON_PLACE_MISSING_FIGURE.to_dict(),
+            entries,
+        )
+    return shared_basis, True, None, entries
+
+
+def rank_places_for_option(
+    okey: tuple[str, str],
+    *,
+    places: Sequence[Row],
+    place_entries: Sequence[Row],
+    contest_kind: str,
+    contest_comparable: bool,
+    comparison_reason: Mapping[str, str] | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Rank places for one option from largest exact share down; ties keep places' own order.
+
+    Places without a comparable figure are returned in ``missing_places`` with a
+    bilingual reason in the places' own order, never as zero.
+    """
+    present: list[tuple[Fraction, int, dict[str, Any]]] = []
+    missing: list[dict[str, Any]] = []
+    fallback_reason = comparison_reason or REASON_PLACE_MISSING_FIGURE.to_dict()
+
+    for idx, (pl, entry) in enumerate(zip(places, place_entries, strict=True)):
+        if not contest_comparable:
+            missing.append(_place_missing_ref(pl, entry.get("reason") or fallback_reason))
+            continue
+        if not entry.get("comparable"):
+            missing.append(_place_missing_ref(pl, entry.get("reason") or fallback_reason))
+            continue
+        pc = _place_contest_for(pl, contest_kind)
+        if pc is None:
+            missing.append(_place_missing_ref(pl, REASON_PLACE_CONTEST_ABSENT.to_dict()))
+            continue
+        po = next((o for o in pc.get("options", ()) if _match_key(o) == okey), None)
+        if po is None:
+            missing.append(_place_missing_ref(pl, REASON_OPTION_NOT_IN_PLACE.to_dict()))
+            continue
+        if po.get("share_percent") is None:
+            missing.append(_place_missing_ref(pl, REASON_PLACE_MISSING_FIGURE.to_dict()))
+            continue
+        sh = float(po["share_percent"])
+        pv, pval = po.get("votes"), pc["turnout"].get("valid")
+        exact = (
+            Fraction(pv, pval)
+            if isinstance(pv, int) and isinstance(pval, int) and pval > 0
+            else Fraction(str(sh))
+        )
+        present.append((exact, idx, _place_share_ref(pl, po)))
+
+    present.sort(key=lambda item: (-item[0], item[1]))
+    return [item[2] for item in present], missing
 
 
 def _place_extremes(
@@ -76,9 +261,22 @@ def _place_party_spread(
     counted: Sequence[tuple[Row, Row]],
     muni_by_key: Mapping[tuple[str, str], Row],
     references: Sequence[Row],
+    *,
+    all_places: Sequence[Row],
+    place_entries: Sequence[Row],
+    contest_comparable: bool,
+    comparison_reason: Mapping[str, str] | None,
 ) -> dict[str, Any]:
     okey = _match_key(opt)
     lo, hi, p_opts = _place_extremes(okey, counted) if basis != "unknown" else ([], [], [])
+    ranked_places, missing_places = rank_places_for_option(
+        okey,
+        places=all_places,
+        place_entries=place_entries,
+        contest_kind=c_kind,
+        contest_comparable=contest_comparable,
+        comparison_reason=comparison_reason,
+    )
     mo = muni_by_key.get(okey)
     muni_ref = None if mo is None else {"share_percent": mo["share_percent"], "votes": mo["votes"]}
     refs_out: list[dict[str, Any]] = []
@@ -109,6 +307,8 @@ def _place_party_spread(
         "party_key": opt.get("party_key"),
         "printed_name": opt["printed_name"],
         "printed_short": opt.get("printed_short"),
+        "places": ranked_places,
+        "missing_places": missing_places,
         "lowest": lo,
         "highest": hi,
         "municipality": muni_ref,
@@ -124,7 +324,11 @@ def _select_muni_contest(basis: str, res_c: Row | None, bb_c: Row | None) -> Row
     return None
 
 
-def compute_places_findings(detail: Row) -> list[dict[str, Any]]:
+def compute_places_findings(
+    detail: Row,
+    *,
+    place_refusals: Mapping[str, BilingualText] | None = None,
+) -> list[dict[str, Any]]:
     """Compute ``ElectionDetail.places_findings`` from a serialized ``ElectionDetail`` dict."""
     places: Sequence[Row] = detail.get("places", ())
     if not places:
@@ -149,6 +353,9 @@ def compute_places_findings(detail: Row) -> list[dict[str, Any]]:
             continue
         bases = {str(pc["turnout"]["basis"]) for _, pc in counted}
         basis = next(iter(bases)) if len(bases) == 1 else "unknown"
+        shared_basis, contest_comparable, comparison_reason, place_entries = (
+            evaluate_places_shared_basis(places, c_kind, place_refusals=place_refusals)
+        )
         led_pl: dict[tuple[str, str], list[dict[str, Any]]] = {}
         led_meta: dict[tuple[str, str], Row] = {}
         for pl, pc in counted:
@@ -186,10 +393,25 @@ def compute_places_findings(detail: Row) -> list[dict[str, Any]]:
             {
                 "contest": c_kind,
                 "basis": basis,
+                "shared_basis": shared_basis,
+                "comparable": contest_comparable,
+                "comparison_reason": comparison_reason,
+                "places": place_entries,
                 "places_count": len(counted),
                 "led": led,
                 "parties": [
-                    _place_party_spread(o, c_kind, basis, counted, muni_by_key, refs)
+                    _place_party_spread(
+                        o,
+                        c_kind,
+                        basis,
+                        counted,
+                        muni_by_key,
+                        refs,
+                        all_places=places,
+                        place_entries=place_entries,
+                        contest_comparable=contest_comparable,
+                        comparison_reason=comparison_reason,
+                    )
                     for o in unfolded
                 ],
             }

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from election_files import ElectionKind
+from election_files import ContestKind, ElectionKind
 from malenter.freeze import ProblemError, area_dict
 from malenter.instance import AreaConfig
 from wahlen.answers_series import (
@@ -249,6 +249,18 @@ def build_get_place(
             for s in place_series
             for p in s["points"]
         }
+        own_break_codes = {
+            (s["party"]["key"], s["contest"], p["election"]): p.get("break_code")
+            for s in place_series
+            for p in s["points"]
+        }
+        latest_by_contest: dict[ContestKind, str] = {}
+        for sl in sorted(place_slices, key=lambda s: (s.election_date, s.slug)):
+            for c_kind, opt_map in sl.options_by_contest.items():
+                if c_kind in ("first_vote", "second_vote", "single") and (
+                    opt_map or sl.all_options_by_contest.get(c_kind)
+                ):
+                    latest_by_contest[c_kind] = sl.slug
         matched_pairs = [
             (pe, matched)
             for pe in of_kind
@@ -274,6 +286,8 @@ def build_get_place(
                 allowed_party_contests=allowed_pairs,
                 allowed_points=allowed_points,
                 own_break_reasons=own_break_reasons,
+                own_break_codes=own_break_codes,
+                latest_election_by_contest=latest_by_contest,
                 gaps=kind_gaps,
                 unresolved_dates=unresolved_dates,
                 place_level=True,
@@ -303,6 +317,7 @@ def build_get_place(
                 unresolved_dates=unresolved_dates,
                 area_name=area.name,
                 place_level=True,
+                latest_election_by_contest=latest_by_contest,
             ),
             "reference_series": ref_series_out,
             "turnout": build_turnout_series(

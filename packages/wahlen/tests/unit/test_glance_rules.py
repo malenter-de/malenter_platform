@@ -1,0 +1,384 @@
+"""Direct unit tests for every single-home glance-view derivation function."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from wahlen._answers_series_cmp import classify_line_break
+from wahlen._glance_rules import (
+    REASON_NO_COMPARABLE_OPTIONS,
+    REASON_OPTION_NOT_IN_PLACE,
+    REASON_PLACE_CONTEST_ABSENT,
+    REASON_PLACE_MISSING_FIGURE,
+    REASON_PLACES_DIFFERENT_BASIS,
+    REASON_PLACES_UNKNOWN_BASIS,
+    party_stood_in_latest,
+    previous_share_percent,
+    resolve_change_reason,
+    round_whole_percent,
+    summarize_basis,
+    turnout_of_100,
+)
+from wahlen.answers_series import SeriesElectionSlice
+from wahlen.findings import evaluate_places_shared_basis, rank_places_for_option
+from wahlen.math_rules import REASON_COUNTED_WITH_OTHER, REASON_FIRST_ELECTION
+from wahlen.model import BilingualText, GapDef
+
+pytestmark = pytest.mark.unit
+
+
+def test_summarize_basis_uniform_mixed_and_empty() -> None:
+    """``summarize_basis`` returns the shared basis, ``mixed`` on difference, ``unknown`` if empty."""
+    assert summarize_basis([]) == "unknown"
+    assert summarize_basis(["all"]) == "all"
+    assert summarize_basis(["ballot_box", "ballot_box"]) == "ballot_box"
+    assert summarize_basis(["unknown", "unknown"]) == "unknown"
+    assert summarize_basis(["without_postal", "all"]) == "mixed"
+    assert summarize_basis(["ballot_box", "unknown"]) == "mixed"
+
+
+def test_previous_share_percent_rounding_and_none_cases() -> None:
+    """``previous_share_percent`` uses the single half-up one-decimal rounding rule."""
+    assert previous_share_percent(255, 1000) == 25.5
+    assert previous_share_percent(2505, 10000) == 25.1
+    assert previous_share_percent(0, 100) == 0.0
+    assert previous_share_percent(None, 100) is None
+    assert previous_share_percent(10, 0) is None
+    assert previous_share_percent(10, None) is None
+
+
+def test_round_whole_percent_and_turnout_of_100() -> None:
+    """``round_whole_percent`` and ``turnout_of_100`` round half up and guard non-all bases."""
+    assert round_whole_percent(825, 1000) == 83
+    assert round_whole_percent(8249, 10000) == 82
+    assert round_whole_percent(None, 1000) is None
+    assert round_whole_percent(100, 0) is None
+    assert (
+        turnout_of_100({"basis": "all", "voters": 825, "entitled": 1000, "turnout_percent": 82.5})
+        == 83
+    )
+    assert (
+        turnout_of_100(
+            {"basis": "ballot_box", "voters": 825, "entitled": 1000, "turnout_percent": None}
+        )
+        is None
+    )
+    assert (
+        turnout_of_100({"basis": "all", "voters": 825, "entitled": 1000, "turnout_percent": None})
+        is None
+    )
+
+
+def test_resolve_change_reason_precedence() -> None:
+    """``resolve_change_reason`` prefers contest refusal, then uniform option refusal, then fallback."""
+    assert (
+        resolve_change_reason([], contest_refusal=REASON_FIRST_ELECTION)
+        == REASON_FIRST_ELECTION.to_dict()
+    )
+    r1 = {"de": "Grund A.", "en": "Reason A."}
+    r2 = {"de": "Grund B.", "en": "Reason B."}
+    opts_uniform = [
+        {"kind": "list", "comparison": {"reason": r1}},
+        {"kind": "list", "comparison": {"reason": r1}},
+        {"kind": "group", "comparison": {"reason": r2}},
+    ]
+    assert resolve_change_reason(opts_uniform) == r1
+    opts_mixed = [
+        {"kind": "list", "comparison": {"reason": r1}},
+        {"kind": "list", "comparison": {"reason": r2}},
+    ]
+    assert resolve_change_reason(opts_mixed) == REASON_NO_COMPARABLE_OPTIONS.to_dict()
+
+
+def test_party_stood_in_latest_rule() -> None:
+    """``party_stood_in_latest`` detects continuing, ended, single-election, and uncounted points."""
+    pts = [
+        {"election": "e1", "votes": 100, "share_percent": 20.0},
+        {"election": "e2", "votes": 120, "share_percent": 24.0},
+    ]
+    assert party_stood_in_latest(pts, "e2") is True
+    assert party_stood_in_latest(pts, "e3") is False
+    assert party_stood_in_latest([pts[0]], "e1") is True
+    assert (
+        party_stood_in_latest([{"election": "e2", "votes": None, "share_percent": None}], "e2")
+        is False
+    )
+    assert party_stood_in_latest(pts, None) is False
+
+
+def test_classify_line_break_all_codes() -> None:
+    """``classify_line_break`` returns distinct codes for basis, gap, absent party, and place break."""
+    s1 = SeriesElectionSlice(
+        "e1", "federal", date(2013, 9, 22), "without_postal", "second_vote", {}, {}
+    )
+    s2 = SeriesElectionSlice("e2", "federal", date(2017, 9, 24), "all", "second_vote", {}, {})
+    s3 = SeriesElectionSlice("e3", "federal", date(2021, 9, 26), "all", "second_vote", {}, {})
+    s4 = SeriesElectionSlice("e4", "federal", date(2025, 2, 23), "all", "second_vote", {}, {})
+
+    joined, reason, code = classify_line_break(
+        prev=s1,
+        curr=s2,
+        prev_basis="without_postal",
+        curr_basis="all",
+        all_dates_of_kind=(s1.election_date, s2.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+    )
+    assert (joined, code) == (False, "different_basis")
+    assert reason is not None
+
+    joined, reason, code = classify_line_break(
+        prev=s2,
+        curr=s4,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s2.election_date, s3.election_date, s4.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+        contest="second_vote",
+        contest_dates=frozenset({s2.election_date, s3.election_date, s4.election_date}),
+    )
+    assert (joined, code) == (False, "party_did_not_stand")
+    assert reason is not None
+
+    joined, reason, code = classify_line_break(
+        prev=s2,
+        curr=s4,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s2.election_date, s3.election_date, s4.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+        contest="second_vote",
+        contest_dates=frozenset({s2.election_date, s4.election_date}),
+    )
+    assert (joined, code) == (False, "missing_election")
+    assert reason is not None
+
+    gap = GapDef(
+        "federal", date(2019, 1, 1), date(2019, 12, 31), "everything", BilingualText("Lücke", "Gap")
+    )
+    joined, reason, code = classify_line_break(
+        prev=s2,
+        curr=s3,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s2.election_date, s3.election_date),
+        gaps=(gap,),
+        unresolved_dates=(),
+        place_break=None,
+        contest="second_vote",
+    )
+    assert (joined, code) == (False, "missing_election")
+    assert reason == gap.note
+
+    p_break = BilingualText("Zuschnitt geändert.", "Boundaries redrawn.")
+    joined, reason, code = classify_line_break(
+        prev=s2,
+        curr=s3,
+        prev_basis="ballot_box",
+        curr_basis="ballot_box",
+        all_dates_of_kind=(s2.election_date, s3.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=p_break,
+        place_level=True,
+    )
+    assert (joined, code) == (False, "place_break")
+    assert reason == p_break
+
+    joined, reason, code = classify_line_break(
+        prev=s2,
+        curr=s3,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s2.election_date, s3.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+    )
+    assert (joined, reason, code) == (True, None, None)
+
+
+def test_evaluate_places_shared_basis_and_rank_places_for_option_ties_and_missing() -> None:
+    """Ties keep places' own order; missing figures never turn into 0; mixed bases refuse comparison."""
+    # Reverse-alphabetical place order: Zedernhof (idx 0), Mittelort (idx 1), Ahornfeld (idx 2).
+    places = [
+        {
+            "slug": "zedernhof",
+            "name": "Zedernhof",
+            "basis": "ballot_box",
+            "contests": [
+                {
+                    "kind": "second_vote",
+                    "turnout": {"basis": "ballot_box", "valid": 100},
+                    "options": [
+                        {
+                            "party_key": "alpha",
+                            "printed_name": "ALP",
+                            "votes": 40,
+                            "share_percent": 40.0,
+                        },
+                        {
+                            "party_key": "beta",
+                            "printed_name": "BET",
+                            "votes": 0,
+                            "share_percent": 0.0,
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "slug": "mittelort",
+            "name": "Mittelort",
+            "basis": "ballot_box",
+            "contests": [
+                {
+                    "kind": "second_vote",
+                    "turnout": {"basis": "ballot_box", "valid": 200},
+                    "options": [
+                        # Missing figure (None, never 0) for alpha; absent for beta; gamma counted.
+                        {
+                            "party_key": "alpha",
+                            "printed_name": "ALP",
+                            "votes": None,
+                            "share_percent": None,
+                        },
+                        {
+                            "party_key": "gamma",
+                            "printed_name": "GAM",
+                            "votes": 100,
+                            "share_percent": 50.0,
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "slug": "ahornfeld",
+            "name": "Ahornfeld",
+            "basis": "ballot_box",
+            "contests": [
+                {
+                    "kind": "second_vote",
+                    "turnout": {"basis": "ballot_box", "valid": 200},
+                    "options": [
+                        # Exact tie with Zedernhof (80/200 == 40/100 == 40.0%).
+                        {
+                            "party_key": "alpha",
+                            "printed_name": "ALP",
+                            "votes": 80,
+                            "share_percent": 40.0,
+                        },
+                        {
+                            "party_key": "beta",
+                            "printed_name": "BET",
+                            "votes": 20,
+                            "share_percent": 10.0,
+                        },
+                    ],
+                }
+            ],
+        },
+    ]
+
+    shared, comp, reason, entries = evaluate_places_shared_basis(places, "second_vote")
+    assert (shared, comp, reason) == ("ballot_box", True, None)
+    assert [e["slug"] for e in entries] == ["zedernhof", "mittelort", "ahornfeld"]
+    assert all(e["comparable"] for e in entries)
+
+    # Exact tie keeps places' own order: zedernhof BEFORE ahornfeld (reverse-alphabetical).
+    ranked_a, missing_a = rank_places_for_option(
+        ("party", "alpha"),
+        places=places,
+        place_entries=entries,
+        contest_kind="second_vote",
+        contest_comparable=comp,
+        comparison_reason=reason,
+    )
+    assert [r["slug"] for r in ranked_a] == ["zedernhof", "ahornfeld"]
+    assert missing_a == [
+        {"slug": "mittelort", "name": "Mittelort", "reason": REASON_PLACE_MISSING_FIGURE.to_dict()}
+    ]
+
+    # Real 0 votes stays in ranked places; absent option goes to missing_places with reason.
+    ranked_b, missing_b = rank_places_for_option(
+        ("party", "beta"),
+        places=places,
+        place_entries=entries,
+        contest_kind="second_vote",
+        contest_comparable=comp,
+        comparison_reason=reason,
+    )
+    assert [(r["slug"], r["share_percent"], r["votes"]) for r in ranked_b] == [
+        ("ahornfeld", 10.0, 20),
+        ("zedernhof", 0.0, 0),
+    ]
+    assert missing_b == [
+        {"slug": "mittelort", "name": "Mittelort", "reason": REASON_OPTION_NOT_IN_PLACE.to_dict()}
+    ]
+
+    # Different counting bases between two places -> shared_basis='mixed', comparable=False.
+    mixed_places = [
+        places[0],
+        {
+            **places[2],
+            "basis": "all",
+            "contests": [{**places[2]["contests"][0], "turnout": {"basis": "all", "valid": 200}}],
+        },
+    ]
+    m_shared, m_comp, m_reason, m_entries = evaluate_places_shared_basis(
+        mixed_places, "second_vote"
+    )
+    assert m_shared == "mixed"
+    assert m_comp is False
+    assert m_reason == REASON_PLACES_DIFFERENT_BASIS.to_dict()
+    assert all(not e["comparable"] for e in m_entries)
+    m_ranked, m_missing = rank_places_for_option(
+        ("party", "alpha"),
+        places=mixed_places,
+        place_entries=m_entries,
+        contest_kind="second_vote",
+        contest_comparable=m_comp,
+        comparison_reason=m_reason,
+    )
+    assert m_ranked == []
+    assert len(m_missing) == 2
+
+    # Unknown basis across all places -> shared_basis='unknown', comparable=False.
+    unk_places = [
+        {
+            **places[0],
+            "basis": "unknown",
+            "contests": [
+                {**places[0]["contests"][0], "turnout": {"basis": "unknown", "valid": 100}}
+            ],
+        },
+    ]
+    u_shared, u_comp, u_reason, _ = evaluate_places_shared_basis(unk_places, "second_vote")
+    assert (u_shared, u_comp, u_reason) == (
+        "unknown",
+        False,
+        REASON_PLACES_UNKNOWN_BASIS.to_dict(),
+    )
+
+    # Place-level refusal excludes that place with its exact reason, keeping others comparable.
+    _, p_comp, _, p_entries = evaluate_places_shared_basis(
+        places, "second_vote", place_refusals={"ahornfeld": REASON_COUNTED_WITH_OTHER}
+    )
+    assert p_comp is True
+    assert p_entries[2]["comparable"] is False
+    assert p_entries[2]["reason"] == REASON_COUNTED_WITH_OTHER.to_dict()
+
+    # Place missing the contest altogether.
+    no_contest_places = [places[0], {**places[2], "contests": []}]
+    _, nc_comp, _, nc_entries = evaluate_places_shared_basis(no_contest_places, "second_vote")
+    assert nc_comp is True
+    assert nc_entries[1]["comparable"] is False
+    assert nc_entries[1]["reason"] == REASON_PLACE_CONTEST_ABSENT.to_dict()

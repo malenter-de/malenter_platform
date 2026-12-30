@@ -305,6 +305,16 @@ export interface components {
 		 * @enum {string}
 		 */
 		Basis: "all" | "ballot_box" | "postal" | "without_postal" | "unknown";
+		/**
+		 * @description Shared counting basis across one or more elections or places, or `mixed` whenever they differ in counting basis.
+		 * @enum {string}
+		 */
+		SeriesBasis: "all" | "ballot_box" | "postal" | "without_postal" | "unknown" | "mixed";
+		/**
+		 * @description Machine-readable cause of an interruption between two consecutive points of a line (paired with the bilingual `break_reason` texts): `different_basis` (different, unknown or incompatible counting basis), `missing_election` (declared gap, unresolved place election, or missing election/contest between the points), `party_did_not_stand` (intervening election(s) exist for this contest without this party), or `place_break` (district/place composition changed or a ballot box was counted with another).
+		 * @enum {string}
+		 */
+		LineBreakCode: "different_basis" | "missing_election" | "party_did_not_stand" | "place_break";
 		ElectionRef: {
 			slug: string;
 			kind: components["schemas"]["ElectionKind"];
@@ -347,6 +357,8 @@ export interface components {
 			voters: number | null;
 			/** @description Voters by entitled, only where `basis` is `all`. Null when `basis` is not `all` (because postal voters are entitled here and counted there), and also null together with `basis: all` when voters and entitled are present but turnout is withheld for a stated reason (given in `turnout_reason`, for example when a district counted more postal votes than its own polling cards while the municipality's total polling cards cover all postal votes). */
 			turnout_percent: number | null;
+			/** @description Exact `voters / entitled * 100` rounded once, half up, to a whole integer whenever `basis` is `all` and `turnout_percent` is non-null; null otherwise. */
+			turnout_of_100?: number | null;
 			/** @description Bilingual reason why `turnout_percent` is withheld despite `basis: all` and present voter/entitled counts; omitted or null otherwise. */
 			turnout_reason?: components["schemas"]["Text"] | null;
 			/** @description Voters at the ballot box by entitled, where `basis` is `ballot_box`. */
@@ -365,6 +377,8 @@ export interface components {
 			with: string | null;
 			/** @description Change of the share in percentage points, rounded once half up to one decimal. */
 			points: number | null;
+			/** @description Share of valid votes in the compared previous election, rounded once half up to one decimal; present exactly when `points` is non-null, omitted otherwise. */
+			previous_share_percent?: number;
 			/** @description Change in votes. */
 			votes: number | null;
 			/** @description Why it is not compared; null where it is. */
@@ -451,6 +465,8 @@ export interface components {
 		};
 		/** @description Ready-to-print headline facts for one contest result. Computed purely from the contest's own counts and comparison models; null on a contest where nothing is counted. */
 		ContestFindings: {
+			/** @description Counting basis of the contest these findings rest on. */
+			basis?: components["schemas"]["Basis"];
 			/** @description All non-`group` options tied on first place by votes (or share when votes are unstated). */
 			most_votes: components["schemas"]["FindingOption"][];
 			/** @description Slug of the previous election compared against when at least one non-`group` option has a comparison; null otherwise. */
@@ -460,6 +476,8 @@ export interface components {
 			 * @enum {string}
 			 */
 			change_state: "compared" | "no_gain" | "no_loss" | "not_compared";
+			/** @description Bilingual reason why `largest_gain` and `largest_loss` are absent when `change_state` is `not_compared`; null whenever a comparison exists. */
+			change_reason?: components["schemas"]["Text"] | null;
 			/** @description Non-`group` compared option(s) (folded included) with the largest positive change, ranked by exact difference with ties on equal printed points. */
 			largest_gain: components["schemas"]["FindingChange"][];
 			/** @description Non-`group` compared option(s) (folded included) with the largest negative change, ranked by exact difference with ties on equal printed points. */
@@ -484,6 +502,8 @@ export interface components {
 			date: string;
 			/** @description Four-digit calendar year derived from `date`. */
 			year: number;
+			/** @description Counting basis of this election in the series. */
+			basis?: components["schemas"]["Basis"];
 			/** @description True when two or more options shared first place in this election. */
 			tied: boolean;
 			/** @description Ballot or alliance name (for example `CDU/CSU`) in this election when `party` is null or when it differs from `party.short_name` and `party.name`; omitted otherwise. */
@@ -497,6 +517,8 @@ export interface components {
 			printed_name?: string | null;
 			/** @description Number of elections in which this option placed first (ties counted for each tied leader). */
 			count: number;
+			/** @description Shared counting basis across `elections`, or `mixed` when they differ. */
+			basis?: components["schemas"]["SeriesBasis"];
 			/** @description Oldest first. */
 			elections: components["schemas"]["SeriesLeaderElection"][];
 		};
@@ -522,6 +544,8 @@ export interface components {
 			date: string;
 			/** @description Four-digit calendar year derived from `date`. */
 			year: number;
+			/** @description Counting basis of the snapshotted election. */
+			basis?: components["schemas"]["Basis"];
 			/** @description All non-`group` options down to and including the second-place score (includes ties at first or second place), ranked by votes or by share when votes are unstated. */
 			top_two: components["schemas"]["SeriesSnapshotOption"][];
 		};
@@ -532,6 +556,8 @@ export interface components {
 			 * @enum {string}
 			 */
 			contest: "first_vote" | "second_vote" | "single" | "question";
+			/** @description Shared counting basis across all counted elections in this contest series, or `mixed` when elections differ. */
+			basis?: components["schemas"]["SeriesBasis"];
 			/** @description Number of elections with a counted result in this contest series. */
 			elections_count: number;
 			/** @description Number of elections in this contest series carrying at least one valid comparison (a portal shows the change view from 3 on). */
@@ -594,7 +620,27 @@ export interface components {
 			/** @description Reference area vote count on the places' shared counting basis, or null when unstated. */
 			votes: number | null;
 		};
-		/** @description Lowest and highest place(s) (ties name all), municipality and reference area(s) on the same counting basis for one unfolded party. */
+		/** @description A place without a comparable figure for an option in a contest, listed with its reason instead of zero. */
+		PlaceMissingRef: {
+			/** @description Stable slug of the place matching `ElectionDetail.places[].slug`. */
+			slug: string;
+			/** @description Display name of the place. */
+			name: string;
+			reason: components["schemas"]["Text"];
+		};
+		/** @description Whether one place of an election can stand beside the other places on a shared counting basis for this contest. */
+		PlaceComparisonEntry: {
+			/** @description Stable slug of the place matching `ElectionDetail.places[].slug`. */
+			slug: string;
+			/** @description Display name of the place. */
+			name: string;
+			basis: components["schemas"]["Basis"];
+			/** @description True when this place stands on the contest's shared known counting basis without a place-level refusal. */
+			comparable: boolean;
+			/** @description Bilingual reason why this place cannot stand beside others on the shared basis; null when `comparable` is true. */
+			reason: components["schemas"]["Text"] | null;
+		};
+		/** @description Ranked places, missing places with reasons, lowest and highest place(s), municipality and reference area(s) on the same counting basis for one unfolded party. */
 		PlacesPartySpread: {
 			/** @description Canonical party or voter-group key when mapped; null for party-less options. */
 			party_key: string | null;
@@ -602,6 +648,10 @@ export interface components {
 			printed_name: string;
 			/** @description Short ballot label as printed in the municipality result, or null when unstated. */
 			printed_short: string | null;
+			/** @description Places with a comparable figure on the shared counting basis, ordered from the largest exact share down (ties keep the places' own order); empty when places do not share a comparable basis. */
+			places?: components["schemas"]["PlaceShareRef"][];
+			/** @description Places without a comparable figure for this option, in the places' own order, each carrying a bilingual reason and never represented as 0. */
+			missing_places?: components["schemas"]["PlaceMissingRef"][];
 			/** @description Place(s) with the lowest printed share on the shared basis (ties name all); empty when basis is unknown or mixed. */
 			lowest: components["schemas"]["PlaceShareRef"][];
 			/** @description Place(s) with the highest printed share on the shared basis (ties name all); empty when basis is unknown or mixed. */
@@ -620,11 +670,19 @@ export interface components {
 			contest: "first_vote" | "second_vote" | "single" | "question";
 			/** @description Shared counting basis of all counted places in this contest, or `unknown` whenever places differ in basis or are unstated. */
 			basis: components["schemas"]["Basis"];
+			/** @description Counting basis across places of this contest, explicitly distinguishing `mixed` (places count differently) from `unknown` (source omits postal mode). */
+			shared_basis?: components["schemas"]["SeriesBasis"];
+			/** @description True when places share one known counting basis so one place can stand beside another; false when places count differently, the basis is `unknown`, or no comparable place exists. */
+			comparable?: boolean;
+			/** @description Bilingual reason why places cannot stand beside each other when `comparable` is false; null when `comparable` is true. */
+			comparison_reason?: components["schemas"]["Text"] | null;
+			/** @description Every place of the election in its own order, stating its counting basis and whether it can stand beside the other places on `shared_basis`. */
+			places?: components["schemas"]["PlaceComparisonEntry"][];
 			/** @description Number of places with a counted result in this contest. */
 			places_count: number;
 			/** @description Options that placed first in at least one place, most places first. */
 			led: components["schemas"]["PlacesLeader"][];
-			/** @description Spread across places for every unfolded option (`folded: false`) of the contest, in result order. */
+			/** @description Spread and ordered places for every unfolded option (`folded: false`) of the contest, in result order. */
 			parties: components["schemas"]["PlacesPartySpread"][];
 		};
 		ContestResult: {
@@ -746,6 +804,8 @@ export interface components {
 			comparison?: components["schemas"]["Comparison"];
 			/** @description Whether a line may join it to the point before. */
 			joined: boolean;
+			/** @description Machine-readable cause of a line interruption before this point (paired with `break_reason`); present whenever `joined` is false after the first point, omitted otherwise. */
+			break_code?: components["schemas"]["LineBreakCode"];
 			break_reason: components["schemas"]["Text"] | null;
 		};
 		PartySeries: {
@@ -757,6 +817,8 @@ export interface components {
 			contest: "first_vote" | "second_vote" | "single";
 			/** @description False if at least one point has `share_percent >= 5.0`; true otherwise. */
 			folded: boolean;
+			/** @description True when this party stood with a counted result in the latest election of this kind for this contest; false when the party ended earlier. */
+			stood_in_latest?: boolean;
 			/** @description Oldest first. */
 			points: components["schemas"]["SeriesPoint"][];
 		};
@@ -777,6 +839,8 @@ export interface components {
 				/** @description Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes. */
 				turnout_of_100?: number | null;
 				joined: boolean;
+				/** @description Machine-readable cause of a line interruption before this point (paired with `break_reason`); present whenever `joined` is false after the first point, omitted otherwise. */
+				break_code?: components["schemas"]["LineBreakCode"];
 				break_reason: components["schemas"]["Text"] | null;
 			}[];
 		};
@@ -981,6 +1045,8 @@ export interface components {
 			voters: number | null;
 			/** @description Voters by entitled, rounded once half up to one decimal; null when `voters` or `entitled` is missing. */
 			turnout_percent: number | null;
+			/** @description Exact `voters / entitled * 100` rounded once, half up, to a whole integer; null when `voters` or `entitled` is missing. */
+			turnout_of_100?: number | null;
 			/** @description Invalid ballots as printed; null when not stated, never zero. */
 			invalid: number | null;
 			/** @description Valid ballots as printed; null when not stated, never zero. */

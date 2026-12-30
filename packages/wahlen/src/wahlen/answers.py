@@ -411,7 +411,19 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
         "checks": [chk.to_dict() for chk in pe.checks],
         "sources": _dedup_sources([pe]),
     }
-    payload["places_findings"] = compute_places_findings(payload)
+    place_refusals = {
+        pp.place.slug: refusal
+        for pp in pe.places
+        if (
+            refusal := pp.extra_refusal
+            or (REASON_COUNTED_WITH_OTHER if pp.counted_with_other else None)
+        )
+        is not None
+    }
+    payload["places_findings"] = compute_places_findings(
+        payload,
+        place_refusals=place_refusals or None,
+    )
     if pe.reader_notes:
         payload["notes"] = [note.to_dict() for note in pe.reader_notes]
     return payload
