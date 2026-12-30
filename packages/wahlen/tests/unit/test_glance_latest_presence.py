@@ -10,7 +10,11 @@ import pytest
 
 from election_files import ContestKind
 from malenter.freeze import ContractValidator
-from wahlen._glance_rules import canonical_contest_kind
+from wahlen._glance_rules import (
+    canonical_contest_kind,
+    classify_latest_presence,
+    reference_latest_contest_availability,
+)
 from wahlen.answers import get_history, get_place, prepare_wahlen_data
 from wahlen.model import (
     BilingualText,
@@ -24,11 +28,14 @@ from wahlen.model import (
 from wahlen.parties import PartyIdentity, build_party_registry
 from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
 from wahlen.references import (
+    PreparedReference,
     ReferenceAreaDef,
     ReferenceBasisInput,
     ReferenceContestInput,
     ReferenceOptionInput,
     ReferenceTotalInput,
+    ResolvedReferenceContest,
+    ResolvedReferenceOption,
 )
 
 pytestmark = pytest.mark.unit
@@ -343,3 +350,163 @@ def test_canonical_contest_kind_maps_only_when_target_is_absent() -> None:
     assert canonical_contest_kind("single", {"single", "second_vote"}, cmap) == "single"
     assert canonical_contest_kind("first_vote", {"first_vote"}, cmap) == "first_vote"
     assert canonical_contest_kind("single", {"single"}, None) == "single"
+
+
+def test_reference_latest_availability_uses_ballot_box_contests_and_contest_map() -> None:
+    """Reference availability reads ballot_box_contests when result is empty and maps continuations."""
+    area = ReferenceAreaDef("state", "990000000000", BilingualText("Nordland", "Nordland"))
+    opt_a = ResolvedReferenceOption("alpha", None, "ALP", 300, 60.0)
+    rc_bb = ResolvedReferenceContest(
+        kind="second_vote",
+        position=1,
+        basis="ballot_box",
+        districts=8,
+        turnout={},
+        valid=500,
+        options=(opt_a,),
+        by_lookup_party={"alpha": opt_a},
+    )
+    ref_bb_only = PreparedReference(
+        area=area,
+        source_id="s-bb",
+        sha256="a" * 64,
+        result_contests=(),
+        ballot_box_contests=(rc_bb,),
+        postal_contests=(),
+    )
+    bb_avail = reference_latest_contest_availability({"e2": ref_bb_only}, {"second_vote": "e2"})
+    assert bb_avail["second_vote"].has_result is True
+    assert classify_latest_presence("alpha", bb_avail["second_vote"]) == "stood"
+
+    rc_single = ResolvedReferenceContest(
+        kind="single",
+        position=1,
+        basis="all",
+        districts=10,
+        turnout={},
+        valid=500,
+        options=(opt_a,),
+        by_lookup_party={"alpha": opt_a},
+    )
+    ref_single = PreparedReference(
+        area=area,
+        source_id="s-single",
+        sha256="b" * 64,
+        result_contests=(rc_single,),
+        ballot_box_contests=(),
+        postal_contests=(),
+    )
+    cmap: dict[ContestKind, ContestKind] = {"single": "second_vote"}
+    mapped_avail = reference_latest_contest_availability(
+        {"e2": ref_single}, {"second_vote": "e2"}, contest_map=cmap
+    )
+    assert mapped_avail["second_vote"].has_result is True
+    assert classify_latest_presence("alpha", mapped_avail["second_vote"]) == "stood"
+
+
+def test_reference_intervening_zero_vote_column_is_coded_no_votes_or_absent(
+    helpers: Any, wahlen_validator: ContractValidator
+) -> None:
+    """When a reference prints a party column with 0 votes in between, break_code is no_votes_or_absent."""
+    c_full = ContestRow(
+        "second_vote",
+        1,
+        (helpers.make_option(1, "ALP"), helpers.make_option(2, "GAM")),
+    )
+    c_mid_own = ContestRow("second_vote", 1, (helpers.make_option(1, "ALP"),))
+    ref_area = ReferenceAreaDef(
+        level="state", key="990000000000", name=BilingualText("Nordland", "Nordland")
+    )
+
+    def _ref(slug: str, dt: date, gam_votes: int) -> ReferenceTotalInput:
+        opts = (
+            ReferenceOptionInput(1, "ALP", "ALP", "list", 400),
+            ReferenceOptionInput(2, "GAM", "GAM", "list", gam_votes),
+        )
+        valid = 400 + gam_votes
+        return ReferenceTotalInput(
+            area=ref_area,
+            election_kind="state",
+            election_date=dt,
+            round=1,
+            result_status="final",
+            source_key=f"ref-{slug}",
+            sha256="e" * 64,
+            contests=(
+                ReferenceContestInput(
+                    "second_vote",
+                    1,
+                    (
+                        ReferenceBasisInput(
+                            basis="all",
+                            districts=10,
+                            entitled=1000,
+                            entitled_with_card=100,
+                            voters=valid,
+                            voters_with_card=100,
+                            invalid=0,
+                            valid=valid,
+                            options=opts,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+    def _unit(src: str, votes: tuple[VoteRow, ...]) -> UnitRow:
+        valid = sum(v.votes or 0 for v in votes)
+        return UnitRow(
+            helpers.invented_ars,
+            "1",
+            "Adorf",
+            "ballot_box",
+            "included",
+            src,
+            (UnitContestRow("second_vote", 1, TurnoutRow(200, 10, valid, 0, valid), votes),),
+        )
+
+    e1 = replace(
+        helpers.make_election(
+            "ltw-2017",
+            kind="state",
+            election_date=date(2017, 5, 7),
+            contests=(c_full,),
+            units=(_unit("f1:u1", (VoteRow(1, 70), VoteRow(2, 30))),),
+        ),
+        references=(_ref("ltw-2017", date(2017, 5, 7), 100),),
+    )
+    e2 = replace(
+        helpers.make_election(
+            "ltw-2021",
+            kind="state",
+            election_date=date(2021, 5, 2),
+            contests=(c_mid_own,),
+            units=(_unit("f2:u1", (VoteRow(1, 100),)),),
+        ),
+        references=(_ref("ltw-2021", date(2021, 5, 2), 0),),
+    )
+    e3 = replace(
+        helpers.make_election(
+            "ltw-2025",
+            kind="state",
+            election_date=date(2025, 5, 4),
+            contests=(c_full,),
+            units=(_unit("f3:u1", (VoteRow(1, 80), VoteRow(2, 20))),),
+        ),
+        references=(_ref("ltw-2025", date(2025, 5, 4), 80),),
+    )
+    data = prepare_wahlen_data(
+        release=helpers.test_release,
+        area=helpers.invented_area,
+        elections=(e1, e2, e3),
+        places_config=_places_cfg(),
+        party_registry=_registry(),
+    )
+    hist = get_history(data, helpers.invented_ars, "state")
+    wahlen_validator.validate(
+        "getHistory", f"/v1/elections/{helpers.invented_ars}/history/state", hist
+    )
+    ref_gam = next(s for s in hist["reference_series"][0]["series"] if s["party"]["key"] == "gamma")
+    assert [p["election"] for p in ref_gam["points"]] == ["ltw-2017", "ltw-2025"]
+    assert ref_gam["points"][1]["joined"] is False
+    assert ref_gam["points"][1]["break_code"] == "no_votes_or_absent"

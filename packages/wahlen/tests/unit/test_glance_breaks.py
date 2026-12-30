@@ -10,6 +10,7 @@ import pytest
 
 from malenter.freeze import ContractValidator
 from wahlen._anomaly_texts import previous_election_refusal_reason
+from wahlen._answers_contest import serialize_contest
 from wahlen._answers_series_cmp import classify_line_break, reconcile_reference_breaks
 from wahlen._references_series import REASON_REFERENCE_OMITTED_TO_MATCH_AREA
 from wahlen.answers import get_place, prepare_wahlen_data
@@ -20,9 +21,11 @@ from wahlen.math_rules import (
     REASON_CURR_UNKNOWN_BASIS,
     REASON_DIFFERENT_BASIS,
     REASON_DIFFERENT_KIND,
+    REASON_FIRST_ELECTION,
     REASON_INCLUDED_WITH_POSTAL,
     REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
     REASON_JOINT_POSTAL,
+    REASON_MISSING_CONTEST,
     REASON_MISSING_ELECTION_BETWEEN,
     REASON_MIXED_POSTAL_WITHOUT_POSTAL,
     REASON_OTHER_MUNICIPALITY_POSTAL,
@@ -31,9 +34,10 @@ from wahlen.math_rules import (
     REASON_UNKNOWN_BASIS,
     comparison_refusal_with_code,
 )
-from wahlen.model import Basis, BilingualText, ContestRow, GapDef
+from wahlen.model import Basis, BilingualText, ContestRow, GapDef, OptionRow
 from wahlen.parties import PartyIdentity, build_party_registry
 from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
+from wahlen.prepare import AggContest, AggOption
 from wahlen.references import (
     ReferenceAreaDef,
     ReferenceBasisInput,
@@ -487,3 +491,64 @@ def test_reference_line_on_same_basis_across_missing_point_keeps_missing_electio
     ]
     assert ref_alp["points"][1]["joined"] is False
     assert ref_alp["points"][1]["break_code"] == "missing_election"
+
+
+def test_multiple_intervening_elections_missing_contest_in_one_is_missing_election() -> None:
+    """If any intervening election lacks the contest, break_code is missing_election, not absent."""
+    s_2013 = SeriesElectionSlice("e1", "federal", date(2013, 9, 22), "all", "second_vote", {}, {})
+    s_2025 = SeriesElectionSlice("e4", "federal", date(2025, 2, 23), "all", "second_vote", {}, {})
+    d_2017 = date(2017, 9, 24)
+    d_2021 = date(2021, 9, 26)
+    joined, _, code = classify_line_break(
+        prev=s_2013,
+        curr=s_2025,
+        prev_basis="all",
+        curr_basis="all",
+        all_dates_of_kind=(s_2013.election_date, d_2017, d_2021, s_2025.election_date),
+        gaps=(),
+        unresolved_dates=(),
+        place_break=None,
+        contest="second_vote",
+        contest_dates=frozenset({s_2013.election_date, d_2017, s_2025.election_date}),
+    )
+    assert joined is False
+    assert code == "missing_election"
+
+
+def test_serialize_contest_uses_missing_contest_change_refusal_for_group_only_contest() -> None:
+    """When previous election lacks the contest and only group options exist, reason names missing contest."""
+    group_opt = OptionRow(
+        position=1,
+        printed_name="Übrige",
+        printed_short="Übrige",
+        kind="group",
+        source_column="Übrige",
+    )
+    agg = AggContest(
+        contest=ContestRow(kind="second_vote", position=1, options=(group_opt,)),
+        leads=True,
+        basis="all",
+        turnout={
+            "basis": "all",
+            "entitled": 100,
+            "voters": 80,
+            "valid": 80,
+            "invalid": 0,
+            "turnout_percent": 80.0,
+            "turnout_of_100": 80,
+        },
+        valid=80,
+        options=(AggOption(option=group_opt, party_key=None, votes=80, share_percent=100.0),),
+        by_party={},
+    )
+    out = serialize_contest(
+        agg,
+        area_name="Musterhausen",
+        prev_slug="wahl-2021",
+        prev_contest=None,
+        refusal=None,
+        missing_prev_reason=REASON_FIRST_ELECTION,
+        include_against=True,
+    )
+    assert out["findings"]["change_state"] == "not_compared"
+    assert out["findings"]["change_reason"] == REASON_MISSING_CONTEST.to_dict()
