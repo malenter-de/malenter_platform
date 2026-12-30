@@ -258,7 +258,7 @@ test("R2-F8: place CSV always includes a basis column and mixed-basis table/CSV 
 	assert.equal(mixedModel.table.hasMixedBases, true);
 	assert.deepEqual(
 		mixedModel.table.columns.map((c) => c.basisLabel),
-		["Urne und Brief", "an der Urne gezählt", "an der Urne gezählt"],
+		["Wahllokal und Brief", "im Wahllokal gezählt", "im Wahllokal gezählt"],
 	);
 	const mixedCsv = decodeURIComponent(mixedModel.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(mixedCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);

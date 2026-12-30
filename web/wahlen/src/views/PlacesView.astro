@@ -44,6 +44,7 @@ if (detailsBySlug) {
 			placesFindings: pf,
 			locale,
 			termTracker,
+			electionSlug: ref.slug,
 		});
 		if (sent) {
 			latestPlacesSentence = sent;
@@ -66,7 +67,7 @@ const trailItems = [
 		<header class="page-head">
 			<h1 class="display-xl">{heading}</h1>
 			{latestPlacesSentence ? (
-				<p class="wa-finding" data-places-overview-finding data-finding-key="places-overview:latest">
+				<p class="wa-finding" data-places-overview-finding data-finding-key={latestPlacesSentence.findingKey}>
 					{latestPlacesTitle && <strong>{`${latestPlacesTitle}: `}</strong>}
 					<SentenceText sentence={latestPlacesSentence} />
 				</p>

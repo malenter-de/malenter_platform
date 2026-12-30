@@ -182,7 +182,7 @@ test("M4 Req 8-9: One election pages render bars, turnout + invalid votes, chang
 	assert.match(partyRowsBlock, /\bneu\b/, "missing BSW new-party marker in unified party rows");
 
 	const placesBlock = btwHtml.match(/data-places-section[\s\S]*?<\/section>/)?.[0] ?? "";
-	assert.ok(placesBlock.includes("Erlenhagen, Urne"), "missing yardstick label");
+	assert.ok(placesBlock.includes("Erlenhagen, Wahllokal"), "missing yardstick label");
 	assert.ok(placesBlock.includes("Oberdorf") && placesBlock.includes("32,0\u00A0%"), "missing Oberdorf figure");
 	assert.ok(placesBlock.includes("Briefwahlbezirk I") && placesBlock.includes("Briefwahlbezirk II"), "missing postal");
 

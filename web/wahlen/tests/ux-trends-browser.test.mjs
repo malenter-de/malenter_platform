@@ -212,7 +212,7 @@ test("Req 4, 5, 8: findings sentences, 2-election sentence, < 3 comparisons hide
 	assert.match(histMeta.snap, /1953.*2025/);
 	assert.match(histMeta.refDiff, /Deutschland/);
 	assert.match(histMeta.refArea, /Deutschland.*CDU\/CSU/);
-	assert.match(histMeta.refBasis, /Urne und Brief/);
+	assert.match(histMeta.refBasis, /Wahllokal und Brief/);
 	assert.equal(histMeta.hasEndedInTable, true);
 
 	// 2. 2-election kind (/verlauf/europa/): zero panels, one sentence naming 2019 & 2024

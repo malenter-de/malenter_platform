@@ -307,8 +307,8 @@ test("M5: ballot-box exception text matches Concept §5 wording in DE and EN", a
 		`M5 DE: expected Concept §5 consequence sentence, got "${deText}"`,
 	);
 	assert.ok(
-		deText.includes("Beispiel: Die CDU hat in ganz Erlenhagen 29,2 % im Wahllokal und 31,0 % mit Briefwahl."),
-		`M5 DE: expected Concept §5 example sentence with article, got "${deText}"`,
+		deText.includes("Beispiel CDU: in ganz Erlenhagen 29,2 % im Wahllokal und 31,0 % mit Briefwahl."),
+		`M5 DE: expected article-free Concept §5 example sentence, got "${deText}"`,
 	);
 
 	const enHtml = await readFile(path.join(distDir, "en/election/bundestagswahl-2025/index.html"), "utf8");
@@ -320,8 +320,8 @@ test("M5: ballot-box exception text matches Concept §5 wording in DE and EN", a
 		`M5 EN: expected Concept §5 lead, got "${enText}"`,
 	);
 	assert.ok(
-		enText.includes("Example: across Erlenhagen the CDU has 29.2% at polling stations and 31.0% with postal votes."),
-		`M5 EN: expected Concept §5 example sentence, got "${enText}"`,
+		enText.includes("Example (CDU): across Erlenhagen, 29.2% at polling stations and 31.0% with postal votes."),
+		`M5 EN: expected article-free Concept §5 example sentence, got "${enText}"`,
 	);
 });
 

@@ -79,7 +79,7 @@ test("M1: counting exception stands once per resident page above governed findin
 					d.replaceWith(sum ? sum.cloneNode(true) : document.createTextNode(""));
 				}
 			}
-			const basisRe = /Urne|Wahllokal|ballot.box|polling.station|Zählgrundlage|gezählt/i;
+			const basisRe = /Urne|Wahllokal|ballot.box|polling.station/i;
 			const legacyRe = /\\bUrne\\w*|ballot.box/i;
 			const lines = main.innerText
 				.split("\\n")
@@ -415,8 +415,8 @@ test("L7 & /wahlen/ concept heading/lead: both controls >= 44 px and /wahlen/ sh
 	const enWahlen = await readFile(path.join(distDir, "en/elections/index.html"), "utf8");
 	assert.match(deWahlen, /<h1[^>]*>Alle Wahlen in Erlenhagen<\/h1>/);
 	assert.match(enWahlen, /<h1[^>]*>All elections in Erlenhagen<\/h1>/);
-	assert.match(deWahlen, /<p class="lead">[^<]*5 Wahlen von 2017 bis 2025/);
-	assert.match(enWahlen, /<p class="lead">[^<]*5 elections from 2017 to 2025/);
+	assert.match(deWahlen, /<p class="lead"[^>]*>[^<]*5 Wahlen von 2017 bis 2025/);
+	assert.match(enWahlen, /<p class="lead"[^>]*>[^<]*5 elections from 2017 to 2025/);
 
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");

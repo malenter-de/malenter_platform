@@ -20,42 +20,6 @@ export interface CountingBasisExamplePair {
 	readonly totalShare: string;
 }
 
-const DE_PARTY_ARTICLE: Readonly<Record<string, string>> = {
-	cdu: "Die",
-	csu: "Die",
-	spd: "Die",
-	afd: "Die",
-	fdp: "Die",
-	gruene: "Die",
-	linke: "Die",
-	bsw: "Das",
-	ssw: "Der",
-};
-
-const EN_PARTY_THE: ReadonlySet<string> = new Set(["cdu", "csu", "spd", "afd", "fdp", "gruene", "linke", "ssw"]);
-
-function formatExampleParty(pair: CountingBasisExamplePair, locale: Locale): { label: string; hasArticle: boolean } {
-	const name = pair.party;
-	const key = pair.partyKey ?? "";
-	if (locale === "de") {
-		if (/^(?:Die|Der|Das)\s+/i.test(name)) {
-			return { label: name, hasArticle: true };
-		}
-		const article = DE_PARTY_ARTICLE[key];
-		if (article) {
-			return { label: `${article} ${name}`, hasArticle: true };
-		}
-		return { label: name, hasArticle: false };
-	}
-	if (/^the\s+/i.test(name)) {
-		return { label: name, hasArticle: true };
-	}
-	if (EN_PARTY_THE.has(key)) {
-		return { label: `the ${name}`, hasArticle: true };
-	}
-	return { label: name, hasArticle: false };
-}
-
 export interface CountingBasisModel {
 	readonly basis: Basis;
 	readonly kind: CountingBasisKind;
@@ -100,6 +64,34 @@ export function extractBallotBoxExamplePair(
 		ballotBoxShare: formatSharePercent(bbOpt.share_percent, bbOpt.votes, locale),
 		totalShare: formatSharePercent(strongest.share_percent, strongest.votes, locale),
 	};
+}
+
+/**
+ * Build the hoisted CountingBasisModel for a single contest when its basis
+ * departs from normal (`basis !== "all"`), so it renders above the first
+ * finding sentence or figure it governs. Returns null when normal.
+ */
+export function buildHoistedContestBasis(params: {
+	readonly contest: ContestResult | null | undefined;
+	readonly detail: ElectionDetail;
+	readonly locale: Locale;
+	readonly termTracker?: PageTermTracker;
+}): CountingBasisModel | null {
+	const { contest, detail, locale, termTracker } = params;
+	if (!contest || contest.turnout.basis === "all") return null;
+	const referenceAreaNames = detail.references
+		.filter((ref) =>
+			contest.options.some((o) => o.against?.some((a) => a.area_key === ref.area.key && a.share_percent !== null)),
+		)
+		.map((ref) => ref.area.name[locale]);
+	return buildCountingBasisModel({
+		basis: contest.turnout.basis,
+		municipalityName: detail.area.name,
+		referenceAreaNames,
+		examplePair: extractBallotBoxExamplePair(detail, contest, locale),
+		locale,
+		termTracker,
+	});
 }
 
 export function buildCountingBasisModel(params: {
@@ -152,17 +144,14 @@ export function buildCountingBasisModel(params: {
 						areas: joinList([municipalityName, ...referenceAreaNames], locale),
 					})
 				: fill(b.textBallotBoxTail, { areas: municipalityName });
-		const example = (() => {
-			if (!examplePair) return b.textBallotBoxDiffFallback;
-			const formatted = formatExampleParty(examplePair, locale);
-			const tpl = formatted.hasArticle ? b.textBallotBoxExample : b.textBallotBoxExamplePlain;
-			return fill(tpl, {
-				municipality: municipalityName,
-				party: formatted.label,
-				ballotBoxShare: examplePair.ballotBoxShare,
-				totalShare: examplePair.totalShare,
-			});
-		})();
+		const example = examplePair
+			? fill(b.textBallotBoxExample, {
+					municipality: municipalityName,
+					party: examplePair.party,
+					ballotBoxShare: examplePair.ballotBoxShare,
+					totalShare: examplePair.totalShare,
+				})
+			: b.textBallotBoxDiffFallback;
 		explanation = `${lead} ${tail} ${example}`;
 	} else if (basis === "without_postal") {
 		kind = "ballot_box";

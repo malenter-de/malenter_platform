@@ -5,6 +5,7 @@
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionRef, History, PlaceList } from "../../lib/api/client.ts";
 import type { MarkerShape } from "../../lib/chart-types.ts";
+import { buildHoistedContestBasis } from "../../lib/counting-basis.ts";
 import { buildContestSentences } from "../../lib/finding-sentences.ts";
 import { formatIsoDate } from "../../lib/format.ts";
 import { contestDisplayLabel, electionPath, pickLeadingContestIndex, placePath, placesPath } from "../../lib/pages.ts";
@@ -12,6 +13,7 @@ import { buildPartyRowsModel } from "../../lib/party-rows-models.ts";
 import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
+import CountingBasis from "../CountingBasis.svelte";
 import PartyRows from "../PartyRows.svelte";
 import SeatsSummary from "../SeatsSummary.svelte";
 import SentenceText from "../SentenceText.svelte";
@@ -53,6 +55,14 @@ const contestBadgeLabel =
 		: null;
 const contestBadgeSegments = contestBadgeLabel ? annotateTextWithTerms(contestBadgeLabel, termTracker) : undefined;
 
+const hoistedBasisModel = buildHoistedContestBasis({
+	contest: latestContest,
+	detail: latestDetail,
+	locale,
+	termTracker,
+});
+const hoistedGovernsBallotBox = Boolean(hoistedBasisModel?.visible && hoistedBasisModel.kind === "ballot_box");
+
 const sentences = latestContest
 	? buildContestSentences({
 			findings: latestContest.findings,
@@ -62,6 +72,10 @@ const sentences = latestContest
 			references: latestDetail.references,
 			locale,
 			termTracker,
+			omitBasisPhrase: hoistedGovernsBallotBox,
+			areaKey: latestDetail.area.ars,
+			electionSlug: latestRef.slug,
+			contestKind: latestContest.kind,
 		})
 	: null;
 
@@ -78,6 +92,7 @@ const partyRowsModel = latestContest
 			locale,
 			detail: latestDetail,
 			termTracker,
+			skipBasisBoxTerms: Boolean(hoistedBasisModel?.visible),
 		})
 	: null;
 
@@ -135,20 +150,22 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 		</div>
 	</div>
 
+	{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
+
 	{sentences && (sentences.headline || sentences.turnout || sentences.against.length > 0) && (
 		<div class="latest-findings" data-home-findings>
 			{sentences.headline && (
-				<p class="wa-finding" data-finding-key={`election-headline:${latestRef.slug}`}>
+				<p class="wa-finding" data-finding-key={sentences.headline.findingKey}>
 					<SentenceText sentence={sentences.headline} />
 				</p>
 			)}
 			{sentences.turnout && (
-				<p class="wa-finding" data-home-turnout data-finding-key={`election-turnout:${latestRef.slug}`}>
+				<p class="wa-finding" data-home-turnout data-finding-key={sentences.turnout.findingKey}>
 					<SentenceText sentence={sentences.turnout} />
 				</p>
 			)}
-			{sentences.against.map((sent, idx) => (
-				<p class="wa-finding" data-home-against-finding data-finding-key={`election-against:${latestRef.slug}:${idx}`}>
+			{sentences.against.map((sent) => (
+				<p class="wa-finding" data-home-against-finding data-finding-key={sent.findingKey}>
 					<SentenceText sentence={sent} />
 				</p>
 			))}
@@ -156,7 +173,7 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 	)}
 
 	{partyRowsModel ? (
-		<PartyRows model={partyRowsModel} locale={locale} dataLang={dataLang} />
+		<PartyRows model={partyRowsModel} locale={locale} showBasisBox={!hoistedBasisModel?.visible} dataLang={dataLang} />
 	) : latestDetail.seats ? (
 		<SeatsSummary
 			seats={latestDetail.seats}

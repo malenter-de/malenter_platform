@@ -419,8 +419,8 @@ test("Review 2 L3: a later election counted only at the ballot box is reported o
 	};
 
 	for (const [locale, pctText, bbPhrase] of [
-		["de", "31,2", "an der Urne"],
-		["en", "31.2", "ballot box"],
+		["de", "31,2", "im Wahllokal"],
+		["en", "31.2", "polling station"],
 	]) {
 		const home = buildHomeTurnoutSummary(th, locale, { catalogue });
 		assert.ok(

@@ -168,7 +168,7 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 	const csvHref = btw25Html.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1];
 	assert.ok(csvHref, "Expected CSV data URI on bundestagswahl-2025");
 	const csvText = decodeURIComponent(csvHref.slice("data:text/csv;charset=utf-8,".length));
-	assert.match(csvText, /Erlenhagen, Urne/);
+	assert.match(csvText, /Erlenhagen, Wahllokal/);
 	assert.match(csvText, /Oberdorf/);
 	assert.match(csvText, /Briefwahlbezirk I/);
 	assert.match(csvText, /Briefwahlbezirk II/);

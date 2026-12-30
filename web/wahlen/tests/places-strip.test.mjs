@@ -37,7 +37,11 @@ test("buildPlacesStripModel compares ballot-box places strictly against ballot_b
 	assert.equal("summaryItems" in model.places[0], false, "L2: dead summaryItems must be removed from StripPlaceOption");
 	assert.equal(model.countingBasis.kind, "ballot_box");
 	assert.ok(model.sentence, "Headline leader sentence comes from places_findings");
-	assert.match(model.sentence.plainText, /an der Urne/);
+	assert.doesNotMatch(
+		model.sentence.plainText,
+		/an der Urne|im Wahllokal/,
+		"CountingBasis box above strip governs the sentence, so sentence drops ballot-box phrase",
+	);
 	assert.ok(model.rows[0].lowestText?.startsWith("niedrigster:"));
 	assert.ok(model.rows[0].highestText?.startsWith("höchster:"));
 	assert.equal(model.tableFoldLabel, "Alle Orte als Tabelle, mit Wahlbezirken");

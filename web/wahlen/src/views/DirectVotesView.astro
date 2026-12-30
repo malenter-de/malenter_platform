@@ -10,10 +10,9 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, DirectVotes } from "../lib/api/client.ts";
-import { buildDirectVotesViewModel } from "../lib/direct-votes-models.ts";
-import { formatIsoDate } from "../lib/format.ts";
+import { buildDirectVotesSourceSummary, buildDirectVotesViewModel } from "../lib/direct-votes-models.ts";
 import { directVotesPath, homePath } from "../lib/pages.ts";
-import { urlHost } from "../lib/portal-config.ts";
+import type { ReleasePublisherIndex } from "../lib/source-publishers.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -23,91 +22,16 @@ interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
 	directVotes: DirectVotes;
+	publisherIndex?: ReleasePublisherIndex;
 }
 
-const { locale, catalogue, directVotes } = Astro.props;
+const { locale, catalogue, directVotes, publisherIndex } = Astro.props;
 const t = copy[locale];
 const dv = t.directVotes;
 const dataLang = locale === "de" ? undefined : "de";
 const vm = buildDirectVotesViewModel(directVotes, catalogue, locale);
 const termTracker = createPageTermTracker(locale, "direct-votes");
-
-interface DirectVoteSourceEntry {
-	readonly title: string;
-	readonly label: string;
-	readonly href: string;
-	readonly aria: string;
-	readonly checkedFormatted: string | null;
-}
-
-const allCheckedIsos: string[] = [];
-const sourceEntries: DirectVoteSourceEntry[] = [];
-const seenSourceKeys = new Set<string>();
-const addSource = (title: string, label: string, href: string, aria: string, checkedFormatted: string | null) => {
-	const key = `${title}|${href}`;
-	if (seenSourceKeys.has(key)) return;
-	seenSourceKeys.add(key);
-	sourceEntries.push({ title, label, href, aria, checkedFormatted });
-};
-
-for (const v of directVotes.votes) {
-	if (v.checked_on) allCheckedIsos.push(v.checked_on);
-}
-for (const p of directVotes.petitions) {
-	if (p.checked_on) allCheckedIsos.push(p.checked_on);
-}
-for (const r of directVotes.rules) {
-	if (r.checked_on) allCheckedIsos.push(r.checked_on);
-}
-
-for (const vote of vm.votes) {
-	for (const res of vote.results) {
-		addSource(
-			`${vote.title} (${res.areaName})`,
-			res.sourceOpenLabel,
-			res.sourceUrl,
-			`${res.sourceOpenLabel} (${res.areaName})`,
-			vote.checkedOnFormatted,
-		);
-	}
-	if (vote.sourceUrl && vote.sourceOpenLabel) {
-		addSource(
-			vote.title,
-			vote.sourceOpenLabel,
-			vote.sourceUrl,
-			`${vote.sourceOpenLabel} (${vote.year})`,
-			vote.checkedOnFormatted,
-		);
-	}
-}
-for (const pet of vm.petitions) {
-	addSource(
-		pet.title,
-		pet.sourceOpenLabel,
-		pet.sourceUrl,
-		`${pet.sourceOpenLabel} (${pet.title})`,
-		pet.checkedOnFormatted,
-	);
-}
-for (const rule of vm.rules) {
-	addSource(rule.title, rule.sourceOpenLabel, rule.sourceUrl, rule.sourceOpenLabel, rule.checkedOnFormatted);
-}
-
-let oldestCheckedIso = "";
-let newestCheckedIso = "";
-for (const iso of allCheckedIsos) {
-	if (!oldestCheckedIso || iso < oldestCheckedIso) oldestCheckedIso = iso;
-	if (!newestCheckedIso || iso > newestCheckedIso) newestCheckedIso = iso;
-}
-const checkedSummaryLabel = !oldestCheckedIso
-	? null
-	: oldestCheckedIso === newestCheckedIso
-		? fill(dv.checkedOn, { date: formatIsoDate(oldestCheckedIso, locale) })
-		: fill(t.dates.checkedRange, {
-				from: formatIsoDate(oldestCheckedIso, locale),
-				to: formatIsoDate(newestCheckedIso, locale),
-			});
-const sourceHosts = [...new Set(sourceEntries.map((entry) => urlHost(entry.href)))];
+const sourceSummary = buildDirectVotesSourceSummary(directVotes, vm, locale, publisherIndex);
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -314,12 +238,17 @@ const trailItems = [
 	</section>
 )}
 
-{sourceEntries.length > 0 && (
+{sourceSummary.entries.length > 0 && (
 	<section class="section">
 		<div class="wrap">
-			<SourceNotice publishersOverride={sourceHosts} summaryNote={checkedSummaryLabel} locale={locale}>
+			<SourceNotice
+				publishersOverride={sourceSummary.sourcePublishers}
+				summaryNote={sourceSummary.checkedSummaryLabel}
+				releaseLicence={directVotes.release.licence}
+				locale={locale}
+			>
 				<ul slot="after-files" class="dv-sources-list">
-					{sourceEntries.map((entry) => (
+					{sourceSummary.entries.map((entry) => (
 						<li class="dv-source-item">
 							<span class="dv-source-title">{entry.title}</span>
 							{entry.checkedFormatted && (

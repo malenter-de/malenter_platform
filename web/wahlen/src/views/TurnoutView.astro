@@ -36,9 +36,12 @@ const termTracker = createPageTermTracker(locale, "turnout");
 const model = buildTurnoutViewModel(turnoutHistory, catalogue, locale, detailsBySlug, termTracker);
 const publishedKinds = publishedElectionKinds(catalogue);
 const heading = fill(t.turnout.heading, { municipality: catalogue.area.name });
-const sentenceSegments = model.sentences.map((s) => annotateTextWithTerms(s, termTracker));
+const sentenceItems = model.sentenceItems.map((item) => ({
+	findingKey: item.findingKey,
+	segments: annotateTextWithTerms(item.text, termTracker),
+}));
 const fallbackLeadSegments =
-	sentenceSegments.length === 0 ? annotateTextWithTerms(t.turnout.lead, termTracker) : undefined;
+	sentenceItems.length === 0 ? annotateTextWithTerms(t.turnout.lead, termTracker) : undefined;
 const omittedNoteSegments = model.omittedTurnoutNotes.map((note) => annotateTextWithTerms(note, termTracker));
 const postalLeadSegments = annotateTextWithTerms(t.turnout.postalLead, termTracker);
 
@@ -57,11 +60,11 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 
 		<div class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			{sentenceSegments.length > 0 ? (
+			{sentenceItems.length > 0 ? (
 				<div class="turnout-sentences" data-turnout-sentences>
-					{sentenceSegments.map((segments, idx) => (
-						<p class="wa-finding turnout-sentence" data-finding-key={`turnout-sentence:${idx}`}>
-							<TermText {segments} />
+					{sentenceItems.map((item) => (
+						<p class="wa-finding turnout-sentence" data-finding-key={item.findingKey}>
+							<TermText segments={item.segments} />
 						</p>
 					))}
 				</div>
@@ -241,7 +244,9 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 			</section>
 		)}
 
-		{turnoutHistory.sources.length > 0 && <SourceNotice sources={turnoutHistory.sources} locale={locale} />}
+		{turnoutHistory.sources.length > 0 && (
+			<SourceNotice sources={turnoutHistory.sources} releaseLicence={catalogue.release.licence} locale={locale} />
+		)}
 	</div>
 </section>
 

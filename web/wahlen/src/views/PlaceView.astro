@@ -31,6 +31,7 @@ import type {
 	PlaceList,
 	Source,
 } from "../lib/api/client.ts";
+import { buildHoistedContestBasis } from "../lib/counting-basis.ts";
 import { buildPlaceResultSentences, buildPlaceTurnoutParagraph } from "../lib/finding-sentences.ts";
 import { formatCount, isoYear } from "../lib/format.ts";
 import { distinctSeriesContests, seriesContestNotes, homePath, placePath, placesPath } from "../lib/pages.ts";
@@ -140,6 +141,16 @@ const isDefaultActiveKind = resolvedKind === defaultKind;
 // Annotate running text strictly in DOM order so glossary first-use linking stays exact.
 const entitledMetaSegments = entitledMetaLine ? annotateTextWithTerms(entitledMetaLine, termTracker) : undefined;
 
+const hoistedBasisModel = latestResult
+	? buildHoistedContestBasis({
+			contest: latestResult.placeContest,
+			detail: latestResult.detail,
+			locale,
+			termTracker,
+		})
+	: null;
+const hoistedGovernsBallotBox = Boolean(hoistedBasisModel?.visible && hoistedBasisModel.kind === "ballot_box");
+
 const latestSentences = latestResult
 	? buildPlaceResultSentences({
 			electionTitle: latestResult.detail.election.title[locale],
@@ -152,6 +163,10 @@ const latestSentences = latestResult
 			references: latestResult.detail.references,
 			locale,
 			termTracker,
+			omitBasisPhrase: hoistedGovernsBallotBox,
+			placeSlug: placeDetail.slug,
+			electionSlug: latestResult.detail.election.slug,
+			contestKind: latestResult.placeContest.kind,
 		})
 	: null;
 
@@ -169,6 +184,7 @@ const latestPartyRowsModel = latestResult
 			isPlaceResult: true,
 			detail: latestResult.detail,
 			termTracker,
+			skipBasisBoxTerms: Boolean(hoistedBasisModel?.visible),
 		})
 	: null;
 
@@ -178,6 +194,7 @@ const latestTurnoutParagraph = latestResult
 			oneVoteMatters: latestResult.placeContest.findings?.one_vote_matters ?? false,
 			locale,
 			termTracker,
+			omitBasisPhrase: hoistedGovernsBallotBox,
 		})
 	: null;
 
@@ -192,8 +209,13 @@ const trendModel = resolvedKind
 			detailsBySlug,
 			locale,
 			termTracker,
+			governedByBasisKind: hoistedBasisModel?.visible ? hoistedBasisModel.kind : null,
 		})
 	: null;
+const showTrendBasisBox = Boolean(
+	trendModel?.countingBasis.visible &&
+		(!hoistedBasisModel?.visible || trendModel.countingBasis.kind !== hoistedBasisModel.kind),
+);
 
 const trendHeading = trendModel
 	? `${
@@ -293,24 +315,22 @@ const placeChangesTable =
 			</nav>
 		)}
 
+		{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
+
 		{latestSentences && (latestSentences.lead || latestSentences.change || latestSentences.against.length > 0) && (
 			<div class="place-findings" data-place-findings>
 				{latestSentences.lead && (
-					<p class="wa-finding" data-finding-key={`place-lead:${placeDetail.slug}:${resolvedKind ?? "default"}`}>
+					<p class="wa-finding" data-finding-key={latestSentences.lead.findingKey}>
 						<SentenceText sentence={latestSentences.lead} />
 					</p>
 				)}
 				{latestSentences.change && (
-					<p class="wa-finding" data-finding-key={`place-change:${placeDetail.slug}:${resolvedKind ?? "default"}`}>
+					<p class="wa-finding" data-finding-key={latestSentences.change.findingKey}>
 						<SentenceText sentence={latestSentences.change} />
 					</p>
 				)}
-				{latestSentences.against.map((sent, idx) => (
-					<p
-						class="wa-finding"
-						data-place-against-finding
-						data-finding-key={`place-against:${placeDetail.slug}:${resolvedKind ?? "default"}:${idx}`}
-					>
+				{latestSentences.against.map((sent) => (
+					<p class="wa-finding" data-place-against-finding data-finding-key={sent.findingKey}>
 						<SentenceText sentence={sent} />
 					</p>
 				))}
@@ -320,7 +340,12 @@ const placeChangesTable =
 		{latestResult && latestPartyRowsModel && (
 			<section class="chart-card arbo-surface" data-place-latest-result={latestResult.detail.election.slug}>
 				<h2 class="display-md">{latestResult.detail.election.title[locale]}</h2>
-				<PartyRows model={latestPartyRowsModel} locale={locale} dataLang={dataLang} />
+				<PartyRows
+					model={latestPartyRowsModel}
+					locale={locale}
+					showBasisBox={!hoistedBasisModel?.visible}
+					dataLang={dataLang}
+				/>
 				{latestTurnoutParagraph && (
 					<p class="pr-note tnum" data-place-turnout-note>
 						<SentenceText sentence={latestTurnoutParagraph} />
@@ -338,16 +363,18 @@ const placeChangesTable =
 			<section id="compare-heading" class="chart-card arbo-surface" data-place-series-card>
 				<h2 class="display-md">{trendHeading}</h2>
 
+				{(showTrendBasisBox || (!hoistedBasisModel?.visible && trendModel.countingBasis.extraNotes.length > 0)) && (
+					<CountingBasis
+						model={showTrendBasisBox ? trendModel.countingBasis : { ...trendModel.countingBasis, visible: false }}
+					/>
+				)}
+
 				{(trendModel.findingsSentences.led ||
 					(!latestResult && trendModel.findingsSentences.snapshots) ||
 					trendModel.findingsSentences.referenceDifferences.length > 0) && (
 					<div class="place-trend-findings" data-place-trend-findings>
 						{trendModel.findingsSentences.led && (
-							<p
-								class="wa-finding"
-								data-place-trend-led
-								data-finding-key={`series-led:${resolvedKind ?? "default"}:${placeDetail.slug}`}
-							>
+							<p class="wa-finding" data-place-trend-led data-finding-key={trendModel.findingsSentences.led.findingKey}>
 								<SentenceText sentence={trendModel.findingsSentences.led} />
 							</p>
 						)}
@@ -355,24 +382,18 @@ const placeChangesTable =
 							<p
 								class="wa-finding"
 								data-place-trend-snapshot
-								data-finding-key={`series-snapshots:${resolvedKind ?? "default"}:${placeDetail.slug}`}
+								data-finding-key={trendModel.findingsSentences.snapshots.findingKey}
 							>
 								<SentenceText sentence={trendModel.findingsSentences.snapshots} />
 							</p>
 						)}
-						{trendModel.findingsSentences.referenceDifferences.map((sent, idx) => (
-							<p
-								class="wa-finding"
-								data-place-trend-ref-diff
-								data-finding-key={`place-series-ref:${placeDetail.slug}:${resolvedKind ?? "default"}:${idx}`}
-							>
+						{trendModel.findingsSentences.referenceDifferences.map((sent) => (
+							<p class="wa-finding" data-place-trend-ref-diff data-finding-key={sent.findingKey}>
 								<SentenceText sentence={sent} />
 							</p>
 						))}
 					</div>
 				)}
-
-				{!latestPartyRowsModel?.countingBasis.visible && <CountingBasis model={trendModel.countingBasis} />}
 
 				{contestNotes.length > 0 && (
 					<div class="place-kind-notes" data-place-kind-notes>
@@ -404,11 +425,19 @@ const placeChangesTable =
 						))}
 					</div>
 				)}
-				<p class="wa-finding place-few-note" data-few-elections-sentence>
+				<p
+					class="wa-finding place-few-note"
+					data-few-elections-sentence
+					data-finding-key={trendModel.fewElectionsSentence.findingKey}
+				>
 					<SentenceText sentence={trendModel.fewElectionsSentence} />
 				</p>
-				{trendModel.fewElectionReasons.map((item) => (
-					<p class="wa-finding place-few-note" data-few-elections-reason>
+				{trendModel.fewElectionReasons.map((item, idx) => (
+					<p
+						class="wa-finding place-few-note"
+						data-few-elections-reason
+						data-finding-key={`finding:${placeDetail.slug}:${resolvedKind ?? "default"}:few_reason:${idx}`}
+					>
 						{item.segments ? <TermText segments={item.segments} /> : item.text}
 					</p>
 				))}
@@ -517,7 +546,9 @@ const placeChangesTable =
 			</details>
 		)}
 
-		{shownSources.length > 0 && <SourceNotice sources={shownSources} locale={locale} />}
+		{shownSources.length > 0 && (
+			<SourceNotice sources={shownSources} releaseLicence={catalogue.release.licence} locale={locale} />
+		)}
 
 		{membershipRows.length > 0 && (
 			<PlaceMembershipFold
@@ -536,22 +567,18 @@ const placeChangesTable =
 .place-stack {
 	gap: clamp(0.85rem, 2vw, 1.15rem);
 }
-
 .place-trend-findings {
 	display: grid;
 	gap: 0.25rem;
 }
-
 .place-few-note {
 	font-size: 0.96rem;
 }
-
 .place-fold-card {
 	background: var(--surface);
 	min-width: 0;
 	max-width: 100%;
 }
-
 .place-fold-body {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -559,11 +586,9 @@ const placeChangesTable =
 	padding-top: 0.65rem;
 	min-width: 0;
 }
-
 .place-fold-body > * {
 	min-width: 0;
 }
-
 .place-fold-lead {
 	margin: 0;
 	font-size: 0.88rem;

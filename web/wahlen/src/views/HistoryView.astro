@@ -112,6 +112,9 @@ const hasFindingSentences = Boolean(
 		trendModel.findingsSentences.snapshots ||
 		trendModel.findingsSentences.referenceDifferences.length > 0,
 );
+const hoistHistoryBasis = Boolean(
+	trendModel.countingBasis.visible && (trendModel.panels.length > 0 || trendModel.isFewElections),
+);
 const fallbackLeadSegments = !hasFindingSentences ? annotateTextWithTerms(t.history.lead, termTracker) : undefined;
 
 const changesTable = buildHistoryChangesTableModel({
@@ -135,20 +138,29 @@ const gaps = history.gaps.map((g) => ({
 
 		<div class="page-head">
 			<h1 class="display-xl">{heading}</h1>
+			{hoistHistoryBasis && <CountingBasis model={{ ...trendModel.countingBasis, extraNotes: [] }} />}
 			{hasFindingSentences ? (
 				<div class="history-findings" data-history-findings>
 					{trendModel.findingsSentences.led && (
-						<p class="wa-finding" data-history-led-finding data-finding-key={`series-led:${history.kind}`}>
+						<p
+							class="wa-finding"
+							data-history-led-finding
+							data-finding-key={trendModel.findingsSentences.led.findingKey}
+						>
 							<SentenceText sentence={trendModel.findingsSentences.led} />
 						</p>
 					)}
 					{trendModel.findingsSentences.snapshots && (
-						<p class="wa-finding" data-history-snapshot-finding data-finding-key={`series-snapshots:${history.kind}`}>
+						<p
+							class="wa-finding"
+							data-history-snapshot-finding
+							data-finding-key={trendModel.findingsSentences.snapshots.findingKey}
+						>
 							<SentenceText sentence={trendModel.findingsSentences.snapshots} />
 						</p>
 					)}
-					{trendModel.findingsSentences.referenceDifferences.map((sent, idx) => (
-						<p class="wa-finding" data-history-ref-diff-finding data-finding-key={`series-ref:${history.kind}:${idx}`}>
+					{trendModel.findingsSentences.referenceDifferences.map((sent) => (
+						<p class="wa-finding" data-history-ref-diff-finding data-finding-key={sent.findingKey}>
 							<SentenceText sentence={sent} />
 						</p>
 					))}
@@ -212,11 +224,19 @@ const gaps = history.gaps.map((g) => ({
 							))}
 						</div>
 					)}
-					<p class="wa-finding" data-few-elections-sentence data-finding-key={`series-few:${history.kind}`}>
+					<p
+						class="wa-finding"
+						data-few-elections-sentence
+						data-finding-key={trendModel.fewElectionsSentence.findingKey}
+					>
 						<SentenceText sentence={trendModel.fewElectionsSentence} />
 					</p>
-					{trendModel.fewElectionReasons.map((item) => (
-						<p class="wa-finding" data-few-elections-reason>
+					{trendModel.fewElectionReasons.map((item, idx) => (
+						<p
+							class="wa-finding"
+							data-few-elections-reason
+							data-finding-key={`finding:${catalogue.area.ars}:${history.kind}:few_reason:${idx}`}
+						>
 							{item.segments ? <TermText segments={item.segments} /> : item.text}
 						</p>
 					))}
@@ -226,7 +246,9 @@ const gaps = history.gaps.map((g) => ({
 				</>
 			) : trendModel.panels.length > 0 ? (
 				<>
-					<CountingBasis model={trendModel.countingBasis} />
+					<CountingBasis
+						model={hoistHistoryBasis ? { ...trendModel.countingBasis, visible: false } : trendModel.countingBasis}
+					/>
 					{contestNotes.length > 0 && (
 						<div class="history-notes" data-history-notes>
 							{contestNotes.map((note) => (
@@ -276,7 +298,9 @@ const gaps = history.gaps.map((g) => ({
 			</details>
 		)}
 
-		{history.sources.length > 0 && <SourceNotice sources={history.sources} locale={locale} />}
+		{history.sources.length > 0 && (
+			<SourceNotice sources={history.sources} releaseLicence={catalogue.release.licence} locale={locale} />
+		)}
 	</div>
 </section>
 

@@ -17,6 +17,7 @@ import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildCouncilViewModel, memberSinceLinkLabel } from "../lib/council-models.ts";
 import { formatCount } from "../lib/format.ts";
 import { councilPath, homePath } from "../lib/pages.ts";
+import type { ReleasePublisherIndex } from "../lib/source-publishers.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -28,14 +29,20 @@ interface Props {
 	council: Council;
 	municipalHistory?: History;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+	publisherIndex?: ReleasePublisherIndex;
 }
 
-const { locale, catalogue, council, municipalHistory, releasePartyMarkers } = Astro.props;
+const { locale, catalogue, council, municipalHistory, releasePartyMarkers, publisherIndex } = Astro.props;
 const t = copy[locale];
 const c = t.council;
 const dataLang = locale === "de" ? undefined : "de";
 const termTracker = createPageTermTracker(locale, "council");
-const vm = buildCouncilViewModel(council, catalogue, locale, { municipalHistory, releasePartyMarkers, termTracker });
+const vm = buildCouncilViewModel(council, catalogue, locale, {
+	municipalHistory,
+	releasePartyMarkers,
+	termTracker,
+	publisherIndex,
+});
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -63,7 +70,7 @@ const checkedSummaryNote = fill(t.dates.checkedOn, { date: vm.asOfFormatted });
 		<header class="council-header">
 			<h1 class="display-xl">{fill(c.heading, { municipality: vm.municipality })}</h1>
 			{vm.sentence && (
-				<p class="wa-finding" data-council-sentence data-finding-key="council:seats">
+				<p class="wa-finding" data-council-sentence data-finding-key={vm.sentence.findingKey}>
 					<SentenceText sentence={vm.sentence} />
 				</p>
 			)}
@@ -87,15 +94,12 @@ const checkedSummaryNote = fill(t.dates.checkedOn, { date: vm.asOfFormatted });
 
 			{vm.lostAllSeats.length > 0 && vm.previousYear && (
 				<p class="lost-seats-line tnum" data-council-lost-seats>
-					<span class="lost-seats-label">{fill(c.lostAllSeatsPrefix, { year: vm.previousYear })}</span>{" "}
-					{vm.lostAllSeats.map((grp, idx) => (
-						<>
-							{idx > 0 && ", "}
-							<span class="lost-seat-chip">
-								<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={11} />
-								<span lang={dataLang}>{fill(c.lostAllSeatsItem, { name: grp.name, seats: grp.seatsText })}</span>
-							</span>
-						</>
+					<span class="lost-seats-label">{fill(c.lostAllSeatsPrefix, { year: vm.previousYear })}</span>
+					{vm.lostAllSeats.map((grp) => (
+						<span class="lost-seat-chip">
+							<PartyShapeMark shape={grp.shape} colourClass={grp.colourClass} size={11} />
+							<span lang={dataLang}>{fill(c.lostAllSeatsItem, { name: grp.name, seats: grp.seatsText })}</span>
+						</span>
 					))}
 				</p>
 			)}
@@ -442,9 +446,10 @@ const checkedSummaryNote = fill(t.dates.checkedOn, { date: vm.asOfFormatted });
 		)}
 
 		<SourceNotice
-			publishersOverride={vm.sourceHosts}
+			publishersOverride={vm.sourcePublishers}
 			summaryNote={checkedSummaryNote}
 			summaryNoteTestAttr="council-as-of"
+			releaseLicence={council.release.licence}
 			locale={locale}
 		>
 			<ul slot="after-files" class="council-sources-list" data-council-source>

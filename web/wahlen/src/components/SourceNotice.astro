@@ -5,6 +5,7 @@ import { copy } from "../copy/index.ts";
 import type { Source } from "../lib/api/client.ts";
 import { urlHost } from "../lib/portal-config.ts";
 import { formatSourceLinkLabel, isArchiveHost, licenceSummary } from "../lib/source-links.ts";
+import LicenceLink from "../shared/LicenceLink.astro";
 import { fileNameFromUrl } from "../shared/licences.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -15,11 +16,20 @@ interface Props {
 	publishersOverride?: readonly string[];
 	summaryNote?: string | null;
 	summaryNoteTestAttr?: string;
+	releaseLicence?: string | null;
 	foldId?: string;
 	locale: Locale;
 }
 
-const { sources = [], publishersOverride, summaryNote = null, summaryNoteTestAttr, foldId, locale } = Astro.props;
+const {
+	sources = [],
+	publishersOverride,
+	summaryNote = null,
+	summaryNoteTestAttr,
+	releaseLicence = null,
+	foldId,
+	locale,
+} = Astro.props;
 const t = copy[locale].sources;
 const dataLang = locale === "de" ? undefined : "de";
 
@@ -57,7 +67,7 @@ const headingText = sources.length === 0 || allOfficial ? t.heading : t.headingM
 const hasBeforeSlot = Astro.slots.has("before-files");
 const hasAfterSlot = Astro.slots.has("after-files");
 const hasAlertSlot = Astro.slots.has("alert");
-const hasFoldContent = hasBeforeSlot || renderedSources.length > 0 || hasAfterSlot;
+const hasFoldContent = hasBeforeSlot || renderedSources.length > 0 || hasAfterSlot || Boolean(releaseLicence);
 ---
 
 <aside id="quelle" class="source-bar" data-source-notice aria-label={headingText}>
@@ -77,13 +87,21 @@ const hasFoldContent = hasBeforeSlot || renderedSources.length > 0 || hasAfterSl
 
 		{hasFoldContent && (
 			<details id={foldId} class="source-fold" data-sources-fold>
-				<summary class="wa-src-fold-sum">{t.foldTitle}</summary>
+				<summary class="wa-src-fold-sum">
+					<span class="wa-src-fold-text">{t.foldTitle}</span>
+				</summary>
 				<div class="source-fold-body">
 					{hasBeforeSlot && <slot name="before-files" />}
 					{renderedSources.length > 0 && (
 						<SourceNoticeList items={renderedSources} locale={locale} dataLang={dataLang} />
 					)}
 					{hasAfterSlot && <slot name="after-files" />}
+					{releaseLicence && (
+						<p class="source-release-licence" data-source-release-licence>
+							<span>{t.releaseLicenceLine}</span>{" "}
+							<LicenceLink id={releaseLicence} locale={locale} class="source-inline-link" />
+						</p>
+					)}
 				</div>
 			</details>
 		)}
@@ -130,14 +148,18 @@ const hasFoldContent = hasBeforeSlot || renderedSources.length > 0 || hasAfterSl
 	gap: 0.35rem;
 	width: fit-content;
 	max-width: 100%;
-	min-height: 2.25rem;
-	padding-block: 0.2rem;
+	min-height: var(--arbo-target);
+	padding-block: 0.25rem;
 	color: var(--blue);
 	font-weight: 580;
-	text-decoration: underline;
-	text-underline-offset: 0.2em;
+	text-decoration: none;
 	cursor: pointer;
 	list-style: none;
+}
+
+.wa-src-fold-text {
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
 }
 
 .wa-src-fold-sum::-webkit-details-marker {
@@ -175,6 +197,20 @@ const hasFoldContent = hasBeforeSlot || renderedSources.length > 0 || hasAfterSl
 .source-fold-body :global(a) {
 	max-width: 100%;
 	overflow-wrap: anywhere;
+}
+
+.source-release-licence {
+	margin: 0;
+	padding-top: 0.55rem;
+	border-top: 1px solid var(--arbo-hairline);
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+
+.source-release-licence :global(a) {
+	color: var(--blue);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
 }
 
 @media print {

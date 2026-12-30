@@ -48,7 +48,7 @@ const seatRowByName = new Map(vm.seatRows.map((row) => [row.name, row]));
 	</div>
 
 	{vm.sentence && (
-		<p class="wa-finding home-council-sentence" data-home-council-sentence data-finding-key="council:seats">
+		<p class="wa-finding home-council-sentence" data-home-council-sentence data-finding-key={vm.sentence.findingKey}>
 			<SentenceText sentence={vm.sentence} />
 		</p>
 	)}

@@ -101,8 +101,10 @@ export function buildPlacesStripModel(params: {
 	readonly activeContestIndex?: number;
 	readonly catalogue: Catalogue;
 	readonly locale: Locale;
+	readonly visibleOptions?: never;
 	readonly hasMultiDistrictPlace?: boolean;
 	readonly termTracker?: PageTermTracker;
+	readonly governedByBasisKind?: CountingBasisModel["kind"] | null;
 }): PlacesStripModel | null {
 	const {
 		detail,
@@ -112,6 +114,7 @@ export function buildPlacesStripModel(params: {
 		locale,
 		hasMultiDistrictPlace = false,
 		termTracker,
+		governedByBasisKind = null,
 	} = params;
 
 	if (detail.places.length < 2) return null;
@@ -141,7 +144,6 @@ export function buildPlacesStripModel(params: {
 	if (visibleOptions.length === 0) return null;
 
 	const placesFindings = findMatchingPlacesFindings(detail.places_findings, activeContest, ordinal);
-	const sentence = buildPlacesLedSentence({ placesFindings, locale, termTracker });
 
 	const refByKey = new Map(detail.references.map((r) => [r.area.key, r]));
 	const spreads = placesFindings?.parties ?? [];
@@ -281,6 +283,13 @@ export function buildPlacesStripModel(params: {
 	if (rows.length === 0) return null;
 
 	const examplePair = extractBallotBoxExamplePair(detail, activeContest, locale);
+	const boxRenderedHere =
+		!governedByBasisKind ||
+		(hasMixedBases
+			? "mixed"
+			: sharedBasis === "ballot_box" || sharedBasis === "without_postal"
+				? "ballot_box"
+				: sharedBasis) !== governedByBasisKind;
 	const countingBasis = buildCountingBasisModel({
 		basis: sharedBasis,
 		hasMixedBases,
@@ -289,7 +298,17 @@ export function buildPlacesStripModel(params: {
 		examplePair,
 		allianceNotes,
 		locale,
+		termTracker: boxRenderedHere ? termTracker : undefined,
+	});
+	const boxGovernsStrip =
+		(countingBasis.visible && countingBasis.kind === "ballot_box") ||
+		(governedByBasisKind === "ballot_box" && countingBasis.kind === "ballot_box");
+	const sentence = buildPlacesLedSentence({
+		placesFindings,
+		locale,
 		termTracker,
+		omitBasisPhrase: boxGovernsStrip,
+		electionSlug: detail.election.slug,
 	});
 
 	const places: StripPlaceOption[] = (detail.places as readonly PlaceResult[]).map((place) => {

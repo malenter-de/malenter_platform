@@ -50,6 +50,7 @@ import PlacesView from "../views/PlacesView.astro";
 import PlaceView from "../views/PlaceView.astro";
 import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildReleasePartyMarkers } from "../lib/release-party-markers.ts";
+import { buildReleasePublisherIndex } from "../lib/source-publishers.ts";
 import TurnoutView from "../views/TurnoutView.astro";
 
 interface Props {
@@ -163,6 +164,11 @@ const placeKindExtraKeys = activePlaceKind
 			),
 		]
 	: undefined;
+const releasePublisherIndex = buildReleasePublisherIndex([
+	...[...detailsBySlug.values()].flatMap((d) => d.sources),
+	...[...historiesByKind.values()].flatMap((h) => h.sources),
+	...turnoutHistory.sources,
+]);
 const defaultHistoryKind = latestHistoryKind(catalogue, historiesByKind);
 const hasElections = catalogue.elections.length > 0 || catalogue.gaps.length > 0;
 const hasPlaces = placeList !== null && placeList.places.length > 0;
@@ -321,11 +327,19 @@ const methodModel =
 			council={council}
 			municipalHistory={historiesByKind.get("municipal_council")}
 			releasePartyMarkers={releasePartyMarkers}
+			publisherIndex={releasePublisherIndex}
 		/>
 	)}
-	{page.view === "dates" && coming && <DatesView locale={locale} coming={coming} />}
+	{page.view === "dates" && coming && (
+		<DatesView locale={locale} coming={coming} publisherIndex={releasePublisherIndex} />
+	)}
 	{page.view === "directVotes" && directVotes && (
-		<DirectVotesView locale={locale} catalogue={catalogue} directVotes={directVotes} />
+		<DirectVotesView
+			locale={locale}
+			catalogue={catalogue}
+			directVotes={directVotes}
+			publisherIndex={releasePublisherIndex}
+		/>
 	)}
 	{page.view === "data" && dataModel && <DataPageView locale={locale} model={dataModel} />}
 	{page.view === "method" && methodModel && <MethodView locale={locale} model={methodModel} />}

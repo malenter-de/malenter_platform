@@ -169,13 +169,13 @@ const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])))
 <article class="strip-card arbo-surface" data-places-strip data-announce-clear={ct.stripAnnounceClear}>
 	<div class="strip-head">
 		<h2 class="display-md">{model.heading}</h2>
-		{#if model.sentence}
-			<p class="wa-finding strip-finding" data-places-finding data-finding-key={`places-strip:${model.idPrefix}`}>
-				<SentenceText sentence={model.sentence} />
-			</p>
-		{/if}
 		{#if showBasis}
 			<CountingBasis model={model.countingBasis} />
+		{/if}
+		{#if model.sentence}
+			<p class="wa-finding strip-finding" data-places-finding data-finding-key={model.sentence.findingKey}>
+				<SentenceText sentence={model.sentence} />
+			</p>
 		{/if}
 	</div>
 

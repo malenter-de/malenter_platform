@@ -452,8 +452,8 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 		// and no Start card has a vertical blank stretch > 48 px.
 		await browser.setViewport(1280, 900);
 		for (const [route, fullPhrase, bbPhrase, forbiddenWord] of [
-			["/", "von 100 haben gewählt", "an der Urne", "Wahlbeteiligung"],
-			["/en/", "in 100 voted", "ballot box", "turnout"],
+			["/", "von 100 haben gewählt", "im Wahllokal", "Wahlbeteiligung"],
+			["/en/", "in 100 voted", "polling station", "turnout"],
 		]) {
 			await browser.goto(`${synServer.origin}${route}`);
 			const l2 = await browser.eval(`(() => {

@@ -145,7 +145,7 @@ test("buildSeriesFindingsSentences covers single leader, multi-leader, ties, top
 		locale: "en",
 	});
 	assert.ok(en.led && en.snapshots);
-	assert.match(en.led.plainText, /ballot box/i);
+	assert.match(en.led.plainText, /polling stations/i);
 	assert.match(en.led.plainText, /CDU.*4 of 6/);
 	assert.match(en.led.plainText, /2005.*tied/);
 	assert.equal(en.referenceDifferences.length, 1);
@@ -451,9 +451,9 @@ test("buildHistoryTrendModel orders panels by latest result, moves ended parties
 	assert.ok(refRow, "Folded table must include reference_series row");
 	assert.match(refRow.areaLabel, /Deutschland/);
 	assert.match(refRow.areaLabel, /CDU\/CSU/);
-	assert.equal(refRow.basisLabel, "Urne und Brief");
+	assert.equal(refRow.basisLabel, "Wahllokal und Brief");
 	const csv = decodeURIComponent(model.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
-	assert.match(csv, /Deutschland \(CDU\/CSU\).*32\.9,,24\.1,,28\.5,,Urne und Brief/);
+	assert.match(csv, /Deutschland \(CDU\/CSU\).*32\.9,,24\.1,,28\.5,,Wahllokal und Brief/);
 
 	// Start mode suppresses controls and all-in-one; Change view requires >= 3 comparisons.
 	const startModel = buildHistoryTrendModel({

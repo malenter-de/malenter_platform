@@ -160,6 +160,7 @@ export function buildPartyRowsModel(params: {
 	readonly showPpFold?: boolean;
 	readonly showReferencesReason?: boolean;
 	readonly termTracker?: PageTermTracker;
+	readonly skipBasisBoxTerms?: boolean;
 }): PartyRowsModel {
 	const {
 		contest,
@@ -177,6 +178,7 @@ export function buildPartyRowsModel(params: {
 		showPpFold = false,
 		showReferencesReason = true,
 		termTracker,
+		skipBasisBoxTerms = false,
 	} = params;
 
 	const t = copy[locale];
@@ -248,7 +250,7 @@ export function buildPartyRowsModel(params: {
 		examplePair,
 		allianceNotes,
 		locale,
-		termTracker,
+		termTracker: skipBasisBoxTerms ? undefined : termTracker,
 	});
 
 	// Optional desktop sparklines (Election page only, when history holds >= 3 elections for this contest).

@@ -72,8 +72,14 @@ export interface TurnoutTableRow {
 	readonly references: readonly TurnoutTableReferenceRow[];
 }
 
+export interface TurnoutSentenceItem {
+	readonly text: string;
+	readonly findingKey: string;
+}
+
 export interface TurnoutViewModel {
 	readonly sentences: readonly string[];
+	readonly sentenceItems: readonly TurnoutSentenceItem[];
 	readonly turnoutPanels: TrendPanelsModel | null;
 	readonly postalPanels: TrendPanelsModel | null;
 	readonly kindsWithoutOverallLabels: readonly string[];
@@ -132,7 +138,14 @@ export function buildTurnoutViewModel(
 	}
 
 	// Build headline sentences for the latest election of each kind.
-	const sentences: string[] = [];
+	const sentenceItems: TurnoutSentenceItem[] = [];
+	const areaKey = turnoutHistory.area?.ars ?? catalogue.area?.ars ?? "municipality";
+	const pushSentence = (text: string, electionSlug: string, measure: string) => {
+		sentenceItems.push({
+			text,
+			findingKey: `finding:${areaKey}:${electionSlug}:${measure}`,
+		});
+	};
 	const omittedKinds: { kind: ElectionKind; why: OmittedWhy }[] = [];
 
 	for (const s of electionSeries) {
@@ -158,7 +171,7 @@ export function buildTurnoutViewModel(
 			)[0];
 			const of100 = latestFull.turnout_of_100 ?? null;
 			if (of100 !== null) {
-				sentences.push(
+				pushSentence(
 					firstRef
 						? fill(t.turnout.sentenceOf100WithRef, {
 								title,
@@ -168,9 +181,11 @@ export function buildTurnoutViewModel(
 								refPercent: formatPercent(firstRef.value, locale),
 							})
 						: fill(t.turnout.sentenceOf100, { title, count: formatCount(of100, locale), percent: pct }),
+					latestFull.election,
+					"turnout",
 				);
 			} else {
-				sentences.push(
+				pushSentence(
 					firstRef
 						? fill(t.turnout.sentencePercentWithRef, {
 								title,
@@ -179,6 +194,8 @@ export function buildTurnoutViewModel(
 								refPercent: formatPercent(firstRef.value, locale),
 							})
 						: fill(t.turnout.sentencePercent, { title, percent: pct }),
+					latestFull.election,
+					"turnout",
 				);
 			}
 			if (
@@ -188,11 +205,13 @@ export function buildTurnoutViewModel(
 			) {
 				const bbRef = electionBySlug.get(latestBallotBox.election);
 				const bbTitle = bbRef ? bbRef.title[locale] : `${t.kinds[s.kind]} ${isoYear(latestBallotBox.date)}`;
-				sentences.push(
+				pushSentence(
 					fill(t.turnout.sentenceBallotBoxOnly, {
 						title: bbTitle,
 						percent: formatPercent(latestBallotBox.turnout.ballot_box_percent, locale),
 					}),
+					latestBallotBox.election,
+					"turnout_ballot_box",
 				);
 			}
 		} else {
@@ -200,15 +219,18 @@ export function buildTurnoutViewModel(
 			if (latestBallotBox && latestBallotBox.turnout.ballot_box_percent !== null) {
 				const ref = electionBySlug.get(latestBallotBox.election);
 				const title = ref ? ref.title[locale] : `${t.kinds[s.kind]} ${isoYear(latestBallotBox.date)}`;
-				sentences.push(
+				pushSentence(
 					fill(t.turnout.sentenceBallotBoxOnly, {
 						title,
 						percent: formatPercent(latestBallotBox.turnout.ballot_box_percent, locale),
 					}),
+					latestBallotBox.election,
+					"turnout_ballot_box",
 				);
 			}
 		}
 	}
+	const sentences = sentenceItems.map((item) => item.text);
 
 	const turnoutPanels = buildTurnoutPanelsModel({
 		seriesList: electionSeries,
@@ -377,6 +399,7 @@ export function buildTurnoutViewModel(
 
 	return {
 		sentences,
+		sentenceItems,
 		turnoutPanels,
 		postalPanels,
 		kindsWithoutOverallLabels: omittedKinds.map((k) => t.kinds[k.kind]),

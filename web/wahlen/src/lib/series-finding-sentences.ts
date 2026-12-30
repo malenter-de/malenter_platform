@@ -15,7 +15,14 @@ import type {
 	SeriesSnapshotOption,
 } from "./api/client.ts";
 import { formatCount, formatSharePercent } from "./format.ts";
-import { joinList, joinSentences, renderTemplate, type SentenceModel, type SentenceRun } from "./sentence-format.ts";
+import {
+	joinList,
+	joinSentences,
+	renderTemplate,
+	type SentenceModel,
+	type SentenceRun,
+	withFindingKey,
+} from "./sentence-format.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "./terms.ts";
 
 export interface SeriesFindingSentences {
@@ -274,12 +281,32 @@ export function buildSeriesFindingsSentences(params: {
 	readonly basis: Basis;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly omitBasisPhrase?: boolean;
+	readonly areaKey?: string;
+	readonly kind?: ElectionKind;
 }): SeriesFindingSentences {
-	const { findings, referenceSeries = [], contest, orderedSlugs, basis, locale, termTracker } = params;
+	const {
+		findings,
+		referenceSeries = [],
+		contest,
+		orderedSlugs,
+		basis,
+		locale,
+		termTracker,
+		omitBasisPhrase = false,
+		areaKey = "municipality",
+		kind = "federal",
+	} = params;
 	if (!findings) return { led: null, snapshots: null, referenceDifferences: [] };
 
-	const led = buildLedSentence(findings, basis, locale, termTracker);
-	const snapshots = buildSnapshotSentence(findings.first, findings.last, locale, termTracker);
+	const phraseBasis: Basis = omitBasisPhrase ? "all" : basis;
+	const span = `${findings.first.election}..${findings.last.election}`;
+	const keyPrefix = `finding:${areaKey}:${kind}:${contest}:${span}`;
+	const led = withFindingKey(buildLedSentence(findings, phraseBasis, locale, termTracker), `${keyPrefix}:led`);
+	const snapshots = withFindingKey(
+		buildSnapshotSentence(findings.first, findings.last, locale, termTracker),
+		`${keyPrefix}:snapshots`,
+	);
 
 	const referenceDifferences: SentenceModel[] = [];
 	for (const rs of referenceSeries) {
@@ -290,11 +317,11 @@ export function buildSeriesFindingsSentences(params: {
 			refAreaName: rs.area.name[locale],
 			refLed: refFindings.led,
 			orderedSlugs,
-			basis,
+			basis: phraseBasis,
 			locale,
 			termTracker,
 		});
-		if (diff) referenceDifferences.push(diff);
+		if (diff) referenceDifferences.push(withFindingKey(diff, `${keyPrefix}:ref_diff:${rs.area.key}`) ?? diff);
 	}
 
 	return { led, snapshots, referenceDifferences };
@@ -307,21 +334,25 @@ export function buildFewElectionsSentence(params: {
 	readonly years: readonly string[];
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly areaKey?: string;
 }): SentenceModel | null {
-	const { areaName, kind, years, locale, termTracker } = params;
+	const { areaName, kind, years, locale, termTracker, areaKey = areaName } = params;
 	if (years.length === 0 || years.length > 2) return null;
 	const t = copy[locale];
 	const s = t.findings.sentences;
 	const dataLang = locale === "de" ? undefined : "de";
 	const tpl = years.length === 1 ? s.fewElectionsOne : s.fewElectionsTwo;
-	return renderTemplate(
-		tpl,
-		{
-			area: { text: areaName, lang: dataLang },
-			kind: { text: t.kinds[kind] },
-			kindsPlural: { text: t.kindsPlural[kind] },
-			years: { text: joinList(years, locale) },
-		},
-		termTracker,
+	return withFindingKey(
+		renderTemplate(
+			tpl,
+			{
+				area: { text: areaName, lang: dataLang },
+				kind: { text: t.kinds[kind] },
+				kindsPlural: { text: t.kindsPlural[kind] },
+				years: { text: joinList(years, locale) },
+			},
+			termTracker,
+		),
+		`finding:${areaKey}:${kind}:${years.join(",")}:few_elections`,
 	);
 }

@@ -19,8 +19,8 @@ import type {
 	SeriesPoint,
 	TurnoutSeries,
 } from "./api/client.ts";
-import type { ChartSeriesInput, MarkerShape } from "./chart-types.ts";
-import { buildCountingBasisModel, extractBallotBoxExamplePair } from "./counting-basis.ts";
+import type { MarkerShape } from "./chart-types.ts";
+import { buildCountingBasisModel, type CountingBasisKind, extractBallotBoxExamplePair } from "./counting-basis.ts";
 import { formatSharePercent, formatSignedDecimal, isoYear } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import { pointsWithContest } from "./routes.ts";
@@ -43,7 +43,6 @@ import {
 	type TrendTimelineSlotInput,
 } from "./trend-panels-layout.ts";
 import type {
-	TrendAllInOneChip,
 	TrendCaptionRefItem,
 	TrendChangeReasonItem,
 	TrendMode,
@@ -52,6 +51,7 @@ import type {
 	TrendYearCaption,
 } from "./trend-panels-types.ts";
 import {
+	buildAllInOneData,
 	buildFallbackOptionIndex,
 	buildTrendSteps,
 	buildTrendTableModel,
@@ -84,6 +84,7 @@ function buildCoreTrendModel(params: {
 	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly governedByBasisKind?: CountingBasisKind | null;
 }): TrendPanelsModel {
 	const {
 		mode,
@@ -104,6 +105,7 @@ function buildCoreTrendModel(params: {
 		detailsBySlug,
 		locale,
 		termTracker,
+		governedByBasisKind = null,
 	} = params;
 
 	const tr = copy[locale].findings.trends;
@@ -152,30 +154,11 @@ function buildCoreTrendModel(params: {
 	}
 
 	const isFewElections = timelineInfo.length < 3;
-	const fewElectionsSentence = isFewElections
-		? buildFewElectionsSentence({
-				areaName: ownAreaName,
-				kind,
-				years: timelineInfo.map((e) => e.label),
-				locale,
-				termTracker,
-			})
-		: null;
-
+	const areaKey = placeSlug ?? catalogue.area.ars;
 	const { basis: primaryBasis, hasMixed: hasMixedOwnBases } = summarizeSeriesBases(
 		orderedSeries,
 		timelineInfo.map((e) => e.basis),
 	);
-	const findingsSentences = buildSeriesFindingsSentences({
-		findings,
-		referenceSeries,
-		contest,
-		orderedSlugs: timelineInfo.map((e) => e.slug),
-		basis: primaryBasis,
-		locale,
-		termTracker,
-	});
-
 	// Cap lines per panel at <= 3 (Req 2): own (1) + optional municipality (1) + up to 1 or 2 references.
 	const muniByPartyKey = new Map(municipalitySeries.map((s) => [s.party.key, s]));
 	const hasMunicipalityLine =
@@ -189,8 +172,14 @@ function buildCoreTrendModel(params: {
 		latestDetail,
 		locale,
 	});
-
 	const examplePair = extractBallotBoxExamplePair(latestDetail, { kind: contest }, locale);
+	const boxRenderedHere =
+		!governedByBasisKind ||
+		(hasMixedOwnBases
+			? "mixed"
+			: primaryBasis === "ballot_box" || primaryBasis === "without_postal"
+				? "ballot_box"
+				: primaryBasis) !== governedByBasisKind;
 	const countingBasis = buildCountingBasisModel({
 		basis: primaryBasis,
 		hasMixedBases: hasMixedOwnBases,
@@ -200,8 +189,33 @@ function buildCoreTrendModel(params: {
 		examplePair,
 		allianceNotes,
 		locale,
-		// Only consume glossary terms when CountingBasis is actually rendered (omitted for < 3 elections).
-		termTracker: isFewElections ? undefined : termTracker,
+		// Consume glossary terms before findings (DOM order: CountingBasis stands above findings).
+		termTracker: boxRenderedHere ? termTracker : undefined,
+	});
+	const boxGovernsSeries =
+		(countingBasis.visible && countingBasis.kind === "ballot_box") ||
+		(governedByBasisKind === "ballot_box" && countingBasis.kind === "ballot_box");
+	const fewElectionsSentence = isFewElections
+		? buildFewElectionsSentence({
+				areaName: ownAreaName,
+				kind,
+				years: timelineInfo.map((e) => e.label),
+				locale,
+				termTracker,
+				areaKey,
+			})
+		: null;
+	const findingsSentences = buildSeriesFindingsSentences({
+		findings,
+		referenceSeries,
+		contest,
+		orderedSlugs: timelineInfo.map((e) => e.slug),
+		basis: primaryBasis,
+		locale,
+		termTracker,
+		omitBasisPhrase: boxGovernsSeries,
+		areaKey,
+		kind,
 	});
 
 	const fallbackOptionBySlug = buildFallbackOptionIndex(timelineInfo, contest, detailsBySlug, placeSlug);
@@ -426,30 +440,7 @@ function buildCoreTrendModel(params: {
 
 	const steps = buildTrendSteps(timelineInfo, panels, locale);
 	const tableNote = buildTrendTableNote(endedMovedCount, foldedCount, locale);
-
-	const allInOneSeries: ChartSeriesInput[] = panelSeries.map((ps, idx) => ({
-		id: `all:${ps.contest}:${ps.party.key}`,
-		partyKey: ps.party.key,
-		label: ps.party.short_name,
-		fullName: ps.party.name,
-		colourClass: resolvePartyColourClass(ps.party.key, partyMap),
-		styleIndex: shapes[idx].styleIndex,
-		points: ps.points.map((pt) => ({
-			election: pt.election,
-			date: pt.date,
-			value: pt.share_percent,
-			valueText: formatSharePercent(pt.share_percent, pt.votes, locale),
-			joined: pt.joined,
-			breakReason: pt.break_reason ? pt.break_reason[locale] : null,
-		})),
-	}));
-	const allInOneChips: TrendAllInOneChip[] = panels.map((p) => ({
-		key: p.partyKey,
-		label: p.shortName,
-		fullName: p.fullName,
-		colourClass: p.colourClass,
-		markerShape: p.markerShape,
-	}));
+	const { allInOneSeries, allInOneChips } = buildAllInOneData({ panelSeries, panels, shapes, partyMap, locale });
 
 	const table = buildTrendTableModel({
 		isPlace: mode === "place",
@@ -513,6 +504,7 @@ export function buildHistoryTrendModel(params: {
 	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly governedByBasisKind?: CountingBasisKind | null;
 }): TrendPanelsModel {
 	const {
 		history,
@@ -524,6 +516,7 @@ export function buildHistoryTrendModel(params: {
 		detailsBySlug,
 		locale,
 		termTracker,
+		governedByBasisKind,
 	} = params;
 	return buildCoreTrendModel({
 		mode,
@@ -542,6 +535,7 @@ export function buildHistoryTrendModel(params: {
 		detailsBySlug,
 		locale,
 		termTracker,
+		governedByBasisKind,
 	});
 }
 
@@ -556,6 +550,7 @@ export function buildPlaceTrendModel(params: {
 	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly governedByBasisKind?: CountingBasisKind | null;
 }): TrendPanelsModel | null {
 	const {
 		placeDetail,
@@ -567,6 +562,7 @@ export function buildPlaceTrendModel(params: {
 		detailsBySlug,
 		locale,
 		termTracker,
+		governedByBasisKind,
 	} = params;
 	const kindEntry = placeDetail.kinds.find((k) => k.kind === activeKind) ?? placeDetail.kinds[0];
 	if (!kindEntry) return null;
@@ -588,5 +584,6 @@ export function buildPlaceTrendModel(params: {
 		detailsBySlug,
 		locale,
 		termTracker,
+		governedByBasisKind,
 	});
 }

@@ -71,7 +71,7 @@ test("Decisions #6 / Review 2 L1: computeSeatStripLayouts computes exact seat pr
 	assert.notEqual(vmFwm.shape, vmUmb.shape, "Two neutral groups in 2008 strip carry distinct shapes");
 });
 
-test("L1: combined earlier group (party_key: null) is shown as not stated ('–'), never 'kein Sitz' / 'no seat'", async () => {
+test("L2: earlier group without party_key absent from current council is listed in lostAllSeats", async () => {
 	const { catalogue, council } = await loadFixture();
 	const mutated = structuredClone(council);
 	mutated.earlier = [
@@ -96,8 +96,8 @@ test("L1: combined earlier group (party_key: null) is shown as not stated ('–'
 		const vm = buildCouncilViewModel(mutated, catalogue, locale);
 		assert.equal(
 			vm.lostAllSeats.some((r) => r.name === "Wählergruppen"),
-			false,
-			`${locale}: combined earlier group (party_key: null) must never be claimed as lost all seats`,
+			true,
+			`${locale}: earlier group without party_key absent from current council must appear in lostAllSeats`,
 		);
 		const strip2003 = vm.earlierStrips.find((s) => s.year === "2003");
 		assert.ok(strip2003?.groups.some((g) => g.name === "Wählergruppen" && g.seats === 2));

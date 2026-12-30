@@ -114,8 +114,8 @@ test("M2: buildPlacesTable honours each place's own counting basis and turnout i
 	const csvLine = csvText.split("\r\n").find((line) => line.startsWith(`${mixedPlace.name},`));
 	assert.ok(csvLine, `Expected CSV row for ${mixedPlace.name}`);
 	assert.ok(
-		csvLine.startsWith(`${mixedPlace.name},,Urne und Brief,`),
-		`Expected CSV row basis 'Urne und Brief', got: ${csvLine}`,
+		csvLine.startsWith(`${mixedPlace.name},,Wahllokal und Brief,`),
+		`Expected CSV row basis 'Wahllokal und Brief', got: ${csvLine}`,
 	);
 	assert.ok(csvLine.includes(",81.5,"), `Expected CSV row to carry turnout 81.5, got: ${csvLine}`);
 });
@@ -447,8 +447,8 @@ test("buildPlacesTable appends reference area rows on matching counting basis an
 	assert.ok(tableDe);
 	const refRows = tableDe.rows.filter((r) => r.kind === "reference");
 	assert.equal(refRows.length, 2);
-	assert.equal(refRows[0].label, "Nordland, Urne");
-	assert.equal(refRows[1].label, "Republik, Urne");
+	assert.equal(refRows[0].label, "Nordland, Wahllokal");
+	assert.equal(refRows[1].label, "Republik, Wahllokal");
 	const cduIdx = tableDe.parties.findIndex((p) => p.shortName === "CDU");
 	assert.ok(cduIdx >= 0);
 	assert.equal(refRows[1].cells[cduIdx].subLabel, "CDU/CSU");
@@ -457,15 +457,15 @@ test("buildPlacesTable appends reference area rows on matching counting basis an
 	const csvDe = decodeURIComponent(tableDe.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	const [csvHeaderLine, ...csvBodyLines] = csvDe.split("\r\n");
 	const csvCols = csvHeaderLine.split(",");
-	assert.match(csvDe, /"Nordland, Urne",,an der Urne gezählt,/);
-	assert.match(csvDe, /"Republik, Urne",,an der Urne gezählt,/);
+	assert.match(csvDe, /"Nordland, Wahllokal",,im Wahllokal gezählt,/);
+	assert.match(csvDe, /"Republik, Wahllokal",,im Wahllokal gezählt,/);
 
 	// H2: Alliance reference (CDU/CSU) must appear under its own named CSV columns, never under plain "CDU".
 	const cduColIdx = csvCols.indexOf("CDU (%)");
 	const allianceColIdx = csvCols.indexOf("CDU/CSU (%)");
 	assert.ok(allianceColIdx >= 0, `Places CSV header must name CDU/CSU (%): ${csvHeaderLine}`);
 	assert.ok(csvCols.includes("CDU/CSU (Stimmen)"), `Places CSV header must name CDU/CSU (Stimmen): ${csvHeaderLine}`);
-	const repLine = csvBodyLines.find((line) => line.startsWith('"Republik, Urne",'));
+	const repLine = csvBodyLines.find((line) => line.startsWith('"Republik, Wahllokal",'));
 	assert.ok(repLine, "Expected Republik CSV row");
 	// Simple CSV split for quoted first field ("Republik, Urne",...)
 	const repCells = [repLine.slice(1, repLine.indexOf('",')), ...repLine.slice(repLine.indexOf('",') + 2).split(",")];
@@ -477,7 +477,7 @@ test("buildPlacesTable appends reference area rows on matching counting basis an
 	const tableEn = buildPlacesTable(detail, active, catalogue.parties, "en");
 	assert.ok(tableEn);
 	const refRowsEn = tableEn.rows.filter((r) => r.kind === "reference");
-	assert.equal(refRowsEn[1].label, "Republic, ballot box");
+	assert.equal(refRowsEn[1].label, "Republic, polling station");
 
 	// Older ballots print the alliance's name themselves; the larger area's sum has no party key.
 	const older = structuredClone(detail);

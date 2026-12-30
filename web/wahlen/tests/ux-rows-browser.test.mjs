@@ -148,13 +148,14 @@ test("Req 2, 4, 5, 6 & M2: Invented 2-area (Nordland + Republik) & 0-area fixtur
 	await browser.goto(`${server.origin}/ort/oberdorf/`);
 	const placeCheck = await browser.eval(`(() => {
 		const pr = document.querySelector("[data-party-rows]");
+		const basis = document.querySelector("main [data-counting-basis]");
 		const findings = document.querySelector("[data-place-findings]")?.textContent ?? "";
 		return {
 			partyListCount: document.querySelectorAll("[data-party-rows]").length,
 			hasFindings: findings.length > 20,
 			muniMarks: pr.querySelectorAll("[data-muni-mark]").length,
 			refMarks: pr.querySelectorAll("[data-ref-mark]").length,
-			hasBasisAbove: Boolean(pr.querySelector("[data-counting-basis]")),
+			hasBasisAbove: Boolean(basis && (basis.compareDocumentPosition(pr) & Node.DOCUMENT_POSITION_FOLLOWING)),
 			hasAllPlacesLink: Boolean(document.querySelector('[data-place-all-places-link]')),
 		};
 	})()`);

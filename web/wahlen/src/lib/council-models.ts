@@ -29,6 +29,7 @@ import { electionPath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import { urlHost } from "./portal-config.ts";
 import { formatSourceLinkLabel, isArchiveHost } from "./source-links.ts";
+import { type ReleasePublisherIndex, resolveSourcePublisher } from "./source-publishers.ts";
 import type { PageTermTracker } from "./terms.ts";
 import { assignStablePartyMarkers } from "./trend-marker-shapes.ts";
 
@@ -167,6 +168,7 @@ export function buildCouncilViewModel(
 		readonly municipalHistory?: History;
 		readonly releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 		readonly termTracker?: PageTermTracker;
+		readonly publisherIndex?: ReleasePublisherIndex;
 	},
 ): CouncilViewModel {
 	const t = copy[locale];
@@ -214,12 +216,18 @@ export function buildCouncilViewModel(
 		};
 	});
 
-	// Groups present in the previous council that hold no seat in the current one.
+	// Groups present in the previous council that hold no seat in the current one
+	// (matches keyed parties by party_key and unkeyed local groups by name).
 	const currentPartyKeys = new Set(council.seats.groups.map((g) => g.party_key).filter((k): k is string => k !== null));
+	const currentGroupNames = new Set(council.seats.groups.map((g) => g.name.trim().toLowerCase()));
 	const lostAllSeats: CouncilLostGroup[] = [];
 	if (previous) {
 		for (const prevGroup of previous.seats.groups) {
-			if (prevGroup.party_key === null || currentPartyKeys.has(prevGroup.party_key)) continue;
+			const stillPresent =
+				prevGroup.party_key !== null
+					? currentPartyKeys.has(prevGroup.party_key)
+					: currentGroupNames.has(prevGroup.name.trim().toLowerCase());
+			if (stillPresent) continue;
 			const key = stableGroupKey(prevGroup);
 			const seatsWord =
 				prevGroup.seats === 1
@@ -430,8 +438,35 @@ export function buildCouncilViewModel(
 	});
 
 	const sourceHost = urlHost(council.source_url);
-	const sourceHosts = [...new Set([sourceHost, ...earlierSources.map((s) => urlHost(s.url))])];
-	const sentence = buildCouncilSentence({ seats: council.seats, locale, termTracker: options?.termTracker });
+	const sourcePublishers = [
+		...new Set([
+			resolveSourcePublisher({
+				url: council.source_url,
+				municipality: council.area.name,
+				locale,
+				publisherIndex: options?.publisherIndex,
+				municipalityHost: sourceHost,
+				defaultToMunicipality: true,
+			}),
+			...earlierSources.map((s) =>
+				resolveSourcePublisher({
+					url: s.url,
+					municipality: council.area.name,
+					locale,
+					publisherIndex: options?.publisherIndex,
+					municipalityHost: sourceHost,
+					defaultToMunicipality: true,
+				}),
+			),
+		]),
+	];
+	const sentence = buildCouncilSentence({
+		seats: council.seats,
+		locale,
+		termTracker: options?.termTracker,
+		areaKey: council.area.ars,
+		electionSlug: council.election,
+	});
 
 	return {
 		municipality: council.area.name,
@@ -442,7 +477,7 @@ export function buildCouncilViewModel(
 		sourceUrl: council.source_url,
 		sourceHost,
 		sourceOpenLabel: formatSourceLinkLabel(council.source_url, locale, fill(c.sourceOpenLink, { host: sourceHost })),
-		sourceHosts,
+		sourcePublishers,
 		earlierSources,
 		electionTitle: baseElection ? baseElection.title[locale] : null,
 		electionHref: baseElection ? electionPath(locale, baseElection.slug) : null,

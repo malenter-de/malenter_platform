@@ -11,6 +11,7 @@ import { formatIsoDate } from "../lib/format.ts";
 import { datesPath, homePath } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
 import { formatSourceLinkLabel } from "../lib/source-links.ts";
+import { type ReleasePublisherIndex, resolveSourcePublisher } from "../lib/source-publishers.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -19,9 +20,10 @@ import Trail from "../shared/Trail.astro";
 interface Props {
 	locale: Locale;
 	coming: ComingList;
+	publisherIndex?: ReleasePublisherIndex;
 }
 
-const { locale, coming } = Astro.props;
+const { locale, coming, publisherIndex } = Astro.props;
 const t = copy[locale];
 const d = t.dates;
 const dataLang = locale === "de" ? undefined : "de";
@@ -43,7 +45,20 @@ const checkedSummaryLabel = !oldestCheckedIso
 				from: formatIsoDate(oldestCheckedIso, locale),
 				to: formatIsoDate(newestCheckedIso, locale),
 			});
-const sourceHosts = [...new Set(vm.entries.map((entry) => entry.sourceHost))];
+const sourcePublishers = [
+	...new Set(
+		vm.entries.map((entry) =>
+			resolveSourcePublisher({
+				url: entry.sourceUrl,
+				municipality: vm.municipality,
+				locale,
+				publisherIndex,
+				kind: entry.kind,
+				certainty: entry.certainty,
+			}),
+		),
+	),
+];
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -113,7 +128,12 @@ const trailItems = [
 		</section>
 
 		{vm.entries.length > 0 && (
-			<SourceNotice publishersOverride={sourceHosts} summaryNote={checkedSummaryLabel} locale={locale}>
+			<SourceNotice
+				publishersOverride={sourcePublishers}
+				summaryNote={checkedSummaryLabel}
+				releaseLicence={coming.release.licence}
+				locale={locale}
+			>
 				<ul slot="after-files" class="coming-sources-list">
 					{vm.entries.map((entry) => {
 						const sourceLabel = formatSourceLinkLabel(

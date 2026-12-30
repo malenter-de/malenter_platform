@@ -5,7 +5,7 @@
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ElectionKind, ElectionRef, History } from "../lib/api/client.ts";
-import { formatGapPeriod, isoYear } from "../lib/format.ts";
+import { formatCount, formatGapPeriod, isoYear } from "../lib/format.ts";
 import {
 	directVotesPath,
 	electionPath,
@@ -87,6 +87,26 @@ const kindCards = publishedKinds.map((kind) => {
 });
 
 const heading = fill(t.elections.heading, { municipality: catalogue.area.name });
+let earliestYear = "";
+let latestYear = "";
+for (const ref of catalogue.elections) {
+	const y = isoYear(ref.date);
+	if (!earliestYear || y < earliestYear) earliestYear = y;
+	if (!latestYear || y > latestYear) latestYear = y;
+}
+const electionCount = catalogue.elections.length;
+const leadText =
+	electionCount === 0
+		? t.elections.lead
+		: electionCount === 1
+			? fill(t.elections.leadSingle, { year: earliestYear })
+			: earliestYear === latestYear
+				? fill(t.elections.leadSingleYear, { count: formatCount(electionCount, locale), year: earliestYear })
+				: fill(t.elections.leadSpan, {
+						count: formatCount(electionCount, locale),
+						from: earliestYear,
+						to: latestYear,
+					});
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
 	{ label: t.nav.elections, href: electionsPath(locale) },
@@ -101,7 +121,7 @@ const gapsSummary = fill(t.elections.gapsFoldSummary, { count: catalogue.gaps.le
 		<header class="page-head">
 			<h1 class="display-xl">{heading}</h1>
 			<p class="lead">
-				<TermText segments={annotateTextWithTerms(t.elections.lead, termTracker)} />
+				<TermText segments={annotateTextWithTerms(leadText, termTracker)} />
 			</p>
 		</header>
 
@@ -220,7 +240,7 @@ const gapsSummary = fill(t.elections.gapsFoldSummary, { count: catalogue.gaps.le
 	display: inline-flex;
 	align-items: center;
 	gap: 0.22em;
-	min-height: 2rem;
+	min-height: var(--arbo-target);
 	font-size: 0.88rem;
 	font-weight: 600;
 	color: var(--blue);

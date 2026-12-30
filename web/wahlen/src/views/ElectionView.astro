@@ -6,6 +6,7 @@
 // prev/next/history/all links) -> seats (when present) -> Places card
 // (finding sentence, counting basis, strip + folded PlacesTable) -> method & source.
 import ChartControlsScript from "../components/ChartControlsScript.astro";
+import CountingBasis from "../components/CountingBasis.svelte";
 import ElectionCardLinks from "../components/ElectionCardLinks.astro";
 import ElectionFacts from "../components/ElectionFacts.astro";
 import ElectionMethodSection from "../components/ElectionMethodSection.astro";
@@ -18,6 +19,7 @@ import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ContestResult, Council, ElectionDetail, History, PlaceList } from "../lib/api/client.ts";
 import type { MarkerShape } from "../lib/chart-types.ts";
+import { buildHoistedContestBasis } from "../lib/counting-basis.ts";
 import { extractElectionNotes, hasSummedValidVotes } from "../lib/election-notes.ts";
 import { resolveElectionHistoryLink } from "../lib/election-nav.ts";
 import { buildContestSentences } from "../lib/finding-sentences.ts";
@@ -143,6 +145,9 @@ const trailItems = [
 const turnout = activeContest?.turnout ?? null;
 
 // Annotate running text strictly in DOM order so first-use glossary linking matches <main>.
+const hoistedBasisModel = buildHoistedContestBasis({ contest: activeContest, detail, locale, termTracker });
+const hoistedGovernsBallotBox = Boolean(hoistedBasisModel?.visible && hoistedBasisModel.kind === "ballot_box");
+
 const sentences = activeContest
 	? buildContestSentences({
 			findings: activeContest.findings,
@@ -152,6 +157,10 @@ const sentences = activeContest
 			references: detail.references,
 			locale,
 			termTracker,
+			omitBasisPhrase: hoistedGovernsBallotBox,
+			areaKey: detail.area.ars,
+			electionSlug: detail.election.slug,
+			contestKind: activeContest.kind,
 		})
 	: null;
 
@@ -175,6 +184,7 @@ const partyRowsModel = activeContest
 			history,
 			showPpFold: true,
 			termTracker,
+			skipBasisBoxTerms: Boolean(hoistedBasisModel?.visible),
 		})
 	: null;
 
@@ -195,6 +205,7 @@ const placesStripModel =
 				locale,
 				hasMultiDistrictPlace,
 				termTracker,
+				governedByBasisKind: hoistedBasisModel?.visible ? hoistedBasisModel.kind : null,
 			})
 		: null;
 
@@ -246,24 +257,21 @@ const resultCardHeading =
 						)}
 					</div>
 				)}
+				{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
 				{sentences && (sentences.headline || sentences.turnout || sentences.against.length > 0) && (
 					<div class="election-findings" data-election-findings>
 						{sentences.headline && (
-							<p class="wa-finding" data-finding-key={`election-headline:${detail.election.slug}`}>
+							<p class="wa-finding" data-finding-key={sentences.headline.findingKey}>
 								<SentenceText sentence={sentences.headline} />
 							</p>
 						)}
 						{sentences.turnout && (
-							<p class="wa-finding" data-finding-key={`election-turnout:${detail.election.slug}`}>
+							<p class="wa-finding" data-finding-key={sentences.turnout.findingKey}>
 								<SentenceText sentence={sentences.turnout} />
 							</p>
 						)}
-						{sentences.against.map((sent, idx) => (
-							<p
-								class="wa-finding"
-								data-election-against-finding
-								data-finding-key={`election-against:${detail.election.slug}:${idx}`}
-							>
+						{sentences.against.map((sent) => (
+							<p class="wa-finding" data-election-against-finding data-finding-key={sent.findingKey}>
 								<SentenceText sentence={sent} />
 							</p>
 						))}
@@ -308,7 +316,12 @@ const resultCardHeading =
 				</h2>
 				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
 
-				<PartyRows model={partyRowsModel} locale={locale} dataLang={dataLang} />
+				<PartyRows
+					model={partyRowsModel}
+					locale={locale}
+					showBasisBox={!hoistedBasisModel?.visible}
+					dataLang={dataLang}
+				/>
 
 				{turnout && (
 					<ElectionFacts
@@ -377,7 +390,7 @@ const resultCardHeading =
 					<PlacesStripChart
 						model={placesStripModel}
 						locale={locale}
-						showBasis={!partyRowsModel?.countingBasis.visible}
+						showBasis={!hoistedBasisModel?.visible || placesStripModel.countingBasis.kind !== hoistedBasisModel.kind}
 						tableProps={{
 							model: placesModel,
 							heading: t.election.placesHeading,

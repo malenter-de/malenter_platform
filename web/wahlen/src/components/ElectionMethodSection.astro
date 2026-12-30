@@ -136,7 +136,12 @@ const methodBody = !activeContest
 
 <section class="section election-source-section" data-method-note>
 	<div class="wrap">
-		<SourceNotice sources={detail.sources} foldId="method-heading" locale={locale}>
+		<SourceNotice
+			sources={detail.sources}
+			releaseLicence={detail.release.licence}
+			foldId="method-heading"
+			locale={locale}
+		>
 			{failedChecks.length > 0 && (
 				<div slot="alert" class="method-alert">
 					<p class="method-checks">{checksSummary}</p>

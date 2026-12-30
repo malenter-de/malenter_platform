@@ -101,7 +101,7 @@ export interface CouncilViewModel {
 	readonly sourceUrl: string;
 	readonly sourceHost: string;
 	readonly sourceOpenLabel: string;
-	readonly sourceHosts: readonly string[];
+	readonly sourcePublishers: readonly string[];
 	readonly earlierSources: readonly CouncilSourceLink[];
 	readonly electionTitle: string | null;
 	readonly electionHref: string | null;
