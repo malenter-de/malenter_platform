@@ -91,6 +91,7 @@ function buildOverviewBlocksForLocale(params: {
 		const lead = detail && detail.result.length > 0 ? detail.result[leadIdx] : null;
 		const voteTag =
 			detail && detail.result.length > 1 ? ` (${contestDisplayLabel(detail.result, leadIdx, locale)})` : "";
+		const statusTag = ref.result_status !== "final" ? ` · ${t.status[ref.result_status]}` : "";
 		const basisText = lead ? t.basisShort[lead.turnout.basis] : t.coverage[ref.coverage];
 		const turnoutText = lead
 			? lead.turnout.basis === "all" && lead.turnout.turnout_percent !== null
@@ -122,7 +123,7 @@ function buildOverviewBlocksForLocale(params: {
 
 		latestRows.push([
 			t.kinds[kind],
-			`${ref.title[locale]}${voteTag}`,
+			`${ref.title[locale]}${voteTag}${statusTag}`,
 			formatIsoDate(ref.date, locale),
 			basisText,
 			turnoutText,
@@ -200,10 +201,11 @@ function buildOverviewBlocksForLocale(params: {
 	}
 	coverageLines.push("");
 
-	// 4. What is missing (inline when small; concise summary + link to /wahlen-luecken.txt when large)
+	// 4. What is missing (inline when small; separate gap/unresolved counts + link to /wahlen-luecken.txt when large)
 	const gapsLines: string[] = [`## ${b.secGapsHeading}`];
-	const allGapItemsCount = [...catalogue.gaps, ...(placeList?.unresolved ?? [])].length;
-	if (allGapItemsCount === 0) {
+	const gapsCount = catalogue.gaps.length;
+	const unresolvedCount = placeList?.unresolved.length ?? 0;
+	if (gapsCount === 0 && unresolvedCount === 0) {
 		gapsLines.push(b.gapsNone);
 	} else if (externalGapsFiles.length > 0) {
 		const gapKinds: string[] = [];
@@ -215,12 +217,25 @@ function buildOverviewBlocksForLocale(params: {
 				gapKinds.push(label);
 			}
 		}
+		const summaryParts: string[] = [];
+		if (gapsCount > 0) {
+			summaryParts.push(
+				fill(b.gapsMovedCountPart, {
+					count: cleanBriefText(formatCount(gapsCount, locale)),
+					kinds: gapKinds.join(", ") || b.dash,
+				}),
+			);
+		}
+		if (unresolvedCount > 0) {
+			summaryParts.push(
+				fill(b.gapsMovedUnresolvedPart, { count: cleanBriefText(formatCount(unresolvedCount, locale)) }),
+			);
+		}
 		const target = externalGapsFiles.find((f) => f.isIndex) ?? externalGapsFiles[0];
 		const isSplit = externalGapsFiles.some((f) => f.isIndex);
 		gapsLines.push(
 			fill(isSplit ? b.gapsMovedMultiSummary : b.gapsMovedSummary, {
-				count: cleanBriefText(formatCount(allGapItemsCount, locale)),
-				kinds: gapKinds.join(", ") || b.dash,
+				summary: summaryParts.join(b.gapsMovedJoiner),
 				url: briefAbsUrl(site, target.path),
 			}),
 		);

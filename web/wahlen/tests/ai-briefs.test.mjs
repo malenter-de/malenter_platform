@@ -205,7 +205,11 @@ test("larger reference area (country/state) appears beside municipality and plac
 	assert.ok(fedDe.text.includes("28,5 % (CDU/CSU)"), "Kind brief must show reference share and alliance label");
 	assert.ok(
 		fedDe.text.includes("|SPD|22,9 %|930|−7,1 Pp. (−216)|20,4 %|"),
-		"Kind brief must match each party's own ref share",
+		"Kind brief must match SPD's own ref share",
+	);
+	assert.ok(
+		fedDe.text.includes("|AfD|14,8 %|600|+6,8 Pp. (+294)|12,3 %|"),
+		"Kind brief must match AfD's own ref share",
 	);
 	assert.ok(placesDe.text.includes("25,3 % (CDU/CSU)"), "Places brief must use ballot-box reference share, not total");
 	assert.ok(!placesDe.text.includes("28,5 %"), "Places brief must never mix all-basis reference into ballot-box table");

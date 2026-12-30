@@ -325,7 +325,7 @@ export function formatOptionReferenceCell(
 	const aliasOpt = aliasName ? refContest.options.find((ro) => ro.printed_short === aliasName) : undefined;
 	const share = against?.share_percent ?? direct?.share_percent ?? aliasOpt?.share_percent ?? null;
 	const votes = direct?.votes ?? aliasOpt?.votes ?? null;
-	if (share === null) return dash;
+	if (share === null) return against?.reason ? copy[locale].briefs.notComparableCell : dash;
 	const shareText = cleanBriefText(formatSharePercent(share, votes, locale));
 	return aliasName && aliasName !== ownShort ? `${shareText} (${aliasName})` : shareText;
 }

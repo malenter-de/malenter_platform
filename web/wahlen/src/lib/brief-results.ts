@@ -57,20 +57,41 @@ function resolveContestComparedSlug(contest: ContestResult): string | null {
 
 function collectAgainstReasons(
 	contest: ContestResult,
-	matchedAreaKeys: ReadonlySet<string>,
+	matchedRefs: readonly {
+		readonly ref: { readonly area: { readonly key: string; readonly name: Readonly<Record<Locale, string>> } };
+	}[],
 	locale: Locale,
 ): readonly string[] {
+	const matchedNames = new Map(matchedRefs.map((m) => [m.ref.area.key, m.ref.area.name[locale]]));
 	const out: string[] = [];
-	const seen = new Set<string>();
+	const seenUnmatched = new Set<string>();
+	const groupedMatched = new Map<
+		string,
+		{ readonly area: string; readonly reason: string; readonly parties: string[] }
+	>();
+
 	for (const opt of contest.options) {
+		const optName = opt.printed_short ?? opt.printed_name;
 		for (const ag of opt.against ?? []) {
-			if (!ag.reason || ag.share_percent !== null || matchedAreaKeys.has(ag.area_key)) continue;
+			if (!ag.reason || ag.share_percent !== null) continue;
 			const text = cleanBriefText(ag.reason[locale]);
-			if (text && !seen.has(text)) {
-				seen.add(text);
+			if (!text) continue;
+			const matchedAreaName = matchedNames.get(ag.area_key);
+			if (matchedAreaName) {
+				const groupKey = `${ag.area_key}|${text}`;
+				const entry = groupedMatched.get(groupKey) ?? { area: matchedAreaName, reason: text, parties: [] };
+				if (!entry.parties.includes(optName)) entry.parties.push(optName);
+				groupedMatched.set(groupKey, entry);
+			} else if (!seenUnmatched.has(text)) {
+				seenUnmatched.add(text);
 				out.push(text);
 			}
 		}
+	}
+
+	const b = copy[locale].briefs;
+	for (const item of groupedMatched.values()) {
+		out.push(fill(b.refReasonLine, { area: item.area, parties: item.parties.join(", "), reason: item.reason }));
 	}
 	return out;
 }
@@ -167,7 +188,6 @@ function renderContestLines(params: {
 		if (vanished) lines.push(cleanBriefText(vanished.plainText));
 	}
 
-	const matchedKeys = new Set(matchedRefs.map((m) => m.ref.area.key));
 	for (const { ref } of matchedRefs) {
 		lines.push(fill(b.refColumnNote, { area: ref.area.name[locale] }));
 		if (ref.reason) lines.push(cleanBriefText(ref.reason[locale]));
@@ -175,7 +195,7 @@ function renderContestLines(params: {
 	if (matchedRefs.length === 0 && detail.references_reason) {
 		lines.push(cleanBriefText(detail.references_reason[locale]));
 	}
-	for (const agReason of collectAgainstReasons(contest, matchedKeys, locale)) {
+	for (const agReason of collectAgainstReasons(contest, matchedRefs, locale)) {
 		lines.push(agReason);
 	}
 
@@ -394,7 +414,6 @@ function renderPlaceContestSection(params: {
 
 	if (rows.length > 0) lines.push(...renderBriefTable(headers, rows, b.dash));
 
-	const matchedKeys = new Set(matchedRefs.map((m) => m.ref.area.key));
 	for (const { ref } of matchedRefs) {
 		lines.push(fill(b.refColumnNote, { area: ref.area.name[locale] }));
 		if (ref.reason) lines.push(cleanBriefText(ref.reason[locale]));
@@ -402,7 +421,7 @@ function renderPlaceContestSection(params: {
 	if (matchedRefs.length === 0 && detail.references_reason) {
 		lines.push(cleanBriefText(detail.references_reason[locale]));
 	}
-	for (const agReason of collectAgainstReasons(placeContest, matchedKeys, locale)) {
+	for (const agReason of collectAgainstReasons(placeContest, matchedRefs, locale)) {
 		lines.push(agReason);
 	}
 
