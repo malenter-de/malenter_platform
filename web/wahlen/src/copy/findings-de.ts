@@ -14,11 +14,10 @@ export const findingsDe = {
 		textBallotBoxLead: "Briefe werden für ganz {municipality} zusammen gezählt, nicht je Ort.",
 		textBallotBoxExample:
 			"Beispiel {party}: in ganz {municipality} {ballotBoxShare} im Wahllokal und {totalShare} mit Briefwahl.",
-		textBallotBoxDiffFallback: "Mit Briefwahl sieht das Gesamtergebnis anders aus.",
 		textBallotBoxTail: "Darum steht hier auch für {areas} nur das Ergebnis aus dem Wahllokal.",
 		textBallotBoxTailWithRefs: "Darum steht hier auch für {areas} nur das Ergebnis aus dem Wahllokal.",
 		textWithoutPostal:
-			"Gezählt sind nur die Stimmen aus dem Wahllokal. Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen.",
+			"Gezählt sind nur die Stimmen aus dem Wahllokal; die amtliche Quelle dieser Wahl führt die Briefe nicht mit. Eine Gesamt-Wahlbeteiligung und Vergleiche mit Wahlen mit Briefwahl entfallen daher.",
 		textUnknown:
 			"Die amtliche Quelle gibt nicht an, ob Briefwahlstimmen enthalten sind. Ein Vergleich mit Wahlen anderer Zählgrundlage unterbleibt deshalb.",
 		textMixed:

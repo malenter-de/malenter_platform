@@ -238,7 +238,6 @@ and council bar below.
  [ Zweitstimme | Erststimme ]
  ──────────────────────────────────────────────────────────────
  Ergebnis und Veränderung seit 2021
- Gezählt: alle Stimmen · Was heißt das?
  Partei · Anteil · Balken (0–50/75/100 %) mit ▽ Referenz |
    Veränderung in Prozentpunkten (Balken um 0) | Verlauf (ab 60 rem)
  Weggefallene Parteien ab 5 % · Übrige (Anzahl + Anteil) ▾
@@ -247,23 +246,27 @@ and council bar below.
  ‹ 2021 · Verlauf seit 2002 · Alle Wahlen
  ──────────────────────────────────────────────────────────────
  So verschieden haben die Orte gewählt
- Die meisten Stimmen an der Urne: CDU in 8 von 9 Orten, AfD in Benz.
- Gezählt: nur Urne · Was heißt das?
+ Nur Stimmen aus dem Wahllokal. Warum? ▾
+ Die meisten Stimmen: CDU in 8 von 9 Orten, AfD in Benz.
  Dein Ort [ Bitte wählen ▾ ]
  je Partei: Punkte je Ort · Strich Gemeinde · ▽ Referenz
    niedrigster: … · höchster: …
  Alle Orte als Tabelle, mit Wahlbezirken (Gemeinde + Referenz + Orte) ▾
  ──────────────────────────────────────────────────────────────
- Wie wird gezählt? · Quelle: Bundeswahlleiterin
+ Quelle: Bundeswahlleiterin · Dateien, Prüfungen und Lizenz ▾
 ```
 
 - **One party, one row.** Share, votes, change against the previous election,
   and larger-area reference marks share one row on a single scale per card
   (0–50, 0–75 or 0–100 %), so no result card lists the same parties twice.
-- **Counting basis in one fixed place.** Directly above every result card and
-  places strip, a folded "Gezählt: alle Stimmen | nur Urne | Briefwahl unklar"
-  explains what was counted (naming any larger reference area on the ballot-box
-  basis and any combined alliance such as CDU/CSU where that name appears).
+- **Counting basis silent when normal, stated once on exceptions.** When all
+  votes (polling station and post) are counted, no counting-basis box appears.
+  Where an exception holds (polling-station votes only, without postal votes,
+  unclear, or mixed), one folded box (`Nur Stimmen aus dem Wahllokal. Warum?`
+  / `Ohne Briefwahl gezählt. Warum?` / `Briefwahl unklar. Warum?`) stands above
+  the first finding or figure it governs and explains the difference — using
+  the municipality's strongest party's polling-station vs. total share where
+  they differ — and carries any combined-alliance note such as CDU/CSU.
 - **The table of places is folded** inside the places card and carries a row
   for the municipality and one for each larger reference area on the same
   counting basis, followed by every place (expandable to districts), pooled
@@ -278,14 +281,14 @@ and council bar below.
  392 Wahlberechtigte (2025) · Wahlbezirk 7
  [ Bundestag | Landtag | Europa | Kreistag | Gemeinde ]
  ──────────────────────────────────────────────────────────────
- Bundestagswahl 2025, die meisten Stimmen an der Urne: CDU mit 30,5 %.
- In ganz Malente an der Urne: CDU 28,8 %.
+ Nur Stimmen aus dem Wahllokal. Warum? ▾
+ Bundestagswahl 2025, die meisten Stimmen: CDU mit 30,5 %.
+ In ganz Malente: CDU 28,8 %.
  Größter Zuwachs seit 2021: … Verglichen mit …
  ──────────────────────────────────────────────────────────────
  Bundestagswahl 2025
- Gezählt: nur Urne · Was heißt das?
  Partei · Balken mit | Gemeinde-Strich & ▽ Referenz | Veränderung
- 63,3 % an der Urne · Wahlschein · Bei < 1.000 Stimmen zählt jede Stimme
+ 63,3 % im Wahllokal · Wahlschein · Bei < 1.000 Stimmen zählt jede Stimme
  Alle Orte bei dieser Wahl ›
  ──────────────────────────────────────────────────────────────
  Timmdorf seit 2002 (ab 3 Wahlen; bei 1–2 Wahlen nur ein Satz)
@@ -293,7 +296,8 @@ and council bar below.
  Kacheln je Partei: Ort durchgezogen, Gemeinde gestrichelt, Referenz gepunktet
  Alle Anteile als Tabelle (Ort, Gemeinde, Referenz, CSV) ▾
  ──────────────────────────────────────────────────────────────
- Alle Wahlen dieser Art im Ort ▾ · Quellen ▾ · Woraus dieser Ort besteht ▾
+ Alle Wahlen dieser Art im Ort ▾ · Woraus dieser Ort besteht ▾
+ Quelle: … · Dateien, Prüfungen und Lizenz ▾
 ```
 
 Malente has **nine places**: Nüchel, Benz, Malkwitz und Söhren, Krummsee,
@@ -309,19 +313,22 @@ in another order ([the evidence](../research/elections-2026-12.md)).
 Opens with a headline sentence answering whether one party can decide alone.
 Below it stand the twenty-five seats as a half circle using each party's
 unified marker shape (so neutral local voter groups are told apart by shape as
-well as text, with the majority marked at thirteen) beside the comparison
-table against the previous council (including groups that lost all seats, and
-marking combined earlier groups truthfully as not stated). Next follow all
-councils as proportional seat strips whose width reflects the seat count with
-a majority notch (folding older councils once more than eight exist).
+well as text, with the majority marked at thirteen) above a compact legend
+naming each group's seats and its seat change against the previous council
+where available (plus a "Nicht mehr vertreten" line for groups that held seats
+in the previous council and hold none today, skipping combined residual rows
+such as "Wählergruppen").
 
-Members are grouped by seat group in one compact line each — name, functions
-and entry date where different from election day. Address, telephone and mail
-are not shown; each name links to the member's page in the council's
-information system ("Kontakt im Ratsinformationssystem"). Below the members
-stand the seats filled anew since the election, each with its official notice,
-followed by four official links to Kreistag, Landtag, Bundestag and European
-Parliament. Nothing is copied from those.
+Members are grouped by seat group in one compact line each — name, functions,
+and inline entry date and official notice where a member took over after
+election day (with any unattributed seat replacements appended to their
+group). Address, telephone and mail are not shown; each name links to the
+member's page in the council's information system. Next follow earlier
+councils as proportional seat strips whose width reflects the seat count with
+a majority notch, one shared legend above the strips, and older councils
+folded once more than eight exist — followed by four official links to
+Kreistag, Landtag, Bundestag and European Parliament. Nothing is copied from
+those.
 
 ## How it looks
 
@@ -344,11 +351,14 @@ Parliament. Nothing is copied from those.
     or more elections exist, vanished parties of 5 % or more below the list,
     uncompared reasons in full below, and small parties folded under "Übrige"
     with their combined count and share.
-  - **Counting basis (`CountingBasis`)** — one component placed directly above
-    every party-row card and places strip showing `Gezählt: alle Stimmen |
-    nur Urne | Briefwahl unklar` with a native `<details>` explanation (stating
-    when larger reference areas are also ballot-box only, and carrying any
-    combined-alliance explanation such as CDU/CSU from the answer where that
+  - **Counting basis (`CountingBasis`)** — silent when all votes are counted;
+    surfaces at most once per governed section above the first finding or
+    figure whenever an exception holds (`Nur Stimmen aus dem Wahllokal. Warum?`,
+    `Ohne Briefwahl gezählt. Warum?`, `Briefwahl unklar. Warum?`, or mixed
+    across places/elections), with a native `<details>` explanation giving the
+    municipality's strongest-party polling-station vs. total share where they
+    differ (stating when larger reference areas are also polling-station only,
+    and carrying any combined-alliance explanation such as CDU/CSU where that
     name appears).
   - **Places dot strip ("How differently the places voted")** — on One election,
     opening with the headline leader sentence and counting basis: one HTML row
@@ -402,21 +412,24 @@ Parliament. Nothing is copied from those.
     to each kind's latest election; a second card shows polling-card (postal)
     shares on their own scale with its own stepper and dotted Germany line;
     the complete election-by-election table and CSV sit folded below. Kinds
-    whose source states only ballot-box shares are worded as "haben an der
-    Urne gewählt", never "Wahlbeteiligung", and never plotted beside full
+    whose source states only polling-station shares are worded as "haben im
+    Wahllokal gewählt", never "Wahlbeteiligung", and never plotted beside full
     turnout.
   - **The half circle of seats, council strips, and election seat bar** — on
     Council, a headline sentence answers whether one party can decide alone,
     followed by the half circle with unified party marker shapes and majority
-    mark beside a table comparing the current and previous council (including
-    groups that lost all seats), proportional seat strips for all councils
-    whose width equals the seat count (with majority notch, unified marker
-    shapes, and source-grouped labels such as "Wählergruppen" preserved
-    verbatim), grouped compact member lines, seats filled anew since the
-    election, and official links to county, state, federal and European
-    bodies. On Election pages with seats, one proportional seat bar with
-    majority notch and unified marker shapes stands above seats in words and
-    a folded semantic table with CSV.
+    mark above a compact seat legend showing each group's seat change against
+    the previous council (plus a "Nicht mehr vertreten" line for vanished
+    single groups), grouped compact member lines with inline replacement dates
+    and notices, proportional seat strips for earlier councils whose width
+    equals the seat count (with majority notch, unified marker shapes, one
+    shared legend, and source-grouped labels such as "Wählergruppen" preserved
+    verbatim), and official links to county, state, federal and European
+    bodies. On Start, a single proportional seat bar with majority mark,
+    unified party marker shapes, seat counts, and legend links to Council. On
+    Election pages with seats, one proportional seat bar with majority notch
+    and unified marker shapes stands above seats in words and a folded semantic
+    table with CSV.
   - **Direct-vote bars** — the yes/no shares and vote counts for a referendum
     or recall vote on Direct votes, with neutral patterns and the quorum shown
     beside the result.

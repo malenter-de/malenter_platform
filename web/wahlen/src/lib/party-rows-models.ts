@@ -482,7 +482,15 @@ export function buildPartyRowsModel(params: {
 		termTracker,
 	});
 
-	const noComparisonReason = !hasComparison ? pickNoComparisonReason(contest.options, locale) : null;
+	const rawNoComparisonReason = !hasComparison ? pickNoComparisonReason(contest.options, locale) : null;
+	// Suppress a comparison reason that only restates the without_postal counting
+	// basis already explained by the hoisted CountingBasis box above the card.
+	const isRedundantWithoutPostalReason =
+		Boolean(skipBasisBoxTerms) &&
+		contest.turnout.basis === "without_postal" &&
+		rawNoComparisonReason !== null &&
+		/ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i.test(rawNoComparisonReason);
+	const noComparisonReason = isRedundantWithoutPostalReason ? null : rawNoComparisonReason;
 	const noComparisonReasonSegments =
 		noComparisonReason && termTracker
 			? annotateTextWithTerms(`${fr.noComparisonPrefix} ${noComparisonReason}`, termTracker)

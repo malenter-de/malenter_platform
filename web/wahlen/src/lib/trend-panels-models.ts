@@ -221,6 +221,8 @@ function buildCoreTrendModel(params: {
 	const fallbackOptionBySlug = buildFallbackOptionIndex(timelineInfo, contest, detailsBySlug, placeSlug);
 	const fewElectionReasons = isFewElections
 		? collectFewElectionReasons({
+				areaKey,
+				kind,
 				ownAreaName,
 				timelineInfo,
 				turnoutPoints,
@@ -231,6 +233,9 @@ function buildCoreTrendModel(params: {
 				fallbackOptionBySlug,
 				locale,
 				termTracker,
+				governedWithoutPostal:
+					(countingBasis.visible && countingBasis.basis === "without_postal") ||
+					(governedByBasisKind === "ballot_box" && primaryBasis === "without_postal"),
 			})
 		: [];
 

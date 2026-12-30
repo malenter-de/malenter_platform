@@ -432,12 +432,8 @@ const placeChangesTable =
 				>
 					<SentenceText sentence={trendModel.fewElectionsSentence} />
 				</p>
-				{trendModel.fewElectionReasons.map((item, idx) => (
-					<p
-						class="wa-finding place-few-note"
-						data-few-elections-reason
-						data-finding-key={`finding:${placeDetail.slug}:${resolvedKind ?? "default"}:few_reason:${idx}`}
-					>
+				{trendModel.fewElectionReasons.map((item) => (
+					<p class="wa-finding place-few-note" data-few-elections-reason data-finding-key={item.findingKey}>
 						{item.segments ? <TermText segments={item.segments} /> : item.text}
 					</p>
 				))}

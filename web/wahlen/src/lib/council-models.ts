@@ -35,6 +35,42 @@ import { assignStablePartyMarkers } from "./trend-marker-shapes.ts";
 
 export type * from "./council-types.ts";
 
+// Residual/combined sum labels printed when a source does not split local
+// groups or independent candidates — never a single group that "lost all seats".
+const COMBINED_SEAT_GROUP_LABELS = new Set([
+	"wählergruppen",
+	"waehlergruppen",
+	"waehlergrupp.",
+	"waelergruppen",
+	"waehler-gruppen",
+	"voter groups",
+	"sonstige",
+	"son",
+	"übrige",
+	"uebrige",
+	"andere",
+	"other",
+	"others",
+	"einzelbewerber",
+	"einzelbewerb.",
+	"einzelbewerber/-in",
+	"einzelbewerber/-innen",
+	"einzelbewerber/in",
+	"einzelbewerber:in",
+	"einzelbewerber:innen",
+	"einzelbewerber/einzelbewerberinnen",
+	"ezb",
+	"independent candidates",
+	"independents",
+	"fraktionslose",
+	"parteilos",
+	"parteilose",
+]);
+
+function isCombinedSeatGroupLabel(name: string): boolean {
+	return COMBINED_SEAT_GROUP_LABELS.has(name.trim().toLowerCase());
+}
+
 function stableGroupKey(group: { readonly party_key: string | null; readonly name: string }): string {
 	return group.party_key ?? `unmapped:${group.name}`;
 }
@@ -216,18 +252,20 @@ export function buildCouncilViewModel(
 		};
 	});
 
-	// Groups present in the previous council that hold no seat in the current one
-	// (matches keyed parties by party_key and unkeyed local groups by name).
+	// Groups present in the previous council that hold no seat in the current one.
+	// Matches by party_key OR trimmed lowercased name (so a group re-keyed between
+	// councils is not falsely listed as lost), and skips combined residual rows
+	// (such as "Wählergruppen") that represent an unsplit bucket, not one group.
 	const currentPartyKeys = new Set(council.seats.groups.map((g) => g.party_key).filter((k): k is string => k !== null));
 	const currentGroupNames = new Set(council.seats.groups.map((g) => g.name.trim().toLowerCase()));
 	const lostAllSeats: CouncilLostGroup[] = [];
 	if (previous) {
 		for (const prevGroup of previous.seats.groups) {
+			const normName = prevGroup.name.trim().toLowerCase();
 			const stillPresent =
-				prevGroup.party_key !== null
-					? currentPartyKeys.has(prevGroup.party_key)
-					: currentGroupNames.has(prevGroup.name.trim().toLowerCase());
+				(prevGroup.party_key !== null && currentPartyKeys.has(prevGroup.party_key)) || currentGroupNames.has(normName);
 			if (stillPresent) continue;
+			if (prevGroup.party_key === null && isCombinedSeatGroupLabel(prevGroup.name)) continue;
 			const key = stableGroupKey(prevGroup);
 			const seatsWord =
 				prevGroup.seats === 1
@@ -455,7 +493,6 @@ export function buildCouncilViewModel(
 					locale,
 					publisherIndex: options?.publisherIndex,
 					municipalityHost: sourceHost,
-					defaultToMunicipality: true,
 				}),
 			),
 		]),

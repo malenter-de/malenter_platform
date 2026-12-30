@@ -424,10 +424,7 @@ export const en: Copy = {
 		publisherArchivedMunicipality: "archived municipal page of {municipality}",
 		publisherArchivedOther: "archived page ({publisher})",
 		publisherStatute: "Official statute collection",
-		publisherFederal: "Federal Returning Officer",
-		publisherState: "State Returning Officer",
-		publisherCounty: "County Returning Officer",
-		publisherElectoralOffice: "Official electoral office",
+		publisherOfficialSource: "Official source",
 	},
 	footer: {
 		independence: "Independent project – this is not an official website of {municipality}.",

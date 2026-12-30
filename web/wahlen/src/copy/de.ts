@@ -431,10 +431,7 @@ export const de = {
 		publisherArchivedMunicipality: "archivierte Seite der Gemeinde {municipality}",
 		publisherArchivedOther: "archivierte Seite ({publisher})",
 		publisherStatute: "Amtliche Gesetzessammlung",
-		publisherFederal: "Bundeswahlleitung",
-		publisherState: "Landeswahlleitung",
-		publisherCounty: "Kreiswahlleitung",
-		publisherElectoralOffice: "Amtliche Wahlstelle",
+		publisherOfficialSource: "Amtliche Stelle",
 	},
 	footer: {
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",

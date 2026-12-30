@@ -188,7 +188,9 @@ const partyRowsModel = activeContest
 		})
 	: null;
 
-const turnoutAnnotated = annotateTurnout(turnout, locale, termTracker);
+const turnoutAnnotated = annotateTurnout(turnout, locale, termTracker, {
+	suppressBasisNotes: Boolean(hoistedBasisModel?.visible),
+});
 
 const municipalNoteSegments =
 	detail.seats && detail.election.kind === "municipal_council" && portal.seatsMunicipalNote?.[locale]

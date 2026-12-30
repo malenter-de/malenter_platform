@@ -11,6 +11,7 @@ import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type {
 	ElectionDetail,
+	ElectionKind,
 	OptionResult,
 	PartySeries,
 	ReferenceSeries,
@@ -24,8 +25,19 @@ import type { TrendLegendRef } from "./trend-panels-types.ts";
 
 export interface TrendFewElectionReason {
 	readonly key: string;
+	readonly findingKey: string;
 	readonly text: string;
 	readonly segments?: readonly TermTextSegment[];
+}
+
+function slugToken(value: string): string {
+	return (
+		value
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")
+			.replace(/^-+|-+$/g, "")
+			.slice(0, 40) || "item"
+	);
 }
 
 /** Format a reference-area printed-name alias with year spans whenever it changed across the series. */
@@ -98,6 +110,8 @@ export function formatReferenceAlias(
 
 /** Collect 1–2 election break and comparison reasons naming year and party (or area when shared). */
 export function collectFewElectionReasons(params: {
+	readonly areaKey: string;
+	readonly kind: ElectionKind;
 	readonly ownAreaName: string;
 	readonly timelineInfo: readonly TimelineElectionInfo[];
 	readonly turnoutPoints: TurnoutSeries["points"];
@@ -108,8 +122,11 @@ export function collectFewElectionReasons(params: {
 	readonly fallbackOptionBySlug: ReadonlyMap<string, ReadonlyMap<string, OptionResult>>;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly governedWithoutPostal?: boolean;
 }): TrendFewElectionReason[] {
 	const {
+		areaKey,
+		kind,
 		ownAreaName,
 		timelineInfo,
 		turnoutPoints,
@@ -120,16 +137,29 @@ export function collectFewElectionReasons(params: {
 		fallbackOptionBySlug,
 		locale,
 		termTracker,
+		governedWithoutPostal = false,
 	} = params;
 	const tr = copy[locale].findings.trends;
 	const seen = new Set<string>();
+	const usedKeys = new Set<string>();
 	const out: TrendFewElectionReason[] = [];
 
-	const pushLine = (text: string) => {
+	const isRedundantWithoutPostal = (basis: string, reason: string): boolean =>
+		governedWithoutPostal &&
+		basis === "without_postal" &&
+		/ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i.test(reason);
+
+	const pushLine = (text: string, semanticId: string) => {
 		if (!text || seen.has(text)) return;
 		seen.add(text);
+		let findingKey = `finding:${areaKey}:${kind}:few:${semanticId}`;
+		if (usedKeys.has(findingKey)) {
+			findingKey = `${findingKey}:${slugToken(text)}`;
+		}
+		usedKeys.add(findingKey);
 		out.push({
-			key: `few-reason-${out.length}`,
+			key: findingKey,
+			findingKey,
 			text,
 			segments: termTracker ? annotateTextWithTerms(text, termTracker) : undefined,
 		});
@@ -154,7 +184,8 @@ export function collectFewElectionReasons(params: {
 
 			const brk = pt?.break_reason?.[locale]?.trim() || null;
 			const comp = pt?.comparison ?? fallbackOptionBySlug.get(el.slug)?.get(s.party.key)?.comparison;
-			const cmp = comp?.reason?.[locale]?.trim() || null;
+			const rawCmp = comp?.reason?.[locale]?.trim() || null;
+			const cmp = rawCmp && !isRedundantWithoutPostal(el.basis, rawCmp) ? rawCmp : null;
 			if (!brk && !cmp) continue;
 
 			if (brk) coveredBreaks.add(brk);
@@ -173,20 +204,28 @@ export function collectFewElectionReasons(params: {
 			const sharedByAll = stoodNames.length > 0 && stoodNames.every((name) => group.partyLabels.includes(name));
 			const target = sharedByAll ? ownAreaName : group.partyLabels.join(", ");
 			const template = group.isComparison ? tr.fewComparisonReason : tr.fewBreakReason;
-			pushLine(fill(template, { year: el.label, target, reason: group.reason }));
+			const kindTag = group.isComparison ? "cmp" : "brk";
+			const targetTag = sharedByAll ? "area" : slugToken(group.partyLabels.join("-"));
+			pushLine(fill(template, { year: el.label, target, reason: group.reason }), `${el.slug}:${kindTag}:${targetTag}`);
 		}
 
 		const turnoutBrk = turnoutPoints.find((tp) => tp.election === el.slug)?.break_reason?.[locale]?.trim() || null;
 		if (turnoutBrk && !coveredBreaks.has(turnoutBrk)) {
 			coveredBreaks.add(turnoutBrk);
-			pushLine(fill(tr.fewBreakReason, { year: el.label, target: ownAreaName, reason: turnoutBrk }));
+			pushLine(
+				fill(tr.fewBreakReason, { year: el.label, target: ownAreaName, reason: turnoutBrk }),
+				`${el.slug}:turnout-brk:area`,
+			);
 		}
 
 		for (const s of extraSeries) {
 			const brk = s.points.find((p) => p.election === el.slug)?.break_reason?.[locale]?.trim() || null;
 			if (brk && !coveredBreaks.has(brk)) {
 				coveredBreaks.add(brk);
-				pushLine(fill(tr.fewBreakReason, { year: el.label, target: ownAreaName, reason: brk }));
+				pushLine(
+					fill(tr.fewBreakReason, { year: el.label, target: ownAreaName, reason: brk }),
+					`${el.slug}:extra-brk:${slugToken(s.party.key)}`,
+				);
 			}
 		}
 	}

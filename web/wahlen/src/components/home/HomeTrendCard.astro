@@ -96,12 +96,8 @@ const trendBasisModel = showAllianceNotes ? trendModel.countingBasis : { ...tren
 				>
 					<SentenceText sentence={trendModel.fewElectionsSentence} />
 				</p>
-				{trendModel.fewElectionReasons.map((item, idx) => (
-					<p
-						class="wa-finding home-trend-finding"
-						data-few-elections-reason
-						data-finding-key={`finding:${catalogue.area.ars}:${history.kind}:few_reason:${idx}`}
-					>
+				{trendModel.fewElectionReasons.map((item) => (
+					<p class="wa-finding home-trend-finding" data-few-elections-reason data-finding-key={item.findingKey}>
 						{item.segments ? <TermText segments={item.segments} /> : item.text}
 					</p>
 				))}

@@ -144,15 +144,14 @@ export function buildCountingBasisModel(params: {
 						areas: joinList([municipalityName, ...referenceAreaNames], locale),
 					})
 				: fill(b.textBallotBoxTail, { areas: municipalityName });
-		const example = examplePair
-			? fill(b.textBallotBoxExample, {
+		explanation = examplePair
+			? `${lead} ${tail} ${fill(b.textBallotBoxExample, {
 					municipality: municipalityName,
 					party: examplePair.party,
 					ballotBoxShare: examplePair.ballotBoxShare,
 					totalShare: examplePair.totalShare,
-				})
-			: b.textBallotBoxDiffFallback;
-		explanation = `${lead} ${tail} ${example}`;
+				})}`
+			: `${lead} ${tail}`;
 	} else if (basis === "without_postal") {
 		kind = "ballot_box";
 		visible = true;

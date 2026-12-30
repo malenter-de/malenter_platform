@@ -91,7 +91,6 @@ export function resolveSourcePublisher(params: {
 		publisherIndex,
 		sourceTitle,
 		municipalityHost,
-		kind,
 		certainty,
 		defaultToMunicipality = false,
 	} = params;
@@ -115,16 +114,10 @@ export function resolveSourcePublisher(params: {
 	if (!publisher) {
 		if (certainty === "window" || /(?:^|\.)gesetze/.test(innerHost)) {
 			publisher = s.publisherStatute;
-		} else if (defaultToMunicipality || kind === "mayor" || kind === "municipal_council") {
+		} else if (defaultToMunicipality) {
 			publisher = fill(s.publisherMunicipality, { municipality });
-		} else if (kind === "federal" || kind === "european") {
-			publisher = s.publisherFederal;
-		} else if (kind === "state" || kind === "state_referendum") {
-			publisher = s.publisherState;
-		} else if (kind === "district_council" || kind === "district_administrator") {
-			publisher = s.publisherCounty;
 		} else {
-			publisher = s.publisherElectoralOffice;
+			publisher = s.publisherOfficialSource;
 		}
 	}
 

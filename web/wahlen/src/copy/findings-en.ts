@@ -15,11 +15,10 @@ export const findingsEn: FindingsCopy = {
 		textBallotBoxLead: "Postal votes are counted for {municipality} as a whole, not by village.",
 		textBallotBoxExample:
 			"Example ({party}): across {municipality}, {ballotBoxShare} at polling stations and {totalShare} with postal votes.",
-		textBallotBoxDiffFallback: "Including postal votes changes the overall result.",
 		textBallotBoxTail: "So {areas} is also shown here with polling-station votes only.",
 		textBallotBoxTailWithRefs: "So {areas} are also shown here with polling-station votes only.",
 		textWithoutPostal:
-			"Only votes cast at the polling station are counted. The official source for this election omits postal votes.",
+			"Only votes cast at the polling station are counted; the official source for this election leaves out the postal ballots. Overall turnout and comparisons with elections that include them are therefore omitted.",
 		textUnknown:
 			"The official source does not state whether postal votes are included. Comparisons with elections on a different counting basis are therefore omitted.",
 		textMixed:
