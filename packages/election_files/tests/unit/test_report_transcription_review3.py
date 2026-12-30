@@ -188,8 +188,8 @@ def test_review3_finding3_explained_missing_parts_load_cleanly(tmp_path: Path) -
     }
     r0["printed_percents"] = {"Wähler": "50,0", "ALP": "60,0", "BLP": "40,0"}
     reading_cards = read_report_transcription(_write(tmp_path, "cards_missing.json", doc_cards))
-    assert reading_cards.units[0].contests[0].turnout.voters_with_card == 250
-    assert reading_cards.units[0].contests[0].turnout.voters_postal is None
+    assert reading_cards.printed_totals[0].contests[0].turnout.voters_with_card == 250
+    assert reading_cards.printed_totals[0].contests[0].turnout.voters_postal is None
 
     # 2. Split-table triad with explained missing invalid count on ballot_box row
     doc_split = _base_doc()
@@ -275,7 +275,7 @@ def test_review3_finding3_explained_missing_parts_load_cleanly(tmp_path: Path) -
         },
     ]
     reading_split = read_report_transcription(_write(tmp_path, "split_missing.json", doc_split))
-    assert reading_split.units[0].contests[0].turnout.invalid is None
+    assert reading_split.printed_totals[0].contests[0].turnout.invalid is None
 
     # 3. Explained missing entitled with printed turnout percentage preserved
     doc_den = _base_doc()
@@ -285,7 +285,7 @@ def test_review3_finding3_explained_missing_parts_load_cleanly(tmp_path: Path) -
     r_den["missing"] = {"Wahlberechtigte": "Cell is smudged in scan."}
     r_den["printed_percents"] = {"Wähler": "81,7", "ALP": "60,0", "BLP": "40,0"}
     reading_den = read_report_transcription(_write(tmp_path, "entitled_missing.json", doc_den))
-    assert reading_den.units[0].contests[0].turnout.entitled is None
+    assert reading_den.printed_totals[0].contests[0].turnout.entitled is None
     assert any("unchecked because denominator" in n.message for n in reading_den.notes)
 
     # 4. Explained missing entitled_added when A1 + A2 < A
@@ -318,4 +318,4 @@ def test_review3_finding3_explained_missing_parts_load_cleanly(tmp_path: Path) -
     r_a3["missing"] = {"A3": "Cell is smudged in scan."}
     r_a3["printed_percents"] = {"W": "50,0", "ALP": "60,0", "BLP": "40,0"}
     reading_a3 = read_report_transcription(_write(tmp_path, "a3_missing.json", doc_a3))
-    assert reading_a3.units[0].contests[0].turnout.entitled_added is None
+    assert reading_a3.printed_totals[0].contests[0].turnout.entitled_added is None

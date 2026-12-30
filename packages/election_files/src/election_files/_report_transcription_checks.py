@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any, cast
@@ -479,19 +479,42 @@ def validate_vote_counts(
                     source_ref=source_ref,
                 )
             )
-    check_turnout_parts(
-        turnout,
-        is_postal_row=is_postal_row,
-        filename=filename,
-        source_ref=source_ref,
-    )
-    if (
-        turnout.voters_with_card is not None
-        and "voters_ballot_box_with_card" in role_val
-        and "voters_postal" in role_val
-    ):
+    ent_added_col = col_by_role.get("entitled_added")
+    if ent_added_col is not None and ent_added_col in missing_map:
+        if (
+            turnout.entitled is not None
+            and turnout.entitled_without_card is not None
+            and turnout.entitled_with_card is not None
+            and turnout.entitled_without_card + turnout.entitled_with_card > turnout.entitled
+        ):
+            ent_known = turnout.entitled_without_card + turnout.entitled_with_card
+            raise ElectionFileError(
+                f"{ctx}: entitled parts ({ent_known}) exceed printed entitled ({turnout.entitled})"
+            )
+        check_turnout_parts(
+            replace(turnout, entitled=None),
+            is_postal_row=is_postal_row,
+            filename=filename,
+            source_ref=source_ref,
+        )
+    else:
+        check_turnout_parts(
+            turnout,
+            is_postal_row=is_postal_row,
+            filename=filename,
+            source_ref=source_ref,
+        )
+    bb_wc_col = col_by_role.get("voters_ballot_box_with_card")
+    po_col = col_by_role.get("voters_postal")
+    if turnout.voters_with_card is not None and bb_wc_col is not None and po_col is not None:
         card_parts = (turnout.voters_ballot_box_with_card or 0) + (turnout.voters_postal or 0)
-        if not (is_postal_row and card_parts == 0) and card_parts != turnout.voters_with_card:
+        if bb_wc_col in missing_map or po_col in missing_map:
+            if card_parts > turnout.voters_with_card:
+                raise ElectionFileError(
+                    f"{ctx}: voter-with-card parts ({card_parts}) exceed printed "
+                    f"voters_with_card ({turnout.voters_with_card})"
+                )
+        elif not (is_postal_row and card_parts == 0) and card_parts != turnout.voters_with_card:
             raise ElectionFileError(
                 f"{ctx}: voter-with-card parts sum to {card_parts}, printed voters_with_card "
                 f"is {turnout.voters_with_card}"
@@ -536,6 +559,8 @@ def validate_vote_counts(
         is_postal_row=is_postal_row,
         counts=counts,
         role_by_col=role_by_col,
+        col_by_role=col_by_role,
+        missing=missing_map,
         entitled=turnout.entitled,
         voters=turnout.voters,
         valid=turnout.valid,

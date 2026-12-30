@@ -40,6 +40,8 @@ def verify_printed_percents(
     is_postal_row: bool = False,
     counts: Mapping[str, int | None],
     role_by_col: Mapping[str, str],
+    col_by_role: Mapping[str, str] | None = None,
+    missing: Mapping[str, str] | None = None,
     entitled: int | None,
     voters: int | None,
     valid: int | None,
@@ -111,6 +113,7 @@ def verify_printed_percents(
         role = role_by_col[col]
         if role in ("entitled_without_card", "entitled_with_card", "entitled_added", "voters"):
             den = entitled
+            den_role = "entitled"
         elif role in (
             "voters_without_card",
             "voters_with_card",
@@ -120,12 +123,29 @@ def verify_printed_percents(
             "valid",
         ):
             den = voters
+            den_role = "voters"
         elif role == "option":
             den = valid
+            den_role = "valid"
         else:
             raise ElectionFileError(
                 f"{ctx}.printed_percents[{col!r}]: cannot verify percentage for role {role!r}"
             )
+        if den is None:
+            den_col = col_by_role.get(den_role) if col_by_role is not None else None
+            if den_col is not None and missing is not None and den_col in missing:
+                if notes is not None:
+                    notes.append(
+                        ReadingNote(
+                            code="source_remark",
+                            message=(
+                                f"Printed percentage {col!r} ({raw_pct}%) unchecked because "
+                                f"denominator {den_col!r} is missing."
+                            ),
+                            source_ref=source_ref,
+                        )
+                    )
+                continue
         if den is None or den <= 0:
             raise ElectionFileError(
                 f"{ctx}.printed_percents[{col!r}]: missing or zero denominator for {raw_pct!r}"

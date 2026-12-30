@@ -428,14 +428,23 @@ def read_report_transcription(
                     )
             for h in headings:
                 if h.role in _SPLIT_SUM_ROLES:
-                    bb_v = bb_counts[h.column] or 0
-                    po_v = po_counts[h.column] or 0
-                    amt_v = amt_counts[h.column] or 0
-                    if bb_v + po_v != amt_v:
-                        raise ElectionFileError(
-                            f"{c_ctx}:{area_key}: column {h.column!r} ballot_box ({bb_v}) + "
-                            f"postal ({po_v}) != Amt total ({amt_v})"
-                        )
+                    col = h.column
+                    bb_v = bb_counts[col] or 0
+                    po_v = po_counts[col] or 0
+                    amt_raw = amt_counts[col]
+                    if col in bb_missing or col in po_missing or col in amt_missing:
+                        if amt_raw is not None and bb_v + po_v > amt_raw:
+                            raise ElectionFileError(
+                                f"{c_ctx}:{area_key}: column {col!r} ballot_box ({bb_v}) + "
+                                f"postal ({po_v}) exceeds Amt total ({amt_raw})"
+                            )
+                    else:
+                        amt_v = amt_raw or 0
+                        if bb_v + po_v != amt_v:
+                            raise ElectionFileError(
+                                f"{c_ctx}:{area_key}: column {col!r} ballot_box ({bb_v}) + "
+                                f"postal ({po_v}) != Amt total ({amt_v})"
+                            )
             if matches_query:
                 for row_remarks, ref in (
                     (bb_remarks, bb_ref),

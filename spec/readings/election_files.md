@@ -645,7 +645,13 @@ Supported `row_kind` values in `contests[].rows[]`:
   an unproven `entitled_added`, `voters_with_card`, or
   `voters_ballot_box_with_card`), a `null` value requires a column-specific
   explanation in `missing["<column>"]` (unrelated row `remarks` never excuse
-  a missing figure; unknown or non-null keys in `missing` are refused).
+  a missing figure; unknown or non-null keys in `missing` are refused). When a
+  part of a turnout sum (`entitled_added`, `voters_ballot_box_with_card`, or
+  `voters_postal`) or a split-table cell is `null` with an explanation in
+  `missing`, exact equality relaxes to `known parts <= total`; when a
+  percentage's denominator is `null` with an explanation in `missing`, the
+  printed percentage is kept as syntax-checked with an audit note rather than
+  refused.
 - Split-table triads (`municipality_ballot_box`, `amt_total`, `amt_postal`)
   verify identical entitled counts (including parts) and
   `ballot_box + postal == amt_total` across every voter, turnout-part,
