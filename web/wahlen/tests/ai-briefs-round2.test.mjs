@@ -6,12 +6,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parse as parseYaml } from "yaml";
+import { copy } from "../src/copy/index.ts";
 import { buildAktuellManifest } from "../src/lib/aktuell.ts";
 import { buildAskAiExampleQuestions } from "../src/lib/ask-ai.ts";
 import { renderCompactBriefsPair } from "../src/lib/compact-brief.ts";
 import { buildDataGuideModel, renderLlmsTxt } from "../src/lib/data-models.ts";
-import { formatCount, formatPercent, formatSharePercent, formatSignedCount } from "../src/lib/format.ts";
+import { formatCount, formatIsoDate, formatPercent, formatSharePercent, formatSignedCount } from "../src/lib/format.ts";
 import { bindWahlenOpenApiServer, readWahlenOpenApiSpec } from "../src/lib/release-files.ts";
+import { publishedElectionKinds } from "../src/lib/routes.ts";
 import {
 	buildSynthetic60WithGaps,
 	cleanBrief,
@@ -56,6 +58,12 @@ test("M1: extended cell-by-cell checks cover overview, council, full turnout lin
 			const detail = inputs.detailsBySlug.get(ref.slug);
 			const lead = detail.result.find((c) => c.leads) ?? detail.result[0];
 			const row = ovTable.rows[i];
+			assert.equal(row[2], formatIsoDate(ref.date, locale), `${locale} overview ${ref.slug}: date mismatch`);
+			assert.equal(
+				row[3],
+				copy[locale].basisShort[lead.turnout.basis],
+				`${locale} overview ${ref.slug}: basis mismatch`,
+			);
 			const expTurnout =
 				lead.turnout.basis === "all" && lead.turnout.turnout_percent !== null
 					? cleanBrief(formatPercent(lead.turnout.turnout_percent, locale))
@@ -99,11 +107,14 @@ test("M1: extended cell-by-cell checks cover overview, council, full turnout lin
 			assert.ok(line, `${locale}: missing earlier council line for ${year}`);
 			const expTot = cleanBrief(formatCount(entry.seats.total, locale));
 			const expMaj = cleanBrief(formatCount(entry.seats.majority, locale));
+			const expGroups = entry.seats.groups
+				.map((g) => `${g.name} ${cleanBrief(formatCount(g.seats, locale))}`)
+				.join(", ");
 			assert.ok(
 				line.includes(
 					locale === "de" ? `${expTot} Sitze (Mehrheit ab ${expMaj})` : `${expTot} seats (majority from ${expMaj})`,
-				),
-				`${locale}: earlier council ${year} total/majority mismatch in "${line}"`,
+				) && line.includes(expGroups),
+				`${locale}: earlier council ${year} mismatch in "${line}" (expected groups: ${expGroups})`,
 			);
 		}
 
@@ -128,6 +139,12 @@ test("M1: extended cell-by-cell checks cover overview, council, full turnout lin
 			for (let ci = 0; ci < ordered.length; ci++) {
 				const to = ordered[ci].turnout;
 				const joined = subs[ci].lines.join("\n");
+				const expBasisLine =
+					locale === "de" ? `Gezählt: ${copy.de.basisShort[to.basis]}.` : `Counted: ${copy.en.basisShort[to.basis]}.`;
+				assert.ok(
+					joined.includes(expBasisLine),
+					`${locale} ${ref.slug}: basis line mismatch (expected "${expBasisLine}")`,
+				);
 				const expValid = to.valid === null ? "–" : cleanBrief(formatCount(to.valid, locale));
 				assert.ok(
 					joined.includes(locale === "de" ? `Gültig: ${expValid}` : `Valid: ${expValid}`),
@@ -172,6 +189,11 @@ test("M1: extended cell-by-cell checks cover overview, council, full turnout lin
 			for (let pi = 0; pi < series.points.length; pi++) {
 				const to = series.points[pi].turnout;
 				const row = table.rows[pi];
+				assert.equal(
+					row[1],
+					copy[locale].basisShort[to.basis],
+					`${locale} turnout ${series.kind}[${pi}]: basis mismatch`,
+				);
 				const expCard = to.with_card_percent !== null ? cleanBrief(formatPercent(to.with_card_percent, locale)) : "–";
 				const expValid = to.valid !== null ? cleanBrief(formatCount(to.valid, locale)) : "–";
 				assert.equal(row[5], expCard, `${locale} turnout ${series.kind}[${pi}]: with_card mismatch`);
@@ -179,14 +201,14 @@ test("M1: extended cell-by-cell checks cover overview, council, full turnout lin
 			}
 		}
 
-		// 5. EVERY place (not just places[0]): entitled count AND each place's own shares & votes.
+		// 5. EVERY place × EVERY published kind × EVERY contest: heading basis, turnout line, and all table columns.
 		const placesText = pair[locale]
 			.filter((f) => f.topic === "places" && !f.isIndex)
 			.map((f) => f.text)
 			.join("\n");
 		const placeSecs = splitH2Sections(placesText);
 		assert.equal(placeSecs.length, inputs.placeList.places.length, `${locale}: place count mismatch`);
-		const btw25 = inputs.detailsBySlug.get("bundestagswahl-2025");
+		const kinds = publishedElectionKinds(inputs.catalogue);
 		for (const entry of inputs.placeList.places) {
 			const pSec = placeSecs.find((s) => s.heading.startsWith(entry.name));
 			assert.ok(pSec, `${locale}: missing section for place ${entry.name}`);
@@ -195,15 +217,73 @@ test("M1: extended cell-by-cell checks cover overview, council, full turnout lin
 				pSec.lines[0].startsWith(`${expEntitled} `),
 				`${locale} place ${entry.name}: entitled mismatch (expected ${expEntitled}, got "${pSec.lines[0]}")`,
 			);
-			const pResult = btw25.places.find((p) => p.slug === entry.slug);
 			const pSubs = splitH3Sections(pSec.lines).filter((s) => s.heading !== null);
-			const sec2nd = pSubs.find((s) => s.heading.includes(btw25.election.title[locale]));
-			const pTable = parseFirstTable(sec2nd.lines);
-			const leadContest = pResult.contests.find((c) => c.leads) ?? pResult.contests[0];
-			for (let oi = 0; oi < leadContest.options.length; oi++) {
-				const opt = leadContest.options[oi];
-				assert.equal(pTable.rows[oi][1], cleanBrief(formatSharePercent(opt.share_percent, opt.votes, locale)));
-				assert.equal(pTable.rows[oi][2], cleanBrief(formatCount(opt.votes, locale)));
+			let subIdx = 0;
+			for (const kind of kinds) {
+				const latestRef = inputs.catalogue.elections.find((e) => {
+					if (e.kind !== kind) return false;
+					const d = inputs.detailsBySlug.get(e.slug);
+					return d?.places.some((p) => p.slug === entry.slug && p.contests.some((c) => c.options.length > 0));
+				});
+				if (!latestRef) continue;
+				const detail = inputs.detailsBySlug.get(latestRef.slug);
+				const pResult = detail.places.find((p) => p.slug === entry.slug);
+				const leadIdx = Math.max(
+					0,
+					pResult.contests.findIndex((c) => c.leads),
+				);
+				const orderedContests = [pResult.contests[leadIdx], ...pResult.contests.filter((_, idx) => idx !== leadIdx)];
+				for (const pContest of orderedContests) {
+					const sub = pSubs[subIdx++];
+					assert.ok(sub, `${locale} place ${entry.name} ${latestRef.slug}: missing contest sub-section`);
+					const expBasis = copy[locale].basisShort[pContest.turnout.basis];
+					assert.ok(
+						sub.heading.endsWith(`· ${expBasis}`),
+						`${locale} place ${entry.name} ${latestRef.slug}: heading basis mismatch ("${sub.heading}", expected "${expBasis}")`,
+					);
+					const to = pContest.turnout;
+					const toLine = sub.lines[0] ?? "";
+					assert.ok(
+						toLine.includes(
+							locale === "de"
+								? `Wahlberechtigte: ${cleanBrief(formatCount(to.entitled, locale))}`
+								: `Entitled: ${cleanBrief(formatCount(to.entitled, locale))}`,
+						) &&
+							toLine.includes(
+								locale === "de"
+									? `Gültig: ${cleanBrief(formatCount(to.valid, locale))}`
+									: `Valid: ${cleanBrief(formatCount(to.valid, locale))}`,
+							),
+						`${locale} place ${entry.name} ${latestRef.slug}: turnout line mismatch ("${toLine}")`,
+					);
+					const pTable = parseFirstTable(sub.lines);
+					assert.equal(pTable.rows.length, pContest.options.length);
+					const muniPool = to.basis === "ballot_box" ? detail.ballot_box_result : detail.result;
+					const muniContest = muniPool.find((c) => c.kind === pContest.kind && c.turnout.basis === to.basis) ?? null;
+					for (let oi = 0; oi < pContest.options.length; oi++) {
+						const opt = pContest.options[oi];
+						assert.equal(pTable.rows[oi][1], cleanBrief(formatSharePercent(opt.share_percent, opt.votes, locale)));
+						assert.equal(pTable.rows[oi][2], cleanBrief(formatCount(opt.votes, locale)));
+						if (muniContest) {
+							const muniOpt = muniContest.options.find(
+								(m) => (m.party_key && m.party_key === opt.party_key) || m.printed_name === opt.printed_name,
+							);
+							const muniAgainst = opt.against?.find((a) => a.area_key === inputs.catalogue.area.ars);
+							const expMuni = cleanBrief(
+								formatSharePercent(
+									muniAgainst?.share_percent ?? muniOpt?.share_percent ?? null,
+									muniOpt?.votes ?? null,
+									locale,
+								),
+							);
+							assert.equal(
+								pTable.rows[oi][3],
+								expMuni,
+								`${locale} place ${entry.name} ${latestRef.slug} row ${oi}: muni share`,
+							);
+						}
+					}
+				}
 			}
 		}
 	}
@@ -388,4 +468,91 @@ test("Req 5 addition (unit): /aktuell.json, llms.txt, and served /openapi.yaml s
 	assert.equal("/v1/elections/{ars}/places" in doc.paths, false, "Must drop absent /places path");
 	assert.equal("/v1/elections/{ars}/council" in doc.paths, false, "Must drop absent /council path");
 	assert.ok("/v1/elections/{ars}" in doc.paths, "Must keep present frozen paths");
+});
+
+test("R3-M1: overview prints result_status when latest election is preliminary or corrected", async () => {
+	for (const status of ["preliminary", "corrected"]) {
+		const inputs = await loadFixtureInputs();
+		inputs.catalogue.elections[0] = { ...inputs.catalogue.elections[0], result_status: status };
+		const d = structuredClone(inputs.detailsBySlug.get(inputs.catalogue.elections[0].slug));
+		d.election = inputs.catalogue.elections[0];
+		inputs.detailsBySlug.set(d.election.slug, d);
+		const pair = renderCompactBriefsPair(inputs);
+		for (const locale of ["de", "en"]) {
+			const ov = pair[locale].find((f) => f.topic === "overview" && !f.isIndex);
+			const ovTable = parseFirstTable(splitH2Sections(ov.text)[0].lines);
+			const statusLabel = copy[locale].status[status];
+			assert.ok(
+				ovTable.rows[0][1].includes(statusLabel),
+				`${locale} overview (${status}): expected "${statusLabel}" in "${ovTable.rows[0][1]}"`,
+			);
+		}
+	}
+});
+
+test("R3-L1: refused against[].reason next to an existing reference column prints reason instead of '–'", async () => {
+	const inputs = await loadFixtureInputs();
+	const btw25 = structuredClone(inputs.detailsBySlug.get("bundestagswahl-2025"));
+	const refArea = { level: "country", key: "000000000000", name: { de: "Musterland", en: "Sample Country" } };
+	const makeRef = (c) => ({
+		kind: c.kind,
+		turnout: { ...c.turnout, turnout_percent: 80.5, ballot_box_percent: 55.2 },
+		options: c.options.slice(0, 2).map((o) => ({
+			party_key: o.party_key,
+			alliance_key: null,
+			printed_short: o.printed_short ?? o.printed_name,
+			votes: (o.votes ?? 100) * 1000,
+			share_percent: o.share_percent ?? 5,
+		})),
+	});
+	btw25.references = [
+		{
+			area: refArea,
+			result: btw25.result.map(makeRef),
+			ballot_box_result: btw25.ballot_box_result.map(makeRef),
+			reason: null,
+			source_id: "r1",
+		},
+	];
+	const noMatchReason = {
+		de: "Keine eindeutige Parteizuordnung für einen Vergleich.",
+		en: "No unambiguous party mapping for a comparison.",
+	};
+	btw25.result[0].options[3].against = [
+		{ area_key: refArea.key, name: null, share_percent: null, points: null, reason: noMatchReason },
+	];
+	inputs.detailsBySlug.set("bundestagswahl-2025", btw25);
+
+	const pair = renderCompactBriefsPair(inputs);
+	for (const locale of ["de", "en"]) {
+		const fedText = pair[locale].find((f) => f.topic === "kind:federal" && !f.isIndex).text;
+		const btwSec = splitH2Sections(fedText).find((s) => s.heading.includes("2025"));
+		const sub = splitH3Sections(btwSec.lines).filter((s) => s.heading !== null)[0];
+		const table = parseFirstTable(sub.lines);
+		assert.notEqual(table.rows[3][4], "–", `${locale}: refused reference cell must not print "–"`);
+		assert.ok(
+			sub.lines.join("\n").includes(noMatchReason[locale]),
+			`${locale}: refused against[].reason beside existing reference column was dropped`,
+		);
+	}
+});
+
+test("R3-L2: overview reports gaps and unresolved-place counts separately (never a fabricated sum)", async () => {
+	const inputs = await loadFixtureInputs();
+	const big = buildSynthetic60WithGaps(inputs, 24);
+	big.placeList.unresolved = [
+		{
+			election: big.catalogue.elections[0].slug,
+			reason: { de: "Keine Ortsteilzuordnung möglich.", en: "No place breakdown possible." },
+		},
+	];
+	const pair = renderCompactBriefsPair(big);
+	for (const locale of ["de", "en"]) {
+		const ov = pair[locale].find((f) => f.topic === "overview" && !f.isIndex);
+		const gapsSec = splitH2Sections(ov.text).find((s) => /Lücken|gaps/i.test(s.heading));
+		const gapsBody = gapsSec.lines.join("\n");
+		assert.ok(gapsBody.includes("24"), `${locale}: expected exact 24 gaps count in "${gapsBody}"`);
+		assert.ok(gapsBody.includes("1"), `${locale}: expected exact 1 unresolved count in "${gapsBody}"`);
+		assert.equal(gapsBody.includes("25"), false, `${locale}: must never fabricate summed count 25 in "${gapsBody}"`);
+	}
 });

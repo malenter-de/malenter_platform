@@ -198,7 +198,15 @@ test("larger reference area (country/state) appears beside municipality and plac
 	const placesDe = pair.de.find((f) => f.topic === "places");
 	const turnoutDe = pair.de.find((f) => f.topic === "turnout");
 	assert.ok(fedDe.text.includes("Musterland (Gesamtgebiet)"), "Kind brief must label reference area as whole area");
+	assert.ok(
+		fedDe.text.includes("Wahlbeteiligung Musterland (Gesamtgebiet): 80,5 %"),
+		"Kind brief must show reference turnout 80.5%",
+	);
 	assert.ok(fedDe.text.includes("28,5 % (CDU/CSU)"), "Kind brief must show reference share and alliance label");
+	assert.ok(
+		fedDe.text.includes("|SPD|22,9 %|930|−7,1 Pp. (−216)|20,4 %|"),
+		"Kind brief must match each party's own ref share",
+	);
 	assert.ok(placesDe.text.includes("25,3 % (CDU/CSU)"), "Places brief must use ballot-box reference share, not total");
 	assert.ok(!placesDe.text.includes("28,5 %"), "Places brief must never mix all-basis reference into ballot-box table");
 	assert.ok(turnoutDe.text.includes("80,5 %"), "Turnout brief must include reference turnout");
