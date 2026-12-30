@@ -215,6 +215,7 @@ test("H1: printing a place page with a multi-page folded table draws no overlapp
 				party: { key, short_name: `KLEIN-${i}`, name: `Kleine Partei ${i}`, kind: "party" },
 				contest: "second_vote",
 				folded: true,
+				latest_presence: "stood",
 				points: templatePts.map((pt) => ({
 					...pt,
 					votes: i,

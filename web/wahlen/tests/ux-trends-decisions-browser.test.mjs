@@ -69,7 +69,13 @@ before(async () => {
 	for (const s of eu.series) {
 		s.points[1].joined = false;
 		s.points[1].break_reason = euBreak;
-		s.points[1].comparison = { with: "europawahl-2019", points: null, votes: null, reason: euComp };
+		s.points[1].comparison = {
+			with: "europawahl-2019",
+			points: null,
+			previous_share_percent: null,
+			votes: null,
+			reason: euComp,
+		};
 	}
 	await writeFile(euPath, JSON.stringify(eu, null, 2), "utf8");
 

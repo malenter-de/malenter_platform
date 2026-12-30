@@ -267,6 +267,7 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 		electionDetail.result[0].options[0].comparison = {
 			with: null,
 			points: null,
+			previous_share_percent: null,
 			votes: null,
 			reason: {
 				de: "Kein Vergleich ausgewiesen: vorherige Stichwahl hatte eine andere Zählgrundlage.",

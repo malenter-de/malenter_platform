@@ -32,6 +32,7 @@ function buildInventedReferences(contest, allianceReason, isBallotBox) {
 			entitled: 100000,
 			voters: 62000,
 			turnout_percent: isBallotBox ? null : turnoutPct,
+			turnout_of_100: isBallotBox ? null : Math.round(turnoutPct),
 			ballot_box_percent: isBallotBox ? turnoutPct : null,
 			with_card: null,
 			with_card_percent: null,

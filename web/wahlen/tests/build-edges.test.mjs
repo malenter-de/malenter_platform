@@ -28,7 +28,7 @@ test("M1, M2 & M3: multi-question referendum, units without places, and coverage
 		const eu = JSON.parse(await readFile(euPath, "utf8"));
 		eu.election = structuredClone(euRef);
 		const qBase = structuredClone(eu.result[0]);
-		const noComp = { with: null, points: null, votes: null, reason: null };
+		const noComp = { with: null, points: null, previous_share_percent: null, votes: null, reason: null };
 		eu.result = [
 			{
 				...structuredClone(qBase),
@@ -125,6 +125,9 @@ test("M1, M2 & M3: multi-question referendum, units without places, and coverage
 			JSON.stringify(noneDetail, null, 2),
 			"utf8",
 		);
+		const fedHist = JSON.parse(
+			await readFile(path.join(apiDir, "v1/elections/039990001001/history/federal.json"), "utf8"),
+		);
 		const emptyHistory = (kind) => ({
 			release: cat.release,
 			area: cat.area,
@@ -135,6 +138,7 @@ test("M1, M2 & M3: multi-question referendum, units without places, and coverage
 			seats: [],
 			gaps: cat.gaps.filter((g) => g.kind === kind),
 			sources: eu.sources,
+			code_texts: fedHist.code_texts,
 		});
 		await writeFile(
 			path.join(apiDir, "v1/elections/039990001001/history/mayor.json"),
