@@ -54,17 +54,17 @@
 > Places and Dates, postal-share history and unresolved elections on Method,
 > and Municipal council with seats told once via half circle plus legend
 > changes, replacements merged into members, and earlier-only strips with one
-> and earlier-only strips with one shared legend) and `wa-ux-years` (UX redesign
-> package P3, "one picture of the years": unified `YearsPicture` component
+> shared legend) and `wa-ux-years` (UX redesign package P3, "one picture of the years": unified `YearsPicture` component
 > powering Over the years, One place, Turnout at `/verlauf/wahlbeteiligung/` and
 > `/en/history/turnout/`, and the compact Start picture without a reading panel;
 > interactive party chips with dashed buttons for ended parties; tap, horizontal
-> drag with touch vertical-scroll preservation, 44 px `‹ ›` buttons and arrow
-> keys; URL hash `#<party>-<year>` keeping party across kinds; honest breaks and
-> hatched shortened gaps above twelve years with one "Warum hat die Linie Lücken?"
-> fold from API `code_texts`; collision-free end labels and counted reference
-> labels such as `CDU/CSU`; pure-CSS `:has()` party/year choice without script
-> plus full table parity; single-election result card without line; and
+> drag with touch vertical-scroll preservation, 44 px `‹ ›` buttons, arrow keys
+> and `Home`/`End`; URL hash `#<party>-<year>` keeping party across kinds on
+> History and Place; honest breaks and hatched shortened gaps above twelve years
+> with one "Warum hat die Linie Lücken?" fold from API `code_texts`;
+> collision-free end labels and counted reference labels such as `CDU/CSU`;
+> pure-CSS `:has()` party/year choice without script plus full table parity;
+> single-election and candidate-only result views without a line chart; and
 > `.htaccess` 301 redirects for the retired 128 single-year pages and
 > `/wahlbeteiligung/` / `/en/turnout/`). Still to come: UX redesign packages
 > P2 and P4 and shared web package extraction (`web-shared`). What is decided already stands in
@@ -431,12 +431,13 @@ those.
     and `/en/turnout/` redirecting by 301). Headline sentences for the latest
     election of each kind open the page, followed by `YearsPicture` on a
     0–100 % scale showing one neutral line per election kind (distinguished by
-    marker shape and end label) with Germany's dotted reference line when a
-    federal or European kind is focused, and a folded complete table with CSV.
-    A second card shows polling-card (postal) shares on their own scale with
-    its own reading panel and dotted Germany line. Kinds whose source states
-    only polling-station shares are worded as "haben im Wahllokal gewählt",
-    never "Wahlbeteiligung", and never plotted beside full turnout.
+    marker shape and end label) with each kind's matching larger-area dotted
+    reference line (Germany for federal/European, the state for state
+    elections) when focused, and a folded complete table with CSV (carrying
+    polling-card / postal shares too, alongside the municipality postal-share
+    history on `/methode/`). Kinds whose source states only polling-station
+    shares are worded as "haben im Wahllokal gewählt", never "Wahlbeteiligung",
+    and never plotted beside full turnout.
   - **The half circle of seats, council strips, and election seat bar** — on
     Council, a headline sentence answers whether one party can decide alone,
     followed by the half circle with unified party marker shapes and majority
