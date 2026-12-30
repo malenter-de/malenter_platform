@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from wahlen._answers_contest import serialize_contest
 from wahlen._answers_series_cmp import classify_line_break
 from wahlen._glance_rules import (
     REASON_NO_COMPARABLE_OPTIONS,
@@ -30,9 +31,11 @@ from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry
 from wahlen.findings import evaluate_places_shared_basis, rank_places_for_option
 from wahlen.math_rules import (
     REASON_COUNTED_WITH_OTHER,
+    REASON_DIFFERENT_BASIS,
     REASON_FIRST_ELECTION,
 )
-from wahlen.model import BilingualText, GapDef
+from wahlen.model import BilingualText, ContestRow, GapDef, OptionRow
+from wahlen.prepare import AggContest, AggOption
 from wahlen.references import (
     PreparedReference,
     ReferenceAreaDef,
@@ -531,3 +534,42 @@ def test_evaluate_places_shared_basis_edges() -> None:
     assert s_reason is not None
     assert s_entries[0]["comparable"] is False
     assert s_entries[0]["reason"] == s_reason
+
+
+def test_serialize_contest_uses_contest_change_refusal_when_no_party_options() -> None:
+    """Contest-level change refusal is preserved even when all options are pooled groups."""
+    group_opt = OptionRow(
+        position=1,
+        printed_name="Übrige",
+        printed_short="Übrige",
+        kind="group",
+        source_column="Übrige",
+    )
+    agg = AggContest(
+        contest=ContestRow(kind="second_vote", position=1, options=(group_opt,)),
+        leads=True,
+        basis="all",
+        turnout={
+            "basis": "all",
+            "entitled": 100,
+            "voters": 80,
+            "valid": 80,
+            "invalid": 0,
+            "turnout_percent": 80.0,
+            "turnout_of_100": 80,
+        },
+        valid=80,
+        options=(AggOption(option=group_opt, party_key=None, votes=80, share_percent=100.0),),
+        by_party={},
+    )
+    out = serialize_contest(
+        agg,
+        area_name="Musterhausen",
+        prev_slug="wahl-2021",
+        prev_contest=agg,
+        refusal=REASON_DIFFERENT_BASIS,
+        missing_prev_reason=REASON_FIRST_ELECTION,
+        include_against=True,
+    )
+    assert out["findings"]["change_state"] == "not_compared"
+    assert out["findings"]["change_reason"] == REASON_DIFFERENT_BASIS.to_dict()
