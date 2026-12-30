@@ -136,12 +136,16 @@ def validate_seat_row(
                     "missing direct_seats"
                 )
             if d_val is not None:
+                if s_val is None:
+                    raise ElectionFileError(
+                        f"{ctx}.direct_seats[{h.column!r}]: {d_val} given for an option without seats"
+                    )
                 direct_sum += d_val
             if s_val is not None and d_val is not None and d_val > s_val:
                 raise ElectionFileError(
                     f"{ctx}: direct_seats ({d_val}) exceeds seats ({s_val}) on {h.column!r}"
                 )
-            if s_val is not None or d_val is not None:
+            if s_val is not None:
                 opt_seats.append(
                     OptionSeat(option_position=opt_pos, seats=s_val, direct_seats=d_val)
                 )
