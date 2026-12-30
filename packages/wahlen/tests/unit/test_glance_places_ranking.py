@@ -309,3 +309,154 @@ def test_rank_places_for_option_ranks_by_exact_fraction_not_rounded_share() -> N
     assert [r["slug"] for r in ranked] == ["bdorf", "adorf"]
     assert [r["share_percent"] for r in ranked] == [40.0, 40.0]
     assert [r["votes"] for r in ranked] == [4004, 4000]
+
+
+def test_ranking_references_reason_when_reference_only_exists_on_other_basis() -> None:
+    """When ranking references are empty on shared_basis, a bilingual reason explains why."""
+    muni_bb = {
+        "kind": "second_vote",
+        "turnout": {"basis": "ballot_box", "valid": 40},
+        "options": [
+            {
+                "party_key": "alpha",
+                "printed_name": "Alpha",
+                "printed_short": "ALP",
+                "votes": 20,
+                "share_percent": 50.0,
+                "folded": False,
+                "against": [],
+            }
+        ],
+    }
+    # Reference publishes 'all' only, no ballot_box_result (mirrors a state election with mixed
+    # postal districts where places are comparable on ballot_box).
+    ref_all_only = {
+        "area": {"key": "990000000000"},
+        "result": [
+            {
+                "kind": "second_vote",
+                "options": [
+                    {
+                        "party_key": "alpha",
+                        "printed_name": "Alpha",
+                        "printed_short": "ALP",
+                        "votes": 400,
+                        "share_percent": 40.0,
+                    }
+                ],
+            }
+        ],
+        "ballot_box_result": [],
+    }
+    p1 = _place_row("p", "ballot_box")
+    p2 = _place_row("q", "ballot_box")
+    p1["contests"][0]["kind"] = "second_vote"
+    p2["contests"][0]["kind"] = "second_vote"
+    detail = {
+        "places": [p1, p2],
+        "result": [{**muni_bb, "turnout": {"basis": "all", "valid": 40}}],
+        "ballot_box_result": [muni_bb],
+        "references": [ref_all_only],
+    }
+    pf = compute_places_findings(detail)[0]
+    assert pf["shared_basis"] == "ballot_box"
+    assert pf["comparable"] is True
+    party = pf["parties"][0]
+    assert party["ranking_references"] == []
+    assert isinstance(party.get("ranking_references_reason"), dict)
+    assert party["ranking_references_reason"]["de"]
+    assert party["ranking_references_reason"]["en"]
+
+
+def test_single_counted_place_with_figure_is_listed_in_places_not_missing() -> None:
+    """A single place that has a figure appears in places, not missing_places."""
+    muni_bb = {
+        "kind": "single",
+        "turnout": {"basis": "ballot_box", "valid": 20},
+        "options": [
+            {
+                "party_key": "alpha",
+                "printed_name": "Alpha",
+                "printed_short": "ALP",
+                "votes": 10,
+                "share_percent": 50.0,
+                "folded": False,
+                "against": [],
+            }
+        ],
+    }
+    detail = {
+        "places": [_place_row("p", "ballot_box")],
+        "result": [{**muni_bb, "turnout": {"basis": "all", "valid": 20}}],
+        "ballot_box_result": [muni_bb],
+        "references": [],
+    }
+    pf = compute_places_findings(detail)[0]
+    assert pf["shared_basis"] == "ballot_box"
+    assert pf["comparable"] is False
+    party = pf["parties"][0]
+    assert [p["slug"] for p in party["places"]] == ["p"]
+    assert party["missing_places"] == []
+
+
+def test_two_same_basis_places_plus_one_other_basis_ranks_the_two_and_marks_third_missing() -> None:
+    """When two places share ballot_box and a third counts all, the two rank and the third is missing."""
+    p1 = _place_row("p", "ballot_box")
+    p1["contests"][0]["options"][0]["votes"] = 12
+    p1["contests"][0]["options"][0]["share_percent"] = 60.0
+    p2 = _place_row("q", "ballot_box")
+    p2["contests"][0]["options"][0]["votes"] = 8
+    p2["contests"][0]["options"][0]["share_percent"] = 40.0
+    p3 = _place_row("r", "all")
+
+    muni_bb = {
+        "kind": "single",
+        "turnout": {"basis": "ballot_box", "valid": 40},
+        "options": [
+            {
+                "party_key": "alpha",
+                "printed_name": "Alpha",
+                "printed_short": "ALP",
+                "votes": 20,
+                "share_percent": 50.0,
+                "folded": False,
+                "against": [],
+            }
+        ],
+    }
+    ref = {
+        "area": {"key": "990000000000"},
+        "result": [],
+        "ballot_box_result": [
+            {
+                "kind": "single",
+                "options": [
+                    {
+                        "party_key": "alpha",
+                        "printed_name": "Alpha",
+                        "printed_short": "ALP",
+                        "votes": 9,
+                        "share_percent": 45.0,
+                    }
+                ],
+            }
+        ],
+    }
+    detail = {
+        "places": [p1, p2, p3],
+        "result": [{**muni_bb, "turnout": {"basis": "all", "valid": 60}}],
+        "ballot_box_result": [muni_bb],
+        "references": [ref],
+    }
+    pf = compute_places_findings(detail)[0]
+    assert pf["shared_basis"] == "mixed"
+    assert pf["comparable"] is False
+    party = pf["parties"][0]
+    assert [p["slug"] for p in party["places"]] == ["p", "q"]
+    assert [m["slug"] for m in party["missing_places"]] == ["r"]
+    assert party["ranking_municipality"] == {"share_percent": 50.0, "votes": 20}
+    assert party["ranking_municipality_reason"] is None
+    assert party["ranking_references"] == [
+        {"area_key": "990000000000", "name": "ALP", "share_percent": 45.0, "votes": 9}
+    ]
+    assert party["ranking_references_reason"] is None
