@@ -174,6 +174,7 @@ def test_r4_m1_reload_with_changed_reading_payload_creates_new_version(
 
 def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
     tmp_path: Path,
+    declared_wahlen_loads: Any,
 ) -> None:
     """L2: wahlen declares release + compare, so live pipeline releases and compares all 4 datasets."""
     inst, _ = _materialize_synthetic_malente(tmp_path)
@@ -252,7 +253,8 @@ def test_r4_l2_live_pipeline_and_compare_finish_with_wahlen_release(
         stream=live_buf,
         registry=reg,
     )
-    assert len([n for n in executed_names if n.startswith("load:wahlen_")]) == 62
+    loads = [n for n in executed_names if n.startswith("load:wahlen_")]
+    assert len(loads) == declared_wahlen_loads(inst) > 0
     assert "release:wahlen" in executed_names
     assert sorted(live_res.release_labels) == sorted(baseline_payloads)
     assert len(live_res.comparisons) == sum(map(len, baseline_payloads.values()))

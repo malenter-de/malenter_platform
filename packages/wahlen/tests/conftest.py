@@ -6,7 +6,9 @@ import hashlib
 import importlib.util
 import os
 import sys
+import tomllib
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -367,3 +369,18 @@ def helpers() -> WahlenTestHelpers:
         make_election=make_election,
         write_federal_zip=write_federal_zip,
     )
+
+
+def _declared_wahlen_loads(instance_dir: Path) -> int:
+    documents = [
+        document
+        for file in sorted((instance_dir / "sources").glob("wahlen_*.toml"))
+        for document in tomllib.loads(file.read_text(encoding="utf-8"))["load"]["documents"]
+    ]
+    return sum("fetched_at" in document for document in documents)
+
+
+@pytest.fixture
+def declared_wahlen_loads() -> Callable[[Path], int]:
+    """Count the election files an instance declares for loading."""
+    return _declared_wahlen_loads
