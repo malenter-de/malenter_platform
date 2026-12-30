@@ -10,8 +10,10 @@
 //   zero end-label overlaps, and axe-core 0 violations.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { after, before, test } from "node:test";
-import { ensureFixtureDist } from "./helpers/build.mjs";
+import { ensureFixtureDist, pkgRoot } from "./helpers/build.mjs";
 import {
 	findHeadlessChrome,
 	launchCdpBrowser,
@@ -56,7 +58,27 @@ test("Req 7: every plotted point in YearsPicture matches its folded table cell o
 	if (!chromeBin) return t.skip("No headless Chromium");
 	await browser.setViewport(1280, 900);
 
-	// 1. History, Place, and Start (M2) parity against TrendTableFold
+	// 1. History, Place, and Start parity against TrendTableFold (visible dots + reading share/muni/ref/change)
+	const fedApi = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001/history/federal.json"), "utf8"),
+	);
+	const placeApi = JSON.parse(
+		await readFile(path.join(pkgRoot, "tests/fixture/api/v1/elections/039990001001/places/oberdorf.json"), "utf8"),
+	);
+	const expectedChanges = (series, locale) => {
+		const map = {};
+		const dec = locale === "de" ? "," : ".";
+		for (const s of series.filter((x) => x.contest === "second_vote" && !x.folded)) {
+			for (const pt of s.points) {
+				const c = pt.comparison?.points;
+				map[`${pt.election}:${s.party.key}`] =
+					c === null || c === undefined
+						? "–"
+						: `${c > 0 ? "+" : c < 0 ? "−" : ""}${Math.abs(c).toFixed(1).replace(".", dec)}`;
+			}
+		}
+		return map;
+	};
 	for (const route of [
 		"/",
 		"/en/",
@@ -65,45 +87,75 @@ test("Req 7: every plotted point in YearsPicture matches its folded table cell o
 		"/ort/oberdorf/",
 		"/en/place/oberdorf/",
 	]) {
+		const locale = route.startsWith("/en/") ? "en" : "de";
+		const apiSeries = route.includes("oberdorf")
+			? placeApi.kinds.find((h) => h.kind === "federal").series
+			: fedApi.series;
+		const changeMap = expectedChanges(apiSeries, locale);
 		await browser.goto(`${server.origin}${route}`);
-		const parity = await browser.eval(`(() => {
+		const parity = await browser.eval(`((changeMap) => {
 			const norm = (s) => s.replace(/\\u00A0/g, " ").replace(/\\s+/g, " ").trim();
 			const root = document.querySelector("[data-years-picture]");
 			const fold = document.querySelector("[data-trend-table-fold]");
-			if (!fold) return { missingFold: true, checked: 0, mismatches: [] };
+			if (!fold) return { missingFold: true, checked: 0, hiddenDots: 0, readingChecked: 0, mismatches: [] };
 			const colSlugs = [...root.querySelectorAll(".yp-y")].map((i) => i.getAttribute("data-yp-slot"));
-			const tableByParty = new Map();
-			for (const tr of fold.querySelectorAll('tbody tr[data-trend-table-level="own"]')) {
-				const pk = tr.getAttribute("data-history-party-row");
-				const shares = [...tr.querySelectorAll("td .cell-share")].map((el) => norm(el.textContent));
-				if (pk) tableByParty.set(pk, shares);
+			const tbl = { own: new Map(), municipality: new Map(), reference: new Map() };
+			for (const tr of fold.querySelectorAll("tbody tr[data-trend-table-level]")) {
+				const lvl = tr.getAttribute("data-trend-table-level");
+				const pk = tr.getAttribute("data-history-party-row") || (tr.getAttribute("data-trend-table-row") ?? "").split(":").at(-1);
+				if (pk && tbl[lvl] && !tbl[lvl].has(pk)) tbl[lvl].set(pk, [...tr.querySelectorAll("td .cell-share")].map((el) => norm(el.textContent)));
 			}
-			const colHeaders = [...fold.querySelectorAll("thead th[data-trend-col-slug]")].map((th) =>
-				th.getAttribute("data-trend-col-slug"),
-			);
-			const effectiveSlugs = colSlugs.length > 0 ? colSlugs : colHeaders;
+			const slugs = colSlugs.length > 0 ? colSlugs : [...fold.querySelectorAll("thead th[data-trend-col-slug]")].map((th) => th.getAttribute("data-trend-col-slug"));
 			const mismatches = [];
 			let checked = 0;
+			let hiddenDots = 0;
 			for (const dot of root.querySelectorAll("[data-yp-dot-party]")) {
 				const pk = dot.getAttribute("data-yp-dot-party");
 				const slot = dot.getAttribute("data-yp-dot-slot");
 				const val = norm(dot.getAttribute("data-yp-dot-value") ?? "");
-				const colIdx = effectiveSlugs.indexOf(slot);
-				const tblVal = tableByParty.get(pk)?.[colIdx] ?? null;
+				const tblVal = tbl.own.get(pk)?.[slugs.indexOf(slot)] ?? null;
+				const ended = Boolean(root.querySelector('.yp-s.is-ended[data-yp-series-key="' + pk + '"]'));
+				if (!ended && (getComputedStyle(dot).display === "none" || dot.getBoundingClientRect().width <= 0)) hiddenDots++;
 				checked++;
-				if (tblVal !== val) mismatches.push({ pk, slot, picture: val, table: tblVal });
+				if (tblVal !== val) mismatches.push({ kind: "dot", pk, slot, picture: val, table: tblVal });
 			}
-			const plotImg = root.querySelector('.yp-plot[role="img"]');
+			let readingChecked = 0;
+			for (const ro of root.querySelectorAll(".yp-ro[data-yp-reading]")) {
+				const colIdx = slugs.indexOf(ro.getAttribute("data-yp-reading"));
+				const isPlace = Boolean(ro.querySelector(".yp-col-sub"));
+				for (const tr of ro.querySelectorAll("tbody tr[data-yp-reading-row]")) {
+					const rowKey = tr.getAttribute("data-yp-reading-row") ?? "";
+					const pk = rowKey.slice(rowKey.indexOf(":") + 1);
+					const tds = [...tr.querySelectorAll("td")];
+					const ownText = norm(tr.querySelector(".yp-ro-own strong")?.textContent ?? "");
+					if (ownText !== (tbl.own.get(pk)?.[colIdx] ?? null)) mismatches.push({ kind: "ro-own", rowKey, reading: ownText });
+					const chgText = isPlace ? norm(tr.querySelector(".yp-ro-chg")?.textContent ?? "–") : norm(tds[1]?.textContent ?? "–");
+					if (changeMap[rowKey] && chgText !== changeMap[rowKey]) mismatches.push({ kind: "ro-change", rowKey, reading: chgText, api: changeMap[rowKey] });
+					if (isPlace && tbl.municipality.has(pk) && norm(tds[1]?.textContent ?? "–") !== (tbl.municipality.get(pk)?.[colIdx] ?? "–")) mismatches.push({ kind: "ro-muni", rowKey });
+					const refCell = tr.querySelector(".yp-ro-ref > span:first-child");
+					if (refCell && tbl.reference.has(pk) && norm(refCell.textContent ?? "–") !== (tbl.reference.get(pk)?.[colIdx] ?? "–")) mismatches.push({ kind: "ro-ref", rowKey });
+					readingChecked++;
+				}
+			}
 			return {
 				missingFold: false,
 				checked,
+				hiddenDots,
+				readingChecked,
 				mismatches,
-				compactAriaLabel: plotImg?.getAttribute("aria-label") ?? null,
+				compactAriaLabel: root.querySelector('.yp-plot[role="img"]')?.getAttribute("aria-label") ?? null,
 			};
-		})()`);
+		})(${JSON.stringify(changeMap)})`);
 		assert.equal(parity.missingFold, false, `${route}: missing folded data table for YearsPicture`);
 		assert.ok(parity.checked >= 10, `${route}: expected >= 10 plotted dots, got ${parity.checked}`);
-		assert.deepEqual(parity.mismatches, [], `${route}: picture vs table mismatches`);
+		assert.equal(parity.hiddenDots, 0, `${route}: L1 active plotted dots must be visibly displayed`);
+		if (route !== "/" && route !== "/en/") {
+			assert.ok(
+				parity.readingChecked >= 10,
+				`${route}: L1 expected >= 10 reading rows checked, got ${parity.readingChecked}`,
+			);
+		}
+		assert.deepEqual(parity.mismatches, [], `${route}: picture/reading vs table/API mismatches`);
 		if (route === "/" || route === "/en/") {
 			assert.ok(parity.compactAriaLabel, `${route}: compact YearsPicture needs descriptive aria-label`);
 			assert.doesNotMatch(
@@ -427,7 +479,38 @@ test("Reqs 6 & 10: 320/390/1280 px, light & dark, reduced motion, 200% zoom, zer
 		"/ort/oberdorf/",
 	];
 
+	const overlapHelper = `const findOverlaps = (sel) => {
+		const els = [...document.querySelectorAll(sel)]
+			.filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
+			.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
+		const out = [];
+		for (let i = 0; i < els.length; i++) {
+			for (let j = i + 1; j < els.length; j++) {
+				const a = els[i];
+				const b = els[j];
+				if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) {
+					out.push([a.text, b.text]);
+				}
+			}
+		}
+		return out;
+	};`;
+
 	try {
+		// L1: verify motion transition actually exists under no-preference before checking reduce disables it
+		await browser.setViewport(1280, 900);
+		await browser.send("Emulation.setEmulatedMedia", {
+			media: "screen",
+			features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+		});
+		await browser.goto(`${server.origin}/verlauf/bundestag/`);
+		const normalDur = await browser.eval(`getComputedStyle(document.querySelector(".yp-s")).transitionDuration`);
+		assert.notEqual(
+			normalDur,
+			"0s",
+			`L1: .yp-s must have a live transition under prefers-reduced-motion: no-preference (got "${normalDur}")`,
+		);
+
 		await browser.send("Emulation.setEmulatedMedia", {
 			media: "screen",
 			features: [{ name: "prefers-reduced-motion", value: "reduce" }],
@@ -440,57 +523,34 @@ test("Reqs 6 & 10: 320/390/1280 px, light & dark, reduced motion, 200% zoom, zer
 				for (const theme of ["light", "dark"]) {
 					await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
 					const check = await browser.eval(`(() => {
-						const ends = [...document.querySelectorAll(".yp-end")]
-							.filter((el) => el.getClientRects().length > 0)
-							.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
-						const overlaps = [];
-						for (let i = 0; i < ends.length; i++) {
-							for (let j = i + 1; j < ends.length; j++) {
-								const a = ends[i];
-								const b = ends[j];
-								const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-								const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-								if (ox > 1 && oy > 1) overlaps.push([a.text, b.text]);
-							}
-						}
+						${overlapHelper}
 						const sEl = document.querySelector(".yp-s");
-						const transitionDur = sEl ? getComputedStyle(sEl).transitionDuration : "0s";
 						return {
 							overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-							overlaps,
-							transitionDur,
+							overlaps: [...findOverlaps(".yp-end"), ...findOverlaps(".yp-ax")],
+							transitionDur: sEl ? getComputedStyle(sEl).transitionDuration : "0s",
 						};
 					})()`);
 					assert.equal(check.overflow, false, `${route} (${theme} @ ${width}px) overflows horizontally`);
-					assert.deepEqual(
-						check.overlaps,
-						[],
-						`${route} (${theme} @ ${width}px) overlapping end labels: ${JSON.stringify(check.overlaps)}`,
-					);
+					assert.deepEqual(check.overlaps, [], `${route} (${theme} @ ${width}px) overlapping labels`);
 					assert.equal(check.transitionDur, "0s", `${route}: reduced motion must disable transitions`);
 					await runAxe(`${route} (${theme} @ ${width}px)`);
 				}
 			}
 
-			// M3, H1 & M4: genuine 200% root text scaling at 320 px and 390 px
+			// M3, H1, M4 & L1: genuine 200% root text scaling at 320 px and 390 px with every years/page fold open
+			// (PlaceView's .pe-head election-list fold belongs to wa-ux-glance and is excluded from the years overflow assertion)
 			for (const width of [320, 390]) {
 				await browser.setViewport(width, 900);
 				await browser.goto(`${server.origin}${route}`);
-				await browser.eval(`document.documentElement.style.fontSize = "200%"`);
-				const z200 = await browser.eval(`(() => {
-					const ends = [...document.querySelectorAll(".yp-end")]
-						.filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
-						.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
-					const overlaps = [];
-					for (let i = 0; i < ends.length; i++) {
-						for (let j = i + 1; j < ends.length; j++) {
-							const a = ends[i];
-							const b = ends[j];
-							const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-							const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-							if (ox > 1 && oy > 1) overlaps.push([a.text, b.text]);
-						}
+				await browser.eval(`(() => {
+					document.documentElement.style.fontSize = "200%";
+					for (const d of document.querySelectorAll("details")) {
+						if (!d.querySelector(".pe-head")) d.open = true;
 					}
+				})()`);
+				const z200 = await browser.eval(`(() => {
+					${overlapHelper}
 					const unfocusableScrollers = [...document.querySelectorAll(".yp-ro-wrap")]
 						.filter((el) => getComputedStyle(el).display !== "none" && el.scrollWidth > el.clientWidth + 1)
 						.filter((el) => el.tabIndex < 0).length;
@@ -501,7 +561,7 @@ test("Reqs 6 & 10: 320/390/1280 px, light & dark, reduced motion, 200% zoom, zer
 						overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
 						scrollWidth: document.documentElement.scrollWidth,
 						clientWidth: document.documentElement.clientWidth,
-						overlaps,
+						overlaps: [...findOverlaps(".yp-end"), ...findOverlaps(".yp-ax")],
 						unfocusableScrollers,
 						controlsPastEdge,
 					};
@@ -511,11 +571,7 @@ test("Reqs 6 & 10: 320/390/1280 px, light & dark, reduced motion, 200% zoom, zer
 					false,
 					`M4 ${route} @ ${width}px/200% overflowed (${z200.scrollWidth} > ${z200.clientWidth})`,
 				);
-				assert.deepEqual(
-					z200.overlaps,
-					[],
-					`H1 ${route} @ ${width}px/200% overlapping end labels: ${JSON.stringify(z200.overlaps)}`,
-				);
+				assert.deepEqual(z200.overlaps, [], `H1/L2 ${route} @ ${width}px/200% overlapping labels`);
 				assert.equal(
 					z200.unfocusableScrollers,
 					0,

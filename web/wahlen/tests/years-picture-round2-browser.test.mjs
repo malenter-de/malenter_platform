@@ -316,3 +316,81 @@ test("round2 M4 & L5: smaller parties stand in a closed reading fold (absent whe
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });
+
+test("round2 L3: party survives History -> Turnout -> History and unknown year falls back to latest year keeping party", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	await browser.setViewport(1280, 900);
+
+	// Path 1: History (#cdu-2021) -> Wahlbeteiligung -> Gemeinde keeps CDU
+	await browser.goto(`${server.origin}/`);
+	await browser.goto(`${server.origin}/verlauf/bundestag/#cdu-2021`);
+	const turnoutLink = await browser.eval(`(() => {
+		const link = document.querySelector('[data-history-kind-switch] a[href*="/verlauf/wahlbeteiligung/"]');
+		return {
+			found: Boolean(link),
+			hasKeepAttr: Boolean(link?.hasAttribute("data-keep-party")),
+			href: link?.href ?? "",
+			hash: link?.hash ?? "",
+		};
+	})()`);
+	assert.equal(turnoutLink.found, true, "L3: Wahlbeteiligung pill not found on History page");
+	assert.equal(turnoutLink.hasKeepAttr, true, "L3: Wahlbeteiligung pill must carry data-keep-party");
+	assert.equal(turnoutLink.hash, "#cdu", `L3: Wahlbeteiligung pill must carry #cdu, got ${turnoutLink.hash}`);
+
+	await browser.goto(turnoutLink.href);
+	const onTurnout = await browser.eval(`(() => {
+		const links = [...document.querySelectorAll('[data-turnout-kind-switch] a[href*="/verlauf/"]')].filter(
+			(a) => !a.getAttribute("href")?.includes("wahlbeteiligung"),
+		);
+		const gemeinde = links.find((a) => a.getAttribute("href")?.includes("/verlauf/gemeinde/"));
+		return {
+			count: links.length,
+			allKeep: links.every((a) => a.hasAttribute("data-keep-party")),
+			hashes: links.map((a) => a.hash),
+			gemeindeHref: gemeinde?.href ?? "",
+		};
+	})()`);
+	assert.ok(onTurnout.count >= 2, "L3: Turnout kind switch should link to >= 2 history kinds");
+	assert.equal(onTurnout.allKeep, true, "L3: Turnout kind links must carry data-keep-party");
+	assert.ok(
+		onTurnout.hashes.every((h) => h === "#cdu"),
+		`L3: Turnout kind links must preserve #cdu, got ${JSON.stringify(onTurnout.hashes)}`,
+	);
+
+	// Picking a kind chip on Turnout must still keep #cdu on history kind links
+	const afterTurnoutChip = await browser.eval(`(() => {
+		const bt = document.querySelector('.yp-p[data-yp-party-key="bundestag"]');
+		bt?.click();
+		const gemeinde = document.querySelector('[data-turnout-kind-switch] a[href*="/verlauf/gemeinde/"]');
+		return { hash: window.location.hash, gemeindeHash: gemeinde?.hash ?? "", gemeindeHref: gemeinde?.href ?? "" };
+	})()`);
+	assert.equal(
+		afterTurnoutChip.gemeindeHash,
+		"#cdu",
+		`L3: Turnout kind links must keep #cdu even after picking a turnout kind chip, got ${afterTurnoutChip.gemeindeHash}`,
+	);
+
+	await browser.goto(afterTurnoutChip.gemeindeHref);
+	const onGemeinde = await browser.eval(`(() => ({
+		p: document.querySelector(".yp-p:checked")?.getAttribute("data-yp-party-key") ?? "",
+	}))()`);
+	assert.equal(onGemeinde.p, "cdu", "L3: navigating History -> Turnout -> Gemeinde must keep CDU selected");
+
+	// Path 2: Unknown year in hash (#cdu-1961) keeps party and falls back to latest year (2025)
+	for (const route of ["/verlauf/bundestag/#cdu-1961", "/en/history/federal/#cdu-1961"]) {
+		await browser.goto(`${server.origin}/`);
+		await browser.goto(`${server.origin}${route}`);
+		const missingYear = await browser.eval(`(() => {
+			const root = document.querySelector("[data-years-picture]");
+			const visRo = [...root.querySelectorAll(".yp-ro")].find((el) => getComputedStyle(el).display !== "none");
+			return {
+				p: root.querySelector(".yp-p:checked")?.getAttribute("data-yp-party-key") ?? "",
+				y: root.querySelector(".yp-y:checked")?.getAttribute("data-yp-year-token") ?? "",
+				roYear: visRo?.getAttribute("data-yp-reading-year") ?? "",
+			};
+		})()`);
+		assert.equal(missingYear.p, "cdu", `L3 ${route}: missing year must keep party cdu, got ${missingYear.p}`);
+		assert.equal(missingYear.y, "2025", `L3 ${route}: missing year must fall back to latest year 2025`);
+		assert.equal(missingYear.roYear, "2025", `L3 ${route}: visible reading must show latest year 2025`);
+	}
+});
