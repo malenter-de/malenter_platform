@@ -178,6 +178,19 @@ function initYearsPicture(root: HTMLElement): void {
 		}
 	});
 
+	for (const yInput of yearInputs) {
+		yInput.addEventListener("keydown", (ev) => {
+			if (ev.key !== "Home" && ev.key !== "End") return;
+			ev.preventDefault();
+			const target = ev.key === "Home" ? yearInputs[0] : yearInputs.at(-1);
+			if (!target) return;
+			target.checked = true;
+			target.focus();
+			syncButtonsAndLinks(true);
+			announce(target.dataset.ypAnnounce);
+		});
+	}
+
 	if (canvas && zones.length > 0) {
 		let dragState: "idle" | "pending" | "active" = "idle";
 		let startX = 0;

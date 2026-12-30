@@ -278,6 +278,7 @@ const showYearsControls = Boolean(yearsModel && !yearsModel.isSingleElection && 
 						class="switch-pill"
 						href={placePath(locale, placeDetail.slug, entry.kind, idx === 0)}
 						aria-current={entry.kind === resolvedKind ? "page" : undefined}
+						data-keep-party
 					>
 						{t.kindsShort[entry.kind]}
 					</a>
@@ -292,6 +293,7 @@ const showYearsControls = Boolean(yearsModel && !yearsModel.isSingleElection && 
 						class="contest-link"
 						href={placePath(locale, placeDetail.slug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
 						aria-current={contest === resolvedContest ? "page" : undefined}
+						data-keep-party
 					>
 						{t.contests[contest] ?? contest}
 					</a>

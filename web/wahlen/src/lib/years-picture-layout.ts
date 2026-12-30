@@ -229,34 +229,83 @@ function buildHonestPaths(
 interface PendingEndLabel {
 	readonly seriesIndex: number;
 	readonly anchorYPct: number;
+	readonly halfHeightPct: number;
 	yPct: number;
 }
 
-function resolveEndLabelsPct(pending: PendingEndLabel[], minGapPct: number): Map<number, number> {
+/** Estimate conservative wrapped line count for a right-edge end label at narrowest 320px/200% zoom. */
+function estimateEndLabelHeightRem(label: string): number {
+	const budget = 6.8;
+	const words = label.trim().split(/\s+/).filter(Boolean);
+	const charWeight = (ch: string): number => {
+		if (/[iljtfrI1.,:;'\-()]/.test(ch)) return 0.58;
+		if (/[A-ZÄÖÜMW]/.test(ch)) return 1.15;
+		return 0.85;
+	};
+	const wordWeight = (w: string): number => {
+		let sum = 0;
+		for (const ch of w) sum += charWeight(ch);
+		return sum;
+	};
+
+	let lines = 1;
+	// First line includes the leading colour swatch or marker shape (~1.7 weighted chars).
+	let used = 1.7;
+	for (const w of words) {
+		const ww = wordWeight(w);
+		const sep = used > 0 ? 0.45 : 0;
+		if (used + sep + ww <= budget) {
+			used += sep + ww;
+		} else {
+			if (used > 0) lines += 1;
+			if (ww > budget) {
+				const extra = Math.ceil(ww / budget);
+				lines += extra - 1;
+				used = ww - (extra - 1) * budget;
+			} else {
+				used = ww;
+			}
+		}
+	}
+	return round2(lines * 1.02 + 0.55);
+}
+
+function resolveEndLabelsPct(pending: PendingEndLabel[]): Map<number, number> {
 	const out = new Map<number, number>();
 	if (pending.length === 0) return out;
 
 	const sorted = [...pending].sort((a, b) => a.anchorYPct - b.anchorYPct || a.seriesIndex - b.seriesIndex);
+	const minTop = Math.max(LABEL_MIN_TOP_PCT, sorted[0].halfHeightPct);
+	const maxBot = Math.min(LABEL_MAX_TOP_PCT, 100 - sorted[sorted.length - 1].halfHeightPct);
+
 	for (const item of sorted) {
-		item.yPct = Math.min(LABEL_MAX_TOP_PCT, Math.max(LABEL_MIN_TOP_PCT, item.anchorYPct));
+		const lo = Math.max(LABEL_MIN_TOP_PCT, item.halfHeightPct);
+		const hi = Math.min(LABEL_MAX_TOP_PCT, 100 - item.halfHeightPct);
+		item.yPct = Math.min(hi, Math.max(lo, item.anchorYPct));
 	}
 	for (let i = 1; i < sorted.length; i++) {
-		const minAllowed = sorted[i - 1].yPct + minGapPct;
+		const minAllowed = sorted[i - 1].yPct + sorted[i - 1].halfHeightPct + sorted[i].halfHeightPct;
 		if (sorted[i].yPct < minAllowed) sorted[i].yPct = minAllowed;
 	}
 	const lastIdx = sorted.length - 1;
-	if (sorted[lastIdx].yPct > LABEL_MAX_TOP_PCT) {
-		sorted[lastIdx].yPct = LABEL_MAX_TOP_PCT;
+	if (sorted[lastIdx].yPct > maxBot) {
+		sorted[lastIdx].yPct = maxBot;
 		for (let i = lastIdx - 1; i >= 0; i--) {
-			const maxAllowed = sorted[i + 1].yPct - minGapPct;
+			const maxAllowed = sorted[i + 1].yPct - sorted[i + 1].halfHeightPct - sorted[i].halfHeightPct;
 			if (sorted[i].yPct > maxAllowed) sorted[i].yPct = maxAllowed;
 		}
 	}
-	if (sorted[0].yPct < LABEL_MIN_TOP_PCT) {
-		const span = Math.max(0, LABEL_MAX_TOP_PCT - LABEL_MIN_TOP_PCT);
-		const step = sorted.length > 1 ? span / (sorted.length - 1) : 0;
-		for (let i = 0; i < sorted.length; i++) {
-			sorted[i].yPct = LABEL_MIN_TOP_PCT + i * step;
+	if (sorted[0].yPct < minTop) {
+		// Distribute proportionally by each label's height so multi-line labels never collide.
+		const totalSpan = Math.max(0, maxBot - minTop);
+		let totalPairs = 0;
+		for (let i = 1; i < sorted.length; i++) {
+			totalPairs += sorted[i - 1].halfHeightPct + sorted[i].halfHeightPct;
+		}
+		const scale = totalPairs > 0 ? totalSpan / totalPairs : 0;
+		sorted[0].yPct = minTop;
+		for (let i = 1; i < sorted.length; i++) {
+			sorted[i].yPct = sorted[i - 1].yPct + (sorted[i - 1].halfHeightPct + sorted[i].halfHeightPct) * scale;
 		}
 	}
 	for (const item of sorted) {
@@ -371,10 +420,18 @@ export function computeYearsPictureLayout(
 	}
 
 	const baseRem = compact ? 17.5 : 20;
-	const minRequiredRem = activeCount > 1 ? round2(activeCount * MIN_LABEL_GAP_REM + 2.5) : baseRem;
+	let totalLabelHeightRem = 0;
+	const labelHeightBySeries = new Map<number, number>();
+	for (let sIdx = 0; sIdx < seriesInput.length; sIdx++) {
+		const s = seriesInput[sIdx];
+		if (s.isEnded || !s.ownPoints.some((p) => p.value !== null)) continue;
+		const hRem = Math.max(MIN_LABEL_GAP_REM, estimateEndLabelHeightRem(s.label));
+		labelHeightBySeries.set(sIdx, hRem);
+		totalLabelHeightRem += hRem;
+	}
+	const minRequiredRem = activeCount > 1 ? round2(totalLabelHeightRem + 2.0) : baseRem;
 	const canvasHeightRem = Math.max(baseRem, minRequiredRem);
 	const desktopHeightRem = compact ? canvasHeightRem : Math.max(22.5, canvasHeightRem);
-	const minGapPct = round2((MIN_LABEL_GAP_REM / canvasHeightRem) * 100);
 
 	const shortenedAfterSlots = new Set(rawShortened.map((g) => g.prevIdx));
 
@@ -406,7 +463,9 @@ export function computeYearsPictureLayout(
 
 		const lastDot = dots[dots.length - 1] ?? null;
 		if (!s.isEnded && lastDot) {
-			pendingEnds.push({ seriesIndex: sIdx, anchorYPct: lastDot.yPct, yPct: lastDot.yPct });
+			const hRem = labelHeightBySeries.get(sIdx) ?? MIN_LABEL_GAP_REM;
+			const halfHeightPct = round2((hRem / 2 / canvasHeightRem) * 100);
+			pendingEnds.push({ seriesIndex: sIdx, anchorYPct: lastDot.yPct, halfHeightPct, yPct: lastDot.yPct });
 		}
 
 		return {
@@ -420,14 +479,19 @@ export function computeYearsPictureLayout(
 			municipalityIsolated: muni?.isolated ?? [],
 			referencePaths,
 			dots,
-			anchorYPct: !s.isEnded && lastDot ? lastDot.yPct : null,
+			anchorYPct: lastDot ? lastDot.yPct : null,
 		};
 	});
 
-	const resolvedEnds = resolveEndLabelsPct(pendingEnds, minGapPct);
+	const resolvedEnds = resolveEndLabelsPct(pendingEnds);
 
 	const series: YearsLayoutSeries[] = preliminary.map((item, sIdx) => {
-		const topPct = resolvedEnds.get(sIdx);
+		const resolvedTop = resolvedEnds.get(sIdx);
+		const endedTop =
+			item.isEnded && item.anchorYPct !== null
+				? round2(Math.min(LABEL_MAX_TOP_PCT, Math.max(LABEL_MIN_TOP_PCT, item.anchorYPct)))
+				: undefined;
+		const topPct = resolvedTop ?? endedTop;
 		return {
 			id: item.id,
 			key: item.key,
@@ -456,7 +520,12 @@ export function computeYearsPictureLayout(
 }
 
 /** Generate exact pure-CSS :has() rules for the active series and slot counts (zero JS required). */
-export function buildYearsPictureStateCss(seriesCount: number, slotCount: number): string {
+export function buildYearsPictureStateCss(
+	seriesCountOrLayout: number | readonly YearsLayoutSeries[],
+	slotCount: number,
+): string {
+	const seriesList = typeof seriesCountOrLayout === "number" ? null : seriesCountOrLayout;
+	const seriesCount = typeof seriesCountOrLayout === "number" ? seriesCountOrLayout : seriesCountOrLayout.length;
 	const rules: string[] = [];
 	for (let i = 0; i < seriesCount; i++) {
 		rules.push(
@@ -465,8 +534,23 @@ export function buildYearsPictureStateCss(seriesCount: number, slotCount: number
 			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-s[data-yp-s="${i}"] :is(.yp-rf,.yp-mu,.yp-ar){display:block}`,
 			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-s[data-yp-s="${i}"] .yp-ln{stroke-width:3.4}`,
 			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-val[data-yp-s="${i}"]{visibility:visible}`,
-			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-end[data-yp-s="${i}"]{color:var(--ink);font-weight:700}`,
+			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-end[data-yp-s="${i}"]{display:block;color:var(--ink);font-weight:700}`,
+			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-end:not([data-yp-s="${i}"]){display:none}`,
+			`.yp-root:has([data-yp-p="${i}"]:checked) [data-yp-leg-own]{display:inline-flex}`,
 		);
+		const s = seriesList?.[i];
+		if (!s || s.municipalityPath || s.municipalityIsolated.length > 0) {
+			rules.push(`.yp-root:has([data-yp-p="${i}"]:checked) [data-yp-leg-mu]{display:inline-flex}`);
+		}
+		if (s) {
+			for (const ref of s.referencePaths) {
+				if (ref.path || ref.isolated.length > 0) {
+					rules.push(
+						`.yp-root:has([data-yp-p="${i}"]:checked) [data-yp-leg-ref="${ref.areaKey}"]{display:inline-flex}`,
+					);
+				}
+			}
+		}
 	}
 	for (let j = 0; j < slotCount; j++) {
 		rules.push(

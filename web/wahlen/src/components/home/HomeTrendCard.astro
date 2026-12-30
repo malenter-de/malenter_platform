@@ -13,6 +13,7 @@ import { buildHistoryYearsModel } from "../../lib/years-picture-models.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
 import SentenceText from "../SentenceText.svelte";
+import TrendTableFold from "../TrendTableFold.astro";
 import YearsPicture from "../YearsPicture.svelte";
 
 interface Props {
@@ -79,6 +80,10 @@ const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) 
 		</div>
 
 		<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
+
+		{yearsModel.table.rows.length > 0 && (
+			<TrendTableFold table={yearsModel.table} locale={locale} dataLang={dataLang} />
+		)}
 
 		<p class="home-trend-links">
 			<a class="text-link" href={historyPath(locale, history.kind)} data-home-trend-link>

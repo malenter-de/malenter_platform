@@ -100,6 +100,8 @@ export const findingsEn: FindingsCopy = {
 		allPartiesLabel: "All",
 		selectElectionLegend: "Choose election year for {kind}",
 		selectYearLegend: "Choose election year",
+		compactPlotLabel: "{kind} in {area} since {year}, party trend over time",
+		compactPlotLabelPlain: "{kind} in {area}, party trend over time",
 		stepPrevAria: "Previous election",
 		stepNextAria: "Next election",
 		stepHint: "Tap an election or page through",

@@ -140,6 +140,11 @@ main pre {
 	}
 }
 
+.wa-fold-summary {
+	overflow-wrap: anywhere;
+	hyphens: auto;
+}
+
 @media print {
 	/* Paper is always the light theme, whatever the reader chose on screen. */
 	:root,

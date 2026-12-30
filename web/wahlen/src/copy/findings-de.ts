@@ -98,6 +98,8 @@ export const findingsDe = {
 		allPartiesLabel: "Alle",
 		selectElectionLegend: "Wahljahr für {kind} wählen",
 		selectYearLegend: "Wahljahr wählen",
+		compactPlotLabel: "{kind} in {area} seit {year}, Verlauf der Parteien",
+		compactPlotLabelPlain: "{kind} in {area}, Verlauf der Parteien",
 		stepPrevAria: "Wahl davor",
 		stepNextAria: "Wahl danach",
 		stepHint: "Wahl antippen oder blättern",

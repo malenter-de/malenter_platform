@@ -31,7 +31,7 @@ const tr = t.findings.trends;
 							{table.hasMultipleAreas && <th scope="col">{tr.colArea}</th>}
 							{table.hasMultipleAreas && !table.hasMixedBases && <th scope="col">{tr.colBasis}</th>}
 							{table.columns.map((col) => (
-								<th scope="col" class="col-num">
+								<th scope="col" class="col-num" data-trend-col-slug={col.slug}>
 									{col.href ? (
 										<a class="inline-link" href={col.href}>
 											{col.label}

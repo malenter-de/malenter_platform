@@ -50,6 +50,7 @@
 	align-items: center;
 	gap: 0.38rem;
 	min-height: var(--arbo-target);
+	min-width: 0;
 	padding: 0.32rem 0.78rem;
 	border: 1px solid var(--arbo-border-strong);
 	border-radius: 999px;
@@ -60,6 +61,7 @@
 	color: var(--ink);
 	max-width: 100%;
 	overflow-wrap: break-word;
+	hyphens: auto;
 }
 
 .yp-opt:hover > span {
@@ -114,7 +116,7 @@
 
 .yp-plot {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) min(6.4rem, 30%);
+	grid-template-columns: minmax(0, 1fr) min(8.2rem, 44%);
 	padding-top: 1.9rem;
 	border: 0;
 	margin: 0;
@@ -361,13 +363,17 @@
 	left: 0.4rem;
 	right: 0;
 	transform: translateY(-50%);
-	font-size: 0.8rem;
+	font-size: 0.78rem;
 	font-weight: 620;
 	line-height: 1.12;
 	color: var(--ink);
-	overflow-wrap: anywhere;
+	overflow-wrap: break-word;
 	hyphens: auto;
 	display: block;
+}
+
+.yp-end.is-ended {
+	display: none;
 }
 
 .yp-end:not(.is-shaped)::before {
@@ -408,21 +414,12 @@
 	display: inline;
 }
 
-.yp-root:not(:has([data-yp-p="all"]:checked)) .yp-leg-one {
-	display: inline-flex;
-}
-
 .yp-root:not(:has([data-yp-p="all"]:checked)) .yp-hint-all {
 	display: none;
 }
 
 .yp-root:not(:has([data-yp-p="all"]:checked)) .yp-dot {
 	display: none;
-}
-
-.yp-root:not(:has([data-yp-p="all"]:checked)) .yp-end {
-	color: var(--muted);
-	font-weight: 500;
 }
 
 .yp-k {
@@ -440,11 +437,13 @@
 }
 
 .yp-k.is-rf {
-	border-top: 3px dotted var(--muted);
+	height: 3px;
+	background-image: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px);
 }
 
 .yp-k.is-rf-wide {
-	border-top: 3px dotted var(--muted);
+	height: 3px;
+	background-image: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 11px);
 }
 
 .yp-gaps-fold {

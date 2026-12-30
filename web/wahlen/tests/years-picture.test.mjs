@@ -182,7 +182,11 @@ test("ended parties (latest_presence === 'ended_or_absent') are marked isEnded a
 
 	const layout = computeYearsPictureLayout(model.series, model.slots);
 	const piratenLayout = layout.series.find((s) => s.key === "piraten");
-	assert.equal(piratenLayout?.endLabel, null, "Ended party must not place an end label on the all-lines view");
+	assert.equal(piratenLayout?.isEnded, true);
+	assert.ok(
+		piratenLayout?.endLabel,
+		"Ended party carries an end label (hidden by CSS in all-lines view, shown when focused)",
+	);
 });
 
 test("Requirement 9: single-election kind produces singleElectionSentence (DE & EN) and singleReading without line chart", async () => {

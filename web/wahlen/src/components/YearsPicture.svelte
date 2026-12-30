@@ -40,7 +40,7 @@ const partyGroupName = $derived(`${model.idPrefix}-party`);
 const yearGroupName = $derived(`${model.idPrefix}-year`);
 const partyColHeader = $derived(model.mode === "turnout" ? t.turnout.colKind : t.history.colParty);
 const stateCss = $derived(
-	!model.compact && !model.isSingleElection ? buildYearsPictureStateCss(model.series.length, model.slots.length) : "",
+	!model.compact && !model.isSingleElection ? buildYearsPictureStateCss(layout.series, model.slots.length) : "",
 );
 </script>
 
@@ -50,7 +50,9 @@ const stateCss = $derived(
 		<p class="yp-sub">{ro.subtitle}</p>
 	</div>
 	{#if ro.rows.length > 0}
-		<div class="yp-ro-wrap">
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable reading table region (WCAG 2.1.1) -->
+		<section class="yp-ro-wrap" tabindex="0" aria-label={ro.title}>
 			<table class="yp-ro-table tnum">
 				<thead>
 					<tr>
@@ -113,7 +115,7 @@ const stateCss = $derived(
 					{/each}
 				</tbody>
 			</table>
-		</div>
+		</section>
 	{/if}
 	{#if ro.detailHref && ro.detailLabel}
 		<a class="text-link yp-ro-more" href={ro.detailHref} data-yp-detail-link>
@@ -292,6 +294,7 @@ const stateCss = $derived(
 									<span
 										class={`yp-end ${s.colourClass}`}
 										class:is-shaped={model.mode === "turnout"}
+										class:is-ended={s.isEnded}
 										data-yp-s={sIdx}
 										data-yp-end-label={s.key}
 										style={`top:${geom.endLabel.topPct}%`}
@@ -458,6 +461,7 @@ const stateCss = $derived(
 									<span
 										class={`yp-end ${s.colourClass}`}
 										class:is-shaped={model.mode === "turnout"}
+										class:is-ended={s.isEnded}
 										data-yp-s={sIdx}
 										data-yp-end-label={s.key}
 										style={`top:${geom.endLabel.topPct}%`}
@@ -478,18 +482,18 @@ const stateCss = $derived(
 
 				{#if !model.compact}
 					<p class="yp-leg" data-yp-legend>
-						<span class="yp-leg-one">
+						<span class="yp-leg-one" data-yp-leg-own>
 							<i class="yp-k is-own" aria-hidden="true"></i>
 							<span lang={dataLang}>{model.ownLegendText}</span>
 						</span>
 						{#if model.municipalityLegendText}
-							<span class="yp-leg-one">
+							<span class="yp-leg-one" data-yp-leg-mu>
 								<i class="yp-k is-mu" aria-hidden="true"></i>
 								<span lang={dataLang}>{model.municipalityLegendText}</span>
 							</span>
 						{/if}
 						{#each model.referenceLegendItems as ref (ref.areaKey)}
-							<span class="yp-leg-one">
+							<span class="yp-leg-one" data-yp-leg-ref={ref.areaKey}>
 								<i class={ref.style === "dotted-wide" ? "yp-k is-rf-wide" : "yp-k is-rf"} aria-hidden="true"></i>
 								<span>{ref.areaName}</span>
 							</span>

@@ -419,7 +419,12 @@ function buildCoreYearsModel(params: {
 		chipsLegend: tr.highlightPartyLegend,
 		allLabel: tr.allPartiesLabel,
 		allHashToken: locale === "de" ? "alle" : "all",
-		plotLegend: fill(tr.selectElectionLegend, { kind: t.kinds[kind] }),
+		plotLegend:
+			mode === "start"
+				? firstYear
+					? fill(tr.compactPlotLabel, { kind: t.kinds[kind], area: ownAreaName, year: firstYear })
+					: fill(tr.compactPlotLabelPlain, { kind: t.kinds[kind], area: ownAreaName })
+				: fill(tr.selectElectionLegend, { kind: t.kinds[kind] }),
 		slots,
 		defaultSlotIndex,
 		series,
