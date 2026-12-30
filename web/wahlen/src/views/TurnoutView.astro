@@ -75,7 +75,7 @@ const showControls = Boolean(model.yearsPicture && !model.yearsPicture.isSingleE
 		{publishedKinds.length > 0 && (
 			<nav class="kind-switch" aria-label={t.history.kindsNavLabel} data-turnout-kind-switch>
 				{publishedKinds.map((kind) => (
-					<a class="switch-pill" href={historyPath(locale, kind)}>
+					<a class="switch-pill" href={historyPath(locale, kind)} data-keep-party>
 						{t.kindsShort[kind]}
 					</a>
 				))}

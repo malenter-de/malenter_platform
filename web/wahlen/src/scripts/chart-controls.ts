@@ -63,14 +63,21 @@ function findZoneInputAtClientX(zones: readonly HTMLElement[], clientX: number):
 	return null;
 }
 
+interface ParsedYearsHash {
+	partyInput: HTMLInputElement | null;
+	yearInput: HTMLInputElement | null;
+	unknownYear: boolean;
+	unmatchedPartyToken: string | null;
+}
+
 function parseYearsHash(
 	rawHash: string,
 	partyInputs: readonly HTMLInputElement[],
 	yearInputs: readonly HTMLInputElement[],
 	allToken: string,
-): { partyInput: HTMLInputElement | null; yearInput: HTMLInputElement | null } {
+): ParsedYearsHash {
 	const cleaned = rawHash.replace(/^#/, "").trim().toLowerCase();
-	if (!cleaned) return { partyInput: null, yearInput: null };
+	if (!cleaned) return { partyInput: null, yearInput: null, unknownYear: false, unmatchedPartyToken: null };
 
 	const resolveParty = (token: string): HTMLInputElement | null => {
 		const normalized = token === "alle" || token === "all" ? allToken : token;
@@ -81,11 +88,11 @@ function parseYearsHash(
 
 	// 1. Exact party-only hash (e.g. `#cdu` when switching kinds)
 	const exactParty = resolveParty(cleaned);
-	if (exactParty) return { partyInput: exactParty, yearInput: null };
+	if (exactParty) return { partyInput: exactParty, yearInput: null, unknownYear: false, unmatchedPartyToken: null };
 
 	// 2. Exact year-only hash (e.g. `#1983`)
 	const exactYear = resolveYear(cleaned);
-	if (exactYear) return { partyInput: null, yearInput: exactYear };
+	if (exactYear) return { partyInput: null, yearInput: exactYear, unknownYear: false, unmatchedPartyToken: null };
 
 	// 3. Combined `<party>-<yearToken>` hash (handles hyphenated party keys like `die-linke-2025`)
 	for (const yInput of yearInputs) {
@@ -95,10 +102,30 @@ function parseYearsHash(
 		if (cleaned.endsWith(suffix)) {
 			const pTok = cleaned.slice(0, cleaned.lastIndexOf(suffix));
 			const pMatch = resolveParty(pTok);
-			if (pMatch) return { partyInput: pMatch, yearInput: yInput };
+			if (pMatch) return { partyInput: pMatch, yearInput: yInput, unknownYear: false, unmatchedPartyToken: null };
+			if (pTok && pTok !== "alle" && pTok !== "all") {
+				return { partyInput: null, yearInput: yInput, unknownYear: false, unmatchedPartyToken: pTok };
+			}
 		}
 	}
-	return { partyInput: null, yearInput: null };
+
+	// 4. Known party with a year this kind lacks (e.g. `#cdu-1961`): keep the party, fall back to latest year.
+	let longestParty: HTMLInputElement | null = null;
+	let longestLen = 0;
+	for (const pInput of partyInputs) {
+		const pKey = (pInput.dataset.ypPartyKey ?? "").toLowerCase();
+		if (!pKey || pKey === allToken.toLowerCase()) continue;
+		const prefix = `${pKey}-`;
+		if (cleaned.startsWith(prefix) && cleaned.length > prefix.length && pKey.length > longestLen) {
+			longestParty = pInput;
+			longestLen = pKey.length;
+		}
+	}
+	if (longestParty) return { partyInput: longestParty, yearInput: null, unknownYear: true, unmatchedPartyToken: null };
+
+	// 5. Unmatched token (e.g. party `#cdu` arriving on the Turnout page): preserve for onward kind links.
+	const unmatched = cleaned !== "alle" && cleaned !== "all" ? cleaned : null;
+	return { partyInput: null, yearInput: null, unknownYear: false, unmatchedPartyToken: unmatched };
 }
 
 function initYearsPicture(root: HTMLElement): void {
@@ -110,8 +137,10 @@ function initYearsPicture(root: HTMLElement): void {
 	const nextBtn = root.querySelector<HTMLButtonElement>("[data-yp-step='next']");
 	const liveEl = root.querySelector<HTMLElement>("[data-yp-live]");
 	const syncHash = root.dataset.ypSyncHash === "true";
+	const isTurnoutMode = root.dataset.yearsPicture === "turnout";
 	const allToken = root.dataset.ypAllToken || "alle";
 	const keepPartyLinks = syncHash ? [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party]")] : [];
+	let carriedPartyToken = "";
 
 	const announce = (text: string | undefined) => {
 		if (!liveEl || !text) return;
@@ -150,7 +179,11 @@ function initYearsPicture(root: HTMLElement): void {
 				}
 			}
 			for (const link of keepPartyLinks) {
-				link.hash = pKey === allToken ? "" : `#${pKey}`;
+				if (isTurnoutMode) {
+					link.hash = carriedPartyToken ? `#${carriedPartyToken}` : "";
+				} else {
+					link.hash = pKey === allToken ? "" : `#${pKey}`;
+				}
 			}
 		}
 	};
@@ -247,7 +280,15 @@ function initYearsPicture(root: HTMLElement): void {
 		const applyHash = () => {
 			const parsed = parseYearsHash(location.hash, partyInputs, yearInputs, allToken);
 			if (parsed.partyInput) parsed.partyInput.checked = true;
-			if (parsed.yearInput) parsed.yearInput.checked = true;
+			if (parsed.yearInput) {
+				parsed.yearInput.checked = true;
+			} else if (parsed.unknownYear) {
+				const latest = yearInputs.at(-1);
+				if (latest) latest.checked = true;
+			}
+			if (isTurnoutMode && parsed.unmatchedPartyToken) {
+				carriedPartyToken = parsed.unmatchedPartyToken;
+			}
 			syncButtonsAndLinks(false);
 		};
 		applyHash();

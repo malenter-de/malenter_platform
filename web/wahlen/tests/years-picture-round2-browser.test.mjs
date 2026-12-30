@@ -362,7 +362,12 @@ test("round2 L3: party survives History -> Turnout -> History and unknown year f
 		const bt = document.querySelector('.yp-p[data-yp-party-key="bundestag"]');
 		bt?.click();
 		const gemeinde = document.querySelector('[data-turnout-kind-switch] a[href*="/verlauf/gemeinde/"]');
-		return { hash: window.location.hash, gemeindeHash: gemeinde?.hash ?? "", gemeindeHref: gemeinde?.href ?? "" };
+		const bundestag = document.querySelector('[data-turnout-kind-switch] a[href*="/verlauf/bundestag/"]');
+		return {
+			hash: window.location.hash,
+			gemeindeHash: gemeinde?.hash ?? "",
+			bundestagHref: bundestag?.href ?? "",
+		};
 	})()`);
 	assert.equal(
 		afterTurnoutChip.gemeindeHash,
@@ -370,11 +375,11 @@ test("round2 L3: party survives History -> Turnout -> History and unknown year f
 		`L3: Turnout kind links must keep #cdu even after picking a turnout kind chip, got ${afterTurnoutChip.gemeindeHash}`,
 	);
 
-	await browser.goto(afterTurnoutChip.gemeindeHref);
-	const onGemeinde = await browser.eval(`(() => ({
+	await browser.goto(afterTurnoutChip.bundestagHref);
+	const backOnHistory = await browser.eval(`(() => ({
 		p: document.querySelector(".yp-p:checked")?.getAttribute("data-yp-party-key") ?? "",
 	}))()`);
-	assert.equal(onGemeinde.p, "cdu", "L3: navigating History -> Turnout -> Gemeinde must keep CDU selected");
+	assert.equal(backOnHistory.p, "cdu", "L3: navigating History -> Turnout -> History must keep CDU selected");
 
 	// Path 2: Unknown year in hash (#cdu-1961) keeps party and falls back to latest year (2025)
 	for (const route of ["/verlauf/bundestag/#cdu-1961", "/en/history/federal/#cdu-1961"]) {

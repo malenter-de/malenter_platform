@@ -128,7 +128,7 @@ const showInteractiveControls = !yearsModel.isSingleElection && yearsModel.serie
 						{t.kindsShort[kind]}
 					</a>
 				))}
-				<a class="switch-pill" href={turnoutPath(locale)}>
+				<a class="switch-pill" href={turnoutPath(locale)} data-keep-party>
 					{t.turnout.navLabel}
 				</a>
 			</nav>
