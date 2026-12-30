@@ -140,9 +140,12 @@ main pre {
 	}
 }
 
-.wa-fold-summary {
+.wa-fold-summary,
+.switch-pill {
+	max-width: 100%;
 	overflow-wrap: anywhere;
 	hyphens: auto;
+	white-space: normal;
 }
 
 @media print {
