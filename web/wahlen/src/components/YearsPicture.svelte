@@ -187,298 +187,219 @@ const stateCss = $derived(
 			</fieldset>
 		{/if}
 
+		{#snippet renderPlotContent(isInteractive: boolean)}
+			<div class="yp-canvas" data-yp-canvas>
+				{#each layout.gridLines as g (g.value)}
+					<i class="yp-g" style={`top:${g.topPct}%`} aria-hidden="true">
+						<em>{g.label}</em>
+					</i>
+				{/each}
+
+				{#each layout.shortenedGaps as gap (gap.key)}
+					<i
+						class="yp-gap"
+						data-yp-shortened-gap={gap.key}
+						style={`left:${gap.leftPct}%;width:${gap.widthPct}%`}
+						aria-hidden="true"
+					></i>
+				{/each}
+
+				<svg class="yp-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+					{#each model.series as s, sIdx (s.id)}
+						{@const geom = layoutSeriesById.get(s.id)}
+						{#if geom}
+							<g class={`yp-s ${s.colourClass}`} class:is-ended={s.isEnded} data-yp-s={sIdx} data-yp-series-key={s.key}>
+								{#if geom.areaPath}
+									<path class="yp-ar" d={geom.areaPath} />
+								{/if}
+								{#if geom.municipalityPath}
+									<path class="yp-mu" d={geom.municipalityPath} />
+								{/if}
+								{#each geom.referencePaths as ref (ref.areaKey)}
+									{#if ref.path}
+										<path class={ref.style === "dotted-wide" ? "yp-rf is-wide" : "yp-rf"} d={ref.path} />
+									{/if}
+								{/each}
+								{#if geom.linePath}
+									<path class="yp-ln" d={geom.linePath} />
+								{/if}
+							</g>
+						{/if}
+					{/each}
+				</svg>
+
+				<div class="yp-overlay" aria-hidden="true">
+					{#if isInteractive}
+						{#each layout.zones as zone (zone.slotKey)}
+							<i class="yp-cur" data-yp-y={zone.slotIndex} style={`left:${zone.xPct}%`}></i>
+							<b
+								class="yp-yl tnum"
+								class:is-left={zone.yearPillAlign === "left"}
+								class:is-right={zone.yearPillAlign === "right"}
+								data-yp-y={zone.slotIndex}
+								style={`left:${zone.xPct}%`}
+							>
+								{model.slots[zone.slotIndex].year}
+							</b>
+						{/each}
+					{/if}
+
+					{#each model.series as s, sIdx (s.id)}
+						{@const geom = layoutSeriesById.get(s.id)}
+						{#if geom}
+							{#each geom.municipalityIsolated as iso, isoIdx (`m-${isoIdx}`)}
+								<i
+									class="yp-iso-dot is-mu"
+									class:is-ended={s.isEnded}
+									data-yp-s={sIdx}
+									style={`left:${iso.xPct}%;top:${iso.yPct}%`}
+								></i>
+							{/each}
+							{#each geom.referencePaths as ref (ref.areaKey)}
+								{#each ref.isolated as iso, isoIdx (`r-${ref.areaKey}-${isoIdx}`)}
+									<i
+										class="yp-iso-dot is-rf"
+										class:is-ended={s.isEnded}
+										data-yp-s={sIdx}
+										style={`left:${iso.xPct}%;top:${iso.yPct}%`}
+									></i>
+								{/each}
+							{/each}
+							{#each geom.dots as dot (dot.slotKey)}
+								{#if model.mode === "turnout"}
+									<span
+										class={`yp-dot is-shaped ${s.colourClass}`}
+										class:is-ended={s.isEnded}
+										data-yp-s={sIdx}
+										data-yp-y={dot.slotIndex}
+										data-yp-dot-party={s.key}
+										data-yp-dot-slot={dot.slotKey}
+										data-yp-dot-value={dot.valueText}
+										style={`left:${dot.xPct}%;top:${dot.yPct}%`}
+									>
+										<PartyShapeMark shape={s.markerShape} colourClass={s.colourClass} size={10} />
+									</span>
+								{:else}
+									<i
+										class={`yp-dot ${s.colourClass}`}
+										class:is-ended={s.isEnded}
+										data-yp-s={sIdx}
+										data-yp-y={dot.slotIndex}
+										data-yp-dot-party={s.key}
+										data-yp-dot-slot={dot.slotKey}
+										data-yp-dot-value={dot.valueText}
+										style={`left:${dot.xPct}%;top:${dot.yPct}%`}
+									></i>
+								{/if}
+								{#if isInteractive}
+									<b
+										class={`yp-val tnum ${s.colourClass}`}
+										class:is-ended={s.isEnded}
+										class:is-left={dot.valAlign === "left"}
+										class:is-right={dot.valAlign === "right"}
+										class:is-below={dot.valBelow}
+										data-yp-s={sIdx}
+										data-yp-y={dot.slotIndex}
+										style={`left:${dot.xPct}%;top:${dot.yPct}%`}
+									>
+										{dot.valueText}
+									</b>
+								{/if}
+							{/each}
+						{/if}
+					{/each}
+				</div>
+
+				{#if isInteractive}
+					{#each layout.zones as zone (zone.slotKey)}
+						{@const slot = model.slots[zone.slotIndex]}
+						{@const ro = model.readings[zone.slotIndex]}
+						<label class="yp-z" data-yp-zone style={`left:${zone.leftPct}%;width:${zone.widthPct}%`}>
+							<input
+								type="radio"
+								class="yp-y sr-only"
+								data-yp-y={zone.slotIndex}
+								data-yp-slot={slot.key}
+								data-yp-year-token={slot.yearToken}
+								data-yp-announce={ro.ariaLabel}
+								name={yearGroupName}
+								checked={zone.slotIndex === model.defaultSlotIndex}
+								autocomplete="off"
+							>
+							<span class="sr-only">{ro.ariaLabel}</span>
+						</label>
+					{/each}
+				{/if}
+
+				{#each layout.xTicks as xt (xt.label)}
+					<span
+						class="yp-ax"
+						class:is-start={xt.align === "start"}
+						class:is-end={xt.align === "end"}
+						style={xt.align === "center" ? `left:${xt.xPct}%` : undefined}
+						aria-hidden="true"
+					>
+						{xt.label}
+					</span>
+				{/each}
+			</div>
+
+			<div class="yp-ends" aria-hidden="true">
+				<svg class="yp-leaders" viewBox="0 0 12 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+					{#each model.series as s, sIdx (s.id)}
+						{@const geom = layoutSeriesById.get(s.id)}
+						{#if geom?.endLabel?.leaderPath}
+							<path class={`yp-leader ${s.colourClass}`} data-yp-s={sIdx} d={geom.endLabel.leaderPath} />
+						{/if}
+					{/each}
+				</svg>
+				{#each model.series as s, sIdx (s.id)}
+					{@const geom = layoutSeriesById.get(s.id)}
+					{#if geom?.endLabel}
+						<span
+							class={`yp-end ${s.colourClass}`}
+							class:is-shaped={model.mode === "turnout"}
+							class:is-ended={s.isEnded}
+							data-yp-s={sIdx}
+							data-yp-end-label={s.key}
+							style={`top:${geom.endLabel.topPct}%`}
+							title={s.fullName !== s.label ? s.fullName : undefined}
+							lang={model.mode === "turnout" ? undefined : dataLang}
+						>
+							{#if model.mode === "turnout"}
+								<span class="yp-end-mk"
+									><PartyShapeMark shape={s.markerShape} colourClass={s.colourClass} size={9} /></span
+								>
+							{/if}{s.label}
+						</span>
+					{/if}
+				{/each}
+			</div>
+		{/snippet}
+
 		<div class="yp-grid">
 			<div class="yp-fig">
 				{#if model.compact}
 					<div class="yp-plot" role="img" aria-label={model.plotLegend}>
-						<div class="yp-canvas" data-yp-canvas>
-							{#each layout.gridLines as g (g.value)}
-								<i class="yp-g" style={`top:${g.topPct}%`} aria-hidden="true">
-									<em>{g.label}</em>
-								</i>
-							{/each}
-
-							{#each layout.shortenedGaps as gap (gap.key)}
-								<i
-									class="yp-gap"
-									data-yp-shortened-gap={gap.key}
-									style={`left:${gap.leftPct}%;width:${gap.widthPct}%`}
-									aria-hidden="true"
-								></i>
-							{/each}
-
-							<svg class="yp-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-								{#each model.series as s, sIdx (s.id)}
-									{@const geom = layoutSeriesById.get(s.id)}
-									{#if geom}
-										<g
-											class={`yp-s ${s.colourClass}`}
-											class:is-ended={s.isEnded}
-											data-yp-s={sIdx}
-											data-yp-series-key={s.key}
-										>
-											{#if geom.areaPath}
-												<path class="yp-ar" d={geom.areaPath} />
-											{/if}
-											{#if geom.municipalityPath}
-												<path class="yp-mu" d={geom.municipalityPath} />
-											{/if}
-											{#each geom.referencePaths as ref (ref.areaKey)}
-												{#if ref.path}
-													<path class={ref.style === "dotted-wide" ? "yp-rf is-wide" : "yp-rf"} d={ref.path} />
-												{/if}
-											{/each}
-											{#if geom.linePath}
-												<path class="yp-ln" d={geom.linePath} />
-											{/if}
-										</g>
-									{/if}
-								{/each}
-							</svg>
-
-							<div class="yp-overlay" aria-hidden="true">
-								{#each model.series as s, sIdx (s.id)}
-									{@const geom = layoutSeriesById.get(s.id)}
-									{#if geom}
-										{#each geom.municipalityIsolated as iso, isoIdx (`m-${isoIdx}`)}
-											<i
-												class="yp-iso-dot is-mu"
-												class:is-ended={s.isEnded}
-												data-yp-s={sIdx}
-												style={`left:${iso.xPct}%;top:${iso.yPct}%`}
-											></i>
-										{/each}
-										{#each geom.referencePaths as ref (ref.areaKey)}
-											{#each ref.isolated as iso, isoIdx (`r-${ref.areaKey}-${isoIdx}`)}
-												<i
-													class="yp-iso-dot is-rf"
-													class:is-ended={s.isEnded}
-													data-yp-s={sIdx}
-													style={`left:${iso.xPct}%;top:${iso.yPct}%`}
-												></i>
-											{/each}
-										{/each}
-										{#each geom.dots as dot (dot.slotKey)}
-											<i
-												class={`yp-dot ${s.colourClass}`}
-												class:is-ended={s.isEnded}
-												data-yp-s={sIdx}
-												data-yp-y={dot.slotIndex}
-												data-yp-dot-party={s.key}
-												data-yp-dot-slot={dot.slotKey}
-												data-yp-dot-value={dot.valueText}
-												style={`left:${dot.xPct}%;top:${dot.yPct}%`}
-											></i>
-										{/each}
-									{/if}
-								{/each}
-							</div>
-
-							{#each layout.xTicks as xt (xt.label)}
-								<span
-									class="yp-ax"
-									class:is-start={xt.align === "start"}
-									class:is-end={xt.align === "end"}
-									style={`left:${xt.xPct}%`}
-									aria-hidden="true"
-								>
-									{xt.label}
-								</span>
-							{/each}
-						</div>
-
-						<div class="yp-ends" aria-hidden="true">
-							{#each model.series as s, sIdx (s.id)}
-								{@const geom = layoutSeriesById.get(s.id)}
-								{#if geom?.endLabel}
-									<span
-										class={`yp-end ${s.colourClass}`}
-										class:is-shaped={model.mode === "turnout"}
-										class:is-ended={s.isEnded}
-										data-yp-s={sIdx}
-										data-yp-end-label={s.key}
-										style={`top:${geom.endLabel.topPct}%`}
-										title={s.fullName !== s.label ? s.fullName : undefined}
-										lang={model.mode === "turnout" ? undefined : dataLang}
-									>
-										{#if model.mode === "turnout"}
-											<span class="yp-end-mk"
-												><PartyShapeMark shape={s.markerShape} colourClass={s.colourClass} size={9} /></span
-											>
-										{/if}{s.label}
-									</span>
-								{/if}
-							{/each}
-						</div>
+						{@render renderPlotContent(false)}
 					</div>
 				{:else}
 					<fieldset class="yp-plot">
 						<legend class="sr-only">{model.plotLegend}</legend>
-						<div class="yp-canvas" data-yp-canvas>
-							{#each layout.gridLines as g (g.value)}
-								<i class="yp-g" style={`top:${g.topPct}%`} aria-hidden="true">
-									<em>{g.label}</em>
-								</i>
-							{/each}
-
-							{#each layout.shortenedGaps as gap (gap.key)}
-								<i
-									class="yp-gap"
-									data-yp-shortened-gap={gap.key}
-									style={`left:${gap.leftPct}%;width:${gap.widthPct}%`}
-									aria-hidden="true"
-								></i>
-							{/each}
-
-							<svg class="yp-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-								{#each model.series as s, sIdx (s.id)}
-									{@const geom = layoutSeriesById.get(s.id)}
-									{#if geom}
-										<g
-											class={`yp-s ${s.colourClass}`}
-											class:is-ended={s.isEnded}
-											data-yp-s={sIdx}
-											data-yp-series-key={s.key}
-										>
-											{#if geom.areaPath}
-												<path class="yp-ar" d={geom.areaPath} />
-											{/if}
-											{#if geom.municipalityPath}
-												<path class="yp-mu" d={geom.municipalityPath} />
-											{/if}
-											{#each geom.referencePaths as ref (ref.areaKey)}
-												{#if ref.path}
-													<path class={ref.style === "dotted-wide" ? "yp-rf is-wide" : "yp-rf"} d={ref.path} />
-												{/if}
-											{/each}
-											{#if geom.linePath}
-												<path class="yp-ln" d={geom.linePath} />
-											{/if}
-										</g>
-									{/if}
-								{/each}
-							</svg>
-
-							<div class="yp-overlay" aria-hidden="true">
-								{#each layout.zones as zone (zone.slotKey)}
-									<i class="yp-cur" data-yp-y={zone.slotIndex} style={`left:${zone.xPct}%`}></i>
-									<b
-										class="yp-yl tnum"
-										class:is-left={zone.yearPillAlign === "left"}
-										class:is-right={zone.yearPillAlign === "right"}
-										data-yp-y={zone.slotIndex}
-										style={`left:${zone.xPct}%`}
-									>
-										{model.slots[zone.slotIndex].year}
-									</b>
-								{/each}
-
-								{#each model.series as s, sIdx (s.id)}
-									{@const geom = layoutSeriesById.get(s.id)}
-									{#if geom}
-										{#each geom.municipalityIsolated as iso, isoIdx (`m-${isoIdx}`)}
-											<i
-												class="yp-iso-dot is-mu"
-												class:is-ended={s.isEnded}
-												data-yp-s={sIdx}
-												style={`left:${iso.xPct}%;top:${iso.yPct}%`}
-											></i>
-										{/each}
-										{#each geom.referencePaths as ref (ref.areaKey)}
-											{#each ref.isolated as iso, isoIdx (`r-${ref.areaKey}-${isoIdx}`)}
-												<i
-													class="yp-iso-dot is-rf"
-													class:is-ended={s.isEnded}
-													data-yp-s={sIdx}
-													style={`left:${iso.xPct}%;top:${iso.yPct}%`}
-												></i>
-											{/each}
-										{/each}
-										{#each geom.dots as dot (dot.slotKey)}
-											<i
-												class={`yp-dot ${s.colourClass}`}
-												class:is-ended={s.isEnded}
-												data-yp-s={sIdx}
-												data-yp-y={dot.slotIndex}
-												data-yp-dot-party={s.key}
-												data-yp-dot-slot={dot.slotKey}
-												data-yp-dot-value={dot.valueText}
-												style={`left:${dot.xPct}%;top:${dot.yPct}%`}
-											></i>
-											<b
-												class={`yp-val tnum ${s.colourClass}`}
-												class:is-ended={s.isEnded}
-												class:is-left={dot.valAlign === "left"}
-												class:is-right={dot.valAlign === "right"}
-												class:is-below={dot.valBelow}
-												data-yp-s={sIdx}
-												data-yp-y={dot.slotIndex}
-												style={`left:${dot.xPct}%;top:${dot.yPct}%`}
-											>
-												{dot.valueText}
-											</b>
-										{/each}
-									{/if}
-								{/each}
-							</div>
-
-							{#each layout.zones as zone (zone.slotKey)}
-								{@const slot = model.slots[zone.slotIndex]}
-								{@const ro = model.readings[zone.slotIndex]}
-								<label class="yp-z" data-yp-zone style={`left:${zone.leftPct}%;width:${zone.widthPct}%`}>
-									<input
-										type="radio"
-										class="yp-y sr-only"
-										data-yp-y={zone.slotIndex}
-										data-yp-slot={slot.key}
-										data-yp-year-token={slot.yearToken}
-										data-yp-announce={ro.ariaLabel}
-										name={yearGroupName}
-										checked={zone.slotIndex === model.defaultSlotIndex}
-										autocomplete="off"
-									>
-									<span class="sr-only">{ro.ariaLabel}</span>
-								</label>
-							{/each}
-
-							{#each layout.xTicks as xt (xt.label)}
-								<span
-									class="yp-ax"
-									class:is-start={xt.align === "start"}
-									class:is-end={xt.align === "end"}
-									style={`left:${xt.xPct}%`}
-									aria-hidden="true"
-								>
-									{xt.label}
-								</span>
-							{/each}
-						</div>
-
-						<div class="yp-ends" aria-hidden="true">
-							{#each model.series as s, sIdx (s.id)}
-								{@const geom = layoutSeriesById.get(s.id)}
-								{#if geom?.endLabel}
-									<span
-										class={`yp-end ${s.colourClass}`}
-										class:is-shaped={model.mode === "turnout"}
-										class:is-ended={s.isEnded}
-										data-yp-s={sIdx}
-										data-yp-end-label={s.key}
-										style={`top:${geom.endLabel.topPct}%`}
-										title={s.fullName !== s.label ? s.fullName : undefined}
-										lang={model.mode === "turnout" ? undefined : dataLang}
-									>
-										{#if model.mode === "turnout"}
-											<span class="yp-end-mk"
-												><PartyShapeMark shape={s.markerShape} colourClass={s.colourClass} size={9} /></span
-											>
-										{/if}{s.label}
-									</span>
-								{/if}
-							{/each}
-						</div>
+						{@render renderPlotContent(true)}
 					</fieldset>
 				{/if}
+
+				<ul class="yp-below-list" data-yp-below-list aria-hidden="true">
+					{#each model.series as s (s.id)}
+						{#if !s.isEnded && s.ownPoints.some((p) => p.value !== null)}
+							<li class="yp-below-item">
+								<PartyShapeMark shape={s.markerShape} colourClass={s.colourClass} size={10} />
+								<span lang={model.mode === "turnout" ? undefined : dataLang}>{s.label}</span>
+							</li>
+						{/if}
+					{/each}
+				</ul>
 
 				{#if !model.compact}
 					<p class="yp-leg" data-yp-legend>

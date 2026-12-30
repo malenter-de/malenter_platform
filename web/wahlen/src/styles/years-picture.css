@@ -112,11 +112,12 @@
 	display: grid;
 	gap: 0.55rem;
 	min-width: 0;
+	container-type: inline-size;
 }
 
 .yp-plot {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) min(8.2rem, 44%);
+	grid-template-columns: minmax(0, 1fr) min(9.5rem, 45%);
 	padding-top: 1.9rem;
 	border: 0;
 	margin: 0;
@@ -239,6 +240,16 @@
 	margin: -2.5px;
 }
 
+.yp-dot.is-shaped {
+	width: 12px;
+	height: 12px;
+	margin: -6px;
+	border-radius: 0;
+	background: transparent;
+	display: inline-grid;
+	place-items: center;
+}
+
 .yp-iso-dot {
 	position: absolute;
 	width: 6px;
@@ -333,11 +344,14 @@
 }
 
 .yp-ax.is-start {
-	transform: translateX(-8%);
+	left: 0;
+	transform: none;
 }
 
 .yp-ax.is-end {
-	transform: translateX(-92%);
+	left: auto;
+	right: 0;
+	transform: none;
 }
 
 .yp-z {
@@ -358,22 +372,75 @@
 	min-width: 0;
 }
 
+.yp-leaders {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0.85rem;
+	height: 100%;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.yp-leader {
+	fill: none;
+	stroke: var(--wa-party-color);
+	stroke-width: 1.1;
+	opacity: 0.55;
+	vector-effect: non-scaling-stroke;
+}
+
 .yp-end {
 	position: absolute;
-	left: 0.4rem;
+	left: 0.95rem;
 	right: 0;
 	transform: translateY(-50%);
 	font-size: 0.78rem;
 	font-weight: 620;
 	line-height: 1.12;
 	color: var(--ink);
-	overflow-wrap: break-word;
-	hyphens: auto;
+	white-space: nowrap;
 	display: block;
 }
 
 .yp-end.is-ended {
 	display: none;
+}
+
+.yp-below-list {
+	display: none;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	flex-wrap: wrap;
+	gap: 0.35rem 0.9rem;
+	font-size: 0.86rem;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.yp-below-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+@container (max-width: 14rem) {
+	.yp-plot {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.yp-ends {
+		display: none;
+	}
+
+	.yp-below-list {
+		display: flex;
+	}
+
+	.yp-ax {
+		font-size: 0.7rem;
+	}
 }
 
 .yp-end:not(.is-shaped)::before {
@@ -418,7 +485,7 @@
 	display: none;
 }
 
-.yp-root:not(:has([data-yp-p="all"]:checked)) .yp-dot {
+.yp-root:not(.is-compact):not(:has([data-yp-p="all"]:checked)) .yp-dot {
 	display: none;
 }
 

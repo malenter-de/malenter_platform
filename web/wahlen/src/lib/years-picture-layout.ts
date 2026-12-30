@@ -17,7 +17,8 @@ const PAD_RIGHT_PCT = 98;
 const PLOT_SPAN_PCT = PAD_RIGHT_PCT - PAD_LEFT_PCT;
 const LABEL_MIN_TOP_PCT = 3;
 const LABEL_MAX_TOP_PCT = 97;
-const MIN_LABEL_GAP_REM = 1.45;
+const MIN_LABEL_GAP_REM = 1.25;
+const LEADER_THRESHOLD_PCT = 0.8;
 
 export interface YearsLayoutSeriesInput {
 	readonly id: string;
@@ -77,6 +78,7 @@ export interface YearsLayoutSeries {
 	readonly endLabel: {
 		readonly anchorYPct: number;
 		readonly topPct: number;
+		readonly leaderPath: string | null;
 	} | null;
 }
 
@@ -229,87 +231,77 @@ function buildHonestPaths(
 interface PendingEndLabel {
 	readonly seriesIndex: number;
 	readonly anchorYPct: number;
-	readonly halfHeightPct: number;
-	yPct: number;
 }
 
-/** Estimate conservative wrapped line count for a right-edge end label at narrowest 320px/200% zoom. */
-function estimateEndLabelHeightRem(label: string): number {
-	const budget = 6.8;
-	const words = label.trim().split(/\s+/).filter(Boolean);
-	const charWeight = (ch: string): number => {
-		if (/[iljtfrI1.,:;'\-()]/.test(ch)) return 0.58;
-		if (/[A-ZÄÖÜMW]/.test(ch)) return 1.15;
-		return 0.85;
-	};
-	const wordWeight = (w: string): number => {
-		let sum = 0;
-		for (const ch of w) sum += charWeight(ch);
-		return sum;
-	};
-
-	let lines = 1;
-	// First line includes the leading colour swatch or marker shape (~1.7 weighted chars).
-	let used = 1.7;
-	for (const w of words) {
-		const ww = wordWeight(w);
-		const sep = used > 0 ? 0.45 : 0;
-		if (used + sep + ww <= budget) {
-			used += sep + ww;
-		} else {
-			if (used > 0) lines += 1;
-			if (ww > budget) {
-				const extra = Math.ceil(ww / budget);
-				lines += extra - 1;
-				used = ww - (extra - 1) * budget;
-			} else {
-				used = ww;
-			}
-		}
-	}
-	return round2(lines * 1.02 + 0.55);
+interface LabelCluster {
+	readonly items: PendingEndLabel[];
+	anchorSum: number;
 }
 
-function resolveEndLabelsPct(pending: PendingEndLabel[]): Map<number, number> {
+/**
+ * Pool-Adjacent-Violators (PAV) cluster relaxation: keeps every uncrowded
+ * single-line label at its exact line end (0 displacement) and shifts tight
+ * clusters symmetrically by only the minimum distance needed.
+ */
+function resolveEndLabelsPct(pending: readonly PendingEndLabel[], minGapPct: number): Map<number, number> {
 	const out = new Map<number, number>();
 	if (pending.length === 0) return out;
 
 	const sorted = [...pending].sort((a, b) => a.anchorYPct - b.anchorYPct || a.seriesIndex - b.seriesIndex);
-	const minTop = Math.max(LABEL_MIN_TOP_PCT, sorted[0].halfHeightPct);
-	const maxBot = Math.min(LABEL_MAX_TOP_PCT, 100 - sorted[sorted.length - 1].halfHeightPct);
+	const halfGap = minGapPct / 2;
+	const minCenter = Math.max(LABEL_MIN_TOP_PCT, halfGap);
+	const maxCenter = Math.min(LABEL_MAX_TOP_PCT, 100 - halfGap);
 
+	const clusterBounds = (c: LabelCluster): { top: number; bottom: number; firstCenter: number } => {
+		const n = c.items.length;
+		const span = (n - 1) * minGapPct;
+		let mean = c.anchorSum / n;
+		const lo = minCenter + span / 2;
+		const hi = maxCenter - span / 2;
+		if (lo <= hi) {
+			mean = Math.min(hi, Math.max(lo, mean));
+		} else {
+			mean = (minCenter + maxCenter) / 2;
+		}
+		const firstCenter = mean - span / 2;
+		return {
+			firstCenter,
+			top: firstCenter - halfGap,
+			bottom: firstCenter + span + halfGap,
+		};
+	};
+
+	const clusters: LabelCluster[] = [];
 	for (const item of sorted) {
-		const lo = Math.max(LABEL_MIN_TOP_PCT, item.halfHeightPct);
-		const hi = Math.min(LABEL_MAX_TOP_PCT, 100 - item.halfHeightPct);
-		item.yPct = Math.min(hi, Math.max(lo, item.anchorYPct));
-	}
-	for (let i = 1; i < sorted.length; i++) {
-		const minAllowed = sorted[i - 1].yPct + sorted[i - 1].halfHeightPct + sorted[i].halfHeightPct;
-		if (sorted[i].yPct < minAllowed) sorted[i].yPct = minAllowed;
-	}
-	const lastIdx = sorted.length - 1;
-	if (sorted[lastIdx].yPct > maxBot) {
-		sorted[lastIdx].yPct = maxBot;
-		for (let i = lastIdx - 1; i >= 0; i--) {
-			const maxAllowed = sorted[i + 1].yPct - sorted[i + 1].halfHeightPct - sorted[i].halfHeightPct;
-			if (sorted[i].yPct > maxAllowed) sorted[i].yPct = maxAllowed;
+		clusters.push({ items: [item], anchorSum: item.anchorYPct });
+		while (clusters.length >= 2) {
+			const prev = clusters[clusters.length - 2];
+			const curr = clusters[clusters.length - 1];
+			if (clusterBounds(curr).top < clusterBounds(prev).bottom - 0.001) {
+				prev.items.push(...curr.items);
+				prev.anchorSum += curr.anchorSum;
+				clusters.pop();
+			} else {
+				break;
+			}
 		}
 	}
-	if (sorted[0].yPct < minTop) {
-		// Distribute proportionally by each label's height so multi-line labels never collide.
-		const totalSpan = Math.max(0, maxBot - minTop);
-		let totalPairs = 0;
-		for (let i = 1; i < sorted.length; i++) {
-			totalPairs += sorted[i - 1].halfHeightPct + sorted[i].halfHeightPct;
+
+	const totalNeededSpan = (sorted.length - 1) * minGapPct;
+	const availSpan = Math.max(0, maxCenter - minCenter);
+	if (totalNeededSpan > availSpan && sorted.length > 1) {
+		const step = availSpan / (sorted.length - 1);
+		for (let i = 0; i < sorted.length; i++) {
+			out.set(sorted[i].seriesIndex, round2(minCenter + i * step));
 		}
-		const scale = totalPairs > 0 ? totalSpan / totalPairs : 0;
-		sorted[0].yPct = minTop;
-		for (let i = 1; i < sorted.length; i++) {
-			sorted[i].yPct = sorted[i - 1].yPct + (sorted[i - 1].halfHeightPct + sorted[i].halfHeightPct) * scale;
-		}
+		return out;
 	}
-	for (const item of sorted) {
-		out.set(item.seriesIndex, round2(item.yPct));
+
+	for (const c of clusters) {
+		const { firstCenter } = clusterBounds(c);
+		for (let i = 0; i < c.items.length; i++) {
+			out.set(c.items[i].seriesIndex, round2(firstCenter + i * minGapPct));
+		}
 	}
 	return out;
 }
@@ -420,18 +412,10 @@ export function computeYearsPictureLayout(
 	}
 
 	const baseRem = compact ? 17.5 : 20;
-	let totalLabelHeightRem = 0;
-	const labelHeightBySeries = new Map<number, number>();
-	for (let sIdx = 0; sIdx < seriesInput.length; sIdx++) {
-		const s = seriesInput[sIdx];
-		if (s.isEnded || !s.ownPoints.some((p) => p.value !== null)) continue;
-		const hRem = Math.max(MIN_LABEL_GAP_REM, estimateEndLabelHeightRem(s.label));
-		labelHeightBySeries.set(sIdx, hRem);
-		totalLabelHeightRem += hRem;
-	}
-	const minRequiredRem = activeCount > 1 ? round2(totalLabelHeightRem + 2.0) : baseRem;
+	const minRequiredRem = activeCount > 1 ? round2(activeCount * MIN_LABEL_GAP_REM + 1.5) : baseRem;
 	const canvasHeightRem = Math.max(baseRem, minRequiredRem);
 	const desktopHeightRem = compact ? canvasHeightRem : Math.max(22.5, canvasHeightRem);
+	const minGapPct = round2((MIN_LABEL_GAP_REM / canvasHeightRem) * 100);
 
 	const shortenedAfterSlots = new Set(rawShortened.map((g) => g.prevIdx));
 
@@ -463,9 +447,7 @@ export function computeYearsPictureLayout(
 
 		const lastDot = dots[dots.length - 1] ?? null;
 		if (!s.isEnded && lastDot) {
-			const hRem = labelHeightBySeries.get(sIdx) ?? MIN_LABEL_GAP_REM;
-			const halfHeightPct = round2((hRem / 2 / canvasHeightRem) * 100);
-			pendingEnds.push({ seriesIndex: sIdx, anchorYPct: lastDot.yPct, halfHeightPct, yPct: lastDot.yPct });
+			pendingEnds.push({ seriesIndex: sIdx, anchorYPct: lastDot.yPct });
 		}
 
 		return {
@@ -483,7 +465,7 @@ export function computeYearsPictureLayout(
 		};
 	});
 
-	const resolvedEnds = resolveEndLabelsPct(pendingEnds);
+	const resolvedEnds = resolveEndLabelsPct(pendingEnds, minGapPct);
 
 	const series: YearsLayoutSeries[] = preliminary.map((item, sIdx) => {
 		const resolvedTop = resolvedEnds.get(sIdx);
@@ -492,6 +474,13 @@ export function computeYearsPictureLayout(
 				? round2(Math.min(LABEL_MAX_TOP_PCT, Math.max(LABEL_MIN_TOP_PCT, item.anchorYPct)))
 				: undefined;
 		const topPct = resolvedTop ?? endedTop;
+		const leaderPath =
+			topPct !== undefined &&
+			item.anchorYPct !== null &&
+			!item.isEnded &&
+			Math.abs(topPct - item.anchorYPct) >= LEADER_THRESHOLD_PCT
+				? `M0 ${item.anchorYPct}L3.5 ${item.anchorYPct}L8.5 ${topPct}L12 ${topPct}`
+				: null;
 		return {
 			id: item.id,
 			key: item.key,
@@ -503,7 +492,8 @@ export function computeYearsPictureLayout(
 			municipalityIsolated: item.municipalityIsolated,
 			referencePaths: item.referencePaths,
 			dots: item.dots,
-			endLabel: topPct !== undefined && item.anchorYPct !== null ? { anchorYPct: item.anchorYPct, topPct } : null,
+			endLabel:
+				topPct !== undefined && item.anchorYPct !== null ? { anchorYPct: item.anchorYPct, topPct, leaderPath } : null,
 		};
 	});
 
@@ -531,11 +521,13 @@ export function buildYearsPictureStateCss(
 		rules.push(
 			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-s:not([data-yp-s="${i}"]){--wa-party-color:var(--arbo-border-strong);opacity:.38}`,
 			`.yp-root:has([data-yp-p="${i}"]:checked) :is(.yp-s,.yp-dot,.yp-iso-dot)[data-yp-s="${i}"]{display:block}`,
+			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-dot.is-shaped[data-yp-s="${i}"]{display:inline-grid}`,
 			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-s[data-yp-s="${i}"] :is(.yp-rf,.yp-mu,.yp-ar){display:block}`,
 			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-s[data-yp-s="${i}"] .yp-ln{stroke-width:3.4}`,
 			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-val[data-yp-s="${i}"]{visibility:visible}`,
 			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-end[data-yp-s="${i}"]{display:block;color:var(--ink);font-weight:700}`,
-			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-end:not([data-yp-s="${i}"]){display:none}`,
+			`.yp-root:has([data-yp-p="${i}"]:checked) :is(.yp-end,.yp-leader):not([data-yp-s="${i}"]){display:none}`,
+			`.yp-root:has([data-yp-p="${i}"]:checked) .yp-leader[data-yp-s="${i}"]{opacity:.85}`,
 			`.yp-root:has([data-yp-p="${i}"]:checked) [data-yp-leg-own]{display:inline-flex}`,
 		);
 		const s = seriesList?.[i];
@@ -555,7 +547,8 @@ export function buildYearsPictureStateCss(
 	for (let j = 0; j < slotCount; j++) {
 		rules.push(
 			`.yp-root:has(.yp-y[data-yp-y="${j}"]:checked) :is(.yp-cur,.yp-val,.yp-yl,.yp-ro)[data-yp-y="${j}"]{display:block}`,
-			`.yp-root:has(.yp-y[data-yp-y="${j}"]:checked) .yp-dot[data-yp-y="${j}"]{width:13px;height:13px;margin:-6.5px;border:2px solid var(--surface);z-index:2}`,
+			`.yp-root:has(.yp-y[data-yp-y="${j}"]:checked) .yp-dot:not(.is-shaped)[data-yp-y="${j}"]{width:13px;height:13px;margin:-6.5px;border:2px solid var(--surface);z-index:2}`,
+			`.yp-root:has(.yp-y[data-yp-y="${j}"]:checked) .yp-dot.is-shaped[data-yp-y="${j}"]{transform:scale(1.3);z-index:2}`,
 		);
 	}
 	return rules.join("\n");

@@ -168,8 +168,11 @@ test("review_1 H1 & L3: EN turnout two-line end labels never overlap, focused en
 			await browser.goto(`${server.origin}/en/history/turnout/`);
 			await browser.eval(`document.documentElement.style.fontSize = ${JSON.stringify(fontSize)}`);
 			const check = await browser.eval(`(() => {
-				const ends = [...document.querySelectorAll(".yp-end")]
-					.filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
+				const ends = [...document.querySelectorAll(".yp-end, .yp-below-item")]
+					.filter((el) => {
+						const r = el.getBoundingClientRect();
+						return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== "none";
+					})
 					.map((el) => ({ text: el.textContent.trim(), r: el.getBoundingClientRect() }));
 				const overlaps = [];
 				for (let i = 0; i < ends.length; i++) {
