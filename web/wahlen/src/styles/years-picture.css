@@ -131,13 +131,17 @@
 }
 
 .yp-canvas {
-	margin-left: min(2.35rem, 13%);
+	margin-left: 2.55rem;
 	position: relative;
 	height: var(--yp-h-active, var(--yp-h, 20rem));
 	margin-bottom: 1.65rem;
 	touch-action: pan-y;
 	user-select: none;
 	-webkit-user-select: none;
+}
+
+.yp-root[data-years-picture="turnout"] .yp-canvas {
+	margin-left: 3.05rem;
 }
 
 .yp-svg {
@@ -440,6 +444,19 @@
 
 	.yp-ax {
 		font-size: 0.7rem;
+	}
+
+	.yp-canvas {
+		margin-left: 2.25rem;
+	}
+
+	.yp-root[data-years-picture="turnout"] .yp-canvas {
+		margin-left: 2.65rem;
+	}
+
+	.yp-g > em {
+		font-size: 0.65rem;
+		right: calc(100% + 0.3rem);
 	}
 }
 

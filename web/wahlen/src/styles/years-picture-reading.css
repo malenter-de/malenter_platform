@@ -229,10 +229,6 @@
 }
 
 @media (max-width: 24rem) {
-	.yp-canvas {
-		margin-left: min(2.05rem, 15%);
-	}
-
 	.yp-end {
 		font-size: 0.74rem;
 	}
