@@ -20,6 +20,7 @@ import type {
 import { formatCount, formatSharePercent, isoYear } from "./format.ts";
 import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
+import { isBallotBoxOnly } from "./series-finding-sentences.ts";
 import { buildWideSeriesCsvHref, resolveSeriesBases, type TimelineElectionInfo } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 import { formatReferenceAlias } from "./trend-notes-models.ts";
@@ -40,7 +41,9 @@ export function summarizeSeriesBases(
 		for (const b of fallbackBases) set.add(b);
 	}
 	if (set.size === 0) return { basis: "unknown", hasMixed: false };
-	return { basis: [...set][0], hasMixed: set.size > 1 };
+	// One sentence speaks for all elections: it may name the ballot box only when every one of them counts there.
+	const bases = [...set];
+	return { basis: bases.find((b) => !isBallotBoxOnly(b)) ?? bases[0], hasMixed: set.size > 1 };
 }
 
 export function orderSeriesByLatestContest(

@@ -24,7 +24,7 @@ export interface SeriesFindingSentences {
 	readonly referenceDifferences: readonly SentenceModel[];
 }
 
-const isBallotBoxOnly = (basis: Basis): boolean => basis === "ballot_box" || basis === "without_postal";
+export const isBallotBoxOnly = (basis: Basis): boolean => basis === "ballot_box" || basis === "without_postal";
 
 function leaderDisplayName(leader: Pick<SeriesLeader, "party" | "printed_name">): string {
 	return leader.printed_name ?? leader.party?.short_name ?? leader.party?.name ?? "";
