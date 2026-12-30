@@ -254,7 +254,7 @@ export interface components {
 		/** @description How one larger reference area voted in the same election. */
 		ElectionReference: {
 			area: components["schemas"]["ReferenceArea"];
-			/** @description The reference area with everything counted (`basis: all`), one entry per contest. */
+			/** @description The reference area's overall result, one entry per contest: `basis: all` when everything was counted, or `basis: unknown` when the source does not state whether postal votes are included (never compared in `against` or `reference_series`). */
 			result: components["schemas"]["ReferenceContestResult"][];
 			/** @description The reference area at the ballot box only (`basis: ballot_box`), the yardstick for a place whose postal votes are pooled. */
 			ballot_box_result: components["schemas"]["ReferenceContestResult"][];

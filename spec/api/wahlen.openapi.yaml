@@ -245,7 +245,11 @@ components:
         area: {$ref: "#/components/schemas/ReferenceArea"}
         result:
           type: array
-          description: "The reference area with everything counted (`basis: all`), one entry per contest."
+          description: >-
+            The reference area's overall result, one entry per contest:
+            `basis: all` when everything was counted, or `basis: unknown` when
+            the source does not state whether postal votes are included (never
+            compared in `against` or `reference_series`).
           items: {$ref: "#/components/schemas/ReferenceContestResult"}
         ballot_box_result:
           type: array
