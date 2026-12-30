@@ -7,18 +7,25 @@ from typing import Any
 
 import pytest
 
+from wahlen._anomaly_texts import previous_election_refusal_reason
 from wahlen._answers_series_cmp import classify_line_break, reconcile_reference_breaks
 from wahlen._references_series import REASON_REFERENCE_OMITTED_TO_MATCH_AREA
 from wahlen.answers_series import SeriesElectionSlice
 from wahlen.math_rules import (
     REASON_AREA_KEY_MISMATCH,
     REASON_COUNTED_WITH_OTHER,
+    REASON_CURR_UNKNOWN_BASIS,
+    REASON_DIFFERENT_BASIS,
+    REASON_DIFFERENT_KIND,
     REASON_INCLUDED_WITH_POSTAL,
     REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
+    REASON_JOINT_POSTAL,
     REASON_MISSING_ELECTION_BETWEEN,
     REASON_MIXED_POSTAL_WITHOUT_POSTAL,
     REASON_OTHER_MUNICIPALITY_POSTAL,
     REASON_POSTAL_IN_BALLOT_BOX,
+    REASON_PREV_UNKNOWN_BASIS,
+    REASON_UNKNOWN_BASIS,
     comparison_refusal_with_code,
 )
 from wahlen.model import Basis, BilingualText, GapDef
@@ -26,58 +33,76 @@ from wahlen.model import Basis, BilingualText, GapDef
 pytestmark = pytest.mark.unit
 
 
+_GAP_NOTE = BilingualText("Lücke", "Gap")
+_PLACE_BREAK_NOTE = BilingualText("Zuschnitt", "Redrawn")
+_SAMPLE_GAP = (
+    GapDef(
+        "federal",
+        date(2019, 1, 1),
+        date(2019, 12, 31),
+        "everything",
+        _GAP_NOTE,
+    ),
+)
+
+
 @pytest.mark.parametrize(
-    ("kwargs", "expected_code"),
+    ("kwargs", "expected_reason", "expected_code"),
     [
-        ({"prev_kind": "federal", "curr_kind": "state"}, "different_basis"),
-        ({"curr_extra_refusal": REASON_INCLUDED_WITH_POSTAL}, "different_basis"),
-        ({"curr_extra_refusal": REASON_MIXED_POSTAL_WITHOUT_POSTAL}, "different_basis"),
-        ({"curr_extra_refusal": REASON_POSTAL_IN_BALLOT_BOX}, "different_basis"),
-        ({"curr_extra_refusal": REASON_OTHER_MUNICIPALITY_POSTAL}, "figure_withheld"),
-        ({"curr_extra_refusal": REASON_AREA_KEY_MISMATCH}, "figure_withheld"),
-        ({"prev_extra_refusal": REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW}, "figure_withheld"),
+        ({"prev_kind": "federal", "curr_kind": "state"}, REASON_DIFFERENT_KIND, "different_basis"),
         (
-            {
-                "curr_basis": "unknown",
-                "gaps": (
-                    GapDef(
-                        "federal",
-                        date(2019, 1, 1),
-                        date(2019, 12, 31),
-                        "everything",
-                        BilingualText("Lücke", "Gap"),
-                    ),
-                ),
-            },
-            "missing_election",
+            {"curr_extra_refusal": REASON_INCLUDED_WITH_POSTAL},
+            REASON_INCLUDED_WITH_POSTAL,
+            "different_basis",
         ),
-        ({"prev_basis": "unknown", "curr_basis": "unknown"}, "different_basis"),
-        ({"curr_basis": "unknown"}, "different_basis"),
-        ({"prev_basis": "unknown"}, "different_basis"),
-        ({"curr_joint_postal": True}, "different_basis"),
-        ({"prev_joint_postal": True}, "different_basis"),
-        ({"curr_counted_with_other": True}, "place_break"),
-        ({"prev_counted_with_other": True}, "place_break"),
-        ({"prev_basis": "without_postal", "curr_basis": "all"}, "different_basis"),
-        ({"place_break": BilingualText("Zuschnitt", "Redrawn")}, "place_break"),
         (
-            {
-                "gaps": (
-                    GapDef(
-                        "federal",
-                        date(2019, 1, 1),
-                        date(2019, 12, 31),
-                        "everything",
-                        BilingualText("Lücke", "Gap"),
-                    ),
-                ),
-            },
-            "missing_election",
+            {"curr_extra_refusal": REASON_MIXED_POSTAL_WITHOUT_POSTAL},
+            REASON_MIXED_POSTAL_WITHOUT_POSTAL,
+            "different_basis",
         ),
+        (
+            {"curr_extra_refusal": REASON_POSTAL_IN_BALLOT_BOX},
+            REASON_POSTAL_IN_BALLOT_BOX,
+            "different_basis",
+        ),
+        (
+            {"curr_extra_refusal": REASON_OTHER_MUNICIPALITY_POSTAL},
+            REASON_OTHER_MUNICIPALITY_POSTAL,
+            "figure_withheld",
+        ),
+        (
+            {"curr_extra_refusal": REASON_AREA_KEY_MISMATCH},
+            REASON_AREA_KEY_MISMATCH,
+            "figure_withheld",
+        ),
+        (
+            {"prev_extra_refusal": REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW},
+            previous_election_refusal_reason(REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW),
+            "figure_withheld",
+        ),
+        ({"curr_basis": "unknown", "gaps": _SAMPLE_GAP}, _GAP_NOTE, "missing_election"),
+        (
+            {"prev_basis": "unknown", "curr_basis": "unknown"},
+            REASON_UNKNOWN_BASIS,
+            "different_basis",
+        ),
+        ({"curr_basis": "unknown"}, REASON_CURR_UNKNOWN_BASIS, "different_basis"),
+        ({"prev_basis": "unknown"}, REASON_PREV_UNKNOWN_BASIS, "different_basis"),
+        ({"curr_joint_postal": True}, REASON_JOINT_POSTAL, "different_basis"),
+        ({"prev_joint_postal": True}, REASON_JOINT_POSTAL, "different_basis"),
+        ({"curr_counted_with_other": True}, REASON_COUNTED_WITH_OTHER, "place_break"),
+        ({"prev_counted_with_other": True}, REASON_COUNTED_WITH_OTHER, "place_break"),
+        (
+            {"prev_basis": "without_postal", "curr_basis": "all"},
+            REASON_DIFFERENT_BASIS,
+            "different_basis",
+        ),
+        ({"place_break": _PLACE_BREAK_NOTE}, _PLACE_BREAK_NOTE, "place_break"),
+        ({"gaps": _SAMPLE_GAP}, _GAP_NOTE, "missing_election"),
     ],
 )
 def test_comparison_refusal_with_code_every_branch(
-    kwargs: dict[str, Any], expected_code: str
+    kwargs: dict[str, Any], expected_reason: BilingualText, expected_code: str
 ) -> None:
     """Every refusal branch in ``comparison_refusal_with_code`` returns its exact code and text."""
     params: dict[str, Any] = {
@@ -92,8 +117,8 @@ def test_comparison_refusal_with_code_every_branch(
     res = comparison_refusal_with_code(**params)
     assert res is not None
     reason, code = res
+    assert reason == expected_reason
     assert code == expected_code
-    assert reason.de and reason.en
 
 
 def test_classify_line_break_unresolved_and_counted_with_other_and_gap_unknown() -> None:

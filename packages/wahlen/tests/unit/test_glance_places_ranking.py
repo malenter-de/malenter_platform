@@ -10,7 +10,11 @@ import pytest
 
 from malenter.freeze import ContractValidator
 from wahlen.answers import get_election, prepare_wahlen_data
-from wahlen.findings import compute_places_findings
+from wahlen.findings import (
+    compute_places_findings,
+    evaluate_places_shared_basis,
+    rank_places_for_option,
+)
 from wahlen.model import BilingualText, ContestRow, NoteRow
 from wahlen.parties import PartyIdentity, build_party_registry
 from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
@@ -247,3 +251,61 @@ def test_withheld_place_on_other_basis_preserves_ranking_references_end_to_end(
     ]
     assert party.get("ranking_municipality") is None
     assert isinstance(party.get("ranking_municipality_reason"), dict)
+
+
+def test_rank_places_for_option_ranks_by_exact_fraction_not_rounded_share() -> None:
+    """Two places with identical 1-decimal share still rank by exact votes/valid fraction."""
+    # Place A: 4000 / 10000 = 40.00% (rounds to 40.0); Place B: 4004 / 10000 = 40.04% (also 40.0).
+    place_a = {
+        "slug": "adorf",
+        "name": "Adorf",
+        "basis": "ballot_box",
+        "contests": [
+            {
+                "kind": "second_vote",
+                "turnout": {"basis": "ballot_box", "valid": 10000},
+                "options": [
+                    {
+                        "party_key": "alpha",
+                        "printed_name": "Alpha",
+                        "printed_short": "ALP",
+                        "votes": 4000,
+                        "share_percent": 40.0,
+                    }
+                ],
+            }
+        ],
+    }
+    place_b = {
+        "slug": "bdorf",
+        "name": "Bdorf",
+        "basis": "ballot_box",
+        "contests": [
+            {
+                "kind": "second_vote",
+                "turnout": {"basis": "ballot_box", "valid": 10000},
+                "options": [
+                    {
+                        "party_key": "alpha",
+                        "printed_name": "Alpha",
+                        "printed_short": "ALP",
+                        "votes": 4004,
+                        "share_percent": 40.0,
+                    }
+                ],
+            }
+        ],
+    }
+    _, comp, reason, entries = evaluate_places_shared_basis([place_a, place_b], "second_vote")
+    ranked, missing = rank_places_for_option(
+        ("party", "alpha"),
+        places=[place_a, place_b],
+        place_entries=entries,
+        contest_kind="second_vote",
+        contest_comparable=comp,
+        comparison_reason=reason,
+    )
+    assert missing == []
+    assert [r["slug"] for r in ranked] == ["bdorf", "adorf"]
+    assert [r["share_percent"] for r in ranked] == [40.0, 40.0]
+    assert [r["votes"] for r in ranked] == [4004, 4000]
