@@ -14,6 +14,8 @@ from wahlen._glance_rules import (
     REASON_PLACE_MISSING_FIGURE,
     REASON_PLACES_DIFFERENT_BASIS,
     REASON_PLACES_UNKNOWN_BASIS,
+    counted_parties_in_latest,
+    latest_election_by_contest,
     party_stood_in_latest,
     previous_share_percent,
     resolve_change_reason,
@@ -93,19 +95,53 @@ def test_resolve_change_reason_precedence() -> None:
 
 
 def test_party_stood_in_latest_rule() -> None:
-    """``party_stood_in_latest`` detects continuing, ended, single-election, and uncounted points."""
+    """``party_stood_in_latest`` and ``latest_election_by_contest`` single-home rules."""
     pts = [
         {"election": "e1", "votes": 100, "share_percent": 20.0},
         {"election": "e2", "votes": 120, "share_percent": 24.0},
     ]
     assert party_stood_in_latest(pts, "e2") is True
     assert party_stood_in_latest(pts, "e3") is False
+    assert (
+        party_stood_in_latest(pts, "e3", party_key="alpha", standing_in_latest=frozenset({"alpha"}))
+        is True
+    )
     assert party_stood_in_latest([pts[0]], "e1") is True
     assert (
         party_stood_in_latest([{"election": "e2", "votes": None, "share_percent": None}], "e2")
         is False
     )
     assert party_stood_in_latest(pts, None) is False
+
+    from wahlen.answers_series import SeriesOptionEntry
+
+    s1 = SeriesElectionSlice(
+        "e1",
+        "federal",
+        date(2021, 9, 26),
+        "all",
+        "second_vote",
+        {},
+        {"second_vote": {"alpha": SeriesOptionEntry("alpha", 10, 50.0)}},
+    )
+    s2 = SeriesElectionSlice(
+        "e2",
+        "federal",
+        date(2025, 2, 23),
+        "all",
+        "second_vote",
+        {},
+        {
+            "second_vote": {"alpha": SeriesOptionEntry("alpha", 20, 60.0)},
+            "first_vote": {"beta": SeriesOptionEntry("beta", 15, 45.0)},
+        },
+    )
+    latest = latest_election_by_contest([s2, s1])
+    assert latest == {"second_vote": "e2", "first_vote": "e2"}
+    assert counted_parties_in_latest([s1, s2], latest) == {
+        "second_vote": frozenset({"alpha"}),
+        "first_vote": frozenset({"beta"}),
+    }
 
 
 def test_classify_line_break_all_codes() -> None:

@@ -16,8 +16,11 @@ from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from typing import Any, Literal
 
+from election_files import ContestKind
 from wahlen.math_rules import round_percent
 from wahlen.model import Basis, BilingualText
+
+PARTY_SERIES_CONTESTS: frozenset[ContestKind] = frozenset({"first_vote", "second_vote", "single"})
 
 SeriesBasis = Literal["all", "ballot_box", "postal", "without_postal", "unknown", "mixed"]
 LineBreakCode = Literal["different_basis", "missing_election", "party_did_not_stand", "place_break"]
@@ -124,12 +127,52 @@ def resolve_change_reason(
     return REASON_NO_COMPARABLE_OPTIONS.to_dict()
 
 
+def latest_election_by_contest(slices: Sequence[Any]) -> dict[ContestKind, str]:
+    """Return the latest counted election slug per party-series contest across ``slices``."""
+    ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
+    latest: dict[ContestKind, str] = {}
+    for sl in ordered:
+        for c_kind, opt_map in sl.options_by_contest.items():
+            if c_kind not in PARTY_SERIES_CONTESTS:
+                continue
+            if opt_map or sl.all_options_by_contest.get(c_kind):
+                latest[c_kind] = sl.slug
+    return latest
+
+
+def counted_parties_in_latest(
+    slices: Sequence[Any],
+    latest_by_contest: Mapping[ContestKind, str],
+) -> dict[ContestKind, frozenset[str]]:
+    """Return party keys with a counted result at each contest's latest election."""
+    by_slug = {sl.slug: sl for sl in slices}
+    out: dict[ContestKind, frozenset[str]] = {}
+    for c_kind, slug in latest_by_contest.items():
+        sl = by_slug.get(slug)
+        if sl is None:
+            continue
+        opt_map = sl.options_by_contest.get(c_kind, {})
+        out[c_kind] = frozenset(
+            pk
+            for pk, entry in opt_map.items()
+            if entry.votes is not None or entry.share_percent is not None
+        )
+    return out
+
+
 def party_stood_in_latest(
     points: Sequence[Mapping[str, Any]],
     latest_election: str | None,
+    *,
+    party_key: str | None = None,
+    standing_in_latest: frozenset[str] | None = None,
 ) -> bool:
-    """Return whether ``points`` carries a counted result at ``latest_election``."""
-    if latest_election is None or not points:
+    """Return whether a party stood at ``latest_election``."""
+    if latest_election is None:
+        return False
+    if party_key is not None and standing_in_latest is not None and party_key in standing_in_latest:
+        return True
+    if not points:
         return False
     return any(
         pt.get("election") == latest_election
@@ -139,6 +182,7 @@ def party_stood_in_latest(
 
 
 __all__ = [
+    "PARTY_SERIES_CONTESTS",
     "REASON_NO_COMPARABLE_OPTIONS",
     "REASON_OPTION_NOT_IN_PLACE",
     "REASON_PLACES_DIFFERENT_BASIS",
@@ -148,6 +192,8 @@ __all__ = [
     "REASON_PLACE_MISSING_FIGURE",
     "LineBreakCode",
     "SeriesBasis",
+    "counted_parties_in_latest",
+    "latest_election_by_contest",
     "party_stood_in_latest",
     "previous_share_percent",
     "resolve_change_reason",

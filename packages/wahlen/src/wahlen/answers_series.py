@@ -16,7 +16,11 @@ from typing import Any
 from election_files import ContestKind, ElectionKind, OptionKind
 from wahlen._answers_series_cmp import classify_line_break as _classify_line_break
 from wahlen._answers_series_cmp import series_point_comparison as _series_point_comparison
-from wahlen._glance_rules import party_stood_in_latest
+from wahlen._glance_rules import (
+    PARTY_SERIES_CONTESTS,
+    party_stood_in_latest,
+)
+from wahlen._glance_rules import latest_election_by_contest as derive_latest_election_by_contest
 from wahlen.findings import compute_series_findings, turnout_of_100
 from wahlen.math_rules import is_series_folded
 from wahlen.model import Basis, BilingualText, GapDef
@@ -87,19 +91,19 @@ def build_party_series(
     omit_null_printed_name: bool = False,
     include_comparison: bool = False,
     latest_election_by_contest: Mapping[ContestKind, str] | None = None,
+    standing_in_latest_by_contest: Mapping[ContestKind, frozenset[str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Build ``PartySeries[]`` ordered by contest precedence, peak share desc, party key asc."""
     ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
     pair_set: set[tuple[str, ContestKind]] = set()
     contest_dates_map: dict[ContestKind, set[date]] = {}
-    default_latest_by_contest: dict[ContestKind, str] = {}
+    default_latest_by_contest = derive_latest_election_by_contest(ordered)
     for sl in ordered:
         for c_kind, opt_map in sl.options_by_contest.items():
-            if c_kind not in ("first_vote", "second_vote", "single"):
+            if c_kind not in PARTY_SERIES_CONTESTS:
                 continue
             if opt_map or sl.all_options_by_contest.get(c_kind):
                 contest_dates_map.setdefault(c_kind, set()).add(sl.election_date)
-                default_latest_by_contest[c_kind] = sl.slug
             for p_key in opt_map:
                 if p_key in parties_by_key:
                     pair_set.add((p_key, c_kind))
@@ -201,11 +205,18 @@ def build_party_series(
             if latest_election_by_contest is not None
             else default_latest_by_contest.get(c_kind)
         )
+        standing_set = (
+            standing_in_latest_by_contest.get(c_kind)
+            if standing_in_latest_by_contest is not None
+            else None
+        )
         series_dict: dict[str, Any] = {
             "party": party.to_dict(),
             "contest": c_kind,
             "folded": is_series_folded(shares),
-            "stood_in_latest": party_stood_in_latest(points, latest_slug),
+            "stood_in_latest": party_stood_in_latest(
+                points, latest_slug, party_key=p_key, standing_in_latest=standing_set
+            ),
             "points": points,
         }
         built.append((_CONTEST_ORDER.get(c_kind, 99), -peak, p_key, series_dict))
@@ -494,13 +505,7 @@ def build_history_payload(
         for s in main_series
         for p in s["points"]
     }
-    latest_by_contest: dict[ContestKind, str] = {}
-    for sl in sorted(slices, key=lambda s: (s.election_date, s.slug)):
-        for c_kind, opt_map in sl.options_by_contest.items():
-            if c_kind in ("first_vote", "second_vote", "single") and (
-                opt_map or sl.all_options_by_contest.get(c_kind)
-            ):
-                latest_by_contest[c_kind] = sl.slug
+    latest_by_contest = derive_latest_election_by_contest(slices)
     ref_areas = collect_ref_areas([pe.references for pe in of_kind if pe.result_contests])
     ref_series_out = [
         build_ref_series(

@@ -306,6 +306,7 @@ def build_reference_series(
     own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None = None,
     own_break_codes: Mapping[tuple[str, ContestKind, str], LineBreakCode | None] | None = None,
     latest_election_by_contest: Mapping[ContestKind, str] | None = None,
+    standing_in_latest_by_contest: Mapping[ContestKind, frozenset[str]] | None = None,
     gaps: Sequence[GapDef] = (),
     unresolved_dates: Sequence[tuple[Any, BilingualText]] = (),
     place_level: bool = False,
@@ -419,6 +420,7 @@ def build_reference_series(
         place_level=place_level,
         omit_null_printed_name=True,
         latest_election_by_contest=latest_election_by_contest,
+        standing_in_latest_by_contest=standing_in_latest_by_contest,
     )
     reconcile_reference_breaks(
         series,
