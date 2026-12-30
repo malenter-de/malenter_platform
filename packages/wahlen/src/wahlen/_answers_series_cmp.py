@@ -143,20 +143,19 @@ def join_decision(
     return joined, break_reason
 
 
-_OWN_PROPAGATED_CODES: frozenset[LineBreakCode] = frozenset(
-    {"different_basis", "figure_withheld", "place_break", "missing_election"}
-)
-
-
 def reconcile_reference_breaks(
     series: Sequence[dict[str, Any]],
     *,
     available_dates: Mapping[tuple[str, ContestKind], set[date]],
     own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None,
-    own_break_codes: Mapping[tuple[str, ContestKind, str], LineBreakCode | None] | None,
     fallback_reason: BilingualText,
 ) -> None:
-    """Align generic missing-entry breaks in ``ReferenceSeries`` with reference and own area state."""
+    """Align generic missing-entry breaks in ``ReferenceSeries`` with reference and own area state.
+
+    Legacy ``break_reason`` stays unchanged for backwards compatibility; ``break_code`` keeps the
+    reference line's own classification unless the reference actually had votes in between and was
+    omitted only to match the municipality or place line (``omitted_to_match_area``).
+    """
     missing_dict = REASON_MISSING_ELECTION_BETWEEN.to_dict()
     fallback_dict = fallback_reason.to_dict()
     for s in series:
@@ -173,13 +172,7 @@ def reconcile_reference_breaks(
                     if own_break_reasons is not None
                     else None
                 )
-                own_code = (
-                    own_break_codes.get((p_key, c_kind, slug))
-                    if own_break_codes is not None
-                    else None
-                )
                 ref_has_votes_between = any(prev_dt < d < curr_dt for d in pair_dates)
-                # Preserve legacy break_reason identically; classify break_code truthfully.
                 if own_reason is not None and own_reason != missing_dict:
                     pt["break_reason"] = own_reason
                 elif ref_has_votes_between:
@@ -187,12 +180,6 @@ def reconcile_reference_breaks(
 
                 if ref_has_votes_between:
                     pt["break_code"] = "omitted_to_match_area"
-                elif (
-                    own_reason is not None
-                    and own_reason != missing_dict
-                    and own_code in _OWN_PROPAGATED_CODES
-                ):
-                    pt["break_code"] = own_code
             prev_dt = curr_dt
 
 

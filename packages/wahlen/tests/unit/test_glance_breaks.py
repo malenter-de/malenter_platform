@@ -239,7 +239,6 @@ def test_reconcile_reference_breaks_all_paths() -> None:
         s_ref_votes,
         available_dates={("delta", "second_vote"): {date(2021, 9, 26)}},
         own_break_reasons={("delta", "second_vote", "e3"): own_zero},
-        own_break_codes={("delta", "second_vote", "e3"): "party_did_not_stand"},
         fallback_reason=fallback,
     )
     assert s_ref_votes[0]["points"][1]["break_code"] == "omitted_to_match_area"
@@ -251,22 +250,21 @@ def test_reconcile_reference_breaks_all_paths() -> None:
         s_ref_fallback,
         available_dates={("delta", "second_vote"): {date(2021, 9, 26)}},
         own_break_reasons={("delta", "second_vote", "e3"): missing},
-        own_break_codes={("delta", "second_vote", "e3"): "party_did_not_stand"},
         fallback_reason=fallback,
     )
     assert s_ref_fallback[0]["points"][1]["break_code"] == "omitted_to_match_area"
     assert s_ref_fallback[0]["points"][1]["break_reason"] == fallback.to_dict()
 
-    # 3. Reference has NO votes in between; own had place_break -> copies own place_break.
+    # 3. Reference has NO votes in between; own had place_break -> legacy break_reason preserved,
+    #    but break_code keeps the reference line's own missing_election classification.
     s_own_place = _series("missing_election")
     reconcile_reference_breaks(
         s_own_place,
         available_dates={},
         own_break_reasons={("delta", "second_vote", "e3"): own_place},
-        own_break_codes={("delta", "second_vote", "e3"): "place_break"},
         fallback_reason=fallback,
     )
-    assert s_own_place[0]["points"][1]["break_code"] == "place_break"
+    assert s_own_place[0]["points"][1]["break_code"] == "missing_election"
     assert s_own_place[0]["points"][1]["break_reason"] == own_place
 
     # 4. Reference has NO votes in between and own also had missing -> keeps reference's own code.
@@ -275,7 +273,6 @@ def test_reconcile_reference_breaks_all_paths() -> None:
         s_absent,
         available_dates={},
         own_break_reasons={("delta", "second_vote", "e3"): missing},
-        own_break_codes={("delta", "second_vote", "e3"): "party_did_not_stand"},
         fallback_reason=fallback,
     )
     assert s_absent[0]["points"][1]["break_code"] == "party_did_not_stand"

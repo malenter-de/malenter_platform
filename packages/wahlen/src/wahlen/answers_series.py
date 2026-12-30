@@ -520,11 +520,6 @@ def build_history_payload(
         for s in main_series
         for p in s["points"]
     }
-    own_break_codes = {
-        (s["party"]["key"], s["contest"], p["election"]): p.get("break_code")
-        for s in main_series
-        for p in s["points"]
-    }
     latest_by_contest = derive_latest_election_by_contest(slices)
     ref_areas = collect_ref_areas([pe.references for pe in of_kind if pe.result_contests])
     ref_series_out = [
@@ -546,7 +541,6 @@ def build_history_payload(
             allowed_party_contests=allowed_pairs,
             allowed_points=allowed_points,
             own_break_reasons=own_break_reasons,
-            own_break_codes=own_break_codes,
             latest_election_by_contest=latest_by_contest,
             gaps=kind_gaps,
             contest_map=contest_map,

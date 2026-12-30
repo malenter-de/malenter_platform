@@ -10,7 +10,6 @@ from election_files import ContestKind
 from wahlen._answers_series_cmp import reconcile_reference_breaks
 from wahlen._glance_rules import (
     LatestContestAvailability,
-    LineBreakCode,
     reference_latest_contest_availability,
 )
 from wahlen._glance_rules import latest_election_by_contest as derive_latest_election_by_contest
@@ -37,7 +36,6 @@ def build_reference_series(
     allowed_party_contests: frozenset[tuple[str, ContestKind]],
     allowed_points: frozenset[tuple[str, ContestKind, str]] | None = None,
     own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None = None,
-    own_break_codes: Mapping[tuple[str, ContestKind, str], LineBreakCode | None] | None = None,
     latest_election_by_contest: Mapping[ContestKind, str] | None = None,
     latest_availability_by_contest: Mapping[ContestKind, LatestContestAvailability] | None = None,
     gaps: Sequence[GapDef] = (),
@@ -179,7 +177,6 @@ def build_reference_series(
         series,
         available_dates=available_dates,
         own_break_reasons=own_break_reasons,
-        own_break_codes=own_break_codes,
         fallback_reason=REASON_REFERENCE_OMITTED_TO_MATCH_AREA,
     )
     return {
