@@ -344,6 +344,60 @@ test("partitionElectionNotes moves printed-report provenance into fold and keeps
 	}
 });
 
+test("partitionElectionNotes (M1): DE and EN always place every note in the same group, folding 1954 report and keeping 1996 + withheld-figures caveats visible", () => {
+	const cases = [
+		{
+			name: "1954 Sonderdienst / printed report",
+			expected: "provenance",
+			note: {
+				de: "Aus dem gedruckten Sonderdienst zur Landtagswahl 1954 liegt nur das Gemeindeergebnis vor; der Bericht nennt weder Wahlbezirke noch eine Angabe zur Briefwahl.",
+				en: "The printed 1954 state election report provides the municipality total only; it states neither polling districts nor whether postal votes were included.",
+			},
+		},
+		{
+			name: "1996 postal votes inside polling districts",
+			expected: "reading",
+			note: {
+				de: "Die Briefwahlstimmen sind in den einzelnen Wahlbezirken mitgezählt.",
+				en: "Postal votes are included inside each polling district.",
+			},
+		},
+		{
+			name: "withheld turnout/comparisons caveat",
+			expected: "reading",
+			note: {
+				de: "Bei mindestens einem Wahlbezirk gibt die amtliche Quelldatei nicht an, ob Briefwahlstimmen enthalten sind. Wahlbeteiligung, ein gesondertes Urnenergebnis und Vergleiche mit anderen Wahlen werden daher nicht ausgewiesen.",
+				en: "For at least one polling district the official source file does not state whether postal votes are included. Overall turnout, a separate ballot-box result, and comparisons with other elections are therefore withheld.",
+			},
+		},
+		{
+			name: "Bundeswahlleiterin source file coverage",
+			expected: "provenance",
+			note: {
+				de: "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.",
+				en: "The 1980 file of Die Bundeswahlleiterin provides the municipality total only; polling-district figures are not published. No second official file is available for cross-checking this election.",
+			},
+		},
+		{
+			name: "municipal seats-only printed report",
+			expected: "provenance",
+			note: {
+				de: "Der gedruckte Statistische Bericht zur Kommunalwahl 1986 weist nur die Sitzverteilung aus; amtliche Stimmenzahlen sind in diesem Statistischen Bericht nicht ausgewiesen.",
+				en: "The printed 1986 municipal election statistical report publishes council seats only; vote counts are not printed in this statistical report.",
+			},
+		},
+	];
+
+	for (const tc of cases) {
+		const de = partitionElectionNotes({ notes: [tc.note] }, "de");
+		const en = partitionElectionNotes({ notes: [tc.note] }, "en");
+		const deGroup = de.provenanceNotes.length === 1 ? "provenance" : "reading";
+		const enGroup = en.provenanceNotes.length === 1 ? "provenance" : "reading";
+		assert.equal(deGroup, enGroup, `${tc.name}: DE (${deGroup}) and EN (${enGroup}) must land in the same group`);
+		assert.equal(deGroup, tc.expected, `${tc.name}: expected ${tc.expected}, got ${deGroup}`);
+	}
+});
+
 test("source-publishers: www-normalization, direct-votes index, and municipalityHost prevent 'Amtliche Stelle' fallbacks", async () => {
 	const catalogue = await loadFixtureJson("../039990001001.json");
 	const directVotes = await loadFixtureJson("direct-votes.json");
