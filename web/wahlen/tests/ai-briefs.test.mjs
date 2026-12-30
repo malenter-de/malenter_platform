@@ -300,9 +300,10 @@ test("60-election / 9-place / 25-member stress test splits cleanly by older year
 	assert.ok(overviewDe, "60-election overview must stay a single non-index file");
 	for (const chunk of [...fedChunksDe, ...placeChunksDe]) {
 		assert.ok(chunk.text.includes("Teil "), `${chunk.path}: split chunk head must name its part`);
+		const ownIndex = pair.de.find((f) => f.topic === chunk.topic && f.isIndex);
 		assert.ok(
-			overviewDe.text.includes(chunk.path) || overviewDe.text.includes(fedIndexDe.path),
-			`Overview must reference split chunk or its base index for ${chunk.path}`,
+			overviewDe.text.includes(chunk.path) || (ownIndex && overviewDe.text.includes(ownIndex.path)),
+			`Overview must reference split chunk or its own topic index for ${chunk.path}`,
 		);
 	}
 	for (const [locale, list, endMarker] of [
