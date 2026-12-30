@@ -299,7 +299,7 @@ function buildReferenceRow(params: {
 }): { row: PlaceTableRow; csvCells: PlaceCell[] } | null {
 	const { ref, activeContest, visibleOptions, yardstickContest, yardstickBasis, spreads, locale } = params;
 	const refContest = (yardstickBasis === "ballot_box" ? ref.ballot_box_result : ref.result).find(
-		(c) => c.kind === activeContest.kind,
+		(c) => c.kind === activeContest.kind && c.turnout.basis === yardstickBasis,
 	);
 	if (!refContest) return null;
 	const fr = copy[locale].findings.rows;
