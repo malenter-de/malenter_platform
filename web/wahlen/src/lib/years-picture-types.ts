@@ -64,6 +64,7 @@ export interface YearsReadingModel {
 	readonly colSecondary: string | null;
 	readonly colReference: string | null;
 	readonly rows: readonly YearsReadingRow[];
+	readonly foldedRows?: readonly YearsReadingRow[];
 	readonly detailHref: string | null;
 	readonly detailLabel: string | null;
 	readonly ariaLabel: string;

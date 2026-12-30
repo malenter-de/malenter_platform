@@ -291,6 +291,8 @@ test("round2 M4 & L5: smaller parties stand in a closed reading fold (absent whe
 				en: "Until 1996 voters had one vote, since 2000 two. Comparisons use the second vote.",
 			},
 		];
+		const secondVoteSeries = fed.series.find((s) => s.contest === "second_vote" && s.points.length > 0);
+		if (secondVoteSeries) secondVoteSeries.points[0].source_contest = "single";
 		await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
 
 		const res = runWahlenBuild(apiDir, outDir);

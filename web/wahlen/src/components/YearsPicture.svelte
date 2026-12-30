@@ -7,7 +7,7 @@
 
 import { copy } from "../copy/index.ts";
 import { buildYearsPictureStateCss, computeYearsPictureLayout } from "../lib/years-picture-layout.ts";
-import type { YearsPictureModel, YearsReadingModel } from "../lib/years-picture-types.ts";
+import type { YearsPictureModel, YearsReadingModel, YearsReadingRow } from "../lib/years-picture-types.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import PartyShapeMark from "./PartyShapeMark.svelte";
@@ -32,9 +32,7 @@ const layout = $derived(
 );
 
 const layoutSeriesById = $derived(new Map(layout.series.map((s) => [s.id, s])));
-const hasGapFold = $derived(
-	layout.shortenedGaps.length > 0 || model.breakExplanations.length > 0 || model.contestNotes.length > 0,
-);
+const hasGapFold = $derived(layout.shortenedGaps.length > 0 || model.breakExplanations.length > 0);
 const canvasStyle = $derived(`--yp-h:${layout.canvasHeightRem}rem;--yp-h-desktop:${layout.desktopHeightRem}rem`);
 const partyGroupName = $derived(`${model.idPrefix}-party`);
 const yearGroupName = $derived(`${model.idPrefix}-year`);
@@ -43,6 +41,71 @@ const stateCss = $derived(
 	!model.compact && !model.isSingleElection ? buildYearsPictureStateCss(layout.series, model.slots.length) : "",
 );
 </script>
+
+{#snippet renderReadingTableContent(ro: YearsReadingModel, tableRows: readonly YearsReadingRow[], isFolded: boolean)}
+	<table class={isFolded ? "yp-ro-table yp-folded-table tnum" : "yp-ro-table tnum"}>
+		<thead>
+			<tr>
+				<th scope="col" class="yp-col-party">
+					<span class="sr-only">{partyColHeader}</span>
+				</th>
+				<th scope="col">
+					<span>{ro.colOwn}</span>
+					{#if ro.colSecondary && ro.colChange}
+						<span class="yp-col-sub">{ro.colChange}</span>
+					{/if}
+				</th>
+				{#if ro.colChange && !ro.colSecondary}
+					<th scope="col">{ro.colChange}</th>
+				{/if}
+				{#if ro.colSecondary}
+					<th scope="col">{ro.colSecondary}</th>
+				{/if}
+				{#if ro.colReference}
+					<th scope="col">{ro.colReference}</th>
+				{/if}
+			</tr>
+		</thead>
+		<tbody>
+			{#each tableRows as row (row.id)}
+				<tr data-yp-reading-row={isFolded ? undefined : row.id} data-yp-folded-row={isFolded ? row.id : undefined}>
+					<th scope="row" title={row.fullName !== row.label ? row.fullName : undefined}>
+						<span class="yp-ro-name">
+							<PartyShapeMark shape={row.markerShape} colourClass={row.colourClass} size={11} />
+							{#if row.href}
+								<a class="inline-link" href={row.href} lang={model.mode === "turnout" ? undefined : dataLang}>
+									{row.label}
+								</a>
+							{:else}
+								<span lang={model.mode === "turnout" ? undefined : dataLang}>{row.label}</span>
+							{/if}
+						</span>
+					</th>
+					<td class="yp-ro-own">
+						<strong>{row.shareText}</strong>
+						{#if ro.colSecondary && ro.colChange && row.changeText && row.changeText !== "–"}
+							<span class="yp-ro-chg">{row.changeText}</span>
+						{/if}
+					</td>
+					{#if ro.colChange && !ro.colSecondary}
+						<td>{row.changeText ?? "–"}</td>
+					{/if}
+					{#if ro.colSecondary}
+						<td>{row.secondaryText ?? "–"}</td>
+					{/if}
+					{#if ro.colReference}
+						<td class="yp-ro-ref">
+							<span>{row.referenceText ?? "–"}</span>
+							{#if row.referenceAlias}
+								<span class="yp-ref-alias" lang={dataLang}>{row.referenceAlias}</span>
+							{/if}
+						</td>
+					{/if}
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+{/snippet}
 
 {#snippet renderReadingTable(ro: YearsReadingModel)}
 	<div class="yp-ro-head">
@@ -53,69 +116,20 @@ const stateCss = $derived(
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable reading table region (WCAG 2.1.1) -->
 		<section class="yp-ro-wrap" tabindex="0" aria-label={ro.title}>
-			<table class="yp-ro-table tnum">
-				<thead>
-					<tr>
-						<th scope="col" class="yp-col-party">
-							<span class="sr-only">{partyColHeader}</span>
-						</th>
-						<th scope="col">
-							<span>{ro.colOwn}</span>
-							{#if ro.colSecondary && ro.colChange}
-								<span class="yp-col-sub">{ro.colChange}</span>
-							{/if}
-						</th>
-						{#if ro.colChange && !ro.colSecondary}
-							<th scope="col">{ro.colChange}</th>
-						{/if}
-						{#if ro.colSecondary}
-							<th scope="col">{ro.colSecondary}</th>
-						{/if}
-						{#if ro.colReference}
-							<th scope="col">{ro.colReference}</th>
-						{/if}
-					</tr>
-				</thead>
-				<tbody>
-					{#each ro.rows as row (row.id)}
-						<tr data-yp-reading-row={row.id}>
-							<th scope="row" title={row.fullName !== row.label ? row.fullName : undefined}>
-								<span class="yp-ro-name">
-									<PartyShapeMark shape={row.markerShape} colourClass={row.colourClass} size={11} />
-									{#if row.href}
-										<a class="inline-link" href={row.href} lang={model.mode === "turnout" ? undefined : dataLang}>
-											{row.label}
-										</a>
-									{:else}
-										<span lang={model.mode === "turnout" ? undefined : dataLang}>{row.label}</span>
-									{/if}
-								</span>
-							</th>
-							<td class="yp-ro-own">
-								<strong>{row.shareText}</strong>
-								{#if ro.colSecondary && ro.colChange && row.changeText && row.changeText !== "–"}
-									<span class="yp-ro-chg">{row.changeText}</span>
-								{/if}
-							</td>
-							{#if ro.colChange && !ro.colSecondary}
-								<td>{row.changeText ?? "–"}</td>
-							{/if}
-							{#if ro.colSecondary}
-								<td>{row.secondaryText ?? "–"}</td>
-							{/if}
-							{#if ro.colReference}
-								<td class="yp-ro-ref">
-									<span>{row.referenceText ?? "–"}</span>
-									{#if row.referenceAlias}
-										<span class="yp-ref-alias" lang={dataLang}>{row.referenceAlias}</span>
-									{/if}
-								</td>
-							{/if}
-						</tr>
-					{/each}
-				</tbody>
-			</table>
+			{@render renderReadingTableContent(ro, ro.rows, false)}
 		</section>
+	{/if}
+	{#if ro.foldedRows && ro.foldedRows.length > 0}
+		<details class="wa-fold yp-folded-parties" data-yp-folded-parties>
+			<summary class="wa-fold-summary">{tr.smallerPartiesFold}</summary>
+			<div class="wa-fold-body">
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<!-- biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard-scrollable smaller-parties reading table (WCAG 2.1.1) -->
+				<section class="yp-ro-wrap" tabindex="0" aria-label={tr.smallerPartiesFold}>
+					{@render renderReadingTableContent(ro, ro.foldedRows, true)}
+				</section>
+			</div>
+		</details>
 	{/if}
 	{#if ro.detailHref && ro.detailLabel}
 		<a class="text-link yp-ro-more" href={ro.detailHref} data-yp-detail-link>
@@ -425,6 +439,18 @@ const stateCss = $derived(
 					</p>
 				{/if}
 
+				{#if !model.compact && model.contestNotes.length > 0}
+					{#each model.contestNotes as note, idx (`note-${idx}`)}
+						<p class="yp-contest-note" data-yp-contest-note>
+							{#if note.segments}
+								<TermText segments={note.segments} />
+							{:else}
+								{note.text}
+							{/if}
+						</p>
+					{/each}
+				{/if}
+
 				{#if hasGapFold}
 					<details class="wa-fold yp-gaps-fold" data-yp-gaps-fold>
 						<summary class="wa-fold-summary">{tr.gapsFoldSummary}</summary>
@@ -449,15 +475,6 @@ const stateCss = $derived(
 										<TermText segments={item.segments} />
 									{:else}
 										{item.text}
-									{/if}
-								</p>
-							{/each}
-							{#each model.contestNotes as note, idx (`note-${idx}`)}
-								<p class="yp-gap-item" data-yp-contest-note>
-									{#if note.segments}
-										<TermText segments={note.segments} />
-									{:else}
-										{note.text}
 									{/if}
 								</p>
 							{/each}

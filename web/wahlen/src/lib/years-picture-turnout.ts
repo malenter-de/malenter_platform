@@ -320,6 +320,11 @@ export function buildTurnoutYearsModel(params: {
 				: tr.hintTapLineOnly;
 
 	const isSingleElection = slots.length === 1;
+	const singleElectionSentence = isSingleElection
+		? (readings[0]?.rows.length ?? 0) > 1
+			? tr.singleYearSentence
+			: tr.singleElectionSentence
+		: null;
 	const lastSlot = slots.at(-1);
 	const defaultSlotIndex = lastSlot ? slots.indexOf(lastSlot) : 0;
 
@@ -333,7 +338,7 @@ export function buildTurnoutYearsModel(params: {
 		firstYear: slots[0]?.year ?? null,
 		lastYear: lastSlot?.year ?? null,
 		isSingleElection,
-		singleElectionSentence: isSingleElection ? tr.singleElectionSentence : null,
+		singleElectionSentence,
 		singleReading: isSingleElection ? (readings[0] ?? null) : null,
 		chipsLegend: tr.highlightLineLegend,
 		allLabel: tr.allPartiesLabel,

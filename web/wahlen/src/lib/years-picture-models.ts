@@ -31,7 +31,12 @@ import { type TimelineElectionInfo, timelineColumnLabels } from "./series-tables
 import { annotateTextWithTerms, type PageTermTracker } from "./terms.ts";
 import { assignStablePartyMarkers, markerShapeInfo } from "./trend-marker-shapes.ts";
 import { buildFallbackOptionIndex, buildTrendTableModel, orderSeriesByLatestContest } from "./trend-table-models.ts";
-import { collectYearsBreaks, formatReadingSubtitle, toYearsPoints } from "./years-picture-helpers.ts";
+import {
+	buildFoldedReadingRows,
+	collectYearsBreaks,
+	formatReadingSubtitle,
+	toYearsPoints,
+} from "./years-picture-helpers.ts";
 import type {
 	YearsPictureMode,
 	YearsPictureModel,
@@ -124,6 +129,7 @@ function buildCoreYearsModel(params: {
 
 	const orderedAll = orderSeriesByLatestContest(contestSeries, latestContest);
 	const unfoldedOrdered = orderedAll.filter((s) => !s.folded);
+	const foldedSeries = orderedAll.filter((s) => s.folded);
 
 	const isEndedSeries = (s: PartySeries): boolean => s.latest_presence === "ended_or_absent";
 	const activeUnfolded = unfoldedOrdered.filter((s) => !isEndedSeries(s));
@@ -223,6 +229,9 @@ function buildCoreYearsModel(params: {
 	const seriesByPartyKey = new Map(chartSeriesSource.map((s) => [s.party.key, s]));
 	const pointMapsByParty = new Map(
 		chartSeriesSource.map((s) => [s.party.key, new Map(s.points.map((pt) => [pt.election, pt]))]),
+	);
+	const foldedPointMapsByParty = new Map(
+		foldedSeries.map((s) => [s.party.key, new Map(s.points.map((pt) => [pt.election, pt]))]),
 	);
 	const muniPointMapsByParty = new Map(
 		municipalitySeries.map((s) => [s.party.key, new Map(s.points.map((pt) => [pt.election, pt]))]),
@@ -332,6 +341,21 @@ function buildCoreYearsModel(params: {
 		const subtitle = formatReadingSubtitle(slot.date, turnoutBySlug.get(slot.key), locale, omitLedBasisPhrase);
 		const summaryParts = rows.slice(0, 5).map((r) => `${r.label} ${r.shareText}`);
 		const ariaLabel = summaryParts.length > 0 ? `${slot.label}: ${summaryParts.join(", ")}` : `${slot.label}: ${title}`;
+		const shownPartyKeys = new Set(orderedKeysForEl);
+		const foldedRows = buildFoldedReadingRows({
+			slotKey: slot.key,
+			foldedSeries,
+			foldedPointMaps: foldedPointMapsByParty,
+			elOptions: elContest?.options ?? [],
+			shownPartyKeys,
+			hasMunicipalityLine,
+			muniPointMaps: muniPointMapsByParty,
+			hasPrimaryRef: primaryRef !== null,
+			refPointMaps: refPointMapsByParty,
+			fallbackOptions: fallbackOptionBySlug.get(slot.key),
+			partyMap,
+			locale,
+		});
 
 		return {
 			slotKey: slot.key,
@@ -344,6 +368,7 @@ function buildCoreYearsModel(params: {
 			colSecondary: hasMunicipalityLine ? municipalityName : null,
 			colReference: primaryRef ? primaryRef.areaName : null,
 			rows,
+			foldedRows: foldedRows.length > 0 ? foldedRows : undefined,
 			detailHref: elRef ? electionPath(locale, elRef.slug, contest, isLeadingContest) : null,
 			detailLabel: elRef ? fill(tr.fullResultYear, { year: slot.year }) : null,
 			ariaLabel,

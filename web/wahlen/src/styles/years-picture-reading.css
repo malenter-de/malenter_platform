@@ -217,6 +217,17 @@
 	color: var(--ink);
 }
 
+.yp-contest-note {
+	margin: 0.55rem 0 0;
+	font-size: 0.86rem;
+	line-height: 1.45;
+	color: var(--muted);
+}
+
+.yp-folded-parties {
+	margin-top: 0.65rem;
+}
+
 @media (max-width: 24rem) {
 	.yp-canvas {
 		margin-left: min(2.05rem, 15%);
