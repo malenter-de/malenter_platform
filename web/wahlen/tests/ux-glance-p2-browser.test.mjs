@@ -398,6 +398,48 @@ test("Req 2 (withoutScript): radio comparison default and switching work purely 
 	});
 });
 
+test("M2: PartyRows renders one visible comparison column header with unit and compared target for every radio mode (DE & EN)", async () => {
+	await browser.setViewport(390, 844);
+	for (const [route, unitPattern, expectedByIdx] of [
+		["/", /Prozentpunkten/, [/seit 2021/, /Unterschied zu /]],
+		["/wahl/bundestagswahl-2025/", /Prozentpunkten/, [/seit 2021/, /Unterschied zu /]],
+		["/ort/oberdorf/", /Prozentpunkten/, [/Unterschied zu Erlenhagen/, /Unterschied zu /, /seit 2021/]],
+		["/en/place/oberdorf/", /percentage points/, [/Difference from Erlenhagen/, /Difference from /, /since 2021/]],
+	]) {
+		await browser.goto(`${server.origin}${route}`);
+		const labelsCount = await browser.eval(`document.querySelectorAll("[data-cmp-group] .pr-cmp-label").length`);
+		assert.ok(labelsCount >= 2, `${route}: expected >= 2 comparison radio labels`);
+
+		for (let idx = 0; idx < labelsCount; idx += 1) {
+			const headerState = await browser.eval(`(() => {
+				const labels = document.querySelectorAll("[data-cmp-group] .pr-cmp-label");
+				labels[${idx}].click();
+				const visibleHeaders = [...document.querySelectorAll("[data-cmp-header] [data-cmp-col-label]")]
+					.filter((el) => getComputedStyle(el).display !== "none")
+					.map((el) => el.textContent.replace(/\\s+/g, " ").trim());
+				return { visibleHeaders };
+			})()`);
+
+			assert.equal(
+				headerState.visibleHeaders.length,
+				1,
+				`${route} mode ${idx}: expected exactly 1 visible [data-cmp-col-label], got ${JSON.stringify(headerState.visibleHeaders)}`,
+			);
+			assert.match(
+				headerState.visibleHeaders[0],
+				unitPattern,
+				`${route} mode ${idx}: header "${headerState.visibleHeaders[0]}" must name the unit`,
+			);
+			const expected = expectedByIdx[Math.min(idx, expectedByIdx.length - 1)];
+			assert.match(
+				headerState.visibleHeaders[0],
+				expected,
+				`${route} mode ${idx}: header "${headerState.visibleHeaders[0]}" must match ${expected}`,
+			);
+		}
+	}
+});
+
 test("Req 5 & 7: Place page puts municipality FIRST, explains ballot-box figure pair, shows few-votes note, and scopes sources to active kind", async () => {
 	await browser.setViewport(390, 844);
 	await browser.goto(`${server.origin}/ort/oberdorf/`);
