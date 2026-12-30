@@ -51,7 +51,7 @@ def classify_line_break(
     for_turnout: bool = False,
     contest_dates: frozenset[date] | None = None,
     declared_between: bool = False,
-    pooled_reason: BilingualText | None = None,
+    pooled_between: bool = False,
     area_name: str | None = None,
 ) -> tuple[bool, BilingualText | None, LineBreakCode | None]:
     """Decide whether two consecutive points join and classify any line interruption.
@@ -103,7 +103,7 @@ def classify_line_break(
         break_reason = zero_reason if zero_reason is not None else REASON_MISSING_ELECTION_BETWEEN
         if for_turnout or contest_dates is None or not all(d in contest_dates for d in intervening):
             return False, break_reason, "missing_election"
-        if pooled_reason is not None:
+        if pooled_between:
             return False, break_reason, "pooled_in_group"
         if declared_between:
             return False, break_reason, "no_votes_or_absent"

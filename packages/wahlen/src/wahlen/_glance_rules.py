@@ -23,6 +23,7 @@ from fractions import Fraction
 from typing import Any, Literal
 
 from election_files import ContestKind
+from wahlen._anomaly_texts import has_matching_pooled_group
 from wahlen._comparison_rules import LineBreakCode as LineBreakCode
 from wahlen.math_rules import round_percent
 from wahlen.model import Basis, BilingualText
@@ -98,7 +99,7 @@ CODE_TEXTS_LINE_BREAKS: Mapping[LineBreakCode, BilingualText] = {
     ),
     "no_votes_or_absent": BilingualText(
         de="In mindestens einer Wahl dazwischen keine Stimmen in diesem Gebiet oder nicht angetreten.",
-        en="No votes in this area in an intervening election, or did not stand.",
+        en="No votes in this area in at least one intervening election, or did not stand.",
     ),
     "omitted_to_match_area": BilingualText(
         de="Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
@@ -128,8 +129,8 @@ CODE_TEXTS_LATEST_PRESENCE: Mapping[LatestPresence, BilingualText] = {
         en="No votes in this area in the latest election of this kind, or did not stand.",
     ),
     "unknown": BilingualText(
-        de="Für die jüngste Wahl dieser Art liegt für dieses Gebiet kein Ergebnis vor.",
-        en="No result is available for this area in the latest election of this kind.",
+        de="Für die jüngste Wahl dieser Art liegt für diese Partei in diesem Gebiet kein einzelnes Ergebnis vor.",
+        en="No separate result is available for this party in this area in the latest election of this kind.",
     ),
 }
 
@@ -140,6 +141,8 @@ class LatestContestAvailability:
 
     has_result: bool
     parties_with_votes: frozenset[str] = frozenset()
+    declared_party_keys: frozenset[str] = frozenset()
+    group_labels_by_basis: tuple[tuple[str, ...], ...] = ()
 
 
 def build_code_texts() -> dict[str, dict[str, dict[str, str]]]:
@@ -252,7 +255,12 @@ def latest_contest_availability_from_slices(
             for pk, entry in (opt_map or {}).items()
             if has_positive_votes(entry.votes, entry.share_percent)
         )
-        out[c_kind] = LatestContestAvailability(has_result=True, parties_with_votes=with_votes)
+        out[c_kind] = LatestContestAvailability(
+            has_result=True,
+            parties_with_votes=with_votes,
+            declared_party_keys=sl.declared_party_keys_by_contest.get(c_kind, frozenset()),
+            group_labels_by_basis=(sl.group_options_by_contest.get(c_kind, ()),),
+        )
     return out
 
 
@@ -286,19 +294,36 @@ def reference_latest_contest_availability(
             for pk, ropt in rc.by_lookup_party.items()
             if has_positive_votes(ropt.votes, ropt.share_percent)
         )
-        out[c_kind] = LatestContestAvailability(has_result=True, parties_with_votes=with_votes)
+        declared = frozenset().union(*(rc.declared_party_keys for rc in matching))
+        groups = tuple(rc.group_labels for rc in matching)
+        out[c_kind] = LatestContestAvailability(
+            has_result=True,
+            parties_with_votes=with_votes,
+            declared_party_keys=declared,
+            group_labels_by_basis=groups,
+        )
     return out
 
 
 def classify_latest_presence(
     party_key: str,
     availability: LatestContestAvailability | None,
+    *,
+    party_kind: str | None = None,
+    option_kind: str | None = "list",
 ) -> LatestPresence:
     """Classify a party's presence in an area's result of the kind's latest election."""
     if availability is None or not availability.has_result:
         return "unknown"
     if party_key in availability.parties_with_votes:
         return "stood"
+    if party_key in availability.declared_party_keys:
+        return "ended_or_absent"
+    if availability.group_labels_by_basis and all(
+        has_matching_pooled_group(labels, party_kind=party_kind, option_kind=option_kind)
+        for labels in availability.group_labels_by_basis
+    ):
+        return "unknown"
     return "ended_or_absent"
 
 

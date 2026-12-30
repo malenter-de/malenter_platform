@@ -36,18 +36,6 @@ REASON_PREV_OTHER_SUM_ONLY = BilingualText(
     de="Die Datei der vorherigen Wahl fasst weitere Wahlvorschläge nur als Summe zusammen.",
     en="The previous election's file prints other options only as a combined total.",
 )
-REASON_INTERVENING_VOTER_GROUPS_SUM_ONLY = BilingualText(
-    de="Eine Wahl dazwischen weist Wählergruppen nur als Summe aus.",
-    en="An intervening election prints voter groups only as a combined total.",
-)
-REASON_INTERVENING_SINGLE_CANDIDATES_SUM_ONLY = BilingualText(
-    de="Eine Wahl dazwischen weist Einzelbewerbungen nur als Summe aus.",
-    en="An intervening election prints independent candidates only as a combined total.",
-)
-REASON_INTERVENING_OTHER_SUM_ONLY = BilingualText(
-    de="Eine Wahl dazwischen fasst weitere Wahlvorschläge nur als Summe zusammen.",
-    en="An intervening election prints other options only as a combined total.",
-)
 REASON_PREV_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = BilingualText(
     de=(
         "In der vorherigen Wahl weist mindestens ein Wahlbezirk dieses Ortes mehr "
@@ -261,18 +249,16 @@ def printed_sum_reason_for_missing_option(
     return None
 
 
-def intervening_sum_reason_for_missing_option(
+def has_matching_pooled_group(
     group_labels: Sequence[str],
     *,
     party_kind: str | None = None,
     option_kind: str | None = None,
-) -> BilingualText | None:
-    """Return a bilingual reason when an intervening election pooled options into a sum row."""
-    norm = {" ".join(lbl.strip().split()).casefold() for lbl in group_labels}
-    if party_kind == "voter_group" and (norm & _VOTER_GROUP_SUM_LABELS):
-        return REASON_INTERVENING_VOTER_GROUPS_SUM_ONLY
-    if option_kind == "candidate" and (norm & _SINGLE_CANDIDATE_SUM_LABELS):
-        return REASON_INTERVENING_SINGLE_CANDIDATES_SUM_ONLY
-    if norm & _GENERAL_OTHER_SUM_LABELS:
-        return REASON_INTERVENING_OTHER_SUM_ONLY
-    return None
+) -> bool:
+    """Return whether ``group_labels`` contains a sum row that could hide this option kind."""
+    return (
+        printed_sum_reason_for_missing_option(
+            group_labels, party_kind=party_kind, option_kind=option_kind
+        )
+        is not None
+    )

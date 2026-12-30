@@ -148,14 +148,31 @@ def test_latest_presence_and_reference_availability_rules() -> None:
     assert latest == {"second_vote": "e2", "first_vote": "e2"}
     own_avail = latest_contest_availability_from_slices([s1, s2], latest)
     assert own_avail["second_vote"] == LatestContestAvailability(
-        has_result=True, parties_with_votes=frozenset({"alpha"})
+        has_result=True,
+        parties_with_votes=frozenset({"alpha"}),
+        declared_party_keys=frozenset({"alpha", "delta"}),
+        group_labels_by_basis=((),),
     )
     assert own_avail["first_vote"] == LatestContestAvailability(
-        has_result=True, parties_with_votes=frozenset({"beta"})
+        has_result=True,
+        parties_with_votes=frozenset({"beta"}),
+        declared_party_keys=frozenset(),
+        group_labels_by_basis=((),),
     )
     assert latest_contest_availability_from_slices([s1], latest)["second_vote"] == (
         LatestContestAvailability(has_result=False)
     )
+    pooled_avail = LatestContestAvailability(
+        has_result=True,
+        parties_with_votes=frozenset({"alpha"}),
+        declared_party_keys=frozenset({"delta"}),
+        group_labels_by_basis=(("Wählergruppen",),),
+    )
+    assert classify_latest_presence("wg", pooled_avail, party_kind="voter_group") == "unknown"
+    assert classify_latest_presence("delta", pooled_avail, party_kind="voter_group") == (
+        "ended_or_absent"
+    )
+    assert classify_latest_presence("gamma", pooled_avail, party_kind="party") == "ended_or_absent"
 
     ref_opt_a = ResolvedReferenceOption("alpha", None, "ALP", 500, 50.0)
     ref_opt_z = ResolvedReferenceOption("zero_party", None, "ZER", 0, 0.0)
@@ -179,7 +196,10 @@ def test_latest_presence_and_reference_availability_rules() -> None:
     )
     ref_avail = reference_latest_contest_availability({"e2": ref_obj}, latest)
     assert ref_avail["second_vote"] == LatestContestAvailability(
-        has_result=True, parties_with_votes=frozenset({"alpha"})
+        has_result=True,
+        parties_with_votes=frozenset({"alpha"}),
+        declared_party_keys=frozenset(),
+        group_labels_by_basis=((),),
     )
     assert ref_avail["first_vote"] == LatestContestAvailability(has_result=False)
     assert reference_latest_contest_availability({"e2": None}, latest)["second_vote"] == (
@@ -188,7 +208,7 @@ def test_latest_presence_and_reference_availability_rules() -> None:
 
     texts = build_code_texts()
     assert set(texts["latest_presence"]) == {"stood", "ended_or_absent", "unknown"}
-    assert "intervening election" in texts["line_breaks"]["no_votes_or_absent"]["en"]
+    assert "at least one intervening election" in texts["line_breaks"]["no_votes_or_absent"]["en"]
     assert "Did not stand" in texts["line_breaks"]["party_did_not_stand"]["en"]
 
 

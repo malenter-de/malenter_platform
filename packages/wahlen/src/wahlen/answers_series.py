@@ -14,7 +14,7 @@ from datetime import date
 from typing import Any
 
 from election_files import ContestKind, ElectionKind, OptionKind
-from wahlen._anomaly_texts import intervening_sum_reason_for_missing_option
+from wahlen._anomaly_texts import has_matching_pooled_group
 from wahlen._answers_series_cmp import classify_line_break as _classify_line_break
 from wahlen._answers_series_cmp import series_point_comparison as _series_point_comparison
 from wahlen._glance_rules import (
@@ -155,18 +155,15 @@ def build_party_series(
                     p_key in mid.declared_party_keys_by_contest.get(c_kind, frozenset())
                     for mid in mid_slices
                 )
-                pooled_reason: BilingualText | None = None
-                for mid in mid_slices:
-                    if p_key in mid.declared_party_keys_by_contest.get(c_kind, frozenset()):
-                        continue
-                    found_sum = intervening_sum_reason_for_missing_option(
+                pooled_between = any(
+                    p_key not in mid.declared_party_keys_by_contest.get(c_kind, frozenset())
+                    and has_matching_pooled_group(
                         mid.group_options_by_contest.get(c_kind, ()),
                         party_kind=party.kind,
                         option_kind=entry.option_kind,
                     )
-                    if found_sum is not None:
-                        pooled_reason = found_sum
-                        break
+                    for mid in mid_slices
+                )
                 joined, break_reason, break_code = _classify_line_break(
                     prev=prev_slice,
                     curr=sl,
@@ -180,7 +177,7 @@ def build_party_series(
                     contest=c_kind,
                     contest_dates=c_dates,
                     declared_between=declared_between,
-                    pooled_reason=pooled_reason,
+                    pooled_between=pooled_between,
                     area_name=area_name,
                 )
             shares.append(entry.share_percent)
@@ -235,7 +232,7 @@ def build_party_series(
             "party": party.to_dict(),
             "contest": c_kind,
             "folded": is_series_folded(shares),
-            "latest_presence": classify_latest_presence(p_key, availability),
+            "latest_presence": classify_latest_presence(p_key, availability, party_kind=party.kind),
             "points": points,
         }
         built.append((_CONTEST_ORDER.get(c_kind, 99), -peak, p_key, series_dict))
