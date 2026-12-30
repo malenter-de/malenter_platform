@@ -56,6 +56,7 @@ interface Props {
 	placeList?: PlaceList;
 	contestKind?: ContestResult["kind"];
 	contestIndex?: number;
+	hasCouncil?: boolean;
 	hasDirectVotes?: boolean;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
@@ -69,6 +70,7 @@ const {
 	placeList,
 	contestKind,
 	contestIndex,
+	hasCouncil = false,
 	hasDirectVotes = false,
 	releasePartyMarkers,
 } = Astro.props;
@@ -129,7 +131,7 @@ const prevTurnout =
 		: null;
 
 const historyLink = !isReferendumKind(detail.election.kind)
-	? resolveElectionHistoryLink({ detail, activeContest, history, locale })
+	? resolveElectionHistoryLink({ detail, activeContest, history, hasCouncil, locale })
 	: null;
 
 const trailItems = [
@@ -169,6 +171,7 @@ const partyRowsModel = activeContest
 			elections: catalogue.elections,
 			currentDate: detail.election.date,
 			locale,
+			detail,
 			history,
 			showPpFold: true,
 			termTracker,
@@ -246,17 +249,21 @@ const resultCardHeading =
 				{sentences && (sentences.headline || sentences.turnout || sentences.against.length > 0) && (
 					<div class="election-findings" data-election-findings>
 						{sentences.headline && (
-							<p class="wa-finding">
+							<p class="wa-finding" data-finding-key={`election-headline:${detail.election.slug}`}>
 								<SentenceText sentence={sentences.headline} />
 							</p>
 						)}
 						{sentences.turnout && (
-							<p class="wa-finding">
+							<p class="wa-finding" data-finding-key={`election-turnout:${detail.election.slug}`}>
 								<SentenceText sentence={sentences.turnout} />
 							</p>
 						)}
-						{sentences.against.map((sent) => (
-							<p class="wa-finding" data-election-against-finding>
+						{sentences.against.map((sent, idx) => (
+							<p
+								class="wa-finding"
+								data-election-against-finding
+								data-finding-key={`election-against:${detail.election.slug}:${idx}`}
+							>
 								<SentenceText sentence={sent} />
 							</p>
 						))}
@@ -370,6 +377,7 @@ const resultCardHeading =
 					<PlacesStripChart
 						model={placesStripModel}
 						locale={locale}
+						showBasis={!partyRowsModel?.countingBasis.visible}
 						tableProps={{
 							model: placesModel,
 							heading: t.election.placesHeading,

@@ -9,6 +9,9 @@ ErrorDocument 404 /404.html
 	RewriteCond %{SERVER_PORT} !=443
 	RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]
 	# HTTPS_REDIRECT_END
+
+	# ROUTE_REDIRECTS_START
+	# ROUTE_REDIRECTS_END
 </IfModule>
 
 <IfModule mod_mime.c>

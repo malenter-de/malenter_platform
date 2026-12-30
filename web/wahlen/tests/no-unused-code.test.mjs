@@ -165,7 +165,7 @@ test("L1/L2 (parent-qualified): every non-dictionary copy key in copy.de and cop
 		["en", copy.en],
 	]) {
 		const leaves = collectCopyLeaves(tree);
-		assert.ok(leaves.length >= 600, `${locale}: expected >= 600 copy leaves, got ${leaves.length}`);
+		assert.ok(leaves.length >= 550, `${locale}: expected >= 550 copy leaves, got ${leaves.length}`);
 		for (const leaf of leaves) {
 			const fullPath = leaf.join(".");
 			const directRe = new RegExp(`copy(?:\\[[^\\]]+\\]|\\.(?:de|en))\\.${leaf.map(escapeRegExp).join("\\.")}\\b`);
@@ -267,21 +267,22 @@ test("Review 2 L1: every field on every interface in council-types.ts is read by
 	const hemicycleSrc = sourceByRel.get("components/CouncilHemicycle.svelte") ?? "";
 	const homeCouncilSrc = sourceByRel.get("components/home/HomeCouncilCard.astro") ?? "";
 
-	const stripsSection =
-		councilViewSrc.match(/data-council-earlier[\s\S]*?(?=data-council-members)/)?.[0] ?? councilViewSrc;
 	const membersSection =
-		councilViewSrc.match(/data-council-members[\s\S]*?(?=data-council-changes)/)?.[0] ?? councilViewSrc;
+		councilViewSrc.match(/data-council-members[\s\S]*?(?=data-council-earlier)/)?.[0] ?? councilViewSrc;
+	const stripsSection =
+		councilViewSrc.match(/data-council-earlier[\s\S]*?(?=data-council-elsewhere)/)?.[0] ?? councilViewSrc;
 
 	// Map each interface in council-types.ts to the variable names + consumer sections that read it.
 	const interfaceConsumers = {
-		CouncilSeatRow: { src: `${hemicycleSrc}\n${councilViewSrc}`, vars: ["row", "item"] },
-		CouncilCompareRow: { src: councilViewSrc, vars: ["row"] },
-		CouncilCompareTable: { src: councilViewSrc, vars: ["compareTable"] },
+		CouncilSeatRow: { src: `${hemicycleSrc}\n${councilViewSrc}\n${homeCouncilSrc}`, vars: ["row", "item"] },
+		CouncilLostGroup: { src: councilViewSrc, vars: ["grp"] },
 		CouncilStripGroup: { src: stripsSection, vars: ["grp"] },
+		CouncilLegendItem: { src: stripsSection, vars: ["item"] },
 		CouncilStripItem: { src: stripsSection, vars: ["strip", "s"] },
+		CouncilSourceLink: { src: councilViewSrc, vars: ["src"] },
 		CouncilMemberItem: { src: membersSection, vars: ["member"] },
+		CouncilChangeRow: { src: membersSection, vars: ["change", "ch"] },
 		CouncilMemberGroup: { src: membersSection, vars: ["grp"] },
-		CouncilChangeRow: { src: councilViewSrc, vars: ["change", "ch"] },
 		ElsewhereCard: { src: councilViewSrc, vars: ["card"] },
 		CouncilViewModel: { src: `${councilViewSrc}\n${homeCouncilSrc}`, vars: ["vm"] },
 	};

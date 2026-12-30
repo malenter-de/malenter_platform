@@ -150,20 +150,17 @@ const showPrevTurnout =
 .election-facts {
 	margin: 0;
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
 	gap: 0.35rem 0.75rem;
-}
-
-@media (min-width: 48rem) {
-	.election-facts {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-	}
 }
 
 .ef-item {
 	display: grid;
 	gap: 0.04rem;
 	align-content: start;
+	min-width: 0;
+	overflow-wrap: break-word;
+	hyphens: auto;
 }
 
 .ef-item dt {

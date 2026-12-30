@@ -28,8 +28,6 @@ const dv = t.directVotes;
 const dataLang = locale === "de" ? undefined : "de";
 const vm = buildDirectVotesViewModel(directVotes, catalogue, locale);
 const termTracker = createPageTermTracker(locale, "direct-votes");
-const hasExternalLinks =
-	vm.votes.some((v) => v.sourceUrl !== null || v.results.length > 0) || vm.petitions.length > 0 || vm.rules.length > 0;
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -234,7 +232,6 @@ const trailItems = [
 				))}
 			</ol>
 		)}
-		{vm.rules.length === 0 && hasExternalLinks && <p class="leaving-note">{t.sources.leavingNotice}</p>}
 	</div>
 </section>
 
@@ -274,7 +271,6 @@ const trailItems = [
 					</article>
 				))}
 			</div>
-			{hasExternalLinks && <p class="leaving-note">{t.sources.leavingNotice}</p>}
 		</div>
 	</section>
 )}
@@ -286,16 +282,11 @@ const trailItems = [
 	gap: 0.4rem;
 }
 
-.section-note,
-.leaving-note {
+.section-note {
 	margin: 0;
 	max-width: 72ch;
 	font-size: 0.9rem;
 	color: var(--muted);
-}
-
-.leaving-note {
-	font-size: 0.82rem;
 }
 
 .dv-list {
@@ -311,7 +302,10 @@ const trailItems = [
 .dv-rule-card {
 	padding: clamp(1rem, 2.8vw, 1.55rem);
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.75rem;
+	min-width: 0;
+	overflow-wrap: break-word;
 }
 
 .dv-card-top {
@@ -320,12 +314,15 @@ const trailItems = [
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.4rem 0.85rem;
+	min-width: 0;
 }
 
 .dv-badges {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.35rem;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .dv-date {
@@ -416,7 +413,9 @@ const trailItems = [
 
 .dv-results-grid {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.9rem;
+	min-width: 0;
 }
 
 .dv-result-box {
@@ -425,7 +424,10 @@ const trailItems = [
 	border-radius: var(--radius);
 	background: var(--surface);
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.7rem;
+	min-width: 0;
+	overflow-wrap: break-word;
 }
 
 .dv-result-head {
@@ -494,13 +496,16 @@ const trailItems = [
 
 .dv-steps {
 	margin: 0;
-	padding-inline-start: 1.5rem;
+	padding-inline-start: 1.25rem;
 	list-style: decimal;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.5rem;
 	font-size: 0.92rem;
 	color: var(--ink);
 	line-height: 1.5;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .dv-steps li::marker {

@@ -18,9 +18,20 @@ export const GENERATED_CSP_MARKER = "# generated-csp-by-wahlen-live-build";
 
 const SCRIPT_EXEC_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 const HTTPS_MARKER_RE = /# HTTPS_REDIRECT_START[\s\S]*?# HTTPS_REDIRECT_END/;
+const ROUTE_REDIRECTS_MARKER_RE = /# ROUTE_REDIRECTS_START[\s\S]*?# ROUTE_REDIRECTS_END/;
 const DATE_PREFIX_RE = /^(\d{4}-\d{2}-\d{2})/;
 const RELEASE_LABEL_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$/;
 const SAFE_DATA_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:csv|parquet|json|txt)$/;
+
+const ELECTION_KIND_REDIRECT_SLUGS = {
+	federal: { de: "bundestag", en: "federal" },
+	european: { de: "europa", en: "european" },
+	state: { de: "landtag", en: "state" },
+	district_council: { de: "kreistag", en: "district-council" },
+	municipal_council: { de: "gemeinde", en: "municipal-council" },
+	mayor: { de: "buergermeister", en: "mayor" },
+	district_administrator: { de: "landrat", en: "district-administrator" },
+};
 
 function byCodePoint(left, right) {
 	if (left < right) return -1;
@@ -161,11 +172,36 @@ export function buildWahlenCsp(scriptHashes) {
 }
 
 /**
- * Apply canonical HTTPS host redirect and generated CSP header to `.htaccess`.
- * @param {{ template: string; host: string; scriptHashes: readonly string[] }} opts
+ * Build Apache RewriteRule lines for `/verlauf/`, `/en/history/`, and the retired
+ * `/wahlen/<kind>/` and `/en/elections/<kind>/` routes.
+ * @param {{ publishedKinds: readonly string[]; latestKind: string | null }} opts
+ * @returns {string[]}
+ */
+export function buildWahlenRouteRedirects({ publishedKinds, latestKind }) {
+	const publishedSet = new Set(publishedKinds);
+	const rules = [];
+	const latestSlugs = latestKind ? ELECTION_KIND_REDIRECT_SLUGS[latestKind] : null;
+	const deHistoryTarget = latestSlugs ? `/verlauf/${latestSlugs.de}/` : "/wahlen/";
+	const enHistoryTarget = latestSlugs ? `/en/history/${latestSlugs.en}/` : "/en/elections/";
+	rules.push(`RewriteRule ^verlauf/?$ ${deHistoryTarget} [R=302,L]`);
+	rules.push(`RewriteRule ^en/history/?$ ${enHistoryTarget} [R=302,L]`);
+
+	for (const [kind, slugs] of Object.entries(ELECTION_KIND_REDIRECT_SLUGS)) {
+		const isPublished = publishedSet.has(kind);
+		const deTarget = isPublished ? `/verlauf/${slugs.de}/` : "/wahlen/";
+		const enTarget = isPublished ? `/en/history/${slugs.en}/` : "/en/elections/";
+		rules.push(`RewriteRule ^wahlen/${slugs.de}/?$ ${deTarget} [R=301,L]`);
+		rules.push(`RewriteRule ^en/elections/${slugs.en}/?$ ${enTarget} [R=301,L]`);
+	}
+	return rules;
+}
+
+/**
+ * Apply canonical HTTPS host redirect, route redirects, and generated CSP header to `.htaccess`.
+ * @param {{ template: string; host: string; scriptHashes: readonly string[]; routeRedirects?: readonly string[] }} opts
  * @returns {string}
  */
-export function renderWahlenHtaccess({ template, host, scriptHashes }) {
+export function renderWahlenHtaccess({ template, host, scriptHashes, routeRedirects = [] }) {
 	const escaped = escapeApacheRegex(host);
 	const canonicalRedirect = [
 		"# HTTPS_REDIRECT_START",
@@ -178,10 +214,17 @@ export function renderWahlenHtaccess({ template, host, scriptHashes }) {
 	if (!HTTPS_MARKER_RE.test(template)) {
 		throw new Error("wahlen live-build: public/.htaccess is missing HTTPS_REDIRECT_START/END markers.");
 	}
-	const base = template
-		.replace(HTTPS_MARKER_RE, canonicalRedirect)
-		.replace(/\n*# generated-csp-by-wahlen-live-build[\s\S]*$/, "")
-		.trimEnd();
+	let rendered = template.replace(HTTPS_MARKER_RE, canonicalRedirect);
+	if (ROUTE_REDIRECTS_MARKER_RE.test(rendered)) {
+		const block =
+			routeRedirects.length > 0
+				? ["# ROUTE_REDIRECTS_START", ...routeRedirects.map((rule) => `\t${rule}`), "\t# ROUTE_REDIRECTS_END"].join(
+						"\n",
+					)
+				: "# ROUTE_REDIRECTS_START\n\t# ROUTE_REDIRECTS_END";
+		rendered = rendered.replace(ROUTE_REDIRECTS_MARKER_RE, block);
+	}
+	const base = rendered.replace(/\n*# generated-csp-by-wahlen-live-build[\s\S]*$/, "").trimEnd();
 	const csp = buildWahlenCsp(scriptHashes);
 	return `${base}\n\n${GENERATED_CSP_MARKER}\n<IfModule mod_headers.c>\n\tHeader always set Content-Security-Policy "${csp}"\n</IfModule>\n`;
 }
@@ -248,7 +291,7 @@ export function buildRobotsTxt(existing, siteOrigin) {
 }
 
 /**
- * Determine the release metadata (`label` and `lastmod`) from `WAHLEN_API_DIR/v1/elections.json`.
+ * Determine the release metadata (`label`, `lastmod`, `ars`) from `WAHLEN_API_DIR/v1/elections.json`.
  * @param {string} [apiDir]
  */
 export async function resolveWahlenReleaseMeta(apiDir = process.env.WAHLEN_API_DIR?.trim()) {
@@ -270,7 +313,38 @@ export async function resolveWahlenReleaseMeta(apiDir = process.env.WAHLEN_API_D
 	if (typeof label !== "string" || !RELEASE_LABEL_RE.test(label)) {
 		throw new Error(`wahlen live-build: invalid release.label in ${electionsFile}.`);
 	}
-	return { apiDir: resolvedApi, label, lastmod: dateMatch[1] };
+	const envArs = process.env.WAHLEN_ARS?.trim();
+	const areas = Array.isArray(parsed?.areas) ? parsed.areas : [];
+	const ars = envArs || (areas.length === 1 && typeof areas[0]?.ars === "string" ? areas[0].ars.trim() : null);
+	return { apiDir: resolvedApi, label, lastmod: dateMatch[1], ars };
+}
+
+/**
+ * Derive route redirect rules from the active municipality's election catalogue.
+ * @param {string} apiDir
+ * @param {string | null} ars
+ * @returns {Promise<string[]>}
+ */
+async function resolveCatalogueRouteRedirects(apiDir, ars) {
+	if (!ars) return buildWahlenRouteRedirects({ publishedKinds: [], latestKind: null });
+	const catFile = path.join(apiDir, "v1", "elections", `${ars}.json`);
+	if (!existsSync(catFile)) return buildWahlenRouteRedirects({ publishedKinds: [], latestKind: null });
+	const parsed = JSON.parse(await readFile(catFile, "utf8"));
+	const elections = Array.isArray(parsed?.elections) ? parsed.elections : [];
+	const publishedKinds = new Set();
+	let latestKind = null;
+	let latestDate = "";
+	for (const el of elections) {
+		const kind = el?.kind;
+		if (typeof kind !== "string" || !(kind in ELECTION_KIND_REDIRECT_SLUGS)) continue;
+		publishedKinds.add(kind);
+		const date = typeof el?.date === "string" ? el.date : "";
+		if (latestKind === null || date > latestDate) {
+			latestKind = kind;
+			latestDate = date;
+		}
+	}
+	return buildWahlenRouteRedirects({ publishedKinds: [...publishedKinds], latestKind });
 }
 
 /**
@@ -380,7 +454,8 @@ export async function emitWahlenDeployFiles({ outDir, site, apiDir }) {
 	}
 	const htaccessTemplate = await readFile(htaccessPath, "utf8");
 	const scriptHashes = [...hashSet].sort(byCodePoint);
-	const renderedHtaccess = renderWahlenHtaccess({ template: htaccessTemplate, host, scriptHashes });
+	const routeRedirects = await resolveCatalogueRouteRedirects(meta.apiDir, meta.ars);
+	const renderedHtaccess = renderWahlenHtaccess({ template: htaccessTemplate, host, scriptHashes, routeRedirects });
 	await writeFile(htaccessPath, renderedHtaccess, "utf8");
 	await writeFile(path.join(outDir, ".portal-id"), "wahlen\n", "utf8");
 

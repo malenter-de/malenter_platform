@@ -21,10 +21,11 @@ interface Props {
 	history: History;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+	showBasis?: boolean;
 	termTracker?: PageTermTracker;
 }
 
-const { locale, catalogue, history, detailsBySlug, releasePartyMarkers, termTracker } = Astro.props;
+const { locale, catalogue, history, detailsBySlug, releasePartyMarkers, showBasis = true, termTracker } = Astro.props;
 const t = copy[locale];
 const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
@@ -57,7 +58,11 @@ const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) 
 				{heading}
 			</h2>
 			{!isFewCard && trendModel.findingsSentences.led && (
-				<p class="wa-finding home-trend-finding" data-home-trend-finding>
+				<p
+					class="wa-finding home-trend-finding"
+					data-home-trend-finding
+					data-finding-key={`series-led:${history.kind}`}
+				>
 					<SentenceText sentence={trendModel.findingsSentences.led} />
 				</p>
 			)}
@@ -65,7 +70,11 @@ const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) 
 
 		{isFewCard && trendModel.fewElectionsSentence ? (
 			<>
-				<p class="wa-finding home-trend-finding" data-few-elections-sentence>
+				<p
+					class="wa-finding home-trend-finding"
+					data-few-elections-sentence
+					data-finding-key={`series-few:${history.kind}`}
+				>
 					<SentenceText sentence={trendModel.fewElectionsSentence} />
 				</p>
 				{trendModel.fewElectionReasons.map((item) => (
@@ -76,7 +85,7 @@ const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) 
 			</>
 		) : (
 			<>
-				<CountingBasis model={trendModel.countingBasis} />
+				{showBasis && <CountingBasis model={trendModel.countingBasis} />}
 				<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
 			</>
 		)}

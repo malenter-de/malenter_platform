@@ -1,13 +1,13 @@
 ---
-// Latest-election card for the Start page (Concept section 2, 3.1, 3.8, 3.9):
-// opens with headline finding sentences, counting basis directly above the
-// unified PartyRows component, and link to the full result.
+// Latest-election card for the Start page (Concept section 2, 3.1, 3.8, 3.9,
+// P1 Req 4): headline finding sentences, in-card place picker, unified
+// PartyRows component, and link to the full result.
 import { copy } from "../../copy/index.ts";
-import type { Catalogue, ElectionDetail, ElectionRef, History } from "../../lib/api/client.ts";
+import type { Catalogue, ElectionDetail, ElectionRef, History, PlaceList } from "../../lib/api/client.ts";
 import type { MarkerShape } from "../../lib/chart-types.ts";
 import { buildContestSentences } from "../../lib/finding-sentences.ts";
 import { formatIsoDate } from "../../lib/format.ts";
-import { contestDisplayLabel, electionPath, pickLeadingContestIndex } from "../../lib/pages.ts";
+import { contestDisplayLabel, electionPath, pickLeadingContestIndex, placePath, placesPath } from "../../lib/pages.ts";
 import { buildPartyRowsModel } from "../../lib/party-rows-models.ts";
 import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
 import type { Locale } from "../../shared/locales.ts";
@@ -22,6 +22,7 @@ interface Props {
 	catalogue: Catalogue;
 	latestRef: ElectionRef;
 	latestDetail: ElectionDetail;
+	placeList?: PlaceList | null;
 	municipalHistory?: History;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	termTracker?: PageTermTracker;
@@ -32,6 +33,7 @@ const {
 	catalogue,
 	latestRef,
 	latestDetail,
+	placeList = null,
 	municipalHistory,
 	releasePartyMarkers,
 	termTracker: sharedTracker,
@@ -39,6 +41,7 @@ const {
 const t = copy[locale];
 const fr = t.findings.rows;
 const dataLang = locale === "de" ? undefined : "de";
+const hasPlaces = placeList !== null && placeList.places.length > 0;
 
 const leadingIndex = pickLeadingContestIndex(latestDetail.result);
 const latestContest = latestDetail.result[leadingIndex] ?? null;
@@ -73,6 +76,7 @@ const partyRowsModel = latestContest
 			elections: catalogue.elections,
 			currentDate: latestDetail.election.date,
 			locale,
+			detail: latestDetail,
 			termTracker,
 		})
 	: null;
@@ -90,36 +94,61 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 			</p>
 			<h2 class="display-md latest-title">{latestRef.title[locale]}</h2>
 		</div>
-		{(contestBadgeLabel || latestRef.result_status !== "final" || latestRef.round === 2 || !latestContest) && (
-			<div class="latest-badges">
-				{contestBadgeLabel && (
-					<span class="badge" data-latest-contest>
-						{contestBadgeSegments ? <TermText segments={contestBadgeSegments} /> : contestBadgeLabel}
-					</span>
-				)}
-				{latestRef.result_status !== "final" && (
-					<span class="badge badge-accent">{t.status[latestRef.result_status] ?? latestRef.result_status}</span>
-				)}
-				{latestRef.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
-				{!latestContest && <span class="badge">{t.coverage[latestRef.coverage] ?? latestRef.coverage}</span>}
-			</div>
-		)}
+
+		<div class="latest-head-right">
+			{hasPlaces && placeList && (
+				<details class="wa-place-pick year-picker" data-home-places>
+					<summary class="wa-place-pick-btn">{t.home.placePickerLabel}</summary>
+					<nav class="wa-place-pick-menu" aria-label={t.home.placePickerNav}>
+						<ul>
+							{placeList.places.map((place) => (
+								<li>
+									<a href={placePath(locale, place.slug)} lang={dataLang} data-home-place={place.slug}>
+										{place.name}
+									</a>
+								</li>
+							))}
+							<li class="wa-place-pick-all">
+								<a href={placesPath(locale)}>
+									{t.home.allPlacesLink}&#x2060;<span aria-hidden="true">›</span>
+								</a>
+							</li>
+						</ul>
+					</nav>
+				</details>
+			)}
+
+			{(contestBadgeLabel || latestRef.result_status !== "final" || latestRef.round === 2 || !latestContest) && (
+				<div class="latest-badges">
+					{contestBadgeLabel && (
+						<span class="badge" data-latest-contest>
+							{contestBadgeSegments ? <TermText segments={contestBadgeSegments} /> : contestBadgeLabel}
+						</span>
+					)}
+					{latestRef.result_status !== "final" && (
+						<span class="badge badge-accent">{t.status[latestRef.result_status] ?? latestRef.result_status}</span>
+					)}
+					{latestRef.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
+					{!latestContest && <span class="badge">{t.coverage[latestRef.coverage] ?? latestRef.coverage}</span>}
+				</div>
+			)}
+		</div>
 	</div>
 
 	{sentences && (sentences.headline || sentences.turnout || sentences.against.length > 0) && (
 		<div class="latest-findings" data-home-findings>
 			{sentences.headline && (
-				<p class="wa-finding">
+				<p class="wa-finding" data-finding-key={`election-headline:${latestRef.slug}`}>
 					<SentenceText sentence={sentences.headline} />
 				</p>
 			)}
 			{sentences.turnout && (
-				<p class="wa-finding" data-home-turnout>
+				<p class="wa-finding" data-home-turnout data-finding-key={`election-turnout:${latestRef.slug}`}>
 					<SentenceText sentence={sentences.turnout} />
 				</p>
 			)}
-			{sentences.against.map((sent) => (
-				<p class="wa-finding" data-home-against-finding>
+			{sentences.against.map((sent, idx) => (
+				<p class="wa-finding" data-home-against-finding data-finding-key={`election-against:${latestRef.slug}:${idx}`}>
 					<SentenceText sentence={sent} />
 				</p>
 			))}
@@ -184,7 +213,14 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 	flex-wrap: wrap;
 	align-items: flex-start;
 	justify-content: space-between;
-	gap: 0.4rem 0.9rem;
+	gap: 0.45rem 0.9rem;
+}
+
+.latest-head-right {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
 }
 
 .latest-title {
@@ -195,6 +231,97 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.35rem;
+}
+
+.wa-place-pick {
+	position: relative;
+}
+
+.wa-place-pick-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-height: var(--arbo-target);
+	padding: 0 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.86rem;
+	font-weight: 600;
+	cursor: pointer;
+	list-style: none;
+	white-space: nowrap;
+}
+
+.wa-place-pick-btn::-webkit-details-marker {
+	display: none;
+}
+
+.wa-place-pick-btn::after {
+	content: "▾";
+	font-size: 0.8em;
+}
+
+.wa-place-pick[open] > .wa-place-pick-btn::after {
+	content: "▴";
+}
+
+.wa-place-pick-btn:hover {
+	background: var(--area-soft);
+	border-color: var(--area-text);
+	color: var(--area-text);
+}
+
+.wa-place-pick-menu {
+	position: absolute;
+	inset-block-start: calc(100% + 0.3rem);
+	inset-inline-end: 0;
+	z-index: 30;
+	min-width: min(12.5rem, calc(100vw - 2rem));
+	max-width: min(18rem, calc(100vw - 2rem));
+	padding: 0.4rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius-box);
+	background: var(--surface);
+	box-shadow: var(--arbo-shadow-soft);
+}
+
+.wa-place-pick-menu ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.1rem;
+}
+
+.wa-place-pick-menu a {
+	display: flex;
+	align-items: center;
+	min-height: var(--arbo-target);
+	padding: 0 0.65rem;
+	border-radius: var(--radius);
+	color: var(--ink);
+	font-size: 0.9rem;
+	font-weight: 550;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.wa-place-pick-menu a:hover {
+	background: var(--area-soft);
+	color: var(--area-text);
+}
+
+.wa-place-pick-all {
+	margin-top: 0.25rem;
+	padding-top: 0.25rem;
+	border-top: 1px solid var(--arbo-hairline);
+}
+
+.wa-place-pick-all a {
+	color: var(--blue);
+	font-weight: 600;
 }
 
 .latest-findings {
@@ -208,5 +335,12 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.25rem 1rem;
+}
+
+@media (max-width: 30rem) {
+	.wa-place-pick-menu {
+		inset-inline-end: auto;
+		inset-inline-start: 0;
+	}
 }
 </style>

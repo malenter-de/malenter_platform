@@ -126,9 +126,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 						rel="noopener noreferrer external"
 						data-release-archive-link
 					>
-						{fill(d.downloadsEmptyReleaseLink, { tag: model.releaseTag, host: model.githubHost })}
+						{fill(d.downloadsEmptyReleaseLink, { tag: model.releaseTag, host: model.githubHost })}&#x2060;
+						<span aria-hidden="true">↗</span>
 					</a>
-					<span class="leaving-hint">{d.downloadsEmptyLeaving}</span>
 				</p>
 			</div>
 		)}
@@ -316,6 +316,7 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	max-width: 72ch;
 	font-size: 0.94rem;
 	line-height: 1.6;
+	overflow-wrap: anywhere;
 }
 
 .file-list {
@@ -329,7 +330,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 .file-card {
 	padding: 0.95rem 1.15rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.4rem;
+	min-width: 0;
 }
 
 .file-head {
@@ -409,7 +412,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 .empty-files-card {
 	padding: 1.1rem 1.25rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.65rem;
+	min-width: 0;
 }
 
 .empty-files-link-row {
@@ -418,11 +423,6 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 0.25rem 0.75rem;
-}
-
-.leaving-hint {
-	font-size: 0.82rem;
-	color: var(--muted);
 }
 
 .api-prefix-line {
@@ -448,7 +448,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 .worked-card {
 	padding: clamp(1rem, 2.8vw, 1.5rem);
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.65rem;
+	min-width: 0;
 }
 
 .worked-step {
@@ -456,6 +458,7 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	font-size: 0.9rem;
 	font-weight: 580;
 	color: var(--ink);
+	overflow-wrap: break-word;
 }
 
 .code-block {
@@ -467,19 +470,24 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	color: var(--ink);
 	font-size: 0.82rem;
 	line-height: 1.45;
+	min-width: 0;
 	overflow-wrap: anywhere;
 }
 
 .api-endpoints-list {
 	margin: 0;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.65rem;
+	min-width: 0;
 }
 
 .api-endpoint-card {
 	padding: 0.85rem 1.05rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.3rem;
+	min-width: 0;
 }
 
 .api-endpoint-link {

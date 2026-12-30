@@ -57,8 +57,6 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		"en/index.html",
 		"wahlen/index.html",
 		"en/elections/index.html",
-		"wahlen/bundestag/index.html",
-		"en/elections/federal/index.html",
 		"wahl/bundestagswahl-2025/index.html",
 		"en/election/bundestagswahl-2025/index.html",
 		"wahl/bundestagswahl-2025/erststimme/index.html",
@@ -100,6 +98,9 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 	for (const rel of expectedPages) {
 		assert.ok(files.includes(rel), `Missing expected built page: ${rel}`);
 	}
+	for (const dropped of ["wahlen/bundestag/index.html", "en/elections/federal/index.html"]) {
+		assert.equal(files.includes(dropped), false, `Dropped kind-filter page must not be emitted: ${dropped}`);
+	}
 
 	const htmlFiles = files.filter((f) => f.endsWith(".html"));
 	for (const rel of htmlFiles) {
@@ -112,10 +113,13 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 		assert.match(html, /impressum|legal-notice/i, `${rel}: missing imprint link`);
 		assert.match(html, /datenschutz|privacy/i, `${rel}: missing privacy link`);
 
-		// The header leads to the elections, the places and the council.
+		// The header carries the 5 main entries: elections, places, history, council, dates.
 		const headerHtml = html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "";
-		assert.match(headerHtml, /href="\/(?:en\/)?(?:gemeindevertretung|municipal-council)\//i);
+		assert.match(headerHtml, /href="\/(?:en\/)?(?:wahlen|elections)\//i);
 		assert.match(headerHtml, /href="\/(?:en\/)?(?:orte|places)\//i);
+		assert.match(headerHtml, /href="\/(?:en\/)?(?:verlauf|history)\//i);
+		assert.match(headerHtml, /href="\/(?:en\/)?(?:gemeindevertretung|municipal-council)\//i);
+		assert.match(headerHtml, /href="\/(?:en\/)?(?:termine|dates)\//i);
 
 		// Unique named landmarks.
 		const seenLandmarks = new Set();
@@ -405,14 +409,15 @@ test("M2: mismatched election.slug, area.ars, or release.label fails build namin
 test("L2, L4 & copy refinements: year headings, truthful descriptions, single comparison banner and single leaving notice", async () => {
 	const distDir = ensureFixtureDist();
 
-	// L2: /wahlen/ groups elections with one heading per distinct year.
+	// P1 Req 3: /wahlen/ groups elections into one card per kind with year buttons (no filter pages).
 	const wahlenHtml = await readFile(path.join(distDir, "wahlen/index.html"), "utf8");
-	const yearGroups = [...wahlenHtml.matchAll(/data-year-group="(\d{4})"/g)].map((m) => m[1]);
+	const kindCards = [...wahlenHtml.matchAll(/data-kind-card="([^"]+)"/g)].map((m) => m[1]);
 	assert.deepEqual(
-		yearGroups,
-		["2025", "2024", "2023", "2021", "2017"],
-		"/wahlen/ must have one heading per distinct year",
+		kindCards,
+		["federal", "european", "municipal_council"],
+		"/wahlen/ must have one card per published kind",
 	);
+	assert.equal(wahlenHtml.includes("data-year-group"), false, "/wahlen/ must not use old per-year rows");
 
 	// L4: Meta descriptions say only what the page actually holds.
 	const homeHtml = await readFile(path.join(distDir, "index.html"), "utf8");
@@ -462,7 +467,7 @@ test("L2, L4 & copy refinements: year headings, truthful descriptions, single co
 	);
 
 	const leavingMatches = [...btw25Html.matchAll(/Verlässt dieses Portal/g)].length;
-	assert.equal(leavingMatches, 1, `Leaving-portal notice must appear once per source list, got ${leavingMatches}`);
+	assert.equal(leavingMatches, 0, `Leaving-portal boilerplate must be dropped (P1 Req 6), got ${leavingMatches}`);
 });
 
 test("method notes stay accurate for places counted without_postal and ballot-box places lacking ballot_box_result", async () => {

@@ -8,6 +8,7 @@ import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type {
 	ContestResult,
+	ElectionDetail,
 	ElectionRef,
 	ElectionReference,
 	History,
@@ -15,7 +16,7 @@ import type {
 	Party,
 	Text,
 } from "./api/client.ts";
-import { buildCountingBasisModel, type CountingBasisModel } from "./counting-basis.ts";
+import { buildCountingBasisModel, type CountingBasisModel, extractBallotBoxExamplePair } from "./counting-basis.ts";
 import { buildVanishedSentence, resolveComparisonRefLabel, type SentenceModel } from "./finding-sentences.ts";
 import { formatCount, formatSharePercent, formatSignedCount, formatSignedDecimal, isoYear } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
@@ -154,6 +155,7 @@ export function buildPartyRowsModel(params: {
 	readonly currentDate: string;
 	readonly locale: Locale;
 	readonly isPlaceResult?: boolean;
+	readonly detail?: ElectionDetail;
 	readonly history?: History;
 	readonly showPpFold?: boolean;
 	readonly showReferencesReason?: boolean;
@@ -170,6 +172,7 @@ export function buildPartyRowsModel(params: {
 		currentDate,
 		locale,
 		isPlaceResult = false,
+		detail,
 		history,
 		showPpFold = false,
 		showReferencesReason = true,
@@ -237,10 +240,12 @@ export function buildPartyRowsModel(params: {
 		}
 	}
 
+	const examplePair = extractBallotBoxExamplePair(detail, contest, locale);
 	const countingBasis = buildCountingBasisModel({
 		basis: contest.turnout.basis,
 		municipalityName: areaName,
 		referenceAreaNames: referenceAreas.map((a) => a.name),
+		examplePair,
 		allianceNotes,
 		locale,
 		termTracker,

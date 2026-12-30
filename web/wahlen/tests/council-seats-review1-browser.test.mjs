@@ -214,7 +214,7 @@ test("Review 2 L3 (browser): every link inside [data-council-page] outside runni
 	}
 });
 
-test("Review 2 L4 (browser): in print media every council strip that has a source link on screen stays visible", async (t) => {
+test("Review 2 L4 & P1 Req 6 (browser): in print media the council source fold opens so every source link prints", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
@@ -225,21 +225,18 @@ test("Review 2 L4 (browser): in print media every council strip that has a sourc
 		for (const route of ["/gemeindevertretung/", "/en/municipal-council/"]) {
 			await browser.send("Emulation.setEmulatedMedia", { media: "screen" });
 			await browser.goto(`${server.origin}${route}`);
-			const screenCount = await browser.eval(`(() => {
-				return [...document.querySelectorAll("[data-council-strip] .strip-source-link")]
-					.filter((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0).length;
-			})()`);
-			assert.ok(screenCount >= 1, `${route}: expected >= 1 visible strip source link on screen, got ${screenCount}`);
+			const totalSources = await browser.eval(`document.querySelectorAll("[data-source-notice] a.text-link").length`);
+			assert.ok(totalSources >= 3, `${route}: expected >= 3 sources in council SourceNotice, got ${totalSources}`);
 
 			await browser.send("Emulation.setEmulatedMedia", { media: "print" });
-			const printCount = await browser.eval(`(() => {
-				return [...document.querySelectorAll("[data-council-strip] .strip-source-link")]
+			const printVisible = await browser.eval(`(() => {
+				return [...document.querySelectorAll("[data-source-notice] a.text-link")]
 					.filter((el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0).length;
 			})()`);
 			assert.equal(
-				printCount,
-				screenCount,
-				`${route}: every strip source link visible on screen (${screenCount}) must remain visible in print (got ${printCount})`,
+				printVisible,
+				totalSources,
+				`${route}: every council source link (${totalSources}) must be visible in print (got ${printVisible})`,
 			);
 		}
 	} finally {
@@ -247,7 +244,7 @@ test("Review 2 L4 (browser): in print media every council strip that has a sourc
 	}
 });
 
-test("L3 (browser): 'Neu besetzte Sitze' lines have no stray spaces before ':', inside '(...)', or orphaned '(' at line end", async (t) => {
+test("L3 (browser): inline council change items have no stray spaces before ':', inside '(...)', or orphaned '(' at line end", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
@@ -270,7 +267,7 @@ test("L3 (browser): 'Neu besetzte Sitze' lines have no stray spaces before ':', 
 					linkRect: rectOf(li.querySelector(".change-notice-link")),
 				}));
 			})()`);
-			assert.ok(lines.length >= 2, `${route}: expected >= 2 council change lines`);
+			assert.ok(lines.length >= 1, `${route}: expected >= 1 inline council change line`);
 			for (const line of lines) {
 				assert.doesNotMatch(line.flat, /\s:/, `${route} @ ${width}px: stray space before ':' in "${line.flat}"`);
 				assert.doesNotMatch(line.flat, /\(\s/, `${route} @ ${width}px: stray space after '(' in "${line.flat}"`);

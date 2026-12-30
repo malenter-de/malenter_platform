@@ -20,6 +20,7 @@ import {
 	publishedElectionKinds,
 	turnoutPath,
 } from "./pages.ts";
+import { buildPlacesOverview, type UnresolvedPlaceElection } from "./places-view-models.ts";
 
 export interface MethodLink {
 	readonly href: string;
@@ -35,6 +36,7 @@ export interface MethodSectionModel {
 	readonly afterCheckParagraphs?: readonly string[];
 	readonly extraLine?: string | null;
 	readonly extraLineLinkTerms?: boolean;
+	readonly unresolvedElections?: readonly UnresolvedPlaceElection[];
 	readonly links: readonly MethodLink[];
 }
 
@@ -359,18 +361,13 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 			label: m.missing.linkGapsLabel,
 		},
 	];
-	if (placeList && unresolvedCount > 0) {
-		missingLinks.push({
-			href: `${placesPath(locale)}#unresolved-heading`,
-			label: m.missing.linkUnresolvedLabel,
-		});
-	}
 	if (directVotes) {
 		missingLinks.push({
 			href: directVotesPath(locale),
 			label: m.missing.linkDirectVotesLabel,
 		});
 	}
+	const unresolvedElections = placeList ? buildPlacesOverview(placeList, catalogue, locale).unresolved : [];
 
 	const sections: MethodSectionModel[] = [
 		{
@@ -419,6 +416,7 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 			paragraphs: m.missing.paragraphs,
 			extraLine: gapSummaryParts.join(" "),
 			extraLineLinkTerms: true,
+			unresolvedElections: unresolvedElections.length > 0 ? unresolvedElections : undefined,
 			links: missingLinks,
 		},
 		{

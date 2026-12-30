@@ -1,11 +1,13 @@
 ---
 // Places overview rendered at `/orte/` and `/en/places/`.
-// Lists every place in the exact order of `listPlaces`, with entitled voters of
-// the last election, its assigned polling districts, and any unresolved elections.
+// Headline finding for the latest election with place results, followed by one
+// compact list of places in API order. Unresolved elections live on /methode/.
+import SentenceText from "../components/SentenceText.svelte";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, PlaceList } from "../lib/api/client.ts";
-import { homePath, placesPath } from "../lib/pages.ts";
+import type { Catalogue, ElectionDetail, PlaceList } from "../lib/api/client.ts";
+import { buildPlacesLedSentence } from "../lib/finding-sentences.ts";
+import { homePath, pickLeadingContestIndex, placesPath } from "../lib/pages.ts";
 import { buildPlacesOverview } from "../lib/places-view-models.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -15,16 +17,41 @@ import Trail from "../shared/Trail.astro";
 interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
+	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	placeList: PlaceList;
 }
 
-const { locale, catalogue, placeList } = Astro.props;
+const { locale, catalogue, detailsBySlug, placeList } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const overview = buildPlacesOverview(placeList, catalogue, locale);
 const heading = fill(t.places.heading, { municipality: catalogue.area.name });
 const termTracker = createPageTermTracker(locale, "places");
+
+let latestPlacesSentence = null;
+let latestPlacesTitle: string | null = null;
+if (detailsBySlug) {
+	for (const ref of catalogue.elections) {
+		const detail = detailsBySlug.get(ref.slug);
+		if (!detail || detail.places.length === 0 || !detail.places_findings?.length) continue;
+		const leading = detail.result[pickLeadingContestIndex(detail.result)];
+		const pf =
+			(leading ? detail.places_findings.find((item) => item.contest === leading.kind) : undefined) ??
+			detail.places_findings[0];
+		if (!pf) continue;
+		const sent = buildPlacesLedSentence({
+			placesFindings: pf,
+			locale,
+			termTracker,
+		});
+		if (sent) {
+			latestPlacesSentence = sent;
+			latestPlacesTitle = ref.title[locale];
+			break;
+		}
+	}
+}
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -36,39 +63,48 @@ const trailItems = [
 	<div class="wrap section-stack">
 		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
 
-		<div class="page-head">
+		<header class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			<p class="lead"><TermText segments={annotateTextWithTerms(t.places.lead, termTracker)} /></p>
-		</div>
+			{latestPlacesSentence ? (
+				<p class="wa-finding" data-places-overview-finding data-finding-key="places-overview:latest">
+					{latestPlacesTitle && <strong>{`${latestPlacesTitle}: `}</strong>}
+					<SentenceText sentence={latestPlacesSentence} />
+				</p>
+			) : (
+				<p class="lead">
+					<TermText segments={annotateTextWithTerms(t.places.lead, termTracker)} />
+				</p>
+			)}
+		</header>
 
 		{overview.places.length > 0 ? (
-			<ol class="places-grid">
+			<ol class="places-list arbo-surface" data-places-list>
 				{overview.places.map((place) => (
-					<li class="place-card arbo-surface" data-place-card={place.slug}>
-						<div class="place-card-top">
-							<a class="place-card-link" href={place.href} lang={dataLang}>
+					<li class="place-row" data-place-card={place.slug}>
+						<div class="place-row-main">
+							<a class="place-row-link" href={place.href} lang={dataLang}>
 								{place.name}
 							</a>
 							{place.hasBreak && <span class="badge">{t.places.breakBadge}</span>}
 						</div>
-						<p class="place-card-entitled tnum">
-							<TermText
-								segments={annotateTextWithTerms(
-									fill(t.places.entitledIn, {
-										entitled: place.entitledText,
-										election: place.entitledInTitle,
-									}),
-									termTracker,
-								)}
-							/>
-						</p>
-						<p class="place-card-meta">
-							<span>
-								<TermText segments={annotateTextWithTerms(place.districtsText, termTracker)} />
+						<div class="place-row-meta tnum">
+							<span class="place-row-entitled">
+								<TermText
+									segments={annotateTextWithTerms(
+										fill(t.places.entitledIn, {
+											entitled: place.entitledText,
+											election: place.entitledInTitle,
+										}),
+										termTracker,
+									)}
+								/>
 							</span>
-							{" · "}
-							<span class="tnum">{place.electionsCountText}</span>
-						</p>
+							<span class="place-row-sub">
+								<TermText segments={annotateTextWithTerms(place.districtsText, termTracker)} />
+								{" · "}
+								<span>{place.electionsCountText}</span>
+							</span>
+						</div>
 					</li>
 				))}
 			</ol>
@@ -78,145 +114,74 @@ const trailItems = [
 	</div>
 </section>
 
-{overview.unresolved.length > 0 && (
-	<section class="section rule-top" aria-labelledby="unresolved-heading" data-unresolved-places>
-		<div class="wrap section-stack">
-			<div class="page-head">
-				<h2 id="unresolved-heading" class="display-lg">
-					{t.places.unresolvedHeading}
-				</h2>
-				<p class="lead">
-					<TermText segments={annotateTextWithTerms(t.places.unresolvedLead, termTracker)} />
-				</p>
-			</div>
-
-			<ul class="unresolved-list">
-				{overview.unresolved.map((item) => (
-					<li class="unresolved-card arbo-surface" data-unresolved-row={item.slug}>
-						<div class="unresolved-head">
-							{item.href ? (
-								<a class="unresolved-link" href={item.href}>
-									{item.title}
-								</a>
-							) : (
-								<span class="unresolved-title">{item.title}</span>
-							)}
-							{item.dateLabel && <span class="unresolved-date">{item.dateLabel}</span>}
-						</div>
-						<p class="unresolved-reason">
-							<TermText segments={annotateTextWithTerms(item.reason, termTracker)} />
-						</p>
-					</li>
-				))}
-			</ul>
-		</div>
-	</section>
-)}
-
 <style>
 .page-head {
 	display: grid;
-	gap: 0.55rem;
+	gap: 0.45rem;
 }
 
-.places-grid {
+.places-list {
 	margin: 0;
-	padding: 0;
+	padding: 0.25rem 1.1rem;
 	list-style: none;
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-	gap: 0.9rem;
 }
 
-.place-card {
-	padding: 1rem 1.15rem;
-	display: grid;
-	gap: 0.4rem;
-	align-content: start;
-}
-
-.place-card-top {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.35rem 0.65rem;
-}
-
-.place-card-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	font-size: 1.08rem;
-	font-weight: 650;
-	color: var(--blue);
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.place-card-link:hover {
-	color: var(--blue-hover);
-}
-
-.place-card-entitled {
-	margin: 0;
-	font-size: 0.94rem;
-	font-weight: 560;
-	color: var(--ink);
-}
-
-.place-card-meta {
-	margin: 0;
-	font-size: 0.85rem;
-	color: var(--muted);
-}
-
-.unresolved-list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: grid;
-	gap: 0.75rem;
-}
-
-.unresolved-card {
-	padding: 0.95rem 1.15rem;
-	display: grid;
-	gap: 0.35rem;
-}
-
-.unresolved-head {
+.place-row {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 0.3rem 0.85rem;
+	gap: 0.2rem 1rem;
+	padding-block: 0.45rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	min-width: 0;
 }
 
-.unresolved-link {
+.place-row:last-child {
+	border-bottom: 0;
+}
+
+.place-row-main {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem 0.55rem;
+	min-width: 0;
+}
+
+.place-row-link {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--arbo-target);
-	font-weight: 620;
+	font-size: 1.02rem;
+	font-weight: 640;
 	color: var(--blue);
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
+	overflow-wrap: anywhere;
 }
 
-.unresolved-title {
-	font-weight: 620;
+.place-row-link:hover {
+	color: var(--blue-hover);
+}
+
+.place-row-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.15rem 0.85rem;
+	font-size: 0.86rem;
+	color: var(--muted);
+	min-width: 0;
+}
+
+.place-row-entitled {
 	color: var(--ink);
+	font-weight: 540;
 }
 
-.unresolved-date {
-	font-size: 0.84rem;
+.place-row-sub {
 	color: var(--muted);
-}
-
-.unresolved-reason {
-	margin: 0;
-	font-size: 0.9rem;
-	color: var(--muted);
-	max-width: 72ch;
 }
 </style>

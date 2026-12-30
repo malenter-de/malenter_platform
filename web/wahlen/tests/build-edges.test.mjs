@@ -261,13 +261,9 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 		const homeEnGemText = homeEnGemRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 		assert.match(homeEnGemText, /postal votes unclear/i, "L1 EN: start page earlier row must state unknown basis");
 
-		const listDeHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
-		const listEuRow = listDeHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.match(listEuRow, /ohne Briefwahl/, "L5: /wahlen/ row must state without_postal basis");
-
-		const listEnHtml = await readFile(path.join(outDir, "en/elections/index.html"), "utf8");
-		const listEnRow = listEnHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.match(listEnRow, /without postal votes/i, "L5: /en/elections/ row must state without postal votes");
+		// On the election page itself, without_postal states its counting basis visibly.
+		assert.match(euDeHtml, /data-raw-basis="without_postal"/, "L5: DE election page must state without_postal");
+		assert.match(euEnHtml, /data-raw-basis="without_postal"/, "L5: EN election page must state without_postal");
 
 		// L6: Municipal election with both votes and seats must offer a seats CSV download too.
 		const gemDeHtml = await readFile(path.join(outDir, "wahl/gemeindewahl-2023/index.html"), "utf8");
@@ -416,6 +412,7 @@ test("Review 2 L4 & L5: Start shows references_reason for local latest election,
 			en: "A municipal election has no larger comparison area.",
 		};
 		gem.result[0].votes_per_voter = 3;
+		gem.result[0].turnout.basis = "without_postal";
 		await writeFile(gemPath, JSON.stringify(gem, null, 2), "utf8");
 
 		const res = runWahlenBuild(apiDir, outDir);

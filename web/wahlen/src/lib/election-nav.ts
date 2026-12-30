@@ -5,29 +5,43 @@ import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type { ContestResult, ElectionDetail, History } from "./api/client.ts";
 import { isoYear } from "./format.ts";
-import { distinctSeriesContests, electionsWithYearPage, historyPath, historyYearToken } from "./pages.ts";
+import { councilPath, distinctSeriesContests, electionsWithYearPage, historyPath, historyYearToken } from "./pages.ts";
 
-/** Resolve the "History since <year>" link for an election, pointing to the chosen election year when not latest. */
+/**
+ * Resolve the follow-on "over the years" link for an election.
+ * Seats-only elections never link to a vote history that lacks them; municipal
+ * seats-only elections link to the councils over the years when available.
+ */
 export function resolveElectionHistoryLink(params: {
 	readonly detail: ElectionDetail;
 	readonly activeContest: ContestResult | null;
 	readonly history?: History;
+	readonly hasCouncil?: boolean;
 	readonly locale: Locale;
-}): { href: string; label: string } {
-	const { detail, activeContest, history, locale } = params;
+}): { href: string; label: string } | null {
+	const { detail, activeContest, history, hasCouncil = false, locale } = params;
 	const t = copy[locale];
 	const fr = t.findings.rows;
 	const kind = detail.election.kind;
-	const firstPt = history?.turnout.points[0];
-	const sinceLabel = firstPt
-		? fill(fr.historySinceLink, { year: isoYear(firstPt.date) })
-		: fill(t.footer.links.history, { kind: t.kinds[kind] });
 
-	if (!history || history.turnout.points.length === 0) {
-		return { href: historyPath(locale, kind), label: sinceLabel };
+	const isSeatsOnly =
+		detail.election.coverage === "seats_only" || (detail.result.length === 0 && detail.seats !== null);
+	if (isSeatsOnly) {
+		if (kind === "municipal_council" && hasCouncil) {
+			return {
+				href: `${councilPath(locale)}#earlier-heading`,
+				label: t.election.earlierCouncilsLink,
+			};
+		}
+		return null;
 	}
+
+	if (!history || history.turnout.points.length === 0) return null;
 	const inHistory = history.turnout.points.some((pt) => pt.election === detail.election.slug);
-	if (!inHistory) return { href: historyPath(locale, kind), label: sinceLabel };
+	if (!inHistory) return null;
+
+	const firstPt = history.turnout.points[0];
+	const sinceLabel = fill(fr.historySinceLink, { year: isoYear(firstPt.date) });
 
 	const contests = distinctSeriesContests(history.series);
 	const leadingContest = contests[0];

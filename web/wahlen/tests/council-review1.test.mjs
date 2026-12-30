@@ -63,7 +63,7 @@ test("Decisions #6 / Review 2 L1: computeSeatStripLayouts computes exact seat pr
 		},
 	});
 	const vm = buildCouncilViewModel(mutated, catalogue, "de");
-	const strip2008 = vm.strips.find((s) => s.year === "2008");
+	const strip2008 = vm.earlierStrips.find((s) => s.year === "2008");
 	assert.ok(strip2008);
 	const vmFwm = strip2008.groups.find((g) => g.name === "FWM");
 	const vmUmb = strip2008.groups.find((g) => g.name === "UMB");
@@ -92,16 +92,15 @@ test("L1: combined earlier group (party_key: null) is shown as not stated ('–'
 		},
 	];
 
-	for (const [locale, forbidden] of [
-		["de", "kein Sitz"],
-		["en", "no seat"],
-	]) {
+	for (const locale of ["de", "en"]) {
 		const vm = buildCouncilViewModel(mutated, catalogue, locale);
-		const row = vm.compareTable.rows.find((r) => r.name === "Wählergruppen");
-		assert.ok(row, `${locale}: missing Wählergruppen row`);
-		assert.notEqual(row.currentLabel, forbidden, `${locale}: combined earlier group must not claim '${forbidden}'`);
-		assert.equal(row.currentSeats, null, `${locale}: combined earlier group must have null currentSeats`);
-		assert.equal(row.currentIsNotStated, true, `${locale}: combined earlier group must set currentIsNotStated`);
+		assert.equal(
+			vm.lostAllSeats.some((r) => r.name === "Wählergruppen"),
+			false,
+			`${locale}: combined earlier group (party_key: null) must never be claimed as lost all seats`,
+		);
+		const strip2003 = vm.earlierStrips.find((s) => s.year === "2003");
+		assert.ok(strip2003?.groups.some((g) => g.name === "Wählergruppen" && g.seats === 2));
 	}
 });
 
@@ -112,14 +111,13 @@ test("Review 2 L6: groups without a party_key are NEVER matched across councils 
 	mutated.earlier[0].seats.groups.push({ name: "Wählergruppen", party_key: null, seats: 2, direct_seats: null });
 
 	const vm = buildCouncilViewModel(mutated, catalogue, "de");
-	const rows = vm.compareTable.rows.filter((r) => r.name === "Wählergruppen");
-	assert.equal(rows.length, 2, `Unmapped groups in both councils must stay separate, got ${JSON.stringify(rows)}`);
-	assert.equal(rows[0].currentLabel, "3");
-	assert.equal(rows[0].previousLabel, "–");
-	assert.equal(rows[0].previousSeats, null);
-	assert.equal(rows[0].previousIsNotStated, true);
-	assert.equal(rows[1].currentLabel, "–");
-	assert.equal(rows[1].currentSeats, null);
-	assert.equal(rows[1].currentIsNotStated, true);
-	assert.equal(rows[1].previousLabel, "2");
+	const currentRow = vm.seatRows.find((r) => r.name === "Wählergruppen");
+	assert.ok(currentRow);
+	assert.equal(currentRow.seats, 3);
+	assert.equal(currentRow.changeText, null, "Unmapped group without API seat_change must not fabricate a change");
+	assert.equal(
+		vm.lostAllSeats.some((r) => r.name === "Wählergruppen"),
+		false,
+		"Unmapped earlier group must never be marked as lost all seats",
+	);
 });

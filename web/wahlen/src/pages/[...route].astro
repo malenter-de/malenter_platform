@@ -26,7 +26,13 @@ import {
 } from "../lib/api/client.ts";
 import { buildDataGuideModel } from "../lib/data-models.ts";
 import { buildMethodViewModel } from "../lib/method-models.ts";
-import { buildPageList, type PageDefinition, pathToRouteParam, publishedElectionKinds } from "../lib/pages.ts";
+import {
+	buildPageList,
+	latestHistoryKind,
+	type PageDefinition,
+	pathToRouteParam,
+	publishedElectionKinds,
+} from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
 import { listReleaseDataFiles, type ReleaseDataFile } from "../lib/release-files.ts";
 import { type Locale, locales } from "../shared/locales.ts";
@@ -157,7 +163,8 @@ const placeKindExtraKeys = activePlaceKind
 			),
 		]
 	: undefined;
-const footerKinds = publishedElectionKinds(catalogue);
+const defaultHistoryKind = latestHistoryKind(catalogue, historiesByKind);
+const hasElections = catalogue.elections.length > 0 || catalogue.gaps.length > 0;
 const hasPlaces = placeList !== null;
 const hasDirectVotes = directVotes !== null;
 const portal = loadWahlenPortalConfigSync();
@@ -223,7 +230,8 @@ const methodModel =
 	municipality={catalogue.area.name}
 	release={catalogue.release}
 	includeReleaseMeta={page.view === "home"}
-	historyKinds={footerKinds}
+	defaultHistoryKind={defaultHistoryKind}
+	hasElections={hasElections}
 	hasPlaces={hasPlaces}
 	hasCouncil={council !== null}
 	hasComing={coming !== null}
@@ -247,8 +255,7 @@ const methodModel =
 		<ElectionsView
 			locale={locale}
 			catalogue={catalogue}
-			detailsBySlug={detailsBySlug}
-			filterKind={page.filterKind}
+			historiesByKind={historiesByKind}
 			hasDirectVotes={hasDirectVotes}
 		/>
 	)}
@@ -262,11 +269,14 @@ const methodModel =
 			placeList={placeList ?? undefined}
 			contestKind={page.contestKind}
 			contestIndex={page.contestIndex}
+			hasCouncil={council !== null}
 			hasDirectVotes={hasDirectVotes}
 			releasePartyMarkers={releasePartyMarkers}
 		/>
 	)}
-	{page.view === "places" && placeList && <PlacesView locale={locale} catalogue={catalogue} placeList={placeList} />}
+	{page.view === "places" && placeList && (
+		<PlacesView locale={locale} catalogue={catalogue} detailsBySlug={detailsBySlug} placeList={placeList} />
+	)}
 	{page.view === "place" && placeList && activePlace && (
 		<PlaceView
 			locale={locale}
@@ -274,7 +284,6 @@ const methodModel =
 			detailsBySlug={detailsBySlug}
 			placeList={placeList}
 			placeDetail={activePlace}
-			turnoutHistory={turnoutHistory}
 			activeKind={page.seriesKind}
 			activeContest={activeSeriesContest}
 			kindExtraKeys={placeKindExtraKeys}

@@ -1,9 +1,8 @@
 <script lang="ts">
-// Half-circle seat diagram for the council page and the Start page council card.
+// Half-circle seat diagram for the council page.
 // Uses each party's deterministic MarkerShape from trend-marker-shapes.ts,
 // marks the exact majority from the read API, and pairs with an inline legend
-// and neutral ordering note. Performs zero arithmetic: every coordinate comes
-// from hemicycle-geometry.ts.
+// carrying each group's seat change from the previous election. Zero arithmetic.
 
 import type { CouncilSeatRow } from "../lib/council-models.ts";
 import type { HemicycleLayout } from "../lib/hemicycle-geometry.ts";
@@ -16,24 +15,11 @@ interface Props {
 	majorityBadgeLabel: string;
 	orderNote?: string | null;
 	dataLang?: string;
-	maxLegendRows?: number;
-	moreGroupsLabel?: string;
 }
 
-const {
-	layout,
-	seatRows,
-	seatsWord,
-	majorityBadgeLabel,
-	orderNote = null,
-	dataLang,
-	maxLegendRows,
-	moreGroupsLabel,
-}: Props = $props();
+const { layout, seatRows, seatsWord, majorityBadgeLabel, orderNote = null, dataLang }: Props = $props();
 
 const colourByGroup = $derived(new Map(seatRows.map((row) => [row.name, row.colourClass])));
-const shownRows = $derived(maxLegendRows !== undefined ? seatRows.slice(0, maxLegendRows) : seatRows);
-const hasMoreGroups = $derived(maxLegendRows !== undefined && seatRows.length > maxLegendRows);
 
 function groupColour(name: string): string {
 	return colourByGroup.get(name) ?? "party-neutral";
@@ -82,16 +68,16 @@ function groupColour(name: string): string {
 	</svg>
 
 	<ul class="hemicycle-legend tnum" data-hemicycle-legend>
-		{#each shownRows as row (row.name)}
-			<li class="hemicycle-legend-item">
+		{#each seatRows as row (row.name)}
+			<li class="hemicycle-legend-item" data-council-seat-row={row.name}>
 				<PartyShapeMark shape={row.shape} colourClass={row.colourClass} size={13} />
 				<span class="legend-name" lang={dataLang}>{row.name}</span>
-				<strong>{row.seats}</strong>
+				<strong>{row.seatsText}</strong>
+				{#if row.changeText}
+					<span class="legend-change">({row.changeText})</span>
+				{/if}
 			</li>
 		{/each}
-		{#if hasMoreGroups && moreGroupsLabel}
-			<li class="hemicycle-legend-more">{moreGroupsLabel}</li>
-		{/if}
 	</ul>
 
 	{#if orderNote}
@@ -103,7 +89,7 @@ function groupColour(name: string): string {
 .hemicycle-figure {
 	display: grid;
 	justify-items: center;
-	gap: 0.35rem;
+	gap: 0.45rem;
 	min-width: 0;
 }
 
@@ -173,11 +159,11 @@ function groupColour(name: string): string {
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
-	gap: 0.3rem 0.8rem;
+	gap: 0.3rem 0.9rem;
 	margin: 0;
 	padding: 0;
 	list-style: none;
-	font-size: 0.86rem;
+	font-size: 0.88rem;
 	color: var(--ink);
 }
 
@@ -195,7 +181,8 @@ function groupColour(name: string): string {
 	min-width: 0;
 }
 
-.hemicycle-legend-more {
+.legend-change {
+	font-size: 0.82rem;
 	color: var(--muted);
 }
 

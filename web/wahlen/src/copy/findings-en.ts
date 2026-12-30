@@ -6,25 +6,28 @@ import type { FindingsCopy } from "./findings-de.ts";
 
 export const findingsEn: FindingsCopy = {
 	basis: {
-		prefix: "Counted:",
-		whatDoesItMean: "What does this mean?",
-		labelAll: "all votes",
-		labelBallotBox: "ballot box only",
-		labelUnknown: "postal votes unclear",
-		labelMixed: "mixed",
-		textAll: "All valid votes are counted: from the polling station (ballot box) and by post.",
-		textBallotBox:
-			"Only votes cast at the polling station (ballot box) are counted. Postal votes were counted together for all of {municipality} and cannot be assigned to individual places. For that reason, the figure shown for {municipality} is ballot box only as well. Including postal votes changes the overall result.",
-		textBallotBoxWithRefs:
-			"Only votes cast at the polling station (ballot box) are counted. Postal votes were counted together for all of {municipality} and cannot be assigned to individual places. For that reason, the figures shown for {municipality} and {references} are ballot box only as well. Including postal votes changes the overall result.",
+		whyLabel: "Why?",
+		summaryBallotBox: "Polling-station votes only.",
+		summaryWithoutPostal: "Counted without postal votes.",
+		summaryUnknown: "Postal votes unclear.",
+		summaryMixedPlaces: "Postal votes not included everywhere.",
+		summaryMixedElections: "Postal votes not included in every election.",
+		textBallotBoxLead:
+			"Postal votes are counted together for all of {municipality} and cannot be assigned to individual places.",
+		textBallotBoxExample:
+			"That makes a difference: across {municipality}, {party} reached {ballotBoxShare} at the polling station and {totalShare} including postal votes.",
+		textBallotBoxDiffFallback: "Including postal votes changes the overall result.",
+		textBallotBoxTail: "For that reason, the figure shown for {municipality} is polling-station only as well.",
+		textBallotBoxTailWithRefs:
+			"For that reason, the figures shown for {municipality} and {references} are polling-station only as well.",
 		textWithoutPostal:
-			"Only votes cast at the polling station (ballot box) are counted. The official source for this election omits postal votes.",
+			"Only votes cast at the polling station are counted. The official source for this election omits postal votes.",
 		textUnknown:
 			"The official source does not state whether postal votes are included. Comparisons with elections on a different counting basis are therefore omitted.",
 		textMixed:
-			"Some places count ballot-box votes only, while others count ballot box and post together. Each place states its own counting basis in the table below.",
+			"Some places count polling-station votes only, while others include postal votes. Each place states its own basis in the table below.",
 		textMixedElections:
-			"The counting basis varies across elections: some count all votes, while others count ballot-box votes only or do not state postal votes. The table below states the counting basis for each election.",
+			"Some elections count all votes, while others count polling-station votes only or do not state postal votes. The table below states the basis for each election.",
 	},
 	sentences: {
 		listAnd: " and ",
@@ -126,9 +129,9 @@ export const findingsEn: FindingsCopy = {
 			"Change from the previous election in percentage points (scale −{max} to +{max}). Up: gained. Down: lost.",
 		changeNoBarNote: "Hollow dot: no comparison for that election.",
 		legendOwn: "{area}",
-		legendMunicipality: "all of {municipality}, counted the same way",
-		legendReference: "{area}, counted the same way",
-		legendReferenceWithAlias: "{area}, counted the same way ({aliases})",
+		legendMunicipality: "all of {municipality}",
+		legendReference: "{area}",
+		legendReferenceWithAlias: "{area} ({aliases})",
 		legendAliasItem: "{own}: {ref}",
 		breaksLead: "Break in the series: where the line stops, elections cannot be compared.",
 		turnoutMissingUnknown: "This election's source does not state whether postal votes are included.",
@@ -151,7 +154,6 @@ export const findingsEn: FindingsCopy = {
 			"{ended} earlier options that no longer stood and 1 further option below 5% are in the table and CSV.",
 		endedAndFolded:
 			"{ended} earlier options that no longer stood and {folded} further options below 5% are in the table and CSV.",
-		allKindElectionsHeading: "All {kindsPlural}",
 		placeElectionsFold: "All {kindsPlural} in {place} ({count})",
 		placeAllElectionsFold: "All elections in {place} ({count})",
 		placeMembershipFold: "What {place} consists of, year by year",
@@ -187,8 +189,8 @@ export const findingsEn: FindingsCopy = {
 		foldedSummaryCountOnly: "Other: {count} more below 5%",
 		foldedSummarySingularCountOnly: "Other: 1 more below 5%",
 		foldedAriaLabel: "Further options grouped under Other",
-		legendMunicipality: "all of {municipality}, counted the same way",
-		legendReference: "{area}, counted the same way",
+		legendMunicipality: "all of {municipality}",
+		legendReference: "{area}",
 		sparkScaleAxis: "0 to {max}%",
 		legendSparklineRef: "{area} over time",
 		legendSparklineRefWithAlias: "{area} over time ({aliases})",
@@ -217,6 +219,5 @@ export const findingsEn: FindingsCopy = {
 		homeFullResultWithPlaces: "Full result with all places",
 		placeAllPlacesLink: "All places in this election",
 		historySinceLink: "History since {year}",
-		methodDetailsToggle: "Counting notes and passed checks in detail",
 	},
 };

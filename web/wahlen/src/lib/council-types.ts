@@ -8,28 +8,17 @@ import type { HemicycleLayout } from "./hemicycle-geometry.ts";
 export interface CouncilSeatRow {
 	readonly name: string;
 	readonly seats: number;
+	readonly seatsText: string;
+	readonly changeText: string | null;
 	readonly colourClass: string;
 	readonly shape: MarkerShape;
 }
 
-export interface CouncilCompareRow {
+export interface CouncilLostGroup {
 	readonly name: string;
+	readonly seatsText: string;
 	readonly colourClass: string;
-	readonly shape: MarkerShape | null;
-	readonly currentSeats: number | null;
-	readonly currentLabel: string;
-	readonly currentIsNotStated: boolean;
-	readonly previousSeats: number | null;
-	readonly previousLabel: string;
-	readonly previousIsNotStated: boolean;
-}
-
-export interface CouncilCompareTable {
-	readonly currentYear: string;
-	readonly previousYear: string | null;
-	readonly currentTotal: number;
-	readonly previousTotal: number | null;
-	readonly rows: readonly CouncilCompareRow[];
+	readonly shape: MarkerShape;
 }
 
 export interface CouncilStripGroup {
@@ -40,18 +29,26 @@ export interface CouncilStripGroup {
 	readonly shape: MarkerShape;
 }
 
+export interface CouncilLegendItem {
+	readonly name: string;
+	readonly colourClass: string;
+	readonly shape: MarkerShape;
+}
+
 export interface CouncilStripItem {
-	readonly isCurrent: boolean;
 	readonly electionHref: string | null;
 	readonly year: string;
 	readonly total: number;
 	readonly majority: number;
 	readonly widthPct: number;
 	readonly majorityLeftPct: number;
-	readonly sourceUrl: string | null;
-	readonly sourceLabel: string | null;
-	readonly sourceAria: string | undefined;
 	readonly groups: readonly CouncilStripGroup[];
+}
+
+export interface CouncilSourceLink {
+	readonly url: string;
+	readonly label: string;
+	readonly aria: string | undefined;
 }
 
 export interface CouncilMemberItem {
@@ -62,15 +59,9 @@ export interface CouncilMemberItem {
 	readonly sinceUrl: string | null;
 	readonly sinceIsElectionDay: boolean;
 	readonly sinceMissing: boolean;
+	readonly isReplacement: boolean;
+	readonly replacementNote: string | null;
 	readonly profileUrl: string | null;
-}
-
-export interface CouncilMemberGroup {
-	readonly name: string;
-	readonly seatsLabel: string | null;
-	readonly colourClass: string;
-	readonly shape: MarkerShape | null;
-	readonly members: readonly CouncilMemberItem[];
 }
 
 export interface CouncilChangeRow {
@@ -81,6 +72,15 @@ export interface CouncilChangeRow {
 	readonly noticeLabel: string | null;
 	readonly noticeAria: string | null;
 	readonly note: string | null;
+}
+
+export interface CouncilMemberGroup {
+	readonly name: string;
+	readonly seatsLabel: string | null;
+	readonly colourClass: string;
+	readonly shape: MarkerShape | null;
+	readonly members: readonly CouncilMemberItem[];
+	readonly otherChanges: readonly CouncilChangeRow[];
 }
 
 export interface ElsewhereCard {
@@ -97,24 +97,28 @@ export interface CouncilViewModel {
 	readonly sentence: SentenceModel | null;
 	readonly electionDateFormatted: string | null;
 	readonly asOfFormatted: string;
+	readonly previousYear: string | null;
 	readonly sourceUrl: string;
 	readonly sourceHost: string;
 	readonly sourceOpenLabel: string;
+	readonly sourceHosts: readonly string[];
+	readonly earlierSources: readonly CouncilSourceLink[];
 	readonly electionTitle: string | null;
 	readonly electionHref: string | null;
 	readonly hemicycle: HemicycleLayout;
 	readonly seatsTotal: number;
 	readonly seatsMajority: number;
 	readonly seatRows: readonly CouncilSeatRow[];
-	readonly compareTable: CouncilCompareTable;
+	readonly lostAllSeats: readonly CouncilLostGroup[];
 	readonly seatsCsvHref: string;
 	readonly seatsCsvFileName: string;
-	readonly strips: readonly CouncilStripItem[];
+	readonly earlierStrips: readonly CouncilStripItem[];
 	readonly visibleStrips: readonly CouncilStripItem[];
 	readonly foldedStrips: readonly CouncilStripItem[];
-	readonly earliestCouncilYear: string;
+	readonly earlierLegend: readonly CouncilLegendItem[];
+	readonly earliestCouncilYear: string | null;
 	readonly memberGroups: readonly CouncilMemberGroup[];
+	readonly unmatchedChanges: readonly CouncilChangeRow[];
 	readonly memberProfileHost: string | null;
-	readonly changes: readonly CouncilChangeRow[];
 	readonly elsewhere: readonly ElsewhereCard[];
 }

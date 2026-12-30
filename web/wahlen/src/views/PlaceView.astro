@@ -29,26 +29,14 @@ import type {
 	PartySeries,
 	PlaceDetail,
 	PlaceList,
-	TurnoutHistory,
+	Source,
 } from "../lib/api/client.ts";
 import { buildPlaceResultSentences, buildPlaceTurnoutParagraph } from "../lib/finding-sentences.ts";
 import { formatCount, isoYear } from "../lib/format.ts";
-import {
-	distinctSeriesContests,
-	seriesContestNotes,
-	homePath,
-	placePath,
-	placesPath,
-	turnoutPath,
-} from "../lib/pages.ts";
+import { distinctSeriesContests, seriesContestNotes, homePath, placePath, placesPath } from "../lib/pages.ts";
 import { buildPartyRowsModel } from "../lib/party-rows-models.ts";
 import { pickLatestPlaceResultForKind } from "../lib/place-latest-result.ts";
-import {
-	buildMunicipalityPostalContext,
-	buildPlaceElectionRows,
-	buildPlaceMembershipRows,
-	formatDistrictNumbers,
-} from "../lib/places-view-models.ts";
+import { buildPlaceElectionRows, buildPlaceMembershipRows, formatDistrictNumbers } from "../lib/places-view-models.ts";
 import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildPlaceChangesTableModel } from "../lib/series-tables.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
@@ -63,7 +51,6 @@ interface Props {
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
 	placeList: PlaceList;
 	placeDetail: PlaceDetail;
-	turnoutHistory: TurnoutHistory;
 	activeKind?: ElectionKind;
 	activeContest?: PartySeries["contest"];
 	kindExtraKeys?: readonly string[];
@@ -76,7 +63,6 @@ const {
 	detailsBySlug,
 	placeList,
 	placeDetail,
-	turnoutHistory,
 	activeKind,
 	activeContest,
 	kindExtraKeys,
@@ -181,6 +167,7 @@ const latestPartyRowsModel = latestResult
 			currentDate: latestResult.detail.election.date,
 			locale,
 			isPlaceResult: true,
+			detail: latestResult.detail,
 			termTracker,
 		})
 	: null;
@@ -208,11 +195,6 @@ const trendModel = resolvedKind
 		})
 	: null;
 
-const usesBallotBoxTrend =
-	trendModel?.countingBasis.basis === "ballot_box" || trendModel?.countingBasis.basis === "without_postal";
-const postalContext =
-	usesBallotBoxTrend && resolvedKind ? buildMunicipalityPostalContext(turnoutHistory, resolvedKind, locale) : null;
-
 const trendHeading = trendModel
 	? `${
 			trendModel.firstYear
@@ -221,9 +203,18 @@ const trendHeading = trendModel
 		}${availableContests.length > 1 ? ` · ${t.contests[resolvedContest] ?? resolvedContest}` : ""}`
 	: "";
 
-const postalContextLabelSegments = postalContext
-	? annotateTextWithTerms(fill(t.place.postalContextLabel, { municipality: placeDetail.area.name }), termTracker)
-	: undefined;
+const activeKindSources: Source[] = [];
+const seenSourceKeys = new Set<string>();
+for (const row of kindElectionRows) {
+	const elDetail = detailsBySlug.get(row.slug);
+	for (const src of elDetail?.sources ?? []) {
+		const k = `${src.sha256}|${src.official_url}`;
+		if (seenSourceKeys.has(k)) continue;
+		seenSourceKeys.add(k);
+		activeKindSources.push(src);
+	}
+}
+const shownSources = activeKindSources.length > 0 ? activeKindSources : placeDetail.sources;
 
 const placeChangesTable =
 	trendModel && !trendModel.isFewElections && resolvedKind
@@ -305,17 +296,21 @@ const placeChangesTable =
 		{latestSentences && (latestSentences.lead || latestSentences.change || latestSentences.against.length > 0) && (
 			<div class="place-findings" data-place-findings>
 				{latestSentences.lead && (
-					<p class="wa-finding">
+					<p class="wa-finding" data-finding-key={`place-lead:${placeDetail.slug}:${resolvedKind ?? "default"}`}>
 						<SentenceText sentence={latestSentences.lead} />
 					</p>
 				)}
 				{latestSentences.change && (
-					<p class="wa-finding">
+					<p class="wa-finding" data-finding-key={`place-change:${placeDetail.slug}:${resolvedKind ?? "default"}`}>
 						<SentenceText sentence={latestSentences.change} />
 					</p>
 				)}
-				{latestSentences.against.map((sent) => (
-					<p class="wa-finding" data-place-against-finding>
+				{latestSentences.against.map((sent, idx) => (
+					<p
+						class="wa-finding"
+						data-place-against-finding
+						data-finding-key={`place-against:${placeDetail.slug}:${resolvedKind ?? "default"}:${idx}`}
+					>
 						<SentenceText sentence={sent} />
 					</p>
 				))}
@@ -348,24 +343,36 @@ const placeChangesTable =
 					trendModel.findingsSentences.referenceDifferences.length > 0) && (
 					<div class="place-trend-findings" data-place-trend-findings>
 						{trendModel.findingsSentences.led && (
-							<p class="wa-finding" data-place-trend-led>
+							<p
+								class="wa-finding"
+								data-place-trend-led
+								data-finding-key={`place-series-led:${placeDetail.slug}:${resolvedKind ?? "default"}`}
+							>
 								<SentenceText sentence={trendModel.findingsSentences.led} />
 							</p>
 						)}
 						{trendModel.findingsSentences.snapshots && (
-							<p class="wa-finding" data-place-trend-snapshot>
+							<p
+								class="wa-finding"
+								data-place-trend-snapshot
+								data-finding-key={`place-series-snapshots:${placeDetail.slug}:${resolvedKind ?? "default"}`}
+							>
 								<SentenceText sentence={trendModel.findingsSentences.snapshots} />
 							</p>
 						)}
-						{trendModel.findingsSentences.referenceDifferences.map((sent) => (
-							<p class="wa-finding" data-place-trend-ref-diff>
+						{trendModel.findingsSentences.referenceDifferences.map((sent, idx) => (
+							<p
+								class="wa-finding"
+								data-place-trend-ref-diff
+								data-finding-key={`place-series-ref:${placeDetail.slug}:${resolvedKind ?? "default"}:${idx}`}
+							>
 								<SentenceText sentence={sent} />
 							</p>
 						))}
 					</div>
 				)}
 
-				<CountingBasis model={trendModel.countingBasis} />
+				{!latestPartyRowsModel?.countingBasis.visible && <CountingBasis model={trendModel.countingBasis} />}
 
 				{contestNotes.length > 0 && (
 					<div class="place-kind-notes" data-place-kind-notes>
@@ -378,19 +385,6 @@ const placeChangesTable =
 				)}
 
 				<TrendPanels model={trendModel} municipalityName={placeDetail.area.name} locale={locale} dataLang={dataLang} />
-
-				{postalContext && postalContextLabelSegments && (
-					<p class="postal-context tnum" data-postal-context>
-						<strong>
-							<TermText segments={postalContextLabelSegments} />
-						</strong>{" "}
-						{postalContext}
-						{" · "}
-						<a class="inline-link" href={turnoutPath(locale)}>
-							{t.place.postalContextLink}
-						</a>
-					</p>
-				)}
 
 				<TrendTableFold table={trendModel.table} locale={locale} dataLang={dataLang} />
 
@@ -523,7 +517,7 @@ const placeChangesTable =
 			</details>
 		)}
 
-		{placeDetail.sources.length > 0 && <SourceNotice sources={placeDetail.sources} locale={locale} />}
+		{shownSources.length > 0 && <SourceNotice sources={shownSources} locale={locale} />}
 
 		{membershipRows.length > 0 && (
 			<PlaceMembershipFold

@@ -16,7 +16,7 @@ import type {
 	PlacesContestFindings,
 	PlacesPartySpread,
 } from "./api/client.ts";
-import { buildCountingBasisModel, type CountingBasisModel } from "./counting-basis.ts";
+import { buildCountingBasisModel, type CountingBasisModel, extractBallotBoxExamplePair } from "./counting-basis.ts";
 import { buildPlacesLedSentence, formatSpreadEndpoints, type SentenceModel } from "./finding-sentences.ts";
 import { formatCount, formatSharePercent } from "./format.ts";
 import { contestOrdinalInKind } from "./pages.ts";
@@ -280,11 +280,13 @@ export function buildPlacesStripModel(params: {
 
 	if (rows.length === 0) return null;
 
+	const examplePair = extractBallotBoxExamplePair(detail, activeContest, locale);
 	const countingBasis = buildCountingBasisModel({
 		basis: sharedBasis,
 		hasMixedBases,
 		municipalityName: detail.area.name,
 		referenceAreaNames: referenceAreas.map((a) => a.name),
+		examplePair,
 		allianceNotes,
 		locale,
 		termTracker,

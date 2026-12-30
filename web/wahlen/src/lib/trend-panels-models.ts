@@ -20,7 +20,7 @@ import type {
 	TurnoutSeries,
 } from "./api/client.ts";
 import type { ChartSeriesInput, MarkerShape } from "./chart-types.ts";
-import { buildCountingBasisModel } from "./counting-basis.ts";
+import { buildCountingBasisModel, extractBallotBoxExamplePair } from "./counting-basis.ts";
 import { formatSharePercent, formatSignedDecimal, isoYear } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
 import { pointsWithContest } from "./routes.ts";
@@ -190,12 +190,14 @@ function buildCoreTrendModel(params: {
 		locale,
 	});
 
+	const examplePair = extractBallotBoxExamplePair(latestDetail, { kind: contest }, locale);
 	const countingBasis = buildCountingBasisModel({
 		basis: primaryBasis,
 		hasMixedBases: hasMixedOwnBases,
 		scope: "elections",
 		municipalityName,
 		referenceAreaNames: activeRefAreas.map((a) => a.areaName),
+		examplePair,
 		allianceNotes,
 		locale,
 		// Only consume glossary terms when CountingBasis is actually rendered (omitted for < 3 elections).

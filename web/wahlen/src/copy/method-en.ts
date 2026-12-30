@@ -68,7 +68,7 @@ export const methodEn: MethodCopy = {
 		pooledTurnout:
 			"Postal voters remain on their village's electoral roll (entitled voters) while their ballots are counted in a postal district. Computing an overall turnout for that village would therefore be artificially too low. Instead, we show the ballot-box share and the share of entitled voters issued a polling card.",
 		pooledYardstick:
-			"Because postal voters often vote differently from ballot-box voters, a place's ballot-box result is only ever shown beside the municipality's ballot-box yardstick – never beside the municipality total including post.",
+			"Because postal voters often vote differently from ballot-box voters, a place's ballot-box result is only ever shown beside the municipality's ballot-box yardstick – never beside the municipality total including post. Where a page counts all votes (polling station and post together), it stays silent instead of repeating a notice; a notice appears only where postal votes are missing or counted separately. Every comparison line on the portal compares areas on the same counting basis.",
 		noPooledParagraph:
 			"In this release postal ballots are counted inside the polling districts or reported in the overall total; every figure states its counting basis.",
 		withheldParagraph:
@@ -111,8 +111,7 @@ export const methodEn: MethodCopy = {
 		gapsCountNone: "No open data gaps are currently recorded for the published period.",
 		unresolvedLine: "For {count} elections, district figures exist but cannot be assigned unambiguously to places.",
 		unresolvedOne: "For 1 election, district figures exist but cannot be assigned unambiguously to places.",
-		linkGapsLabel: "All named gaps under “All elections”",
-		linkUnresolvedLabel: "Elections without place assignment under “Places”",
+		linkGapsLabel: "All named gaps under “Elections”",
 		linkDirectVotesLabel: "Direct votes and unknown outcomes under “Direct votes”",
 	},
 	independent: {

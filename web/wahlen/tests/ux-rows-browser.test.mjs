@@ -71,6 +71,7 @@ test("Req 2, 4, 5, 6 & M2: Invented 2-area (Nordland + Republik) & 0-area fixtur
 		const partyRows = document.querySelector("[data-party-rows]");
 		const strip = document.querySelector("[data-places-strip]");
 		const basisTexts = [...document.querySelectorAll("[data-counting-basis]")].map((el) => el.textContent);
+		const allianceNotes = [...document.querySelectorAll("[data-basis-alliance-note]")].map((el) => el.textContent);
 		const refMarks = partyRows.querySelectorAll("[data-ref-mark]").length;
 		const triangles = partyRows.querySelectorAll('[data-ref-shape="triangle"]').length;
 		const diamonds = partyRows.querySelectorAll('[data-ref-shape="diamond"]').length;
@@ -88,8 +89,9 @@ test("Req 2, 4, 5, 6 & M2: Invented 2-area (Nordland + Republik) & 0-area fixtur
 		return {
 			hasNordland: text.includes("Nordland"),
 			hasRepublik: text.includes("Republik"),
-			hasAllianceInBasis: basisTexts.some((t) => t.includes("CDU/CSU")),
-			stripBasisMentionsBothAreas: (basisTexts[1] ?? "").includes("Nordland") && (basisTexts[1] ?? "").includes("Republik"),
+			basisCount: basisTexts.length,
+			hasAllianceInBasis: allianceNotes.some((t) => t.includes("CDU/CSU")),
+			stripBasisMentionsBothAreas: (basisTexts[0] ?? "").includes("Nordland") && (basisTexts[0] ?? "").includes("Republik"),
 			refMarks,
 			triangles,
 			diamonds,

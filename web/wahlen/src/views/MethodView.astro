@@ -84,6 +84,33 @@ const trailItems = [
 							)}
 						</p>
 					)}
+					{section.unresolvedElections && section.unresolvedElections.length > 0 && (
+						<div id="unresolved-heading" class="wa-method-unresolved" data-unresolved-places>
+							<h3 class="wa-method-subhead">{t.places.unresolvedHeading}</h3>
+							<p class="wa-method-body">
+								<TermText segments={annotateTextWithTerms(t.places.unresolvedLead, tracker)} />
+							</p>
+							<ul class="wa-method-unresolved-list">
+								{section.unresolvedElections.map((item) => (
+									<li class="wa-method-unresolved-item" data-unresolved-row={item.slug}>
+										<div class="wa-method-unresolved-head">
+											{item.href ? (
+												<a class="text-link" href={item.href}>
+													{item.title}
+												</a>
+											) : (
+												<strong>{item.title}</strong>
+											)}
+											{item.dateLabel && <span class="wa-method-unresolved-date">{item.dateLabel}</span>}
+										</div>
+										<p class="wa-method-unresolved-reason">
+											<TermText segments={annotateTextWithTerms(item.reason, tracker)} />
+										</p>
+									</li>
+								))}
+							</ul>
+						</div>
+					)}
 					{section.links.length > 0 && (
 						<div class="wa-method-examples">
 							<p class="wa-method-examples-label">{m.exampleLinkPrefix}</p>
@@ -180,6 +207,58 @@ const trailItems = [
 	display: grid;
 	gap: 0.15rem;
 	padding-block-start: 0.25rem;
+}
+
+.wa-method-unresolved {
+	display: grid;
+	gap: 0.45rem;
+	padding-top: 0.25rem;
+}
+
+.wa-method-subhead {
+	margin: 0;
+	font-size: 1rem;
+	font-weight: 640;
+	color: var(--ink);
+}
+
+.wa-method-unresolved-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.55rem;
+}
+
+.wa-method-unresolved-item {
+	display: grid;
+	gap: 0.15rem;
+	padding-bottom: 0.55rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.wa-method-unresolved-item:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.wa-method-unresolved-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 0.7rem;
+}
+
+.wa-method-unresolved-date {
+	font-size: 0.84rem;
+	color: var(--muted);
+}
+
+.wa-method-unresolved-reason {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	line-height: 1.5;
 }
 
 .wa-method-examples-label {

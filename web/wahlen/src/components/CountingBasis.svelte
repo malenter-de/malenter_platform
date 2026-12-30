@@ -1,7 +1,7 @@
 <script lang="ts">
-// Unified counting-basis line placed directly above every result picture and
-// places strip (Concept 3.8 & 3.9). Native <details> works without JavaScript
-// and opens automatically in print via global.css.
+// Unified counting-basis exception disclosure (Concept §5 & P1 Req 5).
+// Silent when all votes are counted normally; surfaces an exception at most
+// once per page with native <details> (zero JS, opens in print via global.css).
 
 import type { CountingBasisModel } from "../lib/counting-basis.ts";
 import TermText from "./TermText.svelte";
@@ -13,19 +13,33 @@ interface Props {
 const { model }: Props = $props();
 </script>
 
-<details class="wa-basis" data-counting-basis={model.kind} data-raw-basis={model.basis}>
-	<summary class="wa-basis-summary">
-		<span>{model.prefix} <strong>{model.shortLabel}</strong></span>
-		<span class="wa-basis-toggle">{model.toggleLabel}</span>
-	</summary>
-	<div class="wa-basis-body">
-		<p>
-			{#if model.explanationSegments}
-				<TermText segments={model.explanationSegments} />
-			{:else}
-				{model.explanation}
-			{/if}
-		</p>
+{#if model.visible}
+	<details class="wa-basis" data-counting-basis={model.kind} data-raw-basis={model.basis}>
+		<summary class="wa-basis-summary">
+			<strong>{model.summaryText}</strong>
+			<span class="wa-basis-toggle">{model.toggleLabel}</span>
+		</summary>
+		<div class="wa-basis-body">
+			<p>
+				{#if model.explanationSegments}
+					<TermText segments={model.explanationSegments} />
+				{:else}
+					{model.explanation}
+				{/if}
+			</p>
+			{#each model.extraNotes as note, idx (idx)}
+				<p data-basis-alliance-note>
+					{#if note.segments}
+						<TermText segments={note.segments} />
+					{:else}
+						{note.text}
+					{/if}
+				</p>
+			{/each}
+		</div>
+	</details>
+{:else if model.extraNotes.length > 0}
+	<div class="wa-basis-notes">
 		{#each model.extraNotes as note, idx (idx)}
 			<p data-basis-alliance-note>
 				{#if note.segments}
@@ -36,13 +50,25 @@ const { model }: Props = $props();
 			</p>
 		{/each}
 	</div>
-</details>
+{/if}
 
 <style>
-.wa-basis {
+.wa-basis,
+.wa-basis-notes {
 	font-size: 0.86rem;
 	color: var(--muted);
 	line-height: 1.5;
+	min-width: 0;
+}
+
+.wa-basis-notes {
+	display: grid;
+	gap: 0.25rem;
+	max-width: 64ch;
+}
+
+.wa-basis-notes p {
+	margin: 0;
 }
 
 .wa-basis-summary {
@@ -84,6 +110,7 @@ const { model }: Props = $props();
 
 .wa-basis-body p {
 	margin: 0;
+	overflow-wrap: anywhere;
 }
 
 @media print {

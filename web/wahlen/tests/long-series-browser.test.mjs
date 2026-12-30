@@ -170,10 +170,10 @@ test("Review 2 L5: 16-council build folds older councils and renders all 16 stri
 				overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
 			};
 		})()`);
-		assert.equal(audit.hasFold, true, `16-council page @ ${width}px must fold older councils`);
+		assert.equal(audit.hasFold, true, `15-earlier-council page @ ${width}px must fold older councils`);
 		assert.equal(audit.closedVisible, 8, `Expected 8 visible strips before fold @ ${width}px`);
-		assert.equal(audit.foldedCount, 8, `Expected 8 folded strips @ ${width}px`);
-		assert.equal(audit.totalStrips, 16, `Expected 16 total strips when fold opened @ ${width}px`);
+		assert.equal(audit.foldedCount, 7, `Expected 7 folded earlier strips @ ${width}px`);
+		assert.equal(audit.totalStrips, 15, `Expected 15 earlier strips when fold opened @ ${width}px`);
 		assert.equal(audit.badStrips, 0, `Opened 16 council strips @ ${width}px must not clip`);
 		assert.equal(audit.overflow, false, `Opened 16 council strips @ ${width}px must not overflow page`);
 	}

@@ -1,8 +1,8 @@
 // Pure view models for the municipal council page (/gemeindevertretung/,
 // /en/municipal-council/) and election seat summaries. Performs zero arithmetic
-// and zero name-joining: every seat count, majority threshold, date and link
-// comes straight from the read API, and every party keeps its deterministic
-// MarkerShape from trend-marker-shapes.ts.
+// and zero name-joining: every seat count, seat change, majority threshold,
+// date and link comes straight from the read API, and every party keeps its
+// deterministic MarkerShape from trend-marker-shapes.ts.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -11,11 +11,12 @@ import type { Catalogue, Council, History, Party, Seats } from "./api/client.ts"
 import type { MarkerShape } from "./chart-types.ts";
 import type {
 	CouncilChangeRow,
-	CouncilCompareRow,
-	CouncilCompareTable,
+	CouncilLegendItem,
+	CouncilLostGroup,
 	CouncilMemberGroup,
 	CouncilMemberItem,
 	CouncilSeatRow,
+	CouncilSourceLink,
 	CouncilStripItem,
 	CouncilViewModel,
 	ElsewhereCard,
@@ -123,6 +124,30 @@ export function formatSeatGroupWords(group: Seats["groups"][number], locale: Loc
 	return fill(te.seatPlain, { name: group.name, seats: seatsWord });
 }
 
+function formatSeatChangeText(
+	seatChange: number | null | undefined,
+	previousYear: string | null,
+	locale: Locale,
+): string | null {
+	if (seatChange === null || seatChange === undefined) return null;
+	const c = copy[locale].council;
+	if (seatChange === 0) {
+		return previousYear ? fill(c.seatChangeSame, { year: previousYear }) : c.seatChangeSamePlain;
+	}
+	if (seatChange > 0) {
+		const count = formatCount(seatChange, locale);
+		return previousYear
+			? fill(c.seatChangeMore, { count, year: previousYear })
+			: fill(c.seatChangeMorePlain, { count });
+	}
+	// Avoid unary minus / Math.abs (zero-arithmetic invariant): strip leading "-".
+	const absDigits = String(seatChange).slice(1);
+	const count = formatCount(Number(absDigits), locale);
+	return previousYear
+		? fill(c.seatChangeFewer, { count, year: previousYear })
+		: fill(c.seatChangeFewerPlain, { count });
+}
+
 function buildCouncilSeatsCsv(council: Council, locale: Locale): { href: string; fileName: string } {
 	const t = copy[locale].election;
 	const hasDirect = council.seats.groups.some((g) => g.direct_seats !== null);
@@ -131,88 +156,6 @@ function buildCouncilSeatsCsv(council: Council, locale: Locale): { href: string;
 	const csv = serializeCsv({ headers, rows });
 	const fileName = locale === "de" ? "gemeindevertretung-sitze.csv" : "municipal-council-seats.csv";
 	return { href: csvDataHref(csv), fileName };
-}
-
-function buildCompareTable(params: {
-	readonly council: Council;
-	readonly currentYear: string;
-	readonly partyMap: ReadonlyMap<string, Party>;
-	readonly shapeByKey: ReadonlyMap<string, MarkerShape>;
-	readonly locale: Locale;
-}): CouncilCompareTable {
-	const { council, currentYear, partyMap, shapeByKey, locale } = params;
-	const c = copy[locale].council;
-	const previous = council.earlier[0] ?? null;
-	const previousYear = previous ? isoYear(previous.date) : null;
-	const prevHasUnseparated = previous ? previous.seats.groups.some((g) => g.party_key === null) : false;
-
-	const prevByPartyKey = new Map<string, Seats["groups"][number]>();
-	if (previous) {
-		for (const g of previous.seats.groups) {
-			if (g.party_key !== null && !prevByPartyKey.has(g.party_key)) {
-				prevByPartyKey.set(g.party_key, g);
-			}
-		}
-	}
-
-	const matchedPrevKeys = new Set<string>();
-	const rows: CouncilCompareRow[] = council.seats.groups.map((group) => {
-		const key = stableGroupKey(group);
-		const prevMatch = group.party_key !== null ? (prevByPartyKey.get(group.party_key) ?? null) : null;
-		if (prevMatch && group.party_key !== null) {
-			matchedPrevKeys.add(group.party_key);
-		}
-
-		const previousSeats = prevMatch ? prevMatch.seats : null;
-		const previousIsNotStated =
-			previous !== null && prevMatch === null && (group.party_key === null || prevHasUnseparated);
-		const previousLabel = !previous
-			? ""
-			: prevMatch
-				? formatCount(prevMatch.seats, locale)
-				: previousIsNotStated
-					? "–"
-					: c.noSeat;
-
-		return {
-			name: group.name,
-			colourClass: resolvePartyColourClass(group.party_key, partyMap),
-			shape: shapeByKey.get(key) ?? null,
-			currentSeats: group.seats,
-			currentLabel: formatCount(group.seats, locale),
-			currentIsNotStated: false,
-			previousSeats,
-			previousLabel,
-			previousIsNotStated,
-		};
-	});
-
-	if (previous) {
-		for (const prevGroup of previous.seats.groups) {
-			if (prevGroup.party_key !== null && matchedPrevKeys.has(prevGroup.party_key)) continue;
-			const key = stableGroupKey(prevGroup);
-			const currentIsNotStated = prevGroup.party_key === null;
-			rows.push({
-				name: prevGroup.name,
-				colourClass: resolvePartyColourClass(prevGroup.party_key, partyMap),
-				shape: shapeByKey.get(key) ?? null,
-				currentSeats: currentIsNotStated ? null : 0,
-				currentLabel: currentIsNotStated ? "–" : c.noSeat,
-				currentIsNotStated,
-				previousSeats: prevGroup.seats,
-				previousLabel: formatCount(prevGroup.seats, locale),
-				previousIsNotStated: false,
-			});
-		}
-	}
-
-	return {
-		currentYear,
-		previousYear,
-		currentTotal: council.seats.total,
-		previousTotal: previous ? previous.seats.total : null,
-		rows,
-	};
 }
 
 /** Build the complete view model for the council page from frozen answers. */
@@ -233,9 +176,8 @@ export function buildCouncilViewModel(
 	const baseElection = electionsBySlug.get(council.election) ?? null;
 	const electionDateIso = baseElection?.date ?? null;
 	const electionDateFormatted = electionDateIso ? formatIsoDate(electionDateIso, locale) : null;
-	const electionYear = electionDateIso
-		? isoYear(electionDateIso)
-		: (council.election.match(/\d{4}/)?.[0] ?? isoYear(council.as_of));
+	const previous = council.earlier[0] ?? null;
+	const previousYear = previous ? isoYear(previous.date) : null;
 
 	// Collect all groups across current + earlier councils so every group keeps one stable mark.
 	const allCouncilGroups = [...council.seats.groups, ...council.earlier.flatMap((entry) => entry.seats.groups)];
@@ -265,41 +207,49 @@ export function buildCouncilViewModel(
 		return {
 			name: group.name,
 			seats: group.seats,
+			seatsText: formatCount(group.seats, locale),
+			changeText: formatSeatChangeText(group.seat_change, previousYear, locale),
 			colourClass,
 			shape,
 		};
 	});
 
-	const compareTable = buildCompareTable({ council, currentYear: electionYear, partyMap, shapeByKey, locale });
+	// Groups present in the previous council that hold no seat in the current one.
+	const currentPartyKeys = new Set(council.seats.groups.map((g) => g.party_key).filter((k): k is string => k !== null));
+	const lostAllSeats: CouncilLostGroup[] = [];
+	if (previous) {
+		for (const prevGroup of previous.seats.groups) {
+			if (prevGroup.party_key === null || currentPartyKeys.has(prevGroup.party_key)) continue;
+			const key = stableGroupKey(prevGroup);
+			const seatsWord =
+				prevGroup.seats === 1
+					? t.election.seatSingular
+					: fill(t.election.seatPlural, { count: formatCount(prevGroup.seats, locale) });
+			lostAllSeats.push({
+				name: prevGroup.name,
+				seatsText: seatsWord,
+				colourClass: resolvePartyColourClass(prevGroup.party_key, partyMap),
+				shape: shapeByKey.get(key) ?? "circle",
+			});
+		}
+	}
+
 	const seatsCsv = buildCouncilSeatsCsv(council, locale);
 
-	// All councils (current + earlier) as proportional seat strips.
-	const rawCouncils = [
-		{
-			id: `current:${council.election}`,
-			isCurrent: true,
-			electionSlug: council.election,
-			electionHref: baseElection ? electionPath(locale, baseElection.slug) : null,
-			year: electionYear,
-			seats: council.seats,
-			sourceUrl: null as string | null,
-		},
-		...council.earlier.map((entry) => {
-			const ref = electionsBySlug.get(entry.election);
-			return {
-				id: `earlier:${entry.election}`,
-				isCurrent: false,
-				electionSlug: entry.election,
-				electionHref: ref ? electionPath(locale, ref.slug) : null,
-				year: isoYear(entry.date),
-				seats: entry.seats,
-				sourceUrl: entry.source_url,
-			};
-		}),
-	];
+	// Earlier councils ONLY (never repeat the current council in the strips).
+	const rawEarlier = council.earlier.map((entry) => {
+		const ref = electionsBySlug.get(entry.election);
+		return {
+			id: `earlier:${entry.election}`,
+			electionHref: ref ? electionPath(locale, ref.slug) : null,
+			year: isoYear(entry.date),
+			seats: entry.seats,
+			sourceUrl: entry.source_url,
+		};
+	});
 
 	const stripLayouts: readonly SeatStripLayout[] = computeSeatStripLayouts(
-		rawCouncils.map((rc) => ({
+		rawEarlier.map((rc) => ({
 			id: rc.id,
 			total: rc.seats.total,
 			majority: rc.seats.majority,
@@ -311,54 +261,86 @@ export function buildCouncilViewModel(
 	);
 	const stripLayoutById = new Map(stripLayouts.map((l) => [l.id, l]));
 
-	const strips: CouncilStripItem[] = rawCouncils.map((rc) => {
+	const earlierSources: CouncilSourceLink[] = [];
+	const earlierLegend: CouncilLegendItem[] = [];
+	const seenLegendKeys = new Set<string>();
+
+	const earlierStrips: CouncilStripItem[] = rawEarlier.map((rc) => {
 		const lay = stripLayoutById.get(rc.id);
-		const sourceHost = rc.sourceUrl ? urlHost(rc.sourceUrl) : null;
-		const sourceLabel =
-			rc.sourceUrl && sourceHost
-				? formatSourceLinkLabel(rc.sourceUrl, locale, fill(c.earlierSourceLink, { year: rc.year, host: sourceHost }))
-				: null;
+		if (rc.sourceUrl) {
+			const sourceHost = urlHost(rc.sourceUrl);
+			const label = formatSourceLinkLabel(
+				rc.sourceUrl,
+				locale,
+				fill(c.earlierSourceLink, { year: rc.year, host: sourceHost }),
+			);
+			earlierSources.push({
+				url: rc.sourceUrl,
+				label,
+				aria: isArchiveHost(sourceHost) ? `${label}: ${rc.year}` : undefined,
+			});
+		}
+		const groups = rc.seats.groups.map((g) => {
+			const key = stableGroupKey(g);
+			const colourClass = resolvePartyColourClass(g.party_key, partyMap);
+			const shape = shapeByKey.get(key) ?? "circle";
+			if (!seenLegendKeys.has(key)) {
+				seenLegendKeys.add(key);
+				earlierLegend.push({ name: g.name, colourClass, shape });
+			}
+			return {
+				name: g.name,
+				seats: g.seats,
+				colourClass,
+				isNeutral: colourClass === "party-neutral",
+				shape,
+			};
+		});
 		return {
-			isCurrent: rc.isCurrent,
 			electionHref: rc.electionHref,
 			year: rc.year,
 			total: rc.seats.total,
 			majority: rc.seats.majority,
 			widthPct: lay?.widthPct ?? 100,
 			majorityLeftPct: lay?.majorityLeftPct ?? 50,
-			sourceUrl: rc.sourceUrl,
-			sourceLabel,
-			sourceAria: sourceLabel && sourceHost && isArchiveHost(sourceHost) ? `${sourceLabel}: ${rc.year}` : undefined,
-			groups: rc.seats.groups.map((g) => {
-				const key = stableGroupKey(g);
-				const colourClass = resolvePartyColourClass(g.party_key, partyMap);
-				return {
-					name: g.name,
-					seats: g.seats,
-					colourClass,
-					isNeutral: colourClass === "party-neutral",
-					shape: shapeByKey.get(key) ?? "circle",
-				};
-			}),
+			groups,
 		};
 	});
 
-	// Concept 3.7: from nine councils on, older ones fold.
-	const visibleStrips = strips.slice(0, 8);
-	const foldedStrips = strips.slice(8);
-	const earliestCouncilYear = strips.at(-1)?.year ?? electionYear;
+	// From nine earlier councils on, older ones fold.
+	const visibleStrips = earlierStrips.slice(0, 8);
+	const foldedStrips = earlierStrips.slice(8);
+	const earliestCouncilYear = earlierStrips.at(-1)?.year ?? null;
 
-	// Members grouped strictly by council.seats.groups order (never joining by arbitrary names).
+	// Build change rows and match dated changes into the current members list.
+	const matchedChangeIndices = new Set<number>();
 	const membersByGroupName = new Map<string, CouncilMemberItem[]>();
 	for (const member of council.members) {
+		let matchedChangeIdx = -1;
+		for (const [idx, ch] of council.changes.entries()) {
+			if (matchedChangeIndices.has(idx) || ch.group !== member.group) continue;
+			const sameDate = ch.date !== null && member.since !== null && ch.date === member.since;
+			const sameNotice = ch.source_url !== null && member.since_url !== null && ch.source_url === member.since_url;
+			if (sameDate || sameNotice) {
+				matchedChangeIdx = idx;
+				break;
+			}
+		}
+		const matchedChange = matchedChangeIdx >= 0 ? council.changes[matchedChangeIdx] : null;
+		if (matchedChangeIdx >= 0) matchedChangeIndices.add(matchedChangeIdx);
+
+		const sinceIso = member.since ?? matchedChange?.date ?? null;
+		const sinceFormatted = sinceIso ? formatIsoDate(sinceIso, locale) : null;
 		const item: CouncilMemberItem = {
 			name: member.name,
 			role: member.role ? member.role[locale] : null,
-			sinceFormatted: member.since ? formatIsoDate(member.since, locale) : null,
-			sinceIso: member.since,
-			sinceUrl: member.since_url,
-			sinceIsElectionDay: Boolean(electionDateIso && member.since === electionDateIso),
-			sinceMissing: member.since === null,
+			sinceFormatted,
+			sinceIso,
+			sinceUrl: member.since_url ?? matchedChange?.source_url ?? null,
+			sinceIsElectionDay: Boolean(electionDateIso && sinceIso === electionDateIso),
+			sinceMissing: sinceIso === null,
+			isReplacement: matchedChange !== null || Boolean(sinceIso && electionDateIso && sinceIso !== electionDateIso),
+			replacementNote: matchedChange?.note ? matchedChange.note[locale] : null,
 			profileUrl: member.profile_url,
 		};
 		const list = membersByGroupName.get(member.group) ?? [];
@@ -366,41 +348,13 @@ export function buildCouncilViewModel(
 		membersByGroupName.set(member.group, list);
 	}
 
-	const memberGroups: CouncilMemberGroup[] = [];
-	const placedGroups = new Set<string>();
-	for (const row of seatRows) {
-		const groupMembers = membersByGroupName.get(row.name) ?? [];
-		placedGroups.add(row.name);
-		if (groupMembers.length === 0) continue;
-		const seatsLabel =
-			row.seats === 1 ? c.groupSeatsSingular : fill(c.groupSeatsPlural, { count: formatCount(row.seats, locale) });
-		memberGroups.push({
-			name: row.name,
-			seatsLabel,
-			colourClass: row.colourClass,
-			shape: row.shape,
-			members: groupMembers,
-		});
-	}
-	for (const [groupName, groupMembers] of membersByGroupName.entries()) {
-		if (placedGroups.has(groupName)) continue;
-		memberGroups.push({
-			name: groupName,
-			seatsLabel: null,
-			colourClass: "party-neutral",
-			shape: null,
-			members: groupMembers,
-		});
-	}
-
-	const firstProfile = council.members.find((m) => m.profile_url !== null)?.profile_url ?? null;
-	const memberProfileHost = firstProfile ? urlHost(firstProfile) : urlHost(council.source_url);
-
-	const changes: CouncilChangeRow[] = council.changes.map((change) => {
+	const remainingChangesByGroup = new Map<string, CouncilChangeRow[]>();
+	for (const [idx, change] of council.changes.entries()) {
+		if (matchedChangeIndices.has(idx)) continue;
 		const dateFormatted = change.date ? formatIsoDate(change.date, locale) : null;
-		const sourceHost = change.source_url ? urlHost(change.source_url) : null;
+		const changeHost = change.source_url ? urlHost(change.source_url) : null;
 		const noticeLabel =
-			change.source_url && sourceHost ? formatSourceLinkLabel(change.source_url, locale, c.changeNoticeWord) : null;
+			change.source_url && changeHost ? formatSourceLinkLabel(change.source_url, locale, c.changeNoticeWord) : null;
 		const noticeAria = noticeLabel
 			? fill(c.changeNoticeAria, {
 					label: noticeLabel,
@@ -408,7 +362,7 @@ export function buildCouncilViewModel(
 					group: change.group,
 				})
 			: null;
-		return {
+		const row: CouncilChangeRow = {
 			dateFormatted,
 			dateIso: change.date,
 			group: change.group,
@@ -417,7 +371,49 @@ export function buildCouncilViewModel(
 			noticeAria,
 			note: change.note ? change.note[locale] : null,
 		};
-	});
+		const list = remainingChangesByGroup.get(change.group) ?? [];
+		list.push(row);
+		remainingChangesByGroup.set(change.group, list);
+	}
+
+	const memberGroups: CouncilMemberGroup[] = [];
+	const placedGroups = new Set<string>();
+	for (const row of seatRows) {
+		const groupMembers = membersByGroupName.get(row.name) ?? [];
+		const groupOtherChanges = remainingChangesByGroup.get(row.name) ?? [];
+		placedGroups.add(row.name);
+		if (groupMembers.length === 0 && groupOtherChanges.length === 0) continue;
+		const seatsLabel =
+			row.seats === 1 ? c.groupSeatsSingular : fill(c.groupSeatsPlural, { count: formatCount(row.seats, locale) });
+		memberGroups.push({
+			name: row.name,
+			seatsLabel,
+			colourClass: row.colourClass,
+			shape: row.shape,
+			members: groupMembers,
+			otherChanges: groupOtherChanges,
+		});
+	}
+	for (const [groupName, groupMembers] of membersByGroupName.entries()) {
+		if (placedGroups.has(groupName)) continue;
+		placedGroups.add(groupName);
+		memberGroups.push({
+			name: groupName,
+			seatsLabel: null,
+			colourClass: "party-neutral",
+			shape: null,
+			members: groupMembers,
+			otherChanges: remainingChangesByGroup.get(groupName) ?? [],
+		});
+	}
+	const unmatchedChanges: CouncilChangeRow[] = [];
+	for (const [groupName, list] of remainingChangesByGroup.entries()) {
+		if (placedGroups.has(groupName)) continue;
+		unmatchedChanges.push(...list);
+	}
+
+	const firstProfile = council.members.find((m) => m.profile_url !== null)?.profile_url ?? null;
+	const memberProfileHost = firstProfile ? urlHost(firstProfile) : urlHost(council.source_url);
 
 	const elsewhere: ElsewhereCard[] = council.elsewhere.map((item) => {
 		const host = urlHost(item.url);
@@ -434,6 +430,7 @@ export function buildCouncilViewModel(
 	});
 
 	const sourceHost = urlHost(council.source_url);
+	const sourceHosts = [...new Set([sourceHost, ...earlierSources.map((s) => urlHost(s.url))])];
 	const sentence = buildCouncilSentence({ seats: council.seats, locale, termTracker: options?.termTracker });
 
 	return {
@@ -441,25 +438,29 @@ export function buildCouncilViewModel(
 		sentence,
 		electionDateFormatted,
 		asOfFormatted: formatIsoDate(council.as_of, locale),
+		previousYear,
 		sourceUrl: council.source_url,
 		sourceHost,
 		sourceOpenLabel: formatSourceLinkLabel(council.source_url, locale, fill(c.sourceOpenLink, { host: sourceHost })),
+		sourceHosts,
+		earlierSources,
 		electionTitle: baseElection ? baseElection.title[locale] : null,
 		electionHref: baseElection ? electionPath(locale, baseElection.slug) : null,
 		hemicycle,
 		seatsTotal: council.seats.total,
 		seatsMajority: council.seats.majority,
 		seatRows,
-		compareTable,
+		lostAllSeats,
 		seatsCsvHref: seatsCsv.href,
 		seatsCsvFileName: seatsCsv.fileName,
-		strips,
+		earlierStrips,
 		visibleStrips,
 		foldedStrips,
+		earlierLegend,
 		earliestCouncilYear,
 		memberGroups,
+		unmatchedChanges,
 		memberProfileHost,
-		changes,
 		elsewhere,
 	};
 }

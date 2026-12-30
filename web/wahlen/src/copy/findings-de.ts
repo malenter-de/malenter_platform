@@ -5,25 +5,28 @@
 
 export const findingsDe = {
 	basis: {
-		prefix: "Gezählt:",
-		whatDoesItMean: "Was heißt das?",
-		labelAll: "alle Stimmen",
-		labelBallotBox: "nur Urne",
-		labelUnknown: "Briefwahl unklar",
-		labelMixed: "gemischt",
-		textAll: "Alle gültigen Stimmen sind dabei: aus dem Wahllokal (Urne) und per Brief.",
-		textBallotBox:
-			"Gezählt sind nur die Stimmen aus dem Wahllokal (Urne). Die Briefwahl wurde für ganz {municipality} zusammen gezählt und lässt sich keinem Ort zuordnen. Darum steht hier auch für ganz {municipality} nur das Ergebnis an der Urne. Mit Briefwahl sieht das Gesamtergebnis anders aus.",
-		textBallotBoxWithRefs:
-			"Gezählt sind nur die Stimmen aus dem Wahllokal (Urne). Die Briefwahl wurde für ganz {municipality} zusammen gezählt und lässt sich keinem Ort zuordnen. Darum stehen hier auch für ganz {municipality} und für {references} nur die Ergebnisse an der Urne. Mit Briefwahl sieht das Gesamtergebnis anders aus.",
+		whyLabel: "Warum?",
+		summaryBallotBox: "Nur Stimmen aus dem Wahllokal.",
+		summaryWithoutPostal: "Ohne Briefwahl gezählt.",
+		summaryUnknown: "Briefwahl unklar.",
+		summaryMixedPlaces: "Briefwahl nicht überall dabei.",
+		summaryMixedElections: "Briefwahl nicht bei jeder Wahl dabei.",
+		textBallotBoxLead:
+			"Die Briefwahl wird für ganz {municipality} zusammen gezählt und lässt sich keinem einzelnen Ort zuordnen.",
+		textBallotBoxExample:
+			"Das macht einen Unterschied: In ganz {municipality} kam {party} im Wahllokal auf {ballotBoxShare}, mit Briefwahl auf {totalShare}.",
+		textBallotBoxDiffFallback: "Mit Briefwahl sieht das Gesamtergebnis anders aus.",
+		textBallotBoxTail: "Darum steht hier auch für ganz {municipality} nur das Ergebnis aus dem Wahllokal.",
+		textBallotBoxTailWithRefs:
+			"Darum stehen hier auch für ganz {municipality} und für {references} nur die Ergebnisse aus dem Wahllokal.",
 		textWithoutPostal:
-			"Gezählt sind nur die Stimmen aus dem Wahllokal (Urne). Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen.",
+			"Gezählt sind nur die Stimmen aus dem Wahllokal. Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen.",
 		textUnknown:
 			"Die amtliche Quelle gibt nicht an, ob Briefwahlstimmen enthalten sind. Ein Vergleich mit Wahlen anderer Zählgrundlage unterbleibt deshalb.",
 		textMixed:
-			"Einige Orte zählen nur an der Urne, andere zählen Urne und Brief zusammen. In der Tabelle darunter nennt jeder Ort seine eigene Zählgrundlage.",
+			"Manche Orte zählen nur im Wahllokal, andere zählen Wahllokal und Briefwahl zusammen. In der Tabelle darunter nennt jeder Ort seine eigene Grundlage.",
 		textMixedElections:
-			"Die Zählgrundlage wechselt zwischen den Wahlen: Einige zählen alle Stimmen, andere nur an der Urne oder lassen die Briefwahl unklar. Die Tabelle darunter nennt die Zählgrundlage für jede Wahl.",
+			"Einige Wahlen zählen alle Stimmen, andere nur im Wahllokal oder lassen die Briefwahl unklar. Die Tabelle darunter nennt die Grundlage für jede Wahl.",
 	},
 	sentences: {
 		listAnd: " und ",
@@ -124,9 +127,9 @@ export const findingsDe = {
 			"Veränderung zur Wahl davor in Prozentpunkten (Skala −{max} bis +{max}). Nach oben: dazugewonnen. Nach unten: verloren.",
 		changeNoBarNote: "Leerer Punkt: kein Vergleich für diese Wahl.",
 		legendOwn: "{area}",
-		legendMunicipality: "ganz {municipality}, gleich gezählt",
-		legendReference: "{area}, gleich gezählt",
-		legendReferenceWithAlias: "{area}, gleich gezählt ({aliases})",
+		legendMunicipality: "ganz {municipality}",
+		legendReference: "{area}",
+		legendReferenceWithAlias: "{area} ({aliases})",
 		legendAliasItem: "{own}: {ref}",
 		breaksLead: "Bruch in der Zeitreihe: Wo die Linie fehlt, darf man nicht vergleichen.",
 		turnoutMissingUnknown: "Die Quelle dieser Wahl gibt nicht an, ob Briefwahlstimmen enthalten sind.",
@@ -151,7 +154,6 @@ export const findingsDe = {
 			"{ended} früher angetretene Wahlvorschläge und 1 weiterer unter 5\u00A0% stehen in Tabelle und CSV-Datei.",
 		endedAndFolded:
 			"{ended} früher angetretene Wahlvorschläge und {folded} weitere unter 5\u00A0% stehen in Tabelle und CSV-Datei.",
-		allKindElectionsHeading: "Alle {kindsPlural}",
 		placeElectionsFold: "Alle {kindsPlural} in {place} ({count})",
 		placeAllElectionsFold: "Alle Wahlen in {place} ({count})",
 		placeMembershipFold: "Woraus {place} besteht, Jahr für Jahr",
@@ -187,8 +189,8 @@ export const findingsDe = {
 		foldedSummaryCountOnly: "Übrige: {count} weitere unter 5 %",
 		foldedSummarySingularCountOnly: "Übrige: 1 weiterer unter 5 %",
 		foldedAriaLabel: "Weitere Wahlvorschläge unter Übrige",
-		legendMunicipality: "ganz {municipality}, gleich gezählt",
-		legendReference: "{area}, gleich gezählt",
+		legendMunicipality: "ganz {municipality}",
+		legendReference: "{area}",
 		sparkScaleAxis: "0 bis {max}\u00A0%",
 		legendSparklineRef: "{area} im Verlauf",
 		legendSparklineRefWithAlias: "{area} im Verlauf ({aliases})",
@@ -217,7 +219,6 @@ export const findingsDe = {
 		homeFullResultWithPlaces: "Ganzes Ergebnis mit allen Orten",
 		placeAllPlacesLink: "Alle Orte bei dieser Wahl",
 		historySinceLink: "Verlauf seit {year}",
-		methodDetailsToggle: "Zählung und bestandene Prüfungen im Detail",
 	},
 };
 

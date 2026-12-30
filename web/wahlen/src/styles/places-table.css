@@ -139,6 +139,9 @@
 }
 
 .places-table .place-row-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
 	color: var(--blue);
 	font-weight: 600;
 	text-decoration-line: underline;

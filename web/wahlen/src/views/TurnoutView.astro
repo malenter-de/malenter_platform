@@ -43,7 +43,8 @@ const postalLeadSegments = annotateTextWithTerms(t.turnout.postalLead, termTrack
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
-	{ label: t.footer.links.turnout, href: turnoutPath(locale) },
+	...(publishedKinds.length > 0 ? [{ label: t.nav.history, href: historyPath(locale, publishedKinds[0]) }] : []),
+	{ label: t.turnout.navLabel, href: turnoutPath(locale) },
 ];
 const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPanels?.showControls);
 ---
@@ -56,8 +57,8 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 			<h1 class="display-xl">{heading}</h1>
 			{sentenceSegments.length > 0 ? (
 				<div class="turnout-sentences" data-turnout-sentences>
-					{sentenceSegments.map((segments) => (
-						<p class="wa-finding turnout-sentence">
+					{sentenceSegments.map((segments, idx) => (
+						<p class="wa-finding turnout-sentence" data-finding-key={`turnout-sentence:${idx}`}>
 							<TermText {segments} />
 						</p>
 					))}
@@ -70,6 +71,19 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 				)
 			)}
 		</div>
+
+		{publishedKinds.length > 0 && (
+			<nav class="kind-switch" aria-label={t.history.kindsNavLabel} data-turnout-kind-switch>
+				{publishedKinds.map((kind) => (
+					<a class="switch-pill" href={historyPath(locale, kind)}>
+						{t.kindsShort[kind]}
+					</a>
+				))}
+				<a class="switch-pill" href={turnoutPath(locale)} aria-current="page">
+					{t.turnout.navLabel}
+				</a>
+			</nav>
+		)}
 
 		<article class="chart-card arbo-surface" data-turnout-chart>
 			<h2 class="display-md">{t.turnout.turnoutHeading}</h2>
@@ -222,19 +236,6 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 						</p>
 					</div>
 				</details>
-
-				{publishedKinds.length > 0 && (
-					<div class="history-links-box">
-						<h2 class="history-links-title">{t.turnout.historyLinksHeading}</h2>
-						<nav class="kind-switch" aria-label={t.turnout.historyLinksHeading}>
-							{publishedKinds.map((kind) => (
-								<a class="switch-pill" href={historyPath(locale, kind)}>
-									{t.kindsShort[kind]}
-								</a>
-							))}
-						</nav>
-					</div>
-				)}
 			</section>
 		)}
 
@@ -287,19 +288,6 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 	gap: 0.4rem;
 }
 
-.history-links-box {
-	display: grid;
-	gap: 0.5rem;
-	padding-top: 0.4rem;
-}
-
-.history-links-title {
-	margin: 0;
-	font-size: 0.9rem;
-	font-weight: 620;
-	color: var(--muted);
-}
-
 .turnout-derived {
 	color: var(--area-text);
 	font-weight: 560;
@@ -322,11 +310,5 @@ const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPan
 
 .turnout-ref-prefix {
 	margin-inline-end: 0.35rem;
-}
-
-@media print {
-	.history-links-box {
-		display: none;
-	}
 }
 </style>

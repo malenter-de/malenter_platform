@@ -6,7 +6,6 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	buildMunicipalityPostalContext,
 	buildPlaceElectionRows,
 	buildPlaceMembershipRows,
 	buildPlacesOverview,
@@ -52,7 +51,7 @@ test("buildPlacesOverview preserves API order, entitled count, and readable dist
 });
 
 test("buildPlaceTrendModel splits unfolded/folded parties, pairs municipality on same basis, and preserves breaks", async () => {
-	const { catalogue, detailsBySlug, oberdorf, turnoutHistory } = await loadFixture();
+	const { catalogue, detailsBySlug, oberdorf } = await loadFixture();
 	const model = buildPlaceTrendModel({
 		placeDetail: oberdorf,
 		activeKind: "federal",
@@ -74,10 +73,6 @@ test("buildPlaceTrendModel splits unfolded/folded parties, pairs municipality on
 	const pt2021 = cdu.shareGeometry.ownPoints.find((pt) => pt.key === "bundestagswahl-2021");
 	assert.equal(pt2021?.joined, false);
 	assert.ok(model.breakReasons.some((b) => /Seefeld/.test(b.reason)));
-
-	const postalCtx = buildMunicipalityPostalContext(turnoutHistory, "federal", "de");
-	assert.match(postalCtx ?? "", /2017:.*18,0/);
-	assert.match(postalCtx ?? "", /2025:.*24,0/);
 });
 
 test("buildPlaceElectionRows and buildPlaceMembershipRows include ballot box, polling card, strongest three, and evidence", async () => {

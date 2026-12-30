@@ -250,7 +250,7 @@ test("PartyRows states: municipality mark only, reference mark only, both marks,
 	);
 	assert.match(
 		bothMarks.countingBasis.explanation,
-		/Erlenhagen und für Niedersachsen und Bundesgebiet nur die Ergebnisse an der Urne/,
+		/Erlenhagen und für Niedersachsen und Bundesgebiet nur die Ergebnisse aus dem Wahllokal/,
 	);
 	assert.equal(bothMarks.countingBasis.extraNotes.length, 1);
 });

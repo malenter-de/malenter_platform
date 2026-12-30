@@ -67,7 +67,7 @@ export const methodDe = {
 		pooledTurnout:
 			"Wer per Brief wählt, steht im Wählerverzeichnis seines Dorfes (Wahlberechtigte), wird aber im Briefwahlbezirk als wählend gezählt. Für das Dorf lässt sich deshalb keine echte Gesamt-Wahlbeteiligung berechnen – sie wäre künstlich zu niedrig. Stattdessen nennen wir den Urnenanteil und den Anteil der Wahlberechtigten mit Wahlschein.",
 		pooledYardstick:
-			"Da Briefwählerinnen und Briefwähler oft anders abstimmen als Menschen im Wahllokal, steht das Urnenergebnis eines Ortes immer neben dem Urnenergebnis der ganzen Gemeinde als Vergleichswert – niemals neben dem Gesamtergebnis mit Briefwahl.",
+			"Da Briefwählerinnen und Briefwähler oft anders abstimmen als Menschen im Wahllokal, steht das Urnenergebnis eines Ortes immer neben dem Urnenergebnis der ganzen Gemeinde als Vergleichswert – niemals neben dem Gesamtergebnis mit Briefwahl. Zählt eine Seite alle Stimmen (Wahllokal und Briefwahl zusammen), nennt sie das nicht jedes Mal extra; ein Hinweis erscheint nur bei Abweichungen. Jede Vergleichslinie auf dem Portal vergleicht Gebiete auf derselben Zählgrundlage.",
 		noPooledParagraph:
 			"In dieser Veröffentlichung werden Briefwahlstimmen in den Wahlbezirken mitgezählt oder zusammen mit dem Gesamtergebnis ausgewiesen; jede Zahl nennt ihre Zählgrundlage.",
 		withheldParagraph:
@@ -110,8 +110,7 @@ export const methodDe = {
 		gapsCountNone: "Für den veröffentlichten Zeitraum sind derzeit keine offenen Lücken verzeichnet.",
 		unresolvedLine: "Bei {count} Wahlen liegen Bezirksdaten vor, lassen sich aber keinem Ort eindeutig zuordnen.",
 		unresolvedOne: "Bei 1 Wahl liegen Bezirksdaten vor, lassen sich aber keinem Ort eindeutig zuordnen.",
-		linkGapsLabel: "Alle benannten Lücken unter „Alle Wahlen“",
-		linkUnresolvedLabel: "Wahlen ohne Ortszuordnung unter „Orte“",
+		linkGapsLabel: "Alle benannten Lücken unter „Wahlen“",
 		linkDirectVotesLabel: "Direkte Abstimmungen und offene Ergebnisse unter „Abstimmungen“",
 	},
 	independent: {
