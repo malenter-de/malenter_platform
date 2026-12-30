@@ -273,7 +273,6 @@ export const de = {
 		resultHeading: "Ergebnis",
 		navLabel: "Zwischen Wahlen wechseln",
 		allLink: "Alle Wahlen",
-		earlierCouncilsLink: "Frühere Gemeindevertretungen",
 		contestSwitchLabel: "Stimmart wählen",
 		votesPerVoterNote: "Jede wahlberechtigte Person hatte bis zu {count} Stimmen.",
 		votesUnit: "Stimmen",

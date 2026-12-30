@@ -29,16 +29,21 @@ export function resolveElectionHistoryLink(params: {
 	if (isSeatsOnly) {
 		if (kind === "municipal_council" && council) {
 			const slug = detail.election.slug;
+			let earliestDate = detail.election.date;
+			for (const entry of council.earlier) {
+				if (entry.date < earliestDate) earliestDate = entry.date;
+			}
+			const sinceLabel = fill(fr.historySinceLink, { year: isoYear(earliestDate) });
 			if (council.earlier.some((entry) => entry.election === slug)) {
 				return {
 					href: `${councilPath(locale)}#earlier-heading`,
-					label: t.election.earlierCouncilsLink,
+					label: sinceLabel,
 				};
 			}
 			if (council.election === slug) {
 				return {
 					href: `${councilPath(locale)}#council-seats-heading`,
-					label: t.election.earlierCouncilsLink,
+					label: sinceLabel,
 				};
 			}
 		}

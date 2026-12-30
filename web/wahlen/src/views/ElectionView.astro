@@ -1,14 +1,7 @@
 ---
-// Single election view rendered at `/wahl/<slug>/`, `/wahl/<slug>/<contest>/`,
-// `/en/election/<slug>/`, and `/en/election/<slug>/<contest>/` (Concept & P2).
-// Order:
-// 1. Date & municipality, title, single-line yearnav (prev · year · next · All since YYYY)
-// 2. Result card (card head with contest switch, exception basis disclosure,
-//    concise reading caveat if any, 4 FactTiles, PartyRows with native radio
-//    comparison, compact secondary polling-card/invalid line, fallback CSV)
-// 3. Seats (when present)
-// 4. Places card ONLY when results by place exist (no empty card!)
-// 5. Single source bar & fold (holding printed-report provenance notes + no-places line)
+// Single election view (`/wahl/<slug>/`, `/en/election/<slug>/` and contest routes):
+// header with single-line yearnav, result card (FactTiles + PartyRows), seats,
+// optional places card (omitted when absent), and single source fold.
 import ChartControlsScript from "../components/ChartControlsScript.astro";
 import CountingBasis from "../components/CountingBasis.svelte";
 import ElectionMethodSection from "../components/ElectionMethodSection.astro";
@@ -510,19 +503,20 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.25rem 0.75rem;
-	font-size: 0.92rem;
+	gap: 0.2rem clamp(0.45rem, 2.2vw, 0.75rem);
+	font-size: clamp(0.8125rem, 2.5vw, 0.92rem);
 }
 
 .yn-link,
 .yn-all {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.28rem;
+	gap: 0.24rem;
 	min-height: var(--arbo-target);
-	padding-inline: 0.15rem;
+	padding-inline: 0.1rem;
 	color: var(--blue);
 	font-weight: 580;
+	white-space: nowrap;
 	text-decoration-line: underline;
 	text-underline-offset: 0.2em;
 }
@@ -531,14 +525,13 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 .yn-all:hover {
 	color: var(--blue-hover);
 }
-
 .yn-cur {
 	font-weight: 700;
 	color: var(--ink);
+	white-space: nowrap;
 }
-
 .yn-all {
-	padding-inline-start: 0.75rem;
+	padding-inline-start: clamp(0.45rem, 2.2vw, 0.75rem);
 	border-inline-start: 1px solid var(--arbo-border-strong);
 }
 

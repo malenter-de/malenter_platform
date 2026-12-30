@@ -271,7 +271,6 @@ export const en: Copy = {
 		resultHeading: "Result",
 		navLabel: "Switch between elections",
 		allLink: "All elections",
-		earlierCouncilsLink: "Earlier municipal councils",
 		contestSwitchLabel: "Choose vote type",
 		votesPerVoterNote: "Each entitled voter could cast up to {count} votes.",
 		votesUnit: "votes",
