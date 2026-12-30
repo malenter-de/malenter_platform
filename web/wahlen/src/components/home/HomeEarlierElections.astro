@@ -4,7 +4,6 @@
 // falling back to the next three elections when only one kind exists.
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionRef } from "../../lib/api/client.ts";
-import { formatCount, formatPercent } from "../../lib/format.ts";
 import { electionPath, electionsPath } from "../../lib/pages.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "../../lib/terms.ts";
 import { buildStrongestThree, pickLeadingContest } from "../../lib/view-models.ts";
@@ -38,20 +37,6 @@ const otherElections = shownRefs.map((ref) => {
 	const detail = detailsBySlug.get(ref.slug);
 	const leading = detail ? pickLeadingContest(detail) : null;
 	const basisNote = leading && leading.turnout.basis !== "all" ? t.basisShort[leading.turnout.basis] : null;
-	let turnoutLine: string | null = null;
-	if (leading) {
-		const to = leading.turnout;
-		if (to.basis === "all") {
-			const of100 = leading.findings?.turnout_of_100 ?? null;
-			if (of100 !== null) {
-				turnoutLine = fill(fr.homeOtherTurnoutOf100, { count: formatCount(of100, locale) });
-			} else if (to.turnout_percent !== null) {
-				turnoutLine = fill(fr.homeOtherTurnoutPercent, { percent: formatPercent(to.turnout_percent, locale) });
-			}
-		} else if ((to.basis === "ballot_box" || to.basis === "without_postal") && to.ballot_box_percent !== null) {
-			turnoutLine = fill(fr.homeOtherTurnoutBallotBox, { percent: formatPercent(to.ballot_box_percent, locale) });
-		}
-	}
 	return {
 		ref,
 		href: electionPath(locale, ref.slug),
@@ -59,7 +44,6 @@ const otherElections = shownRefs.map((ref) => {
 		seatsTotal: detail?.seats?.total ?? null,
 		basisNote,
 		basisSegments: basisNote && termTracker ? annotateTextWithTerms(basisNote, termTracker) : undefined,
-		turnoutLine,
 	};
 });
 ---
@@ -92,11 +76,6 @@ const otherElections = shownRefs.map((ref) => {
 							<span class="other-meta">{fill(t.home.seatsSummary, { total: item.seatsTotal })}</span>
 						) : null}
 					</p>
-					{item.turnoutLine && (
-						<p class="other-turnout tnum" data-earlier-turnout>
-							{item.turnoutLine}
-						</p>
-					)}
 				</li>
 			))}
 		</ul>
@@ -136,24 +115,10 @@ const otherElections = shownRefs.map((ref) => {
 	gap: 0.1rem;
 }
 
-.other-turnout {
-	display: none;
-	margin: 0;
-	font-size: 0.78rem;
-	color: var(--muted);
-	line-height: 1.25;
-}
-
 @media (min-width: 60rem) {
-	.other-list {
-		justify-content: space-between;
-	}
 	.other-row {
 		padding-block: 0.52rem;
 		gap: 0.16rem;
-	}
-	.other-turnout {
-		display: block;
 	}
 }
 

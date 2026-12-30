@@ -450,13 +450,12 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 			assert.deepEqual(colonCheck.bad, [], `${route}: no stray space before colon in method check notes`);
 		}
 
-		// Decisions #4 / Review 2 L2: at 1280px, each entry in "Die letzten anderen Wahlen"
-		// shows how many voted (with ballot-box wording where that is the basis), hidden on phone,
-		// and no Start card has a vertical blank stretch > 48 px.
+		// At 1280px, no Start card has a vertical blank stretch > 48 px, and
+		// "Weitere Wahlen" does not duplicate the turnout card's figures (M3).
 		await browser.setViewport(1280, 900);
-		for (const [route, fullPhrase, bbPhrase, forbiddenWord] of [
-			["/", "von 100 haben gewählt", "im Wahllokal", "Wahlbeteiligung"],
-			["/en/", "in 100 voted", "polling station", "turnout"],
+		for (const [route, of100Re] of [
+			["/", /\b\d+\s+von\s+100\b/],
+			["/en/", /\b\d+\s+in\s+100\b/],
 		]) {
 			await browser.goto(`${synServer.origin}${route}`);
 			const l2 = await browser.eval(`(() => {
@@ -478,7 +477,7 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 							if (q.width > 1 && q.height > 1) boxes.push([q.top, q.bottom]);
 						}
 					}
-					for (const el of c.querySelectorAll('svg,.pr-bar-track')) {
+					for (const el of c.querySelectorAll('svg,.pr-bar,.ht-bar')) {
 						const q = el.getBoundingClientRect();
 						if (q.height > 1) boxes.push([q.top, q.bottom]);
 					}
@@ -492,25 +491,13 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 					if (cr.bottom - end > max) max = cr.bottom - end;
 					return { sel, largestBlank: Math.round(max) };
 				});
-				const turnoutLines = [...document.querySelectorAll('[data-earlier-elections] [data-earlier-turnout]')]
-					.filter((el) => getComputedStyle(el).display !== 'none')
-					.map((el) => el.textContent.replace(/\\s+/g, ' ').trim());
-				return { blanks, turnoutLines };
+				const earlierText = document.querySelector('[data-earlier-elections]')?.innerText ?? '';
+				return { blanks, earlierText };
 			})()`);
-			assert.ok(
-				l2.turnoutLines.length >= 4,
-				`${route} @ 1280px: expected >= 4 visible turnout lines in other elections, got ${l2.turnoutLines.length}`,
-			);
-			assert.ok(
-				l2.turnoutLines.some((txt) => txt.includes(fullPhrase)),
-				`${route} @ 1280px: expected "${fullPhrase}" in ${JSON.stringify(l2.turnoutLines)}`,
-			);
-			const bbLine = l2.turnoutLines.find((txt) => txt.includes("51,4") || txt.includes("51.4"));
-			assert.ok(bbLine?.includes(bbPhrase), `${route} @ 1280px: ballot-box entry must say "${bbPhrase}"`);
-			assert.equal(
-				bbLine.toLowerCase().includes(forbiddenWord.toLowerCase()),
-				false,
-				`${route} @ 1280px: ballot-box entry must not say "${forbiddenWord}"`,
+			assert.doesNotMatch(
+				l2.earlierText,
+				of100Re,
+				`${route} @ 1280px: other elections must not repeat turnout figures`,
 			);
 			for (const b of l2.blanks) {
 				assert.ok(
@@ -519,14 +506,6 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 				);
 			}
 		}
-
-		// On phone (390px), the extra turnout lines inside "Die letzten anderen Wahlen" stay hidden.
-		await browser.setViewport(390, 900);
-		await browser.goto(`${synServer.origin}/`);
-		const phoneVisible = await browser.eval(
-			`[...document.querySelectorAll('[data-earlier-elections] [data-earlier-turnout]')].filter((el) => getComputedStyle(el).display !== 'none').length`,
-		);
-		assert.equal(phoneVisible, 0, "Phone (390px): extra turnout lines in other elections must stay hidden");
 	} finally {
 		if (synServer) await synServer.close();
 		await rm(tmpBase, { recursive: true, force: true });
