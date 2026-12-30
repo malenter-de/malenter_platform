@@ -153,6 +153,11 @@ def parse_prints_turnout_percent(mapping: Mapping[str, Any], *, ctx: str) -> boo
     return _opt_bool(mapping, "prints_turnout_percent", ctx=ctx)
 
 
+def parse_turnout_percent_reason(mapping: Mapping[str, Any], *, ctx: str) -> str | None:
+    """Read optional non-empty ``turnout_percent_reason`` string."""
+    return opt_str(mapping, "turnout_percent_reason", ctx=ctx)
+
+
 def parse_missing_reasons(mapping: Mapping[str, Any], *, ctx: str) -> dict[str, str]:
     """Read optional ``missing`` map ``{column_or_block: non_empty_reason}``."""
     raw = mapping.get("missing")
@@ -398,7 +403,7 @@ def validate_vote_counts(
     printed_percents: Any,
     prints_percents: bool = True,
     prints_turnout_percent: bool = True,
-    remarks: Sequence[str] = (),
+    turnout_percent_reason: str | None = None,
     missing: Mapping[str, str] | None = None,
     allow_proven_zero_roles: frozenset[str] = frozenset(),
     notes: list[ReadingNote] | None = None,
@@ -520,8 +525,8 @@ def validate_vote_counts(
         printed_percents,
         prints_percents=prints_percents,
         prints_turnout_percent=prints_turnout_percent,
+        turnout_percent_reason=turnout_percent_reason,
         is_postal_row=is_postal_row,
-        remarks=remarks,
         counts=counts,
         role_by_col=role_by_col,
         entitled=turnout.entitled,

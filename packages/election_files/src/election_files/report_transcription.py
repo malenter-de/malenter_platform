@@ -28,6 +28,7 @@ from election_files._report_transcription_checks import (
     parse_prints_turnout_percent,
     parse_report_meta,
     parse_str_list,
+    parse_turnout_percent_reason,
     req_mapping,
     req_str,
     validate_vote_counts,
@@ -293,7 +294,9 @@ def read_report_transcription(
                     prints_turnout_percent=parse_prints_turnout_percent(
                         r_obj, ctx=f"{c_ctx}:{area_key}"
                     ),
-                    remarks=row_remarks,
+                    turnout_percent_reason=parse_turnout_percent_reason(
+                        r_obj, ctx=f"{c_ctx}:{area_key}"
+                    ),
                     missing=row_missing,
                     notes=notes if matches_query else None,
                     filename=report.file,
@@ -362,7 +365,9 @@ def read_report_transcription(
                 prints_turnout_percent=parse_prints_turnout_percent(
                     bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"
                 ),
-                remarks=bb_remarks,
+                turnout_percent_reason=parse_turnout_percent_reason(
+                    bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"
+                ),
                 missing=bb_missing,
                 allow_proven_zero_roles=frozenset({"voters_with_card"}),
                 notes=notes if matches_query else None,
@@ -379,7 +384,9 @@ def read_report_transcription(
                 prints_turnout_percent=parse_prints_turnout_percent(
                     amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"
                 ),
-                remarks=amt_remarks,
+                turnout_percent_reason=parse_turnout_percent_reason(
+                    amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"
+                ),
                 missing=amt_missing,
                 notes=notes if matches_query else None,
                 filename=report.file,
@@ -395,7 +402,9 @@ def read_report_transcription(
                 prints_turnout_percent=parse_prints_turnout_percent(
                     po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"
                 ),
-                remarks=po_remarks,
+                turnout_percent_reason=parse_turnout_percent_reason(
+                    po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"
+                ),
                 missing=po_missing,
                 notes=notes if matches_query else None,
                 filename=report.file,

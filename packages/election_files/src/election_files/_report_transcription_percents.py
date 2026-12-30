@@ -8,7 +8,7 @@ state, year, or party.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 from typing import Any
@@ -35,8 +35,8 @@ def verify_printed_percents(
     *,
     prints_percents: bool,
     prints_turnout_percent: bool = True,
+    turnout_percent_reason: str | None = None,
     is_postal_row: bool = False,
-    remarks: Sequence[str] = (),
     counts: Mapping[str, int | None],
     role_by_col: Mapping[str, str],
     entitled: int | None,
@@ -48,6 +48,10 @@ def verify_printed_percents(
 ) -> None:
     """Verify every printed percentage, required turnout %, and >= 0.1 % option shares."""
     if not prints_percents:
+        if turnout_percent_reason is not None:
+            raise ElectionFileError(
+                f"{ctx}: turnout_percent_reason cannot be set when prints_percents is false"
+            )
         if printed_percents not in (None, {}):
             raise ElectionFileError(
                 f"{ctx}.printed_percents: must be empty when prints_percents is false"
@@ -132,22 +136,27 @@ def verify_printed_percents(
                 f"{ctx}.printed_percents: turnout percentage {voters_col!r} present while "
                 "prints_turnout_percent is false"
             )
-        if not remarks:
+        if not turnout_percent_reason:
             raise ElectionFileError(
-                f"{ctx}: prints_turnout_percent=false requires a non-empty remark"
+                f"{ctx}: prints_turnout_percent=false requires a non-empty turnout_percent_reason"
             )
-    elif (
-        not is_postal_row
-        and voters_col is not None
-        and entitled is not None
-        and entitled > 0
-        and voters is not None
-        and voters_col not in pct_map
-    ):
-        raise ElectionFileError(
-            f"{ctx}.printed_percents: missing printed turnout percentage for {voters_col!r} "
-            f"({voters}/{entitled})"
-        )
+    else:
+        if turnout_percent_reason is not None:
+            raise ElectionFileError(
+                f"{ctx}: turnout_percent_reason requires prints_turnout_percent=false"
+            )
+        if (
+            not is_postal_row
+            and voters_col is not None
+            and entitled is not None
+            and entitled > 0
+            and voters is not None
+            and voters_col not in pct_map
+        ):
+            raise ElectionFileError(
+                f"{ctx}.printed_percents: missing printed turnout percentage for {voters_col!r} "
+                f"({voters}/{entitled})"
+            )
 
     if valid is not None and valid > 0:
         for col, role in role_by_col.items():

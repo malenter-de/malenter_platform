@@ -607,7 +607,7 @@ know no municipality, state, year, or party.
 | `election` | `object` | `kind`, `election_date` (ISO), `year`, `round`, `result_status` |
 | `evidence` | `object` | Optional verbatim quotes + pages proving `election_kind`, `postal` (`basis`: `included` \| `excluded` \| `unknown` + `reason`), and `amt_equivalence` |
 | `contests[]` | `object[]` | `kind`, `position`, ordered `headings[]` (`column`, `role`, optional `option_kind`), and `rows[]` |
-| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded` \| `unknown`, `postal_reason` (required when `unknown`), `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `prints_turnout_percent` (default `true`), `printed_percents`, `remarks[]`) |
+| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded` \| `unknown`, `postal_reason` (required when `unknown`), `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `prints_turnout_percent` (default `true`), `turnout_percent_reason` (required when `prints_turnout_percent = false`), `printed_percents`, `missing`, `remarks[]`) |
 
 Supported `row_kind` values in `contests[].rows[]`:
 
@@ -667,9 +667,11 @@ Supported `row_kind` values in `contests[].rows[]`:
   (which emits a `no_printed_percents` note stating that figures without a
   column sum are unchecked by row percentages), `printed_percents` must be
   non-empty, must include the printed turnout percentage on non-postal rows
-  with `entitled > 0` (unless `prints_turnout_percent = false` with a
-  non-empty remark explaining why turnout percentage is not printed on that
-  row), must cover every non-null option whose share rounds to `>= 0.1 %`
+  with `entitled > 0` (unless `prints_turnout_percent = false` together with a
+  dedicated non-empty `turnout_percent_reason`; unrelated row `remarks` never
+  excuse omitting the turnout percentage, and setting `turnout_percent_reason`
+  when `prints_turnout_percent` is `true` or `prints_percents` is `false` is
+  refused), must cover every non-null option whose share rounds to `>= 0.1 %`
   (`2000 * count >= valid`), and every entry must agree with
   `count * 100 / denominator` rounded half-up to the printed number of decimal
   places.

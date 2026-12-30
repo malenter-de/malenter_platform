@@ -25,6 +25,7 @@ from election_files._report_transcription_checks import (
     parse_prints_turnout_percent,
     parse_report_meta,
     parse_str_list,
+    parse_turnout_percent_reason,
     req_mapping,
     req_str,
     validate_vote_counts,
@@ -119,6 +120,7 @@ def total_report_transcription(
         ref_missing = parse_missing_reasons(r_obj, ctx=r_ctx)
         prints_percents = parse_prints_percents(r_obj, ctx=r_ctx)
         prints_turnout_percent = parse_prints_turnout_percent(r_obj, ctx=r_ctx)
+        turnout_percent_reason = parse_turnout_percent_reason(r_obj, ctx=r_ctx)
         matched = row_matches_prefix(ags, area_key, prefix)
 
         _counts, turnout, opt_vals = validate_vote_counts(
@@ -128,7 +130,7 @@ def total_report_transcription(
             printed_percents=r_obj.get("printed_percents"),
             prints_percents=prints_percents,
             prints_turnout_percent=prints_turnout_percent,
-            remarks=remarks,
+            turnout_percent_reason=turnout_percent_reason,
             missing=ref_missing,
             notes=notes if matched else None,
             filename=report.file,
