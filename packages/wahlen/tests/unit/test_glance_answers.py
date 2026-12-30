@@ -175,7 +175,7 @@ def _two_place_units(
 def test_scenario_one_election_only_with_few_votes_and_place_tie(
     helpers: Any, wahlen_validator: ContractValidator
 ) -> None:
-    """One election only: uniform basis, stood_in_latest=True, few votes, tied places order."""
+    """One election only: uniform basis, latest_presence='stood', few votes, tied places order."""
     contest = ContestRow(
         "second_vote", 1, (helpers.make_option(1, "ALP"), helpers.make_option(2, "BET"))
     )

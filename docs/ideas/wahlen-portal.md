@@ -7,12 +7,15 @@
 > (`packages/wahlen`, against
 > [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml) v0.3.5,
 > including the glance-view answer fields: `SeriesBasis` per series finding
-> and leader plus `Basis` per snapshot, `Comparison.previous_share_percent`,
+> and leader plus `Basis` per snapshot, required `Comparison.previous_share_percent`,
 > `PlacesContestFindings` shared-basis comparability and ranked `places` /
-> `missing_places` per unfolded party, `ContestFindings.basis` and
-> `change_reason`, `PartySeries.stood_in_latest`, line-interruption
-> `break_code` paired with bilingual `break_text`, and `turnout_of_100`
-> beside `turnout_percent` on every all-votes `Turnout` and
+> `missing_places` with `ranking_municipality`, `ranking_municipality_reason`,
+> and `ranking_references` per unfolded party, `ContestFindings.basis` and
+> `change_reason`, three-state `PartySeries.latest_presence` (`stood`,
+> `ended_or_absent`, `unknown`), line-interruption `break_code`, answer-level
+> bilingual `code_texts` (`line_breaks` and `latest_presence`) on `History`,
+> `PlaceDetail`, and `TurnoutHistory`, and required `turnout_of_100` beside
+> `turnout_percent` on every `Turnout`, `TurnoutSeries.points[]`, and
 > `DirectVoteResult`),
 > 60 official elections for Malente (Bundestag back to 1972 — 1972/1976 from
 > printed reports, 1980–2025 with Germany beside them, eight villages from
