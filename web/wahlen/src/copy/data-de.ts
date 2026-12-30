@@ -2,7 +2,7 @@
 // Resident-friendly, short sentences, "du" tone, no municipality hardcoded.
 
 export const dataDe = {
-	heading: "Quellen und Daten",
+	heading: "Daten und Quellen",
 	lead: "Hier findest du alle offenen Dateien dieser Veröffentlichung, die Adressen der Lese-Schnittstelle (API), Stand und Zitierhinweis.",
 	jumpNavLabel: "Abschnitte auf dieser Seite",
 	downloadsHeading: "Datensatz-Dateien",
@@ -14,7 +14,6 @@ export const dataDe = {
 	downloadsEmptyNotice:
 		"Diese Veröffentlichung enthält bisher nur die eingefrorenen JSON-Antworten der Lese-Schnittstelle (und CSV-Tabellen direkt auf den einzelnen Wahl-, Orts- und Verlaufsseiten). Die vollständigen CSV- und Parquet-Dateien liegen in diesem Archiv noch nicht vor.",
 	downloadsEmptyReleaseLink: "Veröffentlichung {tag} auf {host} ansehen",
-	downloadsEmptyLeaving: "Verlässt dieses Portal.",
 	formats: {
 		csv: "CSV",
 		parquet: "Parquet",
@@ -145,7 +144,7 @@ export const dataDe = {
 		datesPageLabel: "Kommende Wahltermine",
 		icsLabel: "Wahltermine als Kalender (ICS)",
 		directVotesPageLabel: "Abstimmungen (Bürger- und Volksentscheide)",
-		dataPageLabel: "Quellen und Daten",
+		dataPageLabel: "Daten und Quellen",
 		methodPageLabel: "Methode",
 		glossaryPageLabel: "Glossar",
 		counterpartLlmsLabel: "Englische Übersicht (llms.txt)",

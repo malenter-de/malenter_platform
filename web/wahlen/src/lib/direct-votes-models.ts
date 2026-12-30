@@ -9,6 +9,7 @@ import type { Catalogue, DirectVote, DirectVotes, Gap } from "./api/client.ts";
 import { formatCount, formatIsoDate, formatPercent, formatSharePercent, isoYear } from "./format.ts";
 import { urlHost } from "./portal-config.ts";
 import { formatSourceLinkLabel } from "./source-links.ts";
+import { type ReleasePublisherIndex, resolveSourcePublisher } from "./source-publishers.ts";
 
 export type DirectVotePattern = 0 | 1 | 2 | 3;
 
@@ -85,6 +86,135 @@ export interface DirectVoteRuleModel {
 	readonly asOfIso: string;
 	readonly asOfFormatted: string;
 	readonly checkedOnFormatted: string;
+}
+
+export interface DirectVoteSourceEntry {
+	readonly title: string;
+	readonly label: string;
+	readonly href: string;
+	readonly aria: string;
+	readonly checkedFormatted: string | null;
+}
+
+export interface DirectVotesSourceSummary {
+	readonly entries: readonly DirectVoteSourceEntry[];
+	readonly checkedSummaryLabel: string | null;
+	readonly sourcePublishers: readonly string[];
+}
+
+export function buildDirectVotesSourceSummary(
+	directVotes: DirectVotes,
+	vm: DirectVotesViewModel,
+	locale: Locale,
+	publisherIndex?: ReleasePublisherIndex,
+): DirectVotesSourceSummary {
+	const t = copy[locale];
+	const dv = t.directVotes;
+	const entries: DirectVoteSourceEntry[] = [];
+	const publishers: string[] = [];
+	const seenEntries = new Set<string>();
+	const seenPublishers = new Set<string>();
+	const record = (
+		title: string,
+		label: string,
+		href: string,
+		aria: string,
+		checkedFormatted: string | null,
+		sourceTitle: string | null,
+		kind?: DirectVote["kind"],
+		defaultToMunicipality = false,
+	) => {
+		const pub = resolveSourcePublisher({
+			url: href,
+			municipality: vm.municipality,
+			locale,
+			publisherIndex,
+			sourceTitle,
+			kind,
+			defaultToMunicipality,
+		});
+		if (pub && !seenPublishers.has(pub)) {
+			seenPublishers.add(pub);
+			publishers.push(pub);
+		}
+		const key = `${title}|${href}`;
+		if (seenEntries.has(key)) return;
+		seenEntries.add(key);
+		entries.push({ title, label, href, aria, checkedFormatted });
+	};
+
+	for (const vote of vm.votes) {
+		for (const res of vote.results) {
+			record(
+				`${vote.title} (${res.areaName})`,
+				res.sourceOpenLabel,
+				res.sourceUrl,
+				`${res.sourceOpenLabel} (${res.areaName})`,
+				vote.checkedOnFormatted,
+				res.sourceTitle,
+				vote.kind,
+				res.isMunicipality,
+			);
+		}
+		if (vote.sourceUrl && vote.sourceOpenLabel) {
+			record(
+				vote.title,
+				vote.sourceOpenLabel,
+				vote.sourceUrl,
+				`${vote.sourceOpenLabel} (${vote.year})`,
+				vote.checkedOnFormatted,
+				vote.sourceTitle,
+				vote.kind,
+				vote.scope === "municipality",
+			);
+		}
+	}
+	for (const pet of vm.petitions) {
+		record(
+			pet.title,
+			pet.sourceOpenLabel,
+			pet.sourceUrl,
+			`${pet.sourceOpenLabel} (${pet.title})`,
+			pet.checkedOnFormatted,
+			pet.sourceTitle,
+			"municipal_referendum",
+			true,
+		);
+	}
+	for (const rule of vm.rules) {
+		record(
+			rule.title,
+			rule.sourceOpenLabel,
+			rule.sourceUrl,
+			rule.sourceOpenLabel,
+			rule.checkedOnFormatted,
+			rule.sourceTitle,
+			rule.level === "state" ? "state_referendum" : "municipal_referendum",
+			false,
+		);
+	}
+
+	let oldestCheckedIso = "";
+	let newestCheckedIso = "";
+	const recordIso = (iso: string | null) => {
+		if (!iso) return;
+		if (!oldestCheckedIso || iso < oldestCheckedIso) oldestCheckedIso = iso;
+		if (!newestCheckedIso || iso > newestCheckedIso) newestCheckedIso = iso;
+	};
+	for (const v of directVotes.votes) recordIso(v.checked_on);
+	for (const p of directVotes.petitions) recordIso(p.checked_on);
+	for (const r of directVotes.rules) recordIso(r.checked_on);
+
+	const checkedSummaryLabel = !oldestCheckedIso
+		? null
+		: oldestCheckedIso === newestCheckedIso
+			? fill(dv.checkedOn, { date: formatIsoDate(oldestCheckedIso, locale) })
+			: fill(t.dates.checkedRange, {
+					from: formatIsoDate(oldestCheckedIso, locale),
+					to: formatIsoDate(newestCheckedIso, locale),
+				});
+
+	return { entries, checkedSummaryLabel, sourcePublishers: publishers };
 }
 
 export interface DirectVotesViewModel {

@@ -120,23 +120,22 @@ test("hemicycle and legend render cleanly at 320, 375, and 1280 px with unified 
 				svgWidth: svg ? svg.getBoundingClientRect().width : 0,
 				legendVisible: Boolean(legend?.checkVisibility()),
 				legendItems,
-				tableVisible: document.querySelector("[data-council-seats-table]").getBoundingClientRect().height > 50,
 				strips,
 			};
 		})()`);
 		assert.equal(state.figureVisible, true, `@ ${width}px: hemicycle figure must be visible`);
 		assert.ok(state.svgWidth > 180, `@ ${width}px: hemicycle SVG width too small (${state.svgWidth})`);
 		assert.equal(state.legendVisible, true, `@ ${width}px: hemicycle legend must be visible`);
-		assert.deepEqual(state.legendItems, [
-			{ hasMark: true, text: "CDU 6" },
-			{ hasMark: true, text: "SPD 5" },
-			{ hasMark: true, text: "Bürgerforum Erlenhagen 3" },
-			{ hasMark: true, text: "UBE 2" },
-			{ hasMark: true, text: "GRÜNE 2" },
-			{ hasMark: true, text: "FDP 1" },
-		]);
-		assert.equal(state.tableVisible, true, `@ ${width}px: comparison table must be visible`);
-		assert.equal(state.strips.length, 3, `@ ${width}px: expected 3 proportional strips (2023, 2018, 2013)`);
+		assert.equal(state.legendItems.length, 6, `@ ${width}px: legend must list all 6 groups`);
+		assert.ok(
+			state.legendItems.every((i) => i.hasMark),
+			`@ ${width}px: every legend item needs its marker`,
+		);
+		assert.deepEqual(
+			state.legendItems.map((i) => i.text.replace(/\s*\([^)]*\)$/, "")),
+			["CDU 6", "SPD 5", "Bürgerforum Erlenhagen 3", "UBE 2", "GRÜNE 2", "FDP 1"],
+		);
+		assert.equal(state.strips.length, 2, `@ ${width}px: expected 2 earlier strips (2018, 2013; not repeating 2023)`);
 		assert.ok(state.strips.every((s) => s.widthAttr > 0 && s.hasNotch));
 	}
 
@@ -200,17 +199,16 @@ test("F3 & L1: long group names and seven groups stay legible in legend and tabl
 			await browser.goto(`${sevenServer.origin}/gemeindevertretung/`);
 			const metrics = await browser.eval(`(() => {
 				const legend = document.querySelector("[data-hemicycle-legend]");
-				const tableText = document.querySelector("[data-council-seats-table]").textContent;
 				return {
 					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
 					legendCount: legend ? legend.querySelectorAll("li").length : 0,
-					tableText,
+					legendText: legend ? legend.textContent : "",
 				};
 			})()`);
 			assert.equal(metrics.overflow, false, `@ ${width}px: 7-group long names must not overflow`);
 			assert.equal(metrics.legendCount, 7, `@ ${width}px: legend must list all 7 groups`);
 			for (const g of groups) {
-				assert.ok(metrics.tableText.includes(g.name), `@ ${width}px: table missing full name "${g.name}"`);
+				assert.ok(metrics.legendText.includes(g.name), `@ ${width}px: legend missing full name "${g.name}"`);
 			}
 		}
 	} finally {
@@ -290,9 +288,9 @@ test("council and dates pages work without JavaScript, in print media, and in fo
 	const councilPrint = await browser.eval(`(() => ({
 		navHidden: getComputedStyle(document.querySelector(".site-nav")).display === "none",
 		csvHidden: getComputedStyle(document.querySelector(".csv-link")).display === "none",
-		tableVisible: getComputedStyle(document.querySelector("[data-council-seats-table]")).display !== "none",
+		legendVisible: getComputedStyle(document.querySelector("[data-hemicycle-legend]")).display !== "none",
 	}))()`);
-	assert.deepEqual(councilPrint, { navHidden: true, csvHidden: true, tableVisible: true });
+	assert.deepEqual(councilPrint, { navHidden: true, csvHidden: true, legendVisible: true });
 
 	await browser.goto(`${server.origin}/termine/`);
 	const datesPrint = await browser.eval(`(() => ({
@@ -356,8 +354,8 @@ test("council and dates pages work without JavaScript, in print media, and in fo
 						[".hemicycle-svg .group-arc", "stroke"],
 						[".hemicycle-svg .seat-mark-fill", "fill"],
 						[".hemicycle-svg .seat-mark-hollow", "stroke"],
-						["[data-council-seats-table] .party-shape-mark .psm-mark:not(.is-hollow)", "fill"],
-						["[data-council-seats-table] .party-shape-mark .psm-mark.is-hollow", "stroke"],
+						["[data-hemicycle-legend] .party-shape-mark .psm-mark:not(.is-hollow)", "fill"],
+						["[data-hemicycle-legend] .party-shape-mark .psm-mark.is-hollow", "stroke"],
 						[".hemicycle-svg text", "fill"],
 					];
 					const bad = [];

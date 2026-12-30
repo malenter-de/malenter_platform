@@ -302,15 +302,11 @@ test("Req 5: History <-> Election bidirectional links select the matching year W
 			const tableLinks = [...document.querySelectorAll("[data-trend-table-fold] thead th a")].map((a) =>
 				a.getAttribute("href"),
 			);
-			const listLinks = [...document.querySelectorAll("[data-history-elections-list] a")].map((a) =>
-				a.getAttribute("href"),
-			);
 			return {
 				defaultKey: scope?.getAttribute("data-trend-default"),
 				hasActiveVal: Boolean(activeVal && activeVal.textContent.trim().length > 0),
 				cursorActive: cursor21?.classList.contains("is-selected-year") ?? false,
 				tableLinks,
-				listLinks,
 			};
 		})()`);
 		assert.equal(hist21.defaultKey, "bundestagswahl-2021");
@@ -319,7 +315,6 @@ test("Req 5: History <-> Election bidirectional links select the matching year W
 		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2017/"));
 		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2021/"));
 		assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2025/"));
-		assert.ok(hist21.listLinks.includes("/wahl/bundestagswahl-2021/"));
 	});
 });
 

@@ -124,6 +124,8 @@ export const briefsEn: BriefsCopy = {
 	placeMissingContestNote: "{contest}: not reported separately for this place in this release.",
 	noComparisonNote: "Comparison: {reason}",
 	seatsLine: "Seats ({total}, majority from {majority}): {groups}",
+	councilChangesHeading: "Seats filled anew since the election",
+	councilChangesEmpty: "No seat changes have been recorded since the election.",
 	placeNewerWithoutResult: "{newer} is newer, but there is no result for this place. Shown is {shown}.",
 	placeEntitledLine: "{entitled} entitled voters ({year}) · Polling districts: {districts}",
 	placeNoResults: "No election results are included for this place in this release.",

@@ -19,7 +19,6 @@ import type {
 } from "./api/client.ts";
 import { formatIsoDate } from "./format.ts";
 import {
-	activeElectionKinds,
 	askAiPath,
 	contestDisplayLabel,
 	councilPath,
@@ -55,7 +54,6 @@ export interface PageDefinition {
 	readonly paths: Readonly<Record<Locale, string>>;
 	readonly titles: Readonly<Record<Locale, string | undefined>>;
 	readonly descriptions: Readonly<Record<Locale, string>>;
-	readonly filterKind?: ElectionKind;
 	readonly electionSlug?: string;
 	readonly placeSlug?: string;
 	readonly seriesKind?: ElectionKind;
@@ -111,24 +109,6 @@ export function buildPageList(
 			},
 		},
 	];
-
-	for (const kind of activeElectionKinds(catalogue)) {
-		pages.push({
-			id: `elections:${kind}`,
-			view: "elections",
-			navKey: "elections",
-			filterKind: kind,
-			paths: { de: electionsPath("de", kind), en: electionsPath("en", kind) },
-			titles: {
-				de: fill(copy.de.elections.headingKind, { kind: copy.de.kinds[kind], municipality }),
-				en: fill(copy.en.elections.headingKind, { kind: copy.en.kinds[kind], municipality }),
-			},
-			descriptions: {
-				de: fill(copy.de.meta.electionsKindDescription, { kind: copy.de.kinds[kind], municipality }),
-				en: fill(copy.en.meta.electionsKindDescription, { kind: copy.en.kinds[kind], municipality }),
-			},
-		});
-	}
 
 	const describeElection = (
 		locale: Locale,
@@ -297,7 +277,7 @@ export function buildPageList(
 			pages.push({
 				id: `history:${kind}`,
 				view: "history",
-				navKey: "elections",
+				navKey: "history",
 				seriesKind: kind,
 				contestKind: leadingContest,
 				paths: { de: historyPath("de", kind), en: historyPath("en", kind) },
@@ -322,7 +302,7 @@ export function buildPageList(
 					pages.push({
 						id: isLeading ? `history:${kind}:year:${pt.election}` : `history:${kind}:${contest}:year:${pt.election}`,
 						view: "history",
-						navKey: "elections",
+						navKey: "history",
 						seriesKind: kind,
 						contestKind: contest,
 						selectedElectionSlug: pt.election,
@@ -354,7 +334,7 @@ export function buildPageList(
 				pages.push({
 					id: `history:${kind}:${contest}`,
 					view: "history",
-					navKey: "elections",
+					navKey: "history",
 					seriesKind: kind,
 					contestKind: contest,
 					paths: {
@@ -379,7 +359,7 @@ export function buildPageList(
 		pages.push({
 			id: "turnout",
 			view: "turnout",
-			navKey: "elections",
+			navKey: "history",
 			paths: { de: turnoutPath("de"), en: turnoutPath("en") },
 			titles: {
 				de: fill(copy.de.turnout.heading, { municipality }),

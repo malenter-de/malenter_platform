@@ -8,6 +8,7 @@ import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import type {
 	ContestResult,
+	ElectionDetail,
 	ElectionRef,
 	ElectionReference,
 	History,
@@ -15,7 +16,7 @@ import type {
 	Party,
 	Text,
 } from "./api/client.ts";
-import { buildCountingBasisModel, type CountingBasisModel } from "./counting-basis.ts";
+import { buildCountingBasisModel, type CountingBasisModel, extractBallotBoxExamplePair } from "./counting-basis.ts";
 import { buildVanishedSentence, resolveComparisonRefLabel, type SentenceModel } from "./finding-sentences.ts";
 import { formatCount, formatSharePercent, formatSignedCount, formatSignedDecimal, isoYear } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
@@ -154,10 +155,12 @@ export function buildPartyRowsModel(params: {
 	readonly currentDate: string;
 	readonly locale: Locale;
 	readonly isPlaceResult?: boolean;
+	readonly detail?: ElectionDetail;
 	readonly history?: History;
 	readonly showPpFold?: boolean;
 	readonly showReferencesReason?: boolean;
 	readonly termTracker?: PageTermTracker;
+	readonly skipBasisBoxTerms?: boolean;
 }): PartyRowsModel {
 	const {
 		contest,
@@ -170,10 +173,12 @@ export function buildPartyRowsModel(params: {
 		currentDate,
 		locale,
 		isPlaceResult = false,
+		detail,
 		history,
 		showPpFold = false,
 		showReferencesReason = true,
 		termTracker,
+		skipBasisBoxTerms = false,
 	} = params;
 
 	const t = copy[locale];
@@ -237,13 +242,15 @@ export function buildPartyRowsModel(params: {
 		}
 	}
 
+	const examplePair = extractBallotBoxExamplePair(detail, contest, locale);
 	const countingBasis = buildCountingBasisModel({
 		basis: contest.turnout.basis,
 		municipalityName: areaName,
 		referenceAreaNames: referenceAreas.map((a) => a.name),
+		examplePair,
 		allianceNotes,
 		locale,
-		termTracker,
+		termTracker: skipBasisBoxTerms ? undefined : termTracker,
 	});
 
 	// Optional desktop sparklines (Election page only, when history holds >= 3 elections for this contest).
@@ -475,7 +482,15 @@ export function buildPartyRowsModel(params: {
 		termTracker,
 	});
 
-	const noComparisonReason = !hasComparison ? pickNoComparisonReason(contest.options, locale) : null;
+	const rawNoComparisonReason = !hasComparison ? pickNoComparisonReason(contest.options, locale) : null;
+	// Suppress a comparison reason that only restates the without_postal counting
+	// basis already explained by the hoisted CountingBasis box above the card.
+	const isRedundantWithoutPostalReason =
+		Boolean(skipBasisBoxTerms) &&
+		contest.turnout.basis === "without_postal" &&
+		rawNoComparisonReason !== null &&
+		/ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i.test(rawNoComparisonReason);
+	const noComparisonReason = isRedundantWithoutPostalReason ? null : rawNoComparisonReason;
 	const noComparisonReasonSegments =
 		noComparisonReason && termTracker
 			? annotateTextWithTerms(`${fr.noComparisonPrefix} ${noComparisonReason}`, termTracker)

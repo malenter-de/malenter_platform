@@ -1,17 +1,16 @@
 ---
-// Municipal council summary card for the Start page (Concept section 2 #8).
-// Reuses CouncilHemicycle and buildCouncilViewModel (unified party marks,
-// zero arithmetic) to answer whether one party can decide alone and link to
-// members and earlier councils.
+// Municipal council summary card for the Start page (Review §4: shortened from
+// hemicycle to one proportional seat bar with majority mark and inline legend).
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, Council, History } from "../../lib/api/client.ts";
 import type { MarkerShape } from "../../lib/chart-types.ts";
 import { buildCouncilViewModel } from "../../lib/council-models.ts";
 import { formatCount } from "../../lib/format.ts";
+import { computeSeatStripLayouts } from "../../lib/hemicycle-geometry.ts";
 import { councilPath } from "../../lib/pages.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
-import CouncilHemicycle from "../CouncilHemicycle.svelte";
+import PartyShapeMark from "../PartyShapeMark.svelte";
 import SentenceText from "../SentenceText.svelte";
 
 interface Props {
@@ -27,56 +26,187 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const vm = buildCouncilViewModel(council, catalogue, locale, { municipalHistory, releasePartyMarkers });
 const majorityLabel = fill(t.council.majorityLabel, { majority: formatCount(vm.seatsMajority, locale) });
+const seatLayout = computeSeatStripLayouts([
+	{
+		id: "home-council-bar",
+		total: vm.seatsTotal,
+		majority: vm.seatsMajority,
+		segments: vm.seatRows.map((row) => ({ key: row.name, seats: row.seats })),
+	},
+])[0];
+const seatRowByName = new Map(vm.seatRows.map((row) => [row.name, row]));
 ---
 
 <section class="home-council-card arbo-surface" aria-labelledby="home-council-heading" data-home-council>
-	<h2 id="home-council-heading" class="display-md">
-		{t.home.councilHeading}
-	</h2>
+	<div class="hc-head">
+		<h2 id="home-council-heading" class="display-md">
+			{t.home.councilHeading}
+		</h2>
+		<a class="text-link" href={councilPath(locale)} data-home-council-link>
+			{t.home.councilLink}&#x2060;<span aria-hidden="true">›</span>
+		</a>
+	</div>
 
 	{vm.sentence && (
-		<p class="wa-finding home-council-sentence" data-home-council-sentence>
+		<p class="wa-finding home-council-sentence" data-home-council-sentence data-finding-key={vm.sentence.findingKey}>
 			<SentenceText sentence={vm.sentence} />
 		</p>
 	)}
 
-	<div class="home-council-body" data-home-council-hemicycle>
-		<CouncilHemicycle
-			layout={vm.hemicycle}
-			seatRows={vm.seatRows}
-			seatsWord={t.council.seatsWord}
-			majorityBadgeLabel={majorityLabel}
-			dataLang={dataLang}
-			maxLegendRows={6}
-			moreGroupsLabel={t.home.councilMoreGroups}
-		/>
-	</div>
-
-	<p class="home-council-foot">
-		<a class="text-link" href={councilPath(locale)} data-home-council-link>
-			{t.home.councilLink}&#x2060;<span aria-hidden="true">›</span>
-		</a>
-	</p>
+	{seatLayout && (
+		<div class="hc-bar-block" data-home-council-bar>
+			<div class="hc-bar-track" role="img" aria-label={`${vm.seatsTotal} ${t.council.seatsWord}, ${majorityLabel}`}>
+				{seatLayout.segments.map((seg) => {
+					const row = seatRowByName.get(seg.key);
+					const colourClass = row?.colourClass ?? "party-neutral";
+					const shape = row?.shape ?? "circle";
+					return (
+						<span
+							class={`hc-seg ${colourClass}`}
+							style={`flex: ${seg.seats} 1 0`}
+							title={`${seg.key}: ${seg.seats}`}
+							data-hc-seg={seg.key}
+						>
+							<PartyShapeMark shape={shape} colourClass={colourClass} size={9} inverted={true} />
+							<b class="hc-seg-count tnum">{seg.seats}</b>
+						</span>
+					);
+				})}
+				<span class="hc-majority" style={`left: ${seatLayout.majorityLeftPct}%`} aria-hidden="true"></span>
+			</div>
+			<p class="hc-meta tnum">{`${formatCount(vm.seatsTotal, locale)} ${t.council.seatsWord} · ${majorityLabel}`}</p>
+			<ul class="hc-legend tnum">
+				{vm.seatRows.map((row) => (
+					<li class="hc-legend-item">
+						<PartyShapeMark shape={row.shape} colourClass={row.colourClass} size={10} />
+						<span class="hc-legend-name" lang={dataLang}>
+							{row.name}
+						</span>
+						<strong class="hc-legend-seats">{row.seatsText}</strong>
+					</li>
+				))}
+			</ul>
+		</div>
+	)}
 </section>
 
 <style>
 .home-council-card {
 	padding: clamp(0.85rem, 2.2vw, 1.35rem);
-	display: flex;
-	flex-direction: column;
-	gap: 0.5rem;
+	display: grid;
+	gap: 0.55rem;
 	min-width: 0;
+}
+
+.hc-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.3rem 1rem;
 }
 
 .home-council-sentence {
 	font-size: 0.93rem;
 }
 
-.home-council-body {
-	margin-block: auto;
+.hc-bar-block {
+	display: grid;
+	gap: 0.45rem;
+	min-width: 0;
 }
 
-.home-council-foot {
+.hc-bar-track {
+	position: relative;
+	display: flex;
+	gap: 2px;
+	width: 100%;
+	height: 1.55rem;
+	overflow: visible;
+	min-width: 0;
+}
+
+.hc-seg {
+	container-type: inline-size;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.2rem;
+	min-width: 14px;
+	height: 100%;
+	background: var(--wa-party-color);
+	color: var(--surface);
+	font-weight: 680;
+	font-size: 0.8rem;
+	border-radius: 3px;
+	overflow: hidden;
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
+}
+
+.hc-seg :global(.party-shape-mark) {
+	display: none;
+	flex: none;
+}
+
+@container (min-width: 22px) {
+	.hc-seg :global(.party-shape-mark) {
+		display: inline-block;
+	}
+}
+
+.hc-seg-count {
+	line-height: 1;
+	font-weight: 680;
+}
+
+@media (forced-colors: active) {
+	.hc-seg {
+		border: 1px solid CanvasText;
+		background: Canvas;
+		color: CanvasText;
+	}
+}
+
+.hc-majority {
+	position: absolute;
+	top: -5px;
+	bottom: -5px;
+	width: 3px;
+	margin-left: -1.5px;
+	background: linear-gradient(var(--ink) 0 5px, transparent 5px calc(100% - 5px), var(--ink) calc(100% - 5px));
+	pointer-events: none;
+}
+
+.hc-meta {
 	margin: 0;
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+
+.hc-legend {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem 0.95rem;
+	font-size: 0.86rem;
+}
+
+.hc-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.hc-legend-name {
+	color: var(--ink);
+	font-weight: 560;
+}
+
+.hc-legend-seats {
+	color: var(--ink);
+	font-weight: 680;
 }
 </style>

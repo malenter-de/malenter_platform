@@ -214,7 +214,7 @@ test("R2-F8: history CSV always has a basis column and mixed-basis table/CSV lab
 	});
 	const singleCsv = decodeURIComponent(single.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(singleCsv.split("\r\n")[0], /Zählgrundlage/, "Single-basis history CSV must carry a basis column");
-	assert.match(singleCsv, /Urne und Brief/);
+	assert.match(singleCsv, /Wahllokal und Brief/);
 
 	const mixed = structuredClone(federalHistory);
 	mixed.turnout.points[0].turnout.basis = "ballot_box";
@@ -232,12 +232,12 @@ test("R2-F8: history CSV always has a basis column and mixed-basis table/CSV lab
 	assert.equal(mixedModel.table.hasMixedBases, true);
 	assert.deepEqual(
 		mixedModel.table.columns.map((c) => c.basisLabel),
-		["an der Urne gezählt", "Urne und Brief", "Urne und Brief"],
+		["im Wahllokal gezählt", "Wahllokal und Brief", "Wahllokal und Brief"],
 	);
 	const mixedCsv = decodeURIComponent(mixedModel.table.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(mixedCsv.split("\r\n")[0], /2017 \(Zählgrundlage\)/);
 	assert.match(mixedCsv.split("\r\n")[0], /2025 \(Zählgrundlage\)/);
-	assert.match(mixedCsv, /an der Urne gezählt/);
+	assert.match(mixedCsv, /im Wahllokal gezählt/);
 });
 
 test("L6: two elections of the same kind in one year get distinct table columns and CSV headers", async () => {
@@ -344,12 +344,12 @@ test("Turnout ballot-box-only wording uses 'haben an der Urne gewählt', never '
 	);
 	const deSentence = deModel.sentences.find((s) => s.includes("51,4"));
 	assert.ok(deSentence, "Expected ballot-box-only sentence in DE");
-	assert.match(deSentence, /haben an der Urne gewählt/);
+	assert.match(deSentence, /haben im Wahllokal gewählt/);
 	assert.doesNotMatch(deSentence, /Wahlbeteiligung/);
 
 	const enSentence = enModel.sentences.find((s) => s.includes("51.4"));
 	assert.ok(enSentence, "Expected ballot-box-only sentence in EN");
-	assert.match(enSentence, /voted at the ballot box/);
+	assert.match(enSentence, /voted at the polling station/);
 	assert.doesNotMatch(enSentence, /turnout/i);
 });
 

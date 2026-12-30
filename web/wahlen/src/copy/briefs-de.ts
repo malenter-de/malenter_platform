@@ -127,6 +127,8 @@ export const briefsDe = {
 	placeMissingContestNote: "{contest}: für diesen Ort in dieser Veröffentlichung nicht gesondert ausgewiesen.",
 	noComparisonNote: "Vergleich: {reason}",
 	seatsLine: "Sitze ({total}, Mehrheit ab {majority}): {groups}",
+	councilChangesHeading: "Neu besetzte Sitze seit der Wahl",
+	councilChangesEmpty: "Seit der Wahl wurden keine Sitzwechsel erfasst.",
 	placeNewerWithoutResult: "Neuer ist {newer}; dafür liegt kein Ergebnis für diesen Ort vor. Gezeigt wird {shown}.",
 	placeEntitledLine: "{entitled} Wahlberechtigte ({year}) · Wahlbezirke: {districts}",
 	placeNoResults: "Für diesen Ort liegen in dieser Veröffentlichung keine Wahlergebnisse vor.",

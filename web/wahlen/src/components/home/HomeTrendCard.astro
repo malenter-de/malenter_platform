@@ -5,6 +5,7 @@
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionKind, History } from "../../lib/api/client.ts";
 import type { MarkerShape } from "../../lib/chart-types.ts";
+import type { CountingBasisKind } from "../../lib/counting-basis.ts";
 import { distinctSeriesContests, historyPath, publishedElectionKinds } from "../../lib/pages.ts";
 import type { PageTermTracker } from "../../lib/terms.ts";
 import { buildHistoryTrendModel } from "../../lib/trend-panels-models.ts";
@@ -21,10 +22,21 @@ interface Props {
 	history: History;
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+	governedByBasisKind?: CountingBasisKind | null;
+	showAllianceNotes?: boolean;
 	termTracker?: PageTermTracker;
 }
 
-const { locale, catalogue, history, detailsBySlug, releasePartyMarkers, termTracker } = Astro.props;
+const {
+	locale,
+	catalogue,
+	history,
+	detailsBySlug,
+	releasePartyMarkers,
+	governedByBasisKind = null,
+	showAllianceNotes = true,
+	termTracker,
+} = Astro.props;
 const t = copy[locale];
 const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
@@ -39,6 +51,7 @@ const trendModel = buildHistoryTrendModel({
 	detailsBySlug,
 	locale,
 	termTracker,
+	governedByBasisKind,
 });
 
 const isFewCard = trendModel.isFewElections && Boolean(trendModel.fewElectionsSentence);
@@ -48,6 +61,12 @@ const heading =
 		? fill(tr.homeTrendHeading, { kind: t.kinds[history.kind], year: trendModel.firstYear })
 		: t.kinds[history.kind];
 const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) => k !== history.kind);
+const showTrendBasisBox = Boolean(
+	!isFewCard &&
+		trendModel.countingBasis.visible &&
+		(!governedByBasisKind || trendModel.countingBasis.kind !== governedByBasisKind),
+);
+const trendBasisModel = showAllianceNotes ? trendModel.countingBasis : { ...trendModel.countingBasis, extraNotes: [] };
 ---
 
 {shouldRender && (
@@ -56,8 +75,13 @@ const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) 
 			<h2 id="home-trend-heading" class="display-md">
 				{heading}
 			</h2>
+			{showTrendBasisBox && <CountingBasis model={{ ...trendBasisModel, extraNotes: [] }} />}
 			{!isFewCard && trendModel.findingsSentences.led && (
-				<p class="wa-finding home-trend-finding" data-home-trend-finding>
+				<p
+					class="wa-finding home-trend-finding"
+					data-home-trend-finding
+					data-finding-key={trendModel.findingsSentences.led.findingKey}
+				>
 					<SentenceText sentence={trendModel.findingsSentences.led} />
 				</p>
 			)}
@@ -65,18 +89,22 @@ const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) 
 
 		{isFewCard && trendModel.fewElectionsSentence ? (
 			<>
-				<p class="wa-finding home-trend-finding" data-few-elections-sentence>
+				<p
+					class="wa-finding home-trend-finding"
+					data-few-elections-sentence
+					data-finding-key={trendModel.fewElectionsSentence.findingKey}
+				>
 					<SentenceText sentence={trendModel.fewElectionsSentence} />
 				</p>
 				{trendModel.fewElectionReasons.map((item) => (
-					<p class="wa-finding home-trend-finding" data-few-elections-reason>
+					<p class="wa-finding home-trend-finding" data-few-elections-reason data-finding-key={item.findingKey}>
 						{item.segments ? <TermText segments={item.segments} /> : item.text}
 					</p>
 				))}
 			</>
 		) : (
 			<>
-				<CountingBasis model={trendModel.countingBasis} />
+				{trendBasisModel.extraNotes.length > 0 && <CountingBasis model={{ ...trendBasisModel, visible: false }} />}
 				<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
 			</>
 		)}

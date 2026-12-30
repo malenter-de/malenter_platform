@@ -159,7 +159,7 @@ test("buildContestSentences: ties, no gain, no loss, no comparison, and ballot b
 	});
 	assert.equal(
 		tieDe.headline?.plainText,
-		"Die meisten Stimmen an der Urne: Alpha und Beta mit je 28,0\u00A0%. Größter Zuwachs seit 2021: Alpha und Delta (+3,0 Prozentpunkte). Größter Rückgang: Gamma und Epsilon (−2,0 Prozentpunkte).",
+		"Die meisten Stimmen im Wahllokal: Alpha und Beta mit je 28,0\u00A0%. Größter Zuwachs seit 2021: Alpha und Delta (+3,0 Prozentpunkte). Größter Rückgang: Gamma und Epsilon (−2,0 Prozentpunkte).",
 	);
 	assert.equal(tieDe.turnout, null);
 
@@ -173,7 +173,7 @@ test("buildContestSentences: ties, no gain, no loss, no comparison, and ballot b
 	});
 	assert.equal(
 		tieEn.headline?.plainText,
-		"Most votes at the ballot box: Alpha and Beta with 28.0% each. Largest gain since 2021: Alpha and Delta (+3.0 percentage points). Largest loss: Gamma and Epsilon (−2.0 percentage points).",
+		"Most votes at polling stations: Alpha and Beta with 28.0% each. Largest gain since 2021: Alpha and Delta (+3.0 percentage points). Largest loss: Gamma and Epsilon (−2.0 percentage points).",
 	);
 
 	// No gain
@@ -250,7 +250,7 @@ test("buildPlaceResultSentences: ballot-box place beside municipality and refere
 	});
 	assert.equal(
 		de.lead?.plainText,
-		"Bundestagswahl 2025, die meisten Stimmen an der Urne: Alpha mit 30,5\u00A0%. In ganz Erlenhagen an der Urne: Alpha 28,8\u00A0%.",
+		"Bundestagswahl 2025, die meisten Stimmen im Wahllokal: Alpha mit 30,5\u00A0%. In ganz Erlenhagen im Wahllokal: Alpha 28,8\u00A0%.",
 	);
 	assert.equal(
 		de.change?.plainText,
@@ -258,7 +258,7 @@ test("buildPlaceResultSentences: ballot-box place beside municipality and refere
 	);
 	assert.equal(
 		de.against[0]?.plainText,
-		"Verglichen mit Deutschland an der Urne am stärksten darüber: Delta (+6,8 Prozentpunkte). Am stärksten darunter: Beta (−5,4 Prozentpunkte).",
+		"Verglichen mit Deutschland im Wahllokal am stärksten darüber: Delta (+6,8 Prozentpunkte). Am stärksten darunter: Beta (−5,4 Prozentpunkte).",
 	);
 
 	const en = buildPlaceResultSentences({
@@ -274,11 +274,11 @@ test("buildPlaceResultSentences: ballot-box place beside municipality and refere
 	});
 	assert.equal(
 		en.lead?.plainText,
-		"Federal election 2025, most votes at the ballot box: Alpha with 30.5%. Across Erlenhagen at the ballot box: Alpha 28.8%.",
+		"Federal election 2025, most votes at polling stations: Alpha with 30.5%. Across Erlenhagen at polling stations: Alpha 28.8%.",
 	);
 	assert.equal(
 		en.against[0]?.plainText,
-		"Compared with Germany at the ballot box, furthest above: Delta (+6.8 percentage points). Furthest below: Beta (−5.4 percentage points).",
+		"Compared with Germany at polling stations, furthest above: Delta (+6.8 percentage points). Furthest below: Beta (−5.4 percentage points).",
 	);
 });
 
@@ -328,7 +328,7 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 	});
 	assert.equal(
 		turnoutPara?.plainText,
-		"63,3\u00A0% der Wahlberechtigten haben an der Urne gewählt. 28,3\u00A0% hatten einen Wahlschein, meist für die Briefwahl. Bei 246 gültigen Stimmen verschiebt schon eine einzelne Stimme die Prozentzahl.",
+		"63,3\u00A0% der Wahlberechtigten haben im Wahllokal gewählt. 28,3\u00A0% hatten einen Wahlschein, meist für die Briefwahl. Bei 246 gültigen Stimmen verschiebt schon eine einzelne Stimme die Prozentzahl.",
 	);
 
 	// Places led: all places vs split
@@ -384,7 +384,7 @@ test("buildVanishedSentence, buildOneVoteSentence, buildPlaceTurnoutParagraph, b
 		},
 		locale: "en",
 	});
-	assert.equal(splitLed?.plainText, "Most votes at the ballot box: Alpha in 2 of 3 places, Beta in Mitte.");
+	assert.equal(splitLed?.plainText, "Most votes at polling stations: Alpha in 2 of 3 places, Beta in Mitte.");
 
 	// Council sentence: no single majority vs single majority
 	const councilNoMaj = buildCouncilSentence({
@@ -556,16 +556,16 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 	];
 	assert.match(
 		run(onlyBelow, "ballot_box", "de"),
-		/Verglichen mit Republik an der Urne lag keine Partei ab 5 % darüber\./,
+		/Verglichen mit Republik im Wahllokal lag keine Partei ab 5 % darüber\./,
 	);
 	assert.match(
 		run(onlyBelow, "ballot_box", "en"),
-		/Compared with Republic at the ballot box, no party with 5% or more was above\./,
+		/Compared with Republic at polling stations, no party with 5% or more was above\./,
 	);
 	assert.match(run(onlyBelow, "all", "de"), /Verglichen mit Republik lag keine Partei ab 5 % darüber\./);
 	assert.match(run(onlyBelow, "all", "en"), /Compared with Republic, no party with 5% or more was above\./);
 
-	// Review 3 L1: without_postal says "an der Urne" / "at the ballot box" like its counting basis.
+	// without_postal says "im Wahllokal" / "at polling stations" when no box covers it.
 	const wpFindings = makeFindings(onlyAbove);
 	const ledSample = {
 		contest: "single",
@@ -575,8 +575,8 @@ test("H1 & L4: against-area sentences name alliance aliases (above & below) and 
 		parties: [],
 	};
 	for (const [locale, expected] of [
-		["de", /an der Urne/],
-		["en", /at the ballot box/],
+		["de", /im Wahllokal/],
+		["en", /at polling stations/],
 	]) {
 		const base = { basis: "without_postal", currentDate: "2024-06-09", elections: [], references: refs, locale };
 		const c = buildContestSentences({ findings: wpFindings, ...base });

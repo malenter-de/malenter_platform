@@ -14,7 +14,6 @@ import type {
 	PlaceDetail,
 	PlaceList,
 	PlaceMembership,
-	TurnoutHistory,
 } from "./api/client.ts";
 import {
 	formatCount,
@@ -265,20 +264,4 @@ export function buildPlaceMembershipRows(
 			evidence: first.evidence[locale],
 		};
 	});
-}
-
-/** Format the municipality's polling-card share context line for a ballot-box place series. */
-export function buildMunicipalityPostalContext(
-	turnoutHistory: TurnoutHistory | undefined,
-	activeKind: ElectionKind,
-	locale: Locale,
-): string | null {
-	if (!turnoutHistory) return null;
-	const kindSeries = turnoutHistory.series.find((s) => s.kind === activeKind);
-	if (!kindSeries) return null;
-	const entries = kindSeries.points
-		.filter((pt) => pt.turnout.with_card_percent !== null)
-		.map((pt) => `${isoYear(pt.date)}: ${formatPercent(pt.turnout.with_card_percent, locale)}`);
-	if (entries.length === 0) return null;
-	return entries.join(" · ");
 }

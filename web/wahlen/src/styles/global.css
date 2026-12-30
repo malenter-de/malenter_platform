@@ -43,6 +43,37 @@
 	min-width: 0;
 }
 
+/* Reflow safety at 320 px (with folds open) and 390 px at 200% text scaling. */
+main h1,
+main h2,
+main h3,
+.display-xl,
+.display-lg,
+.display-md {
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+main details,
+main summary,
+.arbo-surface {
+	min-width: 0;
+	max-width: 100%;
+}
+
+main p,
+main li,
+main dd,
+main dt {
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+main code,
+main pre {
+	overflow-wrap: anywhere;
+}
+
 .eyebrow {
 	margin: 0;
 	font-size: 0.84rem;
@@ -53,11 +84,13 @@
 .badge {
 	display: inline-flex;
 	align-items: center;
+	max-width: 100%;
 	padding: 0.14rem 0.55rem;
 	border-radius: 999px;
 	font-size: 0.78rem;
 	font-weight: 580;
 	line-height: 1.3;
+	overflow-wrap: break-word;
 	background: var(--surface-2);
 	color: var(--ink);
 	border: 1px solid var(--arbo-hairline-strong);
@@ -144,7 +177,6 @@
 	}
 
 	/* Beat Astro [data-astro-cid-*] and Svelte .svelte-* (0,2,0) scoped styles. */
-	main [class][data-kind-filter],
 	main [class][data-contest-switch],
 	main [class][data-election-nav],
 	main [class][data-party-picker],
@@ -191,14 +223,14 @@
 
 	.seat-bar,
 	.badge,
-	.filter-link,
+	.ybtn,
 	.contest-link,
 	.party-pill,
 	.breaks-panel,
 	.calendar-btn,
 	.subscribe-url,
 	.hemicycle-figure,
-	.coming-card,
+	.coming-list,
 	.dv-bar-track,
 	.dv-card,
 	.dv-result-box,

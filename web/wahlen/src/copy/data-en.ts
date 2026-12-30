@@ -4,7 +4,7 @@
 import type { DataCopy } from "./data-de.ts";
 
 export const dataEn: DataCopy = {
-	heading: "Sources and data",
+	heading: "Data and sources",
 	lead: "Here you find all open files of this release, the frozen read-API addresses, version metadata, and how to cite the data.",
 	jumpNavLabel: "Sections on this page",
 	downloadsHeading: "Dataset files",
@@ -15,7 +15,6 @@ export const dataEn: DataCopy = {
 	downloadsEmptyNotice:
 		"This release currently ships only the frozen read-API JSON answers (plus CSV tables directly on the individual election, place and history pages). Full CSV and Parquet dataset files are not included in this archive yet.",
 	downloadsEmptyReleaseLink: "Open release {tag} on {host}",
-	downloadsEmptyLeaving: "Leaves this portal.",
 	formats: {
 		csv: "CSV",
 		parquet: "Parquet",
@@ -140,7 +139,7 @@ export const dataEn: DataCopy = {
 		datesPageLabel: "Coming election dates",
 		icsLabel: "Election dates calendar (ICS)",
 		directVotesPageLabel: "Direct votes (referendums)",
-		dataPageLabel: "Sources and data",
+		dataPageLabel: "Data and sources",
 		methodPageLabel: "Method",
 		glossaryPageLabel: "Glossary",
 		counterpartLlmsLabel: "German guide (llms.txt)",

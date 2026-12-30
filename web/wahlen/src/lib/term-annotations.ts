@@ -22,8 +22,14 @@ export interface AnnotatedTurnout {
 }
 
 /** Annotate ElectionTurnoutCard labels and notes in exact DOM order. */
-export function annotateTurnout(turnout: Turnout | null, locale: Locale, tracker: PageTermTracker): AnnotatedTurnout {
+export function annotateTurnout(
+	turnout: Turnout | null,
+	locale: Locale,
+	tracker: PageTermTracker,
+	options?: { readonly suppressBasisNotes?: boolean },
+): AnnotatedTurnout {
 	const t = copy[locale];
+	const suppressBasisNotes = options?.suppressBasisNotes ?? false;
 	const hasTurnoutFigures =
 		turnout !== null &&
 		(turnout.turnout_percent !== null ||
@@ -33,7 +39,7 @@ export function annotateTurnout(turnout: Turnout | null, locale: Locale, tracker
 			turnout.with_card !== null ||
 			turnout.valid !== null ||
 			turnout.invalid !== null ||
-			turnout.basis === "without_postal");
+			(!suppressBasisNotes && turnout.basis === "without_postal"));
 	if (!hasTurnoutFigures || !turnout) return { hasTurnoutFigures: false };
 
 	const primaryLabel = annotateTextWithTerms(
@@ -55,7 +61,10 @@ export function annotateTurnout(turnout: Turnout | null, locale: Locale, tracker
 					}),
 					tracker,
 				)
-			: turnout.turnout_percent === null && turnout.ballot_box_percent === null && turnout.voters !== null
+			: !suppressBasisNotes &&
+					turnout.turnout_percent === null &&
+					turnout.ballot_box_percent === null &&
+					turnout.voters !== null
 				? annotateTextWithTerms(t.basisShort[turnout.basis], tracker)
 				: undefined;
 	const withCardLabel =
@@ -73,7 +82,7 @@ export function annotateTurnout(turnout: Turnout | null, locale: Locale, tracker
 	const invalidLabel =
 		turnout.invalid !== null ? annotateTextWithTerms(t.election.turnoutInvalidLabel, tracker) : undefined;
 	const withoutPostalNote =
-		turnout.basis === "without_postal"
+		!suppressBasisNotes && turnout.basis === "without_postal"
 			? annotateTextWithTerms(t.election.turnoutWithoutPostalNote, tracker)
 			: undefined;
 	return {

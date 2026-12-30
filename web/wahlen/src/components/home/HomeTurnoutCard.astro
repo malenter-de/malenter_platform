@@ -38,9 +38,9 @@ const scaleNote =
 		{t.home.turnoutHeading}
 	</h2>
 
-	{turnoutSummary.headlineSentence && (
-		<p class="wa-finding home-turnout-finding" data-home-turnout-sentence>
-			<TermText segments={annotateTextWithTerms(turnoutSummary.headlineSentence, termTracker)} />
+	{turnoutSummary.rows.length > 0 && (
+		<p class="ht-lead">
+			<TermText segments={annotateTextWithTerms(t.home.turnoutLead, termTracker)} />
 		</p>
 	)}
 
@@ -124,8 +124,10 @@ const scaleNote =
 	min-width: 0;
 }
 
-.home-turnout-finding {
-	font-size: 0.93rem;
+.ht-lead {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
 }
 
 .home-turnout-rows {
@@ -134,10 +136,11 @@ const scaleNote =
 	list-style: none;
 	display: grid;
 	/* One set of columns for all rows, so the lines stand exactly below each other. */
-	grid-template-columns: minmax(4.7rem, auto) minmax(0, 1fr) minmax(5.2rem, auto);
-	column-gap: 0.55rem;
+	grid-template-columns: minmax(0, 35%) minmax(1.5rem, 1fr) minmax(0, 42%);
+	column-gap: 0.45rem;
 	flex: 1;
 	align-content: space-between;
+	min-width: 0;
 }
 
 .ht-row {
@@ -147,6 +150,7 @@ const scaleNote =
 	align-items: center;
 	padding-block: 0.36rem;
 	border-bottom: 1px solid var(--arbo-hairline);
+	min-width: 0;
 }
 
 .ht-row:last-child {
@@ -158,6 +162,9 @@ const scaleNote =
 	font-size: 0.88rem;
 	color: var(--ink);
 	line-height: 1.2;
+	min-width: 0;
+	overflow-wrap: break-word;
+	hyphens: auto;
 }
 
 .ht-plot {
@@ -214,13 +221,15 @@ const scaleNote =
 	justify-items: end;
 	text-align: right;
 	line-height: 1.15;
+	min-width: 0;
+	overflow-wrap: break-word;
 }
 
 .ht-pct {
 	font-weight: 700;
 	font-size: 0.94rem;
 	color: var(--ink);
-	white-space: nowrap;
+	overflow-wrap: break-word;
 }
 
 .ht-year {
@@ -231,7 +240,7 @@ const scaleNote =
 .ht-ref {
 	font-size: 0.71rem;
 	color: var(--muted);
-	white-space: nowrap;
+	overflow-wrap: break-word;
 }
 
 .ht-key {
@@ -277,8 +286,8 @@ const scaleNote =
 
 @media (max-width: 23rem) {
 	.home-turnout-rows {
-		grid-template-columns: minmax(4.2rem, auto) minmax(0, 1fr) minmax(4.5rem, auto);
-		column-gap: 0.4rem;
+		grid-template-columns: minmax(0, 35%) minmax(1rem, 1fr) minmax(0, 42%);
+		column-gap: 0.35rem;
 	}
 	.ht-kind {
 		font-size: 0.82rem;

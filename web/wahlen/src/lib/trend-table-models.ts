@@ -17,6 +17,7 @@ import type {
 	ReferenceSeries,
 	SeriesPoint,
 } from "./api/client.ts";
+import type { ChartSeriesInput } from "./chart-types.ts";
 import { formatCount, formatSharePercent, isoYear } from "./format.ts";
 import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
@@ -25,7 +26,7 @@ import { buildWideSeriesCsvHref, resolveSeriesBases, type TimelineElectionInfo }
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 import { formatReferenceAlias } from "./trend-notes-models.ts";
 import type { TrendPointGeometryInput } from "./trend-panels-layout.ts";
-import type { TrendElectionStep, TrendPanelItem } from "./trend-panels-types.ts";
+import type { TrendAllInOneChip, TrendElectionStep, TrendPanelItem } from "./trend-panels-types.ts";
 
 export { collectFewElectionReasons, formatReferenceAlias, type TrendFewElectionReason } from "./trend-notes-models.ts";
 
@@ -469,4 +470,39 @@ export function buildTrendTableModel(params: {
 		csvHref,
 		csvFileName,
 	};
+}
+
+/** Build the All-in-one chart series and party chips from resolved panels. */
+export function buildAllInOneData(params: {
+	readonly panelSeries: readonly PartySeries[];
+	readonly panels: readonly TrendPanelItem[];
+	readonly shapes: readonly { readonly styleIndex: number }[];
+	readonly partyMap: ReadonlyMap<string, import("./api/client.ts").Party>;
+	readonly locale: Locale;
+}): { readonly allInOneSeries: ChartSeriesInput[]; readonly allInOneChips: TrendAllInOneChip[] } {
+	const { panelSeries, panels, shapes, partyMap, locale } = params;
+	const allInOneSeries: ChartSeriesInput[] = panelSeries.map((ps, idx) => ({
+		id: `all:${ps.contest}:${ps.party.key}`,
+		partyKey: ps.party.key,
+		label: ps.party.short_name,
+		fullName: ps.party.name,
+		colourClass: resolvePartyColourClass(ps.party.key, partyMap),
+		styleIndex: shapes[idx].styleIndex,
+		points: ps.points.map((pt) => ({
+			election: pt.election,
+			date: pt.date,
+			value: pt.share_percent,
+			valueText: formatSharePercent(pt.share_percent, pt.votes, locale),
+			joined: pt.joined,
+			breakReason: pt.break_reason ? pt.break_reason[locale] : null,
+		})),
+	}));
+	const allInOneChips: TrendAllInOneChip[] = panels.map((p) => ({
+		key: p.partyKey,
+		label: p.shortName,
+		fullName: p.fullName,
+		colourClass: p.colourClass,
+		markerShape: p.markerShape,
+	}));
+	return { allInOneSeries, allInOneChips };
 }

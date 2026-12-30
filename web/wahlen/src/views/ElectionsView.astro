@@ -1,14 +1,12 @@
 ---
-// All elections view rendered at `/wahlen/`, `/wahlen/<kind>/`,
-// `/en/elections/`, and `/en/elections/<kind>/`.
-// Zero-JS kind filter via plain links, chronological election rows with
-// granularity and strongest three, and every gap named explicitly.
+// All elections view rendered at `/wahlen/` and `/en/elections/`.
+// Compact kind cards with 44 px year buttons (dashed when seats-only),
+// folded known gaps, and a pointer to direct votes when available.
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, ElectionKind, ElectionRef } from "../lib/api/client.ts";
-import { formatGapPeriod, formatIsoDate, isoYear } from "../lib/format.ts";
+import type { Catalogue, ElectionKind, ElectionRef, History } from "../lib/api/client.ts";
+import { formatCount, formatGapPeriod, isoYear } from "../lib/format.ts";
 import {
-	activeElectionKinds,
 	directVotesPath,
 	electionPath,
 	electionsPath,
@@ -16,10 +14,9 @@ import {
 	homePath,
 	isReferendumKind,
 	publishedElectionKinds,
-	turnoutPath,
 } from "../lib/pages.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import { buildStrongestThree, gapMissingLabel, pickLeadingContest } from "../lib/view-models.ts";
+import { gapMissingLabel } from "../lib/view-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -27,376 +24,380 @@ import Trail from "../shared/Trail.astro";
 interface Props {
 	locale: Locale;
 	catalogue: Catalogue;
-	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
-	filterKind?: ElectionKind;
+	historiesByKind?: ReadonlyMap<ElectionKind, History>;
 	hasDirectVotes?: boolean;
 }
 
-const { locale, catalogue, detailsBySlug, filterKind, hasDirectVotes = false } = Astro.props;
+const { locale, catalogue, historiesByKind, hasDirectVotes = false } = Astro.props;
 const t = copy[locale];
-const dataLang = locale === "de" ? undefined : "de";
-const termTracker = createPageTermTracker(locale, filterKind ? `elections-${filterKind}` : "elections");
+const termTracker = createPageTermTracker(locale, "elections");
 
-const kinds = activeElectionKinds(catalogue);
 const publishedKinds = publishedElectionKinds(catalogue);
-const filteredElections = filterKind ? catalogue.elections.filter((e) => e.kind === filterKind) : catalogue.elections;
-const filteredGaps = filterKind ? catalogue.gaps.filter((g) => g.kind === filterKind) : catalogue.gaps;
 
-const electionsByYear: Array<{ year: string; items: ElectionRef[] }> = [];
-for (const ref of filteredElections) {
-	const year = isoYear(ref.date);
-	const last = electionsByYear.at(-1);
-	if (last && last.year === year) {
-		last.items.push(ref);
-	} else {
-		electionsByYear.push({ year, items: [ref] });
-	}
+function sentenceCase(text: string): string {
+	return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 }
 
-const heading = filterKind
-	? fill(t.elections.headingKind, { kind: t.kinds[filterKind], municipality: catalogue.area.name })
-	: fill(t.elections.heading, { municipality: catalogue.area.name });
+function yearButtonLabel(ref: ElectionRef, duplicateYears: ReadonlySet<string>): string {
+	const year = isoYear(ref.date);
+	if (ref.round === 2) return `${year} (${t.elections.roundSecond})`;
+	if (duplicateYears.has(year)) {
+		const [, m] = ref.date.split("-");
+		return m ? `${m}/${year}` : year;
+	}
+	return year;
+}
 
-const trailItems = filterKind
-	? [
-			{ label: t.nav.home, href: homePath(locale) },
-			{ label: t.nav.elections, href: electionsPath(locale) },
-			{ label: t.kinds[filterKind], href: electionsPath(locale, filterKind) },
-		]
-	: [
-			{ label: t.nav.home, href: homePath(locale) },
-			{ label: t.nav.elections, href: electionsPath(locale) },
-		];
+const kindCards = publishedKinds.map((kind) => {
+	const items = catalogue.elections.filter((e) => e.kind === kind);
+	const seenYears = new Set<string>();
+	const duplicateYears = new Set<string>();
+	for (const ref of items) {
+		if (ref.round === 2) continue;
+		const year = isoYear(ref.date);
+		if (seenYears.has(year)) duplicateYears.add(year);
+		else seenYears.add(year);
+	}
+	const history = historiesByKind?.get(kind);
+	const hasHistorySeries = Boolean(history && history.series.length > 0 && history.turnout.points.length >= 2);
+	const hasSeatsOnly = items.some((ref) => ref.coverage === "seats_only");
+	const titleText = sentenceCase(t.kindsPlural[kind]);
+	return {
+		kind,
+		title: titleText,
+		historyHref: hasHistorySeries ? historyPath(locale, kind) : null,
+		hasSeatsOnly,
+		items: items.map((ref) => {
+			const isSeatsOnly = ref.coverage === "seats_only";
+			const label = yearButtonLabel(ref, duplicateYears);
+			const ariaLabel = isSeatsOnly
+				? fill(t.elections.seatsOnlyAria, { title: ref.title[locale] })
+				: ref.round === 2 || duplicateYears.has(isoYear(ref.date))
+					? ref.title[locale]
+					: undefined;
+			return {
+				slug: ref.slug,
+				href: electionPath(locale, ref.slug),
+				label,
+				ariaLabel,
+				isSeatsOnly,
+			};
+		}),
+	};
+});
+
+const heading = fill(t.elections.heading, { municipality: catalogue.area.name });
+let earliestYear = "";
+let latestYear = "";
+for (const ref of catalogue.elections) {
+	const y = isoYear(ref.date);
+	if (!earliestYear || y < earliestYear) earliestYear = y;
+	if (!latestYear || y > latestYear) latestYear = y;
+}
+const electionCount = catalogue.elections.length;
+const leadText =
+	electionCount === 0
+		? t.elections.lead
+		: electionCount === 1
+			? fill(t.elections.leadSingle, { year: earliestYear })
+			: earliestYear === latestYear
+				? fill(t.elections.leadSingleYear, { count: formatCount(electionCount, locale), year: earliestYear })
+				: fill(t.elections.leadSpan, {
+						count: formatCount(electionCount, locale),
+						from: earliestYear,
+						to: latestYear,
+					});
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: t.nav.elections, href: electionsPath(locale) },
+];
+const gapsSummary = fill(t.elections.gapsFoldSummary, { count: catalogue.gaps.length });
 ---
 
 <section class="section" data-elections-list>
 	<div class="wrap section-stack">
 		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
 
-		<div class="page-head">
+		<header class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			<p class="lead"><TermText segments={annotateTextWithTerms(t.elections.lead, termTracker)} /></p>
-		</div>
+			<p class="lead">
+				<TermText segments={annotateTextWithTerms(leadText, termTracker)} />
+			</p>
+		</header>
 
-		<nav class="kind-filter" aria-label={t.elections.filterLabel} data-kind-filter>
-			<a class="filter-link" href={electionsPath(locale)} aria-current={!filterKind ? "page" : undefined}>
-				{t.elections.filterAll}
-			</a>
-			{kinds.map((kind) => (
-				<a
-					class="filter-link"
-					href={electionsPath(locale, kind)}
-					aria-current={filterKind === kind ? "page" : undefined}
-				>
-					{t.kindsShort[kind]}
-				</a>
-			))}
-		</nav>
-
-		<p class="elections-related-links">
-			{filterKind && publishedKinds.includes(filterKind) && (
-				<a class="text-link" href={historyPath(locale, filterKind)}>
-					{fill(t.footer.links.history, { kind: t.kinds[filterKind] })}&#x2060;<span aria-hidden="true">›</span>
-				</a>
-			)}
-			<a class="text-link" href={turnoutPath(locale)}>
-				{t.history.turnoutLink}&#x2060;<span aria-hidden="true">›</span>
-			</a>
-			{!filterKind && hasDirectVotes && (
-				<a class="text-link" href={directVotesPath(locale)} data-elections-direct-votes-link>
-					{t.directVotes.linkFromElections}&#x2060;<span aria-hidden="true">›</span>
-				</a>
-			)}
-		</p>
-
-		{electionsByYear.length > 0 ? (
-			<div class="year-groups">
-				{electionsByYear.map((group) => (
-					<section class="year-group" data-year-group={group.year} aria-labelledby={`year-${group.year}`}>
-						<h2 id={`year-${group.year}`} class="year-heading display-md mono">
-							{group.year}
-						</h2>
-						<ul class="election-cards">
-							{group.items.map((ref) => {
-								const detail = detailsBySlug.get(ref.slug);
-								const leading = detail ? pickLeadingContest(detail) : null;
-								const basisLabel = leading ? t.basisShort[leading.turnout.basis] : null;
-								const strongest = detail ? buildStrongestThree(detail, catalogue.parties, locale) : [];
-								return (
-									<li class="election-item arbo-surface" data-election-row={ref.slug}>
-										<div class="election-item-top">
-											<div class="election-item-title">
-												<a class="election-link" href={electionPath(locale, ref.slug)}>
-													{ref.title[locale]}
-												</a>
-												{ref.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
-											</div>
-											<div class="election-badges">
-												<span class="badge badge-accent">{t.coverage[ref.coverage] ?? ref.coverage}</span>
-												<span class="badge">{t.status[ref.result_status] ?? ref.result_status}</span>
-											</div>
-										</div>
-										<p class="election-item-meta">
-											<span>{formatIsoDate(ref.date, locale)}</span>
-											{" · "}
-											<span>
-												<TermText segments={annotateTextWithTerms(t.kinds[ref.kind], termTracker)} />
-											</span>
-										</p>
-										{strongest.length > 0 && (
-											<div class="election-top-list tnum">
-												{strongest.map((entry) => (
-													<span class="top-chip">
-														<span class={`top-dot ${entry.colourClass}`} aria-hidden="true"></span>
-														<span class="top-name" lang={dataLang}>
-															{entry.label}
-														</span>
-														<span class="top-share">{entry.shareText}</span>
-														{entry.hasVotes && <span class="top-votes">({entry.votesText})</span>}
-													</span>
-												))}
-												{basisLabel && (
-													<span class="summary-basis" data-summary-basis>
-														{basisLabel}
-													</span>
-												)}
-											</div>
-										)}
-									</li>
-								);
-							})}
-						</ul>
+		{kindCards.length > 0 ? (
+			<div class="kgrid" data-elections-kind-grid>
+				{kindCards.map((card) => (
+					<section class="kcard arbo-surface" aria-labelledby={`kind-${card.kind}`} data-kind-card={card.kind}>
+						<div class="kcard-head">
+							<h2 id={`kind-${card.kind}`} class="kcard-title">
+								{card.title}
+							</h2>
+							{card.historyHref && (
+								<a class="kcard-hist" href={card.historyHref}>
+									{t.elections.overTheYearsLink}&#x2060;<span aria-hidden="true">›</span>
+								</a>
+							)}
+						</div>
+						<div class="years">
+							{card.items.map((item) => (
+								<a
+									class:list={["ybtn", "tnum", { seats: item.isSeatsOnly }]}
+									href={item.href}
+									aria-label={item.ariaLabel}
+									data-election-row={item.slug}
+									data-seats-only={item.isSeatsOnly ? "true" : undefined}
+								>
+									{item.label}
+								</a>
+							))}
+						</div>
+						{card.hasSeatsOnly && <p class="kcard-hint">{t.elections.seatsOnlyHint}</p>}
 					</section>
 				))}
 			</div>
 		) : (
-			<p class="lead">{t.elections.emptyKind}</p>
+			<p class="lead">{t.home.noElections}</p>
+		)}
+
+		{catalogue.gaps.length > 0 && (
+			<details id="gaps-heading" class="wa-fold" data-gaps-section>
+				<summary class="wa-fold-sum">{gapsSummary}</summary>
+				<ul class="gap-list">
+					{catalogue.gaps.map((gap) => (
+						<li class="gap-row" data-gap-row>
+							<div class="gap-head">
+								<span class="gap-kind">
+									<TermText segments={annotateTextWithTerms(t.kinds[gap.kind], termTracker)} />
+								</span>
+								<span class="gap-period mono">{formatGapPeriod(gap.from, gap.to, locale)}</span>
+								<span class="badge badge-warn">{gapMissingLabel(gap.kind, gap.missing, locale)}</span>
+							</div>
+							<p class="gap-note">
+								<TermText segments={annotateTextWithTerms(gap.note[locale], termTracker)} />
+							</p>
+							{isReferendumKind(gap.kind) && hasDirectVotes && (
+								<p class="gap-link-row">
+									<a class="text-link" href={directVotesPath(locale)}>
+										{t.directVotes.navLabel}&#x2060;<span aria-hidden="true">›</span>
+									</a>
+								</p>
+							)}
+						</li>
+					))}
+				</ul>
+			</details>
+		)}
+
+		{hasDirectVotes && (
+			<p class="dv-hint" data-elections-direct-votes-link>
+				{t.elections.directVotesHint}{" "}
+				<a class="text-link" href={directVotesPath(locale)}>
+					{t.directVotes.navLabel}&#x2060;<span aria-hidden="true">›</span>
+				</a>
+			</p>
 		)}
 	</div>
 </section>
 
-{filteredGaps.length > 0 && (
-	<section class="section rule-top" aria-labelledby="gaps-heading" data-gaps-section>
-		<div class="wrap section-stack">
-			<div class="page-head">
-				<h2 id="gaps-heading" class="display-lg">
-					{t.elections.gapsHeading}
-				</h2>
-				<p class="lead">
-					<TermText segments={annotateTextWithTerms(t.elections.gapsLead, termTracker)} />
-				</p>
-			</div>
-
-			<ul class="gap-list">
-				{filteredGaps.map((gap) => (
-					<li class="gap-card arbo-surface" data-gap-row>
-						<div class="gap-head">
-							<span class="gap-kind">
-								<TermText segments={annotateTextWithTerms(t.kinds[gap.kind], termTracker)} />
-							</span>
-							<span class="badge badge-warn">{gapMissingLabel(gap.kind, gap.missing, locale)}</span>
-						</div>
-						<p class="gap-period mono">{formatGapPeriod(gap.from, gap.to, locale)}</p>
-						<p class="gap-note">
-							<TermText segments={annotateTextWithTerms(gap.note[locale], termTracker)} />
-						</p>
-						{isReferendumKind(gap.kind) && hasDirectVotes && (
-							<p class="gap-link-row">
-								<a class="text-link" href={directVotesPath(locale)}>
-									{t.directVotes.navLabel}&#x2060;<span aria-hidden="true">›</span>
-								</a>
-							</p>
-						)}
-					</li>
-				))}
-			</ul>
-		</div>
-	</section>
-)}
-
 <style>
 .page-head {
 	display: grid;
-	gap: 0.55rem;
-}
-
-.kind-filter {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4rem;
-}
-
-.elections-related-links {
-	margin: 0;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.35rem 1.25rem;
-}
-
-.filter-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--arbo-target);
-	padding: 0 0.85rem;
-	border: 1px solid var(--arbo-border-strong);
-	border-radius: 999px;
-	background: var(--surface);
-	color: var(--ink);
-	font-size: 0.88rem;
-	font-weight: 560;
-	text-decoration: none;
-}
-
-.filter-link:hover {
-	background: var(--surface-2);
-}
-
-.filter-link[aria-current="page"] {
-	background: var(--area-soft);
-	color: var(--area-text);
-	border-color: var(--area-text);
-	font-weight: 650;
-}
-
-.year-groups {
-	display: grid;
-	gap: 1.5rem;
-}
-
-.year-group {
-	display: grid;
-	gap: 0.65rem;
-}
-
-.year-heading {
-	color: var(--area-text);
-}
-
-.election-cards,
-.gap-list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: grid;
-	gap: 0.85rem;
-}
-
-.election-item,
-.gap-card {
-	padding: 1rem 1.15rem;
-	display: grid;
 	gap: 0.45rem;
 }
 
-.election-item-top,
-.gap-head {
+.kgrid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 1rem;
+}
+
+.kcard {
+	padding: 1.05rem 1.2rem;
+	display: grid;
+	gap: 0.7rem;
+	align-content: start;
+	min-width: 0;
+}
+
+.kcard-head {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
+	align-items: baseline;
 	justify-content: space-between;
-	gap: 0.35rem 0.85rem;
+	gap: 0.3rem 0.75rem;
 }
 
-.election-item-title {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.45rem;
+.kcard-title {
+	margin: 0;
+	font-size: 1.12rem;
+	font-weight: 660;
+	color: var(--ink);
+	overflow-wrap: anywhere;
 }
 
-.election-link {
+.kcard-hist {
 	display: inline-flex;
 	align-items: center;
+	gap: 0.22em;
 	min-height: var(--arbo-target);
-	font-size: 1.08rem;
-	font-weight: 640;
+	font-size: 0.88rem;
+	font-weight: 600;
 	color: var(--blue);
-	text-decoration-line: underline;
+	text-decoration: underline;
 	text-underline-offset: 0.2em;
+	white-space: nowrap;
 }
 
-.election-link:hover {
+.kcard-hist:hover {
 	color: var(--blue-hover);
 }
 
-.election-badges {
+.years {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.35rem;
+	gap: 0.42rem;
 }
 
-.election-item-meta {
-	margin: 0;
-	font-size: 0.86rem;
+.ybtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--arbo-target);
+	min-width: 4.1rem;
+	padding: 0 0.75rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.94rem;
+	font-weight: 620;
+	text-decoration: none;
+}
+
+.ybtn:hover {
+	background: var(--area-soft);
+	border-color: var(--area-text);
+	color: var(--area-text);
+}
+
+.ybtn.seats {
+	border-style: dashed;
 	color: var(--muted);
 }
 
-.election-top-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.35rem 0.9rem;
-	padding-top: 0.35rem;
-	border-top: 1px solid var(--arbo-hairline);
+.ybtn.seats:hover {
+	color: var(--area-text);
 }
 
-.top-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.32rem;
-	font-size: 0.88rem;
-	color: var(--ink);
-}
-
-.top-dot {
-	flex: none;
-	width: 0.68rem;
-	height: 0.68rem;
-	border-radius: 2px;
-	background: var(--wa-party-color);
-}
-
-.top-name {
-	font-weight: 580;
-}
-
-.top-share {
-	font-weight: 640;
-}
-
-.top-votes {
+.kcard-hint {
+	margin: 0;
 	font-size: 0.82rem;
 	color: var(--muted);
 }
 
-.summary-basis {
-	font-size: 0.78rem;
+.wa-fold {
+	border: 1px solid var(--arbo-border);
+	border-radius: var(--radius-box);
+	background: var(--surface);
+	padding: 0.7rem 1rem;
+	min-width: 0;
+}
+
+.wa-fold-sum {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6rem;
+	min-height: var(--arbo-target);
+	font-size: 0.96rem;
+	font-weight: 620;
+	color: var(--ink);
+	cursor: pointer;
+	list-style: none;
+}
+
+.wa-fold-sum::-webkit-details-marker {
+	display: none;
+}
+
+.wa-fold-sum::after {
+	content: "▾";
+	flex: none;
 	color: var(--muted);
-	padding: 0.05rem 0.45rem;
-	border: 1px solid var(--arbo-hairline-strong);
-	border-radius: 999px;
+	transition: transform 0.15s ease;
+}
+
+.wa-fold[open] > .wa-fold-sum::after {
+	transform: rotate(180deg);
+}
+
+.gap-list {
+	margin: 0.75rem 0 0;
+	padding: 0.75rem 0 0;
+	list-style: none;
+	border-top: 1px solid var(--arbo-hairline);
+	display: grid;
+	gap: 0.7rem;
+}
+
+.gap-row {
+	display: grid;
+	gap: 0.25rem;
+	padding-bottom: 0.65rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	min-width: 0;
+}
+
+.gap-row:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.gap-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.6rem;
 }
 
 .gap-kind {
 	font-weight: 640;
-	font-size: 1rem;
+	font-size: 0.94rem;
 	color: var(--ink);
 }
 
 .gap-period {
-	margin: 0;
-	font-size: 0.86rem;
+	font-size: 0.84rem;
 	color: var(--area-text);
 	font-weight: 600;
 }
 
 .gap-note {
 	margin: 0;
-	font-size: 0.92rem;
+	font-size: 0.88rem;
 	color: var(--muted);
 	max-width: 72ch;
+	overflow-wrap: anywhere;
 }
 
 .gap-link-row {
 	margin: 0;
+}
+
+.dv-hint {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 0.45rem;
+	font-size: 0.94rem;
+	color: var(--muted);
+}
+
+@media (max-width: 52rem) {
+	.kgrid {
+		grid-template-columns: 1fr;
+	}
 }
 </style>

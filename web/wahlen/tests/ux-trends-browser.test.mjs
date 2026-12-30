@@ -212,7 +212,7 @@ test("Req 4, 5, 8: findings sentences, 2-election sentence, < 3 comparisons hide
 	assert.match(histMeta.snap, /1953.*2025/);
 	assert.match(histMeta.refDiff, /Deutschland/);
 	assert.match(histMeta.refArea, /Deutschland.*CDU\/CSU/);
-	assert.match(histMeta.refBasis, /Urne und Brief/);
+	assert.match(histMeta.refBasis, /Wahllokal und Brief/);
 	assert.equal(histMeta.hasEndedInTable, true);
 
 	// 2. 2-election kind (/verlauf/europa/): zero panels, one sentence naming 2019 & 2024
@@ -533,13 +533,13 @@ test("Review 1 M7: view switch and year stepper operate by keyboard and keep foc
 	assert.equal(kbAfterSelect.isSelectFocused, true, "Focus must remain on year <select>");
 });
 
-test("Review 1 L4: Start trend card includes CountingBasis above dotted reference lines", async () => {
+test("P1 Req 5: Start trend card stays silent when counting basis is normal (all)", async () => {
 	await browser.setViewport(320, 844);
 	await browser.goto(`${server.origin}/`);
 	const hasBasis = await browser.eval(
 		`Boolean(document.querySelector("[data-home-trend-card] [data-counting-basis]"))`,
 	);
-	assert.equal(hasBasis, true, "L4: Start trend card must include [data-counting-basis]");
+	assert.equal(hasBasis, false, "P1 Req 5: normal basis=all must stay silent on Start trend card");
 });
 
 test("Review 1 L3: Start, Place, and All-in-one chart text stays >= 11 px at 320 px", async () => {

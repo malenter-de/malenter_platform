@@ -4,7 +4,7 @@
 import type { GlossaryTermId } from "../copy/glossary-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
-import type { Catalogue, ContestResult, ElectionKind, PartySeries } from "./api/client.ts";
+import type { Catalogue, ContestResult, ElectionKind, History, PartySeries } from "./api/client.ts";
 
 export type { GlossaryTermId };
 
@@ -23,8 +23,8 @@ export type ViewKind =
 	| "method"
 	| "glossary"
 	| "askAi";
-export type HeaderNavKey = "elections" | "places" | "council";
-export type NavKey = "home" | HeaderNavKey | "dates" | "directVotes" | "data" | "method" | "glossary" | "askAi";
+export type HeaderNavKey = "elections" | "places" | "history" | "council" | "dates";
+export type NavKey = "home" | HeaderNavKey | "directVotes" | "data" | "method" | "glossary" | "askAi";
 
 export type BriefFixedTopic = "overview" | "places" | "turnout" | "council" | "terms" | "gaps";
 export type BriefTopicId = BriefFixedTopic | `kind:${ElectionKind}`;
@@ -58,6 +58,7 @@ const SERIES_CONTEST_PRECEDENCE: readonly PartySeries["contest"][] = ["second_vo
 const HOME_ROUTES: Readonly<Record<Locale, string>> = { de: "/", en: "/en/" };
 const ELECTIONS_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlen/", en: "/en/elections/" };
 const PLACES_ROUTES: Readonly<Record<Locale, string>> = { de: "/orte/", en: "/en/places/" };
+const HISTORY_INDEX_ROUTES: Readonly<Record<Locale, string>> = { de: "/verlauf/", en: "/en/history/" };
 const TURNOUT_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlbeteiligung/", en: "/en/turnout/" };
 const COUNCIL_ROUTES: Readonly<Record<Locale, string>> = { de: "/gemeindevertretung/", en: "/en/municipal-council/" };
 const DATES_ROUTES: Readonly<Record<Locale, string>> = { de: "/termine/", en: "/en/dates/" };
@@ -93,6 +94,7 @@ export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Loca
 	home: HOME_ROUTES,
 	elections: ELECTIONS_ROUTES,
 	places: PLACES_ROUTES,
+	history: HISTORY_INDEX_ROUTES,
 	council: COUNCIL_ROUTES,
 	dates: DATES_ROUTES,
 	directVotes: DIRECT_VOTES_ROUTES,
@@ -102,11 +104,12 @@ export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Loca
 	askAi: ASK_AI_ROUTES,
 };
 
-const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "council"];
+const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "history", "council", "dates"];
 
 export function headerNavItems(
 	locale: Locale,
 	available?: Readonly<Partial<Record<HeaderNavKey, boolean>>>,
+	historyHref?: string,
 ): Array<{ key: HeaderNavKey; href: string; label: string }> {
 	const t = copy[locale];
 	const items: Array<{ key: HeaderNavKey; href: string; label: string }> = [];
@@ -114,9 +117,33 @@ export function headerNavItems(
 		if (available && available[key] === false) continue;
 		const route = STATIC_ROUTES[key];
 		if (!route) continue;
-		items.push({ key, href: route[locale], label: t.nav[key] });
+		const href = key === "history" && historyHref ? historyHref : route[locale];
+		items.push({ key, href, label: t.nav[key] });
 	}
 	return items;
+}
+
+/** Return the non-referendum election kind with the most recent election date in the release. */
+export function latestHistoryKind(
+	catalogue: Catalogue,
+	historiesByKind?: ReadonlyMap<ElectionKind, History>,
+): ElectionKind | null {
+	let bestKind: ElectionKind | null = null;
+	let bestDate = "";
+	for (const ref of catalogue.elections) {
+		if (isReferendumKind(ref.kind)) continue;
+		if (historiesByKind && !historiesByKind.has(ref.kind)) continue;
+		if (bestKind === null || ref.date > bestDate) {
+			bestKind = ref.kind;
+			bestDate = ref.date;
+		}
+	}
+	if (bestKind !== null) return bestKind;
+	const published = publishedElectionKinds(catalogue);
+	if (historiesByKind) {
+		return published.find((k) => historiesByKind.has(k)) ?? null;
+	}
+	return published[0] ?? null;
 }
 
 export function councilPath(locale: Locale): string {
@@ -221,10 +248,8 @@ export function homePath(locale: Locale): string {
 	return HOME_ROUTES[locale];
 }
 
-export function electionsPath(locale: Locale, kind?: ElectionKind): string {
-	const base = ELECTIONS_ROUTES[locale];
-	if (!kind) return base;
-	return `${base}${KIND_SLUGS[kind][locale]}/`;
+export function electionsPath(locale: Locale): string {
+	return ELECTIONS_ROUTES[locale];
 }
 
 export function placesPath(locale: Locale): string {
@@ -395,18 +420,6 @@ export function electionContestPath(
 export function pathToRouteParam(pathname: string): string | undefined {
 	const trimmed = pathname.replace(/^\/+|\/+$/g, "");
 	return trimmed.length === 0 ? undefined : trimmed;
-}
-
-/** Collect every non-referendum ElectionKind present in elections or gaps, preserving contract enum order. */
-export function activeElectionKinds(catalogue: Catalogue): ElectionKind[] {
-	const present = new Set<ElectionKind>();
-	for (const e of catalogue.elections) {
-		if (!isReferendumKind(e.kind)) present.add(e.kind);
-	}
-	for (const g of catalogue.gaps) {
-		if (!isReferendumKind(g.kind)) present.add(g.kind);
-	}
-	return (Object.keys(KIND_SLUGS) as ElectionKind[]).filter((k) => present.has(k));
 }
 
 /** Collect non-referendum ElectionKinds that actually have published elections (and thus a history answer). */

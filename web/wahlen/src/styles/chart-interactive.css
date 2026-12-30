@@ -4,7 +4,9 @@
 
 .seg-switch {
 	display: inline-flex;
+	flex-wrap: wrap;
 	align-items: center;
+	max-width: 100%;
 	background: var(--surface-2);
 	border: 1px solid var(--arbo-border);
 	border-radius: 10px;
@@ -15,13 +17,18 @@
 .seg-btn {
 	border: 0;
 	background: transparent;
-	font: 600 0.88rem / 1 inherit;
+	font: 600 0.88rem / 1.2 inherit;
 	font-family: inherit;
 	min-height: var(--arbo-target);
-	padding: 0 0.9rem;
+	min-width: 0;
+	max-width: 100%;
+	padding: 0.35rem 0.9rem;
 	border-radius: 7px;
 	color: var(--muted);
 	cursor: pointer;
+	white-space: normal;
+	text-align: center;
+	overflow-wrap: break-word;
 }
 
 .seg-btn:hover {

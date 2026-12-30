@@ -368,9 +368,9 @@ function buildCouncilBlocksForLocale(
 	memberLines.push("");
 
 	const changesLines: string[] = [
-		`## ${t.council.changesHeading}`,
+		`## ${b.councilChangesHeading}`,
 		...(council.changes.length === 0
-			? [t.council.changesEmpty]
+			? [b.councilChangesEmpty]
 			: council.changes.map((ch) => {
 					const base = ch.date
 						? fill(t.council.changeDated, { date: formatIsoDate(ch.date, locale), group: ch.group })
@@ -383,7 +383,7 @@ function buildCouncilBlocksForLocale(
 	];
 
 	const earlierLines: string[] = [
-		`## ${t.council.allCouncilsHeading}`,
+		`## ${t.council.earlierCouncilsHeading}`,
 		...(council.earlier.length === 0
 			? [b.councilEarlierNone]
 			: council.earlier.map((entry) => {

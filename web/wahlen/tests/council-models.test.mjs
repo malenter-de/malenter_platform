@@ -109,19 +109,26 @@ test("buildCouncilViewModel keeps null since/profile/direct_seats truthful, unif
 		}
 	}
 
-	// Compare table includes DIE LINKE which lost all seats since previous council.
-	const linkeCompare = vmDe.compareTable.rows.find((r) => r.name === "DIE LINKE");
-	assert.ok(linkeCompare, "Compare table must include group that lost all seats since previous council");
-	assert.equal(linkeCompare.currentSeats, 0);
-	assert.equal(linkeCompare.currentLabel, "kein Sitz");
-	assert.equal(linkeCompare.previousSeats, 2);
+	// Lost-all-seats list includes DIE LINKE which held seats in the previous council.
+	const linkeLost = vmDe.lostAllSeats.find((r) => r.name === "DIE LINKE");
+	assert.ok(linkeLost, "lostAllSeats must include group that lost all seats since previous council");
+	assert.equal(linkeLost.seatsText, "2 Sitze");
 
-	// Source-grouped "Wählergruppen" stays printed verbatim in earlier strips.
-	const strip1994 = vmDe.strips.find((s) => s.year === "1994");
+	// Earlier strips exclude the current council and preserve source-grouped "Wählergruppen" verbatim.
+	assert.equal(
+		vmDe.earlierStrips.some((s) => s.year === "2023"),
+		false,
+		"earlierStrips must not repeat the current council",
+	);
+	const strip1994 = vmDe.earlierStrips.find((s) => s.year === "1994");
 	assert.ok(strip1994);
 	assert.ok(
 		strip1994.groups.some((g) => g.name === "Wählergruppen" && g.seats === 3),
 		'"Wählergruppen" must stay printed verbatim',
+	);
+	assert.ok(
+		vmDe.earlierLegend.some((item) => item.name === "Wählergruppen"),
+		"Shared earlierLegend must include groups from earlier councils",
 	);
 
 	// Members are grouped by parliamentary group; null since/profile stay null.
@@ -144,8 +151,9 @@ test("buildCouncilViewModel keeps null since/profile/direct_seats truthful, unif
 		}
 	}
 
-	// Note-only change keeps date/sourceUrl null and carries localised note.
-	const noteOnly = vmDe.changes.find((c) => c.sourceUrl === null);
+	// Note-only change keeps date/sourceUrl null and is merged into its group's member list.
+	const allGroupChanges = [...vmDe.memberGroups.flatMap((g) => g.otherChanges), ...vmDe.unmatchedChanges];
+	const noteOnly = allGroupChanges.find((c) => c.sourceUrl === null);
 	assert.ok(noteOnly);
 	assert.equal(noteOnly.dateIso, null);
 	assert.match(noteOnly.note ?? "", /Bekanntmachung/);

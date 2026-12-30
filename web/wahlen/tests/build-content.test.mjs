@@ -71,7 +71,8 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 				? `${ofHundred} von 100 Wahlberechtigten haben gewählt.`
 				: `${ofHundred} in 100 entitled voters voted.`;
 		assert.ok(latestText.includes(turnoutSentence), `${rel}: start latest card missing "${turnoutSentence}"`);
-		assert.match(latestCard, /data-counting-basis/, `${rel}: start latest card missing counting basis`);
+		// P1 Req 5: normal basis ("all") stays silent on the Start latest card.
+		assert.doesNotMatch(latestCard, /data-counting-basis/, `${rel}: normal basis=all must stay silent on Start`);
 		if (latest.result.length > 1) {
 			const expectedContest = locale === "de" ? "Zweitstimme" : "Second vote";
 			assert.ok(
@@ -119,13 +120,9 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 	}
 });
 
-test("M4 Req 7: All elections page renders strongest three per row and every gap note by name", async () => {
+test("M4 Req 7 & P1 Req 3: All elections page renders kind cards with year buttons and every gap note in a closed fold", async () => {
 	const distDir = ensureFixtureDist();
 	const catalogue = await readFixtureJson(`v1/elections/${FIXTURE_ARS}.json`);
-	const details = new Map();
-	for (const ref of catalogue.elections) {
-		details.set(ref.slug, await readFixtureJson(`v1/elections/${FIXTURE_ARS}/elections/${ref.slug}.json`));
-	}
 
 	for (const [locale, rel] of [
 		["de", "wahlen/index.html"],
@@ -133,28 +130,16 @@ test("M4 Req 7: All elections page renders strongest three per row and every gap
 	]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		for (const ref of catalogue.elections) {
-			const detail = details.get(ref.slug);
-			const contest = detail.result.find((c) => c.leads) ?? detail.result[0];
-			const rowHtml = html.match(new RegExp(`data-election-row="${escapeRe(ref.slug)}"[\\s\\S]*?<\\/li>`))?.[0] ?? "";
-			assert.ok(rowHtml.length > 0, `${rel}: missing election row for ${ref.slug}`);
-			for (const opt of contest.options.slice(0, 3)) {
-				const shortName = opt.printed_short ?? opt.printed_name;
-				assert.ok(rowHtml.includes(shortName), `${rel} ${ref.slug}: missing strongest-three "${shortName}"`);
-				assert.ok(
-					rowHtml.includes(formatPercent(opt.share_percent, locale)),
-					`${rel} ${ref.slug}: missing strongest-three share for ${shortName}`,
-				);
-				assert.ok(
-					rowHtml.includes(formatCount(opt.votes, locale)),
-					`${rel} ${ref.slug}: missing strongest-three votes for ${shortName}`,
-				);
-			}
-			assert.match(rowHtml, /data-summary-basis/, `${rel} ${ref.slug}: missing counting basis`);
+			const year = ref.date.slice(0, 4);
+			const rowHtml = html.match(new RegExp(`data-election-row="${escapeRe(ref.slug)}"[\\s\\S]*?<\\/a>`))?.[0] ?? "";
+			assert.ok(rowHtml.length > 0, `${rel}: missing election year button for ${ref.slug}`);
+			assert.ok(rowHtml.includes(year), `${rel} ${ref.slug}: year button must show ${year}`);
 		}
 
-		// Every gap from catalogue.gaps must appear with its note text.
-		const gapsBlock = html.match(/data-gaps-section[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.ok(gapsBlock.length > 0, `${rel}: missing gaps section`);
+		// Every gap from catalogue.gaps must appear inside the closed gaps <details> fold.
+		const gapsBlock = html.match(/<details[^>]*data-gaps-section[\s\S]*?<\/details>/)?.[0] ?? "";
+		assert.ok(gapsBlock.length > 0, `${rel}: missing folded gaps details`);
+		assert.doesNotMatch(gapsBlock, /<details[^>]*\bopen\b/, `${rel}: gaps fold must start closed`);
 		const gapsVisible = visibleText(gapsBlock);
 		for (const gap of catalogue.gaps) {
 			assert.ok(gapsVisible.includes(gap.note[locale]), `${rel}: missing gap note "${gap.note[locale]}"`);
@@ -197,7 +182,7 @@ test("M4 Req 8-9: One election pages render bars, turnout + invalid votes, chang
 	assert.match(partyRowsBlock, /\bneu\b/, "missing BSW new-party marker in unified party rows");
 
 	const placesBlock = btwHtml.match(/data-places-section[\s\S]*?<\/section>/)?.[0] ?? "";
-	assert.ok(placesBlock.includes("Erlenhagen, Urne"), "missing yardstick label");
+	assert.ok(placesBlock.includes("Erlenhagen, Wahllokal"), "missing yardstick label");
 	assert.ok(placesBlock.includes("Oberdorf") && placesBlock.includes("32,0\u00A0%"), "missing Oberdorf figure");
 	assert.ok(placesBlock.includes("Briefwahlbezirk I") && placesBlock.includes("Briefwahlbezirk II"), "missing postal");
 

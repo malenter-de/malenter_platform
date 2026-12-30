@@ -56,6 +56,9 @@
 
 .pr-col-right {
 	text-align: right;
+	min-width: 0;
+	overflow-wrap: break-word;
+	hyphens: auto;
 }
 
 .pr-col-spark,
@@ -86,9 +89,10 @@
 
 .pr-pn {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: space-between;
 	align-items: baseline;
-	gap: 0.45rem;
+	gap: 0.1rem 0.45rem;
 	min-width: 0;
 }
 
@@ -132,7 +136,8 @@
 	text-align: right;
 	line-height: 1.2;
 	align-self: end;
-	white-space: nowrap;
+	min-width: 0;
+	overflow-wrap: break-word;
 	color: var(--ink);
 }
 
@@ -259,6 +264,8 @@
 	color: var(--muted);
 	line-height: 1.35;
 	text-align: right;
+	min-width: 0;
+	overflow-wrap: break-word;
 }
 
 .pr-axis-row {

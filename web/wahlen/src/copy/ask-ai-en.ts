@@ -8,7 +8,7 @@ export const askAiEn: AskAiCopy = {
 	heading: "Ask with ChatGPT, Gemini or Claude",
 	lead: "Ask questions about election results in {municipality} in your own words – using the free version of your everyday AI app, with no extra sign-up or installation.",
 	dataLinkIntro: "All open files and the frozen read API are listed on",
-	dataLinkLabel: "Sources and data",
+	dataLinkLabel: "Data and sources",
 	step1Heading: "1. Copy the text",
 	step1Intro:
 		"This short text gives your AI app the addresses of the compact text files and asks it to open only the matching ones and answer strictly from them.",

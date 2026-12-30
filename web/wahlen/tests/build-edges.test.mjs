@@ -261,13 +261,9 @@ test("L2, L5, L6 & L8: share-only null votes, without_postal summaries, seats CS
 		const homeEnGemText = homeEnGemRow.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 		assert.match(homeEnGemText, /postal votes unclear/i, "L1 EN: start page earlier row must state unknown basis");
 
-		const listDeHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
-		const listEuRow = listDeHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.match(listEuRow, /ohne Briefwahl/, "L5: /wahlen/ row must state without_postal basis");
-
-		const listEnHtml = await readFile(path.join(outDir, "en/elections/index.html"), "utf8");
-		const listEnRow = listEnHtml.match(/data-election-row="europawahl-2024"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.match(listEnRow, /without postal votes/i, "L5: /en/elections/ row must state without postal votes");
+		// On the election page itself, without_postal states its counting basis visibly.
+		assert.match(euDeHtml, /data-raw-basis="without_postal"/, "L5: DE election page must state without_postal");
+		assert.match(euEnHtml, /data-raw-basis="without_postal"/, "L5: EN election page must state without_postal");
 
 		// L6: Municipal election with both votes and seats must offer a seats CSV download too.
 		const gemDeHtml = await readFile(path.join(outDir, "wahl/gemeindewahl-2023/index.html"), "utf8");
@@ -416,6 +412,7 @@ test("Review 2 L4 & L5: Start shows references_reason for local latest election,
 			en: "A municipal election has no larger comparison area.",
 		};
 		gem.result[0].votes_per_voter = 3;
+		gem.result[0].turnout.basis = "without_postal";
 		await writeFile(gemPath, JSON.stringify(gem, null, 2), "utf8");
 
 		const res = runWahlenBuild(apiDir, outDir);
@@ -429,12 +426,14 @@ test("Review 2 L4 & L5: Start shows references_reason for local latest election,
 			const latestCard = html.match(/data-latest-election[\s\S]*?<\/article>/)?.[0] ?? "";
 			assert.match(latestCard, /data-references-reason/, `${rel}: L4 Start must print references_reason`);
 			assert.ok(latestCard.includes(expectedReason), `${rel}: L4 Start must include "${expectedReason}"`);
-			// L5: CountingBasis must be the immediate previous sibling of .pr-grid-wrap even when votes_per_voter > 1.
-			const basisEnd = latestCard.indexOf("</details>", latestCard.indexOf("data-counting-basis"));
-			const gridStart = latestCard.indexOf('<div class="pr-grid-wrap', basisEnd);
-			assert.ok(basisEnd > 0 && gridStart > basisEnd, `${rel}: missing basis or pr-grid-wrap`);
-			const between = latestCard.slice(basisEnd + "</details>".length, gridStart).trim();
-			assert.equal(between, "", `${rel}: L5 CountingBasis must stand directly above .pr-grid-wrap, found: ${between}`);
+			// M1: CountingBasis stands above the first finding/figure it governs (before findings & .pr-grid-wrap).
+			const basisPos = latestCard.indexOf("data-counting-basis");
+			const findingsPos = latestCard.indexOf("data-home-findings");
+			const gridPos = latestCard.indexOf('<div class="pr-grid-wrap');
+			assert.ok(basisPos > 0 && gridPos > basisPos, `${rel}: CountingBasis must precede .pr-grid-wrap`);
+			if (findingsPos > 0) {
+				assert.ok(basisPos < findingsPos, `${rel}: CountingBasis must stand above home findings`);
+			}
 			assert.match(latestCard, /3\s+Stimmen|3\s+votes/, `${rel}: votes_per_voter note must still appear in the card`);
 		}
 	} finally {

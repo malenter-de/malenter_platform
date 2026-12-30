@@ -329,10 +329,13 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 		assert.match(shareHtml, /74,2\u00A0%/, "share_only single candidate share must be shown");
 		assert.match(shareHtml, /nur Stimmenanteile/, "share_only method note must say shares only");
 
-		const listHtml = await readFile(path.join(outDir, "wahlen/buergermeister/index.html"), "utf8");
-		const shareRow = listHtml.match(/data-election-row="buergermeisterwahl-2010"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.doesNotMatch(shareRow, /\(–\)/, "share_only list row must not print (–) next to share");
-		assert.match(listHtml, /Stichwahl/, "run-off must show Stichwahl badge in list");
+		const listHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
+		const mayorCard = listHtml.match(/data-kind-card="mayor"[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.ok(mayorCard.length > 0, "wahlen/index.html must include a mayor kind card");
+		const shareRow = mayorCard.match(/data-election-row="buergermeisterwahl-2010"[\s\S]*?<\/a>/)?.[0] ?? "";
+		assert.ok(shareRow.length > 0, "mayor kind card must include buergermeisterwahl-2010 button");
+		assert.doesNotMatch(shareRow, /\(–\)/, "share_only list button must not print (–)");
+		assert.match(mayorCard, /Stichwahl/, "run-off must show Stichwahl label in mayor card");
 
 		const homeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
 		assert.match(homeHtml, /Stichwahl/, "latest run-off must show Stichwahl badge on Start");

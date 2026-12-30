@@ -99,7 +99,9 @@ test("M1: extended cell-by-cell checks cover overview, council, full turnout lin
 				assert.equal(row[3], cleanBrief(formatSignedCount(g.seat_change, locale)), `${locale} council ${g.name}: diff`);
 			}
 		}
-		const earlierSec = councilSecs.find((s) => /Alle Gemeindevertretungen|All municipal councils/i.test(s.heading));
+		const earlierSec = councilSecs.find((s) =>
+			/Frühere Gemeindevertretungen|Earlier municipal councils/i.test(s.heading),
+		);
 		assert.ok(earlierSec, `${locale}: missing earlier councils section`);
 		for (const entry of inputs.council.earlier) {
 			const year = entry.date.slice(0, 4);

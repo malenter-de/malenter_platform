@@ -14,11 +14,11 @@ import type {
 	FindingChange,
 	FindingOption,
 	PlacesContestFindings,
-	Seats,
 	Turnout,
 } from "./api/client.ts";
 import { formatCount, formatPercent, formatSharePercent, formatSignedDecimal } from "./format.ts";
 import {
+	buildCouncilSentence,
 	formatSpreadEndpoints,
 	joinList,
 	joinSentences,
@@ -26,10 +26,18 @@ import {
 	resolveComparisonRefLabel,
 	type SentenceModel,
 	type SentenceRun,
+	withFindingKey,
 } from "./sentence-format.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "./terms.ts";
 
-export { formatSpreadEndpoints, joinList, resolveComparisonRefLabel, type SentenceModel, type SentenceRun };
+export {
+	buildCouncilSentence,
+	formatSpreadEndpoints,
+	joinList,
+	resolveComparisonRefLabel,
+	type SentenceModel,
+	type SentenceRun,
+};
 
 export interface ContestSentences {
 	readonly headline: SentenceModel | null;
@@ -168,6 +176,7 @@ function buildAgainstSentences(
 	references: readonly ElectionReference[],
 	locale: Locale,
 	termTracker?: PageTermTracker,
+	keyPrefix?: string,
 ): readonly SentenceModel[] {
 	if (references.length === 0 || findings.against.length === 0) return [];
 	const s = copy[locale].findings.sentences;
@@ -230,7 +239,9 @@ function buildAgainstSentences(
 		}
 
 		const joined = joinSentences(clauses);
-		if (joined) out.push(joined);
+		if (joined) {
+			out.push(keyPrefix ? (withFindingKey(joined, `${keyPrefix}:against:${ref.area.key}`) ?? joined) : joined);
+		}
 	}
 
 	return out;
@@ -246,26 +257,54 @@ export function buildContestSentences(params: {
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
 	readonly includeAgainst?: boolean;
+	readonly omitBasisPhrase?: boolean;
+	readonly areaKey?: string;
+	readonly electionSlug?: string;
+	readonly contestKind?: string;
 }): ContestSentences {
-	const { findings, basis, currentDate, elections, references, locale, termTracker, includeAgainst = true } = params;
+	const {
+		findings,
+		basis,
+		currentDate,
+		elections,
+		references,
+		locale,
+		termTracker,
+		includeAgainst = true,
+		omitBasisPhrase = false,
+		areaKey = "municipality",
+		electionSlug = currentDate,
+		contestKind = "contest",
+	} = params;
 	if (!findings) return { headline: null, turnout: null, against: [] };
 
+	const phraseBasis: Basis = omitBasisPhrase ? "all" : basis;
+	const keyPrefix = `finding:${areaKey}:${electionSlug}:${contestKind}`;
 	const s = copy[locale].findings.sentences;
 	const refLabel = resolveComparisonRefLabel(findings.compared_with, currentDate, elections, locale);
 	const leadClauses: SentenceModel[] = [];
-	const mostClause = buildMostVotesClause(findings.most_votes, basis, locale, termTracker);
+	const mostClause = buildMostVotesClause(findings.most_votes, phraseBasis, locale, termTracker);
 	if (mostClause) leadClauses.push(mostClause);
 	for (const clause of buildChangeClauses(findings, refLabel, locale, termTracker)) leadClauses.push(clause);
 
 	const turnout =
 		findings.turnout_of_100 !== null
-			? renderTemplate(s.turnoutOf100, { count: { text: formatCount(findings.turnout_of_100, locale) } }, termTracker)
+			? withFindingKey(
+					renderTemplate(
+						s.turnoutOf100,
+						{ count: { text: formatCount(findings.turnout_of_100, locale) } },
+						termTracker,
+					),
+					`${keyPrefix}:turnout`,
+				)
 			: null;
 
 	return {
-		headline: joinSentences(leadClauses),
+		headline: withFindingKey(joinSentences(leadClauses), `${keyPrefix}:most_votes`),
 		turnout,
-		against: includeAgainst ? buildAgainstSentences(findings, basis, references, locale, termTracker) : [],
+		against: includeAgainst
+			? buildAgainstSentences(findings, phraseBasis, references, locale, termTracker, keyPrefix)
+			: [],
 	};
 }
 
@@ -281,6 +320,10 @@ export function buildPlaceResultSentences(params: {
 	readonly references: readonly ElectionReference[];
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly omitBasisPhrase?: boolean;
+	readonly placeSlug?: string;
+	readonly electionSlug?: string;
+	readonly contestKind?: string;
 }): PlaceResultSentences {
 	const {
 		electionTitle,
@@ -293,12 +336,18 @@ export function buildPlaceResultSentences(params: {
 		references,
 		locale,
 		termTracker,
+		omitBasisPhrase = false,
+		placeSlug = "place",
+		electionSlug = currentDate,
+		contestKind = "contest",
 	} = params;
 	if (!findings) return { lead: null, change: null, against: [] };
 
+	const phraseBasis: Basis = omitBasisPhrase ? "all" : basis;
+	const keyPrefix = `finding:${placeSlug}:${electionSlug}:${contestKind}`;
 	const s = copy[locale].findings.sentences;
 	const dataLang = locale === "de" ? undefined : "de";
-	const bb = isBallotBoxOnly(basis);
+	const bb = isBallotBoxOnly(phraseBasis);
 	const leadParts: SentenceModel[] = [];
 
 	if (findings.most_votes.length > 0 && findings.most_votes[0].share_percent !== null) {
@@ -325,7 +374,7 @@ export function buildPlaceResultSentences(params: {
 			),
 		);
 	} else {
-		const fallback = buildMostVotesClause(findings.most_votes, basis, locale, termTracker);
+		const fallback = buildMostVotesClause(findings.most_votes, phraseBasis, locale, termTracker);
 		if (fallback) leadParts.push(fallback);
 	}
 
@@ -358,9 +407,12 @@ export function buildPlaceResultSentences(params: {
 
 	const refLabel = resolveComparisonRefLabel(findings.compared_with, currentDate, elections, locale);
 	return {
-		lead: joinSentences(leadParts),
-		change: joinSentences(buildChangeClauses(findings, refLabel, locale, termTracker)),
-		against: buildAgainstSentences(findings, basis, references, locale, termTracker),
+		lead: withFindingKey(joinSentences(leadParts), `${keyPrefix}:most_votes`),
+		change: withFindingKey(
+			joinSentences(buildChangeClauses(findings, refLabel, locale, termTracker)),
+			`${keyPrefix}:change`,
+		),
+		against: buildAgainstSentences(findings, phraseBasis, references, locale, termTracker, keyPrefix),
 	};
 }
 
@@ -412,23 +464,29 @@ export function buildPlacesLedSentence(params: {
 	readonly placesFindings: PlacesContestFindings | null | undefined;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly omitBasisPhrase?: boolean;
+	readonly electionSlug?: string;
 }): SentenceModel | null {
-	const { placesFindings, locale, termTracker } = params;
+	const { placesFindings, locale, termTracker, omitBasisPhrase = false, electionSlug = "latest" } = params;
 	if (!placesFindings || placesFindings.led.length === 0 || placesFindings.places_count === 0) return null;
 
 	const s = copy[locale].findings.sentences;
 	const dataLang = locale === "de" ? undefined : "de";
-	const bb = isBallotBoxOnly(placesFindings.basis);
+	const bb = !omitBasisPhrase && isBallotBoxOnly(placesFindings.basis);
 	const { led, places_count: total } = placesFindings;
+	const findingKey = `finding:places:${electionSlug}:${placesFindings.contest}:led`;
 
 	if (led.length === 1 && led[0].count === total && !led[0].places.some((p) => p.tied)) {
-		return renderTemplate(
-			bb ? s.placesLedAllBallotBox : s.placesLedAll,
-			{
-				party: { text: optionLabel(led[0]), strong: true, lang: dataLang },
-				count: { text: formatCount(total, locale) },
-			},
-			termTracker,
+		return withFindingKey(
+			renderTemplate(
+				bb ? s.placesLedAllBallotBox : s.placesLedAll,
+				{
+					party: { text: optionLabel(led[0]), strong: true, lang: dataLang },
+					count: { text: formatCount(total, locale) },
+				},
+				termTracker,
+			),
+			findingKey,
 		);
 	}
 
@@ -468,7 +526,7 @@ export function buildPlacesLedSentence(params: {
 		}
 	}
 
-	return { runs, plainText: plainParts.join("") };
+	return { runs, plainText: plainParts.join(""), findingKey };
 }
 
 /** Build the single turnout + small-numbers paragraph for a place's latest result card. */
@@ -477,8 +535,9 @@ export function buildPlaceTurnoutParagraph(params: {
 	readonly oneVoteMatters: boolean;
 	readonly locale: Locale;
 	readonly termTracker?: PageTermTracker;
+	readonly omitBasisPhrase?: boolean;
 }): SentenceModel | null {
-	const { turnout, oneVoteMatters, locale, termTracker } = params;
+	const { turnout, oneVoteMatters, locale, termTracker, omitBasisPhrase = false } = params;
 	const s = copy[locale].findings.sentences;
 	const parts: SentenceModel[] = [];
 
@@ -495,7 +554,7 @@ export function buildPlaceTurnoutParagraph(params: {
 	} else if (isBallotBoxOnly(turnout.basis) && turnout.ballot_box_percent !== null) {
 		parts.push(
 			renderTemplate(
-				s.placeTurnoutBallotBox,
+				omitBasisPhrase ? s.placeTurnoutAll : s.placeTurnoutBallotBox,
 				{ percent: { text: formatPercent(turnout.ballot_box_percent, locale) } },
 				termTracker,
 			),
@@ -513,43 +572,4 @@ export function buildPlaceTurnoutParagraph(params: {
 	const oneVote = buildOneVoteSentence({ oneVoteMatters, validVotes: turnout.valid, locale, termTracker });
 	if (oneVote) parts.push(oneVote);
 	return joinSentences(parts);
-}
-
-/** Build the neutral headline sentence for the municipal council (Concept 3.7). */
-export function buildCouncilSentence(params: {
-	readonly seats: Seats;
-	readonly locale: Locale;
-	readonly termTracker?: PageTermTracker;
-}): SentenceModel | null {
-	const { seats, locale, termTracker } = params;
-	if (seats.groups.length === 0) return null;
-	const s = copy[locale].findings.sentences;
-	const dataLang = locale === "de" ? undefined : "de";
-	let topSeats = seats.groups[0].seats;
-	for (const group of seats.groups) {
-		if (group.seats > topSeats) topSeats = group.seats;
-	}
-	const leaders = seats.groups.filter((g) => g.seats === topSeats);
-	const names = joinList(
-		leaders.map((g) => g.name),
-		locale,
-	);
-	const isTie = leaders.length > 1;
-
-	return joinSentences([
-		renderTemplate(
-			isTie ? s.councilMostSeatsTie : s.councilMostSeats,
-			{
-				party: { text: names, strong: true, lang: dataLang },
-				parties: { text: names, strong: true, lang: dataLang },
-				seats: { text: formatCount(topSeats, locale), strong: true },
-				total: { text: formatCount(seats.total, locale), strong: true },
-			},
-			termTracker,
-		),
-		renderTemplate(s.councilMajorityNeeded, { majority: { text: formatCount(seats.majority, locale) } }, termTracker),
-		!isTie && topSeats >= seats.majority
-			? renderTemplate(s.councilSingleMajority, { party: { text: names, strong: true, lang: dataLang } }, termTracker)
-			: renderTemplate(s.councilNoSingleMajority, {}, termTracker),
-	]);
 }

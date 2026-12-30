@@ -220,11 +220,14 @@ test("Findings 2 & 4 (round 3): place with basis='all' and withheld turnout rend
 		);
 
 		// 2. Contrast election with one place basis='unknown': MUST warn about mixed basis
-		// (proves the assertions above cannot pass vacuously).
+		// in plain language (P1 Req 5: no "gemischt" jargon; proves assertions above are non-vacuous).
 		const contrastDe = await readFile(path.join(outDir, "wahl/bundestagswahl-2021/index.html"), "utf8");
 		const contrastEn = await readFile(path.join(outDir, "en/election/bundestagswahl-2021/index.html"), "utf8");
-		assert.match(contrastDe, /gemischt/, "DE contrast page with unknown place basis must show mixed warning");
-		assert.match(contrastEn, /mixed/, "EN contrast page with unknown place basis must show mixed warning");
+		assert.match(contrastDe, /data-counting-basis="mixed"/, "DE contrast page must mark mixed basis");
+		assert.match(contrastDe, /Briefwahl nicht überall dabei/, "DE contrast page must warn in plain German");
+		assert.doesNotMatch(contrastDe, /\bgemischt\b/i, "DE contrast page must not use jargon 'gemischt'");
+		assert.match(contrastEn, /data-counting-basis="mixed"/, "EN contrast page must mark mixed basis");
+		assert.match(contrastEn, /Postal votes not included everywhere/, "EN contrast page must warn in plain English");
 
 		// 3. Affected place page (DE & EN): renders turnout_reason AND published with_card_percent (7.5%).
 		const placeDe = await readFile(path.join(outDir, `ort/${affectedSlug}/gemeinde/index.html`), "utf8");

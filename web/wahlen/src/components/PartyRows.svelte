@@ -19,10 +19,11 @@ interface Props {
 	model: PartyRowsModel;
 	locale: Locale;
 	showBasis?: boolean;
+	showBasisBox?: boolean;
 	dataLang?: string;
 }
 
-const { model, locale, showBasis = true, dataLang }: Props = $props();
+const { model, locale, showBasis = true, showBasisBox = true, dataLang }: Props = $props();
 const fr = $derived(copy[locale].findings.rows);
 
 const formatBarTick = $derived((v: number, isLast: boolean) =>
@@ -191,7 +192,7 @@ const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 	data-spark-scale-max={model.hasSparklines ? layout.sparkScaleMax : undefined}
 >
 	{#if showBasis}
-		<CountingBasis model={model.countingBasis} />
+		<CountingBasis model={showBasisBox ? model.countingBasis : { ...model.countingBasis, visible: false }} />
 	{/if}
 
 	<div class="pr-grid-wrap" class:is-single={!model.hasComparison} class:has-spark={model.hasSparklines}>

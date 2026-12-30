@@ -106,7 +106,7 @@ test("Start page renders next election (with fixed-day ICS link) and council car
 
 		const councilCard = html.match(/<section[^>]*data-home-council[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.ok(councilCard.length > 0, `${locale}: Start missing council card`);
-		assert.ok(councilCard.includes("data-home-council-hemicycle"), `${locale}: missing small half circle`);
+		assert.ok(councilCard.includes("data-home-council-bar"), `${locale}: missing proportional seat bar`);
 		assert.ok(stripTags(councilCard).includes(seatsText), `${locale}: missing total seats text "${seatsText}"`);
 		for (const grp of council.seats.groups) {
 			assert.ok(
@@ -119,8 +119,8 @@ test("Start page renders next election (with fixed-day ICS link) and council car
 		assert.match(html, /class="home-main-grid home-main-two"[^>]*data-home-main-grid/, `${locale}: main 2-col class`);
 		assert.match(
 			html,
-			/class="home-pair home-pair-two"[^>]*data-home-bottom-pair/,
-			`${locale}: bottom pair 2-col class`,
+			/class="home-right-rail home-right-rail-two"[^>]*data-home-right-rail/,
+			`${locale}: right rail holds both other elections and turnout`,
 		);
 	}
 
@@ -280,20 +280,6 @@ test("Req 5: instance builds cleanly without each optional file and without all 
 					/class="home-main-grid home-main-two"[^>]*data-home-main-grid/,
 					`${sc.name} (${file}): main grid keeps 2-col layout while other elections exist`,
 				);
-
-				if (sc.expectBottomTwoCol) {
-					assert.match(
-						html,
-						/class="home-pair home-pair-two"[^>]*data-home-bottom-pair/,
-						`${sc.name} (${file}): bottom 2col`,
-					);
-				} else {
-					assert.doesNotMatch(
-						html,
-						/class="home-pair home-pair-two"[^>]*data-home-bottom-pair/,
-						`${sc.name} (${file}): bottom pair must close up to 1 column`,
-					);
-				}
 			}
 
 			await assertAllInternalLinksResolve(outDir, sc.name);

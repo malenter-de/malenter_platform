@@ -34,7 +34,7 @@ async function collectFiles(dir, baseDir = dir) {
 	return out.sort();
 }
 
-test("council page renders decorative hemicycle, seat table, members, changes, earlier councils, 4 elsewhere cards, and as_of", async () => {
+test("council page renders decorative hemicycle, single legend with changes, members with merged replacements, earlier-only strips, 4 elsewhere cards, and single source fold", async () => {
 	const distDir = ensureFixtureDist();
 	const deHtml = await readFile(path.join(distDir, "gemeindevertretung/index.html"), "utf8");
 	const enHtml = await readFile(path.join(distDir, "en/municipal-council/index.html"), "utf8");
@@ -43,12 +43,14 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 		["de", deHtml],
 		["en", enHtml],
 	]) {
-		// Hemicycle SVG is decorative (aria-hidden); legend and comparison table carry the content.
+		// Hemicycle SVG is decorative (aria-hidden); one legend carries seats + changes (no second comparison table).
 		assert.match(
 			html,
 			/class="hemicycle-svg[^"]*"[^>]*aria-hidden="true"|aria-hidden="true"[^>]*class="hemicycle-svg[^"]*"/,
 		);
-		assert.match(html, /data-council-seats-table/, `${label}: missing council comparison table`);
+		assert.match(html, /data-hemicycle-legend/, `${label}: missing council seat legend`);
+		assert.doesNotMatch(html, /data-council-compare|data-council-seats-table/, `${label}: comparison table dropped`);
+		assert.doesNotMatch(html, /data-council-changes/, `${label}: separate changes card dropped`);
 		assert.match(html, /data-council-as-of/, `${label}: missing last-checked date line`);
 
 		// 19 seat marks in the hemicycle, across 6 distinct shapes.
@@ -69,32 +71,13 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 			assert.ok(html.includes(group), `${label}: missing group "${group}"`);
 		}
 
-		// Group without party_key (Bürgerforum Erlenhagen) shows hidden not-reported text for previous council column.
-		const bfSeatRow = html.match(/data-council-seat-row="Bürgerforum Erlenhagen"[\s\S]*?<\/tr>/)?.[0] ?? "";
-		assert.ok(bfSeatRow.length > 0, `${label}: missing Bürgerforum Erlenhagen seat row`);
-		assert.match(
-			bfSeatRow,
-			/<span[^>]*aria-hidden="true"[^>]*>–<\/span>/,
-			`${label}: unmapped group previous column needs aria-hidden dash`,
-		);
-		assert.match(
-			bfSeatRow,
-			label === "de"
-				? /<span[^>]*class="sr-only[^"]*"[^>]*>keine Angabe<\/span>/
-				: /<span[^>]*class="sr-only[^"]*"[^>]*>not stated<\/span>/,
-			`${label}: unmapped group previous column must announce hidden not-reported wording`,
-		);
-
 		// Contact sentence present; no telephone, postal address, or email address in main content.
 		assert.match(html, /data-members-contact-note/, `${label}: missing contact-details sentence`);
 		const mainHtml = html.match(/<main\b[\s\S]*?<\/main>/i)?.[0] ?? "";
 		assert.doesNotMatch(mainHtml, /mailto:|tel:|\b(?:Telefon|E-Mail|Anschrift|Wohnort|telephone|phone|email)\b/i);
 
 		// Member with profile_url is a link; member without profile_url (Dirk Engel) is plain text.
-		assert.match(
-			html,
-			/<a\b[^>]*href="https:\/\/rat\.erlenhagen\.example\/personen\/101"[^>]*>\s*Katrin Albrecht\s*<\/a>/,
-		);
+		assert.match(html, /<a\b[^>]*href="https:\/\/rat\.erlenhagen\.example\/personen\/101"[^>]*>\s*Katrin Albrecht/);
 		assert.doesNotMatch(html, /<a\b[^>]*>\s*Dirk Engel\s*<\/a>/);
 		assert.ok(html.includes("Dirk Engel"), `${label}: member without profile_url must still be listed`);
 
@@ -103,33 +86,35 @@ test("council page renders decorative hemicycle, seat table, members, changes, e
 		assert.ok(brandtLine.length > 0, `${label}: missing Svenja Brandt line`);
 		assert.doesNotMatch(brandtLine, /2023|14\.\s*Mai|14 May/, `${label}: null since must not show a date`);
 
-		// Changes: dated notices + note-only change; leaving-portal notice beside external links;
-		// no departure reason or former member names.
-		const changesBlock = html.match(/data-council-changes[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.ok(changesBlock.includes("erlenhagen.example/bekanntmachungen/nachruecken-2025-09.pdf"));
-		assert.match(changesBlock, /Bekanntmachung dazu liegt nicht vor|its notice is not at hand/);
-		assert.match(changesBlock, /Verlässt dieses Portal|Leaves this portal/i);
-		assert.doesNotMatch(changesBlock, /Rücktritt|verstorben|resign|deceased|died|ehemalig|former/i);
+		// Replacements merged into members section (no departure reason or former member names, no leaving-portal boilerplate).
+		const membersBlock = html.match(/data-council-members[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.ok(membersBlock.includes("erlenhagen.example/bekanntmachungen/nachruecken-2025-09.pdf"));
+		assert.match(membersBlock, /Bekanntmachung dazu liegt nicht vor|its notice is not at hand/);
+		assert.doesNotMatch(membersBlock, /Verlässt dieses Portal|Leaves this portal/i);
+		assert.doesNotMatch(membersBlock, /Rücktritt|verstorben|resign|deceased|died|ehemalig|former/i);
 
-		// All councils as proportional seat strips (2023, 2018 official, 2013 archived on web.archive.org) with majority notches.
+		// Earlier councils only (2018, 2013 — NOT repeating 2023) with ONE shared legend and proportional strips.
 		const earlierBlock = html.match(/data-council-earlier[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.ok(earlierBlock.includes("2023") && earlierBlock.includes("2018") && earlierBlock.includes("2013"));
-		assert.ok(earlierBlock.includes("erlenhagen.example/wahlen/gw-2018.pdf"));
+		assert.ok(earlierBlock.includes("2018") && earlierBlock.includes("2013"));
+		assert.doesNotMatch(earlierBlock, /data-council-strip="2023"/, `${label}: earlier strips must not repeat 2023`);
+		assert.match(earlierBlock, /data-earlier-legend/, `${label}: missing shared earlier legend`);
 		assert.match(earlierBlock, /data-strip-width="/, `${label}: seat strips must carry proportional width`);
 		assert.match(earlierBlock, /data-majority-pct="/, `${label}: seat strips must carry majority notch`);
+
+		// Single SourceNotice at bottom holds member list source + earlier council sources (2018 + 2013 archived).
+		const sourceBlock = html.match(/<aside[^>]*data-source-notice[\s\S]*?<\/aside>/)?.[0] ?? "";
+		assert.ok(sourceBlock.includes("erlenhagen.example/wahlen/gw-2018.pdf"), `${label}: 2018 source in fold`);
 		if (label === "de") {
-			assert.ok(earlierBlock.includes("Archivierte amtliche Seite (web.archive.org)"));
-			assert.doesNotMatch(earlierBlock, /Amtliche Quelle 2013 auf web\.archive\.org/);
+			assert.ok(sourceBlock.includes("Archivierte amtliche Seite (web.archive.org)"));
 		} else {
-			assert.ok(earlierBlock.includes("Archived official page (web.archive.org)"));
-			assert.doesNotMatch(earlierBlock, /Open official source 2013 on web\.archive\.org/);
+			assert.ok(sourceBlock.includes("Archived official page (web.archive.org)"));
 		}
 
-		// Four elsewhere cards that state they leave this portal, using archived wording for archive hosts (F4).
+		// Four elsewhere cards without repeated leaving-portal boilerplate, using archived wording for archive hosts (F4).
 		const elsewhereLevels = [...html.matchAll(/data-elsewhere-level="([^"]+)"/g)].map((m) => m[1]);
 		assert.deepEqual(elsewhereLevels, ["district", "state", "federal", "european"]);
 		const elsewhereBlock = html.match(/data-council-elsewhere[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.match(elsewhereBlock, /Verlässt dieses Portal|Leaves this portal/i);
+		assert.doesNotMatch(elsewhereBlock, /Verlässt dieses Portal|Leaves this portal/i);
 		const districtCard = elsewhereBlock.match(/data-elsewhere-level="district"[\s\S]*?<\/li>/)?.[0] ?? "";
 		if (label === "de") {
 			assert.ok(districtCard.includes("Archivierte amtliche Seite (web.archive.org)"));
@@ -172,19 +157,15 @@ test("F2 values: every seats row, CSV row, member row, change, earlier council, 
 		const councilHtml = await readFile(path.join(distDir, councilRel), "utf8");
 		const datesHtml = await readFile(path.join(distDir, datesRel), "utf8");
 
-		// 1. Comparison table and CSV match every group's current/previous seats and direct_seats.
+		// 1. Seat legend and CSV match every group's current seats and direct_seats.
 		const seats = parseCouncilSeatsSection(councilHtml);
-		const prevByKey = new Map(
-			(council.earlier[0]?.seats.groups ?? []).filter((g) => g.party_key).map((g) => [g.party_key, g.seats]),
-		);
 		assert.deepEqual(
-			seats.rows,
+			seats.rows.map((r) => ({ group: r.group, currentSeats: r.currentSeats })),
 			council.seats.groups.map((g) => ({
 				group: g.name,
 				currentSeats: String(g.seats),
-				previousSeats: g.party_key && prevByKey.has(g.party_key) ? String(prevByKey.get(g.party_key)) : "–",
 			})),
-			`${locale}: council comparison table values mismatch`,
+			`${locale}: council seat legend values mismatch`,
 		);
 		assert.deepEqual(
 			seats.csvRows,
@@ -219,18 +200,24 @@ test("F2 values: every seats row, CSV row, member row, change, earlier council, 
 			}
 		}
 
-		// 3. Compact changes list matches every date, group, notice href, and note.
-		const changes = parseCouncilChanges(councilHtml);
-		assert.equal(changes.length, council.changes.length, `${locale}: changes count mismatch`);
-		for (const [idx, ch] of council.changes.entries()) {
-			const rendered = changes[idx];
-			assert.equal(rendered.dateIso, ch.date, `${locale}: change ${idx} dateIso`);
-			assert.ok(rendered.text.includes(ch.group), `${locale}: change ${idx} group`);
-			assert.equal(rendered.sourceHref, ch.source_url, `${locale}: change ${idx} sourceHref`);
-			assert.equal(rendered.note, ch.note ? ch.note[locale] : null, `${locale}: change ${idx} note`);
+		// 3. Replacements are merged into members (matched onto the member's line, unmatched inline in the group).
+		const inlineChanges = parseCouncilChanges(councilHtml);
+		const membersText = councilHtml.match(/data-council-members[\s\S]*?<\/section>/)?.[0] ?? "";
+		for (const ch of council.changes) {
+			assert.ok(membersText.includes(ch.group), `${locale}: change group ${ch.group} missing from members section`);
+			if (ch.source_url) {
+				assert.ok(
+					membersText.includes(`href="${ch.source_url}"`),
+					`${locale}: change source ${ch.source_url} missing from members section`,
+				);
+			}
+			if (ch.note) {
+				assert.ok(membersText.includes(ch.note[locale]), `${locale}: change note missing from members section`);
+			}
 		}
+		assert.ok(inlineChanges.length >= 1, `${locale}: expected unmatched change rendered inline`);
 
-		// 4. Earlier council strips match every year, total, group seat count, and source href.
+		// 4. Earlier council strips match every earlier year, total, and group seat count (sources in bottom SourceNotice).
 		const earlier = parseEarlierCouncils(councilHtml);
 		assert.deepEqual(
 			earlier,
@@ -241,7 +228,6 @@ test("F2 values: every seats row, CSV row, member row, change, earlier council, 
 					majority: String(e.seats.majority),
 				})}`,
 				groups: e.seats.groups.map((g) => ({ name: g.name, seats: String(g.seats) })),
-				sourceHref: e.source_url,
 			})),
 			`${locale}: earlier councils values mismatch`,
 		);
@@ -288,7 +274,7 @@ test("F2 values: every seats row, CSV row, member row, change, earlier council, 
 	}
 });
 
-test("F2: every built fixture page in both languages links to council in header & footer and dates in footer", async () => {
+test("F2 & P1 Req 1-2: every built fixture page in both languages links to council and dates in the 5-item header", async () => {
 	const distDir = ensureFixtureDist();
 	const htmlFiles = (await collectFiles(distDir)).filter((f) => f.endsWith(".html"));
 	assert.ok(htmlFiles.length >= 20, `Expected at least 20 built HTML pages, got ${htmlFiles.length}`);
@@ -313,12 +299,8 @@ test("F2: every built fixture page in both languages links to council in header 
 			`${rel}: <header> missing council link (${expectedCouncilHref})`,
 		);
 		assert.ok(
-			footer.includes(`href="${expectedCouncilHref}"`),
-			`${rel}: <footer> missing council link (${expectedCouncilHref})`,
-		);
-		assert.ok(
-			footer.includes(`href="${expectedDatesHref}"`),
-			`${rel}: <footer> missing dates link (${expectedDatesHref})`,
+			header.includes(`href="${expectedDatesHref}"`),
+			`${rel}: <header> missing dates link (${expectedDatesHref})`,
 		);
 	}
 	assert.ok(deCount >= 10 && enCount >= 10, `Expected >= 10 pages per language, got de=${deCount}, en=${enCount}`);
@@ -336,7 +318,9 @@ test("F5: election page with two archived sources keeps the archive wording foll
 		assert.ok(notice.length > 0, `${label}: missing SourceNotice`);
 		const linkTexts = [...notice.matchAll(/<a[^>]*class="text-link source-ext"[^>]*>([\s\S]*?)<\/a>/g)].map((m) =>
 			m[1]
+				.replace(/<span[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/span>/g, "")
 				.replace(/<[^>]+>/g, "")
+				.replace(/&#x2060;|\u2060/g, "")
 				.replace(/\s+/g, " ")
 				.trim(),
 		);
@@ -372,8 +356,8 @@ test("dates page and .ics calendar files satisfy order, certainty rules, RFC 554
 		["de", deHtml],
 		["en", enHtml],
 	]) {
-		const cards = [...html.matchAll(/<li class="coming-card[^"]*"[^>]*data-certainty="([^"]+)"[\s\S]*?<\/li>/g)];
-		assert.equal(cards.length, 4, `${label}: expected 4 coming cards`);
+		const cards = [...html.matchAll(/<li class="coming-row[^"]*"[^>]*data-certainty="([^"]+)"[\s\S]*?<\/li>/g)];
+		assert.equal(cards.length, 4, `${label}: expected 4 coming rows`);
 		for (const [cardHtml, certainty] of cards) {
 			if (certainty === "fixed") {
 				assert.match(cardHtml, /<time\b[^>]*datetime="2027-04-18"[^>]*>/, `${label}: fixed card must use <time>`);

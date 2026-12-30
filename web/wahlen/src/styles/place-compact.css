@@ -38,21 +38,6 @@
 		font-size: 0.89rem;
 		line-height: 1.32;
 	}
-	.place-view-section .postal-context {
-		padding-top: 0.4rem;
-		font-size: 0.74rem;
-		line-height: 1.24;
-	}
-	.place-view-section .source-box {
-		padding: 0.52rem 0.72rem;
-		gap: 0.25rem;
-	}
-	.place-view-section .source-heading {
-		font-size: 0.9rem;
-	}
-	.place-view-section .source-leaving {
-		font-size: 0.75rem;
-	}
 	.place-view-section .pr-row {
 		padding-block: 0.22rem;
 	}

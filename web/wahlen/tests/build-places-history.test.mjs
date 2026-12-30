@@ -23,7 +23,11 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 	const cardSlugs = [...orteHtml.matchAll(/data-place-card="([^"]+)"/g)].map((m) => m[1]);
 	assert.deepEqual(cardSlugs, ["oberdorf", "seefeld", "erlenhagen-mitte"]);
 	assert.match(visibleText(orteHtml), /1\.000 Wahlberechtigte/);
-	assert.ok(orteHtml.includes("Wahlbezirk\u00A01"), "/orte/ must preserve NBSP in Wahlbezirk 1");
+	assert.match(
+		orteHtml,
+		/<span class="wa-term-keep"[^>]*>[\s\S]*?data-term="wahlbezirk"[\s\S]*?\u00A01<\/span>/,
+		"/orte/ must preserve NBSP in Wahlbezirk 1 via .wa-term-keep",
+	);
 	assert.ok(orteHtml.includes("Wahlbezirke\u00A03, 4"), "/orte/ must preserve NBSP in Wahlbezirke 3, 4");
 
 	const placesEnHtml = await readFile(path.join(distDir, "en/places/index.html"), "utf8");
@@ -43,9 +47,10 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 		"/ort/oberdorf/ must wrap Wahlbezirk + NBSP + 1 in .wa-term-keep",
 	);
 	assert.match(oberdorfHtml, /data-chart-breaks[\s\S]*Seefeld \(Wahlbezirk 2\) wurde vor 2021/);
-	assert.match(oberdorfHtml, /data-trend-legend-muni[\s\S]*ganz Erlenhagen, gleich gezählt/);
+	assert.match(oberdorfHtml, /data-trend-legend-muni[\s\S]*ganz Erlenhagen/);
+	assert.doesNotMatch(oberdorfHtml, /gleich gezählt/, "P1 Req 5: jargon 'gleich gezählt' must not appear");
 	assert.match(oberdorfHtml, /data-trend-table-fold/);
-	assert.match(oberdorfHtml, /data-postal-context[\s\S]*24,0/);
+	assert.doesNotMatch(oberdorfHtml, /data-postal-context/, "P1 Req 6: separate postal-context box is dropped");
 
 	const electionRows = [...oberdorfHtml.matchAll(/data-place-election-row="([^"]+)"/g)].map((m) => m[1]);
 	assert.deepEqual(electionRows, ["bundestagswahl-2025", "bundestagswahl-2021", "bundestagswahl-2017"]);
@@ -88,11 +93,10 @@ test("Req 3 & 4: /verlauf/<kind>/ and /wahlbeteiligung/ render trend panels, com
 	assert.match(turnoutCsv, /Europawahl 2024,2024-06-09/);
 });
 
-test("Req 6: Start page shows 'Wie hat dein Ort gewählt?' + compact turnout rows, and One election links every place", async () => {
+test("Req 6 & P1 Req 4: Start page shows place picker inside latest card + compact turnout rows, and One election links every place", async () => {
 	const distDir = ensureFixtureDist();
 
 	const homeDe = await readFile(path.join(distDir, "index.html"), "utf8");
-	assert.match(homeDe, /Wie hat dein Ort gewählt\?/);
 	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/oberdorf\/"/);
 	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/seefeld\/"/);
 	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/erlenhagen-mitte\/"/);
@@ -101,8 +105,7 @@ test("Req 6: Start page shows 'Wie hat dein Ort gewählt?' + compact turnout row
 	assert.match(homeDe, /href="\/wahlbeteiligung\/"/);
 
 	const homeEn = await readFile(path.join(distDir, "en/index.html"), "utf8");
-	assert.match(homeEn, /How did your place vote\?/);
-	assert.match(homeEn, /href="\/en\/place\/oberdorf\/"/);
+	assert.match(homeEn, /data-home-places[\s\S]*href="\/en\/place\/oberdorf\/"/);
 	assert.match(homeEn, /href="\/en\/turnout\/"/);
 
 	// One election links each place row to its /ort/<slug>/ page.
@@ -117,22 +120,20 @@ test("Req 6: Start page shows 'Wie hat dein Ort gewählt?' + compact turnout row
 	assert.match(placesSectionEn, /href="\/en\/place\/oberdorf\/"/);
 });
 
-test("Decision 2: more than two sources fold into one closed <details> naming count and publishers; <= 2 stay open", async () => {
+test("P1 Req 6: every page shows one compact source line and one closed fold for files, checks and licence", async () => {
 	const distDir = ensureFixtureDist();
 
-	// Single election (2 sources) keeps its open source list with no <details> fold.
-	const btw25 = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
-	assert.doesNotMatch(btw25, /data-sources-fold/, "One election with <= 2 sources must stay open");
-
-	// Place (5 sources), history (4 sources), turnout (6 sources) fold closed with count + publisher(s).
-	const oberdorf = await readFile(path.join(distDir, "ort/oberdorf/index.html"), "utf8");
-	assert.match(oberdorf, /<details[^>]*data-sources-fold[^>]*>/);
-	assert.doesNotMatch(oberdorf, /<details[^>]*data-sources-fold[^>]*\bopen\b/, "Sources fold must start closed");
-	assert.match(oberdorf, /5 amtliche Quellen \([\s\S]*Die Bundeswahlleiterin/);
-
-	const turnoutEn = await readFile(path.join(distDir, "en/turnout/index.html"), "utf8");
-	assert.match(turnoutEn, /<details[^>]*data-sources-fold[^>]*>/);
-	assert.match(turnoutEn, /6 official sources \([\s\S]*Die Bundeswahlleiterin/);
+	for (const [rel, pub, foldLabel] of [
+		["wahl/bundestagswahl-2025/index.html", "Die Bundeswahlleiterin", "Dateien, Prüfungen und Lizenz"],
+		["ort/oberdorf/index.html", "Die Bundeswahlleiterin", "Dateien, Prüfungen und Lizenz"],
+		["en/turnout/index.html", "Die Bundeswahlleiterin", "Files, checks and licence"],
+	]) {
+		const html = await readFile(path.join(distDir, rel), "utf8");
+		assert.match(html, /<details[^>]*data-sources-fold[^>]*>/, `${rel}: missing sources fold`);
+		assert.doesNotMatch(html, /<details[^>]*data-sources-fold[^>]*\bopen\b/, `${rel}: sources fold must start closed`);
+		assert.ok(html.includes(pub), `${rel}: missing publisher "${pub}"`);
+		assert.ok(html.includes(foldLabel), `${rel}: missing fold label "${foldLabel}"`);
+	}
 });
 
 test("Decision 3: consecutive identical membership runs render as one row naming first and last election", async () => {
@@ -465,27 +466,27 @@ test("Places M1: Start turnout rows list full-turnout kinds and omitted note, hi
 		);
 	}
 
-	// Defect 8: History gaps section renders every named gap from the history answer.
+	// Defect 8 & P1 Req 7: History gaps fold renders every named gap from the history answer.
 	for (const [rel, expectedNote] of [
 		["verlauf/gemeinde/index.html", "2013 bis 2018: nur Sitze bekannt, keine Stimmenzahlen veröffentlicht."],
 		["en/history/municipal-council/index.html", "2013 to 2018: seat distribution only, no vote counts published."],
 	]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
-		const gapsSection = html.match(/data-history-gaps[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.ok(gapsSection.length > 0, `${rel}: missing [data-history-gaps] section`);
+		const gapsSection = html.match(/<details[^>]*data-history-gaps[\s\S]*?<\/details>/)?.[0] ?? "";
+		assert.ok(gapsSection.length > 0, `${rel}: missing [data-history-gaps] fold`);
 		assert.ok(gapsSection.includes(expectedNote), `${rel}: gap note missing from [data-history-gaps]`);
 	}
 
-	// Defect 10: History kind switch links every published kind with aria-current on the active one.
+	// Defect 10 & P1 Req 7: History kind switch links every published kind plus Turnout, with aria-current on the active one.
 	for (const [rel, expectedLinks, activeHref] of [
 		[
 			"verlauf/bundestag/index.html",
-			["/verlauf/bundestag/", "/verlauf/europa/", "/verlauf/gemeinde/"],
+			["/verlauf/bundestag/", "/verlauf/europa/", "/verlauf/gemeinde/", "/wahlbeteiligung/"],
 			"/verlauf/bundestag/",
 		],
 		[
 			"en/history/federal/index.html",
-			["/en/history/federal/", "/en/history/european/", "/en/history/municipal-council/"],
+			["/en/history/federal/", "/en/history/european/", "/en/history/municipal-council/", "/en/turnout/"],
 			"/en/history/federal/",
 		],
 	]) {
@@ -497,7 +498,7 @@ test("Places M1: Start turnout rows list full-turnout kinds and omitted note, hi
 		assert.match(nav, new RegExp(`href="${activeHref.replace(/\//g, "\\/")}"[^>]*aria-current="page"`));
 	}
 
-	// Defect 9: /orte/ renders the unresolved elections block when places.json holds unresolved entries.
+	// Defect 9 & P1 Req 7: Unresolved elections live on /methode/ (not on /orte/).
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });
 	const tmpBase = await mkdtemp(path.join(astroCache, "test-m1-unresolved-"));
@@ -522,9 +523,9 @@ test("Places M1: Start turnout rows list full-turnout kinds and omitted note, hi
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `Unresolved places build failed:\n${res.stderr}`);
 		for (const [rel, expectedTitle, expectedReason] of [
-			["orte/index.html", "Europawahl 2024", "Wahlbezirke 2024 lassen sich keinem Ortsteil eindeutig zuordnen."],
+			["methode/index.html", "Europawahl 2024", "Wahlbezirke 2024 lassen sich keinem Ortsteil eindeutig zuordnen."],
 			[
-				"en/places/index.html",
+				"en/method/index.html",
 				"European election 2024",
 				"2024 polling districts cannot be matched unambiguously to places.",
 			],
@@ -535,6 +536,8 @@ test("Places M1: Start turnout rows list full-turnout kinds and omitted note, hi
 			assert.ok(section.includes(expectedTitle), `${rel}: unresolved election title missing`);
 			assert.ok(section.includes(expectedReason), `${rel}: unresolved election reason missing`);
 		}
+		const orteHtml = await readFile(path.join(outDir, "orte/index.html"), "utf8");
+		assert.doesNotMatch(orteHtml, /data-unresolved-places/, "/orte/ must not render unresolved elections");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

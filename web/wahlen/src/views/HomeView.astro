@@ -1,15 +1,14 @@
 ---
-// Start page view rendered at `/` and `/en/` (Concept section 2).
-// Phone order: title, slim next-election strip, latest election (with sentences
-// and party rows), places ("Wie hat dein Ort gewählt?"), latest of other kinds,
-// turnout, council (with sentence), source.
-// Desktop (>= 60rem): latest election left, places + other elections right;
-// turnout + council side by side below. Any missing card closes the grid up.
+// Start page view rendered at `/` and `/en/` (Concept section 2 & P1 Req 4).
+// Phone order: title, slim next-election strip, latest election (with in-card
+// place picker, sentences, and party rows), latest of other kinds, turnout,
+// trend over the years, council seat bar, one source line.
+// Desktop (>= 60rem): latest election left, other elections + turnout right;
+// trend and council full width below. Any missing card closes the grid up.
 import HomeCouncilCard from "../components/home/HomeCouncilCard.astro";
 import HomeEarlierElections from "../components/home/HomeEarlierElections.astro";
 import HomeLatestElectionCard from "../components/home/HomeLatestElectionCard.astro";
 import HomeNextElectionCard from "../components/home/HomeNextElectionCard.astro";
-import HomePlacesCard from "../components/home/HomePlacesCard.astro";
 import HomeTrendCard from "../components/home/HomeTrendCard.astro";
 import HomeTurnoutCard from "../components/home/HomeTurnoutCard.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -26,6 +25,7 @@ import type {
 } from "../lib/api/client.ts";
 import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildHomeTurnoutSummary } from "../lib/history-view-models.ts";
+import { pickLeadingContestIndex } from "../lib/pages.ts";
 import { createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { tokenize } from "../shared/text.ts";
@@ -57,21 +57,27 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const hasNextElection = coming !== null && coming.coming.length > 0;
-const hasPlaces = placeList !== null && placeList.places.length > 0;
-
 const latestRef = catalogue.elections[0] ?? null;
 const latestDetail = latestRef ? (detailsBySlug.get(latestRef.slug) ?? null) : null;
+const latestContest = latestDetail ? (latestDetail.result[pickLeadingContestIndex(latestDetail.result)] ?? null) : null;
+const latestVisibleBasisKind =
+	latestContest && latestContest.turnout.basis !== "all"
+		? latestContest.turnout.basis === "ballot_box" || latestContest.turnout.basis === "without_postal"
+			? "ballot_box"
+			: "unknown"
+		: null;
+const latestHasAllianceNotes = Boolean(
+	latestDetail?.references.some((ref) => ref.reason !== null && ref.result.some((c) => c.kind === latestContest?.kind)),
+);
 const latestHistory = latestRef ? (historiesByKind?.get(latestRef.kind) ?? null) : null;
 const municipalHistory = historiesByKind?.get("municipal_council");
 const hasOtherElections = catalogue.elections.length > 1;
-const hasRightRail = hasPlaces || hasOtherElections;
 
 const turnoutSummary = buildHomeTurnoutSummary(turnoutHistory, locale, { catalogue, detailsBySlug });
 const hasTurnout =
 	turnoutSummary.rows.length > 0 || turnoutSummary.ballotBoxLines.length > 0 || turnoutSummary.omittedNotes.length > 0;
+const hasRightRail = hasOtherElections || hasTurnout;
 const hasCouncil = council !== null;
-const hasBottomPair = hasTurnout || hasCouncil;
-const hasBothBottom = hasTurnout && hasCouncil;
 const termTracker = createPageTermTracker(locale, "home");
 ---
 
@@ -113,6 +119,7 @@ const termTracker = createPageTermTracker(locale, "home");
 					catalogue={catalogue}
 					latestRef={latestRef}
 					latestDetail={latestDetail}
+					placeList={placeList}
 					municipalHistory={municipalHistory}
 					releasePartyMarkers={releasePartyMarkers}
 					termTracker={termTracker}
@@ -123,10 +130,9 @@ const termTracker = createPageTermTracker(locale, "home");
 
 			{hasRightRail && (
 				<div
-					class={`home-right-rail ${hasPlaces && hasOtherElections ? "home-right-rail-two" : ""}`}
+					class={`home-right-rail ${hasOtherElections && hasTurnout ? "home-right-rail-two" : ""}`}
 					data-home-right-rail
 				>
-					{hasPlaces && placeList && <HomePlacesCard locale={locale} placeList={placeList} />}
 					{hasOtherElections && (
 						<HomeEarlierElections
 							locale={locale}
@@ -135,6 +141,7 @@ const termTracker = createPageTermTracker(locale, "home");
 							termTracker={termTracker}
 						/>
 					)}
+					{hasTurnout && <HomeTurnoutCard locale={locale} turnoutSummary={turnoutSummary} termTracker={termTracker} />}
 				</div>
 			)}
 		</div>
@@ -146,34 +153,27 @@ const termTracker = createPageTermTracker(locale, "home");
 				history={latestHistory}
 				detailsBySlug={detailsBySlug}
 				releasePartyMarkers={releasePartyMarkers}
+				governedByBasisKind={latestVisibleBasisKind}
+				showAllianceNotes={!latestHasAllianceNotes}
 				termTracker={termTracker}
 			/>
 		)}
 
-		{hasBottomPair && (
-			<div class={`home-pair ${hasBothBottom ? "home-pair-two" : ""}`} data-home-bottom-pair>
-				{hasTurnout && <HomeTurnoutCard locale={locale} turnoutSummary={turnoutSummary} termTracker={termTracker} />}
-				{hasCouncil && council && (
-					<HomeCouncilCard
-						locale={locale}
-						catalogue={catalogue}
-						council={council}
-						municipalHistory={municipalHistory}
-						releasePartyMarkers={releasePartyMarkers}
-					/>
-				)}
-			</div>
+		{hasCouncil && council && (
+			<HomeCouncilCard
+				locale={locale}
+				catalogue={catalogue}
+				council={council}
+				municipalHistory={municipalHistory}
+				releasePartyMarkers={releasePartyMarkers}
+			/>
+		)}
+
+		{latestDetail && latestDetail.sources.length > 0 && (
+			<SourceNotice sources={latestDetail.sources} releaseLicence={catalogue.release.licence} locale={locale} />
 		)}
 	</div>
 </section>
-
-{latestDetail && latestDetail.sources.length > 0 && (
-	<section class="section rule-top home-sources-section">
-		<div class="wrap">
-			<SourceNotice sources={latestDetail.sources} locale={locale} />
-		</div>
-	</section>
-)}
 
 <style>
 .home-hero {
@@ -208,33 +208,10 @@ const termTracker = createPageTermTracker(locale, "home");
 	min-width: 0;
 }
 
-.home-pair {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: clamp(0.6rem, 1.6vw, 1.1rem);
-}
-
-.home-sources-section {
-	padding-block: clamp(0.85rem, 2.2vw, 1.6rem);
-}
-
 @media (min-width: 60rem) {
 	.home-main-two {
-		grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-		align-items: stretch;
-	}
-	.home-right-rail {
-		align-content: stretch;
-	}
-	.home-right-rail-two {
-		grid-template-rows: auto 1fr;
-	}
-}
-
-@media (min-width: 56rem) {
-	.home-pair-two {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		align-items: stretch;
+		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+		align-items: start;
 	}
 }
 </style>

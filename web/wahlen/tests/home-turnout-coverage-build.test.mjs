@@ -68,8 +68,8 @@ test("M2 (built Start DE & EN): renders Germany's value, legend, .ht-line-ref, a
 		assert.equal(res.status, 0, `Build failed:\n${res.stderr}`);
 
 		for (const [locale, rel, areaName, refVal, bbVal, bbWord, forbiddenWord] of [
-			["de", "index.html", "Deutschland", "82,5", "51,4", "an der Urne", "Wahlbeteiligung"],
-			["en", "en/index.html", "Germany", "82.5", "51.4", "ballot box", "turnout"],
+			["de", "index.html", "Deutschland", "82,5", "51,4", "im Wahllokal", "Wahlbeteiligung"],
+			["en", "en/index.html", "Germany", "82.5", "51.4", "polling station", "turnout"],
 		]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
 			const card = html.match(/<section[^>]*data-home-turnout-card[\s\S]*?<\/section>/)?.[0] ?? "";

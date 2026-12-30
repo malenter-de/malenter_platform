@@ -37,10 +37,11 @@ interface Props {
 	model: PlacesStripModel;
 	locale: Locale;
 	tableProps?: StripEmbeddedTableProps;
+	showBasis?: boolean;
 	dataLang?: string;
 }
 
-const { model, locale, tableProps, dataLang }: Props = $props();
+const { model, locale, tableProps, showBasis = true, dataLang }: Props = $props();
 const ct = $derived(copy[locale].charts);
 const fr = $derived(copy[locale].findings.rows);
 const selectId = $derived(`${model.idPrefix}-select`);
@@ -168,12 +169,14 @@ const narrowRowById = $derived(new Map(narrowLayout.rows.map((r) => [r.id, r])))
 <article class="strip-card arbo-surface" data-places-strip data-announce-clear={ct.stripAnnounceClear}>
 	<div class="strip-head">
 		<h2 class="display-md">{model.heading}</h2>
+		{#if showBasis}
+			<CountingBasis model={model.countingBasis} />
+		{/if}
 		{#if model.sentence}
-			<p class="wa-finding strip-finding" data-places-finding>
+			<p class="wa-finding strip-finding" data-places-finding data-finding-key={model.sentence.findingKey}>
 				<SentenceText sentence={model.sentence} />
 			</p>
 		{/if}
-		<CountingBasis model={model.countingBasis} />
 	</div>
 
 	<div class="strip-toolbar" data-chart-control>

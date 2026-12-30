@@ -7,7 +7,7 @@ export const askAiDe = {
 	heading: "Mit ChatGPT, Gemini oder Claude fragen",
 	lead: "Stelle Fragen zu den Wahlergebnissen in {municipality} in eigenen Worten – mit der kostenlosen Version deiner KI-App, ohne zusätzliche Anmeldung und ohne Installation.",
 	dataLinkIntro: "Alle offenen Dateien und die eingefrorene Schnittstelle findest du unter",
-	dataLinkLabel: "Quellen und Daten",
+	dataLinkLabel: "Daten und Quellen",
 	step1Heading: "1. Text kopieren",
 	step1Intro:
 		"Dieser kurze Text nennt deiner KI-App die Adressen der kompakten Textdateien und bittet sie, nur die passenden Dateien zu öffnen und ausschließlich daraus zu antworten.",

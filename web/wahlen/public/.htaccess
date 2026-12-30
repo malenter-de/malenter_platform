@@ -12,6 +12,9 @@ ErrorDocument 404 /404.html
 
 	# LATEST_REWRITE_START
 	# LATEST_REWRITE_END
+
+	# ROUTE_REDIRECTS_START
+	# ROUTE_REDIRECTS_END
 </IfModule>
 
 <IfModule mod_mime.c>
