@@ -260,8 +260,9 @@ export function buildPartyRowsModel(params: {
 	const partyMap = indexParties(parties);
 	const options = contest.options;
 
+	const changeState = contest.findings?.change_state;
 	const hasPreviousComparison =
-		contest.findings?.change_state === "compared" ||
+		(changeState !== undefined && changeState !== "not_compared") ||
 		options.some((o) => o.comparison && (o.comparison.points !== null || o.comparison.votes !== null));
 	const comparedWith =
 		contest.findings?.compared_with ?? options.find((o) => o.comparison?.with)?.comparison?.with ?? null;

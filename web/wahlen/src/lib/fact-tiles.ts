@@ -138,8 +138,8 @@ export function buildFactTiles(params: {
 		});
 	}
 
-	// 3 & 4. Biggest gain & biggest loss (only when compared with a previous election)
-	if (findings && findings.change_state === "compared") {
+	// 3 & 4. Biggest gain & biggest loss (whenever compared, including no_gain and no_loss)
+	if (findings && findings.change_state !== "not_compared") {
 		const refLabel = resolveComparisonRefLabel(findings.compared_with, currentDate, elections, locale);
 
 		if (findings.largest_gain.length > 0) {
