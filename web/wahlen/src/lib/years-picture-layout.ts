@@ -502,7 +502,7 @@ export function computeYearsPictureLayout(
 
 	const activeLabels = series.filter((s) => s.endLabel && !s.isEnded).map((s) => s.label);
 	const maxLabelChars = activeLabels.reduce((m, lbl) => Math.max(m, lbl.length), 0);
-	const endLabelWidthRem = round2(Math.min(8.2, Math.max(4.4, 1.55 + Math.min(maxLabelChars, 14) * 0.44)));
+	const endLabelWidthRem = round2(Math.min(8.5, Math.max(4.6, 1.85 + Math.min(maxLabelChars, 14) * 0.45)));
 
 	return {
 		scaleMax,

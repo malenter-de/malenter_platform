@@ -463,6 +463,12 @@
 	}
 }
 
+@container (max-width: 20rem) {
+	.yp-plot {
+		grid-template-columns: minmax(0, 1fr) min(var(--yp-ends-w, 5.8rem), 34%);
+	}
+}
+
 @container (max-width: 14rem) {
 	.yp-plot {
 		grid-template-columns: minmax(0, 1fr);
