@@ -194,6 +194,17 @@ test("round2 M2: turnout lines carry each kind's own marker shape on the plotted
 test("round2 L2: x-axis year labels show first and last year without touching at 320px/200%", async (t) => {
 	if (!chromeBin) return t.skip("No headless Chromium");
 	for (const route of ["/", "/verlauf/bundestag/", "/ort/oberdorf/", "/verlauf/wahlbeteiligung/"]) {
+		await browser.setViewport(390, 900);
+		await browser.goto(`${server.origin}${route}`);
+		const yClip = await browser.eval(`(() => {
+			const fig = document.querySelector(".yp-fig");
+			const fr = fig.getBoundingClientRect();
+			return [...fig.querySelectorAll(".yp-g > em")]
+				.map((el) => ({ text: el.textContent.trim(), left: Math.round(el.getBoundingClientRect().left), figLeft: Math.round(fr.left) }))
+				.filter((item) => item.left < item.figLeft - 1);
+		})()`);
+		assert.deepEqual(yClip, [], `y-axis label clipped outside .yp-fig on ${route} @ 390px: ${JSON.stringify(yClip)}`);
+
 		await browser.setViewport(320, 900);
 		await browser.goto(`${server.origin}${route}`);
 		await browser.eval(`document.documentElement.style.fontSize = "200%"`);
