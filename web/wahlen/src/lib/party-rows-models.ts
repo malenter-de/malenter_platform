@@ -35,6 +35,8 @@ export interface PartyComparisonMode {
 	readonly id: string;
 	readonly kind: ComparisonModeKind;
 	readonly radioLabel: string;
+	readonly columnLabel: string;
+	readonly columnLabelSegments?: readonly TermTextSegment[];
 	readonly captionText: string;
 	readonly allianceNote: string | null;
 	readonly allianceNoteSegments?: readonly TermTextSegment[];
@@ -308,10 +310,19 @@ export function buildPartyRowsModel(params: {
 
 	const addPreviousMode = () => {
 		if (!hasPreviousComparison) return;
+		const hasPrevPoints = options.some((o) => o.comparison && o.comparison.points !== null);
+		const columnLabel = hasPrevPoints
+			? refLabel
+				? fill(fr.cmpColPrevPoints, { ref: refLabel })
+				: fr.cmpColPrevPointsPlain
+			: refLabel
+				? fill(fr.cmpColPrevVotes, { ref: refLabel })
+				: fr.cmpColPrevVotesPlain;
 		comparisonModes.push({
 			id: "previous",
 			kind: "previous",
 			radioLabel: refLabel ? fill(fr.cmpModeElection, { ref: refLabel }) : fr.cmpModePrevPlain,
+			columnLabel,
 			captionText: refLabel ? fill(fr.cmpCapPrevious, { ref: refLabel }) : fr.cmpCapPreviousPlain,
 			allianceNote: null,
 		});
@@ -320,10 +331,14 @@ export function buildPartyRowsModel(params: {
 
 	const addMunicipalityMode = () => {
 		if (!hasMunicipalityComparison) return;
+		const hasAreaPoints = options.some((o) => o.against?.some((a) => a.area_key === areaArs && a.points !== null));
 		comparisonModes.push({
 			id: `area-${areaArs}`,
 			kind: "municipality",
 			radioLabel: areaName,
+			columnLabel: hasAreaPoints
+				? fill(fr.cmpColAreaPoints, { area: areaName })
+				: fill(fr.cmpColAreaShare, { area: areaName }),
 			captionText: fill(fr.cmpCapArea, { area: areaName }),
 			allianceNote: null,
 		});
@@ -333,10 +348,16 @@ export function buildPartyRowsModel(params: {
 	const addReferenceModes = () => {
 		for (const { ref, allianceNote } of activeReferenceAreas) {
 			const name = ref.area.name[locale];
+			const hasAreaPoints = options.some((o) =>
+				o.against?.some((a) => a.area_key === ref.area.key && a.points !== null),
+			);
 			comparisonModes.push({
 				id: `area-${ref.area.key}`,
 				kind: "reference",
 				radioLabel: name,
+				columnLabel: hasAreaPoints
+					? fill(fr.cmpColAreaPoints, { area: name })
+					: fill(fr.cmpColAreaShare, { area: name }),
 				captionText: fill(fr.cmpCapArea, { area: name }),
 				allianceNote,
 			});
@@ -424,12 +445,18 @@ export function buildPartyRowsModel(params: {
 	const votesPerVoterSegments =
 		votesPerVoterNote && termTracker ? annotateTextWithTerms(votesPerVoterNote, termTracker) : undefined;
 
+	// Column headers appear above the party list in DOM order, before folded/post-list notes.
+	const modesWithHeaderSegments: PartyComparisonMode[] = comparisonModes.map((mode) => ({
+		...mode,
+		columnLabelSegments: termTracker ? annotateTextWithTerms(mode.columnLabel, termTracker) : undefined,
+	}));
+
 	const annotatedFoldedUncomparedReasons: UncomparedOptionNote[] = foldedUncomparedReasons.map((item) => ({
 		...item,
 		reasonSegments: termTracker ? annotateTextWithTerms(item.reason, termTracker) : undefined,
 	}));
 
-	const annotatedModes: PartyComparisonMode[] = comparisonModes.map((mode) => ({
+	const annotatedModes: PartyComparisonMode[] = modesWithHeaderSegments.map((mode) => ({
 		...mode,
 		allianceNoteSegments:
 			mode.allianceNote && termTracker ? annotateTextWithTerms(mode.allianceNote, termTracker) : undefined,

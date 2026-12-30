@@ -129,6 +129,23 @@ const scaleCaption = $derived(fill(fr.cmpCapScale, { max: String(model.barScaleM
 		</p>
 	{/if}
 
+	{#if hasComparison}
+		<div class="pr-head" data-cmp-header>
+			<span class="pr-head-share">{fr.cmpColShare}</span>
+			<span class="pr-head-cmp">
+				{#each modes as mode, idx (mode.id)}
+					<span class="pr-head-mode" data-cmp-slot={idx} data-cmp-col-label>
+						{#if mode.columnLabelSegments}
+							<TermText segments={mode.columnLabelSegments} />
+						{:else}
+							{mode.columnLabel}
+						{/if}
+					</span>
+				{/each}
+			</span>
+		</div>
+	{/if}
+
 	<ul class="pr-list">
 		{#each model.visibleRows as row (row.id)}
 			{@render renderRow(row, false)}

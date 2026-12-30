@@ -400,17 +400,27 @@ test("Req 2 (withoutScript): radio comparison default and switching work purely 
 
 test("M2: PartyRows renders one visible comparison column header with unit and compared target for every radio mode (DE & EN)", async () => {
 	await browser.setViewport(390, 844);
-	for (const [route, unitPattern, expectedByIdx] of [
-		["/", /Prozentpunkten/, [/seit 2021/, /Unterschied zu /]],
-		["/wahl/bundestagswahl-2025/", /Prozentpunkten/, [/seit 2021/, /Unterschied zu /]],
-		["/ort/oberdorf/", /Prozentpunkten/, [/Unterschied zu Erlenhagen/, /Unterschied zu /, /seit 2021/]],
-		["/en/place/oberdorf/", /percentage points/, [/Difference from Erlenhagen/, /Difference from /, /since 2021/]],
+	for (const [route, unitPattern, byKind] of [
+		["/", /Prozentpunkten/, { previous: /seit 2021/, reference: /Unterschied zu / }],
+		["/wahl/bundestagswahl-2025/", /Prozentpunkten/, { previous: /seit 2021/, reference: /Unterschied zu / }],
+		[
+			"/ort/oberdorf/",
+			/Prozentpunkten/,
+			{ municipality: /Unterschied zu Erlenhagen/, reference: /Unterschied zu /, previous: /seit 2021/ },
+		],
+		[
+			"/en/place/oberdorf/",
+			/percentage points/,
+			{ municipality: /Difference from Erlenhagen/, reference: /Difference from /, previous: /since 2021/ },
+		],
 	]) {
 		await browser.goto(`${server.origin}${route}`);
-		const labelsCount = await browser.eval(`document.querySelectorAll("[data-cmp-group] .pr-cmp-label").length`);
-		assert.ok(labelsCount >= 2, `${route}: expected >= 2 comparison radio labels`);
+		const modes = await browser.eval(
+			`[...document.querySelectorAll("[data-cmp-group] [data-cmp-radio]")].map((r) => r.dataset.cmpKind)`,
+		);
+		assert.ok(modes.length >= 2, `${route}: expected >= 2 comparison radio modes`);
 
-		for (let idx = 0; idx < labelsCount; idx += 1) {
+		for (let idx = 0; idx < modes.length; idx += 1) {
 			const headerState = await browser.eval(`(() => {
 				const labels = document.querySelectorAll("[data-cmp-group] .pr-cmp-label");
 				labels[${idx}].click();
@@ -430,11 +440,12 @@ test("M2: PartyRows renders one visible comparison column header with unit and c
 				unitPattern,
 				`${route} mode ${idx}: header "${headerState.visibleHeaders[0]}" must name the unit`,
 			);
-			const expected = expectedByIdx[Math.min(idx, expectedByIdx.length - 1)];
+			const expected = byKind[modes[idx]];
+			assert.ok(expected, `${route}: unexpected mode kind "${modes[idx]}"`);
 			assert.match(
 				headerState.visibleHeaders[0],
 				expected,
-				`${route} mode ${idx}: header "${headerState.visibleHeaders[0]}" must match ${expected}`,
+				`${route} mode ${idx} (${modes[idx]}): header "${headerState.visibleHeaders[0]}" must match ${expected}`,
 			);
 		}
 	}
