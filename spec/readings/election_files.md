@@ -640,21 +640,26 @@ Supported `row_kind` values in `contests[].rows[]`:
   turnout or ballot figure (`entitled`, `entitled_without_card`,
   `entitled_with_card`, `voters_without_card`, `invalid`, `voters_postal`, or
   an unproven `entitled_added`, `voters_with_card`, or
-  `voters_ballot_box_with_card`), a `null` value requires a non-empty remark.
+  `voters_ballot_box_with_card`), a `null` value requires a column-specific
+  explanation in `missing["<column>"]` (unrelated row `remarks` never excuse
+  a missing figure; unknown or non-null keys in `missing` are refused).
 - Split-table triads (`municipality_ballot_box`, `amt_total`, `amt_postal`)
   verify identical entitled counts (including parts) and
   `ballot_box + postal == amt_total` across every voter, turnout-part,
   ballot, and option column.
 - For seat tables: `sum(option seats) == seats_total`, `direct_seats <= seats`
-  per option, and when `direct_seats` is printed, a `null` total or a `null`
-  direct-seat count on an option that won seats requires a non-empty remark.
+  per option. Omitting the entire `direct_seats` object (`null`) requires
+  `missing["direct_seats"]`; when `direct_seats` is printed, a `null` total or
+  a `null` direct-seat count on an option that won seats requires a
+  column-specific explanation in `missing["<column>"]` (unrelated row `remarks`
+  never excuse a missing direct seat, and stale keys in `missing` are refused).
   Unprinted zeros (such as `"7/"` with nothing behind the slash) are stored as
-  `null` with a remark in the JSON file; `derive_proven_zero_direct_seats`
-  derives `0` in the emitted `SeatAllocation` only when the printed
-  `direct_seats` total equals the sum of printed non-null option direct seats.
-  When the printed total does not prove zero (missing total or sum below total),
-  unprinted direct seats stay `null`; sums above total or unreachable totals
-  refuse the load.
+  `null` with their `missing["<column>"]` reason in the JSON file;
+  `derive_proven_zero_direct_seats` derives `0` in the emitted `SeatAllocation`
+  only when the printed `direct_seats` total equals the sum of printed non-null
+  option direct seats. When the printed total does not prove zero (missing
+  total or sum below total), unprinted direct seats stay `null`; sums above
+  total or unreachable totals refuse the load.
 - Unless a vote row or reference table explicitly sets `prints_percents = false`
   (which emits a `no_printed_percents` note stating that figures without a
   column sum are unchecked by row percentages), `printed_percents` must be

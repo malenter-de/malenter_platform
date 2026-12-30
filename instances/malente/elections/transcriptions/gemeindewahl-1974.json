@@ -103,6 +103,9 @@
             "Einzelbewerber": null
           },
           "direct_seats": null,
+          "missing": {
+            "direct_seats": "Direct seats are not printed separately in the 1974 municipal table."
+          },
           "remarks": [
             "Direct seats are not printed separately in the 1974 municipal table."
           ]

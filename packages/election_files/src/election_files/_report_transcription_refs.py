@@ -19,6 +19,7 @@ from election_files._report_transcription_checks import (
     parse_election_meta,
     parse_headings,
     parse_int_list,
+    parse_missing_reasons,
     parse_prints_percents,
     parse_prints_turnout_percent,
     parse_report_meta,
@@ -110,6 +111,7 @@ def total_report_transcription(
         r_table = req_str(r_obj, "table", ctx=r_ctx)
         src_ref = format_source_ref(report.file, r_table, r_pdf_pages, r_printed_pages)
         remarks = parse_str_list(r_obj.get("remarks", []), ctx=f"{r_ctx}.remarks")
+        ref_missing = parse_missing_reasons(r_obj, ctx=r_ctx)
         prints_percents = parse_prints_percents(r_obj, ctx=r_ctx)
         prints_turnout_percent = parse_prints_turnout_percent(r_obj, ctx=r_ctx)
         matched = row_matches_prefix(ags, area_key, prefix)
@@ -122,6 +124,7 @@ def total_report_transcription(
             prints_percents=prints_percents,
             prints_turnout_percent=prints_turnout_percent,
             remarks=remarks,
+            missing=ref_missing,
             notes=notes if matched else None,
             filename=report.file,
             source_ref=src_ref,

@@ -152,6 +152,22 @@ def parse_prints_turnout_percent(mapping: Mapping[str, Any], *, ctx: str) -> boo
     return _opt_bool(mapping, "prints_turnout_percent", ctx=ctx)
 
 
+def parse_missing_reasons(mapping: Mapping[str, Any], *, ctx: str) -> dict[str, str]:
+    """Read optional ``missing`` map ``{column_or_block: non_empty_reason}``."""
+    raw = mapping.get("missing")
+    if raw is None:
+        return {}
+    obj = req_mapping(raw, ctx=f"{ctx}.missing")
+    out: dict[str, str] = {}
+    for key, val in obj.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ElectionFileError(f"{ctx}.missing: keys must be non-empty strings")
+        if not isinstance(val, str) or not val.strip():
+            raise ElectionFileError(f"{ctx}.missing[{key!r}]: reason must be a non-empty string")
+        out[key.strip()] = val.strip()
+    return out
+
+
 def format_source_ref(
     report_file: str,
     table: str,
@@ -295,19 +311,31 @@ _NON_POSTAL_REMARK_ROLES = (
 def _check_missing_vote_column_remarks(
     *,
     role_val: Mapping[str, int | None],
+    col_by_role: Mapping[str, str],
+    counts: Mapping[str, int | None],
     turnout: Turnout,
     is_postal_row: bool,
-    remarks: Sequence[str],
+    missing: Mapping[str, str],
     allow_proven_zero_roles: frozenset[str],
     ctx: str,
 ) -> None:
-    """Refuse unexplained nulls on printed turnout/ballot columns."""
-    if remarks:
-        return
+    """Refuse unexplained nulls on printed turnout/ballot columns and stale ``missing`` keys."""
+    for col in missing:
+        if col not in counts:
+            raise ElectionFileError(f"{ctx}.missing: unknown column {col!r} (not in headings)")
+        if counts[col] is not None:
+            raise ElectionFileError(
+                f"{ctx}.missing[{col!r}]: column is non-null ({counts[col]}) and cannot be "
+                "declared missing"
+            )
     required = ("invalid", "voters_postal") if is_postal_row else _NON_POSTAL_REMARK_ROLES
     for role in required:
         if role in role_val and role_val[role] is None:
-            raise ElectionFileError(f"{ctx}: null {role} count requires a non-empty remark")
+            col = col_by_role[role]
+            if col not in missing:
+                raise ElectionFileError(
+                    f"{ctx}: null {role} count on {col!r} requires a missing[{col!r}] remark"
+                )
     proven_zero = set(allow_proven_zero_roles)
     if (
         turnout.entitled is not None
@@ -335,7 +363,11 @@ def _check_missing_vote_column_remarks(
     )
     for role in cond:
         if role in role_val and role_val[role] is None and role not in proven_zero:
-            raise ElectionFileError(f"{ctx}: null {role} count requires a non-empty remark")
+            col = col_by_role[role]
+            if col not in missing:
+                raise ElectionFileError(
+                    f"{ctx}: null {role} count on {col!r} requires a missing[{col!r}] remark"
+                )
 
 
 def validate_vote_counts(
@@ -347,6 +379,7 @@ def validate_vote_counts(
     prints_percents: bool = True,
     prints_turnout_percent: bool = True,
     remarks: Sequence[str] = (),
+    missing: Mapping[str, str] | None = None,
     allow_proven_zero_roles: frozenset[str] = frozenset(),
     notes: list[ReadingNote] | None = None,
     filename: str,
@@ -361,6 +394,7 @@ def validate_vote_counts(
 
     counts: dict[str, int | None] = {}
     role_val: dict[str, int | None] = {}
+    col_by_role: dict[str, str] = {}
     role_by_col: dict[str, str] = {}
     option_values: list[tuple[int, int | None]] = []
     opt_pos = 0
@@ -377,6 +411,7 @@ def validate_vote_counts(
             if h.role in role_val:
                 raise ElectionFileError(f"{ctx}: duplicate non-option role {h.role!r}")
             role_val[h.role] = val
+            col_by_role[h.role] = h.column
 
     turnout = make_turnout(
         filename=filename,
@@ -393,14 +428,26 @@ def validate_vote_counts(
         invalid=role_val.get("invalid"),
         valid=role_val.get("valid"),
     )
+    missing_map = {} if missing is None else missing
     _check_missing_vote_column_remarks(
         role_val=role_val,
+        col_by_role=col_by_role,
+        counts=counts,
         turnout=turnout,
         is_postal_row=is_postal_row,
-        remarks=remarks,
+        missing=missing_map,
         allow_proven_zero_roles=allow_proven_zero_roles,
         ctx=ctx,
     )
+    if notes is not None:
+        for col, reason in missing_map.items():
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=f"Missing {col}: {reason}",
+                    source_ref=source_ref,
+                )
+            )
     check_turnout_parts(
         turnout,
         is_postal_row=is_postal_row,

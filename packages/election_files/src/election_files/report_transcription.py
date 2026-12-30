@@ -23,6 +23,7 @@ from election_files._report_transcription_checks import (
     parse_election_meta,
     parse_headings,
     parse_int_list,
+    parse_missing_reasons,
     parse_prints_percents,
     parse_prints_turnout_percent,
     parse_report_meta,
@@ -288,9 +289,19 @@ def read_report_transcription(
                     )
                 r_obj, ags, src_ref = by_kind["municipality_seats"]
                 seat_remarks = parse_str_list(r_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
+                seat_missing = parse_missing_reasons(r_obj, ctx=f"{c_ctx}:{area_key}")
                 alloc = validate_seat_row(
-                    r_obj, headings, remarks=seat_remarks, ctx=f"{c_ctx}:{area_key}"
+                    r_obj, headings, missing=seat_missing, ctx=f"{c_ctx}:{area_key}"
                 )
+                for col, reason in seat_missing.items():
+                    if matches_query:
+                        notes.append(
+                            ReadingNote(
+                                code="source_remark",
+                                message=f"Missing {col}: {reason}",
+                                source_ref=src_ref,
+                            )
+                        )
                 for rem in seat_remarks:
                     if matches_query:
                         notes.append(
@@ -343,6 +354,7 @@ def read_report_transcription(
                         f"evidence.postal.basis={postal_basis!r}"
                     )
                 row_remarks = parse_str_list(r_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
+                row_missing = parse_missing_reasons(r_obj, ctx=f"{c_ctx}:{area_key}")
                 _counts, turnout, opt_vals = validate_vote_counts(
                     r_obj.get("counts"),
                     headings,
@@ -353,6 +365,7 @@ def read_report_transcription(
                         r_obj, ctx=f"{c_ctx}:{area_key}"
                     ),
                     remarks=row_remarks,
+                    missing=row_missing,
                     notes=notes if matches_query else None,
                     filename=report.file,
                     source_ref=src_ref,
@@ -408,6 +421,9 @@ def read_report_transcription(
             bb_remarks = parse_str_list(bb_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
             amt_remarks = parse_str_list(amt_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
             po_remarks = parse_str_list(po_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
+            bb_missing = parse_missing_reasons(bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box")
+            amt_missing = parse_missing_reasons(amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total")
+            po_missing = parse_missing_reasons(po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal")
             bb_counts, bb_turnout, bb_opts = validate_vote_counts(
                 bb_obj.get("counts"),
                 headings,
@@ -418,6 +434,7 @@ def read_report_transcription(
                     bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"
                 ),
                 remarks=bb_remarks,
+                missing=bb_missing,
                 allow_proven_zero_roles=frozenset({"voters_with_card"}),
                 notes=notes if matches_query else None,
                 filename=report.file,
@@ -434,6 +451,7 @@ def read_report_transcription(
                     amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"
                 ),
                 remarks=amt_remarks,
+                missing=amt_missing,
                 notes=notes if matches_query else None,
                 filename=report.file,
                 source_ref=amt_ref,
@@ -449,6 +467,7 @@ def read_report_transcription(
                     po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"
                 ),
                 remarks=po_remarks,
+                missing=po_missing,
                 notes=notes if matches_query else None,
                 filename=report.file,
                 source_ref=po_ref,

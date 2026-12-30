@@ -127,6 +127,10 @@
             "WAEHLERGRUPP.": null,
             "EINZELBEWERB.": null
           },
+          "missing": {
+            "SPD": "Printed as '7/' (blank after slash; 0 direct seats proven by total 12).",
+            "FDP": "Printed as '4/' (blank after slash; 0 direct seats proven by total 12)."
+          },
           "remarks": [
             "Printed as '23/12', '*12/12', '7/', '4/' (blank after slash = 0 direct seats)."
           ]

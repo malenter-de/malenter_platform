@@ -380,6 +380,9 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
                                 "BLP": 2,
                                 "WAEHLERGRUPPEN": None,
                             },
+                            "missing": {
+                                "WAEHLERGRUPPEN": "Printed as '2/' (blank after slash; 0 proven by total 10)."
+                            },
                             "remarks": ["Printed as '19/10', '10/8', '7/2', '2/'."],
                         }
                     ],

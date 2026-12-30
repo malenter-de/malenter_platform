@@ -40,7 +40,24 @@ def _seat_doc(
     seats: dict[str, int | None],
     direct_seats: dict[str, int | None] | None,
     remarks: list[str],
+    missing: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "row_kind": "municipality_seats",
+        "area_key": "910110001001",
+        "printed_key": "11 001",
+        "printed_name": "Musterstadt",
+        "pdf_pages": [70],
+        "printed_pages": ["70"],
+        "table": "Tabelle 3",
+        "seats": seats,
+        "direct_seats": direct_seats,
+        "remarks": remarks,
+    }
+    if missing is not None:
+        row["missing"] = missing
+    elif direct_seats is None:
+        row["missing"] = {"direct_seats": "Direct seats are not printed in this table."}
     return {
         "schema_version": 1,
         "format": "report_transcription",
@@ -77,20 +94,7 @@ def _seat_doc(
                     {"column": "BLP", "role": "seats_option", "option_kind": "list"},
                     {"column": "CLP", "role": "seats_option", "option_kind": "list"},
                 ],
-                "rows": [
-                    {
-                        "row_kind": "municipality_seats",
-                        "area_key": "910110001001",
-                        "printed_key": "11 001",
-                        "printed_name": "Musterstadt",
-                        "pdf_pages": [70],
-                        "printed_pages": ["70"],
-                        "table": "Tabelle 3",
-                        "seats": seats,
-                        "direct_seats": direct_seats,
-                        "remarks": remarks,
-                    }
-                ],
+                "rows": [row],
             }
         ],
     }
@@ -134,6 +138,7 @@ def test_read_report_transcription_derives_proven_zero_and_keeps_unproven_missin
         seats={"Sitze": 23, "ALP": 12, "BLP": 7, "CLP": 4},
         direct_seats={"Sitze": 12, "ALP": 12, "BLP": None, "CLP": None},
         remarks=["Printed as '23/12', '12/12', '7/', '4/'."],
+        missing={"BLP": "Printed as '7/' (blank after slash).", "CLP": "Printed as '4/'."},
     )
     r_proven = read_report_transcription(_write(tmp_path, "proven.json", doc_proven))
     alloc_p = r_proven.printed_totals[0].contests[0].seats
@@ -149,6 +154,7 @@ def test_read_report_transcription_derives_proven_zero_and_keeps_unproven_missin
         seats={"Sitze": 23, "ALP": 12, "BLP": 7, "CLP": 4},
         direct_seats={"Sitze": 14, "ALP": 12, "BLP": None, "CLP": None},
         remarks=["BLP and CLP direct-seat digits are unreadable on the scan."],
+        missing={"BLP": "Unreadable on scan.", "CLP": "Unreadable on scan."},
     )
     r_unproven = read_report_transcription(_write(tmp_path, "unproven.json", doc_unproven))
     alloc_u = r_unproven.printed_totals[0].contests[0].seats
@@ -164,6 +170,11 @@ def test_read_report_transcription_derives_proven_zero_and_keeps_unproven_missin
         seats={"Sitze": 23, "ALP": 12, "BLP": 7, "CLP": 4},
         direct_seats={"Sitze": None, "ALP": 12, "BLP": None, "CLP": None},
         remarks=["Direct-seat total and BLP/CLP digits are unreadable on the scan."],
+        missing={
+            "Sitze": "Direct-seat total unreadable on scan.",
+            "BLP": "Unreadable on scan.",
+            "CLP": "Unreadable on scan.",
+        },
     )
     r_no_tot = read_report_transcription(_write(tmp_path, "no_tot.json", doc_no_total))
     alloc_n = r_no_tot.printed_totals[0].contests[0].seats
@@ -179,6 +190,7 @@ def test_read_report_transcription_derives_proven_zero_and_keeps_unproven_missin
         seats={"Sitze": 23, "ALP": 21, "BLP": 2, "CLP": None},
         direct_seats={"Sitze": 15, "ALP": 10, "BLP": None, "CLP": None},
         remarks=["BLP direct seats unreadable."],
+        missing={"BLP": "BLP direct seats unreadable."},
     )
     with pytest.raises(ElectionFileError, match="cannot reach"):
         read_report_transcription(_write(tmp_path, "impossible.json", doc_impossible))

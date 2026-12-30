@@ -127,6 +127,11 @@
             "ANDERE": null,
             "WAEHLERGRUPP.": null
           },
+          "missing": {
+            "F.D.P.": "Printed as '2/' (blank after slash; 0 direct seats proven by total 10).",
+            "GRUENE": "Printed as '1/' (blank after slash; 0 direct seats proven by total 10).",
+            "WAEHLERGRUPP.": "Printed as '1/' (blank after slash; 0 direct seats proven by total 10)."
+          },
           "remarks": [
             "Printed as '19/10', '7/ 3', '* 8/ 7', '2/', '1/', '1/'. Line 4 (women's seats) is omitted by rule."
           ]

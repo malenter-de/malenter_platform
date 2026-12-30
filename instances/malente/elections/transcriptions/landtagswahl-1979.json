@@ -151,6 +151,9 @@
             "DKP": "0,1",
             "GRL": "1,9"
           },
+          "missing": {
+            "WAEHLER MIT WAHLSCH.": "Cell is blank in the printed Table 6 (PDF p. 53) for Malente."
+          },
           "remarks": [
             "KBW (2 votes, 0.03%) has a blank percentage cell in the print."
           ]
