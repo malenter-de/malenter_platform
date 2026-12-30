@@ -65,31 +65,33 @@ test("M1: counting exception stands once per resident page above governed findin
 		)
 		.map((rel) => `/${rel.replace(/index\.html$/, "")}`);
 
+	const MEASURE_BASIS_LINES_JS = `(() => {
+		const main = document.querySelector("main");
+		if (!main) return { basisLines: [], legacyWordLines: [] };
+		const clone = main.cloneNode(true);
+		for (const el of clone.querySelectorAll("table, .sr-only, .wa-term-pop, [data-fact-tile='turnout']")) el.remove();
+		for (const d of clone.querySelectorAll("details:not([data-counting-basis])")) {
+			if (!d.open) {
+				const sum = d.querySelector(":scope > summary");
+				d.replaceWith(sum ? sum.cloneNode(true) : document.createTextNode(""));
+			}
+		}
+		const basisRe = /Urne|Wahllokal|ballot.box|polling.station|ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i;
+		const legacyRe = /\\bUrne\\w*|ballot.box/i;
+		const lines = clone.textContent
+			.split("\\n")
+			.map((s) => s.trim())
+			.filter(Boolean);
+		return {
+			basisLines: lines.filter((l) => basisRe.test(l)),
+			legacyWordLines: lines.filter((l) => legacyRe.test(l)),
+		};
+	})()`;
+
 	await browser.setViewport(390, 844);
 	for (const route of residentRoutes) {
 		await browser.goto(`${server.origin}${route}`);
-		const res = await browser.eval(`(() => {
-			const main = document.querySelector("main");
-			if (!main) return { basisLines: [], legacyWordLines: [] };
-			const clone = main.cloneNode(true);
-			for (const el of clone.querySelectorAll("table, .sr-only, .wa-term-pop, [data-fact-tile='turnout']")) el.remove();
-			for (const d of clone.querySelectorAll("details:not([data-counting-basis])")) {
-				if (!d.open) {
-					const sum = d.querySelector(":scope > summary");
-					d.replaceWith(sum ? sum.cloneNode(true) : document.createTextNode(""));
-				}
-			}
-			const basisRe = /Urne|Wahllokal|ballot.box|polling.station|ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i;
-			const legacyRe = /\\bUrne\\w*|ballot.box/i;
-			const lines = clone.textContent
-				.split("\\n")
-				.map((s) => s.trim())
-				.filter(Boolean);
-			return {
-				basisLines: lines.filter((l) => basisRe.test(l)),
-				legacyWordLines: lines.filter((l) => legacyRe.test(l)),
-			};
-		})()`);
+		const res = await browser.eval(MEASURE_BASIS_LINES_JS);
 
 		assert.ok(
 			res.basisLines.length <= 1,
@@ -99,6 +101,25 @@ test("M1: counting exception stands once per resident page above governed findin
 			res.legacyWordLines,
 			[],
 			`${route}: resident page must use Wahllokal/polling station, never Urne/ballot box: ${JSON.stringify(res.legacyWordLines)}`,
+		);
+	}
+
+	// Mutation check (H2): planting three extra counting-basis paragraphs must make
+	// the exact same measurement detect >= 3 lines so the check is proven able to fail.
+	for (const route of ["/", "/wahl/bundestagswahl-2025/", "/ort/oberdorf/"]) {
+		await browser.goto(`${server.origin}${route}`);
+		await browser.eval(`(() => {
+			const main = document.querySelector("main");
+			for (let i = 0; i < 3; i += 1) {
+				const p = document.createElement("p");
+				p.textContent = "Nur Stimmen aus dem Wahllokal.";
+				main.appendChild(p);
+			}
+		})()`);
+		const mutated = await browser.eval(MEASURE_BASIS_LINES_JS);
+		assert.ok(
+			mutated.basisLines.length >= 3,
+			`${route} (H2 mutation check): expected >= 3 basis lines after planting 3 extra paragraphs, got ${mutated.basisLines.length}`,
 		);
 	}
 
