@@ -13,16 +13,26 @@ const VALID_SUMMED_EN = "sum of the reported options";
 // Notes that explain printed reports, table numbers, source-file coverage, or
 // cross-check file availability belong in the source fold with the files.
 const PROVENANCE_NOTE_RE =
-	/Statistischen Bericht|Statistischer Bericht|Sonderdienst|Tabelle\s+\d+|statistical report|Table\s+\d+|Datei der Bundeswahlleiterin|file of Die Bundeswahlleiterin|zweite amtliche Datei|second official file|nicht hinterlegt|not on file|nicht veröffentlicht|not published|Briefwahlstimmen sind in den jeweiligen Wahlbezirken|Postal votes are included inside each polling district|gibt die amtliche Quelldatei nicht an, ob Briefwahlstimmen|official source file does not state whether postal votes/i;
+	/gedruckte[rn]?\b|Statistische[rn]\s+Bericht|Sonderdienst|Tabelle\s+\d+|printed\b[\s\S]*\breport|statistical report|Table\s+\d+|Datei der Bundeswahlleiterin|file of Die Bundeswahlleiterin|zweite amtliche Datei|second official file|nicht hinterlegt|not on file|nicht veröffentlicht|not published/i;
 
 // Notes that directly change how the shown result is read stay visible even if
-// they mention county-level scope or summed valid votes.
+// they mention source files or county-level scope.
 const READING_CAVEAT_RE =
-	/Kreistag|county council|hatte man eine Stimme|voters had one vote|mehr Briefwahlstimmen als eigene Wahlscheine|more postal votes than its own polling cards|Summe der ausgezählten Wahlvorschläge|sum of the reported options/i;
+	/Kreistag|county council|hatte man eine Stimme|voters had one vote|mehr Briefwahlstimmen als eigene Wahlscheine|more postal votes than its own polling cards|Summe der ausgezählten Wahlvorschläge|sum of the reported options|werden daher nicht ausgewiesen|are therefore withheld|Briefwahlstimmen sind in den (?:einzelnen|jeweiligen) Wahlbezirken|Postal votes are included inside each polling district/i;
+
+/**
+ * Classify a bilingual note once across both languages so DE and EN always
+ * land in the exact same group (reading caveat vs. source-fold provenance).
+ */
+function isProvenanceNote(note: { readonly de: string; readonly en: string }): boolean {
+	if (READING_CAVEAT_RE.test(note.de) || READING_CAVEAT_RE.test(note.en)) return false;
+	return PROVENANCE_NOTE_RE.test(note.de) || PROVENANCE_NOTE_RE.test(note.en);
+}
 
 export interface RenderedElectionNote {
 	readonly text: string;
 	readonly isValidSummed: boolean;
+	readonly isProvenance: boolean;
 }
 
 export interface PartitionedElectionNotes {
@@ -45,7 +55,7 @@ export function hasSummedValidVotes(detail: ElectionDetail): boolean {
 	return notes.some((note) => isValidVotesSummedNote(note));
 }
 
-/** Extract reader-facing notes for the active locale, preserving API order. */
+/** Extract reader-facing notes for the active locale, preserving API order and bilingual classification. */
 export function extractElectionNotes(detail: ElectionDetail, locale: Locale): RenderedElectionNote[] {
 	const notes = detail.notes ?? [];
 	return notes
@@ -53,22 +63,22 @@ export function extractElectionNotes(detail: ElectionDetail, locale: Locale): Re
 		.map((note) => ({
 			text: note[locale].trim(),
 			isValidSummed: isValidVotesSummedNote(note),
+			isProvenance: isProvenanceNote(note),
 		}));
 }
 
 /**
  * Partition `detail.notes` into reading caveats (stay visible in one quiet
  * sentence) and printed-report / source-file provenance notes (moved into the
- * source fold alongside the files).
+ * source fold alongside the files). Classification runs on the bilingual note
+ * pair so German and English always land in the same group.
  */
 export function partitionElectionNotes(detail: ElectionDetail, locale: Locale): PartitionedElectionNotes {
 	const all = extractElectionNotes(detail, locale);
 	const readingNotes: RenderedElectionNote[] = [];
 	const provenanceNotes: RenderedElectionNote[] = [];
 	for (const note of all) {
-		if (READING_CAVEAT_RE.test(note.text)) {
-			readingNotes.push(note);
-		} else if (PROVENANCE_NOTE_RE.test(note.text)) {
+		if (note.isProvenance) {
 			provenanceNotes.push(note);
 		} else {
 			readingNotes.push(note);
