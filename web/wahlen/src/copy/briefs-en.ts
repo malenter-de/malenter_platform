@@ -6,6 +6,7 @@ import type { BriefsCopy } from "./briefs-de.ts";
 export const briefsEn: BriefsCopy = {
 	headTitle: "Elections {municipality}: {title}",
 	headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Base: {baseUrl}",
+	headMetaShort: "ARS {ars} · Release {releaseLabel} ({releaseDate}) · Base: {baseUrl}",
 	headContent: "Contents: {description}",
 	headRulesHeading: "Rules:",
 	headRules: [
@@ -104,6 +105,7 @@ export const briefsEn: BriefsCopy = {
 	turnoutPartAll: "Turnout: {percent}",
 	turnoutPartBallotBox: "At ballot box: {percent}",
 	turnoutPartNone: "Turnout: not stated",
+	turnoutWithheldCell: "withheld",
 	withCardPart: "Polling card: {percent} ({count})",
 	withCardPercentOnly: "Polling card: {percent}",
 	withCardCountOnly: "Polling card: {count}",
@@ -111,7 +113,8 @@ export const briefsEn: BriefsCopy = {
 	refTurnoutBallotBoxPart: "Ballot-box turnout {area} (whole area): {percent}",
 	refColumnHeader: "{area} (whole area)",
 	refColumnNote: "Reference column {area} (whole area): result of the whole area on the same counting basis.",
-	refReasonLine: "Comparison {area} – {parties}: {reason}",
+	refReasonLine: "Comparison {municipality} / {area} – {parties}: {reason}",
+	refUnmatchedReasonLine: "Comparison {municipality} / {area}: {reason}",
 	validSummedTag: " (summed from reported options)",
 	placeMissingContestNote: "{contest}: not reported separately for this place in this release.",
 	noComparisonNote: "Comparison: {reason}",
@@ -121,6 +124,7 @@ export const briefsEn: BriefsCopy = {
 	placeBreakNote: "Break ({election}): {reason}",
 	turnoutBreakNote: "Break ({election}): {reason}",
 	turnoutReasonNote: "Turnout note ({election}): {reason}",
+	turnoutRefReasonNote: "Comparison {municipality} / {area} ({election}): {reason}",
 	councilMetaLine: "Elected: {elected} · Last checked: {checked} · Page: {path}",
 	councilCheckedOnlyLine: "Last checked: {checked} · Page: {path}",
 	councilOfficialListLine: "Official member list: {url}",

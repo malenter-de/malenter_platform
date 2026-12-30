@@ -19,6 +19,7 @@ import type {
 	PlaceDetail,
 	PlaceList,
 	ReferenceContestResult,
+	Turnout,
 	TurnoutHistory,
 } from "./api/client.ts";
 import { hasSummedValidVotes } from "./election-notes.ts";
@@ -159,10 +160,10 @@ export function createLocaleCtx(shared: BriefSharedInputs, locale: Locale): Brie
 	};
 }
 
-export function renderHeadText(ctx: BriefLocaleCtx, title: string, description: string): string {
+export function renderHeadText(ctx: BriefLocaleCtx, title: string, description: string, compactMeta = false): string {
 	const b = copy[ctx.locale].briefs;
 	const ruleNums: number[] = [];
-	const meta = fill(b.headMeta, {
+	const meta = fill(compactMeta ? b.headMetaShort : b.headMeta, {
 		municipality: ctx.catalogue.area.name,
 		ars: ctx.catalogue.area.ars,
 		releaseLabel: ctx.catalogue.release.label,
@@ -176,7 +177,13 @@ export function renderHeadText(ctx: BriefLocaleCtx, title: string, description: 
 }
 
 export function buildBriefHead(ctx: BriefLocaleCtx, routePath: string, title: string, description: string): string {
-	const head = renderHeadText(ctx, title, description);
+	let head = renderHeadText(ctx, title, description, false);
+	if (head.length > MAX_BRIEF_HEAD_CHARS) {
+		head = renderHeadText(ctx, title, description, true);
+	}
+	if (head.length > MAX_BRIEF_HEAD_CHARS && description !== title) {
+		head = renderHeadText(ctx, title, title, true);
+	}
 	if (head.length > MAX_BRIEF_HEAD_CHARS) {
 		throw new Error(
 			`Brief head for ${routePath} exceeds ${MAX_BRIEF_HEAD_CHARS} characters: ${head.length} characters.`,
@@ -328,4 +335,85 @@ export function formatOptionReferenceCell(
 	if (share === null) return against?.reason ? copy[locale].briefs.notComparableCell : dash;
 	const shareText = cleanBriefText(formatSharePercent(share, votes, locale));
 	return aliasName && aliasName !== ownShort ? `${shareText} (${aliasName})` : shareText;
+}
+
+/** Return the page's sentence when turnout is withheld by its counting basis (and no figure or explicit reason is set). */
+export function turnoutBasisWithheldReason(to: Turnout, locale: Locale): string | null {
+	const hasFigure =
+		(to.basis === "all" && to.turnout_percent !== null) ||
+		((to.basis === "ballot_box" || to.basis === "without_postal") && to.ballot_box_percent != null);
+	if (hasFigure || to.turnout_reason) return null;
+	const tr = copy[locale].findings.trends;
+	if (to.basis === "unknown") return tr.turnoutMissingUnknown;
+	if (to.basis === "without_postal" || to.basis === "ballot_box") return tr.turnoutMissingWithoutPostal;
+	return null;
+}
+
+/** Collect refused reference-area reasons for one contest, naming both compared areas. */
+export function collectAgainstReasons(params: {
+	readonly contest: ContestResult;
+	readonly detail: ElectionDetail;
+	readonly matchedRefs: readonly { readonly ref: ElectionReference }[];
+	readonly areaName: string;
+	readonly locale: Locale;
+}): readonly string[] {
+	const { contest, detail, matchedRefs, areaName, locale } = params;
+	const matchedNames = new Map(matchedRefs.map((m) => [m.ref.area.key, m.ref.area.name[locale]]));
+	const allRefNames = new Map(detail.references.map((r) => [r.area.key, r.area.name[locale]]));
+	const out: string[] = [];
+	const seenUnmatched = new Set<string>();
+	const groupedMatched = new Map<
+		string,
+		{ readonly area: string; readonly reason: string; readonly parties: string[] }
+	>();
+	const b = copy[locale].briefs;
+
+	for (const opt of contest.options) {
+		const optName = opt.printed_short ?? opt.printed_name;
+		for (const ag of opt.against ?? []) {
+			if (!ag.reason || ag.share_percent !== null) continue;
+			const text = cleanBriefText(ag.reason[locale]);
+			if (!text) continue;
+			const matchedAreaName = matchedNames.get(ag.area_key);
+			if (matchedAreaName) {
+				const groupKey = `${ag.area_key}|${text}`;
+				const entry = groupedMatched.get(groupKey) ?? { area: matchedAreaName, reason: text, parties: [] };
+				if (!entry.parties.includes(optName)) entry.parties.push(optName);
+				groupedMatched.set(groupKey, entry);
+			} else {
+				const refAreaName = allRefNames.get(ag.area_key);
+				const dedupKey = `${ag.area_key}|${text}`;
+				if (!seenUnmatched.has(dedupKey)) {
+					seenUnmatched.add(dedupKey);
+					out.push(
+						refAreaName
+							? fill(b.refUnmatchedReasonLine, { municipality: areaName, area: refAreaName, reason: text })
+							: text,
+					);
+				}
+			}
+		}
+	}
+
+	for (const ref of detail.references) {
+		if (matchedNames.has(ref.area.key) || !ref.reason) continue;
+		const text = cleanBriefText(ref.reason[locale]);
+		const dedupKey = `${ref.area.key}|${text}`;
+		if (text && !seenUnmatched.has(dedupKey)) {
+			seenUnmatched.add(dedupKey);
+			out.push(fill(b.refUnmatchedReasonLine, { municipality: areaName, area: ref.area.name[locale], reason: text }));
+		}
+	}
+
+	for (const item of groupedMatched.values()) {
+		out.push(
+			fill(b.refReasonLine, {
+				municipality: areaName,
+				area: item.area,
+				parties: item.parties.join(", "),
+				reason: item.reason,
+			}),
+		);
+	}
+	return out;
 }

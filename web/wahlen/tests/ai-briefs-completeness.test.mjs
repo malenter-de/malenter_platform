@@ -108,9 +108,11 @@ function assertBriefsComplete(inputs, pair, label) {
 				const secText = matches[0].lines.join("\n");
 				const detail = inputs.detailsBySlug.get(ref.slug);
 				if (detail.seats) {
+					const seatsLine = matches[0].lines.find((l) => l.startsWith(locale === "de" ? "Sitze (" : "Seats ("));
+					assert.ok(seatsLine, `${label} (${locale}): election ${ref.slug} missing Sitze/Seats line`);
 					for (const g of detail.seats.groups) {
 						assert.ok(
-							secText.includes(g.name) && secText.includes(cleanBrief(formatCount(g.seats, locale))),
+							seatsLine.includes(g.name) && seatsLine.includes(cleanBrief(formatCount(g.seats, locale))),
 							`${label} (${locale}): election ${ref.slug} Sitze/Seats line dropped group ${g.name}`,
 						);
 					}

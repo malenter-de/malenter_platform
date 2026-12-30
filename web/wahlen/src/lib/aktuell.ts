@@ -1,7 +1,8 @@
 // Pure builder for `/aktuell.json`: the small discovery manifest at a fixed
 // address naming the current release, its dated prefix, the OpenAPI spec, the
 // plain-text brief files (first so truncated readers always see them), and the
-// compact election list. Every URL in the manifest resolves to a built file.
+// compact election list. Dated URLs resolve directly to built files; the
+// `/daten/wahlen/aktuell/` URLs resolve through the `.htaccess` internal rewrite.
 
 import type { Catalogue, ElectionKind } from "./api/client.ts";
 import type { BriefFile } from "./brief-format.ts";

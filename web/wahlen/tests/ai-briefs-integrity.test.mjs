@@ -334,21 +334,36 @@ test("M4: cell-by-cell verification matches every election, place, and turnout f
 					assert.equal(row[4], cleanBrief(formatPercent(to.turnout_percent, locale)));
 				} else if ((to.basis === "ballot_box" || to.basis === "without_postal") && to.ballot_box_percent != null) {
 					assert.ok(row[4].startsWith(cleanBrief(formatPercent(to.ballot_box_percent, locale))));
+				} else if (
+					to.turnout_reason ||
+					to.basis === "without_postal" ||
+					to.basis === "ballot_box" ||
+					to.basis === "unknown"
+				) {
+					assert.equal(
+						row[4],
+						locale === "de" ? "nicht genannt" : "withheld",
+						`${locale}: withheld turnout must not print "–" or 0`,
+					);
 				} else {
-					assert.equal(row[4], "–", `${locale}: missing turnout must be "–", never 0`);
+					assert.equal(row[4], "–", `${locale}: missing turnout without reason must be "–", never 0`);
 				}
 				assert.equal(row[7], to.invalid === null ? "–" : cleanBrief(formatCount(to.invalid, locale)));
 			}
 		}
 	}
 
-	// 4. Explicit null-invalid check: missing invalid votes must render as "–" (never "0") in kind and turnout briefs.
+	// 4. Explicit null-invalid and unreasoned null-turnout check: missing values render as "–" (never "0").
 	const nullInvalidInputs = await loadFixtureInputs();
 	const gem23 = structuredClone(nullInvalidInputs.detailsBySlug.get("gemeindewahl-2023"));
 	gem23.result[0].turnout.invalid = null;
+	gem23.result[0].turnout.turnout_percent = null;
+	gem23.result[0].turnout.turnout_reason = null;
 	nullInvalidInputs.detailsBySlug.set("gemeindewahl-2023", gem23);
 	const gemSeries = nullInvalidInputs.turnoutHistory.series.find((s) => s.kind === "municipal_council");
 	gemSeries.points[0].turnout.invalid = null;
+	gemSeries.points[0].turnout.turnout_percent = null;
+	gemSeries.points[0].turnout.turnout_reason = null;
 	const nullPair = renderCompactBriefsPair(nullInvalidInputs);
 	for (const locale of ["de", "en"]) {
 		const muniText = nullPair[locale].find((f) => f.topic === "kind:municipal_council").text;
@@ -361,6 +376,7 @@ test("M4: cell-by-cell verification matches every election, place, and turnout f
 			s.heading.includes(locale === "de" ? "Gemeindewahl" : "Municipal council"),
 		);
 		const tTable = parseFirstTable(muniSec.lines);
+		assert.equal(tTable.rows[0][4], "–", `${locale}: unreasoned null turnout must be "–", never 0`);
 		assert.equal(tTable.rows[0][7], "–", `${locale}: turnout table null invalid must be "–", never 0`);
 	}
 });

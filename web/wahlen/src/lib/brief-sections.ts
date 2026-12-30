@@ -16,6 +16,7 @@ import {
 	renderBriefTable,
 	resolveMatchingReferences,
 	type TopicMeta,
+	turnoutBasisWithheldReason,
 } from "./brief-format.ts";
 import { buildBilingualSplittableFiles } from "./brief-split.ts";
 import { hasSummedValidVotes } from "./election-notes.ts";
@@ -90,12 +91,15 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 		const to = pt.turnout;
 		const lbl = pointLabel(pt);
 		const detail = detailsBySlug.get(pt.election);
+		const withheldWhy = turnoutBasisWithheldReason(to, locale);
 		const turnoutCell =
 			to.basis === "all" && to.turnout_percent !== null
 				? cleanBriefText(formatPercent(to.turnout_percent, locale))
 				: (to.basis === "ballot_box" || to.basis === "without_postal") && to.ballot_box_percent != null
 					? `${cleanBriefText(formatPercent(to.ballot_box_percent, locale))} (${t.election.colBallotBox})`
-					: b.dash;
+					: to.turnout_reason || withheldWhy
+						? b.turnoutWithheldCell
+						: b.dash;
 		const withCardCell =
 			to.with_card_percent !== null ? cleanBriefText(formatPercent(to.with_card_percent, locale)) : b.dash;
 		const validCell =
@@ -108,18 +112,61 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 		}
 		if (to.turnout_reason) {
 			notes.push(fill(b.turnoutReasonNote, { election: lbl, reason: cleanBriefText(to.turnout_reason[locale]) }));
+		} else if (withheldWhy) {
+			notes.push(fill(b.turnoutReasonNote, { election: lbl, reason: withheldWhy }));
 		}
 
 		const lead = detail ? detail.result[pickLeadingContestIndex(detail.result)] : undefined;
 		const matchedRefs = detail && lead ? resolveMatchingReferences(detail.references, lead) : [];
+		const refusedByArea = new Map<string, string[]>();
+		const addRefused = (areaKey: string, text: string): void => {
+			if (!text) return;
+			const list = refusedByArea.get(areaKey) ?? [];
+			if (!list.includes(text)) list.push(text);
+			refusedByArea.set(areaKey, list);
+		};
+		for (const opt of lead?.options ?? []) {
+			for (const ag of opt.against ?? []) {
+				if (ag.reason && ag.share_percent === null) addRefused(ag.area_key, cleanBriefText(ag.reason[locale]));
+			}
+		}
+		for (const ref of detail?.references ?? []) {
+			if (ref.reason) addRefused(ref.area.key, cleanBriefText(ref.reason[locale]));
+		}
+		for (const ref of detail?.references ?? []) {
+			const hit = matchedRefs.find((m) => m.ref.area.key === ref.area.key);
+			if (!hit) {
+				for (const reason of refusedByArea.get(ref.area.key) ?? []) {
+					notes.push(
+						fill(b.turnoutRefReasonNote, {
+							municipality: ctx.catalogue.area.name,
+							area: ref.area.name[locale],
+							election: lbl,
+							reason,
+						}),
+					);
+				}
+			} else if (hit.refContest.turnout.turnout_reason) {
+				notes.push(
+					fill(b.turnoutRefReasonNote, {
+						municipality: ctx.catalogue.area.name,
+						area: ref.area.name[locale],
+						election: lbl,
+						reason: cleanBriefText(hit.refContest.turnout.turnout_reason[locale]),
+					}),
+				);
+			}
+		}
+
 		const refCells = refAreas.map((ra) => {
 			const hit = matchedRefs.find((m) => m.ref.area.key === ra.key);
-			if (!hit) return b.dash;
+			if (!hit) return refusedByArea.has(ra.key) ? b.notComparableCell : b.dash;
 			const pct =
 				to.basis === "ballot_box"
 					? (hit.refContest.turnout.ballot_box_percent ?? null)
 					: hit.refContest.turnout.turnout_percent;
-			return pct !== null ? cleanBriefText(formatPercent(pct, locale)) : b.dash;
+			if (pct !== null) return cleanBriefText(formatPercent(pct, locale));
+			return hit.refContest.turnout.turnout_reason || hit.ref.reason ? b.turnoutWithheldCell : b.dash;
 		});
 
 		return [

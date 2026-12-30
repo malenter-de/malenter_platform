@@ -6,6 +6,7 @@
 export const briefsDe = {
 	headTitle: "Wahlen {municipality}: {title}",
 	headMeta: "{municipality} (ARS {ars}) · Release {releaseLabel} ({releaseDate}) · Basis: {baseUrl}",
+	headMetaShort: "ARS {ars} · Release {releaseLabel} ({releaseDate}) · Basis: {baseUrl}",
 	headContent: "Inhalt: {description}",
 	headRulesHeading: "Regeln:",
 	headRules: [
@@ -107,6 +108,7 @@ export const briefsDe = {
 	turnoutPartAll: "Wahlbeteiligung: {percent}",
 	turnoutPartBallotBox: "An der Urne: {percent}",
 	turnoutPartNone: "Wahlbeteiligung: keine Angabe",
+	turnoutWithheldCell: "nicht genannt",
 	withCardPart: "Mit Wahlschein: {percent} ({count})",
 	withCardPercentOnly: "Mit Wahlschein: {percent}",
 	withCardCountOnly: "Mit Wahlschein: {count}",
@@ -114,7 +116,8 @@ export const briefsDe = {
 	refTurnoutBallotBoxPart: "Urnen-Beteiligung {area} (Gesamtgebiet): {percent}",
 	refColumnHeader: "{area} (Gesamtgebiet)",
 	refColumnNote: "Vergleichsspalte {area} (Gesamtgebiet): Ergebnis des gesamten Gebiets auf derselben Zählgrundlage.",
-	refReasonLine: "Vergleich {area} – {parties}: {reason}",
+	refReasonLine: "Vergleich {municipality} / {area} – {parties}: {reason}",
+	refUnmatchedReasonLine: "Vergleich {municipality} / {area}: {reason}",
 	validSummedTag: " (aus Wahlvorschlägen aufsummiert)",
 	placeMissingContestNote: "{contest}: für diesen Ort in dieser Veröffentlichung nicht gesondert ausgewiesen.",
 	noComparisonNote: "Vergleich: {reason}",
@@ -124,6 +127,7 @@ export const briefsDe = {
 	placeBreakNote: "Bruch ({election}): {reason}",
 	turnoutBreakNote: "Bruch ({election}): {reason}",
 	turnoutReasonNote: "Hinweis Beteiligung ({election}): {reason}",
+	turnoutRefReasonNote: "Vergleich {municipality} / {area} ({election}): {reason}",
 	councilMetaLine: "Gewählt: {elected} · Zuletzt geprüft: {checked} · Seite: {path}",
 	councilCheckedOnlyLine: "Zuletzt geprüft: {checked} · Seite: {path}",
 	councilOfficialListLine: "Amtliche Mitgliederliste: {url}",

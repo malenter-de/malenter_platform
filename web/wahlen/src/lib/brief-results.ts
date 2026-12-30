@@ -14,12 +14,14 @@ import {
 	type BriefFile,
 	type BriefLocaleCtx,
 	cleanBriefText,
+	collectAgainstReasons,
 	formatContestTurnoutLine,
 	formatOptionChangeCell,
 	formatOptionReferenceCell,
 	renderBriefTable,
 	resolveMatchingReferences,
 	type TopicMeta,
+	turnoutBasisWithheldReason,
 } from "./brief-format.ts";
 import { buildBilingualSplittableFiles } from "./brief-split.ts";
 import { formatSeatGroupWords } from "./council-models.ts";
@@ -55,47 +57,6 @@ function resolveContestComparedSlug(contest: ContestResult): string | null {
 	return slugs.size === 1 ? [...slugs][0] : null;
 }
 
-function collectAgainstReasons(
-	contest: ContestResult,
-	matchedRefs: readonly {
-		readonly ref: { readonly area: { readonly key: string; readonly name: Readonly<Record<Locale, string>> } };
-	}[],
-	locale: Locale,
-): readonly string[] {
-	const matchedNames = new Map(matchedRefs.map((m) => [m.ref.area.key, m.ref.area.name[locale]]));
-	const out: string[] = [];
-	const seenUnmatched = new Set<string>();
-	const groupedMatched = new Map<
-		string,
-		{ readonly area: string; readonly reason: string; readonly parties: string[] }
-	>();
-
-	for (const opt of contest.options) {
-		const optName = opt.printed_short ?? opt.printed_name;
-		for (const ag of opt.against ?? []) {
-			if (!ag.reason || ag.share_percent !== null) continue;
-			const text = cleanBriefText(ag.reason[locale]);
-			if (!text) continue;
-			const matchedAreaName = matchedNames.get(ag.area_key);
-			if (matchedAreaName) {
-				const groupKey = `${ag.area_key}|${text}`;
-				const entry = groupedMatched.get(groupKey) ?? { area: matchedAreaName, reason: text, parties: [] };
-				if (!entry.parties.includes(optName)) entry.parties.push(optName);
-				groupedMatched.set(groupKey, entry);
-			} else if (!seenUnmatched.has(text)) {
-				seenUnmatched.add(text);
-				out.push(text);
-			}
-		}
-	}
-
-	const b = copy[locale].briefs;
-	for (const item of groupedMatched.values()) {
-		out.push(fill(b.refReasonLine, { area: item.area, parties: item.parties.join(", "), reason: item.reason }));
-	}
-	return out;
-}
-
 function renderContestLines(params: {
 	readonly contest: ContestResult;
 	readonly contestIdx: number;
@@ -122,6 +83,9 @@ function renderContestLines(params: {
 	lines.push(formatContestTurnoutLine({ contest, detail, matchedRefs, locale }));
 	if (contest.turnout.turnout_reason) {
 		lines.push(cleanBriefText(contest.turnout.turnout_reason[locale]));
+	} else {
+		const withheldWhy = turnoutBasisWithheldReason(contest.turnout, locale);
+		if (withheldWhy) lines.push(withheldWhy);
 	}
 
 	const hasAnyChange = contest.options.some((o) => o.comparison.points !== null || o.comparison.votes !== null);
@@ -195,7 +159,13 @@ function renderContestLines(params: {
 	if (matchedRefs.length === 0 && detail.references_reason) {
 		lines.push(cleanBriefText(detail.references_reason[locale]));
 	}
-	for (const agReason of collectAgainstReasons(contest, matchedRefs, locale)) {
+	for (const agReason of collectAgainstReasons({
+		contest,
+		detail,
+		matchedRefs,
+		areaName: detail.area.name,
+		locale,
+	})) {
 		lines.push(agReason);
 	}
 
@@ -379,6 +349,9 @@ function renderPlaceContestSection(params: {
 	lines.push(formatContestTurnoutLine({ contest: placeContest, detail, matchedRefs, locale }));
 	if (placeContest.turnout.turnout_reason) {
 		lines.push(cleanBriefText(placeContest.turnout.turnout_reason[locale]));
+	} else {
+		const withheldWhy = turnoutBasisWithheldReason(placeContest.turnout, locale);
+		if (withheldWhy) lines.push(withheldWhy);
 	}
 
 	const muniCol = municipalityContest
@@ -421,7 +394,13 @@ function renderPlaceContestSection(params: {
 	if (matchedRefs.length === 0 && detail.references_reason) {
 		lines.push(cleanBriefText(detail.references_reason[locale]));
 	}
-	for (const agReason of collectAgainstReasons(placeContest, matchedRefs, locale)) {
+	for (const agReason of collectAgainstReasons({
+		contest: placeContest,
+		detail,
+		matchedRefs,
+		areaName: placeResult.name,
+		locale,
+	})) {
 		lines.push(agReason);
 	}
 
