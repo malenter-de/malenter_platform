@@ -345,6 +345,20 @@ test("Req 5 addition (built): /daten/wahlen/aktuell/ rewrite, cache rule, both p
 	assert.equal(openApi.servers[1].url, `${FIXTURE_ORIGIN}/daten/wahlen/aktuell/api`);
 	assert.equal("/v1/elections/{ars}/results" in openApi.paths, false, "Served openapi.yaml must omit /results");
 
+	// Every /v1/... path named on the built data pages must exist in the served /openapi.yaml.
+	const openApiRegexes = Object.keys(openApi.paths).map((p) => new RegExp(`^${p.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`));
+	for (const relData of ["daten/index.html", "en/data/index.html"]) {
+		const html = await readFile(path.join(distDir, relData), "utf8");
+		const visible = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ");
+		for (const m of visible.matchAll(/\/v1\/[a-zA-Z0-9_{}/.-]+/g)) {
+			const clean = m[0].replace(/\.json$/, "").replace(/[.,;:)]+$/, "");
+			assert.ok(
+				openApiRegexes.some((rx) => rx.test(clean)),
+				`${relData} mentions "${clean}" which is not in served /openapi.yaml`,
+			);
+		}
+	}
+
 	// A second build with another release label moves the rewrite to the new release.
 	const astroCache = path.join(pkgRoot, ".astro");
 	await mkdir(astroCache, { recursive: true });

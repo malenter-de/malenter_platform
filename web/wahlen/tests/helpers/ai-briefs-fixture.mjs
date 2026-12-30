@@ -264,3 +264,109 @@ export function buildSynthetic60WithGaps(inputs, gapCount = 24) {
 		directVotes: inputs.directVotes,
 	};
 }
+
+/** Build an enriched copy of the fixture exercising vanished parties, summed valid votes, ref.reason, preliminary status, seats_only, history notes, 2 earlier councils, and ballot-box divergence. */
+export async function loadEnrichedFixtureInputs() {
+	const rich = await loadFixtureInputs();
+	const btw25 = structuredClone(rich.detailsBySlug.get("bundestagswahl-2025"));
+	btw25.notes = [
+		{
+			de: "Gültige Stimmen sind die Summe der ausgezählten Wahlvorschläge.",
+			en: "Valid votes are the sum of the reported options.",
+		},
+	];
+	btw25.result[0].turnout.turnout_reason = { de: "Amtlicher Beteiligungshinweis.", en: "Official turnout note." };
+	btw25.result[0].findings = {
+		...btw25.result[0].findings,
+		gone: [
+			{
+				party_key: "piraten",
+				printed_short: "PIRATEN",
+				printed_name: "PIRATEN",
+				votes: 180,
+				share_percent: 5.8,
+			},
+		],
+	};
+	const refArea = { level: "country", key: "000000000000", name: { de: "Musterland", en: "Sample Country" } };
+	const makeRef = (c, pct, bbPct) => ({
+		kind: c.kind,
+		turnout: { ...c.turnout, turnout_percent: pct, ballot_box_percent: bbPct },
+		options: c.options.map((o) => ({
+			party_key: o.party_key,
+			alliance_key: null,
+			printed_short: o.printed_short ?? o.printed_name,
+			votes: (o.votes ?? 10) * 100,
+			share_percent: o.share_percent ?? 5,
+		})),
+	});
+	btw25.references = [
+		{
+			area: refArea,
+			result: btw25.result.map((c) => makeRef(c, 80.5, 55.2)),
+			ballot_box_result: btw25.ballot_box_result.map((c) => makeRef(c, 80.5, 55.2)),
+			reason: { de: "CDU und CSU zusammengezählt.", en: "CDU and CSU counted together." },
+			source_id: "r",
+		},
+	];
+	btw25.ballot_box_result[0].options[0].share_percent = 37.9;
+	for (const p of btw25.places) {
+		const pLead = p.contests.find((c) => c.leads) ?? p.contests[0];
+		if (pLead.turnout.basis === "ballot_box") {
+			pLead.options[0].against = (pLead.options[0].against ?? []).filter((a) => a.area_key !== rich.catalogue.area.ars);
+		}
+	}
+	rich.detailsBySlug.set("bundestagswahl-2025", btw25);
+	const fedHist = structuredClone(rich.historiesByKind.get("federal"));
+	fedHist.notes = [
+		...(fedHist.notes ?? []),
+		{ de: "Verlaufshinweis für den Bundestag.", en: "History note for federal elections." },
+	];
+	rich.historiesByKind.set("federal", fedHist);
+	const fedSeries = rich.turnoutHistory.series.find((s) => s.kind === "federal");
+	fedSeries.points[0].break_reason = {
+		de: "Gebietsreform vor dieser Wahl.",
+		en: "Boundary change before this election.",
+	};
+	fedSeries.points[0].turnout.turnout_reason = { de: "Sonderhinweis Beteiligung.", en: "Special turnout remark." };
+	fedSeries.points[1].turnout = {
+		...fedSeries.points[1].turnout,
+		basis: "ballot_box",
+		turnout_percent: null,
+		ballot_box_percent: 58.1,
+	};
+	const btw21 = structuredClone(rich.detailsBySlug.get("bundestagswahl-2021"));
+	btw21.election = { ...btw21.election, result_status: "preliminary" };
+	btw21.result[0].turnout = structuredClone(fedSeries.points[1].turnout);
+	btw21.references = structuredClone(btw25.references);
+	rich.detailsBySlug.set("bundestagswahl-2021", btw21);
+	rich.catalogue = {
+		...rich.catalogue,
+		elections: rich.catalogue.elections.map((e) =>
+			e.slug === "bundestagswahl-2021" ? { ...e, result_status: "preliminary" } : e,
+		),
+	};
+	const seatsOnlyRef = {
+		...rich.catalogue.elections.find((e) => e.slug === "gemeindewahl-2023"),
+		slug: "gemeindewahl-2013",
+		date: "2013-05-26",
+		coverage: "seats_only",
+		title: { de: "Gemeindewahl 2013", en: "Municipal council election 2013" },
+	};
+	rich.catalogue.elections.push(seatsOnlyRef);
+	rich.detailsBySlug.set("gemeindewahl-2013", {
+		...structuredClone(rich.detailsBySlug.get("gemeindewahl-2023")),
+		election: seatsOnlyRef,
+		result: [],
+		ballot_box_result: [],
+		places: [],
+	});
+	if (rich.council.earlier.length < 2) {
+		rich.council.earlier.push({
+			...structuredClone(rich.council.earlier[0]),
+			election: "gemeindewahl-2013",
+			date: "2013-05-26",
+		});
+	}
+	return rich;
+}

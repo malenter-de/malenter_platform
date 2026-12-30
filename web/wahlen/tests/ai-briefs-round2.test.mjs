@@ -264,18 +264,23 @@ test("M1: extended cell-by-cell checks cover overview, council, full turnout lin
 						const opt = pContest.options[oi];
 						assert.equal(pTable.rows[oi][1], cleanBrief(formatSharePercent(opt.share_percent, opt.votes, locale)));
 						assert.equal(pTable.rows[oi][2], cleanBrief(formatCount(opt.votes, locale)));
-						if (muniContest) {
+						if (muniContest && pContest.turnout.basis !== "unknown") {
 							const muniOpt = muniContest.options.find(
 								(m) => (m.party_key && m.party_key === opt.party_key) || m.printed_name === opt.printed_name,
 							);
 							const muniAgainst = opt.against?.find((a) => a.area_key === inputs.catalogue.area.ars);
-							const expMuni = cleanBrief(
-								formatSharePercent(
-									muniAgainst?.share_percent ?? muniOpt?.share_percent ?? null,
-									muniOpt?.votes ?? null,
-									locale,
-								),
-							);
+							const expMuni =
+								muniAgainst && muniAgainst.share_percent === null
+									? muniAgainst.reason
+										? copy[locale].briefs.notComparableCell
+										: copy[locale].briefs.dash
+									: cleanBrief(
+											formatSharePercent(
+												muniAgainst ? muniAgainst.share_percent : (muniOpt?.share_percent ?? null),
+												muniOpt?.votes ?? null,
+												locale,
+											),
+										);
 							assert.equal(
 								pTable.rows[oi][3],
 								expMuni,

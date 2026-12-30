@@ -11,12 +11,23 @@ import { test } from "node:test";
 import { copy } from "../src/copy/index.ts";
 import { buildAskAiExampleQuestions, buildAskAiPrompt } from "../src/lib/ask-ai.ts";
 import { MAX_BRIEF_FILE_CHARS, MAX_BRIEF_HEAD_CHARS, renderCompactBriefsPair } from "../src/lib/compact-brief.ts";
-import { formatCount, formatIsoDate, formatPercent } from "../src/lib/format.ts";
+import { hasSummedValidVotes } from "../src/lib/election-notes.ts";
+import {
+	formatCount,
+	formatIsoDate,
+	formatPercent,
+	formatSharePercent,
+	isoYear,
+	readableUnitNumber,
+} from "../src/lib/format.ts";
 import { publishedElectionKinds } from "../src/lib/routes.ts";
+import { gapMissingLabel } from "../src/lib/view-models.ts";
+import { fill } from "../src/shared/text.ts";
 import {
 	buildSynthetic60WithGaps,
 	cleanBrief,
 	FIXTURE_SITE,
+	loadEnrichedFixtureInputs,
 	loadFixtureInputs,
 	parseFirstTable,
 	splitH2Sections,
@@ -94,8 +105,14 @@ function assertBriefsComplete(inputs, pair, label) {
 			}
 		}
 
-		// 3. Every election in catalogue appears exactly once in its kind's joined parts, with seats, notes, reasons, vanished.
+		// 3. Every election in catalogue appears exactly once in its kind's joined parts, with status, coverage, seats, notes, reasons, vanished.
 		for (const kind of publishedElectionKinds(inputs.catalogue)) {
+			const kindParts = nonIndex.filter((f) => f.topic === `kind:${kind}`);
+			for (const hn of inputs.historiesByKind.get(kind)?.notes ?? []) {
+				for (const kp of kindParts) {
+					assert.ok(kp.text.includes(cleanBrief(hn[locale])), `${label} (${locale}): ${kp.path} dropped history note`);
+				}
+			}
 			const kindText = joinTopic(`kind:${kind}`);
 			const h2s = splitH2Sections(kindText);
 			for (const ref of inputs.catalogue.elections.filter((e) => e.kind === kind)) {
@@ -105,8 +122,23 @@ function assertBriefsComplete(inputs, pair, label) {
 					1,
 					`${label} (${locale}): election ${ref.slug} expected once, got ${matches.length}`,
 				);
+				if (ref.result_status !== "final") {
+					assert.ok(
+						matches[0].heading.includes(t.status[ref.result_status]),
+						`${label} (${locale}): ${ref.slug} heading dropped status ${ref.result_status}`,
+					);
+				}
+				if (ref.coverage === "seats_only" || ref.coverage === "share_only") {
+					assert.ok(
+						matches[0].heading.includes(t.coverage[ref.coverage]),
+						`${label} (${locale}): ${ref.slug} heading dropped coverage ${ref.coverage}`,
+					);
+				}
 				const secText = matches[0].lines.join("\n");
 				const detail = inputs.detailsBySlug.get(ref.slug);
+				if (hasSummedValidVotes(detail) && detail.result.some((c) => c.turnout.valid !== null)) {
+					assert.ok(secText.includes(t.briefs.validSummedTag), `${label} (${locale}): ${ref.slug} dropped summed tag`);
+				}
 				if (detail.seats) {
 					const seatsLine = matches[0].lines.find((l) => l.startsWith(locale === "de" ? "Sitze (" : "Seats ("));
 					assert.ok(seatsLine, `${label} (${locale}): election ${ref.slug} missing Sitze/Seats line`);
@@ -121,6 +153,10 @@ function assertBriefsComplete(inputs, pair, label) {
 					assert.ok(secText.includes(cleanBrief(note[locale])), `${label} (${locale}): ${ref.slug} dropped note`);
 				}
 				for (const c of detail.result) {
+					if (c.votes_per_voter !== null && c.votes_per_voter > 1) {
+						const vpv = fill(t.election.votesPerVoterNote, { count: formatCount(c.votes_per_voter, locale) });
+						assert.ok(secText.includes(vpv), `${label} (${locale}): ${ref.slug} dropped votes_per_voter note`);
+					}
 					if (c.turnout.turnout_reason) {
 						assert.ok(
 							secText.includes(cleanBrief(c.turnout.turnout_reason[locale])),
@@ -130,6 +166,22 @@ function assertBriefsComplete(inputs, pair, label) {
 					for (const g of c.findings?.gone ?? []) {
 						const gLabel = g.printed_short ?? g.printed_name;
 						assert.ok(secText.includes(gLabel), `${label} (${locale}): ${ref.slug} dropped vanished party ${gLabel}`);
+					}
+					if (c.turnout.basis === "all" || c.turnout.basis === "ballot_box") {
+						for (const r of detail.references) {
+							const pool = c.turnout.basis === "ballot_box" ? r.ballot_box_result : r.result;
+							if (!pool.some((rc) => rc.kind === c.kind)) continue;
+							assert.ok(
+								secText.includes(fill(t.briefs.refColumnNote, { area: r.area.name[locale] })),
+								`${label} (${locale}): ${ref.slug} dropped refColumnNote for ${r.area.name[locale]}`,
+							);
+							if (r.reason) {
+								assert.ok(
+									secText.includes(cleanBrief(r.reason[locale])),
+									`${label} (${locale}): ${ref.slug} dropped ref.reason`,
+								);
+							}
+						}
 					}
 				}
 			}
@@ -142,7 +194,7 @@ function assertBriefsComplete(inputs, pair, label) {
 			}
 		}
 
-		// 4. Every place appears exactly once, with latest election (not oldest), break reasons, and matching references.
+		// 4. Every place appears exactly once, with districts, latest election, ballot-box muni share, break reasons, and matching references.
 		if (inputs.placeList && inputs.placeList.places.length > 0) {
 			const placesText = joinTopic("places");
 			const placeH2s = splitH2Sections(placesText);
@@ -154,6 +206,12 @@ function assertBriefsComplete(inputs, pair, label) {
 					`${label} (${locale}): place ${entry.slug} expected once, got ${matches.length}`,
 				);
 				const pText = matches[0].lines.join("\n");
+				for (const u of entry.membership.at(-1)?.unit_numbers ?? []) {
+					assert.ok(
+						pText.includes(readableUnitNumber(u)),
+						`${label} (${locale}): place ${entry.slug} dropped district ${u}`,
+					);
+				}
 				for (const mem of entry.membership) {
 					if (!mem.comparable && mem.break_reason) {
 						assert.ok(
@@ -170,19 +228,44 @@ function assertBriefsComplete(inputs, pair, label) {
 					});
 					if (!latestRef) continue;
 					const subs = splitH3Sections(matches[0].lines).filter((s) => s.heading !== null);
-					assert.ok(
-						subs.some((s) => s.heading.includes(latestRef.title[locale])),
-						`${label} (${locale}): place ${entry.slug} missing latest ${latestRef.slug}`,
-					);
+					const matchedSub = subs.find((s) => s.heading.includes(latestRef.title[locale]));
+					assert.ok(matchedSub, `${label} (${locale}): place ${entry.slug} missing latest ${latestRef.slug}`);
 					const detail = inputs.detailsBySlug.get(latestRef.slug);
 					const pRes = detail.places.find((p) => p.slug === entry.slug);
 					const pLead = pRes.contests.find((c) => c.leads) ?? pRes.contests[0];
+					if (pLead.turnout.basis === "ballot_box") {
+						const bbMuni = detail.ballot_box_result.find(
+							(c) => c.kind === pLead.kind && c.turnout.basis === "ballot_box",
+						);
+						if (bbMuni?.options[0]) {
+							const tab = parseFirstTable(matchedSub.lines);
+							const firstOpt = pLead.options[0];
+							const mOpt = bbMuni.options.find(
+								(m) => (m.party_key && m.party_key === firstOpt.party_key) || m.printed_name === firstOpt.printed_name,
+							);
+							const mAg = firstOpt.against?.find((a) => a.area_key === inputs.catalogue.area.ars);
+							if (mOpt && !(mAg && mAg.share_percent === null)) {
+								const expMuni = cleanBrief(
+									formatSharePercent(mAg ? mAg.share_percent : mOpt.share_percent, mOpt.votes, locale),
+								);
+								assert.equal(
+									tab.rows[0][3],
+									expMuni,
+									`${label} (${locale}): ballot-box place ${entry.slug} ${latestRef.slug} must use ballot_box_result`,
+								);
+							}
+						}
+					}
 					for (const r of detail.references) {
 						const pool = pLead.turnout.basis === "ballot_box" ? r.ballot_box_result : r.result;
 						if (pool.some((c) => c.kind === pLead.kind)) {
 							assert.ok(
 								pText.includes(r.area.name[locale]),
 								`${label} (${locale}): place ${entry.slug} dropped matching reference ${r.area.name[locale]}`,
+							);
+							assert.ok(
+								pText.includes(fill(t.briefs.refColumnNote, { area: r.area.name[locale] })),
+								`${label} (${locale}): place ${entry.slug} dropped refColumnNote for ${r.area.name[locale]}`,
 							);
 						}
 					}
@@ -226,9 +309,14 @@ function assertBriefsComplete(inputs, pair, label) {
 			}
 		}
 
-		// 6. Council: every member exactly once (with role), every seat change exactly once (with ch.date, not as_of).
+		// 6. Council: official list, every member (with role & since date), seat changes, earlier councils, elsewhere.
 		if (inputs.council) {
 			const councilText = joinTopic("council");
+			assert.ok(
+				councilText.includes(inputs.council.source_url),
+				`${label} (${locale}): council dropped official source_url`,
+			);
+			const baseElectedIso = inputs.catalogue.elections.find((e) => e.slug === inputs.council.election)?.date ?? null;
 			const memberLines = councilText.split("\n").filter((l) => l.startsWith("- "));
 			for (const m of inputs.council.members) {
 				const hits = memberLines.filter((l) => l === `- ${m.name}` || l.startsWith(`- ${m.name} (`));
@@ -240,6 +328,12 @@ function assertBriefsComplete(inputs, pair, label) {
 				if (m.role) {
 					assert.ok(hits[0].includes(cleanBrief(m.role[locale])), `${label} (${locale}): dropped role for ${m.name}`);
 				}
+				if (m.since && (!baseElectedIso || m.since !== baseElectedIso)) {
+					assert.ok(
+						hits[0].includes(formatIsoDate(m.since, locale)),
+						`${label} (${locale}): dropped since date for ${m.name}`,
+					);
+				}
 			}
 			for (const ch of inputs.council.changes) {
 				const dateStr = ch.date ? formatIsoDate(ch.date, locale) : null;
@@ -247,16 +341,38 @@ function assertBriefsComplete(inputs, pair, label) {
 				const hits = memberLines.filter((l) => l.includes(notePart) && (!dateStr || l.includes(dateStr)));
 				assert.equal(hits.length, 1, `${label} (${locale}): council change "${notePart}" (${dateStr}) expected once`);
 			}
+			for (const prev of inputs.council.earlier) {
+				assert.ok(
+					councilText.includes(`- ${isoYear(prev.date)}:`),
+					`${label} (${locale}): council dropped earlier council ${prev.date}`,
+				);
+			}
+			for (const ew of inputs.council.elsewhere) {
+				assert.ok(
+					councilText.includes(ew.title[locale]) && councilText.includes(ew.url),
+					`${label} (${locale}): council dropped elsewhere entry ${ew.title[locale]}`,
+				);
+			}
 		}
 
-		// 7. Gaps & unresolved places: all present exactly once (in dedicated gaps files or inline in overview).
+		// 6b. Glossary terms: every term appears in terms brief.
+		const termsText = joinTopic("terms");
+		for (const entry of t.glossary.terms) {
+			assert.ok(
+				termsText.includes(entry.term),
+				`${label} (${locale}): terms brief dropped glossary term "${entry.term}"`,
+			);
+		}
+
+		// 7. Gaps & unresolved places: all present exactly once with missing-coverage label (in gaps files or inline overview).
 		const hasGapsTopic = nonIndex.some((f) => f.topic === "gaps");
 		const gapsHostText = hasGapsTopic ? joinTopic("gaps") : ov.text;
 		for (const g of inputs.catalogue.gaps) {
+			const expectedNeedle = `– ${gapMissingLabel(g.kind, g.missing, locale)}: ${cleanBrief(g.note[locale])}`;
 			assert.equal(
-				countOccurrences(gapsHostText, cleanBrief(g.note[locale])),
+				countOccurrences(gapsHostText, expectedNeedle),
 				1,
-				`${label} (${locale}): gap "${g.note[locale].slice(0, 30)}" expected once`,
+				`${label} (${locale}): gap "${expectedNeedle.slice(0, 45)}" expected once`,
 			);
 		}
 		for (const u of inputs.placeList?.unresolved ?? []) {
@@ -377,61 +493,8 @@ test("R4-M2: unified completeness over joined parts on fixture, enriched fixture
 	const fix = await loadFixtureInputs();
 	assertBriefsComplete(fix, renderCompactBriefsPair(fix), "fixture");
 
-	// 2. Enriched fixture (vanished party, election note, kind turnout_reason, turnout break & reason, ballot-box ref)
-	const rich = await loadFixtureInputs();
-	const btw25 = structuredClone(rich.detailsBySlug.get("bundestagswahl-2025"));
-	btw25.notes = [{ de: "Besonderer Hinweis zur Beispielwahl 2025.", en: "Special note for fixture election 2025." }];
-	btw25.result[0].turnout.turnout_reason = { de: "Amtlicher Beteiligungshinweis.", en: "Official turnout note." };
-	btw25.result[0].findings = {
-		...btw25.result[0].findings,
-		gone: [
-			{
-				party_key: "piraten",
-				printed_short: "PIRATEN",
-				printed_name: "PIRATEN",
-				votes: 180,
-				share_percent: 5.8,
-			},
-		],
-	};
-	const refArea = { level: "country", key: "000000000000", name: { de: "Musterland", en: "Sample Country" } };
-	const makeRef = (c, pct, bbPct) => ({
-		kind: c.kind,
-		turnout: { ...c.turnout, turnout_percent: pct, ballot_box_percent: bbPct },
-		options: c.options.map((o) => ({
-			party_key: o.party_key,
-			alliance_key: null,
-			printed_short: o.printed_short ?? o.printed_name,
-			votes: (o.votes ?? 10) * 100,
-			share_percent: o.share_percent ?? 5,
-		})),
-	});
-	btw25.references = [
-		{
-			area: refArea,
-			result: btw25.result.map((c) => makeRef(c, 80.5, 55.2)),
-			ballot_box_result: btw25.ballot_box_result.map((c) => makeRef(c, 80.5, 55.2)),
-			reason: null,
-			source_id: "r",
-		},
-	];
-	rich.detailsBySlug.set("bundestagswahl-2025", btw25);
-	const fedSeries = rich.turnoutHistory.series.find((s) => s.kind === "federal");
-	fedSeries.points[0].break_reason = {
-		de: "Gebietsreform vor dieser Wahl.",
-		en: "Boundary change before this election.",
-	};
-	fedSeries.points[0].turnout.turnout_reason = { de: "Sonderhinweis Beteiligung.", en: "Special turnout remark." };
-	fedSeries.points[1].turnout = {
-		...fedSeries.points[1].turnout,
-		basis: "ballot_box",
-		turnout_percent: null,
-		ballot_box_percent: 58.1,
-	};
-	const btw21 = structuredClone(rich.detailsBySlug.get("bundestagswahl-2021"));
-	btw21.result[0].turnout = structuredClone(fedSeries.points[1].turnout);
-	btw21.references = structuredClone(btw25.references);
-	rich.detailsBySlug.set("bundestagswahl-2021", btw21);
+	// 2. Enriched fixture (vanished party, summed-valid note, ref.reason, preliminary status, seats_only, history notes, 2 earlier councils, ballot-box diff)
+	const rich = await loadEnrichedFixtureInputs();
 	assertBriefsComplete(rich, renderCompactBriefsPair(rich), "enriched-fixture");
 
 	// 3. 60-election / 24-gap / 1-unresolved / 9-place / 180-member release
