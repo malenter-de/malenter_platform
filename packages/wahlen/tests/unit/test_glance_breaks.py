@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
 import pytest
 
+from malenter.freeze import ContractValidator
 from wahlen._anomaly_texts import previous_election_refusal_reason
 from wahlen._answers_series_cmp import classify_line_break, reconcile_reference_breaks
 from wahlen._references_series import REASON_REFERENCE_OMITTED_TO_MATCH_AREA
+from wahlen.answers import get_place, prepare_wahlen_data
 from wahlen.answers_series import SeriesElectionSlice
 from wahlen.math_rules import (
     REASON_AREA_KEY_MISMATCH,
@@ -28,7 +31,16 @@ from wahlen.math_rules import (
     REASON_UNKNOWN_BASIS,
     comparison_refusal_with_code,
 )
-from wahlen.model import Basis, BilingualText, GapDef
+from wahlen.model import Basis, BilingualText, ContestRow, GapDef
+from wahlen.parties import PartyIdentity, build_party_registry
+from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
+from wahlen.references import (
+    ReferenceAreaDef,
+    ReferenceBasisInput,
+    ReferenceContestInput,
+    ReferenceOptionInput,
+    ReferenceTotalInput,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -358,3 +370,123 @@ def test_withheld_turnout_is_coded_figure_withheld() -> None:
         place_break=None,
     )
     assert code_postal_bb == "different_basis"
+
+
+def test_reference_line_on_same_basis_across_missing_point_keeps_missing_election_code(
+    helpers: Any, wahlen_validator: ContractValidator
+) -> None:
+    """Reference points on the same basis across an absent middle point keep missing_election."""
+    ev = BilingualText("Test.", "Test.")
+    cfg = PlacesConfig(
+        places=(
+            PlaceDef(
+                slug="adorf",
+                name="Adorf",
+                periods=(
+                    PlacePeriod(
+                        from_date=date(2000, 1, 1),
+                        to_date=None,
+                        numbers=("1",),
+                        evidence=ev,
+                        comparable_with_next=True,
+                        break_reason=None,
+                    ),
+                ),
+            ),
+        ),
+        unresolved=(),
+    )
+    registry = build_party_registry(
+        (
+            PartyIdentity("alpha", "ALP", "Alpha Partei", "party", ("ALP",)),
+            PartyIdentity("beta", "BET", "Beta Partei", "party", ("BET",)),
+        )
+    )
+    contest = ContestRow(
+        "second_vote", 1, (helpers.make_option(1, "ALP"), helpers.make_option(2, "BET"))
+    )
+    ref_area = ReferenceAreaDef(
+        level="state", key="990000000000", name=BilingualText("Nordland", "Nordland")
+    )
+
+    def _make_el(slug: str, dt: date, postal_mode: str) -> Any:
+        u = helpers.make_unit(
+            "1",
+            postal_mode=postal_mode,
+            entitled=200,
+            voters=100,
+            invalid=0,
+            valid=100,
+            votes=((1, 60), (2, 40)),
+        )
+        # Reference always publishes 'all' only, so it matches 2012 & 2022 ('all')
+        # and has no matching point for 2017 ('ballot_box').
+        ref_in = ReferenceTotalInput(
+            area=ref_area,
+            election_kind="state",
+            election_date=dt,
+            round=1,
+            result_status="final",
+            source_key=f"ref-{slug}",
+            sha256="b" * 64,
+            contests=(
+                ReferenceContestInput(
+                    "second_vote",
+                    1,
+                    (
+                        ReferenceBasisInput(
+                            basis="all",
+                            districts=10,
+                            entitled=1000,
+                            entitled_with_card=100,
+                            voters=700,
+                            voters_with_card=100,
+                            invalid=0,
+                            valid=700,
+                            options=(
+                                ReferenceOptionInput(1, "ALP", "ALP", "list", 420),
+                                ReferenceOptionInput(2, "BET", "BET", "list", 280),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        return replace(
+            helpers.make_election(
+                slug, kind="state", election_date=dt, contests=(contest,), units=(u,)
+            ),
+            references=(ref_in,),
+        )
+
+    elections = (
+        _make_el("ltw-2012", date(2012, 5, 6), "included"),
+        _make_el("ltw-2017", date(2017, 5, 7), "separate"),
+        _make_el("ltw-2022", date(2022, 5, 8), "included"),
+    )
+    data = prepare_wahlen_data(
+        release=helpers.test_release,
+        area=helpers.invented_area,
+        elections=elections,
+        places_config=cfg,
+        party_registry=registry,
+    )
+    place_detail = get_place(data, helpers.invented_ars, "adorf")
+    wahlen_validator.validate(
+        "getPlace", f"/v1/elections/{helpers.invented_ars}/places/adorf", place_detail
+    )
+
+    state_block = next(k for k in place_detail["kinds"] if k["kind"] == "state")
+    own_alp = next(s for s in state_block["series"] if s["party"]["key"] == "alpha")
+    assert [p["basis"] for p in own_alp["points"]] == ["all", "ballot_box", "all"]
+    assert own_alp["points"][2]["break_code"] == "different_basis"
+
+    ref_alp = next(
+        s for s in state_block["reference_series"][0]["series"] if s["party"]["key"] == "alpha"
+    )
+    assert [(p["election"], p["basis"]) for p in ref_alp["points"]] == [
+        ("ltw-2012", "all"),
+        ("ltw-2022", "all"),
+    ]
+    assert ref_alp["points"][1]["joined"] is False
+    assert ref_alp["points"][1]["break_code"] == "missing_election"

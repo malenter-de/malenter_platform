@@ -225,6 +225,12 @@ def _assert_frozen_latest_presence_invariant(
                 assert s["latest_presence"] == _ref_state(
                     latest, ak, s["contest"], s["party"]["key"]
                 )
+                for prev_pt, curr_pt in zip(s["points"], s["points"][1:], strict=False):
+                    if curr_pt.get("break_code") == "different_basis":
+                        assert prev_pt["basis"] != curr_pt["basis"] or "unknown" in (
+                            prev_pt["basis"],
+                            curr_pt["basis"],
+                        )
 
     for p in sorted((api_root / "places").glob("*.json")):
         pl = json.loads(p.read_text("utf-8"))
@@ -246,3 +252,9 @@ def _assert_frozen_latest_presence_invariant(
                     assert s["latest_presence"] == _ref_state(
                         latest, ak, s["contest"], s["party"]["key"]
                     )
+                    for prev_pt, curr_pt in zip(s["points"], s["points"][1:], strict=False):
+                        if curr_pt.get("break_code") == "different_basis":
+                            assert prev_pt["basis"] != curr_pt["basis"] or "unknown" in (
+                                prev_pt["basis"],
+                                curr_pt["basis"],
+                            )
