@@ -26,7 +26,13 @@ from wahlen.references_compare import build_against_for_option
 
 def no_comparison(reason: BilingualText) -> dict[str, Any]:
     """Build an uncompared ``Comparison`` object with a bilingual reason."""
-    return {"with": None, "points": None, "votes": None, "reason": reason.to_dict()}
+    return {
+        "with": None,
+        "points": None,
+        "previous_share_percent": None,
+        "votes": None,
+        "reason": reason.to_dict(),
+    }
 
 
 def compare_option(
@@ -87,15 +93,13 @@ def compare_option(
         prev_contest.valid,
     )
     prev_share = previous_share_percent(prev_opt.votes, prev_contest.valid)
-    out: dict[str, Any] = {
+    return {
         "with": prev_slug,
         "points": pts,
+        "previous_share_percent": prev_share if pts is not None else None,
         "votes": curr_opt.votes - prev_opt.votes,
         "reason": None,
     }
-    if pts is not None and prev_share is not None:
-        out["previous_share_percent"] = prev_share
-    return out
 
 
 def _agg_contest_snapshot(agg: AggContest) -> dict[str, Any]:

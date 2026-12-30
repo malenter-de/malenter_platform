@@ -19,8 +19,10 @@ from wahlen._answers_series_cmp import classify_line_break as _classify_line_bre
 from wahlen._answers_series_cmp import series_point_comparison as _series_point_comparison
 from wahlen._glance_rules import (
     PARTY_SERIES_CONTESTS,
-    party_stood_in_latest,
-    standing_parties_in_latest,
+    LatestContestAvailability,
+    build_code_texts,
+    classify_latest_presence,
+    latest_contest_availability_from_slices,
 )
 from wahlen._glance_rules import latest_election_by_contest as derive_latest_election_by_contest
 from wahlen.findings import compute_series_findings, turnout_of_100
@@ -93,7 +95,7 @@ def build_party_series(
     omit_null_printed_name: bool = False,
     include_comparison: bool = False,
     latest_election_by_contest: Mapping[ContestKind, str] | None = None,
-    standing_in_latest_by_contest: Mapping[ContestKind, frozenset[str]] | None = None,
+    latest_availability_by_contest: Mapping[ContestKind, LatestContestAvailability] | None = None,
 ) -> list[dict[str, Any]]:
     """Build ``PartySeries[]`` ordered by contest precedence, peak share desc, party key asc."""
     ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
@@ -104,10 +106,10 @@ def build_party_series(
         if latest_election_by_contest is not None
         else derive_latest_election_by_contest(ordered)
     )
-    effective_standing = (
-        standing_in_latest_by_contest
-        if standing_in_latest_by_contest is not None
-        else standing_parties_in_latest(ordered, effective_latest)
+    effective_availability = (
+        latest_availability_by_contest
+        if latest_availability_by_contest is not None
+        else latest_contest_availability_from_slices(ordered, effective_latest)
     )
     for sl in ordered:
         for c_kind, opt_map in sl.options_by_contest.items():
@@ -138,7 +140,6 @@ def build_party_series(
                 joined = False
                 break_reason: BilingualText | None = None
                 break_code: str | None = None
-                break_text: BilingualText | None = None
             else:
                 p_break = (
                     place_break_lookup.get((prev_slice.slug, sl.slug))
@@ -166,7 +167,7 @@ def build_party_series(
                     if found_sum is not None:
                         pooled_reason = found_sum
                         break
-                joined, break_reason, break_code, break_text = _classify_line_break(
+                joined, break_reason, break_code = _classify_line_break(
                     prev=prev_slice,
                     curr=sl,
                     prev_basis=prev_slice.contest_basis(c_kind),
@@ -222,8 +223,6 @@ def build_party_series(
             pt["joined"] = joined
             if break_code is not None:
                 pt["break_code"] = break_code
-                if break_text is not None:
-                    pt["break_text"] = break_text.to_dict()
             pt["break_reason"] = None if break_reason is None else break_reason.to_dict()
             points.append(pt)
             prev_slice = sl
@@ -231,15 +230,12 @@ def build_party_series(
         if not points:
             continue
         peak = max((sh for sh in shares if sh is not None), default=-1.0)
-        latest_slug = effective_latest.get(c_kind)
-        standing_set = effective_standing.get(c_kind)
+        availability = effective_availability.get(c_kind)
         series_dict: dict[str, Any] = {
             "party": party.to_dict(),
             "contest": c_kind,
             "folded": is_series_folded(shares),
-            "stood_in_latest": party_stood_in_latest(
-                points, latest_slug, party_key=p_key, standing_in_latest=standing_set
-            ),
+            "latest_presence": classify_latest_presence(p_key, availability),
             "points": points,
         }
         built.append((_CONTEST_ORDER.get(c_kind, 99), -peak, p_key, series_dict))
@@ -273,7 +269,6 @@ def build_turnout_series(
             joined = False
             break_reason: BilingualText | None = None
             break_code: str | None = None
-            break_text: BilingualText | None = None
         else:
             p_break = (
                 place_break_lookup.get((prev_slice.slug, sl.slug))
@@ -281,7 +276,7 @@ def build_turnout_series(
                 else sl.place_break_from_prev
             )
             prev_lead = prev_slice.leading_contest
-            joined, break_reason, break_code, break_text = _classify_line_break(
+            joined, break_reason, break_code = _classify_line_break(
                 prev=prev_slice,
                 curr=sl,
                 prev_basis=(
@@ -307,8 +302,6 @@ def build_turnout_series(
         }
         if break_code is not None:
             t_pt["break_code"] = break_code
-            if break_text is not None:
-                t_pt["break_text"] = break_text.to_dict()
         points.append(t_pt)
         prev_slice = sl
 
@@ -445,6 +438,7 @@ def build_turnout_history_payload(
         "release": release_dict,
         "area": area_dict_val,
         "series": series_list,
+        "code_texts": build_code_texts(),
         "sources": sources,
     }
 
@@ -531,11 +525,6 @@ def build_history_payload(
         for s in main_series
         for p in s["points"]
     }
-    own_break_texts = {
-        (s["party"]["key"], s["contest"], p["election"]): p.get("break_text")
-        for s in main_series
-        for p in s["points"]
-    }
     latest_by_contest = derive_latest_election_by_contest(slices)
     ref_areas = collect_ref_areas([pe.references for pe in of_kind if pe.result_contests])
     ref_series_out = [
@@ -558,7 +547,6 @@ def build_history_payload(
             allowed_points=allowed_points,
             own_break_reasons=own_break_reasons,
             own_break_codes=own_break_codes,
-            own_break_texts=own_break_texts,
             latest_election_by_contest=latest_by_contest,
             gaps=kind_gaps,
             contest_map=contest_map,
@@ -582,6 +570,7 @@ def build_history_payload(
             if pe.seats is not None
         ],
         "gaps": [g.to_dict() for g in kind_gaps],
+        "code_texts": build_code_texts(),
         "sources": sources,
     }
     if notes:

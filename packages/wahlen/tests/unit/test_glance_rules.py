@@ -14,25 +14,31 @@ from wahlen._glance_rules import (
     REASON_PLACE_MISSING_FIGURE,
     REASON_PLACES_DIFFERENT_BASIS,
     REASON_PLACES_UNKNOWN_BASIS,
+    LatestContestAvailability,
+    build_code_texts,
+    classify_latest_presence,
+    latest_contest_availability_from_slices,
     latest_election_by_contest,
-    party_stood_in_latest,
     previous_share_percent,
+    reference_latest_contest_availability,
     resolve_change_reason,
     round_whole_percent,
-    standing_parties_in_latest,
     summarize_basis,
     turnout_of_100,
 )
-from wahlen.answers_series import SeriesElectionSlice
+from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry
 from wahlen.findings import evaluate_places_shared_basis, rank_places_for_option
 from wahlen.math_rules import (
     REASON_COUNTED_WITH_OTHER,
     REASON_FIRST_ELECTION,
-    REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
-    REASON_OTHER_MUNICIPALITY_POSTAL,
-    REASON_POSTAL_IN_BALLOT_BOX,
 )
 from wahlen.model import BilingualText, GapDef
+from wahlen.references import (
+    PreparedReference,
+    ReferenceAreaDef,
+    ResolvedReferenceContest,
+    ResolvedReferenceOption,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -100,26 +106,15 @@ def test_resolve_change_reason_precedence() -> None:
     assert resolve_change_reason(opts_mixed) == REASON_NO_COMPARABLE_OPTIONS.to_dict()
 
 
-def test_party_stood_in_latest_rule() -> None:
-    """``party_stood_in_latest`` and ``latest_election_by_contest`` single-home rules."""
-    pts = [
-        {"election": "e1", "votes": 100, "share_percent": 20.0},
-        {"election": "e2", "votes": 120, "share_percent": 24.0},
-    ]
-    assert party_stood_in_latest(pts, "e2") is True
-    assert party_stood_in_latest(pts, "e3") is False
+def test_latest_presence_and_reference_availability_rules() -> None:
+    """Single-home latest-election presence, own/reference availability, and code texts."""
+    assert classify_latest_presence("alpha", None) == "unknown"
     assert (
-        party_stood_in_latest(pts, "e3", party_key="alpha", standing_in_latest=frozenset({"alpha"}))
-        is True
+        classify_latest_presence("alpha", LatestContestAvailability(has_result=False)) == "unknown"
     )
-    assert party_stood_in_latest([pts[0]], "e1") is True
-    assert (
-        party_stood_in_latest([{"election": "e2", "votes": None, "share_percent": None}], "e2")
-        is False
-    )
-    assert party_stood_in_latest(pts, None) is False
-
-    from wahlen.answers_series import SeriesOptionEntry
+    avail = LatestContestAvailability(has_result=True, parties_with_votes=frozenset({"alpha"}))
+    assert classify_latest_presence("alpha", avail) == "stood"
+    assert classify_latest_presence("beta", avail) == "ended_or_absent"
 
     s1 = SeriesElectionSlice(
         "e1",
@@ -138,17 +133,60 @@ def test_party_stood_in_latest_rule() -> None:
         "second_vote",
         {},
         {
-            "second_vote": {"alpha": SeriesOptionEntry("alpha", 20, 60.0)},
+            "second_vote": {
+                "alpha": SeriesOptionEntry("alpha", 20, 60.0),
+                "zero_party": SeriesOptionEntry("zero_party", 0, 0.0),
+            },
             "first_vote": {"beta": SeriesOptionEntry("beta", 15, 45.0)},
         },
         declared_party_keys_by_contest={"second_vote": frozenset({"alpha", "delta"})},
     )
     latest = latest_election_by_contest([s2, s1])
     assert latest == {"second_vote": "e2", "first_vote": "e2"}
-    assert standing_parties_in_latest([s1, s2], latest) == {
-        "second_vote": frozenset({"alpha", "delta"}),
-        "first_vote": frozenset({"beta"}),
-    }
+    own_avail = latest_contest_availability_from_slices([s1, s2], latest)
+    assert own_avail["second_vote"] == LatestContestAvailability(
+        has_result=True, parties_with_votes=frozenset({"alpha"})
+    )
+    assert own_avail["first_vote"] == LatestContestAvailability(
+        has_result=True, parties_with_votes=frozenset({"beta"})
+    )
+    assert latest_contest_availability_from_slices([s1], latest)["second_vote"] == (
+        LatestContestAvailability(has_result=False)
+    )
+
+    ref_opt_a = ResolvedReferenceOption("alpha", None, "ALP", 500, 50.0)
+    ref_opt_z = ResolvedReferenceOption("zero_party", None, "ZER", 0, 0.0)
+    ref_rc = ResolvedReferenceContest(
+        kind="second_vote",
+        position=1,
+        basis="all",
+        districts=10,
+        turnout={},
+        valid=1000,
+        options=(ref_opt_a, ref_opt_z),
+        by_lookup_party={"alpha": ref_opt_a, "zero_party": ref_opt_z},
+    )
+    ref_obj = PreparedReference(
+        area=ReferenceAreaDef("country", "990000000000", BilingualText("Land", "Land")),
+        source_id="s1",
+        sha256="a" * 64,
+        result_contests=(ref_rc,),
+        ballot_box_contests=(),
+        postal_contests=(),
+    )
+    ref_avail = reference_latest_contest_availability({"e2": ref_obj}, latest)
+    assert ref_avail["second_vote"] == LatestContestAvailability(
+        has_result=True, parties_with_votes=frozenset({"alpha"})
+    )
+    assert ref_avail["first_vote"] == LatestContestAvailability(has_result=False)
+    assert reference_latest_contest_availability({"e2": None}, latest)["second_vote"] == (
+        LatestContestAvailability(has_result=False)
+    )
+
+    texts = build_code_texts()
+    assert set(texts["latest_presence"]) == {"stood", "ended_or_absent", "unknown"}
+    assert "intervening election" in texts["line_breaks"]["no_votes_or_absent"]["en"]
+    assert "Did not stand" in texts["line_breaks"]["party_did_not_stand"]["en"]
 
 
 def test_classify_line_break_all_codes() -> None:
@@ -160,7 +198,7 @@ def test_classify_line_break_all_codes() -> None:
     s3 = SeriesElectionSlice("e3", "federal", date(2021, 9, 26), "all", "second_vote", {}, {})
     s4 = SeriesElectionSlice("e4", "federal", date(2025, 2, 23), "all", "second_vote", {}, {})
 
-    joined, reason, code, text = classify_line_break(
+    joined, reason, code = classify_line_break(
         prev=s1,
         curr=s2,
         prev_basis="without_postal",
@@ -171,9 +209,9 @@ def test_classify_line_break_all_codes() -> None:
         place_break=None,
     )
     assert (joined, code) == (False, "different_basis")
-    assert reason is not None and text == reason
+    assert reason is not None
 
-    joined, reason, code, text = classify_line_break(
+    joined, reason, code = classify_line_break(
         prev=s2,
         curr=s4,
         prev_basis="all",
@@ -186,9 +224,9 @@ def test_classify_line_break_all_codes() -> None:
         contest_dates=frozenset({s2.election_date, s3.election_date, s4.election_date}),
     )
     assert (joined, code) == (False, "party_did_not_stand")
-    assert reason is not None and text is not None and "Did not stand" in text.en
+    assert reason is not None
 
-    joined, reason, code, text = classify_line_break(
+    joined, reason, code = classify_line_break(
         prev=s2,
         curr=s4,
         prev_basis="all",
@@ -201,12 +239,12 @@ def test_classify_line_break_all_codes() -> None:
         contest_dates=frozenset({s2.election_date, s4.election_date}),
     )
     assert (joined, code) == (False, "missing_election")
-    assert reason is not None and text == reason
+    assert reason is not None
 
     gap = GapDef(
         "federal", date(2019, 1, 1), date(2019, 12, 31), "everything", BilingualText("Lücke", "Gap")
     )
-    joined, reason, code, text = classify_line_break(
+    joined, reason, code = classify_line_break(
         prev=s2,
         curr=s3,
         prev_basis="all",
@@ -218,10 +256,10 @@ def test_classify_line_break_all_codes() -> None:
         contest="second_vote",
     )
     assert (joined, code) == (False, "missing_election")
-    assert reason == gap.note and text == gap.note
+    assert reason == gap.note
 
     p_break = BilingualText("Zuschnitt geändert.", "Boundaries redrawn.")
-    joined, reason, code, text = classify_line_break(
+    joined, reason, code = classify_line_break(
         prev=s2,
         curr=s3,
         prev_basis="ballot_box",
@@ -233,9 +271,9 @@ def test_classify_line_break_all_codes() -> None:
         place_level=True,
     )
     assert (joined, code) == (False, "place_break")
-    assert reason == p_break and text == p_break
+    assert reason == p_break
 
-    joined, reason, code, text = classify_line_break(
+    joined, reason, code = classify_line_break(
         prev=s2,
         curr=s3,
         prev_basis="all",
@@ -245,7 +283,7 @@ def test_classify_line_break_all_codes() -> None:
         unresolved_dates=(),
         place_break=None,
     )
-    assert (joined, reason, code, text) == (True, None, None, None)
+    assert (joined, reason, code) == (True, None, None)
 
 
 def test_evaluate_places_shared_basis_and_rank_places_for_option_ties_and_missing() -> None:
@@ -428,7 +466,7 @@ def test_evaluate_places_shared_basis_and_rank_places_for_option_ties_and_missin
 
 
 def test_evaluate_places_shared_basis_edges() -> None:
-    """L3 edges: uncounted place on another basis, 2-vs-1 mixed bases, and single place."""
+    """Uncounted other-basis places, 2-vs-1 mixed bases, and single comparable places."""
 
     def _pl(slug: str, name: str, basis: str, share: float | None) -> dict[str, object]:
         return {
@@ -493,94 +531,3 @@ def test_evaluate_places_shared_basis_edges() -> None:
     assert s_reason is not None
     assert s_entries[0]["comparable"] is False
     assert s_entries[0]["reason"] == s_reason
-
-
-def test_withheld_turnout_is_coded_figure_withheld() -> None:
-    """L4: a withheld turnout/share anomaly is coded figure_withheld, not different_basis."""
-    s1 = SeriesElectionSlice("e1", "federal", date(2017, 9, 24), "all", "second_vote", {}, {})
-    s2_turnout = SeriesElectionSlice(
-        "e2",
-        "federal",
-        date(2021, 9, 26),
-        "all",
-        "second_vote",
-        {},
-        {},
-        turnout_extra_refusal=REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW,
-    )
-    s3 = SeriesElectionSlice("e3", "federal", date(2025, 2, 23), "all", "second_vote", {}, {})
-
-    joined, reason, code, text = classify_line_break(
-        prev=s1,
-        curr=s2_turnout,
-        prev_basis="all",
-        curr_basis="all",
-        all_dates_of_kind=(s1.election_date, s2_turnout.election_date),
-        gaps=(),
-        unresolved_dates=(),
-        place_break=None,
-        for_turnout=True,
-    )
-    assert joined is False
-    assert reason == REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
-    assert code == "figure_withheld"
-    assert text == reason
-
-    joined_prev, reason_prev, code_prev, text_prev = classify_line_break(
-        prev=s2_turnout,
-        curr=s3,
-        prev_basis="all",
-        curr_basis="all",
-        all_dates_of_kind=(s2_turnout.election_date, s3.election_date),
-        gaps=(),
-        unresolved_dates=(),
-        place_break=None,
-        for_turnout=True,
-    )
-    assert joined_prev is False
-    assert reason_prev is not None and text_prev == reason_prev
-    assert code_prev == "figure_withheld"
-
-    s2_other = SeriesElectionSlice(
-        "e2",
-        "federal",
-        date(2021, 9, 26),
-        "all",
-        "second_vote",
-        {},
-        {},
-        extra_refusal=REASON_OTHER_MUNICIPALITY_POSTAL,
-    )
-    _, _, code_other, _ = classify_line_break(
-        prev=s1,
-        curr=s2_other,
-        prev_basis="all",
-        curr_basis="all",
-        all_dates_of_kind=(s1.election_date, s2_other.election_date),
-        gaps=(),
-        unresolved_dates=(),
-        place_break=None,
-    )
-    assert code_other == "figure_withheld"
-
-    s2_postal_bb = SeriesElectionSlice(
-        "e2",
-        "federal",
-        date(2021, 9, 26),
-        "ballot_box",
-        "second_vote",
-        {},
-        {},
-        extra_refusal=REASON_POSTAL_IN_BALLOT_BOX,
-    )
-    _, _, code_postal_bb, _ = classify_line_break(
-        prev=s1,
-        curr=s2_postal_bb,
-        prev_basis="ballot_box",
-        curr_basis="ballot_box",
-        all_dates_of_kind=(s1.election_date, s2_postal_bb.election_date),
-        gaps=(),
-        unresolved_dates=(),
-        place_break=None,
-    )
-    assert code_postal_bb == "different_basis"

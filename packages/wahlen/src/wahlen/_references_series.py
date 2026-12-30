@@ -8,7 +8,12 @@ from typing import Any
 
 from election_files import ContestKind
 from wahlen._answers_series_cmp import reconcile_reference_breaks
-from wahlen._glance_rules import LineBreakCode
+from wahlen._glance_rules import (
+    LatestContestAvailability,
+    LineBreakCode,
+    reference_latest_contest_availability,
+)
+from wahlen._glance_rules import latest_election_by_contest as derive_latest_election_by_contest
 from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry, build_party_series
 from wahlen.findings import compute_series_findings
 from wahlen.model import Basis, BilingualText, GapDef
@@ -33,9 +38,8 @@ def build_reference_series(
     allowed_points: frozenset[tuple[str, ContestKind, str]] | None = None,
     own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None = None,
     own_break_codes: Mapping[tuple[str, ContestKind, str], LineBreakCode | None] | None = None,
-    own_break_texts: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None = None,
     latest_election_by_contest: Mapping[ContestKind, str] | None = None,
-    standing_in_latest_by_contest: Mapping[ContestKind, frozenset[str]] | None = None,
+    latest_availability_by_contest: Mapping[ContestKind, LatestContestAvailability] | None = None,
     gaps: Sequence[GapDef] = (),
     unresolved_dates: Sequence[tuple[Any, BilingualText]] = (),
     place_level: bool = False,
@@ -45,10 +49,9 @@ def build_reference_series(
     ref_slices: list[SeriesElectionSlice] = []
     uncut_contest_entries: list[dict[str, Any]] = []
     available_dates: dict[tuple[str, ContestKind], set[date]] = {}
-    ref_standing_latest: dict[ContestKind, set[str]] = {
-        ck: set(keys) for ck, keys in (standing_in_latest_by_contest or {}).items()
-    }
+    ref_by_slug: dict[str, PreparedReference | None] = {}
     for slug, kind, election_date, target_contests, ref in area_entries:
+        ref_by_slug[slug] = ref
         if ref is None:
             continue
         options_by_contest: dict[ContestKind, dict[str, SeriesOptionEntry]] = {}
@@ -114,12 +117,6 @@ def build_reference_series(
             for pkey in rc.by_lookup_party:
                 if (pkey, c_kind) in allowed_party_contests:
                     available_dates.setdefault((pkey, c_kind), set()).add(election_date)
-            if latest_election_by_contest is not None and (
-                latest_election_by_contest.get(c_kind) == slug
-            ):
-                dest = ref_standing_latest.setdefault(c_kind, set())
-                dest.update(rc.by_lookup_party.keys())
-                dest.update(rc.declared_party_keys)
             if first_basis is None:
                 first_basis = rc.basis
             basis_by_contest[c_kind] = rc.basis
@@ -154,10 +151,17 @@ def build_reference_series(
                 source_contest_by_contest=src_by_contest,
             )
         )
-    frozen_standing: dict[ContestKind, frozenset[str]] | None = (
-        {ck: frozenset(keys) for ck, keys in ref_standing_latest.items()}
-        if ref_standing_latest
-        else None
+    effective_latest = (
+        latest_election_by_contest
+        if latest_election_by_contest is not None
+        else derive_latest_election_by_contest(ref_slices)
+    )
+    effective_availability = (
+        latest_availability_by_contest
+        if latest_availability_by_contest is not None
+        else reference_latest_contest_availability(
+            ref_by_slug, effective_latest, contest_map=contest_map
+        )
     )
     series = build_party_series(
         ref_slices,
@@ -168,15 +172,14 @@ def build_reference_series(
         allowed_party_contests=allowed_party_contests,
         place_level=place_level,
         omit_null_printed_name=True,
-        latest_election_by_contest=latest_election_by_contest,
-        standing_in_latest_by_contest=frozen_standing,
+        latest_election_by_contest=effective_latest,
+        latest_availability_by_contest=effective_availability,
     )
     reconcile_reference_breaks(
         series,
         available_dates=available_dates,
         own_break_reasons=own_break_reasons,
         own_break_codes=own_break_codes,
-        own_break_texts=own_break_texts,
         fallback_reason=REASON_REFERENCE_OMITTED_TO_MATCH_AREA,
     )
     return {

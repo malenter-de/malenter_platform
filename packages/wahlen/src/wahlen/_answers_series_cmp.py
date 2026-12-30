@@ -8,12 +8,7 @@ from typing import Any
 
 from election_files import ContestKind
 from wahlen._anomaly_texts import printed_sum_reason_for_missing_option
-from wahlen._glance_rules import (
-    REASON_NO_VOTES_OR_ABSENT_BETWEEN,
-    REASON_PARTY_DID_NOT_STAND_BETWEEN,
-    LineBreakCode,
-    previous_share_percent,
-)
+from wahlen._glance_rules import LineBreakCode, previous_share_percent
 from wahlen.math_rules import (
     REASON_FIRST_ELECTION,
     REASON_MISSING_CONTEST,
@@ -58,13 +53,13 @@ def classify_line_break(
     declared_between: bool = False,
     pooled_reason: BilingualText | None = None,
     area_name: str | None = None,
-) -> tuple[bool, BilingualText | None, LineBreakCode | None, BilingualText | None]:
+) -> tuple[bool, BilingualText | None, LineBreakCode | None]:
     """Decide whether two consecutive points join and classify any line interruption.
 
-    Returns ``(joined, break_reason, break_code, break_text)`` where ``break_reason``
-    preserves the legacy contract text unchanged, while ``break_code`` and bilingual
-    ``break_text`` are always paired and semantically aligned whenever ``joined`` is
-    ``False`` (and both ``None`` when ``joined`` is ``True``).
+    Returns ``(joined, break_reason, break_code)`` where ``break_reason`` preserves
+    the legacy contract text unchanged and ``break_code`` keys into the answer's
+    ``code_texts.line_breaks`` whenever ``joined`` is ``False`` (both ``None`` when
+    ``joined`` is ``True``).
     """
     prev_extra = (
         (prev.turnout_extra_refusal or prev.extra_refusal) if for_turnout else prev.extra_refusal
@@ -92,11 +87,11 @@ def classify_line_break(
     )
     if refusal is not None:
         reason, code = refusal
-        return False, reason, code, reason
+        return False, reason, code
 
     unres_reason = _unresolved_between(unresolved_dates, prev.election_date, curr.election_date)
     if unres_reason is not None:
-        return False, unres_reason, "missing_election", unres_reason
+        return False, unres_reason, "missing_election"
 
     intervening = [d for d in all_dates_of_kind if prev.election_date < d < curr.election_date]
     if intervening:
@@ -107,15 +102,14 @@ def classify_line_break(
         )
         break_reason = zero_reason if zero_reason is not None else REASON_MISSING_ELECTION_BETWEEN
         if for_turnout or contest_dates is None or not all(d in contest_dates for d in intervening):
-            return False, break_reason, "missing_election", break_reason
+            return False, break_reason, "missing_election"
         if pooled_reason is not None:
-            return False, break_reason, "pooled_in_group", pooled_reason
+            return False, break_reason, "pooled_in_group"
         if declared_between:
-            text = zero_reason if zero_reason is not None else REASON_NO_VOTES_OR_ABSENT_BETWEEN
-            return False, break_reason, "no_votes_or_absent", text
-        return False, break_reason, "party_did_not_stand", REASON_PARTY_DID_NOT_STAND_BETWEEN
+            return False, break_reason, "no_votes_or_absent"
+        return False, break_reason, "party_did_not_stand"
 
-    return True, None, None, None
+    return True, None, None
 
 
 def join_decision(
@@ -133,7 +127,7 @@ def join_decision(
     for_turnout: bool = False,
 ) -> tuple[bool, BilingualText | None]:
     """Decide whether two consecutive series points may be joined with a line."""
-    joined, break_reason, _, _ = classify_line_break(
+    joined, break_reason, _ = classify_line_break(
         prev=prev,
         curr=curr,
         prev_basis=prev_basis,
@@ -161,7 +155,6 @@ def reconcile_reference_breaks(
     own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None,
     own_break_codes: Mapping[tuple[str, ContestKind, str], LineBreakCode | None] | None,
     fallback_reason: BilingualText,
-    own_break_texts: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None = None,
 ) -> None:
     """Align generic missing-entry breaks in ``ReferenceSeries`` with reference and own area state."""
     missing_dict = REASON_MISSING_ELECTION_BETWEEN.to_dict()
@@ -185,13 +178,8 @@ def reconcile_reference_breaks(
                     if own_break_codes is not None
                     else None
                 )
-                own_text = (
-                    own_break_texts.get((p_key, c_kind, slug))
-                    if own_break_texts is not None
-                    else None
-                )
                 ref_has_votes_between = any(prev_dt < d < curr_dt for d in pair_dates)
-                # Preserve legacy break_reason identically; classify break_code/break_text truthfully.
+                # Preserve legacy break_reason identically; classify break_code truthfully.
                 if own_reason is not None and own_reason != missing_dict:
                     pt["break_reason"] = own_reason
                 elif ref_has_votes_between:
@@ -199,19 +187,23 @@ def reconcile_reference_breaks(
 
                 if ref_has_votes_between:
                     pt["break_code"] = "omitted_to_match_area"
-                    pt["break_text"] = fallback_dict
                 elif (
                     own_reason is not None
                     and own_reason != missing_dict
                     and own_code in _OWN_PROPAGATED_CODES
                 ):
                     pt["break_code"] = own_code
-                    pt["break_text"] = own_text if own_text is not None else own_reason
             prev_dt = curr_dt
 
 
 def _no_comparison(reason: BilingualText) -> dict[str, Any]:
-    return {"with": None, "points": None, "votes": None, "reason": reason.to_dict()}
+    return {
+        "with": None,
+        "points": None,
+        "previous_share_percent": None,
+        "votes": None,
+        "reason": reason.to_dict(),
+    }
 
 
 def series_point_comparison(
@@ -316,12 +308,10 @@ def series_point_comparison(
 
     pts = round_diff_percent(entry.votes, curr_valid, prev_entry.votes, prev_valid)
     prev_share = previous_share_percent(prev_entry.votes, prev_valid)
-    out: dict[str, Any] = {
+    return {
         "with": imm_prev.slug,
         "points": pts,
+        "previous_share_percent": prev_share if pts is not None else None,
         "votes": entry.votes - prev_entry.votes,
         "reason": None,
     }
-    if pts is not None and prev_share is not None:
-        out["previous_share_percent"] = prev_share
-    return out

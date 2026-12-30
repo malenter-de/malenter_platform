@@ -110,7 +110,13 @@ def _make_ref(
             invalid=inv,
             valid=val,
             options=tuple(
-                ReferenceOptionInput(i + 1, "list", n, n, v)
+                ReferenceOptionInput(
+                    option_position=i + 1,
+                    printed_name=n,
+                    printed_short=n,
+                    option_kind="list",
+                    votes=v,
+                )
                 for i, (n, v) in enumerate(zip(opts, votes, strict=True))
             ),
         )
@@ -204,7 +210,7 @@ def test_scenario_one_election_only_with_few_votes_and_place_tie(
     assert detail["result"][0]["turnout"]["turnout_of_100"] == 83  # 248 / 300 = 82.666 -> 83
     assert detail["ballot_box_result"][0]["turnout"]["turnout_of_100"] is None
     for opt in detail["result"][0]["options"]:
-        assert "previous_share_percent" not in opt["comparison"]
+        assert opt["comparison"]["previous_share_percent"] is None
 
     # Place with few votes (< 1,000 valid -> one_vote_matters=True).
     zed = detail["places"][0]["contests"][0]
@@ -225,14 +231,14 @@ def test_scenario_one_election_only_with_few_votes_and_place_tie(
     assert [p["slug"] for p in alp_spread["places"]] == ["zedernhof", "ahornfeld"]
     assert alp_spread["missing_places"] == []
 
-    # History & Place: single election -> stood_in_latest=True, uniform basis, no break_code.
+    # History & Place: single election -> latest_presence=stood, uniform basis, no break_code.
     assert hist["findings"][0]["basis"] == "all"
     assert hist["findings"][0]["first"]["basis"] == "all"
     assert hist["findings"][0]["last"]["basis"] == "all"
-    assert all(s["stood_in_latest"] is True for s in hist["series"])
+    assert all(s["latest_presence"] == "stood" for s in hist["series"])
     assert all("break_code" not in pt for s in hist["series"] for pt in s["points"])
     assert pl["kinds"][0]["findings"][0]["basis"] == "ballot_box"
-    assert all(s["stood_in_latest"] is True for s in pl["kinds"][0]["series"])
+    assert all(s["latest_presence"] == "stood" for s in pl["kinds"][0]["series"])
 
 
 def test_scenario_mixed_series_ended_party_returning_party_and_reference(
@@ -376,7 +382,7 @@ def test_scenario_mixed_series_ended_party_returning_party_and_reference(
     assert alp_25["comparison"]["previous_share_percent"] == 61.0
     alp_17 = next(o for o in d17["result"][0]["options"] if o["party_key"] == "alpha")
     assert alp_17["comparison"]["points"] is None
-    assert "previous_share_percent" not in alp_17["comparison"]
+    assert alp_17["comparison"]["previous_share_percent"] is None
 
     # Place-level biggest gain/loss and previous_share_percent on ballot_box basis.
     zed_25 = d25["places"][0]["contests"][0]
@@ -387,12 +393,12 @@ def test_scenario_mixed_series_ended_party_returning_party_and_reference(
     zed_alp = next(o for o in zed_25["options"] if o["party_key"] == "alpha")
     assert zed_alp["comparison"]["previous_share_percent"] == 61.5
 
-    # 6. stood_in_latest and break_code (different_basis and party_did_not_stand).
+    # 6. latest_presence and break_code (different_basis, party_did_not_stand, omitted_to_match_area).
     by_party = {s["party"]["key"]: s for s in hist["series"]}
-    assert by_party["alpha"]["stood_in_latest"] is True
-    assert by_party["beta"]["stood_in_latest"] is True
-    assert by_party["gamma"]["stood_in_latest"] is False
-    assert by_party["delta"]["stood_in_latest"] is True
+    assert by_party["alpha"]["latest_presence"] == "stood"
+    assert by_party["beta"]["latest_presence"] == "stood"
+    assert by_party["gamma"]["latest_presence"] == "ended_or_absent"
+    assert by_party["delta"]["latest_presence"] == "stood"
     assert by_party["alpha"]["points"][1]["break_code"] == "different_basis"
     assert "break_code" not in by_party["alpha"]["points"][2]
     assert by_party["delta"]["points"][1]["break_code"] == "different_basis"

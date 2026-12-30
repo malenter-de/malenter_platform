@@ -41,8 +41,8 @@ info:
     another or that postal votes stand under a joint district's key are
     never compared by this API; where a comparison is refused,
     `comparison.reason`, `against[].reason`, `change_reason`,
-    `comparison_reason`, `break_code`, `break_text` or `break_reason` says
-    why, in German and English.
+    `comparison_reason`, `ranking_municipality_reason`, `break_code`,
+    `code_texts` or `break_reason` says why, in German and English.
 
     Reference comparisons (`references`, `OptionResult.against`,
     `reference_series`): wherever a larger area held the same ballot
@@ -325,7 +325,7 @@ components:
       type: string
       description: >-
         Machine-readable cause of an interruption between two consecutive
-        points of a line (always paired with the bilingual `break_text`):
+        points of a line (explained in `code_texts.line_breaks`):
         `different_basis` (different, unknown or incompatible counting basis),
         `figure_withheld` (a source anomaly caused turnout or shares to be
         withheld), `missing_election` (declared gap, unresolved place election,
@@ -348,6 +348,55 @@ components:
         - party_did_not_stand
         - place_break
         - pooled_in_group
+    LatestPresence:
+      type: string
+      description: >-
+        Whether a party appears with votes in this area's result of the latest
+        counted election of this kind (explained in `code_texts.latest_presence`):
+        `stood` (the area's result of the latest election shows votes for the
+        party), `ended_or_absent` (that result exists and shows no votes for
+        the party — zero votes here or did not stand), or `unknown` (this area
+        has no result for the latest election of this kind).
+      enum: [stood, ended_or_absent, unknown]
+    LineBreakTexts:
+      type: object
+      description: Bilingual explanations for every `LineBreakCode`, stored once per answer.
+      additionalProperties: false
+      required:
+        - different_basis
+        - figure_withheld
+        - missing_election
+        - no_votes_or_absent
+        - omitted_to_match_area
+        - party_did_not_stand
+        - place_break
+        - pooled_in_group
+      properties:
+        different_basis: {$ref: "#/components/schemas/Text"}
+        figure_withheld: {$ref: "#/components/schemas/Text"}
+        missing_election: {$ref: "#/components/schemas/Text"}
+        no_votes_or_absent: {$ref: "#/components/schemas/Text"}
+        omitted_to_match_area: {$ref: "#/components/schemas/Text"}
+        party_did_not_stand: {$ref: "#/components/schemas/Text"}
+        place_break: {$ref: "#/components/schemas/Text"}
+        pooled_in_group: {$ref: "#/components/schemas/Text"}
+    LatestPresenceTexts:
+      type: object
+      description: Bilingual explanations for every `LatestPresence` state, stored once per answer.
+      additionalProperties: false
+      required: [stood, ended_or_absent, unknown]
+      properties:
+        stood: {$ref: "#/components/schemas/Text"}
+        ended_or_absent: {$ref: "#/components/schemas/Text"}
+        unknown: {$ref: "#/components/schemas/Text"}
+    CodeTexts:
+      type: object
+      description: Answer-level bilingual text tables for machine-readable line-break and latest-presence codes.
+      additionalProperties: false
+      required: [line_breaks, latest_presence]
+      properties:
+        line_breaks: {$ref: "#/components/schemas/LineBreakTexts"}
+        latest_presence: {$ref: "#/components/schemas/LatestPresenceTexts"}
     ElectionRef:
       type: object
       additionalProperties: false
@@ -387,7 +436,7 @@ components:
     Turnout:
       type: object
       additionalProperties: false
-      required: [basis, entitled, voters, turnout_percent, with_card, with_card_percent, invalid, valid]
+      required: [basis, entitled, voters, turnout_percent, turnout_of_100, with_card, with_card_percent, invalid, valid]
       properties:
         basis: {$ref: "#/components/schemas/Basis"}
         entitled: {type: [integer, "null"]}
@@ -438,13 +487,13 @@ components:
       type: object
       description: The change against the election before, or why there is none.
       additionalProperties: false
-      required: [with, points, votes, reason]
+      required: [with, points, previous_share_percent, votes, reason]
       properties:
         with: {type: [string, "null"], description: Slug of the election compared with.}
         points: {type: [number, "null"], description: "Change of the share in percentage points, rounded once half up to one decimal."}
         previous_share_percent:
-          type: number
-          description: "Share of valid votes in the compared previous election, rounded once half up to one decimal; present exactly when `points` is non-null, omitted otherwise."
+          type: [number, "null"]
+          description: "Share of valid votes in the compared previous election, rounded once half up to one decimal; non-null exactly when `points` is non-null, null with `reason` otherwise."
         votes: {type: [integer, "null"], description: Change in votes.}
         reason:
           description: Why it is not compared; null where it is.
@@ -545,7 +594,7 @@ components:
         from the contest's own counts and comparison models; null on a contest
         where nothing is counted.
       additionalProperties: false
-      required: [most_votes, compared_with, change_state, largest_gain, largest_loss, gone, against, one_vote_matters, turnout_of_100]
+      required: [basis, most_votes, compared_with, change_state, change_reason, largest_gain, largest_loss, gone, against, one_vote_matters, turnout_of_100]
       properties:
         basis:
           $ref: "#/components/schemas/Basis"
@@ -592,7 +641,7 @@ components:
       type: object
       description: One election in which an option led a contest series.
       additionalProperties: false
-      required: [election, date, year, tied]
+      required: [election, date, year, basis, tied]
       properties:
         election: {type: string, description: "Slug of the election in which this option placed first."}
         date: {type: string, format: date, description: "Calendar date of that election (ISO 8601)."}
@@ -608,7 +657,7 @@ components:
       type: object
       description: How often and in which elections an option (party or party-less candidate/list) finished first in a contest series.
       additionalProperties: false
-      required: [party, count, elections]
+      required: [party, count, basis, elections]
       properties:
         party:
           description: "Party identity, or null when the leading option has no party key (e.g. an independent candidate)."
@@ -639,7 +688,7 @@ components:
       type: object
       description: The top two (including ties at the second-place cutoff) of one election in a series.
       additionalProperties: false
-      required: [election, date, year, top_two]
+      required: [election, date, year, basis, top_two]
       properties:
         election: {type: string, description: "Slug of the snapshotted election."}
         date: {type: string, format: date, description: "Calendar date of the snapshotted election (ISO 8601)."}
@@ -652,7 +701,7 @@ components:
       type: object
       description: Headline findings over all elections of one contest in a history, place or reference series.
       additionalProperties: false
-      required: [contest, elections_count, compared_elections_count, led, first, last]
+      required: [contest, basis, elections_count, compared_elections_count, led, first, last]
       properties:
         contest: {type: string, enum: [first_vote, second_vote, single, question], description: "Contest kind summarized by this findings entry."}
         basis:
@@ -741,7 +790,7 @@ components:
       type: object
       description: Ranked places, missing places with reasons, lowest and highest place(s), municipality and reference area(s) on the same counting basis for one unfolded party.
       additionalProperties: false
-      required: [party_key, printed_name, printed_short, lowest, highest, municipality, references]
+      required: [party_key, printed_name, printed_short, places, missing_places, ranking_municipality, ranking_municipality_reason, ranking_references, lowest, highest, municipality, references]
       properties:
         party_key: {type: [string, "null"], description: "Canonical party or voter-group key when mapped; null for party-less options."}
         printed_name: {type: string, description: "Full ballot name as printed in the municipality result."}
@@ -777,7 +826,7 @@ components:
       type: object
       description: "Headline findings across all places for one contest of an election."
       additionalProperties: false
-      required: [contest, basis, places_count, led, parties]
+      required: [contest, basis, shared_basis, comparable, comparison_reason, places, places_count, led, parties]
       properties:
         contest: {type: string, enum: [first_vote, second_vote, single, question], description: "Contest kind summarized across the election's places."}
         basis:
@@ -980,16 +1029,13 @@ components:
             joins two answers or derives refusal text itself.
         joined: {type: boolean, description: Whether a line may join it to the point before.}
         break_code:
-          description: "Machine-readable cause of a line interruption before this point (paired with `break_text`); present whenever `joined` is false after the first point, omitted otherwise."
+          description: "Machine-readable cause of a line interruption before this point (explained in `code_texts.line_breaks`); present whenever `joined` is false after the first point, omitted otherwise."
           $ref: "#/components/schemas/LineBreakCode"
-        break_text:
-          description: "Bilingual explanation matching `break_code`; present whenever `break_code` is present, omitted otherwise."
-          $ref: "#/components/schemas/Text"
         break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
     PartySeries:
       type: object
       additionalProperties: false
-      required: [party, contest, folded, points]
+      required: [party, contest, folded, latest_presence, points]
       properties:
         party: {$ref: "#/components/schemas/Party"}
         contest:
@@ -1001,9 +1047,9 @@ components:
             continue into `second_vote`, marked by `source_contest: single` on
             those points and explained in `notes`.
         folded: {type: boolean, description: "False if at least one point has `share_percent >= 5.0`; true otherwise."}
-        stood_in_latest:
-          type: boolean
-          description: "True when this party stood in the latest counted election of this kind for this contest (with counted votes or declared on that election's file in this area); false when the party ended earlier."
+        latest_presence:
+          $ref: "#/components/schemas/LatestPresence"
+          description: "Three-state presence in this area's result of the latest counted election of this kind (`stood`, `ended_or_absent`, or `unknown`), explained in `code_texts.latest_presence`."
         points: {type: array, description: Oldest first., items: {$ref: "#/components/schemas/SeriesPoint"}}
     ReferenceSeries:
       type: object
@@ -1028,7 +1074,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [election, date, turnout, joined, break_reason]
+            required: [election, date, turnout, turnout_of_100, joined, break_reason]
             properties:
               election: {type: string}
               date: {type: string, format: date}
@@ -1036,16 +1082,13 @@ components:
               turnout_of_100: {type: [integer, "null"], description: "Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes."}
               joined: {type: boolean}
               break_code:
-                description: "Machine-readable cause of a line interruption before this point (paired with `break_text`); present whenever `joined` is false after the first point, omitted otherwise."
+                description: "Machine-readable cause of a line interruption before this point (explained in `code_texts.line_breaks`); present whenever `joined` is false after the first point, omitted otherwise."
                 $ref: "#/components/schemas/LineBreakCode"
-              break_text:
-                description: "Bilingual explanation matching `break_code`; present whenever `break_code` is present, omitted otherwise."
-                $ref: "#/components/schemas/Text"
               break_reason: {oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]}
     History:
       type: object
       additionalProperties: false
-      required: [release, area, kind, series, reference_series, turnout, seats, gaps, sources]
+      required: [release, area, kind, series, reference_series, turnout, seats, gaps, code_texts, sources]
       properties:
         release: {$ref: "#/components/schemas/Release"}
         area: {$ref: "#/components/schemas/Area"}
@@ -1070,6 +1113,7 @@ components:
             required: [election, seats]
             properties: {election: {type: string}, seats: {$ref: "#/components/schemas/Seats"}}
         gaps: {type: array, items: {$ref: "#/components/schemas/Gap"}}
+        code_texts: {$ref: "#/components/schemas/CodeTexts"}
         notes:
           type: array
           description: >-
@@ -1081,11 +1125,12 @@ components:
     TurnoutHistory:
       type: object
       additionalProperties: false
-      required: [release, area, series, sources]
+      required: [release, area, series, code_texts, sources]
       properties:
         release: {$ref: "#/components/schemas/Release"}
         area: {$ref: "#/components/schemas/Area"}
         series: {type: array, items: {$ref: "#/components/schemas/TurnoutSeries"}}
+        code_texts: {$ref: "#/components/schemas/CodeTexts"}
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
     PlaceMembership:
       type: object
@@ -1128,7 +1173,7 @@ components:
     PlaceDetail:
       type: object
       additionalProperties: false
-      required: [release, area, slug, name, membership, kinds, sources]
+      required: [release, area, slug, name, membership, kinds, code_texts, sources]
       properties:
         release: {$ref: "#/components/schemas/Release"}
         area: {$ref: "#/components/schemas/Area"}
@@ -1169,6 +1214,7 @@ components:
                   election kind at this place (such as a single-vote ballot
                   continuing into `second_vote`). Omitted when empty.
                 items: {$ref: "#/components/schemas/Text"}
+        code_texts: {$ref: "#/components/schemas/CodeTexts"}
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
     ComingList:
       type: object
@@ -1300,7 +1346,7 @@ components:
         municipality's (`municipality`) and always belong to the area named
         here.
       additionalProperties: false
-      required: [area_name, area_level, entitled, voters, turnout_percent, invalid, valid, options, source_url, source_title, source_ref]
+      required: [area_name, area_level, entitled, voters, turnout_percent, turnout_of_100, invalid, valid, options, source_url, source_title, source_ref]
       properties:
         area_name:
           $ref: "#/components/schemas/Text"

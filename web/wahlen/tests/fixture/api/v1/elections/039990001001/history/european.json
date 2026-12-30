@@ -1,359 +1,417 @@
 {
-	"release": {
-		"label": "2026-03-01.1",
-		"released_at": "2026-03-01T10:00:00Z",
-		"licence": "CC-BY-4.0"
-	},
-	"area": {
-		"ars": "039990001001",
-		"name": "Erlenhagen"
-	},
-	"kind": "european",
-	"series": [
-		{
-			"party": {
-				"key": "cdu",
-				"short_name": "CDU",
-				"name": "Christlich Demokratische Union Deutschlands",
-				"kind": "party"
-			},
-			"contest": "single",
-			"folded": false,
-			"points": [
-				{
-					"election": "europawahl-2024",
-					"date": "2024-06-09",
-					"basis": "without_postal",
-					"votes": 730,
-					"share_percent": 32.0,
-					"joined": false,
-					"break_reason": null,
-					"comparison": {
-						"with": null,
-						"points": null,
-						"votes": null,
-						"reason": {
-							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
-							"en": "Counted without postal votes – cannot be compared with a full total."
-						}
-					}
-				}
-			],
-			"stood_in_latest": true
-		},
-		{
-			"party": {
-				"key": "spd",
-				"short_name": "SPD",
-				"name": "Sozialdemokratische Partei Deutschlands",
-				"kind": "party"
-			},
-			"contest": "single",
-			"folded": false,
-			"points": [
-				{
-					"election": "europawahl-2024",
-					"date": "2024-06-09",
-					"basis": "without_postal",
-					"votes": 456,
-					"share_percent": 20.0,
-					"joined": false,
-					"break_reason": null,
-					"comparison": {
-						"with": null,
-						"points": null,
-						"votes": null,
-						"reason": {
-							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
-							"en": "Counted without postal votes – cannot be compared with a full total."
-						}
-					}
-				}
-			],
-			"stood_in_latest": true
-		},
-		{
-			"party": {
-				"key": "gruene",
-				"short_name": "GRÜNE",
-				"name": "BÜNDNIS 90/DIE GRÜNEN",
-				"kind": "party"
-			},
-			"contest": "single",
-			"folded": false,
-			"points": [
-				{
-					"election": "europawahl-2024",
-					"date": "2024-06-09",
-					"basis": "without_postal",
-					"votes": 365,
-					"share_percent": 16.0,
-					"joined": false,
-					"break_reason": null,
-					"comparison": {
-						"with": null,
-						"points": null,
-						"votes": null,
-						"reason": {
-							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
-							"en": "Counted without postal votes – cannot be compared with a full total."
-						}
-					}
-				}
-			],
-			"stood_in_latest": true
-		},
-		{
-			"party": {
-				"key": "afd",
-				"short_name": "AfD",
-				"name": "Alternative für Deutschland",
-				"kind": "party"
-			},
-			"contest": "single",
-			"folded": false,
-			"points": [
-				{
-					"election": "europawahl-2024",
-					"date": "2024-06-09",
-					"basis": "without_postal",
-					"votes": 342,
-					"share_percent": 15.0,
-					"joined": false,
-					"break_reason": null,
-					"comparison": {
-						"with": null,
-						"points": null,
-						"votes": null,
-						"reason": {
-							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
-							"en": "Counted without postal votes – cannot be compared with a full total."
-						}
-					}
-				}
-			],
-			"stood_in_latest": true
-		},
-		{
-			"party": {
-				"key": "fdp",
-				"short_name": "FDP",
-				"name": "Freie Demokratische Partei",
-				"kind": "party"
-			},
-			"contest": "single",
-			"folded": false,
-			"points": [
-				{
-					"election": "europawahl-2024",
-					"date": "2024-06-09",
-					"basis": "without_postal",
-					"votes": 160,
-					"share_percent": 7.0,
-					"joined": false,
-					"break_reason": null,
-					"comparison": {
-						"with": null,
-						"points": null,
-						"votes": null,
-						"reason": {
-							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
-							"en": "Counted without postal votes – cannot be compared with a full total."
-						}
-					}
-				}
-			],
-			"stood_in_latest": true
-		},
-		{
-			"party": {
-				"key": "volt",
-				"short_name": "Volt",
-				"name": "Volt Deutschland",
-				"kind": "party"
-			},
-			"contest": "single",
-			"folded": false,
-			"points": [
-				{
-					"election": "europawahl-2024",
-					"date": "2024-06-09",
-					"basis": "without_postal",
-					"votes": 137,
-					"share_percent": 6.0,
-					"joined": false,
-					"break_reason": null,
-					"comparison": {
-						"with": null,
-						"points": null,
-						"votes": null,
-						"reason": {
-							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
-							"en": "Counted without postal votes – cannot be compared with a full total."
-						}
-					}
-				}
-			],
-			"stood_in_latest": true
-		},
-		{
-			"party": {
-				"key": "oedp",
-				"short_name": "ÖDP",
-				"name": "Ökologisch-Demokratische Partei",
-				"kind": "party"
-			},
-			"contest": "single",
-			"folded": true,
-			"points": [
-				{
-					"election": "europawahl-2024",
-					"date": "2024-06-09",
-					"basis": "without_postal",
-					"votes": 90,
-					"share_percent": 3.9,
-					"joined": false,
-					"break_reason": null,
-					"comparison": {
-						"with": null,
-						"points": null,
-						"votes": null,
-						"reason": {
-							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
-							"en": "Counted without postal votes – cannot be compared with a full total."
-						}
-					}
-				}
-			],
-			"stood_in_latest": true
-		}
-	],
-	"reference_series": [],
-	"turnout": {
-		"kind": "european",
-		"points": [
-			{
-				"election": "europawahl-2024",
-				"date": "2024-06-09",
-				"turnout": {
-					"basis": "without_postal",
-					"entitled": 5020,
-					"voters": 2300,
-					"turnout_percent": null,
-					"ballot_box_percent": null,
-					"with_card": null,
-					"with_card_percent": null,
-					"invalid": 20,
-					"valid": 2280,
-					"turnout_of_100": null
-				},
-				"joined": false,
-				"break_reason": null
-			}
-		]
-	},
-	"seats": [],
-	"gaps": [],
-	"sources": [
-		{
-			"id": "lsn-ew24",
-			"publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
-			"title": "Europawahl 2024 – Gemeindeergebnis Erlenhagen (ohne Briefwahl)",
-			"official_url": "https://wahlen.example.org/ew24/erlenhagen.csv",
-			"sha256": "1111111111111111111111111111111111111111111111111111111111111111",
-			"retrieved_on": "2026-02-10",
-			"licence": "DL-DE-BY-2.0",
-			"channel": "official",
-			"role": "primary"
-		}
-	],
-	"findings": [
-		{
-			"contest": "single",
-			"elections_count": 1,
-			"compared_elections_count": 0,
-			"led": [
-				{
-					"party": {
-						"key": "cdu",
-						"short_name": "CDU",
-						"name": "Christlich Demokratische Union Deutschlands",
-						"kind": "party"
-					},
-					"count": 1,
-					"elections": [
-						{
-							"election": "europawahl-2024",
-							"date": "2024-06-09",
-							"year": 2024,
-							"tied": false,
-							"basis": "without_postal"
-						}
-					],
-					"basis": "without_postal"
-				}
-			],
-			"first": {
-				"election": "europawahl-2024",
-				"date": "2024-06-09",
-				"year": 2024,
-				"top_two": [
-					{
-						"party": {
-							"key": "cdu",
-							"short_name": "CDU",
-							"name": "Christlich Demokratische Union Deutschlands",
-							"kind": "party"
-						},
-						"printed_name": null,
-						"votes": 730,
-						"share_percent": 32.0
-					},
-					{
-						"party": {
-							"key": "spd",
-							"short_name": "SPD",
-							"name": "Sozialdemokratische Partei Deutschlands",
-							"kind": "party"
-						},
-						"printed_name": null,
-						"votes": 456,
-						"share_percent": 20.0
-					}
-				],
-				"basis": "without_postal"
-			},
-			"last": {
-				"election": "europawahl-2024",
-				"date": "2024-06-09",
-				"year": 2024,
-				"top_two": [
-					{
-						"party": {
-							"key": "cdu",
-							"short_name": "CDU",
-							"name": "Christlich Demokratische Union Deutschlands",
-							"kind": "party"
-						},
-						"printed_name": null,
-						"votes": 730,
-						"share_percent": 32.0
-					},
-					{
-						"party": {
-							"key": "spd",
-							"short_name": "SPD",
-							"name": "Sozialdemokratische Partei Deutschlands",
-							"kind": "party"
-						},
-						"printed_name": null,
-						"votes": 456,
-						"share_percent": 20.0
-					}
-				],
-				"basis": "without_postal"
-			},
-			"basis": "without_postal"
-		}
-	]
+  "release": {
+    "label": "2026-03-01.1",
+    "released_at": "2026-03-01T10:00:00Z",
+    "licence": "CC-BY-4.0"
+  },
+  "area": {
+    "ars": "039990001001",
+    "name": "Erlenhagen"
+  },
+  "kind": "european",
+  "series": [
+    {
+      "party": {
+        "key": "cdu",
+        "short_name": "CDU",
+        "name": "Christlich Demokratische Union Deutschlands",
+        "kind": "party"
+      },
+      "contest": "single",
+      "folded": false,
+      "points": [
+        {
+          "election": "europawahl-2024",
+          "date": "2024-06-09",
+          "basis": "without_postal",
+          "votes": 730,
+          "share_percent": 32.0,
+          "joined": false,
+          "break_reason": null,
+          "comparison": {
+            "with": null,
+            "points": null,
+            "previous_share_percent": null,
+            "votes": null,
+            "reason": {
+              "de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+              "en": "Counted without postal votes – cannot be compared with a full total."
+            }
+          }
+        }
+      ],
+      "latest_presence": "stood"
+    },
+    {
+      "party": {
+        "key": "spd",
+        "short_name": "SPD",
+        "name": "Sozialdemokratische Partei Deutschlands",
+        "kind": "party"
+      },
+      "contest": "single",
+      "folded": false,
+      "points": [
+        {
+          "election": "europawahl-2024",
+          "date": "2024-06-09",
+          "basis": "without_postal",
+          "votes": 456,
+          "share_percent": 20.0,
+          "joined": false,
+          "break_reason": null,
+          "comparison": {
+            "with": null,
+            "points": null,
+            "previous_share_percent": null,
+            "votes": null,
+            "reason": {
+              "de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+              "en": "Counted without postal votes – cannot be compared with a full total."
+            }
+          }
+        }
+      ],
+      "latest_presence": "stood"
+    },
+    {
+      "party": {
+        "key": "gruene",
+        "short_name": "GRÜNE",
+        "name": "BÜNDNIS 90/DIE GRÜNEN",
+        "kind": "party"
+      },
+      "contest": "single",
+      "folded": false,
+      "points": [
+        {
+          "election": "europawahl-2024",
+          "date": "2024-06-09",
+          "basis": "without_postal",
+          "votes": 365,
+          "share_percent": 16.0,
+          "joined": false,
+          "break_reason": null,
+          "comparison": {
+            "with": null,
+            "points": null,
+            "previous_share_percent": null,
+            "votes": null,
+            "reason": {
+              "de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+              "en": "Counted without postal votes – cannot be compared with a full total."
+            }
+          }
+        }
+      ],
+      "latest_presence": "stood"
+    },
+    {
+      "party": {
+        "key": "afd",
+        "short_name": "AfD",
+        "name": "Alternative für Deutschland",
+        "kind": "party"
+      },
+      "contest": "single",
+      "folded": false,
+      "points": [
+        {
+          "election": "europawahl-2024",
+          "date": "2024-06-09",
+          "basis": "without_postal",
+          "votes": 342,
+          "share_percent": 15.0,
+          "joined": false,
+          "break_reason": null,
+          "comparison": {
+            "with": null,
+            "points": null,
+            "previous_share_percent": null,
+            "votes": null,
+            "reason": {
+              "de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+              "en": "Counted without postal votes – cannot be compared with a full total."
+            }
+          }
+        }
+      ],
+      "latest_presence": "stood"
+    },
+    {
+      "party": {
+        "key": "fdp",
+        "short_name": "FDP",
+        "name": "Freie Demokratische Partei",
+        "kind": "party"
+      },
+      "contest": "single",
+      "folded": false,
+      "points": [
+        {
+          "election": "europawahl-2024",
+          "date": "2024-06-09",
+          "basis": "without_postal",
+          "votes": 160,
+          "share_percent": 7.0,
+          "joined": false,
+          "break_reason": null,
+          "comparison": {
+            "with": null,
+            "points": null,
+            "previous_share_percent": null,
+            "votes": null,
+            "reason": {
+              "de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+              "en": "Counted without postal votes – cannot be compared with a full total."
+            }
+          }
+        }
+      ],
+      "latest_presence": "stood"
+    },
+    {
+      "party": {
+        "key": "volt",
+        "short_name": "Volt",
+        "name": "Volt Deutschland",
+        "kind": "party"
+      },
+      "contest": "single",
+      "folded": false,
+      "points": [
+        {
+          "election": "europawahl-2024",
+          "date": "2024-06-09",
+          "basis": "without_postal",
+          "votes": 137,
+          "share_percent": 6.0,
+          "joined": false,
+          "break_reason": null,
+          "comparison": {
+            "with": null,
+            "points": null,
+            "previous_share_percent": null,
+            "votes": null,
+            "reason": {
+              "de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+              "en": "Counted without postal votes – cannot be compared with a full total."
+            }
+          }
+        }
+      ],
+      "latest_presence": "stood"
+    },
+    {
+      "party": {
+        "key": "oedp",
+        "short_name": "ÖDP",
+        "name": "Ökologisch-Demokratische Partei",
+        "kind": "party"
+      },
+      "contest": "single",
+      "folded": true,
+      "points": [
+        {
+          "election": "europawahl-2024",
+          "date": "2024-06-09",
+          "basis": "without_postal",
+          "votes": 90,
+          "share_percent": 3.9,
+          "joined": false,
+          "break_reason": null,
+          "comparison": {
+            "with": null,
+            "points": null,
+            "previous_share_percent": null,
+            "votes": null,
+            "reason": {
+              "de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
+              "en": "Counted without postal votes – cannot be compared with a full total."
+            }
+          }
+        }
+      ],
+      "latest_presence": "stood"
+    }
+  ],
+  "reference_series": [],
+  "turnout": {
+    "kind": "european",
+    "points": [
+      {
+        "election": "europawahl-2024",
+        "date": "2024-06-09",
+        "turnout": {
+          "basis": "without_postal",
+          "entitled": 5020,
+          "voters": 2300,
+          "turnout_percent": null,
+          "ballot_box_percent": null,
+          "with_card": null,
+          "with_card_percent": null,
+          "invalid": 20,
+          "valid": 2280,
+          "turnout_of_100": null
+        },
+        "joined": false,
+        "break_reason": null,
+        "turnout_of_100": null
+      }
+    ]
+  },
+  "seats": [],
+  "gaps": [],
+  "code_texts": {
+    "line_breaks": {
+      "different_basis": {
+        "de": "Unterschiedliche oder unklare Zählgrundlage zwischen den Wahlen.",
+        "en": "Different or unstated counting basis between elections."
+      },
+      "figure_withheld": {
+        "de": "Mindestens eine Kennzahl wurde wegen einer Auffälligkeit in der Quelle nicht berechnet.",
+        "en": "At least one figure was withheld because of an anomaly in the source."
+      },
+      "missing_election": {
+        "de": "Mindestens eine Wahl dazwischen fehlt oder liegt für dieses Gebiet nicht vor.",
+        "en": "At least one intervening election is missing or not available for this area."
+      },
+      "no_votes_or_absent": {
+        "de": "In mindestens einer Wahl dazwischen keine Stimmen in diesem Gebiet oder nicht angetreten.",
+        "en": "No votes in this area in an intervening election, or did not stand."
+      },
+      "omitted_to_match_area": {
+        "de": "Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
+        "en": "No entry in the municipality or place result for the election in between."
+      },
+      "party_did_not_stand": {
+        "de": "Trat in mindestens einer Wahl dazwischen nicht an.",
+        "en": "Did not stand in at least one intervening election."
+      },
+      "place_break": {
+        "de": "Ortszuschnitt geändert oder Wahlbezirk mit einem anderen zusammen ausgezählt.",
+        "en": "Place boundaries changed or polling district counted together with another."
+      },
+      "pooled_in_group": {
+        "de": "Eine Wahl dazwischen weist weitere Wahlvorschläge nur als Summe aus.",
+        "en": "An intervening election prints other options only as a combined total."
+      }
+    },
+    "latest_presence": {
+      "stood": {
+        "de": "In der jüngsten Wahl dieser Art mit Stimmen in diesem Gebiet vertreten.",
+        "en": "Recorded with votes in this area in the latest election of this kind."
+      },
+      "ended_or_absent": {
+        "de": "In der jüngsten Wahl dieser Art keine Stimmen in diesem Gebiet oder nicht angetreten.",
+        "en": "No votes in this area in the latest election of this kind, or did not stand."
+      },
+      "unknown": {
+        "de": "Für die jüngste Wahl dieser Art liegt für dieses Gebiet kein Ergebnis vor.",
+        "en": "No result is available for this area in the latest election of this kind."
+      }
+    }
+  },
+  "sources": [
+    {
+      "id": "lsn-ew24",
+      "publisher": "Landesamt für Statistik Niedersachsen (Testquelle)",
+      "title": "Europawahl 2024 – Gemeindeergebnis Erlenhagen (ohne Briefwahl)",
+      "official_url": "https://wahlen.example.org/ew24/erlenhagen.csv",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "retrieved_on": "2026-02-10",
+      "licence": "DL-DE-BY-2.0",
+      "channel": "official",
+      "role": "primary"
+    }
+  ],
+  "findings": [
+    {
+      "contest": "single",
+      "elections_count": 1,
+      "compared_elections_count": 0,
+      "led": [
+        {
+          "party": {
+            "key": "cdu",
+            "short_name": "CDU",
+            "name": "Christlich Demokratische Union Deutschlands",
+            "kind": "party"
+          },
+          "count": 1,
+          "elections": [
+            {
+              "election": "europawahl-2024",
+              "date": "2024-06-09",
+              "year": 2024,
+              "tied": false,
+              "basis": "without_postal"
+            }
+          ],
+          "basis": "without_postal"
+        }
+      ],
+      "first": {
+        "election": "europawahl-2024",
+        "date": "2024-06-09",
+        "year": 2024,
+        "top_two": [
+          {
+            "party": {
+              "key": "cdu",
+              "short_name": "CDU",
+              "name": "Christlich Demokratische Union Deutschlands",
+              "kind": "party"
+            },
+            "printed_name": null,
+            "votes": 730,
+            "share_percent": 32.0
+          },
+          {
+            "party": {
+              "key": "spd",
+              "short_name": "SPD",
+              "name": "Sozialdemokratische Partei Deutschlands",
+              "kind": "party"
+            },
+            "printed_name": null,
+            "votes": 456,
+            "share_percent": 20.0
+          }
+        ],
+        "basis": "without_postal"
+      },
+      "last": {
+        "election": "europawahl-2024",
+        "date": "2024-06-09",
+        "year": 2024,
+        "top_two": [
+          {
+            "party": {
+              "key": "cdu",
+              "short_name": "CDU",
+              "name": "Christlich Demokratische Union Deutschlands",
+              "kind": "party"
+            },
+            "printed_name": null,
+            "votes": 730,
+            "share_percent": 32.0
+          },
+          {
+            "party": {
+              "key": "spd",
+              "short_name": "SPD",
+              "name": "Sozialdemokratische Partei Deutschlands",
+              "kind": "party"
+            },
+            "printed_name": null,
+            "votes": 456,
+            "share_percent": 20.0
+          }
+        ],
+        "basis": "without_postal"
+      },
+      "basis": "without_postal"
+    }
+  ]
 }

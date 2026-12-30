@@ -9,8 +9,10 @@ from election_files import ElectionKind
 from malenter.freeze import ProblemError, area_dict
 from malenter.instance import AreaConfig
 from wahlen._glance_rules import (
+    build_code_texts,
+    latest_contest_availability_from_slices,
     latest_election_by_contest,
-    standing_parties_in_latest,
+    reference_latest_contest_availability,
 )
 from wahlen.answers_series import (
     SeriesElectionSlice,
@@ -245,7 +247,12 @@ def build_get_place(
             if pe.result_contests
         ]
         latest_by_contest = latest_election_by_contest(kind_muni_slices)
-        kind_standing = standing_parties_in_latest(kind_muni_slices, latest_by_contest)
+        place_availability = latest_contest_availability_from_slices(
+            place_slices, latest_by_contest
+        )
+        muni_availability = latest_contest_availability_from_slices(
+            kind_muni_slices, latest_by_contest
+        )
 
         place_series = build_party_series(
             place_slices,
@@ -258,7 +265,7 @@ def build_get_place(
             place_level=True,
             include_comparison=True,
             latest_election_by_contest=latest_by_contest,
-            standing_in_latest_by_contest=kind_standing,
+            latest_availability_by_contest=place_availability,
         )
         allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in place_series)
         allowed_points = frozenset(
@@ -273,11 +280,6 @@ def build_get_place(
         }
         own_break_codes = {
             (s["party"]["key"], s["contest"], p["election"]): p.get("break_code")
-            for s in place_series
-            for p in s["points"]
-        }
-        own_break_texts = {
-            (s["party"]["key"], s["contest"], p["election"]): p.get("break_text")
             for s in place_series
             for p in s["points"]
         }
@@ -307,23 +309,17 @@ def build_get_place(
                 allowed_points=allowed_points,
                 own_break_reasons=own_break_reasons,
                 own_break_codes=own_break_codes,
-                own_break_texts=own_break_texts,
                 latest_election_by_contest=latest_by_contest,
-                standing_in_latest_by_contest={
-                    c_kind: frozenset(
-                        pk
+                latest_availability_by_contest=reference_latest_contest_availability(
+                    {
+                        pe.election.slug: next(
+                            (r for r in pe.references if r.area.key == ref_area.key), None
+                        )
                         for pe in of_kind
-                        if pe.election.slug == latest_slug
-                        for ref in pe.references
-                        if ref.area.key == ref_area.key
-                        for rc in ref.result_contests
-                        if (cmap.get(rc.kind, rc.kind) if cmap else rc.kind) == c_kind
-                        for pk in (*rc.by_lookup_party, *rc.declared_party_keys)
-                    )
-                    for c_kind, latest_slug in latest_by_contest.items()
-                    if latest_slug not in period_by_slug
-                }
-                or None,
+                    },
+                    latest_by_contest,
+                    contest_map=cmap,
+                ),
                 gaps=kind_gaps,
                 unresolved_dates=unresolved_dates,
                 place_level=True,
@@ -354,7 +350,7 @@ def build_get_place(
                 area_name=area.name,
                 place_level=True,
                 latest_election_by_contest=latest_by_contest,
-                standing_in_latest_by_contest=kind_standing,
+                latest_availability_by_contest=muni_availability,
             ),
             "reference_series": ref_series_out,
             "turnout": build_turnout_series(
@@ -378,5 +374,6 @@ def build_get_place(
         "name": place.name,
         "membership": membership,
         "kinds": kinds_out,
+        "code_texts": build_code_texts(),
         "sources": dedup_sources(contributing),
     }
