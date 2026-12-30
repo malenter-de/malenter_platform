@@ -531,3 +531,24 @@ test("review_1 M8: shortened gap layout does not compute a printed year-count fi
 	assert.equal("yearsText" in layout.shortenedGaps[0], false, "Must not compute/expose printed gap year count");
 	assert.equal("years" in layout.shortenedGaps[0], false, "Must not compute/expose printed gap year count");
 });
+
+test("round2 L4: turnout with multiple elections in a single calendar year uses a one-year sentence, not one-election", async () => {
+	const { catalogue, turnoutHistory, detailsBySlug } = await loadFixture();
+	const cat = structuredClone(catalogue);
+	const th = structuredClone(turnoutHistory);
+	const basePt = structuredClone(th.series[0].points.at(-1));
+	th.series = [
+		{ kind: "federal", points: [{ ...basePt, election: "bundestagswahl-2025", date: "2025-02-23" }] },
+		{ kind: "municipal_council", points: [{ ...basePt, election: "gemeindewahl-2023", date: "2025-05-11" }] },
+	];
+
+	for (const locale of ["de", "en"]) {
+		const yp = buildTurnoutViewModel(th, cat, locale, detailsBySlug).yearsPicture;
+		assert.ok(yp);
+		assert.equal(yp.isSingleElection, true);
+		assert.equal(yp.singleReading?.rows.length, 2);
+		assert.ok(yp.singleElectionSentence);
+		assert.doesNotMatch(yp.singleElectionSentence, /eine Wahl|one election/i);
+		assert.match(yp.singleElectionSentence, locale === "de" ? /einem Jahr/i : /one year/i);
+	}
+});

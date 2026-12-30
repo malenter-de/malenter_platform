@@ -223,3 +223,94 @@ test("round2 L2: x-axis year labels show first and last year without touching at
 		);
 	}
 });
+
+test("round2 M3: ballot-box place reading names what its percentage is in DE and EN", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	await browser.setViewport(1280, 900);
+	for (const [route, wantRe] of [
+		["/ort/oberdorf/", /gewählt|Beteiligung/i],
+		["/en/place/oberdorf/", /voted|turnout/i],
+	]) {
+		await browser.goto(`${server.origin}${route}`);
+		const sub = await browser.eval(`(() => {
+			const ro = [...document.querySelectorAll(".yp-ro")].find((el) => getComputedStyle(el).display !== "none");
+			return ro?.querySelector(".yp-sub")?.textContent?.trim() ?? "";
+		})()`);
+		assert.ok(sub.length > 0, `${route}: missing reading subtitle`);
+		assert.doesNotMatch(sub, /\d\s*%$/, `M3 ${route}: reading subtitle must not end with a bare percentage: "${sub}"`);
+		assert.match(sub, wantRe, `M3 ${route}: reading subtitle must name what the percentage is: "${sub}"`);
+	}
+});
+
+test("round2 M4 & L5: smaller parties stand in a closed reading fold (absent when none) and contest notes stand visibly under the picture outside the gap fold", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+
+	// M4 on fixture federal history (which has folded parties) & absence on turnout (no folded parties)
+	await browser.setViewport(1280, 900);
+	for (const [route, wantSummary] of [
+		["/verlauf/bundestag/", "Kleinere Parteien"],
+		["/en/history/federal/", "Smaller parties"],
+	]) {
+		await browser.goto(`${server.origin}${route}`);
+		const m4 = await browser.eval(`(() => {
+			const ro = [...document.querySelectorAll(".yp-ro")].find((el) => getComputedStyle(el).display !== "none");
+			const fold = ro?.querySelector("[data-yp-folded-parties]");
+			return {
+				hasFold: Boolean(fold),
+				isOpen: Boolean(fold?.open),
+				summary: fold?.querySelector("summary")?.textContent?.trim() ?? "",
+				rows: fold ? fold.querySelectorAll("tbody tr").length : 0,
+			};
+		})()`);
+		assert.equal(m4.hasFold, true, `M4 ${route}: expected closed smaller-parties fold in reading`);
+		assert.equal(m4.isOpen, false, `M4 ${route}: smaller-parties fold must start closed`);
+		assert.equal(m4.summary, wantSummary, `M4 ${route}: fold summary mismatch`);
+		assert.ok(m4.rows >= 1, `M4 ${route}: smaller-parties fold must list folded parties with figures`);
+	}
+
+	await browser.goto(`${server.origin}/verlauf/wahlbeteiligung/`);
+	const turnoutFold = await browser.eval(`document.querySelectorAll("[data-yp-folded-parties]").length`);
+	assert.equal(turnoutFold, 0, "M4: fold must be absent when no smaller parties exist");
+
+	// L5: synthetic federal history with a contest note (not a gap) must render [data-yp-contest-note] outside [data-yp-gaps-fold]
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-r2-l5-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	let synthServer;
+	let synthBrowser;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const fedPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+		const fed = JSON.parse(await readFile(fedPath, "utf8"));
+		fed.notes = [
+			{
+				de: "Bis 1996 hatte man eine Stimme, seit 2000 zwei. Verglichen wird mit der Zweitstimme.",
+				en: "Until 1996 voters had one vote, since 2000 two. Comparisons use the second vote.",
+			},
+		];
+		await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `L5 build failed:\n${res.stdout}\n${res.stderr}`);
+		synthServer = await startStaticServer(outDir);
+		synthBrowser = await launchCdpBrowser(chromeBin);
+		await synthBrowser.setViewport(1280, 900);
+		await synthBrowser.goto(`${synthServer.origin}/verlauf/bundestag/`);
+		const l5 = await synthBrowser.eval(`(() => {
+			const note = document.querySelector("[data-yp-contest-note]");
+			const insideGapFold = Boolean(note?.closest("[data-yp-gaps-fold]"));
+			const visible = Boolean(note && note.getBoundingClientRect().height > 0 && getComputedStyle(note).display !== "none");
+			return { found: Boolean(note), insideGapFold, visible, text: note?.textContent?.trim() ?? "" };
+		})()`);
+		assert.equal(l5.found, true, "L5: contest note must be rendered");
+		assert.equal(l5.insideGapFold, false, "L5: contest note must stand outside the gaps fold");
+		assert.equal(l5.visible, true, "L5: contest note must be visible directly under the picture");
+	} finally {
+		await synthBrowser?.close();
+		await synthServer?.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
