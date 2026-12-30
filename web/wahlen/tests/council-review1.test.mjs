@@ -71,7 +71,7 @@ test("Decisions #6 / Review 2 L1: computeSeatStripLayouts computes exact seat pr
 	assert.notEqual(vmFwm.shape, vmUmb.shape, "Two neutral groups in 2008 strip carry distinct shapes");
 });
 
-test("L2: earlier group without party_key absent from current council is listed in lostAllSeats", async () => {
+test("M1 & L2: combined Wählergruppen row is never claimed lost, while a vanished named unkeyed group is listed", async () => {
 	const { catalogue, council } = await loadFixture();
 	const mutated = structuredClone(council);
 	mutated.earlier = [
@@ -84,8 +84,9 @@ test("L2: earlier group without party_key absent from current council is listed 
 				majority: 13,
 				groups: [
 					{ name: "CDU", party_key: "cdu", seats: 13, direct_seats: null },
-					{ name: "SPD", party_key: "spd", seats: 8, direct_seats: null },
+					{ name: "SPD", party_key: "spd", seats: 6, direct_seats: null },
 					{ name: "Wählergruppen", party_key: null, seats: 2, direct_seats: null },
+					{ name: "Wählergruppe Nord", party_key: null, seats: 2, direct_seats: null },
 					{ name: "FDP", party_key: "fdp", seats: 2, direct_seats: null },
 				],
 			},
@@ -96,8 +97,13 @@ test("L2: earlier group without party_key absent from current council is listed 
 		const vm = buildCouncilViewModel(mutated, catalogue, locale);
 		assert.equal(
 			vm.lostAllSeats.some((r) => r.name === "Wählergruppen"),
+			false,
+			`${locale}: combined 'Wählergruppen' row must never be claimed as lost`,
+		);
+		assert.equal(
+			vm.lostAllSeats.some((r) => r.name === "Wählergruppe Nord"),
 			true,
-			`${locale}: earlier group without party_key absent from current council must appear in lostAllSeats`,
+			`${locale}: vanished named unkeyed group must still appear in lostAllSeats`,
 		);
 		const strip2003 = vm.earlierStrips.find((s) => s.year === "2003");
 		assert.ok(strip2003?.groups.some((g) => g.name === "Wählergruppen" && g.seats === 2));

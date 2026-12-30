@@ -449,7 +449,7 @@ test("Req 9: 320 px with all folds open, 390 px with 200% text scaling, and >= 2
 			const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
 			const tooSmall = [];
 			for (const el of document.querySelectorAll("a, button, summary, select, input:not([type='hidden'])")) {
-				if (el.closest("[hidden], .sr-only, .wa-term-pop, p, li.source-item, td, dd")) continue;
+				if (el.closest("[hidden], .sr-only, .wa-term-pop, p")) continue;
 				if (el.classList.contains("wa-term-btn") || el.classList.contains("wa-term-link") || el.classList.contains("source-inline-link")) continue;
 				const st = getComputedStyle(el);
 				if (st.display === "none" || st.visibility === "hidden") continue;
@@ -507,10 +507,10 @@ test("Req 9: 320 px with all folds open, 390 px with 200% text scaling, and >= 2
 		assert.equal(audit200.h1Visible, true, `${route} @390px at 200% text size lost h1`);
 	}
 
-	// 3. axe WCAG 2.2 AA check on /wahlen/ and / in light and dark.
+	// 3. axe WCAG 2.2 AA check across all 13 page types in light and dark.
 	if (axeSource) {
 		await browser.setViewport(390, 900);
-		for (const route of ["/", "/wahlen/", "/gemeindevertretung/", "/termine/"]) {
+		for (const route of pageTypes) {
 			for (const theme of ["light", "dark"]) {
 				await browser.goto(`${server.origin}${route}`);
 				await browser.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);

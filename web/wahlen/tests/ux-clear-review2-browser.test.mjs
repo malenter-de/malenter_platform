@@ -79,7 +79,7 @@ test("M1: counting exception stands once per resident page above governed findin
 					d.replaceWith(sum ? sum.cloneNode(true) : document.createTextNode(""));
 				}
 			}
-			const basisRe = /Urne|Wahllokal|ballot.box|polling.station/i;
+			const basisRe = /Urne|Wahllokal|ballot.box|polling.station|ohne Briefwahl|keine Briefwahlstimmen|without postal|omits postal/i;
 			const legacyRe = /\\bUrne\\w*|ballot.box/i;
 			const lines = main.innerText
 				.split("\\n")
