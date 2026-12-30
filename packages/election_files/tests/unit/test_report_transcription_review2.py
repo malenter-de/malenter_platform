@@ -197,8 +197,8 @@ def _seat_doc() -> dict[str, Any]:
                 "position": 1,
                 "headings": [
                     {"column": "Sitze insgesamt", "role": "seats_total"},
-                    {"column": "ALP", "role": "option", "option_kind": "list"},
-                    {"column": "BLP", "role": "option", "option_kind": "list"},
+                    {"column": "ALP", "role": "seats_option", "option_kind": "list"},
+                    {"column": "BLP", "role": "seats_option", "option_kind": "list"},
                 ],
                 "rows": [
                     {
@@ -222,6 +222,13 @@ def _seat_doc() -> dict[str, Any]:
 
 def test_review2_finding5_kills_four_remaining_surviving_mutants(tmp_path: Path) -> None:
     """Finding 5: seat missing unknown/extra keys, and reference missing + prints_turnout_percent."""
+    # Control: unaltered seat fixture must be a valid document (review 3 Finding 4)
+    reading_ok = read_report_transcription(_write(tmp_path, "seat_ok.json", _seat_doc()))
+    seat_alloc = reading_ok.printed_totals[0].contests[0].seats
+    assert seat_alloc is not None
+    assert seat_alloc.awarded == 10
+    assert [o.direct_seats for o in seat_alloc.options] == [5, 0]
+
     # 1. _report_transcription_seats.py:85 — unknown column in missing of a seat row -> refused
     seat_unknown = _seat_doc()
     seat_unknown["contests"][0]["rows"][0]["missing"]["UNKNOWN_COL"] = "Not a heading."
