@@ -191,8 +191,8 @@ def test_withheld_place_on_other_basis_preserves_ranking_references_end_to_end(
                         invalid=0,
                         valid=700,
                         options=(
-                            ReferenceOptionInput(1, "list", "ALP", "ALP", 400),
-                            ReferenceOptionInput(2, "list", "BET", "BET", 300),
+                            ReferenceOptionInput(1, "ALP", "ALP", "list", 400),
+                            ReferenceOptionInput(2, "BET", "BET", "list", 300),
                         ),
                     ),
                     ReferenceBasisInput(
@@ -205,8 +205,8 @@ def test_withheld_place_on_other_basis_preserves_ranking_references_end_to_end(
                         invalid=0,
                         valid=500,
                         options=(
-                            ReferenceOptionInput(1, "list", "ALP", "ALP", 300),
-                            ReferenceOptionInput(2, "list", "BET", "BET", 200),
+                            ReferenceOptionInput(1, "ALP", "ALP", "list", 300),
+                            ReferenceOptionInput(2, "BET", "BET", "list", 200),
                         ),
                     ),
                 ),

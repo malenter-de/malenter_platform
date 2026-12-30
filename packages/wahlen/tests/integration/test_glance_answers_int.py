@@ -3,7 +3,8 @@
 Uses the invented Lower Saxony municipality (Musterhausen) with real archived
 ZIP files, verifying OpenAPI contract validation, basis per finding, previous
 share beside comparison, ranked places per party, shared-basis comparability,
-``stood_in_latest``, ``break_code``, ``change_reason``, and ``turnout_of_100``.
+``latest_presence``, ``code_texts``, ``break_code``, ``change_reason``, and
+``turnout_of_100``.
 """
 
 from __future__ import annotations
@@ -49,14 +50,15 @@ def test_invented_municipality_frozen_glance_answers(
         if opt["comparison"]["points"] is not None:
             assert isinstance(opt["comparison"]["previous_share_percent"], float)
         else:
-            assert "previous_share_percent" not in opt["comparison"]
+            assert opt["comparison"]["previous_share_percent"] is None
 
-    # Units are never compared -> no previous_share_percent on any unit option.
+    # Units are never compared -> previous_share_percent is null with a reason on every unit option.
     for unit in d21["units"]:
         for c in unit["contests"]:
             assert c["turnout"]["turnout_of_100"] is None
             for opt in c["options"]:
-                assert "previous_share_percent" not in opt["comparison"]
+                assert opt["comparison"]["previous_share_percent"] is None
+                assert opt["comparison"]["reason"] is not None
 
     # Place nord-sued has a boundary break from 2017 -> 2021 (not_compared with bilingual change_reason).
     nord_sued = next(p for p in d21["places"] if p["slug"] == "nord-sued")
@@ -91,14 +93,15 @@ def test_invented_municipality_frozen_glance_answers(
         assert shares == sorted(shares, reverse=True)
         assert party["missing_places"] == []
 
-    # 2. History (federal) & PlaceDetail (nord-sued): basis per finding, stood_in_latest, break_code.
+    # 2. History (federal) & PlaceDetail (nord-sued): basis per finding, latest_presence, code_texts.
     hist_fed = json.loads((api_root / "history" / "federal.json").read_text("utf-8"))
     f_2nd = next(f for f in hist_fed["findings"] if f["contest"] == "second_vote")
     assert f_2nd["basis"] == "all"
     assert f_2nd["first"]["basis"] == "all"
     assert f_2nd["last"]["basis"] == "all"
     assert all(leader["basis"] == "all" for leader in f_2nd["led"])
-    assert all(s["stood_in_latest"] is True for s in hist_fed["series"])
+    assert all(s["latest_presence"] == "stood" for s in hist_fed["series"])
+    assert set(hist_fed["code_texts"]["latest_presence"]) == {"stood", "ended_or_absent", "unknown"}
 
     # Place nord-sued has a place_break at 2021 in both party series and turnout series.
     pl_ns = json.loads((api_root / "places" / "nord-sued.json").read_text("utf-8"))
@@ -109,15 +112,137 @@ def test_invented_municipality_frozen_glance_answers(
         for s in fed_kind["series"]
         if s["party"]["key"] == "cdu" and s["contest"] == "second_vote"
     )
-    assert cdu_s["stood_in_latest"] is True
+    assert cdu_s["latest_presence"] == "stood"
     assert "break_code" not in cdu_s["points"][0]
     assert cdu_s["points"][1]["break_code"] == "place_break"
     assert cdu_s["points"][1]["break_reason"] is not None
     assert fed_kind["turnout"]["points"][1]["break_code"] == "place_break"
 
-    # European history has only one election (2024): uniform basis, stood_in_latest=True, no break_code.
+    # European history has only one election (2024): uniform basis, latest_presence=stood, no break_code.
     hist_eu = json.loads((api_root / "history" / "european.json").read_text("utf-8"))
     assert hist_eu["findings"][0]["basis"] == "all"
     assert hist_eu["findings"][0]["elections_count"] == 1
-    assert all(s["stood_in_latest"] is True for s in hist_eu["series"])
+    assert all(s["latest_presence"] == "stood" for s in hist_eu["series"])
     assert all("break_code" not in pt for s in hist_eu["series"] for pt in s["points"])
+
+    # 3. Frozen-instance invariant: latest_presence matches each area's actual latest-election votes.
+    elections_by_slug = {
+        (el := json.loads(p.read_text("utf-8")))["election"]["slug"]: el
+        for p in sorted((api_root / "elections").glob("*.json"))
+    }
+    _assert_frozen_latest_presence_invariant(api_root, elections_by_slug)
+
+
+def _has_positive_votes(opt: dict[str, Any]) -> bool:
+    votes = opt.get("votes")
+    if isinstance(votes, int):
+        return votes > 0
+    share = opt.get("share_percent")
+    return isinstance(share, (int, float)) and share > 0
+
+
+def _assert_frozen_latest_presence_invariant(
+    api_root: Path, elections_by_slug: dict[str, dict[str, Any]]
+) -> None:
+    """Assert latest_presence on every frozen PartySeries matches that area's latest-election result."""
+    by_kind: dict[str, list[dict[str, Any]]] = {}
+    for el in elections_by_slug.values():
+        by_kind.setdefault(el["election"]["kind"], []).append(el)
+    for els in by_kind.values():
+        els.sort(key=lambda e: (e["election"]["date"], e["election"]["slug"]))
+
+    def _latest_for(kind: str, contest: str) -> dict[str, Any] | None:
+        latest = None
+        for el in by_kind.get(kind, ()):
+            if any(c["kind"] == contest and c["options"] for c in el["result"]):
+                latest = el
+        return latest
+
+    def _muni_state(latest: dict[str, Any] | None, contest: str, pk: str) -> str:
+        if latest is None:
+            return "unknown"
+        cs = [c for c in latest["result"] if c["kind"] == contest]
+        if not cs:
+            return "unknown"
+        return (
+            "stood"
+            if any(
+                o.get("party_key") == pk and _has_positive_votes(o)
+                for c in cs
+                for o in c["options"]
+            )
+            else "ended_or_absent"
+        )
+
+    def _place_state(latest: dict[str, Any] | None, place_slug: str, contest: str, pk: str) -> str:
+        if latest is None:
+            return "unknown"
+        pl = next((p for p in latest["places"] if p["slug"] == place_slug), None)
+        if pl is None:
+            return "unknown"
+        cs = [c for c in pl["contests"] if c["kind"] == contest]
+        if not cs:
+            return "unknown"
+        return (
+            "stood"
+            if any(
+                o.get("party_key") == pk and _has_positive_votes(o)
+                for c in cs
+                for o in c["options"]
+            )
+            else "ended_or_absent"
+        )
+
+    def _ref_state(latest: dict[str, Any] | None, area_key: str, contest: str, pk: str) -> str:
+        if latest is None:
+            return "unknown"
+        ref = next((r for r in latest["references"] if r["area"]["key"] == area_key), None)
+        if ref is None:
+            return "unknown"
+        cs = [c for c in (*ref["result"], *ref["ballot_box_result"]) if c["kind"] == contest]
+        if not cs:
+            return "unknown"
+        return (
+            "stood"
+            if any(
+                o.get("party_key") == pk and _has_positive_votes(o)
+                for c in cs
+                for o in c["options"]
+            )
+            else "ended_or_absent"
+        )
+
+    for p in sorted((api_root / "history").glob("*.json")):
+        hist = json.loads(p.read_text("utf-8"))
+        kind = hist["kind"]
+        for s in hist["series"]:
+            latest = _latest_for(kind, s["contest"])
+            assert s["latest_presence"] == _muni_state(latest, s["contest"], s["party"]["key"])
+        for rs in hist["reference_series"]:
+            ak = rs["area"]["key"]
+            for s in rs["series"]:
+                latest = _latest_for(kind, s["contest"])
+                assert s["latest_presence"] == _ref_state(
+                    latest, ak, s["contest"], s["party"]["key"]
+                )
+
+    for p in sorted((api_root / "places").glob("*.json")):
+        pl = json.loads(p.read_text("utf-8"))
+        slug = pl["slug"]
+        for k in pl["kinds"]:
+            kind = k["kind"]
+            for s in k["series"]:
+                latest = _latest_for(kind, s["contest"])
+                assert s["latest_presence"] == _place_state(
+                    latest, slug, s["contest"], s["party"]["key"]
+                )
+            for s in k["municipality_series"]:
+                latest = _latest_for(kind, s["contest"])
+                assert s["latest_presence"] == _muni_state(latest, s["contest"], s["party"]["key"])
+            for rs in k["reference_series"]:
+                ak = rs["area"]["key"]
+                for s in rs["series"]:
+                    latest = _latest_for(kind, s["contest"])
+                    assert s["latest_presence"] == _ref_state(
+                        latest, ak, s["contest"], s["party"]["key"]
+                    )
