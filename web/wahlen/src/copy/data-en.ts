@@ -64,9 +64,9 @@ export const dataEn: DataCopy = {
 	apiLlmsDeDesc: "Compact German guide for AI assistants and scripts with all URLs and rules.",
 	apiLlmsEnDesc: "Compact English guide for AI assistants and scripts built from the same facts.",
 	apiRunningOnlyNote:
-		"Raw rows via /v1/elections/{ars}/results are served only by a running data server; for all raw rows use votes.csv or votes.parquet above on this page.",
+		"For full raw rows use votes.csv or votes.parquet above on this page; every JSON address below is served as a static file in this release.",
 	apiRunningOnlyEmptyNote:
-		"Raw rows via /v1/elections/{ars}/results are served only by a running data server; in this release use the static JSON addresses below or the CSV tables directly on the election, place, and history pages.",
+		"In this release use the static JSON addresses below or the CSV tables directly on the election, place, and history pages.",
 	workedHeading: "Worked example",
 	workedLead: "In two steps you first fetch the list of all elections and then retrieve one full election result:",
 	workedStep1: "1. Fetch all elections and named gaps for the municipality:",

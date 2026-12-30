@@ -43,7 +43,7 @@ function summarizeFileEntries(otherFiles: readonly BriefFile[], collapseSplit: b
 	if (!collapseSplit) return otherFiles.filter((f) => !f.isIndex);
 	const indexByTopic = new Map<BriefTopicId, BriefFile>();
 	for (const f of otherFiles) {
-		if (f.isIndex) indexByTopic.set(f.topic, f);
+		if (f.isIndex && !indexByTopic.has(f.topic)) indexByTopic.set(f.topic, f);
 	}
 	const out: BriefFile[] = [];
 	const seenCollapsed = new Set<BriefTopicId>();
@@ -67,6 +67,7 @@ function buildOverviewBlocksForLocale(params: {
 	readonly otherFiles: readonly BriefFile[];
 	readonly externalGapsFiles: readonly BriefFile[];
 	readonly collapseFileList: boolean;
+	readonly collapsePlaces: boolean;
 }): {
 	readonly latest: readonly string[];
 	readonly coming: readonly string[];
@@ -75,7 +76,7 @@ function buildOverviewBlocksForLocale(params: {
 	readonly files: readonly string[];
 	readonly sources: readonly string[];
 } {
-	const { ctx, otherFiles, externalGapsFiles, collapseFileList } = params;
+	const { ctx, otherFiles, externalGapsFiles, collapseFileList, collapsePlaces } = params;
 	const { locale, catalogue, detailsBySlug, placeList, council, coming, directVotes, site } = ctx;
 	const t = copy[locale];
 	const b = t.briefs;
@@ -166,13 +167,25 @@ function buildOverviewBlocksForLocale(params: {
 	// 3. Places, council and direct-votes status (explicitly saying when absent or page-only)
 	const coverageLines: string[] = [`## ${b.secCoverageHeading}`];
 	if (placeList && placeList.places.length > 0) {
-		coverageLines.push(
-			`- ${fill(b.coveragePlacesYes, {
-				count: cleanBriefText(formatCount(placeList.places.length, locale)),
-				names: placeList.places.map((p) => p.name).join(", "),
-				path: placesPath(locale),
-			})}`,
-		);
+		const placesTarget =
+			otherFiles.find((f) => f.topic === "places" && f.isIndex) ?? otherFiles.find((f) => f.topic === "places");
+		if (collapsePlaces && placesTarget) {
+			coverageLines.push(
+				`- ${fill(b.coveragePlacesCompact, {
+					count: cleanBriefText(formatCount(placeList.places.length, locale)),
+					url: briefAbsUrl(site, placesTarget.path),
+					path: placesPath(locale),
+				})}`,
+			);
+		} else {
+			coverageLines.push(
+				`- ${fill(b.coveragePlacesYes, {
+					count: cleanBriefText(formatCount(placeList.places.length, locale)),
+					names: placeList.places.map((p) => p.name).join(", "),
+					path: placesPath(locale),
+				})}`,
+			);
+		}
 	} else {
 		coverageLines.push(`- ${b.coveragePlacesNo}`);
 	}
@@ -301,19 +314,22 @@ export function trySingleOverview(params: {
 	readonly gapsDe: readonly BriefFile[];
 	readonly gapsEn: readonly BriefFile[];
 	readonly collapseFileList: boolean;
+	readonly collapsePlaces?: boolean;
 }): { readonly de: BriefFile; readonly en: BriefFile } | null {
-	const { ctxDe, ctxEn, othersDe, othersEn, gapsDe, gapsEn, collapseFileList } = params;
+	const { ctxDe, ctxEn, othersDe, othersEn, gapsDe, gapsEn, collapseFileList, collapsePlaces = false } = params;
 	const deSecs = buildOverviewBlocksForLocale({
 		ctx: ctxDe,
 		otherFiles: othersDe,
 		externalGapsFiles: gapsDe,
 		collapseFileList,
+		collapsePlaces,
 	});
 	const enSecs = buildOverviewBlocksForLocale({
 		ctx: ctxEn,
 		otherFiles: othersEn,
 		externalGapsFiles: gapsEn,
 		collapseFileList,
+		collapsePlaces,
 	});
 
 	const makeBody = (locale: Locale, secs: typeof deSecs): string[] => [
@@ -365,6 +381,7 @@ export function renderOverviewBriefFiles(params: {
 		gapsDe,
 		gapsEn,
 		collapseFileList: false,
+		collapsePlaces: false,
 	});
 	if (compactSingle) return { de: [compactSingle.de], en: [compactSingle.en] };
 
@@ -376,20 +393,35 @@ export function renderOverviewBriefFiles(params: {
 		gapsDe,
 		gapsEn,
 		collapseFileList: true,
+		collapsePlaces: false,
 	});
 	if (collapsedSingle) return { de: [collapsedSingle.de], en: [collapsedSingle.en] };
+
+	const collapsedPlacesSingle = trySingleOverview({
+		ctxDe,
+		ctxEn,
+		othersDe,
+		othersEn,
+		gapsDe,
+		gapsEn,
+		collapseFileList: true,
+		collapsePlaces: true,
+	});
+	if (collapsedPlacesSingle) return { de: [collapsedPlacesSingle.de], en: [collapsedPlacesSingle.en] };
 
 	const deSecs = buildOverviewBlocksForLocale({
 		ctx: ctxDe,
 		otherFiles: othersDe,
 		externalGapsFiles: gapsDe,
 		collapseFileList: true,
+		collapsePlaces: true,
 	});
 	const enSecs = buildOverviewBlocksForLocale({
 		ctx: ctxEn,
 		otherFiles: othersEn,
 		externalGapsFiles: gapsEn,
 		collapseFileList: true,
+		collapsePlaces: true,
 	});
 	const bDe = copy.de.briefs;
 	const bEn = copy.en.briefs;

@@ -68,9 +68,9 @@ export const dataDe = {
 	apiLlmsDeDesc: "Kompakter Einstieg auf Deutsch für KI-Assistenten und Skripte mit allen Adressen und Regeln.",
 	apiLlmsEnDesc: "Kompakter Einstieg auf Englisch für KI-Assistenten und Skripte aus denselben Daten.",
 	apiRunningOnlyNote:
-		"Einzelne Rohzeilen über /v1/elections/{ars}/results liefert nur ein laufender Datenserver; für alle Rohdaten nutze direkt votes.csv oder votes.parquet oben auf dieser Seite.",
+		"Für vollständige Rohzeilen nutze direkt votes.csv oder votes.parquet oben auf dieser Seite; jede JSON-Adresse unten liegt statisch in dieser Veröffentlichung.",
 	apiRunningOnlyEmptyNote:
-		"Einzelne Rohzeilen über /v1/elections/{ars}/results liefert nur ein laufender Datenserver; in dieser Veröffentlichung nutzt du die festen JSON-Adressen unten oder die CSV-Tabellen direkt auf den Wahl-, Orts- und Verlaufsseiten.",
+		"In dieser Veröffentlichung nutzt du die festen JSON-Adressen unten oder die CSV-Tabellen direkt auf den Wahl-, Orts- und Verlaufsseiten.",
 	workedHeading: "Ein konkretes Beispiel",
 	workedLead:
 		"So holst du dir in zwei Schritten erst die Liste aller Wahlen und danach ein vollständiges Wahlergebnis:",

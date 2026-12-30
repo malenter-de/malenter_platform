@@ -87,6 +87,7 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 	];
 
 	const notes: string[] = [];
+	const missingRefReasonElections = new Map<string, string[]>();
 	const rows = series.points.map((pt) => {
 		const to = pt.turnout;
 		const lbl = pointLabel(pt);
@@ -158,9 +159,19 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 			}
 		}
 
+		const hasMissingRefsReason = refAreas.length > 0 && matchedRefs.length === 0 && Boolean(detail?.references_reason);
+		if (hasMissingRefsReason && detail?.references_reason) {
+			const reasonText = cleanBriefText(detail.references_reason[locale]);
+			if (reasonText) {
+				const list = missingRefReasonElections.get(reasonText) ?? [];
+				list.push(lbl);
+				missingRefReasonElections.set(reasonText, list);
+			}
+		}
+
 		const refCells = refAreas.map((ra) => {
 			const hit = matchedRefs.find((m) => m.ref.area.key === ra.key);
-			if (!hit) return refusedByArea.has(ra.key) ? b.notComparableCell : b.dash;
+			if (!hit) return refusedByArea.has(ra.key) || hasMissingRefsReason ? b.notComparableCell : b.dash;
 			const pct =
 				to.basis === "ballot_box"
 					? (hit.refContest.turnout.ballot_box_percent ?? null)
@@ -181,6 +192,10 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 			...refCells,
 		];
 	});
+
+	for (const [reason, elections] of missingRefReasonElections.entries()) {
+		notes.push(fill(b.turnoutRefMissingNote, { elections: elections.join(", "), reason }));
+	}
 
 	const refNotes = refAreas.map((r) => fill(b.refColumnNote, { area: r.name }));
 	return [

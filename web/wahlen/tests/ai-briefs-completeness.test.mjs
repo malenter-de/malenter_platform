@@ -206,9 +206,11 @@ function assertBriefsComplete(inputs, pair, label) {
 					`${label} (${locale}): place ${entry.slug} expected once, got ${matches.length}`,
 				);
 				const pText = matches[0].lines.join("\n");
+				const entitledLine = matches[0].lines[0] ?? "";
+				const districtsPart = entitledLine.split(locale === "de" ? "Wahlbezirke:" : "Polling districts:")[1] ?? "";
 				for (const u of entry.membership.at(-1)?.unit_numbers ?? []) {
 					assert.ok(
-						pText.includes(readableUnitNumber(u)),
+						districtsPart.includes(readableUnitNumber(u)),
 						`${label} (${locale}): place ${entry.slug} dropped district ${u}`,
 					);
 				}

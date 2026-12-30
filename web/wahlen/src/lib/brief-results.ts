@@ -243,24 +243,26 @@ export function renderKindBriefFiles(
 
 	const kindGaps = ctxDe.catalogue.gaps.filter((g) => g.kind === kind);
 	if (kindGaps.length > 0) {
-		let first = true;
-		for (const g of kindGaps) {
-			const makeGapLines = (locale: Locale, includeHeading: boolean): string[] => {
-				const b = copy[locale].briefs;
-				const bullet = `- ${fill(b.gapLine, {
-					kind: copy[locale].kinds[g.kind],
-					period: formatGapPeriod(g.from, g.to, locale),
-					missing: gapMissingLabel(g.kind, g.missing, locale),
-					note: cleanBriefText(g.note[locale]),
-				})}`;
-				return includeHeading ? [`## ${b.secGapsHeading}`, bullet] : [bullet];
-			};
-			blocks.push({
-				label: { de: copy.de.briefs.overviewSecGaps, en: copy.en.briefs.overviewSecGaps },
-				lines: { de: makeGapLines("de", first), en: makeGapLines("en", first) },
-			});
-			first = false;
-		}
+		const makeGapsBlock = (locale: Locale): string[] => {
+			const b = copy[locale].briefs;
+			return [
+				`## ${b.secGapsHeading}`,
+				...kindGaps.map(
+					(g) =>
+						`- ${fill(b.gapLine, {
+							kind: copy[locale].kinds[g.kind],
+							period: formatGapPeriod(g.from, g.to, locale),
+							missing: gapMissingLabel(g.kind, g.missing, locale),
+							note: cleanBriefText(g.note[locale]),
+						})}`,
+				),
+				"",
+			];
+		};
+		blocks.push({
+			label: { de: copy.de.briefs.overviewSecGaps, en: copy.en.briefs.overviewSecGaps },
+			lines: { de: makeGapsBlock("de"), en: makeGapsBlock("en") },
+		});
 	}
 
 	const makePrefix = (locale: Locale, history?: History): readonly string[] => {
@@ -290,15 +292,32 @@ export function renderKindBriefFiles(
 		},
 		splitStrategy: {
 			useYearRange: true,
-			formatDescription: (locale, _subset, partNum, totalParts, range) =>
-				fill(copy[locale].briefs.splitDescriptionYears, {
+			formatDescription: (locale, subset, partNum, totalParts, range) => {
+				const b = copy[locale].briefs;
+				const hasYears = subset.some((blk) => Boolean(blk.yearTag));
+				const hasGaps = subset.some((blk) => !blk.yearTag);
+				if (!hasYears) {
+					return fill(b.splitDescriptionKindGaps, {
+						kind: copy[locale].kinds[kind],
+						partNum: String(partNum),
+						total: String(totalParts),
+					});
+				}
+				const rangeLabel = hasGaps ? fill(b.splitYearsWithGaps, { range }) : range;
+				return fill(b.splitDescriptionYears, {
 					kind: copy[locale].kinds[kind],
-					range,
+					range: rangeLabel,
 					partNum: String(partNum),
 					total: String(totalParts),
-				}),
-			formatPromptLabel: (locale, _subset, range) =>
-				fill(copy[locale].briefs.splitPromptYears, { kind: copy[locale].kinds[kind], range }),
+				});
+			},
+			formatPromptLabel: (locale, subset, range) => {
+				const b = copy[locale].briefs;
+				const hasYears = subset.some((blk) => Boolean(blk.yearTag));
+				const hasGaps = subset.some((blk) => !blk.yearTag);
+				const labelRange = !hasYears ? b.overviewSecGaps : hasGaps ? fill(b.splitYearsWithGaps, { range }) : range;
+				return fill(b.splitPromptYears, { kind: copy[locale].kinds[kind], range: labelRange });
+			},
 		},
 	});
 }
@@ -343,7 +362,19 @@ function renderPlaceContestSection(params: {
 
 	const muniPool = placeContest.turnout.basis === "ballot_box" ? detail.ballot_box_result : detail.result;
 	const muniMatch = muniPool.find((c) => c.kind === placeContest.kind) ?? null;
-	const municipalityContest = muniMatch && muniMatch.turnout.basis === placeContest.turnout.basis ? muniMatch : null;
+	const allOptionsRefuseMuni =
+		placeContest.options.length > 0 &&
+		placeContest.options.every((opt) => {
+			const ag = opt.against?.find((a) => a.area_key === catalogue.area.ars);
+			return Boolean(ag && ag.share_percent === null && ag.reason);
+		});
+	const municipalityContest =
+		placeContest.turnout.basis !== "unknown" &&
+		!allOptionsRefuseMuni &&
+		muniMatch &&
+		muniMatch.turnout.basis === placeContest.turnout.basis
+			? muniMatch
+			: null;
 	const matchedRefs = resolveMatchingReferences(detail.references, placeContest);
 
 	lines.push(formatContestTurnoutLine({ contest: placeContest, detail, matchedRefs, locale }));
@@ -374,13 +405,23 @@ function renderPlaceContestSection(params: {
 		const votes = cleanBriefText(formatCount(opt.votes, locale));
 		const muniMatchOpt = muniByKey.get(optionLookupKey(opt));
 		const muniAgainst = opt.against?.find((a) => a.area_key === catalogue.area.ars);
-		const muniShareVal = muniAgainst?.share_percent ?? muniMatchOpt?.share_percent ?? null;
-		const muniVotesVal = muniMatchOpt?.votes ?? null;
+		const muniCell =
+			muniAgainst && muniAgainst.share_percent === null
+				? muniAgainst.reason
+					? b.notComparableCell
+					: b.dash
+				: cleanBriefText(
+						formatSharePercent(
+							muniAgainst ? muniAgainst.share_percent : (muniMatchOpt?.share_percent ?? null),
+							muniMatchOpt?.votes ?? null,
+							locale,
+						),
+					);
 		return [
 			name,
 			share,
 			votes,
-			...(muniCol ? [cleanBriefText(formatSharePercent(muniShareVal, muniVotesVal, locale))] : []),
+			...(muniCol ? [muniCell] : []),
 			...matchedRefs.map((m) => formatOptionReferenceCell(opt, m.ref.area.key, m.refContest, locale)),
 		];
 	});
@@ -394,12 +435,15 @@ function renderPlaceContestSection(params: {
 	if (matchedRefs.length === 0 && detail.references_reason) {
 		lines.push(cleanBriefText(detail.references_reason[locale]));
 	}
+	const muniAreaMap = new Map([[catalogue.area.ars, catalogue.area.name]]);
 	for (const agReason of collectAgainstReasons({
 		contest: placeContest,
 		detail,
 		matchedRefs,
 		areaName: placeResult.name,
 		locale,
+		extraAreas: muniAreaMap,
+		...(muniCol ? { matchedExtraAreas: muniAreaMap } : {}),
 	})) {
 		lines.push(agReason);
 	}

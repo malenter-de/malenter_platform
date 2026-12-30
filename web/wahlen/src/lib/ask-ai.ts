@@ -108,7 +108,7 @@ function fitPromptToLimit(
 
 	const indexByTopic = new Map<BriefTopicId, BriefFile>();
 	for (const f of allFiles) {
-		if (f.isIndex) indexByTopic.set(f.topic, f);
+		if (f.isIndex && !indexByTopic.has(f.topic)) indexByTopic.set(f.topic, f);
 	}
 
 	let working: readonly BriefFile[] = selected;

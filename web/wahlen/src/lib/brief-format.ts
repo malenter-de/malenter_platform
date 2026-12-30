@@ -327,12 +327,15 @@ export function formatOptionReferenceCell(
 	const dash = copy[locale].briefs.dash;
 	const ownShort = opt.printed_short ?? opt.printed_name;
 	const against = opt.against?.find((a) => a.area_key === areaKey);
+	if (against && against.share_percent === null) {
+		return against.reason ? copy[locale].briefs.notComparableCell : dash;
+	}
 	const direct = opt.party_key ? refContest.options.find((ro) => ro.party_key === opt.party_key) : undefined;
 	const aliasName = against?.name ?? direct?.printed_short ?? null;
 	const aliasOpt = aliasName ? refContest.options.find((ro) => ro.printed_short === aliasName) : undefined;
 	const share = against?.share_percent ?? direct?.share_percent ?? aliasOpt?.share_percent ?? null;
 	const votes = direct?.votes ?? aliasOpt?.votes ?? null;
-	if (share === null) return against?.reason ? copy[locale].briefs.notComparableCell : dash;
+	if (share === null) return dash;
 	const shareText = cleanBriefText(formatSharePercent(share, votes, locale));
 	return aliasName && aliasName !== ownShort ? `${shareText} (${aliasName})` : shareText;
 }
@@ -356,10 +359,14 @@ export function collectAgainstReasons(params: {
 	readonly matchedRefs: readonly { readonly ref: ElectionReference }[];
 	readonly areaName: string;
 	readonly locale: Locale;
+	readonly extraAreas?: ReadonlyMap<string, string>;
+	readonly matchedExtraAreas?: ReadonlyMap<string, string>;
 }): readonly string[] {
-	const { contest, detail, matchedRefs, areaName, locale } = params;
-	const matchedNames = new Map(matchedRefs.map((m) => [m.ref.area.key, m.ref.area.name[locale]]));
-	const allRefNames = new Map(detail.references.map((r) => [r.area.key, r.area.name[locale]]));
+	const { contest, detail, matchedRefs, areaName, locale, extraAreas, matchedExtraAreas } = params;
+	const matchedNames = new Map<string, string>(matchedRefs.map((m) => [m.ref.area.key, m.ref.area.name[locale]]));
+	for (const [k, v] of matchedExtraAreas ?? []) matchedNames.set(k, v);
+	const allRefNames = new Map<string, string>(detail.references.map((r) => [r.area.key, r.area.name[locale]]));
+	for (const [k, v] of extraAreas ?? []) allRefNames.set(k, v);
 	const out: string[] = [];
 	const seenUnmatched = new Set<string>();
 	const groupedMatched = new Map<

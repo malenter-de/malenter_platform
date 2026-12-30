@@ -325,7 +325,7 @@ export function buildBilingualSplittableFiles(params: {
 		outEn.push(renderChunkForLocale(ctxEn, subset, partNum, totalParts, true));
 	}
 
-	const makeIndex = (ctx: BriefLocaleCtx, chunks: readonly BriefFile[]): BriefFile => {
+	const makeSingleIndex = (ctx: BriefLocaleCtx, chunks: readonly BriefFile[], enforce: boolean): BriefFile => {
 		const b = copy[ctx.locale].briefs;
 		const extra = extraIndexLines?.[ctx.locale] ?? [];
 		const bodyLines = [
@@ -339,11 +339,126 @@ export function buildBilingualSplittableFiles(params: {
 			...chunks.map((c) => `- ${c.promptLabel}: ${briefAbsUrl(ctx.site, c.path)}`),
 			...(extra.length > 0 ? ["", ...extra] : []),
 		];
-		return wrapBriefFile(ctx, { topic, part: baseParts[ctx.locale], ...metas[ctx.locale], bodyLines, isIndex: true });
+		return wrapBriefFile(
+			ctx,
+			{ topic, part: baseParts[ctx.locale], ...metas[ctx.locale], bodyLines, isIndex: true },
+			enforce,
+		);
+	};
+
+	const singleIdxDe = makeSingleIndex(ctxDe, outDe, false);
+	const singleIdxEn = makeSingleIndex(ctxEn, outEn, false);
+	if (singleIdxDe.chars <= ctxDe.maxChars && singleIdxEn.chars <= ctxEn.maxChars) {
+		return {
+			de: [...outDe, singleIdxDe],
+			en: [...outEn, singleIdxEn],
+		};
+	}
+
+	// Paginate large split indexes (e.g. 90+ places) into aligned DE/EN sub-index
+	// files under a compact root index so neither the root nor any sub-index ever
+	// exceeds maxChars.
+	interface IndexEntry {
+		readonly partNum: number;
+		readonly deLine: string;
+		readonly enLine: string;
+	}
+	const entryNums: number[] = [];
+	const entries: IndexEntry[] = outDe.map((deChunk, idx) => ({
+		partNum: entryNums.push(0),
+		deLine: `- ${deChunk.promptLabel}: ${briefAbsUrl(ctxDe.site, deChunk.path)}`,
+		enLine: `- ${outEn[idx].promptLabel}: ${briefAbsUrl(ctxEn.site, outEn[idx].path)}`,
+	}));
+
+	const buildSubIndex = (
+		ctx: BriefLocaleCtx,
+		slice: readonly IndexEntry[],
+		subNum: number,
+		enforce: boolean,
+	): BriefFile => {
+		const b = copy[ctx.locale].briefs;
+		const meta = metas[ctx.locale];
+		const part = `${baseParts[ctx.locale]}-index-${subNum}`;
+		const title = fill(b.splitIndexPartTitle, { title: meta.title, partNum: String(subNum) });
+		const bodyLines = [
+			`## ${b.splitIndexHeading}`,
+			"",
+			fill(b.splitIndexIntro, {
+				count: formatCount(outDe.length, ctx.locale),
+				limit: formatCount(ctx.maxChars, ctx.locale),
+			}),
+			"",
+			...slice.map((e) => (ctx.locale === "de" ? e.deLine : e.enLine)),
+		];
+		return wrapBriefFile(
+			ctx,
+			{ topic, part, title, description: meta.description, promptLabel: title, bodyLines, isIndex: true },
+			enforce,
+		);
+	};
+
+	const subGroups: IndexEntry[][] = [];
+	const subNums: number[] = [];
+	let curEntries: IndexEntry[] = [];
+	for (const entry of entries) {
+		const trial = [...curEntries, entry];
+		const probeSub = [...subNums, 0].length;
+		const pDe = buildSubIndex(ctxDe, trial, probeSub, false);
+		const pEn = buildSubIndex(ctxEn, trial, probeSub, false);
+		if (curEntries.length > 0 && (pDe.chars > ctxDe.maxChars || pEn.chars > ctxEn.maxChars)) {
+			subGroups.push(curEntries);
+			subNums.push(0);
+			curEntries = [entry];
+		} else {
+			curEntries = trial;
+		}
+	}
+	if (curEntries.length > 0) subGroups.push(curEntries);
+
+	const subFilesDe: BriefFile[] = [];
+	const subFilesEn: BriefFile[] = [];
+	const rootLinesDe: string[] = [];
+	const rootLinesEn: string[] = [];
+	const emitSubNums: number[] = [];
+	for (const group of subGroups) {
+		const subNum = emitSubNums.push(0);
+		const fDe = buildSubIndex(ctxDe, group, subNum, true);
+		const fEn = buildSubIndex(ctxEn, group, subNum, true);
+		subFilesDe.push(fDe);
+		subFilesEn.push(fEn);
+		const first = String(group[0].partNum);
+		const last = String(group.at(-1)?.partNum ?? group[0].partNum);
+		rootLinesDe.push(
+			`- ${fill(copy.de.briefs.splitIndexPageEntry, { partNum: String(subNum), first, last })}: ${briefAbsUrl(ctxDe.site, fDe.path)}`,
+		);
+		rootLinesEn.push(
+			`- ${fill(copy.en.briefs.splitIndexPageEntry, { partNum: String(subNum), first, last })}: ${briefAbsUrl(ctxEn.site, fEn.path)}`,
+		);
+	}
+
+	const makeRootIndex = (ctx: BriefLocaleCtx, pageLines: readonly string[]): BriefFile => {
+		const b = copy[ctx.locale].briefs;
+		const extra = extraIndexLines?.[ctx.locale] ?? [];
+		const bodyLines = [
+			`## ${b.splitIndexHeading}`,
+			"",
+			fill(b.splitIndexIntro, {
+				count: formatCount(outDe.length, ctx.locale),
+				limit: formatCount(ctx.maxChars, ctx.locale),
+			}),
+			"",
+			...pageLines,
+			...(extra.length > 0 ? ["", ...extra] : []),
+		];
+		return wrapBriefFile(
+			ctx,
+			{ topic, part: baseParts[ctx.locale], ...metas[ctx.locale], bodyLines, isIndex: true },
+			true,
+		);
 	};
 
 	return {
-		de: [...outDe, makeIndex(ctxDe, outDe)],
-		en: [...outEn, makeIndex(ctxEn, outEn)],
+		de: [...outDe, makeRootIndex(ctxDe, rootLinesDe), ...subFilesDe],
+		en: [...outEn, makeRootIndex(ctxEn, rootLinesEn), ...subFilesEn],
 	};
 }
