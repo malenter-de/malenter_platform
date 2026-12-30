@@ -8,7 +8,12 @@ from typing import Any
 
 from election_files import ContestKind
 from wahlen._anomaly_texts import printed_sum_reason_for_missing_option
-from wahlen._glance_rules import LineBreakCode, previous_share_percent
+from wahlen._glance_rules import (
+    REASON_NO_VOTES_OR_ABSENT_BETWEEN,
+    REASON_PARTY_DID_NOT_STAND_BETWEEN,
+    LineBreakCode,
+    previous_share_percent,
+)
 from wahlen.math_rules import (
     REASON_FIRST_ELECTION,
     REASON_MISSING_CONTEST,
@@ -51,13 +56,15 @@ def classify_line_break(
     for_turnout: bool = False,
     contest_dates: frozenset[date] | None = None,
     declared_between: bool = False,
+    pooled_reason: BilingualText | None = None,
     area_name: str | None = None,
-) -> tuple[bool, BilingualText | None, LineBreakCode | None]:
+) -> tuple[bool, BilingualText | None, LineBreakCode | None, BilingualText | None]:
     """Decide whether two consecutive points join and classify any line interruption.
 
-    Returns ``(joined, break_reason, break_code)`` where ``break_code`` and
-    bilingual ``break_reason`` are both present when ``joined`` is ``False``
-    and both ``None`` when ``joined`` is ``True``.
+    Returns ``(joined, break_reason, break_code, break_text)`` where ``break_reason``
+    preserves the legacy contract text unchanged, while ``break_code`` and bilingual
+    ``break_text`` are always paired and semantically aligned whenever ``joined`` is
+    ``False`` (and both ``None`` when ``joined`` is ``True``).
     """
     prev_extra = (
         (prev.turnout_extra_refusal or prev.extra_refusal) if for_turnout else prev.extra_refusal
@@ -85,11 +92,11 @@ def classify_line_break(
     )
     if refusal is not None:
         reason, code = refusal
-        return False, reason, code
+        return False, reason, code, reason
 
     unres_reason = _unresolved_between(unresolved_dates, prev.election_date, curr.election_date)
     if unres_reason is not None:
-        return False, unres_reason, "missing_election"
+        return False, unres_reason, "missing_election", unres_reason
 
     intervening = [d for d in all_dates_of_kind if prev.election_date < d < curr.election_date]
     if intervening:
@@ -99,15 +106,16 @@ def classify_line_break(
             else None
         )
         break_reason = zero_reason if zero_reason is not None else REASON_MISSING_ELECTION_BETWEEN
-        if (
-            not for_turnout
-            and contest_dates is not None
-            and all(d in contest_dates for d in intervening)
-        ):
-            return False, break_reason, "party_did_not_stand"
-        return False, break_reason, "missing_election"
+        if for_turnout or contest_dates is None or not all(d in contest_dates for d in intervening):
+            return False, break_reason, "missing_election", break_reason
+        if pooled_reason is not None:
+            return False, break_reason, "pooled_in_group", pooled_reason
+        if declared_between:
+            text = zero_reason if zero_reason is not None else REASON_NO_VOTES_OR_ABSENT_BETWEEN
+            return False, break_reason, "no_votes_or_absent", text
+        return False, break_reason, "party_did_not_stand", REASON_PARTY_DID_NOT_STAND_BETWEEN
 
-    return True, None, None
+    return True, None, None, None
 
 
 def join_decision(
@@ -125,7 +133,7 @@ def join_decision(
     for_turnout: bool = False,
 ) -> tuple[bool, BilingualText | None]:
     """Decide whether two consecutive series points may be joined with a line."""
-    joined, break_reason, _ = classify_line_break(
+    joined, break_reason, _, _ = classify_line_break(
         prev=prev,
         curr=curr,
         prev_basis=prev_basis,
@@ -141,6 +149,11 @@ def join_decision(
     return joined, break_reason
 
 
+_OWN_PROPAGATED_CODES: frozenset[LineBreakCode] = frozenset(
+    {"different_basis", "figure_withheld", "place_break", "missing_election"}
+)
+
+
 def reconcile_reference_breaks(
     series: Sequence[dict[str, Any]],
     *,
@@ -148,8 +161,9 @@ def reconcile_reference_breaks(
     own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None,
     own_break_codes: Mapping[tuple[str, ContestKind, str], LineBreakCode | None] | None,
     fallback_reason: BilingualText,
+    own_break_texts: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None = None,
 ) -> None:
-    """Align generic missing-entry breaks in ``ReferenceSeries`` with the own area's breaks."""
+    """Align generic missing-entry breaks in ``ReferenceSeries`` with reference and own area state."""
     missing_dict = REASON_MISSING_ELECTION_BETWEEN.to_dict()
     fallback_dict = fallback_reason.to_dict()
     for s in series:
@@ -171,15 +185,28 @@ def reconcile_reference_breaks(
                     if own_break_codes is not None
                     else None
                 )
+                own_text = (
+                    own_break_texts.get((p_key, c_kind, slug))
+                    if own_break_texts is not None
+                    else None
+                )
+                ref_has_votes_between = any(prev_dt < d < curr_dt for d in pair_dates)
+                # Preserve legacy break_reason identically; classify break_code/break_text truthfully.
                 if own_reason is not None and own_reason != missing_dict:
                     pt["break_reason"] = own_reason
-                    if own_code is not None:
-                        pt["break_code"] = own_code
-                elif own_code == "party_did_not_stand":
-                    pt["break_code"] = own_code
-                elif any(prev_dt < d < curr_dt for d in pair_dates):
+                elif ref_has_votes_between:
                     pt["break_reason"] = fallback_dict
-                    pt["break_code"] = "missing_election"
+
+                if ref_has_votes_between:
+                    pt["break_code"] = "omitted_to_match_area"
+                    pt["break_text"] = fallback_dict
+                elif (
+                    own_reason is not None
+                    and own_reason != missing_dict
+                    and own_code in _OWN_PROPAGATED_CODES
+                ):
+                    pt["break_code"] = own_code
+                    pt["break_text"] = own_text if own_text is not None else own_reason
             prev_dt = curr_dt
 
 

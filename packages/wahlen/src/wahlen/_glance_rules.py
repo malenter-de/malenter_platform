@@ -67,6 +67,14 @@ REASON_PLACE_MISSING_FIGURE = BilingualText(
     de="In diesem Ort fehlt eine Angabe zur Berechnung des Anteils.",
     en="A figure needed to calculate the share is missing in this place.",
 )
+REASON_PARTY_DID_NOT_STAND_BETWEEN = BilingualText(
+    de="Trat in mindestens einer Wahl dazwischen nicht an.",
+    en="Did not stand in at least one intervening election.",
+)
+REASON_NO_VOTES_OR_ABSENT_BETWEEN = BilingualText(
+    de="In mindestens einer Wahl dazwischen keine Stimmen hier oder nicht angetreten.",
+    en="No votes here in an intervening election, or did not stand.",
+)
 
 
 def round_whole_percent(numerator: int | None, denominator: int | None) -> int | None:
@@ -186,7 +194,9 @@ def party_stood_in_latest(
 __all__ = [
     "PARTY_SERIES_CONTESTS",
     "REASON_NO_COMPARABLE_OPTIONS",
+    "REASON_NO_VOTES_OR_ABSENT_BETWEEN",
     "REASON_OPTION_NOT_IN_PLACE",
+    "REASON_PARTY_DID_NOT_STAND_BETWEEN",
     "REASON_PLACES_DIFFERENT_BASIS",
     "REASON_PLACES_SINGLE_PLACE",
     "REASON_PLACES_UNKNOWN_BASIS",

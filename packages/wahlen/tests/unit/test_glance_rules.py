@@ -160,7 +160,7 @@ def test_classify_line_break_all_codes() -> None:
     s3 = SeriesElectionSlice("e3", "federal", date(2021, 9, 26), "all", "second_vote", {}, {})
     s4 = SeriesElectionSlice("e4", "federal", date(2025, 2, 23), "all", "second_vote", {}, {})
 
-    joined, reason, code = classify_line_break(
+    joined, reason, code, text = classify_line_break(
         prev=s1,
         curr=s2,
         prev_basis="without_postal",
@@ -171,9 +171,9 @@ def test_classify_line_break_all_codes() -> None:
         place_break=None,
     )
     assert (joined, code) == (False, "different_basis")
-    assert reason is not None
+    assert reason is not None and text == reason
 
-    joined, reason, code = classify_line_break(
+    joined, reason, code, text = classify_line_break(
         prev=s2,
         curr=s4,
         prev_basis="all",
@@ -186,9 +186,9 @@ def test_classify_line_break_all_codes() -> None:
         contest_dates=frozenset({s2.election_date, s3.election_date, s4.election_date}),
     )
     assert (joined, code) == (False, "party_did_not_stand")
-    assert reason is not None
+    assert reason is not None and text is not None and "Did not stand" in text.en
 
-    joined, reason, code = classify_line_break(
+    joined, reason, code, text = classify_line_break(
         prev=s2,
         curr=s4,
         prev_basis="all",
@@ -201,12 +201,12 @@ def test_classify_line_break_all_codes() -> None:
         contest_dates=frozenset({s2.election_date, s4.election_date}),
     )
     assert (joined, code) == (False, "missing_election")
-    assert reason is not None
+    assert reason is not None and text == reason
 
     gap = GapDef(
         "federal", date(2019, 1, 1), date(2019, 12, 31), "everything", BilingualText("Lücke", "Gap")
     )
-    joined, reason, code = classify_line_break(
+    joined, reason, code, text = classify_line_break(
         prev=s2,
         curr=s3,
         prev_basis="all",
@@ -218,10 +218,10 @@ def test_classify_line_break_all_codes() -> None:
         contest="second_vote",
     )
     assert (joined, code) == (False, "missing_election")
-    assert reason == gap.note
+    assert reason == gap.note and text == gap.note
 
     p_break = BilingualText("Zuschnitt geändert.", "Boundaries redrawn.")
-    joined, reason, code = classify_line_break(
+    joined, reason, code, text = classify_line_break(
         prev=s2,
         curr=s3,
         prev_basis="ballot_box",
@@ -233,9 +233,9 @@ def test_classify_line_break_all_codes() -> None:
         place_level=True,
     )
     assert (joined, code) == (False, "place_break")
-    assert reason == p_break
+    assert reason == p_break and text == p_break
 
-    joined, reason, code = classify_line_break(
+    joined, reason, code, text = classify_line_break(
         prev=s2,
         curr=s3,
         prev_basis="all",
@@ -245,7 +245,7 @@ def test_classify_line_break_all_codes() -> None:
         unresolved_dates=(),
         place_break=None,
     )
-    assert (joined, reason, code) == (True, None, None)
+    assert (joined, reason, code, text) == (True, None, None, None)
 
 
 def test_evaluate_places_shared_basis_and_rank_places_for_option_ties_and_missing() -> None:
@@ -510,7 +510,7 @@ def test_withheld_turnout_is_coded_figure_withheld() -> None:
     )
     s3 = SeriesElectionSlice("e3", "federal", date(2025, 2, 23), "all", "second_vote", {}, {})
 
-    joined, reason, code = classify_line_break(
+    joined, reason, code, text = classify_line_break(
         prev=s1,
         curr=s2_turnout,
         prev_basis="all",
@@ -524,8 +524,9 @@ def test_withheld_turnout_is_coded_figure_withheld() -> None:
     assert joined is False
     assert reason == REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
     assert code == "figure_withheld"
+    assert text == reason
 
-    joined_prev, reason_prev, code_prev = classify_line_break(
+    joined_prev, reason_prev, code_prev, text_prev = classify_line_break(
         prev=s2_turnout,
         curr=s3,
         prev_basis="all",
@@ -537,7 +538,7 @@ def test_withheld_turnout_is_coded_figure_withheld() -> None:
         for_turnout=True,
     )
     assert joined_prev is False
-    assert reason_prev is not None
+    assert reason_prev is not None and text_prev == reason_prev
     assert code_prev == "figure_withheld"
 
     s2_other = SeriesElectionSlice(
@@ -550,7 +551,7 @@ def test_withheld_turnout_is_coded_figure_withheld() -> None:
         {},
         extra_refusal=REASON_OTHER_MUNICIPALITY_POSTAL,
     )
-    _, _, code_other = classify_line_break(
+    _, _, code_other, _ = classify_line_break(
         prev=s1,
         curr=s2_other,
         prev_basis="all",
@@ -572,7 +573,7 @@ def test_withheld_turnout_is_coded_figure_withheld() -> None:
         {},
         extra_refusal=REASON_POSTAL_IN_BALLOT_BOX,
     )
-    _, _, code_postal_bb = classify_line_break(
+    _, _, code_postal_bb, _ = classify_line_break(
         prev=s1,
         curr=s2_postal_bb,
         prev_basis="ballot_box",

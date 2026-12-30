@@ -19,8 +19,11 @@ LineBreakCode = Literal[
     "different_basis",
     "figure_withheld",
     "missing_election",
+    "no_votes_or_absent",
+    "omitted_to_match_area",
     "party_did_not_stand",
     "place_break",
+    "pooled_in_group",
 ]
 
 REASON_DIFFERENT_BASIS = BilingualText(

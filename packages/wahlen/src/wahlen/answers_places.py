@@ -276,6 +276,11 @@ def build_get_place(
             for s in place_series
             for p in s["points"]
         }
+        own_break_texts = {
+            (s["party"]["key"], s["contest"], p["election"]): p.get("break_text")
+            for s in place_series
+            for p in s["points"]
+        }
         matched_pairs = [
             (pe, matched)
             for pe in of_kind
@@ -302,6 +307,7 @@ def build_get_place(
                 allowed_points=allowed_points,
                 own_break_reasons=own_break_reasons,
                 own_break_codes=own_break_codes,
+                own_break_texts=own_break_texts,
                 latest_election_by_contest=latest_by_contest,
                 standing_in_latest_by_contest={
                     c_kind: frozenset(

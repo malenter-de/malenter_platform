@@ -14,6 +14,7 @@ from datetime import date
 from typing import Any
 
 from election_files import ContestKind, ElectionKind, OptionKind
+from wahlen._anomaly_texts import intervening_sum_reason_for_missing_option
 from wahlen._answers_series_cmp import classify_line_break as _classify_line_break
 from wahlen._answers_series_cmp import series_point_comparison as _series_point_comparison
 from wahlen._glance_rules import (
@@ -137,18 +138,35 @@ def build_party_series(
                 joined = False
                 break_reason: BilingualText | None = None
                 break_code: str | None = None
+                break_text: BilingualText | None = None
             else:
                 p_break = (
                     place_break_lookup.get((prev_slice.slug, sl.slug))
                     if place_break_lookup is not None
                     else sl.place_break_from_prev
                 )
-                declared_between = any(
-                    p_key in mid.declared_party_keys_by_contest.get(c_kind, frozenset())
+                mid_slices = [
+                    mid
                     for mid in ordered
                     if prev_slice.election_date < mid.election_date < sl.election_date
+                ]
+                declared_between = any(
+                    p_key in mid.declared_party_keys_by_contest.get(c_kind, frozenset())
+                    for mid in mid_slices
                 )
-                joined, break_reason, break_code = _classify_line_break(
+                pooled_reason: BilingualText | None = None
+                for mid in mid_slices:
+                    if p_key in mid.declared_party_keys_by_contest.get(c_kind, frozenset()):
+                        continue
+                    found_sum = intervening_sum_reason_for_missing_option(
+                        mid.group_options_by_contest.get(c_kind, ()),
+                        party_kind=party.kind,
+                        option_kind=entry.option_kind,
+                    )
+                    if found_sum is not None:
+                        pooled_reason = found_sum
+                        break
+                joined, break_reason, break_code, break_text = _classify_line_break(
                     prev=prev_slice,
                     curr=sl,
                     prev_basis=prev_slice.contest_basis(c_kind),
@@ -161,6 +179,7 @@ def build_party_series(
                     contest=c_kind,
                     contest_dates=c_dates,
                     declared_between=declared_between,
+                    pooled_reason=pooled_reason,
                     area_name=area_name,
                 )
             shares.append(entry.share_percent)
@@ -203,6 +222,8 @@ def build_party_series(
             pt["joined"] = joined
             if break_code is not None:
                 pt["break_code"] = break_code
+                if break_text is not None:
+                    pt["break_text"] = break_text.to_dict()
             pt["break_reason"] = None if break_reason is None else break_reason.to_dict()
             points.append(pt)
             prev_slice = sl
@@ -252,6 +273,7 @@ def build_turnout_series(
             joined = False
             break_reason: BilingualText | None = None
             break_code: str | None = None
+            break_text: BilingualText | None = None
         else:
             p_break = (
                 place_break_lookup.get((prev_slice.slug, sl.slug))
@@ -259,7 +281,7 @@ def build_turnout_series(
                 else sl.place_break_from_prev
             )
             prev_lead = prev_slice.leading_contest
-            joined, break_reason, break_code = _classify_line_break(
+            joined, break_reason, break_code, break_text = _classify_line_break(
                 prev=prev_slice,
                 curr=sl,
                 prev_basis=(
@@ -285,6 +307,8 @@ def build_turnout_series(
         }
         if break_code is not None:
             t_pt["break_code"] = break_code
+            if break_text is not None:
+                t_pt["break_text"] = break_text.to_dict()
         points.append(t_pt)
         prev_slice = sl
 
@@ -507,6 +531,11 @@ def build_history_payload(
         for s in main_series
         for p in s["points"]
     }
+    own_break_texts = {
+        (s["party"]["key"], s["contest"], p["election"]): p.get("break_text")
+        for s in main_series
+        for p in s["points"]
+    }
     latest_by_contest = derive_latest_election_by_contest(slices)
     ref_areas = collect_ref_areas([pe.references for pe in of_kind if pe.result_contests])
     ref_series_out = [
@@ -529,6 +558,7 @@ def build_history_payload(
             allowed_points=allowed_points,
             own_break_reasons=own_break_reasons,
             own_break_codes=own_break_codes,
+            own_break_texts=own_break_texts,
             latest_election_by_contest=latest_by_contest,
             gaps=kind_gaps,
             contest_map=contest_map,

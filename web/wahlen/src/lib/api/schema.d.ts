@@ -311,10 +311,18 @@ export interface components {
 		 */
 		SeriesBasis: "all" | "ballot_box" | "postal" | "without_postal" | "unknown" | "mixed";
 		/**
-		 * @description Machine-readable cause of an interruption between two consecutive points of a line: `different_basis` (different, unknown or incompatible counting basis), `figure_withheld` (a source anomaly caused turnout or shares to be withheld), `missing_election` (declared gap, unresolved place election, or missing election/contest between the points), `party_did_not_stand` (intervening election(s) exist for this contest without this party), or `place_break` (district/place composition changed or a ballot box was counted with another).
+		 * @description Machine-readable cause of an interruption between two consecutive points of a line (always paired with the bilingual `break_text`): `different_basis` (different, unknown or incompatible counting basis), `figure_withheld` (a source anomaly caused turnout or shares to be withheld), `missing_election` (declared gap, unresolved place election, or an intervening election lacks this contest), `party_did_not_stand` (every intervening election has this contest with no votes, no zero-vote column and no pooled sum row for this option), `no_votes_or_absent` (at least one intervening election printed this option with zero votes in this area, so zero votes and not standing cannot be told apart), `pooled_in_group` (at least one intervening election pooled options of this kind into a combined sum row), `omitted_to_match_area` (reference line omitted a point where the reference area has votes solely to match the municipality or place points), or `place_break` (district/place composition changed or a ballot box was counted with another).
 		 * @enum {string}
 		 */
-		LineBreakCode: "different_basis" | "figure_withheld" | "missing_election" | "party_did_not_stand" | "place_break";
+		LineBreakCode:
+			| "different_basis"
+			| "figure_withheld"
+			| "missing_election"
+			| "no_votes_or_absent"
+			| "omitted_to_match_area"
+			| "party_did_not_stand"
+			| "place_break"
+			| "pooled_in_group";
 		ElectionRef: {
 			slug: string;
 			kind: components["schemas"]["ElectionKind"];
@@ -804,8 +812,10 @@ export interface components {
 			comparison?: components["schemas"]["Comparison"];
 			/** @description Whether a line may join it to the point before. */
 			joined: boolean;
-			/** @description Machine-readable cause of a line interruption before this point (paired with `break_reason`); present whenever `joined` is false after the first point, omitted otherwise. */
+			/** @description Machine-readable cause of a line interruption before this point (paired with `break_text`); present whenever `joined` is false after the first point, omitted otherwise. */
 			break_code?: components["schemas"]["LineBreakCode"];
+			/** @description Bilingual explanation matching `break_code`; present whenever `break_code` is present, omitted otherwise. */
+			break_text?: components["schemas"]["Text"];
 			break_reason: components["schemas"]["Text"] | null;
 		};
 		PartySeries: {
@@ -839,8 +849,10 @@ export interface components {
 				/** @description Exact `voters / entitled * 100` rounded once half up to a whole number; null whenever turnout is not stated with postal votes. */
 				turnout_of_100?: number | null;
 				joined: boolean;
-				/** @description Machine-readable cause of a line interruption before this point (paired with `break_reason`); present whenever `joined` is false after the first point, omitted otherwise. */
+				/** @description Machine-readable cause of a line interruption before this point (paired with `break_text`); present whenever `joined` is false after the first point, omitted otherwise. */
 				break_code?: components["schemas"]["LineBreakCode"];
+				/** @description Bilingual explanation matching `break_code`; present whenever `break_code` is present, omitted otherwise. */
+				break_text?: components["schemas"]["Text"];
 				break_reason: components["schemas"]["Text"] | null;
 			}[];
 		};
