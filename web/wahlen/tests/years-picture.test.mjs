@@ -103,7 +103,6 @@ test("gaps longer than 12 years are shortened and hatched, and lines never cross
 	assert.equal(layout.shortenedGaps.length, 1, "Only the 25-year gap (1954->1979) exceeds 12 years");
 	assert.equal(layout.shortenedGaps[0].fromYear, "1954");
 	assert.equal(layout.shortenedGaps[0].toYear, "1979");
-	assert.equal(layout.shortenedGaps[0].yearsText, "25");
 	assert.ok(
 		layout.shortenedGaps[0].widthPct > 0 && layout.shortenedGaps[0].widthPct < 35,
 		`Shortened 25-year gap should take < 35% width, got ${layout.shortenedGaps[0].widthPct}%`,

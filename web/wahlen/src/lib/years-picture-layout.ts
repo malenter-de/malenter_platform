@@ -41,8 +41,6 @@ export interface YearsLayoutShortenedGap {
 	readonly widthPct: number;
 	readonly fromYear: string;
 	readonly toYear: string;
-	readonly years: number;
-	readonly yearsText: string;
 }
 
 export interface YearsLayoutDot {
@@ -308,7 +306,7 @@ export function computeYearsPictureLayout(
 	// Build visual X positions, compressing gaps > 12 years and recording hatched regions.
 	const times = slots.map((s) => parseIsoDateUtc(s.date));
 	const visualPos: number[] = [];
-	const rawShortened: { prevIdx: number; nextIdx: number; fromYear: string; toYear: string; years: number }[] = [];
+	const rawShortened: { prevIdx: number; nextIdx: number; fromYear: string; toYear: string }[] = [];
 
 	for (let i = 0; i < slots.length; i++) {
 		if (i === 0) {
@@ -318,15 +316,11 @@ export function computeYearsPictureLayout(
 		const diffYears = (times[i] - times[i - 1]) / MS_PER_YEAR;
 		if (diffYears > SHORTEN_THRESHOLD_YEARS) {
 			visualPos.push(visualPos[i - 1] + SHORTENED_VISUAL_YEARS);
-			const y0 = Number.parseInt(slots[i - 1].year, 10);
-			const y1 = Number.parseInt(slots[i].year, 10);
-			const gapYears = !Number.isNaN(y0) && !Number.isNaN(y1) ? Math.max(1, y1 - y0) : Math.round(diffYears);
 			rawShortened.push({
 				prevIdx: i - 1,
 				nextIdx: i,
 				fromYear: slots[i - 1].year,
 				toYear: slots[i].year,
-				years: gapYears,
 			});
 		} else {
 			visualPos.push(visualPos[i - 1] + Math.max(0.25, diffYears));
@@ -353,8 +347,6 @@ export function computeYearsPictureLayout(
 			widthPct,
 			fromYear: g.fromYear,
 			toYear: g.toYear,
-			years: g.years,
-			yearsText: `${g.years}`,
 		};
 	});
 

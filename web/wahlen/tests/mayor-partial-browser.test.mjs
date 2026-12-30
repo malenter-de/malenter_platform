@@ -584,7 +584,7 @@ test("review_1 H2: candidate-only kind with one election shows candidate shares,
 
 		const enHtml = await readFile(path.join(outDir, "en/history/mayor/index.html"), "utf8");
 		assert.match(enHtml, /So far there are figures for one election\./, "H2 EN: single-election sentence required");
-		assert.match(enHtml, /60\.0\u00A0%/, "H2 EN: candidate share required");
+		assert.match(enHtml, /60\.0%/, "H2 EN: candidate share required");
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}

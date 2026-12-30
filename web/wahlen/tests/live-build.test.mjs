@@ -58,25 +58,25 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 	);
 	assert.ok(
 		htaccess.includes(
-			"RewriteRule ^verlauf/bundestag/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /verlauf/bundestag/#alle-$1 [R=301,NE,L]",
+			"RewriteRule ^verlauf/bundestag/(?!(?:erststimme|zweitstimme|ergebnis)/?$)([a-z0-9-]+)/?$ /verlauf/bundestag/#alle-$1 [R=301,NE,L]",
 		),
 		"Missing 301 NE redirect for /verlauf/bundestag/<year>/",
 	);
 	assert.ok(
 		htaccess.includes(
-			"RewriteRule ^verlauf/bundestag/(erststimme|zweitstimme|ergebnis)/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /verlauf/bundestag/$1/#alle-$2 [R=301,NE,L]",
+			"RewriteRule ^verlauf/bundestag/(erststimme|zweitstimme|ergebnis)/([a-z0-9-]+)/?$ /verlauf/bundestag/$1/#alle-$2 [R=301,NE,L]",
 		),
 		"Missing 301 NE redirect for /verlauf/bundestag/<contest>/<year>/",
 	);
 	assert.ok(
 		htaccess.includes(
-			"RewriteRule ^en/history/federal/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /en/history/federal/#all-$1 [R=301,NE,L]",
+			"RewriteRule ^en/history/federal/(?!(?:first-vote|second-vote|result)/?$)([a-z0-9-]+)/?$ /en/history/federal/#all-$1 [R=301,NE,L]",
 		),
 		"Missing 301 NE redirect for /en/history/federal/<year>/",
 	);
 	assert.ok(
 		htaccess.includes(
-			"RewriteRule ^en/history/federal/(first-vote|second-vote|result)/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /en/history/federal/$1/#all-$2 [R=301,NE,L]",
+			"RewriteRule ^en/history/federal/(first-vote|second-vote|result)/([a-z0-9-]+)/?$ /en/history/federal/$1/#all-$2 [R=301,NE,L]",
 		),
 		"Missing 301 NE redirect for /en/history/federal/<contest>/<year>/",
 	);

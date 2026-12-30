@@ -15,7 +15,7 @@ import type {
 	TurnoutSeries,
 } from "./api/client.ts";
 import type { MarkerShape } from "./chart-types.ts";
-import { formatCount, formatPercent, isoYear } from "./format.ts";
+import { formatCount, formatIsoDate, formatPercent, isoYear } from "./format.ts";
 import { TURNOUT_KIND_COLOUR_CLASS } from "./party-colours.ts";
 import { electionPath, isReferendumKind, KIND_SLUGS } from "./routes.ts";
 import { joinList } from "./sentence-format.ts";
@@ -106,7 +106,8 @@ export function buildTurnoutYearsModel(params: {
 	if (activeSeries.length === 0) return null;
 
 	// Determine whether any single kind has two full-turnout points in the same calendar year.
-	let hasSameKindSameYear = false;
+	// Collect calendar years where any single kind held multiple full-turnout elections (e.g. a run-off).
+	const collidingYears = new Set<string>();
 	const fullDates: string[] = [];
 	for (const s of activeSeries) {
 		const seenYears = new Set<string>();
@@ -114,15 +115,15 @@ export function buildTurnoutYearsModel(params: {
 			if (pt.turnout.basis !== "all" || pt.turnout.turnout_percent === null) continue;
 			fullDates.push(pt.date);
 			const y = isoYear(pt.date);
-			if (seenYears.has(y)) hasSameKindSameYear = true;
+			if (seenYears.has(y)) collidingYears.add(y);
 			else seenYears.add(y);
 		}
 	}
 	const sortedFullDates = sortDatesChronologically(fullDates);
 	if (sortedFullDates.length === 0) return null;
 
-	// Group slots by calendar year (unless one kind held two full-turnout elections in the same year).
-	const slotKeyForDate = (date: string): string => (hasSameKindSameYear ? date : isoYear(date));
+	// Group slots by calendar year; split by date only in calendar years that actually collide.
+	const slotKeyForDate = (date: string): string => (collidingYears.has(isoYear(date)) ? date : isoYear(date));
 	const slots: YearsSlotInput[] = [];
 	const seenSlotKeys = new Set<string>();
 	for (const date of sortedFullDates) {
@@ -135,12 +136,13 @@ export function buildTurnoutYearsModel(params: {
 			yearToken: key,
 			date,
 			year,
-			label: hasSameKindSameYear ? date : year,
+			label: collidingYears.has(year) ? formatIsoDate(date, locale) : year,
 		});
 	}
 
 	const refAreasSeen = new Map<string, { readonly areaKey: string; readonly areaName: string }>();
-	const rowsBySlot = new Map<string, YearsReadingRow[]>();
+	type TurnoutRowWithRef = YearsReadingRow & { readonly referenceAreaName: string | null };
+	const rowsBySlot = new Map<string, TurnoutRowWithRef[]>();
 	for (const sl of slots) rowsBySlot.set(sl.key, []);
 
 	const breakAcc = new Map<string, { period: string; labels: string[]; text: string }>();
@@ -227,6 +229,7 @@ export function buildTurnoutYearsModel(params: {
 				secondaryText: formatCount(pt.turnout.voters, locale),
 				referenceText: firstRef ? formatPercent(firstRef.value, locale) : null,
 				referenceAlias: null,
+				referenceAreaName: firstRef ? firstRef.areaName : null,
 				rawShare: val,
 			});
 		}
@@ -259,16 +262,18 @@ export function buildTurnoutYearsModel(params: {
 		};
 	});
 
-	const primaryRefArea = [...refAreasSeen.values()][0] ?? null;
-
 	const readings: YearsReadingModel[] = slots.map((slot) => {
 		const rows = rowsBySlot.get(slot.key) ?? [];
-		const hasAnyRefInSlot = rows.some((r) => r.referenceText !== null);
+		const slotRefNames = [...new Set(rows.map((r) => r.referenceAreaName).filter((n): n is string => n !== null))];
+		const hasAnyRefInSlot = slotRefNames.length > 0;
+		const hasMultiRefInSlot = slotRefNames.length > 1;
+		const colReference = hasMultiRefInSlot ? tr.colReference : (slotRefNames[0] ?? null);
 		const summaryParts = rows.map((r) => `${r.label} ${r.shareText}`);
 		const ariaLabel = summaryParts.length > 0 ? `${slot.label}: ${summaryParts.join(", ")}` : slot.label;
-		const normalizedRows: YearsReadingRow[] = rows.map((r) => ({
+		const normalizedRows: YearsReadingRow[] = rows.map(({ referenceAreaName, ...r }) => ({
 			...r,
 			referenceText: hasAnyRefInSlot ? (r.referenceText ?? "–") : null,
+			referenceAlias: hasMultiRefInSlot && r.referenceText !== null ? referenceAreaName : null,
 		}));
 		return {
 			slotKey: slot.key,
@@ -279,7 +284,7 @@ export function buildTurnoutYearsModel(params: {
 			colOwn: t.turnout.colTurnout,
 			colChange: null,
 			colSecondary: t.turnout.colVoters,
-			colReference: hasAnyRefInSlot && primaryRefArea ? primaryRefArea.areaName : null,
+			colReference,
 			rows: normalizedRows,
 			detailHref: null,
 			detailLabel: null,

@@ -104,10 +104,11 @@ export const findingsDe = {
 		gapsFoldSummary: "Warum hat die Linie Lücken?",
 		gapsFoldLead:
 			"Eine Linie endet, sobald zwei Wahlen nicht auf derselben Grundlage beruhen oder eine Wahl dazwischen fehlt.",
-		shortenedGapNote: "Der schraffierte Bereich kürzt {years} Jahre ohne Zahlen ab.",
+		shortenedGapNote: "Der schraffierte Bereich verkürzt diesen Zeitraum ohne Zahlen.",
 		periodRange: "{from} bis {to}",
 		colSinceYear: "seit {year}",
 		colChange: "Veränderung",
+		colReference: "Vergleich",
 		readingTurnout: "{percent} haben gewählt",
 		readingBallotBoxTurnout: "{percent} im Wahllokal",
 		readingBallotBoxOnly: "nur im Wahllokal gezählt",

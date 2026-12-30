@@ -160,7 +160,7 @@ const showInteractiveControls = !yearsModel.isSingleElection && yearsModel.serie
 				</p>
 			)}
 
-			{yearsModel.series.length > 0 ? (
+			{yearsModel.series.length > 0 || yearsModel.readings.some((r) => r.rows.length > 0) ? (
 				<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
 			) : (
 				<>

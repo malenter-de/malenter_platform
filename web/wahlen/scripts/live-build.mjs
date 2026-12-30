@@ -198,16 +198,16 @@ export function buildWahlenRouteRedirects({ publishedKinds, latestKind }) {
 		rules.push(`RewriteRule ^en/elections/${slugs.en}/?$ ${enTarget} [R=301,L]`);
 		if (isPublished) {
 			rules.push(
-				`RewriteRule ^verlauf/${slugs.de}/(erststimme|zweitstimme|ergebnis)/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /verlauf/${slugs.de}/$1/#alle-$2 [R=301,NE,L]`,
+				`RewriteRule ^verlauf/${slugs.de}/(erststimme|zweitstimme|ergebnis)/([a-z0-9-]+)/?$ /verlauf/${slugs.de}/$1/#alle-$2 [R=301,NE,L]`,
 			);
 			rules.push(
-				`RewriteRule ^verlauf/${slugs.de}/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /verlauf/${slugs.de}/#alle-$1 [R=301,NE,L]`,
+				`RewriteRule ^verlauf/${slugs.de}/(?!(?:erststimme|zweitstimme|ergebnis)/?$)([a-z0-9-]+)/?$ /verlauf/${slugs.de}/#alle-$1 [R=301,NE,L]`,
 			);
 			rules.push(
-				`RewriteRule ^en/history/${slugs.en}/(first-vote|second-vote|result)/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /en/history/${slugs.en}/$1/#all-$2 [R=301,NE,L]`,
+				`RewriteRule ^en/history/${slugs.en}/(first-vote|second-vote|result)/([a-z0-9-]+)/?$ /en/history/${slugs.en}/$1/#all-$2 [R=301,NE,L]`,
 			);
 			rules.push(
-				`RewriteRule ^en/history/${slugs.en}/([0-9]{4}|[a-z0-9-]+-[0-9]{4})/?$ /en/history/${slugs.en}/#all-$1 [R=301,NE,L]`,
+				`RewriteRule ^en/history/${slugs.en}/(?!(?:first-vote|second-vote|result)/?$)([a-z0-9-]+)/?$ /en/history/${slugs.en}/#all-$1 [R=301,NE,L]`,
 			);
 		}
 	}

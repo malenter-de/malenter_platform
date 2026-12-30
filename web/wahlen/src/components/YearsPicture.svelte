@@ -508,7 +508,7 @@ const stateCss = $derived(
 							{#each layout.shortenedGaps as gap (gap.key)}
 								<p class="yp-gap-item" data-yp-shortened-gap-note>
 									<strong>{fill(tr.periodRange, { from: gap.fromYear, to: gap.toYear })}:</strong>{" "}
-									{fill(tr.shortenedGapNote, { years: gap.yearsText })}
+									{tr.shortenedGapNote}
 								</p>
 							{/each}
 							{#each model.breakExplanations as item (item.key)}
@@ -559,5 +559,15 @@ const stateCss = $derived(
 				</div>
 			{/if}
 		</div>
+	</div>
+{:else if model.readings.some((r) => r.rows.length > 0)}
+	<div class="yp-candidates" data-yp-candidates>
+		{#each [...model.readings].reverse() as ro (ro.slotKey)}
+			{#if ro.rows.length > 0}
+				<div class="yp-single-reading" data-yp-reading={ro.slotKey}>
+					{@render renderReadingTable(ro)}
+				</div>
+			{/if}
+		{/each}
 	</div>
 {/if}

@@ -106,10 +106,11 @@ export const findingsEn: FindingsCopy = {
 		gapsFoldSummary: "Why does the line have gaps?",
 		gapsFoldLead:
 			"A line stops whenever two elections do not share the same basis or an election in between is missing.",
-		shortenedGapNote: "The hatched area shortens {years} years without figures.",
+		shortenedGapNote: "The hatched band shortens this span without figures.",
 		periodRange: "{from} to {to}",
 		colSinceYear: "since {year}",
 		colChange: "Change",
+		colReference: "Reference",
 		readingTurnout: "{percent} voted",
 		readingBallotBoxTurnout: "{percent} at polling stations",
 		readingBallotBoxOnly: "polling-station votes only",
