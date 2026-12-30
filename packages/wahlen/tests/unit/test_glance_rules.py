@@ -376,9 +376,77 @@ def test_evaluate_places_shared_basis_and_rank_places_for_option_ties_and_missin
     assert p_entries[2]["comparable"] is False
     assert p_entries[2]["reason"] == REASON_COUNTED_WITH_OTHER.to_dict()
 
-    # Place missing the contest altogether.
-    no_contest_places = [places[0], {**places[2], "contests": []}]
+    # Place missing the contest altogether (with two other counted places, still comparable).
+    no_contest_places = [places[0], places[1], {**places[2], "contests": []}]
     _, nc_comp, _, nc_entries = evaluate_places_shared_basis(no_contest_places, "second_vote")
     assert nc_comp is True
-    assert nc_entries[1]["comparable"] is False
-    assert nc_entries[1]["reason"] == REASON_PLACE_CONTEST_ABSENT.to_dict()
+    assert nc_entries[2]["comparable"] is False
+    assert nc_entries[2]["reason"] == REASON_PLACE_CONTEST_ABSENT.to_dict()
+
+
+def test_evaluate_places_shared_basis_edges() -> None:
+    """L3 edges: uncounted place on another basis, 2-vs-1 mixed bases, and single place."""
+
+    def _pl(slug: str, name: str, basis: str, share: float | None) -> dict[str, object]:
+        return {
+            "slug": slug,
+            "name": name,
+            "basis": basis,
+            "contests": [
+                {
+                    "kind": "second_vote",
+                    "turnout": {"basis": basis, "valid": 100 if share is not None else None},
+                    "options": [
+                        {
+                            "party_key": "alpha",
+                            "printed_name": "ALP",
+                            "votes": 40 if share is not None else None,
+                            "share_percent": share,
+                        }
+                    ],
+                }
+            ],
+        }
+
+    p_bb1 = _pl("zedernhof", "Zedernhof", "ballot_box", 40.0)
+    p_bb2 = _pl("ahornfeld", "Ahornfeld", "ballot_box", 60.0)
+    p_all_uncounted = _pl("mittelort", "Mittelort", "all", None)
+    p_all_counted = _pl("mittelort", "Mittelort", "all", 50.0)
+
+    # 1. Uncounted place on another basis must not poison shared_basis of the counted places.
+    shared, comp, reason, entries = evaluate_places_shared_basis(
+        [p_bb1, p_bb2, p_all_uncounted], "second_vote"
+    )
+    assert (shared, comp, reason) == ("ballot_box", True, None)
+    assert [e["comparable"] for e in entries] == [True, True, False]
+    assert entries[2]["reason"] == REASON_PLACE_MISSING_FIGURE.to_dict()
+    ranked, missing = rank_places_for_option(
+        ("party", "alpha"),
+        places=[p_bb1, p_bb2, p_all_uncounted],
+        place_entries=entries,
+        contest_kind="second_vote",
+        contest_comparable=comp,
+        comparison_reason=reason,
+    )
+    assert [r["slug"] for r in ranked] == ["ahornfeld", "zedernhof"]
+    assert [m["slug"] for m in missing] == ["mittelort"]
+
+    # 2. Two counted places on ballot_box + one on all: the two alike remain comparable.
+    m_shared, m_comp, m_reason, m_entries = evaluate_places_shared_basis(
+        [p_bb1, p_bb2, p_all_counted], "second_vote"
+    )
+    assert m_shared == "mixed"
+    assert m_comp is False
+    assert m_reason == REASON_PLACES_DIFFERENT_BASIS.to_dict()
+    assert [e["comparable"] for e in m_entries] == [True, True, False]
+    assert m_entries[0]["reason"] is None
+    assert m_entries[1]["reason"] is None
+    assert m_entries[2]["reason"] == REASON_PLACES_DIFFERENT_BASIS.to_dict()
+
+    # 3. Single comparable place: nothing can stand beside it, so comparable is False.
+    s_shared, s_comp, s_reason, s_entries = evaluate_places_shared_basis([p_bb1], "second_vote")
+    assert s_shared == "ballot_box"
+    assert s_comp is False
+    assert s_reason is not None
+    assert s_entries[0]["comparable"] is False
+    assert s_entries[0]["reason"] == s_reason
