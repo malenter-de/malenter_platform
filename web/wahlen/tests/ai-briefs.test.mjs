@@ -15,9 +15,73 @@ import {
 	loadFixtureInputs,
 } from "./helpers/ai-briefs-fixture.mjs";
 
-test("fixture briefs stay <= 9,000 chars, have head + all rules + last line, exact DE/EN parity, and council/terms coverage", async () => {
+/** Collect every numeric value present anywhere in the frozen JSON payloads. */
+function collectAllowedNumbers(inputs) {
+	const nums = new Set();
+	const addNumber = (n) => {
+		if (typeof n !== "number" || !Number.isFinite(n)) return;
+		const abs = Math.abs(n);
+		nums.add(String(abs));
+		nums.add(abs.toFixed(1));
+		if (Number.isInteger(abs)) nums.add(String(abs));
+	};
+	const walk = (val) => {
+		if (val === null || val === undefined) return;
+		if (typeof val === "number") {
+			addNumber(val);
+			return;
+		}
+		if (typeof val === "string") {
+			for (const m of val.matchAll(/\d+(?:[.,]\d+)?/g)) {
+				nums.add(m[0].replace(",", "."));
+				const parsed = Number(m[0].replace(",", "."));
+				if (Number.isFinite(parsed)) addNumber(parsed);
+			}
+			return;
+		}
+		if (Array.isArray(val)) {
+			addNumber(val.length);
+			for (const item of val) walk(item);
+			return;
+		}
+		if (typeof val === "object") {
+			for (const v of Object.values(val)) walk(v);
+		}
+	};
+	walk(inputs.catalogue);
+	for (const d of inputs.detailsBySlug.values()) walk(d);
+	walk(inputs.placeList);
+	for (const p of inputs.placesBySlug.values()) walk(p);
+	for (const h of inputs.historiesByKind.values()) walk(h);
+	walk(inputs.turnoutHistory);
+	walk(inputs.council);
+	walk(inputs.coming);
+	walk(inputs.directVotes);
+	// Fixed portal/licence constants only (CC BY 4.0, 9,000 limit, 0.1 rounding threshold).
+	for (const fixed of ["4.0", "4", "0.1", "9000", "1", "2", "3"]) nums.add(fixed);
+	return nums;
+}
+
+/** Extract all formatted numbers from a brief file's body (after the shared head). */
+function extractBodyNumbers(briefText, locale) {
+	const headEnd = briefText.indexOf(locale === "de" ? "abgeschnitten." : "is truncated.");
+	const body = headEnd >= 0 ? briefText.slice(headEnd) : briefText;
+	const withoutUrls = body.replace(/https?:\/\/\S+/g, " ").replace(/\/[a-z0-9/_-]+\/?/gi, " ");
+	const out = [];
+	const re =
+		locale === "de" ? /\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/g : /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
+	for (const m of withoutUrls.matchAll(re)) {
+		const raw = m[0];
+		const normalized = locale === "de" ? raw.replaceAll(".", "").replace(",", ".") : raw.replaceAll(",", "");
+		out.push({ raw, normalized });
+	}
+	return out;
+}
+
+test("fixture briefs stay <= 9,000 chars, have head + all rules + last line, exact DE/EN parity, and every figure occurs in the answers", async () => {
 	const inputs = await loadFixtureInputs();
 	const pair = renderCompactBriefsPair(inputs);
+	const allowedNumbers = collectAllowedNumbers(inputs);
 
 	assert.equal(pair.de.length, pair.en.length, "DE and EN must emit the exact same number of brief files");
 	assert.deepEqual(
@@ -44,6 +108,17 @@ test("fixture briefs stay <= 9,000 chars, have head + all rules + last line, exa
 			assert.ok(file.text.includes(FIXTURE_SITE), `${file.path}: head must name base URL`);
 			assertAllHeadRules(file.text, locale, file.path);
 			assert.equal(file.text.trimEnd().split("\n").at(-1), endMarker, `${file.path}: wrong last line`);
+
+			// Every figure in every data brief (outside glossary prose definitions) must occur in the frozen answers.
+			if (file.topic !== "terms") {
+				for (const { raw, normalized } of extractBodyNumbers(file.text, locale)) {
+					const asNum = Number(normalized);
+					const matched =
+						allowedNumbers.has(normalized) ||
+						(Number.isFinite(asNum) && (allowedNumbers.has(String(asNum)) || allowedNumbers.has(asNum.toFixed(1))));
+					assert.ok(matched, `${file.path}: figure "${raw}" (${normalized}) not found in frozen answers`);
+				}
+			}
 		}
 
 		// Verify missing/null turnout (europawahl-2024 without_postal) is never shown as 0 or 0,0 %.

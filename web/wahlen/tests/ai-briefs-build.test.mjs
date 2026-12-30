@@ -8,9 +8,11 @@
 // - Headless Chromium: axe-core (light/dark, 320/1280px), zero overflow, copy button, no-JS fallback.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { parse as parseYaml } from "yaml";
+import { buildSynthetic60WithGaps, loadFixtureInputs } from "./helpers/ai-briefs-fixture.mjs";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import {
 	findHeadlessChrome,
@@ -256,6 +258,180 @@ test("minimal instance (1 election, without places, without council) builds end-
 
 		const auditErrors = await auditBuiltSiteGlossaryOrder(outDir);
 		assert.deepEqual(auditErrors, [], `Minimal instance glossary violations:\n${auditErrors.join("\n")}`);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+async function listFilesByExt(dir, ext, base = dir) {
+	const entries = await readdir(dir, { withFileTypes: true });
+	const out = [];
+	for (const ent of entries) {
+		const full = path.join(dir, ent.name);
+		if (ent.isDirectory()) out.push(...(await listFilesByExt(full, ext, base)));
+		else if (ent.isFile() && ent.name.endsWith(ext)) out.push(path.relative(base, full).split(path.sep).join("/"));
+	}
+	return out.sort();
+}
+
+function parseWahlenLatestRewrite(htaccess) {
+	const m = htaccess.match(
+		/^[\t ]*RewriteRule\s+\^daten\/wahlen\/aktuell\/\(\.\+\)\$\s+(\/daten\/wahlen\/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[E=latest:1,L\]$/m,
+	);
+	return m ? { prefix: "/daten/wahlen/aktuell/", targetPrefix: m[1] } : null;
+}
+
+function resolveDistTargetWithRewrite(distDir, pathname, latestRule) {
+	let p = pathname.split("#")[0];
+	if (latestRule && p.startsWith(latestRule.prefix) && p.length > latestRule.prefix.length) {
+		p = `${latestRule.targetPrefix}${p.slice(latestRule.prefix.length)}`;
+	}
+	return resolveDistTarget(distDir, p);
+}
+
+test("Req 5 addition (built): /daten/wahlen/aktuell/ rewrite, cache rule, both prefixes, /openapi.yaml paths, and release switch", async () => {
+	const distDir = ensureFixtureDist();
+	const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+	const rule = parseWahlenLatestRewrite(htaccess);
+	assert.ok(
+		rule,
+		"dist/.htaccess must rewrite ^daten/wahlen/aktuell/(.+)$ to /daten/wahlen/2026-03-01.1/$1 [E=latest:1,L]",
+	);
+	assert.equal(rule.targetPrefix, "/daten/wahlen/2026-03-01.1/");
+	assert.match(
+		htaccess,
+		/<If "%\{REQUEST_URI\} =~ m#\^\/daten\/wahlen\/# && reqenv\('REDIRECT_latest'\) == '1'">[\s\S]*?Header set Cache-Control "public, max-age=300"/,
+		"dist/.htaccess must set Cache-Control: public, max-age=300 on /daten/wahlen/aktuell/ rewrites",
+	);
+
+	// Every frozen API answer file exists under BOTH dated and /daten/wahlen/aktuell/ prefixes.
+	const datedApiRoot = path.join(distDir, "daten/wahlen/2026-03-01.1/api");
+	const jsonFiles = await listFilesByExt(datedApiRoot, ".json", datedApiRoot);
+	assert.ok(jsonFiles.length >= 10, `Expected >= 10 frozen JSON answers, got ${jsonFiles.length}`);
+	for (const rel of jsonFiles) {
+		const datedPath = `/daten/wahlen/2026-03-01.1/api/${rel}`;
+		const latestPath = `/daten/wahlen/aktuell/api/${rel}`;
+		assert.equal(await fileExists(resolveDistTarget(distDir, datedPath)), true, `Missing dated ${datedPath}`);
+		assert.equal(
+			await fileExists(resolveDistTargetWithRewrite(distDir, latestPath, rule)),
+			true,
+			`Missing latest ${latestPath}`,
+		);
+	}
+
+	// Served /openapi.yaml offers only paths that answer on this site (no /results, no '/').
+	const openApi = parseYaml(await readFile(path.join(distDir, "openapi.yaml"), "utf8"));
+	assert.equal(openApi.servers.length, 2);
+	assert.equal(openApi.servers[0].url, `${FIXTURE_ORIGIN}/daten/wahlen/2026-03-01.1/api`);
+	assert.equal(openApi.servers[1].url, `${FIXTURE_ORIGIN}/daten/wahlen/aktuell/api`);
+	assert.equal("/v1/elections/{ars}/results" in openApi.paths, false, "Served openapi.yaml must omit /results");
+
+	// A second build with another release label moves the rewrite to the new release.
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-wa-release-switch-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		const allJson = await listFilesByExt(apiDir, ".json", apiDir);
+		for (const rel of allJson) {
+			const full = path.join(apiDir, rel);
+			const raw = await readFile(full, "utf8");
+			await writeFile(full, raw.replaceAll("2026-03-01.1", "2026-04-01.1"), "utf8");
+		}
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Second-release build failed:\n${res.stdout}\n${res.stderr}`);
+		const ht2 = await readFile(path.join(outDir, ".htaccess"), "utf8");
+		const rule2 = parseWahlenLatestRewrite(ht2);
+		assert.ok(rule2, "Second build missing /daten/wahlen/aktuell/ rewrite");
+		assert.equal(rule2.targetPrefix, "/daten/wahlen/2026-04-01.1/");
+		assert.equal(
+			await fileExists(resolveDistTargetWithRewrite(outDir, "/daten/wahlen/aktuell/api/v1/elections.json", rule2)),
+			true,
+		);
+	} finally {
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("L4: built synthetic 60-election / 24-gap site emits split briefs + indexes and every .txt address resolves", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-wa-briefs-split60-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+
+	try {
+		const fix = await loadFixtureInputs();
+		const big = buildSynthetic60WithGaps(fix, 24);
+		const ars = big.catalogue.area.ars;
+		const baseDir = path.join(apiDir, "v1/elections", ars);
+		await mkdir(path.join(baseDir, "elections"), { recursive: true });
+		await mkdir(path.join(baseDir, "places"), { recursive: true });
+		await mkdir(path.join(baseDir, "history"), { recursive: true });
+
+		await writeFile(
+			path.join(apiDir, "v1/elections.json"),
+			JSON.stringify({ release: big.catalogue.release, areas: [big.catalogue.area] }),
+			"utf8",
+		);
+		await writeFile(path.join(apiDir, `v1/elections/${ars}.json`), JSON.stringify(big.catalogue), "utf8");
+		for (const [slug, detail] of big.detailsBySlug.entries()) {
+			await writeFile(path.join(baseDir, "elections", `${slug}.json`), JSON.stringify(detail), "utf8");
+		}
+		await writeFile(path.join(baseDir, "places.json"), JSON.stringify(big.placeList), "utf8");
+		for (const [slug, pDetail] of big.placesBySlug.entries()) {
+			await writeFile(path.join(baseDir, "places", `${slug}.json`), JSON.stringify(pDetail), "utf8");
+		}
+		for (const [kind, hist] of big.historiesByKind.entries()) {
+			await writeFile(path.join(baseDir, "history", `${kind}.json`), JSON.stringify(hist), "utf8");
+		}
+		await writeFile(path.join(baseDir, "turnout.json"), JSON.stringify(big.turnoutHistory), "utf8");
+		await writeFile(path.join(baseDir, "council.json"), JSON.stringify(big.council), "utf8");
+		await writeFile(path.join(baseDir, "coming.json"), JSON.stringify(big.coming), "utf8");
+		await writeFile(path.join(baseDir, "direct-votes.json"), JSON.stringify(big.directVotes), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `60-election split build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const htaccess = await readFile(path.join(outDir, ".htaccess"), "utf8");
+		const rule = parseWahlenLatestRewrite(htaccess);
+		const txtFiles = await listFilesByExt(outDir, ".txt", outDir);
+		const briefTxtFiles = txtFiles.filter((f) => /^(?:wahlen|en\/elections)-[a-z0-9-]+\.txt$/.test(f));
+		assert.ok(
+			briefTxtFiles.some((f) => f === "wahlen-bundestag-1.txt"),
+			"Expected built split part wahlen-bundestag-1.txt",
+		);
+		assert.ok(
+			briefTxtFiles.some((f) => f === "wahlen-bundestag.txt"),
+			"Expected built split index wahlen-bundestag.txt",
+		);
+		assert.ok(
+			briefTxtFiles.some((f) => f === "wahlen-orte-1.txt"),
+			"Expected built split part wahlen-orte-1.txt",
+		);
+		assert.ok(
+			briefTxtFiles.some((f) => f === "wahlen-luecken.txt"),
+			"Expected built wahlen-luecken.txt",
+		);
+
+		for (const rel of txtFiles) {
+			if (rel === "robots.txt") continue;
+			const text = await readFile(path.join(outDir, rel), "utf8");
+			if (/^(?:wahlen|en\/elections)-/.test(rel)) {
+				assert.ok(text.length <= 9_000, `${rel}: ${text.length} > 9000`);
+				const endLine = rel.startsWith("en/") ? "End of file" : "Ende der Datei";
+				assert.equal(text.trimEnd().split("\n").at(-1), endLine, `${rel}: wrong last line`);
+			}
+			for (const p of [...extractPortalPaths(text), ...extractRelativePortalPaths(text)]) {
+				assert.equal(
+					await fileExists(resolveDistTargetWithRewrite(outDir, p, rule)),
+					true,
+					`${rel}: referenced address ${p} missing in built 60-election dist/`,
+				);
+			}
+		}
 	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
