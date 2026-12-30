@@ -511,3 +511,62 @@ test("a vote counted for the municipality only gives no table of empty places", 
 	assert.equal(buildPlacesTable(detail, first, catalogue.parties, "de"), null);
 	assert.ok(buildPlacesTable(detail, second, catalogue.parties, "de"));
 });
+
+test("buildPlacesTable omits a reference row whose result has basis unknown when places are basis all", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+	const active = pickLeadingContest(detail);
+	assert.ok(active);
+	for (const place of detail.places) {
+		place.basis = "all";
+		for (const pc of place.contests) pc.turnout.basis = "all";
+	}
+	detail.ballot_box_result = [];
+	detail.units = detail.units.filter((u) => u.basis !== "postal");
+	for (const u of detail.units) {
+		u.basis = "all";
+		for (const uc of u.contests) uc.turnout.basis = "all";
+	}
+	detail.references = [
+		{
+			area: { level: "state", key: "990000000000", name: { de: "Nordland", en: "Nordland" } },
+			result: [
+				{
+					kind: active.kind,
+					turnout: {
+						basis: "unknown",
+						entitled: 100000,
+						voters: 55000,
+						turnout_percent: null,
+						ballot_box_percent: null,
+						with_card: 2000,
+						with_card_percent: 2.0,
+						valid: 54000,
+						invalid: 1000,
+					},
+					options: active.options.map((opt) => ({
+						party_key: opt.party_key,
+						alliance_key: null,
+						printed_short: opt.printed_short ?? opt.printed_name,
+						votes: opt.votes,
+						share_percent: opt.share_percent,
+					})),
+				},
+			],
+			ballot_box_result: [],
+			reason: {
+				de: "Die Quelle des Vergleichsgebiets gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+				en: "The comparison area's source does not state whether postal votes are included.",
+			},
+			source_id: "s-nordland",
+		},
+	];
+	const table = buildPlacesTable(detail, active, catalogue.parties, "de");
+	assert.ok(table);
+	assert.deepEqual(
+		table.rows.filter((r) => r.kind === "reference"),
+		[],
+	);
+});

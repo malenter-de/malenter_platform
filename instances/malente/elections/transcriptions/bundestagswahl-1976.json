@@ -14,7 +14,8 @@
     "printed_pages": [
       "78",
       "79"
-    ]
+    ],
+    "pdf_page_count": 190
   },
   "election": {
     "kind": "federal",
@@ -296,6 +297,8 @@
             "NPD": 16,
             "EINZELBEWERB.": null
           },
+          "prints_turnout_percent": false,
+          "turnout_percent_reason": "Turnout figures are printed once on row E for both contests.",
           "printed_percents": {
             "UNGUELTIGE STIMMEN": "0,9",
             "SPD": "39,4",

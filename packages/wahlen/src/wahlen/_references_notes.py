@@ -19,6 +19,44 @@ REASON_REFERENCE_MIXED_POSTAL = BilingualText(
         "for this vote type, so a separate ballot-box or postal figure cannot be derived from it."
     ),
 )
+REASON_REFERENCE_UNKNOWN_BASIS = BilingualText(
+    de="Die Quelle des Vergleichsgebiets gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+    en="The comparison area's source does not state whether postal votes are included.",
+)
+REASON_REFERENCE_UNKNOWN_BASIS_NOTE = BilingualText(
+    de=(
+        "Die Quelle des Vergleichsgebiets gibt nicht an, ob Briefwahlstimmen enthalten "
+        "sind; Wahlbeteiligung und Vergleiche werden daher zurückgehalten."
+    ),
+    en=(
+        "The comparison area's source does not state whether postal votes are included; "
+        "turnout and comparisons are therefore withheld."
+    ),
+)
+REASON_NOT_IN_REFERENCE = BilingualText(
+    de="Trat im Vergleichsgebiet nicht an.",
+    en="Did not stand in the comparison area.",
+)
+REASON_REFERENCE_MISSING_FIGURE = BilingualText(
+    de="Im Vergleichsgebiet fehlt mindestens eine Angabe eines Bezirks.",
+    en="At least one district in the comparison area omitted a required figure.",
+)
+REASON_REFERENCE_CONTEST_ABSENT = BilingualText(
+    de="Dieser Stimmtyp liegt für das Vergleichsgebiet nicht vor.",
+    en="This vote type is not available for the comparison area.",
+)
+REASON_REFERENCE_OMITTED_TO_MATCH_AREA = BilingualText(
+    de="Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
+    en="No entry in the municipality or place result for the election in between.",
+)
+REASON_DIFFERENT_AREA_BASIS = BilingualText(
+    de="Unterschiedliche Zählgrundlage zwischen beiden Gebieten.",
+    en="Different counting basis between the two areas.",
+)
+REASON_REFERENCE_AMBIGUOUS_PARTY = BilingualText(
+    de="Im Vergleichsgebiet ordnen sich mehrere Spalten dieser Partei zu.",
+    en="Multiple columns in the comparison area map to this party.",
+)
 
 _BALLOTS_DIFF_RE = re.compile(r"by ([+-]\d+)\b")
 _BALLOTS_CONTEST_RE = re.compile(r"\((first_vote|second_vote|single)\)\s*$")

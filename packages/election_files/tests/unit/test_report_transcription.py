@@ -47,6 +47,7 @@ def _state_payload() -> dict[str, Any]:
             "table": "6. Ergebnisse in den Gemeinden",
             "pdf_pages": [42, 43],
             "printed_pages": ["40", "41"],
+            "pdf_page_count": 80,
         },
         "election": {
             "kind": "state",
@@ -277,6 +278,7 @@ def test_split_table_amt_equivalence_and_unknown_postal_basis(tmp_path: Path) ->
             "table": "6. Gemeinden / 7. Ämter",
             "pdf_pages": [50, 120],
             "printed_pages": ["50", "120"],
+            "pdf_page_count": 150,
         },
         "election": {
             "kind": "european",
@@ -446,6 +448,7 @@ def test_seats_only_transcription_checks_totals_and_direct_seats(tmp_path: Path)
             "table": "3. Gemeinden (Zeile 3)",
             "pdf_pages": [70],
             "printed_pages": ["70"],
+            "pdf_page_count": 100,
         },
         "election": {
             "kind": "municipal_council",

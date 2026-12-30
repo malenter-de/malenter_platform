@@ -23,15 +23,23 @@ from election_files._report_transcription_checks import (
     parse_election_meta,
     parse_headings,
     parse_int_list,
+    parse_missing_reasons,
+    parse_percents_reason,
     parse_prints_percents,
+    parse_prints_turnout_percent,
     parse_report_meta,
     parse_str_list,
+    parse_turnout_percent_reason,
     req_mapping,
     req_str,
-    validate_seat_row,
     validate_vote_counts,
 )
+from election_files._report_transcription_evidence import extract_evidence_notes
 from election_files._report_transcription_refs import total_report_transcription
+from election_files._report_transcription_seats import (
+    derive_proven_zero_direct_seats,
+    validate_seat_row,
+)
 from election_files.federal_columns import parse_query_key
 from election_files.local_common import DEFAULT_LOCAL_LIMITS, LocalReaderLimits
 from election_files.reading import (
@@ -80,80 +88,6 @@ _SPLIT_SUM_ROLES = frozenset(
 )
 
 
-def _extract_evidence_notes(
-    evidence: Mapping[str, Any],
-    *,
-    report_file: str,
-    notes: list[ReadingNote],
-) -> tuple[str | None, str | None, bool]:
-    """Validate evidence blocks, emit remark notes, and return postal basis/reason + amt flag."""
-    postal_basis: str | None = None
-    postal_reason: str | None = None
-    has_amt_evidence = False
-
-    if "election_kind" in evidence and evidence["election_kind"] is not None:
-        ek = req_mapping(evidence["election_kind"], ctx=f"{report_file}:evidence.election_kind")
-        quote = req_str(ek, "quote", ctx=f"{report_file}:evidence.election_kind")
-        pdf_p = opt_nonneg_int(
-            ek.get("pdf_page"), ctx=f"{report_file}:evidence.election_kind.pdf_page"
-        )
-        ref = f"{report_file}:pdf p.{pdf_p}" if pdf_p else report_file
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Election kind evidence: {quote}",
-                source_ref=ref,
-            )
-        )
-
-    if "postal" in evidence and evidence["postal"] is not None:
-        po = req_mapping(evidence["postal"], ctx=f"{report_file}:evidence.postal")
-        postal_basis = req_str(po, "basis", ctx=f"{report_file}:evidence.postal")
-        if postal_basis not in ("included", "excluded", "unknown"):
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal.basis must be included, excluded, or unknown"
-            )
-        postal_reason = opt_str(po, "reason", ctx=f"{report_file}:evidence.postal")
-        quote = opt_str(po, "quote", ctx=f"{report_file}:evidence.postal")
-        pdf_p = opt_nonneg_int(po.get("pdf_page"), ctx=f"{report_file}:evidence.postal.pdf_page")
-        if postal_basis == "unknown" and not postal_reason:
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal with basis 'unknown' requires a non-empty reason"
-            )
-        if postal_basis in ("included", "excluded") and not (quote and pdf_p):
-            raise ElectionFileError(
-                f"{report_file}: evidence.postal with basis {postal_basis!r} requires "
-                "quote and pdf_page"
-            )
-        ref = f"{report_file}:pdf p.{pdf_p}" if pdf_p else report_file
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Postal basis ({postal_basis}): {postal_reason or quote}",
-                source_ref=ref,
-            )
-        )
-
-    if "amt_equivalence" in evidence and evidence["amt_equivalence"] is not None:
-        ae = req_mapping(evidence["amt_equivalence"], ctx=f"{report_file}:evidence.amt_equivalence")
-        quote = req_str(ae, "quote", ctx=f"{report_file}:evidence.amt_equivalence")
-        pdf_p = opt_nonneg_int(
-            ae.get("pdf_page"), ctx=f"{report_file}:evidence.amt_equivalence.pdf_page"
-        )
-        if not pdf_p:
-            raise ElectionFileError(f"{report_file}: evidence.amt_equivalence requires pdf_page")
-        has_amt_evidence = True
-        notes.append(
-            ReadingNote(
-                code="source_remark",
-                message=f"Amt equivalence: {quote}",
-                source_ref=f"{report_file}:pdf p.{pdf_p}",
-            )
-        )
-
-    return postal_basis, postal_reason, has_amt_evidence
-
-
 def is_report_transcription_json(text: str) -> bool:
     """Return True when ``text`` is a JSON object declaring ``format = 'report_transcription'``."""
     stripped = text.lstrip()
@@ -193,9 +127,23 @@ def read_report_transcription(
 
     notes: list[ReadingNote] = []
     evidence = req_mapping(data.get("evidence", {}), ctx=f"{path.name}:evidence")
-    postal_basis, postal_reason, has_amt_evidence = _extract_evidence_notes(
-        evidence, report_file=report.file, notes=notes
+    postal_basis, postal_reason, has_amt_evidence, has_election_kind_evidence = (
+        extract_evidence_notes(
+            evidence,
+            report_file=report.file,
+            pdf_page_count=report.pdf_page_count,
+            notes=notes,
+        )
     )
+    if (
+        election_meta.kind in ("district_council", "municipal_council")
+        and not has_election_kind_evidence
+    ):
+        raise ElectionFileError(
+            f"{path.name}: {election_meta.kind} election requires evidence.election_kind "
+            "(quote and pdf_page)"
+        )
+    report_pages = frozenset(report.pdf_pages)
 
     raw_contests = data.get("contests")
     if not isinstance(raw_contests, list) or not raw_contests:
@@ -246,6 +194,12 @@ def read_report_transcription(
             raw_area_key = req_str(r_obj, "area_key", ctx=r_ctx)
             area_key, ags, _assoc, _ward = normalize_portal_area_key(raw_area_key, source_ref=r_ctx)
             r_pdf_pages = parse_int_list(r_obj.get("pdf_pages"), ctx=f"{r_ctx}.pdf_pages")
+            outside_pages = [p for p in r_pdf_pages if p not in report_pages]
+            if outside_pages:
+                raise ElectionFileError(
+                    f"{r_ctx}.pdf_pages: page(s) {outside_pages} outside report.pdf_pages "
+                    f"{list(report.pdf_pages)}"
+                )
             r_printed_pages = parse_str_list(
                 r_obj.get("printed_pages", []), ctx=f"{r_ctx}.printed_pages"
             )
@@ -265,8 +219,21 @@ def read_report_transcription(
                         f"{c_ctx}: municipality_seats cannot be combined with vote rows"
                     )
                 r_obj, ags, src_ref = by_kind["municipality_seats"]
-                alloc = validate_seat_row(r_obj, headings, ctx=f"{c_ctx}:{area_key}")
-                for rem in parse_str_list(r_obj.get("remarks", []), ctx=f"{c_ctx}.remarks"):
+                seat_remarks = parse_str_list(r_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
+                seat_missing = parse_missing_reasons(r_obj, ctx=f"{c_ctx}:{area_key}")
+                alloc = validate_seat_row(
+                    r_obj, headings, missing=seat_missing, ctx=f"{c_ctx}:{area_key}"
+                )
+                for col, reason in seat_missing.items():
+                    if matches_query:
+                        notes.append(
+                            ReadingNote(
+                                code="source_remark",
+                                message=f"Missing {col}: {reason}",
+                                source_ref=src_ref,
+                            )
+                        )
+                for rem in seat_remarks:
                     if matches_query:
                         notes.append(
                             ReadingNote(code="source_remark", message=rem, source_ref=src_ref)
@@ -318,13 +285,21 @@ def read_report_transcription(
                         f"evidence.postal.basis={postal_basis!r}"
                     )
                 row_remarks = parse_str_list(r_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
+                row_missing = parse_missing_reasons(r_obj, ctx=f"{c_ctx}:{area_key}")
                 _counts, turnout, opt_vals = validate_vote_counts(
                     r_obj.get("counts"),
                     headings,
                     is_postal_row=False,
                     printed_percents=r_obj.get("printed_percents"),
                     prints_percents=parse_prints_percents(r_obj, ctx=f"{c_ctx}:{area_key}"),
-                    remarks=row_remarks,
+                    percents_reason=parse_percents_reason(r_obj, ctx=f"{c_ctx}:{area_key}"),
+                    prints_turnout_percent=parse_prints_turnout_percent(
+                        r_obj, ctx=f"{c_ctx}:{area_key}"
+                    ),
+                    turnout_percent_reason=parse_turnout_percent_reason(
+                        r_obj, ctx=f"{c_ctx}:{area_key}"
+                    ),
+                    missing=row_missing,
                     notes=notes if matches_query else None,
                     filename=report.file,
                     source_ref=src_ref,
@@ -380,13 +355,24 @@ def read_report_transcription(
             bb_remarks = parse_str_list(bb_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
             amt_remarks = parse_str_list(amt_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
             po_remarks = parse_str_list(po_obj.get("remarks", []), ctx=f"{c_ctx}.remarks")
+            bb_missing = parse_missing_reasons(bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box")
+            amt_missing = parse_missing_reasons(amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total")
+            po_missing = parse_missing_reasons(po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal")
             bb_counts, bb_turnout, bb_opts = validate_vote_counts(
                 bb_obj.get("counts"),
                 headings,
                 is_postal_row=False,
                 printed_percents=bb_obj.get("printed_percents"),
                 prints_percents=parse_prints_percents(bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"),
-                remarks=bb_remarks,
+                percents_reason=parse_percents_reason(bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"),
+                prints_turnout_percent=parse_prints_turnout_percent(
+                    bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"
+                ),
+                turnout_percent_reason=parse_turnout_percent_reason(
+                    bb_obj, ctx=f"{c_ctx}:{area_key}:ballot_box"
+                ),
+                missing=bb_missing,
+                allow_proven_zero_roles=frozenset({"voters_with_card"}),
                 notes=notes if matches_query else None,
                 filename=report.file,
                 source_ref=bb_ref,
@@ -398,7 +384,14 @@ def read_report_transcription(
                 is_postal_row=False,
                 printed_percents=amt_obj.get("printed_percents"),
                 prints_percents=parse_prints_percents(amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"),
-                remarks=amt_remarks,
+                percents_reason=parse_percents_reason(amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"),
+                prints_turnout_percent=parse_prints_turnout_percent(
+                    amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"
+                ),
+                turnout_percent_reason=parse_turnout_percent_reason(
+                    amt_obj, ctx=f"{c_ctx}:{area_key}:amt_total"
+                ),
+                missing=amt_missing,
                 notes=notes if matches_query else None,
                 filename=report.file,
                 source_ref=amt_ref,
@@ -410,7 +403,14 @@ def read_report_transcription(
                 is_postal_row=True,
                 printed_percents=po_obj.get("printed_percents"),
                 prints_percents=parse_prints_percents(po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"),
-                remarks=po_remarks,
+                percents_reason=parse_percents_reason(po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"),
+                prints_turnout_percent=parse_prints_turnout_percent(
+                    po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"
+                ),
+                turnout_percent_reason=parse_turnout_percent_reason(
+                    po_obj, ctx=f"{c_ctx}:{area_key}:amt_postal"
+                ),
+                missing=po_missing,
                 notes=notes if matches_query else None,
                 filename=report.file,
                 source_ref=po_ref,
@@ -428,14 +428,23 @@ def read_report_transcription(
                     )
             for h in headings:
                 if h.role in _SPLIT_SUM_ROLES:
-                    bb_v = bb_counts[h.column] or 0
-                    po_v = po_counts[h.column] or 0
-                    amt_v = amt_counts[h.column] or 0
-                    if bb_v + po_v != amt_v:
-                        raise ElectionFileError(
-                            f"{c_ctx}:{area_key}: column {h.column!r} ballot_box ({bb_v}) + "
-                            f"postal ({po_v}) != Amt total ({amt_v})"
-                        )
+                    col = h.column
+                    bb_v = bb_counts[col] or 0
+                    po_v = po_counts[col] or 0
+                    amt_raw = amt_counts[col]
+                    if col in bb_missing or col in po_missing or col in amt_missing:
+                        if amt_raw is not None and bb_v + po_v > amt_raw:
+                            raise ElectionFileError(
+                                f"{c_ctx}:{area_key}: column {col!r} ballot_box ({bb_v}) + "
+                                f"postal ({po_v}) exceeds Amt total ({amt_raw})"
+                            )
+                    else:
+                        amt_v = amt_raw or 0
+                        if bb_v + po_v != amt_v:
+                            raise ElectionFileError(
+                                f"{c_ctx}:{area_key}: column {col!r} ballot_box ({bb_v}) + "
+                                f"postal ({po_v}) != Amt total ({amt_v})"
+                            )
             if matches_query:
                 for row_remarks, ref in (
                     (bb_remarks, bb_ref),
@@ -530,6 +539,7 @@ def read_report_transcription(
 __all__ = [
     "REPORT_TRANSCRIPTION_FORMAT",
     "REPORT_TRANSCRIPTION_SCHEMA_VERSION",
+    "derive_proven_zero_direct_seats",
     "is_report_transcription_json",
     "read_report_transcription",
     "total_report_transcription",

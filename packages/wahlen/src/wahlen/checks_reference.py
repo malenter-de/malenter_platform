@@ -170,7 +170,7 @@ def _check_one_reference(
             )
             continue
         all_basis = contest.by_basis("all")
-        if all_basis is None:
+        if all_basis is None or all_basis.districts == 0:
             mismatches.append(
                 f"Reference total for {ref_input.area.key} missing 'all' basis for "
                 f"{expected.contest_kind!r}"

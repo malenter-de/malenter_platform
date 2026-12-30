@@ -134,6 +134,11 @@ def read_report_transcription(pdf_path: Path, transcription_path: Path, *, ars: 
                 )
             raw_direct = row.get("direct_seats") or {}
             direct_map = {c: int(raw_direct[c]) for c in opt_cols if raw_direct.get(c) is not None}
+            direct_total = raw_direct.get(total_col)
+            if direct_total is not None and sum(direct_map.values()) == int(direct_total):
+                for c in seats_map:
+                    if c not in direct_map:
+                        direct_map[c] = 0
             source.seats = {
                 "total": total,
                 "by_name": seats_map,
@@ -201,14 +206,21 @@ def total_report_transcription(
     """Read and independently verify ``reference_tables`` from a ``report_transcription`` JSON."""
     doc = json.loads(transcription_path.read_text("utf-8"))
     _verify_report_pdf(pdf_path, doc["report"])
-    out: dict[str, dict[str, src.Figures]] = {"all": {}, "ballot_box": {}, "postal": {}}
+    out: dict[str, dict[str, src.Figures]] = {
+        "all": {},
+        "ballot_box": {},
+        "postal": {},
+        "unknown": {},
+    }
+    mode_to_basis = {"included": "all", "excluded": "ballot_box", "unknown": "unknown"}
     for ref in doc.get("reference_tables", ()):
         kind = ref["contest_kind"]
+        basis = mode_to_basis[ref["postal_mode"]]
         fig = _check_and_extract_figures(
             f"{transcription_path.name}:ref:{ref['area_key']}:{kind}",
             ref["counts"],
             ref.get("printed_percents", {}),
             ref["headings"],
         )
-        out["all"][kind] = fig
+        out[basis][kind] = fig
     return out

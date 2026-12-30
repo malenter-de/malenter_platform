@@ -87,7 +87,14 @@ def _place_party_spread(
         probe = mo if mo is not None else (p_opts[0] if p_opts else None)
         for ref in references:
             ak = str(ref["area"]["key"])
-            rc = next((c for c in ref.get(rfield, ()) if c["kind"] == c_kind), None)
+            rc = next(
+                (
+                    c
+                    for c in ref.get(rfield, ())
+                    if c["kind"] == c_kind and c["turnout"]["basis"] == basis
+                ),
+                None,
+            )
             if rc is None:
                 continue
             ag = (

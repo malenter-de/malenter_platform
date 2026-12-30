@@ -12,7 +12,8 @@
     ],
     "printed_pages": [
       "50"
-    ]
+    ],
+    "pdf_page_count": 101
   },
   "election": {
     "kind": "federal",
@@ -120,6 +121,7 @@
             "FSU": null
           },
           "prints_percents": false,
+          "percents_reason": "Printed percentages in line 3 apply to second votes only (Erläuterungen 4, PDF p. 4).",
           "printed_percents": {},
           "remarks": [
             "Printed percentages in line 3 apply to second votes only (Erläuterungen 4, PDF p. 4)."

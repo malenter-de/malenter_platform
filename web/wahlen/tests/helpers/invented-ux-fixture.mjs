@@ -25,14 +25,14 @@ function buildInventedReferences(contest, allianceReason, isBallotBox) {
 					: null,
 		}));
 
-	const makeRefContest = (withAlliance, turnoutPct) => ({
+	const makeRefContest = (withAlliance, turnoutPct, basis) => ({
 		kind: contest.kind,
 		turnout: {
-			basis: isBallotBox ? "ballot_box" : "all",
+			basis,
 			entitled: 100000,
 			voters: 62000,
-			turnout_percent: isBallotBox ? null : turnoutPct,
-			ballot_box_percent: isBallotBox ? turnoutPct : null,
+			turnout_percent: basis === "all" ? turnoutPct : null,
+			ballot_box_percent: basis === "ballot_box" ? turnoutPct : null,
 			with_card: null,
 			with_card_percent: null,
 			valid: 61500,
@@ -44,15 +44,15 @@ function buildInventedReferences(contest, allianceReason, isBallotBox) {
 	return [
 		{
 			area: { level: "state", key: STATE_KEY, name: { de: "Nordland", en: "Nordland" } },
-			result: isBallotBox ? [] : [makeRefContest(false, 80.5)],
-			ballot_box_result: [makeRefContest(false, 56.2)],
+			result: isBallotBox ? [] : [makeRefContest(false, 80.5, "all")],
+			ballot_box_result: [makeRefContest(false, 56.2, "ballot_box")],
 			reason: null,
 			source_id: "src-nordland",
 		},
 		{
 			area: { level: "country", key: COUNTRY_KEY, name: { de: "Republik", en: "Republic" } },
-			result: isBallotBox ? [] : [makeRefContest(true, 79.4)],
-			ballot_box_result: [makeRefContest(true, 55.1)],
+			result: isBallotBox ? [] : [makeRefContest(true, 79.4, "all")],
+			ballot_box_result: [makeRefContest(true, 55.1, "ballot_box")],
 			reason: allianceReason,
 			source_id: "src-republic",
 		},

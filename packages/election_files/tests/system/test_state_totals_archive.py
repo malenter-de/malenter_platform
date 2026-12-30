@@ -443,6 +443,15 @@ def test_state_totals_report_transcriptions_1954_1992(
         )
         assert area_totals_from_json(area_totals_to_json(totals)) == totals
         assert totals.area_key_prefix == "01"
-        all_b, opts = _all_basis(totals, "single")
-        assert (all_b.entitled, all_b.voters, all_b.invalid, all_b.valid) == exp_turnout, fname
-        assert opts == exp_opts, fname
+        if fname == "landtagswahl-1954.json":
+            all_b = totals.totals[0].by_basis("all")
+            assert all_b.districts == 0 and all_b.valid is None
+            unk_b = totals.totals[0].by_basis("unknown")
+            opt_names = {o.position: o.printed_name for o in totals.contests[0].options}
+            opts = {opt_names[v.option_position]: v.votes for v in unk_b.votes}
+            assert (unk_b.entitled, unk_b.voters, unk_b.invalid, unk_b.valid) == exp_turnout, fname
+            assert opts == exp_opts, fname
+        else:
+            all_b, opts = _all_basis(totals, "single")
+            assert (all_b.entitled, all_b.voters, all_b.invalid, all_b.valid) == exp_turnout, fname
+            assert opts == exp_opts, fname

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from election_files import ElectionFileError, load_headerless_layouts
+from election_files._state_turnout import check_turnout_parts
 from election_files.excel_io import (
     col_letters_to_index,
     parse_cell_ref,
@@ -315,3 +316,50 @@ def test_companion_map_survives_json_with_every_field_set() -> None:
     assert all(getattr(companion, f.name) for f in dataclasses.fields(companion))
     data = json.loads(json.dumps(dataclasses.asdict(companion)))
     assert companion_map_from_dict(data) == companion
+
+
+def test_finding5_check_turnout_parts_postal_exception_with_voters_with_card() -> None:
+    """Finding 5: postal zero-parts exception holds when voters_with_card is printed."""
+    # 1. voters_without_card + voters_with_card == 0 on postal row passes, fails on non-postal
+    t_parts_zero = Turnout(voters=100, voters_without_card=0, voters_with_card=0)
+    check_turnout_parts(
+        t_parts_zero, is_postal_row=True, filename="postal.csv", source_ref="postal.csv:line 2"
+    )
+    with pytest.raises(ElectionFileError, match="Voter parts sum"):
+        check_turnout_parts(
+            t_parts_zero, is_postal_row=False, filename="bb.csv", source_ref="bb.csv:line 2"
+        )
+    with pytest.raises(ElectionFileError, match="Voter parts sum"):
+        check_turnout_parts(
+            Turnout(voters=100, voters_without_card=1, voters_with_card=0),
+            is_postal_row=True,
+            filename="postal.csv",
+            source_ref="postal.csv:line 3",
+        )
+
+    # 2. voters_ballot_box_with_card + voters_postal == 0 with voters_with_card printed
+    t_card_zero = Turnout(
+        voters=100,
+        voters_with_card=100,
+        voters_ballot_box_with_card=0,
+        voters_postal=0,
+    )
+    check_turnout_parts(
+        t_card_zero, is_postal_row=True, filename="postal.csv", source_ref="postal.csv:line 4"
+    )
+    with pytest.raises(ElectionFileError, match="Voter-with-card parts sum"):
+        check_turnout_parts(
+            t_card_zero, is_postal_row=False, filename="bb.csv", source_ref="bb.csv:line 4"
+        )
+    with pytest.raises(ElectionFileError, match="Voter-with-card parts sum"):
+        check_turnout_parts(
+            Turnout(
+                voters=100,
+                voters_with_card=100,
+                voters_ballot_box_with_card=1,
+                voters_postal=0,
+            ),
+            is_postal_row=True,
+            filename="postal.csv",
+            source_ref="postal.csv:line 5",
+        )

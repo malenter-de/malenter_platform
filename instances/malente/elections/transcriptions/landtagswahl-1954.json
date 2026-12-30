@@ -12,7 +12,8 @@
     ],
     "printed_pages": [
       "60"
-    ]
+    ],
+    "pdf_page_count": 62
   },
   "election": {
     "kind": "state",
@@ -133,6 +134,7 @@
             "SHLP": null
           },
           "prints_percents": false,
+          "percents_reason": "Table C prints absolute counts only (no percentage row per municipality).",
           "printed_percents": {},
           "remarks": [
             "Table C prints absolute counts only (no percentage row per municipality). Malente appears under Kreis Eutin (pre-1970 county reform), Gem. Nr. 116; entitled voters (7,234) verified at 600 dpi and against the Kreis Eutin column total (61,992 minus 54,758 for the other nine municipalities = 7,234)."
@@ -147,7 +149,8 @@
       "printed_name": "SCHLESWIG-HOLSTEIN",
       "contest_kind": "single",
       "contest_position": 1,
-      "postal_mode": "included",
+      "postal_mode": "unknown",
+      "postal_reason": "The 1954 report prints neither a postal-vote column nor any remark on postal voting (Briefwahl is not mentioned anywhere in the volume; Table A.1 / B.1 footnote 1 mentions only polling cards, Wahlscheine).",
       "table": "A. Ergebnis in den Wahlkreisen (1. Wahlberechtigte und Wähler; 2. Stimmenverteilung a) absolut, b) Verhältniszahlen) und B.1",
       "pdf_pages": [
         9,

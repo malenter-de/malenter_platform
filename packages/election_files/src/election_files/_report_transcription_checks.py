@@ -11,13 +11,12 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from fractions import Fraction
 from pathlib import Path
 from typing import Any, cast
 
+from election_files._report_transcription_percents import verify_printed_percents
 from election_files.local_common import (
     LocalReaderLimits,
     decode_text_checked,
@@ -31,10 +30,8 @@ from election_files.reading import (
     ElectionKind,
     ElectionMeta,
     OptionKind,
-    OptionSeat,
     ReadingNote,
     ResultStatus,
-    SeatAllocation,
     Turnout,
 )
 from election_files.state_keys import check_turnout_parts, make_turnout
@@ -43,7 +40,6 @@ REPORT_TRANSCRIPTION_FORMAT = "report_transcription"
 REPORT_TRANSCRIPTION_SCHEMA_VERSION = 1
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_PERCENT_RE = re.compile(r"^[0-9]+(?:[.,][0-9]+)?$")
 
 _VOTE_ROLES = frozenset(
     {
@@ -85,6 +81,7 @@ class ReportMeta:
     table: str
     pdf_pages: tuple[int, ...]
     printed_pages: tuple[str, ...]
+    pdf_page_count: int
 
 
 def req_mapping(value: Any, *, ctx: str) -> Mapping[str, Any]:
@@ -139,12 +136,47 @@ def parse_str_list(value: Any, *, ctx: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _opt_bool(mapping: Mapping[str, Any], key: str, *, ctx: str, default: bool = True) -> bool:
+    raw = mapping.get(key, default)
+    if not isinstance(raw, bool):
+        raise ElectionFileError(f"{ctx}: {key} must be a boolean, got {raw!r}")
+    return raw
+
+
 def parse_prints_percents(mapping: Mapping[str, Any], *, ctx: str) -> bool:
     """Read optional boolean ``prints_percents`` (default True)."""
-    raw = mapping.get("prints_percents", True)
-    if not isinstance(raw, bool):
-        raise ElectionFileError(f"{ctx}: prints_percents must be a boolean, got {raw!r}")
-    return raw
+    return _opt_bool(mapping, "prints_percents", ctx=ctx)
+
+
+def parse_percents_reason(mapping: Mapping[str, Any], *, ctx: str) -> str | None:
+    """Read optional non-empty ``percents_reason`` string."""
+    return opt_str(mapping, "percents_reason", ctx=ctx)
+
+
+def parse_prints_turnout_percent(mapping: Mapping[str, Any], *, ctx: str) -> bool:
+    """Read optional boolean ``prints_turnout_percent`` (default True)."""
+    return _opt_bool(mapping, "prints_turnout_percent", ctx=ctx)
+
+
+def parse_turnout_percent_reason(mapping: Mapping[str, Any], *, ctx: str) -> str | None:
+    """Read optional non-empty ``turnout_percent_reason`` string."""
+    return opt_str(mapping, "turnout_percent_reason", ctx=ctx)
+
+
+def parse_missing_reasons(mapping: Mapping[str, Any], *, ctx: str) -> dict[str, str]:
+    """Read optional ``missing`` map ``{column_or_block: non_empty_reason}``."""
+    raw = mapping.get("missing")
+    if raw is None:
+        return {}
+    obj = req_mapping(raw, ctx=f"{ctx}.missing")
+    out: dict[str, str] = {}
+    for key, val in obj.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ElectionFileError(f"{ctx}.missing: keys must be non-empty strings")
+        if not isinstance(val, str) or not val.strip():
+            raise ElectionFileError(f"{ctx}.missing[{key!r}]: reason must be a non-empty string")
+        out[key.strip()] = val.strip()
+    return out
 
 
 def format_source_ref(
@@ -180,6 +212,14 @@ def load_json_payload(path: Path, *, limits: LocalReaderLimits) -> Mapping[str, 
     return data
 
 
+def check_pdf_page_bound(page: int, *, pdf_page_count: int, ctx: str) -> None:
+    """Refuse a 1-based PDF page number exceeding ``report.pdf_page_count``."""
+    if page > pdf_page_count:
+        raise ElectionFileError(
+            f"{ctx}: page {page} exceeds report.pdf_page_count ({pdf_page_count})"
+        )
+
+
 def parse_report_meta(
     raw: Mapping[str, Any],
     *,
@@ -202,16 +242,27 @@ def parse_report_meta(
             f"{filename}: report file {r_file!r} does not match registered source "
             f"{expected_report_filename!r}"
         )
+    pdf_pages = parse_int_list(rep.get("pdf_pages"), ctx=f"{filename}:report.pdf_pages")
+    pdf_page_count = opt_nonneg_int(
+        rep.get("pdf_page_count"), ctx=f"{filename}:report.pdf_page_count"
+    )
+    if pdf_page_count is None or pdf_page_count < 1:
+        raise ElectionFileError(f"{filename}:report.pdf_page_count must be a positive integer")
+    for page in pdf_pages:
+        check_pdf_page_bound(
+            page, pdf_page_count=pdf_page_count, ctx=f"{filename}:report.pdf_pages"
+        )
     return ReportMeta(
         file=r_file,
         sha256=r_sha,
         title=req_str(rep, "title", ctx=f"{filename}:report"),
         publisher=req_str(rep, "publisher", ctx=f"{filename}:report"),
         table=req_str(rep, "table", ctx=f"{filename}:report"),
-        pdf_pages=parse_int_list(rep.get("pdf_pages"), ctx=f"{filename}:report.pdf_pages"),
+        pdf_pages=pdf_pages,
         printed_pages=parse_str_list(
             rep.get("printed_pages", []), ctx=f"{filename}:report.printed_pages"
         ),
+        pdf_page_count=pdf_page_count,
     )
 
 
@@ -277,116 +328,75 @@ def parse_headings(raw_headings: Any, *, ctx: str) -> tuple[HeadingSpec, ...]:
     return tuple(out)
 
 
-def _round_percent_half_up(numerator: int, denominator: int, decimals: int) -> Decimal:
-    """Compute ``numerator * 100 / denominator`` rounded once, half-up, to ``decimals``."""
-    frac = Fraction(numerator * 100, denominator)
-    scale = 10**decimals
-    scaled = frac * scale
-    whole, rem = divmod(scaled.numerator, scaled.denominator)
-    if 2 * rem >= scaled.denominator:
-        whole += 1
-    quant = Decimal(1) if decimals == 0 else Decimal(f"1e-{decimals}")
-    return (Decimal(whole) / Decimal(scale)).quantize(quant, rounding=ROUND_HALF_UP)
+_NON_POSTAL_REMARK_ROLES = (
+    "entitled",
+    "entitled_without_card",
+    "entitled_with_card",
+    "voters_without_card",
+    "invalid",
+    "voters_postal",
+)
 
 
-def verify_printed_percents(
-    printed_percents: Any,
+def _check_missing_vote_column_remarks(
     *,
-    prints_percents: bool,
+    role_val: Mapping[str, int | None],
+    col_by_role: Mapping[str, str],
     counts: Mapping[str, int | None],
-    role_by_col: Mapping[str, str],
-    entitled: int | None,
-    voters: int | None,
-    valid: int | None,
-    source_ref: str,
-    notes: list[ReadingNote] | None,
+    turnout: Turnout,
+    is_postal_row: bool,
+    missing: Mapping[str, str],
+    allow_proven_zero_roles: frozenset[str],
     ctx: str,
 ) -> None:
-    if not prints_percents:
-        if printed_percents not in (None, {}):
+    """Refuse unexplained nulls on printed turnout/ballot columns and stale ``missing`` keys."""
+    for col in missing:
+        if col not in counts:
+            raise ElectionFileError(f"{ctx}.missing: unknown column {col!r} (not in headings)")
+        if counts[col] is not None:
             raise ElectionFileError(
-                f"{ctx}.printed_percents: must be empty when prints_percents is false"
+                f"{ctx}.missing[{col!r}]: column is non-null ({counts[col]}) and cannot be "
+                "declared missing"
             )
-        if notes is not None:
-            notes.append(
-                ReadingNote(
-                    code="no_printed_percents",
-                    message=(
-                        "Table prints no percentages; figures without a column sum (such as "
-                        "entitled voters) are unchecked by row percentages."
-                    ),
-                    source_ref=source_ref,
-                )
-            )
-        return
-    if printed_percents is None:
-        raise ElectionFileError(
-            f"{ctx}.printed_percents: required unless prints_percents is explicitly false"
-        )
-    pct_map = req_mapping(printed_percents, ctx=f"{ctx}.printed_percents")
-    if not pct_map:
-        raise ElectionFileError(
-            f"{ctx}.printed_percents: must not be empty unless prints_percents is explicitly false"
-        )
-    for col, raw_pct in pct_map.items():
-        if col not in role_by_col:
-            raise ElectionFileError(f"{ctx}.printed_percents: column {col!r} is not in headings")
-        if not isinstance(raw_pct, str) or not _PERCENT_RE.fullmatch(raw_pct.strip()):
-            raise ElectionFileError(
-                f"{ctx}.printed_percents[{col!r}]: invalid printed percentage {raw_pct!r}"
-            )
-        norm = raw_pct.strip().replace(",", ".")
-        decimals = len(norm.split(".", 1)[1]) if "." in norm else 0
-        try:
-            expected_dec = Decimal(norm)
-        except InvalidOperation as exc:
-            raise ElectionFileError(
-                f"{ctx}.printed_percents[{col!r}]: cannot parse {raw_pct!r}"
-            ) from exc
-
-        num = counts.get(col)
-        if num is None:
-            raise ElectionFileError(
-                f"{ctx}.printed_percents[{col!r}]: percentage {raw_pct!r} printed for null count"
-            )
-        role = role_by_col[col]
-        if role in ("entitled_without_card", "entitled_with_card", "entitled_added", "voters"):
-            den = entitled
-        elif role in (
-            "voters_without_card",
-            "voters_with_card",
-            "voters_ballot_box_with_card",
-            "voters_postal",
-            "invalid",
-            "valid",
-        ):
-            den = voters
-        elif role == "option":
-            den = valid
-        else:
-            raise ElectionFileError(
-                f"{ctx}.printed_percents[{col!r}]: cannot verify percentage for role {role!r}"
-            )
-        if den is None or den <= 0:
-            raise ElectionFileError(
-                f"{ctx}.printed_percents[{col!r}]: missing or zero denominator for {raw_pct!r}"
-            )
-        computed = _round_percent_half_up(num, den, decimals)
-        if computed != expected_dec:
-            raise ElectionFileError(
-                f"{ctx}.printed_percents[{col!r}]: printed {raw_pct!r} != computed {computed} "
-                f"({num}/{den} at {decimals} decimal(s))"
-            )
-
-    if valid is not None and valid > 0:
-        for col, role in role_by_col.items():
-            if role != "option":
-                continue
-            val = counts.get(col)
-            if val is not None and 2000 * val >= valid and col not in pct_map:
+    required = ("invalid", "voters_postal") if is_postal_row else _NON_POSTAL_REMARK_ROLES
+    for role in required:
+        if role in role_val and role_val[role] is None:
+            col = col_by_role[role]
+            if col not in missing:
                 raise ElectionFileError(
-                    f"{ctx}.printed_percents: missing printed percentage for option {col!r} "
-                    f"({val}/{valid})"
+                    f"{ctx}: null {role} count on {col!r} requires a missing[{col!r}] remark"
+                )
+    proven_zero = set(allow_proven_zero_roles)
+    if (
+        turnout.entitled is not None
+        and turnout.entitled_without_card is not None
+        and turnout.entitled_with_card is not None
+        and turnout.entitled_without_card + turnout.entitled_with_card == turnout.entitled
+    ):
+        proven_zero.add("entitled_added")
+    if (
+        turnout.voters_with_card is not None
+        and turnout.voters_postal is not None
+        and turnout.voters_with_card == turnout.voters_postal
+    ):
+        proven_zero.add("voters_ballot_box_with_card")
+    if turnout.voters is not None and turnout.voters_without_card == turnout.voters:
+        proven_zero.add("voters_with_card")
+    cond = (
+        ("voters_with_card",)
+        if is_postal_row
+        else (
+            "entitled_added",
+            "voters_ballot_box_with_card",
+            "voters_with_card",
+        )
+    )
+    for role in cond:
+        if role in role_val and role_val[role] is None and role not in proven_zero:
+            col = col_by_role[role]
+            if col not in missing:
+                raise ElectionFileError(
+                    f"{ctx}: null {role} count on {col!r} requires a missing[{col!r}] remark"
                 )
 
 
@@ -397,7 +407,11 @@ def validate_vote_counts(
     is_postal_row: bool,
     printed_percents: Any,
     prints_percents: bool = True,
-    remarks: Sequence[str] = (),
+    percents_reason: str | None = None,
+    prints_turnout_percent: bool = True,
+    turnout_percent_reason: str | None = None,
+    missing: Mapping[str, str] | None = None,
+    allow_proven_zero_roles: frozenset[str] = frozenset(),
     notes: list[ReadingNote] | None = None,
     filename: str,
     source_ref: str,
@@ -411,6 +425,7 @@ def validate_vote_counts(
 
     counts: dict[str, int | None] = {}
     role_val: dict[str, int | None] = {}
+    col_by_role: dict[str, str] = {}
     role_by_col: dict[str, str] = {}
     option_values: list[tuple[int, int | None]] = []
     opt_pos = 0
@@ -427,6 +442,7 @@ def validate_vote_counts(
             if h.role in role_val:
                 raise ElectionFileError(f"{ctx}: duplicate non-option role {h.role!r}")
             role_val[h.role] = val
+            col_by_role[h.role] = h.column
 
     turnout = make_turnout(
         filename=filename,
@@ -443,23 +459,62 @@ def validate_vote_counts(
         invalid=role_val.get("invalid"),
         valid=role_val.get("valid"),
     )
-    if not is_postal_row and "entitled" in role_val and turnout.entitled is None and not remarks:
-        raise ElectionFileError(
-            f"{ctx}: null entitled count on non-postal row requires a non-empty remark"
-        )
-    check_turnout_parts(
-        turnout,
+    missing_map = {} if missing is None else missing
+    _check_missing_vote_column_remarks(
+        role_val=role_val,
+        col_by_role=col_by_role,
+        counts=counts,
+        turnout=turnout,
         is_postal_row=is_postal_row,
-        filename=filename,
-        source_ref=source_ref,
+        missing=missing_map,
+        allow_proven_zero_roles=allow_proven_zero_roles,
+        ctx=ctx,
     )
-    if (
-        turnout.voters_with_card is not None
-        and "voters_ballot_box_with_card" in role_val
-        and "voters_postal" in role_val
-    ):
+    if notes is not None:
+        for col, reason in missing_map.items():
+            notes.append(
+                ReadingNote(
+                    code="source_remark",
+                    message=f"Missing {col}: {reason}",
+                    source_ref=source_ref,
+                )
+            )
+    ent_added_col = col_by_role.get("entitled_added")
+    if ent_added_col is not None and ent_added_col in missing_map:
+        if (
+            turnout.entitled is not None
+            and turnout.entitled_without_card is not None
+            and turnout.entitled_with_card is not None
+            and turnout.entitled_without_card + turnout.entitled_with_card > turnout.entitled
+        ):
+            ent_known = turnout.entitled_without_card + turnout.entitled_with_card
+            raise ElectionFileError(
+                f"{ctx}: entitled parts ({ent_known}) exceed printed entitled ({turnout.entitled})"
+            )
+        check_turnout_parts(
+            replace(turnout, entitled=None),
+            is_postal_row=is_postal_row,
+            filename=filename,
+            source_ref=source_ref,
+        )
+    else:
+        check_turnout_parts(
+            turnout,
+            is_postal_row=is_postal_row,
+            filename=filename,
+            source_ref=source_ref,
+        )
+    bb_wc_col = col_by_role.get("voters_ballot_box_with_card")
+    po_col = col_by_role.get("voters_postal")
+    if turnout.voters_with_card is not None and bb_wc_col is not None and po_col is not None:
         card_parts = (turnout.voters_ballot_box_with_card or 0) + (turnout.voters_postal or 0)
-        if not (is_postal_row and card_parts == 0) and card_parts != turnout.voters_with_card:
+        if bb_wc_col in missing_map or po_col in missing_map:
+            if card_parts > turnout.voters_with_card:
+                raise ElectionFileError(
+                    f"{ctx}: voter-with-card parts ({card_parts}) exceed printed "
+                    f"voters_with_card ({turnout.voters_with_card})"
+                )
+        elif not (is_postal_row and card_parts == 0) and card_parts != turnout.voters_with_card:
             raise ElectionFileError(
                 f"{ctx}: voter-with-card parts sum to {card_parts}, printed voters_with_card "
                 f"is {turnout.voters_with_card}"
@@ -498,8 +553,14 @@ def validate_vote_counts(
     verify_printed_percents(
         printed_percents,
         prints_percents=prints_percents,
+        percents_reason=percents_reason,
+        prints_turnout_percent=prints_turnout_percent,
+        turnout_percent_reason=turnout_percent_reason,
+        is_postal_row=is_postal_row,
         counts=counts,
         role_by_col=role_by_col,
+        col_by_role=col_by_role,
+        missing=missing_map,
         entitled=turnout.entitled,
         voters=turnout.voters,
         valid=turnout.valid,
@@ -508,72 +569,3 @@ def validate_vote_counts(
         ctx=ctx,
     )
     return counts, turnout, option_values
-
-
-def validate_seat_row(
-    row: Mapping[str, Any],
-    headings: Sequence[HeadingSpec],
-    *,
-    ctx: str,
-) -> SeatAllocation:
-    seats_raw = req_mapping(row.get("seats"), ctx=f"{ctx}.seats")
-    heading_cols = [h.column for h in headings]
-    if list(seats_raw.keys()) != heading_cols:
-        raise ElectionFileError(f"{ctx}.seats: keys must match headings in exact printed order")
-
-    direct_raw = row.get("direct_seats")
-    direct_map: Mapping[str, Any] | None = None
-    if direct_raw is not None:
-        direct_map = req_mapping(direct_raw, ctx=f"{ctx}.direct_seats")
-        if list(direct_map.keys()) != heading_cols:
-            raise ElectionFileError(
-                f"{ctx}.direct_seats: keys must match headings in exact printed order"
-            )
-
-    seats_total: int | None = None
-    direct_total: int | None = None
-    opt_seats: list[OptionSeat] = []
-    opt_sum = 0
-    direct_sum = 0
-    opt_pos = 0
-
-    for h in headings:
-        s_val = opt_nonneg_int(seats_raw[h.column], ctx=f"{ctx}.seats[{h.column!r}]")
-        d_val = (
-            opt_nonneg_int(direct_map[h.column], ctx=f"{ctx}.direct_seats[{h.column!r}]")
-            if direct_map is not None
-            else None
-        )
-        if h.role == "seats_total":
-            if seats_total is not None:
-                raise ElectionFileError(f"{ctx}: duplicate seats_total column")
-            seats_total = s_val
-            direct_total = d_val
-        elif h.role == "seats_option":
-            opt_pos += 1
-            if s_val is not None:
-                opt_sum += s_val
-            if d_val is not None:
-                direct_sum += d_val
-            if s_val is not None and d_val is not None and d_val > s_val:
-                raise ElectionFileError(
-                    f"{ctx}: direct_seats ({d_val}) exceeds seats ({s_val}) on {h.column!r}"
-                )
-            if s_val is not None or d_val is not None:
-                opt_seats.append(
-                    OptionSeat(option_position=opt_pos, seats=s_val, direct_seats=d_val)
-                )
-        else:
-            raise ElectionFileError(f"{ctx}: unexpected vote role {h.role!r} in seat row")
-
-    if seats_total is None or seats_total < 1:
-        raise ElectionFileError(f"{ctx}: seats_total must be a positive integer")
-    if opt_sum != seats_total:
-        raise ElectionFileError(
-            f"{ctx}: option seats sum to {opt_sum}, printed seats_total is {seats_total}"
-        )
-    if direct_total is not None and direct_sum != direct_total:
-        raise ElectionFileError(
-            f"{ctx}: direct seats sum to {direct_sum}, printed direct_seats total is {direct_total}"
-        )
-    return SeatAllocation(awarded=seats_total, regular=None, options=tuple(opt_seats))

@@ -245,7 +245,11 @@ components:
         area: {$ref: "#/components/schemas/ReferenceArea"}
         result:
           type: array
-          description: "The reference area with everything counted (`basis: all`), one entry per contest."
+          description: >-
+            The reference area's overall result, one entry per contest:
+            `basis: all` when everything was counted, or `basis: unknown` when
+            the source does not state whether postal votes are included (never
+            compared in `against` or `reference_series`).
           items: {$ref: "#/components/schemas/ReferenceContestResult"}
         ballot_box_result:
           type: array
@@ -254,7 +258,7 @@ components:
             the yardstick for a place whose postal votes are pooled.
           items: {$ref: "#/components/schemas/ReferenceContestResult"}
         reason:
-          description: Optional reader-facing explanation (for example why an alliance was summed); null when none applies.
+          description: Optional reader-facing explanation (for example why an alliance was summed or why postal coverage is unknown); null when none applies.
           oneOf: [{$ref: "#/components/schemas/Text"}, {type: "null"}]
         source_id: {type: string, description: "Identifier matching `sources[].id`."}
     OptionAgainst:
@@ -375,9 +379,11 @@ components:
           type: [number, "null"]
           description: >-
             Entitled voters with a polling card by entitled, everywhere except
-            `basis: postal` (and unknown/unreliable bases). Published even when
-            `turnout_percent` alone is withheld because postal votes counted in
-            a district do not affect its polling-card register.
+            `basis: postal` (and elections whose percentages are withheld
+            entirely due to an unreliable register). Published even when
+            `turnout_percent` is withheld (including `basis: unknown`,
+            `basis: without_postal`, or intra-municipality postal overflow),
+            because postal votes do not affect the polling-card register.
         invalid: {type: [integer, "null"]}
         valid:
           type: [integer, "null"]

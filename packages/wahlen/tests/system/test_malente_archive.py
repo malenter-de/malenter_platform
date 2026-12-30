@@ -445,6 +445,12 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         assert len(st_el["references"]) == 1, slug
         assert st_el["references"][0]["area"]["level"] == "state", slug
         assert st_el["references"][0]["area"]["key"] == "010000000000", slug
+        if slug == "landtagswahl-1954":
+            ref_to = st_el["references"][0]["result"][0]["turnout"]
+            assert ref_to["basis"] == "unknown"
+            assert ref_to["turnout_percent"] is None
+            ref_reason = st_el["references"][0]["reason"]
+            assert ref_reason is not None and ref_reason["de"] and ref_reason["en"]
         lead_st = next(c for c in st_el["result"] if c["leads"])
         cdu_st = next(o for o in lead_st["options"] if o["party_key"] == "cdu")
         assert cdu_st["against"][0]["area_key"] == "010000000000", slug

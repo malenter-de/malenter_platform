@@ -12,7 +12,8 @@
     ],
     "printed_pages": [
       "44"
-    ]
+    ],
+    "pdf_page_count": 95
   },
   "election": {
     "kind": "municipal_council",
@@ -103,6 +104,9 @@
             "Einzelbewerber": null
           },
           "direct_seats": null,
+          "missing": {
+            "direct_seats": "Direct seats are not printed separately in the 1974 municipal table."
+          },
           "remarks": [
             "Direct seats are not printed separately in the 1974 municipal table."
           ]

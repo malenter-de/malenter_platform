@@ -24,7 +24,7 @@ from wahlen.references import (
     ReferenceTotalInput,
 )
 
-_BASIS_ORDER = {"all": 0, "ballot_box": 1, "postal": 2}
+_BASIS_ORDER = {"all": 0, "ballot_box": 1, "postal": 2, "unknown": 3}
 
 
 def read_reference_load(

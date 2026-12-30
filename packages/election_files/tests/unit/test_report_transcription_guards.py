@@ -36,6 +36,7 @@ def _base_vote_doc() -> dict[str, Any]:
             "table": "Tabelle 1",
             "pdf_pages": [12],
             "printed_pages": ["12"],
+            "pdf_page_count": 40,
         },
         "election": {
             "kind": "state",
@@ -108,6 +109,7 @@ def _base_split_doc() -> dict[str, Any]:
             "table": "Tabellen 6 und 7",
             "pdf_pages": [20, 40],
             "printed_pages": ["20", "40"],
+            "pdf_page_count": 60,
         },
         "election": {
             "kind": "european",
@@ -244,14 +246,20 @@ def test_finding6_new_proof_checks_refuse_missing_percents_null_entitled_card_pa
     with pytest.raises(ElectionFileError, match="ALP"):
         read_report_transcription(_write(tmp_path, "missing_alp_pct.json", doc_missing_opt_pct))
 
-    # 3. Explicit prints_percents=false passes and emits a no_printed_percents note
+    # 3. Explicit prints_percents=false with percents_reason passes and emits a no_printed_percents note
     doc_explicit_no_pct = _base_vote_doc()
     doc_explicit_no_pct["contests"][0]["rows"][0]["prints_percents"] = False
+    doc_explicit_no_pct["contests"][0]["rows"][0]["percents_reason"] = (
+        "Table prints absolute counts only."
+    )
     doc_explicit_no_pct["contests"][0]["rows"][0]["printed_percents"] = {}
     reading = read_report_transcription(
         _write(tmp_path, "explicit_no_pct.json", doc_explicit_no_pct)
     )
-    assert any(n.code == "no_printed_percents" for n in reading.notes)
+    assert any(
+        n.code == "no_printed_percents" and "Table prints absolute counts only." in n.message
+        for n in reading.notes
+    )
 
     # 4. Null Wahlberechtigte on non-postal row without a remark -> refused
     doc_null_ent = _base_vote_doc()
@@ -388,51 +396,8 @@ def test_finding6_existing_reader_refusal_rules_kill_all_14_mutants(tmp_path: Pa
         read_report_transcription(_write(tmp_path, "m8.json", d8))
 
     # 9. direct_seats above total seats
-    d9: dict[str, Any] = {
-        "schema_version": 1,
-        "format": "report_transcription",
-        "report": _base_vote_doc()["report"],
-        "election": {
-            "kind": "municipal_council",
-            "election_date": "1986-03-02",
-            "year": 1986,
-            "round": 1,
-            "result_status": "final",
-        },
-        "evidence": {
-            "election_kind": {
-                "pdf_page": 4,
-                "printed_page": "4",
-                "quote": "Sitzverteilung der Gemeindewahl.",
-                "reason": "Third line prints municipal council seats.",
-            }
-        },
-        "contests": [
-            {
-                "kind": "single",
-                "position": 1,
-                "headings": [
-                    {"column": "Sitze", "role": "seats_total"},
-                    {"column": "ALP", "role": "seats_option", "option_kind": "list"},
-                    {"column": "BLP", "role": "seats_option", "option_kind": "list"},
-                ],
-                "rows": [
-                    {
-                        "row_kind": "municipality_seats",
-                        "area_key": "910110001001",
-                        "printed_key": "11 001",
-                        "printed_name": "Musterstadt",
-                        "pdf_pages": [12],
-                        "printed_pages": ["12"],
-                        "table": "Tabelle 3",
-                        "seats": {"Sitze": 10, "ALP": 6, "BLP": 4},
-                        "direct_seats": {"ALP": 7, "BLP": 0},
-                        "remarks": [],
-                    }
-                ],
-            }
-        ],
-    }
+    d9 = _base_seat_doc()
+    d9["contests"][0]["rows"][0]["direct_seats"] = {"Sitze": 7, "ALP": 7, "BLP": 0}
     with pytest.raises(ElectionFileError, match="direct_seats"):
         read_report_transcription(_write(tmp_path, "m9.json", d9))
 
@@ -467,3 +432,137 @@ def test_finding6_existing_reader_refusal_rules_kill_all_14_mutants(tmp_path: Pa
     d14["election"]["year"] = 1985
     with pytest.raises(ElectionFileError, match="must equal election_date"):
         read_report_transcription(_write(tmp_path, "m14.json", d14))
+
+
+def _base_seat_doc() -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "format": "report_transcription",
+        "report": _base_vote_doc()["report"],
+        "election": {
+            "kind": "municipal_council",
+            "election_date": "1986-03-02",
+            "year": 1986,
+            "round": 1,
+            "result_status": "final",
+        },
+        "evidence": {
+            "election_kind": {
+                "pdf_page": 4,
+                "printed_page": "4",
+                "quote": "Sitzverteilung der Gemeindewahl.",
+            }
+        },
+        "contests": [
+            {
+                "kind": "single",
+                "position": 1,
+                "headings": [
+                    {"column": "Sitze", "role": "seats_total"},
+                    {"column": "ALP", "role": "seats_option", "option_kind": "list"},
+                    {"column": "BLP", "role": "seats_option", "option_kind": "list"},
+                ],
+                "rows": [
+                    {
+                        "row_kind": "municipality_seats",
+                        "area_key": "910110001001",
+                        "printed_key": "11 001",
+                        "printed_name": "Musterstadt",
+                        "pdf_pages": [12],
+                        "printed_pages": ["12"],
+                        "table": "Tabelle 3",
+                        "seats": {"Sitze": 10, "ALP": 6, "BLP": 4},
+                        "direct_seats": {"Sitze": 6, "ALP": 4, "BLP": 2},
+                        "remarks": [],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_finding4_refuses_unexplained_nulls_missing_turnout_pct_missing_kind_evidence_and_bad_page(
+    tmp_path: Path,
+) -> None:
+    """Finding 4: one refused case per bullet (null columns, turnout %, election_kind, page bounds)."""
+    # 1a. Null invalid votes without remark -> refused
+    doc_inv = _base_vote_doc()
+    doc_inv["contests"][0]["rows"][0]["counts"]["Ungültig"] = None
+    with pytest.raises(ElectionFileError, match="null invalid"):
+        read_report_transcription(_write(tmp_path, "f4_inv.json", doc_inv))
+
+    # 1b. Null entitled_with_card without remark -> refused
+    doc_ewc = _base_vote_doc()
+    doc_ewc["contests"][0]["headings"].insert(
+        1, {"column": "Mit Wahlschein", "role": "entitled_with_card"}
+    )
+    doc_ewc["contests"][0]["rows"][0]["counts"] = {
+        "Wahlberechtigte": 2000,
+        "Mit Wahlschein": None,
+        "Wähler": 1000,
+        "Ungültig": 0,
+        "Gültig": 1000,
+        "ALP": 600,
+        "BLP": 400,
+    }
+    with pytest.raises(ElectionFileError, match="null entitled_with_card"):
+        read_report_transcription(_write(tmp_path, "f4_ewc.json", doc_ewc))
+
+    # 1c. Null voters_postal without remark -> refused
+    doc_vp = _base_vote_doc()
+    doc_vp["contests"][0]["headings"].insert(2, {"column": "Briefwähler", "role": "voters_postal"})
+    doc_vp["contests"][0]["rows"][0]["counts"] = {
+        "Wahlberechtigte": 2000,
+        "Wähler": 1000,
+        "Briefwähler": None,
+        "Ungültig": 0,
+        "Gültig": 1000,
+        "ALP": 600,
+        "BLP": 400,
+    }
+    with pytest.raises(ElectionFileError, match="null voters_postal"):
+        read_report_transcription(_write(tmp_path, "f4_vp.json", doc_vp))
+
+    # 1d. Null direct_seats on an option that won seats without remark -> refused
+    doc_ds_opt = _base_seat_doc()
+    doc_ds_opt["contests"][0]["rows"][0]["direct_seats"] = {"Sitze": 6, "ALP": 6, "BLP": None}
+    with pytest.raises(ElectionFileError, match="null direct_seats on 'BLP'"):
+        read_report_transcription(_write(tmp_path, "f4_ds_opt.json", doc_ds_opt))
+
+    # 1e. Null direct_seats total without remark -> refused
+    doc_ds_tot = _base_seat_doc()
+    doc_ds_tot["contests"][0]["rows"][0]["direct_seats"] = {"Sitze": None, "ALP": 4, "BLP": 2}
+    with pytest.raises(ElectionFileError, match="null direct_seats total"):
+        read_report_transcription(_write(tmp_path, "f4_ds_tot.json", doc_ds_tot))
+
+    # 2a. Missing turnout percentage when report prints percentages -> refused (even if entitled altered)
+    doc_no_turnout = _base_vote_doc()
+    doc_no_turnout["contests"][0]["rows"][0]["counts"]["Wahlberechtigte"] = 9000
+    del doc_no_turnout["contests"][0]["rows"][0]["printed_percents"]["Wähler"]
+    with pytest.raises(ElectionFileError, match="missing printed turnout percentage"):
+        read_report_transcription(_write(tmp_path, "f4_no_turnout.json", doc_no_turnout))
+
+    # 2b. prints_turnout_percent=false without a remark -> refused
+    doc_turnout_no_rem = _base_vote_doc()
+    doc_turnout_no_rem["contests"][0]["rows"][0]["prints_turnout_percent"] = False
+    del doc_turnout_no_rem["contests"][0]["rows"][0]["printed_percents"]["Wähler"]
+    with pytest.raises(ElectionFileError, match="prints_turnout_percent=false requires"):
+        read_report_transcription(_write(tmp_path, "f4_turnout_no_rem.json", doc_turnout_no_rem))
+
+    # 3a. County election row without evidence.election_kind -> refused
+    doc_county = _base_vote_doc()
+    doc_county["election"]["kind"] = "district_council"
+    with pytest.raises(ElectionFileError, match=r"evidence\.election_kind"):
+        read_report_transcription(_write(tmp_path, "f4_county.json", doc_county))
+
+    # 3b. Municipal election row without evidence.election_kind -> refused
+    doc_muni = _base_seat_doc()
+    del doc_muni["evidence"]["election_kind"]
+    with pytest.raises(ElectionFileError, match=r"evidence\.election_kind"):
+        read_report_transcription(_write(tmp_path, "f4_muni.json", doc_muni))
+
+    # 4. Row pdf_pages containing a page outside report.pdf_pages -> refused
+    doc_bad_page = _base_vote_doc()
+    doc_bad_page["contests"][0]["rows"][0]["pdf_pages"] = [99]
+    with pytest.raises(ElectionFileError, match=r"outside report\.pdf_pages"):
+        read_report_transcription(_write(tmp_path, "f4_bad_page.json", doc_bad_page))

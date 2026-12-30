@@ -25,7 +25,7 @@ columns:
   - name: basis
     type: text
     description: Counting basis.
-    codes: [all, ballot_box, postal]
+    codes: [all, ballot_box, postal, unknown]
   - name: option_position
     type: smallint
     unit: position

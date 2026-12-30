@@ -35,7 +35,7 @@ columns:
   - name: basis
     type: text
     description: Counting basis.
-    codes: [all, ballot_box, postal]
+    codes: [all, ballot_box, postal, unknown]
   - name: districts
     type: integer
     unit: district

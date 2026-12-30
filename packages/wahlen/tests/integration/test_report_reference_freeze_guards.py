@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from election_files import ElectionFileError
 from wahlen._freeze_refs import read_reference_totals_for_source
 from wahlen.freeze import read_verified_election_source
 from wahlen.instance import ElectionDecl, ElectionSourceDecl
@@ -73,6 +74,7 @@ def _make_report_doc(
             "table": "Tabelle 1",
             "pdf_pages": [12],
             "printed_pages": ["12"],
+            "pdf_page_count": 40,
         },
         "election": {
             "kind": "state",
@@ -325,3 +327,45 @@ def test_freeze_refs_report_prefix_error_sha_and_csv_error_branches(
     )
     assert el_csv.references == ()
     assert el_csv.reference_error is not None
+
+
+def test_finding5_freeze_refuses_foreign_report_sha256_and_missing_transcription_path(
+    tmp_path: Path,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """Finding 5: read_verified_election_source refuses foreign report.sha256 and missing tx path."""
+    _ = sandbox_worker_if_no_bwrap
+    pdf = tmp_path / "muster_1984.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n%muster\n")
+
+    # 1. Foreign report.sha256 inside the transcription (PDF itself matches sources.toml) -> refused
+    tx_foreign_sha = tmp_path / "foreign_sha.json"
+    tx_foreign_sha.write_text(
+        json.dumps(_make_report_doc(pdf.name, "e" * 64, ref_area_key="910000000000", ref_alp=6000)),
+        encoding="utf-8",
+    )
+    decl, src = _make_report_decl(pdf, tx_foreign_sha)
+    with pytest.raises(ElectionFileError, match="SHA-256"):
+        read_verified_election_source(
+            decl,
+            src,
+            file_path=pdf,
+            companion_path=None,
+            transcription_path=tx_foreign_sha,
+            ars="910110001001",
+            party_registry=_PARTY_REG,
+            reference_registry=_STATE_REF_REG,
+        )
+
+    # 2. Missing transcription_path for format='report_transcription' -> refused by format check
+    with pytest.raises(ValueError, match="report_transcription"):
+        read_verified_election_source(
+            decl,
+            src,
+            file_path=pdf,
+            companion_path=None,
+            transcription_path=None,
+            ars="910110001001",
+            party_registry=_PARTY_REG,
+            reference_registry=_STATE_REF_REG,
+        )

@@ -12,7 +12,8 @@
     ],
     "printed_pages": [
       "73"
-    ]
+    ],
+    "pdf_page_count": 154
   },
   "election": {
     "kind": "municipal_council",
@@ -117,8 +118,8 @@
           "direct_seats": {
             "Sitze insgesamt": 12,
             "CDU": 12,
-            "SPD": 0,
-            "FDP": 0,
+            "SPD": null,
+            "FDP": null,
             "SSW": null,
             "NPD": null,
             "DKP": null,
@@ -126,6 +127,10 @@
             "KBW": null,
             "WAEHLERGRUPP.": null,
             "EINZELBEWERB.": null
+          },
+          "missing": {
+            "SPD": "Printed as '7/' (blank after slash; 0 direct seats proven by total 12).",
+            "FDP": "Printed as '4/' (blank after slash; 0 direct seats proven by total 12)."
           },
           "remarks": [
             "Printed as '23/12', '*12/12', '7/', '4/' (blank after slash = 0 direct seats)."

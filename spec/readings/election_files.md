@@ -530,10 +530,10 @@ state, year, or party is hardcoded.
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated` |
 | `area_key_prefix` | `str \| null` | Caller-supplied 1–12 digit key prefix (`null` = whole file, e.g. `"01"` = one state) |
 | `contests` | `Contest[]` | Ordered contests declared by the file (`first_vote`, `second_vote`, `single`) |
-| `totals` | `ContestTotals[]` | Per contest, three `BasisTotals` entries in order: `all`, `ballot_box`, `postal` (empty `[]` when a state-reader file covers only one municipality or county) |
+| `totals` | `ContestTotals[]` | Per contest, `BasisTotals` entries in order: `all`, `ballot_box`, `postal` (plus `unknown` when a printed higher-area summary does not state postal-vote coverage; empty `[]` when a state-reader file covers only one municipality or county) |
 | `notes` | `ReadingNote[]` | Remarks from the archive/file description plus any missing-figure, empty-cell, basis-split, or sub-state coverage notes |
 
-Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
+Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`, or `unknown`), `districts`
 (row count), `entitled`, `entitled_with_card`, `voters`, `voters_with_card`,
 `invalid`, `valid`, and `votes[]` (`option_position`, `votes`).
 
@@ -603,11 +603,11 @@ know no municipality, state, year, or party.
 |---|---|---|
 | `schema_version` | `int` (`1`) | Contract version |
 | `format` | `str` (`"report_transcription"`) | Content-detected format tag |
-| `report` | `object` | `file`, `sha256` (64-hex of the PDF), `title`, `publisher`, `table`, `pdf_pages[]` (1-based), `printed_pages[]` |
+| `report` | `object` | `file`, `sha256` (64-hex of the PDF), `title`, `publisher`, `table`, `pdf_pages[]` (1-based), `printed_pages[]`, `pdf_page_count` (total PDF page count, positive integer `>= max(pdf_pages)`) |
 | `election` | `object` | `kind`, `election_date` (ISO), `year`, `round`, `result_status` |
 | `evidence` | `object` | Optional verbatim quotes + pages proving `election_kind`, `postal` (`basis`: `included` \| `excluded` \| `unknown` + `reason`), and `amt_equivalence` |
 | `contests[]` | `object[]` | `kind`, `position`, ordered `headings[]` (`column`, `role`, optional `option_kind`), and `rows[]` |
-| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded`, `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `printed_percents`, `remarks[]`) |
+| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded` \| `unknown`, `postal_reason` (required when `unknown`), `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `percents_reason` (required when `prints_percents = false`), `prints_turnout_percent` (default `true`), `turnout_percent_reason` (required when `prints_turnout_percent = false`), `printed_percents`, `missing`, `remarks[]`) |
 
 Supported `row_kind` values in `contests[].rows[]`:
 
@@ -627,27 +627,67 @@ Supported `row_kind` values in `contests[].rows[]`:
 ### Proof checks (every failure raises `ElectionFileError`)
 
 - `report.sha256` and `report.file` match the registered PDF source when supplied.
+- Every page cited anywhere in the transcription (`report.pdf_pages`,
+  `rows[].pdf_pages`, `reference_tables[].pdf_pages`, and `evidence.*.pdf_page`)
+  must lie within `1..report.pdf_page_count`, and every row's `pdf_pages` must
+  be a subset of `report.pdf_pages`.
+- County (`district_council`) and municipal (`municipal_council`) transcriptions
+  must carry `evidence.election_kind` with a verbatim `quote` and a positive
+  `pdf_page`.
 - Row `counts` / `seats` / `direct_seats` keys match `headings[]` in exact printed order.
 - Turnout parts (`A1 + A2 + A3 == A`, `B1 + B2a + B2b == B` or `B1 + B2 == B`,
   and `B2a + B2b == B2` whenever voters-with-card sub-columns are printed),
   `voters <= entitled` (non-postal rows), `voters_postal <= voters`,
-  `invalid + valid == voters`, and `sum(option votes) == valid`. A non-postal
-  vote row with an `entitled` heading whose count is `null` must carry a
-  non-empty remark.
+  `voters_with_card <= voters`, `invalid + valid == voters`, and
+  `sum(option votes) == valid`. Whenever the page prints a column for a
+  turnout or ballot figure (`entitled`, `entitled_without_card`,
+  `entitled_with_card`, `voters_without_card`, `invalid`, `voters_postal`, or
+  an unproven `entitled_added`, `voters_with_card`, or
+  `voters_ballot_box_with_card`), a `null` value requires a column-specific
+  explanation in `missing["<column>"]` (unrelated row `remarks` never excuse
+  a missing figure; unknown or non-null keys in `missing` are refused). When a
+  part of a turnout sum (`entitled_added`, `voters_ballot_box_with_card`, or
+  `voters_postal`) or a split-table cell is `null` with an explanation in
+  `missing`, exact equality relaxes to `known parts <= total`; when a
+  percentage's denominator is `null` with an explanation in `missing`, the
+  printed percentage is kept as syntax-checked with an audit note rather than
+  refused.
 - Split-table triads (`municipality_ballot_box`, `amt_total`, `amt_postal`)
   verify identical entitled counts (including parts) and
   `ballot_box + postal == amt_total` across every voter, turnout-part,
   ballot, and option column.
-- For seat tables: `sum(option seats) == seats_total`, `sum(direct_seats) == direct_seats_total`,
-  and `direct_seats <= seats` per option.
+- For seat tables: `sum(option seats) == seats_total`, `direct_seats <= seats`
+  per option. Omitting the entire `direct_seats` object (`null`) requires
+  `missing["direct_seats"]`; when `direct_seats` is printed, a `null` total or
+  a `null` direct-seat count on an option that won seats requires a
+  column-specific explanation in `missing["<column>"]` (unrelated row `remarks`
+  never excuse a missing direct seat, and stale keys in `missing` are refused).
+  Unprinted zeros (such as `"7/"` with nothing behind the slash) are stored as
+  `null` with their `missing["<column>"]` reason in the JSON file;
+  `derive_proven_zero_direct_seats` derives `0` in the emitted `SeatAllocation`
+  only when the printed `direct_seats` total equals the sum of printed non-null
+  option direct seats. When the printed total does not prove zero (missing
+  total or sum below total), unprinted direct seats stay `null`; sums above
+  total or unreachable totals refuse the load.
 - Unless a vote row or reference table explicitly sets `prints_percents = false`
-  (which emits a `no_printed_percents` note stating that figures without a
-  column sum are unchecked by row percentages), `printed_percents` must be
-  non-empty, must cover every non-null option whose share rounds to `>= 0.1 %`
+  together with a dedicated non-empty `percents_reason` (unrelated row
+  `remarks` never excuse omitting percentages; setting `percents_reason` when
+  `prints_percents` is `true` is refused; emits a `no_printed_percents` note
+  stating the reason and that figures without a column sum are unchecked by row
+  percentages), `printed_percents` must be non-empty, must include the printed
+  turnout percentage on non-postal rows
+  with `entitled > 0` (unless `prints_turnout_percent = false` together with a
+  dedicated non-empty `turnout_percent_reason`; unrelated row `remarks` never
+  excuse omitting the turnout percentage, and setting `turnout_percent_reason`
+  when `prints_turnout_percent` is `true` or `prints_percents` is `false` is
+  refused), must cover every non-null option whose share rounds to `>= 0.1 %`
   (`2000 * count >= valid`), and every entry must agree with
   `count * 100 / denominator` rounded half-up to the printed number of decimal
   places.
 - Each `reference_tables[]` entry must declare `postal_mode` (`included` ->
   populates `basis = "all"`; `excluded` -> populates `basis = "ballot_box"`
-  only, with `postal_excluded_in_reference`, never `basis = "all"`).
+  only, with `postal_excluded_in_reference`, never `basis = "all"`;
+  `unknown` -> requires a non-empty `postal_reason`, populates `basis = "unknown"`
+  only with a `postal_mode_unstated` note, leaves `all`/`ballot_box`/`postal`
+  empty, and is never treated as a comparable basis).
 - Nothing is computed or stored in the JSON file; any failure refuses the load.
