@@ -14,11 +14,12 @@ interface Props {
 	sources?: readonly Source[];
 	publishersOverride?: readonly string[];
 	summaryNote?: string | null;
+	summaryNoteTestAttr?: string;
 	foldId?: string;
 	locale: Locale;
 }
 
-const { sources = [], publishersOverride, summaryNote = null, foldId, locale } = Astro.props;
+const { sources = [], publishersOverride, summaryNote = null, summaryNoteTestAttr, foldId, locale } = Astro.props;
 const t = copy[locale].sources;
 const dataLang = locale === "de" ? undefined : "de";
 
@@ -69,7 +70,7 @@ const hasFoldContent = hasBeforeSlot || renderedSources.length > 0 || hasAfterSl
 			{summaryNote && (
 				<>
 					{publishersText ? " · " : ""}
-					<span>{summaryNote}</span>
+					<span data-council-as-of={summaryNoteTestAttr === "council-as-of" ? "" : undefined}>{summaryNote}</span>
 				</>
 			)}
 		</p>
@@ -160,6 +161,7 @@ const hasFoldContent = hasBeforeSlot || renderedSources.length > 0 || hasAfterSl
 
 .source-fold-body {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.75rem;
 	padding: 0.8rem 0.95rem;
 	border: 1px solid var(--arbo-border);
@@ -167,6 +169,12 @@ const hasFoldContent = hasBeforeSlot || renderedSources.length > 0 || hasAfterSl
 	background: var(--surface);
 	min-width: 0;
 	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+
+.source-fold-body :global(a) {
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 
 @media print {

@@ -165,7 +165,9 @@ const placeKindExtraKeys = activePlaceKind
 	: undefined;
 const defaultHistoryKind = latestHistoryKind(catalogue, historiesByKind);
 const hasElections = catalogue.elections.length > 0 || catalogue.gaps.length > 0;
-const hasPlaces = placeList !== null;
+const hasPlaces = placeList !== null && placeList.places.length > 0;
+const hasCouncil = council !== null && council.seats.total > 0;
+const hasComing = coming !== null && coming.coming.length > 0;
 const hasDirectVotes = directVotes !== null;
 const portal = loadWahlenPortalConfigSync();
 const dataModel =
@@ -217,6 +219,7 @@ const methodModel =
 				placeList,
 				placesBySlug,
 				directVotes,
+				turnoutHistory,
 			})
 		: null;
 ---
@@ -233,8 +236,8 @@ const methodModel =
 	defaultHistoryKind={defaultHistoryKind}
 	hasElections={hasElections}
 	hasPlaces={hasPlaces}
-	hasCouncil={council !== null}
-	hasComing={coming !== null}
+	hasCouncil={hasCouncil}
+	hasComing={hasComing}
 	hasDirectVotes={hasDirectVotes}
 	jsonLd={dataJsonLd}
 >
@@ -269,7 +272,7 @@ const methodModel =
 			placeList={placeList ?? undefined}
 			contestKind={page.contestKind}
 			contestIndex={page.contestIndex}
-			hasCouncil={council !== null}
+			council={council}
 			hasDirectVotes={hasDirectVotes}
 			releasePartyMarkers={releasePartyMarkers}
 		/>
@@ -298,11 +301,18 @@ const methodModel =
 			detailsBySlug={detailsBySlug}
 			activeContest={activeSeriesContest}
 			selectedElectionSlug={page.selectedElectionSlug}
+			defaultHistoryKind={defaultHistoryKind}
 			releasePartyMarkers={releasePartyMarkers}
 		/>
 	)}
 	{page.view === "turnout" && (
-		<TurnoutView locale={locale} catalogue={catalogue} turnoutHistory={turnoutHistory} detailsBySlug={detailsBySlug} />
+		<TurnoutView
+			locale={locale}
+			catalogue={catalogue}
+			turnoutHistory={turnoutHistory}
+			detailsBySlug={detailsBySlug}
+			defaultHistoryKind={defaultHistoryKind}
+		/>
 	)}
 	{page.view === "council" && council && (
 		<CouncilView

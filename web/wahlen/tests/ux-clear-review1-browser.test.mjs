@@ -286,7 +286,7 @@ test("M4: municipality postal-share history moved to /methode/ and /en/method/",
 		["en", "en/method/index.html"],
 	]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
-		const block = html.match(/data-method-postal-shares[\s\S]*?<\/(?:ul|div|p)>/)?.[0] ?? "";
+		const block = html.match(/<div[^>]*data-method-postal-shares[\s\S]*?<\/dl>\s*<\/div>/)?.[0] ?? "";
 		assert.ok(block.length > 0, `M4 ${rel}: missing [data-method-postal-shares] block`);
 		const pct = formatPercent(fed25.turnout.with_card_percent, locale).replace(/\u00A0/g, " ");
 		assert.ok(visibleText(block).includes(pct), `M4 ${rel}: postal-share block missing ${pct}`);
@@ -346,13 +346,18 @@ test("L1 & L3: empty places/coming lists omit menu entries, and 'Über die Jahre
 		coming.coming = [];
 		await writeFile(comingPath, JSON.stringify(coming), "utf8");
 
-		// L3: make municipal_council the latest election while federal stays first in published kinds.
+		// L3: make municipal_council the latest election by date while federal stays first in published kinds.
 		const catPath = path.join(apiDir, `v1/elections/${ARS}.json`);
 		const cat = JSON.parse(await readFile(catPath, "utf8"));
 		const gemIdx = cat.elections.findIndex((e) => e.slug === "gemeindewahl-2023");
 		const [gemRef] = cat.elections.splice(gemIdx, 1);
+		gemRef.date = "2026-05-14";
 		cat.elections.unshift(gemRef);
 		await writeFile(catPath, JSON.stringify(cat), "utf8");
+		const gemDetailPath = path.join(base, "elections/gemeindewahl-2023.json");
+		const gemDetail = JSON.parse(await readFile(gemDetailPath, "utf8"));
+		gemDetail.election.date = "2026-05-14";
+		await writeFile(gemDetailPath, JSON.stringify(gemDetail), "utf8");
 
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `L1/L3 build failed:\n${res.stderr}`);

@@ -11,14 +11,14 @@ export const findingsDe = {
 		summaryUnknown: "Briefwahl unklar.",
 		summaryMixedPlaces: "Briefwahl nicht überall dabei.",
 		summaryMixedElections: "Briefwahl nicht bei jeder Wahl dabei.",
-		textBallotBoxLead:
-			"Die Briefwahl wird für ganz {municipality} zusammen gezählt und lässt sich keinem einzelnen Ort zuordnen.",
+		textBallotBoxLead: "Briefe werden für ganz {municipality} zusammen gezählt, nicht je Ort.",
 		textBallotBoxExample:
-			"Das macht einen Unterschied: In ganz {municipality} kam {party} im Wahllokal auf {ballotBoxShare}, mit Briefwahl auf {totalShare}.",
+			"Beispiel: {party} hat in ganz {municipality} {ballotBoxShare} im Wahllokal und {totalShare} mit Briefwahl.",
+		textBallotBoxExamplePlain:
+			"Beispiel: Bei {party} sind es in ganz {municipality} {ballotBoxShare} im Wahllokal und {totalShare} mit Briefwahl.",
 		textBallotBoxDiffFallback: "Mit Briefwahl sieht das Gesamtergebnis anders aus.",
-		textBallotBoxTail: "Darum steht hier auch für ganz {municipality} nur das Ergebnis aus dem Wahllokal.",
-		textBallotBoxTailWithRefs:
-			"Darum stehen hier auch für ganz {municipality} und für {references} nur die Ergebnisse aus dem Wahllokal.",
+		textBallotBoxTail: "Darum steht hier auch für {areas} nur das Ergebnis aus dem Wahllokal.",
+		textBallotBoxTailWithRefs: "Darum steht hier auch für {areas} nur das Ergebnis aus dem Wahllokal.",
 		textWithoutPostal:
 			"Gezählt sind nur die Stimmen aus dem Wahllokal. Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen.",
 		textUnknown:

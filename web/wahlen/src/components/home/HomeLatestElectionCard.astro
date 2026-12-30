@@ -242,16 +242,19 @@ const fullResultLabel = latestDetail.places.length > 0 ? fr.homeFullResultWithPl
 	align-items: center;
 	gap: 0.35rem;
 	min-height: var(--arbo-target);
-	padding: 0 0.85rem;
+	max-width: 100%;
+	padding: 0.35rem 0.85rem;
 	border: 1px solid var(--arbo-border-strong);
 	border-radius: 999px;
 	background: var(--surface);
 	color: var(--ink);
 	font-size: 0.86rem;
 	font-weight: 600;
+	line-height: 1.25;
+	text-align: left;
 	cursor: pointer;
 	list-style: none;
-	white-space: nowrap;
+	overflow-wrap: break-word;
 }
 
 .wa-place-pick-btn::-webkit-details-marker {

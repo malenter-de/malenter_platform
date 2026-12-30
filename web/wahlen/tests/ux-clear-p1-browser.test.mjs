@@ -312,6 +312,16 @@ test("Req 3, 8 & 10: 60-election /wahlen/ < 3,000 px at 390 px, seats-only links
 		assert.ok(cat.elections.length >= 60, `Expected >= 60 elections, got ${cat.elections.length}`);
 		assert.ok(seatsOnlySlug, "Expected at least one seats_only municipal election");
 
+		// Include seatsOnlySlug in council.earlier so Req 8's council history link targets an existing strip.
+		const councilPath = path.join(baseDir, "council.json");
+		const council = JSON.parse(await readFile(councilPath, "utf8"));
+		council.earlier.unshift({
+			...structuredClone(council.earlier[0]),
+			election: seatsOnlySlug,
+			date: `${seatsOnlySlug.slice(-4)}-05-12`,
+		});
+		await writeFile(councilPath, JSON.stringify(council), "utf8");
+
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `60-election build failed:\n${res.stderr}`);
 

@@ -72,6 +72,9 @@ export const methodDe = {
 			"In dieser Veröffentlichung werden Briefwahlstimmen in den Wahlbezirken mitgezählt oder zusammen mit dem Gesamtergebnis ausgewiesen; jede Zahl nennt ihre Zählgrundlage.",
 		withheldParagraph:
 			"Fehlt die Briefwahl in einer Quelle oder sagt die Quelle nicht, ob Briefwahl enthalten ist, bleibt die Gesamtbeteiligung offen.",
+		postalSharesHeading: "Anteil der Briefwahl in der Gemeinde im Zeitverlauf",
+		postalSharesLead:
+			"Anteil der Wahlberechtigten mit Wahlschein in ganz {municipality} – je höher dieser Anteil, desto stärker verschieben sich reine Urnenwerte gegenüber dem Gesamtergebnis:",
 		linkTurnoutLabel: "Wahlbeteiligung und Wahlschein-Anteil über alle Jahre",
 		linkBallotBoxLabel: "Urnenergebnis, Vergleichswert und Briefwahl bei {title}",
 		linkWithheldLabel: "Wahl mit offener Gesamtbeteiligung: {title}",

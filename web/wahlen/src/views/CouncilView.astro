@@ -67,11 +67,9 @@ const checkedSummaryNote = fill(t.dates.checkedOn, { date: vm.asOfFormatted });
 					<SentenceText sentence={vm.sentence} />
 				</p>
 			)}
-			<p class="council-sub" data-council-as-of>
-				{vm.electionDateFormatted
-					? fill(c.electedAndChecked, { elected: vm.electionDateFormatted, date: vm.asOfFormatted })
-					: fill(c.checkedOn, { date: vm.asOfFormatted })}
-			</p>
+			{vm.electionDateFormatted && (
+				<p class="council-sub">{fill(c.electedOn, { elected: vm.electionDateFormatted })}</p>
+			)}
 		</header>
 
 		<section class="council-card arbo-surface" aria-labelledby="council-seats-heading" data-council-seats>
@@ -443,7 +441,12 @@ const checkedSummaryNote = fill(t.dates.checkedOn, { date: vm.asOfFormatted });
 			</section>
 		)}
 
-		<SourceNotice publishersOverride={vm.sourceHosts} summaryNote={checkedSummaryNote} locale={locale}>
+		<SourceNotice
+			publishersOverride={vm.sourceHosts}
+			summaryNote={checkedSummaryNote}
+			summaryNoteTestAttr="council-as-of"
+			locale={locale}
+		>
 			<ul slot="after-files" class="council-sources-list" data-council-source>
 				<li>
 					<a class="text-link" href={vm.sourceUrl} rel="noopener noreferrer external">

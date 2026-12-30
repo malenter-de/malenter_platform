@@ -5,9 +5,17 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type { Catalogue, DirectVotes, ElectionDetail, ElectionKind, PlaceDetail, PlaceList } from "./api/client.ts";
+import type {
+	Catalogue,
+	DirectVotes,
+	ElectionDetail,
+	ElectionKind,
+	PlaceDetail,
+	PlaceList,
+	TurnoutHistory,
+} from "./api/client.ts";
 import { hasSummedValidVotes } from "./election-notes.ts";
-import { formatCount } from "./format.ts";
+import { formatCount, formatPercent, isoYear } from "./format.ts";
 import {
 	dataPath,
 	directVotesPath,
@@ -27,6 +35,12 @@ export interface MethodLink {
 	readonly label: string;
 }
 
+export interface MethodPostalShareRow {
+	readonly kind: ElectionKind;
+	readonly kindLabel: string;
+	readonly line: string;
+}
+
 export interface MethodSectionModel {
 	readonly id: string;
 	readonly heading: string;
@@ -36,6 +50,8 @@ export interface MethodSectionModel {
 	readonly afterCheckParagraphs?: readonly string[];
 	readonly extraLine?: string | null;
 	readonly extraLineLinkTerms?: boolean;
+	readonly postalShareRows?: readonly MethodPostalShareRow[];
+	readonly postalSharesLead?: string | null;
 	readonly unresolvedElections?: readonly UnresolvedPlaceElection[];
 	readonly links: readonly MethodLink[];
 }
@@ -52,6 +68,7 @@ export interface MethodModelInput {
 	readonly placeList: PlaceList | null;
 	readonly placesBySlug: ReadonlyMap<string, PlaceDetail>;
 	readonly directVotes: DirectVotes | null;
+	readonly turnoutHistory?: TurnoutHistory;
 }
 
 const CANONICAL_CHECK_ORDER: readonly string[] = [
@@ -131,7 +148,7 @@ function findElection(
 
 /** Build the sections and live portal example links for /methode/ and /en/method/. */
 export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
-	const { locale, catalogue, detailsBySlug, placeList, placesBySlug, directVotes } = input;
+	const { locale, catalogue, detailsBySlug, placeList, placesBySlug, directVotes, turnoutHistory } = input;
 	const t = copy[locale];
 	const m = t.method;
 	const publishers = collectPublishers(detailsBySlug);
@@ -369,6 +386,22 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 	}
 	const unresolvedElections = placeList ? buildPlacesOverview(placeList, catalogue, locale).unresolved : [];
 
+	const postalShareRows: MethodPostalShareRow[] = [];
+	if (turnoutHistory) {
+		for (const series of turnoutHistory.series) {
+			const entries = series.points
+				.filter((pt) => pt.turnout.with_card_percent !== null)
+				.map((pt) => `${isoYear(pt.date)}: ${formatPercent(pt.turnout.with_card_percent, locale)}`);
+			if (entries.length > 0) {
+				postalShareRows.push({
+					kind: series.kind,
+					kindLabel: t.kinds[series.kind],
+					line: entries.join(" · "),
+				});
+			}
+		}
+	}
+
 	const sections: MethodSectionModel[] = [
 		{
 			id: m.sources.id,
@@ -396,6 +429,9 @@ export function buildMethodViewModel(input: MethodModelInput): MethodViewModel {
 			id: m.postal.id,
 			heading: m.postal.heading,
 			paragraphs: postalParagraphs,
+			postalShareRows: postalShareRows.length > 0 ? postalShareRows : undefined,
+			postalSharesLead:
+				postalShareRows.length > 0 ? fill(m.postal.postalSharesLead, { municipality: catalogue.area.name }) : null,
 			links: postalLinks,
 		},
 		{

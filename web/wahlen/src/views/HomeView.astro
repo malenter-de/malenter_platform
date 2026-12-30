@@ -61,6 +61,9 @@ const latestRef = catalogue.elections[0] ?? null;
 const latestDetail = latestRef ? (detailsBySlug.get(latestRef.slug) ?? null) : null;
 const latestContest = latestDetail ? (latestDetail.result[pickLeadingContestIndex(latestDetail.result)] ?? null) : null;
 const latestHasVisibleBasis = Boolean(latestContest && latestContest.turnout.basis !== "all");
+const latestHasAllianceNotes = Boolean(
+	latestDetail?.references.some((ref) => ref.reason !== null && ref.result.some((c) => c.kind === latestContest?.kind)),
+);
 const latestHistory = latestRef ? (historiesByKind?.get(latestRef.kind) ?? null) : null;
 const municipalHistory = historiesByKind?.get("municipal_council");
 const hasOtherElections = catalogue.elections.length > 1;
@@ -146,6 +149,7 @@ const termTracker = createPageTermTracker(locale, "home");
 				detailsBySlug={detailsBySlug}
 				releasePartyMarkers={releasePartyMarkers}
 				showBasis={!latestHasVisibleBasis}
+				showAllianceNotes={!latestHasAllianceNotes}
 				termTracker={termTracker}
 			/>
 		)}

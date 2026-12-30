@@ -22,10 +22,20 @@ interface Props {
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	showBasis?: boolean;
+	showAllianceNotes?: boolean;
 	termTracker?: PageTermTracker;
 }
 
-const { locale, catalogue, history, detailsBySlug, releasePartyMarkers, showBasis = true, termTracker } = Astro.props;
+const {
+	locale,
+	catalogue,
+	history,
+	detailsBySlug,
+	releasePartyMarkers,
+	showBasis = true,
+	showAllianceNotes = true,
+	termTracker,
+} = Astro.props;
 const t = copy[locale];
 const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
@@ -49,6 +59,7 @@ const heading =
 		? fill(tr.homeTrendHeading, { kind: t.kinds[history.kind], year: trendModel.firstYear })
 		: t.kinds[history.kind];
 const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) => k !== history.kind);
+const trendBasisModel = showAllianceNotes ? trendModel.countingBasis : { ...trendModel.countingBasis, extraNotes: [] };
 ---
 
 {shouldRender && (
@@ -85,7 +96,7 @@ const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) 
 			</>
 		) : (
 			<>
-				{showBasis && <CountingBasis model={trendModel.countingBasis} />}
+				{showBasis && <CountingBasis model={trendBasisModel} />}
 				<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
 			</>
 		)}

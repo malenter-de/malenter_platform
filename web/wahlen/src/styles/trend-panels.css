@@ -14,10 +14,13 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.4rem 0.45rem;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .tp-view-switch {
 	justify-self: start;
+	max-width: 100%;
 }
 
 .tp-view-switch .seg-btn {
@@ -27,8 +30,10 @@
 
 .tp-stepper {
 	display: inline-flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.2rem;
+	max-width: 100%;
 }
 
 .tp-year-select {

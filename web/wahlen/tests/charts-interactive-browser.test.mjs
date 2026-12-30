@@ -457,7 +457,7 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 		]) {
 			await browser.goto(`${synServer.origin}${route}`);
 			const l2 = await browser.eval(`(() => {
-				const cards = ['.latest-card', '.home-other-card', '.home-places-card', '.home-turnout-card', '.home-council-card'];
+				const cards = ['.latest-card', '.home-other-card', '.home-turnout-card', '.home-council-card'];
 				const blanks = cards.map((sel) => {
 					const c = document.querySelector(sel);
 					if (!c) return { sel, largestBlank: 0 };

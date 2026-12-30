@@ -16,7 +16,7 @@ import SeatsSummary from "../components/SeatsSummary.svelte";
 import SentenceText from "../components/SentenceText.svelte";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ContestResult, ElectionDetail, History, PlaceList } from "../lib/api/client.ts";
+import type { Catalogue, ContestResult, Council, ElectionDetail, History, PlaceList } from "../lib/api/client.ts";
 import type { MarkerShape } from "../lib/chart-types.ts";
 import { extractElectionNotes, hasSummedValidVotes } from "../lib/election-notes.ts";
 import { resolveElectionHistoryLink } from "../lib/election-nav.ts";
@@ -56,7 +56,7 @@ interface Props {
 	placeList?: PlaceList;
 	contestKind?: ContestResult["kind"];
 	contestIndex?: number;
-	hasCouncil?: boolean;
+	council?: Council | null;
 	hasDirectVotes?: boolean;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
@@ -70,7 +70,7 @@ const {
 	placeList,
 	contestKind,
 	contestIndex,
-	hasCouncil = false,
+	council = null,
 	hasDirectVotes = false,
 	releasePartyMarkers,
 } = Astro.props;
@@ -131,7 +131,7 @@ const prevTurnout =
 		: null;
 
 const historyLink = !isReferendumKind(detail.election.kind)
-	? resolveElectionHistoryLink({ detail, activeContest, history, hasCouncil, locale })
+	? resolveElectionHistoryLink({ detail, activeContest, history, council, locale })
 	: null;
 
 const trailItems = [

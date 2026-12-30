@@ -29,13 +29,20 @@ const portal = loadWahlenPortalConfigSync();
 const vm = buildComingViewModel(coming, locale, portal.site);
 const termTracker = createPageTermTracker(locale, "dates");
 
-let latestCheckedIso = "";
+let oldestCheckedIso = "";
+let newestCheckedIso = "";
 for (const entry of coming.coming) {
-	if (entry.checked_on > latestCheckedIso) latestCheckedIso = entry.checked_on;
+	if (!oldestCheckedIso || entry.checked_on < oldestCheckedIso) oldestCheckedIso = entry.checked_on;
+	if (!newestCheckedIso || entry.checked_on > newestCheckedIso) newestCheckedIso = entry.checked_on;
 }
-const latestCheckedLabel = latestCheckedIso
-	? fill(d.checkedOn, { date: formatIsoDate(latestCheckedIso, locale) })
-	: null;
+const checkedSummaryLabel = !oldestCheckedIso
+	? null
+	: oldestCheckedIso === newestCheckedIso
+		? fill(d.checkedOn, { date: formatIsoDate(oldestCheckedIso, locale) })
+		: fill(d.checkedRange, {
+				from: formatIsoDate(oldestCheckedIso, locale),
+				to: formatIsoDate(newestCheckedIso, locale),
+			});
 const sourceHosts = [...new Set(vm.entries.map((entry) => entry.sourceHost))];
 
 const trailItems = [
@@ -106,7 +113,7 @@ const trailItems = [
 		</section>
 
 		{vm.entries.length > 0 && (
-			<SourceNotice publishersOverride={sourceHosts} summaryNote={latestCheckedLabel} locale={locale}>
+			<SourceNotice publishersOverride={sourceHosts} summaryNote={checkedSummaryLabel} locale={locale}>
 				<ul slot="after-files" class="coming-sources-list">
 					{vm.entries.map((entry) => {
 						const sourceLabel = formatSourceLinkLabel(

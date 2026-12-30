@@ -84,6 +84,26 @@ const trailItems = [
 							)}
 						</p>
 					)}
+					{section.postalShareRows && section.postalShareRows.length > 0 && (
+						<div class="wa-method-postal-shares" data-method-postal-shares>
+							<h3 class="wa-method-subhead">{m.postal.postalSharesHeading}</h3>
+							{section.postalSharesLead && (
+								<p class="wa-method-body">
+									<TermText segments={annotateTextWithTerms(section.postalSharesLead, tracker)} />
+								</p>
+							)}
+							<dl class="wa-method-postal-list tnum">
+								{section.postalShareRows.map((row) => (
+									<div class="wa-method-postal-row" data-method-postal-kind={row.kind}>
+										<dt>
+											<TermText segments={annotateTextWithTerms(row.kindLabel, tracker)} />
+										</dt>
+										<dd>{row.line}</dd>
+									</div>
+								))}
+							</dl>
+						</div>
+					)}
 					{section.unresolvedElections && section.unresolvedElections.length > 0 && (
 						<div id="unresolved-heading" class="wa-method-unresolved" data-unresolved-places>
 							<h3 class="wa-method-subhead">{t.places.unresolvedHeading}</h3>
@@ -255,6 +275,43 @@ const trailItems = [
 }
 
 .wa-method-unresolved-reason {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	line-height: 1.5;
+}
+
+.wa-method-postal-shares {
+	display: grid;
+	gap: 0.5rem;
+	margin-top: 0.25rem;
+}
+
+.wa-method-postal-list {
+	margin: 0;
+	display: grid;
+	gap: 0.45rem;
+}
+
+.wa-method-postal-row {
+	display: grid;
+	gap: 0.12rem;
+	padding-bottom: 0.45rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.wa-method-postal-row:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.wa-method-postal-row dt {
+	font-weight: 620;
+	font-size: 0.9rem;
+	color: var(--ink);
+}
+
+.wa-method-postal-row dd {
 	margin: 0;
 	font-size: 0.88rem;
 	color: var(--muted);

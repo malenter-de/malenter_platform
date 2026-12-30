@@ -339,23 +339,23 @@ const placeChangesTable =
 				<h2 class="display-md">{trendHeading}</h2>
 
 				{(trendModel.findingsSentences.led ||
-					trendModel.findingsSentences.snapshots ||
+					(!latestResult && trendModel.findingsSentences.snapshots) ||
 					trendModel.findingsSentences.referenceDifferences.length > 0) && (
 					<div class="place-trend-findings" data-place-trend-findings>
 						{trendModel.findingsSentences.led && (
 							<p
 								class="wa-finding"
 								data-place-trend-led
-								data-finding-key={`place-series-led:${placeDetail.slug}:${resolvedKind ?? "default"}`}
+								data-finding-key={`series-led:${resolvedKind ?? "default"}:${placeDetail.slug}`}
 							>
 								<SentenceText sentence={trendModel.findingsSentences.led} />
 							</p>
 						)}
-						{trendModel.findingsSentences.snapshots && (
+						{!latestResult && trendModel.findingsSentences.snapshots && (
 							<p
 								class="wa-finding"
 								data-place-trend-snapshot
-								data-finding-key={`place-series-snapshots:${placeDetail.slug}:${resolvedKind ?? "default"}`}
+								data-finding-key={`series-snapshots:${resolvedKind ?? "default"}:${placeDetail.slug}`}
 							>
 								<SentenceText sentence={trendModel.findingsSentences.snapshots} />
 							</p>

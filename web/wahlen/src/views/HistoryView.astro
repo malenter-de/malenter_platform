@@ -17,7 +17,7 @@ import TermText from "../components/TermText.astro";
 import TrendPanels from "../components/TrendPanels.svelte";
 import TrendTableFold from "../components/TrendTableFold.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, History, PartySeries } from "../lib/api/client.ts";
+import type { Catalogue, ElectionDetail, ElectionKind, History, PartySeries } from "../lib/api/client.ts";
 import { formatGapPeriod } from "../lib/format.ts";
 import {
 	distinctSeriesContests,
@@ -46,11 +46,20 @@ interface Props {
 	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	activeContest?: PartySeries["contest"];
 	selectedElectionSlug?: string;
+	defaultHistoryKind?: ElectionKind | null;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
-const { locale, catalogue, history, detailsBySlug, activeContest, selectedElectionSlug, releasePartyMarkers } =
-	Astro.props;
+const {
+	locale,
+	catalogue,
+	history,
+	detailsBySlug,
+	activeContest,
+	selectedElectionSlug,
+	defaultHistoryKind,
+	releasePartyMarkers,
+} = Astro.props;
 const t = copy[locale];
 const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
@@ -86,7 +95,7 @@ const cardHeading =
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
-	{ label: t.nav.history, href: historyPath(locale, availableKinds[0] ?? history.kind) },
+	{ label: t.nav.history, href: historyPath(locale, defaultHistoryKind ?? availableKinds[0] ?? history.kind) },
 	{ label: t.kinds[history.kind], href: historyPath(locale, history.kind) },
 ];
 

@@ -12,14 +12,14 @@ export const findingsEn: FindingsCopy = {
 		summaryUnknown: "Postal votes unclear.",
 		summaryMixedPlaces: "Postal votes not included everywhere.",
 		summaryMixedElections: "Postal votes not included in every election.",
-		textBallotBoxLead:
-			"Postal votes are counted together for all of {municipality} and cannot be assigned to individual places.",
+		textBallotBoxLead: "Postal votes are counted for {municipality} as a whole, not by village.",
 		textBallotBoxExample:
-			"That makes a difference: across {municipality}, {party} reached {ballotBoxShare} at the polling station and {totalShare} including postal votes.",
+			"Example: across {municipality} {party} has {ballotBoxShare} at polling stations and {totalShare} with postal votes.",
+		textBallotBoxExamplePlain:
+			"Example: across {municipality} {party} has {ballotBoxShare} at polling stations and {totalShare} with postal votes.",
 		textBallotBoxDiffFallback: "Including postal votes changes the overall result.",
-		textBallotBoxTail: "For that reason, the figure shown for {municipality} is polling-station only as well.",
-		textBallotBoxTailWithRefs:
-			"For that reason, the figures shown for {municipality} and {references} are polling-station only as well.",
+		textBallotBoxTail: "So {areas} is also shown here with polling-station votes only.",
+		textBallotBoxTailWithRefs: "So {areas} are also shown here with polling-station votes only.",
 		textWithoutPostal:
 			"Only votes cast at the polling station are counted. The official source for this election omits postal votes.",
 		textUnknown:

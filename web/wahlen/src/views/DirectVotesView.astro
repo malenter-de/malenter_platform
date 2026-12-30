@@ -6,11 +6,14 @@
 // petitions in their own list, and numbered procedural rules with sources.
 // Never invents any statement absent from the frozen answers.
 import DirectVoteBars from "../components/DirectVoteBars.svelte";
+import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, DirectVotes } from "../lib/api/client.ts";
 import { buildDirectVotesViewModel } from "../lib/direct-votes-models.ts";
+import { formatIsoDate } from "../lib/format.ts";
 import { directVotesPath, homePath } from "../lib/pages.ts";
+import { urlHost } from "../lib/portal-config.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -28,6 +31,83 @@ const dv = t.directVotes;
 const dataLang = locale === "de" ? undefined : "de";
 const vm = buildDirectVotesViewModel(directVotes, catalogue, locale);
 const termTracker = createPageTermTracker(locale, "direct-votes");
+
+interface DirectVoteSourceEntry {
+	readonly title: string;
+	readonly label: string;
+	readonly href: string;
+	readonly aria: string;
+	readonly checkedFormatted: string | null;
+}
+
+const allCheckedIsos: string[] = [];
+const sourceEntries: DirectVoteSourceEntry[] = [];
+const seenSourceKeys = new Set<string>();
+const addSource = (title: string, label: string, href: string, aria: string, checkedFormatted: string | null) => {
+	const key = `${title}|${href}`;
+	if (seenSourceKeys.has(key)) return;
+	seenSourceKeys.add(key);
+	sourceEntries.push({ title, label, href, aria, checkedFormatted });
+};
+
+for (const v of directVotes.votes) {
+	if (v.checked_on) allCheckedIsos.push(v.checked_on);
+}
+for (const p of directVotes.petitions) {
+	if (p.checked_on) allCheckedIsos.push(p.checked_on);
+}
+for (const r of directVotes.rules) {
+	if (r.checked_on) allCheckedIsos.push(r.checked_on);
+}
+
+for (const vote of vm.votes) {
+	for (const res of vote.results) {
+		addSource(
+			`${vote.title} (${res.areaName})`,
+			res.sourceOpenLabel,
+			res.sourceUrl,
+			`${res.sourceOpenLabel} (${res.areaName})`,
+			vote.checkedOnFormatted,
+		);
+	}
+	if (vote.sourceUrl && vote.sourceOpenLabel) {
+		addSource(
+			vote.title,
+			vote.sourceOpenLabel,
+			vote.sourceUrl,
+			`${vote.sourceOpenLabel} (${vote.year})`,
+			vote.checkedOnFormatted,
+		);
+	}
+}
+for (const pet of vm.petitions) {
+	addSource(
+		pet.title,
+		pet.sourceOpenLabel,
+		pet.sourceUrl,
+		`${pet.sourceOpenLabel} (${pet.title})`,
+		pet.checkedOnFormatted,
+	);
+}
+for (const rule of vm.rules) {
+	addSource(rule.title, rule.sourceOpenLabel, rule.sourceUrl, rule.sourceOpenLabel, rule.checkedOnFormatted);
+}
+
+let oldestCheckedIso = "";
+let newestCheckedIso = "";
+for (const iso of allCheckedIsos) {
+	if (!oldestCheckedIso || iso < oldestCheckedIso) oldestCheckedIso = iso;
+	if (!newestCheckedIso || iso > newestCheckedIso) newestCheckedIso = iso;
+}
+const checkedSummaryLabel = !oldestCheckedIso
+	? null
+	: oldestCheckedIso === newestCheckedIso
+		? fill(dv.checkedOn, { date: formatIsoDate(oldestCheckedIso, locale) })
+		: fill(t.dates.checkedRange, {
+				from: formatIsoDate(oldestCheckedIso, locale),
+				to: formatIsoDate(newestCheckedIso, locale),
+			});
+const sourceHosts = [...new Set(sourceEntries.map((entry) => urlHost(entry.href)))];
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -151,14 +231,6 @@ const trailItems = [
 										)}
 
 										<p class="dv-source-line">
-											<a
-												class="text-link"
-												href={res.sourceUrl}
-												rel="noopener noreferrer external"
-												aria-label={`${res.sourceOpenLabel} (${res.areaName})`}
-											>
-												{res.sourceOpenLabel}
-											</a>
 											<span class="dv-source-ref">
 												{dv.sourceRefPrefix}{" "}
 												<span lang={dataLang} data-dv-source-ref>
@@ -170,20 +242,6 @@ const trailItems = [
 								))}
 							</div>
 						)}
-
-						<div class="dv-card-foot">
-							<span class="dv-checked tnum">{fill(dv.checkedOn, { date: vote.checkedOnFormatted })}</span>
-							{vote.sourceUrl && vote.sourceOpenLabel && (
-								<a
-									class="text-link"
-									href={vote.sourceUrl}
-									rel="noopener noreferrer external"
-									aria-label={`${vote.sourceOpenLabel} (${vote.year})`}
-								>
-									{vote.sourceOpenLabel}
-								</a>
-							)}
-						</div>
 					</li>
 				))}
 			</ol>
@@ -215,19 +273,6 @@ const trailItems = [
 						<p class="dv-note">
 							<TermText segments={annotateTextWithTerms(pet.note, termTracker)} />
 						</p>
-						<div class="dv-card-foot">
-							{pet.checkedOnFormatted && (
-								<span class="dv-checked tnum">{fill(dv.checkedOn, { date: pet.checkedOnFormatted })}</span>
-							)}
-							<a
-								class="text-link"
-								href={pet.sourceUrl}
-								rel="noopener noreferrer external"
-								aria-label={`${pet.sourceOpenLabel} (${pet.title})`}
-							>
-								{pet.sourceOpenLabel}
-							</a>
-						</div>
 					</li>
 				))}
 			</ol>
@@ -262,15 +307,31 @@ const trailItems = [
 								</li>
 							))}
 						</ol>
-						<div class="dv-card-foot">
-							<span class="dv-checked tnum">{fill(dv.checkedOn, { date: rule.checkedOnFormatted })}</span>
-							<a class="text-link" href={rule.sourceUrl} rel="noopener noreferrer external">
-								{rule.sourceOpenLabel}
-							</a>
-						</div>
 					</article>
 				))}
 			</div>
+		</div>
+	</section>
+)}
+
+{sourceEntries.length > 0 && (
+	<section class="section">
+		<div class="wrap">
+			<SourceNotice publishersOverride={sourceHosts} summaryNote={checkedSummaryLabel} locale={locale}>
+				<ul slot="after-files" class="dv-sources-list">
+					{sourceEntries.map((entry) => (
+						<li class="dv-source-item">
+							<span class="dv-source-title">{entry.title}</span>
+							{entry.checkedFormatted && (
+								<span class="dv-checked tnum">{fill(dv.checkedOn, { date: entry.checkedFormatted })}</span>
+							)}
+							<a class="text-link" href={entry.href} rel="noopener noreferrer external" aria-label={entry.aria}>
+								{entry.label}&#x2060;<span aria-hidden="true">↗</span>
+							</a>
+						</li>
+					))}
+				</ul>
+			</SourceNotice>
 		</div>
 	</section>
 )}
@@ -472,14 +533,30 @@ const trailItems = [
 	color: var(--muted);
 }
 
-.dv-card-foot {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.35rem 1rem;
-	padding-top: 0.55rem;
-	border-top: 1px solid var(--arbo-hairline);
+.dv-sources-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.55rem;
+}
+
+.dv-source-item {
+	display: grid;
+	gap: 0.1rem;
+	padding-bottom: 0.5rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	min-width: 0;
+}
+
+.dv-source-item:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.dv-source-title {
+	font-weight: 600;
+	color: var(--ink);
 }
 
 .dv-checked {

@@ -19,21 +19,27 @@
 > 2008–2023 per district with 2013 and state 1996/2000/2012 from kept office
 > files (`channel = "mirror"`); municipal council seats back to 1974 from
 > printed reports plus 2003/2013 and votes for 2008/2018/2023),
-> the independent recount (`wa-proof`), and `web/wahlen` (including
-> `wa-ux-clear`, package P1 of the UX redesign: five-item header menu in the
-> same order on desktop and in an in-place phone `<details>` menu with exact
-> `aria-current`, compact 3-column footer with sister-portal links from
-> `instance.toml`, `.htaccess` redirects for `/verlauf/` and retired
+> the independent recount (`wa-proof`), and `web/wahlen` covering Start,
+> All elections (`/wahlen/`), One election (`/wahl/<slug>/`), Places (`/orte/`),
+> One place (`/ort/<key>/`), Over the years (`/verlauf/<kind>/` and per-year
+> addresses), Turnout (`/wahlbeteiligung/`), Municipal council
+> (`/gemeindevertretung/`), Coming elections with the `.ics` calendar
+> (`/termine/`), Direct votes (`/abstimmungen/`), Data (`/daten/`), Method
+> (`/methode/`), Glossary (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and
+> `/openapi.yaml` — including `wa-ux-clear` (UX redesign package P1: five-item
+> header menu in the same order on desktop and in an in-place phone `<details>`
+> menu with exact `aria-current`, compact 3-column footer with sister-portal
+> links from `instance.toml`, `.htaccess` redirects for `/verlauf/` and retired
 > `/wahlen/<kind>/` routes, silent normal counting basis with one exception
 > per page quoting this municipality's strongest-party pair and zero
 > "gleich gezählt"/"gemischt" jargon, one compact source line and fold per
 > page, `/wahlen/` kind cards with year buttons and folded gaps, streamlined
 > Start with in-card place picker and proportional council bar, single-list
-> Places and Dates, and Municipal council with seats told once via half circle
-> plus legend changes, replacements merged into members, and earlier-only
-> strips with one shared legend). Still to come: UX redesign packages P2–P4
-> and shared web package extraction (`web-shared`). What is decided already
-> stands in
+> Places and Dates, postal-share history and unresolved elections on Method,
+> and Municipal council with seats told once via half circle plus legend
+> changes, replacements merged into members, and earlier-only strips with one
+> shared legend). Still to come: UX redesign packages P2–P4 and shared web
+> package extraction (`web-shared`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of

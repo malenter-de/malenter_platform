@@ -15,8 +15,45 @@ export type CountingBasisKind = "all" | "ballot_box" | "unknown" | "mixed";
 
 export interface CountingBasisExamplePair {
 	readonly party: string;
+	readonly partyKey?: string | null;
 	readonly ballotBoxShare: string;
 	readonly totalShare: string;
+}
+
+const DE_PARTY_ARTICLE: Readonly<Record<string, string>> = {
+	cdu: "Die",
+	csu: "Die",
+	spd: "Die",
+	afd: "Die",
+	fdp: "Die",
+	gruene: "Die",
+	linke: "Die",
+	bsw: "Das",
+	ssw: "Der",
+};
+
+const EN_PARTY_THE: ReadonlySet<string> = new Set(["cdu", "csu", "spd", "afd", "fdp", "gruene", "linke", "ssw"]);
+
+function formatExampleParty(pair: CountingBasisExamplePair, locale: Locale): { label: string; hasArticle: boolean } {
+	const name = pair.party;
+	const key = pair.partyKey ?? "";
+	if (locale === "de") {
+		if (/^(?:Die|Der|Das)\s+/i.test(name)) {
+			return { label: name, hasArticle: true };
+		}
+		const article = DE_PARTY_ARTICLE[key];
+		if (article) {
+			return { label: `${article} ${name}`, hasArticle: true };
+		}
+		return { label: name, hasArticle: false };
+	}
+	if (/^the\s+/i.test(name)) {
+		return { label: name, hasArticle: true };
+	}
+	if (EN_PARTY_THE.has(key)) {
+		return { label: `the ${name}`, hasArticle: true };
+	}
+	return { label: name, hasArticle: false };
 }
 
 export interface CountingBasisModel {
@@ -59,6 +96,7 @@ export function extractBallotBoxExamplePair(
 	if (!bbOpt || bbOpt.share_percent === null || bbOpt.share_percent === strongest.share_percent) return undefined;
 	return {
 		party: strongest.printed_short ?? strongest.printed_name,
+		partyKey: strongest.party_key,
 		ballotBoxShare: formatSharePercent(bbOpt.share_percent, bbOpt.votes, locale),
 		totalShare: formatSharePercent(strongest.share_percent, strongest.votes, locale),
 	};
@@ -108,22 +146,24 @@ export function buildCountingBasisModel(params: {
 		visible = true;
 		summaryText = b.summaryBallotBox;
 		const lead = fill(b.textBallotBoxLead, { municipality: municipalityName });
-		const example = examplePair
-			? fill(b.textBallotBoxExample, {
-					municipality: municipalityName,
-					party: examplePair.party,
-					ballotBoxShare: examplePair.ballotBoxShare,
-					totalShare: examplePair.totalShare,
-				})
-			: b.textBallotBoxDiffFallback;
 		const tail =
 			referenceAreaNames.length > 0
 				? fill(b.textBallotBoxTailWithRefs, {
-						municipality: municipalityName,
-						references: joinList(referenceAreaNames, locale),
+						areas: joinList([municipalityName, ...referenceAreaNames], locale),
 					})
-				: fill(b.textBallotBoxTail, { municipality: municipalityName });
-		explanation = `${lead} ${example} ${tail}`;
+				: fill(b.textBallotBoxTail, { areas: municipalityName });
+		const example = (() => {
+			if (!examplePair) return b.textBallotBoxDiffFallback;
+			const formatted = formatExampleParty(examplePair, locale);
+			const tpl = formatted.hasArticle ? b.textBallotBoxExample : b.textBallotBoxExamplePlain;
+			return fill(tpl, {
+				municipality: municipalityName,
+				party: formatted.label,
+				ballotBoxShare: examplePair.ballotBoxShare,
+				totalShare: examplePair.totalShare,
+			});
+		})();
+		explanation = `${lead} ${tail} ${example}`;
 	} else if (basis === "without_postal") {
 		kind = "ballot_box";
 		visible = true;

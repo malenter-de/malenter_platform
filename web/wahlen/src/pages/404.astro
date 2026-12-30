@@ -36,9 +36,9 @@ const en = copy.en;
 	defaultHistoryKind={defaultHistoryKind}
 	noindex={true}
 	hasElections={hasElections}
-	hasPlaces={placeList !== null}
-	hasCouncil={council !== null}
-	hasComing={coming !== null}
+	hasPlaces={placeList !== null && placeList.places.length > 0}
+	hasCouncil={council !== null && council.seats.total > 0}
+	hasComing={coming !== null && coming.coming.length > 0}
 	hasDirectVotes={directVotes !== null}
 >
 	<div class="wrap prose-page">

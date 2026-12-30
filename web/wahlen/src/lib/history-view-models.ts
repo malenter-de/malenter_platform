@@ -93,7 +93,6 @@ export interface HomeTurnoutRow {
 }
 
 export interface HomeTurnoutSummary {
-	readonly headlineSentence: string | null;
 	readonly earliestYear: string | null;
 	readonly latestYear: string | null;
 	readonly rows: readonly HomeTurnoutRow[];
@@ -398,10 +397,8 @@ export function buildHomeTurnoutSummary(
 	},
 ): HomeTurnoutSummary {
 	const t = copy[locale];
-	const catalogue = options?.catalogue;
 	const detailsBySlug = options?.detailsBySlug;
 	const electionSeries = turnoutHistory.series.filter((s) => !isReferendumKind(s.kind));
-	const electionBySlug = new Map((catalogue?.elections ?? []).map((e) => [e.slug, e]));
 
 	const allFullDates: string[] = [];
 	const rowInputs: {
@@ -413,7 +410,6 @@ export function buildHomeTurnoutSummary(
 	const omittedKindLabels: string[] = [];
 	const ballotBoxLines: string[] = [];
 	const referenceAreaNames = new Set<string>();
-	let latestOverallPt: { readonly kind: ElectionKind; readonly pt: TurnoutSeries["points"][number] } | null = null;
 
 	for (const s of electionSeries) {
 		const fullPts = s.points.filter((pt) => pt.turnout.basis === "all" && pt.turnout.turnout_percent !== null);
@@ -494,9 +490,6 @@ export function buildHomeTurnoutSummary(
 		}
 		const refLatest =
 			extractReferenceTurnout(detailsBySlug?.get(lastPt.election), lastPt.turnout.basis, "turnout", locale)[0] ?? null;
-		if (!latestOverallPt || lastPt.date > latestOverallPt.pt.date) {
-			latestOverallPt = { kind: s.kind, pt: lastPt };
-		}
 
 		rowInputs.push({
 			kind: s.kind,
@@ -543,25 +536,10 @@ export function buildHomeTurnoutSummary(
 		};
 	});
 
-	let headlineSentence: string | null = null;
-	if (latestOverallPt && latestOverallPt.pt.turnout.turnout_percent !== null) {
-		const ref = electionBySlug.get(latestOverallPt.pt.election);
-		const title = ref ? ref.title[locale] : `${t.kinds[latestOverallPt.kind]} ${isoYear(latestOverallPt.pt.date)}`;
-		const of100 = latestOverallPt.pt.turnout_of_100 ?? null;
-		headlineSentence =
-			of100 !== null
-				? fill(t.home.turnoutSentenceLatest, { title, count: formatCount(of100, locale) })
-				: fill(t.home.turnoutSentenceLatestPercent, {
-						title,
-						percent: formatPercent(latestOverallPt.pt.turnout.turnout_percent, locale),
-					});
-	}
-
 	const omittedNotes =
 		omittedKindLabels.length > 0 ? [fill(t.home.turnoutRowsOmitted, { kinds: omittedKindLabels.join(", ") })] : [];
 
 	return {
-		headlineSentence,
 		earliestYear: sortedDates[0] ? isoYear(sortedDates[0]) : null,
 		latestYear: sortedDates.at(-1) ? isoYear(sortedDates.at(-1) ?? sortedDates[0]) : null,
 		rows,

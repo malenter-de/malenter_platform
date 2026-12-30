@@ -3,23 +3,23 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type { ContestResult, ElectionDetail, History } from "./api/client.ts";
+import type { ContestResult, Council, ElectionDetail, History } from "./api/client.ts";
 import { isoYear } from "./format.ts";
 import { councilPath, distinctSeriesContests, electionsWithYearPage, historyPath, historyYearToken } from "./pages.ts";
 
 /**
  * Resolve the follow-on "over the years" link for an election.
  * Seats-only elections never link to a vote history that lacks them; municipal
- * seats-only elections link to the councils over the years when available.
+ * seats-only elections link only to the council section that actually holds them.
  */
 export function resolveElectionHistoryLink(params: {
 	readonly detail: ElectionDetail;
 	readonly activeContest: ContestResult | null;
 	readonly history?: History;
-	readonly hasCouncil?: boolean;
+	readonly council?: Council | null;
 	readonly locale: Locale;
 }): { href: string; label: string } | null {
-	const { detail, activeContest, history, hasCouncil = false, locale } = params;
+	const { detail, activeContest, history, council = null, locale } = params;
 	const t = copy[locale];
 	const fr = t.findings.rows;
 	const kind = detail.election.kind;
@@ -27,11 +27,20 @@ export function resolveElectionHistoryLink(params: {
 	const isSeatsOnly =
 		detail.election.coverage === "seats_only" || (detail.result.length === 0 && detail.seats !== null);
 	if (isSeatsOnly) {
-		if (kind === "municipal_council" && hasCouncil) {
-			return {
-				href: `${councilPath(locale)}#earlier-heading`,
-				label: t.election.earlierCouncilsLink,
-			};
+		if (kind === "municipal_council" && council) {
+			const slug = detail.election.slug;
+			if (council.earlier.some((entry) => entry.election === slug)) {
+				return {
+					href: `${councilPath(locale)}#earlier-heading`,
+					label: t.election.earlierCouncilsLink,
+				};
+			}
+			if (council.election === slug) {
+				return {
+					href: `${councilPath(locale)}#council-seats-heading`,
+					label: t.election.earlierCouncilsLink,
+				};
+			}
 		}
 		return null;
 	}

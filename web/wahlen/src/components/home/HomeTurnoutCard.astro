@@ -136,10 +136,11 @@ const scaleNote =
 	list-style: none;
 	display: grid;
 	/* One set of columns for all rows, so the lines stand exactly below each other. */
-	grid-template-columns: minmax(0, auto) minmax(2.5rem, 1fr) minmax(0, auto);
-	column-gap: 0.5rem;
+	grid-template-columns: minmax(0, 35%) minmax(1.5rem, 1fr) minmax(0, 42%);
+	column-gap: 0.45rem;
 	flex: 1;
 	align-content: space-between;
+	min-width: 0;
 }
 
 .ht-row {
@@ -220,13 +221,15 @@ const scaleNote =
 	justify-items: end;
 	text-align: right;
 	line-height: 1.15;
+	min-width: 0;
+	overflow-wrap: break-word;
 }
 
 .ht-pct {
 	font-weight: 700;
 	font-size: 0.94rem;
 	color: var(--ink);
-	white-space: nowrap;
+	overflow-wrap: break-word;
 }
 
 .ht-year {
@@ -237,7 +240,7 @@ const scaleNote =
 .ht-ref {
 	font-size: 0.71rem;
 	color: var(--muted);
-	white-space: nowrap;
+	overflow-wrap: break-word;
 }
 
 .ht-key {
@@ -283,8 +286,8 @@ const scaleNote =
 
 @media (max-width: 23rem) {
 	.home-turnout-rows {
-		grid-template-columns: minmax(0, auto) minmax(2rem, 1fr) minmax(0, auto);
-		column-gap: 0.4rem;
+		grid-template-columns: minmax(0, 35%) minmax(1rem, 1fr) minmax(0, 42%);
+		column-gap: 0.35rem;
 	}
 	.ht-kind {
 		font-size: 0.82rem;

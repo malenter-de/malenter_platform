@@ -73,6 +73,9 @@ export const methodEn: MethodCopy = {
 			"In this release postal ballots are counted inside the polling districts or reported in the overall total; every figure states its counting basis.",
 		withheldParagraph:
 			"When a source omits postal votes or does not state whether they are included, overall turnout is withheld.",
+		postalSharesHeading: "Postal-vote share across the municipality over time",
+		postalSharesLead:
+			"Share of entitled voters with a polling card across {municipality} – the higher this share, the further polling-station figures diverge from the overall total:",
 		linkTurnoutLabel: "Turnout and polling-card share over the years",
 		linkBallotBoxLabel: "Ballot-box result, yardstick, and postal votes on {title}",
 		linkWithheldLabel: "Election with withheld overall turnout: {title}",

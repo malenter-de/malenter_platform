@@ -12,7 +12,7 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import TrendPanels from "../components/TrendPanels.svelte";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, TurnoutHistory } from "../lib/api/client.ts";
+import type { Catalogue, ElectionDetail, ElectionKind, TurnoutHistory } from "../lib/api/client.ts";
 import { formatCount } from "../lib/format.ts";
 import { buildTurnoutViewModel } from "../lib/history-view-models.ts";
 import { historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
@@ -26,9 +26,10 @@ interface Props {
 	catalogue: Catalogue;
 	turnoutHistory: TurnoutHistory;
 	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
+	defaultHistoryKind?: ElectionKind | null;
 }
 
-const { locale, catalogue, turnoutHistory, detailsBySlug } = Astro.props;
+const { locale, catalogue, turnoutHistory, detailsBySlug, defaultHistoryKind } = Astro.props;
 const t = copy[locale];
 
 const termTracker = createPageTermTracker(locale, "turnout");
@@ -41,9 +42,10 @@ const fallbackLeadSegments =
 const omittedNoteSegments = model.omittedTurnoutNotes.map((note) => annotateTextWithTerms(note, termTracker));
 const postalLeadSegments = annotateTextWithTerms(t.turnout.postalLead, termTracker);
 
+const trailHistoryKind = defaultHistoryKind ?? publishedKinds[0];
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
-	...(publishedKinds.length > 0 ? [{ label: t.nav.history, href: historyPath(locale, publishedKinds[0]) }] : []),
+	...(trailHistoryKind ? [{ label: t.nav.history, href: historyPath(locale, trailHistoryKind) }] : []),
 	{ label: t.turnout.navLabel, href: turnoutPath(locale) },
 ];
 const hasControls = Boolean(model.turnoutPanels?.showControls || model.postalPanels?.showControls);
