@@ -36,6 +36,7 @@ test("M1 (built, no script): Germany's earlier turnout and polling-card figures 
 								entitled: 60000000,
 								voters: 48000000,
 								turnout_percent: turnoutPct,
+								turnout_of_100: Math.round(turnoutPct),
 								ballot_box_percent: null,
 								with_card: null,
 								with_card_percent: withCardPct,

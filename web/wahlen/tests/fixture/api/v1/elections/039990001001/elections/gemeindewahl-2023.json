@@ -37,7 +37,8 @@
 				"with_card": 601,
 				"with_card_percent": 12,
 				"invalid": 45,
-				"valid": 7380
+				"valid": 7380,
+				"turnout_of_100": 50
 			},
 			"options": [
 				{
@@ -50,6 +51,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -68,6 +70,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -86,6 +89,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -104,6 +108,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -122,6 +127,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Erstmals angetreten – kein Vorwert vorhanden.",
@@ -140,6 +146,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -171,7 +178,12 @@
 				"gone": [],
 				"against": [],
 				"one_vote_matters": false,
-				"turnout_of_100": 50
+				"turnout_of_100": 50,
+				"basis": "all",
+				"change_reason": {
+					"de": "Kein Wahlvorschlag lässt sich mit der vorherigen Wahl vergleichen.",
+					"en": "No option can be compared with the previous election."
+				}
 			}
 		}
 	],
@@ -204,7 +216,8 @@
 						"with_card": 121,
 						"with_card_percent": 12,
 						"invalid": 10,
-						"valid": 1605
+						"valid": 1605,
+						"turnout_of_100": 54
 					},
 					"options": [
 						{
@@ -217,6 +230,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -235,6 +249,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -253,6 +268,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -271,6 +287,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -289,6 +306,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -307,6 +325,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -338,7 +357,12 @@
 						"gone": [],
 						"against": [],
 						"one_vote_matters": false,
-						"turnout_of_100": 54
+						"turnout_of_100": 54,
+						"basis": "all",
+						"change_reason": {
+							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+							"en": "No vote counts are available for the 2018 municipal council election."
+						}
 					}
 				}
 			]
@@ -365,7 +389,8 @@
 						"with_card": 144,
 						"with_card_percent": 12,
 						"invalid": 10,
-						"valid": 1800
+						"valid": 1800,
+						"turnout_of_100": 51
 					},
 					"options": [
 						{
@@ -378,6 +403,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -396,6 +422,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -414,6 +441,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -432,6 +460,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -450,6 +479,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -468,6 +498,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -499,7 +530,12 @@
 						"gone": [],
 						"against": [],
 						"one_vote_matters": false,
-						"turnout_of_100": 51
+						"turnout_of_100": 51,
+						"basis": "all",
+						"change_reason": {
+							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+							"en": "No vote counts are available for the 2018 municipal council election."
+						}
 					}
 				}
 			]
@@ -527,7 +563,8 @@
 						"with_card": 336,
 						"with_card_percent": 12,
 						"invalid": 25,
-						"valid": 3975
+						"valid": 3975,
+						"turnout_of_100": 48
 					},
 					"options": [
 						{
@@ -540,6 +577,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -558,6 +596,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -576,6 +615,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -594,6 +634,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -612,6 +653,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -630,6 +672,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -661,7 +704,12 @@
 						"gone": [],
 						"against": [],
 						"one_vote_matters": false,
-						"turnout_of_100": 48
+						"turnout_of_100": 48,
+						"basis": "all",
+						"change_reason": {
+							"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
+							"en": "No vote counts are available for the 2018 municipal council election."
+						}
 					}
 				}
 			]
@@ -687,7 +735,8 @@
 						"with_card": 180,
 						"with_card_percent": 12,
 						"invalid": 13,
-						"valid": 2121
+						"valid": 2121,
+						"turnout_of_100": 48
 					},
 					"options": [
 						{
@@ -700,6 +749,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -715,6 +765,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -730,6 +781,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -745,6 +797,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -760,6 +813,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -775,6 +829,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -803,7 +858,8 @@
 						"with_card": 156,
 						"with_card_percent": 12,
 						"invalid": 12,
-						"valid": 1854
+						"valid": 1854,
+						"turnout_of_100": 48
 					},
 					"options": [
 						{
@@ -816,6 +872,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -831,6 +888,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -846,6 +904,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -861,6 +920,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -876,6 +936,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -891,6 +952,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -971,6 +1033,32 @@
 		{
 			"contest": "single",
 			"basis": "all",
+			"shared_basis": "all",
+			"comparable": true,
+			"comparison_reason": null,
+			"places": [
+				{
+					"slug": "oberdorf",
+					"name": "Oberdorf",
+					"basis": "all",
+					"comparable": true,
+					"reason": null
+				},
+				{
+					"slug": "seefeld",
+					"name": "Seefeld",
+					"basis": "all",
+					"comparable": true,
+					"reason": null
+				},
+				{
+					"slug": "erlenhagen-mitte",
+					"name": "Erlenhagen-Mitte",
+					"basis": "all",
+					"comparable": true,
+					"reason": null
+				}
+			],
 			"places_count": 3,
 			"led": [
 				{
@@ -1002,6 +1090,37 @@
 					"party_key": "cdu",
 					"printed_name": "Christlich Demokratische Union Deutschlands",
 					"printed_short": "CDU",
+					"places": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 34,
+							"votes": 546
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 30,
+							"votes": 540
+						},
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 28.4,
+							"votes": 1128
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 30,
+						"votes": 2214
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+					},
 					"lowest": [
 						{
 							"slug": "erlenhagen-mitte",
@@ -1028,6 +1147,37 @@
 					"party_key": "spd",
 					"printed_name": "Sozialdemokratische Partei Deutschlands",
 					"printed_short": "SPD",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 25.2,
+							"votes": 1000
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 25,
+							"votes": 450
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 20,
+							"votes": 321
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 24,
+						"votes": 1771
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1054,6 +1204,37 @@
 					"party_key": "ube",
 					"printed_name": "Unabhängige Bürger Erlenhagen",
 					"printed_short": "UBE",
+					"places": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 24,
+							"votes": 385
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 20,
+							"votes": 360
+						},
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 18.4,
+							"votes": 731
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 20,
+						"votes": 1476
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+					},
 					"lowest": [
 						{
 							"slug": "erlenhagen-mitte",
@@ -1080,6 +1261,37 @@
 					"party_key": "gruene",
 					"printed_name": "BÜNDNIS 90/DIE GRÜNEN",
 					"printed_short": "GRÜNE",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 13.3,
+							"votes": 527
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 11,
+							"votes": 198
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 10,
+							"votes": 161
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 12,
+						"votes": 886
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1106,6 +1318,37 @@
 					"party_key": "zukunft_erlen",
 					"printed_name": "Zukunft für Erlenhagen",
 					"printed_short": "ZfE",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 10.8,
+							"votes": 430
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 10,
+							"votes": 180
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 8,
+							"votes": 128
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 10,
+						"votes": 738
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",

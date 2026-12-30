@@ -8,7 +8,7 @@ from typing import Any
 
 from malenter.freeze import ProblemError, area_dict
 from wahlen.council import ELSEWHERE_LEVEL_ORDER, EarlierCouncil
-from wahlen.findings import annotate_council_seat_changes
+from wahlen.findings import annotate_council_seat_changes, round_whole_percent
 from wahlen.math_rules import round_percent
 from wahlen.model import ReleaseMeta
 from wahlen.prepare import PreparedElection, PreparedWahlenData
@@ -245,6 +245,7 @@ def _serialize_direct_vote(vote: DirectVote) -> dict[str, Any]:
                 "entitled": res.entitled,
                 "voters": res.voters,
                 "turnout_percent": round_percent(res.voters, res.entitled),
+                "turnout_of_100": round_whole_percent(res.voters, res.entitled),
                 "invalid": res.invalid,
                 "valid": res.valid,
                 "options": option_results,

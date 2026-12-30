@@ -40,6 +40,7 @@ test("M2 (built Start DE & EN): renders Germany's value, legend, .ht-line-ref, a
 								entitled: 60000000,
 								voters: 48000000,
 								turnout_percent: turnoutPct,
+								turnout_of_100: Math.round(turnoutPct),
 								ballot_box_percent: null,
 								with_card: null,
 								with_card_percent: 32.3,

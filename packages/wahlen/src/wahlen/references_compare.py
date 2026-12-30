@@ -6,11 +6,11 @@ expected official totals come from data registries.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-from election_files import ContestKind, ElectionKind
+from election_files import ElectionKind
 from wahlen._references_notes import (
     REASON_DIFFERENT_AREA_BASIS,
     REASON_NOT_IN_REFERENCE,
@@ -18,25 +18,24 @@ from wahlen._references_notes import (
     REASON_REFERENCE_CONTEST_ABSENT,
     REASON_REFERENCE_MISSING_FIGURE,
     REASON_REFERENCE_MIXED_POSTAL,
-    REASON_REFERENCE_OMITTED_TO_MATCH_AREA,
     REASON_REFERENCE_UNKNOWN_BASIS,
     REASON_REFERENCE_UNKNOWN_BASIS_NOTE,
     ballots_voters_mismatch_reason,
     mixed_postal_contests,
     mixed_postal_reference_note,
 )
+from wahlen._references_series import (
+    build_reference_series as build_reference_series,
+)
 from wahlen.aggregate import AggContest, AggOption, _build_turnout_dict
-from wahlen.answers_series import SeriesElectionSlice, SeriesOptionEntry, build_party_series
-from wahlen.findings import compute_series_findings
 from wahlen.math_rules import (
     REASON_CURR_UNKNOWN_BASIS,
-    REASON_MISSING_ELECTION_BETWEEN,
     REASON_MISSING_VOTES,
     REASON_NO_PARTY_IDENTITY,
     round_diff_percent,
     round_percent,
 )
-from wahlen.model import Basis, BilingualText, GapDef
+from wahlen.model import BilingualText
 from wahlen.parties import PartyAlliance, PartyRegistry, effective_option_kind
 from wahlen.references import (
     PreparedReference,
@@ -104,8 +103,18 @@ def resolve_reference_contest(
     by_lookup: dict[str, ResolvedReferenceOption] = {}
     emitted_alliances: set[str] = set()
     applied_alliances_list: list[PartyAlliance] = list(active_alliances.values())
+    declared_pkeys: set[str] = set()
+    group_labels: list[str] = []
 
     for opt, pkey in resolved_keys:
+        if pkey is not None and pkey not in ambiguous_pkeys:
+            declared_pkeys.add(pkey)
+            direct_al = reg.alliances_by_key.get(pkey)
+            if direct_al is not None and direct_al.applies_to_level(area_level):
+                declared_pkeys.update(direct_al.members)
+        eff_kind = effective_option_kind(opt.option_kind, opt.printed_name)
+        if eff_kind == "group" and (opt.votes is None or opt.votes > 0):
+            group_labels.append(opt.printed_name)
         if pkey is not None and pkey not in ambiguous_pkeys:
             alliance = reg.alliance_for_party(pkey)
             if alliance is not None and alliance.key in active_alliances:
@@ -205,6 +214,8 @@ def resolve_reference_contest(
         applied_alliances=tuple(applied_alliances_list),
         voters_with_card=basis_input.voters_with_card,
         ambiguous_party_keys=ambiguous_pkeys,
+        declared_party_keys=frozenset(declared_pkeys),
+        group_labels=tuple(group_labels),
     )
 
 
@@ -280,151 +291,6 @@ def prepare_reference(
         reason=reason,
         mixed_postal_contests=mixed_contests,
     )
-
-
-def build_reference_series(
-    area_entries: Sequence[
-        tuple[str, Any, Any, Sequence[tuple[ContestKind, Basis]], PreparedReference | None]
-    ],
-    *,
-    area: ReferenceAreaDef,
-    party_registry: PartyRegistry,
-    all_dates_of_kind: Sequence[Any],
-    allowed_party_contests: frozenset[tuple[str, ContestKind]],
-    allowed_points: frozenset[tuple[str, ContestKind, str]] | None = None,
-    own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None = None,
-    gaps: Sequence[GapDef] = (),
-    unresolved_dates: Sequence[tuple[Any, BilingualText]] = (),
-    place_level: bool = False,
-    contest_map: Mapping[ContestKind, ContestKind] | None = None,
-) -> dict[str, Any]:
-    """Build one ``ReferenceSeries`` entry for ``area`` matching ``allowed_party_contests``."""
-    ref_slices: list[SeriesElectionSlice] = []
-    uncut_contest_entries: list[dict[str, Any]] = []
-    available_dates: dict[tuple[str, ContestKind], set[date]] = {}
-    for slug, kind, election_date, target_contests, ref in area_entries:
-        if ref is None:
-            continue
-        options_by_contest: dict[ContestKind, dict[str, SeriesOptionEntry]] = {}
-        basis_by_contest: dict[ContestKind, Basis] = {}
-        turnout_by_contest: dict[ContestKind, dict[str, Any]] = {}
-        src_by_contest: dict[ContestKind, ContestKind] = {}
-        first_basis: Basis | None = None
-        iso_date = election_date.isoformat()
-        raw_kinds_here = {ck for ck, _ in target_contests}
-        for raw_c_kind, target_basis in target_contests:
-            rc = ref.contest_for(raw_c_kind, target_basis)
-            if rc is None:
-                continue
-            mapped = contest_map.get(raw_c_kind) if contest_map else None
-            c_kind = mapped if mapped is not None and mapped not in raw_kinds_here else raw_c_kind
-            if c_kind != raw_c_kind:
-                src_by_contest[c_kind] = raw_c_kind
-            uncut_opts: list[dict[str, Any]] = []
-            for ropt in rc.options:
-                if effective_option_kind(ropt.option_kind, ropt.printed_short) == "group":
-                    continue
-                if ropt.party_key is not None:
-                    pa = party_registry.parties_by_key.get(ropt.party_key)
-                    pname: str | None = (
-                        None
-                        if pa is not None and ropt.printed_short in (pa.short_name, pa.name)
-                        else ropt.printed_short
-                    )
-                elif ropt.alliance_key is not None and ropt.member_party_keys:
-                    rep_key = next(
-                        (
-                            mk
-                            for mk in ropt.member_party_keys
-                            if (mk, c_kind) in allowed_party_contests
-                        ),
-                        ropt.member_party_keys[0],
-                    )
-                    pa = party_registry.parties_by_key.get(rep_key)
-                    pname = ropt.printed_short
-                else:
-                    pa = None
-                    pname = ropt.printed_short
-                uncut_opts.append(
-                    {
-                        "party": None if pa is None else pa.to_dict(),
-                        "printed_name": pname,
-                        "votes": ropt.votes,
-                        "share_percent": ropt.share_percent,
-                    }
-                )
-            if uncut_opts:
-                uncut_contest_entries.append(
-                    {"contest": c_kind, "election": slug, "date": iso_date, "options": uncut_opts}
-                )
-            for pkey in rc.by_lookup_party:
-                if (pkey, c_kind) in allowed_party_contests:
-                    available_dates.setdefault((pkey, c_kind), set()).add(election_date)
-            if first_basis is None:
-                first_basis = rc.basis
-            basis_by_contest[c_kind] = rc.basis
-            turnout_by_contest[c_kind] = rc.turnout
-            options_by_contest[c_kind] = {
-                pkey: SeriesOptionEntry(
-                    party_key=pkey,
-                    votes=ropt.votes,
-                    share_percent=ropt.share_percent,
-                    printed_name=ropt.printed_short,
-                )
-                for pkey, ropt in rc.by_lookup_party.items()
-                if (pkey, c_kind) in allowed_party_contests
-                and (allowed_points is None or (pkey, c_kind, slug) in allowed_points)
-            }
-        if not options_by_contest or first_basis is None:
-            continue
-        ref_slices.append(
-            SeriesElectionSlice(
-                slug=slug,
-                kind=kind,
-                election_date=election_date,
-                basis=first_basis,
-                leading_contest=None,
-                turnout_by_contest=turnout_by_contest,
-                options_by_contest=options_by_contest,
-                basis_by_contest=basis_by_contest,
-                source_contest_by_contest=src_by_contest,
-            )
-        )
-    series = build_party_series(
-        ref_slices,
-        parties_by_key=party_registry.parties_by_key,
-        all_dates_of_kind=all_dates_of_kind,
-        gaps=gaps,
-        unresolved_dates=unresolved_dates,
-        allowed_party_contests=allowed_party_contests,
-        place_level=place_level,
-        omit_null_printed_name=True,
-    )
-    missing_dict = REASON_MISSING_ELECTION_BETWEEN.to_dict()
-    fallback_dict = REASON_REFERENCE_OMITTED_TO_MATCH_AREA.to_dict()
-    for s in series:
-        p_key = str(s["party"]["key"])
-        c_kind = s["contest"]
-        pair_dates = available_dates.get((p_key, c_kind), set())
-        prev_dt: date | None = None
-        for pt in s["points"]:
-            curr_dt = date.fromisoformat(str(pt["date"]))
-            if prev_dt is not None and pt["break_reason"] == missing_dict:
-                own_reason = (
-                    own_break_reasons.get((p_key, c_kind, str(pt["election"])))
-                    if own_break_reasons is not None
-                    else None
-                )
-                if own_reason is not None and own_reason != missing_dict:
-                    pt["break_reason"] = own_reason
-                elif any(prev_dt < d < curr_dt for d in pair_dates):
-                    pt["break_reason"] = fallback_dict
-            prev_dt = curr_dt
-    return {
-        "area": area.to_dict(),
-        "series": series,
-        "findings": compute_series_findings(series, contest_entries=uncut_contest_entries),
-    }
 
 
 def _against_entry(

@@ -186,6 +186,7 @@ export function buildSynthetic60WithGaps(inputs, gapCount = 24) {
 				election: slug,
 				date,
 				turnout: structuredClone(detail.result[0].turnout),
+				turnout_of_100: detail.result[0].turnout.turnout_of_100,
 				joined: i > 0,
 				break_reason: null,
 			});
@@ -291,7 +292,12 @@ export async function loadEnrichedFixtureInputs() {
 	const refArea = { level: "country", key: "000000000000", name: { de: "Musterland", en: "Sample Country" } };
 	const makeRef = (c, pct, bbPct) => ({
 		kind: c.kind,
-		turnout: { ...c.turnout, turnout_percent: pct, ballot_box_percent: bbPct },
+		turnout: {
+			...c.turnout,
+			turnout_percent: pct,
+			turnout_of_100: pct === null ? null : Math.round(pct),
+			ballot_box_percent: bbPct,
+		},
 		options: c.options.map((o) => ({
 			party_key: o.party_key,
 			alliance_key: null,
@@ -333,8 +339,10 @@ export async function loadEnrichedFixtureInputs() {
 		...fedSeries.points[1].turnout,
 		basis: "ballot_box",
 		turnout_percent: null,
+		turnout_of_100: null,
 		ballot_box_percent: 58.1,
 	};
+	fedSeries.points[1].turnout_of_100 = null;
 	const btw21 = structuredClone(rich.detailsBySlug.get("bundestagswahl-2021"));
 	btw21.election = { ...btw21.election, result_status: "preliminary" };
 	btw21.result[0].turnout = structuredClone(fedSeries.points[1].turnout);

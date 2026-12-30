@@ -246,6 +246,8 @@ class ResolvedReferenceContest:
     applied_alliances: tuple[PartyAlliance, ...] = ()
     voters_with_card: int | None = None
     ambiguous_party_keys: frozenset[str] = frozenset()
+    declared_party_keys: frozenset[str] = frozenset()
+    group_labels: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialise to the OpenAPI ``ReferenceContestResult`` schema."""

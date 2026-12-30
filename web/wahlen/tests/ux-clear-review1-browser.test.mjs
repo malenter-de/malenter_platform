@@ -46,10 +46,22 @@ before(async () => {
 				date: "2013-09-22",
 			};
 			if ("comparison" in cloned) {
-				cloned.comparison = { with: null, points: null, votes: null, reason: null };
+				cloned.comparison = {
+					with: null,
+					points: null,
+					previous_share_percent: null,
+					votes: null,
+					reason: null,
+				};
 			}
 			if (s.points[0].comparison) {
-				s.points[0].comparison = { with: "bundestagswahl-2013", points: 1.2, votes: 40, reason: null };
+				s.points[0].comparison = {
+					with: "bundestagswahl-2013",
+					points: 1.2,
+					previous_share_percent: cloned.share_percent,
+					votes: 40,
+					reason: null,
+				};
 			}
 			s.points.unshift(cloned);
 		}

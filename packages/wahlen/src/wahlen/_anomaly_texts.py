@@ -247,3 +247,18 @@ def printed_sum_reason_for_missing_option(
     if norm & _GENERAL_OTHER_SUM_LABELS:
         return REASON_PREV_OTHER_SUM_ONLY
     return None
+
+
+def has_matching_pooled_group(
+    group_labels: Sequence[str],
+    *,
+    party_kind: str | None = None,
+    option_kind: str | None = None,
+) -> bool:
+    """Return whether ``group_labels`` contains a sum row that could hide this option kind."""
+    return (
+        printed_sum_reason_for_missing_option(
+            group_labels, party_kind=party_kind, option_kind=option_kind
+        )
+        is not None
+    )

@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startStaticServer } from "./helpers/chrome.mjs";
 
-const noComp = { with: null, points: null, votes: null, reason: null };
+const noComp = { with: null, points: null, previous_share_percent: null, votes: null, reason: null };
 
 function candidateOption(name, votes, share) {
 	return {
@@ -31,6 +31,7 @@ function makeTurnout(basis, entitled, voters, valid, invalid) {
 		entitled,
 		voters,
 		turnout_percent: basis === "all" ? pct : null,
+		turnout_of_100: basis === "all" && pct !== null ? Math.round(pct) : null,
 		ballot_box_percent: basis === "ballot_box" ? pct : null,
 		with_card: null,
 		with_card_percent: null,
@@ -244,6 +245,9 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			"utf8",
 		);
 
+		const turnoutPath = path.join(apiDir, `v1/elections/${ars}/turnout.json`);
+		const turnoutData = JSON.parse(await readFile(turnoutPath, "utf8"));
+
 		// Mayor history (empty party series because candidates have party_key: null)
 		const mayorHistory = {
 			release: cat.release,
@@ -258,6 +262,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 						election: mayorSingleRef.slug,
 						date: mayorSingleRef.date,
 						turnout: makeTurnout("unknown", 1000, 600, 590, 10),
+						turnout_of_100: null,
 						joined: true,
 						break_reason: null,
 					},
@@ -265,6 +270,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 						election: mayorRunoffRef.slug,
 						date: mayorRunoffRef.date,
 						turnout: makeTurnout("unknown", 1000, 580, 570, 10),
+						turnout_of_100: null,
 						joined: true,
 						break_reason: null,
 					},
@@ -273,6 +279,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			seats: [],
 			gaps: [],
 			sources: templateDetail.sources,
+			code_texts: turnoutData.code_texts,
 		};
 		await writeFile(
 			path.join(apiDir, `v1/elections/${ars}/history/mayor.json`),
@@ -281,8 +288,6 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 		);
 
 		// Add mayor unknown-basis points to turnout.json (M2 & L3: real API emits turnout_percent: null)
-		const turnoutPath = path.join(apiDir, `v1/elections/${ars}/turnout.json`);
-		const turnoutData = JSON.parse(await readFile(turnoutPath, "utf8"));
 		turnoutData.series.push(mayorHistory.turnout);
 		await writeFile(turnoutPath, JSON.stringify(turnoutData, null, 2), "utf8");
 
@@ -301,6 +306,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 						election: mayorSingleRef.slug,
 						date: mayorSingleRef.date,
 						turnout: makeTurnout("unknown", 500, 310, 305, 5),
+						turnout_of_100: null,
 						joined: true,
 						break_reason: null,
 					},
@@ -308,6 +314,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 						election: mayorRunoffRef.slug,
 						date: mayorRunoffRef.date,
 						turnout: makeTurnout("unknown", 500, 300, 295, 5),
+						turnout_of_100: null,
 						joined: true,
 						break_reason: null,
 					},

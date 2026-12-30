@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from wahlen._glance_rules import turnout_of_100
 from wahlen.math_rules import round_decimal_str, round_percent
 from wahlen.model import Basis, BilingualText, ContestRow, ElectionInput, OptionRow, UnitRow
 
@@ -135,6 +136,14 @@ def _build_turnout_dict(
         "entitled": eff_entitled,
         "voters": voters,
         "turnout_percent": turnout_pct,
+        "turnout_of_100": turnout_of_100(
+            {
+                "basis": basis,
+                "entitled": eff_entitled,
+                "voters": voters,
+                "turnout_percent": turnout_pct,
+            }
+        ),
         "ballot_box_percent": bb_pct,
         "with_card": eff_with_card,
         "with_card_percent": card_pct,

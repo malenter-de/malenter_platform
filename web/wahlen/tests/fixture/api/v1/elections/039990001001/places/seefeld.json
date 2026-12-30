@@ -73,6 +73,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -92,10 +93,12 @@
 								"with": "bundestagswahl-2021",
 								"points": 4.1,
 								"votes": 53,
-								"reason": null
+								"reason": null,
+								"previous_share_percent": 26.2
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -118,6 +121,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -137,10 +141,12 @@
 								"with": "bundestagswahl-2021",
 								"points": -7,
 								"votes": -20,
-								"reason": null
+								"reason": null,
+								"previous_share_percent": 30.1
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -163,6 +169,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -182,10 +189,12 @@
 								"with": "bundestagswahl-2021",
 								"points": 7.3,
 								"votes": 60,
-								"reason": null
+								"reason": null,
+								"previous_share_percent": 10.0
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -208,6 +217,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -227,10 +237,12 @@
 								"with": "bundestagswahl-2021",
 								"points": -2.8,
 								"votes": -5,
-								"reason": null
+								"reason": null,
+								"previous_share_percent": 15.0
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -253,6 +265,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -272,10 +285,12 @@
 								"with": "bundestagswahl-2021",
 								"points": -6.2,
 								"votes": -32,
-								"reason": null
+								"reason": null,
+								"previous_share_percent": 12.0
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -298,6 +313,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -305,7 +321,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -328,6 +345,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -347,10 +365,12 @@
 								"with": "bundestagswahl-2021",
 								"points": 0,
 								"votes": 3,
-								"reason": null
+								"reason": null,
+								"previous_share_percent": 3.0
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -373,6 +393,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -392,10 +413,12 @@
 								"with": "bundestagswahl-2021",
 								"points": -0.2,
 								"votes": 0,
-								"reason": null
+								"reason": null,
+								"previous_share_percent": 1.8
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -418,6 +441,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -437,10 +461,12 @@
 								"with": "bundestagswahl-2021",
 								"points": -0.2,
 								"votes": 0,
-								"reason": null
+								"reason": null,
+								"previous_share_percent": 1.2
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -463,6 +489,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -470,7 +497,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "ended_or_absent"
 				},
 				{
 					"party": {
@@ -493,6 +521,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -500,7 +529,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -523,6 +553,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -530,7 +561,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -553,6 +585,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -560,7 +593,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -583,6 +617,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -590,7 +625,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -613,6 +649,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -620,7 +657,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -643,6 +681,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -650,7 +689,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -673,6 +713,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -680,7 +721,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -703,6 +745,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -710,7 +753,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -733,6 +777,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Trat bei der Bundestagswahl 2021 nicht an.",
@@ -740,7 +785,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				}
 			],
 			"municipality_series": [
@@ -772,7 +818,8 @@
 							"joined": true,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -802,7 +849,8 @@
 							"joined": true,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -832,7 +880,8 @@
 							"joined": true,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -862,7 +911,8 @@
 							"joined": true,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -892,7 +942,8 @@
 							"joined": true,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -913,7 +964,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -943,7 +995,8 @@
 							"joined": true,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -973,7 +1026,8 @@
 							"joined": true,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1003,7 +1057,8 @@
 							"joined": true,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1024,7 +1079,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "ended_or_absent"
 				},
 				{
 					"party": {
@@ -1045,7 +1101,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1066,7 +1123,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1087,7 +1145,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1108,7 +1167,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1129,7 +1189,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1150,7 +1211,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1171,7 +1233,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1192,7 +1255,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1213,7 +1277,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				}
 			],
 			"reference_series": [],
@@ -1232,10 +1297,12 @@
 							"with_card": 330,
 							"with_card_percent": 27.7,
 							"invalid": 6,
-							"valid": 599
+							"valid": 599,
+							"turnout_of_100": null
 						},
 						"joined": false,
-						"break_reason": null
+						"break_reason": null,
+						"turnout_of_100": null
 					},
 					{
 						"election": "bundestagswahl-2025",
@@ -1249,10 +1316,12 @@
 							"with_card": 280,
 							"with_card_percent": 23.3,
 							"invalid": 6,
-							"valid": 694
+							"valid": 694,
+							"turnout_of_100": null
 						},
 						"joined": true,
-						"break_reason": null
+						"break_reason": null,
+						"turnout_of_100": null
 					}
 				]
 			},
@@ -1275,9 +1344,11 @@
 									"election": "bundestagswahl-2021",
 									"date": "2021-09-26",
 									"year": 2021,
-									"tied": false
+									"tied": false,
+									"basis": "ballot_box"
 								}
-							]
+							],
+							"basis": "ballot_box"
 						},
 						{
 							"party": {
@@ -1292,9 +1363,11 @@
 									"election": "bundestagswahl-2025",
 									"date": "2025-02-23",
 									"year": 2025,
-									"tied": false
+									"tied": false,
+									"basis": "ballot_box"
 								}
-							]
+							],
+							"basis": "ballot_box"
 						}
 					],
 					"first": {
@@ -1324,7 +1397,8 @@
 								"votes": 157,
 								"share_percent": 26.2
 							}
-						]
+						],
+						"basis": "ballot_box"
 					},
 					"last": {
 						"election": "bundestagswahl-2025",
@@ -1353,8 +1427,10 @@
 								"votes": 160,
 								"share_percent": 23.1
 							}
-						]
-					}
+						],
+						"basis": "ballot_box"
+					},
+					"basis": "ballot_box"
 				},
 				{
 					"contest": "first_vote",
@@ -1374,9 +1450,11 @@
 									"election": "bundestagswahl-2025",
 									"date": "2025-02-23",
 									"year": 2025,
-									"tied": false
+									"tied": false,
+									"basis": "ballot_box"
 								}
-							]
+							],
+							"basis": "ballot_box"
 						}
 					],
 					"first": {
@@ -1406,7 +1484,8 @@
 								"votes": 182,
 								"share_percent": 26.3
 							}
-						]
+						],
+						"basis": "ballot_box"
 					},
 					"last": {
 						"election": "bundestagswahl-2025",
@@ -1435,8 +1514,10 @@
 								"votes": 182,
 								"share_percent": 26.3
 							}
-						]
-					}
+						],
+						"basis": "ballot_box"
+					},
+					"basis": "ballot_box"
 				}
 			]
 		},
@@ -1464,6 +1545,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -1471,7 +1553,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1494,6 +1577,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -1501,7 +1585,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1524,6 +1609,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -1531,7 +1617,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1554,6 +1641,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -1561,7 +1649,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1584,6 +1673,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -1591,7 +1681,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1614,6 +1705,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Für die Gemeindewahl 2018 liegen keine Stimmenzahlen vor.",
@@ -1621,7 +1713,8 @@
 								}
 							}
 						}
-					]
+					],
+					"latest_presence": "stood"
 				}
 			],
 			"municipality_series": [
@@ -1644,7 +1737,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1665,7 +1759,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1686,7 +1781,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1707,7 +1803,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1728,7 +1825,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				},
 				{
 					"party": {
@@ -1749,7 +1847,8 @@
 							"joined": false,
 							"break_reason": null
 						}
-					]
+					],
+					"latest_presence": "stood"
 				}
 			],
 			"reference_series": [],
@@ -1768,10 +1867,12 @@
 							"with_card": 144,
 							"with_card_percent": 12.0,
 							"invalid": 10,
-							"valid": 1800
+							"valid": 1800,
+							"turnout_of_100": 51
 						},
 						"joined": false,
-						"break_reason": null
+						"break_reason": null,
+						"turnout_of_100": 51
 					}
 				]
 			},
@@ -1794,9 +1895,11 @@
 									"election": "gemeindewahl-2023",
 									"date": "2023-05-14",
 									"year": 2023,
-									"tied": false
+									"tied": false,
+									"basis": "all"
 								}
-							]
+							],
+							"basis": "all"
 						}
 					],
 					"first": {
@@ -1826,7 +1929,8 @@
 								"votes": 450,
 								"share_percent": 25.0
 							}
-						]
+						],
+						"basis": "all"
 					},
 					"last": {
 						"election": "gemeindewahl-2023",
@@ -1855,12 +1959,64 @@
 								"votes": 450,
 								"share_percent": 25.0
 							}
-						]
-					}
+						],
+						"basis": "all"
+					},
+					"basis": "all"
 				}
 			]
 		}
 	],
+	"code_texts": {
+		"line_breaks": {
+			"different_basis": {
+				"de": "Unterschiedliche oder unklare Zählgrundlage zwischen den Wahlen.",
+				"en": "Different or unstated counting basis between elections."
+			},
+			"figure_withheld": {
+				"de": "Mindestens eine Kennzahl wurde wegen einer Auffälligkeit in der Quelle nicht berechnet.",
+				"en": "At least one figure was withheld because of an anomaly in the source."
+			},
+			"missing_election": {
+				"de": "Mindestens eine Wahl dazwischen fehlt oder liegt für dieses Gebiet nicht mit derselben Zählgrundlage vor.",
+				"en": "At least one intervening election is missing or not available for this area on the same counting basis."
+			},
+			"no_votes_or_absent": {
+				"de": "In mindestens einer Wahl dazwischen keine Stimmen in diesem Gebiet oder nicht angetreten.",
+				"en": "No votes in this area in at least one intervening election, or did not stand."
+			},
+			"omitted_to_match_area": {
+				"de": "Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
+				"en": "No entry in the municipality or place result for the election in between."
+			},
+			"party_did_not_stand": {
+				"de": "Trat in mindestens einer Wahl dazwischen nicht an.",
+				"en": "Did not stand in at least one intervening election."
+			},
+			"place_break": {
+				"de": "Ortszuschnitt geändert oder Wahlbezirk mit einem anderen zusammen ausgezählt.",
+				"en": "Place boundaries changed or polling district counted together with another."
+			},
+			"pooled_in_group": {
+				"de": "Eine Wahl dazwischen weist weitere Wahlvorschläge nur als Summe aus.",
+				"en": "An intervening election prints other options only as a combined total."
+			}
+		},
+		"latest_presence": {
+			"stood": {
+				"de": "In der jüngsten ausgezählten Wahl dieser Art mit Stimmen in diesem Gebiet vertreten.",
+				"en": "Recorded with votes in this area in the latest counted election of this kind."
+			},
+			"ended_or_absent": {
+				"de": "In der jüngsten ausgezählten Wahl dieser Art keine Stimmen in diesem Gebiet oder nicht angetreten.",
+				"en": "No votes in this area in the latest counted election of this kind, or did not stand."
+			},
+			"unknown": {
+				"de": "Für die jüngste ausgezählte Wahl dieser Art liegt für diese Partei in diesem Gebiet kein einzelnes Ergebnis vor.",
+				"en": "No separate result is available for this party in this area in the latest counted election of this kind."
+			}
+		}
+	},
 	"sources": [
 		{
 			"id": "bwl-btw21",

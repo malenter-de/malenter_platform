@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from wahlen._anomaly_texts import printed_sum_reason_for_missing_option
+from wahlen._glance_rules import previous_share_percent
 from wahlen.findings import compute_contest_findings, compute_folded_rest
 from wahlen.math_rules import (
     REASON_MISSING_CONTEST,
@@ -25,7 +26,13 @@ from wahlen.references_compare import build_against_for_option
 
 def no_comparison(reason: BilingualText) -> dict[str, Any]:
     """Build an uncompared ``Comparison`` object with a bilingual reason."""
-    return {"with": None, "points": None, "votes": None, "reason": reason.to_dict()}
+    return {
+        "with": None,
+        "points": None,
+        "previous_share_percent": None,
+        "votes": None,
+        "reason": reason.to_dict(),
+    }
 
 
 def compare_option(
@@ -79,14 +86,17 @@ def compare_option(
         or prev_contest.valid <= 0
     ):
         return no_comparison(REASON_MISSING_VOTES)
+    pts = round_diff_percent(
+        curr_opt.votes,
+        curr_contest.valid,
+        prev_opt.votes,
+        prev_contest.valid,
+    )
+    prev_share = previous_share_percent(prev_opt.votes, prev_contest.valid)
     return {
         "with": prev_slug,
-        "points": round_diff_percent(
-            curr_opt.votes,
-            curr_contest.valid,
-            prev_opt.votes,
-            prev_contest.valid,
-        ),
+        "points": pts,
+        "previous_share_percent": prev_share if pts is not None else None,
         "votes": curr_opt.votes - prev_opt.votes,
         "reason": None,
     }
@@ -183,6 +193,17 @@ def serialize_contest(
             if rc is not None:
                 ref_map[ref.area.key] = rc.to_dict()
         out["folded_rest"] = compute_folded_rest(out)
+        change_refusal = (
+            fixed_refusal
+            if fixed_refusal is not None
+            else missing_prev_reason
+            if prev_slug is None
+            else refusal
+            if refusal is not None
+            else REASON_MISSING_CONTEST
+            if prev_contest is None
+            else None
+        )
         out["findings"] = compute_contest_findings(
             out,
             prev_contest=None if prev_contest is None else _agg_contest_snapshot(prev_contest),
@@ -192,6 +213,7 @@ def serialize_contest(
                 and prev_slug is not None
                 and prev_contest is not None
             ),
+            change_refusal=change_refusal,
             ref_contests_by_area=ref_map,
             curr_declared_party_keys=agg.declared_party_keys,
             curr_declared_printed_names=agg.declared_printed_names,

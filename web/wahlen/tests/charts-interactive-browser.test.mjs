@@ -188,12 +188,14 @@ test("Invented 16-election / 50-year turnout series has no overlapping labels an
 				entitled: 5000,
 				voters: 3700 + idx * 40,
 				turnout_percent: 74 + (idx % 12),
+				turnout_of_100: 74 + (idx % 12),
 				ballot_box_percent: null,
 				with_card: 400 + idx * 80,
 				with_card_percent: 8 + idx * 2,
 				valid: 3650 + idx * 40,
 				invalid: 50,
 			},
+			turnout_of_100: 74 + (idx % 12),
 			joined: idx > 0,
 			break_reason: null,
 		}));
@@ -291,6 +293,7 @@ test("M5 (L5 @ 600px + stray colon) and L4 (Start 1280px card spacing): non-vacu
 						: {
 								with: `bundestagswahl-${extraYears[idx - 1]}`,
 								points: idx % 2 === 0 ? 4.2 : -3.8,
+								previous_share_percent: basePt.share_percent,
 								votes: idx % 2 === 0 ? 140 : -125,
 								reason: null,
 							},

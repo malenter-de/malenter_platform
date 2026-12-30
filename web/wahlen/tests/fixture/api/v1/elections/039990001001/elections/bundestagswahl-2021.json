@@ -37,7 +37,8 @@
 				"with_card": 1386,
 				"with_card_percent": 28,
 				"invalid": 41,
-				"valid": 3820
+				"valid": 3820,
+				"turnout_of_100": 78
 			},
 			"options": [
 				{
@@ -51,7 +52,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 4.6,
 						"votes": 210,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 25.4
 					},
 					"folded": false
 				},
@@ -66,7 +68,8 @@
 						"with": "bundestagswahl-2017",
 						"points": -7.4,
 						"votes": -234,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 35.4
 					},
 					"folded": false
 				},
@@ -81,7 +84,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 5.4,
 						"votes": 221,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 10.6
 					},
 					"folded": false
 				},
@@ -96,7 +100,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 0.5,
 						"votes": 33,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 11.5
 					},
 					"folded": false
 				},
@@ -111,7 +116,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 0.7,
 						"votes": 38,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 7.3
 					},
 					"folded": false
 				},
@@ -126,7 +132,8 @@
 						"with": "bundestagswahl-2017",
 						"points": -2.2,
 						"votes": -78,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 5.2
 					},
 					"folded": true
 				},
@@ -141,7 +148,8 @@
 						"with": "bundestagswahl-2017",
 						"points": 0.1,
 						"votes": 5,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 1.4
 					},
 					"folded": true
 				},
@@ -155,6 +163,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Trat bei der Bundestagswahl 2017 nicht an.",
@@ -174,7 +183,8 @@
 						"with": "bundestagswahl-2017",
 						"points": -1.5,
 						"votes": -54,
-						"reason": null
+						"reason": null,
+						"previous_share_percent": 2.0
 					},
 					"folded": true
 				}
@@ -223,7 +233,9 @@
 				"gone": [],
 				"against": [],
 				"one_vote_matters": false,
-				"turnout_of_100": 78
+				"turnout_of_100": 78,
+				"basis": "all",
+				"change_reason": null
 			}
 		},
 		{
@@ -240,7 +252,8 @@
 				"with_card": 1386,
 				"with_card_percent": 28,
 				"invalid": 49,
-				"valid": 3812
+				"valid": 3812,
+				"turnout_of_100": 78
 			},
 			"options": [
 				{
@@ -253,6 +266,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -268,6 +282,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -283,6 +298,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -298,6 +314,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -313,6 +330,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -328,6 +346,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -356,7 +375,12 @@
 				"gone": [],
 				"against": [],
 				"one_vote_matters": false,
-				"turnout_of_100": 78
+				"turnout_of_100": 78,
+				"basis": "all",
+				"change_reason": {
+					"de": "Kein Wahlvorschlag lässt sich mit der vorherigen Wahl vergleichen.",
+					"en": "No option can be compared with the previous election."
+				}
 			}
 		}
 	],
@@ -375,7 +399,8 @@
 				"with_card": 1386,
 				"with_card_percent": 28,
 				"invalid": 25,
-				"valid": 2450
+				"valid": 2450,
+				"turnout_of_100": null
 			},
 			"options": [
 				{
@@ -388,6 +413,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -403,6 +429,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -418,6 +445,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -433,6 +461,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -448,6 +477,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -463,6 +493,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -478,6 +509,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -493,6 +525,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -508,6 +541,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -536,7 +570,12 @@
 				"gone": [],
 				"against": [],
 				"one_vote_matters": false,
-				"turnout_of_100": null
+				"turnout_of_100": null,
+				"basis": "ballot_box",
+				"change_reason": {
+					"de": "Kein Wahlvorschlag lässt sich mit der vorherigen Wahl vergleichen.",
+					"en": "No option can be compared with the previous election."
+				}
 			}
 		}
 	],
@@ -568,7 +607,8 @@
 						"with_card": 260,
 						"with_card_percent": 26.3,
 						"invalid": 5,
-						"valid": 505
+						"valid": 505,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -581,6 +621,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -599,6 +640,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -617,6 +659,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -635,6 +678,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -653,6 +697,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -671,6 +716,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -689,6 +735,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -707,6 +754,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -725,6 +773,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -756,7 +805,12 @@
 						"gone": [],
 						"against": [],
 						"one_vote_matters": true,
-						"turnout_of_100": null
+						"turnout_of_100": null,
+						"basis": "ballot_box",
+						"change_reason": {
+							"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+							"en": "Polling district boundaries changed compared with 2017."
+						}
 					}
 				}
 			]
@@ -783,7 +837,8 @@
 						"with_card": 330,
 						"with_card_percent": 27.7,
 						"invalid": 6,
-						"valid": 599
+						"valid": 599,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -796,6 +851,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -814,6 +870,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -832,6 +889,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -850,6 +908,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -868,6 +927,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -886,6 +946,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -904,6 +965,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -922,6 +984,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -940,6 +1003,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
@@ -971,7 +1035,12 @@
 						"gone": [],
 						"against": [],
 						"one_vote_matters": true,
-						"turnout_of_100": null
+						"turnout_of_100": null,
+						"basis": "ballot_box",
+						"change_reason": {
+							"de": "Ort war bei der vorherigen Wahl nicht gesondert erfasst.",
+							"en": "Place was not recorded separately in the previous election."
+						}
 					}
 				}
 			]
@@ -999,7 +1068,8 @@
 						"with_card": 796,
 						"with_card_percent": 28.7,
 						"invalid": 14,
-						"valid": 1346
+						"valid": 1346,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -1012,6 +1082,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1030,6 +1101,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1048,6 +1120,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1066,6 +1139,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1084,6 +1158,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1102,6 +1177,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1120,6 +1196,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1138,6 +1215,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1156,6 +1234,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
@@ -1187,7 +1266,12 @@
 						"gone": [],
 						"against": [],
 						"one_vote_matters": false,
-						"turnout_of_100": null
+						"turnout_of_100": null,
+						"basis": "ballot_box",
+						"change_reason": {
+							"de": "Wahlbezirksgrenzen gegenüber 2017 geändert.",
+							"en": "Polling district boundaries changed compared with 2017."
+						}
 					}
 				}
 			]
@@ -1213,7 +1297,8 @@
 						"with_card": null,
 						"with_card_percent": null,
 						"invalid": 16,
-						"valid": 1370
+						"valid": 1370,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -1226,6 +1311,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1241,6 +1327,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1256,6 +1343,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1271,6 +1359,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1286,6 +1375,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1301,6 +1391,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1316,6 +1407,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1331,6 +1423,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1376,6 +1469,32 @@
 		{
 			"contest": "second_vote",
 			"basis": "ballot_box",
+			"shared_basis": "ballot_box",
+			"comparable": true,
+			"comparison_reason": null,
+			"places": [
+				{
+					"slug": "oberdorf",
+					"name": "Oberdorf",
+					"basis": "ballot_box",
+					"comparable": true,
+					"reason": null
+				},
+				{
+					"slug": "seefeld",
+					"name": "Seefeld",
+					"basis": "ballot_box",
+					"comparable": true,
+					"reason": null
+				},
+				{
+					"slug": "erlenhagen-mitte",
+					"name": "Erlenhagen-Mitte",
+					"basis": "ballot_box",
+					"comparable": true,
+					"reason": null
+				}
+			],
 			"places_count": 3,
 			"led": [
 				{
@@ -1407,6 +1526,37 @@
 					"party_key": "spd",
 					"printed_name": "Sozialdemokratische Partei Deutschlands",
 					"printed_short": "SPD",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 30.1,
+							"votes": 405
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 30.1,
+							"votes": 180
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 29.7,
+							"votes": 150
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 30,
+						"votes": 735
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1439,6 +1589,37 @@
 					"party_key": "cdu",
 					"printed_name": "Christlich Demokratische Union Deutschlands",
 					"printed_short": "CDU",
+					"places": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 28.7,
+							"votes": 145
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 26.2,
+							"votes": 157
+						},
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 24.9,
+							"votes": 335
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 26,
+						"votes": 637
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "erlenhagen-mitte",
@@ -1465,6 +1646,37 @@
 					"party_key": "gruene",
 					"printed_name": "BÜNDNIS 90/DIE GRÜNEN",
 					"printed_short": "GRÜNE",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 15.5,
+							"votes": 208
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 15,
+							"votes": 90
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 13.9,
+							"votes": 70
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 15,
+						"votes": 368
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1491,6 +1703,37 @@
 					"party_key": "fdp",
 					"printed_name": "Freie Demokratische Partei",
 					"printed_short": "FDP",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 12.2,
+							"votes": 164
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 12,
+							"votes": 72
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 11.5,
+							"votes": 58
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 12,
+						"votes": 294
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1517,6 +1760,37 @@
 					"party_key": "afd",
 					"printed_name": "Alternative für Deutschland",
 					"printed_short": "AfD",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 10,
+							"votes": 135
+						},
+						{
+							"slug": "seefeld",
+							"name": "Seefeld",
+							"share_percent": 10,
+							"votes": 60
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 9.9,
+							"votes": 50
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 10,
+						"votes": 245
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",

@@ -37,7 +37,8 @@
 				"with_card": 882,
 				"with_card_percent": 18,
 				"invalid": 42,
-				"valid": 3682
+				"valid": 3682,
+				"turnout_of_100": 76
 			},
 			"options": [
 				{
@@ -50,6 +51,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -68,6 +70,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -86,6 +89,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -104,6 +108,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -122,6 +127,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -140,6 +146,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -158,6 +165,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -176,6 +184,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -194,6 +203,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -225,7 +235,12 @@
 				"gone": [],
 				"against": [],
 				"one_vote_matters": false,
-				"turnout_of_100": 76
+				"turnout_of_100": 76,
+				"basis": "all",
+				"change_reason": {
+					"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+					"en": "No earlier federal election is included in this release."
+				}
 			}
 		}
 	],
@@ -244,7 +259,8 @@
 				"with_card": 882,
 				"with_card_percent": 18,
 				"invalid": 32,
-				"valid": 2858
+				"valid": 2858,
+				"turnout_of_100": null
 			},
 			"options": [
 				{
@@ -257,6 +273,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -272,6 +289,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -287,6 +305,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -302,6 +321,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -317,6 +337,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -332,6 +353,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -347,6 +369,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -362,6 +385,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -377,6 +401,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": null
 					},
@@ -405,7 +430,12 @@
 				"gone": [],
 				"against": [],
 				"one_vote_matters": false,
-				"turnout_of_100": null
+				"turnout_of_100": null,
+				"basis": "ballot_box",
+				"change_reason": {
+					"de": "Kein Wahlvorschlag lässt sich mit der vorherigen Wahl vergleichen.",
+					"en": "No option can be compared with the previous election."
+				}
 			}
 		}
 	],
@@ -437,7 +467,8 @@
 						"with_card": 387,
 						"with_card_percent": 18,
 						"invalid": 14,
-						"valid": 1276
+						"valid": 1276,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -450,6 +481,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -468,6 +500,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -486,6 +519,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -504,6 +538,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -522,6 +557,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -540,6 +576,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -558,6 +595,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -576,6 +614,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -594,6 +633,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -625,7 +665,12 @@
 						"gone": [],
 						"against": [],
 						"one_vote_matters": false,
-						"turnout_of_100": null
+						"turnout_of_100": null,
+						"basis": "ballot_box",
+						"change_reason": {
+							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+							"en": "No earlier federal election is included in this release."
+						}
 					}
 				}
 			]
@@ -653,7 +698,8 @@
 						"with_card": 495,
 						"with_card_percent": 18,
 						"invalid": 18,
-						"valid": 1582
+						"valid": 1582,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -666,6 +712,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -684,6 +731,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -702,6 +750,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -720,6 +769,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -738,6 +788,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -756,6 +807,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -774,6 +826,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -792,6 +845,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -810,6 +864,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": {
 									"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
@@ -841,7 +896,12 @@
 						"gone": [],
 						"against": [],
 						"one_vote_matters": false,
-						"turnout_of_100": null
+						"turnout_of_100": null,
+						"basis": "ballot_box",
+						"change_reason": {
+							"de": "Keine frühere Bundestagswahl in dieser Veröffentlichung enthalten.",
+							"en": "No earlier federal election is included in this release."
+						}
 					}
 				}
 			]
@@ -867,7 +927,8 @@
 						"with_card": 266,
 						"with_card_percent": 18,
 						"invalid": 10,
-						"valid": 860
+						"valid": 860,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -880,6 +941,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -895,6 +957,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -910,6 +973,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -925,6 +989,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -940,6 +1005,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -955,6 +1021,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -970,6 +1037,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -985,6 +1053,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1000,6 +1069,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1028,7 +1098,8 @@
 						"with_card": 229,
 						"with_card_percent": 18,
 						"invalid": 8,
-						"valid": 722
+						"valid": 722,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -1041,6 +1112,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1056,6 +1128,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1071,6 +1144,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1086,6 +1160,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1101,6 +1176,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1116,6 +1192,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1131,6 +1208,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1146,6 +1224,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1161,6 +1240,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1189,7 +1269,8 @@
 						"with_card": null,
 						"with_card_percent": null,
 						"invalid": 10,
-						"valid": 824
+						"valid": 824,
+						"turnout_of_100": null
 					},
 					"options": [
 						{
@@ -1202,6 +1283,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1217,6 +1299,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1232,6 +1315,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1247,6 +1331,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1262,6 +1347,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1277,6 +1363,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1292,6 +1379,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1307,6 +1395,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1322,6 +1411,7 @@
 							"comparison": {
 								"with": null,
 								"points": null,
+								"previous_share_percent": null,
 								"votes": null,
 								"reason": null
 							},
@@ -1367,6 +1457,25 @@
 		{
 			"contest": "second_vote",
 			"basis": "ballot_box",
+			"shared_basis": "ballot_box",
+			"comparable": true,
+			"comparison_reason": null,
+			"places": [
+				{
+					"slug": "oberdorf",
+					"name": "Oberdorf",
+					"basis": "ballot_box",
+					"comparable": true,
+					"reason": null
+				},
+				{
+					"slug": "erlenhagen-mitte",
+					"name": "Erlenhagen-Mitte",
+					"basis": "ballot_box",
+					"comparable": true,
+					"reason": null
+				}
+			],
 			"places_count": 2,
 			"led": [
 				{
@@ -1393,6 +1502,31 @@
 					"party_key": "cdu",
 					"printed_name": "Christlich Demokratische Union Deutschlands",
 					"printed_short": "CDU",
+					"places": [
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 36.1,
+							"votes": 460
+						},
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 34.3,
+							"votes": 542
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 35.1,
+						"votes": 1002
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "erlenhagen-mitte",
@@ -1419,6 +1553,31 @@
 					"party_key": "spd",
 					"printed_name": "Sozialdemokratische Partei Deutschlands",
 					"printed_short": "SPD",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 26.3,
+							"votes": 416
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 25.1,
+							"votes": 320
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 25.8,
+						"votes": 736
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1445,6 +1604,31 @@
 					"party_key": "fdp",
 					"printed_name": "Freie Demokratische Partei",
 					"printed_short": "FDP",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 11.4,
+							"votes": 180
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 11.4,
+							"votes": 145
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 11.4,
+						"votes": 325
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1483,6 +1667,31 @@
 					"party_key": "gruene",
 					"printed_name": "BÜNDNIS 90/DIE GRÜNEN",
 					"printed_short": "GRÜNE",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 10.7,
+							"votes": 170
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 9.6,
+							"votes": 122
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 10.2,
+						"votes": 292
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1509,6 +1718,31 @@
 					"party_key": "afd",
 					"printed_name": "Alternative für Deutschland",
 					"printed_short": "AfD",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 7.8,
+							"votes": 124
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 7.8,
+							"votes": 100
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 7.8,
+						"votes": 224
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",
@@ -1547,6 +1781,31 @@
 					"party_key": "die-linke",
 					"printed_name": "Die Linke",
 					"printed_short": "Die Linke",
+					"places": [
+						{
+							"slug": "erlenhagen-mitte",
+							"name": "Erlenhagen-Mitte",
+							"share_percent": 5.2,
+							"votes": 82
+						},
+						{
+							"slug": "oberdorf",
+							"name": "Oberdorf",
+							"share_percent": 5.1,
+							"votes": 65
+						}
+					],
+					"missing_places": [],
+					"ranking_municipality": {
+						"share_percent": 5.1,
+						"votes": 147
+					},
+					"ranking_municipality_reason": null,
+					"ranking_references": [],
+					"ranking_references_reason": {
+						"de": "Für diese Beispielwahl ist kein Vergleichsergebnis eines größeren Gebiets hinterlegt.",
+						"en": "No larger-area reference result is stored for this fixture election."
+					},
 					"lowest": [
 						{
 							"slug": "oberdorf",

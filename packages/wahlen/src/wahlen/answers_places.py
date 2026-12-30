@@ -8,6 +8,12 @@ from typing import Any
 from election_files import ElectionKind
 from malenter.freeze import ProblemError, area_dict
 from malenter.instance import AreaConfig
+from wahlen._glance_rules import (
+    build_code_texts,
+    latest_contest_availability_from_slices,
+    latest_election_by_contest,
+    reference_latest_contest_availability,
+)
 from wahlen.answers_series import (
     SeriesElectionSlice,
     build_party_series,
@@ -227,6 +233,27 @@ def build_get_place(
                     curr_date=pe_j.election.election_date,
                 )
 
+        kind_muni_slices = [
+            to_slice(
+                pe,
+                pe.result_contests,
+                basis=pe.result_contests[0].basis,
+                counted_with_other=pe.anomalies.counted_with_other_global,
+                joint_postal=pe.anomalies.has_joint_postal,
+                extra_refusal=pe.anomalies.municipality_extra_refusal(),
+                contest_map=cmap,
+            )
+            for pe in of_kind
+            if pe.result_contests
+        ]
+        latest_by_contest = latest_election_by_contest(kind_muni_slices)
+        place_availability = latest_contest_availability_from_slices(
+            place_slices, latest_by_contest
+        )
+        muni_availability = latest_contest_availability_from_slices(
+            kind_muni_slices, latest_by_contest
+        )
+
         place_series = build_party_series(
             place_slices,
             parties_by_key=data.party_registry.parties_by_key,
@@ -237,6 +264,8 @@ def build_get_place(
             area_name=area.name,
             place_level=True,
             include_comparison=True,
+            latest_election_by_contest=latest_by_contest,
+            latest_availability_by_contest=place_availability,
         )
         allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in place_series)
         allowed_points = frozenset(
@@ -274,6 +303,17 @@ def build_get_place(
                 allowed_party_contests=allowed_pairs,
                 allowed_points=allowed_points,
                 own_break_reasons=own_break_reasons,
+                latest_election_by_contest=latest_by_contest,
+                latest_availability_by_contest=reference_latest_contest_availability(
+                    {
+                        pe.election.slug: next(
+                            (r for r in pe.references if r.area.key == ref_area.key), None
+                        )
+                        for pe in of_kind
+                    },
+                    latest_by_contest,
+                    contest_map=cmap,
+                ),
                 gaps=kind_gaps,
                 unresolved_dates=unresolved_dates,
                 place_level=True,
@@ -303,6 +343,8 @@ def build_get_place(
                 unresolved_dates=unresolved_dates,
                 area_name=area.name,
                 place_level=True,
+                latest_election_by_contest=latest_by_contest,
+                latest_availability_by_contest=muni_availability,
             ),
             "reference_series": ref_series_out,
             "turnout": build_turnout_series(
@@ -326,5 +368,6 @@ def build_get_place(
         "name": place.name,
         "membership": membership,
         "kinds": kinds_out,
+        "code_texts": build_code_texts(),
         "sources": dedup_sources(contributing),
     }

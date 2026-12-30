@@ -9,7 +9,6 @@ Computes ``ContestResult.findings``, ``folded_rest``, ``History.findings``,
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from typing import Any
 
@@ -19,39 +18,39 @@ from wahlen._findings_places import (
     _opt_label,
     annotate_council_seat_changes,
     compute_places_findings,
+    evaluate_places_shared_basis,
+    rank_places_for_option,
+)
+from wahlen._glance_rules import (
+    LatestContestAvailability,
+    LatestPresence,
+    SeriesBasis,
+    build_code_texts,
+    canonical_contest_kind,
+    classify_latest_presence,
+    exact_option_share,
+    latest_contest_availability_from_slices,
+    latest_election_by_contest,
+    previous_share_percent,
+    reference_latest_contest_availability,
+    resolve_change_reason,
+    round_whole_percent,
+    summarize_basis,
+    turnout_of_100,
 )
 from wahlen.math_rules import (
     FOLD_THRESHOLD_PERCENT,
     reason_zero_or_not_on_ballot_current,
     round_percent,
 )
+from wahlen.model import Basis, BilingualText
 
 # Below 1,000 valid votes, a single vote changes the share by more than 0.1
 # percentage points (100 / 1,000 = 0.1), moving the printed one-decimal figure.
 ONE_VOTE_MATTERS_VALID_LIMIT = 1000
 
 Row = Mapping[str, Any]
-_WHOLE = Decimal("1")
 _SERIES_ORD: Mapping[str, int] = {"second_vote": 0, "single": 1, "first_vote": 2, "question": 3}
-
-
-def round_whole_percent(numerator: int | None, denominator: int | None) -> int | None:
-    """Compute ``numerator / denominator * 100`` rounded once, half up, to an integer."""
-    if numerator is None or denominator is None or denominator <= 0:
-        return None
-    val = Fraction(numerator * 100, denominator)
-    whole, rem = divmod(val.numerator, val.denominator)
-    return whole + 1 if 2 * rem >= val.denominator else whole
-
-
-def turnout_of_100(turnout: Row) -> int | None:
-    """Return whole-number turnout out of 100 (half up), or ``None`` without full postal basis."""
-    if turnout.get("basis") != "all" or turnout.get("turnout_percent") is None:
-        return None
-    voters, entitled = turnout.get("voters"), turnout.get("entitled")
-    if isinstance(voters, int) and isinstance(entitled, int) and entitled > 0:
-        return round_whole_percent(voters, entitled)
-    return int(Decimal(str(turnout["turnout_percent"])).quantize(_WHOLE, rounding=ROUND_HALF_UP))
 
 
 def _finding_opt(opt: Row) -> dict[str, Any]:
@@ -179,6 +178,7 @@ def compute_contest_findings(
     *,
     prev_contest: Row | None = None,
     comparison_allowed: bool = True,
+    change_refusal: BilingualText | None = None,
     ref_contests_by_area: Mapping[str, Row] | None = None,
     curr_declared_party_keys: frozenset[str] = frozenset(),
     curr_declared_printed_names: frozenset[str] = frozenset(),
@@ -218,8 +218,12 @@ def compute_contest_findings(
     ]
     if not compared:
         largest_gain, largest_loss, change_state, compared_with = [], [], "not_compared", None
+        change_reason: dict[str, str] | None = resolve_change_reason(
+            options, contest_refusal=change_refusal
+        )
     else:
         compared_with = str(compared[0]["comparison"]["with"])
+        change_reason = None
         gains, losses = [], []
         for o in compared:
             pts = float(o["comparison"]["points"])
@@ -271,9 +275,11 @@ def compute_contest_findings(
             gone.append(item)
 
     return {
+        "basis": turnout.get("basis", "unknown"),
         "most_votes": most_votes,
         "compared_with": compared_with,
         "change_state": change_state,
+        "change_reason": change_reason,
         "largest_gain": largest_gain,
         "largest_loss": largest_loss,
         "gone": gone,
@@ -292,12 +298,13 @@ def _series_entry_label(pa: Row | None, pt: Row) -> str:
 
 
 def _series_snapshot(
-    slug: str, iso: str, year: int, top_two: Sequence[tuple[Row | None, Row]]
+    slug: str, iso: str, year: int, basis: Basis, top_two: Sequence[tuple[Row | None, Row]]
 ) -> dict[str, Any]:
     return {
         "election": slug,
         "date": iso,
         "year": year,
+        "basis": basis,
         "top_two": [
             {
                 "party": None if pa is None else dict(pa),
@@ -312,17 +319,20 @@ def _series_snapshot(
 
 def _collect_series_bucket(
     series_items: Sequence[Row], ext_items: Sequence[Row] | None
-) -> tuple[dict[str, tuple[str, list[tuple[Row | None, Row]]]], set[str]]:
-    by_el: dict[str, tuple[str, list[tuple[Row | None, Row]]]] = {}
+) -> tuple[dict[str, tuple[str, Basis, list[tuple[Row | None, Row]]]], set[str]]:
+    by_el: dict[str, tuple[str, Basis, list[tuple[Row | None, Row]]]] = {}
+    basis_from_series: dict[str, Basis] = {}
     compared: set[str] = set()
     for s in series_items:
         party, prev_sh = s["party"], False
         for pt in s.get("points", ()):
             slug, iso = str(pt["election"]), str(pt["date"])
+            pt_basis: Basis = pt.get("basis", "unknown")
+            basis_from_series.setdefault(slug, pt_basis)
             if ext_items is None and (
                 pt.get("votes") is not None or pt.get("share_percent") is not None
             ):
-                by_el.setdefault(slug, (iso, []))[1].append((party, pt))
+                by_el.setdefault(slug, (iso, pt_basis, []))[2].append((party, pt))
             comp = pt.get("comparison")
             if isinstance(comp, Mapping):
                 if comp.get("with") is not None and comp.get("points") is not None:
@@ -333,9 +343,10 @@ def _collect_series_bucket(
     if ext_items is not None:
         for ce in ext_items:
             slug, iso = str(ce["election"]), str(ce["date"])
+            ce_basis: Basis = ce.get("basis") or basis_from_series.get(slug, "unknown")
             for opt in ce.get("options", ()):
                 if opt.get("votes") is not None or opt.get("share_percent") is not None:
-                    by_el.setdefault(slug, (iso, []))[1].append((opt.get("party"), opt))
+                    by_el.setdefault(slug, (iso, ce_basis, []))[2].append((opt.get("party"), opt))
     return by_el, compared
 
 
@@ -353,11 +364,23 @@ def _distinct_printed_name(pa: Row | None, pt: Row) -> str | None:
 
 def _leader_entry(meta: tuple[Row | None, str], els: list[dict[str, Any]]) -> dict[str, Any]:
     pa, name = meta
+    leader_basis: SeriesBasis = summarize_basis([e["basis"] for e in els])
     if pa is None:
-        return {"party": None, "printed_name": name, "count": len(els), "elections": els}
+        return {
+            "party": None,
+            "printed_name": name,
+            "count": len(els),
+            "basis": leader_basis,
+            "elections": els,
+        }
     names = {e.get("printed_name") for e in els}
     shared = next(iter(names)) if len(names) == 1 else None
-    entry: dict[str, Any] = {"party": dict(pa), "count": len(els), "elections": els}
+    entry: dict[str, Any] = {
+        "party": dict(pa),
+        "count": len(els),
+        "basis": leader_basis,
+        "elections": els,
+    }
     if isinstance(shared, str):
         entry["printed_name"] = shared
     return entry
@@ -386,10 +409,11 @@ def compute_series_findings(
         if not by_el:
             continue
         ordered = sorted(by_el.items(), key=lambda kv: (kv[1][0], kv[0]))
+        series_basis = summarize_basis([el_basis for _, (_, el_basis, _) in ordered])
         led_map: dict[tuple[str, str], list[dict[str, Any]]] = {}
         meta_map: dict[tuple[str, str], tuple[Row | None, str]] = {}
         snaps: list[dict[str, Any]] = []
-        for slug, (iso, entries) in ordered:
+        for slug, (iso, el_basis, entries) in ordered:
             year = int(iso[:4])
             key_field = (
                 "votes"
@@ -418,6 +442,7 @@ def compute_series_findings(
                     "election": slug,
                     "date": iso,
                     "year": year,
+                    "basis": el_basis,
                     "tied": len(leaders) > 1,
                 }
                 el_printed = _distinct_printed_name(pa, pt)
@@ -429,7 +454,7 @@ def compute_series_findings(
                 if len(ranked) <= 2
                 else [p for p in ranked if _score(p) >= _score(ranked[1])]
             )
-            snaps.append(_series_snapshot(slug, iso, year, top_two))
+            snaps.append(_series_snapshot(slug, iso, year, el_basis, top_two))
         led = [
             _leader_entry(meta_map[eid], els)
             for eid, els in sorted(
@@ -445,6 +470,7 @@ def compute_series_findings(
         results.append(
             {
                 "contest": c_kind,
+                "basis": series_basis,
                 "elections_count": len(ordered),
                 "compared_elections_count": len(compared_slugs & set(by_el)),
                 "led": led,
@@ -457,11 +483,26 @@ def compute_series_findings(
 
 __all__ = [
     "ONE_VOTE_MATTERS_VALID_LIMIT",
+    "LatestContestAvailability",
+    "LatestPresence",
+    "SeriesBasis",
     "annotate_council_seat_changes",
+    "build_code_texts",
+    "canonical_contest_kind",
+    "classify_latest_presence",
     "compute_contest_findings",
     "compute_folded_rest",
     "compute_places_findings",
     "compute_series_findings",
+    "evaluate_places_shared_basis",
+    "exact_option_share",
+    "latest_contest_availability_from_slices",
+    "latest_election_by_contest",
+    "previous_share_percent",
+    "rank_places_for_option",
+    "reference_latest_contest_availability",
+    "resolve_change_reason",
     "round_whole_percent",
+    "summarize_basis",
     "turnout_of_100",
 ]
