@@ -291,3 +291,240 @@ test("Start compact mode, Place mode, Turnout mode, and pure-CSS state rules", a
 	assert.ok(css.includes('[data-yp-y="3"]:checked'));
 	assert.equal(css.includes('[data-yp-p="3"]'), false);
 });
+
+test("review_1 C1: turnout reading labels each election's reference figure with its own reference area", async () => {
+	const { catalogue, turnoutHistory, detailsBySlug } = await loadFixture();
+	const cat = structuredClone(catalogue);
+	const th = structuredClone(turnoutHistory);
+	const details = new Map(detailsBySlug);
+
+	// Add a state election in 2022 (only state) and another in 2021 (shared year with federal)
+	// whose reference area is "Nordland" while federal's reference area is "Deutschland".
+	const baseDetail = structuredClone(details.get("bundestagswahl-2025"));
+	const state2022Ref = {
+		slug: "landtagswahl-2022",
+		kind: "state",
+		date: "2022-05-08",
+		round: 1,
+		title: { de: "Landtagswahl 2022", en: "State election 2022" },
+		result_status: "final",
+		coverage: "districts",
+	};
+	const state2021Ref = {
+		slug: "landtagswahl-2021",
+		kind: "state",
+		date: "2021-09-26",
+		round: 1,
+		title: { de: "Landtagswahl 2021", en: "State election 2021" },
+		result_status: "final",
+		coverage: "districts",
+	};
+	cat.elections.push(state2022Ref, state2021Ref);
+
+	const makeRefDetail = (ref, ownPct, refKey, refName, refPct) => ({
+		...structuredClone(baseDetail),
+		election: ref,
+		result: [
+			{
+				...structuredClone(baseDetail.result[0]),
+				turnout: {
+					...baseDetail.result[0].turnout,
+					basis: "all",
+					turnout_percent: ownPct,
+					turnout_of_100: Math.round(ownPct),
+				},
+			},
+		],
+		references: [
+			{
+				area: { key: refKey, name: refName },
+				result: [
+					{
+						kind: "second_vote",
+						turnout: {
+							...baseDetail.result[0].turnout,
+							basis: "all",
+							turnout_percent: refPct,
+							turnout_of_100: Math.round(refPct),
+						},
+						options: [],
+					},
+				],
+			},
+		],
+	});
+
+	details.set(
+		"bundestagswahl-2021",
+		makeRefDetail(
+			cat.elections.find((e) => e.slug === "bundestagswahl-2021"),
+			79.1,
+			"germany",
+			{ de: "Deutschland", en: "Germany" },
+			76.6,
+		),
+	);
+	details.set(
+		"bundestagswahl-2025",
+		makeRefDetail(
+			cat.elections.find((e) => e.slug === "bundestagswahl-2025"),
+			82.4,
+			"germany",
+			{ de: "Deutschland", en: "Germany" },
+			82.5,
+		),
+	);
+	details.set(
+		"landtagswahl-2021",
+		makeRefDetail(state2021Ref, 64.0, "nordland", { de: "Nordland", en: "Nordland" }, 62.1),
+	);
+	details.set(
+		"landtagswahl-2022",
+		makeRefDetail(state2022Ref, 61.6, "nordland", { de: "Nordland", en: "Nordland" }, 60.3),
+	);
+
+	th.series.push({
+		kind: "state",
+		points: [
+			{
+				election: "landtagswahl-2021",
+				date: "2021-09-26",
+				turnout: { ...baseDetail.result[0].turnout, basis: "all", turnout_percent: 64.0, turnout_of_100: 64 },
+				turnout_of_100: 64,
+				joined: true,
+				break_reason: null,
+			},
+			{
+				election: "landtagswahl-2022",
+				date: "2022-05-08",
+				turnout: { ...baseDetail.result[0].turnout, basis: "all", turnout_percent: 61.6, turnout_of_100: 62 },
+				turnout_of_100: 62,
+				joined: true,
+				break_reason: null,
+			},
+		],
+	});
+
+	for (const locale of ["de", "en"]) {
+		const vm = buildTurnoutViewModel(th, cat, locale, details);
+		const yp = vm.yearsPicture;
+		assert.ok(yp);
+
+		// Separate year 2022: only state election -> column header must name Nordland, never Deutschland/Germany.
+		const r2022 = yp.readings.find((r) => r.yearToken === "2022");
+		assert.ok(r2022);
+		const stateRow2022 = r2022.rows.find((r) => r.id.startsWith("landtagswahl-2022"));
+		assert.ok(stateRow2022);
+		const displayedArea2022 = stateRow2022.referenceAlias ?? r2022.colReference;
+		assert.equal(displayedArea2022, "Nordland", `${locale} 2022: state reference must be attributed to Nordland`);
+
+		// Shared year 2021: federal (Deutschland/Germany) + state (Nordland) -> each row's displayed area matches its own reference.
+		const r2021 = yp.readings.find((r) => r.yearToken === "2021");
+		assert.ok(r2021);
+		const fedRow = r2021.rows.find((r) => r.id.startsWith("bundestagswahl-2021"));
+		const stateRow2021 = r2021.rows.find((r) => r.id.startsWith("landtagswahl-2021"));
+		assert.ok(fedRow && stateRow2021);
+		assert.equal(
+			fedRow.referenceAlias ?? r2021.colReference,
+			locale === "de" ? "Deutschland" : "Germany",
+			`${locale} 2021: federal row must be attributed to Germany`,
+		);
+		assert.equal(
+			stateRow2021.referenceAlias ?? r2021.colReference,
+			"Nordland",
+			`${locale} 2021: state row must be attributed to Nordland`,
+		);
+	}
+});
+
+test("review_1 M5: same-year run-off splits only the colliding year and formats its label locally (never raw ISO)", async () => {
+	const { catalogue, turnoutHistory, detailsBySlug } = await loadFixture();
+	const cat = structuredClone(catalogue);
+	const th = structuredClone(turnoutHistory);
+	const baseTurnout = th.series[0].points[0].turnout;
+
+	cat.elections.push(
+		{
+			slug: "buergermeisterwahl-2016",
+			kind: "mayor",
+			date: "2016-05-29",
+			round: 1,
+			title: { de: "Bürgermeisterwahl 2016", en: "Mayoral election 2016" },
+			result_status: "final",
+			coverage: "districts",
+		},
+		{
+			slug: "buergermeisterwahl-2016-stichwahl",
+			kind: "mayor",
+			date: "2016-06-19",
+			round: 2,
+			title: { de: "Bürgermeisterwahl 2016 (Stichwahl)", en: "Mayoral election 2016 (run-off)" },
+			result_status: "final",
+			coverage: "districts",
+		},
+	);
+	th.series.push({
+		kind: "mayor",
+		points: [
+			{
+				election: "buergermeisterwahl-2016",
+				date: "2016-05-29",
+				turnout: { ...baseTurnout, basis: "all", turnout_percent: 52.1, turnout_of_100: 52 },
+				turnout_of_100: 52,
+				joined: false,
+				break_reason: null,
+			},
+			{
+				election: "buergermeisterwahl-2016-stichwahl",
+				date: "2016-06-19",
+				turnout: { ...baseTurnout, basis: "all", turnout_percent: 48.3, turnout_of_100: 48 },
+				turnout_of_100: 48,
+				joined: true,
+				break_reason: null,
+			},
+		],
+	});
+
+	for (const locale of ["de", "en"]) {
+		const yp = buildTurnoutViewModel(th, cat, locale, detailsBySlug).yearsPicture;
+		assert.ok(yp);
+		for (const reading of yp.readings) {
+			assert.doesNotMatch(
+				reading.title,
+				/^\d{4}-\d{2}-\d{2}$/,
+				`${locale}: reading title must never be a raw ISO date (${reading.title})`,
+			);
+		}
+		const r2025 = yp.readings.find((r) => r.yearToken === "2025");
+		assert.ok(r2025, `${locale}: non-colliding year 2025 must keep year token '2025'`);
+		assert.equal(r2025.title, "2025");
+		const runoffSlots = yp.readings.filter((r) => r.slotKey.startsWith("2016-"));
+		assert.equal(runoffSlots.length, 2, `${locale}: colliding 2016 run-off must split into two slots`);
+		assert.match(runoffSlots[0].title, locale === "de" ? /29\. Mai 2016/ : /29 May 2016/);
+	}
+});
+
+test("review_1 M8: shortened gap layout does not compute a printed year-count figure in web code", () => {
+	const slots = [
+		{ key: "e-1954", yearToken: "1954", date: "1954-09-12", year: "1954", label: "1954" },
+		{ key: "e-1979", yearToken: "1979", date: "1979-04-29", year: "1979", label: "1979" },
+		{ key: "e-1983", yearToken: "1983", date: "1983-03-13", year: "1983", label: "1983" },
+	];
+	const series = [
+		{
+			id: "s-0",
+			key: "cdu",
+			label: "CDU",
+			fullName: "CDU",
+			colourClass: "party-cdu",
+			markerShape: "circle",
+			isEnded: false,
+			ownPoints: slots.map((sl) => ({ slotKey: sl.key, date: sl.date, value: 40, valueText: "40,0 %", joined: true })),
+			referenceLines: [],
+		},
+	];
+	const layout = computeYearsPictureLayout(series, slots);
+	assert.equal(layout.shortenedGaps.length, 1);
+	assert.equal("yearsText" in layout.shortenedGaps[0], false, "Must not compute/expose printed gap year count");
+	assert.equal("years" in layout.shortenedGaps[0], false, "Must not compute/expose printed gap year count");
+});

@@ -6,7 +6,13 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { parse as parseToml } from "smol-toml";
-import { buildRobotsTxt, buildSitemapXml, extractInlineScriptHashes, inspectPageHead } from "../scripts/live-build.mjs";
+import {
+	buildRobotsTxt,
+	buildSitemapXml,
+	buildWahlenRouteRedirects,
+	extractInlineScriptHashes,
+	inspectPageHead,
+} from "../scripts/live-build.mjs";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 
 async function listDistFiles(dir, base = dir) {
@@ -339,4 +345,47 @@ test("footer links to instance imprint & privacy on every page in both languages
 			await rm(tmpBase, { recursive: true, force: true });
 		}
 	}
+});
+
+test("review_1 M6: route redirects match same-year slug tokens (e.g. -stichwahl) without intercepting live contest routes", () => {
+	const rules = buildWahlenRouteRedirects({
+		publishedKinds: ["federal", "mayor"],
+		latestKind: "federal",
+	});
+	const parsed = rules
+		.map((line) => line.match(/^RewriteRule\s+(\S+)\s+(\S+)\s+\[([^\]]+)\]$/))
+		.filter(Boolean)
+		.map((m) => ({ re: new RegExp(m[1]), target: m[2], flags: m[3] }));
+
+	const resolve = (reqPath) => {
+		const rel = reqPath.replace(/^\/+/, "");
+		for (const rule of parsed) {
+			const match = rel.match(rule.re);
+			if (match) {
+				const dest = rule.target.replace(/\$(\d+)/g, (_, idx) => match[Number(idx)] ?? "");
+				return { dest, flags: rule.flags };
+			}
+		}
+		return null;
+	};
+
+	assert.deepEqual(resolve("/verlauf/buergermeister/buergermeisterwahl-2016-stichwahl/"), {
+		dest: "/verlauf/buergermeister/#alle-buergermeisterwahl-2016-stichwahl",
+		flags: "R=301,NE,L",
+	});
+	assert.deepEqual(resolve("/en/history/mayor/buergermeisterwahl-2016-stichwahl/"), {
+		dest: "/en/history/mayor/#all-buergermeisterwahl-2016-stichwahl",
+		flags: "R=301,NE,L",
+	});
+	assert.deepEqual(resolve("/verlauf/bundestag/erststimme/bundestagswahl-2025-wiederholung/"), {
+		dest: "/verlauf/bundestag/erststimme/#alle-bundestagswahl-2025-wiederholung",
+		flags: "R=301,NE,L",
+	});
+	assert.deepEqual(resolve("/verlauf/bundestag/2025/"), {
+		dest: "/verlauf/bundestag/#alle-2025",
+		flags: "R=301,NE,L",
+	});
+	// Live contest pages must never be redirected.
+	assert.equal(resolve("/verlauf/bundestag/erststimme/"), null);
+	assert.equal(resolve("/en/history/federal/first-vote/"), null);
 });
