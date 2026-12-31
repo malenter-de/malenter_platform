@@ -233,3 +233,101 @@ test("round5 M1: all-caps PIRATEN (7 chars) and BÜNDNIS 90 (10 chars) stay on o
 		await rm(tmpDir, { recursive: true, force: true });
 	}
 });
+
+test("round5 L2: two very long neighbouring names do not overlap at 600 px and 960 px with 200% text", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpDir = await mkdtemp(path.join(astroCache, "test-r5-l2-"));
+	const apiDir = path.join(tmpDir, "api");
+	const outDir = path.join(tmpDir, "dist");
+	let sServer = null;
+	let sBrowser = null;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpDir, "instance.toml"));
+
+		const fedPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+		const fed = JSON.parse(await readFile(fedPath, "utf8"));
+		const active = fed.series.filter(
+			(x) => x.contest === "second_vote" && !x.folded && x.latest_presence !== "ended_or_absent",
+		);
+		// Put two very long names on two close neighbouring lines.
+		const byLastShare = [...active].sort((a, b) => {
+			const av = [...a.points].reverse().find((p) => p.share_percent !== null)?.share_percent ?? 0;
+			const bv = [...b.points].reverse().find((p) => p.share_percent !== null)?.share_percent ?? 0;
+			return bv - av;
+		});
+		if (byLastShare[2]) {
+			byLastShare[2].party.short_name = "Alternative Wählergemeinschaft";
+			byLastShare[2].party.name = "Alternative Wählergemeinschaft";
+		}
+		if (byLastShare[3]) {
+			byLastShare[3].party.short_name = "Unabhängige Wählergemeinschaft";
+			byLastShare[3].party.name = "Unabhängige Wählergemeinschaft";
+		}
+		await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `round5 L2 build failed:\n${res.stdout}\n${res.stderr}`);
+		sServer = await startStaticServer(outDir);
+		sBrowser = await launchCdpBrowser(chromeBin);
+
+		for (const width of [600, 960]) {
+			await sBrowser.setViewport(width, 1200);
+			await sBrowser.goto(`${sServer.origin}/verlauf/bundestag/`);
+			for (const fontScale of ["100%", "200%"]) {
+				const check = await sBrowser.eval(`((fontScale) => {
+					document.documentElement.style.fontSize = fontScale;
+					const root = document.querySelector("[data-years-picture]");
+					const cardRect = (root.closest(".chart-card") ?? root).getBoundingClientRect();
+					const ends = [...root.querySelectorAll(".yp-end")]
+						.filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
+						.map((el) => {
+							const range = document.createRange();
+							range.selectNodeContents(el);
+							const rr = range.getBoundingClientRect();
+							const br = el.getBoundingClientRect();
+							return {
+								text: el.textContent.trim(),
+								rangeRight: Math.round(rr.right * 10) / 10,
+								box: { top: br.top, bottom: br.bottom, left: br.left, right: br.right },
+							};
+						});
+					const overlaps = [];
+					for (let i = 0; i < ends.length; i++) {
+						for (let j = i + 1; j < ends.length; j++) {
+							const a = ends[i].box;
+							const b = ends[j].box;
+							const dy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+							const dx = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+							if (dx > 1 && dy > 1) {
+								overlaps.push({ pair: [ends[i].text, ends[j].text], dy: Math.round(dy * 10) / 10 });
+							}
+						}
+					}
+					return {
+						names: ends.map((e) => e.text),
+						escaped: ends.filter((e) => e.rangeRight > cardRect.right + 1).map((e) => e.text),
+						overlaps,
+					};
+				})(${JSON.stringify(fontScale)})`);
+				assert.ok(
+					check.names.includes("Alternative Wählergemeinschaft") &&
+						check.names.includes("Unabhängige Wählergemeinschaft"),
+					`L2 @ ${width}px/${fontScale}: expected both long names (${check.names})`,
+				);
+				assert.deepEqual(check.escaped, [], `L2 @ ${width}px/${fontScale}: label escaped card`);
+				assert.deepEqual(
+					check.overlaps,
+					[],
+					`L2 @ ${width}px/${fontScale}: wrapped four-line labels overlap: ${JSON.stringify(check.overlaps)}`,
+				);
+			}
+		}
+	} finally {
+		await sBrowser?.close();
+		await sServer?.close();
+		await rm(tmpDir, { recursive: true, force: true });
+	}
+});
