@@ -31,6 +31,18 @@ OfficialCatalogue = (
 
 REFERENCE_READ_ERROR_PREFIX = "Reference file could not be read completely: "
 _CONTEST_ORDER: Mapping[str, int] = {"first_vote": 0, "second_vote": 1, "single": 2, "question": 3}
+_CONTEST_LABELS_DE: Mapping[str, str] = {
+    "first_vote": "Erststimmen",
+    "second_vote": "Zweitstimmen",
+    "single": "Stimmen",
+    "question": "Abstimmungsfrage",
+}
+_CONTEST_LABELS_EN: Mapping[str, str] = {
+    "first_vote": "first vote",
+    "second_vote": "second vote",
+    "single": "votes",
+    "question": "question",
+}
 
 REASON_NO_OFFICIAL_REFERENCE = BilingualText(
     de="Kein amtliches Gesamtergebnis zum Abgleich hinterlegt.",
@@ -244,11 +256,53 @@ def _check_against_official_reference(
                 _format_figure_mismatch(ck_prefix, "independent", indep_got, indep_want)
             )
 
+    compared_kinds = {c.contest_kind for c, _ in comparable_contests}
+    uncompared_official = sorted(
+        (
+            c.contest_kind
+            for c in official_ref.contests
+            if (b := c.by_basis("all")) is not None
+            and b.districts > 0
+            and c.contest_kind not in compared_kinds
+        ),
+        key=lambda ck: (_CONTEST_ORDER.get(ck, 99), ck),
+    )
+    uncompared_note: str | None = None
+    uncompared_reason: BilingualText | None = None
+    if uncompared_official:
+        ck_list = ", ".join(uncompared_official)
+        uncompared_note = (
+            f"uncompared official contest(s) {ck_list} not present in summed reference total"
+        )
+        de_labels = ", ".join(_CONTEST_LABELS_DE.get(ck, ck) for ck in uncompared_official)
+        en_labels = ", ".join(_CONTEST_LABELS_EN.get(ck, ck) for ck in uncompared_official)
+        uncompared_reason = BilingualText(
+            de=(
+                f"Nur vorhandene Stimmenarten abgeglichen; das amtliche Gesamtergebnis enthält "
+                f"zusätzlich {de_labels}, die in der summierten Datei fehlen."
+            ),
+            en=(
+                f"Compared only contests present in the summed file; the official final table "
+                f"also contains {en_labels}, which are absent from the summed file."
+            ),
+        )
+
     if mismatches:
+        parts = [*mismatches]
+        if uncompared_note is not None:
+            parts.append(uncompared_note)
         return ReferenceOfficialCheckOutcome(
             passed=False,
             status="failed",
-            note="; ".join(mismatches) + f" (official source: {off_label})",
+            note="; ".join(parts) + f" (official source: {off_label})",
+            reason=uncompared_reason,
+        )
+    if uncompared_note is not None:
+        return ReferenceOfficialCheckOutcome(
+            passed=True,
+            status="partial",
+            note=f"{uncompared_note} (official source: {off_label})",
+            reason=uncompared_reason,
         )
     return ReferenceOfficialCheckOutcome(passed=True, status="passed", note=None, reason=None)
 
@@ -293,6 +347,23 @@ def _combine_outcomes(
             status="partial",
             note="; ".join(o.note for o in not_compared if o.note),
             reason=REASON_NO_OFFICIAL_REFERENCE,
+        )
+    partial = [o for o in outcomes if o.status == "partial"]
+    if partial:
+        partial_reasons = tuple(dict.fromkeys(o.reason for o in partial if o.reason is not None))
+        combined_reason = (
+            BilingualText(
+                de=" ".join(r.de for r in partial_reasons),
+                en=" ".join(r.en for r in partial_reasons),
+            )
+            if partial_reasons
+            else None
+        )
+        return ReferenceOfficialCheckOutcome(
+            passed=True,
+            status="partial",
+            note="; ".join(o.note for o in partial if o.note),
+            reason=combined_reason,
         )
     return ReferenceOfficialCheckOutcome(passed=True, status="passed", note=None, reason=None)
 
