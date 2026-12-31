@@ -254,7 +254,7 @@ test("populated release build: folded <details data-more-files> opens without sc
 					"/daten/",
 					"/wahl/gemeindewahl-2023/",
 					"/en/election/gemeindewahl-2023/",
-					"/wahlbeteiligung/",
+					"/verlauf/wahlbeteiligung/",
 				]) {
 					await browser.goto(`${tmpServer.origin}${route}`);
 					if (theme === "dark") {

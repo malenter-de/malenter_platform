@@ -152,11 +152,26 @@ test("round2 M1: end labels sit on one line at their line ends with thin leaders
 				belowList && getComputedStyle(belowList).display !== "none" && belowList.getBoundingClientRect().height > 0,
 			);
 			const belowShapes = belowList ? belowList.querySelectorAll("[data-marker-shape]").length : 0;
-			return { endsHidden, belowVisible, belowShapes };
+			const visible = (el) => Boolean(el && el.getClientRects().length > 0);
+			const listed = [...root.querySelectorAll("[data-yp-below-list] li")].map((li) => ({
+				name: li.textContent.trim(),
+				shape: li.querySelector("[data-marker-shape]").getAttribute("data-marker-shape"),
+				colour: getComputedStyle(li.querySelector(".party-shape-mark")).getPropertyValue("--wa-party-color"),
+			}));
+			const drawn = [...root.querySelectorAll(".yp-overlay .yp-dot [data-marker-shape]")].filter(visible).map((el) => ({
+				party: el.closest(".yp-dot").getAttribute("data-yp-dot-party"),
+				shape: el.getAttribute("data-marker-shape"),
+				colour: getComputedStyle(el).getPropertyValue("--wa-party-color"),
+			}));
+			const unmarked = listed.filter((l) => !drawn.some((d) => d.shape === l.shape && d.colour === l.colour));
+			const drawnParties = new Set(drawn.map((d) => d.party)).size;
+			return { endsHidden, belowVisible, belowShapes, listed: listed.length, drawnParties, unmarked };
 		})()`);
 		assert.equal(narrow.endsHidden, true, `M1 ${route} @ 320px/200%: side end labels must move below the picture`);
 		assert.equal(narrow.belowVisible, true, `M1 ${route} @ 320px/200%: below-picture label list must be visible`);
 		assert.ok(narrow.belowShapes >= 3, `M1 ${route} @ 320px/200%: below-picture list must include marker shapes`);
+		assert.deepEqual(narrow.unmarked, [], `${route}: every listed party's shape must also stand on its line`);
+		assert.equal(narrow.drawnParties, narrow.listed, `${route}: one marked line per listed party`);
 	}
 });
 
@@ -315,6 +330,12 @@ test("round2 M4 & L5: smaller parties stand in a closed reading fold (absent whe
 			},
 		];
 		await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
+		const placePath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
+		const place = JSON.parse(await readFile(placePath, "utf8"));
+		const placeFederal = place.kinds.find((k) => k.kind === "federal");
+		placeFederal.notes = fed.notes;
+		placeFederal.series.find((s) => s.contest === "second_vote").points[0].source_contest = "single";
+		await writeFile(placePath, JSON.stringify(place, null, 2), "utf8");
 
 		const res = runWahlenBuild(apiDir, outDir);
 		assert.equal(res.status, 0, `L5 build failed:\n${res.stdout}\n${res.stderr}`);
@@ -331,6 +352,9 @@ test("round2 M4 & L5: smaller parties stand in a closed reading fold (absent whe
 		assert.equal(l5.found, true, "L5: contest note must be rendered");
 		assert.equal(l5.insideGapFold, false, "L5: contest note must stand outside the gaps fold");
 		assert.equal(l5.visible, true, "L5: contest note must be visible directly under the picture");
+		await synthBrowser.goto(`${synthServer.origin}/ort/oberdorf/`);
+		const told = await synthBrowser.eval(`document.querySelector("main").innerText.split("seit 2000 zwei").length - 1`);
+		assert.equal(told, 1, "a place page must tell the contest note once");
 
 		// Review M1: opening the smaller-parties fold with a wide table must not widen the document at 200% text
 		for (const width of [390, 320]) {

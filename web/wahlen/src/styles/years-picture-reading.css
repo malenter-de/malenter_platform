@@ -8,6 +8,28 @@
 	padding-top: 0.85rem;
 }
 
+.yp-gaps-fold {
+	margin-top: 0.1rem;
+}
+
+.yp-gaps-body {
+	display: grid;
+	gap: 0.4rem;
+	padding-top: 0.35rem;
+	font-size: 0.9rem;
+	color: var(--muted);
+	max-width: 58ch;
+}
+
+.yp-gaps-lead,
+.yp-gap-item {
+	margin: 0;
+}
+
+.yp-gap-item strong {
+	color: var(--ink);
+}
+
 @media (min-width: 60rem) {
 	.yp-read {
 		border-top: 0;

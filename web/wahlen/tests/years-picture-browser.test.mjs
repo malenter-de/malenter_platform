@@ -207,6 +207,8 @@ test("Req 7: every plotted point in YearsPicture matches its folded table cell o
 	}
 });
 
+const dispatchTouch = (type, pt) => browser.send("Input.dispatchTouchEvent", { type, touchPoints: pt ? [pt] : [] });
+
 async function dispatchKey(key, code, keyCode) {
 	await browser.send("Input.dispatchKeyEvent", {
 		type: "rawKeyDown",
@@ -339,23 +341,14 @@ test("Reqs 2, 3, 4 & 10: tap, drag, touch, 44 px ‹ ›, real arrow/Home/End ke
 			})()`);
 			const tapX = Math.round(box.left + box.width * 0.5);
 			const tapY = Math.round(box.midY);
-			await browser.send("Input.dispatchTouchEvent", {
-				type: "touchStart",
-				touchPoints: [{ x: tapX, y: tapY, id: 1 }],
-			});
-			await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await dispatchTouch("touchStart", { x: tapX, y: tapY, id: 1 });
+			await dispatchTouch("touchEnd");
 			assert.equal((await readState()).y, "2021", `${mode.theme}: real touch tap in middle must select 2021`);
 
 			const dragEndX = Math.round(box.left + box.width * 0.94);
-			await browser.send("Input.dispatchTouchEvent", {
-				type: "touchStart",
-				touchPoints: [{ x: tapX, y: tapY, id: 2 }],
-			});
-			await browser.send("Input.dispatchTouchEvent", {
-				type: "touchMove",
-				touchPoints: [{ x: dragEndX, y: tapY, id: 2 }],
-			});
-			await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await dispatchTouch("touchStart", { x: tapX, y: tapY, id: 2 });
+			await dispatchTouch("touchMove", { x: dragEndX, y: tapY, id: 2 });
+			await dispatchTouch("touchEnd");
 			assert.equal((await readState()).y, "2025", `${mode.theme}: horizontal touch drag to right must select 2025`);
 
 			// 6. Direct URL hash load + live hashchange
@@ -403,24 +396,42 @@ test("Reqs 2, 3, 4 & 10: tap, drag, touch, 44 px ‹ ›, real arrow/Home/End ke
 
 test("Req 3 & 10: vertical touch scrolling over the canvas stays pan-y and never hijacks scroll", async (t) => {
 	if (!chromeBin) return t.skip("No headless Chromium");
-	await browser.setViewport(390, 700);
+	await browser.setViewport(390, 600);
 	await browser.goto(`${server.origin}/verlauf/bundestag/`);
 
-	const touchCheck = await browser.eval(`(() => {
+	const before = await browser.eval(`(() => {
 		const canvas = document.querySelector("[data-yp-canvas]");
-		const touchAction = getComputedStyle(canvas).touchAction;
-		const before = document.querySelector(".yp-y:checked")?.getAttribute("data-yp-year-token");
+		canvas.scrollIntoView({ block: "center" });
 		const r = canvas.getBoundingClientRect();
-		const x = r.left + r.width * 0.1;
-		// Vertical touch swipe (pointerType: "touch") should not move the selected year.
-		canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: r.top + 80, pointerType: "touch", pointerId: 2, bubbles: true }));
-		canvas.dispatchEvent(new PointerEvent("pointermove", { clientX: x + 2, clientY: r.top + 20, pointerType: "touch", pointerId: 2, bubbles: true }));
-		canvas.dispatchEvent(new PointerEvent("pointerup", { clientX: x + 2, clientY: r.top + 20, pointerType: "touch", pointerId: 2, bubbles: true }));
-		const after = document.querySelector(".yp-y:checked")?.getAttribute("data-yp-year-token");
-		return { touchAction, before, after };
+		return {
+			touchAction: getComputedStyle(canvas).touchAction,
+			year: document.querySelector(".yp-y:checked")?.getAttribute("data-yp-year-token"),
+			scrollY: Math.round(window.scrollY),
+			x: Math.round(r.left + r.width * 0.12),
+			startY: Math.round(r.top + r.height * 0.78),
+		};
 	})()`);
-	assert.equal(touchCheck.touchAction, "pan-y");
-	assert.equal(touchCheck.after, touchCheck.before, "Vertical touch swipe must not switch years");
+	assert.equal(before.touchAction, "pan-y");
+
+	// Real CDP vertical swipe upward over the canvas (over 2017 while 2025 is active) must scroll the page and keep 2025.
+	await dispatchTouch("touchStart", { x: before.x, y: before.startY, id: 7 });
+	for (let step = 1; step <= 12; step++) {
+		await dispatchTouch("touchMove", { x: before.x, y: before.startY - step * 18, id: 7 });
+	}
+	await dispatchTouch("touchEnd");
+
+	const after = await browser.eval(`(async () => {
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		return {
+			scrollY: Math.round(window.scrollY),
+			year: document.querySelector(".yp-y:checked")?.getAttribute("data-yp-year-token"),
+		};
+	})()`);
+	assert.ok(
+		after.scrollY > before.scrollY + 40,
+		`L2: real vertical swipe over canvas must scroll page (scrollY ${before.scrollY} -> ${after.scrollY})`,
+	);
+	assert.equal(after.year, before.year, "L2: vertical touch swipe must not switch years");
 });
 
 test("Reqs 7 & 9: works without script (pure CSS :has()) and single-election kind omits line chart", async (t) => {

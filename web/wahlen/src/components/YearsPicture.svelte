@@ -282,6 +282,7 @@ const stateCss = $derived(
 								{/each}
 							{/each}
 							{#each geom.dots as dot (dot.slotKey)}
+								{@const carriesShape = !s.isEnded && (dot === geom.dots.at(0) || dot === geom.dots.at(-1))}
 								{#if model.mode === "turnout"}
 									<span
 										class={`yp-dot is-shaped ${s.colourClass}`}
@@ -298,6 +299,7 @@ const stateCss = $derived(
 								{:else}
 									<i
 										class={`yp-dot ${s.colourClass}`}
+										class:has-mk={carriesShape}
 										class:is-ended={s.isEnded}
 										data-yp-s={sIdx}
 										data-yp-y={dot.slotIndex}
@@ -305,7 +307,13 @@ const stateCss = $derived(
 										data-yp-dot-slot={dot.slotKey}
 										data-yp-dot-value={dot.valueText}
 										style={`left:${dot.xPct}%;top:${dot.yPct}%`}
-									></i>
+									>
+										{#if carriesShape}
+											<span class="yp-dot-mk"
+												><PartyShapeMark shape={s.markerShape} colourClass={s.colourClass} size={10} /></span
+											>
+										{/if}
+									</i>
 								{/if}
 								{#if isInteractive}
 									<b
@@ -376,7 +384,6 @@ const stateCss = $derived(
 							class={`yp-end ${s.colourClass}`}
 							class:is-shaped={model.mode === "turnout"}
 							class:is-ended={s.isEnded}
-							class:is-long={s.label.length > 12 && s.label.includes(" ")}
 							data-yp-s={sIdx}
 							data-yp-end-label={s.key}
 							style={`top:${geom.endLabel.topPct}%`}

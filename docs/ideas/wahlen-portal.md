@@ -415,9 +415,10 @@ those.
     `/en/history/turnout/`), and in compact form without chips or reading
     panel on Start. One shared-axis SVG chart draws every party that reached
     5 % at least once (plus ended parties behind dashed buttons, separated by
-    `latest_presence`) with stable release-wide party marker shapes (so colour
-    never carries meaning alone) and collision-free end labels at 320, 390
-    and 1280 px. Choosing a party chip brings its line forward together with
+    `latest_presence`) with collision-free names at the line ends at
+    320, 390 and 1280 px. With large text on a narrow screen the names move
+    into a list below, and each line then carries its party's release-wide
+    marker shape at both ends, so colour never carries meaning alone. Choosing a party chip brings its line forward together with
     the municipality (dashed on place pages) and the larger reference area
     (dotted grey, named as counted such as `CDU/CSU`) on the same basis while
     the other lines step back. No line crosses a change of counting basis or
