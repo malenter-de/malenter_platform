@@ -13,7 +13,7 @@ import pytest
 from election_files import total_federal_kerg_zip
 from malenter.instance import AreaConfig, InstanceConfigError, SourceHeader
 from wahlen.answers import get_election, prepare_wahlen_data
-from wahlen.checks import AcceptedCheck, CheckFailureError, run_election_checks
+from wahlen.checks import AcceptedCheck, AcceptedDifference, CheckFailureError, run_election_checks
 from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.db_read import read_checks_from_db, read_election_inputs_from_db
 from wahlen.freeze import load_election_inputs_from_archive, read_verified_election_source
@@ -362,8 +362,8 @@ def test_file_based_official_total_check_passes_with_combined_alliances_and_name
         official_totals={},
         official_references=(official_ref,),
     )
-    assert mismatch is not None and mismatch.passed is False and mismatch.status == "failed"
-    assert mismatch.note is not None
+    assert mismatch is not None and mismatch.note is not None
+    assert (mismatch.passed, mismatch.status) == (False, "failed")
     assert "second_vote: party spd: got 1005, official 1000 (diff +5)" in mismatch.note
     assert "second_vote: party cdu-csu: got 995, official 1000 (diff -5)" in mismatch.note
     assert "btw_kerg.zip:btw1980_kerg.csv" in mismatch.note
@@ -376,20 +376,20 @@ def test_file_based_official_total_check_passes_with_combined_alliances_and_name
     )
     with pytest.raises(CheckFailureError, match="reference_official_total"):
         run_election_checks(el_in, places_config=_sample_places(), party_registry=reg)
-
     acc = AcceptedCheck(
         election="bundestagswahl-1980",
         check="reference_official_total",
-        reason=BilingualText(
-            de="Dokumentierte Abweichung zwischen Bezirksdatei und Endtabelle.",
-            en="Documented difference between district file and final table.",
+        reason=BilingualText(de="Dokumentierte Abweichung.", en="Documented difference."),
+        differences=tuple(
+            AcceptedDifference("000000000000", "second_vote", party, summed, 1000)
+            for party, summed in (("spd", 1005), ("cdu-csu", 995))
         ),
     )
     checks = run_election_checks(
         el_in, places_config=_sample_places(), party_registry=reg, accepted_checks=(acc,)
     )
     ref_chk = next(c for c in checks if c.name == "reference_official_total")
-    assert ref_chk.passed is False and ref_chk.status == "failed"
+    assert (ref_chk.passed, ref_chk.status) == (False, "failed")
     assert ref_chk.reason is not None and "Documented difference" in ref_chk.reason.en
 
 

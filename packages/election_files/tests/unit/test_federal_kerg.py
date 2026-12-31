@@ -285,3 +285,36 @@ def test_enforces_zip_member_limits_and_unsafe_paths(tmp_path: Path) -> None:
             zf.writestr(f"m{idx:04d}.csv", b"x")
     with pytest.raises(ZipLimitError, match="exceeding limit"):
         total_federal_kerg_zip(too_many, member="m0000.csv")
+
+
+@pytest.mark.parametrize(
+    ("members", "message"),
+    [
+        (
+            {
+                "m.csv": _EW_SINGLE_ROW.replace(
+                    "(17. Juni 1984)", "(17. Juni 1984 und 18. Juni 1989)"
+                ).encode("cp1252")
+            },
+            "contradictory election dates",
+        ),
+        (
+            {"m.csv": _EW_SINGLE_ROW.replace("ALP;BVP;ÖKO", "ALP;ALP;ÖKO").encode("cp1252")},
+            "duplicate party column 'ALP'",
+        ),
+        (
+            {"m.csv": _EW_SINGLE_ROW.encode("cp1252"), "../evil.csv": b"x"},
+            "unsafe member path",
+        ),
+        (
+            {"m.csv": _EW_SINGLE_ROW.encode("cp1252"), "M.CSV": b"x"},
+            "duplicate member name",
+        ),
+    ],
+)
+def test_refuses_ambiguous_titles_columns_and_directories(
+    tmp_path: Path, members: dict[str, bytes], message: str
+) -> None:
+    zp = _make_zip(tmp_path / "bad.zip", members)
+    with pytest.raises(ElectionFileError, match=message):
+        total_federal_kerg_zip(zp, member="m.csv")

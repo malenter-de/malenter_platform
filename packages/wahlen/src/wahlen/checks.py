@@ -44,7 +44,7 @@ CheckStatus = Literal["passed", "partial", "failed", "not_compared"]
 
 @dataclass(frozen=True)
 class AcceptedDifference:
-    """One explicit difference declared in ``checks.toml`` for ``second_source``."""
+    """One explicit difference declared in ``checks.toml`` for a figure comparison."""
 
     unit: str
     contest: str
@@ -532,8 +532,9 @@ def run_election_checks(
                 blocking_failures.append(res_out)
             continue
 
-        if result.name == "reference_official_total" and any(
-            acc.differences for acc in ref_acceptances
+        # An instance that declares an official table of its own can name every difference to it.
+        if result.name == "reference_official_total" and (
+            election.official_reference_checks or any(acc.differences for acc in ref_acceptances)
         ):
             can_match = (
                 ref_outcome is not None
@@ -545,7 +546,7 @@ def run_election_checks(
                 ref_acceptances,
                 () if ref_outcome is None else ref_outcome.diffs,
                 can_match=can_match,
-                require_declared=False,
+                require_declared=True,
                 extra_reason=result.reason,
             )
             final_results.append(res_out)
