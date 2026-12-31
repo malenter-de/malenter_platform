@@ -24,6 +24,11 @@ from wahlen.math_rules import round_percent
 
 _GAP_API_KEYS = frozenset({"kind", "from", "to", "missing", "contest", "note"})
 _TEXT_KEYS = frozenset({"de", "en"})
+_EARLIER_KEYS = frozenset({"election", "date", "source_url", "seats"})
+_EARLIER_SEATS_KEYS = frozenset({"total", "majority", "groups", "regular", "source_url"})
+_EARLIER_GROUP_KEYS = frozenset(
+    {"name", "party_key", "seats", "direct_seats", "women", "men", "seat_change"}
+)
 
 
 def _read_csv_checked(path: Path, expected_columns: tuple[str, ...]) -> list[dict[str, str]]:
@@ -247,7 +252,9 @@ def assert_direct_votes_api_matches_csv(release_dir: Path, *, ars: str) -> None:
                 "checked_on": r["checked_on"],
             },
         )
+        assert int(r["step_position"]) == len(entry["steps"]) + 1
         entry["steps"].append({"de": r["step_de"], "en": r["step_en"]})
+    assert sorted(rules_grouped) == list(range(1, len(rules_grouped) + 1))
     csv_rules = [rules_grouped[k] for k in sorted(rules_grouped)]
 
     assert api_doc["votes"] == csv_votes
@@ -373,6 +380,7 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
         grouped_earlier: dict[str, dict[str, Any]] = {}
         order_earlier: list[str] = []
         for r in earlier_rows:
+            assert r["ars"] == ars
             slug = r["election_slug"]
             if slug not in grouped_earlier:
                 order_earlier.append(slug)
@@ -384,6 +392,7 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
                     "regular": _opt_int(r["regular_seats"]),
                     "groups": [],
                 }
+            assert int(r["group_position"]) == len(grouped_earlier[slug]["groups"]) + 1
             grouped_earlier[slug]["groups"].append(
                 {
                     "name": r["group_name"],
@@ -394,6 +403,11 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
                     "men": _opt_int(r["men"]),
                 }
             )
+        for e in c_api["earlier"]:
+            assert set(e) == _EARLIER_KEYS, f"Unexpected earlier[] keys: {sorted(e)}"
+            assert set(e["seats"]) <= _EARLIER_SEATS_KEYS
+            for g in e["seats"]["groups"]:
+                assert set(g) <= _EARLIER_GROUP_KEYS, f"Unexpected earlier group keys: {sorted(g)}"
         api_earlier = [
             {
                 "election": e["election"],
@@ -417,25 +431,31 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
         ]
         assert api_earlier == [grouped_earlier[s] for s in order_earlier]
 
-        csv_changes = [
-            {
-                "date": _opt_str(r["change_date"]),
-                "group": r["group_name"],
-                "source_url": _opt_str(r["source_url"]),
-                "note": _bilingual(r["note_de"], r["note_en"]),
-            }
-            for r in change_rows
-        ]
+        csv_changes: list[dict[str, Any]] = []
+        for idx, r in enumerate(change_rows, start=1):
+            assert r["ars"] == ars
+            assert int(r["position"]) == idx
+            assert r["election_slug"] == c_api["election"]
+            csv_changes.append(
+                {
+                    "date": _opt_str(r["change_date"]),
+                    "group": r["group_name"],
+                    "source_url": _opt_str(r["source_url"]),
+                    "note": _bilingual(r["note_de"], r["note_en"]),
+                }
+            )
         assert c_api["changes"] == csv_changes
 
-        csv_elsewhere = [
-            {
-                "level": r["level"],
-                "title": {"de": r["title_de"], "en": r["title_en"]},
-                "url": r["url"],
-            }
-            for r in elsewhere_rows
-        ]
+        csv_elsewhere: list[dict[str, Any]] = []
+        for r in elsewhere_rows:
+            assert r["ars"] == ars
+            csv_elsewhere.append(
+                {
+                    "level": r["level"],
+                    "title": {"de": r["title_de"], "en": r["title_en"]},
+                    "url": r["url"],
+                }
+            )
         assert c_api["elsewhere"] == csv_elsewhere
 
     # Unresolved places, election notes, references_reason, source.note, seat.source_url, ref.reason
@@ -483,9 +503,10 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
 
     enotes_by_slug: dict[str, list[dict[str, str]]] = {}
     for r in enote_rows:
-        enotes_by_slug.setdefault(r["election_slug"], []).append(
-            {"de": r["note_de"], "en": r["note_en"]}
-        )
+        assert r["ars"] == ars
+        bucket = enotes_by_slug.setdefault(r["election_slug"], [])
+        assert int(r["position"]) == len(bucket) + 1
+        bucket.append({"de": r["note_de"], "en": r["note_en"]})
 
     for slug, erow in elecs_by_slug.items():
         ed = json.loads((api_base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
