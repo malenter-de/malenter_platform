@@ -51,6 +51,19 @@ REASON_NO_OFFICIAL_REFERENCE = BilingualText(
 
 
 @dataclass(frozen=True)
+class ReferenceOfficialDiff:
+    """One concrete figure difference between a summed reference and an official total."""
+
+    source_id: str
+    unit: str
+    contest: str
+    field: str
+    primary: int | str
+    second: int | str
+    message: str
+
+
+@dataclass(frozen=True)
 class ReferenceOfficialCheckOutcome:
     """Result of cross-checking one election's reference totals against official figures."""
 
@@ -58,6 +71,8 @@ class ReferenceOfficialCheckOutcome:
     status: ReferenceCheckStatus
     note: str | None = None
     reason: BilingualText | None = None
+    diffs: tuple[ReferenceOfficialDiff, ...] = ()
+    has_non_diff_failure: bool = False
 
 
 def _collect_unmapped_with_votes(
@@ -189,6 +204,10 @@ def _format_figure_mismatch(prefix: str, label: str, got: int | None, want: int 
     return f"{prefix}{label}: got {got}, official {want}"
 
 
+def _diff_val(val: int | None) -> int | str:
+    return "missing" if val is None else val
+
+
 def _check_against_official_reference(
     ref_input: ReferenceTotalInput,
     official_ref: ReferenceTotalInput,
@@ -199,6 +218,8 @@ def _check_against_official_reference(
 ) -> ReferenceOfficialCheckOutcome:
     off_notes, off_duplicates = _structural_notes_for(official_ref, reg)
     mismatches: list[str] = [*structural_notes, *off_notes]
+    has_non_diff_failure = bool(mismatches)
+    diffs: list[ReferenceOfficialDiff] = []
     off_label = official_ref.filename or official_ref.source_key
 
     ordered_contests = sorted(
@@ -209,6 +230,7 @@ def _check_against_official_reference(
         (c, b) for c in ordered_contests if (b := c.by_basis("all")) is not None and b.districts > 0
     ]
     if not comparable_contests:
+        has_non_diff_failure = True
         mismatches.append(
             f"Reference total for {ref_input.area.key} has no 'all' basis to compare against "
             f"{off_label!r}"
@@ -220,12 +242,14 @@ def _check_against_official_reference(
             (c for c in official_ref.contests if c.contest_kind == contest.contest_kind), None
         )
         if off_contest is None:
+            has_non_diff_failure = True
             mismatches.append(
                 f"Official reference {off_label!r} missing contest {contest.contest_kind!r}"
             )
             continue
         off_basis = off_contest.by_basis("all")
         if off_basis is None or off_basis.districts == 0:
+            has_non_diff_failure = True
             mismatches.append(
                 f"Official reference {off_label!r} missing 'all' basis for {contest.contest_kind!r}"
             )
@@ -235,7 +259,19 @@ def _check_against_official_reference(
             got = getattr(all_basis, fname)
             want = getattr(off_basis, fname)
             if got != want:
-                mismatches.append(_format_figure_mismatch(ck_prefix, fname, got, want))
+                msg = _format_figure_mismatch(ck_prefix, fname, got, want)
+                mismatches.append(msg)
+                diffs.append(
+                    ReferenceOfficialDiff(
+                        source_id=official_ref.source_key,
+                        unit=ref_input.area.key,
+                        contest=contest.contest_kind,
+                        field=fname,
+                        primary=_diff_val(got),
+                        second=_diff_val(want),
+                        message=msg,
+                    )
+                )
 
         got_by_party, indep_got = _collect_basis_votes(all_basis, reg, ref_duplicates)
         want_by_party, indep_want = _collect_basis_votes(off_basis, reg, off_duplicates)
@@ -247,13 +283,33 @@ def _check_against_official_reference(
             got_v = got_nz.get(pkey)
             want_v = want_nz.get(pkey)
             if got_v != want_v:
-                mismatches.append(
-                    _format_figure_mismatch(ck_prefix, f"party {pkey}", got_v, want_v)
+                msg = _format_figure_mismatch(ck_prefix, f"party {pkey}", got_v, want_v)
+                mismatches.append(msg)
+                diffs.append(
+                    ReferenceOfficialDiff(
+                        source_id=official_ref.source_key,
+                        unit=ref_input.area.key,
+                        contest=contest.contest_kind,
+                        field=pkey,
+                        primary=_diff_val(got_v),
+                        second=_diff_val(want_v),
+                        message=msg,
+                    )
                 )
 
         if indep_got != indep_want:
-            mismatches.append(
-                _format_figure_mismatch(ck_prefix, "independent", indep_got, indep_want)
+            msg = _format_figure_mismatch(ck_prefix, "independent", indep_got, indep_want)
+            mismatches.append(msg)
+            diffs.append(
+                ReferenceOfficialDiff(
+                    source_id=official_ref.source_key,
+                    unit=ref_input.area.key,
+                    contest=contest.contest_kind,
+                    field="independent",
+                    primary=_diff_val(indep_got),
+                    second=_diff_val(indep_want),
+                    message=msg,
+                )
             )
 
     compared_kinds = {c.contest_kind for c, _ in comparable_contests}
@@ -296,6 +352,8 @@ def _check_against_official_reference(
             status="failed",
             note="; ".join(parts) + f" (official source: {off_label})",
             reason=uncompared_reason,
+            diffs=tuple(diffs),
+            has_non_diff_failure=has_non_diff_failure,
         )
     if uncompared_note is not None:
         return ReferenceOfficialCheckOutcome(
@@ -332,6 +390,8 @@ def _combine_outcomes(
             passed=False,
             status="failed",
             note="; ".join(o.note for o in failed if o.note),
+            diffs=tuple(d for o in failed for d in o.diffs),
+            has_non_diff_failure=any(o.has_non_diff_failure for o in failed),
         )
     not_compared = [o for o in outcomes if o.status == "not_compared"]
     if len(not_compared) == len(outcomes):
@@ -402,6 +462,7 @@ def _check_one_reference(
                 passed=False,
                 status="failed",
                 note=structural_note,
+                has_non_diff_failure=True,
             )
         if ref_input.is_official_total:
             return None
@@ -512,5 +573,6 @@ __all__ = [
     "REFERENCE_READ_ERROR_PREFIX",
     "ReferenceCheckStatus",
     "ReferenceOfficialCheckOutcome",
+    "ReferenceOfficialDiff",
     "evaluate_reference_official_totals",
 ]

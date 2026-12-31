@@ -28,6 +28,8 @@ from wahlen.aggregate import active_positions_map
 from wahlen.checks_reasons import reason_accepted_failure
 from wahlen.checks_reference import (
     REFERENCE_READ_ERROR_PREFIX,
+    ReferenceOfficialCheckOutcome,
+    ReferenceOfficialDiff,
     evaluate_reference_official_totals,
 )
 from wahlen.checks_second import SecondSourceCheckOutcome, SecondSourceDiff, evaluate_second_sources
@@ -310,7 +312,10 @@ def _check_units_equal_total(election: ElectionInput) -> CheckResult | None:
     return CheckResult(name="units_equal_total", passed=True, note=None)
 
 
-def _diff_matches_acceptance(diff: SecondSourceDiff, acc: AcceptedDifference) -> bool:
+def _diff_matches_acceptance(
+    diff: SecondSourceDiff | ReferenceOfficialDiff,
+    acc: AcceptedDifference,
+) -> bool:
     acc_unit = acc.unit.strip()
     if diff.unit not in (acc_unit, f"unit {acc_unit}"):
         return False
@@ -319,6 +324,49 @@ def _diff_matches_acceptance(diff: SecondSourceDiff, acc: AcceptedDifference) ->
     if diff.primary != acc.primary or diff.second != acc.second:
         return False
     return acc.source is None or acc.source == diff.source_id
+
+
+def _apply_diff_acceptance(
+    result: CheckResult,
+    acceptances: Sequence[AcceptedCheck],
+    diffs: Sequence[SecondSourceDiff | ReferenceOfficialDiff],
+    *,
+    can_match: bool,
+    require_declared: bool,
+    extra_reason: BilingualText | None,
+) -> tuple[CheckResult, bool]:
+    """Evaluate a per-difference acceptance; return ``(final_result, is_blocking)``."""
+    declared = [d for acc in acceptances for d in acc.differences]
+    unaccepted = (
+        [d for d in diffs if not any(_diff_matches_acceptance(d, acc_d) for acc_d in declared)]
+        if can_match
+        else []
+    )
+    if acceptances and declared and can_match and not unaccepted:
+        reasons = tuple(dict.fromkeys(acc.reason for acc in acceptances))
+        stated = BilingualText(
+            de="; ".join(r.de for r in reasons), en="; ".join(r.en for r in reasons)
+        )
+        note = f"{result.note} (accepted: {stated.en})" if result.note else f"accepted: {stated.en}"
+        return (
+            CheckResult(
+                name=result.name,
+                passed=False,
+                note=note,
+                status="failed",
+                reason=reason_accepted_failure(stated, extra=extra_reason),
+            ),
+            False,
+        )
+    if require_declared and acceptances and not declared:
+        extra = "acceptance must declare every differing (unit, contest, field, primary, second)"
+        note = f"{result.note} ({extra})" if result.note else extra
+        return CheckResult(name=result.name, passed=False, note=note), True
+    if can_match and unaccepted and len(unaccepted) < len(diffs):
+        extra = "unaccepted: " + "; ".join(d.message for d in unaccepted)
+        note = f"{result.note} ({extra})" if result.note else extra
+        return CheckResult(name=result.name, passed=False, note=note), True
+    return result, True
 
 
 def _check_second_sources(
@@ -351,13 +399,16 @@ def _check_reference_official_total(
     election: ElectionInput,
     party_registry: PartyRegistry,
     official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
-) -> CheckResult | None:
+) -> tuple[CheckResult | None, ReferenceOfficialCheckOutcome | None]:
     if election.reference_error is not None:
-        return CheckResult(
-            name="reference_official_total",
-            passed=False,
-            note=f"{REFERENCE_READ_ERROR_PREFIX}{election.reference_error}",
-            status="failed",
+        return (
+            CheckResult(
+                name="reference_official_total",
+                passed=False,
+                note=f"{REFERENCE_READ_ERROR_PREFIX}{election.reference_error}",
+                status="failed",
+            ),
+            None,
         )
     outcome = evaluate_reference_official_totals(
         election.references,
@@ -366,7 +417,7 @@ def _check_reference_official_total(
         official_references=election.official_reference_checks,
     )
     if outcome is None:
-        return None
+        return None, None
     status: CheckStatus | None = (
         "not_compared"
         if outcome.status == "not_compared"
@@ -374,12 +425,15 @@ def _check_reference_official_total(
         if outcome.status == "partial"
         else None
     )
-    return CheckResult(
-        name="reference_official_total",
-        passed=outcome.passed,
-        note=outcome.note,
-        status=status,
-        reason=outcome.reason,
+    return (
+        CheckResult(
+            name="reference_official_total",
+            passed=outcome.passed,
+            note=outcome.note,
+            status=status,
+            reason=outcome.reason,
+        ),
+        outcome,
     )
 
 
@@ -434,8 +488,12 @@ def run_election_checks(
     ]
     accepted_map: Mapping[str, BilingualText] = {acc.check: acc.reason for acc in matching_accepted}
     second_acceptances = [acc for acc in matching_accepted if acc.check == "second_source"]
+    ref_acceptances = [acc for acc in matching_accepted if acc.check == "reference_official_total"]
 
     second_result, second_outcome = _check_second_sources(election, scoped_registry)
+    ref_result, ref_outcome = _check_reference_official_total(
+        election, party_registry, official_totals
+    )
     raw_results: list[CheckResult] = []
     for maybe in (
         _check_mixed_election_kinds(election),
@@ -444,7 +502,7 @@ def run_election_checks(
         _check_voters_within_entitled(election, anomalies),
         _check_units_equal_total(election),
         second_result,
-        _check_reference_official_total(election, party_registry, official_totals),
+        ref_result,
     ):
         if maybe is not None:
             raw_results.append(maybe)
@@ -461,44 +519,38 @@ def run_election_checks(
             final_results.append(result)
             continue
         if result.name == "second_source" and second_outcome is not None:
-            declared_diffs = [d for acc in second_acceptances for d in acc.differences]
-            unaccepted = [
-                diff
-                for diff in second_outcome.diffs
-                if not any(_diff_matches_acceptance(diff, acc_d) for acc_d in declared_diffs)
-            ]
-            if second_acceptances and declared_diffs and not unaccepted:
-                reasons = tuple(dict.fromkeys(acc.reason for acc in second_acceptances))
-                stated = BilingualText(
-                    de="; ".join(r.de for r in reasons), en="; ".join(r.en for r in reasons)
-                )
-                combined_note = (
-                    f"{result.note} (accepted: {stated.en})"
-                    if result.note
-                    else f"accepted: {stated.en}"
-                )
-                final_results.append(
-                    CheckResult(
-                        name=result.name,
-                        passed=False,
-                        note=combined_note,
-                        status="failed",
-                        reason=reason_accepted_failure(stated, extra=second_outcome.reason),
-                    )
-                )
-            else:
-                if second_acceptances and not declared_diffs:
-                    extra = "acceptance must declare every differing (unit, contest, field, primary, second)"
-                    note = f"{result.note} ({extra})" if result.note else extra
-                    fail_res = CheckResult(name=result.name, passed=False, note=note)
-                elif unaccepted and len(unaccepted) < len(second_outcome.diffs):
-                    extra = "unaccepted: " + "; ".join(d.message for d in unaccepted)
-                    note = f"{result.note} ({extra})" if result.note else extra
-                    fail_res = CheckResult(name=result.name, passed=False, note=note)
-                else:
-                    fail_res = result
-                final_results.append(fail_res)
-                blocking_failures.append(fail_res)
+            res_out, blocking = _apply_diff_acceptance(
+                result,
+                second_acceptances,
+                second_outcome.diffs,
+                can_match=True,
+                require_declared=True,
+                extra_reason=second_outcome.reason,
+            )
+            final_results.append(res_out)
+            if blocking:
+                blocking_failures.append(res_out)
+            continue
+
+        if result.name == "reference_official_total" and any(
+            acc.differences for acc in ref_acceptances
+        ):
+            can_match = (
+                ref_outcome is not None
+                and not ref_outcome.has_non_diff_failure
+                and bool(ref_outcome.diffs)
+            )
+            res_out, blocking = _apply_diff_acceptance(
+                result,
+                ref_acceptances,
+                () if ref_outcome is None else ref_outcome.diffs,
+                can_match=can_match,
+                require_declared=False,
+                extra_reason=result.reason,
+            )
+            final_results.append(res_out)
+            if blocking:
+                blocking_failures.append(res_out)
             continue
 
         accepted_reason = accepted_map.get(result.name)
