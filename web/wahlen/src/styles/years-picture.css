@@ -401,9 +401,12 @@
 	transform: translateY(-50%);
 	font-size: 0.78rem;
 	font-weight: 620;
-	line-height: 1.12;
+	line-height: 1.15;
 	color: var(--ink);
-	white-space: nowrap;
+	white-space: normal;
+	hyphens: auto;
+	-webkit-hyphens: auto;
+	overflow-wrap: anywhere;
 	display: block;
 }
 
@@ -427,11 +430,6 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 0.35rem;
-}
-
-.yp-end.is-long {
-	white-space: normal;
-	overflow-wrap: normal;
 }
 
 @container (max-width: 24rem) {

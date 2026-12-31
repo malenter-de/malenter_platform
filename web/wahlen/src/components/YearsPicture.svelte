@@ -376,7 +376,6 @@ const stateCss = $derived(
 							class={`yp-end ${s.colourClass}`}
 							class:is-shaped={model.mode === "turnout"}
 							class:is-ended={s.isEnded}
-							class:is-long={s.label.length > 12 && s.label.includes(" ")}
 							data-yp-s={sIdx}
 							data-yp-end-label={s.key}
 							style={`top:${geom.endLabel.topPct}%`}

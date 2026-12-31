@@ -232,55 +232,58 @@ function buildHonestPaths(
 interface PendingEndLabel {
 	readonly seriesIndex: number;
 	readonly anchorYPct: number;
+	readonly heightPct: number;
 }
 
-interface LabelCluster {
-	readonly items: PendingEndLabel[];
-	anchorSum: number;
+function estimateEndLabelHeightRem(label: string): number {
+	const trimmed = label.trim();
+	if (trimmed.length <= 10) return MIN_LABEL_GAP_REM;
+	const charsPerLine = trimmed.includes(" ") ? 9 : 7;
+	const lines = Math.min(3, Math.ceil(trimmed.length / charsPerLine));
+	return round2(0.35 + lines * 0.9);
 }
 
 /**
- * Pool-Adjacent-Violators (PAV) cluster relaxation: keeps every uncrowded
- * single-line label at its exact line end (0 displacement) and shifts tight
- * clusters symmetrically by only the minimum distance needed.
+ * Generalized Pool-Adjacent-Violators (PAV) cluster relaxation with per-label
+ * heights: keeps every uncrowded label at its exact line end (0 displacement)
+ * and shifts tight clusters symmetrically so wrapped multi-line names keep full
+ * vertical distance from their neighbours.
  */
-function resolveEndLabelsPct(pending: readonly PendingEndLabel[], minGapPct: number): Map<number, number> {
+function resolveEndLabelsPct(pending: readonly PendingEndLabel[]): Map<number, number> {
 	const out = new Map<number, number>();
 	if (pending.length === 0) return out;
 
 	const sorted = [...pending].sort((a, b) => a.anchorYPct - b.anchorYPct || a.seriesIndex - b.seriesIndex);
-	const halfGap = minGapPct / 2;
-	const minCenter = Math.max(LABEL_MIN_TOP_PCT, halfGap);
-	const maxCenter = Math.min(LABEL_MAX_TOP_PCT, 100 - halfGap);
+	const minTop = Math.min(LABEL_MIN_TOP_PCT, 2);
+	const maxBottom = Math.max(LABEL_MAX_TOP_PCT, 98);
 
-	const clusterBounds = (c: LabelCluster): { top: number; bottom: number; firstCenter: number } => {
-		const n = c.items.length;
-		const span = (n - 1) * minGapPct;
-		let mean = c.anchorSum / n;
-		const lo = minCenter + span / 2;
-		const hi = maxCenter - span / 2;
-		if (lo <= hi) {
-			mean = Math.min(hi, Math.max(lo, mean));
-		} else {
-			mean = (minCenter + maxCenter) / 2;
+	const clusterMetrics = (items: readonly PendingEndLabel[]) => {
+		const offsets: number[] = [0];
+		for (let i = 1; i < items.length; i++) {
+			offsets.push(offsets[i - 1] + (items[i - 1].heightPct + items[i].heightPct) / 2);
 		}
-		const firstCenter = mean - span / 2;
+		let sumDiff = 0;
+		for (let i = 0; i < items.length; i++) sumDiff += items[i].anchorYPct - offsets[i];
+		const lo = minTop + items[0].heightPct / 2;
+		const hi = maxBottom - (offsets[items.length - 1] + items[items.length - 1].heightPct / 2);
+		const rawFirst = sumDiff / items.length;
+		const firstCenter = lo <= hi ? Math.min(hi, Math.max(lo, rawFirst)) : (lo + hi) / 2;
 		return {
 			firstCenter,
-			top: firstCenter - halfGap,
-			bottom: firstCenter + span + halfGap,
+			offsets,
+			top: firstCenter - items[0].heightPct / 2,
+			bottom: firstCenter + offsets[items.length - 1] + items[items.length - 1].heightPct / 2,
 		};
 	};
 
-	const clusters: LabelCluster[] = [];
+	const clusters: PendingEndLabel[][] = [];
 	for (const item of sorted) {
-		clusters.push({ items: [item], anchorSum: item.anchorYPct });
+		clusters.push([item]);
 		while (clusters.length >= 2) {
 			const prev = clusters[clusters.length - 2];
 			const curr = clusters[clusters.length - 1];
-			if (clusterBounds(curr).top < clusterBounds(prev).bottom - 0.001) {
-				prev.items.push(...curr.items);
-				prev.anchorSum += curr.anchorSum;
+			if (clusterMetrics(curr).top < clusterMetrics(prev).bottom - 0.001) {
+				prev.push(...curr);
 				clusters.pop();
 			} else {
 				break;
@@ -288,20 +291,23 @@ function resolveEndLabelsPct(pending: readonly PendingEndLabel[], minGapPct: num
 		}
 	}
 
-	const totalNeededSpan = (sorted.length - 1) * minGapPct;
-	const availSpan = Math.max(0, maxCenter - minCenter);
-	if (totalNeededSpan > availSpan && sorted.length > 1) {
-		const step = availSpan / (sorted.length - 1);
-		for (let i = 0; i < sorted.length; i++) {
-			out.set(sorted[i].seriesIndex, round2(minCenter + i * step));
+	const totalHeight = sorted.reduce((acc, it) => acc + it.heightPct, 0);
+	const availSpan = Math.max(0, maxBottom - minTop);
+	if (totalHeight > availSpan && sorted.length > 1) {
+		const scale = availSpan / totalHeight;
+		let cursor = minTop;
+		for (const it of sorted) {
+			const h = it.heightPct * scale;
+			out.set(it.seriesIndex, round2(cursor + h / 2));
+			cursor += h;
 		}
 		return out;
 	}
 
-	for (const c of clusters) {
-		const { firstCenter } = clusterBounds(c);
-		for (let i = 0; i < c.items.length; i++) {
-			out.set(c.items[i].seriesIndex, round2(firstCenter + i * minGapPct));
+	for (const items of clusters) {
+		const { firstCenter, offsets } = clusterMetrics(items);
+		for (let i = 0; i < items.length; i++) {
+			out.set(items[i].seriesIndex, round2(firstCenter + offsets[i]));
 		}
 	}
 	return out;
@@ -413,12 +419,13 @@ export function computeYearsPictureLayout(
 	}
 
 	const baseRem = compact ? 17.5 : 20;
-	const hasWrappedLabel = seriesInput.some((s) => !s.isEnded && s.label.length > 12 && s.label.includes(" "));
-	const labelGapRem = hasWrappedLabel ? 2.1 : MIN_LABEL_GAP_REM;
-	const minRequiredRem = activeCount > 1 ? round2(activeCount * labelGapRem + 1.5) : baseRem;
+	const activeLabelHeightsRem = seriesInput
+		.filter((s) => !s.isEnded && s.ownPoints.some((p) => p.value !== null))
+		.map((s) => estimateEndLabelHeightRem(s.label));
+	const totalLabelRem = activeLabelHeightsRem.reduce((sum, h) => sum + h, 0);
+	const minRequiredRem = activeCount > 1 ? round2(totalLabelRem + 1.5) : baseRem;
 	const canvasHeightRem = Math.max(baseRem, minRequiredRem);
 	const desktopHeightRem = compact ? canvasHeightRem : Math.max(22.5, canvasHeightRem);
-	const minGapPct = round2((labelGapRem / canvasHeightRem) * 100);
 
 	const shortenedAfterSlots = new Set(rawShortened.map((g) => g.prevIdx));
 
@@ -450,7 +457,8 @@ export function computeYearsPictureLayout(
 
 		const lastDot = dots[dots.length - 1] ?? null;
 		if (!s.isEnded && lastDot) {
-			pendingEnds.push({ seriesIndex: sIdx, anchorYPct: lastDot.yPct });
+			const heightPct = round2((estimateEndLabelHeightRem(s.label) / canvasHeightRem) * 100);
+			pendingEnds.push({ seriesIndex: sIdx, anchorYPct: lastDot.yPct, heightPct });
 		}
 
 		return {
@@ -468,7 +476,7 @@ export function computeYearsPictureLayout(
 		};
 	});
 
-	const resolvedEnds = resolveEndLabelsPct(pendingEnds, minGapPct);
+	const resolvedEnds = resolveEndLabelsPct(pendingEnds);
 
 	const series: YearsLayoutSeries[] = preliminary.map((item, sIdx) => {
 		const resolvedTop = resolvedEnds.get(sIdx);
