@@ -15,7 +15,11 @@ loader (`wahlen.freeze`, `wahlen.load`), reference totals (`wahlen._freeze_refs`
 and the safe-intake gate (`scripts/project_checks.py`) — read this table.
 Adding a publisher's format means writing one pure reader and one registry
 entry; when a file does not fit its declared format, the reader refuses it with
-a message naming both the declared format and the file.
+a message naming both the declared format and the file. If the new reader
+imports a file-parsing library directly (such as `zipfile`, `openpyxl`,
+`pdfminer` or `html.parser`), its module is also added by hand to
+`SAFE_INTAKE_READER_MODULES` in `scripts/project_checks.py` as a human review
+point.
 
 | Format | File kinds | Reader | Options | Companion | Area totals |
 |---|---|---|---|---|---|

@@ -334,12 +334,12 @@ def test_standalone_read_without_format_refuses_json_and_reaches_second_csv_form
     tmp_path: Path,
     sandbox_worker_without_bwrap: None,
 ) -> None:
-    """L1 & L3: standalone read refuses .json without --format and reaches a second CSV format."""
+    """Standalone read refuses .json without --format and reaches a second registered CSV format."""
     from wahlen.reader import read_election_file_sandboxed
 
     _ = sandbox_worker_without_bwrap
 
-    # L1: .json transcription file without explicit --format must be refused (matches prior behaviour).
+    # Standalone .json transcription files require an explicit --format declaration.
     json_path = tmp_path / "sample.json"
     json_path.write_text(
         json.dumps({"format": "election_report_transcription", "schema_version": 1}),
@@ -348,7 +348,7 @@ def test_standalone_read_without_format_refuses_json_and_reaches_second_csv_form
     with pytest.raises(ElectionFileError, match=r"json.*sample\.json|sample\.json.*json"):
         read_election_file_sandboxed(json_path)
 
-    # L3: registering a second CSV format in election_files.registry makes it reachable without --format.
+    # Registering a second CSV format makes it reachable via standalone read without --format.
     reader_dir = tmp_path / "custom_csv_pkg"
     reader_dir.mkdir()
     (reader_dir / "toy_csv_reader.py").write_text(
@@ -415,10 +415,18 @@ def test_multi_field_constructors_use_keyword_arguments() -> None:
             REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "pcwahl.py",
             frozenset({"_parse_pcwahl_core", "Unit", "UnitContestResult", "ReadingNote"}),
         ),
+        (
+            REPO_ROOT
+            / "packages"
+            / "election_files"
+            / "src"
+            / "election_files"
+            / "_pcwahl_seats.py",
+            frozenset({"Unit", "UnitContestResult", "ReadingNote"}),
+        ),
     ]
     for path, targets in checks:
-        if not path.exists():
-            continue
+        assert path.is_file(), f"Expected module not found: {path}"
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
         positional: list[tuple[int, str, int]] = []
         for node in ast.walk(tree):
