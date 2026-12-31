@@ -91,9 +91,7 @@ from wahlen.places import (
 )
 from wahlen.reader import (
     read_election_file_sandboxed,
-    read_federal_zip_sandboxed,
     total_election_file_sandboxed,
-    total_federal_zip_sandboxed,
 )
 from wahlen.records import (
     ComingConfig,
@@ -230,14 +228,12 @@ __all__ = [
     "read_checks_from_db",
     "read_election_file_sandboxed",
     "read_election_inputs_from_db",
-    "read_federal_zip_sandboxed",
     "read_load_as_election_input",
     "read_verified_election_source",
     "resolve_election_places",
     "round_whole_percent",
     "run_election_checks",
     "total_election_file_sandboxed",
-    "total_federal_zip_sandboxed",
     "turnout_of_100",
     "validate_council_seats_against_elections",
     "validate_votes_against_gaps",

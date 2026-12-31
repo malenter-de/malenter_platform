@@ -372,7 +372,7 @@ def read_toy_csv(path: Path, *, key: str | None = None, publisher_url: str | Non
         election=ElectionMeta(kind="municipal_council", election_date=date(2026, 5, 10), year=2026, round=1),
         result_status="final",
         contests=(Contest(kind="single", position=1, options=(Option(1, "list", "A", "A", "a_votes"),)),),
-        units=(Unit(area_key=area_key, number=r["unit"], printed_name=None, kind="ballot_box", postal_mode="included", source_ref=f"{path.name}:line 2", areas=(AreaRef("municipality", area_key, None),), contests=(UnitContestResult("single", 1, Turnout(entitled=int(r["entitled"]), voters=int(r["voters"]), invalid=0, valid=int(r["valid"])), (OptionVote(1, int(r["a_votes"])),)),), area_key_source="supplied"),),
+        units=(Unit(area_key=area_key, number=r["unit"], printed_name=None, kind="ballot_box", postal_mode="included", source_ref=f"{path.name}:line 2", areas=(AreaRef("municipality", area_key, None),), contests=(UnitContestResult("single", 1, Turnout(entitled=int(r["entitled"]), voters=int(r["voters"]), invalid=0, valid=int(r["valid"])), (OptionVote(1, int(r["a_votes"])),)),), area_key_source="read"),),
         printed_totals=(),
         notes=(),
     )

@@ -21,7 +21,7 @@ from wahlen._db_read_ref import read_reference_load
 from wahlen.load_source import default_reader_label
 from wahlen.references import ReferenceTotalInput
 
-_DEFAULT_REF_READER = default_reader_label("federal_zip_totals")
+_DEFAULT_REF_READER = default_reader_label("area_totals")
 
 
 def _canonical_reference_payload(ref: ReferenceTotalInput) -> dict[str, Any]:

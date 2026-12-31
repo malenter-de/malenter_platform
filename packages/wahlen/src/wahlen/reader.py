@@ -198,9 +198,8 @@ def read_election_file_sandboxed(
     is invoked and any file-kind or content mismatch is refused naming both the
     declared format and the file. When ``source_format`` is omitted (for example
     in ad-hoc ``wahlen read`` CLI calls), ``malenter.intake.preflight_file``
-    determines the file kind and the registry selects either the sole matching
-    format or ``election_files.dispatch:read_election_file`` when multiple
-    formats share that kind.
+    determines the file kind and registered standalone formats for that kind are
+    tried via the registry without any suffix or dispatch-module coupling.
     """
     if source_format is not None:
         spec = get_format(source_format)
@@ -227,68 +226,40 @@ def read_election_file_sandboxed(
         )
 
     intake_result = preflight_file(path, kind=None, exceptions=intake_exceptions)
-    candidates = formats_for_file_kind(intake_result.kind)
+    candidates = [
+        spec for spec in formats_for_file_kind(intake_result.kind) if not spec.needs_transcription
+    ]
     if not candidates:
         raise ElectionFileError(
-            f"No election file format is registered for file kind {intake_result.kind!r} "
-            f"({path.name})"
-        )
-    if len(candidates) == 1:
-        return _read_with_spec(
-            path,
-            candidates[0],
-            intake_kind=intake_result.kind,
-            key=key,
-            area_name=area_name,
-            companion=companion,
-            publisher_url=publisher_url,
-            max_member_bytes=max_member_bytes,
-            state_prefix=state_prefix,
-            expected_report_sha256=expected_report_sha256,
-            expected_report_filename=expected_report_filename,
-            intake_exceptions=intake_exceptions,
-            limits=limits,
+            f"Unsupported election file kind {intake_result.kind!r} for standalone reading "
+            f"({path.name}); pass --format explicitly if reading a checked transcription"
         )
 
-    # Multiple formats share this file kind (e.g. spreadsheets or HTML): pre-read
-    # companion if supplied for a companion-needing candidate, then let the
-    # election_files dispatcher choose by content inside the sandbox.
-    effective_limits = limits if limits is not None else DEFAULT_LIMITS
-    union_options = frozenset().union(*(s.options for s in candidates))
-    companion_payload: dict[str, Any] = {}
-    if companion is not None:
-        comp_specs = [s for s in candidates if s.needs_companion]
-        if len(comp_specs) != 1:
-            raise ElectionFileError(
-                f"Cannot resolve --companion for {path.name!r} without an explicit format"
+    matching_comp = [spec for spec in candidates if spec.needs_companion == (companion is not None)]
+    ordered = matching_comp if matching_comp else candidates
+    errors: list[ElectionFileError] = []
+    for spec in ordered:
+        try:
+            return _read_with_spec(
+                path,
+                spec,
+                intake_kind=intake_result.kind,
+                key=key,
+                area_name=area_name,
+                companion=companion,
+                publisher_url=publisher_url,
+                max_member_bytes=max_member_bytes,
+                state_prefix=state_prefix,
+                expected_report_sha256=expected_report_sha256,
+                expected_report_filename=expected_report_filename,
+                intake_exceptions=intake_exceptions,
+                limits=limits,
             )
-        companion_payload = _read_companion_for_spec(
-            comp_specs[0],
-            path,
-            companion,
-            max_member_bytes=max_member_bytes,
-            intake_exceptions=intake_exceptions,
-            limits=effective_limits,
-        )
-    available: dict[str, Any] = {
-        "key": key,
-        "area_name": area_name,
-        "publisher_url": publisher_url,
-        "max_member_bytes": max_member_bytes,
-        "state_prefix": state_prefix,
-        **companion_payload,
-    }
-    kwargs = _select_kwargs(union_options, available)
-    return run_reader_in_sandbox(
-        path,
-        "election_files.dispatch:read_election_file",
-        Reading,
-        kind=intake_result.kind,
-        kwargs=kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
-        limits=effective_limits,
-    )
+        except ElectionFileError as exc:
+            if type(exc) is not ElectionFileError or len(ordered) == 1:
+                raise
+            errors.append(exc)
+    raise errors[0]
 
 
 def total_election_file_sandboxed(
@@ -355,150 +326,8 @@ def total_election_file_sandboxed(
         raise wrapped from exc
 
 
-def read_federal_zip_sandboxed(
-    path: Path,
-    *,
-    key: str | None = None,
-    publisher_url: str | None = None,
-    max_member_bytes: int | None = None,
-    intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
-) -> Reading:
-    """Read one Bundeswahlleiterin ZIP archive inside ``malenter.sandbox``."""
-    return read_election_file_sandboxed(
-        path,
-        source_format="federal_zip",
-        key=key,
-        publisher_url=publisher_url,
-        max_member_bytes=max_member_bytes,
-        intake_exceptions=intake_exceptions,
-        limits=limits,
-    )
-
-
-def total_federal_zip_sandboxed(
-    path: Path,
-    *,
-    area_key_prefix: str | None = None,
-    publisher_url: str | None = None,
-    max_member_bytes: int | None = None,
-    intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
-) -> AreaTotals:
-    """Sum one Bundeswahlleiterin ZIP archive inside ``malenter.sandbox``."""
-    return total_election_file_sandboxed(
-        path,
-        source_format="federal_zip",
-        area_key_prefix=area_key_prefix,
-        publisher_url=publisher_url,
-        max_member_bytes=max_member_bytes,
-        intake_exceptions=intake_exceptions,
-        limits=limits,
-    )
-
-
-def total_state_workbook_sandboxed(
-    path: Path,
-    *,
-    area_key_prefix: str | None = None,
-    publisher_url: str | None = None,
-    max_member_bytes: int | None = None,
-    state_prefix: str | None = None,
-    intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
-) -> AreaTotals:
-    """Sum one statistical-office polling-district workbook inside ``malenter.sandbox``."""
-    return total_election_file_sandboxed(
-        path,
-        source_format="state_workbook",
-        area_key_prefix=area_key_prefix,
-        publisher_url=publisher_url,
-        max_member_bytes=max_member_bytes,
-        state_prefix=state_prefix,
-        intake_exceptions=intake_exceptions,
-        limits=limits,
-    )
-
-
-def total_wahlen_sh_csv_sandboxed(
-    path: Path,
-    *,
-    companion: Path | None = None,
-    area_key_prefix: str | None = None,
-    publisher_url: str | None = None,
-    max_member_bytes: int | None = None,
-    state_prefix: str | None = None,
-    intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
-) -> AreaTotals:
-    """Sum one ``wahlen-sh.de`` coded CSV inside ``malenter.sandbox``."""
-    return total_election_file_sandboxed(
-        path,
-        source_format="wahlen_sh_csv",
-        companion=companion,
-        area_key_prefix=area_key_prefix,
-        publisher_url=publisher_url,
-        max_member_bytes=max_member_bytes,
-        state_prefix=state_prefix,
-        intake_exceptions=intake_exceptions,
-        limits=limits,
-    )
-
-
-def read_report_transcription_sandboxed(
-    path: Path,
-    *,
-    key: str | None = None,
-    publisher_url: str | None = None,
-    expected_report_sha256: str | None = None,
-    expected_report_filename: str | None = None,
-    intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
-) -> Reading:
-    """Read one printed-report transcription JSON inside ``malenter.sandbox``."""
-    return read_election_file_sandboxed(
-        path,
-        source_format="report_transcription",
-        key=key,
-        publisher_url=publisher_url,
-        expected_report_sha256=expected_report_sha256,
-        expected_report_filename=expected_report_filename,
-        intake_exceptions=intake_exceptions,
-        limits=limits,
-    )
-
-
-def total_report_transcription_sandboxed(
-    path: Path,
-    *,
-    area_key_prefix: str | None = None,
-    publisher_url: str | None = None,
-    expected_report_sha256: str | None = None,
-    expected_report_filename: str | None = None,
-    intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
-) -> AreaTotals:
-    """Extract higher-area reference totals from a transcription JSON inside ``malenter.sandbox``."""
-    return total_election_file_sandboxed(
-        path,
-        source_format="report_transcription",
-        area_key_prefix=area_key_prefix,
-        publisher_url=publisher_url,
-        expected_report_sha256=expected_report_sha256,
-        expected_report_filename=expected_report_filename,
-        intake_exceptions=intake_exceptions,
-        limits=limits,
-    )
-
-
 __all__ = [
     "read_election_file_sandboxed",
-    "read_federal_zip_sandboxed",
-    "read_report_transcription_sandboxed",
     "total_election_file_sandboxed",
-    "total_federal_zip_sandboxed",
-    "total_report_transcription_sandboxed",
-    "total_state_workbook_sandboxed",
-    "total_wahlen_sh_csv_sandboxed",
     "validate_source_file_kind",
 ]
