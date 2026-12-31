@@ -237,7 +237,7 @@ def read_election_file_sandboxed(
 
     matching_comp = [spec for spec in candidates if spec.needs_companion == (companion is not None)]
     ordered = matching_comp if matching_comp else candidates
-    errors: list[ElectionFileError] = []
+    errors: list[tuple[str, ElectionFileError]] = []
     for spec in ordered:
         try:
             return _read_with_spec(
@@ -258,8 +258,13 @@ def read_election_file_sandboxed(
         except ElectionFileError as exc:
             if type(exc) is not ElectionFileError or len(ordered) == 1:
                 raise
-            errors.append(exc)
-    raise errors[0]
+            errors.append((spec.name, exc))
+    if len(errors) == 1:
+        raise errors[0][1]
+    details = "; ".join(f"{name}: {err}" for name, err in errors)
+    raise ElectionFileError(
+        f"{path.name}: no registered format for file kind {intake_result.kind!r} fit ({details})"
+    )
 
 
 def total_election_file_sandboxed(

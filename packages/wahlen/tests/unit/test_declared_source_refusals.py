@@ -380,7 +380,7 @@ def test_standalone_read_without_format_reports_every_tried_format_in_order(
     assert "state_workbook" in muni_msg
     assert "municipal_table" in muni_msg
     assert muni_msg.index("state_workbook") < muni_msg.index("municipal_table")
-    assert "negative" in muni_msg.lower() or "mandate" in muni_msg.lower()
+    assert "seat.women must be >= 0" in muni_msg
 
     # 3. Single-format kind (.zip -> federal_zip only): its reason stands alone.
     bad_zip = tmp_path / "solo.zip"
