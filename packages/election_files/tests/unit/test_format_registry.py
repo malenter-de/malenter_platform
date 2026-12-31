@@ -154,12 +154,95 @@ def test_readers_refuse_wrong_content_naming_both_format_and_file(tmp_path: Path
     with pytest.raises(ElectionFileError, match=r"other\.json.*report_transcription"):
         read_report_transcription(wrong_json)
 
-    wrong_csv = tmp_path / "other.csv"
-    wrong_csv.write_text("col1;col2\n1;2\n", encoding="utf-8")
-    with pytest.raises(ElectionFileError, match=r"other\.csv.*wahlen_sh_csv"):
-        read_wahlen_sh_csv(wrong_csv)
+    broken_json = tmp_path / "broken.json"
+    broken_json.write_text("{not valid json", encoding="utf-8")
+    with pytest.raises(ElectionFileError, match=r"broken\.json") as exc_bj:
+        read_report_transcription(broken_json)
+    assert "report_transcription" in str(exc_bj.value)
 
     from openpyxl import Workbook
+
+    comp_wb = Workbook()
+    comp_ws = comp_wb.active
+    assert comp_ws is not None
+    comp_ws.title = "Feldbezeichnungen"
+    comp_ws.append(["Bundestagswahl 2025 in Testland"])
+    comp_ws.append(["Wahlkreis", "D1", "F1"])
+    comp_ws.append(["1", "ALP", "ALP"])
+    comp_path = tmp_path / "companion.xlsx"
+    comp_wb.save(comp_path)
+
+    # Foreign 4-column CSV with a valid companion must refuse naming both format and file.
+    portal_csv = tmp_path / "portal.csv"
+    portal_csv.write_text("datum;ort;partei;stimmen\n2026-05-01;Nord;A;10\n", encoding="utf-8")
+    with pytest.raises(ElectionFileError) as exc_portal:
+        read_wahlen_sh_csv(portal_csv, companion=comp_path)
+    assert "portal.csv" in str(exc_portal.value)
+    assert "wahlen_sh_csv" in str(exc_portal.value)
+
+    # Short 2-column CSV with a valid companion must also name both format and file.
+    short_csv = tmp_path / "short.csv"
+    short_csv.write_text("col1;col2\n1;2\n", encoding="utf-8")
+    with pytest.raises(ElectionFileError) as exc_short:
+        read_wahlen_sh_csv(short_csv, companion=comp_path)
+    assert "short.csv" in str(exc_short.value)
+    assert "wahlen_sh_csv" in str(exc_short.value)
+
+    # Damaged ZIP and ZIP with another CSV must name both format and file.
+    damaged_zip = tmp_path / "damaged.zip"
+    damaged_zip.write_bytes(b"not a zip archive")
+    with pytest.raises(ElectionFileError) as exc_dzip:
+        read_federal_zip(damaged_zip)
+    assert "damaged.zip" in str(exc_dzip.value)
+    assert "federal_zip" in str(exc_dzip.value)
+
+    other_csv_zip = tmp_path / "other_csv.zip"
+    with zipfile.ZipFile(other_csv_zip, "w") as zf:
+        zf.writestr("btw25_wbz_ergebnisse.csv", "col1;col2\n1;2\n")
+    with pytest.raises(ElectionFileError) as exc_ozip:
+        read_federal_zip(other_csv_zip)
+    assert "other_csv.zip" in str(exc_ozip.value)
+    assert "federal_zip" in str(exc_ozip.value)
+
+    # Damaged XLSX and workbook with a code row but mismatched headings.
+    damaged_xlsx = tmp_path / "damaged.xlsx"
+    damaged_xlsx.write_bytes(b"not an xlsx file")
+    with pytest.raises(ElectionFileError) as exc_dxlsx:
+        read_state_workbook(damaged_xlsx)
+    assert "damaged.xlsx" in str(exc_dxlsx.value)
+    assert "state_workbook" in str(exc_dxlsx.value)
+    with pytest.raises(ElectionFileError) as exc_dmuni:
+        read_municipal_table(damaged_xlsx)
+    assert "damaged.xlsx" in str(exc_dmuni.value)
+    assert "municipal_table" in str(exc_dmuni.value)
+
+    misaligned_wb = Workbook()
+    misaligned_ws = misaligned_wb.active
+    assert misaligned_ws is not None
+    misaligned_ws.append(["Landtagswahl 2017"])
+    misaligned_ws.append(["Kennziffer", "Ort", "Foo", "Bar", "Baz", "Qux", "PartyA"])
+    misaligned_ws.append(["", "", "A", "B", "C", "D", "D1"])
+    misaligned_ws.append(["01055001", "Test", 100, 80, 2, 78, 78])
+    misaligned_path = tmp_path / "misaligned.xlsx"
+    misaligned_wb.save(misaligned_path)
+    with pytest.raises(ElectionFileError) as exc_mis:
+        read_state_workbook(misaligned_path)
+    assert "misaligned.xlsx" in str(exc_mis.value)
+    assert "state_workbook" in str(exc_mis.value)
+
+    # HTML table of something unrelated must name both format and file.
+    unrelated_html = tmp_path / "prices.html"
+    unrelated_html.write_text(
+        "<html><body><table>"
+        "<tr><th>Artikel</th><th>Stimmen</th></tr>"
+        "<tr><td>Apfel</td><td>12</td></tr>"
+        "</table></body></html>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError) as exc_uhtml:
+        read_html_table(unrelated_html, key="031590016016")
+    assert "prices.html" in str(exc_uhtml.value)
+    assert "html_table" in str(exc_uhtml.value)
 
     wb = Workbook()
     ws = wb.active

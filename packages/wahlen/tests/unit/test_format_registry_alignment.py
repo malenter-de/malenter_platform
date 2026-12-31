@@ -137,7 +137,7 @@ def test_declared_format_mismatch_on_shared_file_kind_names_both_format_and_file
         title=BilingualText(de="Wahl", en="Election"),
         sources=(src_decl,),
     )
-    with pytest.raises(ElectionFileError, match=r"wrong_kind\.html.*pcwahl_html"):
+    with pytest.raises(ElectionFileError) as exc_info:
         read_verified_election_source(
             el_decl,
             src_decl,
@@ -146,3 +146,89 @@ def test_declared_format_mismatch_on_shared_file_kind_names_both_format_and_file
             ars="031590016016",
             area_name="Musterhausen",
         )
+    msg = str(exc_info.value)
+    assert "src-wrong-html" in msg
+    assert "wrong_kind.html" in msg
+    assert "pcwahl_html" in msg
+
+
+def test_every_registered_format_refuses_wrong_content_naming_both_through_wahlen_reader(
+    tmp_path: Path,
+    sandbox_worker_without_bwrap: None,
+) -> None:
+    """Every built-in format refuses wrong-content files via wahlen.reader naming format and file."""
+    import zipfile
+
+    from openpyxl import Workbook
+
+    from wahlen.reader import read_election_file_sandboxed
+
+    _ = sandbox_worker_without_bwrap
+
+    comp_wb = Workbook()
+    comp_ws = comp_wb.active
+    assert comp_ws is not None
+    comp_ws.title = "Feldbezeichnungen"
+    comp_ws.append(["Bundestagswahl 2025 in Testland"])
+    comp_ws.append(["Wahlkreis", "D1", "F1"])
+    comp_ws.append(["1", "ALP", "ALP"])
+    comp_path = tmp_path / "comp.xlsx"
+    comp_wb.save(comp_path)
+
+    wrong_zip = tmp_path / "wrong.zip"
+    with zipfile.ZipFile(wrong_zip, "w") as zf:
+        zf.writestr("btw25_wbz_ergebnisse.csv", "a;b\n1;2\n")
+
+    wrong_xlsx = tmp_path / "wrong.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append(["Alpha", "Beta"])
+    ws.append([1, 2])
+    wb.save(wrong_xlsx)
+
+    wrong_csv = tmp_path / "foreign.csv"
+    wrong_csv.write_text("datum;ort;partei;stimmen\n2026-05-01;Nord;A;10\n", encoding="utf-8")
+
+    wrong_js = tmp_path / "wrong.js"
+    wrong_js.write_text("// not pc-wahl\n", encoding="utf-8")
+
+    wrong_html = tmp_path / "wrong.html"
+    wrong_html.write_text(
+        "<html><body><table><tr><th>Artikel</th><th>Stimmen</th></tr>"
+        "<tr><td>Apfel</td><td>12</td></tr></table></body></html>",
+        encoding="utf-8",
+    )
+
+    wrong_pdf = tmp_path / "wrong.pdf"
+    wrong_pdf.write_bytes(b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
+
+    wrong_json = tmp_path / "wrong.json"
+    wrong_json.write_text("{broken json", encoding="utf-8")
+
+    cases: list[tuple[str, Path, dict[str, Any]]] = [
+        ("federal_zip", wrong_zip, {}),
+        ("state_workbook", wrong_xlsx, {}),
+        ("municipal_table", wrong_xlsx, {}),
+        ("wahlen_sh_csv", wrong_csv, {"companion": comp_path}),
+        ("pcwahl_js", wrong_js, {"key": "031590016016"}),
+        ("pcwahl_html", wrong_html, {"key": "031590016016"}),
+        ("html_table", wrong_html, {"key": "031590016016"}),
+        ("pdf_table", wrong_pdf, {"key": "031590016016"}),
+        ("report_transcription", wrong_json, {}),
+    ]
+    assert {fmt for fmt, _, _ in cases} == registered_format_names()
+
+    for fmt, fpath, extra_kwargs in cases:
+        with pytest.raises(ElectionFileError) as exc:
+            read_election_file_sandboxed(fpath, source_format=fmt, **extra_kwargs)
+        msg = str(exc.value)
+        assert fmt in msg, f"{fmt}: missing format name in {msg!r}"
+        assert fpath.name in msg, f"{fmt}: missing filename in {msg!r}"
+
+    # Kind mismatch also names both declared format and filename (and source id in freeze).
+    with pytest.raises(ElectionFileError) as exc_kind:
+        read_election_file_sandboxed(wrong_csv, source_format="federal_zip")
+    assert "federal_zip" in str(exc_kind.value)
+    assert "foreign.csv" in str(exc_kind.value)
+    assert "Declared format" in str(exc_kind.value)
