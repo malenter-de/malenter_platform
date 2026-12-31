@@ -487,3 +487,32 @@ def test_declared_source_sandbox_error_and_hash_mismatch_name_source_format_and_
     assert "federal_zip" in hm_msg
     assert "replaced.zip" in hm_msg
     assert "SHA-256 mismatch" in hm_msg
+
+
+def test_standalone_read_refuses_companion_for_non_companion_format(
+    tmp_path: Path,
+    sandbox_worker_without_bwrap: None,
+) -> None:
+    """Passing --companion to a format with needs_companion=False refuses cleanly, matching wahlen load."""
+    from wahlen.reader import read_election_file_sandboxed
+
+    _ = sandbox_worker_without_bwrap
+    zp = tmp_path / "btw25.zip"
+    with zipfile.ZipFile(zp, "w") as zf:
+        zf.writestr(
+            "btw25_wbz_ergebnisse.csv",
+            (
+                "Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;Wahlbezirk;Bezirksart;"
+                "Wahlberechtigte (A);Wähler (B);Ungültig;Gültig;CDU\n"
+                "99;0;77;0042;042;000001;0;100;80;2;78;78\n"
+            ),
+        )
+    comp_path, _ = _make_companion(tmp_path / "unused_companion.xlsx")
+
+    for fmt in (None, "federal_zip"):
+        with pytest.raises(ElectionFileError) as exc_info:
+            read_election_file_sandboxed(zp, source_format=fmt, companion=comp_path)
+        msg = str(exc_info.value)
+        assert "federal_zip" in msg
+        assert "btw25.zip" in msg
+        assert "does not accept a companion file" in msg
