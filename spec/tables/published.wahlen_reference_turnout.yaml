@@ -79,8 +79,8 @@ columns:
   - name: reason_de
     type: text
     nullable: true
-    description: Optional German note explaining an alliance sum or comparability caveat for this reference area; null when none applies.
+    description: Optional German note explaining an alliance sum or comparability caveat for this reference area; null when none applies or for releases written before migration 0046.
   - name: reason_en
     type: text
     nullable: true
-    description: Optional English note explaining an alliance sum or comparability caveat for this reference area; null when none applies.
+    description: Optional English note explaining an alliance sum or comparability caveat for this reference area; null when none applies or for releases written before migration 0046.

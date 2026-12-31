@@ -285,16 +285,16 @@ _DDL_STATEMENTS: tuple[str, ...] = (
 )
 
 _COMMENTS_BLOCK = """
-wahlen_gap.contest :: Contest affected by this gap; null when the gap applies to all contests of the election.
-wahlen_election.places_unresolved_reason_de :: German reason why polling districts of this election cannot be assigned to places; null when places are resolved or no polling districts exist.
-wahlen_election.places_unresolved_reason_en :: English reason why polling districts of this election cannot be assigned to places; null when places are resolved or no polling districts exist.
-wahlen_election.references_reason_de :: German explanation why no larger-area reference result is shown for this election; null when reference results exist.
-wahlen_election.references_reason_en :: English explanation why no larger-area reference result is shown for this election; null when reference results exist.
-wahlen_source.note_de :: Optional German provenance note on this source file; null when none applies.
-wahlen_source.note_en :: Optional English provenance note on this source file; null when none applies.
-wahlen_seat.source_url :: Official election notice or council URL when seats were backfilled from `council.toml`; null when seats came from the election's own result file.
-wahlen_reference_turnout.reason_de :: Optional German note explaining an alliance sum or comparability caveat for this reference area; null when none applies.
-wahlen_reference_turnout.reason_en :: Optional English note explaining an alliance sum or comparability caveat for this reference area; null when none applies.
+wahlen_gap.contest :: Contest affected by this gap; null when the gap applies to all contests of the election or for releases written before migration 0046.
+wahlen_election.places_unresolved_reason_de :: German reason why polling districts of this election cannot be assigned to places; null when places are resolved, no polling districts exist, or for releases written before migration 0046.
+wahlen_election.places_unresolved_reason_en :: English reason why polling districts of this election cannot be assigned to places; null when places are resolved, no polling districts exist, or for releases written before migration 0046.
+wahlen_election.references_reason_de :: German explanation why no larger-area reference result is shown for this election; null when reference results exist or for releases written before migration 0046.
+wahlen_election.references_reason_en :: English explanation why no larger-area reference result is shown for this election; null when reference results exist or for releases written before migration 0046.
+wahlen_source.note_de :: Optional German provenance note on this source file; null when none applies or for releases written before migration 0046.
+wahlen_source.note_en :: Optional English provenance note on this source file; null when none applies or for releases written before migration 0046.
+wahlen_seat.source_url :: Official election notice or council URL when seats were backfilled from `council.toml`; null when seats came from an election result file (primary or agreeing second source) or for releases written before migration 0046.
+wahlen_reference_turnout.reason_de :: Optional German note explaining an alliance sum or comparability caveat for this reference area; null when none applies or for releases written before migration 0046.
+wahlen_reference_turnout.reason_en :: Optional English note explaining an alliance sum or comparability caveat for this reference area; null when none applies or for releases written before migration 0046.
 wahlen_direct_vote :: One municipal or state referendum or inadmissible petition read from the instance's checked `votes.toml` at release time.
 wahlen_direct_vote.release_id :: The release the row belongs to.
 wahlen_direct_vote.ars :: The municipality's 12-digit regional key.

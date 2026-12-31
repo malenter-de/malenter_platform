@@ -77,4 +77,4 @@ columns:
   - name: source_url
     type: text
     nullable: true
-    description: Official election notice or council URL when seats were backfilled from `council.toml`; null when seats came from the election's own result file.
+    description: Official election notice or council URL when seats were backfilled from `council.toml`; null when seats came from an election result file (primary or agreeing second source) or for releases written before migration 0046.

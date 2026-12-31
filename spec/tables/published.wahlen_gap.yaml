@@ -40,5 +40,5 @@ columns:
   - name: contest
     type: text
     nullable: true
-    description: Contest affected by this gap; null when the gap applies to all contests of the election.
+    description: Contest affected by this gap; null when the gap applies to all contests of the election or for releases written before migration 0046.
     codes: [first_vote, second_vote, single, question]

@@ -38,7 +38,11 @@ note_args = ["--note", "{note}"]
 # and dates.csv omits elections due by the release date (depends on the day),
 # so both are excluded from byte-for-byte rebuild comparison; all other core CSVs
 # are compared strictly, and newer release tables are compared whenever present
-# in the baseline release.
+# in the baseline release. Note: because migration 0046 appended trailing
+# columns to elections.csv, seats.csv, gaps.csv and reference_turnout.csv (and
+# added agreeing second-source rows to seats.csv), the first `--compare` against
+# a pre-0046 baseline reports DIFFERS on those four files and exits 1 once until
+# a post-0046 baseline exists.
 [compare]
 required = [
   "elections.csv",

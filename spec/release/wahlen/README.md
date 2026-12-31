@@ -65,15 +65,18 @@ wahlen/<release>/                    <release> is core.release.label, e.g. 2026-
   and `spec/tables/published.wahlen_vote.yaml`, matching `turnout.csv` and
   `votes.csv` row by row and cell by cell.
 - **Instance records published with the release:** `dates.csv`, `council.csv`,
-  `council_earlier.csv`, `council_changes.csv`, `council_elsewhere.csv`,
-  `gaps.csv`, `direct_votes.csv`, `direct_vote_options.csv`,
-  `direct_vote_results.csv`, `direct_vote_counts.csv` and `direct_vote_rules.csv`
-  have no tables of their own in internal schema `wahlen`; they are read from
-  the instance's checked records (`coming.toml`, `council.toml`, `gaps.toml`,
-  `votes.toml`) at release time, verified against elections and gaps, and
-  written into `published.wahlen_*` and the release folder. An instance without
-  one of those optional files releases empty tables and header-only CSV files.
-  `dates.csv` omits coming elections already due on or before the release date.
+  `council_changes.csv`, `council_elsewhere.csv`, `gaps.csv`,
+  `direct_votes.csv`, `direct_vote_options.csv`, `direct_vote_results.csv`,
+  `direct_vote_counts.csv` and `direct_vote_rules.csv` have no tables of their
+  own in internal schema `wahlen`; they are read from the instance's checked
+  records (`coming.toml`, `council.toml`, `gaps.toml`, `votes.toml`) at release
+  time, verified against elections and gaps, and written into
+  `published.wahlen_*` and the release folder. `council_earlier.csv` merges
+  earlier council terms declared in `council.toml` with seat allocations from
+  loaded earlier municipal council elections (primary or agreeing second
+  source). An instance without one of those optional files releases empty tables
+  and header-only CSV files. `dates.csv` omits coming elections already due on
+  or before the release date.
 - **Personal data:** `council.csv` holds public office data only — sitting
   members' names, groups, public roles, notice dates and official links, never
   an address, telephone number, e-mail address or birth year. In `options.csv`,
@@ -113,10 +116,10 @@ One row per election. Key: `(ars, slug)`. Order: `(ars, election_date, round, sl
 | `primary_source_id` | `text` | — | Primary source identifier matching `sources.csv`. |
 | `note_de` | `text` | — | Optional German reader note; empty when none applies. |
 | `note_en` | `text` | — | Optional English reader note; empty when none applies. |
-| `places_unresolved_reason_de` | `text` | — | German reason why polling districts cannot be assigned to places; empty when resolved or no districts exist. |
-| `places_unresolved_reason_en` | `text` | — | English reason why polling districts cannot be assigned to places; empty when resolved or no districts exist. |
-| `references_reason_de` | `text` | — | German explanation why no larger-area reference result is shown; empty when references exist. |
-| `references_reason_en` | `text` | — | English explanation why no larger-area reference result is shown; empty when references exist. |
+| `places_unresolved_reason_de` | `text` | — | German reason why polling districts cannot be assigned to places; empty when resolved, no districts exist, or in database rows written before migration `0046`. |
+| `places_unresolved_reason_en` | `text` | — | English reason why polling districts cannot be assigned to places; empty when resolved, no districts exist, or in database rows written before migration `0046`. |
+| `references_reason_de` | `text` | — | German explanation why no larger-area reference result is shown; empty when references exist or in database rows written before migration `0046`. |
+| `references_reason_en` | `text` | — | English explanation why no larger-area reference result is shown; empty when references exist or in database rows written before migration `0046`. |
 
 ### `options.csv` ([`published.wahlen_option.yaml`](../../tables/published.wahlen_option.yaml))
 
@@ -229,14 +232,14 @@ Rows come from the election's own result file (or an agreeing second source when
 | `contest_kind` | `text` | — | Contest kind carrying the seat allocation. |
 | `contest_position` | `smallint` | `position` | 1-based contest position on the ballot. |
 | `option_position` | `smallint` | `position` | 1-based option position matching `options.csv`. |
-| `unit_key` | `text` | — | Unit key whose contest printed the seat table; empty for seats-only readings without units or for rows backfilled from `council.toml`. |
+| `unit_key` | `text` | — | Unit key whose contest printed the seat table; empty for seats-only readings without units or for rows supplied by an agreeing second source or `council.toml`. |
 | `regular_seats` | `smallint` | `seat` | Regular statutory seats as printed; empty when unstated. |
 | `awarded_seats` | `smallint` | `seat` | Total seats awarded as printed; empty when unstated. |
 | `seats` | `smallint` | `seat` | Total seats won by this option; empty when the source prints only sub-counts such as women/men. |
 | `direct_seats` | `smallint` | `seat` | Direct ward seats won by this option; empty when unstated. |
 | `women` | `smallint` | `seat` | Seats held by women as printed; empty when unstated. |
 | `men` | `smallint` | `seat` | Seats held by men as printed; empty when unstated. |
-| `source_url` | `text` | — | Official election notice or council URL when seats were backfilled from `council.toml`; empty when seats came from the election's own result file. |
+| `source_url` | `text` | — | Official election notice or council URL when seats were backfilled from `council.toml`; empty when seats came from an election result file (primary or agreeing second source) or in database rows written before migration `0046`. |
 
 ### `gaps.csv` ([`published.wahlen_gap.yaml`](../../tables/published.wahlen_gap.yaml))
 
@@ -252,7 +255,7 @@ One row per documented gap from `gaps.toml`. Key: `(ars, position)`. Order: `(ar
 | `missing` | `text` | — | What is missing (`everything`, `votes`, `districts`, `places`). |
 | `note_de` | `text` | — | German explanation of what is known, what is missing and who was asked. |
 | `note_en` | `text` | — | English explanation of what is known, what is missing and who was asked. |
-| `contest` | `text` | — | Contest affected by this gap (`first_vote`, `second_vote`, `single`, `question`); empty when the gap applies to all contests. |
+| `contest` | `text` | — | Contest affected by this gap (`first_vote`, `second_vote`, `single`, `question`); empty when the gap applies to all contests or in database rows written before migration `0046`. |
 
 ### `dates.csv` ([`published.wahlen_date.yaml`](../../tables/published.wahlen_date.yaml))
 
@@ -317,8 +320,8 @@ One row per file read into the release. Key: `(ars, election_slug, source_id)`. 
 | `result_status` | `text` | — | Result status reported by this reading (`preliminary`, `final`, `corrected`, `unstated`). |
 | `reader` | `text` | — | Reader name and version that produced this reading. |
 | `load_version` | `integer` | `version` | Monotonic load version number from `wahlen.load`. |
-| `note_de` | `text` | — | Optional German provenance note on this source file; empty when none applies. |
-| `note_en` | `text` | — | Optional English provenance note on this source file; empty when none applies. |
+| `note_de` | `text` | — | Optional German provenance note on this source file; empty when none applies or in database rows written before migration `0046`. |
+| `note_en` | `text` | — | Optional English provenance note on this source file; empty when none applies or in database rows written before migration `0046`. |
 
 ### `checks.csv` ([`published.wahlen_check.yaml`](../../tables/published.wahlen_check.yaml))
 
@@ -363,8 +366,8 @@ when no district omitted a count). Key: `(area_key, election_slug, contest_kind,
 | `valid` | `integer` | `vote` | Valid ballots or votes; empty when omitted in any district. |
 | `source_id` | `text` | — | Source identifier matching `sources.csv`. |
 | `sha256` | `char(64)` | — | SHA-256 hex digest of the source file summed. |
-| `reason_de` | `text` | — | Optional German note explaining an alliance sum or comparability caveat for this reference area; empty when none applies. |
-| `reason_en` | `text` | — | Optional English note explaining an alliance sum or comparability caveat for this reference area; empty when none applies. |
+| `reason_de` | `text` | — | Optional German note explaining an alliance sum or comparability caveat for this reference area; empty when none applies or in database rows written before migration `0046`. |
+| `reason_en` | `text` | — | Optional English note explaining an alliance sum or comparability caveat for this reference area; empty when none applies or in database rows written before migration `0046`. |
 
 ### `references.csv` ([`published.wahlen_reference.yaml`](../../tables/published.wahlen_reference.yaml))
 
@@ -477,7 +480,7 @@ One row per procedural step explaining how a municipal or state referendum comes
 
 ### `council_earlier.csv` ([`published.wahlen_council_earlier.yaml`](../../tables/published.wahlen_council_earlier.yaml))
 
-One row per political group in each earlier municipal council term shown in `council.json` (`earlier[]`), including terms declared only in `council.toml`. Key: `(ars, election_slug, group_position)`. Order: newest election first, then `election_slug`, then `group_position`.
+One row per political group in each earlier municipal council term shown in `council.json` (`earlier[]`), merging seat allocations from loaded earlier municipal council elections (primary or agreeing second source) with terms declared only in `council.toml`. Key: `(ars, election_slug, group_position)`. Order: newest election first, then `election_slug`, then `group_position`.
 
 | Column | Type | Unit | Meaning (empty = null) |
 |---|---|---|---|
