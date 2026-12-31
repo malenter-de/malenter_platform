@@ -235,6 +235,16 @@ interface PendingEndLabel {
 	readonly heightPct: number;
 }
 
+function labelVisualUnits(label: string): number {
+	let units = 0;
+	for (const ch of label.trim()) {
+		if (ch === " ") units += 0.55;
+		else if (/[A-ZÄÖÜ]/.test(ch)) units += 1.25;
+		else units += 1.0;
+	}
+	return units;
+}
+
 function estimateEndLabelHeightRem(label: string): number {
 	const trimmed = label.trim();
 	if (trimmed.length <= 10) return MIN_LABEL_GAP_REM;
@@ -509,8 +519,8 @@ export function computeYearsPictureLayout(
 	});
 
 	const activeLabels = series.filter((s) => s.endLabel && !s.isEnded).map((s) => s.label);
-	const maxLabelChars = activeLabels.reduce((m, lbl) => Math.max(m, lbl.length), 0);
-	const endLabelWidthRem = round2(Math.min(8.5, Math.max(4.6, 1.85 + Math.min(maxLabelChars, 14) * 0.45)));
+	const maxLabelUnits = activeLabels.reduce((m, lbl) => Math.max(m, labelVisualUnits(lbl)), 0);
+	const endLabelWidthRem = round2(Math.min(8.5, Math.max(4.8, 2.0 + Math.min(maxLabelUnits, 13.5) * 0.48)));
 
 	return {
 		scaleMax,
