@@ -265,7 +265,7 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 
 			<nav class="yearnav" aria-label={t.election.navLabel} data-election-nav>
 				{detail.previous && prevShortLabel && (
-					<a class="yn-link" href={electionPath(locale, detail.previous)} data-election-prev>
+					<a class="yn-link" href={electionPath(locale, detail.previous)} data-election-prev data-keep-party>
 						<span aria-hidden="true">‹</span> {prevShortLabel}
 					</a>
 				)}
@@ -273,7 +273,7 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 					{currentYear}
 				</span>
 				{detail.next && nextShortLabel && (
-					<a class="yn-link" href={electionPath(locale, detail.next)} data-election-next>
+					<a class="yn-link" href={electionPath(locale, detail.next)} data-election-next data-keep-party>
 						{nextShortLabel} <span aria-hidden="true">›</span>
 					</a>
 				)}
@@ -303,7 +303,7 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 								const href = electionContestPath(locale, detail.election.slug, detail.result, idx);
 								const isCurrent = idx === activeIndex;
 								return (
-									<a class="contest-link" href={href} aria-current={isCurrent ? "page" : undefined}>
+									<a class="contest-link" href={href} aria-current={isCurrent ? "page" : undefined} data-keep-party>
 										{contestDisplayLabel(detail.result, idx, locale)}
 									</a>
 								);

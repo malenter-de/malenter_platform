@@ -242,11 +242,12 @@ test("M2: with 2 ballot_box places + 1 all place, the places card visibly names 
 	}
 });
 
-test("L1: switching election kind on a place page preserves the chosen other place as well as the party", async () => {
+test("L1: switching election kind or contest on a place page preserves the chosen other place as well as the party", async () => {
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${fixtureServer.origin}/orte/`);
 	await browser.goto(`${fixtureServer.origin}/ort/oberdorf/#cdu-2025-seefeld`);
 
+	// 1. Switch kind Bundestag -> Gemeinde (single-election kind) -> keeps seefeld and carries #cdu-seefeld back!
 	const kindHref = await browser.eval(`(() => {
 		const link = [...document.querySelectorAll("[data-place-kind-switch] a")].find(
 			(a) => a.getAttribute("aria-current") !== "page",
@@ -256,14 +257,33 @@ test("L1: switching election kind on a place page preserves the chosen other pla
 	assert.ok(kindHref.includes("#cdu-seefeld"), `Kind chip must carry both party and other place, got "${kindHref}"`);
 
 	await browser.goto(kindHref);
-	const afterNav = await browser.eval(`(() => ({
+	const afterKind = await browser.eval(`(() => {
+		const backLink = [...document.querySelectorAll("[data-place-kind-switch] a")].find(
+			(a) => a.getAttribute("aria-current") !== "page",
+		);
+		return {
+			otherChecked: document.querySelector("[data-cmp-kind='other_place']")?.checked ?? false,
+			selectedPlace: document.querySelector("[data-other-place-select]")?.value ?? "",
+			backHref: backLink?.href ?? "",
+		};
+	})()`);
+	assert.equal(afterKind.otherChecked, true, "Target kind must keep Anderer Ort checked");
+	assert.equal(afterKind.selectedPlace, "seefeld", "Target kind must keep seefeld selected");
+	assert.ok(
+		afterKind.backHref.includes("#cdu-seefeld"),
+		`Return kind chip must preserve #cdu-seefeld, got "${afterKind.backHref}"`,
+	);
+
+	// 2. Return to Bundestag via that kind chip -> restores BOTH seefeld AND cdu!
+	await browser.goto(afterKind.backHref);
+	const afterReturn = await browser.eval(`(() => ({
 		otherChecked: document.querySelector("[data-cmp-kind='other_place']")?.checked ?? false,
 		selectedPlace: document.querySelector("[data-other-place-select]")?.value ?? "",
 		ypParty: document.querySelector(".yp-p:checked")?.dataset.ypPartyKey ?? "",
 	}))()`);
-	assert.equal(afterNav.otherChecked, true, "Target kind must keep Anderer Ort checked");
-	assert.equal(afterNav.selectedPlace, "seefeld", "Target kind must keep seefeld selected");
-	assert.equal(afterNav.ypParty, "cdu", "Target kind must also keep cdu highlighted");
+	assert.equal(afterReturn.otherChecked, true, "Returning to multi-election kind must keep Anderer Ort checked");
+	assert.equal(afterReturn.selectedPlace, "seefeld", "Returning must keep seefeld selected");
+	assert.equal(afterReturn.ypParty, "cdu", "Returning must keep cdu highlighted");
 });
 
 test("L2: choosing a party in PlacesByParty keeps it on previous/next election links and contest switch links", async () => {

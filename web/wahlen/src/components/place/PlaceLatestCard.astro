@@ -65,6 +65,7 @@ const fr = t.findings.rows;
 							href={placePath(locale, placeSlug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
 							aria-current={contest === resolvedContest ? "page" : undefined}
 							data-keep-party
+							data-keep-place
 						>
 							{t.contests[contest] ?? contest}
 						</a>

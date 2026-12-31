@@ -528,7 +528,9 @@
 		margin-top: 0.55rem;
 	}
 
-	.pr-cmp-bar,
+	.pr-res .pr-cmp-bar,
+	.pr-res:has([data-cmp-kind="other_place"]:checked) .pr-other-wrap,
+	.pr-res.pr-other-only .pr-other-wrap,
 	.pr-other-wrap {
 		display: none;
 	}

@@ -2,7 +2,13 @@
 
 .places-block {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.9rem;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.places-block > * {
 	min-width: 0;
 }
 
@@ -26,6 +32,8 @@
 	margin: 0;
 	padding: 0;
 	border: 0;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .places-block .party-picker-legend {
@@ -33,12 +41,18 @@
 	font-weight: 600;
 	color: var(--muted);
 	margin-bottom: 0.45rem;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: break-word;
+	hyphens: auto;
 }
 
 .places-block .party-picker-list {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.35rem;
+	min-width: 0;
+	max-width: 100%;
 }
 
 .places-block .party-pill {
@@ -46,13 +60,18 @@
 	align-items: center;
 	gap: 0.4rem;
 	min-height: var(--arbo-target);
-	padding: 0 0.7rem;
+	padding: 0.25rem 0.7rem;
 	border: 1px solid var(--arbo-border-strong);
 	border-radius: 999px;
 	background: var(--surface);
 	color: var(--ink);
 	font-size: 0.86rem;
 	font-weight: 560;
+	line-height: 1.25;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	hyphens: auto;
 	cursor: pointer;
 }
 

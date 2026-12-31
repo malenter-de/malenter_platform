@@ -141,6 +141,7 @@ interface OtherPlaceController {
 
 interface YearsHashController {
 	getHashBase(): string;
+	getCarryParty(): string;
 	applyYearsHash(rawYearsHash: string): void;
 	canParsePrefix(prefix: string): boolean;
 	isExactPartyOrYear(token: string): boolean;
@@ -252,7 +253,6 @@ function initYearsPicture(root: HTMLElement, onHashWrite: () => void): YearsHash
 	const syncHash = root.dataset.ypSyncHash === "true";
 	const isTurnoutMode = root.dataset.yearsPicture === "turnout";
 	const allToken = root.dataset.ypAllToken || "alle";
-	const keepPartyLinks = syncHash ? [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party]")] : [];
 	let carriedPartyToken = "";
 
 	const activeParty = () => partyInputs.find((i) => i.checked) ?? partyInputs[0];
@@ -264,6 +264,11 @@ function initYearsPicture(root: HTMLElement, onHashWrite: () => void): YearsHash
 		const pKey = currentParty?.dataset.ypPartyKey ?? allToken;
 		const yTok = currentYear?.dataset.ypYearToken ?? "";
 		return yTok ? `${pKey}-${yTok}` : "";
+	};
+
+	const getCarryParty = () => {
+		const pKey = activeParty()?.dataset.ypPartyKey ?? allToken;
+		return isTurnoutMode ? carriedPartyToken : pKey === allToken ? carriedPartyToken : pKey;
 	};
 
 	const syncButtonsAndLinks = (writeHash: boolean) => {
@@ -282,13 +287,8 @@ function initYearsPicture(root: HTMLElement, onHashWrite: () => void): YearsHash
 		if (prevBtn) prevBtn.disabled = prevWillDisable;
 		if (nextBtn) nextBtn.disabled = nextWillDisable;
 
-		if (syncHash && currentParty) {
-			const pKey = currentParty.dataset.ypPartyKey ?? allToken;
-			if (writeHash) onHashWrite();
-			const carry = isTurnoutMode ? carriedPartyToken : pKey === allToken ? carriedPartyToken : pKey;
-			for (const link of keepPartyLinks) {
-				link.hash = carry ? `#${carry}` : "";
-			}
+		if (syncHash && currentParty && writeHash) {
+			onHashWrite();
 		}
 	};
 
@@ -420,7 +420,7 @@ function initYearsPicture(root: HTMLElement, onHashWrite: () => void): YearsHash
 		);
 	};
 
-	return { getHashBase, applyYearsHash, canParsePrefix, isExactPartyOrYear };
+	return { getHashBase, getCarryParty, applyYearsHash, canParsePrefix, isExactPartyOrYear };
 }
 
 function initPlacesByParty(root: HTMLElement): void {
@@ -428,6 +428,11 @@ function initPlacesByParty(root: HTMLElement): void {
 	if (radios.length === 0) return;
 	const liveEl = root.querySelector<HTMLElement>("[data-pbp-live]");
 	const keepPartyLinks = [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party]")];
+	const origYearByLink = new Map<HTMLAnchorElement, string>();
+	for (const link of keepPartyLinks) {
+		const m = link.hash.match(/^#(?:alle|all)-(\d{4}(?:-r\d+)?)$/i);
+		if (m) origYearByLink.set(link, m[1]);
+	}
 
 	const matchPartyRadio = (rawHash: string): HTMLInputElement | null => {
 		const cleaned = rawHash.replace(/^#/, "").trim().toLowerCase();
@@ -445,7 +450,12 @@ function initPlacesByParty(root: HTMLElement): void {
 
 	const syncKeepLinks = (partyKey: string) => {
 		for (const link of keepPartyLinks) {
-			link.hash = partyKey ? `#${partyKey}` : "";
+			const origYear = origYearByLink.get(link);
+			if (partyKey) {
+				link.hash = origYear ? `#${partyKey}-${origYear}` : `#${partyKey}`;
+			} else {
+				link.hash = origYear ? `#alle-${origYear}` : "";
+			}
 		}
 	};
 
@@ -494,6 +504,27 @@ function initKeepPartyLinksOnly(): void {
 
 let yearsController: YearsHashController | null = null;
 let otherPlaceController: OtherPlaceController | null = null;
+let carriedNoYearsParty = "";
+
+const syncCoordinatedKeepLinks = () => {
+	const keepLinks = [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party], [data-keep-place]")];
+	if (keepLinks.length === 0) return;
+	const partyTok = yearsController ? yearsController.getCarryParty() : carriedNoYearsParty;
+	const activeOther = otherPlaceController?.getActiveSlug() ?? "";
+	for (const link of keepLinks) {
+		const keepParty = link.hasAttribute("data-keep-party") ? partyTok : "";
+		const keepPlace = link.hasAttribute("data-keep-place") ? activeOther : "";
+		if (keepParty && keepPlace) {
+			link.hash = `#${keepParty}-${keepPlace}`;
+		} else if (keepParty) {
+			link.hash = `#${keepParty}`;
+		} else if (keepPlace) {
+			link.hash = `#${keepPlace}`;
+		} else {
+			link.hash = "";
+		}
+	}
+};
 
 const writeCoordinatedHash = () => {
 	const yearsBase = yearsController?.getHashBase() ?? "";
@@ -503,10 +534,11 @@ const writeCoordinatedHash = () => {
 	} else if (yearsBase) {
 		replaceUrlHash(yearsBase);
 	} else if (activeOther) {
-		replaceUrlHash(activeOther);
+		replaceUrlHash(carriedNoYearsParty ? `${carriedNoYearsParty}-${activeOther}` : activeOther);
 	} else {
-		replaceUrlHash("");
+		replaceUrlHash(carriedNoYearsParty);
 	}
+	syncCoordinatedKeepLinks();
 };
 
 const pictures = [...document.querySelectorAll<HTMLElement>("[data-years-picture]")];
@@ -524,7 +556,14 @@ if (yearsController || otherPlaceController) {
 	const applyCoordinatedHash = () => {
 		const { otherSlug, yearsHash } = splitPlaceSuffix(location.hash, otherPlaceController, yearsController);
 		otherPlaceController?.applySlug(otherSlug);
-		yearsController?.applyYearsHash(yearsHash);
+		if (yearsController) {
+			yearsController.applyYearsHash(yearsHash);
+		} else {
+			const cleanY =
+				yearsHash && yearsHash !== "alle" && yearsHash !== "all" && !/^\d{4}$/.test(yearsHash) ? yearsHash : "";
+			carriedNoYearsParty = cleanY;
+		}
+		syncCoordinatedKeepLinks();
 	};
 	applyCoordinatedHash();
 	addEventListener("hashchange", applyCoordinatedHash);
@@ -533,6 +572,6 @@ if (yearsController || otherPlaceController) {
 const placesByPartyRoot = document.querySelector<HTMLElement>("[data-places-by-party]");
 if (placesByPartyRoot) {
 	initPlacesByParty(placesByPartyRoot);
-} else if (!yearsController) {
+} else if (!yearsController && !otherPlaceController) {
 	initKeepPartyLinksOnly();
 }

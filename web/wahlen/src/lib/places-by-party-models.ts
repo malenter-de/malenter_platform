@@ -87,6 +87,8 @@ export interface PlacesByPartyModel {
 	readonly radioLegend: string;
 	readonly sentence: SentenceModel | null;
 	readonly countingBasis: CountingBasisModel;
+	readonly rankingBasisNote: string | null;
+	readonly rankingBasisNoteSegments?: readonly TermTextSegment[];
 	readonly comparisonReason: string | null;
 	readonly comparisonReasonSegments?: readonly TermTextSegment[];
 	readonly barScaleMax: PlacesBarScaleMax;
@@ -381,7 +383,49 @@ export function buildPlacesByPartyModel(params: {
 		});
 	}
 
-	// Annotate in strict DOM order: CountingBasis -> sentence -> comparisonReason -> panels -> foldedOmittedNote.
+	// When places have mixed bases yet a single known-basis subset is ranked,
+	// state the ranking's own counting basis visibly so the municipality bar is never misread.
+	let rankingBasisNote: string | null = null;
+	if (hasMixedBases && rawPanels.length > 0) {
+		const basisBySlug = new Map<string, Basis>();
+		for (const p of detail.places) basisBySlug.set(p.slug, p.basis);
+		for (const pe of placesFindings?.places ?? []) basisBySlug.set(pe.slug, pe.basis);
+		const rankedBases = new Set<Basis>();
+		for (const rp of rawPanels[0].places) {
+			const b = basisBySlug.get(rp.slug);
+			if (b) rankedBases.add(b);
+		}
+		if (rankedBases.size === 1) {
+			const [onlyBasis] = rankedBases;
+			const tpl =
+				onlyBasis === "ballot_box"
+					? ct.placesRankingBasisBallotBox
+					: onlyBasis === "all"
+						? ct.placesRankingBasisAll
+						: onlyBasis === "without_postal"
+							? ct.placesRankingBasisWithoutPostal
+							: onlyBasis === "postal"
+								? ct.placesRankingBasisPostal
+								: null;
+			if (tpl) {
+				rankingBasisNote = fill(tpl, { municipality: detail.area.name });
+			}
+			if (onlyBasis === "ballot_box" && examplePair) {
+				const exText = fill(t.findings.basis.textBallotBoxExample, {
+					municipality: detail.area.name,
+					party: examplePair.party,
+					ballotBoxShare: examplePair.ballotBoxShare,
+					totalShare: examplePair.totalShare,
+				});
+				if (!seenBasisAlliance.has(exText)) {
+					seenBasisAlliance.add(exText);
+					basisAllianceNotes.push(exText);
+				}
+			}
+		}
+	}
+
+	// Annotate in strict DOM order: CountingBasis -> sentence -> rankingBasisNote -> comparisonReason -> panels -> foldedOmittedNote.
 	const countingBasis = buildCountingBasisModel({
 		basis: sharedBasis,
 		hasMixedBases,
@@ -404,6 +448,9 @@ export function buildPlacesByPartyModel(params: {
 		omitBasisPhrase: boxGovernsPlaces,
 		electionSlug: detail.election.slug,
 	});
+
+	const rankingBasisNoteSegments =
+		rankingBasisNote && termTracker ? annotateTextWithTerms(rankingBasisNote, termTracker) : undefined;
 
 	const showAllianceInPanels = !boxRenderedHere || !countingBasis.visible;
 	const comparisonReason = rawPanels.length === 0 ? contestCmpReason : null;
@@ -459,6 +506,8 @@ export function buildPlacesByPartyModel(params: {
 		radioLegend,
 		sentence,
 		countingBasis,
+		rankingBasisNote,
+		rankingBasisNoteSegments,
 		comparisonReason,
 		comparisonReasonSegments,
 		barScaleMax: layout.barScaleMax,

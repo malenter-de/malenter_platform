@@ -62,6 +62,16 @@ const radioName = $derived(`${model.idPrefix}-party`);
 		{/if}
 	</div>
 
+	{#if model.rankingBasisNote}
+		<p class="pbp-note" data-pbp-ranking-basis>
+			{#if model.rankingBasisNoteSegments}
+				<TermText segments={model.rankingBasisNoteSegments} />
+			{:else}
+				{model.rankingBasisNote}
+			{/if}
+		</p>
+	{/if}
+
 	{#if model.comparisonReason}
 		<p class="pbp-note" data-pbp-comparison-reason>
 			{#if model.comparisonReasonSegments}
@@ -106,9 +116,20 @@ const radioName = $derived(`${model.idPrefix}-party`);
 
 			{#each model.panels as panel, pIdx (panel.id)}
 				{@const geom = layoutById.get(panel.id)}
+				{@const panelTitleId = `${model.idPrefix}-${panel.id}-title`}
 				{#if geom}
 					<div class="pbp-panel" data-pbp-panel={pIdx} data-pbp-party-key={panel.hashKey}>
-						<ol class={`pbp-list ${panel.colourClass}`} data-pbp-list>
+						<h3
+							class={model.panels.length > 1 ? "pbp-panel-title pbp-panel-title-print" : "pbp-panel-title"}
+							id={panelTitleId}
+							data-pbp-panel-title
+						>
+							<span class={`pbp-swatch ${panel.colourClass}`} aria-hidden="true"></span>
+							<span lang={dataLang} title={panel.fullName !== panel.shortName ? panel.fullName : undefined}>
+								{panel.shortName}
+							</span>
+						</h3>
+						<ol class={`pbp-list ${panel.colourClass}`} aria-labelledby={panelTitleId} data-pbp-list>
 							{#if panel.municipality && geom.municipalityBarPct !== null}
 								<li class="pbp-row pbp-row-muni" data-pbp-muni-row>
 									<span class="pbp-name" lang={dataLang}>{panel.municipality.label}</span>
