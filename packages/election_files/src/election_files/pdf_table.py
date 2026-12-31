@@ -225,6 +225,7 @@ def _build_unit(
         voters=voters,
         source_ref=row.source_ref,
         notes=notes,
+        contest="single",
     )
 
     area_refs: list[AreaRef] = []

@@ -500,6 +500,8 @@ def resolve_contest_options_and_votes(
                         code="negative_vote_count",
                         message=f"Source printed negative vote count {val} in column {code!r}",
                         source_ref=source_ref,
+                        amount=val,
+                        contest=contest_kind,
                     )
                 )
             per_row_votes[r_idx].append(OptionVote(option_position=pos, votes=val))

@@ -14,6 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 from election_files.reading import (
+    ContestKind,
     ElectionFileError,
     ElectionKind,
     OptionKind,
@@ -307,6 +308,7 @@ def check_option_vote_counts(
     source_ref: str,
     notes: list[ReadingNote],
     check_negative: bool = True,
+    contest: ContestKind | None = None,
 ) -> None:
     """Emit ``negative_vote_count`` notes and flag option vote sums exceeding voters."""
     if check_negative:
@@ -317,6 +319,8 @@ def check_option_vote_counts(
                         code="negative_vote_count",
                         message=f"Source printed negative vote count {count} for option {label!r}",
                         source_ref=source_ref,
+                        amount=count,
+                        contest=contest,
                     )
                 )
     if voters is not None and option_votes:

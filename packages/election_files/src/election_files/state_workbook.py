@@ -324,6 +324,8 @@ def read_state_workbook(
                                     f"{ocol.option.source_column!r}"
                                 ),
                                 source_ref=source_ref,
+                                amount=v_int,
+                                contest=cspec.kind,
                             )
                         )
                     votes.append(OptionVote(option_position=ocol.option.position, votes=v_int))
@@ -435,6 +437,7 @@ def read_state_workbook(
                         f"{', '.join(pooled_targets)}"
                     ),
                     source_ref=source_ref,
+                    partner_area=pooled_targets[0] if len(pooled_targets) == 1 else None,
                 )
             )
 

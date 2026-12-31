@@ -73,7 +73,7 @@ def test_state_workbook_populates_amount_contest_and_partner_on_notes(tmp_path: 
     ws.append(
         [
             "Statistische Kennziffer",
-            "Ämtername",
+            "Ämterschlüssel",
             "Gemeindename",
             "Wahlberechtigte insgesamt",
             "Wähler insgesamt",
@@ -84,12 +84,14 @@ def test_state_workbook_populates_amount_contest_and_partner_on_notes(tmp_path: 
         ]
     )
     ws.append(["", "", "", "A", "B", "C", "D", "D1", "D2"])
-    # Valid row
-    ws.append(["77042001", "Amt Nord", "Musterdorf", 200, 100, 2, 98, 60, 38])
+    # Valid row in municipality 042 (Amt 05)
+    ws.append(["77042001", "05", "Musterdorf", 200, 100, 2, 98, 60, 38])
     # Negative vote count (-2) and sum mismatch (50 + (-2) = 48 vs valid 50 => -2)
-    ws.append(["77042002", "Amt Nord", "Musterdorf", 200, 52, 2, 50, 50, -2])
-    # Association postal district in Amt Nord (district 999 under another municipality 043)
-    ws.append(["77043999", "Amt Nord", "Amt Nord Briefwahl", 0, 40, 1, 39, 20, 19])
+    ws.append(["77042002", "05", "Musterdorf", 200, 52, 2, 50, 50, -2])
+    # Second municipality in Amt 05 so the association postal district 77905001 is shared.
+    ws.append(["77043001", "05", "Nachbardorf", 150, 80, 0, 80, 50, 30])
+    # Association postal district for Amt 05 (municipality code 905 -> postal_key 99077905)
+    ws.append(["77905001", "05", "Amt Nord Briefwahl", 0, 40, 1, 39, 20, 19])
     path = tmp_path / "state_notes.xlsx"
     wb.save(path)
 
@@ -106,7 +108,7 @@ def test_state_workbook_populates_amount_contest_and_partner_on_notes(tmp_path: 
 
     jp = [n for n in reading.notes if n.code == "joint_postal_district"]
     assert len(jp) == 1
-    assert jp[0].partner_area == "99077043"
+    assert jp[0].partner_area == "99077905"
 
 
 def test_wahlen_sh_csv_populates_amount_contest_and_partner_on_notes(tmp_path: Path) -> None:
@@ -183,7 +185,7 @@ def test_html_table_and_pcwahl_populate_amount_and_contest_on_negative_vote_note
         "\n".join(
             [
                 "var titel = 'Landtagswahl 2012';",
-                "var gem = 'Musterhausen';",
+                "var gemeinde = 'Musterhausen';",
                 "var stand = 'Endergebnis';",
                 "var banz = 1;",
                 "var panz = 2;",

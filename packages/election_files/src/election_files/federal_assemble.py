@@ -337,7 +337,12 @@ def record_joint_postal_notes(
                     "a joint postal district"
                 )
             notes.append(
-                ReadingNote(code="joint_postal_district", message=msg, source_ref=row.source_ref)
+                ReadingNote(
+                    code="joint_postal_district",
+                    message=msg,
+                    source_ref=row.source_ref,
+                    partner_area=targets[0] if targets and len(targets) == 1 else None,
+                )
             )
 
     # In district-level files without a postal-group code, note every
@@ -371,7 +376,12 @@ def record_joint_postal_notes(
                     "postal votes are counted elsewhere"
                 )
             notes.append(
-                ReadingNote(code="joint_postal_district", message=msg, source_ref=row.source_ref)
+                ReadingNote(
+                    code="joint_postal_district",
+                    message=msg,
+                    source_ref=row.source_ref,
+                    partner_area=candidates[0] if len(candidates) == 1 else None,
+                )
             )
 
 

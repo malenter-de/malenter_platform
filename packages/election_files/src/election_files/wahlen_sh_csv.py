@@ -478,6 +478,7 @@ def read_wahlen_sh_csv(
                         f"{', '.join(pooled_targets)}"
                     ),
                     source_ref=source_ref,
+                    partner_area=pooled_targets[0] if len(pooled_targets) == 1 else None,
                 )
             )
 

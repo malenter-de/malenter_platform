@@ -397,6 +397,7 @@ def _parse_pcwahl_core(
             voters=voters1,
             source_ref=src_ref,
             notes=notes,
+            contest=first_kind,
         )
         uc_list: list[UnitContestResult] = [
             UnitContestResult(
@@ -420,6 +421,7 @@ def _parse_pcwahl_core(
                 voters=row2[zwpanz],
                 source_ref=src_ref,
                 notes=notes,
+                contest="second_vote",
             )
             uc_list.append(
                 UnitContestResult(
@@ -481,9 +483,7 @@ def _parse_pcwahl_core(
             )
         if any(sitze[j] < 0 for j in range(panz)):
             raise refusal(
-                "negative_seat_count",
-                f"{filename}:line {sitze_line}",
-                "seat allocation counts must be >= 0",
+                "negative_seat_count", f"{filename}:line {sitze_line}", "seat counts must be >= 0"
             )
         seat_opts = tuple(OptionSeat(option_position=j + 1, seats=sitze[j]) for j in range(panz))
         seat_ref = f"{filename}:line {sitze_line}"

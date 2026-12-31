@@ -438,6 +438,8 @@ def read_html_table(
                         code="negative_vote_count",
                         message=f"Source printed negative vote count {votes_val} for option {label!r}",
                         source_ref=ref,
+                        amount=votes_val,
+                        contest="single",
                     )
                 )
         if share_raw:
