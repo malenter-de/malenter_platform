@@ -87,6 +87,12 @@ def test_gaps_direct_votes_council_and_notes_match_api_for_invented_instance(
     seats = _read_csv(release_dir / "seats.csv")
     assert any(r["source_url"] for r in seats)
     assert any(r["election_slug"] == "gemeinderatswahl-2016" and not r["source_url"] for r in seats)
+    assert any(r["direct_seats"] for r in seats), "seats.csv must include direct_seats"
+    assert any(r["women"] and r["men"] for r in seats), "seats.csv must include women and men"
+    earlier = _read_csv(release_dir / "council_earlier.csv")
+    assert any(r["women"] and r["men"] for r in earlier), (
+        "council_earlier.csv must include women and men"
+    )
 
     _PARITY.assert_gaps_api_matches_csv(release_dir, ars=invented_municipality.ars)
     _PARITY.assert_direct_votes_api_matches_csv(release_dir, ars=invented_municipality.ars)
@@ -252,7 +258,7 @@ def test_parity_checks_fail_when_any_gap_direct_vote_note_or_seat_field_is_dropp
         _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=ars)
     rt_csv.write_text(orig_rt, encoding="utf-8")
 
-    # 10. Clear seats.source_url -> fails; dropping second-source seats -> fails.
+    # 10. Clear seats.source_url, seat numbers, or option_position -> fails; dropping second-source seats -> fails.
     seats_csv = release_dir / "seats.csv"
     orig_seats = seats_csv.read_text(encoding="utf-8")
     seats_csv.write_text(
@@ -261,6 +267,20 @@ def test_parity_checks_fail_when_any_gap_direct_vote_note_or_seat_field_is_dropp
     )
     with pytest.raises(AssertionError):
         _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=ars)
+    seats_csv.write_text(orig_seats, encoding="utf-8")
+    for col in ("seats", "direct_seats", "women", "men", "regular_seats", "awarded_seats"):
+        seat_rows = _read_csv(seats_csv)
+        with seats_csv.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(seat_rows[0]))
+            writer.writeheader()
+            for row in seat_rows:
+                if row["election_slug"] == "gemeinderatswahl-2016" and row[col]:
+                    writer.writerow({**row, col: ""})
+                else:
+                    writer.writerow(row)
+        with pytest.raises((AssertionError, ValueError)):
+            _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=ars)
+        seats_csv.write_text(orig_seats, encoding="utf-8")
     seats_csv.write_text(
         "\n".join(line for line in orig_seats.splitlines() if "gemeinderatswahl-2016" not in line)
         + "\n",
