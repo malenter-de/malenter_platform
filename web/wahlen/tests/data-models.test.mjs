@@ -8,6 +8,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { dataDe } from "../src/copy/data-de.ts";
+import { dataEn } from "../src/copy/data-en.ts";
 import { buildDataGuideModel, renderLlmsTxt } from "../src/lib/data-models.ts";
 import { extractElectionNotes, hasSummedValidVotes } from "../src/lib/election-notes.ts";
 import { formatBytes } from "../src/lib/format.ts";
@@ -412,6 +414,39 @@ test("M2/L1/L3: method page avoids narrow rounding bounds, unbuilt election-nigh
 			postalText,
 			/Briefwahlbezirk|postal district|Urnenanteil|ballot-box share|Vergleichswert|yardstick/i,
 			`${locale}: pooled-postal sentences must be absent when no election pools postal votes`,
+		);
+	}
+});
+
+test("every released CSV file has a plain-language DE and EN description and datapackage omits a stale table count", async () => {
+	const specFiles = [
+		path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/_release_spec.py"),
+		path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/_release_extra_spec.py"),
+	];
+	const csvFiles = new Set();
+	for (const specPath of specFiles) {
+		const src = await readFile(specPath, "utf8");
+		for (const match of src.matchAll(/file="([a-z0-9_]+\.csv)"/g)) {
+			csvFiles.add(match[1]);
+		}
+	}
+	assert.ok(csvFiles.size >= 23, `Expected at least 23 release CSVs, found ${csvFiles.size}`);
+	for (const [locale, copyObj] of [
+		["de", dataDe],
+		["en", dataEn],
+	]) {
+		for (const csvName of csvFiles) {
+			const desc = copyObj.fileDescriptions[csvName];
+			assert.ok(
+				typeof desc === "string" && desc.trim().length > 0,
+				`${locale}: missing fileDescriptions entry for ${csvName}`,
+			);
+		}
+		const dpDesc = copyObj.fileDescriptions["datapackage.json"] ?? "";
+		assert.doesNotMatch(
+			dpDesc,
+			/\b(vierzehn|fourteen)\b/i,
+			`${locale}: datapackage.json description must not hardcode a stale CSV count`,
 		);
 	}
 });

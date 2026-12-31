@@ -8,6 +8,18 @@ Knows no municipality.
 from __future__ import annotations
 
 from malenter.release import ReleaseTableExport, TableReference
+from wahlen._release_extra_spec import (
+    COUNCIL_CHANGE_COLUMNS,
+    COUNCIL_EARLIER_COLUMNS,
+    COUNCIL_ELSEWHERE_COLUMNS,
+    DIRECT_VOTE_COLUMNS,
+    DIRECT_VOTE_COUNT_COLUMNS,
+    DIRECT_VOTE_OPTION_COLUMNS,
+    DIRECT_VOTE_RESULT_COLUMNS,
+    DIRECT_VOTE_RULE_COLUMNS,
+    ELECTION_NOTE_COLUMNS,
+    EXTRA_RELEASE_EXPORTS,
+)
 from wahlen._release_norm import (
     norm_check,
     norm_council,
@@ -42,6 +54,10 @@ ELECTION_COLUMNS: tuple[str, ...] = (
     "primary_source_id",
     "note_de",
     "note_en",
+    "places_unresolved_reason_de",
+    "places_unresolved_reason_en",
+    "references_reason_de",
+    "references_reason_en",
 )
 OPTION_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -124,6 +140,7 @@ SEAT_COLUMNS: tuple[str, ...] = (
     "direct_seats",
     "women",
     "men",
+    "source_url",
 )
 GAP_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -134,6 +151,7 @@ GAP_COLUMNS: tuple[str, ...] = (
     "missing",
     "note_de",
     "note_en",
+    "contest",
 )
 DATE_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -183,6 +201,8 @@ SOURCE_COLUMNS: tuple[str, ...] = (
     "result_status",
     "reader",
     "load_version",
+    "note_de",
+    "note_en",
 )
 CHECK_COLUMNS: tuple[str, ...] = (
     "ars",
@@ -213,6 +233,8 @@ REFERENCE_TURNOUT_COLUMNS: tuple[str, ...] = (
     "valid",
     "source_id",
     "sha256",
+    "reason_de",
+    "reason_en",
 )
 REFERENCE_COLUMNS: tuple[str, ...] = (
     "area_key",
@@ -227,7 +249,7 @@ REFERENCE_COLUMNS: tuple[str, ...] = (
     "votes",
 )
 
-RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
+_BASE_RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
     ReleaseTableExport(
         name="elections",
         table_spec_file="published.wahlen_election.yaml",
@@ -453,12 +475,23 @@ RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
     ),
 )
 
+RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (*_BASE_RELEASE_EXPORTS, *EXTRA_RELEASE_EXPORTS)
+
 __all__ = [
     "CHECK_COLUMNS",
+    "COUNCIL_CHANGE_COLUMNS",
     "COUNCIL_COLUMNS",
+    "COUNCIL_EARLIER_COLUMNS",
+    "COUNCIL_ELSEWHERE_COLUMNS",
     "DATASET_ID",
     "DATE_COLUMNS",
+    "DIRECT_VOTE_COLUMNS",
+    "DIRECT_VOTE_COUNT_COLUMNS",
+    "DIRECT_VOTE_OPTION_COLUMNS",
+    "DIRECT_VOTE_RESULT_COLUMNS",
+    "DIRECT_VOTE_RULE_COLUMNS",
     "ELECTION_COLUMNS",
+    "ELECTION_NOTE_COLUMNS",
     "GAP_COLUMNS",
     "OPTION_COLUMNS",
     "PLACE_COLUMNS",

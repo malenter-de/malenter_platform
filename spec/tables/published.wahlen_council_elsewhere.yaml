@@ -1,0 +1,26 @@
+table: published.wahlen_council_elsewhere
+description: >-
+  Official seat-distribution link for another level of representation read from
+  `council.toml`.
+primary_key: [release_id, ars, level]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: level
+    type: text
+    description: Level of representation linked.
+    codes: [district, state, federal, european]
+  - name: title_de
+    type: text
+    description: German name of the body.
+  - name: title_en
+    type: text
+    description: English name of the body.
+  - name: url
+    type: text
+    description: Official page URL showing the body's seat distribution.

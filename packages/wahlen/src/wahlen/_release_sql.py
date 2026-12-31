@@ -6,9 +6,18 @@ from typing import LiteralString, cast
 
 from wahlen._release_spec import (
     CHECK_COLUMNS,
+    COUNCIL_CHANGE_COLUMNS,
     COUNCIL_COLUMNS,
+    COUNCIL_EARLIER_COLUMNS,
+    COUNCIL_ELSEWHERE_COLUMNS,
     DATE_COLUMNS,
+    DIRECT_VOTE_COLUMNS,
+    DIRECT_VOTE_COUNT_COLUMNS,
+    DIRECT_VOTE_OPTION_COLUMNS,
+    DIRECT_VOTE_RESULT_COLUMNS,
+    DIRECT_VOTE_RULE_COLUMNS,
     ELECTION_COLUMNS,
+    ELECTION_NOTE_COLUMNS,
     GAP_COLUMNS,
     OPTION_COLUMNS,
     PLACE_COLUMNS,
@@ -171,6 +180,15 @@ INSERT_SOURCE_SQL = _insert_sql("wahlen_source", SOURCE_COLUMNS)
 INSERT_CHECK_SQL = _insert_sql("wahlen_check", CHECK_COLUMNS)
 INSERT_REFERENCE_TURNOUT_SQL = _insert_sql("wahlen_reference_turnout", REFERENCE_TURNOUT_COLUMNS)
 INSERT_REFERENCE_SQL = _insert_sql("wahlen_reference", REFERENCE_COLUMNS)
+INSERT_DIRECT_VOTE_SQL = _insert_sql("wahlen_direct_vote", DIRECT_VOTE_COLUMNS)
+INSERT_DIRECT_VOTE_OPTION_SQL = _insert_sql("wahlen_direct_vote_option", DIRECT_VOTE_OPTION_COLUMNS)
+INSERT_DIRECT_VOTE_RESULT_SQL = _insert_sql("wahlen_direct_vote_result", DIRECT_VOTE_RESULT_COLUMNS)
+INSERT_DIRECT_VOTE_COUNT_SQL = _insert_sql("wahlen_direct_vote_count", DIRECT_VOTE_COUNT_COLUMNS)
+INSERT_DIRECT_VOTE_RULE_SQL = _insert_sql("wahlen_direct_vote_rule", DIRECT_VOTE_RULE_COLUMNS)
+INSERT_COUNCIL_EARLIER_SQL = _insert_sql("wahlen_council_earlier", COUNCIL_EARLIER_COLUMNS)
+INSERT_COUNCIL_CHANGE_SQL = _insert_sql("wahlen_council_change", COUNCIL_CHANGE_COLUMNS)
+INSERT_COUNCIL_ELSEWHERE_SQL = _insert_sql("wahlen_council_elsewhere", COUNCIL_ELSEWHERE_COLUMNS)
+INSERT_ELECTION_NOTE_SQL = _insert_sql("wahlen_election_note", ELECTION_NOTE_COLUMNS)
 
 SELECT_PUB_ELECTION_SQL = _select_pub_sql("wahlen_election", ELECTION_COLUMNS)
 SELECT_PUB_OPTION_SQL = _select_pub_sql("wahlen_option", OPTION_COLUMNS)
@@ -188,3 +206,22 @@ SELECT_PUB_REFERENCE_TURNOUT_SQL = _select_pub_sql(
     "wahlen_reference_turnout", REFERENCE_TURNOUT_COLUMNS
 )
 SELECT_PUB_REFERENCE_SQL = _select_pub_sql("wahlen_reference", REFERENCE_COLUMNS)
+SELECT_PUB_DIRECT_VOTE_SQL = _select_pub_sql("wahlen_direct_vote", DIRECT_VOTE_COLUMNS)
+SELECT_PUB_DIRECT_VOTE_OPTION_SQL = _select_pub_sql(
+    "wahlen_direct_vote_option", DIRECT_VOTE_OPTION_COLUMNS
+)
+SELECT_PUB_DIRECT_VOTE_RESULT_SQL = _select_pub_sql(
+    "wahlen_direct_vote_result", DIRECT_VOTE_RESULT_COLUMNS
+)
+SELECT_PUB_DIRECT_VOTE_COUNT_SQL = _select_pub_sql(
+    "wahlen_direct_vote_count", DIRECT_VOTE_COUNT_COLUMNS
+)
+SELECT_PUB_DIRECT_VOTE_RULE_SQL = _select_pub_sql(
+    "wahlen_direct_vote_rule", DIRECT_VOTE_RULE_COLUMNS
+)
+SELECT_PUB_COUNCIL_EARLIER_SQL = _select_pub_sql("wahlen_council_earlier", COUNCIL_EARLIER_COLUMNS)
+SELECT_PUB_COUNCIL_CHANGE_SQL = _select_pub_sql("wahlen_council_change", COUNCIL_CHANGE_COLUMNS)
+SELECT_PUB_COUNCIL_ELSEWHERE_SQL = _select_pub_sql(
+    "wahlen_council_elsewhere", COUNCIL_ELSEWHERE_COLUMNS
+)
+SELECT_PUB_ELECTION_NOTE_SQL = _select_pub_sql("wahlen_election_note", ELECTION_NOTE_COLUMNS)

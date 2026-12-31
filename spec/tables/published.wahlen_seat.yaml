@@ -1,10 +1,16 @@
 # Sources of rows: printed seat tables loaded from an election's own result
-# files, plus election-day seat rows backfilled at release time from the
-# instance's checked `council.toml` (`[[election_group]]`, unchanged `[[group]]`,
-# or `[[earlier]]`) when a municipal election file prints votes without seats
-# (leaving `unit_key` null; release stops if a council group matches no active
-# ballot option). The `description` fields below match migration 0037's
-# `COMMENT ON` statements verbatim.
+# file (or an agreeing second source, when every printed seat group maps to an
+# active ballot option — a second-source seat table with a pooled sum group such
+# as "Wählergruppen" is not written to seats.csv so no partial total is emitted;
+# those seats appear in council_earlier.csv only for a term before the current
+# council of an instance with council.toml, and otherwise only in the frozen
+# JSON answer api/v1/elections/<ars>/elections/<slug>.json), plus election-day
+# seat rows backfilled at release time from the instance's checked
+# `council.toml` (`[[election_group]]`, unchanged `[[group]]`, or `[[earlier]]`)
+# when a municipal election file prints votes without seats (leaving `unit_key`
+# null; release stops if a `council.toml` group matches no active ballot
+# option). The `description` fields below match migrations 0037 and 0046
+# verbatim.
 table: published.wahlen_seat
 description: >-
   Official seat allocation per election, contest and option in a released
@@ -71,3 +77,7 @@ columns:
     nullable: true
     description: Seats held by men as printed; null when unstated.
     unit: seat
+  - name: source_url
+    type: text
+    nullable: true
+    description: Official election notice or council URL when seats were backfilled from `council.toml`; null when seats came from an election result file (primary or agreeing second source) or for releases written before migration 0046.

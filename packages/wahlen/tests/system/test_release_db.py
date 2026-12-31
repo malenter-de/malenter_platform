@@ -50,6 +50,19 @@ PUBLISHED_WAHLEN_TABLES = (
     "wahlen_source",
     "wahlen_check",
 )
+OPTIONAL_PUBLISHED_WAHLEN_TABLES = (
+    "wahlen_reference_turnout",
+    "wahlen_reference",
+    "wahlen_direct_vote",
+    "wahlen_direct_vote_option",
+    "wahlen_direct_vote_result",
+    "wahlen_direct_vote_count",
+    "wahlen_direct_vote_rule",
+    "wahlen_council_earlier",
+    "wahlen_council_change",
+    "wahlen_council_elsewhere",
+    "wahlen_election_note",
+)
 
 
 def _load_helper(name: str, filename: str) -> Any:
@@ -64,6 +77,8 @@ def _load_helper(name: str, filename: str) -> Any:
 
 _FIX = _load_helper("_db_m2_fixture", "release_m2_fixture.py")
 _EXP = _load_helper("_db_release_expected_rows", "release_expected_rows.py")
+_PARITY_FIX = _load_helper("_db_parity_fixture", "release_parity_fixture.py")
+_PARITY = _load_helper("_db_parity_checks", "release_parity.py")
 
 
 def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
@@ -103,15 +118,21 @@ def test_db_release_invented_municipality_full_folder_and_api_equals_file_freeze
         assert res.out_dir == out_root / "wahlen" / "2026-12-26.1"
         release_dir = res.out_dir
 
-        # Role contract: malenter_api reads all 12 tables; malenter_loader is refused.
+        # Role contract: malenter_api reads all published wahlen tables; malenter_loader is refused.
         with conn.transaction(), conn.cursor() as cur:
             cur.execute("SET LOCAL ROLE malenter_api")
-            for tbl in PUBLISHED_WAHLEN_TABLES:
+            for tbl, exp in zip(
+                (*PUBLISHED_WAHLEN_TABLES, *OPTIONAL_PUBLISHED_WAHLEN_TABLES),
+                RELEASE_EXPORTS,
+                strict=True,
+            ):
                 row = cur.execute(
                     f"SELECT count(*) FROM published.{tbl} WHERE release_id = %s",
                     (res.release_id,),
                 ).fetchone()
-                assert row is not None and int(row[0]) >= 1
+                assert row is not None and int(row[0]) == res.row_counts[exp.name]
+                if tbl in PUBLISHED_WAHLEN_TABLES:
+                    assert int(row[0]) >= 1
         with (
             pytest.raises(psycopg.errors.InsufficientPrivilege),
             conn.transaction(),
@@ -316,3 +337,59 @@ def test_db_release_preserves_printed_share_and_negative_note(
         )
     assert res.out_dir is not None
     _EXP.assert_share_and_negative_rows(res.out_dir, ars=invented_municipality.ars)
+
+
+@pytest.mark.timeout(60)
+def test_db_release_populates_all_published_tables_and_matches_api(
+    database_url: str,
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """Rich PostgreSQL release inserts non-empty rows through all 23 published tables and CHECKs."""
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        _PARITY_FIX.prepare_and_load_rich_parity_instance(
+            conn,
+            invented_municipality,
+            register_fn=lambda: register_datasets(
+                conn, load_instance(invented_municipality.instance_dir)
+            ),
+        )
+        inst = load_instance(invented_municipality.instance_dir)
+        res = release(
+            conn,
+            inst,
+            released_by="db-parity-test",
+            out_dir=tmp_path / "out",
+            released_at=datetime(2026, 12, 26, 13, 0, 0, tzinfo=UTC),
+        )
+        assert res.out_dir is not None
+        release_dir = res.out_dir
+
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_api")
+            for tbl in (*PUBLISHED_WAHLEN_TABLES, *OPTIONAL_PUBLISHED_WAHLEN_TABLES):
+                row = cur.execute(
+                    f"SELECT count(*) FROM published.{tbl} WHERE release_id = %s",
+                    (res.release_id,),
+                ).fetchone()
+                assert row is not None and int(row[0]) >= 1, (
+                    f"published.{tbl} must have >= 1 row in rich PostgreSQL release"
+                )
+        with (
+            pytest.raises(psycopg.errors.InsufficientPrivilege),
+            conn.transaction(),
+            conn.cursor() as cur,
+        ):
+            cur.execute("SET LOCAL ROLE malenter_loader")
+            cur.execute("SELECT 1 FROM published.wahlen_direct_vote LIMIT 1")
+
+        _PARITY.assert_gaps_api_matches_csv(release_dir, ars=invented_municipality.ars)
+        _PARITY.assert_direct_votes_api_matches_csv(release_dir, ars=invented_municipality.ars)
+        _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=invented_municipality.ars)
+
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_owner")
+            cur.execute(
+                "UPDATE published.wahlen_direct_vote SET scope = NULL WHERE kind <> 'petition'"
+            )

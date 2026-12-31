@@ -42,8 +42,28 @@ export const dataDe = {
 		"sources.csv":
 			"Jede eingelesene amtliche Originaldatei mit Herausgeber, Adresse, SHA-256-Prüfsumme, Abrufdatum und Lizenz.",
 		"checks.csv": "Alle rechnerischen Prüfungen und Zweitquellen-Abgleiche je Wahl und Quelldatei.",
+		"reference_turnout.csv":
+			"Wahlbeteiligung und Stimmzahlen der übergeordneten Vergleichsgebiete (Bund und Land) je Wahl und Zählgrundlage.",
+		"references.csv":
+			"Amtliche Stimmenzahlen je Partei oder Bündnis in den übergeordneten Vergleichsgebieten (Bund und Land).",
+		"direct_votes.csv":
+			"Alle dokumentierten Bürger- und Volksentscheide sowie nicht zugelassene Bürgerbegehren mit Datum, Status und Quelle.",
+		"direct_vote_options.csv":
+			"Die Abstimmungsmöglichkeiten und Fragen der dokumentierten Bürger- und Volksentscheide.",
+		"direct_vote_results.csv":
+			"Amtliche Wahlbeteiligung und Quellenangaben der Bürger- und Volksentscheide je ausgezähltem Gebiet.",
+		"direct_vote_counts.csv":
+			"Stimmenzahlen je Abstimmungsmöglichkeit und Gebiet für die dokumentierten Bürger- und Volksentscheide.",
+		"direct_vote_rules.csv":
+			"Verfahrensschritte und Rechtsgrundlagen für Bürger- und Volksentscheide mit amtlichen Quellen.",
+		"council_earlier.csv":
+			"Sitzverteilungen früherer Gemeindevertretungen aus früheren Wahlen und geprüften Bekanntmachungen.",
+		"council_changes.csv":
+			"Sitzwechsel in der laufenden Gemeindevertretung seit dem Wahltag ohne Namen früherer Mitglieder.",
+		"council_elsewhere.csv": "Amtliche Links zu den Sitzverteilungen auf Kreis-, Landes-, Bundes- und Europaebene.",
+		"election_notes.csv": "Redaktionelle und methodische Hinweise zu einzelnen Wahlen auf Deutsch und Englisch.",
 		"datapackage.json":
-			"Maschinenlesbare Beschreibung aller vierzehn CSV-Tabellen mit Spalten, Einheiten und Codes (Frictionless).",
+			"Maschinenlesbare Beschreibung aller CSV-Tabellen dieser Veröffentlichung mit Spalten, Einheiten und Codes (Frictionless).",
 		"manifest.json":
 			"Verzeichnis dieser Veröffentlichung mit Version, Quellenübersicht sowie Größe und SHA-256 jeder Datei.",
 		"LICENSE.txt":

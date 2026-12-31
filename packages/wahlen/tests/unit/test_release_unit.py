@@ -38,24 +38,12 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 SPEC_TABLES_DIR = REPO_ROOT / "spec" / "tables"
 
 EXPECTED_DATA_FILES = frozenset(
-    {
-        "elections.csv",
-        "options.csv",
-        "places.csv",
-        "units.csv",
-        "turnout.csv",
-        "turnout.parquet",
-        "votes.csv",
-        "votes.parquet",
-        "seats.csv",
-        "gaps.csv",
-        "dates.csv",
-        "council.csv",
-        "sources.csv",
-        "checks.csv",
-        "reference_turnout.csv",
-        "references.csv",
-    }
+    {"elections.csv", "options.csv", "places.csv", "units.csv", "turnout.csv", "turnout.parquet"}
+    | {"votes.csv", "votes.parquet", "seats.csv", "gaps.csv", "dates.csv", "council.csv"}
+    | {"sources.csv", "checks.csv", "reference_turnout.csv", "references.csv", "direct_votes.csv"}
+    | {"direct_vote_options.csv", "direct_vote_results.csv", "direct_vote_counts.csv"}
+    | {"direct_vote_rules.csv", "council_earlier.csv", "council_changes.csv"}
+    | {"council_elsewhere.csv", "election_notes.csv"}
 )
 EXPECTED_TOP_FILES = EXPECTED_DATA_FILES | {"LICENSE.txt", "datapackage.json", "manifest.json"}
 
