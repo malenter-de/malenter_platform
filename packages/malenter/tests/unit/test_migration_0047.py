@@ -87,19 +87,19 @@ def test_migration_0047_backfill_extracts_pre_0047_note_fields() -> None:
 
     assert backfill(
         "merged_ballot_box",
-        "Ballot box 001 (code 12) was counted in 002 (010550028028)",
-    ) == ("010550028028", "002", None, None)
+        "Ballot box 001 (code 12) was counted in 002 (990770042042)",
+    ) == ("990770042042", "002", None, None)
     assert backfill(
         "merged_ballot_box",
         "Ballot box 001 (code 12) was counted elsewhere",
     ) == (None, None, None, None)
     assert backfill(
         "merged_ballot_box",
-        "Polling district 001 (010550028028) was counted in 002 / 010550028028",
-    ) == ("010550028028", "002", None, None)
+        "Polling district 001 (990770042042) was counted in 002 / 990770042042",
+    ) == ("990770042042", "002", None, None)
     assert backfill(
         "merged_ballot_box",
-        "Polling district 001 (010550028028) was counted in 002",
+        "Polling district 001 (990770042042) was counted in 002",
     ) == (None, "002", None, None)
     assert backfill(
         "ballots_voters_mismatch",

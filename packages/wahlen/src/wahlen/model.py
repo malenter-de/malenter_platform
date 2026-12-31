@@ -306,5 +306,8 @@ from wahlen._model_convert import (  # noqa: E402
     ReadingLike as ReadingLike,
 )
 from wahlen._model_convert import (  # noqa: E402
+    _convert_unit as _convert_unit,
+)
+from wahlen._model_convert import (  # noqa: E402
     reading_to_election_input as reading_to_election_input,
 )
