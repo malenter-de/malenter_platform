@@ -1,0 +1,134 @@
+// Round-4 review reproduction and regression tests (M1).
+// Verifies that long single-word ("Wählergemeinschaft") and 12-character spaced
+// ("FREIE WÄHLER") party names at line ends wrap/hyphenate inside their card
+// without widening the page or overlapping neighbours at 320, 360, 390 px and
+// in print media across Start, History, and Place pages.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { findHeadlessChrome, launchCdpBrowser, startStaticServer } from "./helpers/chrome.mjs";
+
+const chromeBin = findHeadlessChrome();
+
+function renameTwoActiveParties(seriesList) {
+	const active = seriesList.filter(
+		(s) => s.contest === "second_vote" && !s.folded && s.latest_presence !== "ended_or_absent",
+	);
+	// Rename two neighbouring active parties to a long single word and a 12-char spaced name.
+	if (active[2]) {
+		active[2].party.short_name = "Wählergemeinschaft";
+		active[2].party.name = "Wählergemeinschaft Erlenhagen";
+	}
+	if (active[3]) {
+		active[3].party.short_name = "FREIE WÄHLER";
+		active[3].party.name = "FREIE WÄHLER";
+	}
+}
+
+let tmpBase = "";
+let server = null;
+let browser = null;
+
+before(async () => {
+	if (!chromeBin) return;
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	tmpBase = await mkdtemp(path.join(astroCache, "test-r4-m1-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	await cp(fixtureApiDir, apiDir, { recursive: true });
+	await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+
+	const fedPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+	const fed = JSON.parse(await readFile(fedPath, "utf8"));
+	renameTwoActiveParties(fed.series);
+	await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
+
+	const placePath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
+	const place = JSON.parse(await readFile(placePath, "utf8"));
+	const placeFed = place.kinds.find((k) => k.kind === "federal");
+	if (placeFed) renameTwoActiveParties(placeFed.series);
+	await writeFile(placePath, JSON.stringify(place, null, 2), "utf8");
+
+	const res = runWahlenBuild(apiDir, outDir);
+	assert.equal(res.status, 0, `round4 M1 build failed:\n${res.stdout}\n${res.stderr}`);
+	server = await startStaticServer(outDir);
+	browser = await launchCdpBrowser(chromeBin);
+});
+
+after(async () => {
+	await browser?.close();
+	await server?.close();
+	if (tmpBase) await rm(tmpBase, { recursive: true, force: true });
+});
+
+async function measureEndLabels(route, label) {
+	await browser.goto(`${server.origin}${route}`);
+	const m = await browser.eval(`(() => {
+		const root = document.querySelector("[data-years-picture]");
+		const card = root?.closest(".chart-card, .home-trend-card") ?? root;
+		const cardRect = card.getBoundingClientRect();
+		const ends = [...root.querySelectorAll(".yp-end")]
+			.filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
+			.map((el) => {
+				const range = document.createRange();
+				range.selectNodeContents(el);
+				const rr = range.getBoundingClientRect();
+				const br = el.getBoundingClientRect();
+				return {
+					text: el.textContent.trim(),
+					rangeRight: Math.round(rr.right * 10) / 10,
+					box: { top: br.top, bottom: br.bottom, left: br.left, right: br.right },
+				};
+			});
+		const escaped = ends.filter((e) => e.rangeRight > cardRect.right + 1);
+		const overlaps = [];
+		for (let i = 0; i < ends.length; i++) {
+			for (let j = i + 1; j < ends.length; j++) {
+				const a = ends[i].box;
+				const b = ends[j].box;
+				if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+					overlaps.push([ends[i].text, ends[j].text]);
+				}
+			}
+		}
+		return {
+			sw: document.documentElement.scrollWidth,
+			cw: document.documentElement.clientWidth,
+			cardRight: Math.round(cardRect.right * 10) / 10,
+			names: ends.map((e) => e.text),
+			escaped: escaped.map((e) => ({ text: e.text, rangeRight: e.rangeRight, cardRight: Math.round(cardRect.right * 10) / 10 })),
+			overlaps,
+		};
+	})()`);
+	assert.ok(m.names.includes("Wählergemeinschaft"), `${label}: expected Wählergemeinschaft in end labels (${m.names})`);
+	assert.ok(m.names.includes("FREIE WÄHLER"), `${label}: expected FREIE WÄHLER in end labels (${m.names})`);
+	assert.ok(m.sw <= m.cw, `${label}: page overflows horizontally (${m.sw} > ${m.cw})`);
+	assert.deepEqual(m.escaped, [], `${label}: end-label text range escaped card: ${JSON.stringify(m.escaped)}`);
+	assert.deepEqual(m.overlaps, [], `${label}: wrapped end labels overlap neighbours: ${JSON.stringify(m.overlaps)}`);
+}
+
+test("round4 M1: Wählergemeinschaft and FREIE WÄHLER stay inside card without overflow or overlap at 320, 360, 390 px and in print", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	const routes = ["/", "/verlauf/bundestag/", "/ort/oberdorf/"];
+
+	for (const width of [320, 360, 390]) {
+		await browser.setViewport(width, 900);
+		for (const route of routes) {
+			await measureEndLabels(route, `${route} @ ${width}px`);
+		}
+	}
+
+	await browser.setViewport(720, 900);
+	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+	try {
+		for (const route of routes) {
+			await measureEndLabels(route, `${route} (print)`);
+		}
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "" });
+	}
+});
