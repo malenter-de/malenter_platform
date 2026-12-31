@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -22,6 +23,8 @@ from wahlen.answers_records import split_coming_elections
 from wahlen.council import CouncilConfig
 from wahlen.model import GapDef
 from wahlen.records import ComingConfig, ComingElection
+
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -483,7 +486,10 @@ def build_council_backfilled_seat_rows(
                     pos_by_name[lbl] = None
                 else:
                     pos_by_name[lbl] = opt.option.position
+        from_council_toml = pe.seats.source_url is not None
         seen_pos: set[int] = set()
+        election_rows: list[tuple[Any, ...]] = []
+        omitted = False
         for group in pe.seats.groups:
             pos = (
                 pos_by_party.get(group.party_key)
@@ -491,18 +497,30 @@ def build_council_backfilled_seat_rows(
                 else pos_by_name.get(group.name.strip().casefold())
             )
             if pos is None:
+                if not from_council_toml:
+                    _LOG.warning(
+                        "Omitting second-source seat rows in seats.csv for %r: "
+                        "second-source seat group %r matches no single active ballot option "
+                        "(for example a pooled sum group); council-level seats remain in "
+                        "council_earlier.csv.",
+                        slug,
+                        group.name,
+                    )
+                    omitted = True
+                    break
                 raise ReleaseError(
-                    f"Cannot write seats.csv for {slug!r}: council group {group.name!r} "
+                    f"Cannot write seats.csv for {slug!r}: council.toml group {group.name!r} "
                     "matches no active ballot option; name the ballot option or set 'party' "
                     "in council.toml."
                 )
             if pos in seen_pos:
+                origin = "council.toml group" if from_council_toml else "second-source seat group"
                 raise ReleaseError(
-                    f"Cannot write seats.csv for {slug!r}: council group {group.name!r} "
+                    f"Cannot write seats.csv for {slug!r}: {origin} {group.name!r} "
                     f"duplicates ballot option position {pos} already matched by another group."
                 )
             seen_pos.add(pos)
-            rows.append(
+            election_rows.append(
                 (
                     release_id,
                     ars,
@@ -520,4 +538,6 @@ def build_council_backfilled_seat_rows(
                     pe.seats.source_url,
                 )
             )
+        if not omitted:
+            rows.extend(election_rows)
     return rows

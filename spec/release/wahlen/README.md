@@ -220,7 +220,7 @@ One row per unit, contest and option. Key: `(ars, election_slug, unit_key, conte
 ### `seats.csv` ([`published.wahlen_seat.yaml`](../../tables/published.wahlen_seat.yaml))
 
 One row per election, contest and option carrying seats. Key: `(ars, election_slug, contest_kind, contest_position, option_position)`. Order: same as key.
-Rows come from the election's own result file (or an agreeing second source) when it prints a seat table, or from the instance's checked `council.toml` (`[[election_group]]`, unchanged `[[group]]`, or `[[earlier]]`) when a municipal election file prints votes without seats; release stops if any council group matches no active ballot option.
+Rows come from the election's own result file (or an agreeing second source when every seat group maps to a single active ballot option — a second-source seat table containing a pooled sum group such as `Wählergruppen` is omitted from `seats.csv` with a warning rather than writing partial totals, while remaining in `council_earlier.csv`), or from the instance's checked `council.toml` (`[[election_group]]`, unchanged `[[group]]`, or `[[earlier]]`) when a municipal election file prints votes without seats; release stops if a `council.toml` group matches no active ballot option.
 
 | Column | Type | Unit | Meaning (empty = null) |
 |---|---|---|---|

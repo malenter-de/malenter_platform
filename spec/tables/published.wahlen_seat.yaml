@@ -1,10 +1,13 @@
 # Sources of rows: printed seat tables loaded from an election's own result
-# files, plus election-day seat rows backfilled at release time from the
-# instance's checked `council.toml` (`[[election_group]]`, unchanged `[[group]]`,
-# or `[[earlier]]`) when a municipal election file prints votes without seats
-# (leaving `unit_key` null; release stops if a council group matches no active
-# ballot option). The `description` fields below match migration 0037's
-# `COMMENT ON` statements verbatim.
+# file (or an agreeing second source, when every printed seat group maps to an
+# active ballot option — a second-source seat table with a pooled sum group such
+# as "Wählergruppen" is omitted from seats.csv so no partial total is written,
+# while remaining in council_earlier.csv), plus election-day seat rows
+# backfilled at release time from the instance's checked `council.toml`
+# (`[[election_group]]`, unchanged `[[group]]`, or `[[earlier]]`) when a
+# municipal election file prints votes without seats (leaving `unit_key` null;
+# release stops if a `council.toml` group matches no active ballot option). The
+# `description` fields below match migrations 0037 and 0046 verbatim.
 table: published.wahlen_seat
 description: >-
   Official seat allocation per election, contest and option in a released
