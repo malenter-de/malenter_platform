@@ -420,8 +420,18 @@ def verify_loaded_matches_instance(
             )
             got_party = stored_opts.get(opt_key, (None, None, None, None, None))
             if got_party != exp_party:
+                diffs = [
+                    f"{field_name} {got_val!r} != {exp_val!r}"
+                    for field_name, got_val, exp_val in zip(
+                        ("key", "name", "short_name", "kind", "successor_of"),
+                        got_party,
+                        exp_party,
+                        strict=True,
+                    )
+                    if got_val != exp_val
+                ]
                 raise ReleaseError(
                     f"Election {inp.slug!r} option {opt_key} stored party {got_party[0]!r} "
-                    f"disagrees with current parties.toml ({exp_party[0]!r}); "
+                    f"disagrees with current parties.toml ({', '.join(diffs)}); "
                     f"reload {inp.slug!r} before releasing."
                 )
