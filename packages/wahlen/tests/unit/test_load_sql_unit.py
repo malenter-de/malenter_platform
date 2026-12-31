@@ -15,10 +15,10 @@ import yaml
 
 from malenter.load import LoadError
 from wahlen._db_read_load import _format_printed_share
+from wahlen._load_checks import run_checked
 from wahlen._load_db import _place_comparability, _seat_totals_by_contest, write_checks_to_db
 from wahlen._load_meta import _order_parties_for_fk
 from wahlen.checks import AcceptedCheck, CheckResult
-from wahlen.load import _run_checked
 from wahlen.model import BilingualText
 from wahlen.parties import PartyIdentity, build_party_registry
 
@@ -165,7 +165,7 @@ def test_loader_helpers_and_error_sentences(invented_municipality: Any) -> None:
         units=(*bundle.referendum_primary.units[:2], bad_unit),
     )
     with pytest.raises(LoadError) as exc_info:
-        _run_checked(bad_ref, filename="ref24.xlsx", cfg=bundle.cfg)
+        run_checked(bad_ref, filename="ref24.xlsx", cfg=bundle.cfg)
     msg = str(exc_info.value)
     assert "ref24.xlsx" in msg and "003" in msg and "777" in msg
 

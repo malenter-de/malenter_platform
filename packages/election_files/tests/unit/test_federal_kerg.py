@@ -181,51 +181,75 @@ def test_refuses_wrong_declared_encoding_and_undecodable_umlauts(tmp_path: Path)
         total_federal_kerg_zip(zp, member="broken.csv")
 
 
-def test_refuses_unknown_header_missing_or_duplicate_999_bad_sum_and_unnamed_party(
+@pytest.mark.parametrize(
+    ("case_id", "csv_text", "enc", "exc_type", "match"),
+    [
+        (
+            "unknown_structural_header",
+            _EW_SINGLE_ROW.replace("Text;", "Text;Unbekannt;")
+            .replace("Nordstadt;", "Nordstadt;x;")
+            .replace("ohne Berlin;", "ohne Berlin;x;"),
+            "iso-8859-1",
+            UnknownColumnError,
+            "Unbekannt",
+        ),
+        (
+            "unknown_sub_header",
+            _BTW_TWO_ROW.replace("Zweitstimmen;Erststimmen", "Drittstimmen;Erststimmen", 1),
+            "cp1252",
+            UnknownColumnError,
+            "Drittstimmen",
+        ),
+        (
+            "missing_area_key_999",
+            "\n".join(line for line in _EW_SINGLE_ROW.splitlines() if not line.startswith("999;")),
+            "iso-8859-1",
+            ElectionFileError,
+            "not found",
+        ),
+        (
+            "duplicate_area_key_999",
+            _EW_SINGLE_ROW + "999;Bundesgebiet ohne Berlin;1000;600;10;590;300;240;50\n",
+            "iso-8859-1",
+            ElectionFileError,
+            "appears 2 times",
+        ),
+        (
+            "option_sum_mismatch",
+            _EW_SINGLE_ROW.replace("300;240;50", "300;240;51"),
+            "iso-8859-1",
+            ElectionFileError,
+            "add up to 591, expected valid votes 590",
+        ),
+        (
+            "unnamed_party_single_row",
+            _EW_SINGLE_ROW.replace(";ÖKO", ";"),
+            "iso-8859-1",
+            ElectionFileError,
+            "unnamed column",
+        ),
+        (
+            "unnamed_party_two_row",
+            _BTW_TWO_ROW.replace(";CVP;", ";;"),
+            "cp1252",
+            ElectionFileError,
+            "has no name",
+        ),
+    ],
+)
+def test_refuses_structural_defect(
     tmp_path: Path,
+    case_id: str,
+    csv_text: str,
+    enc: str,
+    exc_type: type[Exception],
+    match: str,
 ) -> None:
-    """Every required structural refusal fires with a clear error."""
-    unknown_structural = (
-        _EW_SINGLE_ROW.replace("Text;", "Text;Unbekannt;")
-        .replace("Nordstadt;", "Nordstadt;x;")
-        .replace("ohne Berlin;", "ohne Berlin;x;")
-    )
-    unknown_sub = _BTW_TWO_ROW.replace("Zweitstimmen;Erststimmen", "Drittstimmen;Erststimmen", 1)
-    missing_999 = "\n".join(
-        line for line in _EW_SINGLE_ROW.splitlines() if not line.startswith("999;")
-    )
-    duplicate_999 = _EW_SINGLE_ROW + "999;Bundesgebiet ohne Berlin;1000;600;10;590;300;240;50\n"
-    bad_sum = _EW_SINGLE_ROW.replace("300;240;50", "300;240;51")
-    unnamed_party = _EW_SINGLE_ROW.replace(";ÖKO", ";")
-    unnamed_btw = _BTW_TWO_ROW.replace(";CVP;", ";;")
-
-    zp = _make_zip(
-        tmp_path / "errors.zip",
-        {
-            "unknown_structural.csv": unknown_structural.encode("iso-8859-1"),
-            "unknown_sub.csv": unknown_sub.encode("cp1252"),
-            "missing_999.csv": missing_999.encode("iso-8859-1"),
-            "duplicate_999.csv": duplicate_999.encode("iso-8859-1"),
-            "bad_sum.csv": bad_sum.encode("iso-8859-1"),
-            "unnamed_party.csv": unnamed_party.encode("iso-8859-1"),
-            "unnamed_btw.csv": unnamed_btw.encode("cp1252"),
-        },
-    )
-
-    with pytest.raises(UnknownColumnError, match="Unbekannt"):
-        total_federal_kerg_zip(zp, member="unknown_structural.csv")
-    with pytest.raises(UnknownColumnError, match="Drittstimmen"):
-        total_federal_kerg_zip(zp, member="unknown_sub.csv")
-    with pytest.raises(ElectionFileError, match="not found"):
-        total_federal_kerg_zip(zp, member="missing_999.csv")
-    with pytest.raises(ElectionFileError, match="appears 2 times"):
-        total_federal_kerg_zip(zp, member="duplicate_999.csv")
-    with pytest.raises(ElectionFileError, match="add up to 591, expected valid votes 590"):
-        total_federal_kerg_zip(zp, member="bad_sum.csv")
-    with pytest.raises(ElectionFileError, match="unnamed column"):
-        total_federal_kerg_zip(zp, member="unnamed_party.csv")
-    with pytest.raises(ElectionFileError, match="has no name"):
-        total_federal_kerg_zip(zp, member="unnamed_btw.csv")
+    """Each structural defect is refused independently with a clear diagnostic."""
+    member = f"{case_id}.csv"
+    zp = _make_zip(tmp_path / f"{case_id}.zip", {member: csv_text.encode(enc)})
+    with pytest.raises(exc_type, match=match):
+        total_federal_kerg_zip(zp, member=member)
 
 
 def test_records_ballots_voters_mismatch_without_altering_figures(tmp_path: Path) -> None:

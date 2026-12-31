@@ -9,10 +9,20 @@ from typing import Any
 import pytest
 
 from election_files import ContestKind, ElectionKind
+from malenter.instance import AreaConfig, SourceHeader
+from malenter.load import LoadError
 from wahlen._freeze_refs import merge_election_references
 from wahlen.checks import AcceptedCheck, AcceptedDifference, CheckFailureError, run_election_checks
 from wahlen.checks_reference import evaluate_reference_official_totals
-from wahlen.instance import load_elections_instance
+from wahlen.db_read import read_checks_from_db, read_election_inputs_from_db
+from wahlen.instance import (
+    ElectionDecl,
+    ElectionsInstanceConfig,
+    ElectionSourceDecl,
+    load_elections_instance,
+)
+from wahlen.load import load_election_input
+from wahlen.load_source import PublisherSourceConfig
 from wahlen.model import (
     BilingualText,
     ContestRow,
@@ -33,6 +43,8 @@ from wahlen.references import (
     ReferenceOptionInput,
     ReferenceTotalInput,
 )
+
+from ..fake_wahlen_db import FakeWahlenConn
 
 pytestmark = pytest.mark.unit
 
@@ -83,37 +95,29 @@ def _make_ref(
     election_kind: ElectionKind = "european",
     sha256: str = "a" * 64,
 ) -> ReferenceTotalInput:
-    built: list[ReferenceContestInput] = []
-    for pos, (ckind, ent, vot, inv, val, party_votes) in enumerate(contests, start=1):
-        opts = tuple(
-            ReferenceOptionInput(
-                option_position=i,
-                printed_name=name,
-                printed_short=name,
-                option_kind="list",
-                votes=votes,
-            )
-            for i, (name, votes) in enumerate(party_votes.items(), start=1)
-        )
-        built.append(
-            ReferenceContestInput(
-                contest_kind=ckind,
-                contest_position=pos,
-                bases=(
-                    ReferenceBasisInput(
-                        basis="all",
-                        districts=1,
-                        entitled=ent,
-                        entitled_with_card=None,
-                        voters=vot,
-                        voters_with_card=None,
-                        invalid=inv,
-                        valid=val,
-                        options=opts,
+    built = tuple(
+        ReferenceContestInput(
+            contest_kind=ckind,
+            contest_position=pos,
+            bases=(
+                ReferenceBasisInput(
+                    "all",
+                    1,
+                    ent,
+                    None,
+                    vot,
+                    None,
+                    inv,
+                    val,
+                    tuple(
+                        ReferenceOptionInput(i, name, name, "list", votes)
+                        for i, (name, votes) in enumerate(party_votes.items(), start=1)
                     ),
                 ),
-            )
+            ),
         )
+        for pos, (ckind, ent, vot, inv, val, party_votes) in enumerate(contests, start=1)
+    )
     return ReferenceTotalInput(
         area=_COUNTRY,
         election_kind=election_kind,
@@ -122,7 +126,7 @@ def _make_ref(
         source_key=source_key,
         sha256=sha256,
         result_status="final",
-        contests=tuple(built),
+        contests=built,
         filename=filename,
     )
 
@@ -402,4 +406,193 @@ def test_malente_reference_official_total_acceptances_declare_explicit_differenc
     for acc in ref_acceptances:
         assert acc.differences, (
             f"{acc.election}: reference_official_total acceptance must declare explicit differences"
+        )
+
+
+def test_fake_db_roundtrip_cross_checks_stored_district_sum_against_reference_role(
+    tmp_path: Path,
+) -> None:
+    """Stored primary district-sum reference is cross-checked by a stored ``role='reference'`` load."""
+    area = AreaConfig(ars="031590016016", name="Musterhausen", level="municipality")
+    prim_sha, ref_sha = "1" * 64, "2" * 64
+    prim_meta = SourceMeta(
+        id="prim-ew-2009",
+        publisher="Test Office",
+        title="District archive 2009",
+        official_url="https://example.test/ew09_wbz.zip",
+        retrieved_on=date(2026, 12, 30),
+        licence="DL-DE-BY-2.0",
+        sha256=prim_sha,
+        role="primary",
+        channel="official",
+    )
+    ref_meta = SourceMeta(
+        id="kerg-ew-2009",
+        publisher="Test Office",
+        title="Official final table 2009",
+        official_url="https://example.test/ew_kerg.zip",
+        retrieved_on=date(2026, 12, 30),
+        licence="DL-DE-BY-2.0",
+        sha256=ref_sha,
+        role="reference",
+        channel="official",
+    )
+    p_decl = ElectionSourceDecl(meta=prim_meta, format="federal_wbz_zip", file="ew09_wbz.zip")
+    r_decl = ElectionSourceDecl(
+        meta=ref_meta, format="federal_kerg_zip", file="ew_kerg.zip", member="ew2009_kerg.csv"
+    )
+    decl = ElectionDecl(
+        slug="europawahl-2009",
+        kind="european",
+        election_date=date(2009, 6, 7),
+        round=1,
+        title=BilingualText(de="Europawahl 2009", en="European election 2009"),
+        sources=(p_decl, r_decl),
+    )
+    cfg = ElectionsInstanceConfig(
+        root=tmp_path,
+        area=area,
+        licence="CC-BY-4.0",
+        elections=(decl,),
+        places=_places(),
+        parties=_registry(),
+        gaps=(),
+        accepted_checks=(),
+    )
+    pub_prim = PublisherSourceConfig(
+        toml_path=tmp_path / "p.toml",
+        header=SourceHeader(
+            "p", "P", "Test Office", "https://example.test/p", "DL-DE-BY-2.0", None
+        ),
+    )
+    pub_ref = PublisherSourceConfig(
+        toml_path=tmp_path / "r.toml",
+        header=SourceHeader(
+            "r", "R", "Test Office", "https://example.test/r", "DL-DE-BY-2.0", None
+        ),
+    )
+    summed_ref = _make_ref(
+        source_key=prim_meta.id,
+        filename="ew09_wbz.zip",
+        election_date=date(2009, 6, 7),
+        contests=(("single", 1000, 600, 10, 590, {"ALP": 350, "BVP": 240}),),
+        sha256=prim_sha,
+    )
+    official_match = _make_ref(
+        source_key=ref_meta.id,
+        filename="ew_kerg.zip:ew2009_kerg.csv",
+        election_date=date(2009, 6, 7),
+        contests=(("single", 1000, 600, 10, 590, {"ALP": 350, "BVP": 240}),),
+        sha256=ref_sha,
+    )
+    base = _make_election()
+    p_in = ElectionInput(
+        decl.slug,
+        decl.kind,
+        decl.election_date,
+        1,
+        decl.title,
+        "final",
+        base.contests,
+        base.units,
+        (),
+        (),
+        (prim_meta,),
+        references=(summed_ref,),
+    )
+    r_in_match = ElectionInput(
+        decl.slug,
+        decl.kind,
+        decl.election_date,
+        1,
+        decl.title,
+        "final",
+        (),
+        (),
+        (),
+        (),
+        (ref_meta,),
+        references=(official_match,),
+    )
+
+    conn = FakeWahlenConn()
+    res_p = load_election_input(
+        conn,
+        p_in,
+        cfg=cfg,
+        publisher_source=pub_prim,
+        source_decl=p_decl,
+        filename="ew09_wbz.zip",
+        sha256=prim_sha,
+        file_bytes=128,
+        fetched_at="2026-12-30",
+    )
+    res_r = load_election_input(
+        conn,
+        r_in_match,
+        cfg=cfg,
+        publisher_source=pub_ref,
+        source_decl=r_decl,
+        filename="ew_kerg.zip",
+        sha256=ref_sha,
+        file_bytes=256,
+        fetched_at="2026-12-30",
+    )
+    assert res_p.action == "inserted" and res_r.action == "inserted"
+    with conn.cursor() as cur:
+        p_chk = next(
+            c
+            for c in read_checks_from_db(cur, load_id=res_p.load_id)
+            if c.name == "reference_official_total"
+        )
+        r_chk = next(
+            c
+            for c in read_checks_from_db(cur, load_id=res_r.load_id)
+            if c.name == "reference_official_total"
+        )
+    assert p_chk.passed is True and p_chk.status == "passed"
+    assert r_chk.passed is True and r_chk.status == "passed"
+
+    db_inputs = read_election_inputs_from_db(
+        conn,
+        ars=area.ars,
+        source_order={decl.slug: (prim_meta.id, ref_meta.id)},
+        source_filenames={prim_meta.id: "ew09_wbz.zip", ref_meta.id: "ew_kerg.zip:ew2009_kerg.csv"},
+    )
+    assert len(db_inputs) == 1
+    assert db_inputs[0].references[0].source_key == prim_meta.id
+    assert db_inputs[0].official_reference_checks[0].source_key == ref_meta.id
+
+    official_diff = _make_ref(
+        source_key=ref_meta.id,
+        filename="ew_kerg.zip:ew2009_kerg.csv",
+        election_date=date(2009, 6, 7),
+        contests=(("single", 1000, 600, 10, 590, {"ALP": 355, "BVP": 235}),),
+        sha256="3" * 64,
+    )
+    r_in_diff = ElectionInput(
+        decl.slug,
+        decl.kind,
+        decl.election_date,
+        1,
+        decl.title,
+        "final",
+        (),
+        (),
+        (),
+        (),
+        (SourceMeta(**{**ref_meta.__dict__, "sha256": "3" * 64}),),
+        references=(official_diff,),
+    )
+    with pytest.raises(LoadError, match="reference_official_total"):
+        load_election_input(
+            conn,
+            r_in_diff,
+            cfg=cfg,
+            publisher_source=pub_ref,
+            source_decl=r_decl,
+            filename="ew_kerg.zip",
+            sha256="3" * 64,
+            file_bytes=256,
+            fetched_at="2026-12-30",
         )

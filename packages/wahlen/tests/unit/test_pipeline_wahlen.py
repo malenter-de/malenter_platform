@@ -37,9 +37,11 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
         "wahlen_statistische_bibliothek",
     ]
 
-    publisher_addresses = {
-        tomllib.loads(p.read_text(encoding="utf-8"))["address"] for p in source_files
-    }
+    laender_address = tomllib.loads(
+        (MALENTE_INSTANCE / "sources" / "wahlen_bundeswahlleiterin_laender.toml").read_text(
+            encoding="utf-8"
+        )
+    )["address"]
     combined_source_text = "\n".join(p.read_text(encoding="utf-8") for p in source_files)
     expected_loaded_by_archive: dict[str, set[str]] = {}
     expected_companions_by_archive: dict[str, set[str]] = {}
@@ -53,7 +55,12 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
                 src.meta.retrieved_on.isoformat(),
                 src.meta.publisher,
             )
-            if src.meta.official_url not in publisher_addresses:
+            # The bundeswahlleiterin_laender manifest records no per-file download URL yet,
+            # so only its entries fall back to that publisher's home-page address.
+            if not (
+                src.archive == "bundeswahlleiterin_laender"
+                and src.meta.official_url == laender_address
+            ):
                 assert src.meta.official_url not in combined_source_text, (
                     f"Per-file URL {src.meta.official_url!r} duplicated in instances/malente/sources/"
                 )

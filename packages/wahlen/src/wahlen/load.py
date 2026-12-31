@@ -26,7 +26,6 @@ from malenter.load import (
 )
 from wahlen._db_read_ref import read_references_for_election
 from wahlen._load_checks import check_cross_sources
-from wahlen._load_checks import run_checked as _run_checked  # noqa: F401
 from wahlen._load_db import (
     refresh_place_unit_comparability,
     refresh_unchanged_load_annotations,
