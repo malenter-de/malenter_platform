@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import ast
 import importlib
 import inspect
+import sys
+import types
 import zipfile
 from pathlib import Path
 
@@ -11,11 +14,22 @@ import pytest
 
 from election_files import (
     BUILTIN_FORMATS,
+    AreaRef,
+    Contest,
+    DocumentMeta,
     ElectionFileError,
+    ElectionMeta,
     FormatSpec,
+    Option,
+    OptionVote,
+    Reading,
+    Turnout,
+    Unit,
+    UnitContestResult,
     all_formats,
     formats_for_file_kind,
     get_format,
+    read_election_file,
     read_federal_zip,
     read_html_table,
     read_municipal_table,
@@ -255,3 +269,85 @@ def test_readers_refuse_wrong_content_naming_both_format_and_file(tmp_path: Path
         read_state_workbook(wb_path)
     with pytest.raises(ElectionFileError, match=r"other\.xlsx.*municipal_table"):
         read_municipal_table(wb_path)
+
+
+def test_read_election_file_dispatches_via_registry_including_new_formats(
+    tmp_path: Path,
+) -> None:
+    """``election_files.read_election_file`` uses the registry instead of a second hardcoded format list."""
+    dispatch_path = Path(importlib.import_module("election_files.dispatch").__file__ or "")
+    tree = ast.parse(dispatch_path.read_text(encoding="utf-8"))
+    imported_modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module is not None:
+            imported_modules.add(node.module)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                imported_modules.add(alias.name)
+    reader_modules = set(reader_functions_by_module())
+    assert imported_modules.isdisjoint(reader_modules), (
+        f"dispatch.py still hardcodes reader imports: {sorted(imported_modules & reader_modules)}"
+    )
+
+    mod_name = "_test_dispatch_invented_csv_reader"
+    mod = types.ModuleType(mod_name)
+
+    def _read_invented(
+        path: Path,
+        *,
+        key: str | None = None,
+        publisher_url: str | None = None,
+    ) -> Reading:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if not lines or lines[0] != "INVENTED_FORMAT_V1":
+            raise ElectionFileError(f"File {path.name!r} does not fit format 'invented_csv'")
+        return Reading(
+            reader="invented_csv 0.1.0",
+            document=DocumentMeta(
+                filename=path.name,
+                sha256="a" * 64,
+                publisher_url=publisher_url,
+            ),
+            election=ElectionMeta(kind="municipal_council", year=2026, result_status="final"),
+            contests=(
+                Contest(
+                    kind="single",
+                    position=1,
+                    options=(Option(position=1, kind="list", printed_name="ALP"),),
+                ),
+            ),
+            units=(
+                Unit(
+                    kind="ballot_box",
+                    number="001",
+                    area=AreaRef(key=key or "990770042042", name="Musterdorf"),
+                    postal_mode="included",
+                    contests=(
+                        UnitContestResult(
+                            contest_kind="single",
+                            contest_position=1,
+                            turnout=Turnout(entitled=100, voters=80, invalid=0, valid=80),
+                            votes=(OptionVote(option_position=1, votes=80),),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+    mod.read_invented = _read_invented  # type: ignore[attr-defined]
+    sys.modules[mod_name] = mod
+    try:
+        spec = FormatSpec(
+            name="invented_csv",
+            file_kinds=("csv",),
+            reader=f"{mod_name}:read_invented",
+            options=frozenset({"key", "publisher_url"}),
+        )
+        csv_path = tmp_path / "invented.csv"
+        csv_path.write_text("INVENTED_FORMAT_V1\n", encoding="utf-8")
+        with registered_format(spec):
+            reading = read_election_file(csv_path, key="990770042042")
+        assert reading.reader == "invented_csv 0.1.0"
+        assert len(reading.units) == 1
+    finally:
+        sys.modules.pop(mod_name, None)
