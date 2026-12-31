@@ -220,8 +220,12 @@ never creates a GitHub release or uploads anything.
 ### Verifying byte-for-byte identity (`--compare`)
 
 Pass `--compare <release folder>` (repeatable) to compare the newly written
-`amounts.csv` (and `units.csv`), `population.csv` and `indicators.csv` byte by
-byte against an earlier release — either a release root containing
+release CSVs — `amounts.csv` (and `units.csv`), `population.csv`,
+`indicators.csv`, and for `wahlen` the ten core CSVs plus the eleven
+`when_in_baseline` CSVs (the two older reference files `reference_turnout.csv`
+and `references.csv`, together with the nine tables added by migration `0046`)
+whenever present in the baseline — byte by byte against an earlier release:
+either a release root containing
 `<dataset>/<label>/` for every active dataset, one or more single-dataset
 release folders (e.g. `_workspace/release/haushalt/<label>`), or explicit
 `<dataset>=<folder>` arguments:
