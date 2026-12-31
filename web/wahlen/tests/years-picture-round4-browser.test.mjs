@@ -132,3 +132,104 @@ test("round4 M1: Wählergemeinschaft and FREIE WÄHLER stay inside card without 
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	}
 });
+
+test("round5 M1: all-caps PIRATEN (7 chars) and BÜNDNIS 90 (10 chars) stay on one line with zero overlap at 480, 768, 1280 px", async (t) => {
+	if (!chromeBin) return t.skip("No headless Chromium");
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpDir = await mkdtemp(path.join(astroCache, "test-r5-m1-"));
+	const apiDir = path.join(tmpDir, "api");
+	const outDir = path.join(tmpDir, "dist");
+	let sServer = null;
+	let sBrowser = null;
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpDir, "instance.toml"));
+
+		// Set PIRATEN as the longest active name on /verlauf/bundestag/ right below another active party.
+		const fedPath = path.join(apiDir, "v1/elections/039990001001/history/federal.json");
+		const fed = JSON.parse(await readFile(fedPath, "utf8"));
+		for (const s of fed.series.filter((x) => x.contest === "second_vote" && !x.folded)) {
+			if (s.party.key === "die-linke") {
+				s.party.short_name = "PIRATEN";
+				s.party.name = "PIRATEN";
+			}
+		}
+		await writeFile(fedPath, JSON.stringify(fed, null, 2), "utf8");
+
+		// Set BÜNDNIS 90 (10 chars) as the longest active name on /ort/oberdorf/ right below another active party.
+		const placePath = path.join(apiDir, "v1/elections/039990001001/places/oberdorf.json");
+		const place = JSON.parse(await readFile(placePath, "utf8"));
+		const placeFed = place.kinds.find((k) => k.kind === "federal");
+		for (const s of (placeFed?.series ?? []).filter((x) => x.contest === "second_vote" && !x.folded)) {
+			if (s.party.key === "die-linke") {
+				s.party.short_name = "BÜNDNIS 90";
+				s.party.name = "BÜNDNIS 90";
+			}
+		}
+		await writeFile(placePath, JSON.stringify(place, null, 2), "utf8");
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `round5 M1 build failed:\n${res.stdout}\n${res.stderr}`);
+		sServer = await startStaticServer(outDir);
+		sBrowser = await launchCdpBrowser(chromeBin);
+
+		for (const [route, targetName] of [
+			["/verlauf/bundestag/", "PIRATEN"],
+			["/ort/oberdorf/", "BÜNDNIS 90"],
+		]) {
+			for (const width of [480, 768, 1280]) {
+				await sBrowser.setViewport(width, 900);
+				await sBrowser.goto(`${sServer.origin}${route}`);
+				const check = await sBrowser.eval(`((targetName) => {
+					const root = document.querySelector("[data-years-picture]");
+					const cardRect = (root.closest(".chart-card") ?? root).getBoundingClientRect();
+					const ends = [...root.querySelectorAll(".yp-end")]
+						.filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== "none")
+						.map((el) => {
+							const range = document.createRange();
+							range.selectNodeContents(el);
+							const rr = range.getBoundingClientRect();
+							const br = el.getBoundingClientRect();
+							const lines = new Set(
+								[...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top / 4)),
+							).size;
+							return {
+								text: el.textContent.trim(),
+								lines,
+								rangeRight: Math.round(rr.right * 10) / 10,
+								box: { top: br.top, bottom: br.bottom, left: br.left, right: br.right },
+							};
+						});
+					const overlaps = [];
+					for (let i = 0; i < ends.length; i++) {
+						for (let j = i + 1; j < ends.length; j++) {
+							const a = ends[i].box;
+							const b = ends[j].box;
+							if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+								overlaps.push([ends[i].text, ends[j].text]);
+							}
+						}
+					}
+					return {
+						target: ends.find((e) => e.text === targetName) ?? null,
+						escaped: ends.filter((e) => e.rangeRight > cardRect.right + 1).map((e) => e.text),
+						overlaps,
+					};
+				})(${JSON.stringify(targetName)})`);
+				assert.ok(check.target, `M1 ${route} @ ${width}px: ${targetName} not found`);
+				assert.equal(
+					check.target.lines,
+					1,
+					`M1 ${route} @ ${width}px: ${targetName} must stay on 1 line, wrapped onto ${check.target.lines}`,
+				);
+				assert.deepEqual(check.escaped, [], `M1 ${route} @ ${width}px: label escaped card`);
+				assert.deepEqual(check.overlaps, [], `M1 ${route} @ ${width}px: end labels overlap`);
+			}
+		}
+	} finally {
+		await sBrowser?.close();
+		await sServer?.close();
+		await rm(tmpDir, { recursive: true, force: true });
+	}
+});
