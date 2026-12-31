@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib
 import importlib.util
+import json
 import re
 import sys
 from datetime import date
@@ -16,8 +18,10 @@ import pytest
 from election_files import (
     BUILTIN_FORMATS,
     ElectionFileError,
+    FormatSpec,
     all_formats,
     reader_functions_by_module,
+    registered_format,
     registered_format_names,
 )
 from wahlen.freeze import read_verified_election_source
@@ -43,25 +47,35 @@ def _load_project_checks() -> Any:
     return mod
 
 
-def _parse_spec_registered_formats(spec_path: Path) -> dict[str, str]:
-    """Return ``{format_name: reader_target}`` from ``## Registered formats`` in spec."""
+def _parse_spec_registered_formats(spec_path: Path) -> dict[str, tuple[str, str, str, str, str]]:
+    """Return ``{format_name: (file_kinds, reader, options, companion, area_totals)}`` from spec."""
     text = spec_path.read_text(encoding="utf-8")
     in_section = False
-    found: dict[str, str] = {}
-    row_re = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*[^|]+\|\s*`([^`]+)`\s*\|")
+    found: dict[str, tuple[str, str, str, str, str]] = {}
     for line in text.splitlines():
         if line.startswith("## Registered formats"):
             in_section = True
             continue
         if in_section and line.startswith("## "):
             break
-        if in_section and (m := row_re.match(line)):
-            found[m.group(1)] = m.group(2)
+        if not in_section or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 6 or cells[0] in ("Format", "---") or cells[0].startswith("---"):
+            continue
+        m = re.fullmatch(r"`([^`]+)`", cells[0])
+        if m is None:
+            continue
+        found[m.group(1)] = (cells[1], cells[2], cells[3], cells[4], cells[5])
     return found
 
 
+def _backtick_tokens(cell: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"`([^`]+)`", cell))
+
+
 def test_gate_schema_spec_and_registry_name_same_formats() -> None:
-    """The gate, instance schema, reading spec and registry agree on every format and reader."""
+    """The gate, instance schema, reading spec (all 6 columns) and registry agree."""
     pc = _load_project_checks()
 
     registry_names = registered_format_names()
@@ -70,35 +84,98 @@ def test_gate_schema_spec_and_registry_name_same_formats() -> None:
     # Instance schema reads the registry.
     assert known_source_formats() == registry_names
 
-    # Spec table lists the exact same format names and reader targets.
+    # Spec table lists the exact same format names and all 5 metadata columns.
     spec_formats = _parse_spec_registered_formats(SPEC_PATH)
     assert set(spec_formats) == registry_names
     for fmt in all_formats():
-        assert spec_formats[fmt.name] == fmt.reader
+        kinds_cell, reader_cell, opts_cell, comp_cell, totals_cell = spec_formats[fmt.name]
+        # Column 2: File kinds (+ source file kinds when needs_transcription)
+        expected_kinds = fmt.file_kinds + (fmt.source_file_kinds or ())
+        assert _backtick_tokens(kinds_cell) == expected_kinds, (
+            f"{fmt.name}: spec File kinds {kinds_cell!r} != {expected_kinds!r}"
+        )
+        # Column 3: Reader target
+        assert _backtick_tokens(reader_cell) == (fmt.reader,), (
+            f"{fmt.name}: spec Reader {reader_cell!r} != {fmt.reader!r}"
+        )
+        # Column 4: Options
+        assert frozenset(_backtick_tokens(opts_cell)) == fmt.options, (
+            f"{fmt.name}: spec Options {opts_cell!r} != {fmt.options!r}"
+        )
+        # Column 5: Companion requirement
+        if fmt.needs_companion:
+            assert _backtick_tokens(comp_cell) == (fmt.companion_kind, fmt.companion_reader), (
+                f"{fmt.name}: spec Companion {comp_cell!r}"
+            )
+        elif fmt.needs_transcription:
+            assert "transcription" in comp_cell.lower()
+            assert _backtick_tokens(comp_cell) == ()
+        else:
+            assert comp_cell == "no", f"{fmt.name}: spec Companion {comp_cell!r}"
+        # Column 6: Area totals
+        if fmt.can_total_area:
+            assert _backtick_tokens(totals_cell) == (fmt.totals_reader, *fmt.totals_area_levels), (
+                f"{fmt.name}: spec Area totals {totals_cell!r}"
+            )
+        else:
+            assert totals_cell == "no", f"{fmt.name}: spec Area totals {totals_cell!r}"
 
     # Gate SAFE_INTAKE_READER_FUNCTIONS contains every reader, totals and companion function
-    # from the registry, and no stale election_files format reader outside the registry.
+    # from the registry, no static entry duplicates a registry module, and every gate entry
+    # resolves to a real callable.
     reg_by_mod = reader_functions_by_module()
     gate_fns: dict[str, frozenset[str]] = pc.SAFE_INTAKE_READER_FUNCTIONS
+    static_fns: dict[str, frozenset[str]] = pc._STATIC_SAFE_INTAKE_READER_FUNCTIONS
+    overlap = set(static_fns) & set(reg_by_mod)
+    assert overlap == set(), f"Stale election_files format reader in static gate table: {overlap}"
     for mod, fns in reg_by_mod.items():
         assert mod in gate_fns, f"Gate SAFE_INTAKE_READER_FUNCTIONS missing module {mod!r}"
         assert fns <= gate_fns[mod], (
             f"Gate SAFE_INTAKE_READER_FUNCTIONS[{mod!r}] missing {fns - gate_fns[mod]}"
         )
+    for mod, fns in gate_fns.items():
+        loaded = importlib.import_module(mod)
+        for fn in fns:
+            target = getattr(loaded, fn, None)
+            assert callable(target), f"Gate entry {mod}:{fn} does not resolve to a callable"
 
 
-def test_wahlen_reader_and_freeze_contain_no_suffix_dispatch_rules() -> None:
-    """Neither ``wahlen.reader`` nor ``wahlen.freeze`` inspects ``.suffix`` to choose a reader."""
+def test_wahlen_package_contains_no_suffix_or_format_name_rules() -> None:
+    """No module in ``wahlen`` inspects ``.suffix``, names a built-in format, or calls ``dispatch``."""
     wahlen_src = REPO_ROOT / "packages" / "wahlen" / "src" / "wahlen"
-    for filename in ("reader.py", "freeze.py", "_freeze_refs.py"):
-        source = (wahlen_src / filename).read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=filename)
+    builtin_names = registered_format_names()
+    forbidden_literals = builtin_names | {f"{n}_totals" for n in builtin_names}
+    for py_path in sorted(wahlen_src.rglob("*.py")):
+        rel = py_path.relative_to(wahlen_src).as_posix()
+        source = py_path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=rel)
         suffix_attrs = [
             node.lineno
             for node in ast.walk(tree)
             if isinstance(node, ast.Attribute) and node.attr == "suffix"
         ]
-        assert suffix_attrs == [], f"{filename} still accesses .suffix on lines {suffix_attrs}"
+        assert suffix_attrs == [], f"{rel} still accesses .suffix on lines {suffix_attrs}"
+
+        format_literals = [
+            (node.lineno, node.value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and (
+                node.value in forbidden_literals
+                or node.value == "election_files.dispatch:read_election_file"
+            )
+        ]
+        assert format_literals == [], (
+            f"{rel} still hardcodes format or dispatch literal(s): {format_literals}"
+        )
+
+        format_defs = [
+            (node.lineno, node.name)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and any(fmt in node.name for fmt in builtin_names)
+        ]
+        assert format_defs == [], f"{rel} still defines format-named helper(s): {format_defs}"
 
 
 def test_declared_format_mismatch_on_shared_file_kind_names_both_format_and_file(
@@ -251,3 +328,73 @@ def test_every_registered_format_refuses_wrong_content_naming_both_through_wahle
     assert "federal_zip" in str(exc_kind.value)
     assert "foreign.csv" in str(exc_kind.value)
     assert "Declared format" in str(exc_kind.value)
+
+
+def test_standalone_read_without_format_refuses_json_and_reaches_second_csv_format(
+    tmp_path: Path,
+    sandbox_worker_without_bwrap: None,
+) -> None:
+    """L1 & L3: standalone read refuses .json without --format and reaches a second CSV format."""
+    from wahlen.reader import read_election_file_sandboxed
+
+    _ = sandbox_worker_without_bwrap
+
+    # L1: .json transcription file without explicit --format must be refused (matches prior behaviour).
+    json_path = tmp_path / "sample.json"
+    json_path.write_text(
+        json.dumps({"format": "election_report_transcription", "schema_version": 1}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError, match=r"json.*sample\.json|sample\.json.*json"):
+        read_election_file_sandboxed(json_path)
+
+    # L3: registering a second CSV format in election_files.registry makes it reachable without --format.
+    reader_dir = tmp_path / "custom_csv_pkg"
+    reader_dir.mkdir()
+    (reader_dir / "toy_csv_reader.py").write_text(
+        """from __future__ import annotations
+import csv, hashlib
+from datetime import date
+from pathlib import Path
+from election_files.reading import (
+    AreaRef, Contest, DocumentMeta, ElectionFileError, ElectionMeta,
+    Option, OptionVote, Reading, Turnout, Unit, UnitContestResult,
+)
+
+def read_toy_csv(path: Path, *, key: str | None = None, publisher_url: str | None = None) -> Reading:
+    rows = list(csv.DictReader(path.read_text(encoding="utf-8").splitlines(), delimiter=";"))
+    if not rows or set(rows[0]) != {"unit", "entitled", "voters", "valid", "a_votes"}:
+        raise ElectionFileError(f"{path.name} does not fit toy_csv")
+    r = rows[0]
+    area_key = key or "031590016016"
+    return Reading(
+        document=DocumentMeta(sha256=hashlib.sha256(path.read_bytes()).hexdigest(), filename=path.name, publisher_url=publisher_url),
+        election=ElectionMeta(kind="municipal_council", election_date=date(2026, 5, 10), year=2026, round=1),
+        result_status="final",
+        contests=(Contest(kind="single", position=1, options=(Option(1, "list", "A", "A", "a_votes"),)),),
+        units=(Unit(area_key=area_key, number=r["unit"], printed_name=None, kind="ballot_box", postal_mode="included", source_ref=f"{path.name}:line 2", areas=(AreaRef("municipality", area_key, None),), contests=(UnitContestResult("single", 1, Turnout(entitled=int(r["entitled"]), voters=int(r["voters"]), invalid=0, valid=int(r["valid"])), (OptionVote(1, int(r["a_votes"])),)),), area_key_source="supplied"),),
+        printed_totals=(),
+        notes=(),
+    )
+""",
+        encoding="utf-8",
+    )
+    csv_path = tmp_path / "toy.csv"
+    csv_path.write_text(
+        "unit;entitled;voters;valid;a_votes\n001;100;80;80;80\n",
+        encoding="utf-8",
+    )
+    sys.path.insert(0, str(reader_dir))
+    try:
+        spec = FormatSpec(
+            name="toy_csv",
+            file_kinds=("csv",),
+            reader="toy_csv_reader:read_toy_csv",
+            options=frozenset({"key", "publisher_url"}),
+            extra_ro_binds=(reader_dir,),
+        )
+        with registered_format(spec):
+            reading = read_election_file_sandboxed(csv_path, key="031590016016")
+        assert reading.units[0].number == "001"
+    finally:
+        sys.path.remove(str(reader_dir))
