@@ -487,9 +487,9 @@ def prepare_and_load_rich_parity_instance(
                             regular=19,
                             awarded=19,
                             options=(
-                                OptionSeatRow(1, seats=9),
-                                OptionSeatRow(2, seats=6),
-                                OptionSeatRow(3, seats=4),
+                                OptionSeatRow(1, seats=9, direct_seats=6, women=4, men=5),
+                                OptionSeatRow(2, seats=6, direct_seats=3, women=3, men=3),
+                                OptionSeatRow(3, seats=4, direct_seats=0, women=2, men=2),
                             ),
                         ),
                     ),

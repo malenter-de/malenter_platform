@@ -283,6 +283,75 @@ def _is_unmappable_second_source_seats(
     return False
 
 
+def _assert_election_seats_match_csv(
+    ars: str,
+    slug: str,
+    seats_api: dict[str, Any],
+    seat_rows: list[dict[str, str]],
+    opts_by_key: dict[tuple[str, str, str, str], dict[str, str]],
+) -> None:
+    """Join ``seats.csv`` rows with ``options.csv`` and compare every seat figure against ``api/``."""
+    assert seat_rows, f"seats.csv missing rows for {slug!r}"
+    urls = {_opt_str(r["source_url"]) for r in seat_rows}
+    assert urls == {seats_api.get("source_url")}
+    regulars = {_opt_int(r["regular_seats"]) for r in seat_rows}
+    assert regulars == {seats_api.get("regular")}
+    awardeds = {_opt_int(r["awarded_seats"]) for r in seat_rows}
+    assert awardeds == {seats_api["total"]}
+
+    csv_groups: list[tuple[str | None, int, int | None, int | None, int | None]] = []
+    for r in seat_rows:
+        assert r["ars"] == ars
+        opt_key = (slug, r["contest_kind"], r["contest_position"], r["option_position"])
+        assert opt_key in opts_by_key, f"seats.csv references unknown option {opt_key!r}"
+        opt = opts_by_key[opt_key]
+        seats_val = _opt_int(r["seats"])
+        women_val = _opt_int(r["women"])
+        men_val = _opt_int(r["men"])
+        if seats_val is None:
+            assert women_val is not None and men_val is not None, (
+                f"seats.csv row {opt_key!r} has neither seats nor women+men"
+            )
+            eff_seats = women_val + men_val
+        else:
+            eff_seats = seats_val
+        if eff_seats == 0:
+            continue
+        csv_groups.append(
+            (
+                _opt_str(opt["party_key"]),
+                eff_seats,
+                _opt_int(r["direct_seats"]),
+                women_val,
+                men_val,
+            )
+        )
+
+    api_groups = [
+        (
+            g["party_key"],
+            g["seats"],
+            g["direct_seats"],
+            g.get("women"),
+            g.get("men"),
+        )
+        for g in seats_api["groups"]
+    ]
+
+    def _sort_key(
+        item: tuple[str | None, int, int | None, int | None, int | None],
+    ) -> tuple[str, int, int, int, int]:
+        return (
+            item[0] or "",
+            item[1],
+            -1 if item[2] is None else item[2],
+            -1 if item[3] is None else item[3],
+            -1 if item[4] is None else item[4],
+        )
+
+    assert sorted(csv_groups, key=_sort_key) == sorted(api_groups, key=_sort_key)
+
+
 def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> None:
     """Compare council extras, election notes, unresolved places and reference reasons vs CSVs."""
     api_base = release_dir / "api" / "v1" / "elections" / ars
@@ -378,14 +447,18 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
         slug for (slug, _), srow in srcs_by_key.items() if srow["role"] == "second_source"
     }
     lead_opts_by_slug: dict[str, list[dict[str, str]]] = {}
+    opts_by_key: dict[tuple[str, str, str, str], dict[str, str]] = {}
     with (release_dir / "options.csv").open(encoding="utf-8", newline="") as h:
         for r in csv.DictReader(h):
+            opts_by_key[
+                (r["election_slug"], r["contest_kind"], r["contest_position"], r["option_position"])
+            ] = r
             if r["contest_leads"] == "true":
                 lead_opts_by_slug.setdefault(r["election_slug"], []).append(r)
+    seats_by_slug: dict[str, list[dict[str, str]]] = {}
     with (release_dir / "seats.csv").open(encoding="utf-8", newline="") as h:
-        seat_urls_by_slug: dict[str, set[str | None]] = {}
         for r in csv.DictReader(h):
-            seat_urls_by_slug.setdefault(r["election_slug"], set()).add(_opt_str(r["source_url"]))
+            seats_by_slug.setdefault(r["election_slug"], []).append(r)
     with (release_dir / "reference_turnout.csv").open(encoding="utf-8", newline="") as h:
         ref_reason_by_key: dict[tuple[str, str], dict[str, str] | None] = {}
         for r in csv.DictReader(h):
@@ -424,8 +497,8 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
             srow = srcs_by_key[(slug, src["id"])]
             assert src.get("note") == _bilingual(srow["note_de"], srow["note_en"])
         if ed["seats"] is not None:
-            urls = seat_urls_by_slug.get(slug, set())
-            if not urls and _is_unmappable_second_source_seats(
+            seat_rows = seats_by_slug.get(slug, [])
+            if not seat_rows and _is_unmappable_second_source_seats(
                 slug,
                 ed["seats"],
                 lead_opts_by_slug.get(slug, []),
@@ -433,7 +506,7 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
             ):
                 pass
             else:
-                assert urls == {ed["seats"].get("source_url")}
+                _assert_election_seats_match_csv(ars, slug, ed["seats"], seat_rows, opts_by_key)
         for ref in ed["references"]:
             assert ref["reason"] == ref_reason_by_key[(slug, ref["area"]["key"])]
 

@@ -268,13 +268,21 @@ def test_parity_checks_fail_when_any_gap_direct_vote_note_or_seat_field_is_dropp
     with pytest.raises(AssertionError):
         _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=ars)
     seats_csv.write_text(orig_seats, encoding="utf-8")
-    for col in ("seats", "direct_seats", "women", "men", "regular_seats", "awarded_seats"):
+    for target_slug, col in (
+        ("gemeinderatswahl-2021", "seats"),
+        ("gemeinderatswahl-2016", "direct_seats"),
+        ("gemeinderatswahl-2016", "women"),
+        ("gemeinderatswahl-2016", "men"),
+        ("gemeinderatswahl-2016", "regular_seats"),
+        ("gemeinderatswahl-2016", "awarded_seats"),
+        ("gemeinderatswahl-2016", "option_position"),
+    ):
         seat_rows = _read_csv(seats_csv)
         with seats_csv.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=list(seat_rows[0]))
             writer.writeheader()
             for row in seat_rows:
-                if row["election_slug"] == "gemeinderatswahl-2016" and row[col]:
+                if row["election_slug"] == target_slug and row[col]:
                     writer.writerow({**row, col: ""})
                 else:
                     writer.writerow(row)
