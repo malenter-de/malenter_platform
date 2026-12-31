@@ -2,9 +2,9 @@
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
-import { fill, tokenize } from "../shared/text.ts";
+import { tokenize } from "../shared/text.ts";
 import type { ElectionRef, Seats } from "./api/client.ts";
-import { formatCount, formatSharePercent, isoYear } from "./format.ts";
+import { formatCount, isoYear } from "./format.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
 
 export interface SentenceRun {
@@ -101,21 +101,6 @@ export function joinSentences(parts: readonly SentenceModel[]): SentenceModel | 
 		plain.push(part.plainText);
 	}
 	return { runs, plainText: plain.join("") };
-}
-
-/** Format a compact plain string for a spread endpoint ("Benz 23,1 %", ties joined with "und"/"and"). */
-export function formatSpreadEndpoints(
-	items: readonly { readonly name: string; readonly share_percent: number | null; readonly votes: number | null }[],
-	locale: Locale,
-): string {
-	if (items.length === 0) return "";
-	return fill("{names} {share}", {
-		names: joinList(
-			items.map((item) => item.name),
-			locale,
-		),
-		share: formatSharePercent(items[0].share_percent, items[0].votes, locale),
-	});
 }
 
 /** Build the neutral headline sentence for the municipal council (Concept 3.7). */

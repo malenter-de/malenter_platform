@@ -1,6 +1,6 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: PARTIALLY BUILT (updated 2026-12-30).** Built are the federal,
+> **Status: PARTIALLY BUILT (updated 2026-12-31).** Built are the federal,
 > state, county and local readers (`packages/election_files`, against
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
 > the internal `wahlen` database, places, checks, answers, release and freeze
@@ -75,8 +75,19 @@
 > pure-CSS `:has()` party/year choice without script plus full table parity;
 > single-election and candidate-only result views without a line chart; and
 > `.htaccess` 301 redirects for the retired 128 single-year pages and
-> `/wahlbeteiligung/` / `/en/turnout/`). Still to come: UX redesign package
-> P4 and shared web package extraction (`web-shared`). What is decided already stands in
+> `/wahlbeteiligung/` / `/en/turnout/`), and
+> `wa-ux-places` (UX redesign package P4, `web/wahlen` only: `PlacesByParty`
+> replacing dot strips on election pages with a native zero-JS `:has(:checked)`
+> party radio group, strongest-down named bars with wrapping links,
+> municipality and larger reference area on the same counting basis, honest
+> `missing_places` reasons, mixed-basis refusal, URL hash `#<party>`, and the
+> folded full table; `"Anderer Ort"` / `"Another place"` `<select>` comparison
+> in `PartyRows` on place pages for same-basis places side by side without
+> client arithmetic, pure-CSS `:has(option:checked)` switching, `< 60 KB`
+> compressed at 30 places, and coordinated `#<party>-<year>-<place>` hash
+> keeping old `#<party>-<year>` links working; `PlaceView.astro` split into
+> focused sub-components each well below 600 lines; and block-flow print
+> pagination). Still to come: shared web package extraction (`web-shared`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
@@ -283,13 +294,13 @@ followed by the full-width compact years picture and council bar below.
  Gewählt haben · Bei der Wahl davor · Mit Wahlschein · Ungültig
  ‹ 2021 · Verlauf seit 2002 · Alle Wahlen
  ──────────────────────────────────────────────────────────────
- So verschieden haben die Orte gewählt
+ So haben die Orte gewählt
  Nur Stimmen aus dem Wahllokal. Warum? ▾
  Die meisten Stimmen: CDU in 8 von 9 Orten, AfD in Benz.
- Dein Ort [ Bitte wählen ▾ ]
- je Partei: Punkte je Ort · Strich Gemeinde · ▽ Referenz
-   niedrigster: … · höchster: …
- Alle Orte als Tabelle, mit Wahlbezirken (Gemeinde + Referenz + Orte) ▾
+ Partei: [ CDU ] [ AfD ] [ SPD ] [ GRÜNE ] [ Die Linke ] [ FDP ]
+ Ganz Malente · Deutschland (CDU/CSU) (schraffiert)
+ Orte vom stärksten abwärts als benannte Balken-Links + | Gemeinde-Strich
+ Alle Orte und Wahlbezirke als Tabelle (Gemeinde + Referenz + Orte) ▾
  ──────────────────────────────────────────────────────────────
  Quelle: Bundeswahlleiterin · Dateien, Prüfungen und Lizenz ▾
 ```
@@ -325,7 +336,9 @@ followed by the full-width compact years picture and council bar below.
  Größter Zuwachs seit 2021: … Verglichen mit …
  ──────────────────────────────────────────────────────────────
  Bundestagswahl 2025
- Partei · Balken mit | Gemeinde-Strich & ▽ Referenz | Veränderung
+ Vergleichen mit: [ Malente ] [ Deutschland ] [ Wahl 2021 ] [ Anderer Ort ]
+   [ anderer Ort auf derselben Grundlage ▾ ]
+ Partei · Balken mit | Vergleichsstrich | Vergleichswert
  63,3 % im Wahllokal · Wahlschein · Bei < 1.000 Stimmen zählt jede Stimme
  Alle Orte bei dieser Wahl ›
  ──────────────────────────────────────────────────────────────
@@ -389,7 +402,9 @@ those.
     larger reference areas, optional desktop sparkline from 60 rem when three
     or more elections exist, vanished parties of 5 % or more below the list,
     uncompared reasons in full below, and small parties folded under "Übrige"
-    with their combined count and share.
+    with their combined count and share. On a place page the reader can also
+    set any other place counted on the same basis beside it (`Anderer Ort`):
+    both shares, no difference, since the answer carries none.
   - **Counting basis (`CountingBasis`)** — silent when all votes are counted;
     surfaces at most once per governed section above the first finding or
     figure whenever an exception holds (`Nur Stimmen aus dem Wahllokal. Warum?`,
@@ -399,14 +414,14 @@ those.
     differ (stating when larger reference areas are also polling-station only,
     and carrying any combined-alliance explanation such as CDU/CSU where that
     name appears).
-  - **Places dot strip ("How differently the places voted")** — on One election,
-    opening with the headline leader sentence and counting basis: one HTML row
-    per party naming the lowest and highest place(s) in text, a shared-scale
-    horizontal SVG strip with countable beeswarm dots, a black vertical tick
-    for the whole municipality, and hollow triangle(s) above the strip for
-    larger reference areas on the same counting basis; "Dein Ort" (without
-    storage) or tapping a dot rings that place across every party and reveals
-    its share and votes below each row; the full table of places (carrying the
+  - **Places by party (`PlacesByParty`, "So haben die Orte gewählt")** — on One
+    election, opening with the headline leader sentence and counting basis: the
+    reader chooses a party and sees every place by name with its bar, from the
+    strongest down in the order of the answer, below the whole municipality
+    (also a vertical tick on every bar) and the larger reference areas
+    (hatched) on the same counting basis. A place without a comparable figure
+    stands below with its reason, never as 0 %; places on different bases are
+    not ranked together. The full table of places (carrying the
     municipality row, reference area row(s), places with expandable districts,
     pooled postal districts, and CSV download) sits folded inside the same card.
   - **One picture of the years (`YearsPicture`)** — one shared interactive

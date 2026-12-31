@@ -1,13 +1,16 @@
 <script lang="ts">
-// Party rows with one chosen comparison (P2):
+// Party rows with one chosen comparison (P2 & P4):
 // - Native radio group ("Vergleichen mit" / "Compare with") switched purely by
 //   CSS `:has(:checked)` so the default and switching work without JavaScript.
+// - On place pages, an optional "Anderer Ort" / "Another place" radio reveals
+//   a native <select> whose chosen place is also switched purely by CSS :has().
 // - Pure HTML/CSS share bars with crisp rounded ends at every viewport width.
 // - One vertical tick on the bar and one comparison figure beside it per row.
 // - Folded smaller parties share the exact same scale and active comparison.
 // Zero arithmetic.
 
 import { copy } from "../copy/index.ts";
+import { buildPartyRowsOtherPlaceCss } from "../lib/party-rows-layout.ts";
 import type { PartyRowItem, PartyRowsModel } from "../lib/party-rows-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -29,6 +32,10 @@ const layout = $derived(model.layout);
 const modes = $derived(model.comparisonModes);
 const hasComparison = $derived(modes.length > 0);
 const hasMultipleModes = $derived(modes.length > 1);
+const hasOtherPlaces = $derived(model.otherPlaces.length > 0);
+const isOtherPlaceOnly = $derived(modes.length === 1 && modes[0].kind === "other_place");
+const otherPlaceStateCss = $derived(buildPartyRowsOtherPlaceCss(model.otherPlaces.length));
+const otherSelectId = $derived(`cmp-${model.idPrefix}-other-select`);
 const visibleLayoutById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 const foldedLayoutById = $derived(new Map(layout.foldedRows.map((r) => [r.id, r])));
 const hasAllianceOutsideBasis = $derived(!showCountingBasis || !model.countingBasis.visible);
@@ -51,9 +58,21 @@ const scaleCaption = $derived(fill(fr.cmpCapScale, { max: String(model.barScaleM
 					<i class={`pr-fill ${row.colourClass}`} style={`width: ${geom.barWidthPct}%`}></i>
 				{/if}
 				{#if geom && hasComparison}
-					{#each geom.tickXPcts as tickX, slotIdx (slotIdx)}
-						{#if tickX !== null}
-							<i class="pr-tick" data-cmp-slot={slotIdx} data-cmp-tick style={`left: ${tickX}%`}></i>
+					{#each modes as mode, slotIdx (mode.id)}
+						{#if mode.kind === "other_place"}
+							{#each geom.otherPlaceTickXPcts as oTickX, oIdx (oIdx)}
+								{#if oTickX !== null}
+									<i
+										class="pr-tick"
+										data-cmp-slot={slotIdx}
+										data-other-slot={oIdx}
+										data-cmp-tick
+										style={`left: ${oTickX}%`}
+									></i>
+								{/if}
+							{/each}
+						{:else if geom.tickXPcts[slotIdx] !== null && geom.tickXPcts[slotIdx] !== undefined}
+							<i class="pr-tick" data-cmp-slot={slotIdx} data-cmp-tick style={`left: ${geom.tickXPcts[slotIdx]}%`}></i>
 						{/if}
 					{/each}
 				{/if}
@@ -67,14 +86,42 @@ const scaleCaption = $derived(fill(fr.cmpCapScale, { max: String(model.barScaleM
 
 		{#if hasComparison}
 			<div class="pr-cmpv tnum">
-				{#each row.comparisons as cell, slotIdx (slotIdx)}
-					<span class="pr-cmp-entry" data-cmp-slot={slotIdx} data-cmp-status={cell.status} data-cmp-cell>
-						<span class="sr-only">{cell.srText}</span>
-						<span class="pr-cmp-main" aria-hidden="true">{cell.primaryText}</span>
-						{#if cell.secondaryText}
-							<span class="pr-cmp-sub" aria-hidden="true">{cell.secondaryText}</span>
+				{#each modes as mode, slotIdx (mode.id)}
+					{#if mode.kind === "other_place"}
+						{#each row.otherPlaceCells as oCell, oIdx (oIdx)}
+							<span
+								class="pr-cmp-entry pr-cmp-other"
+								data-cmp-slot={slotIdx}
+								data-other-slot={oIdx}
+								data-cmp-status={oCell.status}
+								data-cmp-cell
+							>
+								{#if oCell.status === "value"}
+									<span class="pr-cmp-main">{oCell.primaryText}</span>
+									{#if oCell.secondaryText}
+										<span class="pr-cmp-sub" lang={dataLang}>{oCell.secondaryText}</span>
+									{/if}
+								{:else}
+									<span class="sr-only">{oCell.srText}</span>
+									<span class="pr-cmp-main" aria-hidden="true">{oCell.primaryText}</span>
+									{#if oCell.secondaryText}
+										<span class="pr-cmp-sub" aria-hidden="true" lang={dataLang}>{oCell.secondaryText}</span>
+									{/if}
+								{/if}
+							</span>
+						{/each}
+					{:else}
+						{@const cell = row.comparisons[slotIdx]}
+						{#if cell}
+							<span class="pr-cmp-entry" data-cmp-slot={slotIdx} data-cmp-status={cell.status} data-cmp-cell>
+								<span class="sr-only">{cell.srText}</span>
+								<span class="pr-cmp-main" aria-hidden="true">{cell.primaryText}</span>
+								{#if cell.secondaryText}
+									<span class="pr-cmp-sub" aria-hidden="true">{cell.secondaryText}</span>
+								{/if}
+							</span>
 						{/if}
-					</span>
+					{/if}
 				{/each}
 			</div>
 		{/if}
@@ -82,11 +129,15 @@ const scaleCaption = $derived(fill(fr.cmpCapScale, { max: String(model.barScaleM
 {/snippet}
 
 <div
-	class={`pr-res ${hasComparison ? "pr-has-cmp" : "pr-no-cmp"}`}
+	class={`pr-res ${hasComparison ? "pr-has-cmp" : "pr-no-cmp"}${isOtherPlaceOnly ? " pr-other-only" : ""}`}
 	data-party-rows
 	data-bar-scale-max={model.barScaleMax}
 	data-comparison-count={modes.length}
 >
+	{#if otherPlaceStateCss}
+		<svelte:element this={"style"}>{otherPlaceStateCss}</svelte:element>
+	{/if}
+
 	{#if showCountingBasis}
 		<CountingBasis model={model.countingBasis} />
 	{/if}
@@ -127,6 +178,25 @@ const scaleCaption = $derived(fill(fr.cmpCapScale, { max: String(model.barScaleM
 			<span class="pr-cmp-single-label">{fr.cmpSinglePrefix}</span>{" "}
 			<strong data-cmp-kind={modes[0].kind}>{modes[0].radioLabel}</strong>
 		</p>
+	{/if}
+
+	{#if hasOtherPlaces}
+		<div class="pr-other-wrap" data-other-place-wrap>
+			<label class="sr-only" for={otherSelectId}>{fr.cmpOtherPlaceSelectLabel}</label>
+			<select id={otherSelectId} class="pr-other-select" autocomplete="off" data-other-place-select>
+				{#each model.otherPlaces as other, oIdx (other.slug)}
+					<option
+						value={other.slug}
+						data-other-opt={oIdx}
+						data-other-announce={other.announceText}
+						selected={oIdx === 0}
+						lang={dataLang}
+					>
+						{other.name}
+					</option>
+				{/each}
+			</select>
+		</div>
 	{/if}
 
 	{#if hasComparison}
@@ -266,5 +336,9 @@ const scaleCaption = $derived(fill(fr.cmpCapScale, { max: String(model.barScaleM
 				{/if}
 			</p>
 		</details>
+	{/if}
+
+	{#if hasOtherPlaces}
+		<p class="sr-only" aria-live="polite" aria-atomic="true" data-pr-live></p>
 	{/if}
 </div>

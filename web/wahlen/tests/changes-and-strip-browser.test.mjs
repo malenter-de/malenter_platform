@@ -1,16 +1,6 @@
-// End-to-end headless Chromium verification for wa-web-changes:
-// 1. "Gewinne und Verluste gegenüber <year>" on /wahl/<slug>/ (diverging bars,
-//    points + votes, result order, no grey comparison line under ResultBars,
-//    null vs zero, Übrige fold, single reason sentence without comparisons).
-// 2. "So verschieden haben die Orte gewählt" above PlacesTable on /wahl/<slug>/
-//    and pre-selected for the latest election on /ort/<place>/ (select & dot
-//    tap, keyboard navigation, polite live-region announcement, countable
-//    coinciding dots, zero pairwise label overlaps across EVERY selectable
-//    place state at 320, 390, 768, 1280 px, and all chart text >= 11 px).
-// 3. Calmer ResultBars (no empty-track border, share largest, all unfolded
-//    parties fit on one 390 px screen on Start and Election pages).
-// 4. Bidirectional History <-> Election year links working WITH and WITHOUT JS.
-// 5. Single bundled script < 4 KB compressed, no-JS, print, light/dark axe.
+// End-to-end headless Chromium verification for PartyRows, PlacesByParty,
+// History <-> Election bidirectional links, bundled script size (< 4 KB),
+// no-JS operation, print state, and light/dark axe-core compliance.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -63,13 +53,12 @@ test("bundled chart-controls script stays below 4 KB compressed and is loaded on
 	assert.ok(br < 4096, `Expected brotli < 4096 bytes, got ${br}`);
 
 	const btwHtml = readFileSync(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
-	assert.ok(btwHtml.includes(chartScripts[0]), "Election page with places strip must load single bundled script");
+	assert.ok(btwHtml.includes(chartScripts[0]), "Election page with places must load single bundled script");
 	const euHtml = readFileSync(path.join(distDir, "wahl/europawahl-2024/index.html"), "utf8");
-	assert.equal(euHtml.includes(chartScripts[0]), false, "Election page without places strip omits chart script");
+	assert.equal(euHtml.includes(chartScripts[0]), false, "Election page without places omits chart script");
 });
 
-test("Req 1 & 4: Unified PartyRows (share + change in one card, no duplicate party list, and empty-comparison sentence)", async () => {
-	// 390x844 phone check on Start (/) and Election (/wahl/bundestagswahl-2025/).
+test("Unified PartyRows (share + change in one card, no duplicate party list, and empty-comparison sentence)", async () => {
 	await browser.setViewport(390, 844);
 	for (const route of ["/", "/wahl/bundestagswahl-2025/"]) {
 		await browser.goto(`${server.origin}${route}`);
@@ -100,7 +89,6 @@ test("Req 1 & 4: Unified PartyRows (share + change in one card, no duplicate par
 		assert.ok(barCheck.unfoldedCount >= 5, `${route}: expected unfolded party rows`);
 	}
 
-	// Verify unified structure & order on /wahl/bundestagswahl-2025/.
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 	const prInfo = await browser.eval(`(() => {
@@ -123,7 +111,6 @@ test("Req 1 & 4: Unified PartyRows (share + change in one card, no duplicate par
 	assert.match(prInfo.foldedSummary, /6 kleinere Parteien.*7,4/);
 	assert.equal(prInfo.foldedRows, 6, "Folded options keep their rows under kleinere Parteien");
 
-	// Election without comparisons renders single column with one official reason sentence, zero ticks.
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2017/`);
 	const emptyComp = await browser.eval(`(() => ({
 		cmpCount: document.querySelector("[data-party-rows]")?.getAttribute("data-comparison-count"),
@@ -135,143 +122,61 @@ test("Req 1 & 4: Unified PartyRows (share + change in one card, no duplicate par
 	assert.equal(emptyComp.tickCount, 0, "No-comparison election renders no ticks");
 });
 
-test("Req 2 & 3: Places strip chart with folded PlacesTable, interactive selection, and zero SVG collisions", async () => {
+test("PlacesByParty replaces dot strips with named ranked bars, folded PlacesTable, radio switching, and URL hash", async () => {
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
-	const initStrip = await browser.eval(`(() => {
-		const strip = document.querySelector("[data-places-strip]");
-		const fold = strip.querySelector("[data-places-table-fold]");
+	const initPbp = await browser.eval(`(() => {
+		const pbp = document.querySelector("[data-places-by-party]");
+		const fold = pbp.querySelector("[data-places-table-fold]");
 		const table = fold?.querySelector("[data-places-table]");
-		const select = strip.querySelector("[data-strip-select]");
-		const activeOverlays = strip.querySelectorAll("[data-strip-overlay].is-selected").length;
-		const strokes = strip.querySelectorAll("[data-strip-muni-mark]").length;
-		const ends = strip.querySelectorAll("[data-strip-ends]").length;
+		const radios = [...pbp.querySelectorAll("[data-pbp-radio]")];
+		const pills = [...pbp.querySelectorAll(".pbp-pill")];
+		const visiblePanels = [...pbp.querySelectorAll("[data-pbp-panel]")].filter(
+			(el) => getComputedStyle(el).display !== "none",
+		);
+		const placeLinks = [...visiblePanels[0].querySelectorAll("[data-pbp-place-row] a")];
 		return {
+			oldStripCount: document.querySelectorAll("[data-places-strip]").length,
 			tableInsideFold: Boolean(fold && table && !fold.open),
-			selectVal: select.value,
-			selectHeight: Math.round(select.getBoundingClientRect().height),
-			activeOverlays,
-			strokes,
-			ends,
+			radioCount: radios.length,
+			minPillH: Math.min(...pills.map((p) => Math.round(p.getBoundingClientRect().height))),
+			visiblePanelCount: visiblePanels.length,
+			hasMuniRow: Boolean(visiblePanels[0].querySelector("[data-pbp-muni-row]")),
+			placeCount: placeLinks.length,
+			minLinkH: Math.min(...placeLinks.map((a) => Math.round(a.getBoundingClientRect().height))),
 		};
 	})()`);
-	assert.equal(initStrip.tableInsideFold, true, "PlacesTable must sit folded inside the places strip card");
-	assert.equal(initStrip.selectVal, "", "Election page starts neutral with no place arbitrarily highlighted");
-	assert.ok(initStrip.selectHeight >= 44, `Select height ${initStrip.selectHeight} < 44 px`);
-	assert.equal(initStrip.activeOverlays, 0);
-	assert.ok(initStrip.strokes >= 5, "Municipality stroke drawn on every row");
-	assert.ok(initStrip.ends >= 5, "Lowest and highest place shown in text on every row");
+	assert.equal(initPbp.oldStripCount, 0, "Dot strip chart must be deleted");
+	assert.equal(initPbp.tableInsideFold, true, "PlacesTable must sit folded inside PlacesByParty card");
+	assert.ok(initPbp.radioCount >= 5, "Party radio group offers every unfolded party");
+	assert.ok(initPbp.minPillH >= 44, `Party pill height ${initPbp.minPillH} < 44 px`);
+	assert.equal(initPbp.visiblePanelCount, 1, "Exactly one party panel is visible at a time");
+	assert.equal(initPbp.hasMuniRow, true, "Municipality bar on same basis appears in panel");
+	assert.equal(initPbp.placeCount, 3, "Every place appears by name as a link");
+	assert.ok(initPbp.minLinkH >= 24, `Place link height ${initPbp.minLinkH} < 24 px`);
 
-	// Tap a dot -> rings all its dots, reveals row values, updates select + polite live region without touching storage.
-	const afterTap = await browser.eval(`(async () => {
-		const strip = document.querySelector("[data-places-strip]");
-		const svg = [...strip.querySelectorAll("svg.strip-svg")].find((s) => s.getBoundingClientRect().width > 0);
-		const dot = svg.querySelector('[data-strip-dot="oberdorf"]');
-		dot.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	// Clicking a party radio switches panel, updates URL hash, announces politely, never touches localStorage.
+	const afterPick = await browser.eval(`(async () => {
+		const pbp = document.querySelector("[data-places-by-party]");
+		const secondOpt = pbp.querySelectorAll(".pbp-opt")[1];
+		secondOpt.click();
 		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		const selectedOverlays = [...strip.querySelectorAll("svg.strip-svg")]
-			.filter((s) => s.getBoundingClientRect().width > 0)
-			.reduce((n, s) => n + s.querySelectorAll('[data-strip-overlay="oberdorf"].is-selected').length, 0);
-		const visibleRowVals = [...strip.querySelectorAll('[data-strip-row-val="oberdorf"]')].filter((el) => !el.hidden).length;
-		const selectVal = strip.querySelector("[data-strip-select]").value;
-		const liveText = strip.querySelector("[data-strip-live]").textContent.trim();
-		return { selectedOverlays, visibleRowVals, selectVal, liveText, storageLen: localStorage.length };
-	})()`);
-	assert.ok(afterTap.selectedOverlays >= 5, "Selected place rings its dot in every party row");
-	assert.ok(afterTap.visibleRowVals >= 5, "Selected place reveals its value in every party row");
-	assert.equal(afterTap.selectVal, "oberdorf");
-	assert.match(afterTap.liveText, /Oberdorf/);
-	assert.equal(afterTap.storageLen, 0, "Choosing a place must never write to localStorage");
-
-	// Keyboard ArrowRight switches to next place and announces once.
-	const afterKey = await browser.eval(`(async () => {
-		const strip = document.querySelector("[data-places-strip]");
-		const svg = [...strip.querySelectorAll("svg.strip-svg")].find((s) => s.getBoundingClientRect().width > 0);
-		const dot = svg.querySelector('[data-strip-dot="oberdorf"]');
-		dot.focus();
-		dot.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		const visible = [...pbp.querySelectorAll("[data-pbp-panel]")].filter(
+			(el) => getComputedStyle(el).display !== "none",
+		);
 		return {
-			selectVal: strip.querySelector("[data-strip-select]").value,
-			liveText: strip.querySelector("[data-strip-live]").textContent.trim(),
+			hash: location.hash,
+			visibleKey: visible[0]?.dataset.pbpPartyKey ?? "",
+			liveText: pbp.querySelector("[data-pbp-live]")?.textContent?.trim() ?? "",
+			storageLen: localStorage.length,
 		};
 	})()`);
-	assert.notEqual(afterKey.selectVal, "oberdorf");
-	assert.ok(afterKey.selectVal.length > 0);
-	assert.ok(afterKey.liveText.length > 0);
-
-	// H3 & M3: Check rendered strip geometry across 320, 390, 768, 1280 px in DE and EN:
-	// every visible strip SVG must be >= 44 px tall (tap area), every dot >= 8 px and <= 16 px wide,
-	// and zero HTML labels may overlap the strip SVG.
-	const widths = [320, 390, 768, 1280];
-	for (const route of ["/wahl/bundestagswahl-2025/", "/en/election/bundestagswahl-2025/"]) {
-		for (const width of widths) {
-			await browser.setViewport(width, 900);
-			await browser.goto(`${server.origin}${route}`);
-			const placeOptions = await browser.eval(`(() => {
-				return [...document.querySelectorAll("[data-strip-select] option")].map((o) => o.value);
-			})()`);
-			assert.ok(placeOptions.length >= 2, `${route} @ ${width}px: expected place dropdown options`);
-			for (const val of placeOptions) {
-				await browser.eval(`(() => {
-					const sel = document.querySelector("[data-strip-select]");
-					sel.value = ${JSON.stringify(val)};
-					sel.dispatchEvent(new Event("change", { bubbles: true }));
-				})()`);
-				const geom = await browser.eval(`(() => {
-					const rows = [...document.querySelectorAll("[data-strip-party-row]")];
-					let minSvgH = Infinity;
-					let minDotW = Infinity;
-					let maxDotW = 0;
-					let visibleSvgs = 0;
-					const overlaps = [];
-					for (const row of rows) {
-						const svg = [...row.querySelectorAll("svg.strip-svg")].find((s) => s.getBoundingClientRect().width > 0);
-						if (!svg) continue;
-						visibleSvgs++;
-						const sr = svg.getBoundingClientRect();
-						if (sr.height < minSvgH) minSvgH = sr.height;
-						for (const dot of svg.querySelectorAll(".strip-dot")) {
-							const dr = dot.getBoundingClientRect();
-							if (dr.width < minDotW) minDotW = dr.width;
-							if (dr.width > maxDotW) maxDotW = dr.width;
-						}
-						for (const labelEl of row.querySelectorAll(".st-hd, .st-ends, .st-pick-item:not([hidden])")) {
-							const lr = labelEl.getBoundingClientRect();
-							if (lr.width === 0 || lr.height === 0) continue;
-							if (lr.left < sr.right && lr.right > sr.left && lr.top < sr.bottom - 0.5 && lr.bottom > sr.top + 0.5) {
-								overlaps.push(labelEl.className);
-							}
-						}
-					}
-					return {
-						visibleSvgs,
-						minSvgH: Number(minSvgH.toFixed(1)),
-						minDotW: Number(minDotW.toFixed(1)),
-						maxDotW: Number(maxDotW.toFixed(1)),
-						overlaps,
-					};
-				})()`);
-				assert.ok(geom.visibleSvgs >= 5, `${route} @ ${width}px: expected >= 5 visible strip SVGs`);
-				assert.ok(
-					geom.minSvgH >= 44,
-					`${route} @ ${width}px (place="${val}"): strip SVG height ${geom.minSvgH} px < 44 px minimum tap target`,
-				);
-				assert.ok(
-					geom.minDotW >= 8,
-					`${route} @ ${width}px (place="${val}"): strip dot diameter ${geom.minDotW} px < 8 px minimum`,
-				);
-				assert.ok(
-					geom.maxDotW <= 16,
-					`${route} @ ${width}px (place="${val}"): strip dot diameter ${geom.maxDotW} px > 16 px (inflated)`,
-				);
-				assert.deepEqual(geom.overlaps, [], `${route} @ ${width}px: HTML labels overlap strip SVG`);
-			}
-		}
-	}
+	assert.equal(afterPick.hash, `#${afterPick.visibleKey}`);
+	assert.ok(afterPick.liveText.length > 0);
+	assert.equal(afterPick.storageLen, 0, "Choosing a party must never write to localStorage");
 });
 
-test("Req 5: History <-> Election bidirectional links select the matching year via hash and link back", async () => {
+test("History <-> Election bidirectional links select the matching year via hash and link back", async () => {
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2021/`);
 	const href21 = await browser.eval(
@@ -279,21 +184,18 @@ test("Req 5: History <-> Election bidirectional links select the matching year v
 	);
 	assert.equal(href21, "/verlauf/bundestag/#alle-2021");
 
-	// Secondary contest keeps both contest and year hash!
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2021/erststimme/`);
 	const href21First = await browser.eval(
 		`document.querySelector("[data-election-history-link]")?.getAttribute("href") ?? ""`,
 	);
 	assert.equal(href21First, "/verlauf/bundestag/erststimme/#alle-2021");
 
-	// Latest election links to canonical history root where 2025 is chosen.
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 	const href25 = await browser.eval(
 		`document.querySelector("[data-election-history-link]")?.getAttribute("href") ?? ""`,
 	);
 	assert.equal(href25, "/verlauf/bundestag/");
 
-	// Opening /verlauf/bundestag/#alle-2021 selects 2021 and links back to /wahl/bundestagswahl-2021/!
 	await browser.goto(`${server.origin}/verlauf/bundestag/#alle-2021`);
 	const hist21 = await browser.eval(`(() => {
 		const root = document.querySelector("[data-years-picture]");
@@ -319,7 +221,7 @@ test("Req 5: History <-> Election bidirectional links select the matching year v
 	assert.ok(hist21.tableLinks.includes("/wahl/bundestagswahl-2025/"));
 });
 
-test("axe-core WCAG 2.1 AA, zero overflow, and print state across 320..1280 px in light and dark themes", async () => {
+test("axe-core WCAG 2.1 AA, zero overflow, no-JS radio switching, and print state across 320..1280 px in light and dark", async () => {
 	const routes = [
 		"/wahl/bundestagswahl-2025/",
 		"/en/election/bundestagswahl-2025/",
@@ -346,155 +248,61 @@ test("axe-core WCAG 2.1 AA, zero overflow, and print state across 320..1280 px i
 		}
 	}
 
-	// Print preserves currently selected place on screen while hiding controls and expanding the folded places table.
+	// Without JS, radio switching in PlacesByParty works purely via CSS :has(:checked).
+	await withoutScript(browser, async (page) => {
+		await page.setViewport(390, 844);
+		await page.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
+		const switched = await page.eval(`(() => {
+			const pbp = document.querySelector("[data-places-by-party]");
+			const before = [...pbp.querySelectorAll("[data-pbp-panel]")].filter((el) => getComputedStyle(el).display !== "none");
+			pbp.querySelectorAll(".pbp-opt")[2].click();
+			const after = [...pbp.querySelectorAll("[data-pbp-panel]")].filter((el) => getComputedStyle(el).display !== "none");
+			return {
+				beforeKey: before[0]?.dataset.pbpPartyKey,
+				afterCount: after.length,
+				afterKey: after[0]?.dataset.pbpPartyKey,
+				hasFoldTable: Boolean(pbp.querySelector("[data-places-table-fold] table")),
+			};
+		})()`);
+		assert.equal(switched.afterCount, 1);
+		assert.notEqual(switched.afterKey, switched.beforeKey);
+		assert.equal(switched.hasFoldTable, true);
+	});
+
+	// Print hides party radio controls while visibly naming the active party above its ranked list in block flow.
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
-	await browser.eval(`(() => {
-		const sel = document.querySelector("[data-strip-select]");
-		sel.value = "seefeld";
-		sel.dispatchEvent(new Event("change", { bubbles: true }));
+	const pickedParty = await browser.eval(`(() => {
+		const opt = document.querySelectorAll("[data-places-by-party] .pbp-opt")[1];
+		opt.click();
+		return opt.querySelector(".pbp-pill-name").textContent.trim();
 	})()`);
 	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 	try {
 		const printState = await browser.eval(`(() => {
-			const strip = document.querySelector("[data-places-strip]");
-			const seefeldOverlay = strip.querySelector('[data-strip-overlay="seefeld"]');
-			const seefeldRowVal = strip.querySelector('[data-strip-row-val="seefeld"]');
+			const pbp = document.querySelector("[data-places-by-party]");
+			const visiblePanels = [...pbp.querySelectorAll("[data-pbp-panel]")].filter(
+				(el) => getComputedStyle(el).display !== "none",
+			);
+			const list = visiblePanels[0].querySelector("[data-pbp-list]");
+			const headingId = list.getAttribute("aria-labelledby") ?? "";
+			const headingEl = headingId ? document.getElementById(headingId) : null;
 			return {
-				selectDisplay: getComputedStyle(strip.querySelector("[data-chart-control]")).display,
-				seefeldOverlay: getComputedStyle(seefeldOverlay).display,
-				seefeldRowValHidden: seefeldRowVal.hidden,
+				chipsDisplay: getComputedStyle(pbp.querySelector("[data-pbp-party-group]")).display,
+				visiblePanelCount: visiblePanels.length,
+				listDisplay: getComputedStyle(list).display,
+				panelText: visiblePanels[0].innerText,
+				headingText: headingEl?.textContent?.trim() ?? "",
+				headingVisible: headingEl ? getComputedStyle(headingEl).display !== "none" : false,
 			};
 		})()`);
-		assert.equal(printState.selectDisplay, "none");
-		assert.notEqual(printState.seefeldOverlay, "none");
-		assert.equal(printState.seefeldRowValHidden, false);
+		assert.equal(printState.chipsDisplay, "none");
+		assert.equal(printState.visiblePanelCount, 1);
+		assert.equal(printState.listDisplay, "block");
+		assert.equal(printState.headingVisible, true);
+		assert.ok(printState.headingText.includes(pickedParty), `Printed heading must name "${pickedParty}"`);
+		assert.ok(printState.panelText.includes(pickedParty), `Printed panel must name "${pickedParty}"`);
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	}
-});
-
-test("H1: a tap on a dot chooses its place, a tap beside it the nearest dot, a tap far away nothing", async () => {
-	for (const width of [320, 390, 768, 1280]) {
-		await browser.setViewport(width, 900);
-		await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
-		const probe = await browser.eval(`(() => {
-			const strip = document.querySelector("[data-places-strip]");
-			const svg = [...strip.querySelectorAll("svg.strip-svg")].find((el) => el.getBoundingClientRect().width > 0);
-			const select = strip.querySelector("[data-strip-select]");
-			svg.scrollIntoView({ block: "center" });
-			const dots = [...svg.querySelectorAll(".strip-dot")].map((el, i) => {
-				const r = el.getBoundingClientRect();
-				return { x: r.left + r.width / 2, y: r.top + r.height / 2, place: svg.querySelectorAll("[data-strip-dot]")[i].dataset.stripDot };
-			});
-			const tap = (x, y) => {
-				select.value = "";
-				select.dispatchEvent(new Event("change", { bubbles: true }));
-				const el = document.elementFromPoint(x, y);
-				if (!el || !svg.contains(el)) return null;
-				el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: x, clientY: y }));
-				return select.value;
-			};
-			const wrong = [];
-			let taps = 0;
-			for (const dot of dots) {
-				for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 14], [0, -14]]) {
-					const x = Math.round(dot.x + dx);
-					const y = Math.round(dot.y + dy);
-					const got = tap(x, y);
-					if (got === null) continue;
-					taps++;
-					const distances = dots.map((d) => ({ place: d.place, d: Math.hypot(d.x - x, d.y - y) }));
-					const least = Math.min(...distances.map((d) => d.d));
-					const allowed = distances.filter((d) => d.d < least + 0.6).map((d) => d.place);
-					if (!allowed.includes(got)) wrong.push({ x, y, got, allowed });
-				}
-			}
-			const box = svg.getBoundingClientRect();
-			return { dots: dots.length, taps, wrong, far: tap(box.left + 3, box.top + box.height / 2) };
-		})()`);
-		assert.ok(probe.dots > 0 && probe.taps >= probe.dots * 3, `width=${width}: expected taps on every dot`);
-		assert.deepEqual(probe.wrong, [], `width=${width}: a tap chose another place than the nearest`);
-		assert.equal(probe.far, "", `width=${width}: a tap away from every dot chooses nothing`);
-	}
-});
-
-test("Escape clears the place and leaves the keyboard on the same dot", async () => {
-	await browser.setViewport(1280, 900);
-	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
-	const result = await browser.eval(`(() => {
-		const strip = document.querySelector("[data-places-strip]");
-		const svg = [...strip.querySelectorAll("svg.strip-svg")].find((el) => el.getBoundingClientRect().width > 0);
-		const dot = [...svg.querySelectorAll("[data-strip-dot]")].at(-1);
-		dot.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		const chosen = strip.querySelector("[data-strip-select]").value;
-		dot.focus();
-		dot.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-		const stops = svg.querySelectorAll('[data-strip-dot][tabindex="0"]').length;
-		return { chosen, stops, same: document.activeElement === dot, value: strip.querySelector("[data-strip-select]").value };
-	})()`);
-	assert.notEqual(result.chosen, "");
-	assert.equal(result.same, true);
-	assert.equal(result.stops, 1);
-	assert.equal(result.value, "");
-});
-
-test("L2: arrow keys keep keyboard focus on the active strip row and every SVG has exactly one tab stop", async () => {
-	await browser.setViewport(1280, 900);
-	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
-	const result = await browser.eval(`(async () => {
-		const strip = document.querySelector("[data-places-strip]");
-		const svgs = [...strip.querySelectorAll("svg.strip-svg")].filter((el) => el.getBoundingClientRect().width > 0);
-		const initialTabStopsEvery = svgs.every((s) => s.querySelectorAll('[data-strip-dot][tabindex="0"]').length === 1);
-		const lastSvg = svgs.at(-1);
-		const dot = lastSvg.querySelector('[data-strip-dot="oberdorf"]');
-		const startRow = dot.getAttribute("data-strip-row");
-		dot.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		dot.focus();
-		dot.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		const active = document.activeElement;
-		const endRow = active?.getAttribute("data-strip-row") ?? null;
-		const afterTabStopsEvery = svgs.every((s) => s.querySelectorAll('[data-strip-dot][tabindex="0"]').length === 1);
-		return {
-			rowCount: svgs.length,
-			initialTabStopsEvery,
-			startRow,
-			endRow,
-			afterTabStopsEvery,
-			activePlace: active?.getAttribute("data-strip-dot") ?? null,
-		};
-	})()`);
-	assert.ok(result.rowCount >= 2, "Expected multiple party strip SVGs");
-	assert.equal(result.initialTabStopsEvery, true, "Every strip SVG must start with exactly one tabindex=0");
-	assert.ok(result.startRow && result.startRow !== "strip-row-0", `Expected non-first row, got ${result.startRow}`);
-	assert.equal(result.endRow, result.startRow, "ArrowRight must keep keyboard focus in the same party row");
-	assert.equal(result.afterTabStopsEvery, true, "Every strip SVG must keep exactly one tabindex=0 after keyboard move");
-	assert.notEqual(result.activePlace, "oberdorf");
-});
-
-test("M2: on /wahl/<slug>/ every dot's share for every place appears in HTML text outside <svg> without script", async () => {
-	await withoutScript(browser, async (page) => {
-		await page.setViewport(1280, 900);
-		await page.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
-		const check = await page.eval(`(() => {
-			const strip = document.querySelector("[data-places-strip]");
-			const fold = strip?.querySelector("[data-places-table-fold]");
-			const foldText = fold?.textContent ?? "";
-			const missing = [];
-			const dotTitles = [...strip.querySelectorAll("svg.strip-svg .strip-dot title")].map((t) =>
-				t.textContent.trim(),
-			);
-			for (const title of dotTitles) {
-				const [placeName, share] = title.split(": ");
-				if (!foldText.includes(placeName) || !foldText.includes(share)) {
-					missing.push({ placeName, share });
-				}
-			}
-			return { hasFold: Boolean(fold), dotCount: dotTitles.length, missing };
-		})()`);
-		assert.equal(check.hasFold, true, "Strip card must provide a folded all-places table outside <svg>");
-		assert.ok(check.dotCount >= 10, "Expected strip dots");
-		assert.deepEqual(check.missing, [], "Every dot's place and share must appear in HTML text outside <svg>");
-	});
 });

@@ -148,12 +148,12 @@ test("M1: counting exception stands once per resident page above governed findin
 	for (const route of ["/wahl/bundestagswahl-2025/", "/en/election/bundestagswahl-2025/"]) {
 		await browser.goto(`${server.origin}${route}`);
 		const order = await browser.eval(`(() => {
-			const basis = document.querySelector("main [data-places-strip] [data-counting-basis]");
-			const finding = document.querySelector("main [data-places-strip] [data-places-finding]");
+			const basis = document.querySelector("main [data-places-by-party] [data-counting-basis]");
+			const finding = document.querySelector("main [data-places-by-party] [data-places-finding]");
 			if (!basis || !finding) return { ok: false, reason: "missing element" };
 			return { ok: Boolean(basis.compareDocumentPosition(finding) & Node.DOCUMENT_POSITION_FOLLOWING) };
 		})()`);
-		assert.ok(order.ok, `${route}: PlacesStripChart CountingBasis must precede places finding sentence`);
+		assert.ok(order.ok, `${route}: PlacesByParty CountingBasis must precede places finding sentence`);
 	}
 });
 

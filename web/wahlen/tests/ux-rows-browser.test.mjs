@@ -68,12 +68,12 @@ test("Invented 2-area (Nordland + Republik) & 0-area fixtures render radio compa
 	const deCheck = await browser.eval(`(() => {
 		const text = document.querySelector("main").textContent;
 		const partyRows = document.querySelector("[data-party-rows]");
-		const strip = document.querySelector("[data-places-strip]");
+		const pbp = document.querySelector("[data-places-by-party]");
 		const basisTexts = [...document.querySelectorAll("[data-counting-basis]")].map((el) => el.textContent);
 		const allianceNotes = [...document.querySelectorAll("[data-basis-alliance-note]")].map((el) => el.textContent);
 		const radioLabels = [...partyRows.querySelectorAll("[data-cmp-group] .pr-cmp-label")].map((el) => el.textContent.trim());
-		const stripRefMarks = strip.querySelectorAll("[data-strip-ref-mark]").length;
-		const tableFold = strip.querySelector("[data-places-table-fold]");
+		const pbpRefRows = pbp.querySelectorAll("[data-pbp-panel='0'] [data-pbp-ref-row]").length;
+		const tableFold = pbp.querySelector("[data-places-table-fold]");
 		const refRowsInTable = [...tableFold.querySelectorAll("tr.is-reference th")].map((th) => th.textContent.trim());
 		const vanishedText = partyRows.querySelector("[data-vanished-parties]")?.textContent ?? "";
 		return {
@@ -82,7 +82,7 @@ test("Invented 2-area (Nordland + Republik) & 0-area fixtures render radio compa
 			hasAllianceNote: allianceNotes.some((t) => t.includes("CDU/CSU")),
 			stripBasisMentionsBothAreas: (basisTexts[0] ?? "").includes("Nordland") && (basisTexts[0] ?? "").includes("Republik"),
 			radioLabels,
-			stripRefMarks,
+			pbpRefRows,
 			refRowsInTable,
 			vanishedText,
 			partyListCount: document.querySelectorAll("[data-party-rows]").length,
@@ -93,7 +93,7 @@ test("Invented 2-area (Nordland + Republik) & 0-area fixtures render radio compa
 	assert.equal(deCheck.hasAllianceNote, true, "CDU/CSU alliance explanation must appear");
 	assert.equal(deCheck.stripBasisMentionsBothAreas, true, "Ballot-box CountingBasis must name both larger areas");
 	assert.deepEqual(deCheck.radioLabels, ["Wahl 2021", "Nordland", "Republik"]);
-	assert.ok(deCheck.stripRefMarks >= 10, "Place strip draws reference marks for both invented areas");
+	assert.equal(deCheck.pbpRefRows, 2, "PlacesByParty draws reference bars for both invented areas");
 	assert.equal(deCheck.refRowsInTable.length, 2, "Folded places table includes one row per larger area");
 	assert.match(deCheck.vanishedText, /PIRATEN/, "Vanished party sentence must appear below party rows");
 	assert.equal(deCheck.partyListCount, 1, "Party list appears exactly once on election page");
@@ -129,7 +129,7 @@ test("Invented 2-area (Nordland + Republik) & 0-area fixtures render radio compa
 	})()`);
 	assert.equal(placeCheck.partyListCount, 1, "Party list appears exactly once on place page");
 	assert.equal(placeCheck.tiles, 4, "Place page renders 4 fact tiles");
-	assert.deepEqual(placeCheck.radioLabels, ["Erlenhagen", "Nordland", "Republik", "Wahl 2021"]);
+	assert.deepEqual(placeCheck.radioLabels, ["Erlenhagen", "Nordland", "Republik", "Wahl 2021", "Anderer Ort"]);
 	assert.equal(placeCheck.hasBasisAbove, true, "Counting basis stands above place PartyRows");
 	assert.equal(placeCheck.hasAllPlacesLink, true, "Place page links to all places of the election");
 });
@@ -242,11 +242,11 @@ test("390 px default heights (< 4700 / < 5600), axe-core light/dark, and without
 			rows: document.querySelectorAll("[data-party-rows] .pr-list:not(.pr-list-folded) > [data-party-row]").length,
 			hasBasis: Boolean(document.querySelector("[data-counting-basis]")),
 			hasFoldedTable: Boolean(document.querySelector("[data-places-table-fold] table")),
-			selectHidden: getComputedStyle(document.querySelector("[data-places-strip] [data-chart-control]")).display === "none",
+			pbpRadios: document.querySelectorAll("[data-places-by-party] [data-pbp-radio]").length,
 		}))()`);
 		assert.ok(noJs.rows >= 5);
 		assert.equal(noJs.hasBasis, true);
 		assert.equal(noJs.hasFoldedTable, true);
-		assert.equal(noJs.selectHidden, true);
+		assert.ok(noJs.pbpRadios >= 5);
 	});
 });

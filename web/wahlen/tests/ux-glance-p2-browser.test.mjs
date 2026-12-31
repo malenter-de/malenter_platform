@@ -401,18 +401,30 @@ test("Req 2 (withoutScript): radio comparison default and switching work purely 
 
 test("M2: PartyRows renders one visible comparison column header with unit and compared target for every radio mode (DE & EN)", async () => {
 	await browser.setViewport(390, 844);
-	for (const [route, unitPattern, byKind] of [
-		["/", /Prozentpunkten/, { previous: /seit 2021/, reference: /Unterschied zu / }],
-		["/wahl/bundestagswahl-2025/", /Prozentpunkten/, { previous: /seit 2021/, reference: /Unterschied zu / }],
+	for (const [route, unitPattern, byKind, expectOtherPlace] of [
+		["/", /Prozentpunkten/, { previous: /seit 2021/, reference: /Unterschied zu / }, false],
+		["/wahl/bundestagswahl-2025/", /Prozentpunkten/, { previous: /seit 2021/, reference: /Unterschied zu / }, false],
 		[
 			"/ort/oberdorf/",
 			/Prozentpunkten/,
-			{ municipality: /Unterschied zu Erlenhagen/, reference: /Unterschied zu /, previous: /seit 2021/ },
+			{
+				municipality: /Unterschied zu Erlenhagen/,
+				reference: /Unterschied zu /,
+				previous: /seit 2021/,
+				other_place: /^Anteil im anderen Ort$/,
+			},
+			true,
 		],
 		[
 			"/en/place/oberdorf/",
 			/percentage points/,
-			{ municipality: /Difference from Erlenhagen/, reference: /Difference from /, previous: /since 2021/ },
+			{
+				municipality: /Difference from Erlenhagen/,
+				reference: /Difference from /,
+				previous: /since 2021/,
+				other_place: /^Share in the other place$/,
+			},
+			true,
 		],
 	]) {
 		await browser.goto(`${server.origin}${route}`);
@@ -420,6 +432,9 @@ test("M2: PartyRows renders one visible comparison column header with unit and c
 			`[...document.querySelectorAll("[data-cmp-group] [data-cmp-radio]")].map((r) => r.dataset.cmpKind)`,
 		);
 		assert.ok(modes.length >= 2, `${route}: expected >= 2 comparison radio modes`);
+		if (expectOtherPlace) {
+			assert.equal(modes.includes("other_place"), true, `${route}: expected other_place comparison mode`);
+		}
 
 		for (let idx = 0; idx < modes.length; idx += 1) {
 			const headerState = await browser.eval(`(() => {
@@ -436,11 +451,6 @@ test("M2: PartyRows renders one visible comparison column header with unit and c
 				1,
 				`${route} mode ${idx}: expected exactly 1 visible [data-cmp-col-label], got ${JSON.stringify(headerState.visibleHeaders)}`,
 			);
-			assert.match(
-				headerState.visibleHeaders[0],
-				unitPattern,
-				`${route} mode ${idx}: header "${headerState.visibleHeaders[0]}" must name the unit`,
-			);
 			const expected = byKind[modes[idx]];
 			assert.ok(expected, `${route}: unexpected mode kind "${modes[idx]}"`);
 			assert.match(
@@ -448,6 +458,19 @@ test("M2: PartyRows renders one visible comparison column header with unit and c
 				expected,
 				`${route} mode ${idx} (${modes[idx]}): header "${headerState.visibleHeaders[0]}" must match ${expected}`,
 			);
+			if (modes[idx] === "other_place") {
+				assert.doesNotMatch(
+					headerState.visibleHeaders[0],
+					unitPattern,
+					`${route} other_place mode shows shares side by side, not a computed difference`,
+				);
+			} else {
+				assert.match(
+					headerState.visibleHeaders[0],
+					unitPattern,
+					`${route} mode ${idx}: header "${headerState.visibleHeaders[0]}" must name the unit`,
+				);
+			}
 		}
 	}
 

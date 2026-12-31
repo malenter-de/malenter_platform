@@ -107,6 +107,37 @@
 	display: none;
 }
 
+/* Native <select> for comparing against another place on the same basis */
+.pr-other-wrap {
+	display: none;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.pr-res:has([data-cmp-kind="other_place"]:checked) .pr-other-wrap,
+.pr-res.pr-other-only .pr-other-wrap {
+	display: flex;
+}
+
+.pr-other-select {
+	font: inherit;
+	font-size: 0.92rem;
+	min-height: var(--arbo-target);
+	width: min(22rem, 100%);
+	max-width: 100%;
+	padding: 0.35rem 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 0.7rem;
+	background: var(--surface);
+	color: var(--ink);
+	cursor: pointer;
+}
+
+.pr-other-select:focus-visible {
+	outline: 2px solid var(--arbo-focus);
+	outline-offset: 2px;
+}
+
 /* Column header above party rows (share + active comparison unit/label) */
 .pr-head {
 	display: flex;
@@ -298,6 +329,22 @@
 .pr-cmp-sub {
 	font-size: 0.8rem;
 	color: var(--muted);
+	max-width: 100%;
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.pr-cmp-other[data-cmp-status="value"] .pr-cmp-main::before {
+	content: "";
+	display: inline-block;
+	width: 2.5px;
+	height: 0.8em;
+	vertical-align: -0.08em;
+	margin-inline-end: 0.3rem;
+	border-radius: 1.5px;
+	background: var(--ink);
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
 }
 
 /* Desktop & tablet 4-column grid: name | bar | share+votes | comparison */
@@ -471,12 +518,26 @@
 }
 
 @media print {
-	.pr-cmp-bar {
+	.pr-res,
+	.pr-list,
+	.pr-fold-body {
+		display: block;
+	}
+
+	.pr-res > * + * {
+		margin-top: 0.55rem;
+	}
+
+	.pr-res .pr-cmp-bar,
+	.pr-res:has([data-cmp-kind="other_place"]:checked) .pr-other-wrap,
+	.pr-res.pr-other-only .pr-other-wrap,
+	.pr-other-wrap {
 		display: none;
 	}
 
 	.pr-row {
 		break-inside: avoid;
+		page-break-inside: avoid;
 	}
 
 	.pr-bar {
@@ -486,6 +547,7 @@
 
 @media (forced-colors: active) {
 	.pr-cmp-label,
+	.pr-other-select,
 	.pr-bar {
 		border: 1px solid CanvasText;
 	}
@@ -503,7 +565,8 @@
 	}
 
 	.pr-tick,
-	.pr-cap-tick {
+	.pr-cap-tick,
+	.pr-cmp-other[data-cmp-status="value"] .pr-cmp-main::before {
 		forced-color-adjust: none;
 		background: CanvasText;
 		box-shadow: 0 0 0 1px Canvas;

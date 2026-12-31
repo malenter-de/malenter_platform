@@ -18,21 +18,6 @@ import {
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tokensPath = path.resolve(pkgRoot, "../haushalt/src/styles/arbo/tokens.css");
 const partyCssPath = path.join(pkgRoot, "src/styles/party-colours.css");
-const stripCssPath = path.join(pkgRoot, "src/styles/places-strip.css");
-
-function linearToSrgb(c) {
-	return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
-}
-
-function srgbToLinear(c) {
-	return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-function blendOver(fgLinear, bgLinear, alpha) {
-	const fg = fgLinear.map(linearToSrgb);
-	const bg = bgLinear.map(linearToSrgb);
-	return fg.map((c, i) => srgbToLinear(alpha * c + (1 - alpha) * bg[i]));
-}
 
 function oklchToLinearRgb(L, C, hDeg) {
 	const h = (hDeg * Math.PI) / 180;
@@ -176,31 +161,4 @@ test("every coloured party key is a key the answers use", async () => {
 		KNOWN_PARTY_KEYS.filter((key) => !keys.has(key)),
 		[],
 	);
-});
-
-test("L1: blended strip dots clear >= 3:1 contrast for every party colour in both themes", async () => {
-	const arbo = splitThemeBlocks(await readFile(tokensPath, "utf8"));
-	const parties = splitThemeBlocks(await readFile(partyCssPath, "utf8"));
-	const stripCss = await readFile(stripCssPath, "utf8");
-	const dotRule = stripCss.match(/\.strip-dot\s*\{[^}]*\}/);
-	assert.ok(dotRule, "places-strip.css must define .strip-dot");
-	const opacityMatch = dotRule[0].match(/fill-opacity\s*:\s*([\d.]+)/);
-	const alpha = opacityMatch ? Number.parseFloat(opacityMatch[1]) : 1;
-
-	const keysToCheck = [...KNOWN_PARTY_KEYS, "neutral"];
-	for (const theme of ["light", "dark"]) {
-		const bg = arbo[theme].get("--arbo-surface");
-		assert.ok(bg, `${theme}: missing --arbo-surface`);
-		for (const key of keysToCheck) {
-			const tokenName = `--wa-party-${key}`;
-			const colour = parties[theme].get(tokenName);
-			assert.ok(colour, `${theme}: missing ${tokenName}`);
-			const blended = blendOver(colour, bg, alpha);
-			const ratio = contrastRatio(blended, bg);
-			assert.ok(
-				ratio >= 3.0,
-				`${theme}: .strip-dot ${tokenName} at fill-opacity ${alpha} over --arbo-surface has contrast ${ratio.toFixed(2)}:1 < 3.0:1`,
-			);
-		}
-	}
 });

@@ -1,24 +1,10 @@
-// Single bundled client module for interactive YearsPicture and
-// PlacesStripChart. The server draws every SVG, reading table, end label, and
-// formatted number; this script only toggles checked, hidden, disabled, aria-*,
-// tabindex, URL hash, CSS classes, and polite live-region announcements.
+// Single bundled client module for interactive YearsPicture, PlacesByParty,
+// and PartyRows other-place comparison. The server draws every SVG, bar,
+// reading table, end label, and formatted number; this script only toggles
+// checked, selected, disabled, URL hash, and polite live-region announcements.
 // Zero arithmetic, zero number formatting, zero fetches, zero dependencies.
 
-import { classifyPointerMove, nearestDot } from "../lib/nearest-dot.ts";
-
-function adjacentKey(keys: readonly string[], current: string, direction: "prev" | "next"): string | null {
-	let prev: string | null = null;
-	let returnNext = false;
-	for (const key of keys) {
-		if (returnNext) return key;
-		if (key === current) {
-			if (direction === "prev") return prev;
-			returnNext = true;
-		}
-		prev = key;
-	}
-	return null;
-}
+import { classifyPointerMove } from "../lib/touch-drag.ts";
 
 function adjacentInput(
 	inputs: readonly HTMLInputElement[],
@@ -61,6 +47,37 @@ function findZoneInputAtClientX(zones: readonly HTMLElement[], clientX: number):
 	if (firstInput && clientX < firstLeft) return firstInput;
 	if (lastInput && clientX > lastRight) return lastInput;
 	return null;
+}
+
+function announceLive(liveEl: HTMLElement | null, text: string | undefined): void {
+	if (!liveEl || !text) return;
+	liveEl.textContent = "";
+	requestAnimationFrame(() => {
+		liveEl.textContent = text;
+	});
+}
+
+function replaceUrlHash(nextHash: string): void {
+	if (nextHash) {
+		const withHash = nextHash.startsWith("#") ? nextHash : `#${nextHash}`;
+		if (location.hash !== withHash) {
+			history.replaceState(null, "", withHash);
+		}
+	} else if (location.hash) {
+		history.replaceState(null, "", `${location.pathname}${location.search}`);
+	}
+}
+
+/** A jump within the page (`#main`, `#quelle`) names a part of it, no party and no place. */
+function isPageAnchor(): boolean {
+	return location.hash.length > 1 && document.getElementById(location.hash.slice(1)) !== null;
+}
+
+/** The party of a hash this page cannot show itself, to hand on: without year and without place. */
+function carriedParty(): string {
+	const cleaned = location.hash.slice(1).trim().toLowerCase();
+	const token = cleaned.match(/^(.+?)-\d{4}(?:-.+)?$/)?.[1] ?? cleaned;
+	return token === "alle" || token === "all" || /^\d{4}$/.test(token) ? "" : token;
 }
 
 interface ParsedYearsHash {
@@ -128,7 +145,113 @@ function parseYearsHash(
 	return { partyInput: null, yearInput: null, unknownYear: false, unmatchedPartyToken: unmatched };
 }
 
-function initYearsPicture(root: HTMLElement): void {
+interface OtherPlaceController {
+	readonly slugs: readonly string[];
+	getActiveSlug(): string;
+	applySlug(slug: string | null): void;
+}
+
+interface YearsHashController {
+	getHashBase(): string;
+	getCarryParty(): string;
+	applyYearsHash(rawYearsHash: string): void;
+	canParsePrefix(prefix: string): boolean;
+	isExactPartyOrYear(token: string): boolean;
+}
+
+function splitPlaceSuffix(
+	rawHash: string,
+	other: OtherPlaceController | null,
+	years: YearsHashController | null,
+): { otherSlug: string | null; yearsHash: string } {
+	const cleaned = rawHash.replace(/^#/, "").trim().toLowerCase();
+	if (!cleaned || !other || other.slugs.length === 0) {
+		return { otherSlug: null, yearsHash: cleaned };
+	}
+
+	// 1. `<yearsPart>-<otherPlaceSlug>`: a part this picture knows wins, then the longer slug. A part it does
+	//    not know is a party of another kind of election; the place counts all the same.
+	let best: { otherSlug: string; yearsHash: string; known: boolean } | null = null;
+	for (const slug of years?.isExactPartyOrYear(cleaned) ? [] : other.slugs) {
+		const suffix = `-${slug}`;
+		if (!cleaned.endsWith(suffix)) continue;
+		const prefix = cleaned.slice(0, cleaned.lastIndexOf(suffix));
+		if (!prefix) continue;
+		const known = !years || years.canParsePrefix(prefix);
+		if (!best || (known && !best.known) || (known === best.known && slug.length > best.otherSlug.length)) {
+			best = { otherSlug: slug, yearsHash: prefix, known };
+		}
+	}
+	if (best) return best;
+
+	// 2. Exact `<otherPlaceSlug>` hash (when not colliding with an exact party or year token).
+	const exactSlug = other.slugs.find((s) => s === cleaned) ?? null;
+	if (exactSlug && !years?.isExactPartyOrYear(cleaned)) {
+		return { otherSlug: exactSlug, yearsHash: "" };
+	}
+
+	return { otherSlug: null, yearsHash: cleaned };
+}
+
+function initOtherPlaceComparison(root: HTMLElement, onStateChange: () => void): OtherPlaceController | null {
+	const select = root.querySelector<HTMLSelectElement>("[data-other-place-select]");
+	if (!select) return null;
+	const radios = [...root.querySelectorAll<HTMLInputElement>("[data-cmp-radio]")];
+	const otherRadio = root.querySelector<HTMLInputElement>("[data-cmp-kind='other_place']");
+	const liveEl = root.querySelector<HTMLElement>("[data-pr-live]");
+	const options = [...select.options];
+	const slugs = options.map((o) => o.value.toLowerCase()).filter((v) => v.length > 0);
+	if (slugs.length === 0) return null;
+
+	const selectedAnnounce = () => select.selectedOptions[0]?.dataset.otherAnnounce;
+
+	const getActiveSlug = () => {
+		if (otherRadio && !otherRadio.checked) return "";
+		return select.value.toLowerCase();
+	};
+
+	const setSelectedSlug = (slug: string) => {
+		const match = options.find((o) => o.value.toLowerCase() === slug);
+		if (!match) return false;
+		select.value = match.value;
+		for (const opt of options) {
+			opt.selected = opt === match;
+		}
+		return true;
+	};
+
+	const applySlug = (slug: string | null) => {
+		if (slug && setSelectedSlug(slug)) {
+			if (otherRadio) otherRadio.checked = true;
+		} else if (!slug && otherRadio?.checked && radios[0] && radios[0] !== otherRadio) {
+			radios[0].checked = true;
+		}
+	};
+
+	select.addEventListener("change", () => {
+		for (const opt of options) {
+			opt.selected = opt.value === select.value;
+		}
+		if (otherRadio && !otherRadio.checked) {
+			otherRadio.checked = true;
+		}
+		onStateChange();
+		announceLive(liveEl, selectedAnnounce());
+	});
+
+	for (const radio of radios) {
+		radio.addEventListener("change", () => {
+			onStateChange();
+			if (radio === otherRadio && otherRadio.checked) {
+				announceLive(liveEl, selectedAnnounce());
+			}
+		});
+	}
+
+	return { slugs, getActiveSlug, applySlug };
+}
+
+function initYearsPicture(root: HTMLElement, onHashWrite: () => void): YearsHashController | null {
 	const partyInputs = [...root.querySelectorAll<HTMLInputElement>("input.yp-p")];
 	const yearInputs = [...root.querySelectorAll<HTMLInputElement>("input.yp-y")];
 	const zones = [...root.querySelectorAll<HTMLElement>("[data-yp-zone]")];
@@ -139,19 +262,23 @@ function initYearsPicture(root: HTMLElement): void {
 	const syncHash = root.dataset.ypSyncHash === "true";
 	const isTurnoutMode = root.dataset.yearsPicture === "turnout";
 	const allToken = root.dataset.ypAllToken || "alle";
-	const keepPartyLinks = syncHash ? [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party]")] : [];
 	let carriedPartyToken = "";
-
-	const announce = (text: string | undefined) => {
-		if (!liveEl || !text) return;
-		liveEl.textContent = "";
-		requestAnimationFrame(() => {
-			liveEl.textContent = text;
-		});
-	};
 
 	const activeParty = () => partyInputs.find((i) => i.checked) ?? partyInputs[0];
 	const activeYear = () => yearInputs.find((i) => i.checked) ?? yearInputs.at(-1);
+
+	const getHashBase = () => {
+		const currentParty = activeParty();
+		const currentYear = activeYear();
+		const pKey = currentParty?.dataset.ypPartyKey ?? allToken;
+		const yTok = currentYear?.dataset.ypYearToken ?? "";
+		return yTok ? `${pKey}-${yTok}` : "";
+	};
+
+	const getCarryParty = () => {
+		const pKey = activeParty()?.dataset.ypPartyKey ?? allToken;
+		return isTurnoutMode ? carriedPartyToken : pKey === allToken ? carriedPartyToken : pKey;
+	};
 
 	const syncButtonsAndLinks = (writeHash: boolean) => {
 		const currentYear = activeYear();
@@ -169,19 +296,8 @@ function initYearsPicture(root: HTMLElement): void {
 		if (prevBtn) prevBtn.disabled = prevWillDisable;
 		if (nextBtn) nextBtn.disabled = nextWillDisable;
 
-		if (syncHash && currentParty) {
-			const pKey = currentParty.dataset.ypPartyKey ?? allToken;
-			const yTok = currentYear?.dataset.ypYearToken ?? "";
-			if (writeHash && yTok) {
-				const nextHash = `#${pKey}-${yTok}`;
-				if (location.hash !== nextHash) {
-					history.replaceState(null, "", nextHash);
-				}
-			}
-			const carry = isTurnoutMode ? carriedPartyToken : pKey === allToken ? carriedPartyToken : pKey;
-			for (const link of keepPartyLinks) {
-				link.hash = carry ? `#${carry}` : "";
-			}
+		if (syncHash && currentParty && writeHash) {
+			onHashWrite();
 		}
 	};
 
@@ -190,7 +306,7 @@ function initYearsPicture(root: HTMLElement): void {
 		if (!target) return;
 		target.checked = true;
 		syncButtonsAndLinks(true);
-		announce(target.dataset.ypAnnounce);
+		announceLive(liveEl, target.dataset.ypAnnounce);
 	});
 
 	nextBtn?.addEventListener("click", () => {
@@ -198,7 +314,7 @@ function initYearsPicture(root: HTMLElement): void {
 		if (!target) return;
 		target.checked = true;
 		syncButtonsAndLinks(true);
-		announce(target.dataset.ypAnnounce);
+		announceLive(liveEl, target.dataset.ypAnnounce);
 	});
 
 	root.addEventListener("change", (ev) => {
@@ -207,7 +323,7 @@ function initYearsPicture(root: HTMLElement): void {
 		}
 		syncButtonsAndLinks(true);
 		if (ev.target instanceof HTMLInputElement) {
-			announce(ev.target.dataset.ypAnnounce);
+			announceLive(liveEl, ev.target.dataset.ypAnnounce);
 		}
 	});
 
@@ -220,7 +336,7 @@ function initYearsPicture(root: HTMLElement): void {
 			target.checked = true;
 			target.focus();
 			syncButtonsAndLinks(true);
-			announce(target.dataset.ypAnnounce);
+			announceLive(liveEl, target.dataset.ypAnnounce);
 		});
 	}
 
@@ -233,7 +349,7 @@ function initYearsPicture(root: HTMLElement): void {
 			if (target && !target.checked) {
 				target.checked = true;
 				syncButtonsAndLinks(true);
-				announce(target.dataset.ypAnnounce);
+				announceLive(liveEl, target.dataset.ypAnnounce);
 			}
 		};
 
@@ -276,153 +392,114 @@ function initYearsPicture(root: HTMLElement): void {
 		});
 	}
 
-	if (syncHash) {
-		const applyHash = () => {
-			const parsed = parseYearsHash(location.hash, partyInputs, yearInputs, allToken);
-			if (parsed.partyInput) {
-				parsed.partyInput.checked = true;
-				carriedPartyToken = "";
-			} else if (parsed.unmatchedPartyToken) {
-				carriedPartyToken = parsed.unmatchedPartyToken;
-			} else if (!location.hash) {
-				carriedPartyToken = "";
-			}
-			if (parsed.yearInput) {
-				parsed.yearInput.checked = true;
-			} else if (parsed.unknownYear) {
-				const latest = yearInputs.at(-1);
-				if (latest) latest.checked = true;
-			}
-			syncButtonsAndLinks(false);
-		};
-		applyHash();
-		addEventListener("hashchange", applyHash);
-	} else {
+	if (!syncHash) {
 		syncButtonsAndLinks(false);
+		return null;
 	}
+
+	const applyYearsHash = (rawYearsHash: string) => {
+		const parsed = parseYearsHash(rawYearsHash, partyInputs, yearInputs, allToken);
+		if (parsed.partyInput) {
+			parsed.partyInput.checked = true;
+			carriedPartyToken = "";
+		} else if (parsed.unmatchedPartyToken) {
+			carriedPartyToken = parsed.unmatchedPartyToken;
+		} else if (!rawYearsHash) {
+			carriedPartyToken = "";
+		}
+		if (parsed.yearInput) {
+			parsed.yearInput.checked = true;
+		} else if (parsed.unknownYear) {
+			const latest = yearInputs.at(-1);
+			if (latest) latest.checked = true;
+		}
+		syncButtonsAndLinks(false);
+	};
+
+	const canParsePrefix = (prefix: string) => {
+		const parsed = parseYearsHash(prefix, partyInputs, yearInputs, allToken);
+		return Boolean(parsed.partyInput || parsed.yearInput);
+	};
+
+	const isExactPartyOrYear = (token: string) => {
+		const norm = token === "alle" || token === "all" ? allToken : token;
+		return (
+			partyInputs.some((i) => (i.dataset.ypPartyKey ?? "").toLowerCase() === norm) ||
+			yearInputs.some((i) => (i.dataset.ypYearToken ?? "").toLowerCase() === token)
+		);
+	};
+
+	return { getHashBase, getCarryParty, applyYearsHash, canParsePrefix, isExactPartyOrYear };
 }
 
-function initPlacesStrip(root: HTMLElement): void {
-	const select = root.querySelector<HTMLSelectElement>("[data-strip-select]");
-	const liveEl = root.querySelector<HTMLElement>("[data-strip-live]");
-	const summaries = [...root.querySelectorAll<HTMLElement>("[data-strip-summary]")];
-	const placeSlugs = summaries.map((el) => el.dataset.stripSummary ?? "").filter((s) => s.length > 0);
-	let activeSlug = "";
+function initPlacesByParty(root: HTMLElement): void {
+	const radios = [...root.querySelectorAll<HTMLInputElement>("[data-pbp-radio]")];
+	if (radios.length === 0) return;
+	const liveEl = root.querySelector<HTMLElement>("[data-pbp-live]");
+	const keepPartyLinks = [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party]")];
+	const origYearByLink = new Map<HTMLAnchorElement, string>();
+	for (const link of keepPartyLinks) {
+		const m = link.hash.match(/^#(?:alle|all)-(\d{4}(?:-r\d+)?)$/i);
+		if (m) origYearByLink.set(link, m[1]);
+	}
 
-	const announce = (text: string | undefined) => {
-		if (!liveEl || !text) return;
-		liveEl.textContent = "";
-		requestAnimationFrame(() => {
-			liveEl.textContent = text;
-		});
+	const matchPartyRadio = (rawHash: string): HTMLInputElement | null => {
+		const cleaned = rawHash.replace(/^#/, "").trim().toLowerCase();
+		if (!cleaned) return null;
+		const exact = radios.find((r) => (r.dataset.pbpPartyKey ?? "").toLowerCase() === cleaned);
+		if (exact) return exact;
+		// Also accept `#<party>-<year>` links carried from a history page.
+		const yearMatch = cleaned.match(/^(.+?)-\d{4}(?:-r\d+)?$/);
+		if (yearMatch) {
+			const prefix = yearMatch[1];
+			return radios.find((r) => (r.dataset.pbpPartyKey ?? "").toLowerCase() === prefix) ?? null;
+		}
+		return null;
 	};
 
-	const selectPlace = (slug: string, shouldAnnounce: boolean, focusInSvg?: Element | null, preferredRowId?: string) => {
-		const nextSlug = slug && placeSlugs.includes(slug) ? slug : "";
-		activeSlug = nextSlug;
-		if (select && select.value !== nextSlug) select.value = nextSlug;
-
-		for (const overlay of root.querySelectorAll<SVGElement>("[data-strip-overlay]")) {
-			const isMatch = Boolean(nextSlug && overlay.dataset.stripOverlay === nextSlug);
-			overlay.classList.toggle("is-selected", isMatch);
-		}
-
-		let activeSummary: HTMLElement | null = null;
-		for (const summary of summaries) {
-			const isMatch = Boolean(nextSlug && summary.dataset.stripSummary === nextSlug);
-			summary.hidden = !isMatch;
-			if (isMatch) activeSummary = summary;
-		}
-
-		for (const valEl of root.querySelectorAll<HTMLElement>("[data-strip-row-val]")) {
-			valEl.hidden = !nextSlug || valEl.dataset.stripRowVal !== nextSlug;
-		}
-
-		const tabTargetSlug = nextSlug || placeSlugs[0] || "";
-		for (const svg of root.querySelectorAll<SVGSVGElement>("svg.strip-svg")) {
-			const dots = [...svg.querySelectorAll<SVGGElement>("[data-strip-dot]")];
-			const preferredMatch = preferredRowId
-				? dots.find((d) => d.dataset.stripRow === preferredRowId && d.dataset.stripDot === tabTargetSlug)
-				: undefined;
-			const tabDot = preferredMatch ?? dots.find((d) => d.dataset.stripDot === tabTargetSlug) ?? dots[0];
-			for (const dot of dots) {
-				const isMatch = Boolean(nextSlug && dot.dataset.stripDot === nextSlug);
-				dot.setAttribute("aria-pressed", isMatch ? "true" : "false");
-				dot.setAttribute("tabindex", dot === tabDot ? "0" : "-1");
+	const syncKeepLinks = (partyKey: string) => {
+		for (const link of keepPartyLinks) {
+			const origYear = origYearByLink.get(link);
+			if (partyKey) {
+				link.hash = origYear ? `#${partyKey}-${origYear}` : `#${partyKey}`;
+			} else {
+				link.hash = origYear ? `#alle-${origYear}` : "";
 			}
-			if (tabDot && focusInSvg === svg) tabDot.focus();
-		}
-
-		if (shouldAnnounce) {
-			announce(activeSummary ? activeSummary.dataset.announce : root.dataset.announceClear);
 		}
 	};
 
-	select?.addEventListener("change", () => {
-		selectPlace(select.value, true);
-	});
-
-	const keepTabStop = (dot: SVGGElement) => {
-		for (const other of dot.closest("svg")?.querySelectorAll("[data-strip-dot]") ?? []) {
-			other.setAttribute("tabindex", other === dot ? "0" : "-1");
+	const applyHash = () => {
+		const matched = matchPartyRadio(location.hash);
+		if (matched) {
+			matched.checked = true;
+			syncKeepLinks(matched.dataset.pbpPartyKey ?? "");
+		} else if (!isPageAnchor() && carriedParty()) {
+			syncKeepLinks(carriedParty());
 		}
 	};
 
-	for (const svg of root.querySelectorAll<SVGSVGElement>("svg.strip-svg")) {
-		svg.classList.add("is-live");
-		svg.addEventListener("click", (ev) => {
-			const direct = ev.detail === 0 && ev.target instanceof Element ? ev.target.closest("[data-strip-dot]") : null;
-			const dot = direct instanceof SVGGElement ? direct : nearestDot(svg, ev.clientX, ev.clientY);
-			if (!dot) return;
-			const slug = dot.dataset.stripDot ?? "";
-			selectPlace(activeSlug === slug ? "" : slug, true, null, dot.dataset.stripRow);
+	for (const radio of radios) {
+		radio.addEventListener("change", () => {
+			if (!radio.checked) return;
+			const key = radio.dataset.pbpPartyKey ?? "";
+			if (key) {
+				replaceUrlHash(key);
+				syncKeepLinks(key);
+			}
+			announceLive(liveEl, radio.dataset.pbpAnnounce);
 		});
 	}
 
-	for (const dot of root.querySelectorAll<SVGGElement>("[data-strip-dot]")) {
-		const slug = dot.dataset.stripDot ?? "";
-		const rowId = dot.dataset.stripRow;
-		dot.addEventListener("keydown", (ev) => {
-			const svg = dot.closest("svg");
-			if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
-				ev.preventDefault();
-				const prev = adjacentKey(placeSlugs, activeSlug || slug, "prev") ?? placeSlugs.at(-1) ?? "";
-				if (prev) selectPlace(prev, true, svg, rowId);
-			} else if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
-				ev.preventDefault();
-				const next = adjacentKey(placeSlugs, activeSlug || slug, "next") ?? placeSlugs[0] ?? "";
-				if (next) selectPlace(next, true, svg, rowId);
-			} else if (ev.key === "Home") {
-				ev.preventDefault();
-				if (placeSlugs[0]) selectPlace(placeSlugs[0], true, svg, rowId);
-			} else if (ev.key === "End") {
-				ev.preventDefault();
-				const last = placeSlugs.at(-1);
-				if (last) selectPlace(last, true, svg, rowId);
-			} else if (ev.key === "Escape") {
-				ev.preventDefault();
-				selectPlace("", true, null, rowId);
-				keepTabStop(dot);
-			} else if (ev.key === "Enter" || ev.key === " ") {
-				ev.preventDefault();
-				selectPlace(activeSlug === slug ? "" : slug, true, null, rowId);
-				keepTabStop(dot);
-			}
-		});
-	}
+	applyHash();
+	addEventListener("hashchange", applyHash);
 }
 
 function initKeepPartyLinksOnly(): void {
 	const links = [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party]")];
 	if (links.length === 0) return;
 	const sync = () => {
-		const cleaned = location.hash.replace(/^#/, "").trim().toLowerCase();
-		let token = "";
-		if (cleaned && cleaned !== "alle" && cleaned !== "all" && !/^\d{4}$/.test(cleaned)) {
-			const m = cleaned.match(/^(.+?)-\d{4}$/);
-			const candidate = m ? m[1] : cleaned;
-			if (candidate && candidate !== "alle" && candidate !== "all") token = candidate;
-		}
+		if (isPageAnchor()) return;
+		const token = carriedParty();
 		for (const link of links) {
 			link.hash = token ? `#${token}` : "";
 		}
@@ -431,14 +508,77 @@ function initKeepPartyLinksOnly(): void {
 	addEventListener("hashchange", sync);
 }
 
+let yearsController: YearsHashController | null = null;
+let otherPlaceController: OtherPlaceController | null = null;
+let carriedNoYearsParty = "";
+
+const syncCoordinatedKeepLinks = () => {
+	const keepLinks = [...document.querySelectorAll<HTMLAnchorElement>("[data-keep-party], [data-keep-place]")];
+	if (keepLinks.length === 0) return;
+	const partyTok = yearsController ? yearsController.getCarryParty() : carriedNoYearsParty;
+	const activeOther = otherPlaceController?.getActiveSlug() ?? "";
+	for (const link of keepLinks) {
+		const keepParty = link.hasAttribute("data-keep-party") ? partyTok : "";
+		const keepPlace = link.hasAttribute("data-keep-place") ? activeOther : "";
+		if (keepParty && keepPlace) {
+			link.hash = `#${keepParty}-${keepPlace}`;
+		} else if (keepParty) {
+			link.hash = `#${keepParty}`;
+		} else if (keepPlace) {
+			link.hash = `#${keepPlace}`;
+		} else {
+			link.hash = "";
+		}
+	}
+};
+
+const writeCoordinatedHash = () => {
+	const yearsBase = yearsController?.getHashBase() ?? "";
+	const activeOther = otherPlaceController?.getActiveSlug() ?? "";
+	if (yearsBase && activeOther) {
+		replaceUrlHash(`${yearsBase}-${activeOther}`);
+	} else if (yearsBase) {
+		replaceUrlHash(yearsBase);
+	} else if (activeOther) {
+		replaceUrlHash(carriedNoYearsParty ? `${carriedNoYearsParty}-${activeOther}` : activeOther);
+	} else {
+		replaceUrlHash(carriedNoYearsParty);
+	}
+	syncCoordinatedKeepLinks();
+};
+
 const pictures = [...document.querySelectorAll<HTMLElement>("[data-years-picture]")];
 for (const picture of pictures) {
-	initYearsPicture(picture);
-}
-if (!pictures.some((p) => p.dataset.ypSyncHash === "true")) {
-	initKeepPartyLinksOnly();
+	const ctrl = initYearsPicture(picture, writeCoordinatedHash);
+	if (ctrl) yearsController = ctrl;
 }
 
-for (const strip of document.querySelectorAll<HTMLElement>("[data-places-strip]")) {
-	initPlacesStrip(strip);
+const partyRowsRoot = document.querySelector<HTMLElement>("[data-party-rows]");
+if (partyRowsRoot) {
+	otherPlaceController = initOtherPlaceComparison(partyRowsRoot, writeCoordinatedHash);
+}
+
+if (yearsController || otherPlaceController) {
+	const applyCoordinatedHash = () => {
+		if (isPageAnchor()) return;
+		const { otherSlug, yearsHash } = splitPlaceSuffix(location.hash, otherPlaceController, yearsController);
+		otherPlaceController?.applySlug(otherSlug);
+		if (yearsController) {
+			yearsController.applyYearsHash(yearsHash);
+		} else {
+			const cleanY =
+				yearsHash && yearsHash !== "alle" && yearsHash !== "all" && !/^\d{4}$/.test(yearsHash) ? yearsHash : "";
+			carriedNoYearsParty = cleanY;
+		}
+		syncCoordinatedKeepLinks();
+	};
+	applyCoordinatedHash();
+	addEventListener("hashchange", applyCoordinatedHash);
+}
+
+const placesByPartyRoot = document.querySelector<HTMLElement>("[data-places-by-party]");
+if (placesByPartyRoot) {
+	initPlacesByParty(placesByPartyRoot);
+} else if (!yearsController && !otherPlaceController) {
+	initKeepPartyLinksOnly();
 }

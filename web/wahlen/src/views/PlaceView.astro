@@ -1,25 +1,18 @@
 ---
 // Single place view rendered at `/ort/<slug>/`, `/ort/<slug>/<kind>/`,
 // `/en/place/<slug>/`, `/en/place/<slug>/<kind>/` (and non-leading contests).
-// P2 layout:
-// 1. Name, eligible voters & districts, "Ort wechseln"
-// 2. Kind chips (one kind at a time, with only that kind's sources)
-// 3. Latest result card (title + contest switch, CountingBasis exception fold
-//    explaining the ballot-box vs total figure pair, 4 FactTiles, PartyRows
-//    with municipality first, few-votes note, link to all places)
-// 4. Years card (YearsPicture: place, municipality and reference area)
-// 5. Folded: elections of this kind in this place, kind-scoped SourceNotice,
-//    membership fold.
+// Composes focused sub-components:
+// 1. PlaceHeader (name, entitled voters & districts, "Ort wechseln", kind chips)
+// 2. PlaceLatestCard (latest result with FactTiles + PartyRows incl. another place)
+// 3. PlaceYearsCard (YearsPicture + folded trend table)
+// 4. PlaceElectionsFold, kind-scoped SourceNotice, and PlaceMembershipFold.
 import ChartControlsScript from "../components/ChartControlsScript.astro";
-import CountingBasis from "../components/CountingBasis.svelte";
-import FactTiles from "../components/FactTiles.astro";
-import PartyRows from "../components/PartyRows.svelte";
 import PlaceMembershipFold from "../components/PlaceMembershipFold.astro";
-import SentenceText from "../components/SentenceText.svelte";
+import PlaceElectionsFold from "../components/place/PlaceElectionsFold.astro";
+import PlaceHeader from "../components/place/PlaceHeader.astro";
+import PlaceLatestCard from "../components/place/PlaceLatestCard.astro";
+import PlaceYearsCard from "../components/place/PlaceYearsCard.astro";
 import SourceNotice from "../components/SourceNotice.astro";
-import TermText from "../components/TermText.astro";
-import TrendTableFold from "../components/TrendTableFold.astro";
-import YearsPicture from "../components/YearsPicture.svelte";
 import { copy } from "../copy/index.ts";
 import type {
 	Catalogue,
@@ -69,7 +62,6 @@ const {
 	releasePartyMarkers,
 } = Astro.props;
 const t = copy[locale];
-const fr = t.findings.rows;
 const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
 const termTracker = createPageTermTracker(locale, `place-${placeDetail.slug}`);
@@ -175,6 +167,7 @@ const latestPartyRowsModel = latestResult
 			currentDate: latestResult.detail.election.date,
 			locale,
 			isPlaceResult: true,
+			otherPlaces: latestResult.comparableOtherPlaces,
 			detail: latestResult.detail,
 			termTracker,
 			idPrefix: `pl-${placeDetail.slug}-${latestResult.detail.election.slug}-${latestResult.placeContest.kind}`,
@@ -234,8 +227,9 @@ for (const row of kindElectionRows) {
 	}
 }
 const shownSources = activeKindSources.length > 0 ? activeKindSources : placeDetail.sources;
-const showYearsControls = Boolean(
+const showInteractiveControls = Boolean(
 	(yearsModel && !yearsModel.isSingleElection && yearsModel.series.length > 0) ||
+		(latestPartyRowsModel && latestPartyRowsModel.otherPlaces.length > 0) ||
 		placeDetail.kinds.length > 1 ||
 		availableContests.length > 1,
 );
@@ -245,241 +239,49 @@ const showYearsControls = Boolean(
 	<div class="wrap section-stack place-stack">
 		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
 
-		<header class="place-header">
-			<div class="header-main">
-				<h1 class="display-xl" lang={dataLang}>{placeDetail.name}</h1>
-				{entitledMetaSegments && (
-					<p class="place-meta tnum" data-place-entitled-meta>
-						<TermText segments={entitledMetaSegments} />
-					</p>
-				)}
-			</div>
+		<PlaceHeader
+			locale={locale}
+			placeDetail={placeDetail}
+			placeList={placeList}
+			entitledMetaSegments={entitledMetaSegments}
+			resolvedKind={resolvedKind}
+			dataLang={dataLang}
+		/>
 
-			{placeList.places.length > 1 && (
-				<details class="place-switcher" data-place-switcher>
-					<summary class="switcher-btn">{t.place.switchPlace}</summary>
-					<nav class="switcher-menu arbo-surface" aria-label={t.place.switchPlaceNav}>
-						<ul>
-							{placeList.places.map((other) => (
-								<li>
-									<a
-										href={placePath(locale, other.slug)}
-										aria-current={other.slug === placeDetail.slug ? "page" : undefined}
-										lang={dataLang}
-									>
-										{other.name}
-									</a>
-								</li>
-							))}
-						</ul>
-					</nav>
-				</details>
-			)}
-		</header>
-
-		{placeDetail.kinds.length > 1 && resolvedKind && (
-			<nav class="kind-switch" aria-label={t.place.kindsNavLabel} data-place-kind-switch>
-				{placeDetail.kinds.map((entry, idx) => (
-					<a
-						class="switch-pill"
-						href={placePath(locale, placeDetail.slug, entry.kind, idx === 0)}
-						aria-current={entry.kind === resolvedKind ? "page" : undefined}
-						data-keep-party
-					>
-						{t.kindsShort[entry.kind]}
-					</a>
-				))}
-			</nav>
-		)}
-
-		{latestResult && latestPartyRowsModel && (
-			<section class="chart-card arbo-surface" data-place-latest-result={latestResult.detail.election.slug}>
-				<div class="place-res-head">
-					<h2 class="display-md">{latestResult.detail.election.title[locale]}</h2>
-					{availableContests.length > 1 && resolvedKind && (
-						<nav class="contest-switch" aria-label={t.place.contestSwitchLabel} data-place-contest-switch>
-							{availableContests.map((contest, idx) => (
-								<a
-									class="contest-link"
-									href={placePath(locale, placeDetail.slug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
-									aria-current={contest === resolvedContest ? "page" : undefined}
-									data-keep-party
-								>
-									{t.contests[contest] ?? contest}
-								</a>
-							))}
-						</nav>
-					)}
-				</div>
-
-				{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
-
-				<FactTiles tiles={factTiles} />
-
-				<PartyRows model={latestPartyRowsModel} locale={locale} showCountingBasis={false} />
-
-				{smallVotesSentence && (
-					<p class="place-small-votes tnum" data-place-small-votes>
-						<SentenceText sentence={smallVotesSentence} />
-					</p>
-				)}
-
-				{withheldTurnoutReason && (
-					<p class="pr-note" data-place-turnout-reason>
-						<TermText segments={withheldTurnoutReason} />
-					</p>
-				)}
-
-				<div>
-					<a class="text-link" href={latestResult.electionHref} data-place-all-places-link>
-						{fr.placeAllPlacesLink}&#x2060;<span aria-hidden="true">›</span>
-					</a>
-				</div>
-			</section>
-		)}
-
-		{!latestResult && availableContests.length > 1 && resolvedKind && (
-			<nav class="contest-switch" aria-label={t.place.contestSwitchLabel} data-place-contest-switch>
-				{availableContests.map((contest, idx) => (
-					<a
-						class="contest-link"
-						href={placePath(locale, placeDetail.slug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
-						aria-current={contest === resolvedContest ? "page" : undefined}
-						data-keep-party
-					>
-						{t.contests[contest] ?? contest}
-					</a>
-				))}
-			</nav>
-		)}
+		<PlaceLatestCard
+			locale={locale}
+			placeSlug={placeDetail.slug}
+			resolvedKind={resolvedKind}
+			isDefaultActiveKind={isDefaultActiveKind}
+			availableContests={availableContests}
+			resolvedContest={resolvedContest}
+			latestResult={latestResult}
+			hoistedBasisModel={hoistedBasisModel}
+			factTiles={factTiles}
+			partyRowsModel={latestPartyRowsModel}
+			smallVotesSentence={smallVotesSentence}
+			withheldTurnoutReason={withheldTurnoutReason}
+		/>
 
 		{yearsModel && yearsModel.series.length > 0 && (
-			<section id="compare-heading" class="chart-card arbo-surface" data-place-series-card>
-				<h2 class="display-md">{trendHeading}</h2>
-
-				{!yearsModel.isSingleElection && yearsModel.findingsLed && (
-					<div class="place-trend-findings" data-place-trend-findings>
-						<p class="wa-finding" data-place-trend-led data-finding-key={yearsModel.findingsLed.findingKey}>
-							<SentenceText sentence={yearsModel.findingsLed} />
-						</p>
-					</div>
-				)}
-
-				{yearsModel.isSingleElection && contestNotes.length > 0 && (
-					<div class="place-kind-notes" data-place-kind-notes>
-						{contestNotes.map((note) => (
-							<p class="place-fold-lead" data-place-kind-note>
-								<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
-							</p>
-						))}
-					</div>
-				)}
-
-				<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
-
-				{yearsModel.table.rows.length > 0 && (
-					<TrendTableFold table={yearsModel.table} locale={locale} dataLang={dataLang} />
-				)}
-			</section>
+			<PlaceYearsCard
+				locale={locale}
+				heading={trendHeading}
+				yearsModel={yearsModel}
+				contestNotes={contestNotes}
+				termTracker={termTracker}
+				dataLang={dataLang}
+			/>
 		)}
 
 		{shownElectionRows.length > 0 && (
-			<details class="wa-fold place-fold-card" data-place-elections>
-				<summary class="wa-fold-summary">{electionsFoldSummary}</summary>
-				<div class="wa-fold-body place-fold-body">
-					<ul class="place-election-list">
-						{shownElectionRows.map((row) => (
-							<li class="place-election-row arbo-surface" data-place-election-row={row.slug}>
-								<div class="pe-head">
-									<div class="pe-title-block">
-										<span class="pe-year mono">{row.year}</span>
-										<div class="pe-title-wrap">
-											<a
-												class="pe-link"
-												href={row.href}
-												aria-label={row.contestLabel ? `${row.title} (${row.contestLabel})` : undefined}
-											>
-												{row.title}
-											</a>
-											<span class="pe-meta">
-												{row.dateLabel} · <TermText segments={annotateTextWithTerms(row.kindLabel, termTracker)} />
-												{row.contestLabel && (
-													<>
-														{" · "}
-														<TermText segments={annotateTextWithTerms(row.contestLabel, termTracker)} />
-													</>
-												)}
-												{" · "}
-												<TermText segments={annotateTextWithTerms(row.basisLabel, termTracker)} />
-											</span>
-										</div>
-									</div>
-									<a
-										class="text-link pe-open"
-										href={row.href}
-										aria-label={fill(t.place.openElectionAria, {
-											title: row.contestLabel ? `${row.title} (${row.contestLabel})` : row.title,
-										})}
-									>
-										{t.place.openElection}&#x2060;<span aria-hidden="true">›</span>
-									</a>
-								</div>
-
-								<dl class="pe-figures tnum">
-									<div class="pe-stat">
-										<dt>
-											<TermText
-												segments={annotateTextWithTerms(
-													row.basis === "ballot_box"
-														? t.election.turnoutBallotBoxLabel
-														: row.basis === "all"
-															? t.election.turnoutPercentLabel
-															: t.election.colVoters,
-													termTracker,
-												)}
-											/>
-										</dt>
-										<dd>
-											<strong>{row.primaryPercentText}</strong>
-											{row.votersOfEntitledText && <span class="pe-sub"> ({row.votersOfEntitledText})</span>}
-										</dd>
-									</div>
-									<div class="pe-stat">
-										<dt>
-											<TermText segments={annotateTextWithTerms(t.place.colWithCard, termTracker)} />
-										</dt>
-										<dd>
-											<strong>{row.withCardPercentText}</strong>
-											{row.withCardCountText && <span class="pe-sub"> ({row.withCardCountText})</span>}
-										</dd>
-									</div>
-								</dl>
-
-								{row.turnoutReason && (
-									<p class="place-fold-lead" data-place-turnout-reason>
-										<TermText segments={annotateTextWithTerms(row.turnoutReason, termTracker)} />
-									</p>
-								)}
-
-								{row.strongest.length > 0 && (
-									<div class="pe-strongest tnum">
-										{row.strongest.map((top) => (
-											<span class="top-chip">
-												<span class={`top-dot ${top.colourClass}`} aria-hidden="true"></span>
-												<span class="top-name" lang={dataLang}>
-													{top.label}
-												</span>
-												<span class="top-share">{top.shareText}</span>
-												{top.hasVotes && <span class="top-votes">({top.votesText})</span>}
-											</span>
-										))}
-									</div>
-								)}
-							</li>
-						))}
-					</ul>
-				</div>
-			</details>
+			<PlaceElectionsFold
+				locale={locale}
+				summary={electionsFoldSummary}
+				rows={shownElectionRows}
+				termTracker={termTracker}
+				dataLang={dataLang}
+			/>
 		)}
 
 		{shownSources.length > 0 && (
@@ -497,56 +299,10 @@ const showYearsControls = Boolean(
 	</div>
 </section>
 
-{showYearsControls && <ChartControlsScript />}
+{showInteractiveControls && <ChartControlsScript />}
 
 <style>
 .place-stack {
 	gap: clamp(0.85rem, 2vw, 1.15rem);
-}
-.place-res-head {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.45rem 1rem;
-}
-.place-res-head h2 {
-	margin: 0;
-}
-.place-small-votes {
-	margin: 0;
-	padding: 0.55rem 0.8rem;
-	border-radius: var(--radius);
-	background: var(--surface-2);
-	border: 1px solid var(--arbo-hairline);
-	font-size: 0.86rem;
-	line-height: 1.45;
-	color: var(--muted);
-	max-width: 72ch;
-}
-.place-trend-findings {
-	display: grid;
-	gap: 0.25rem;
-}
-.place-fold-card {
-	background: var(--surface);
-	min-width: 0;
-	max-width: 100%;
-}
-.place-fold-body {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: 0.65rem;
-	padding-top: 0.65rem;
-	min-width: 0;
-}
-.place-fold-body > * {
-	min-width: 0;
-}
-.place-fold-lead {
-	margin: 0;
-	font-size: 0.88rem;
-	color: var(--muted);
-	max-width: 68ch;
 }
 </style>

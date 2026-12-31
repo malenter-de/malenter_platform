@@ -18,6 +18,7 @@ import type {
 	ReferenceContestResult,
 	UnitResult,
 } from "./api/client.ts";
+import { countedPlaceBases, findMatchingContest } from "./contest-match.ts";
 import { csvDataHref, electionCsvFileName, serializeCsv } from "./csv.ts";
 import { formatCount, formatPercent, formatSharePercent, readableUnitNumber } from "./format.ts";
 import { contestOrdinalInKind, pickLeadingContestIndex, placePath } from "./pages.ts";
@@ -101,24 +102,6 @@ export function pickContest(
 		if (exact) return exact;
 	}
 	return pickLeadingContest(detail);
-}
-
-function findMatchingContest(
-	contests: readonly ContestResult[],
-	target: ContestResult,
-	ordinalInKind = 1,
-): ContestResult | undefined {
-	const sameKind = contests.filter((c) => c.kind === target.kind);
-	if (sameKind.length <= 1) return sameKind[0];
-	if (target.question !== null) {
-		const byQuestion = sameKind.find((c) => c.question === target.question);
-		if (byQuestion) return byQuestion;
-	}
-	const seen: ContestResult[] = [];
-	for (const item of sameKind) {
-		if (seen.push(item) === ordinalInKind) return item;
-	}
-	return sameKind[0];
 }
 
 export function optionLookupKey(option: Pick<OptionResult, "kind" | "party_key" | "printed_name">): string {
@@ -349,9 +332,9 @@ export function buildPlacesTable(
 		resolvedIdx >= 0 ? contestOrdinalInKind(detail.result, resolvedIdx) : { ordinal: 1, totalOfKind: 1 };
 	const csvContestSuffix = totalOfKind > 1 ? `${activeContest.kind}-${ordinal}` : activeContest.kind;
 	const partyMap = indexParties(parties);
-	const uniquePlaceBases = new Set(detail.places.map((p) => p.basis));
-	const hasMixedBases = uniquePlaceBases.size > 1;
-	const hasBallotBoxPlaces = uniquePlaceBases.has("ballot_box");
+	const placeBases = countedPlaceBases(detail.places, activeContest, ordinal);
+	const hasMixedBases = placeBases.size > 1;
+	const hasBallotBoxPlaces = placeBases.has("ballot_box");
 	const yardstickBasis: Basis = hasBallotBoxPlaces ? "ballot_box" : detail.places[0].basis;
 	const useBallotBoxHeader = yardstickBasis === "ballot_box";
 
