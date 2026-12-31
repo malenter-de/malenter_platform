@@ -60,6 +60,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnitKind,
+    format_reader,
 )
 
 _SHARE_LABEL_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
@@ -415,6 +416,7 @@ def _collect_preamble_remarks(preamble: list[tuple[str, str]]) -> list[tuple[str
     return out
 
 
+@format_reader("pdf_table")
 def read_pdf_table(
     path: Path,
     *,
@@ -423,18 +425,7 @@ def read_pdf_table(
     publisher_url: str | None = None,
     limits: LocalReaderLimits = DEFAULT_LOCAL_LIMITS,
 ) -> Reading:
-    """Read a local election result PDF table by character position.
-
-    Args:
-        path: Path to the PDF file.
-        key: Caller-supplied regional key (mandatory; PDFs carry no ARS).
-        area_name: Optional area label for ``AreaRef`` and printed total.
-        publisher_url: Optional publisher URL for ``document.publisher_url``.
-        limits: Pre-parse and parse-time safety limits.
-
-    Returns:
-        Neutral ``Reading`` with ``area_key_source="supplied"``.
-    """
+    """Read a local election result PDF table by character position into a neutral ``Reading``."""
     filename = path.name
     supplied_key = parse_supplied_area_key(key, filename=filename)
     extracted = extract_pdf_geometry(path, limits=limits)

@@ -201,10 +201,29 @@ def test_every_registered_format_refuses_wrong_content_naming_both_through_wahle
     )
 
     wrong_pdf = tmp_path / "wrong.pdf"
-    wrong_pdf.write_bytes(b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
+    objs = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>\nendobj\n",
+    ]
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objs:
+        offsets.append(len(buf))
+        buf.extend(obj)
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(
+        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
+            "ascii"
+        )
+    )
+    wrong_pdf.write_bytes(bytes(buf))
 
     wrong_json = tmp_path / "wrong.json"
-    wrong_json.write_text("{broken json", encoding="utf-8")
+    wrong_json.write_text('{"format": "other_tool", "schema_version": 1}', encoding="utf-8")
 
     cases: list[tuple[str, Path, dict[str, Any]]] = [
         ("federal_zip", wrong_zip, {}),

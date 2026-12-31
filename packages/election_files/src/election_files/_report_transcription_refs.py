@@ -47,12 +47,14 @@ from election_files.reading import (
     ElectionFileError,
     Option,
     ReadingNote,
+    format_reader,
 )
 from election_files.state_keys import normalize_portal_area_key
 
 _REFERENCE_POSTAL_MODES = frozenset({"included", "excluded", "unknown"})
 
 
+@format_reader("report_transcription")
 def total_report_transcription(
     path: Path,
     *,

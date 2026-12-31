@@ -52,6 +52,7 @@ from election_files.reading import (
     Turnout,
     Unit,
     UnitContestResult,
+    format_reader,
 )
 
 _TABLE_TAG_RE = re.compile(r"<table\b", re.IGNORECASE)
@@ -124,6 +125,7 @@ def _label_in_row(row: ParsedHtmlRow, votes_col: int) -> str:
     return " ".join(parts)
 
 
+@format_reader("html_table")
 def read_html_table(
     path: Path,
     *,

@@ -58,6 +58,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnitKind,
+    format_reader,
 )
 from election_files.state_keys import (
     ags_matches_query,
@@ -104,6 +105,7 @@ def is_report_transcription_json(text: str) -> bool:
     )
 
 
+@format_reader("report_transcription")
 def read_report_transcription(
     path: Path,
     *,

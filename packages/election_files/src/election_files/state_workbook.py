@@ -41,6 +41,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnitKind,
+    format_reader,
 )
 from election_files.state_keys import (
     ags_matches_query,
@@ -146,6 +147,7 @@ def _check_workbook_offenders_on_full_file(
     return remaining, has_valid_row
 
 
+@format_reader("state_workbook")
 def read_state_workbook(
     path: Path,
     *,

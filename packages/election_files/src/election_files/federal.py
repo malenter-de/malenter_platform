@@ -35,6 +35,7 @@ from election_files.reading import (
     ReadingNote,
     ResultStatus,
     Unit,
+    format_reader,
 )
 from election_files.zip_io import (
     DEFAULT_MAX_MEMBER_BYTES,
@@ -188,6 +189,7 @@ def _parse_hinweise(
     return status, notes
 
 
+@format_reader("federal_zip")
 def read_federal_zip(
     path: Path,
     *,

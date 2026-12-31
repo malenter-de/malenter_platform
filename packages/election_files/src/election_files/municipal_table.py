@@ -49,6 +49,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnknownColumnError,
+    format_reader,
 )
 from election_files.state_keys import (
     ags_matches_query,
@@ -285,6 +286,7 @@ def _row_has_formulas(sheet: SheetData, row_no: int, row: tuple[Any, ...]) -> bo
     )
 
 
+@format_reader("municipal_table")
 def read_municipal_table(
     path: Path,
     *,

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from election_files.area_totals import AreaTotals
-from election_files.reading import ElectionFileError, Reading
+from election_files.reading import ElectionFileError, Reading, ensure_format_in_error
 from election_files.registry import FormatSpec, formats_for_file_kind, get_format
 from malenter.intake import (
     IntakeException,
@@ -98,17 +98,23 @@ def _read_companion_for_spec(
         spec.companion_options,
         {"max_member_bytes": max_member_bytes},
     )
-    companion_data = run_reader_in_sandbox(
-        companion,
-        spec.companion_reader,
-        dict[str, Any],
-        kind=spec.companion_kind,
-        kwargs=comp_kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
-        limits=limits,
-        extra_ro_binds=spec.extra_ro_binds,
-    )
+    try:
+        companion_data = run_reader_in_sandbox(
+            companion,
+            spec.companion_reader,
+            dict[str, Any],
+            kind=spec.companion_kind,
+            kwargs=comp_kwargs,
+            exceptions=intake_exceptions,
+            error_types=(ElectionFileError,),
+            limits=limits,
+            extra_ro_binds=spec.extra_ro_binds,
+        )
+    except ElectionFileError as exc:
+        wrapped = ensure_format_in_error(exc, format_name=spec.name, filename=path.name)
+        if wrapped is exc:
+            raise
+        raise wrapped from exc
     return {spec.companion_option: companion_data}
 
 
@@ -152,17 +158,23 @@ def _read_with_spec(
         **companion_payload,
     }
     kwargs = _select_kwargs(spec.options, available)
-    return run_reader_in_sandbox(
-        path,
-        spec.reader,
-        Reading,
-        kind=intake_kind,
-        kwargs=kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
-        limits=effective_limits,
-        extra_ro_binds=spec.extra_ro_binds,
-    )
+    try:
+        return run_reader_in_sandbox(
+            path,
+            spec.reader,
+            Reading,
+            kind=intake_kind,
+            kwargs=kwargs,
+            exceptions=intake_exceptions,
+            error_types=(ElectionFileError,),
+            limits=effective_limits,
+            extra_ro_binds=spec.extra_ro_binds,
+        )
+    except ElectionFileError as exc:
+        wrapped = ensure_format_in_error(exc, format_name=spec.name, filename=path.name)
+        if wrapped is exc:
+            raise
+        raise wrapped from exc
 
 
 def read_election_file_sandboxed(
@@ -324,17 +336,23 @@ def total_election_file_sandboxed(
         **companion_payload,
     }
     kwargs = _select_kwargs(spec.totals_options, available)
-    return run_reader_in_sandbox(
-        path,
-        spec.totals_reader,
-        AreaTotals,
-        kind=intake_result.kind,
-        kwargs=kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
-        limits=effective_limits,
-        extra_ro_binds=spec.extra_ro_binds,
-    )
+    try:
+        return run_reader_in_sandbox(
+            path,
+            spec.totals_reader,
+            AreaTotals,
+            kind=intake_result.kind,
+            kwargs=kwargs,
+            exceptions=intake_exceptions,
+            error_types=(ElectionFileError,),
+            limits=effective_limits,
+            extra_ro_binds=spec.extra_ro_binds,
+        )
+    except ElectionFileError as exc:
+        wrapped = ensure_format_in_error(exc, format_name=spec.name, filename=path.name)
+        if wrapped is exc:
+            raise
+        raise wrapped from exc
 
 
 def read_federal_zip_sandboxed(

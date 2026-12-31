@@ -36,6 +36,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnitKind,
+    format_reader,
 )
 from election_files.state_keys import (
     ags_matches_query,
@@ -148,6 +149,7 @@ def _check_csv_offenders_on_full_file(
     return remaining, has_valid_row
 
 
+@format_reader("wahlen_sh_csv")
 def read_wahlen_sh_csv(
     path: Path,
     *,

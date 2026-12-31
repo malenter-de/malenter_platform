@@ -62,6 +62,7 @@ from election_files.reading import (
     Turnout,
     Unit,
     UnitContestResult,
+    format_reader,
 )
 
 __all__ = ["is_pcwahl_html", "is_pcwahl_js", "read_pcwahl_html", "read_pcwahl_js"]
@@ -519,6 +520,7 @@ def _parse_pcwahl_core(
     )
 
 
+@format_reader("pcwahl_js")
 def read_pcwahl_js(
     path: Path,
     *,
@@ -545,6 +547,7 @@ def read_pcwahl_js(
     )
 
 
+@format_reader("pcwahl_html")
 def read_pcwahl_html(
     path: Path,
     *,

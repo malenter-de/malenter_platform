@@ -54,6 +54,7 @@ from election_files.reading import (
     ElectionFileError,
     ElectionMeta,
     ReadingNote,
+    format_reader,
 )
 from election_files.zip_io import (
     DEFAULT_MAX_MEMBER_BYTES,
@@ -271,6 +272,7 @@ def _total_csv_member(
     return tuple(preamble), contests_out, totals_out, matched_rows, is_muni_level
 
 
+@format_reader("federal_zip")
 def total_federal_zip(
     path: Path,
     *,

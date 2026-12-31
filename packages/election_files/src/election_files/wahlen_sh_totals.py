@@ -32,6 +32,7 @@ from election_files.reading import (
     ElectionMeta,
     Option,
     ReadingNote,
+    format_reader,
 )
 from election_files.state_keys import (
     check_turnout_parts,
@@ -177,6 +178,7 @@ def _resolve_csv_totals_columns(
     return options, per_row_vals
 
 
+@format_reader("wahlen_sh_csv")
 def total_wahlen_sh_csv(
     path: Path,
     *,

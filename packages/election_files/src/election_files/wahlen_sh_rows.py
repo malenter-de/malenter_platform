@@ -121,11 +121,13 @@ def parse_csv_header(header_cells: list[str], *, filename: str) -> ParsedCsvHead
     d_cols: list[tuple[int, str]] = []
     f_cols: list[tuple[int, str]] = []
     seen_codes: set[str] = set()
+    unknown_headings: list[str] = []
 
     for idx in range(end):
         raw = header_cells[idx].strip()
         if not raw:
-            raise UnknownColumnError("", member=filename)
+            unknown_headings.append("")
+            continue
         if _CODE_D_RE.fullmatch(raw):
             if raw in seen_codes:
                 raise ElectionFileError(f"Duplicate coded column {raw!r} in {filename}")
@@ -140,7 +142,8 @@ def parse_csv_header(header_cells: list[str], *, filename: str) -> ParsedCsvHead
             continue
         role = _STRUCTURAL_HEADINGS.get(raw.lower())
         if role is None:
-            raise UnknownColumnError(raw, member=filename)
+            unknown_headings.append(raw)
+            continue
         if role in roles:
             raise ElectionFileError(f"Duplicate column {raw!r} in {filename}")
         roles[role] = idx
@@ -166,6 +169,8 @@ def parse_csv_header(header_cells: list[str], *, filename: str) -> ParsedCsvHead
             f"File {filename!r} does not fit format 'wahlen_sh_csv': "
             f"Missing second-vote valid column (F) in {filename}"
         )
+    if unknown_headings:
+        raise UnknownColumnError(unknown_headings[0], member=filename)
 
     return ParsedCsvHeader(
         roles=roles,

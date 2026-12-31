@@ -18,6 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from election_files.reading import ElectionFileError
 from election_files.registry import get_format
 from malenter.freeze import (
     ContractValidationError,
@@ -201,12 +202,17 @@ def read_verified_election_source(
         raise FileNotFoundError(f"Declared report transcription not found: {transcription_path}")
 
     if spec.source_file_kinds is not None:
-        validate_source_file_kind(
-            file_path,
-            format_name=spec.name,
-            allowed_kinds=spec.source_file_kinds,
-            intake_exceptions=intake_exceptions,
-        )
+        try:
+            validate_source_file_kind(
+                file_path,
+                format_name=spec.name,
+                allowed_kinds=spec.source_file_kinds,
+                intake_exceptions=intake_exceptions,
+            )
+        except ElectionFileError as exc:
+            if type(exc) is ElectionFileError and sid not in str(exc):
+                raise ElectionFileError(f"Source {sid!r}: {exc}") from exc
+            raise
 
     eff_area_name = (
         source_decl.area_name or area_name
@@ -216,18 +222,23 @@ def read_verified_election_source(
     target_path = transcription_path if spec.needs_transcription else file_path
     assert target_path is not None
 
-    reading = read_election_file_sandboxed(
-        target_path,
-        source_format=spec.name,
-        key=ars,
-        area_name=eff_area_name,
-        companion=companion_path,
-        publisher_url=source_decl.meta.official_url,
-        state_prefix=source_decl.state_prefix,
-        expected_report_sha256=actual_sha,
-        expected_report_filename=file_path.name,
-        intake_exceptions=intake_exceptions,
-    )
+    try:
+        reading = read_election_file_sandboxed(
+            target_path,
+            source_format=spec.name,
+            key=ars,
+            area_name=eff_area_name,
+            companion=companion_path,
+            publisher_url=source_decl.meta.official_url,
+            state_prefix=source_decl.state_prefix,
+            expected_report_sha256=actual_sha,
+            expected_report_filename=file_path.name,
+            intake_exceptions=intake_exceptions,
+        )
+    except ElectionFileError as exc:
+        if type(exc) is ElectionFileError and sid not in str(exc):
+            raise ElectionFileError(f"Source {sid!r}: {exc}") from exc
+        raise
 
     ref_reg = load_reference_registry() if reference_registry is None else reference_registry
     references, reference_error = read_reference_totals_for_source(
