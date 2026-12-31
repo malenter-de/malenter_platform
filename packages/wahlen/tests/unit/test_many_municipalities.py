@@ -430,3 +430,164 @@ def test_fake_db_enforces_0049_scope_and_load_constraints() -> None:
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (ref_id, "second_vote", 1, "all", 1, "list", "CDU", "CDU", 10),
             )
+
+
+def test_two_municipalities_sharing_same_official_file_release_independently(
+    tmp_path: Path,
+) -> None:
+    """Two municipalities sharing the exact same official file sha256 with distinct dates/titles both release."""
+    from dataclasses import replace
+    from datetime import date
+
+    from wahlen.load import load_election_input
+
+    muni_a = _TWO.build_municipality_fixture(
+        tmp_path,
+        tag="a",
+        ars="039990001001",
+        name="Musterhausen",
+        place_slug="norddorf",
+        place_name="Norddorf",
+        local_name="Bürgerliste Musterhausen",
+        local_short="BLM",
+        prev_local_name="Bürgerliste Musterhausen Alt",
+        prev_local_short="BLMA",
+        vote_offset=10,
+    )
+    muni_b = _TWO.build_municipality_fixture(
+        tmp_path,
+        tag="b",
+        ars="039990002002",
+        name="Anderstadt",
+        place_slug="westfeld",
+        place_name="Westfeld",
+        local_name="Bürgerliste Anderstadt",
+        local_short="BLA",
+        prev_local_name="Bürgerliste Anderstadt Alt",
+        prev_local_short="BLAA",
+        vote_offset=25,
+    )
+    # Both instances declare the same federal ZIP sha256 + URL with different retrieved_on & title.
+    shared_sha = muni_a.cfg.elections[0].sources[0].meta.sha256
+    shared_url = "https://example.invalid/shared/btw25.zip"
+    p_a = muni_a.instance_dir / "elections" / "sources.toml"
+    p_a.write_text(
+        p_a.read_text("utf-8")
+        .replace("retrieved_on = 2026-12-25", "retrieved_on = 2026-12-20", 1)
+        .replace("https://example.invalid/a/btw25.zip", shared_url),
+        "utf-8",
+    )
+    p_b = muni_b.instance_dir / "elections" / "sources.toml"
+    old_b_sha = muni_b.cfg.elections[0].sources[0].meta.sha256
+    p_b.write_text(
+        p_b.read_text("utf-8")
+        .replace(old_b_sha, shared_sha)
+        .replace("https://example.invalid/b/btw25.zip", shared_url),
+        "utf-8",
+    )
+
+    from wahlen.instance import load_elections_instance
+
+    cfg_a, cfg_b = (
+        load_elections_instance(muni_a.instance_dir),
+        load_elections_instance(muni_b.instance_dir),
+    )
+    inst_a, inst_b = load_instance(muni_a.instance_dir), load_instance(muni_b.instance_dir)
+    fed_a_decl, grw_a_decl = cfg_a.elections[0].sources[0], cfg_a.elections[1].sources[0]
+    fed_b_decl, grw_b_decl = cfg_b.elections[0].sources[0], cfg_b.elections[1].sources[0]
+    fed_a_in = replace(
+        muni_a.federal,
+        sources=(
+            replace(
+                muni_a.federal.sources[0], retrieved_on=date(2026, 12, 20), official_url=shared_url
+            ),
+        ),
+    )
+    fed_b_in = replace(
+        muni_b.federal,
+        sources=(replace(muni_b.federal.sources[0], sha256=shared_sha, official_url=shared_url),),
+    )
+
+    shared = _FAKE.FakeWahlenReleaseConn()
+    shared.register_dataset("wahlen", "CC-BY-4.0")
+    load_election_input(
+        shared,
+        fed_a_in,
+        cfg=cfg_a,
+        publisher_source=muni_a.publisher_source,
+        source_decl=fed_a_decl,
+        filename="btw25_shared.zip",
+        sha256=shared_sha,
+        file_bytes=2048,
+        fetched_at="2026-12-20",
+    )
+    load_election_input(
+        shared,
+        muni_a.council,
+        cfg=cfg_a,
+        publisher_source=muni_a.publisher_source,
+        source_decl=grw_a_decl,
+        filename="grw21_a.xlsx",
+        sha256=grw_a_decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+    load_election_input(
+        shared,
+        fed_b_in,
+        cfg=cfg_b,
+        publisher_source=muni_b.publisher_source,
+        source_decl=fed_b_decl,
+        filename="btw25_shared.zip",
+        sha256=shared_sha,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+    load_election_input(
+        shared,
+        muni_b.council,
+        cfg=cfg_b,
+        publisher_source=muni_b.publisher_source,
+        source_decl=grw_b_decl,
+        filename="grw21_b.xlsx",
+        sha256=grw_b_decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+
+    rel_a1 = release(
+        shared,
+        inst_a,
+        released_by="op",
+        out_dir=tmp_path / "sh_a1",
+        released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+    )
+    rel_b1 = release(
+        shared,
+        inst_b,
+        released_by="op",
+        out_dir=tmp_path / "sh_b1",
+        released_at=datetime(2026, 12, 26, 10, 5, 0, tzinfo=UTC),
+    )
+    assert rel_a1.out_dir is not None and rel_b1.out_dir is not None
+    # Reload A (unchanged) and verify B still releases cleanly afterwards!
+    r_reload = load_election_input(
+        shared,
+        fed_a_in,
+        cfg=cfg_a,
+        publisher_source=muni_a.publisher_source,
+        source_decl=fed_a_decl,
+        filename="btw25_shared.zip",
+        sha256=shared_sha,
+        file_bytes=2048,
+        fetched_at="2026-12-20",
+    )
+    assert r_reload.action == "unchanged"
+    rel_b2 = release(
+        shared,
+        inst_b,
+        released_by="op",
+        out_dir=tmp_path / "sh_b2",
+        released_at=datetime(2026, 12, 26, 10, 10, 0, tzinfo=UTC),
+    )
+    assert rel_b2.out_dir is not None
