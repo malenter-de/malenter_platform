@@ -28,12 +28,8 @@ Supported input formats via `python -m wahlen read`:
 - `.csv`: `wahlen-sh.de` coded-column CSV downloads, paired with their
   `--companion` field-name `.xlsx` workbook.
 
-Additional local formats supported by `election_files.read_election_file`
-(not yet reachable through `wahlen read` — `.js`, `.html`, and `.htm` require
-`malenter.intake` support for those endings, `.pdf` is already admitted by
-`malenter.intake` but lacks a dispatch branch in `wahlen/reader.py`, and
-multi-municipality pages require an `--area-name` option in `wahlen read`;
-those changes live outside `election_files` and are tracked separately):
+Additional local formats (registered in `election_files.registry` and reachable
+both via `wahlen read` with `--area-name` and via `election_files.read_election_file`):
 
 - Local result pages and tables (dispatched strictly by content, never by
   filename, year or municipality; caller supplies `key`, recorded as

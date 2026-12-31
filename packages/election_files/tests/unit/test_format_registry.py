@@ -302,26 +302,43 @@ def test_read_election_file_dispatches_via_registry_including_new_formats(
         if not lines or lines[0] != "INVENTED_FORMAT_V1":
             raise ElectionFileError(f"File {path.name!r} does not fit format 'invented_csv'")
         return Reading(
-            reader="invented_csv 0.1.0",
             document=DocumentMeta(
                 filename=path.name,
                 sha256="a" * 64,
                 publisher_url=publisher_url,
             ),
-            election=ElectionMeta(kind="municipal_council", year=2026, result_status="final"),
+            election=ElectionMeta(kind="municipal_council", year=2026),
+            result_status="final",
             contests=(
                 Contest(
                     kind="single",
                     position=1,
-                    options=(Option(position=1, kind="list", printed_name="ALP"),),
+                    options=(
+                        Option(
+                            position=1,
+                            kind="list",
+                            printed_name="ALP",
+                            printed_short="ALP",
+                            source_column="ALP",
+                        ),
+                    ),
                 ),
             ),
             units=(
                 Unit(
-                    kind="ballot_box",
+                    area_key=key or "990770042042",
                     number="001",
-                    area=AreaRef(key=key or "990770042042", name="Musterdorf"),
+                    printed_name="Bezirk 001",
+                    kind="ballot_box",
                     postal_mode="included",
+                    source_ref=f"{path.name}:line 2",
+                    areas=(
+                        AreaRef(
+                            level="municipality",
+                            key=key or "990770042042",
+                            name="Musterdorf",
+                        ),
+                    ),
                     contests=(
                         UnitContestResult(
                             contest_kind="single",
@@ -347,7 +364,8 @@ def test_read_election_file_dispatches_via_registry_including_new_formats(
         csv_path.write_text("INVENTED_FORMAT_V1\n", encoding="utf-8")
         with registered_format(spec):
             reading = read_election_file(csv_path, key="990770042042")
-        assert reading.reader == "invented_csv 0.1.0"
+        assert reading.document.filename == "invented.csv"
         assert len(reading.units) == 1
+        assert reading.units[0].area_key == "990770042042"
     finally:
         sys.modules.pop(mod_name, None)
