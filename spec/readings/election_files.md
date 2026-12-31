@@ -226,7 +226,12 @@ at construction and JSON validation):
   and produce a note; nothing is renumbered silently.
 - **Cross-unit pointers are noted, never merged.** A ballot box zeroed because
   it was counted in another district carries a `merged_ballot_box` note naming
-  the receiving unit; a municipality whose postal votes sit in a shared postal
+  the receiving unit and setting `partner_area` and `partner_number` directly
+  when a single receiving unit is known (leaving `partner_number` null when the
+  receiving row prints no district number, and accepting district numbers with
+  separators such as `002/1` so downstream comparability withholds only the
+  merged pair rather than every ballot box); a municipality whose postal votes
+  sit in a shared postal
   district carries a `joint_postal_district` note naming the shared postal key
   when the file's postal-group column, administrative union
   (`Verwaltungsgemeinschaft`), or a sole shared (`999`) postal district

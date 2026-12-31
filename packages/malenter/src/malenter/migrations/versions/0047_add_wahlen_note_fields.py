@@ -16,7 +16,6 @@ Create Date: 2026-12-31
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 
 from alembic import op
@@ -36,53 +35,17 @@ _TABLES: tuple[tuple[str, str], ...] = (
 # Historical pre-0047 message patterns used strictly once inside this migration
 # to backfill rows stored before the structured columns existed. No colon (':')
 # appears in any pattern so SQLAlchemy's text() parser never sees a bind token.
+# Receiving district numbers allow separators (e.g. '002/1', '002-1') to match
+# the structured partner_number field produced by current readers.
 _FEDERAL_MERGED_PATTERN = (
-    r"^Ballot box [^ ]+ \(code [^ ]+\) was counted in ([A-Za-z0-9]+) \(([0-9]{8,14})\)$"
+    r"^Ballot box [^ ]+ \(code [^ ]+\) was counted in ([^ ]+) \(([0-9]{8,14})\)$"
 )
 _WAHLEN_SH_MERGED_PATTERN = (
-    r"^Polling district [^ ]+ \([0-9]{8,14}\) was counted in ([A-Za-z0-9]+)( / ([0-9]{8,14}))?$"
+    r"^Polling district [^ ]+ \([0-9]{8,14}\) was counted in ([^ ]+)( / ([0-9]{8,14}))?$"
 )
 _BALLOTS_AMOUNT_PATTERN = r"by ([+-][0-9]+)([^0-9]|$)"
 _BALLOTS_CONTEST_PATTERN = r"\((first_vote|second_vote|single|question)\)[ ]*$"
 _MIXED_POSTAL_CONTEST_PATTERN = r"(first_vote|second_vote|single|question)"
-
-_FEDERAL_MERGED_RE = re.compile(_FEDERAL_MERGED_PATTERN)
-_WAHLEN_SH_MERGED_RE = re.compile(_WAHLEN_SH_MERGED_PATTERN)
-_BALLOTS_AMOUNT_RE = re.compile(_BALLOTS_AMOUNT_PATTERN)
-_BALLOTS_CONTEST_RE = re.compile(_BALLOTS_CONTEST_PATTERN)
-_MIXED_POSTAL_CONTEST_RE = re.compile(_MIXED_POSTAL_CONTEST_PATTERN)
-
-
-def backfill_note_fields_from_message(
-    code: str,
-    message: str,
-) -> tuple[str | None, str | None, int | None, str | None]:
-    """Extract ``(partner_area, partner_number, amount, contest)`` from a pre-0047 note message.
-
-    Mirrors the SQL ``UPDATE`` backfill statements executed by :func:`upgrade`
-    using the exact same regex patterns so unit tests can verify pre-0047 row
-    upgrading without a live PostgreSQL server.
-    """
-    norm_code = code.strip()
-    text = message.strip()
-    if norm_code == "merged_ballot_box":
-        m = _FEDERAL_MERGED_RE.fullmatch(text)
-        if m is not None and m.group(1).lower() != "elsewhere":
-            return (m.group(2), m.group(1), None, None)
-        m2 = _WAHLEN_SH_MERGED_RE.fullmatch(text)
-        if m2 is not None and m2.group(1).lower() != "elsewhere":
-            return (m2.group(3), m2.group(1), None, None)
-        return (None, None, None, None)
-    if norm_code == "ballots_voters_mismatch":
-        am = _BALLOTS_AMOUNT_RE.search(text)
-        cm = _BALLOTS_CONTEST_RE.search(text)
-        amount = int(am.group(1)) if am is not None else None
-        contest = cm.group(1) if cm is not None else None
-        return (None, None, amount, contest)
-    if norm_code == "municipality_level_mixed_postal":
-        cm = _MIXED_POSTAL_CONTEST_RE.search(text)
-        return (None, None, None, cm.group(1) if cm is not None else None)
-    return (None, None, None, None)
 
 
 _DDL_STATEMENTS: tuple[str, ...] = (
