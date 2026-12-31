@@ -1,21 +1,10 @@
-// Comprehensive headless Chromium tests for wa-ux-places (P4):
-// 1. PlacesByParty on ElectionView with 3, 9, and 30 places (9 parties incl.
-//    "Wählergemeinschaft", 30+ char place names): radio group, strongest-down
-//    order, municipality & reference on same basis, wrapped linked names,
-//    folded full table.
-// 2. "Anderer Ort" / "Another place" select in PartyRows on PlaceView:
-//    offered only for same-basis places, side-by-side shares without computed
-//    difference, place page stays < 60 KB compressed (gzip & brotli) with 30 places.
-// 3. URL hash persistence for party on ElectionView and place+party+year on
-//    PlaceView, with old links (#cdu, #1983, #cdu-1983) continuing to work.
-// 4. Edge cases: a place without figures (missing_places with reason, never 0%,
-//    omitted from select), two places on different bases (no cross-basis ranking,
-//    no "Anderer Ort" offered).
-// 5. Without script (CSS :has() switching for both PlacesByParty and select),
-//    320 px with folds open, 390 px at 200% text, WCAG 2.2 AA light/dark axe,
-//    and print pagination without overlapping text across 30 places.
+// Headless Chromium tests for wa-ux-places (P4): 3/9/30 places (9 parties,
+// 30-char place names), "Anderer Ort" select (< 60 KB compressed), URL hashes,
+// missing-figures & mixed-basis edge cases, without-JS CSS :has(), 320px/200%,
+// WCAG 2.2 AA light/dark axe, and real multi-page PDF pagination.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -368,12 +357,13 @@ test("30 places + 9 parties (incl. Wählergemeinschaft & 30-char place): < 60 KB
 		assert.equal(el320.leavesCard, false, "No pill or 30-char place name leaves its card at 320 px");
 		assert.equal(el320.overflow, false, "Zero horizontal overflow at 320 px with all folds open");
 
-		// 390 px @ 200% text scaling on election and place pages
+		// 390 px @ 200% text scaling on election (with all folds open!) and place pages
 		for (const route of ["/wahl/bundestagswahl-2025/", "/ort/ort-01/"]) {
 			await browser.setViewport(390, 844);
 			await browser.goto(`${server.origin}${route}`);
 			const zoom = await browser.eval(`(() => {
 				document.documentElement.style.fontSize = "200%";
+				for (const d of document.querySelectorAll("details")) d.open = true;
 				const otherRadio = document.querySelector("[data-cmp-kind='other_place']");
 				if (otherRadio) {
 					otherRadio.checked = true;
@@ -383,7 +373,7 @@ test("30 places + 9 parties (incl. Wählergemeinschaft & 30-char place): < 60 KB
 					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
 				};
 			})()`);
-			assert.equal(zoom.overflow, false, `${route} @ 390px 200% text must not scroll sideways`);
+			assert.equal(zoom.overflow, false, `${route} @ 390px 200% text with folds open must not scroll sideways`);
 		}
 
 		// Light & dark axe WCAG 2.2 AA on 30-place election & place pages
@@ -397,34 +387,43 @@ test("30 places + 9 parties (incl. Wählergemeinschaft & 30-char place): < 60 KB
 			}
 		}
 
-		// Print pagination check: 30-place list uses block flow (not grid) and rows have break-inside: avoid & zero overlap.
+		// Real multi-page PDF print check (Page.printToPDF + pdftotext -bbox):
+		// proves the 30-place list breaks across pages with zero overlapping words and names the chosen party.
 		await browser.setViewport(1280, 900);
 		await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
-		await browser.send("Emulation.setEmulatedMedia", { media: "print" });
-		try {
-			const printCheck = await browser.eval(`(() => {
-				const list = document.querySelector("[data-places-by-party] [data-pbp-panel='0'] [data-pbp-list]");
-				const rows = [...list.querySelectorAll(".pbp-row")];
-				let overlapping = 0;
-				for (let i = 1; i < rows.length; i++) {
-					const prev = rows[i - 1].getBoundingClientRect();
-					const cur = rows[i].getBoundingClientRect();
-					if (cur.top < prev.bottom - 0.5) overlapping++;
+		const pickedParty = await browser.eval(`(() => {
+			const opt = document.querySelectorAll("[data-places-by-party] .pbp-opt")[1];
+			opt.click();
+			return opt.querySelector(".pbp-pill-name").textContent.trim();
+		})()`);
+		const pdf = await browser.send("Page.printToPDF", { printBackground: true, preferCSSPageSize: false });
+		const pdfPath = path.join(tmpBase, "places-30.pdf");
+		await writeFile(pdfPath, Buffer.from(pdf.data, "base64"));
+		const bboxXml = execFileSync("pdftotext", ["-bbox", pdfPath, "-"], { encoding: "utf8" });
+		const pageBlocks = [...bboxXml.matchAll(/<page\b[^>]*>([\s\S]*?)<\/page>/g)].map((m) => m[1]);
+		assert.ok(pageBlocks.length >= 2, `30-place PDF must span >= 2 pages, got ${pageBlocks.length}`);
+		const overlaps = [];
+		for (let pIdx = 0; pIdx < pageBlocks.length; pIdx += 1) {
+			const words = [
+				...pageBlocks[pIdx].matchAll(/xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)/g),
+			].map((m) => ({ x0: +m[1], y0: +m[2], x1: +m[3], y1: +m[4], text: m[5] }));
+			for (let i = 0; i < words.length; i += 1) {
+				for (let j = i + 1; j < words.length; j += 1) {
+					const a = words[i];
+					const b = words[j];
+					const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+					const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+					if (ox > 1 && oy > 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0)) {
+						overlaps.push({ page: pIdx + 1, a: a.text, b: b.text });
+					}
 				}
-				return {
-					listDisplay: getComputedStyle(list).display,
-					allBreakAvoid: rows.every((r) => getComputedStyle(r).breakInside === "avoid"),
-					overlapping,
-					rowCount: rows.length,
-				};
-			})()`);
-			assert.equal(printCheck.listDisplay, "block", "Printed 30-place list must use block flow");
-			assert.equal(printCheck.allBreakAvoid, true, "Every printed place row must set break-inside: avoid");
-			assert.equal(printCheck.overlapping, 0, "Zero overlapping rows in print layout");
-			assert.ok(printCheck.rowCount >= 31);
-		} finally {
-			await browser.send("Emulation.setEmulatedMedia", { media: "" });
+			}
 		}
+		assert.deepEqual(overlaps, [], `Printed 30-place PDF overlaps: ${JSON.stringify(overlaps.slice(0, 5))}`);
+		const pdfText = execFileSync("pdftotext", [pdfPath, "-"], { encoding: "utf8" });
+		assert.ok(pdfText.includes(pickedParty), `Printed 30-place PDF must name chosen party "${pickedParty}"`);
+		assert.ok(pdfText.includes("Ganz Erlenhagen"), "Printed 30-place PDF must include municipality row");
+		assert.ok(pdfText.includes("Gemeindeteil 30"), "Printed 30-place PDF must include the 30th place");
 	} finally {
 		await server.close();
 	}

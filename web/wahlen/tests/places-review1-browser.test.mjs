@@ -336,3 +336,50 @@ test("L3: print media hides the Another-place <select> wrapper even when Anderer
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	}
 });
+
+test("L5: PlacesByParty geometry holds across 320, 390, 768, and 1280 px in German and English", async () => {
+	for (const route of ["/wahl/bundestagswahl-2025/", "/en/election/bundestagswahl-2025/"]) {
+		for (const width of [320, 390, 768, 1280]) {
+			await browser.setViewport(width, 900);
+			await browser.goto(`${fixtureServer.origin}${route}`);
+			const geom = await browser.eval(`(() => {
+				const pbp = document.querySelector("[data-places-by-party]");
+				const card = pbp.getBoundingClientRect();
+				const pills = [...pbp.querySelectorAll(".pbp-pill")];
+				const activePanel = [...pbp.querySelectorAll("[data-pbp-panel]")].find(
+					(el) => getComputedStyle(el).display !== "none",
+				);
+				const rows = [...activePanel.querySelectorAll(".pbp-row")];
+				const placeLinks = [...activePanel.querySelectorAll("[data-pbp-place-row] a")];
+				const visibleEls = [
+					...pills,
+					...activePanel.querySelectorAll(".pbp-row, .pbp-name, .pbp-bar, .pbp-share"),
+				];
+				const leavesCard = visibleEls.some(
+					(el) => el.getBoundingClientRect().right > card.right + 1 || el.getBoundingClientRect().left < card.left - 1,
+				);
+				const rowColOverlap = rows.some((row) => {
+					const name = row.querySelector(".pbp-name").getBoundingClientRect();
+					const bar = row.querySelector(".pbp-bar").getBoundingClientRect();
+					const share = row.querySelector(".pbp-share").getBoundingClientRect();
+					const hit = (a, b) =>
+						Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+						Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+					return hit(name, bar) || hit(bar, share) || hit(name, share);
+				});
+				return {
+					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+					leavesCard,
+					rowColOverlap,
+					minPillH: Math.min(...pills.map((p) => Math.round(p.getBoundingClientRect().height))),
+					minLinkH: Math.min(...placeLinks.map((a) => Math.round(a.getBoundingClientRect().height))),
+				};
+			})()`);
+			assert.equal(geom.overflow, false, `${route} @ ${width}px must not scroll sideways`);
+			assert.equal(geom.leavesCard, false, `${route} @ ${width}px: element leaves PlacesByParty card`);
+			assert.equal(geom.rowColOverlap, false, `${route} @ ${width}px: name/bar/share overlap inside row`);
+			assert.ok(geom.minPillH >= 44, `${route} @ ${width}px: pill height ${geom.minPillH} < 44 px`);
+			assert.ok(geom.minLinkH >= 24, `${route} @ ${width}px: place link height ${geom.minLinkH} < 24 px`);
+		}
+	}
+});

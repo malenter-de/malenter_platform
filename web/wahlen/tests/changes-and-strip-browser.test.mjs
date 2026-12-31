@@ -269,10 +269,14 @@ test("axe-core WCAG 2.1 AA, zero overflow, no-JS radio switching, and print stat
 		assert.equal(switched.hasFoldTable, true);
 	});
 
-	// Print hides party radio controls while keeping the active party's ranked list in block flow.
+	// Print hides party radio controls while visibly naming the active party above its ranked list in block flow.
 	await browser.setViewport(1280, 900);
 	await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
-	await browser.eval(`document.querySelectorAll("[data-places-by-party] .pbp-opt")[1].click()`);
+	const pickedParty = await browser.eval(`(() => {
+		const opt = document.querySelectorAll("[data-places-by-party] .pbp-opt")[1];
+		opt.click();
+		return opt.querySelector(".pbp-pill-name").textContent.trim();
+	})()`);
 	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
 	try {
 		const printState = await browser.eval(`(() => {
@@ -280,15 +284,24 @@ test("axe-core WCAG 2.1 AA, zero overflow, no-JS radio switching, and print stat
 			const visiblePanels = [...pbp.querySelectorAll("[data-pbp-panel]")].filter(
 				(el) => getComputedStyle(el).display !== "none",
 			);
+			const list = visiblePanels[0].querySelector("[data-pbp-list]");
+			const headingId = list.getAttribute("aria-labelledby") ?? "";
+			const headingEl = headingId ? document.getElementById(headingId) : null;
 			return {
 				chipsDisplay: getComputedStyle(pbp.querySelector("[data-pbp-party-group]")).display,
 				visiblePanelCount: visiblePanels.length,
-				listDisplay: getComputedStyle(visiblePanels[0].querySelector("[data-pbp-list]")).display,
+				listDisplay: getComputedStyle(list).display,
+				panelText: visiblePanels[0].innerText,
+				headingText: headingEl?.textContent?.trim() ?? "",
+				headingVisible: headingEl ? getComputedStyle(headingEl).display !== "none" : false,
 			};
 		})()`);
 		assert.equal(printState.chipsDisplay, "none");
 		assert.equal(printState.visiblePanelCount, 1);
 		assert.equal(printState.listDisplay, "block");
+		assert.equal(printState.headingVisible, true);
+		assert.ok(printState.headingText.includes(pickedParty), `Printed heading must name "${pickedParty}"`);
+		assert.ok(printState.panelText.includes(pickedParty), `Printed panel must name "${pickedParty}"`);
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	}

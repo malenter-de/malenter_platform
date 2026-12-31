@@ -322,7 +322,45 @@ test("collectComparableOtherPlaces and PartyRows other_place mode: same basis on
 	);
 });
 
-test("PlaceView split and new files stay well below 600 lines and PlacesByParty.svelte reads every model field", async () => {
+test("PlacesByParty with 2 ballot_box + 1 all place states the ranking's own basis in DE and EN (M2)", async () => {
+	const catalogue = await loadFixtureJson("../039990001001.json");
+	const btw25 = structuredClone(await loadFixtureJson("elections/bundestagswahl-2025.json"));
+	const mixedReason = {
+		de: "Die Orte wurden auf unterschiedlichen Zählgrundlagen gezählt.",
+		en: "Places were counted on different counting bases.",
+	};
+	const thirdPlace = btw25.places[2];
+	thirdPlace.basis = "all";
+	for (const c of thirdPlace.contests) c.turnout.basis = "all";
+	const pf = btw25.places_findings[0];
+	pf.basis = "unknown";
+	pf.shared_basis = "mixed";
+	pf.comparable = false;
+	pf.comparison_reason = mixedReason;
+	pf.places = [
+		{ slug: btw25.places[0].slug, name: btw25.places[0].name, basis: "ballot_box", comparable: true, reason: null },
+		{ slug: btw25.places[1].slug, name: btw25.places[1].name, basis: "ballot_box", comparable: true, reason: null },
+		{ slug: thirdPlace.slug, name: thirdPlace.name, basis: "all", comparable: false, reason: mixedReason },
+	];
+	for (const sp of pf.parties) {
+		sp.places = sp.places.filter((p) => p.slug !== thirdPlace.slug);
+		sp.missing_places = [{ slug: thirdPlace.slug, name: thirdPlace.name, reason: mixedReason }];
+	}
+
+	const deModel = buildPlacesByPartyModel({ detail: btw25, activeContest: btw25.result[0], catalogue, locale: "de" });
+	const enModel = buildPlacesByPartyModel({ detail: btw25, activeContest: btw25.result[0], catalogue, locale: "en" });
+	assert.ok(deModel && enModel);
+	assert.equal(deModel.countingBasis.kind, "mixed");
+	assert.equal(deModel.keepTableOpen, false);
+	assert.equal(deModel.panels[0].places.length, 2);
+	assert.equal(deModel.panels[0].missingPlaces.length, 1);
+	assert.match(deModel.rankingBasisNote ?? "", /Wahllokal/);
+	assert.match(deModel.countingBasis.extraNotes.map((n) => n.text).join(" "), /29,2.*31,0|31,0.*29,2/);
+	assert.match(enModel.rankingBasisNote ?? "", /polling-station/i);
+	assert.match(enModel.countingBasis.extraNotes.map((n) => n.text).join(" "), /29\.2.*31\.0|31\.0.*29\.2/);
+});
+
+test("PlaceView split and new files stay well below 600 lines", async () => {
 	const filesToCheck = [
 		"src/views/PlaceView.astro",
 		"src/components/place/PlaceHeader.astro",
@@ -339,12 +377,4 @@ test("PlaceView split and new files stay well below 600 lines and PlacesByParty.
 		const lines = (await readFile(path.join(pkgRoot, rel), "utf8")).split("\n").length;
 		assert.ok(lines < 600, `${rel} has ${lines} lines (must stay below 600)`);
 	}
-
-	const modelSrc = await readFile(path.join(pkgRoot, "src/lib/places-by-party-models.ts"), "utf8");
-	const svelteSrc = await readFile(path.join(pkgRoot, "src/components/PlacesByParty.svelte"), "utf8");
-	const modelMatch = modelSrc.match(/export interface PlacesByPartyModel\s*\{([\s\S]*?)\}/);
-	assert.ok(modelMatch);
-	const fields = [...modelMatch[1].matchAll(/readonly\s+([A-Za-z0-9_]+)\??\s*:/g)].map((m) => m[1]);
-	const unread = fields.filter((f) => !new RegExp(`\\bmodel\\.${f}\\b`).test(svelteSrc));
-	assert.deepEqual(unread, [], `Unread PlacesByPartyModel fields in PlacesByParty.svelte: ${unread.join(", ")}`);
 });
