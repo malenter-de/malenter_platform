@@ -501,10 +501,14 @@ def build_council_backfilled_seat_rows(
                     _LOG.warning(
                         "Omitting second-source seat rows in seats.csv for %r: "
                         "second-source seat group %r matches no single active ballot option "
-                        "(for example a pooled sum group); council-level seats remain in "
-                        "council_earlier.csv.",
+                        "(for example a pooled sum group). These seats appear in "
+                        "council_earlier.csv only for a term before the current council of an "
+                        "instance with council.toml; otherwise only the frozen JSON answer "
+                        "(api/v1/elections/%s/elections/%s.json) carries them.",
                         slug,
                         group.name,
+                        ars,
+                        slug,
                     )
                     omitted = True
                     break
