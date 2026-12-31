@@ -248,9 +248,19 @@ function labelVisualUnits(label: string): number {
 function estimateEndLabelHeightRem(label: string): number {
 	const trimmed = label.trim();
 	if (trimmed.length <= 10) return MIN_LABEL_GAP_REM;
-	const charsPerLine = trimmed.includes(" ") ? 9 : 7;
-	const lines = Math.min(3, Math.ceil(trimmed.length / charsPerLine));
-	return round2(0.35 + lines * 0.9);
+	const lineCapacity = 7.8;
+	let lines = 0;
+	let current = 0;
+	for (const word of trimmed.split(/\s+/)) {
+		const w = labelVisualUnits(word);
+		if (current > 0 && current + 0.55 + w <= lineCapacity) {
+			current += 0.55 + w;
+		} else {
+			lines += Math.ceil(w / lineCapacity);
+			current = w % lineCapacity || lineCapacity;
+		}
+	}
+	return round2(0.35 + Math.max(1, lines) * 0.92);
 }
 
 /**
