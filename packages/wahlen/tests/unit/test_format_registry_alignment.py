@@ -398,3 +398,37 @@ def read_toy_csv(path: Path, *, key: str | None = None, publisher_url: str | Non
         assert reading.units[0].number == "001"
     finally:
         sys.path.remove(str(reader_dir))
+
+
+def test_multi_field_constructors_use_keyword_arguments() -> None:
+    """Multi-field election row/unit constructors in wahlen.model and election_files.pcwahl use keyword args."""
+    checks: list[tuple[Path, frozenset[str]]] = [
+        (
+            REPO_ROOT / "packages" / "wahlen" / "src" / "wahlen" / "model.py",
+            frozenset({"TurnoutRow", "UnitContestRow", "OptionSeatRow", "VoteRow", "NoteRow"}),
+        ),
+        (
+            REPO_ROOT / "packages" / "wahlen" / "src" / "wahlen" / "_model_convert.py",
+            frozenset({"TurnoutRow", "UnitContestRow", "OptionSeatRow", "VoteRow", "NoteRow"}),
+        ),
+        (
+            REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "pcwahl.py",
+            frozenset({"_parse_pcwahl_core", "Unit", "UnitContestResult", "ReadingNote"}),
+        ),
+    ]
+    for path, targets in checks:
+        if not path.exists():
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
+        positional: list[tuple[int, str, int]] = []
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in targets
+                and node.args
+            ):
+                positional.append((node.lineno, node.func.id, len(node.args)))
+        assert positional == [], (
+            f"{path.name} passes positional arguments to multi-field constructors: {positional}"
+        )
