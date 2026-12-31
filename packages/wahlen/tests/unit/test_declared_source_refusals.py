@@ -287,3 +287,107 @@ def test_declared_source_validation_error_preserves_type_and_names_source_format
     assert "src-val-err" in str(exc_val.value)
     assert "pcwahl_js" in str(exc_val.value)
     assert js_path.name in str(exc_val.value)
+
+
+def test_standalone_read_without_format_reports_every_tried_format_in_order(
+    tmp_path: Path,
+    sandbox_worker_without_bwrap: None,
+) -> None:
+    """Without --format, multi-format kinds list every tried format's reason in registry order."""
+    from wahlen.reader import read_election_file_sandboxed
+
+    _ = sandbox_worker_without_bwrap
+
+    # 1. html_table with invalid + valid != voters: both pcwahl_html and html_table reasons appear.
+    bad_html = tmp_path / "bad_sum.html"
+    bad_html.write_text(
+        """<html><body>
+        <h1>Gemeindewahl 2008 Musterhausen</h1>
+        <p>Endergebnis</p>
+        <table>
+            <tr><th>Partei</th><th>Stimmen</th><th>Anteil</th></tr>
+            <tr><td>Wahlberechtigte</td><td>100</td><td></td></tr>
+            <tr><td>Wähler</td><td>50</td><td>50,0 %</td></tr>
+            <tr><td>Ungültige Stimmen</td><td>2</td><td></td></tr>
+            <tr><td>Gültige Stimmen</td><td>40</td><td></td></tr>
+            <tr><td>CDU</td><td>25</td><td></td></tr>
+            <tr><td>SPD</td><td>15</td><td></td></tr>
+        </table></body></html>""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError) as exc_html:
+        read_election_file_sandboxed(bad_html, key="990770042042", area_name="Musterhausen")
+    html_msg = str(exc_html.value)
+    assert "pcwahl_html" in html_msg
+    assert "html_table" in html_msg
+    assert html_msg.index("pcwahl_html") < html_msg.index("html_table")
+    assert "column_sum_mismatch" in html_msg
+
+    # 2. municipal_table workbook with negative seat count: both state_workbook and municipal_table appear.
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Tabelle1"
+    ws.append(["Kommunalwahl 2018"])
+    ws.append(["Endgültige Ergebnisse der Gemeindewahlen"])
+    ws.append([])
+    ws.append(["", "", "", "", "", "", "", "", "", "", "", "", "", 1, "CDU", "Partei"])
+    ws.append(
+        [
+            "Lfd. Nr",
+            "Ämterschlüssel",
+            "Gemeinde / Amt",
+            "Gemeindekennziffer",
+            "Gemeindename",
+            "Regulär zu vergebende Sitze nach § 8 GKWG",
+            "Tatsächlich vergebene Sitze",
+            "Gemeindegrößenklasse",
+            "Wahlberechtigte",
+            "Wähler insgesamt",
+            "darunter Briefwähler",
+            "ungültige Stimmen",
+            "gültige Stimmen",
+            "Stimmen",
+            "Mandate Frauen",
+            "Mandate Männer",
+        ]
+    )
+    ws.append(
+        [
+            1,
+            7705,
+            "Musterhausen",
+            99077042,
+            "Musterhausen",
+            11,
+            11,
+            "bis 10.000",
+            200,
+            100,
+            20,
+            2,
+            98,
+            98,
+            -1,
+            5,
+        ]
+    )
+    bad_muni = tmp_path / "bad_muni.xlsx"
+    wb.save(bad_muni)
+    with pytest.raises(ElectionFileError) as exc_muni:
+        read_election_file_sandboxed(bad_muni, key="990770042042")
+    muni_msg = str(exc_muni.value)
+    assert "state_workbook" in muni_msg
+    assert "municipal_table" in muni_msg
+    assert muni_msg.index("state_workbook") < muni_msg.index("municipal_table")
+    assert "negative" in muni_msg.lower() or "mandate" in muni_msg.lower()
+
+    # 3. Single-format kind (.zip -> federal_zip only): its reason stands alone.
+    bad_zip = tmp_path / "solo.zip"
+    with zipfile.ZipFile(bad_zip, "w") as zf:
+        zf.writestr("readme.txt", "not an election")
+    with pytest.raises(ElectionFileError) as exc_zip:
+        read_election_file_sandboxed(bad_zip)
+    zip_msg = str(exc_zip.value)
+    assert "federal_zip" in zip_msg
+    assert "no registered format" not in zip_msg
