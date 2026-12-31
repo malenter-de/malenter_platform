@@ -300,8 +300,10 @@ def total_federal_zip(
     with archive_ctx as archive:
         try:
             _leitband, hinweise_name, first_member, second_member, single_member = (
-                _classify_zip_members(archive)
+                _classify_zip_members(archive, filename=path.name)
             )
+        except ElectionFileError:
+            raise
         except ZIP_CORRUPT_ERRORS as exc:
             raise ElectionFileError(f"Cannot inspect ZIP archive {path.name}: {exc}") from exc
 

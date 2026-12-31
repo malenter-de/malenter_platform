@@ -217,6 +217,8 @@ def read_federal_zip(
             leitband_name, hinweise_name, first_member, second_member, single_member = (
                 _classify_zip_members(archive, filename=path.name)
             )
+        except ElectionFileError:
+            raise
         except ZIP_CORRUPT_ERRORS as exc:
             raise ElectionFileError(
                 f"File {path.name!r} does not fit format 'federal_zip': "
