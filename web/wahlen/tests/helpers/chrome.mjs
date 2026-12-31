@@ -5,9 +5,32 @@ import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { loadAxeCoreSource } from "../../../haushalt/tests/helpers/axe.mjs";
-import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "../../../haushalt/tests/helpers/chrome.mjs";
+import {
+	findHeadlessChrome,
+	launchCdpBrowser as launchBaseCdpBrowser,
+	MIME_TYPES,
+} from "../../../haushalt/tests/helpers/chrome.mjs";
 
-export { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource };
+export { findHeadlessChrome, loadAxeCoreSource };
+
+/**
+ * Launch headless Chromium for web/wahlen tests. Wraps `goto` so a 404 response
+ * fails loudly unless the caller explicitly passes `{ allowNotFound: true }`.
+ */
+export async function launchCdpBrowser(chromeBin) {
+	const browser = await launchBaseCdpBrowser(chromeBin);
+	const origGoto = browser.goto.bind(browser);
+	return {
+		...browser,
+		async goto(url, { allowNotFound = false } = {}) {
+			await origGoto(url);
+			const status = await browser.eval(`performance.getEntriesByType("navigation")[0]?.responseStatus ?? 200`);
+			if (status === 404 && !allowNotFound) {
+				throw new Error(`Unexpected HTTP 404 navigating to ${url}`);
+			}
+		},
+	};
+}
 
 /**
  * Run `body` with JavaScript switched off in the page itself, so `<noscript>`
@@ -24,10 +47,14 @@ export async function withoutScript(browser, body) {
 				mobile: width < 768,
 			});
 		},
-		async goto(url) {
+		async goto(url, { allowNotFound = false } = {}) {
 			const loaded = browser.nextEvent("Page.loadEventFired");
 			await browser.send("Page.navigate", { url });
 			await loaded;
+			const status = await page.eval(`performance.getEntriesByType("navigation")[0]?.responseStatus ?? 200`);
+			if (status === 404 && !allowNotFound) {
+				throw new Error(`Unexpected HTTP 404 navigating to ${url}`);
+			}
 		},
 		async eval(expression) {
 			const res = await browser.send("Runtime.evaluate", { expression, returnByValue: true });

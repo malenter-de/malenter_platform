@@ -163,7 +163,7 @@ test("every kind of page loads cleanly under dist/.htaccess CSP with zero cookie
 	});
 
 	for (const route of EVERY_PAGE_KIND) {
-		await browser.goto(`${server.origin}${route}`);
+		await browser.goto(`${server.origin}${route}`, { allowNotFound: route === "/does-not-exist-404/" });
 		const check = await browser.eval(`(() => {
 			const resourceOrigins = performance
 				.getEntriesByType("resource")
