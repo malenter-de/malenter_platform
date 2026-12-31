@@ -8,11 +8,12 @@ knowing neither a database, nor the core package, nor any municipality.
 ## Running it
 
 `election_files` is a pure library with no standalone CLI so every election
-file passes `malenter.intake` and `malenter.sandbox`. Invoke it through
-`wahlen`:
+file passes `malenter.intake` and `malenter.sandbox`. All supported formats are
+declared once in `election_files.registry` (`FormatSpec`, `all_formats`,
+`get_format`). Invoke it through `wahlen`:
 
 ```bash
-uv run --locked python -m wahlen read <file> --key <official-key> [--companion <field-names.xlsx>]
+uv run --locked python -m wahlen read <file> [--format <name>] --key <official-key> [--companion <field-names.xlsx>]
 ```
 
 Supported input formats via `python -m wahlen read`:

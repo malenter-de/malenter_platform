@@ -1,10 +1,6 @@
 """Reader for PC-Wahl JavaScript data files and embedded-HTML result pages.
 
-Never executes JavaScript and never follows any URL or ``<script src=...>``
-reference. Array stride, column ordering, first/second-vote selection, postal
-district detection, reporting masks, groups and seats follow the contract
-recorded in ``spec/readings/election_files.md`` from ``wahlen.js`` and
-``pcwahl.js``.
+Never executes JavaScript or follows URLs; layout follows ``spec/readings/election_files.md``.
 """
 
 from __future__ import annotations
@@ -72,7 +68,6 @@ __all__ = ["is_pcwahl_html", "is_pcwahl_js", "read_pcwahl_html", "read_pcwahl_js
 
 
 def _parse_pcwahl_core(
-    *,
     filename: str,
     digest: str,
     assigns: dict[str, ParsedAssignment],
@@ -81,9 +76,17 @@ def _parse_pcwahl_core(
     area_name: str | None,
     publisher_url: str | None,
     limits: LocalReaderLimits,
+    *,
     outside_texts: list[tuple[int, str]] | None = None,
     title_text: tuple[int, str] | None = None,
+    format_name: str = "pcwahl_js",
 ) -> Reading:
+    if not assigns:
+        raise refusal(
+            "missing_pcwahl_arrays",
+            filename,
+            f"file {filename!r} does not fit format {format_name!r}: no PC-Wahl data arrays found",
+        )
     supplied_key = parse_supplied_area_key(key, filename=filename, allow_higher_level=True)
     banz = req_int_var(assigns, "banz", filename=filename, min_value=1)
     panz = req_int_var(assigns, "panz", filename=filename, min_value=1)
@@ -485,29 +488,22 @@ def _parse_pcwahl_core(
         seat_ref = f"{filename}:line {sitze_line}"
         notes.append(
             ReadingNote(
-                code="postal_mode_unstated",
-                message="Whole-election seat allocation carries no postal-vote coverage flag",
-                source_ref=seat_ref,
+                "postal_mode_unstated",
+                "Whole-election seat allocation carries no postal-vote coverage flag",
+                seat_ref,
             )
         )
+        seat_uc = UnitContestResult(first_kind, 1, Turnout(), (), SeatAllocation(options=seat_opts))
         printed_totals.append(
             Unit(
-                area_key=supplied_key,
-                number="",
-                printed_name=gemeinde,
-                kind="total",
-                postal_mode=None,
-                source_ref=seat_ref,
-                areas=(),
-                contests=(
-                    UnitContestResult(
-                        contest_kind=first_kind,
-                        contest_position=1,
-                        turnout=Turnout(),
-                        votes=(),
-                        seats=SeatAllocation(regular=None, awarded=None, options=seat_opts),
-                    ),
-                ),
+                supplied_key,
+                "",
+                gemeinde,
+                "total",
+                None,
+                seat_ref,
+                (),
+                (seat_uc,),
                 area_key_source="supplied",
             )
         )
@@ -537,14 +533,15 @@ def read_pcwahl_js(
     tokens = tokenize_js(text, filename=path.name, limits=limits)
     assigns = parse_pcwahl_assignments(tokens, filename=path.name)
     return _parse_pcwahl_core(
-        filename=path.name,
-        digest=digest,
-        assigns=assigns,
-        select_options={},
-        key=key,
-        area_name=area_name,
-        publisher_url=publisher_url,
-        limits=limits,
+        path.name,
+        digest,
+        assigns,
+        {},
+        key,
+        area_name,
+        publisher_url,
+        limits,
+        format_name="pcwahl_js",
     )
 
 
@@ -565,16 +562,16 @@ def read_pcwahl_html(
     extractor.close()
     if not extractor.scripts:
         raise refusal(
-            "missing_inline_script", path.name, "HTML page contains no inline <script> data"
+            "missing_inline_script",
+            path.name,
+            f"file {path.name!r} does not fit format 'pcwahl_html': "
+            "HTML page contains no inline <script> data",
         )
 
     all_tokens = []
     for start_line, body in extractor.scripts:
         script_tokens = tokenize_js(
-            body,
-            filename=path.name,
-            line_offset=start_line - 1,
-            limits=limits,
+            body, filename=path.name, line_offset=start_line - 1, limits=limits
         )
         if len(all_tokens) + len(script_tokens) > limits.max_tokens:
             raise refusal(
@@ -586,14 +583,15 @@ def read_pcwahl_html(
 
     assigns = parse_pcwahl_assignments(all_tokens, filename=path.name)
     return _parse_pcwahl_core(
-        filename=path.name,
-        digest=digest,
-        assigns=assigns,
-        select_options=extractor.select_options,
-        key=key,
-        area_name=area_name,
-        publisher_url=publisher_url,
-        limits=limits,
+        path.name,
+        digest,
+        assigns,
+        extractor.select_options,
+        key,
+        area_name,
+        publisher_url,
+        limits,
         outside_texts=extractor.outside_texts,
         title_text=extractor.title_text,
+        format_name="pcwahl_html",
     )

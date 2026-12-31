@@ -126,6 +126,7 @@ def _find_header_block(page: PdfPageGeometry, *, filename: str) -> list[int]:
         raise refusal(
             "missing_table_header",
             f"{filename}:page {page.page}",
+            f"file {filename!r} does not fit format 'pdf_table': "
             "could not locate election table header rows on page 1",
         )
     block = [first_idx]

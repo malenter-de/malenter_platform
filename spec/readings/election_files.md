@@ -6,6 +6,29 @@ workbooks, county result pages, municipal tables, checked transcriptions)
 produces this same neutral shape as frozen Python dataclasses and as JSON
 validated against those types.
 
+## Registered formats
+
+Every supported publisher format is declared once in
+`election_files.registry` (`FormatSpec`). Downstream consumers — the instance
+schema (`wahlen.instance`), the sandboxed call (`wahlen.reader`), freeze and
+loader (`wahlen.freeze`, `wahlen.load`), reference totals (`wahlen._freeze_refs`)
+and the safe-intake gate (`scripts/project_checks.py`) — read this table.
+Adding a publisher's format means writing one pure reader and one registry
+entry; when a file does not fit its declared format, the reader refuses it with
+a message naming both the declared format and the file.
+
+| Format | File kinds | Reader | Options | Companion | Area totals |
+|---|---|---|---|---|---|
+| `federal_zip` | `zip` | `election_files.federal:read_federal_zip` | `key`, `max_member_bytes`, `publisher_url` | no | `election_files.federal_totals:total_federal_zip` (`country`) |
+| `state_workbook` | `xls`, `xlsx` | `election_files.state_workbook:read_state_workbook` | `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | no | `election_files.state_workbook_totals:total_state_workbook` (`state`) |
+| `municipal_table` | `xls`, `xlsx` | `election_files.municipal_table:read_municipal_table` | `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | no | no |
+| `wahlen_sh_csv` | `csv` | `election_files.wahlen_sh_csv:read_wahlen_sh_csv` | `companion_map`, `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | `xlsx` (`election_files.wahlen_sh_companion:read_companion_xlsx`) | `election_files.wahlen_sh_totals:total_wahlen_sh_csv` (`state`) |
+| `pcwahl_js` | `js` | `election_files.pcwahl:read_pcwahl_js` | `area_name`, `key`, `publisher_url` | no | no |
+| `pcwahl_html` | `html` | `election_files.pcwahl:read_pcwahl_html` | `area_name`, `key`, `publisher_url` | no | no |
+| `html_table` | `html` | `election_files.html_table:read_html_table` | `area_name`, `key`, `publisher_url` | no | no |
+| `pdf_table` | `pdf` | `election_files.pdf_table:read_pdf_table` | `area_name`, `key`, `publisher_url` | no | no |
+| `report_transcription` | `json` (source `pdf`) | `election_files.report_transcription:read_report_transcription` | `expected_report_filename`, `expected_report_sha256`, `key`, `publisher_url` | no (transcription JSON) | `election_files.report_transcription:total_report_transcription` (`state`) |
+
 ## Top-level fields
 
 | Field | Type | Meaning |

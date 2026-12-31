@@ -6,10 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from election_files._county_summary_table import (
-    is_municipality_summary_table,
-    read_municipality_summary_table,
-)
+from election_files._county_summary_table import is_municipality_summary_table
 from election_files.excel_io import DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES, read_workbook_sheets
 from election_files.federal import read_federal_zip
 from election_files.headerless import HeaderlessLayout
@@ -161,21 +158,16 @@ def read_election_file(
         )
     if suffix in {".xls", ".xlsx"}:
         sheets = read_workbook_sheets(path, max_member_bytes=sheet_limit)
-        if is_municipal_seat_table(sheets[0]):
+        if is_municipal_seat_table(sheets[0]) or (
+            find_code_row(sheets[0]) is None and is_municipality_summary_table(sheets[0])
+        ):
             return read_municipal_table(
                 path,
                 key=key,
                 publisher_url=publisher_url,
                 max_member_bytes=sheet_limit,
-                _sheets=sheets,
-            )
-        if find_code_row(sheets[0]) is None and is_municipality_summary_table(sheets[0]):
-            return read_municipality_summary_table(
-                path,
-                sheets,
-                key=key,
-                publisher_url=publisher_url,
                 state_prefix=state_prefix,
+                _sheets=sheets,
             )
         return read_state_workbook(
             path,

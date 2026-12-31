@@ -108,6 +108,7 @@ def _find_header_columns(
     raise refusal(
         "missing_table_header",
         filename,
+        f"file {filename!r} does not fit format 'html_table': "
         "could not locate an 'Anzahl'/'Stimmen' column header in HTML table",
     )
 
@@ -149,10 +150,22 @@ def read_html_table(
     supplied_key = parse_supplied_area_key(key, filename=filename)
     text = decode_text_checked(raw, filename=filename, limits=limits)
 
+    from election_files.pcwahl_extract import is_pcwahl_html
+
+    if is_pcwahl_html(text):
+        raise refusal(
+            "wrong_format",
+            filename,
+            f"file {filename!r} does not fit format 'html_table' (contains PC-Wahl arrays; expected 'pcwahl_html')",
+        )
     grid = extract_html_grid(text, filename=filename, limits=limits)
     rows = grid.rows
     if not rows:
-        raise refusal("empty_html_table", filename, "no visible HTML table rows found")
+        raise refusal(
+            "empty_html_table",
+            filename,
+            f"file {filename!r} does not fit format 'html_table': no visible HTML table rows found",
+        )
 
     hdr_idx, votes_col, share_col, seats_col = _find_header_columns(rows, filename=filename)
     area_heading, preamble_texts, preamble_remarks = find_html_area_heading(

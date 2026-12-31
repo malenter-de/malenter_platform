@@ -14,6 +14,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from election_files._county_summary_table import (
+    is_municipality_summary_table,
+    read_municipality_summary_table,
+)
 from election_files.excel_io import (
     DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
     SheetData,
@@ -55,6 +59,7 @@ from election_files.state_keys import (
     normalize_stat_association_key,
     parse_german_date,
 )
+from election_files.state_workbook_headers import find_code_row
 from election_files.zip_io import sha256_file
 
 _META_SUBHEADERS: dict[str, str] = {
@@ -114,15 +119,13 @@ def _locate_header_row(sheet: SheetData, *, filename: str) -> int:
         if "gemeindekennziffer" in labels and "gültige stimmen" in labels:
             return idx
     raise ElectionFileError(
-        f"Could not locate municipal table header row in {filename} ({sheet.name})"
+        f"File {filename!r} does not fit format 'municipal_table': "
+        f"could not locate municipal table header row in {filename} ({sheet.name})"
     )
 
 
 def _parse_headers(
-    sheet: SheetData,
-    sub_idx: int,
-    *,
-    filename: str,
+    sheet: SheetData, sub_idx: int, *, filename: str
 ) -> tuple[dict[str, int], tuple[_MunicipalOptionBlock, ...]]:
     if sub_idx == 0:
         raise ElectionFileError(
@@ -199,18 +202,14 @@ def _parse_headers(
 
 
 def _infer_title_meta(
-    sheet: SheetData,
-    sub_idx: int,
-    *,
-    filename: str,
+    sheet: SheetData, sub_idx: int, *, filename: str
 ) -> tuple[date | None, int | None, ResultStatus]:
-    texts = [
+    joined = " ".join(
         clean_wrapped_heading(str(v))
         for r in range(max(0, sub_idx - 1))
         for v in sheet.rows[r]
         if isinstance(v, str) and v.strip()
-    ]
-    joined = " ".join(texts)
+    )
     low = joined.lower()
     el_date = parse_german_date(joined, filename=filename, sheet_name=sheet.name)
     year = el_date.year if el_date is not None else None
@@ -281,9 +280,9 @@ def _check_municipal_offenders_on_full_file(
 
 
 def _row_has_formulas(sheet: SheetData, row_no: int, row: tuple[Any, ...]) -> bool:
-    if sheet.formulas_by_row and sheet.formulas_by_row.get(row_no):
-        return True
-    return any(isinstance(v, str) and v.strip().startswith("=") for v in row)
+    return bool(sheet.formulas_by_row and sheet.formulas_by_row.get(row_no)) or any(
+        isinstance(v, str) and v.strip().startswith("=") for v in row
+    )
 
 
 def read_municipal_table(
@@ -292,17 +291,22 @@ def read_municipal_table(
     key: str | None = None,
     publisher_url: str | None = None,
     max_member_bytes: int = DEFAULT_MAX_SPREADSHEET_MEMBER_BYTES,
+    state_prefix: str | None = None,
     _sheets: tuple[SheetData, ...] | None = None,
 ) -> Reading:
-    """Read one municipality-per-row municipal-election workbook with seats."""
+    """Read one municipality-per-row municipal-election or summary workbook."""
+    sheets = _sheets or read_workbook_sheets(path, max_member_bytes=max_member_bytes)
+    sheet = sheets[0]
+    if (
+        not is_municipal_seat_table(sheet)
+        and find_code_row(sheet) is None
+        and is_municipality_summary_table(sheet)
+    ):
+        return read_municipality_summary_table(
+            path, sheets, key=key, publisher_url=publisher_url, state_prefix=state_prefix
+        )
     query_key = parse_query_key(key) if key is not None else None
     digest = sha256_file(path)
-    sheets = (
-        _sheets
-        if _sheets is not None
-        else read_workbook_sheets(path, max_member_bytes=max_member_bytes)
-    )
-    sheet = sheets[0]
     sub_idx = _locate_header_row(sheet, filename=path.name)
     roles, blocks = _parse_headers(sheet, sub_idx, filename=path.name)
     el_date, year, status = _infer_title_meta(sheet, sub_idx, filename=path.name)
@@ -582,15 +586,9 @@ def read_municipal_table(
                 message=f"Official key {query_key.raw!r} matched no rows in {path.name}",
             )
         )
-
     return Reading(
         document=DocumentMeta(sha256=digest, filename=path.name, publisher_url=publisher_url),
-        election=ElectionMeta(
-            kind="municipal_council",
-            election_date=el_date,
-            year=year,
-            round=None,
-        ),
+        election=ElectionMeta(kind="municipal_council", election_date=el_date, year=year),
         result_status=status,
         contests=checked_contests,
         units=(),

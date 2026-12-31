@@ -147,13 +147,25 @@ def parse_csv_header(header_cells: list[str], *, filename: str) -> ParsedCsvHead
 
     for req in ("unit_key", "unit_kind", "entitled", "voters"):
         if req not in roles:
-            raise ElectionFileError(f"Missing required column role {req!r} in {filename}")
+            raise ElectionFileError(
+                f"File {filename!r} does not fit format 'wahlen_sh_csv': "
+                f"Missing required column role {req!r} in {filename}"
+            )
     if not d_cols:
-        raise ElectionFileError(f"No coded option columns (D1, …) found in {filename}")
+        raise ElectionFileError(
+            f"File {filename!r} does not fit format 'wahlen_sh_csv': "
+            f"No coded option columns (D1, …) found in {filename}"
+        )
     if "single_valid" not in roles and "first_valid" not in roles:
-        raise ElectionFileError(f"Missing valid-votes column (D) in {filename}")
+        raise ElectionFileError(
+            f"File {filename!r} does not fit format 'wahlen_sh_csv': "
+            f"Missing valid-votes column (D) in {filename}"
+        )
     if f_cols and "second_valid" not in roles:
-        raise ElectionFileError(f"Missing second-vote valid column (F) in {filename}")
+        raise ElectionFileError(
+            f"File {filename!r} does not fit format 'wahlen_sh_csv': "
+            f"Missing second-vote valid column (F) in {filename}"
+        )
 
     return ParsedCsvHeader(
         roles=roles,

@@ -1,0 +1,174 @@
+"""Unit tests for the declarative format registry and format-mismatch refusals."""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from election_files import (
+    BUILTIN_FORMATS,
+    ElectionFileError,
+    FormatSpec,
+    all_formats,
+    formats_for_file_kind,
+    get_format,
+    read_federal_zip,
+    read_html_table,
+    read_municipal_table,
+    read_pcwahl_html,
+    read_pcwahl_js,
+    read_report_transcription,
+    read_state_workbook,
+    read_wahlen_sh_csv,
+    reader_functions_by_module,
+    register_format,
+    registered_format,
+    registered_format_names,
+    unregister_format,
+)
+
+pytestmark = pytest.mark.unit
+
+
+def _resolve_callable(target: str) -> object:
+    mod_name, _, fn_name = target.partition(":")
+    mod = importlib.import_module(mod_name)
+    return getattr(mod, fn_name)
+
+
+def test_every_builtin_format_declares_valid_callable_and_matching_options() -> None:
+    """Every built-in registry entry points to a real callable accepting its declared options."""
+    names = registered_format_names()
+    assert names == {spec.name for spec in BUILTIN_FORMATS}
+    assert len(all_formats()) == len(BUILTIN_FORMATS)
+
+    for spec in BUILTIN_FORMATS:
+        assert get_format(spec.name) == spec
+        reader_fn = _resolve_callable(spec.reader)
+        assert callable(reader_fn)
+        sig = inspect.signature(reader_fn)
+        for opt in spec.options:
+            assert opt in sig.parameters, f"{spec.name}: reader missing declared option {opt!r}"
+
+        if spec.needs_companion:
+            assert spec.companion_kind is not None
+            assert spec.companion_reader is not None
+            assert spec.companion_option in spec.options
+            comp_fn = _resolve_callable(spec.companion_reader)
+            assert callable(comp_fn)
+            comp_sig = inspect.signature(comp_fn)
+            for opt in spec.companion_options:
+                assert opt in comp_sig.parameters
+        else:
+            assert spec.companion_reader is None
+
+        if spec.can_total_area:
+            assert spec.totals_reader is not None
+            assert spec.totals_area_levels
+            totals_fn = _resolve_callable(spec.totals_reader)
+            assert callable(totals_fn)
+            totals_sig = inspect.signature(totals_fn)
+            for opt in spec.totals_options:
+                assert opt in totals_sig.parameters, (
+                    f"{spec.name}: totals reader missing declared option {opt!r}"
+                )
+        else:
+            assert spec.totals_reader is None
+            assert not spec.totals_area_levels
+
+
+def test_registry_lookup_helpers_and_dynamic_registration() -> None:
+    """Formats can be looked up by kind, registered dynamically, and cleaned up."""
+    assert {s.name for s in formats_for_file_kind("zip")} == {"federal_zip"}
+    assert {s.name for s in formats_for_file_kind("xlsx")} == {"state_workbook", "municipal_table"}
+    assert {s.name for s in formats_for_file_kind("html")} == {"pcwahl_html", "html_table"}
+
+    by_mod = reader_functions_by_module()
+    assert "read_federal_zip" in by_mod["election_files.federal"]
+    assert "total_federal_zip" in by_mod["election_files.federal_totals"]
+    assert "read_companion_xlsx" in by_mod["election_files.wahlen_sh_companion"]
+    assert "read_report_transcription" in by_mod["election_files.report_transcription"]
+
+    with pytest.raises(ElectionFileError, match="Unknown election file format 'no_such_format'"):
+        get_format("no_such_format")
+
+    custom = FormatSpec(
+        name="custom_portal_csv",
+        file_kinds=("csv",),
+        reader="election_files.wahlen_sh_csv:read_wahlen_sh_csv",
+        options=frozenset({"key", "publisher_url"}),
+    )
+    with registered_format(custom):
+        assert get_format("custom_portal_csv") == custom
+        assert "custom_portal_csv" in registered_format_names()
+        assert "custom_portal_csv" in {s.name for s in formats_for_file_kind("csv")}
+    assert "custom_portal_csv" not in registered_format_names()
+
+    register_format(custom)
+    try:
+        with pytest.raises(ValueError, match="already registered"):
+            register_format(custom)
+    finally:
+        removed = unregister_format("custom_portal_csv")
+        assert removed == custom
+
+
+def test_readers_refuse_wrong_content_naming_both_format_and_file(tmp_path: Path) -> None:
+    """When a file's content does not fit the declared format, the reader names both."""
+    empty_zip = tmp_path / "wrong.zip"
+    with zipfile.ZipFile(empty_zip, "w") as zf:
+        zf.writestr("readme.txt", "nothing here")
+    with pytest.raises(ElectionFileError, match=r"wrong\.zip.*federal_zip"):
+        read_federal_zip(empty_zip)
+
+    plain_js = tmp_path / "plain.js"
+    plain_js.write_text("// not pc-wahl\n", encoding="utf-8")
+    with pytest.raises(ElectionFileError, match=r"plain\.js.*pcwahl_js"):
+        read_pcwahl_js(plain_js, key="031590016016")
+
+    table_html = tmp_path / "plain_table.html"
+    table_html.write_text(
+        "<html><body><table><tr><td>Nothing</td></tr></table></body></html>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError, match=r"plain_table\.html.*pcwahl_html"):
+        read_pcwahl_html(table_html, key="031590016016")
+    with pytest.raises(ElectionFileError, match=r"plain_table\.html.*html_table"):
+        read_html_table(table_html, key="031590016016")
+
+    pcwahl_page = tmp_path / "embedded_pcwahl.html"
+    pcwahl_page.write_text(
+        "<html><body><script>var banz = 1; var panz = 1; var beznamen = new Array('A');"
+        "var pnamen = new Array('X'); var erg = new Array(1, 1, 2);</script></body></html>",
+        encoding="utf-8",
+    )
+    with pytest.raises(ElectionFileError, match=r"embedded_pcwahl\.html.*html_table"):
+        read_html_table(pcwahl_page, key="031590016016")
+
+    wrong_json = tmp_path / "other.json"
+    wrong_json.write_text('{"format": "something_else", "schema_version": 1}', encoding="utf-8")
+    with pytest.raises(ElectionFileError, match=r"other\.json.*report_transcription"):
+        read_report_transcription(wrong_json)
+
+    wrong_csv = tmp_path / "other.csv"
+    wrong_csv.write_text("col1;col2\n1;2\n", encoding="utf-8")
+    with pytest.raises(ElectionFileError, match=r"other\.csv.*wahlen_sh_csv"):
+        read_wahlen_sh_csv(wrong_csv)
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.append(["Alpha", "Beta"])
+    ws.append([1, 2])
+    wb_path = tmp_path / "other.xlsx"
+    wb.save(wb_path)
+    with pytest.raises(ElectionFileError, match=r"other\.xlsx.*state_workbook"):
+        read_state_workbook(wb_path)
+    with pytest.raises(ElectionFileError, match=r"other\.xlsx.*municipal_table"):
+        read_municipal_table(wb_path)

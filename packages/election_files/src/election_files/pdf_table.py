@@ -446,7 +446,11 @@ def read_pdf_table(
     if total_row is None:
         total_row = promote_unnumbered_sum_row(data_rows, layout.columns)
     if not data_rows and total_row is None:
-        raise refusal("empty_pdf_table", filename, "no election data rows found in PDF table")
+        raise refusal(
+            "empty_pdf_table",
+            filename,
+            f"file {filename!r} does not fit format 'pdf_table': no election data rows found in PDF table",
+        )
 
     role_to_col = {c.role: c.index for c in layout.columns if c.role != "option"}
     option_cols = [c for c in layout.columns if c.role == "option"]

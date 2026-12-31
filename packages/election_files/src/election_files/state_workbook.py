@@ -173,6 +173,7 @@ def read_state_workbook(
         layout = lookup_headerless_layout(digest, extra_layouts=extra_headerless_layouts)
         if layout is None:
             raise ElectionFileError(
+                f"File {path.name!r} does not fit format 'state_workbook': "
                 f"Headerless workbook {path.name} (sha256={digest}) has no declared column layout"
             )
         spec = spec_from_headerless(layout, filename=path.name)
