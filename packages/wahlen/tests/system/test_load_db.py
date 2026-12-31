@@ -498,3 +498,88 @@ def test_db_cli_load_end_to_end_equals_file_freeze(
     assert [p.relative_to(out_db) for p in w_db] == [p.relative_to(out_files) for p in w_files]
     for p_db, p_f in zip(w_db, w_files, strict=True):
         assert p_db.read_bytes() == p_f.read_bytes()
+
+
+@pytest.mark.timeout(60)
+def test_db_roundtrip_preserves_structured_note_and_reference_note_fields(
+    database_url: str,
+    invented_municipality: Any,
+) -> None:
+    """PostgreSQL load and read-back preserve partner_area, partner_number, amount and contest."""
+    from wahlen.references import (
+        ReferenceAreaDef,
+        ReferenceBasisInput,
+        ReferenceContestInput,
+        ReferenceOptionInput,
+        ReferenceTotalInput,
+    )
+
+    db.upgrade(database_url, "head")
+    bundle = invented_municipality
+    src_decl = _decl_for(bundle.cfg, "ni-btw-2025")
+    expected_notes = (
+        NoteRow("merged_ballot_box", "prose", "btw25.csv:line 2", bundle.ars, "002"),
+        NoteRow("votes_sum_mismatch", "prose", "btw25.csv:line 3", amount=-3, contest="first_vote"),
+    )
+    expected_ref_notes = (
+        NoteRow(
+            "ballots_voters_mismatch",
+            "ref prose",
+            "btw25.csv:line 99",
+            amount=-80,
+            contest="first_vote",
+        ),
+        NoteRow("municipality_level_mixed_postal", "ref prose", "btw25.csv", contest="first_vote"),
+    )
+    basis = ReferenceBasisInput(
+        basis="all",
+        districts=2,
+        entitled=300,
+        entitled_with_card=50,
+        voters=200,
+        voters_with_card=40,
+        invalid=2,
+        valid=198,
+        options=(
+            ReferenceOptionInput(1, "CDU", "CDU", "list", 100),
+            ReferenceOptionInput(2, "SPD", "SPD", "list", 98),
+        ),
+    )
+    ref_in = ReferenceTotalInput(
+        area=ReferenceAreaDef(
+            level="country", key="000000000000", name=bundle.federal_primary.title
+        ),
+        election_kind=bundle.federal_primary.kind,
+        election_date=bundle.federal_primary.election_date,
+        round=bundle.federal_primary.round,
+        source_key=src_decl.meta.id,
+        sha256=src_decl.meta.sha256,
+        result_status=bundle.federal_primary.result_status,
+        contests=(ReferenceContestInput("first_vote", 1, (basis,)),),
+        notes=expected_ref_notes,
+        reader="federal_zip_totals 0.1.0",
+        filename="btw25_wbz.zip",
+    )
+    inp = replace(
+        bundle.federal_primary,
+        notes=(*bundle.federal_primary.notes, *expected_notes),
+        references=(ref_in,),
+    )
+    with psycopg.connect(database_url) as conn:
+        res = load_election_input(
+            conn,
+            inp,
+            cfg=bundle.cfg,
+            publisher_source=bundle.publisher_source,
+            source_decl=src_decl,
+            filename="btw25_wbz.zip",
+            sha256=src_decl.meta.sha256,
+            file_bytes=2048,
+            fetched_at="2026-12-25",
+        )
+        assert res.action == "inserted"
+        got = read_election_inputs_from_db(conn, ars=bundle.ars)
+    assert len(got) == 1
+    assert got[0].notes == inp.notes
+    assert len(got[0].references) == 1
+    assert got[0].references[0].notes == expected_ref_notes
