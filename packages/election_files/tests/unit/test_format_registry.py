@@ -42,6 +42,7 @@ from election_files import (
     register_format,
     registered_format,
     registered_format_names,
+    total_federal_zip,
     unregister_format,
 )
 
@@ -369,3 +370,18 @@ def test_read_election_file_dispatches_via_registry_including_new_formats(
         assert reading.units[0].area_key == "990770042042"
     finally:
         sys.modules.pop(mod_name, None)
+
+
+def test_federal_zip_refusal_on_sound_archive_names_format_once(tmp_path: Path) -> None:
+    """A sound ZIP without election CSV members names ``federal_zip`` once and is not called corrupt."""
+    empty_zip = tmp_path / "sound_no_csv.zip"
+    with zipfile.ZipFile(empty_zip, "w") as zf:
+        zf.writestr("readme.txt", "not an election")
+
+    for reader in (read_federal_zip, total_federal_zip):
+        with pytest.raises(ElectionFileError) as exc_info:
+            reader(empty_zip)
+        msg = str(exc_info.value)
+        assert "sound_no_csv.zip" in msg
+        assert msg.count("federal_zip") == 1, f"Expected format once, got: {msg!r}"
+        assert "Cannot inspect ZIP archive" not in msg, f"Sound ZIP misreported as corrupt: {msg!r}"
