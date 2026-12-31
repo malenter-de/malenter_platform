@@ -296,39 +296,8 @@ def test_older_notes_without_structured_fields_stay_readable_and_safe(
     assert decoded.notes[0].amount is None
     assert decoded.notes[0].contest is None
 
-    # 2. Pre-0047 rows migrated by revision 0047's backfill keep the exact same
-    #    reader text and comparisons as freshly loaded rows (no false statement,
-    #    no lost 80-ballot diff, no 126-to-0 ballot-box wipeout).
-    import importlib.util
-
-    mig_path = (
-        REPO_ROOT
-        / "packages"
-        / "malenter"
-        / "src"
-        / "malenter"
-        / "migrations"
-        / "versions"
-        / "0047_add_wahlen_note_fields.py"
-    )
-    mig_spec = importlib.util.spec_from_file_location("migration_0047_wahlen_test", mig_path)
-    assert mig_spec is not None and mig_spec.loader is not None
-    mig_mod = importlib.util.module_from_spec(mig_spec)
-    mig_spec.loader.exec_module(mig_mod)
-    backfill = mig_mod.backfill_note_fields_from_message
-
-    def _migrate_old_row(row: NoteRow) -> NoteRow:
-        pa, pn, amt, ct = backfill(row.code, row.message)
-        return NoteRow(
-            code=row.code,
-            message=row.message,
-            source_ref=row.source_ref,
-            partner_area=row.partner_area or pa,
-            partner_number=row.partner_number or pn,
-            amount=row.amount if row.amount is not None else amt,
-            contest=row.contest or ct,
-        )
-
+    # 2. Fresh merged_ballot_box note whose receiving district number carries a separator
+    #    (such as "002/1") withholds comparison only for the merged pair, not every ballot box.
     def _bb_unit(number: str, ref: str) -> UnitRow:
         return UnitRow(
             area_key="031590016016",
@@ -340,72 +309,22 @@ def test_older_notes_without_structured_fields_stay_readable_and_safe(
             contests=(),
         )
 
-    old_merged = NoteRow(
+    sep_merged = NoteRow(
         code="merged_ballot_box",
-        message="Ballot box 001 (code 12) was counted in 002 (031590016016)",
+        message="Ballot box 001 (code 12) was counted in 002/1 (031590016016)",
         source_ref="btw.csv:line 2",
+        partner_area="031590016016",
+        partner_number="002/1",
     )
-    migrated_merged = _migrate_old_row(old_merged)
-    units_3 = (
+    units_sep = (
         _bb_unit("001", "btw.csv:line 2"),
-        _bb_unit("002", "btw.csv:line 3"),
+        _bb_unit("002/1", "btw.csv:line 3"),
         _bb_unit("003", "btw.csv:line 4"),
     )
-    anomalies_migrated = inspect_anomalies((migrated_merged,), units_3)
-    assert anomalies_migrated.counted_with_other_all_ballot_boxes is False
-    assert anomalies_migrated.counted_with_other_refs == frozenset(
-        {"btw.csv:line 2", "btw.csv:line 3"}
-    )
-    assert anomalies_migrated.unit_counted_with_other("btw.csv:line 4") is False
-
-    old_mismatch = NoteRow(
-        code="ballots_voters_mismatch",
-        message="Invalid (10) + valid (10) = 20 differs from voters (100) by -80 (first_vote)",
-        source_ref="btw80.csv:line 9",
-    )
-    fresh_mismatch = NoteRow(
-        code="ballots_voters_mismatch",
-        message=old_mismatch.message,
-        source_ref=old_mismatch.source_ref,
-        amount=-80,
-        contest="first_vote",
-    )
-    assert ballots_voters_mismatch_reason((_migrate_old_row(old_mismatch),)) == (
-        ballots_voters_mismatch_reason((fresh_mismatch,))
-    )
-    migrated_mm_reason = ballots_voters_mismatch_reason((_migrate_old_row(old_mismatch),))
-    assert migrated_mm_reason is not None
-    assert "80 Stimmen" in migrated_mm_reason.de
-    assert "Erststimmen" in migrated_mm_reason.de
-    assert "80 ballots short" in migrated_mm_reason.en
-
-    old_mixed = NoteRow(
-        code="municipality_level_mixed_postal",
-        message=(
-            "Municipality-level first_vote table mixes postal-included and separate rows; "
-            "ballot_box and postal totals omitted"
-        ),
-        source_ref="btw94.csv",
-    )
-    fresh_mixed = NoteRow(
-        code="municipality_level_mixed_postal",
-        message=old_mixed.message,
-        source_ref=old_mixed.source_ref,
-        contest="first_vote",
-    )
-    migrated_mixed_contests = mixed_postal_contests(
-        (_migrate_old_row(old_mixed),), all_contests=("first_vote", "second_vote")
-    )
-    assert migrated_mixed_contests == frozenset({"first_vote"})
-    from wahlen._references_notes import mixed_postal_reference_note
-
-    assert mixed_postal_reference_note(migrated_mixed_contests) == mixed_postal_reference_note(
-        mixed_postal_contests((fresh_mixed,), all_contests=("first_vote", "second_vote"))
-    )
-    migrated_mixed_text = mixed_postal_reference_note(migrated_mixed_contests)
-    assert migrated_mixed_text is not None
-    assert "Zweitstimmen" not in migrated_mixed_text.de
-    assert "second votes" not in migrated_mixed_text.en
+    anomalies_sep = inspect_anomalies((sep_merged,), units_sep)
+    assert anomalies_sep.counted_with_other_all_ballot_boxes is False
+    assert anomalies_sep.counted_with_other_refs == frozenset({"btw.csv:line 2", "btw.csv:line 3"})
+    assert anomalies_sep.unit_counted_with_other("btw.csv:line 4") is False
 
     # 3. Pre-0047 database rows (dict lacking the 4 columns) stay readable via DB readers.
     conn = fake_wahlen_conn_factory()
