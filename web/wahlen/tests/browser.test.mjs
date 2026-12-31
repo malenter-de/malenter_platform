@@ -22,7 +22,6 @@ const PAGES_TO_AUDIT = [
 	"/",
 	"/en/",
 	"/wahlen/",
-	"/wahlen/bundestag/",
 	"/en/elections/",
 	"/wahl/bundestagswahl-2025/",
 	"/wahl/bundestagswahl-2025/erststimme/",

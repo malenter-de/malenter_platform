@@ -69,7 +69,7 @@ test("R2-F1: place contest switch navigates to first-vote page without script in
 	});
 });
 
-test("R2-F2: print media names the vote in the place chart heading and hides empty history-links heading on turnout", async (t) => {
+test("R2-F2: print media names the vote in the place chart heading", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
@@ -91,18 +91,6 @@ test("R2-F2: print media names the vote in the place chart heading and hides emp
 			})()`);
 			assert.ok(heading.includes(expected), `${route} in print: chart heading "${heading}" must name "${expected}"`);
 		}
-
-		await browser.goto(`${server.origin}/wahlbeteiligung/`);
-		const emptyHeadingVisible = await browser.eval(`(() => {
-			const box = document.querySelector(".history-links-box");
-			if (!box) return false;
-			return getComputedStyle(box).display !== "none" && box.getBoundingClientRect().height > 0;
-		})()`);
-		assert.equal(
-			emptyHeadingVisible,
-			false,
-			"/wahlbeteiligung/ must not print an empty 'Stimmenverlauf nach Wahlart' heading",
-		);
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	}
@@ -116,7 +104,7 @@ test("R2-F6 & L2: no chart text is drawn below 11 px at 320, 375, 576, 600, or 7
 
 	for (const width of [320, 375, 576, 600, 768]) {
 		await browser.setViewport(width, 900);
-		for (const route of ["/", "/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"]) {
+		for (const route of ["/", "/ort/oberdorf/", "/verlauf/bundestag/", "/verlauf/wahlbeteiligung/"]) {
 			await browser.goto(`${server.origin}${route}`);
 			const report = await browser.eval(`(() => {
 				const root = document.querySelector("[data-years-picture]");

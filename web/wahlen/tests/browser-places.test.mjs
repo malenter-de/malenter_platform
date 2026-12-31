@@ -76,7 +76,7 @@ test("new views have zero horizontal overflow and zero axe violations at 320, 37
 		for (const width of [320, 375, 1280]) {
 			await browser.setViewport(width, 900);
 			const routes =
-				width === 375 ? ["/orte/", "/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"] : NEW_ROUTES;
+				width === 375 ? ["/orte/", "/ort/oberdorf/", "/verlauf/bundestag/", "/verlauf/wahlbeteiligung/"] : NEW_ROUTES;
 			for (const route of routes) {
 				await browser.goto(`${server.origin}${route}`);
 				await browser.eval(`(() => {

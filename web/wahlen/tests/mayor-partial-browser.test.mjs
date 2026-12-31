@@ -422,11 +422,11 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			`/en/election/${mayorSingleRef.slug}/`,
 			`/wahl/${mayorRunoffRef.slug}/`,
 			`/en/election/${mayorRunoffRef.slug}/`,
-			"/wahlen/buergermeister/",
+			"/wahlen/",
 			"/verlauf/buergermeister/",
 			"/ort/oberdorf/buergermeister/",
-			"/wahlbeteiligung/",
-			"/en/turnout/",
+			"/verlauf/wahlbeteiligung/",
+			"/en/history/turnout/",
 		];
 
 		for (const width of [320, 390, 1280]) {
