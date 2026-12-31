@@ -1,4 +1,4 @@
-// Deterministic party marker-shape assignment for TrendPanels and TrendAllInOne.
+// Deterministic party marker-shape assignment for YearsPicture and party badges.
 // Permitted by scripts/check-no-arithmetic.mjs solely to hash stable release
 // party keys into the 10 distinct marker shapes, independent of rank or locale.
 // Never reads raw API figure fields (votes, share_percent, ...) or imports api/client.ts.

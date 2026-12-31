@@ -96,7 +96,7 @@ function extractCanonicalHistoryKeys(history?: History): {
 
 /**
  * Assign deterministic MarkerShapes to a seat distribution using the same rule
- * as `trend-marker-shapes.ts` so every party carries one mark across TrendPanels,
+ * as `trend-marker-shapes.ts` so every party carries one mark across YearsPicture,
  * CouncilHemicycle, seat strips, and ElectionView's seat bar.
  */
 export function resolveSeatGroupMarkers(params: {
