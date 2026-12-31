@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from election_files import ContestKind, ElectionKind
 from wahlen._freeze_refs import merge_election_references
-from wahlen.checks import run_election_checks
+from wahlen.checks import AcceptedCheck, AcceptedDifference, CheckFailureError, run_election_checks
 from wahlen.checks_reference import evaluate_reference_official_totals
+from wahlen.instance import load_elections_instance
 from wahlen.model import (
     BilingualText,
     ContestRow,
@@ -287,3 +289,117 @@ def test_uncompared_official_contest_reports_partial_and_names_contest() -> None
     assert failed.reason is not None
     assert "Erststimmen" in failed.reason.de
     assert "first vote" in failed.reason.en
+
+
+def test_declared_reference_acceptance_refuses_unreadable_file_and_undeclared_diffs() -> None:
+    """A ``reference_official_total`` acceptance with declared differences rejects read errors and extra diffs."""
+    summed = _make_ref(
+        source_key="wbz-btw-1987",
+        filename="btw87_wbz.zip",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        contests=(("second_vote", 1000, 800, 10, 790, {"ALP": 455, "BVP": 335}),),
+    )
+    official_exact = _make_ref(
+        source_key="kerg-btw-1987",
+        filename="btw_kerg.zip:btw1987_kerg.csv",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        contests=(("second_vote", 1000, 800, 10, 790, {"ALP": 450, "BVP": 340}),),
+    )
+    accepted = (
+        AcceptedCheck(
+            election="bundestagswahl-1987",
+            check="reference_official_total",
+            reason=BilingualText(de="Bekannt.", en="Known."),
+            differences=(
+                AcceptedDifference(
+                    unit="000000000000",
+                    contest="second_vote",
+                    field="alp",
+                    primary=455,
+                    second=450,
+                    source="kerg-btw-1987",
+                ),
+                AcceptedDifference(
+                    unit="000000000000",
+                    contest="second_vote",
+                    field="bvp",
+                    primary=335,
+                    second=340,
+                    source="kerg-btw-1987",
+                ),
+            ),
+        ),
+    )
+
+    # Exact declared differences pass acceptance while keeping passed=False.
+    ok_election = _make_election(
+        slug="bundestagswahl-1987",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        references=(summed,),
+        official_reference_checks=(official_exact,),
+    )
+    checks = run_election_checks(
+        ok_election,
+        places_config=_places(),
+        party_registry=_registry(),
+        accepted_checks=accepted,
+        official_totals={},
+    )
+    ref_chk = next(c for c in checks if c.name == "reference_official_total")
+    assert ref_chk.passed is False and ref_chk.status == "failed"
+
+    # Unreadable reference file MUST NOT be covered by a figure-diff acceptance.
+    unreadable = _make_election(
+        slug="bundestagswahl-1987",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        references=(summed,),
+        reference_error="row 999 not found",
+    )
+    with pytest.raises(CheckFailureError, match="row 999 not found"):
+        run_election_checks(
+            unreadable,
+            places_config=_places(),
+            party_registry=_registry(),
+            accepted_checks=accepted,
+            official_totals={},
+        )
+
+    # An altered or extra figure diff MUST NOT be covered by the declared acceptance.
+    official_shifted = _make_ref(
+        source_key="kerg-btw-1987",
+        filename="btw_kerg.zip:btw1987_kerg.csv",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        contests=(("second_vote", 1000, 800, 10, 790, {"ALP": 449, "BVP": 341}),),
+    )
+    shifted = _make_election(
+        slug="bundestagswahl-1987",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        references=(summed,),
+        official_reference_checks=(official_shifted,),
+    )
+    with pytest.raises(CheckFailureError, match="reference_official_total"):
+        run_election_checks(
+            shifted,
+            places_config=_places(),
+            party_registry=_registry(),
+            accepted_checks=accepted,
+            official_totals={},
+        )
+
+
+def test_malente_reference_official_total_acceptances_declare_explicit_differences() -> None:
+    """Every ``reference_official_total`` acceptance in ``instances/malente`` names its diffs."""
+    repo_root = Path(__file__).resolve().parents[4]
+    cfg = load_elections_instance(repo_root / "instances" / "malente")
+    ref_acceptances = [a for a in cfg.accepted_checks if a.check == "reference_official_total"]
+    assert ref_acceptances
+    for acc in ref_acceptances:
+        assert acc.differences, (
+            f"{acc.election}: reference_official_total acceptance must declare explicit differences"
+        )
