@@ -167,7 +167,8 @@ export function buildTurnoutYearsModel(params: {
 		const refPointsByArea = new Map<string, YearsPointInput[]>();
 
 		let prevDrawnYear: string | null = null;
-		let pendingSkipped: { year: string; basis: Basis; reason: string | null }[] = [];
+		let prevPtYear: string | null = null;
+		let pendingSkipped: { year: string; basis: Basis }[] = [];
 
 		for (const pt of s.points) {
 			const val = pt.turnout.basis === "all" ? pt.turnout.turnout_percent : null;
@@ -176,11 +177,15 @@ export function buildTurnoutYearsModel(params: {
 			const ptBreakText = resolveTurnoutBreakText(pt, turnoutHistory.code_texts, locale);
 
 			if (val === null) {
-				if (prevDrawnYear !== null) {
-					pendingSkipped.push({ year: ptYear, basis: pt.turnout.basis, reason: ptBreakText });
-				} else {
-					addBreak(ptYear, ptYear, kindShort, ptBreakText ?? turnoutMissingReason(pt.turnout.basis, locale));
+				if (ptBreakText && prevPtYear !== null && pt.break_code !== "different_basis") {
+					addBreak(prevPtYear, ptYear, kindShort, ptBreakText);
 				}
+				if (prevDrawnYear !== null) {
+					pendingSkipped.push({ year: ptYear, basis: pt.turnout.basis });
+				} else {
+					addBreak(ptYear, ptYear, kindShort, turnoutMissingReason(pt.turnout.basis, locale));
+				}
+				prevPtYear = ptYear;
 				ownPoints.push({ slotKey, date: pt.date, value: null, valueText: "", joined: false });
 				continue;
 			}
@@ -189,15 +194,21 @@ export function buildTurnoutYearsModel(params: {
 			if (prevDrawnYear !== null && !joined) {
 				if (pendingSkipped.length > 0) {
 					for (const skip of pendingSkipped) {
-						const reason = skip.reason ?? turnoutMissingReason(skip.basis, locale);
+						const reason = turnoutMissingReason(skip.basis, locale);
 						addBreak(prevDrawnYear, ptYear, kindShort, reason.includes(skip.year) ? reason : `${skip.year}: ${reason}`);
+					}
+					if (ptBreakText && pt.break_code !== "different_basis") {
+						addBreak(prevDrawnYear, ptYear, kindShort, ptBreakText);
 					}
 				} else if (ptBreakText) {
 					addBreak(prevDrawnYear, ptYear, kindShort, ptBreakText);
 				}
+			} else if (prevDrawnYear === null && prevPtYear !== null && ptBreakText && pt.break_code !== "different_basis") {
+				addBreak(prevPtYear, ptYear, kindShort, ptBreakText);
 			}
 			pendingSkipped = [];
 			prevDrawnYear = ptYear;
+			prevPtYear = ptYear;
 
 			const valueText = formatPercent(val, locale);
 			ownPoints.push({ slotKey, date: pt.date, value: val, valueText, joined });
@@ -237,8 +248,7 @@ export function buildTurnoutYearsModel(params: {
 		}
 
 		for (const skip of pendingSkipped) {
-			const reason = skip.reason ?? turnoutMissingReason(skip.basis, locale);
-			addBreak(skip.year, skip.year, kindShort, reason);
+			addBreak(skip.year, skip.year, kindShort, turnoutMissingReason(skip.basis, locale));
 		}
 
 		const referenceLines: YearsReferenceLineInput[] = [...refPointsByArea.entries()]
