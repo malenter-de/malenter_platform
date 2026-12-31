@@ -54,7 +54,7 @@ const renderedSources: RenderedSourceItem[] = sources.map((src) => {
 		src,
 		visibleLabel,
 		lic: licenceSummary(src.licence, locale),
-		roleLabel: src.role === "second_source" ? t.secondSource : t.primary,
+		roleLabel: src.role === "second_source" ? t.secondSource : src.role === "reference" ? t.referenceSource : t.primary,
 		channelLabel: t.channels[src.channel] ?? src.channel,
 		noteText: src.note ? src.note[locale] : null,
 	};

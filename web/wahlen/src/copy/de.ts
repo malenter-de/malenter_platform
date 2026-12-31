@@ -396,6 +396,7 @@ export const de = {
 		foldTitle: "Dateien, Prüfungen und Lizenz",
 		primary: "Hauptquelle",
 		secondSource: "Zweitquelle (Abgleich)",
+		referenceSource: "Vergleichsquelle",
 		channels: {
 			official: "Amtliche Veröffentlichung",
 			archived: "Archivierte amtliche Datei",

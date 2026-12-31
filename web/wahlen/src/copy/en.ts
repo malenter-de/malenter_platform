@@ -390,6 +390,7 @@ export const en: Copy = {
 		foldTitle: "Files, checks and licence",
 		primary: "Primary source",
 		secondSource: "Second source (cross-check)",
+		referenceSource: "Reference source",
 		channels: {
 			official: "Official publication",
 			archived: "Archived official file",
