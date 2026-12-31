@@ -32,8 +32,8 @@
 > printed reports plus 2003/2013 and votes for 2008/2018/2023),
 > the independent recount (`wa-proof`), and `web/wahlen` covering Start,
 > All elections (`/wahlen/`), One election (`/wahl/<slug>/`), Places (`/orte/`),
-> One place (`/ort/<key>/`), Over the years (`/verlauf/<kind>/` and per-year
-> addresses), Turnout (`/wahlbeteiligung/`), Municipal council
+> One place (`/ort/<key>/`), Over the years (`/verlauf/<kind>/`), Turnout
+> (`/verlauf/wahlbeteiligung/`, with `/wahlbeteiligung/` redirecting), Municipal council
 > (`/gemeindevertretung/`), Coming elections with the `.ics` calendar
 > (`/termine/`), Direct votes (`/abstimmungen/`), Data (`/daten/`), Ask AI (`/ki-fragen/`), self-contained
 > plain-text AI briefs (`/wahlen-kompakt.txt`, `/wahlen-<part>.txt` and
@@ -54,7 +54,7 @@
 > Places and Dates, postal-share history and unresolved elections on Method,
 > and Municipal council with seats told once via half circle plus legend
 > changes, replacements merged into members, and earlier-only strips with one
-> shared legend) and `wa-ux-glance` (UX redesign package P2: four glanceable
+> shared legend), `wa-ux-glance` (UX redesign package P2: four glanceable
 > fact tiles on Start, Election and Place replacing finding paragraphs,
 > `PartyRows` with one chosen comparison in a native zero-JS `:has(:checked)`
 > radio group — municipality first on Place, pure CSS share bars with clean
@@ -62,8 +62,21 @@
 > phone first-screen place picker and `82 von 100` turnout bars per kind,
 > single-line `.yearnav` election-to-election navigation, printed-report
 > provenance notes moved into the source fold, and no empty "In den Orten"
-> card when place results are absent). Still to come: UX redesign packages
-> P3–P4 and shared web package extraction (`web-shared`). What is decided already stands in
+> card when place results are absent), and
+> `wa-ux-years` (UX redesign package P3, "one picture of the years": unified `YearsPicture` component
+> powering Over the years, One place, Turnout at `/verlauf/wahlbeteiligung/` and
+> `/en/history/turnout/`, and the compact Start picture without a reading panel;
+> interactive party chips with dashed buttons for ended parties; tap, horizontal
+> drag with touch vertical-scroll preservation, 44 px `‹ ›` buttons, arrow keys
+> and `Home`/`End`; URL hash `#<party>-<year>` keeping party across kinds on
+> History and Place; honest breaks and hatched shortened gaps above twelve years
+> with one "Warum hat die Linie Lücken?" fold from API `code_texts`;
+> collision-free end labels and counted reference labels such as `CDU/CSU`;
+> pure-CSS `:has()` party/year choice without script plus full table parity;
+> single-election and candidate-only result views without a line chart; and
+> `.htaccess` 301 redirects for the retired 128 single-year pages and
+> `/wahlbeteiligung/` / `/en/turnout/`). Still to come: UX redesign package
+> P4 and shared web package extraction (`web-shared`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
@@ -195,8 +208,8 @@ usable without script and at 320 px. What elections add:
 | One election | `/wahl/bundestagswahl-2025/` | The result, the change, turnout, the places, the seats, the source |
 | Places | `/orte/` | The places, and what each consists of |
 | One place | `/ort/timmdorf/` | The same place over all elections |
-| Over the years | `/verlauf/bundestagswahl/` | One kind of election across decades |
-| Turnout | `/wahlbeteiligung/` | Every kind of election side by side |
+| Over the years | `/verlauf/bundestag/` | One kind of election across decades (interactive years picture; single-year URLs redirect to `#alle-<year>`) |
+| Turnout | `/verlauf/wahlbeteiligung/` | Every kind of election side by side (`/wahlbeteiligung/` redirects here) |
 | Council | `/gemeindevertretung/` | Seats today, changes since the election, earlier councils; official pages for Kreis, Land, Bund and Europe |
 | Direct votes | `/abstimmungen/` | Bürgerentscheid and Volksentscheid, and how one comes about |
 | Dates | `/termine/` | Coming elections, as a list and as a calendar to subscribe to |
@@ -231,9 +244,9 @@ Gemeindevertretung, Termine. Secondary pages, sister portals from
 │ │ Ganzes Ergebnis mit allen Orten ›          │ │ [0–100 %-Zeilen]    │ │
 │ └────────────────────────────────────────────┘ └─────────────────────┘ │
 │                                                                        │
-│ ┌ Bundestagswahl seit 2002 (Trend-Kacheln ohne Steuerung) ───────────┐ │
-│ │ Die meisten Stimmen: CDU bei 6 von 7 Wahlen, SPD 2021.             │ │
-│ │ [CDU]  [AfD]  [SPD]  /  [GRÜNE]  [Die Linke]  [FDP]                │ │
+│ ┌ Bundestagswahl seit 1972 (kompaktes Jahresbild ohne Ablese) ───────┐ │
+│ │ Die meisten Stimmen: CDU bei … von … Wahlen.                       │ │
+│ │ [Linienbild mit Endbeschriftungen, ohne Steuerung]                 │ │
 │ │ Jedes Jahr ansehen ›  Landtag  Europa  Kreistag  Gemeinde          │ │
 │ └────────────────────────────────────────────────────────────────────┘ │
 │                                                                        │
@@ -246,11 +259,11 @@ Gemeindevertretung, Termine. Secondary pages, sister portals from
 On a phone the order is: title, slim next-election strip, latest election
 (with the in-card `Dein Ort` place picker, headline sentences, and unified
 party rows with change and larger-area reference marks), latest election of
-every other kind, turnout, trend panels of the latest kind without controls,
-council seat bar (with headline sentence), and one compact source line + fold.
-On desktop (from 60 rem) the latest election stands on the left beside other
-elections and turnout on the right, followed by the full-width trend panels
-and council bar below.
+every other kind, turnout, the compact years picture of the latest kind
+without controls or reading panel, council seat bar (with headline sentence),
+and one compact source line + fold. On desktop (from 60 rem) the latest
+election stands on the left beside other elections and turnout on the right,
+followed by the full-width compact years picture and council bar below.
 
 ### One election
 
@@ -316,10 +329,11 @@ and council bar below.
  63,3 % im Wahllokal · Wahlschein · Bei < 1.000 Stimmen zählt jede Stimme
  Alle Orte bei dieser Wahl ›
  ──────────────────────────────────────────────────────────────
- Timmdorf seit 2002 (ab 3 Wahlen; bei 1–2 Wahlen nur ein Satz)
- [ Anteil | Veränderung (ab 3 Vergleichen) ]   [ ‹  2025  › ]
- Kacheln je Partei: Ort durchgezogen, Gemeinde gestrichelt, Referenz gepunktet
- Alle Anteile als Tabelle (Ort, Gemeinde, Referenz, CSV) ▾
+ Timmdorf seit 1983 (ein Bild der Jahre; bei 1 Wahl Ergebnis + Satz)
+ [ Alle ] [ CDU ] [ SPD ] … [ -- frühere -- ]
+ Linienbild (Ort durchgezogen, Gemeinde gestrichelt, Referenz gepunktet)
+ Ablese für das gewählte Jahr (‹ 2025 ›) mit Link zum ganzen Ergebnis
+ Warum hat die Linie Lücken? ▾ · Alle Zahlen als Tabelle (CSV) ▾
  ──────────────────────────────────────────────────────────────
  Alle Wahlen dieser Art im Ort ▾ · Woraus dieser Ort besteht ▾
  Quelle: … · Dateien, Prüfungen und Lizenz ▾
@@ -395,51 +409,44 @@ those.
     its share and votes below each row; the full table of places (carrying the
     municipality row, reference area row(s), places with expandable districts,
     pooled postal districts, and CSV download) sits folded inside the same card.
-  - **Trend panels (`TrendPanels`)** — one small picture per party that
-    reached 5 % at least once (two columns on a phone, three on a desktop, in
-    latest-result order, on one shared scale from 0 to the next full ten
-    above the largest drawn value, at least 20 %, with middle and top grid
-    values and true years on the x axis; once more than ten panels would
-    appear, parties that no longer stood move into the folded table). Each
-    panel draws at most three lines — solid with a stable party marker shape
-    (assigned once for the whole release across all election kinds, Start,
-    History, Place, Council and Election seats: parties appearing in panels or
-    the council are ordered by how many distinct elections across all kinds
-    they stand in, then by key, taking the next collision-free shape whenever
-    two parties appear together in any picture, while parties that never stand
-    in a panel or council share the last shape) for the page's area, dashed for
-    the municipality on place pages,
-    dotted grey (or wide-dotted for a second larger area) for a reference
-    area — each stopping at its own comparability breaks, with a legend in
-    words below (naming the years whenever a reference area's printed party
-    name changed across the series). One view switch toggles Share, Change
-    (diverging bars on a shared symmetric scale with scale values, shown only
-    from three comparisons on, with bar values up to eight elections once a
-    panel reaches 15 rem — two columns from about 600 px, three columns from
-    about 850 px — and "neu" from 768 px on, hollow dots below or above eight
-    elections, and official refusal reasons below), and All in one picture
-    (municipality History only, with end labels, distinct marker shapes
-    telling neutral groups apart by shape as well as name, and party focus
-    chips). One year stepper (`‹`, `<select autocomplete="off">`, `›`) moves
-    the vertical marker and updates every panel's caption (including
-    reference values) across Share and Change, while print and no-script
-    views show the chosen year as text above the panels. With only one or two
-    elections, one sentence naming the years and any party- or place-dated
-    reasons replace the panels; Start shows the latest kind's panels without
-    controls. A folded full table holds every party, municipality and larger
-    reference area row with its counting basis and CSV download, alongside
-    the folded changes table.
-  - **Turnout and polling-card panels (reusing `TrendPanels`)** — on Turnout,
-    headline sentences for the latest election of each kind open the page,
-    followed by one panel per election kind in a single neutral civic colour
-    with distinct marker shapes on a 0–100 % scale, dotted reference line for
-    Germany on federal and European elections, and a year stepper defaulting
-    to each kind's latest election; a second card shows polling-card (postal)
-    shares on their own scale with its own stepper and dotted Germany line;
-    the complete election-by-election table and CSV sit folded below. Kinds
-    whose source states only polling-station shares are worded as "haben im
-    Wahllokal gewählt", never "Wahlbeteiligung", and never plotted beside full
-    turnout.
+  - **One picture of the years (`YearsPicture`)** — one shared interactive
+    component across Over the years (`/verlauf/<kind>/`), One place
+    (`/ort/<slug>/`), Turnout (`/verlauf/wahlbeteiligung/` and
+    `/en/history/turnout/`), and in compact form without chips or reading
+    panel on Start. One shared-axis SVG chart draws every party that reached
+    5 % at least once (plus ended parties behind dashed buttons, separated by
+    `latest_presence`) with stable release-wide party marker shapes (so colour
+    never carries meaning alone) and collision-free end labels at 320, 390
+    and 1280 px. Choosing a party chip brings its line forward together with
+    the municipality (dashed on place pages) and the larger reference area
+    (dotted grey, named as counted such as `CDU/CSU`) on the same basis while
+    the other lines step back. No line crosses a change of counting basis or
+    a missing election; one folded explanation ("Warum hat die Linie Lücken?")
+    explains every break from the API's `code_texts`, and gaps longer than
+    twelve years are visually shortened and hatched with a note in words.
+    Tap, horizontal drag (preserving vertical page scroll on touch), 44 px
+    `‹ ›` step buttons and arrow keys move through the years and keep the
+    chosen party and year in the URL hash (`#cdu-1983`), carrying the party
+    over when switching election kinds; the reading panel beside or below the
+    picture names the election, turnout, every party's share, election-to-election
+    change and reference value, with a link to the full result. Pure-CSS
+    `:has()` rules keep party and year selection working without script,
+    alongside a folded full data table (with CSV download) holding the exact
+    same figures. When an election kind has only one election, no line is
+    drawn; instead the component shows that election's result and the
+    single-election sentence.
+  - **Turnout over the years (reusing `YearsPicture`)** — served at
+    `/verlauf/wahlbeteiligung/` and `/en/history/turnout/` (with `/wahlbeteiligung/`
+    and `/en/turnout/` redirecting by 301). Headline sentences for the latest
+    election of each kind open the page, followed by `YearsPicture` on a
+    0–100 % scale showing one neutral line per election kind (distinguished by
+    marker shape and end label) with each kind's matching larger-area dotted
+    reference line (Germany for federal/European, the state for state
+    elections) when focused, and a folded complete table with CSV (carrying
+    polling-card / postal shares too, alongside the municipality postal-share
+    history on `/methode/`). Kinds whose source states only polling-station
+    shares are worded as "haben im Wahllokal gewählt", never "Wahlbeteiligung",
+    and never plotted beside full turnout.
   - **The half circle of seats, council strips, and election seat bar** — on
     Council, a headline sentence answers whether one party can decide alone,
     followed by the half circle with unified party marker shapes and majority
@@ -464,22 +471,25 @@ those.
     value and year, and Germany's value beside it where available; it links
     to Turnout for the full panels, table and CSV.
   Over the years, One place and Turnout have a folded table and a CSV beside
-  their pictures (the first two also for election-to-election changes); the
-  direct votes print every figure in the bars themselves.
-- **Choosing a year or place:** on History, Place and Turnout, the two 44 px
-  step buttons and native year selector (`<select autocomplete="off">`)
-  reach every election at any width, including long 16- to 20-election
-  series at 320 px. On One election's places strip, tapping a dot or using
-  "Dein Ort" highlights that place across every party.
+  their pictures; the direct votes print every figure in the bars themselves.
+- **Choosing a party, year or place:** on History, Place and Turnout,
+  `YearsPicture` lets readers pick a party via chips (dashed buttons for ended
+  parties) and move through the years by tap, horizontal drag, 44 px `‹ ›`
+  step buttons or arrow keys, syncing `#<party>-<year>` to the URL and keeping
+  the chosen party when switching kinds; without script, pure-CSS `:has()`
+  radios keep party and year selection working alongside the full table. On
+  One election's places strip, tapping a dot or using "Dein Ort" highlights
+  that place across every party.
 - **The server draws, the script only shows and hides.** Every state a reader
-  can choose (year, share/change/all-in-one view, party focus, highlighted
-  place) is built into the static HTML as finished SVG and markup. One bundled
+  can choose (party focus, chosen year and reading panel, highlighted place)
+  is built into the static HTML as finished SVG and markup. One bundled
   self-hosted module (below 4 KB compressed, no inline script, no library)
-  only toggles `hidden`, `disabled`, `aria-*`, `tabindex`, CSS classes, and
-  the polite live-region announcement text copied from server-rendered
-  attributes — it never formats a number, computes a figure, or fetches data.
-  Without script the page is complete at the default state with no dead
-  controls; print outputs the current state on screen with folded tables open.
+  only syncs radio/URL state, `hidden`, `disabled`, `aria-*`, `tabindex`, CSS
+  classes, and the polite live-region announcement text copied from
+  server-rendered attributes — it never formats a number, computes a figure,
+  or fetches data. Without script the page is complete and interactive through
+  native radios and CSS `:has()` with no dead controls; print outputs the
+  current state on screen with folded tables open.
 - **No map in the first version.** There is no official outline of a
   polling district; a map drawn by us would claim a precision nobody has.
   It comes when the municipality delivers one.

@@ -379,8 +379,8 @@ test("L1 & L3: empty places/coming lists omit menu entries, and 'Über die Jahre
 		assert.doesNotMatch(headerDe, /href="\/orte\/"/, "L1: empty places list must omit Orte from menu");
 		assert.doesNotMatch(headerDe, /href="\/termine\/"/, "L1: empty coming list must omit Termine from menu");
 
-		// L3: breadcrumb "Über die Jahre" on /wahlbeteiligung/ and /verlauf/bundestag/ must point to /verlauf/gemeinde/.
-		for (const rel of ["wahlbeteiligung/index.html", "verlauf/bundestag/index.html"]) {
+		// L3: breadcrumb "Über die Jahre" on /verlauf/wahlbeteiligung/ and /verlauf/bundestag/ must point to /verlauf/gemeinde/.
+		for (const rel of ["verlauf/wahlbeteiligung/index.html", "verlauf/bundestag/index.html"]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
 			const trail = html.match(/<nav[^>]*data-trail[\s\S]*?<\/nav>/)?.[0] ?? "";
 			assert.match(
@@ -426,6 +426,4 @@ test("L2, L4, L5 & L6: turnout lead fits percentages, place button keeps questio
 	assert.equal(histModels.includes("headlineSentence"), false, "L6: unread headlineSentence must be removed");
 	const deCopy = await readFile(path.join(pkgRoot, "src/copy/de.ts"), "utf8");
 	assert.equal(deCopy.includes("turnoutSentenceLatest"), false, "L6: unused turnoutSentenceLatest must be removed");
-	const chartsTest = await readFile(path.join(pkgRoot, "tests/charts-interactive-browser.test.mjs"), "utf8");
-	assert.equal(chartsTest.includes(".home-places-card"), false, "L6: dead .home-places-card selector must be removed");
 });

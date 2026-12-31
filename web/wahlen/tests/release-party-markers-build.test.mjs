@@ -30,18 +30,18 @@ function collectPagePartyMarks(html, route, nameToKey) {
 	const entries = [];
 	const pictures = [];
 
-	// 1. TrendPanels (skip Turnout pages whose panels are election kinds, not parties).
-	if (!/^\/(?:en\/turnout|wahlbeteiligung)\/$/.test(route)) {
+	// 1. YearsPicture party buttons (skip Turnout pages whose chips are election kinds, not parties).
+	if (!/^\/(?:en\/history\/turnout|verlauf\/wahlbeteiligung)\/$/.test(route)) {
 		const panelPic = new Map();
-		for (const m of html.matchAll(/<li\b[^>]*data-trend-panel="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)) {
-			const key = m[1];
-			const shape = m[2].match(/data-marker-shape="([^"]+)"/)?.[1];
-			if (shape) {
-				entries.push({ key, shape, where: `${route} [panel]` });
+		for (const m of html.matchAll(/<label\b[^>]*class="[^"]*yp-opt[^"]*"[^>]*>([\s\S]*?)<\/label>/g)) {
+			const key = m[1].match(/data-yp-party-key="([^"]+)"/)?.[1];
+			const shape = m[1].match(/data-marker-shape="([^"]+)"/)?.[1];
+			if (key && shape) {
+				entries.push({ key, shape, where: `${route} [years-picture]` });
 				panelPic.set(key, shape);
 			}
 		}
-		if (panelPic.size > 0) pictures.push({ where: `${route} [panels]`, byParty: panelPic });
+		if (panelPic.size > 0) pictures.push({ where: `${route} [years-picture]`, byParty: panelPic });
 	}
 
 	// 2. Hemicycle legend (Council and Start council card).

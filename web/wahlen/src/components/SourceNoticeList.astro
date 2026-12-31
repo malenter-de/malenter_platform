@@ -142,4 +142,16 @@ const t = copy[locale].sources;
 .source-inline-link:hover {
 	color: var(--blue-hover);
 }
+
+/* On paper a source entry stays whole: a flex list split between two pages prints one entry over the next. */
+@media print {
+	.source-list {
+		display: block;
+	}
+
+	.source-item {
+		display: block;
+		break-inside: avoid;
+	}
+}
 </style>

@@ -1,21 +1,9 @@
-// British English interface text for folded history changes table and places
-// strip chart. Must satisfy the exact shape of charts-de.ts.
+// British English interface text for the places strip chart.
+// Must satisfy the exact shape of charts-de.ts.
 
 import type { ChartsCopy } from "./charts-de.ts";
 
 export const chartsEn: ChartsCopy = {
-	readoutNoChange: "–",
-	glSlotNew: "new",
-	glSlotReturned: "back",
-	glSlotNotStated: "not stated",
-	glReasonsHeading: "Why some elections have no comparison",
-	changesTableToggle: "Expand election-to-election changes table",
-	changesTableHeading: "Changes from election to election",
-	changesTableLead: "Change in percentage points and votes compared with the previous election.",
-	changesTableComparedSub: "vs. {year}",
-	changesCsvDownload: "Download changes table as CSV",
-	changesCsvPointsUnit: "pp",
-	changesCsvVotesUnit: "votes",
 	stripHeading: "How differently the places voted",
 	stripDotAria: "Highlight {place}: {party} {share}",
 	stripLegendDot: "one place",

@@ -143,3 +143,31 @@ test("L3: historyYearToken returns 4-digit year normally and falls back to slug 
 	assert.equal(historyYearToken(points, "buergermeisterwahl-2016-stichwahl"), "buergermeisterwahl-2016-stichwahl");
 	assert.equal(historyYearToken(points, "unknown-slug"), "unknown-slug");
 });
+
+test("Req 8: turnout lives under /verlauf/wahlbeteiligung/ and /en/history/turnout/, and no single-year history pages exist", async () => {
+	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, "v1/elections/039990001001.json"), "utf8"));
+	const federalHistory = JSON.parse(
+		await readFile(path.join(fixtureApi, "v1/elections/039990001001/history/federal.json"), "utf8"),
+	);
+	const turnoutHistory = JSON.parse(
+		await readFile(path.join(fixtureApi, "v1/elections/039990001001/turnout.json"), "utf8"),
+	);
+	const pages = buildPageList(catalogue, new Map(), {
+		historiesByKind: new Map([["federal", federalHistory]]),
+		turnoutHistory,
+	});
+	const turnoutPage = pages.find((p) => p.view === "turnout");
+	assert.ok(turnoutPage);
+	assert.equal(turnoutPage.paths.de, "/verlauf/wahlbeteiligung/");
+	assert.equal(turnoutPage.paths.en, "/en/history/turnout/");
+	assert.equal(
+		pages.some((p) => /^\/verlauf\/[^/]+\/(?:[^/]+\/)?\d{4}\/$/.test(p.paths.de)),
+		false,
+		"No single-year DE history pages may be emitted",
+	);
+	assert.equal(
+		pages.some((p) => /^\/en\/history\/[^/]+\/(?:[^/]+\/)?\d{4}\/$/.test(p.paths.en)),
+		false,
+		"No single-year EN history pages may be emitted",
+	);
+});

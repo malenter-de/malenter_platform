@@ -46,8 +46,8 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 		/<span class="wa-term-keep"[^>]*>[\s\S]*?data-term="wahlbezirk"[\s\S]*?\u00A01<\/span>/,
 		"/ort/oberdorf/ must wrap Wahlbezirk + NBSP + 1 in .wa-term-keep",
 	);
-	assert.match(oberdorfHtml, /data-chart-breaks[\s\S]*Seefeld \(Wahlbezirk 2\) wurde vor 2021/);
-	assert.match(oberdorfHtml, /data-trend-legend-muni[\s\S]*ganz Erlenhagen/);
+	assert.match(oberdorfHtml, /data-yp-gaps-fold[\s\S]*Seefeld \(Wahlbezirk 2\) wurde vor 2021/);
+	assert.match(oberdorfHtml, /data-yp-legend[\s\S]*ganz Erlenhagen/);
 	assert.doesNotMatch(oberdorfHtml, /gleich gezählt/, "P1 Req 5: jargon 'gleich gezählt' must not appear");
 	assert.match(oberdorfHtml, /data-trend-table-fold/);
 	assert.doesNotMatch(oberdorfHtml, /data-postal-context/, "P1 Req 6: separate postal-context box is dropped");
@@ -62,12 +62,12 @@ test("Req 1 & 2: /orte/ and /ort/<slug>/ render places in order, breaks, compari
 	assert.deepEqual(seefeldRows, ["bundestagswahl-2025", "bundestagswahl-2021"]);
 });
 
-test("Req 3 & 4: /verlauf/<kind>/ and /wahlbeteiligung/ render trend panels, complete tables, and valid CSV downloads", async () => {
+test("Req 3 & 4: /verlauf/<kind>/ and /verlauf/wahlbeteiligung/ render YearsPicture, complete tables, and valid CSV downloads", async () => {
 	const distDir = ensureFixtureDist();
 
 	// 3. /verlauf/bundestag/
 	const histHtml = await readFile(path.join(distDir, "verlauf/bundestag/index.html"), "utf8");
-	assert.match(histHtml, /data-history-chart[\s\S]*data-trend-scope/);
+	assert.match(histHtml, /data-history-chart[\s\S]*data-years-picture="history"/);
 	assert.match(histHtml, /data-trend-table-fold/);
 	const partyRows = [...histHtml.matchAll(/data-history-party-row="([^"]+)"/g)].map((m) => m[1]);
 	assert.ok(partyRows.length >= 13, `Expected >= 13 parties in federal history table, got ${partyRows.length}`);
@@ -78,16 +78,15 @@ test("Req 3 & 4: /verlauf/<kind>/ and /wahlbeteiligung/ render trend panels, com
 	assert.match(histCsv, /Christlich Demokratische Union Deutschlands,cdu/);
 	assert.match(histCsv, /Piratenpartei Deutschland,piraten/);
 
-	// 4. /wahlbeteiligung/
-	const turnoutHtml = await readFile(path.join(distDir, "wahlbeteiligung/index.html"), "utf8");
-	assert.match(turnoutHtml, /data-turnout-chart[\s\S]*data-trend-scope/);
-	assert.match(turnoutHtml, /data-turnout-omitted[\s\S]*Europawahl/);
-	assert.match(turnoutHtml, /data-postal-chart[\s\S]*data-trend-scope/);
+	// 4. /verlauf/wahlbeteiligung/
+	const turnoutHtml = await readFile(path.join(distDir, "verlauf/wahlbeteiligung/index.html"), "utf8");
+	assert.match(turnoutHtml, /data-turnout-chart[\s\S]*data-years-picture="turnout"/);
+	assert.match(turnoutHtml, /data-yp-gaps-fold[\s\S]*Europawahl/);
 	assert.match(turnoutHtml, /data-turnout-table/);
 	const turnoutRows = [...turnoutHtml.matchAll(/data-turnout-row="([^"]+)"/g)].map((m) => m[1]);
 	assert.equal(turnoutRows.length, 5);
 	const turnoutCsvHref = turnoutHtml.match(/href="(data:text\/csv;charset=utf-8,[^"]+)"/)?.[1];
-	assert.ok(turnoutCsvHref, "Missing CSV download on /wahlbeteiligung/");
+	assert.ok(turnoutCsvHref, "Missing CSV download on /verlauf/wahlbeteiligung/");
 	const turnoutCsv = decodeURIComponent(turnoutCsvHref.slice("data:text/csv;charset=utf-8,".length));
 	assert.match(turnoutCsv, /Bundestagswahl 2025,2025-02-23/);
 	assert.match(turnoutCsv, /Europawahl 2024,2024-06-09/);
@@ -102,11 +101,11 @@ test("Req 6 & P1 Req 4: Start page shows place picker inside latest card + compa
 	assert.match(homeDe, /data-home-places[\s\S]*href="\/ort\/erlenhagen-mitte\/"/);
 	assert.match(homeDe, /data-home-turnout-card[\s\S]*data-home-turnout-rows/);
 	assert.match(homeDe, /data-home-turnout-row="federal"[\s\S]*82 von 100/);
-	assert.match(homeDe, /href="\/wahlbeteiligung\/"/);
+	assert.match(homeDe, /href="\/verlauf\/wahlbeteiligung\/"/);
 
 	const homeEn = await readFile(path.join(distDir, "en/index.html"), "utf8");
 	assert.match(homeEn, /data-home-places[\s\S]*href="\/en\/place\/oberdorf\/"/);
-	assert.match(homeEn, /href="\/en\/turnout\/"/);
+	assert.match(homeEn, /href="\/en\/history\/turnout\/"/);
 
 	// One election links each place row to its /ort/<slug>/ page.
 	const btw25De = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
@@ -126,7 +125,7 @@ test("P1 Req 6: every page shows one compact source line and one closed fold for
 	for (const [rel, pub, foldLabel] of [
 		["wahl/bundestagswahl-2025/index.html", "Die Bundeswahlleiterin", "Dateien, Prüfungen und Lizenz"],
 		["ort/oberdorf/index.html", "Die Bundeswahlleiterin", "Dateien, Prüfungen und Lizenz"],
-		["en/turnout/index.html", "Die Bundeswahlleiterin", "Files, checks and licence"],
+		["en/history/turnout/index.html", "Die Bundeswahlleiterin", "Files, checks and licence"],
 	]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		assert.match(html, /<details[^>]*data-sources-fold[^>]*>/, `${rel}: missing sources fold`);
@@ -246,7 +245,7 @@ test("L4: break descriptions have no space before colon and singular counts use 
 	const distDir = ensureFixtureDist();
 	for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
-		const breakItems = [...html.matchAll(/<span class="break-text">([\s\S]*?)<\/span>/g)].map((m) =>
+		const breakItems = [...html.matchAll(/<p class="yp-gap-item"[^>]*>([\s\S]*?)<\/p>/g)].map((m) =>
 			m[1]
 				.replace(/<[^>]+>/g, "")
 				.replace(/\s+/g, " ")
@@ -272,12 +271,12 @@ test("Places L1 (trends_review L3): rendered trend breaks panel names the breaki
 	// -> rendered note names the breaking parties in parentheses before the colon.
 	for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
-		const panel = html.match(/<div[^>]*data-trend-breaks[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
-		assert.ok(panel.length > 0, `${rel}: missing data-trend-breaks panel`);
+		const panel = html.match(/<details[^>]*data-yp-gaps-fold[^>]*>[\s\S]*?<\/details>/)?.[0] ?? "";
+		assert.ok(panel.length > 0, `${rel}: missing data-yp-gaps-fold`);
 		const text = visibleText(panel);
 		assert.match(
 			text,
-			/2017–2021\s*\([^)]*CDU[^)]*\):/,
+			/2017 (?:bis|to) 2021\s*\([^)]*CDU[^)]*\):/,
 			`${rel}: partial break must list breaking parties (got "${text}")`,
 		);
 	}
@@ -319,13 +318,17 @@ test("Places L1 (trends_review L3): rendered trend breaks panel names the breaki
 		assert.equal(res.status, 0, `Shared-break build failed:\n${res.stdout}\n${res.stderr}`);
 		for (const rel of ["verlauf/bundestag/index.html", "en/history/federal/index.html"]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
-			const panel = html.match(/<div[^>]*data-trend-breaks[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
-			assert.ok(panel.length > 0, `${rel}: missing data-trend-breaks panel for shared break`);
+			const panel = html.match(/<details[^>]*data-yp-gaps-fold[^>]*>[\s\S]*?<\/details>/)?.[0] ?? "";
+			assert.ok(panel.length > 0, `${rel}: missing data-yp-gaps-fold for shared break`);
 			const text = visibleText(panel);
-			assert.match(text, /2017–2021:/, `${rel}: shared break must render period directly before colon (got "${text}")`);
+			assert.match(
+				text,
+				/2017 (?:bis|to) 2021:/,
+				`${rel}: shared break must render period directly before colon (got "${text}")`,
+			);
 			assert.doesNotMatch(
 				text,
-				/2017–2021\s*\([^)]*CDU/,
+				/2017 (?:bis|to) 2021\s*\([^)]*CDU/,
 				`${rel}: shared break across all spanning lines must omit party names (got "${text}")`,
 			);
 		}
@@ -345,8 +348,8 @@ test("Places M1: turnout table columns match entitled, voters, turnout, polling 
 	}
 
 	for (const [locale, rel] of [
-		["de", "wahlbeteiligung/index.html"],
-		["en", "en/turnout/index.html"],
+		["de", "verlauf/wahlbeteiligung/index.html"],
+		["en", "en/history/turnout/index.html"],
 	]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		const tbody = html.match(/data-turnout-table[\s\S]*?<tbody[^>]*>([\s\S]*?)<\/tbody>/)?.[1] ?? "";
@@ -481,12 +484,12 @@ test("Places M1: Start turnout rows list full-turnout kinds and omitted note, hi
 	for (const [rel, expectedLinks, activeHref] of [
 		[
 			"verlauf/bundestag/index.html",
-			["/verlauf/bundestag/", "/verlauf/europa/", "/verlauf/gemeinde/", "/wahlbeteiligung/"],
+			["/verlauf/bundestag/", "/verlauf/europa/", "/verlauf/gemeinde/", "/verlauf/wahlbeteiligung/"],
 			"/verlauf/bundestag/",
 		],
 		[
 			"en/history/federal/index.html",
-			["/en/history/federal/", "/en/history/european/", "/en/history/municipal-council/", "/en/turnout/"],
+			["/en/history/federal/", "/en/history/european/", "/en/history/municipal-council/", "/en/history/turnout/"],
 			"/en/history/federal/",
 		],
 	]) {

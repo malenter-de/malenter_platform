@@ -17,7 +17,7 @@ import {
 } from "../src/lib/council-models.ts";
 import { indexParties } from "../src/lib/party-colours.ts";
 import { formatSourceLinkLabel, isArchiveHost } from "../src/lib/source-links.ts";
-import { buildHistoryTrendModel } from "../src/lib/trend-panels-models.ts";
+import { buildHistoryYearsModel } from "../src/lib/years-picture-models.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
@@ -86,8 +86,8 @@ test("buildCouncilViewModel keeps null since/profile/direct_seats truthful, unif
 	assert.equal(ubeRow.colourClass, "party-neutral");
 	assert.notEqual(bfRow.shape, ubeRow.shape);
 
-	// Party marks match both TrendPanels (municipal_council history) and SeatsSummary on ElectionView.
-	const historyModel = buildHistoryTrendModel({
+	// Party marks match both YearsPicture (municipal_council history) and SeatsSummary on ElectionView.
+	const historyModel = buildHistoryYearsModel({
 		history: municipalHistory,
 		activeContest: "single",
 		catalogue,
@@ -103,9 +103,9 @@ test("buildCouncilViewModel keeps null since/profile/direct_seats truthful, unif
 		const row = vmDe.seatRows[i];
 		const partyKey = councilWithLost.seats.groups[i]?.party_key;
 		assert.equal(row.shape, electionSeatShapes[i], `Shape for ${row.name} must match ElectionView SeatsSummary`);
-		const histPanel = partyKey ? historyModel.panels.find((p) => p.partyKey === partyKey) : undefined;
-		if (histPanel) {
-			assert.equal(row.shape, histPanel.markerShape, `Shape for ${row.name} must match History TrendPanels`);
+		const histSeries = partyKey ? historyModel.series.find((s) => s.key === partyKey) : undefined;
+		if (histSeries) {
+			assert.equal(row.shape, histSeries.markerShape, `Shape for ${row.name} must match History YearsPicture`);
 		}
 	}
 

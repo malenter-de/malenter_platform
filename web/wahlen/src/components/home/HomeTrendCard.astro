@@ -1,20 +1,20 @@
 ---
-// Trend panels card for the Start page (Concept section 2 #6, Req 5):
-// displays small multiples for the latest election's kind without controls,
-// fixed at the latest election, with leader sentence, legend, and history links.
+// Years picture card for the Start page (compact form of YearsPicture without
+// year reading): displays the latest election's kind over the years with leader
+// sentence and history links. Preserves HomeTrendCard's outer structure so
+// Start layout owned by wa-ux-glance stays untouched.
 import { copy } from "../../copy/index.ts";
 import type { Catalogue, ElectionDetail, ElectionKind, History } from "../../lib/api/client.ts";
 import type { MarkerShape } from "../../lib/chart-types.ts";
 import type { CountingBasisKind } from "../../lib/counting-basis.ts";
 import { distinctSeriesContests, historyPath, publishedElectionKinds } from "../../lib/pages.ts";
 import type { PageTermTracker } from "../../lib/terms.ts";
-import { buildHistoryTrendModel } from "../../lib/trend-panels-models.ts";
+import { buildHistoryYearsModel } from "../../lib/years-picture-models.ts";
 import type { Locale } from "../../shared/locales.ts";
 import { fill } from "../../shared/text.ts";
-import CountingBasis from "../CountingBasis.svelte";
 import SentenceText from "../SentenceText.svelte";
-import TermText from "../TermText.svelte";
-import TrendPanels from "../TrendPanels.svelte";
+import TrendTableFold from "../TrendTableFold.astro";
+import YearsPicture from "../YearsPicture.svelte";
 
 interface Props {
 	locale: Locale;
@@ -23,6 +23,7 @@ interface Props {
 	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
 	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	governedByBasisKind?: CountingBasisKind | null;
+	/** Retained for parallel wa-ux-glance HomeView.astro compatibility; remove at merge. */
 	showAllianceNotes?: boolean;
 	termTracker?: PageTermTracker;
 }
@@ -34,7 +35,6 @@ const {
 	detailsBySlug,
 	releasePartyMarkers,
 	governedByBasisKind = null,
-	showAllianceNotes = true,
 	termTracker,
 } = Astro.props;
 const t = copy[locale];
@@ -42,31 +42,25 @@ const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
 
 const leadingContest = distinctSeriesContests(history.series)[0] ?? "single";
-const trendModel = buildHistoryTrendModel({
+const yearsModel = buildHistoryYearsModel({
 	history,
 	activeContest: leadingContest,
+	isLeadingContest: true,
 	mode: "start",
 	releasePartyMarkers,
 	catalogue,
 	detailsBySlug,
 	locale,
 	termTracker,
-	governedByBasisKind,
+	omitLedBasisPhrase: governedByBasisKind === "ballot_box",
 });
 
-const isFewCard = trendModel.isFewElections && Boolean(trendModel.fewElectionsSentence);
-const shouldRender = isFewCard || (!trendModel.isFewElections && trendModel.panels.length > 0);
+const shouldRender = yearsModel.series.length > 0;
 const heading =
-	!isFewCard && trendModel.firstYear
-		? fill(tr.homeTrendHeading, { kind: t.kinds[history.kind], year: trendModel.firstYear })
+	!yearsModel.isSingleElection && yearsModel.firstYear
+		? fill(tr.homeTrendHeading, { kind: t.kinds[history.kind], year: yearsModel.firstYear })
 		: t.kinds[history.kind];
 const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) => k !== history.kind);
-const showTrendBasisBox = Boolean(
-	!isFewCard &&
-		trendModel.countingBasis.visible &&
-		(!governedByBasisKind || trendModel.countingBasis.kind !== governedByBasisKind),
-);
-const trendBasisModel = showAllianceNotes ? trendModel.countingBasis : { ...trendModel.countingBasis, extraNotes: [] };
 ---
 
 {shouldRender && (
@@ -75,38 +69,21 @@ const trendBasisModel = showAllianceNotes ? trendModel.countingBasis : { ...tren
 			<h2 id="home-trend-heading" class="display-md">
 				{heading}
 			</h2>
-			{showTrendBasisBox && <CountingBasis model={{ ...trendBasisModel, extraNotes: [] }} />}
-			{!isFewCard && trendModel.findingsSentences.led && (
+			{!yearsModel.isSingleElection && yearsModel.findingsLed && (
 				<p
 					class="wa-finding home-trend-finding"
 					data-home-trend-finding
-					data-finding-key={trendModel.findingsSentences.led.findingKey}
+					data-finding-key={yearsModel.findingsLed.findingKey}
 				>
-					<SentenceText sentence={trendModel.findingsSentences.led} />
+					<SentenceText sentence={yearsModel.findingsLed} />
 				</p>
 			)}
 		</div>
 
-		{isFewCard && trendModel.fewElectionsSentence ? (
-			<>
-				<p
-					class="wa-finding home-trend-finding"
-					data-few-elections-sentence
-					data-finding-key={trendModel.fewElectionsSentence.findingKey}
-				>
-					<SentenceText sentence={trendModel.fewElectionsSentence} />
-				</p>
-				{trendModel.fewElectionReasons.map((item) => (
-					<p class="wa-finding home-trend-finding" data-few-elections-reason data-finding-key={item.findingKey}>
-						{item.segments ? <TermText segments={item.segments} /> : item.text}
-					</p>
-				))}
-			</>
-		) : (
-			<>
-				{trendBasisModel.extraNotes.length > 0 && <CountingBasis model={{ ...trendBasisModel, visible: false }} />}
-				<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
-			</>
+		<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
+
+		{yearsModel.table.rows.length > 0 && (
+			<TrendTableFold table={yearsModel.table} locale={locale} dataLang={dataLang} />
 		)}
 
 		<p class="home-trend-links">
@@ -124,54 +101,7 @@ const trendBasisModel = showAllianceNotes ? trendModel.countingBasis : { ...tren
 
 <style>
 .home-trend-card {
-	gap: 0.4rem;
-}
-
-.home-trend-card :global(.trend-panels-block) {
-	gap: 0.45rem;
-}
-
-.home-trend-card :global(.tp-view) {
-	gap: 0.4rem;
-}
-
-.home-trend-card :global(.tp-grid) {
-	gap: 0.42rem 0.65rem;
-}
-
-@media (min-width: 48rem) {
-	.home-trend-card :global(.tp-grid) {
-		gap: 0.7rem 1.45rem;
-	}
-}
-
-.home-trend-card :global(.tp-head) {
-	padding-top: 0.22rem;
-	min-height: 1.45rem;
-}
-
-.home-trend-card :global(.tp-refs) {
-	min-height: 0.85rem;
-	font-size: 0.7rem;
-	line-height: 1.18;
-}
-
-.home-trend-card :global(.tp-ref-row) {
-	gap: 0 0.38rem;
-}
-
-.home-trend-card :global(.tp-legend) {
-	font-size: 0.74rem;
-	line-height: 1.28;
-}
-
-.home-trend-card :global(.tp-plot) {
-	margin-top: 0.08rem;
-}
-
-.home-trend-card :global(.tp-xax) {
-	margin-top: 0.05rem;
-	font-size: 0.7rem;
+	gap: 0.5rem;
 }
 
 .home-trend-head {

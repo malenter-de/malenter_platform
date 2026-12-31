@@ -36,36 +36,6 @@
 	.place-view-section .pr-row {
 		padding-block: 0.38rem;
 	}
-	.place-view-section .trend-panels-block {
-		gap: 0.45rem;
-	}
-	.place-view-section .tp-view {
-		gap: 0.4rem;
-	}
-	.place-view-section .tp-grid {
-		gap: 0.34rem 0.55rem;
-	}
-	.place-view-section .tp-head {
-		padding-top: 0.16rem;
-		min-height: 1.3rem;
-	}
-	.place-view-section .tp-refs {
-		min-height: 0.78rem;
-		font-size: 0.7rem;
-		line-height: 1.15;
-	}
-	.place-view-section .tp-plot {
-		margin-top: 0.06rem;
-	}
-	.place-view-section .tp-xax {
-		height: 0.96rem;
-		margin-top: 0.03rem;
-	}
-	.place-view-section .tp-legend,
-	.place-view-section .tp-table-note {
-		font-size: 0.73rem;
-		line-height: 1.24;
-	}
 	.place-view-section .wa-fold-summary {
 		padding-block: 0.45rem;
 	}

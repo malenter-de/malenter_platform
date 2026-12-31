@@ -7,10 +7,9 @@
 // 3. Latest result card (title + contest switch, CountingBasis exception fold
 //    explaining the ballot-box vs total figure pair, 4 FactTiles, PartyRows
 //    with municipality first, few-votes note, link to all places)
-// 4. Years card (TrendPanels moved as a whole, untouched internally)
+// 4. Years card (YearsPicture: place, municipality and reference area)
 // 5. Folded: elections of this kind in this place, kind-scoped SourceNotice,
 //    membership fold.
-import ChangesTableFold from "../components/ChangesTableFold.astro";
 import ChartControlsScript from "../components/ChartControlsScript.astro";
 import CountingBasis from "../components/CountingBasis.svelte";
 import FactTiles from "../components/FactTiles.astro";
@@ -19,8 +18,8 @@ import PlaceMembershipFold from "../components/PlaceMembershipFold.astro";
 import SentenceText from "../components/SentenceText.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
-import TrendPanels from "../components/TrendPanels.svelte";
 import TrendTableFold from "../components/TrendTableFold.astro";
+import YearsPicture from "../components/YearsPicture.svelte";
 import { copy } from "../copy/index.ts";
 import type {
 	Catalogue,
@@ -40,9 +39,8 @@ import { distinctSeriesContests, homePath, placePath, placesPath, seriesContestN
 import { buildPartyRowsModel } from "../lib/party-rows-models.ts";
 import { pickLatestPlaceResultForKind } from "../lib/place-latest-result.ts";
 import { buildPlaceElectionRows, buildPlaceMembershipRows, formatDistrictNumbers } from "../lib/places-view-models.ts";
-import { buildPlaceChangesTableModel } from "../lib/series-tables.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import { buildPlaceTrendModel } from "../lib/trend-panels-models.ts";
+import { buildPlaceYearsModel } from "../lib/years-picture-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -198,29 +196,27 @@ const withheldTurnoutReason =
 		? annotateTextWithTerms(latestResult.placeContest.turnout.turnout_reason[locale], termTracker)
 		: undefined;
 
-const trendModel = resolvedKind
-	? buildPlaceTrendModel({
+const hoistedGovernsBallotBox = Boolean(hoistedBasisModel?.visible && hoistedBasisModel.kind === "ballot_box");
+const yearsModel = resolvedKind
+	? buildPlaceYearsModel({
 			placeDetail,
 			activeKind: resolvedKind,
 			activeContest: resolvedContest,
+			isLeadingContest: availableContests.length === 0 || resolvedContest === availableContests[0],
 			kindExtraKeys,
 			releasePartyMarkers,
 			catalogue,
 			detailsBySlug,
 			locale,
 			termTracker,
-			governedByBasisKind: hoistedBasisModel?.visible ? hoistedBasisModel.kind : null,
+			omitLedBasisPhrase: hoistedGovernsBallotBox,
 		})
 	: null;
-const showTrendBasisBox = Boolean(
-	trendModel?.countingBasis.visible &&
-		(!hoistedBasisModel?.visible || trendModel.countingBasis.kind !== hoistedBasisModel.kind),
-);
 
-const trendHeading = trendModel
+const trendHeading = yearsModel
 	? `${
-			trendModel.firstYear
-				? fill(tr.placeTrendHeadingSince, { place: placeDetail.name, year: trendModel.firstYear })
+			yearsModel.firstYear
+				? fill(tr.placeTrendHeadingSince, { place: placeDetail.name, year: yearsModel.firstYear })
 				: fill(tr.placeTrendHeadingPlain, { place: placeDetail.name })
 		}${availableContests.length > 1 ? ` · ${t.contests[resolvedContest] ?? resolvedContest}` : ""}`
 	: "";
@@ -238,18 +234,11 @@ for (const row of kindElectionRows) {
 	}
 }
 const shownSources = activeKindSources.length > 0 ? activeKindSources : placeDetail.sources;
-
-const placeChangesTable =
-	trendModel && !trendModel.isFewElections && resolvedKind
-		? buildPlaceChangesTableModel({
-				placeDetail,
-				activeKind: resolvedKind,
-				activeContest: resolvedContest,
-				catalogue,
-				detailsBySlug,
-				locale,
-			})
-		: null;
+const showYearsControls = Boolean(
+	(yearsModel && !yearsModel.isSingleElection && yearsModel.series.length > 0) ||
+		placeDetail.kinds.length > 1 ||
+		availableContests.length > 1,
+);
 ---
 
 <section class="section place-view-section" data-place-detail={placeDetail.slug}>
@@ -295,6 +284,7 @@ const placeChangesTable =
 						class="switch-pill"
 						href={placePath(locale, placeDetail.slug, entry.kind, idx === 0)}
 						aria-current={entry.kind === resolvedKind ? "page" : undefined}
+						data-keep-party
 					>
 						{t.kindsShort[entry.kind]}
 					</a>
@@ -313,6 +303,7 @@ const placeChangesTable =
 									class="contest-link"
 									href={placePath(locale, placeDetail.slug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
 									aria-current={contest === resolvedContest ? "page" : undefined}
+									data-keep-party
 								>
 									{t.contests[contest] ?? contest}
 								</a>
@@ -354,6 +345,7 @@ const placeChangesTable =
 						class="contest-link"
 						href={placePath(locale, placeDetail.slug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
 						aria-current={contest === resolvedContest ? "page" : undefined}
+						data-keep-party
 					>
 						{t.contests[contest] ?? contest}
 					</a>
@@ -361,39 +353,15 @@ const placeChangesTable =
 			</nav>
 		)}
 
-		{trendModel && !trendModel.isFewElections && trendModel.panels.length > 0 ? (
+		{yearsModel && yearsModel.series.length > 0 && (
 			<section id="compare-heading" class="chart-card arbo-surface" data-place-series-card>
 				<h2 class="display-md">{trendHeading}</h2>
 
-				{(showTrendBasisBox || (!hoistedBasisModel?.visible && trendModel.countingBasis.extraNotes.length > 0)) && (
-					<CountingBasis
-						model={showTrendBasisBox ? trendModel.countingBasis : { ...trendModel.countingBasis, visible: false }}
-					/>
-				)}
-
-				{(trendModel.findingsSentences.led ||
-					(!latestResult && trendModel.findingsSentences.snapshots) ||
-					trendModel.findingsSentences.referenceDifferences.length > 0) && (
+				{!yearsModel.isSingleElection && yearsModel.findingsLed && (
 					<div class="place-trend-findings" data-place-trend-findings>
-						{trendModel.findingsSentences.led && (
-							<p class="wa-finding" data-place-trend-led data-finding-key={trendModel.findingsSentences.led.findingKey}>
-								<SentenceText sentence={trendModel.findingsSentences.led} />
-							</p>
-						)}
-						{!latestResult && trendModel.findingsSentences.snapshots && (
-							<p
-								class="wa-finding"
-								data-place-trend-snapshot
-								data-finding-key={trendModel.findingsSentences.snapshots.findingKey}
-							>
-								<SentenceText sentence={trendModel.findingsSentences.snapshots} />
-							</p>
-						)}
-						{trendModel.findingsSentences.referenceDifferences.map((sent) => (
-							<p class="wa-finding" data-place-trend-ref-diff data-finding-key={sent.findingKey}>
-								<SentenceText sentence={sent} />
-							</p>
-						))}
+						<p class="wa-finding" data-place-trend-led data-finding-key={yearsModel.findingsLed.findingKey}>
+							<SentenceText sentence={yearsModel.findingsLed} />
+						</p>
 					</div>
 				)}
 
@@ -407,43 +375,13 @@ const placeChangesTable =
 					</div>
 				)}
 
-				<TrendPanels model={trendModel} municipalityName={placeDetail.area.name} locale={locale} dataLang={dataLang} />
+				<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
 
-				<TrendTableFold table={trendModel.table} locale={locale} dataLang={dataLang} />
-
-				{placeChangesTable && (
-					<ChangesTableFold model={placeChangesTable} locale={locale} termTracker={termTracker} dataLang={dataLang} />
+				{yearsModel.table.rows.length > 0 && (
+					<TrendTableFold table={yearsModel.table} locale={locale} dataLang={dataLang} />
 				)}
 			</section>
-		) : trendModel?.isFewElections && trendModel.fewElectionsSentence ? (
-			<section id="compare-heading" class="chart-card arbo-surface place-few-card" data-place-series-card>
-				<h2 class="display-md">{trendHeading}</h2>
-				{contestNotes.length > 0 && (
-					<div class="place-kind-notes" data-place-kind-notes>
-						{contestNotes.map((note) => (
-							<p class="place-fold-lead" data-place-kind-note>
-								<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
-							</p>
-						))}
-					</div>
-				)}
-				<p
-					class="wa-finding place-few-note"
-					data-few-elections-sentence
-					data-finding-key={trendModel.fewElectionsSentence.findingKey}
-				>
-					<SentenceText sentence={trendModel.fewElectionsSentence} />
-				</p>
-				{trendModel.fewElectionReasons.map((item) => (
-					<p class="wa-finding place-few-note" data-few-elections-reason data-finding-key={item.findingKey}>
-						{item.segments ? <TermText segments={item.segments} /> : item.text}
-					</p>
-				))}
-				{trendModel.table.rows.length > 0 && (
-					<TrendTableFold table={trendModel.table} locale={locale} dataLang={dataLang} />
-				)}
-			</section>
-		) : null}
+		)}
 
 		{shownElectionRows.length > 0 && (
 			<details class="wa-fold place-fold-card" data-place-elections>
@@ -559,7 +497,7 @@ const placeChangesTable =
 	</div>
 </section>
 
-{trendModel?.showControls && <ChartControlsScript />}
+{showYearsControls && <ChartControlsScript />}
 
 <style>
 .place-stack {
@@ -589,9 +527,6 @@ const placeChangesTable =
 .place-trend-findings {
 	display: grid;
 	gap: 0.25rem;
-}
-.place-few-note {
-	font-size: 0.96rem;
 }
 .place-fold-card {
 	background: var(--surface);

@@ -1,7 +1,7 @@
 // Pure zero-arithmetic builders for the folded full table, CSV export, and
-// deduplicated comparability-break list shared by History and Place trend views
-// (Requirement 8 and finding L1: includes municipality and every reference_series
-// area named as the answer names it, with its counting basis).
+// reference-area alias formatting shared by History and Place views.
+// Includes municipality (on Place) and every reference_series area named as the
+// answer names it (e.g. CDU/CSU in Germany), with its counting basis.
 
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
@@ -17,34 +17,77 @@ import type {
 	ReferenceSeries,
 	SeriesPoint,
 } from "./api/client.ts";
-import type { ChartSeriesInput } from "./chart-types.ts";
 import { formatCount, formatSharePercent, isoYear } from "./format.ts";
 import { electionPath, KIND_SLUGS } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
-import { isBallotBoxOnly } from "./series-finding-sentences.ts";
 import { buildWideSeriesCsvHref, resolveSeriesBases, type TimelineElectionInfo } from "./series-tables.ts";
-import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
-import { formatReferenceAlias } from "./trend-notes-models.ts";
-import type { TrendPointGeometryInput } from "./trend-panels-layout.ts";
-import type { TrendAllInOneChip, TrendElectionStep, TrendPanelItem } from "./trend-panels-types.ts";
 
-export { collectFewElectionReasons, formatReferenceAlias, type TrendFewElectionReason } from "./trend-notes-models.ts";
+/** Format a reference-area printed-name alias with year spans whenever it changed across the series. */
+export function formatReferenceAlias(
+	ownShortName: string,
+	points: readonly SeriesPoint[],
+	locale: Locale,
+): string | null {
+	const tr = copy[locale].findings.trends;
+	const present = points.filter((p) => p.share_percent !== null || p.votes !== null);
+	if (present.length === 0) return null;
 
-export function summarizeSeriesBases(
-	seriesList: readonly PartySeries[],
-	fallbackBases: readonly Basis[],
-): { basis: Basis; hasMixed: boolean } {
-	const set = new Set<Basis>();
-	for (const s of seriesList) {
-		for (const pt of s.points) set.add(pt.basis);
+	const firstPt = present[0];
+	const lastPt = present.at(-1);
+	const firstOther = firstPt?.printed_name && firstPt.printed_name !== ownShortName ? firstPt.printed_name : null;
+	if (firstOther && present.every((p) => p.printed_name === firstOther)) {
+		return firstOther;
 	}
-	if (set.size === 0) {
-		for (const b of fallbackBases) set.add(b);
+
+	interface AliasSpan {
+		name: string;
+		firstYear: string;
+		lastYear: string;
+		startsAtFirst: boolean;
+		endsAtLast: boolean;
 	}
-	if (set.size === 0) return { basis: "unknown", hasMixed: false };
-	// One sentence speaks for all elections: it may name the ballot box only when every one of them counts there.
-	const bases = [...set];
-	return { basis: bases.find((b) => !isBallotBoxOnly(b)) ?? bases[0], hasMixed: set.size > 1 };
+
+	const spans: AliasSpan[] = [];
+	let current: AliasSpan | null = null;
+
+	for (const pt of present) {
+		const other = pt.printed_name && pt.printed_name !== ownShortName ? pt.printed_name : null;
+		const yr = isoYear(pt.date);
+		if (other) {
+			if (current && current.name === other) {
+				current.lastYear = yr;
+				current.endsAtLast = pt === lastPt;
+			} else {
+				current = {
+					name: other,
+					firstYear: yr,
+					lastYear: yr,
+					startsAtFirst: pt === firstPt,
+					endsAtLast: pt === lastPt,
+				};
+				spans.push(current);
+			}
+		} else {
+			current = null;
+		}
+	}
+
+	if (spans.length === 0) return null;
+
+	return spans
+		.map((span) => {
+			if (span.firstYear === span.lastYear) {
+				return fill(tr.aliasSingle, { year: span.firstYear, name: span.name });
+			}
+			if (span.startsAtFirst && !span.endsAtLast) {
+				return fill(tr.aliasUntil, { year: span.lastYear, name: span.name });
+			}
+			if (!span.startsAtFirst && span.endsAtLast) {
+				return fill(tr.aliasFrom, { year: span.firstYear, name: span.name });
+			}
+			return fill(tr.aliasSpan, { from: span.firstYear, to: span.lastYear, name: span.name });
+		})
+		.join(", ");
 }
 
 export function orderSeriesByLatestContest(
@@ -71,21 +114,6 @@ export function orderSeriesByLatestContest(
 	return ordered;
 }
 
-export function toGeometryPoints(points: readonly SeriesPoint[], locale: Locale): TrendPointGeometryInput[] {
-	return points.map((pt) => ({
-		key: pt.election,
-		date: pt.date,
-		value: pt.share_percent,
-		valueText:
-			pt.share_percent !== null
-				? formatSharePercent(pt.share_percent, pt.votes, locale)
-						.replace(/\u00A0%$/, "")
-						.replace(/%$/, "")
-				: "",
-		joined: pt.joined,
-	}));
-}
-
 export function buildFallbackOptionIndex(
 	timelineInfo: readonly TimelineElectionInfo[],
 	contest: PartySeries["contest"],
@@ -108,77 +136,6 @@ export function buildFallbackOptionIndex(
 		out.set(el.slug, m);
 	}
 	return out;
-}
-
-export function buildTrendTableNote(endedMovedCount: number, foldedCount: number, locale: Locale): string | null {
-	const tr = copy[locale].findings.trends;
-	if (endedMovedCount > 0 && foldedCount > 0) {
-		if (endedMovedCount === 1 && foldedCount === 1) return tr.endedAndFoldedBothSingular;
-		if (endedMovedCount === 1) {
-			return fill(tr.endedAndFoldedEndedSingular, { folded: formatCount(foldedCount, locale) });
-		}
-		if (foldedCount === 1) {
-			return fill(tr.endedAndFoldedFoldedSingular, { ended: formatCount(endedMovedCount, locale) });
-		}
-		return fill(tr.endedAndFolded, {
-			ended: formatCount(endedMovedCount, locale),
-			folded: formatCount(foldedCount, locale),
-		});
-	}
-	if (endedMovedCount > 0) {
-		return endedMovedCount === 1
-			? tr.endedOnlySingular
-			: fill(tr.endedOnlyPlural, { count: formatCount(endedMovedCount, locale) });
-	}
-	if (foldedCount > 0) {
-		return foldedCount === 1
-			? tr.foldedOnlySingular
-			: fill(tr.foldedOnlyPlural, { count: formatCount(foldedCount, locale) });
-	}
-	return null;
-}
-
-export function buildTrendSteps(
-	timelineInfo: readonly TimelineElectionInfo[],
-	panels: readonly TrendPanelItem[],
-	locale: Locale,
-): TrendElectionStep[] {
-	const tr = copy[locale].findings.trends;
-	return timelineInfo.map((el) => {
-		const topShare = panels
-			.slice(0, 2)
-			.map((p) => {
-				const cap = p.captions.find((c) => c.key === el.slug);
-				return cap ? `${p.shortName} ${cap.shareText}` : "";
-			})
-			.filter(Boolean)
-			.join(", ");
-		const topChange = panels
-			.slice(0, 2)
-			.map((p) => {
-				const cap = p.captions.find((c) => c.key === el.slug);
-				return cap ? `${p.shortName} ${cap.changeText}` : "";
-			})
-			.filter(Boolean)
-			.join(", ");
-		return {
-			key: el.slug,
-			date: el.date,
-			year: el.year,
-			label: el.label,
-			announceShare: fill(tr.announceYear, { year: el.label, summary: topShare }),
-			announceChange: fill(tr.announceYear, { year: el.label, summary: topChange }),
-		};
-	});
-}
-
-export interface TrendBreakReasonItem {
-	readonly key: string;
-	readonly period: string;
-	readonly labels: readonly string[];
-	readonly isShared: boolean;
-	readonly reason: string;
-	readonly reasonSegments?: readonly TermTextSegment[];
 }
 
 export interface TrendTableColumn {
@@ -218,84 +175,6 @@ export interface TrendTableModel {
 	readonly rows: readonly TrendTableRow[];
 	readonly csvHref: string;
 	readonly csvFileName: string;
-}
-
-/** Collect and deduplicate comparability breaks across own, municipality, and reference lines. */
-export function collectSeriesBreaks(
-	entries: readonly { readonly label: string; readonly points: readonly SeriesPoint[] }[],
-	locale: Locale,
-	termTracker?: PageTermTracker,
-): TrendBreakReasonItem[] {
-	const acc = new Map<
-		string,
-		{ fromDate: string; toDate: string; reason: string; labels: string[]; entryIndices: Set<number> }
-	>();
-	const record = (entryIdx: number, fromDate: string, toDate: string, reason: string, label: string) => {
-		const k = `${fromDate}|${toDate}|${reason}`;
-		const hit = acc.get(k);
-		if (hit) {
-			if (!hit.labels.includes(label)) hit.labels.push(label);
-			hit.entryIndices.add(entryIdx);
-		} else {
-			acc.set(k, { fromDate, toDate, reason, labels: [label], entryIndices: new Set([entryIdx]) });
-		}
-	};
-
-	for (const [entryIdx, entry] of entries.entries()) {
-		let prevPlaced: SeriesPoint | null = null;
-		let pendingReason: string | null = null;
-		let pendingDate: string | null = null;
-
-		for (const pt of entry.points) {
-			if (pt.share_percent === null) {
-				if (prevPlaced !== null && pt.break_reason) {
-					pendingReason ??= pt.break_reason[locale];
-					pendingDate ??= pt.date;
-				}
-				continue;
-			}
-			if (prevPlaced !== null && (!pt.joined || pendingReason !== null)) {
-				const reason = pt.break_reason ? pt.break_reason[locale] : pendingReason;
-				if (reason) record(entryIdx, prevPlaced.date, pt.date, reason, entry.label);
-			}
-			pendingReason = null;
-			pendingDate = null;
-			prevPlaced = pt;
-		}
-		if (prevPlaced !== null && pendingReason !== null && pendingDate !== null) {
-			record(entryIdx, prevPlaced.date, pendingDate, pendingReason, entry.label);
-		}
-	}
-
-	const entryDateSpans = entries.map((entry) => {
-		const dates = entry.points.filter((p) => p.share_percent !== null).map((p) => p.date);
-		const last = dates.at(-1);
-		return dates.length > 0 && last ? { first: dates[0], last } : null;
-	});
-
-	return [...acc.entries()].map(([key, item]) => {
-		const fromY = isoYear(item.fromDate);
-		const toY = isoYear(item.toDate);
-		let hasSpanning = false;
-		let allSpanningBroke = true;
-		for (const [idx, span] of entryDateSpans.entries()) {
-			if (span !== null && span.first <= item.fromDate && span.last >= item.toDate) {
-				hasSpanning = true;
-				if (!item.entryIndices.has(idx)) {
-					allSpanningBroke = false;
-					break;
-				}
-			}
-		}
-		return {
-			key,
-			period: fromY === toY ? fromY : `${fromY}–${toY}`,
-			labels: item.labels,
-			isShared: hasSpanning && allSpanningBroke,
-			reason: item.reason,
-			reasonSegments: termTracker ? annotateTextWithTerms(item.reason, termTracker) : undefined,
-		};
-	});
 }
 
 /** Build the folded full table and RFC 4180 CSV carrying own, municipality, and reference rows with counting basis. */
@@ -470,39 +349,4 @@ export function buildTrendTableModel(params: {
 		csvHref,
 		csvFileName,
 	};
-}
-
-/** Build the All-in-one chart series and party chips from resolved panels. */
-export function buildAllInOneData(params: {
-	readonly panelSeries: readonly PartySeries[];
-	readonly panels: readonly TrendPanelItem[];
-	readonly shapes: readonly { readonly styleIndex: number }[];
-	readonly partyMap: ReadonlyMap<string, import("./api/client.ts").Party>;
-	readonly locale: Locale;
-}): { readonly allInOneSeries: ChartSeriesInput[]; readonly allInOneChips: TrendAllInOneChip[] } {
-	const { panelSeries, panels, shapes, partyMap, locale } = params;
-	const allInOneSeries: ChartSeriesInput[] = panelSeries.map((ps, idx) => ({
-		id: `all:${ps.contest}:${ps.party.key}`,
-		partyKey: ps.party.key,
-		label: ps.party.short_name,
-		fullName: ps.party.name,
-		colourClass: resolvePartyColourClass(ps.party.key, partyMap),
-		styleIndex: shapes[idx].styleIndex,
-		points: ps.points.map((pt) => ({
-			election: pt.election,
-			date: pt.date,
-			value: pt.share_percent,
-			valueText: formatSharePercent(pt.share_percent, pt.votes, locale),
-			joined: pt.joined,
-			breakReason: pt.break_reason ? pt.break_reason[locale] : null,
-		})),
-	}));
-	const allInOneChips: TrendAllInOneChip[] = panels.map((p) => ({
-		key: p.partyKey,
-		label: p.shortName,
-		fullName: p.fullName,
-		colourClass: p.colourClass,
-		markerShape: p.markerShape,
-	}));
-	return { allInOneSeries, allInOneChips };
 }

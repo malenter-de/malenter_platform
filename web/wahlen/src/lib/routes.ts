@@ -59,7 +59,10 @@ const HOME_ROUTES: Readonly<Record<Locale, string>> = { de: "/", en: "/en/" };
 const ELECTIONS_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlen/", en: "/en/elections/" };
 const PLACES_ROUTES: Readonly<Record<Locale, string>> = { de: "/orte/", en: "/en/places/" };
 const HISTORY_INDEX_ROUTES: Readonly<Record<Locale, string>> = { de: "/verlauf/", en: "/en/history/" };
-const TURNOUT_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlbeteiligung/", en: "/en/turnout/" };
+const TURNOUT_ROUTES: Readonly<Record<Locale, string>> = {
+	de: "/verlauf/wahlbeteiligung/",
+	en: "/en/history/turnout/",
+};
 const COUNCIL_ROUTES: Readonly<Record<Locale, string>> = { de: "/gemeindevertretung/", en: "/en/municipal-council/" };
 const DATES_ROUTES: Readonly<Record<Locale, string>> = { de: "/termine/", en: "/en/dates/" };
 const DIRECT_VOTES_ROUTES: Readonly<Record<Locale, string>> = { de: "/abstimmungen/", en: "/en/direct-votes/" };
@@ -286,16 +289,6 @@ export function pointsWithContest<P extends { readonly election: string }>(
 	return points.filter((p) => withFigures.has(p.election) || !elsewhere.has(p.election));
 }
 
-/** The elections with a history page of their own for ``contest``: all but the latest, which the main page shows. */
-export function electionsWithYearPage<P extends { readonly election: string }>(
-	points: readonly P[],
-	series: readonly PartySeries[],
-	contest: PartySeries["contest"],
-): P[] {
-	if (!series.some((s) => s.contest === contest && !s.folded)) return [];
-	return pointsWithContest(points, series, contest).slice(0, -1);
-}
-
 /**
  * The notes of a kind, only for the contest whose line runs across a change of the ballot
  * (a point counted from another contest): on the other contests the notes would be untrue.
@@ -346,12 +339,10 @@ export function historyPath(
 	kind: ElectionKind,
 	contest?: PartySeries["contest"],
 	isLeadingContest = true,
-	yearToken?: string,
 ): string {
 	const base = locale === "de" ? `/verlauf/${KIND_SLUGS[kind].de}/` : `/en/history/${KIND_SLUGS[kind].en}/`;
 	const contestPart = contest && !isLeadingContest ? `${CONTEST_SLUGS[contest][locale]}/` : "";
-	const yearPart = yearToken ? `${yearToken}/` : "";
-	return `${base}${contestPart}${yearPart}`;
+	return `${base}${contestPart}`;
 }
 
 export function pickLeadingContestIndex(contests: readonly ContestResult[]): number {

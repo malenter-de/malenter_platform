@@ -15,13 +15,11 @@ import {
 } from "../scripts/check-no-arithmetic.mjs";
 
 test("web/wahlen/src/ passes AST zero-arithmetic check with only the documented geometry exceptions", () => {
-	assert.equal(ALLOWED_GEOMETRY_FILE, "src/lib/chart-layout.ts");
+	assert.equal(ALLOWED_GEOMETRY_FILE, "src/lib/years-picture-layout.ts");
 	assert.deepEqual(
 		[...ALLOWED_GEOMETRY_FILES.keys()],
 		[
-			"src/lib/chart-layout.ts",
-			"src/lib/trend-panels-layout.ts",
-			"src/lib/trend-change-layout.ts",
+			"src/lib/years-picture-layout.ts",
 			"src/lib/trend-marker-shapes.ts",
 			"src/lib/party-rows-layout.ts",
 			"src/lib/places-strip-layout.ts",

@@ -12,7 +12,6 @@ import type {
 	ElectionDetail,
 	ElectionKind,
 	History,
-	PartySeries,
 	PlaceDetail,
 	PlaceList,
 	TurnoutHistory,
@@ -29,10 +28,8 @@ import {
 	electionContestPath,
 	electionPath,
 	electionsPath,
-	electionsWithYearPage,
 	glossaryPath,
 	historyPath,
-	historyYearToken,
 	homePath,
 	isReferendumKind,
 	methodPath,
@@ -59,7 +56,6 @@ export interface PageDefinition {
 	readonly seriesKind?: ElectionKind;
 	readonly contestKind?: ContestResult["kind"];
 	readonly contestIndex?: number;
-	readonly selectedElectionSlug?: string;
 }
 
 export interface BuildPageListExtras {
@@ -291,45 +287,6 @@ export function buildPageList(
 				},
 			});
 
-			const pushYearPages = (contest: PartySeries["contest"] | undefined, isLeading: boolean) => {
-				if (!contest) return;
-				for (const pt of electionsWithYearPage(history.turnout.points, history.series, contest)) {
-					const yearToken = historyYearToken(history.turnout.points, pt.election);
-					const ref = catalogue.elections.find((e) => e.slug === pt.election);
-					const yearLabel = pt.date.slice(0, 4);
-					const suffixDe = isLeading ? yearLabel : `${copy.de.contests[contest]} · ${yearLabel}`;
-					const suffixEn = isLeading ? yearLabel : `${copy.en.contests[contest]} · ${yearLabel}`;
-					pages.push({
-						id: isLeading ? `history:${kind}:year:${pt.election}` : `history:${kind}:${contest}:year:${pt.election}`,
-						view: "history",
-						navKey: "history",
-						seriesKind: kind,
-						contestKind: contest,
-						selectedElectionSlug: pt.election,
-						paths: {
-							de: historyPath("de", kind, contest, isLeading, yearToken),
-							en: historyPath("en", kind, contest, isLeading, yearToken),
-						},
-						titles: {
-							de: `${fill(copy.de.history.heading, { kind: copy.de.kinds[kind], municipality })} – ${suffixDe}`,
-							en: `${fill(copy.en.history.heading, { kind: copy.en.kinds[kind], municipality })} – ${suffixEn}`,
-						},
-						descriptions: {
-							de: fill(copy.de.meta.historyDescription, {
-								kind: ref ? ref.title.de : copy.de.kinds[kind],
-								municipality,
-							}),
-							en: fill(copy.en.meta.historyDescription, {
-								kind: ref ? ref.title.en : copy.en.kinds[kind],
-								municipality,
-							}),
-						},
-					});
-				}
-			};
-
-			pushYearPages(leadingContest, true);
-
 			for (const contest of contests.slice(1)) {
 				pages.push({
 					id: `history:${kind}:${contest}`,
@@ -350,7 +307,6 @@ export function buildPageList(
 						en: fill(copy.en.meta.historyDescription, { kind: copy.en.kinds[kind], municipality }),
 					},
 				});
-				pushYearPages(contest, false);
 			}
 		}
 	}

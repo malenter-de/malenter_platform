@@ -1,6 +1,5 @@
-// Pure view-model shapers for Turnout (/wahlbeteiligung/, /en/turnout/) and
-// Start's compact turnout rows. Reuses TrendPanelsModel so Turnout panels share
-// layout, stepper, grid values, first-value rule, and styles with TrendPanels.
+// Pure view-model shapers for Turnout (/verlauf/wahlbeteiligung/,
+// /en/history/turnout/) and Start's compact turnout rows.
 // Zero arithmetic: every figure, basis, break reason, and ordering comes
 // straight from the validated read-API answers.
 
@@ -16,12 +15,8 @@ import { electionPath, isReferendumKind } from "./pages.ts";
 import { TURNOUT_KIND_COLOUR_CLASS } from "./party-colours.ts";
 import type { PageTermTracker } from "./terms.ts";
 import { trendMarkerShapeAt } from "./trend-marker-shapes.ts";
-import type { TrendPanelsModel } from "./trend-panels-types.ts";
-import {
-	buildTurnoutPanelsModel,
-	collectMissingTurnoutElectionNotes,
-	extractReferenceTurnout,
-} from "./turnout-panels-builder.ts";
+import { buildTurnoutYearsModel, extractReferenceTurnout } from "./years-picture-turnout.ts";
+import type { YearsPictureModel } from "./years-picture-types.ts";
 
 export interface TurnoutTableReferenceRow {
 	readonly areaKey: string;
@@ -71,8 +66,7 @@ export interface TurnoutSentenceItem {
 export interface TurnoutViewModel {
 	readonly sentences: readonly string[];
 	readonly sentenceItems: readonly TurnoutSentenceItem[];
-	readonly turnoutPanels: TrendPanelsModel | null;
-	readonly postalPanels: TrendPanelsModel | null;
+	readonly yearsPicture: YearsPictureModel | null;
 	readonly kindsWithoutOverallLabels: readonly string[];
 	readonly omittedTurnoutNotes: readonly string[];
 	readonly rows: readonly TurnoutTableRow[];
@@ -106,7 +100,7 @@ function omittedWhy(series: TurnoutSeries): OmittedWhy {
 	return withoutPostal ? "withoutPostal" : unknownBasis ? "unknownBasis" : "notStated";
 }
 
-/** Build the complete view model for /wahlbeteiligung/ (sentences, turnout panels, postal panels, folded table, CSV). */
+/** Build the complete view model for /verlauf/wahlbeteiligung/ (sentences, one picture, folded table, CSV). */
 export function buildTurnoutViewModel(
 	turnoutHistory: TurnoutHistory,
 	catalogue: Catalogue,
@@ -118,13 +112,12 @@ export function buildTurnoutViewModel(
 	const electionSeries = turnoutHistory.series.filter((s) => !isReferendumKind(s.kind));
 	const electionBySlug = new Map(catalogue.elections.map((e) => [e.slug, e]));
 
-	// Assign one neutral shape per election kind across turnout panels, postal panels, and table.
+	// Assign one neutral shape per election kind across the picture and table.
 	const kindShapes = new Map<ElectionKind, { readonly markerShape: MarkerShape; readonly styleIndex: number }>();
 	for (const [idx, s] of electionSeries.entries()) {
 		if (!kindShapes.has(s.kind)) kindShapes.set(s.kind, trendMarkerShapeAt(idx));
 	}
 
-	// Build headline sentences for the latest election of each kind.
 	const sentenceItems: TurnoutSentenceItem[] = [];
 	const areaKey = turnoutHistory.area?.ars ?? catalogue.area?.ars ?? "municipality";
 	const pushSentence = (text: string, electionSlug: string, measure: string) => {
@@ -219,19 +212,21 @@ export function buildTurnoutViewModel(
 	}
 	const sentences = sentenceItems.map((item) => item.text);
 
-	const turnoutPanels = buildTurnoutPanelsModel({
-		seriesList: electionSeries,
-		mode: "turnout",
-		kindShapes,
-		catalogue,
-		detailsBySlug,
-		locale,
-		termTracker,
+	const omittedNotesMap: Record<OmittedWhy, string> = {
+		withoutPostal: t.turnout.withoutOverallNote,
+		unknownBasis: t.turnout.withheldUnknownBasisNote,
+		both: t.turnout.withheldMixedBasisNote,
+		notStated: t.turnout.withoutTurnoutNote,
+	};
+	const omittedTurnoutNotes = Object.entries(omittedNotesMap).flatMap(([why, note]) => {
+		const labels = omittedKinds.filter((k) => k.why === why).map((k) => t.kinds[k.kind]);
+		return labels.length > 0 ? [fill(note, { kinds: labels.join(", ") })] : [];
 	});
-	const postalPanels = buildTurnoutPanelsModel({
-		seriesList: electionSeries,
-		mode: "postal",
+
+	const yearsPicture = buildTurnoutYearsModel({
+		turnoutHistory,
 		kindShapes,
+		omittedTurnoutNotes,
 		catalogue,
 		detailsBySlug,
 		locale,
@@ -364,31 +359,10 @@ export function buildTurnoutViewModel(
 		]),
 	]);
 
-	const omittedNotesMap: Record<OmittedWhy, string> = {
-		withoutPostal: t.turnout.withoutOverallNote,
-		unknownBasis: t.turnout.withheldUnknownBasisNote,
-		both: t.turnout.withheldMixedBasisNote,
-		notStated: t.turnout.withoutTurnoutNote,
-	};
-	const missingElectionNotes = collectMissingTurnoutElectionNotes({
-		seriesList: electionSeries,
-		turnoutPanels,
-		catalogue,
-		locale,
-	});
-	const omittedTurnoutNotes = [
-		...Object.entries(omittedNotesMap).flatMap(([why, note]) => {
-			const labels = omittedKinds.filter((k) => k.why === why).map((k) => t.kinds[k.kind]);
-			return labels.length > 0 ? [fill(note, { kinds: labels.join(", ") })] : [];
-		}),
-		...missingElectionNotes,
-	];
-
 	return {
 		sentences,
 		sentenceItems,
-		turnoutPanels,
-		postalPanels,
+		yearsPicture,
 		kindsWithoutOverallLabels: omittedKinds.map((k) => t.kinds[k.kind]),
 		omittedTurnoutNotes,
 		rows,
