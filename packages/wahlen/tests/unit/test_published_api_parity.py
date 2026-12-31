@@ -91,6 +91,10 @@ def test_gaps_direct_votes_council_and_notes_match_api_for_invented_instance(
     _PARITY.assert_gaps_api_matches_csv(release_dir, ars=invented_municipality.ars)
     _PARITY.assert_direct_votes_api_matches_csv(release_dir, ars=invented_municipality.ars)
     _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=invented_municipality.ars)
+    non_boundary_breaks = _PARITY.assert_unit_place_comparability_matches_api(
+        release_dir, ars=invented_municipality.ars
+    )
+    assert any(eslug == "bundestagswahl-2025" for _, eslug in non_boundary_breaks)
 
     # Contest-scoped gap keeps contest='first_vote'; whole-election gap keeps empty contest.
     by_kind_date = {(r["kind"], r["from_date"]): r for r in _read_csv(release_dir / "gaps.csv")}

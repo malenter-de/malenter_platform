@@ -174,7 +174,7 @@ One row per counted unit of an election. Key: `(ars, election_slug, unit_key)`. 
 | `number` | `text` | — | Unit number as printed; empty for a municipality part or a printed total without a number. |
 | `printed_name` | `text` | — | Unit name or polling room as printed; empty when unstated. |
 | `place_slug` | `text` | — | Place slug matching `places.csv`; empty for postal units, municipality parts, totals or unresolved elections. |
-| `place_comparable` | `boolean` | — | Whether the place assignment is comparable with the preceding election; empty when `place_slug` is empty. |
+| `place_comparable` | `boolean` | — | Whether the place assignment is comparable with the preceding election; empty when `place_slug` is empty. Covers changed boundaries only; other reasons for a break stand in the place's answer. |
 | `place_break_reason_de` | `text` | — | German break reason when not comparable; empty when comparable or `place_slug` is empty. |
 | `place_break_reason_en` | `text` | — | English break reason when not comparable; empty when comparable or `place_slug` is empty. |
 | `place_evidence_de` | `text` | — | German evidence for the place assignment; empty when `place_slug` is empty. |

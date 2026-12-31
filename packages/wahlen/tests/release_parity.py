@@ -436,3 +436,56 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
                 assert urls == {ed["seats"].get("source_url")}
         for ref in ed["references"]:
             assert ref["reason"] == ref_reason_by_key[(slug, ref["area"]["key"])]
+
+
+def assert_unit_place_comparability_matches_api(
+    release_dir: Path, *, ars: str
+) -> list[tuple[str, str]]:
+    """Compare ``places.json`` ``membership[].comparable`` with ``units.csv`` ``place_comparable``.
+
+    ``units.csv`` ``place_comparable`` covers changed boundaries only; the one
+    allowed difference is ``units.csv`` saying ``true`` while ``places.json``
+    says ``false`` with a non-empty non-boundary ``break_reason`` (for example a
+    merged ballot box or a break across a skipped election). Returns those
+    ``(place_slug, election_slug)`` pairs so callers can verify the branch ran.
+    """
+    api_base = release_dir / "api" / "v1" / "elections" / ars
+    places_api = json.loads((api_base / "places.json").read_text(encoding="utf-8"))
+    with (release_dir / "units.csv").open(encoding="utf-8", newline="") as handle:
+        units_by_pe: dict[tuple[str, str], list[dict[str, str]]] = {}
+        for r in csv.DictReader(handle):
+            if r["place_slug"]:
+                units_by_pe.setdefault((r["place_slug"], r["election_slug"]), []).append(r)
+
+    non_boundary_breaks: list[tuple[str, str]] = []
+    for place in places_api["places"]:
+        pslug = place["slug"]
+        for mem in place["membership"]:
+            eslug = mem["election"]
+            rows = units_by_pe.get((pslug, eslug), [])
+            assert rows, f"units.csv missing rows for place {pslug!r} in {eslug!r}"
+            csv_flags = {r["place_comparable"] for r in rows}
+            assert len(csv_flags) == 1, (
+                f"Mixed place_comparable for ({pslug}, {eslug}): {csv_flags}"
+            )
+            csv_comp = next(iter(csv_flags)) == "true"
+            csv_reasons = {(r["place_break_reason_de"], r["place_break_reason_en"]) for r in rows}
+            assert len(csv_reasons) == 1
+            csv_reason = _bilingual(*next(iter(csv_reasons)))
+            api_comp = mem["comparable"]
+            api_reason = mem["break_reason"]
+
+            if api_comp:
+                assert csv_comp, f"API comparable=True but units.csv false for ({pslug}, {eslug})"
+                assert csv_reason is None
+                assert api_reason is None
+            elif not csv_comp:
+                # Boundary break recorded in units.csv must agree with places.json.
+                assert api_reason == csv_reason
+            else:
+                # Allowed difference: units.csv covers boundaries only; places.json
+                # carries anomaly / multi-election breaks with an explicit bilingual reason.
+                assert api_reason is not None
+                assert api_reason["de"].strip() and api_reason["en"].strip()
+                non_boundary_breaks.append((pslug, eslug))
+    return non_boundary_breaks

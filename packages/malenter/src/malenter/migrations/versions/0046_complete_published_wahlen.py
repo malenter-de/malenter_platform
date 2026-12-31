@@ -285,6 +285,7 @@ _DDL_STATEMENTS: tuple[str, ...] = (
 )
 
 _COMMENTS_BLOCK = """
+wahlen_unit.place_comparable :: Whether the place assignment is comparable with the preceding election of the same kind; null when `place_slug` is null. Covers changed boundaries only; other reasons for a break stand in the place's answer.
 wahlen_gap.contest :: Contest affected by this gap; null when the gap applies to all contests of the election or for releases written before migration 0046.
 wahlen_election.places_unresolved_reason_de :: German reason why polling districts of this election cannot be assigned to places; null when places are resolved, no polling districts exist, or for releases written before migration 0046.
 wahlen_election.places_unresolved_reason_en :: English reason why polling districts of this election cannot be assigned to places; null when places are resolved, no polling districts exist, or for releases written before migration 0046.
@@ -441,6 +442,11 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE published.wahlen_election DROP COLUMN IF EXISTS places_unresolved_reason_de",
     "ALTER TABLE published.wahlen_gap DROP CONSTRAINT IF EXISTS ck_pub_wahlen_gap_contest",
     "ALTER TABLE published.wahlen_gap DROP COLUMN IF EXISTS contest",
+    (
+        "COMMENT ON COLUMN published.wahlen_unit.place_comparable IS "
+        "'Whether the place assignment is comparable with the preceding election "
+        "of the same kind; null when `place_slug` is null.'"
+    ),
     "RESET ROLE",
 )
 

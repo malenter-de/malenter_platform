@@ -67,7 +67,8 @@ columns:
     nullable: true
     description: >-
       Whether the place assignment is comparable with the preceding election of
-      the same kind; null when `place_slug` is null.
+      the same kind; null when `place_slug` is null. Covers changed boundaries
+      only; other reasons for a break stand in the place's answer.
   - name: place_break_reason_de
     type: text
     nullable: true

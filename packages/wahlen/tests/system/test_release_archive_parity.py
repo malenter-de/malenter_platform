@@ -117,6 +117,7 @@ def test_real_instance_release_gaps_direct_votes_and_notes_match_api(
     _PARITY.assert_gaps_api_matches_csv(release_dir, ars=cfg.area.ars)
     _PARITY.assert_direct_votes_api_matches_csv(release_dir, ars=cfg.area.ars)
     _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=cfg.area.ars)
+    _PARITY.assert_unit_place_comparability_matches_api(release_dir, ars=cfg.area.ars)
 
     # First-vote gaps carry contest='first_vote' rather than looking like whole-election gaps.
     with (release_dir / "gaps.csv").open(encoding="utf-8", newline="") as handle:
