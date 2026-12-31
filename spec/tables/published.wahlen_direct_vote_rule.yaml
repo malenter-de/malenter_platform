@@ -1,0 +1,52 @@
+table: published.wahlen_direct_vote_rule
+description: >-
+  One procedural step explaining how a municipal or state referendum comes
+  about, read from `votes.toml`.
+primary_key: [release_id, ars, rule_position, step_position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: rule_position
+    type: smallint
+    unit: position
+    description: 1-based order of the rule in `votes.toml`.
+  - name: step_position
+    type: smallint
+    unit: position
+    description: 1-based order of the step within the rule.
+  - name: level
+    type: text
+    description: Administrative level governed by the rule.
+    codes: [municipality, state]
+  - name: title_de
+    type: text
+    description: German heading of the rule.
+  - name: title_en
+    type: text
+    description: English heading of the rule.
+  - name: step_de
+    type: text
+    description: German text of this procedural step.
+  - name: step_en
+    type: text
+    description: English text of this procedural step.
+  - name: source_url
+    type: text
+    description: Official page or statute explaining the procedure.
+  - name: source_title_de
+    type: text
+    description: German title of the official source.
+  - name: source_title_en
+    type: text
+    description: English title of the official source.
+  - name: as_of
+    type: date
+    description: Date stated by the official source itself.
+  - name: checked_on
+    type: date
+    description: Calendar day a person last checked `source_url`.

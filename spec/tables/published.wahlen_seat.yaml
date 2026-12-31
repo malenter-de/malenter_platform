@@ -71,3 +71,7 @@ columns:
     nullable: true
     description: Seats held by men as printed; null when unstated.
     unit: seat
+  - name: source_url
+    type: text
+    nullable: true
+    description: Official election notice or council URL when seats were backfilled from `council.toml`; null when seats came from the election's own result file.

@@ -2274,6 +2274,151 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.wahlen_gap", "contest"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_gap (
+                        release_id, ars, position, kind, from_date, to_date,
+                        missing, note_de, note_en, contest
+                    ) VALUES (
+                        %s, '999990000001', 3, 'federal', '2020-01-01', '2020-01-01',
+                        'votes', 'Hinweis', 'Note', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote (
+                        release_id, ars, position, kind, scope, year, vote_date,
+                        title_de, title_en, question_note_de, question_note_en,
+                        outcome, note_de, note_en, source_url,
+                        source_title_de, source_title_en, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 1, %s, %s, 2020, %s,
+                        'Titel', 'Title', %s, %s,
+                        %s, 'Hinweis', 'Note', 'https://example.invalid',
+                        'Quelle', 'Source', %s
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        val,
+                        None
+                        if val == "petition"
+                        else ("state" if val == "state_referendum" else "municipality"),
+                        None if val == "petition" else "2020-01-01",
+                        None if val == "petition" else "Frage",
+                        None if val == "petition" else "Question",
+                        "inadmissible" if val == "petition" else "accepted",
+                        None if val == "petition" else "2026-12-25",
+                    ),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote", "scope"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote (
+                        release_id, ars, position, kind, scope, year, vote_date,
+                        title_de, title_en, question_note_de, question_note_en,
+                        outcome, note_de, note_en, source_url,
+                        source_title_de, source_title_en, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 2, %s, %s, 2020, '2020-01-01',
+                        'Titel', 'Title', 'Frage', 'Question',
+                        'accepted', 'Hinweis', 'Note', 'https://example.invalid',
+                        'Quelle', 'Source', '2026-12-25'
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        "state_referendum" if val == "state" else "municipal_referendum",
+                        val,
+                    ),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote", "outcome"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote (
+                        release_id, ars, position, kind, scope, year, vote_date,
+                        title_de, title_en, question_note_de, question_note_en,
+                        outcome, note_de, note_en, source_url,
+                        source_title_de, source_title_en, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 3, %s, %s, 2020, %s,
+                        'Titel', 'Title', %s, %s,
+                        %s, 'Hinweis', 'Note', 'https://example.invalid',
+                        'Quelle', 'Source', %s
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        "petition" if val == "inadmissible" else "municipal_referendum",
+                        None if val == "inadmissible" else "municipality",
+                        None if val == "inadmissible" else "2020-01-01",
+                        None if val == "inadmissible" else "Frage",
+                        None if val == "inadmissible" else "Question",
+                        val,
+                        None if val == "inadmissible" else "2026-12-25",
+                    ),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote_result", "area_level"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote_result (
+                        release_id, ars, direct_vote_position, result_position,
+                        area_level, area_name_de, area_name_en,
+                        source_url, source_title_de, source_title_en, source_ref
+                    ) VALUES (
+                        %s, '999990000001', 1, 1,
+                        %s, 'Gebiet', 'Area',
+                        'https://example.invalid', 'Quelle', 'Source', 'S. 1'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote_rule", "level"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote_rule (
+                        release_id, ars, rule_position, step_position,
+                        level, title_de, title_en, step_de, step_en,
+                        source_url, source_title_de, source_title_en,
+                        as_of, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 1, 1,
+                        %s, 'Regel', 'Rule', 'Schritt', 'Step',
+                        'https://example.invalid', 'Quelle', 'Source',
+                        '2025-01-01', '2026-12-25'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_council_elsewhere", "level"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_council_elsewhere (
+                        release_id, ars, level, title_de, title_en, url
+                    ) VALUES (
+                        %s, '999990000001', %s, 'Gremium', 'Body', 'https://example.invalid'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.wahlen_date", "kind"): lambda c, val: (
                 c.execute(
                     """

@@ -1,0 +1,61 @@
+table: published.wahlen_council_earlier
+description: >-
+  One political group's seats in an earlier municipal council term, matching
+  `council.json` (`earlier[]`), including terms declared only in `council.toml`.
+primary_key: [release_id, ars, election_slug, group_position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: election_slug
+    type: text
+    description: Election slug of the earlier municipal council term.
+  - name: election_date
+    type: date
+    description: Calendar day of that municipal council election.
+  - name: group_position
+    type: smallint
+    unit: position
+    description: 1-based display order of the group within that council term.
+  - name: regular_seats
+    type: smallint
+    unit: seat
+    nullable: true
+    description: Regular statutory seats of the council as printed; null when unstated.
+  - name: total_seats
+    type: smallint
+    unit: seat
+    description: Total seats awarded in that council term.
+  - name: group_name
+    type: text
+    description: Political group name as printed or recorded.
+  - name: party_key
+    type: text
+    nullable: true
+    description: Stable party or voter-group key; null for unseparated sum groups.
+  - name: seats
+    type: smallint
+    unit: seat
+    description: Total seats won by this group.
+  - name: direct_seats
+    type: smallint
+    unit: seat
+    nullable: true
+    description: Direct ward seats won by this group; null when unstated.
+  - name: women
+    type: smallint
+    unit: seat
+    nullable: true
+    description: Seats held by women as printed; null when unstated.
+  - name: men
+    type: smallint
+    unit: seat
+    nullable: true
+    description: Seats held by men as printed; null when unstated.
+  - name: source_url
+    type: text
+    description: Official election notice or result publication URL backing this council term.

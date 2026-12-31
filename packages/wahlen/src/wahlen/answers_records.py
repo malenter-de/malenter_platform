@@ -128,18 +128,9 @@ def _seat_source_url(pe: PreparedElection) -> str:
     return pe.election.sources[0].official_url
 
 
-def build_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
-    """Build ``getCouncil`` (``/v1/elections/{ars}/council``)."""
-    area = data.require_area(ars)
-    if data.council is None:
-        raise ProblemError(
-            code="no_council",
-            title="No council record",
-            detail=f"No council.toml record exists for area {ars!r}.",
-        )
-    council = data.council
-
-    ordered_changes = [
+def ordered_council_changes(council: Any) -> list[Any]:
+    """Return ``council.changes`` newest first with undated entries last."""
+    return [
         item
         for _, item in sorted(
             enumerate(council.changes),
@@ -151,6 +142,12 @@ def build_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
         )
     ]
 
+
+def ordered_council_earlier(data: PreparedWahlenData) -> list[EarlierCouncil]:
+    """Return all earlier councils merged from ``council.toml`` and loaded elections, newest first."""
+    if data.council is None:
+        return []
+    council = data.council
     current_pe = data.elections_by_slug.get(council.election)
     current_date = None if current_pe is None else current_pe.election.election_date
     earlier_by_slug: dict[str, EarlierCouncil] = {item.election: item for item in council.earlier}
@@ -167,14 +164,33 @@ def build_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
             source_url=_seat_source_url(pe),
             seats=pe.seats,
         )
-    ordered_earlier = sorted(
+    return sorted(
         earlier_by_slug.values(),
         key=lambda item: (-item.election_date.toordinal(), item.election),
     )
-    ordered_elsewhere = sorted(
+
+
+def ordered_council_elsewhere(council: Any) -> list[Any]:
+    """Return ``council.elsewhere`` in display level order."""
+    return sorted(
         council.elsewhere,
         key=lambda item: (ELSEWHERE_LEVEL_ORDER.get(item.level, 99), item.level),
     )
+
+
+def build_council(data: PreparedWahlenData, ars: str) -> dict[str, Any]:
+    """Build ``getCouncil`` (``/v1/elections/{ars}/council``)."""
+    area = data.require_area(ars)
+    if data.council is None:
+        raise ProblemError(
+            code="no_council",
+            title="No council record",
+            detail=f"No council.toml record exists for area {ars!r}.",
+        )
+    council = data.council
+    ordered_changes = ordered_council_changes(council)
+    ordered_earlier = ordered_council_earlier(data)
+    ordered_elsewhere = ordered_council_elsewhere(council)
 
     payload: dict[str, Any] = {
         "release": data.release.to_dict(),
@@ -272,6 +288,33 @@ def _serialize_direct_vote(vote: DirectVote) -> dict[str, Any]:
     }
 
 
+def ordered_direct_votes(votes: DirectVotesConfig) -> list[DirectVote]:
+    """Return ``votes.votes`` newest first, matching ``getDirectVotes``."""
+    return [
+        item
+        for _, item in sorted(
+            enumerate(votes.votes),
+            key=lambda pair: (-pair[1].vote_date.toordinal(), pair[1].kind, pair[0]),
+        )
+    ]
+
+
+def ordered_direct_vote_petitions(votes: DirectVotesConfig) -> list[Any]:
+    """Return ``votes.petitions`` newest first, matching ``getDirectVotes``."""
+    return [
+        item
+        for _, item in sorted(
+            enumerate(votes.petitions),
+            key=lambda pair: (
+                -pair[1].year,
+                0 if pair[1].petition_date is not None else 1,
+                -(pair[1].petition_date.toordinal() if pair[1].petition_date is not None else 0),
+                pair[0],
+            ),
+        )
+    ]
+
+
 def build_direct_votes(
     data: PreparedWahlenData,
     ars: str,
@@ -287,25 +330,8 @@ def build_direct_votes(
         )
     validate_votes_against_gaps(votes, data.gaps)
 
-    ordered_votes = [
-        item
-        for _, item in sorted(
-            enumerate(votes.votes),
-            key=lambda pair: (-pair[1].vote_date.toordinal(), pair[1].kind, pair[0]),
-        )
-    ]
-    ordered_petitions = [
-        item
-        for _, item in sorted(
-            enumerate(votes.petitions),
-            key=lambda pair: (
-                -pair[1].year,
-                0 if pair[1].petition_date is not None else 1,
-                -(pair[1].petition_date.toordinal() if pair[1].petition_date is not None else 0),
-                pair[0],
-            ),
-        )
-    ]
+    ordered_votes = ordered_direct_votes(votes)
+    ordered_petitions = ordered_direct_vote_petitions(votes)
 
     return {
         "release": data.release.to_dict(),

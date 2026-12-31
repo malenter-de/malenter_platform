@@ -76,3 +76,11 @@ columns:
   - name: sha256
     type: char(64)
     description: SHA-256 hex digest of the source file summed.
+  - name: reason_de
+    type: text
+    nullable: true
+    description: Optional German note explaining an alliance sum or comparability caveat for this reference area; null when none applies.
+  - name: reason_en
+    type: text
+    nullable: true
+    description: Optional English note explaining an alliance sum or comparability caveat for this reference area; null when none applies.

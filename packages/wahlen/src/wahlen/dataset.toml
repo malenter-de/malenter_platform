@@ -36,8 +36,9 @@ note_args = ["--note", "{note}"]
 
 # sources.csv carries load_version (resets to 1 on an empty-database rebuild)
 # and dates.csv omits elections due by the release date (depends on the day),
-# so both are excluded from byte-for-byte rebuild comparison; all other ten CSVs
-# are compared strictly.
+# so both are excluded from byte-for-byte rebuild comparison; all other core CSVs
+# are compared strictly, and newer release tables are compared whenever present
+# in the baseline release.
 [compare]
 required = [
   "elections.csv",
@@ -50,6 +51,19 @@ required = [
   "gaps.csv",
   "council.csv",
   "checks.csv",
+]
+when_in_baseline = [
+  "reference_turnout.csv",
+  "references.csv",
+  "direct_votes.csv",
+  "direct_vote_options.csv",
+  "direct_vote_results.csv",
+  "direct_vote_counts.csv",
+  "direct_vote_rules.csv",
+  "council_earlier.csv",
+  "council_changes.csv",
+  "council_elsewhere.csv",
+  "election_notes.csv",
 ]
 
 [[test_archives]]

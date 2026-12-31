@@ -281,9 +281,23 @@ def build_gap_rows(
     gaps: Sequence[GapDef],
 ) -> list[tuple[Any, ...]]:
     """Build deterministic ``published.wahlen_gap`` insert rows from checked ``gaps.toml``."""
-    ordered = sorted(gaps, key=lambda g: (g.from_date, g.kind, g.to_date, g.missing, g.note.de))
+    ordered = sorted(
+        gaps,
+        key=lambda g: (g.from_date, g.kind, g.to_date, g.missing, g.contest or "", g.note.de),
+    )
     return [
-        (release_id, ars, idx, g.kind, g.from_date, g.to_date, g.missing, g.note.de, g.note.en)
+        (
+            release_id,
+            ars,
+            idx,
+            g.kind,
+            g.from_date,
+            g.to_date,
+            g.missing,
+            g.note.de,
+            g.note.en,
+            g.contest,
+        )
         for idx, g in enumerate(ordered, start=1)
     ]
 
@@ -404,6 +418,8 @@ def build_reference_rows(
                         rc.turnout["valid"],
                         ref.source_id,
                         ref.sha256,
+                        None if ref.reason is None else ref.reason.de,
+                        None if ref.reason is None else ref.reason.en,
                     )
                 )
                 for idx, opt in enumerate(rc.options, start=1):
@@ -432,7 +448,7 @@ def build_council_backfilled_seat_rows(
     active_options: Sequence[Sequence[Any]],
     existing_seat_slugs: frozenset[str],
 ) -> list[tuple[Any, ...]]:
-    """Build ``published.wahlen_seat`` rows for elections whose seats came from ``council.toml``."""
+    """Build ``published.wahlen_seat`` rows for seats supplied by a second source or ``council.toml``."""
     opt_positions_by_slug: dict[str, dict[tuple[str, int], set[int]]] = {}
     for r in active_options:
         slug, c_kind, c_pos, opt_pos = str(r[1]), str(r[2]), int(r[3]), int(r[7])
@@ -441,7 +457,7 @@ def build_council_backfilled_seat_rows(
     rows: list[tuple[Any, ...]] = []
     for pe in prepared_data.elections:
         slug = pe.election.slug
-        if pe.seats is None or slug in existing_seat_slugs or pe.seats.source_url is None:
+        if pe.seats is None or slug in existing_seat_slugs:
             continue
         lead_agg = next((c for c in pe.result_contests if c.leads), None)
         if lead_agg is None:
@@ -501,6 +517,7 @@ def build_council_backfilled_seat_rows(
                     group.direct_seats,
                     group.women,
                     group.men,
+                    pe.seats.source_url,
                 )
             )
     return rows

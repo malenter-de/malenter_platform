@@ -50,6 +50,19 @@ PUBLISHED_WAHLEN_TABLES = (
     "wahlen_source",
     "wahlen_check",
 )
+OPTIONAL_PUBLISHED_WAHLEN_TABLES = (
+    "wahlen_reference_turnout",
+    "wahlen_reference",
+    "wahlen_direct_vote",
+    "wahlen_direct_vote_option",
+    "wahlen_direct_vote_result",
+    "wahlen_direct_vote_count",
+    "wahlen_direct_vote_rule",
+    "wahlen_council_earlier",
+    "wahlen_council_change",
+    "wahlen_council_elsewhere",
+    "wahlen_election_note",
+)
 
 
 def _load_helper(name: str, filename: str) -> Any:
@@ -103,7 +116,7 @@ def test_db_release_invented_municipality_full_folder_and_api_equals_file_freeze
         assert res.out_dir == out_root / "wahlen" / "2026-12-26.1"
         release_dir = res.out_dir
 
-        # Role contract: malenter_api reads all 12 tables; malenter_loader is refused.
+        # Role contract: malenter_api reads all published wahlen tables; malenter_loader is refused.
         with conn.transaction(), conn.cursor() as cur:
             cur.execute("SET LOCAL ROLE malenter_api")
             for tbl in PUBLISHED_WAHLEN_TABLES:
@@ -112,6 +125,12 @@ def test_db_release_invented_municipality_full_folder_and_api_equals_file_freeze
                     (res.release_id,),
                 ).fetchone()
                 assert row is not None and int(row[0]) >= 1
+            for tbl in OPTIONAL_PUBLISHED_WAHLEN_TABLES:
+                row = cur.execute(
+                    f"SELECT count(*) FROM published.{tbl} WHERE release_id = %s",
+                    (res.release_id,),
+                ).fetchone()
+                assert row is not None and int(row[0]) >= 0
         with (
             pytest.raises(psycopg.errors.InsufficientPrivilege),
             conn.transaction(),

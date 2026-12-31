@@ -1,0 +1,27 @@
+table: published.wahlen_election_note
+description: >-
+  One reader-facing bilingual note shown on an election answer
+  (`ElectionDetail.notes[]`), covering scope, statutory rules, contest
+  continuations and source or comparability caveats.
+primary_key: [release_id, ars, election_slug, position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: election_slug
+    type: text
+    description: Election slug matching `published.wahlen_election.slug`.
+  - name: position
+    type: smallint
+    unit: position
+    description: 1-based order of the note matching `ElectionDetail.notes[]`.
+  - name: note_de
+    type: text
+    description: German text of the reader-facing note.
+  - name: note_en
+    type: text
+    description: English text of the reader-facing note.
