@@ -297,3 +297,68 @@ def test_parity_checks_fail_when_any_gap_direct_vote_note_or_seat_field_is_dropp
     with pytest.raises(AssertionError):
         _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=ars)
     seats_csv.write_text(orig_seats, encoding="utf-8")
+
+
+def test_parity_checks_catch_blanked_positions_keys_and_unexpected_earlier_keys(
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """Blanking order/key columns or adding an unknown key in council.json earlier[] fails parity."""
+    conn = FakeWahlenReleaseConn()
+    _FIX.prepare_and_load_rich_parity_instance(conn, invented_municipality)
+    res = release(
+        conn,
+        load_instance(invented_municipality.instance_dir),
+        released_by="parity-test",
+        out_dir=tmp_path / "rel",
+        released_at=_TS,
+    )
+    assert res.out_dir is not None
+    release_dir = res.out_dir
+    ars = invented_municipality.ars
+
+    def _blank_col(csv_name: str, col: str, check_fn: Any) -> None:
+        path = release_dir / csv_name
+        orig = path.read_text(encoding="utf-8")
+        rows = _read_csv(path)
+        assert rows, f"{csv_name} unexpectedly empty"
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerow({**rows[0], col: ""})
+            writer.writerows(rows[1:])
+        try:
+            with pytest.raises((AssertionError, ValueError)):
+                check_fn(release_dir, ars=ars)
+        finally:
+            path.write_text(orig, encoding="utf-8")
+
+    _blank_col(
+        "direct_vote_rules.csv", "step_position", _PARITY.assert_direct_votes_api_matches_csv
+    )
+    for csv_name, col in (
+        ("council_earlier.csv", "group_position"),
+        ("council_earlier.csv", "ars"),
+        ("council_changes.csv", "position"),
+        ("council_changes.csv", "election_slug"),
+        ("council_changes.csv", "ars"),
+        ("council_elsewhere.csv", "ars"),
+        ("election_notes.csv", "position"),
+        ("election_notes.csv", "ars"),
+    ):
+        _blank_col(csv_name, col, _PARITY.assert_council_and_notes_api_matches_csv)
+
+    council_json = release_dir / "api" / "v1" / "elections" / ars / "council.json"
+    orig_council = council_json.read_text(encoding="utf-8")
+    for mutate in (
+        lambda d: d["earlier"][0].__setitem__("extra_field", True),
+        lambda d: d["earlier"][0]["seats"]["groups"][0].__setitem__("extra_field", True),
+    ):
+        doc = json.loads(orig_council)
+        mutate(doc)
+        council_json.write_text(json.dumps(doc), encoding="utf-8")
+        try:
+            with pytest.raises(AssertionError):
+                _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=ars)
+        finally:
+            council_json.write_text(orig_council, encoding="utf-8")
