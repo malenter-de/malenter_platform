@@ -152,6 +152,18 @@ def statistische_bibliothek_archive() -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def bundeswahlleiterin_laender_archive() -> Path:
+    """Return the path to the archived BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER folder, or skip."""
+    raw = os.environ.get("ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE")
+    if not raw:
+        pytest.skip("ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE is not set")
+    path = Path(raw).expanduser()
+    if not path.is_dir():
+        pytest.skip(f"ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE does not exist: {path}")
+    return path
+
+
 def write_zip(path: Path, members: dict[str, bytes]) -> Path:
     """Write an in-memory mapping of ``member_name -> bytes`` into a ZIP file."""
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:

@@ -98,7 +98,7 @@ def test_every_builtin_format_declares_valid_callable_and_matching_options() -> 
 
 def test_registry_lookup_helpers_and_dynamic_registration() -> None:
     """Formats can be looked up by kind, registered dynamically, and cleaned up."""
-    assert {s.name for s in formats_for_file_kind("zip")} == {"federal_zip"}
+    assert {s.name for s in formats_for_file_kind("zip")} == {"federal_zip", "federal_kerg_zip"}
     assert {s.name for s in formats_for_file_kind("xlsx")} == {"state_workbook", "municipal_table"}
     assert {s.name for s in formats_for_file_kind("html")} == {"pcwahl_html", "html_table"}
 

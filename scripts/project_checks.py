@@ -3185,6 +3185,7 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
         "packages/finanzstatistik/src/finanzstatistik/wegweiser_reader.py",
         "packages/election_files/src/election_files/excel_io.py",
         "packages/election_files/src/election_files/federal.py",
+        "packages/election_files/src/election_files/federal_kerg.py",
         "packages/election_files/src/election_files/federal_totals.py",
         "packages/election_files/src/election_files/html_grid.py",
         "packages/election_files/src/election_files/html_table.py",

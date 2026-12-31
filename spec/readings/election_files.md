@@ -24,6 +24,7 @@ point.
 | Format | File kinds | Reader | Options | Companion | Area totals |
 |---|---|---|---|---|---|
 | `federal_zip` | `zip` | `election_files.federal:read_federal_zip` | `key`, `max_member_bytes`, `publisher_url` | no | `election_files.federal_totals:total_federal_zip` (`country`) |
+| `federal_kerg_zip` | `zip` | `election_files.federal_kerg:read_federal_kerg_zip` | `encoding`, `key`, `max_member_bytes`, `member`, `publisher_url` | no (`member` required) | `election_files.federal_kerg:total_federal_kerg_zip` (`country`) |
 | `state_workbook` | `xls`, `xlsx` | `election_files.state_workbook:read_state_workbook` | `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | no | `election_files.state_workbook_totals:total_state_workbook` (`state`) |
 | `municipal_table` | `xls`, `xlsx` | `election_files.municipal_table:read_municipal_table` | `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | no | no |
 | `wahlen_sh_csv` | `csv` | `election_files.wahlen_sh_csv:read_wahlen_sh_csv` | `companion_map`, `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | `xlsx` (`election_files.wahlen_sh_companion:read_companion_xlsx`) | `election_files.wahlen_sh_totals:total_wahlen_sh_csv` (`state`) |

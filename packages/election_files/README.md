@@ -18,7 +18,11 @@ uv run --locked python -m wahlen read <file> [--format <name>] --key <official-k
 
 Supported input formats via `python -m wahlen read`:
 
-- `.zip`: Bundeswahlleiterin polling-district archives (Bundestag and Europe).
+- `.zip`: Bundeswahlleiterin polling-district archives (Bundestag and Europe,
+  `federal_zip`) and Bundeswahlleiterin multi-election final-result archives
+  (`btw_kerg.zip` / `ew_kerg.zip`, `federal_kerg_zip`, reading one declared CSV
+  member for one area key such as `999` with strict encoding/umlaut, header,
+  `Vorperiode` and option-sum checks).
 - `.xls` / `.xlsx`: statistical-office district workbooks (headed with letter
   codes `A1`, `B2a`, `D1`, … or uncoded option columns after `D`, and
   SHA-256-registered historical headerless files), municipality-per-row

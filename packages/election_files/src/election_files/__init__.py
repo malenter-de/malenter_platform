@@ -24,6 +24,7 @@ from election_files.codec import (
 )
 from election_files.dispatch import read_election_file
 from election_files.federal import read_federal_zip
+from election_files.federal_kerg import read_federal_kerg_zip, total_federal_kerg_zip
 from election_files.federal_totals import total_federal_zip
 from election_files.headerless import HeaderlessColumn, HeaderlessLayout, load_headerless_layouts
 from election_files.html_table import read_html_table
@@ -137,6 +138,7 @@ __all__ = [
     "is_report_transcription_json",
     "load_headerless_layouts",
     "read_election_file",
+    "read_federal_kerg_zip",
     "read_federal_zip",
     "read_html_table",
     "read_municipal_table",
@@ -154,6 +156,7 @@ __all__ = [
     "register_format",
     "registered_format",
     "registered_format_names",
+    "total_federal_kerg_zip",
     "total_federal_zip",
     "total_report_transcription",
     "total_state_workbook",

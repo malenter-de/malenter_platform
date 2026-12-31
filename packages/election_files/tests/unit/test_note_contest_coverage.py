@@ -13,6 +13,7 @@ from openpyxl import Workbook
 from election_files import (
     ReadingNote,
     all_formats,
+    read_federal_kerg_zip,
     read_federal_zip,
     read_html_table,
     read_municipal_table,
@@ -22,6 +23,7 @@ from election_files import (
     read_report_transcription,
     read_state_workbook,
     read_wahlen_sh_csv,
+    total_federal_kerg_zip,
     total_federal_zip,
     total_report_transcription,
     total_state_workbook,
@@ -481,6 +483,25 @@ def test_every_registered_reader_and_totals_reader_populates_named_contest(
         rep_path, key="910110001001"
     ).notes
     totals_notes["report_transcription"] = total_report_transcription(rep_path).notes
+
+    # federal_kerg_zip + total_federal_kerg_zip
+    kerg_zip = tmp_path / "kerg_check.zip"
+    _write_zip(
+        kerg_zip,
+        "ew1984_kerg.csv",
+        (
+            "# Der Bundeswahlleiter;\n"
+            "# Endgültiges Ergebnis der Europawahl 1984 am 17. Juni 1984;\n"
+            "Nr;Gebiet;gehört zu;Wahlberechtigte;Wähler;Ungültige;Gültige;CDU;SPD;\n"
+            "999;Bundesgebiet ohne Berlin;;100;50;2;47;27;20;\n"
+        ),
+    )
+    reader_notes["federal_kerg_zip"] = read_federal_kerg_zip(
+        kerg_zip, member="ew1984_kerg.csv"
+    ).notes
+    totals_notes["federal_kerg_zip"] = total_federal_kerg_zip(
+        kerg_zip, member="ew1984_kerg.csv"
+    ).notes
 
     registered_readers = {spec.name for spec in all_formats()}
     registered_totals = {spec.name for spec in all_formats() if spec.totals_reader is not None}

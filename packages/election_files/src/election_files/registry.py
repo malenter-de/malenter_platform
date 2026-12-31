@@ -59,6 +59,8 @@ class FormatSpec:
             memory and output limits.
         allow_shared_source_file: Whether multiple election declarations may
             share one archived source file path.
+        needs_member: Whether the source declaration must name an archive
+            member (such as one CSV inside a multi-election ZIP archive).
         extra_ro_binds: Extra read-only directories exposed to the sandbox
             worker when the reader module lives outside installed packages
             (used for test-registered formats).
@@ -81,6 +83,7 @@ class FormatSpec:
     accepts_default_area_name: bool = False
     large_unkeyed: bool = False
     allow_shared_source_file: bool = False
+    needs_member: bool = False
     extra_ro_binds: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
@@ -139,6 +142,19 @@ BUILTIN_FORMATS: tuple[FormatSpec, ...] = (
         totals_options=frozenset({"area_key_prefix", "publisher_url", "max_member_bytes"}),
         totals_area_levels=("country",),
         large_unkeyed=True,
+    ),
+    FormatSpec(
+        name="federal_kerg_zip",
+        file_kinds=("zip",),
+        reader="election_files.federal_kerg:read_federal_kerg_zip",
+        options=frozenset({"member", "key", "encoding", "publisher_url", "max_member_bytes"}),
+        needs_member=True,
+        totals_reader="election_files.federal_kerg:total_federal_kerg_zip",
+        totals_options=frozenset(
+            {"member", "area_key", "encoding", "publisher_url", "max_member_bytes"}
+        ),
+        totals_area_levels=("country",),
+        allow_shared_source_file=True,
     ),
     FormatSpec(
         name="state_workbook",
