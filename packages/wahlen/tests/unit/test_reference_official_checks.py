@@ -10,6 +10,7 @@ import pytest
 from election_files import ContestKind, ElectionKind
 from wahlen._freeze_refs import merge_election_references
 from wahlen.checks import run_election_checks
+from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.model import (
     BilingualText,
     ContestRow,
@@ -226,3 +227,63 @@ def test_official_reference_source_does_not_deny_official_total() -> None:
     )
     ref_chk: Any = next((c for c in checks if c.name == "reference_official_total"), None)
     assert ref_chk is None
+
+
+def test_uncompared_official_contest_reports_partial_and_names_contest() -> None:
+    """When the official table has a contest absent from the summed reference, report ``partial``."""
+    summed = _make_ref(
+        source_key="wbz-btw-1987",
+        filename="btw87_wbz.zip",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        contests=(("second_vote", 1000, 800, 10, 790, {"ALP": 450, "BVP": 340}),),
+    )
+    official = _make_ref(
+        source_key="kerg-btw-1987",
+        filename="btw_kerg.zip:btw1987_kerg.csv",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        contests=(
+            ("first_vote", 1000, 800, 12, 788, {"ALP": 440, "BVP": 348}),
+            ("second_vote", 1000, 800, 10, 790, {"ALP": 450, "BVP": 340}),
+        ),
+    )
+
+    outcome = evaluate_reference_official_totals(
+        (summed,),
+        party_registry=_registry(),
+        official_totals={},
+        official_references=(official,),
+    )
+    assert outcome is not None
+    assert outcome.passed is True
+    assert outcome.status == "partial"
+    assert outcome.note is not None and "first_vote" in outcome.note
+    assert outcome.reason is not None
+    assert "Erststimmen" in outcome.reason.de
+    assert "first vote" in outcome.reason.en
+
+    # When the shared contest also differs, the uncompared official contest is still named.
+    official_diff = _make_ref(
+        source_key="kerg-btw-1987",
+        filename="btw_kerg.zip:btw1987_kerg.csv",
+        election_kind="federal",
+        election_date=date(1987, 1, 25),
+        contests=(
+            ("first_vote", 1000, 800, 12, 788, {"ALP": 440, "BVP": 348}),
+            ("second_vote", 1000, 800, 10, 790, {"ALP": 455, "BVP": 335}),
+        ),
+    )
+    failed = evaluate_reference_official_totals(
+        (summed,),
+        party_registry=_registry(),
+        official_totals={},
+        official_references=(official_diff,),
+    )
+    assert failed is not None
+    assert failed.passed is False
+    assert failed.status == "failed"
+    assert failed.note is not None and "first_vote" in failed.note
+    assert failed.reason is not None
+    assert "Erststimmen" in failed.reason.de
+    assert "first vote" in failed.reason.en
