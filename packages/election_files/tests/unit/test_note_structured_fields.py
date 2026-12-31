@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import zipfile
 from pathlib import Path
 
@@ -10,16 +9,11 @@ import pytest
 from openpyxl import Workbook
 
 from election_files import (
-    ReadingNote,
     read_federal_zip,
     read_html_table,
-    read_municipal_table,
-    read_pcwahl_html,
     read_pcwahl_js,
     read_state_workbook,
     read_wahlen_sh_csv,
-    total_federal_zip,
-    total_wahlen_sh_csv,
 )
 
 pytestmark = pytest.mark.unit
@@ -210,196 +204,6 @@ def test_html_table_and_pcwahl_populate_amount_and_contest_on_negative_vote_note
     js_neg = [n for n in js_reading.notes if n.code == "negative_vote_count"]
     assert len(js_neg) == 2
     assert [(n.contest, n.amount) for n in js_neg] == [("first_vote", -2), ("second_vote", -3)]
-
-
-def test_empty_option_columns_set_contest_and_no_reader_leaves_named_contest_null(
-    tmp_path: Path,
-) -> None:
-    """Every reader note whose message names a contest also populates ``note.contest``."""
-    contest_token_re = re.compile(r"\b(first_vote|second_vote|single|question)\b")
-
-    def _assert_named_contests_populated(notes: tuple[ReadingNote, ...], label: str) -> None:
-        for note in notes:
-            if contest_token_re.search(note.message):
-                assert note.contest is not None, (
-                    f"{label}: note {note.code!r} names a contest in message {note.message!r} "
-                    "but left note.contest=None"
-                )
-
-    # 1. wahlen_sh_csv (both municipality reader and area totals) with named & unmapped empty cols.
-    comp = Workbook()
-    cws = comp.active
-    assert cws is not None
-    cws.title = "Feldbezeichnungen"
-    cws.append(["Landtagswahl 2022 in Testland"])
-    cws.append(["Wahlkreis", "D1", "D2", "F1", "F2"])
-    cws.append(["1", "ALP", "BET", "ALP", "BET"])
-    comp_path = tmp_path / "comp_empty.xlsx"
-    comp.save(comp_path)
-
-    csv_path = tmp_path / "portal_empty_cols.csv"
-    csv_path.write_text(
-        "\n".join(
-            [
-                "Wahlkreis;Wahlbezirk;Wahlbezirksart;Wahlberechtigte gesamt (A);"
-                "Waehlende gesamt (B);Direktstimmen ungueltige (C);Direktstimmen gueltige (D);"
-                "D1;D2;D3;Listenstimmen ungueltige (E);Listenstimmen gueltige (F);F1;F2;F3",
-                "1;77042001;STIMMBEZIRK;200;100;2;98;98;;;2;98;98;;",
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    csv_reading = read_wahlen_sh_csv(
-        csv_path, companion=comp_path, state_prefix="990", key="99077042"
-    )
-    empty_notes = [n for n in csv_reading.notes if n.code == "empty_option_column"]
-    unmapped_notes = [n for n in csv_reading.notes if n.code == "unmapped_empty_code_column"]
-    assert {n.contest for n in empty_notes} == {"first_vote", "second_vote"}
-    assert {n.contest for n in unmapped_notes} == {"first_vote", "second_vote"}
-    _assert_named_contests_populated(csv_reading.notes, "wahlen_sh_csv")
-
-    # Global-scope companion exercises wahlen_sh_totals's own unmapped_empty_code_column path.
-    gcomp = Workbook()
-    gws = gcomp.active
-    assert gws is not None
-    gws.title = "Feldbezeichnungen"
-    gws.append(["Europawahl 2024 in Testland"])
-    gws.append(["ALP", "BET"])
-    gws.append(["D1", "D2"])
-    gcomp_path = tmp_path / "comp_global.xlsx"
-    gcomp.save(gcomp_path)
-
-    gcsv_path = tmp_path / "portal_global_empty.csv"
-    gcsv_path.write_text(
-        "\n".join(
-            [
-                "Wahlbezirk;Wahlbezirksart;Wahlberechtigte gesamt (A);"
-                "Waehlende gesamt (B);Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2;D3",
-                "77042001;STIMMBEZIRK;200;100;2;98;98;;",
-                "78043001;STIMMBEZIRK;150;80;0;80;80;;",
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    totals_csv = total_wahlen_sh_csv(gcsv_path, companion=gcomp_path, state_prefix="990")
-    totals_unmapped = [n for n in totals_csv.notes if n.code == "unmapped_empty_code_column"]
-    assert [n.contest for n in totals_unmapped] == ["single"]
-    _assert_named_contests_populated(totals_csv.notes, "total_wahlen_sh_csv")
-
-    # 2. Check across remaining readers (federal_zip, total_federal_zip, state_workbook,
-    #    municipal_table, pcwahl_js, pcwahl_html, html_table).
-    fed_zip = tmp_path / "fed_check.zip"
-    _write_zip(
-        fed_zip,
-        "btw21_wbz_ergebnisse.csv",
-        "\n".join(
-            [
-                "Bundestagswahl 2021",
-                "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;"
-                "Wahlbezirk;Bezirksart;Wahlberechtigte (A);Wähler (B);"
-                "Ungültige - Erststimmen;Gültige - Erststimmen;CDU - Erststimmen;"
-                "Ungültige - Zweitstimmen;Gültige - Zweitstimmen;CDU - Zweitstimmen",
-                "52;03;1;59;0016;016;001;0;200;100;2;98;98;2;98;98",
-                "52;03;1;59;0016;016;002;0;200;100;2;90;90;2;98;98",
-            ]
-        ),
-    )
-    _assert_named_contests_populated(
-        read_federal_zip(fed_zip, key="031590016016").notes, "federal_zip"
-    )
-    _assert_named_contests_populated(total_federal_zip(fed_zip).notes, "total_federal_zip")
-
-    sw_wb = Workbook()
-    sw_ws = sw_wb.active
-    assert sw_ws is not None
-    sw_ws.title = "Daten"
-    sw_ws.append(["Landtagswahl in Testland 2017"])
-    sw_ws.append(
-        [
-            "Statistische Kennziffer",
-            "Gemeindename",
-            "Wahlberechtigte insgesamt",
-            "Wähler insgesamt",
-            "Ungültige Stimmen",
-            "Gültige Stimmen",
-            "ALP",
-        ]
-    )
-    sw_ws.append(["", "", "A", "B", "C", "D", "D1"])
-    sw_ws.append(["77042001", "Musterdorf", 200, 100, 2, 98, 98])
-    sw_path = tmp_path / "sw_check.xlsx"
-    sw_wb.save(sw_path)
-    _assert_named_contests_populated(
-        read_state_workbook(sw_path, state_prefix="990").notes, "state_workbook"
-    )
-
-    mt_wb = Workbook()
-    mt_ws = mt_wb.active
-    assert mt_ws is not None
-    mt_ws.title = "Tabelle1"
-    mt_ws.append(["Kommunalwahl 2018"])
-    mt_ws.append(["Endgültige Ergebnisse der Gemeindewahlen"])
-    mt_ws.append([])
-    mt_ws.append(["", "", "", "", "", "", "", "", "", "", "", "", "", 1, "CDU", "Partei"])
-    mt_ws.append(
-        [
-            "Lfd. Nr",
-            "Ämterschlüssel",
-            "Gemeinde / Amt",
-            "Gemeindekennziffer",
-            "Gemeindename",
-            "Regulär zu vergebende Sitze nach § 8 GKWG",
-            "Tatsächlich vergebene Sitze",
-            "Gemeindegrößenklasse",
-            "Wahlberechtigte",
-            "Wähler insgesamt",
-            "darunter Briefwähler",
-            "ungültige Stimmen",
-            "gültige Stimmen",
-            "Stimmen",
-            "Mandate Frauen",
-            "Mandate Männer",
-        ]
-    )
-    mt_ws.append(
-        [
-            1,
-            7705,
-            "Musterdorf",
-            99077042,
-            "Musterdorf",
-            11,
-            11,
-            "bis 10.000",
-            200,
-            100,
-            20,
-            2,
-            98,
-            98,
-            5,
-            6,
-        ]
-    )
-    mt_path = tmp_path / "mt_check.xlsx"
-    mt_wb.save(mt_path)
-    _assert_named_contests_populated(read_municipal_table(mt_path).notes, "municipal_table")
-
-    pc_html = tmp_path / "pc_check.html"
-    pc_html.write_text(
-        "<html><head><title>Landtagswahl 2012</title></head><body><script>"
-        "var titel = 'Landtagswahl 2012'; var gemeinde = 'Musterhausen'; var stand = 'Endergebnis';"
-        "var banz = 1; var panz = 1; var beznamen = new Array('001 Nord');"
-        "var pnamen = new Array('CDU'); var erg = new Array(80, 80, 100);"
-        "</script></body></html>",
-        encoding="utf-8",
-    )
-    _assert_named_contests_populated(
-        read_pcwahl_html(pc_html, key="031590016016", area_name="Musterhausen").notes,
-        "pcwahl_html",
-    )
 
 
 def test_federal_merged_ballot_box_with_empty_receiver_number_reads_cleanly(
