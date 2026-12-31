@@ -103,6 +103,7 @@ export const findingsEn: FindingsCopy = {
 		hintTapPartyOneArea: "Tap a party for its line alongside {area}.",
 		hintTapPartyManyAreas: "Tap a party for its line alongside {areas}.",
 		hintTapPartyOnly: "Tap a party to highlight its line.",
+		referenceAreaUntil: "Up to {year}, the “{area}” line stands for: {period}.",
 		hintTapLineOneArea: "Tap an election kind for its line alongside {area}.",
 		hintTapLineManyAreas: "Tap an election kind for its line alongside {areas}.",
 		hintTapLineOnly: "Tap an election kind to highlight its line.",

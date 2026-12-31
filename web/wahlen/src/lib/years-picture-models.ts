@@ -24,6 +24,7 @@ import type {
 import type { MarkerShape } from "./chart-types.ts";
 import { formatSharePercent, formatSignedDecimal, isoYear } from "./format.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
+import { referenceAreaPeriodNotes } from "./reference-area-periods.ts";
 import { electionPath, historyYearToken, pointsWithContest, seriesContestNotes } from "./routes.ts";
 import { joinList } from "./sentence-format.ts";
 import { buildSeriesFindingsSentences } from "./series-finding-sentences.ts";
@@ -397,10 +398,10 @@ function buildCoreYearsModel(params: {
 
 	const breakExplanations = collectYearsBreaks(breakInputs, codeTexts, locale, termTracker);
 	const rawNotes = seriesContestNotes(notes, contestSeries, contest);
-	const contestNotes = rawNotes.map((note) => ({
-		text: note[locale],
-		segments: termTracker ? annotateTextWithTerms(note[locale], termTracker) : undefined,
-	}));
+	const contestNotes = [
+		...rawNotes.map((note) => note[locale]),
+		...(mode === "start" ? [] : referenceAreaPeriodNotes(activeRefAreas, rawTimeline, detailsBySlug, locale)),
+	].map((text) => ({ text, segments: termTracker ? annotateTextWithTerms(text, termTracker) : undefined }));
 
 	const hintAreas = [...(hasMunicipalityLine ? [municipalityName] : []), ...activeRefAreas.map((a) => a.areaName)];
 	const hintAllText =

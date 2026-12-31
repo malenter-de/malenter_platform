@@ -103,6 +103,7 @@ export const findingsDe = {
 		hintTapPartyOneArea: "Tippe auf eine Partei für ihren Verlauf mit {area}.",
 		hintTapPartyManyAreas: "Tippe auf eine Partei für ihren Verlauf mit {areas}.",
 		hintTapPartyOnly: "Tippe auf eine Partei, um ihre Linie hervorzuheben.",
+		referenceAreaUntil: "Die Linie „{area}“ steht bis {year} für: {period}.",
 		hintTapLineOneArea: "Tippe auf eine Wahlart für ihren Verlauf mit {area}.",
 		hintTapLineManyAreas: "Tippe auf eine Wahlart für ihren Verlauf mit {areas}.",
 		hintTapLineOnly: "Tippe auf eine Wahlart, um ihre Linie hervorzuheben.",

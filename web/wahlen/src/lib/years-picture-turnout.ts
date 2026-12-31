@@ -17,6 +17,7 @@ import type {
 import type { MarkerShape } from "./chart-types.ts";
 import { formatCount, formatIsoDate, formatPercent, isoYear } from "./format.ts";
 import { TURNOUT_KIND_COLOUR_CLASS } from "./party-colours.ts";
+import { latestReferenceAreaNames, referenceAreaPeriodNotes } from "./reference-area-periods.ts";
 import { electionPath, isReferendumKind, KIND_SLUGS } from "./routes.ts";
 import { joinList } from "./sentence-format.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "./terms.ts";
@@ -140,6 +141,10 @@ export function buildTurnoutYearsModel(params: {
 		});
 	}
 
+	const drawnElections = [...new Set(sortedFullDates)].flatMap((date) =>
+		catalogue.elections.filter((e) => e.date === date),
+	);
+	const refAreaNames = latestReferenceAreaNames(drawnElections, detailsBySlug, locale);
 	const refAreasSeen = new Map<string, { readonly areaKey: string; readonly areaName: string }>();
 	type TurnoutRowWithRef = YearsReadingRow & { readonly referenceAreaName: string | null };
 	const rowsBySlot = new Map<string, TurnoutRowWithRef[]>();
@@ -216,7 +221,12 @@ export function buildTurnoutYearsModel(params: {
 			const refs = extractReferenceTurnout(detailsBySlug?.get(pt.election), pt.turnout.basis, "turnout", locale);
 			const firstRef = refs[0] ?? null;
 			for (const r of refs) {
-				if (!refAreasSeen.has(r.areaKey)) refAreasSeen.set(r.areaKey, { areaKey: r.areaKey, areaName: r.areaName });
+				if (!refAreasSeen.has(r.areaKey)) {
+					refAreasSeen.set(r.areaKey, {
+						areaKey: r.areaKey,
+						areaName: refAreaNames.get(r.areaKey) ?? r.areaName,
+					});
+				}
 				const list = refPointsByArea.get(r.areaKey) ?? [];
 				list.push({
 					slotKey,
@@ -328,7 +338,8 @@ export function buildTurnoutYearsModel(params: {
 		})),
 	];
 
-	const refNames = [...refAreasSeen.values()].slice(0, 2).map((a) => a.areaName);
+	const drawnRefAreas = [...refAreasSeen.values()].slice(0, 2);
+	const refNames = drawnRefAreas.map((a) => a.areaName);
 	const hintAllText =
 		refNames.length === 1
 			? fill(tr.hintTapLineOneArea, { area: refNames[0] })
@@ -368,14 +379,16 @@ export function buildTurnoutYearsModel(params: {
 		readings,
 		ownLegendText: catalogue.area.name,
 		municipalityLegendText: null,
-		referenceLegendItems: [...refAreasSeen.values()].slice(0, 2).map((a, i) => ({
+		referenceLegendItems: drawnRefAreas.map((a, i) => ({
 			areaKey: a.areaKey,
 			areaName: a.areaName,
 			style: i === 0 ? "dotted" : "dotted-wide",
 		})),
 		hintAllText,
 		breakExplanations,
-		contestNotes: [],
+		contestNotes: referenceAreaPeriodNotes(drawnRefAreas, drawnElections, detailsBySlug, locale).map((text) => ({
+			text,
+		})),
 		findingsLed: null,
 		table: {
 			columns: [],
