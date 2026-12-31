@@ -387,6 +387,7 @@ def finalize_contest_totals(
                         "and omitted from options"
                     ),
                     source_ref=member_name,
+                    contest=kind,
                 )
             )
             continue
@@ -411,6 +412,7 @@ def finalize_contest_totals(
                         "options summed to valid (counted as 0)"
                     ),
                     source_ref=all_opt.first_verified_zero_ref,
+                    contest=kind,
                 )
             )
         if all_opt.missing_count > 0:
@@ -423,6 +425,7 @@ def finalize_contest_totals(
                         "total is null"
                     ),
                     source_ref=all_opt.first_missing_ref,
+                    contest=kind,
                 )
             )
 
@@ -444,6 +447,7 @@ def finalize_contest_totals(
                         f"{all_field.missing_count} row(s); affected totals are null"
                     ),
                     source_ref=all_field.first_missing_ref,
+                    contest=kind,
                 )
             )
 
