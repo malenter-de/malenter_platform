@@ -99,6 +99,7 @@ def _resolve_csv_totals_columns(
                                 f"({contest_kind})"
                             ),
                             source_ref=filename,
+                            contest=contest_kind,
                         )
                     )
                 continue

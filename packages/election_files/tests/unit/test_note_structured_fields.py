@@ -259,9 +259,33 @@ def test_empty_option_columns_set_contest_and_no_reader_leaves_named_contest_nul
     assert {n.contest for n in unmapped_notes} == {"first_vote", "second_vote"}
     _assert_named_contests_populated(csv_reading.notes, "wahlen_sh_csv")
 
-    totals_csv = total_wahlen_sh_csv(csv_path, companion=comp_path, state_prefix="990")
+    # Global-scope companion exercises wahlen_sh_totals's own unmapped_empty_code_column path.
+    gcomp = Workbook()
+    gws = gcomp.active
+    assert gws is not None
+    gws.title = "Feldbezeichnungen"
+    gws.append(["Europawahl 2024 in Testland"])
+    gws.append(["ALP", "BET"])
+    gws.append(["D1", "D2"])
+    gcomp_path = tmp_path / "comp_global.xlsx"
+    gcomp.save(gcomp_path)
+
+    gcsv_path = tmp_path / "portal_global_empty.csv"
+    gcsv_path.write_text(
+        "\n".join(
+            [
+                "Wahlbezirk;Wahlbezirksart;Wahlberechtigte gesamt (A);"
+                "Waehlende gesamt (B);Stimmen ungueltige (C);Stimmen gueltige (D);D1;D2;D3",
+                "77042001;STIMMBEZIRK;200;100;2;98;98;;",
+                "78043001;STIMMBEZIRK;150;80;0;80;80;;",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    totals_csv = total_wahlen_sh_csv(gcsv_path, companion=gcomp_path, state_prefix="990")
     totals_unmapped = [n for n in totals_csv.notes if n.code == "unmapped_empty_code_column"]
-    assert {n.contest for n in totals_unmapped} == {"first_vote", "second_vote"}
+    assert [n.contest for n in totals_unmapped] == ["single"]
     _assert_named_contests_populated(totals_csv.notes, "total_wahlen_sh_csv")
 
     # 2. Check across remaining readers (federal_zip, total_federal_zip, state_workbook,

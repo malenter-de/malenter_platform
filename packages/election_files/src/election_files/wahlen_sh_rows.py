@@ -519,6 +519,7 @@ def resolve_contest_options_and_votes(
                             f"omitted from options ({contest_kind})"
                         ),
                         source_ref=filename,
+                        contest=contest_kind,
                     )
                 )
             else:
@@ -530,6 +531,7 @@ def resolve_contest_options_and_votes(
                             f"and no votes in any read row; omitted ({contest_kind})"
                         ),
                         source_ref=filename,
+                        contest=contest_kind,
                     )
                 )
 

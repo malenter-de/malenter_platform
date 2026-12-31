@@ -455,7 +455,9 @@ def parse_result_csv(
                 partner_number: str | None = None
                 if targets:
                     if len(targets) == 1:
-                        partner_area, partner_number = targets[0]
+                        p_area, p_num = targets[0]
+                        partner_area = p_area or None
+                        partner_number = p_num or None
                     target_desc = ", ".join(f"{num} ({key})" for key, num in targets)
                     msg = (
                         f"Ballot box {prow.number or prow.row_key.area_key} "
