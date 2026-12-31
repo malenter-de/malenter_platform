@@ -152,13 +152,6 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     }
     unresolved_places = {"bundestagswahl-1990"}
     uncompared_ref_slugs = {
-        "bundestagswahl-1972",
-        "bundestagswahl-1976",
-        "europawahl-1984",
-        "europawahl-1989",
-        "europawahl-1994",
-        "europawahl-1999",
-        "europawahl-2004",
         "landtagswahl-1954",
         "landtagswahl-2022",
     }

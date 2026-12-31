@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -101,11 +102,12 @@ def merge_election_references(
         if src_err is not None:
             errors.append(src_err)
         for ref in src_refs:
-            if ref.area.key not in present_area_keys:
-                combined_refs.append(ref)
-                present_area_keys.add(ref.area.key)
+            official_ref = replace(ref, is_official_total=True)
+            if official_ref.area.key not in present_area_keys:
+                combined_refs.append(official_ref)
+                present_area_keys.add(official_ref.area.key)
             else:
-                official_checks.append(ref)
+                official_checks.append(official_ref)
     combined_error = "; ".join(errors) if errors else None
     return tuple(combined_refs), tuple(official_checks), combined_error
 
@@ -175,6 +177,7 @@ def read_reference_totals_for_source(
                 source_key=source_decl.meta.id,
                 reader=default_reader_label(spec.totals_reader_tag),
                 filename=source_filename_label(source_decl),
+                is_official_total=(role == "reference"),
             )
         )
     elif role == "reference" and reference_error is None:

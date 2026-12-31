@@ -302,7 +302,7 @@ def _check_one_reference(
     catalogue: OfficialCatalogue,
     party_registry: PartyRegistry,
     official_files: Sequence[ReferenceTotalInput] = (),
-) -> ReferenceOfficialCheckOutcome:
+) -> ReferenceOfficialCheckOutcome | None:
     reg = party_registry.for_election(
         ref_input.election_kind,
         state_prefix=ref_input.area.prefix,
@@ -332,6 +332,8 @@ def _check_one_reference(
                 status="failed",
                 note=structural_note,
             )
+        if ref_input.is_official_total:
+            return None
         return ReferenceOfficialCheckOutcome(
             passed=None,
             status="not_compared",
@@ -417,14 +419,20 @@ def evaluate_reference_official_totals(
     for off_ref in official_references:
         official_by_area.setdefault(off_ref.area.key, []).append(off_ref)
     outcomes = [
-        _check_one_reference(
-            ref,
-            catalogue,
-            reg,
-            official_files=official_by_area.get(ref.area.key, ()),
-        )
+        outcome
         for ref in references
+        if (
+            outcome := _check_one_reference(
+                ref,
+                catalogue,
+                reg,
+                official_files=official_by_area.get(ref.area.key, ()),
+            )
+        )
+        is not None
     ]
+    if not outcomes:
+        return None
     return _combine_outcomes(outcomes)
 
 

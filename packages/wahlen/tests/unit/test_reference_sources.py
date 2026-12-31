@@ -569,7 +569,7 @@ role = "reference"
     )
     assert res_p.action == "inserted"
     with conn.cursor() as cur:
-        assert any(
+        assert not any(
             c.name == "reference_official_total"
             for c in read_checks_from_db(cur, load_id=res_p.load_id)
         )

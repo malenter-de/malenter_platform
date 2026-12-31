@@ -239,6 +239,7 @@ class ReferenceTotalInput:
     notes: tuple[NoteRow, ...] = ()
     reader: str | None = None
     filename: str | None = None
+    is_official_total: bool = False
 
 
 @dataclass(frozen=True)
@@ -492,6 +493,7 @@ def area_totals_to_reference_input(
     source_key: str,
     reader: str | None = None,
     filename: str | None = None,
+    is_official_total: bool = False,
 ) -> ReferenceTotalInput:
     """Convert :class:`election_files.AreaTotals` into a :class:`ReferenceTotalInput`."""
     meta = totals.election
@@ -577,4 +579,5 @@ def area_totals_to_reference_input(
         ),
         reader=reader,
         filename=filename if filename is not None else totals.document.filename,
+        is_official_total=is_official_total,
     )
