@@ -323,21 +323,48 @@ def test_gaps_direct_votes_council_and_notes_match_api_for_invented_instance(
     assert res.out_dir is not None
     release_dir = res.out_dir
 
+    # Every newly added table and trailing column must carry real values before comparing.
+    def _rows(name: str) -> list[dict[str, str]]:
+        with (release_dir / name).open(encoding="utf-8", newline="") as handle:
+            return list(csv.DictReader(handle))
+
+    for csv_name in (
+        "direct_votes.csv",
+        "direct_vote_options.csv",
+        "direct_vote_results.csv",
+        "direct_vote_counts.csv",
+        "direct_vote_rules.csv",
+        "council_earlier.csv",
+        "council_changes.csv",
+        "council_elsewhere.csv",
+        "election_notes.csv",
+        "reference_turnout.csv",
+        "references.csv",
+    ):
+        assert _rows(csv_name), f"{csv_name} must be non-empty in the parity fixture"
+
+    elecs = _rows("elections.csv")
+    assert any(r["places_unresolved_reason_de"] and r["places_unresolved_reason_en"] for r in elecs)
+    assert any(r["references_reason_de"] and r["references_reason_en"] for r in elecs)
+    assert any(r["note_de"] and r["note_en"] for r in _rows("sources.csv"))
+    assert any(r["reason_de"] and r["reason_en"] for r in _rows("reference_turnout.csv"))
+    seats = _rows("seats.csv")
+    assert any(r["source_url"] for r in seats)
+    assert any(r["election_slug"] == "gemeinderatswahl-2016" and not r["source_url"] for r in seats)
+
     _PARITY.assert_gaps_api_matches_csv(release_dir, ars=invented_municipality.ars)
     _PARITY.assert_direct_votes_api_matches_csv(release_dir, ars=invented_municipality.ars)
     _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=invented_municipality.ars)
 
     # Contest-scoped gap keeps contest='first_vote'; whole-election gap keeps empty contest.
-    with (release_dir / "gaps.csv").open(encoding="utf-8", newline="") as handle:
-        gaps_rows = list(csv.DictReader(handle))
-    by_kind_date = {(r["kind"], r["from_date"]): r for r in gaps_rows}
+    by_kind_date = {(r["kind"], r["from_date"]): r for r in _rows("gaps.csv")}
     assert by_kind_date[("federal", "2021-09-26")]["contest"] == "first_vote"
     assert by_kind_date[("european", "2019-05-26")]["contest"] == ""
 
     # Earlier council not in elections.csv still appears in council_earlier.csv.
-    with (release_dir / "council_earlier.csv").open(encoding="utf-8", newline="") as handle:
-        earlier_slugs = {r["election_slug"] for r in csv.DictReader(handle)}
-    assert "gemeinderatswahl-2016" in earlier_slugs
+    elec_slugs = {r["slug"] for r in elecs}
+    earlier_slugs = {r["election_slug"] for r in _rows("council_earlier.csv")}
+    assert earlier_slugs - elec_slugs, "expected an earlier council declared only in council.toml"
 
 
 def test_instance_without_direct_votes_releases_empty_tables_and_header_only_csvs(
