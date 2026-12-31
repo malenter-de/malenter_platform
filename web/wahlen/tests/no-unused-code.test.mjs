@@ -27,7 +27,7 @@ const allFiles = walkFiles(srcRoot, [".ts", ".astro", ".svelte", ".css", ".mjs",
 const sourceByRel = new Map(allFiles.map((f) => [path.relative(srcRoot, f), readFileSync(f, "utf8")]));
 
 // Dynamic class prefixes constructed via template strings in markup/JS.
-const DYNAMIC_CLASS_PREFIXES = ["party-", "dv-pattern-", "strip-svg-"];
+const DYNAMIC_CLASS_PREFIXES = ["party-", "dv-pattern-"];
 const DYNAMIC_CLASS_EXACT = new Set(["is-start", "is-center", "is-end", "is-right", "is-dotted-wide", "theme-toggle"]);
 
 // Copy sub-objects indexed dynamically by API enum values (e.g. t.kinds[kind]).

@@ -10,7 +10,6 @@ import type { Basis, FindingOption, PlacesContestFindings } from "./api/client.t
 import { formatCount, formatSharePercent } from "./format.ts";
 import {
 	buildCouncilSentence,
-	formatSpreadEndpoints,
 	joinList,
 	renderTemplate,
 	resolveComparisonRefLabel,
@@ -20,14 +19,7 @@ import {
 } from "./sentence-format.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "./terms.ts";
 
-export {
-	buildCouncilSentence,
-	formatSpreadEndpoints,
-	joinList,
-	resolveComparisonRefLabel,
-	type SentenceModel,
-	type SentenceRun,
-};
+export { buildCouncilSentence, joinList, resolveComparisonRefLabel, type SentenceModel, type SentenceRun };
 
 const optionLabel = (opt: Pick<FindingOption, "printed_short" | "printed_name">): string =>
 	opt.printed_short ?? opt.printed_name;
@@ -86,7 +78,7 @@ export function buildOneVoteSentence(params: {
 	return renderTemplate(s.oneVoteMatters, { valid: { text: formatCount(validVotes, locale) } }, termTracker);
 }
 
-/** Build the headline sentence across all places for PlacesStripChart from `places_findings`. */
+/** Build the headline sentence across all places for PlacesByParty from `places_findings`. */
 export function buildPlacesLedSentence(params: {
 	readonly placesFindings: PlacesContestFindings | null | undefined;
 	readonly locale: Locale;

@@ -7,7 +7,7 @@ import CountingBasis from "../components/CountingBasis.svelte";
 import ElectionMethodSection from "../components/ElectionMethodSection.astro";
 import FactTiles from "../components/FactTiles.astro";
 import PartyRows from "../components/PartyRows.svelte";
-import PlacesStripChart from "../components/PlacesStripChart.svelte";
+import PlacesByParty from "../components/PlacesByParty.svelte";
 import PlacesTable from "../components/PlacesTable.svelte";
 import SeatsSummary from "../components/SeatsSummary.svelte";
 import TermText from "../components/TermText.astro";
@@ -38,7 +38,7 @@ import {
 	pickLeadingContestIndex,
 } from "../lib/pages.ts";
 import { buildPartyRowsModel } from "../lib/party-rows-models.ts";
-import { buildPlacesStripModel } from "../lib/places-strip-models.ts";
+import { buildPlacesByPartyModel } from "../lib/places-by-party-models.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import {
@@ -204,15 +204,17 @@ const municipalNoteSegments =
 		? annotateTextWithTerms(portal.seatsMunicipalNote[locale], termTracker)
 		: undefined;
 
-const placesStripModel =
+const placesByPartyModel =
 	activeContest && placesModel
-		? buildPlacesStripModel({
+		? buildPlacesByPartyModel({
 				detail,
 				activeContest,
 				activeContestIndex: activeIndex,
 				catalogue,
 				locale,
+				linkedPlaceSlugs,
 				hasMultiDistrictPlace,
+				isCandidateContest,
 				termTracker,
 				governedByBasisKind: hoistedBasisModel?.visible ? hoistedBasisModel.kind : null,
 			})
@@ -276,7 +278,7 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 					</a>
 				)}
 				{historyLink && (
-					<a class="yn-all" href={historyLink.href} data-election-history-link>
+					<a class="yn-all" href={historyLink.href} data-election-history-link data-keep-party>
 						{historyLink.label}
 					</a>
 				)}
@@ -401,11 +403,11 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 
 		{placesModel && (
 			<div data-places-section>
-				{placesStripModel ? (
-					<PlacesStripChart
-						model={placesStripModel}
+				{placesByPartyModel ? (
+					<PlacesByParty
+						model={placesByPartyModel}
 						locale={locale}
-						showBasis={!hoistedBasisModel?.visible || placesStripModel.countingBasis.kind !== hoistedBasisModel.kind}
+						showBasis={!hoistedBasisModel?.visible || placesByPartyModel.countingBasis.kind !== hoistedBasisModel.kind}
 						tableProps={{
 							model: placesModel,
 							heading: t.election.placesHeading,
@@ -461,7 +463,7 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 	termTracker={termTracker}
 />
 
-{placesStripModel && <ChartControlsScript />}
+{placesByPartyModel && placesByPartyModel.panels.length > 0 && <ChartControlsScript />}
 
 <style>
 .election-section {
@@ -574,5 +576,15 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 
 .el-meta-part {
 	display: inline;
+}
+
+@media print {
+	.results-card {
+		display: block;
+	}
+
+	.results-card > * + * {
+		margin-top: 0.65rem;
+	}
 }
 </style>

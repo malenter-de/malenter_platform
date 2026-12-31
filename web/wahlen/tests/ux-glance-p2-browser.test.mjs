@@ -407,12 +407,22 @@ test("M2: PartyRows renders one visible comparison column header with unit and c
 		[
 			"/ort/oberdorf/",
 			/Prozentpunkten/,
-			{ municipality: /Unterschied zu Erlenhagen/, reference: /Unterschied zu /, previous: /seit 2021/ },
+			{
+				municipality: /Unterschied zu Erlenhagen/,
+				reference: /Unterschied zu /,
+				previous: /seit 2021/,
+				other_place: /Anteil im anderen Ort/,
+			},
 		],
 		[
 			"/en/place/oberdorf/",
 			/percentage points/,
-			{ municipality: /Difference from Erlenhagen/, reference: /Difference from /, previous: /since 2021/ },
+			{
+				municipality: /Difference from Erlenhagen/,
+				reference: /Difference from /,
+				previous: /since 2021/,
+				other_place: /Share in the other place/,
+			},
 		],
 	]) {
 		await browser.goto(`${server.origin}${route}`);
@@ -436,11 +446,13 @@ test("M2: PartyRows renders one visible comparison column header with unit and c
 				1,
 				`${route} mode ${idx}: expected exactly 1 visible [data-cmp-col-label], got ${JSON.stringify(headerState.visibleHeaders)}`,
 			);
-			assert.match(
-				headerState.visibleHeaders[0],
-				unitPattern,
-				`${route} mode ${idx}: header "${headerState.visibleHeaders[0]}" must name the unit`,
-			);
+			if (modes[idx] !== "other_place") {
+				assert.match(
+					headerState.visibleHeaders[0],
+					unitPattern,
+					`${route} mode ${idx}: header "${headerState.visibleHeaders[0]}" must name the unit`,
+				);
+			}
 			const expected = byKind[modes[idx]];
 			assert.ok(expected, `${route}: unexpected mode kind "${modes[idx]}"`);
 			assert.match(

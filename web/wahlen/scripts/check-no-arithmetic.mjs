@@ -45,12 +45,12 @@ export const ALLOWED_GEOMETRY_FILES = new Map([
 		"Computes shared bar scale (0-50, 0-75, 0-100%), bar widths, and single comparison tick positions for PartyRows.",
 	],
 	[
-		"src/lib/places-strip-layout.ts",
-		"Computes shared horizontal percent scale, beeswarm dot positions for coinciding values, municipality stroke geometry, and non-overlapping selected-place value labels for PlacesStripChart.",
+		"src/lib/places-by-party-layout.ts",
+		"Computes shared bar scale (0-40, 0-50, 0-75, 0-100%), proportional bar widths, municipality tick positions, and pure-CSS :has() rules for PlacesByParty.",
 	],
 	[
-		"src/lib/nearest-dot.ts",
-		"Measures the distance on the screen from a tap to the dots of PlacesStripChart, so the nearest one is chosen.",
+		"src/lib/touch-drag.ts",
+		"Classifies touch pointer pixel deltas for YearsPicture horizontal drag so vertical touch scrolling stays native pan-y.",
 	],
 ]);
 

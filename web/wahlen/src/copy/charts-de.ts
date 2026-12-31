@@ -1,13 +1,16 @@
-// German interface text for the places strip chart.
+// German interface text for PlacesByParty ("So haben die Orte gewählt").
 // Written in short, neutral "du" form matching the rest of the portal.
 
 export const chartsDe = {
-	stripHeading: "So verschieden haben die Orte gewählt",
-	stripDotAria: "{place} hervorheben: {party} {share}",
-	stripLegendDot: "ein Ort",
-	stripAnnouncePlace: "{place} hervorgehoben: {summary}",
-	stripAnnounceClear: "Kein einzelner Ort hervorgehoben",
-	stripFoldedOmitted: "Weitere Wahlvorschläge unter Übrige stehen in der CSV-Datei.",
+	placesHeading: "So haben die Orte gewählt",
+	placesPartyLegend: "Partei",
+	placesCandidateLegend: "Kandidatin oder Kandidat",
+	placesOptionLegend: "Wahlvorschlag",
+	placesAllMunicipality: "Ganz {municipality}",
+	placesTickCaption: "Ganz {municipality}.",
+	placesMissingHeading: "Ohne Zahlen in diesem Vergleich:",
+	placesAnnounceParty: "{party}: Orte nach Anteil geordnet",
+	placesFoldedOmitted: "Weitere Wahlvorschläge stehen in der Tabelle und CSV-Datei.",
 };
 
 export type ChartsCopy = typeof chartsDe;

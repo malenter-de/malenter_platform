@@ -1,0 +1,387 @@
+/* PlacesByParty ("So haben die Orte gewählt", P4):
+   Native radio party switcher + ranked pure-CSS bars with wrapped linked place
+   names, municipality solid bar + tick, hatched reference bar, zero JS needed,
+   320 px and 200% text safe, and clean print pagination without overlap. */
+
+.pbp-card {
+	padding: clamp(0.85rem, 2.2vw, 1.4rem);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.75rem;
+	min-width: 0;
+}
+
+.pbp-head {
+	display: grid;
+	gap: 0.45rem;
+	min-width: 0;
+}
+
+.pbp-head h2 {
+	margin: 0;
+}
+
+.pbp-finding {
+	margin: 0;
+}
+
+.pbp-root {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.7rem;
+	min-width: 0;
+}
+
+/* Native radio party switcher */
+.pbp-chips {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	display: grid;
+	gap: 0.4rem;
+	min-width: 0;
+}
+
+.pbp-legend {
+	padding: 0;
+	font-size: 0.84rem;
+	font-weight: 580;
+	color: var(--muted);
+}
+
+.pbp-radios {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.pbp-opt {
+	position: relative;
+	display: inline-flex;
+	max-width: 100%;
+	cursor: pointer;
+}
+
+.pbp-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.42rem;
+	min-height: var(--arbo-target);
+	padding: 0.3rem 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.88rem;
+	font-weight: 570;
+	line-height: 1.25;
+	user-select: none;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.pbp-opt:hover .pbp-pill {
+	background: var(--surface-2);
+}
+
+.pbp-radio:checked + .pbp-pill {
+	background: var(--area-soft);
+	color: var(--area-text);
+	border-color: var(--area-text);
+	font-weight: 660;
+}
+
+.pbp-radio:focus-visible + .pbp-pill {
+	outline: 2px solid var(--arbo-focus);
+	outline-offset: 2px;
+}
+
+.pbp-swatch {
+	flex: none;
+	width: 0.68rem;
+	height: 0.68rem;
+	border-radius: 2px;
+	background: var(--wa-party-color);
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+
+.pbp-pill-name {
+	min-width: 0;
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+/* Ranked place list */
+.pbp-panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.55rem;
+	min-width: 0;
+}
+
+.pbp-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: block;
+	min-width: 0;
+}
+
+.pbp-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.22rem 0.75rem;
+	align-items: center;
+	padding-block: 0.45rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+	min-width: 0;
+}
+
+.pbp-row:last-child {
+	border-bottom: 0;
+}
+
+.pbp-row-muni,
+.pbp-row-ref {
+	font-weight: 640;
+}
+
+.pbp-row-muni .pbp-name,
+.pbp-row-ref .pbp-name {
+	color: var(--ink);
+}
+
+.pbp-name {
+	font-size: 0.94rem;
+	line-height: 1.3;
+	min-width: 0;
+	max-width: 100%;
+	overflow-wrap: break-word;
+	hyphens: auto;
+}
+
+.pbp-place-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+	padding-block: 0.15rem;
+	color: var(--blue);
+	font-weight: 560;
+	text-decoration-line: underline;
+	text-underline-offset: 0.18em;
+}
+
+.pbp-place-link:hover {
+	color: var(--blue-hover);
+}
+
+.pbp-share {
+	font-size: 0.94rem;
+	font-weight: 680;
+	color: var(--ink);
+	text-align: right;
+	white-space: nowrap;
+}
+
+.pbp-bar {
+	grid-column: 1 / -1;
+	position: relative;
+	display: block;
+	width: 100%;
+	height: 0.72rem;
+	border-radius: 0 4px 4px 0;
+	background: var(--surface-2);
+	box-shadow: inset 1px 0 0 var(--arbo-border-strong);
+}
+
+.pbp-fill {
+	display: block;
+	height: 100%;
+	min-width: 2px;
+	border-radius: 0 4px 4px 0;
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+
+.pbp-fill-party {
+	background: var(--wa-party-color);
+}
+
+.pbp-fill-muni {
+	background: var(--ink);
+}
+
+.pbp-fill-ref {
+	background: repeating-linear-gradient(135deg, var(--muted) 0 3px, var(--surface) 3px 6px);
+	border: 1px solid var(--muted);
+}
+
+.pbp-tick {
+	position: absolute;
+	top: -3px;
+	bottom: -3px;
+	width: 2.5px;
+	margin-inline-start: -1.25px;
+	border-radius: 1.5px;
+	background: var(--ink);
+	box-shadow: 0 0 0 1.5px var(--surface);
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+
+@media (min-width: 44rem) {
+	.pbp-row {
+		grid-template-columns: minmax(11rem, 17rem) 4.4rem minmax(0, 1fr);
+		gap: 0.25rem 0.85rem;
+		padding-block: 0.34rem;
+	}
+
+	.pbp-bar {
+		grid-column: 3;
+		height: 0.82rem;
+	}
+}
+
+/* Caption & notes */
+.pbp-cap {
+	margin: 0;
+	font-size: 0.82rem;
+	line-height: 1.45;
+	color: var(--muted);
+}
+
+.pbp-cap-tick {
+	display: inline-block;
+	width: 2.5px;
+	height: 0.85em;
+	vertical-align: -0.12em;
+	margin-inline-end: 0.35rem;
+	border-radius: 1.5px;
+	background: var(--ink);
+	-webkit-print-color-adjust: exact;
+	print-color-adjust: exact;
+}
+
+.pbp-note {
+	margin: 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--muted);
+	max-width: 72ch;
+}
+
+.pbp-missing {
+	display: grid;
+	gap: 0.25rem;
+	font-size: 0.84rem;
+	color: var(--muted);
+	padding-top: 0.25rem;
+	border-top: 1px dashed var(--arbo-hairline-strong);
+}
+
+.pbp-missing-head {
+	margin: 0;
+	font-weight: 600;
+	color: var(--ink);
+}
+
+.pbp-missing-list {
+	margin: 0;
+	padding-inline-start: 1.15rem;
+	display: grid;
+	gap: 0.2rem;
+}
+
+.pbp-table-fold {
+	border-top: 1px solid var(--arbo-hairline);
+	padding-top: 0.35rem;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.pbp-table-fold-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.55rem;
+	padding-top: 0.55rem;
+	min-width: 0;
+}
+
+.pbp-table-direct {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.55rem;
+	min-width: 0;
+}
+
+/* Print: switch vertical containers to block layout so Chromium never overlaps
+   items when a 30-place list splits across two printed pages. */
+@media print {
+	.pbp-card,
+	.pbp-root,
+	.pbp-panel,
+	.pbp-list,
+	.pbp-missing,
+	.pbp-missing-list,
+	.pbp-table-fold-body,
+	.pbp-table-direct {
+		display: block;
+	}
+
+	.pbp-card > * + *,
+	.pbp-root > * + *,
+	.pbp-panel > * + * {
+		margin-top: 0.55rem;
+	}
+
+	.pbp-chips {
+		display: none;
+	}
+
+	.pbp-row {
+		break-inside: avoid;
+		page-break-inside: avoid;
+	}
+
+	.pbp-bar {
+		border: 1px solid var(--arbo-hairline-strong);
+	}
+}
+
+@media (forced-colors: active) {
+	.pbp-pill,
+	.pbp-bar {
+		border: 1px solid CanvasText;
+	}
+
+	.pbp-radio:checked + .pbp-pill {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+
+	.pbp-swatch,
+	.pbp-fill-party {
+		forced-color-adjust: none;
+		background: Highlight;
+		border: 1px solid CanvasText;
+	}
+
+	.pbp-fill-muni,
+	.pbp-tick,
+	.pbp-cap-tick {
+		forced-color-adjust: none;
+		background: CanvasText;
+		box-shadow: 0 0 0 1px Canvas;
+	}
+
+	.pbp-fill-ref {
+		forced-color-adjust: none;
+		background: repeating-linear-gradient(135deg, CanvasText 0 3px, Canvas 3px 6px);
+		border: 1px solid CanvasText;
+	}
+}

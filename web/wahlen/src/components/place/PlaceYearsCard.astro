@@ -1,0 +1,65 @@
+---
+// Years picture card for one place and active kind:
+// heading, headline findings sentence (or single-election contest notes),
+// interactive YearsPicture, and folded full trend table.
+
+import type { Text } from "../../lib/api/client.ts";
+import { annotateTextWithTerms, type PageTermTracker } from "../../lib/terms.ts";
+import type { YearsPictureModel } from "../../lib/years-picture-types.ts";
+import type { Locale } from "../../shared/locales.ts";
+import SentenceText from "../SentenceText.svelte";
+import TermText from "../TermText.astro";
+import TrendTableFold from "../TrendTableFold.astro";
+import YearsPicture from "../YearsPicture.svelte";
+
+interface Props {
+	locale: Locale;
+	heading: string;
+	yearsModel: YearsPictureModel;
+	contestNotes: readonly Text[];
+	termTracker: PageTermTracker;
+	dataLang?: string;
+}
+
+const { locale, heading, yearsModel, contestNotes, termTracker, dataLang } = Astro.props;
+---
+
+<section id="compare-heading" class="chart-card arbo-surface" data-place-series-card>
+	<h2 class="display-md">{heading}</h2>
+
+	{!yearsModel.isSingleElection && yearsModel.findingsLed && (
+		<div class="place-trend-findings" data-place-trend-findings>
+			<p class="wa-finding" data-place-trend-led data-finding-key={yearsModel.findingsLed.findingKey}>
+				<SentenceText sentence={yearsModel.findingsLed} />
+			</p>
+		</div>
+	)}
+
+	{yearsModel.isSingleElection && contestNotes.length > 0 && (
+		<div class="place-kind-notes" data-place-kind-notes>
+			{contestNotes.map((note) => (
+				<p class="place-fold-lead" data-place-kind-note>
+					<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
+				</p>
+			))}
+		</div>
+	)}
+
+	<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
+
+	{yearsModel.table.rows.length > 0 && <TrendTableFold table={yearsModel.table} locale={locale} dataLang={dataLang} />}
+</section>
+
+<style>
+.place-trend-findings {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.place-fold-lead {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+</style>

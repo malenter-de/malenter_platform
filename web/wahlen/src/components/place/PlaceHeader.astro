@@ -1,0 +1,70 @@
+---
+// Place header: place name, entitled voters & districts meta, "Ort wechseln"
+// switcher, and election-kind chip navigation.
+
+import { copy } from "../../copy/index.ts";
+import type { ElectionKind, PlaceDetail, PlaceList } from "../../lib/api/client.ts";
+import { placePath } from "../../lib/pages.ts";
+import type { TermTextSegment } from "../../lib/terms.ts";
+import type { Locale } from "../../shared/locales.ts";
+import TermText from "../TermText.astro";
+
+interface Props {
+	locale: Locale;
+	placeDetail: PlaceDetail;
+	placeList: PlaceList;
+	entitledMetaSegments?: readonly TermTextSegment[];
+	resolvedKind?: ElectionKind;
+	dataLang?: string;
+}
+
+const { locale, placeDetail, placeList, entitledMetaSegments, resolvedKind, dataLang } = Astro.props;
+const t = copy[locale];
+---
+
+<header class="place-header">
+	<div class="header-main">
+		<h1 class="display-xl" lang={dataLang}>{placeDetail.name}</h1>
+		{entitledMetaSegments && (
+			<p class="place-meta tnum" data-place-entitled-meta>
+				<TermText segments={entitledMetaSegments} />
+			</p>
+		)}
+	</div>
+
+	{placeList.places.length > 1 && (
+		<details class="place-switcher" data-place-switcher>
+			<summary class="switcher-btn">{t.place.switchPlace}</summary>
+			<nav class="switcher-menu arbo-surface" aria-label={t.place.switchPlaceNav}>
+				<ul>
+					{placeList.places.map((other) => (
+						<li>
+							<a
+								href={placePath(locale, other.slug)}
+								aria-current={other.slug === placeDetail.slug ? "page" : undefined}
+								lang={dataLang}
+							>
+								{other.name}
+							</a>
+						</li>
+					))}
+				</ul>
+			</nav>
+		</details>
+	)}
+</header>
+
+{placeDetail.kinds.length > 1 && resolvedKind && (
+	<nav class="kind-switch" aria-label={t.place.kindsNavLabel} data-place-kind-switch>
+		{placeDetail.kinds.map((entry, idx) => (
+			<a
+				class="switch-pill"
+				href={placePath(locale, placeDetail.slug, entry.kind, idx === 0)}
+				aria-current={entry.kind === resolvedKind ? "page" : undefined}
+				data-keep-party
+			>
+				{t.kindsShort[entry.kind]}
+			</a>
+		))}
+	</nav>
+)}

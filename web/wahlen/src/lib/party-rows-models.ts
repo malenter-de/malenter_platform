@@ -26,10 +26,18 @@ import {
 	type PartyRowGeometryInput,
 	type PartyRowsLayout,
 } from "./party-rows-layout.ts";
+import type { ComparableOtherPlace } from "./place-latest-result.ts";
 import { isNewPartyReason } from "./series-tables.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
+import { optionLookupKey } from "./view-models.ts";
 
-export type ComparisonModeKind = "previous" | "municipality" | "reference";
+export type ComparisonModeKind = "previous" | "municipality" | "reference" | "other_place";
+
+export interface PartyRowsOtherPlaceOption {
+	readonly slug: string;
+	readonly name: string;
+	readonly announceText: string;
+}
 
 export interface PartyComparisonMode {
 	readonly id: string;
@@ -60,6 +68,7 @@ export interface PartyRowItem {
 	readonly shareText: string;
 	readonly votesText: string;
 	readonly comparisons: readonly PartyRowComparisonCell[];
+	readonly otherPlaceCells: readonly PartyRowComparisonCell[];
 	readonly folded: boolean;
 }
 
@@ -78,6 +87,7 @@ export interface PartyRowsModel {
 	readonly votesPerVoterSegments?: readonly TermTextSegment[];
 	readonly hasPreviousComparison: boolean;
 	readonly comparisonModes: readonly PartyComparisonMode[];
+	readonly otherPlaces: readonly PartyRowsOtherPlaceOption[];
 	readonly noComparisonReason: string | null;
 	readonly noComparisonSegments?: readonly TermTextSegment[];
 	readonly referencesReason: string | null;
@@ -228,6 +238,31 @@ function buildAreaCell(opt: OptionResult, areaKey: string, areaName: string, loc
 	};
 }
 
+function buildOtherPlaceCell(
+	otherOpt: OptionResult | undefined,
+	otherName: string,
+	locale: Locale,
+): PartyRowComparisonCell {
+	const fr = copy[locale].findings.rows;
+	if (otherOpt && otherOpt.share_percent !== null) {
+		const shareText = formatPercent(otherOpt.share_percent, locale);
+		return {
+			status: "value",
+			primaryText: shareText,
+			secondaryText: otherName,
+			tickValue: otherOpt.share_percent,
+			srText: `${otherName} ${shareText}`,
+		};
+	}
+	return {
+		status: "not_stated",
+		primaryText: "–",
+		secondaryText: otherName,
+		tickValue: null,
+		srText: `${otherName}: ${fr.noComparisonWord}`,
+	};
+}
+
 /** Build the complete PartyRows view model and its shared bar-and-tick geometry. */
 export function buildPartyRowsModel(params: {
 	readonly contest: ContestResult;
@@ -240,6 +275,7 @@ export function buildPartyRowsModel(params: {
 	readonly currentDate: string;
 	readonly locale: Locale;
 	readonly isPlaceResult?: boolean;
+	readonly otherPlaces?: readonly ComparableOtherPlace[];
 	readonly showPpFold?: boolean;
 	readonly termTracker?: PageTermTracker;
 	readonly detail?: ElectionDetail;
@@ -256,6 +292,7 @@ export function buildPartyRowsModel(params: {
 		currentDate,
 		locale,
 		isPlaceResult = false,
+		otherPlaces = [],
 		showPpFold = false,
 		termTracker,
 		detail,
@@ -370,10 +407,37 @@ export function buildPartyRowsModel(params: {
 		}
 	};
 
+	const activeOtherPlaces = isPlaceResult ? otherPlaces : [];
+	const otherPlaceMaps = activeOtherPlaces.map((op) => ({
+		slug: op.slug,
+		name: op.name,
+		byKey: new Map(op.contest.options.map((o) => [optionLookupKey(o), o])),
+	}));
+
+	const addOtherPlaceMode = () => {
+		if (activeOtherPlaces.length === 0) return;
+		comparisonModes.push({
+			id: "other-place",
+			kind: "other_place",
+			radioLabel: fr.cmpModeOtherPlace,
+			columnLabel: fr.cmpColOtherPlace,
+			captionText: fr.cmpCapOtherPlace,
+			allianceNote: null,
+		});
+		modeBuilders.push(() => ({
+			status: "none",
+			primaryText: "–",
+			secondaryText: null,
+			tickValue: null,
+			srText: fr.noComparisonWord,
+		}));
+	};
+
 	if (isPlaceResult) {
 		addMunicipalityMode();
 		addReferenceModes();
 		addPreviousMode();
+		addOtherPlaceMode();
 	} else {
 		addPreviousMode();
 		addReferenceModes();
@@ -393,6 +457,7 @@ export function buildPartyRowsModel(params: {
 			}
 		}
 
+		const key = optionLookupKey(opt);
 		return {
 			id: `opt-${idx}`,
 			shortName,
@@ -403,6 +468,7 @@ export function buildPartyRowsModel(params: {
 			shareText: formatSharePercent(opt.share_percent, opt.votes, locale),
 			votesText: formatVotesUnit(opt.votes, locale),
 			comparisons: modeBuilders.map((fn) => fn(opt)),
+			otherPlaceCells: otherPlaceMaps.map((op) => buildOtherPlaceCell(op.byKey.get(key), op.name, locale)),
 			folded: opt.folded,
 		};
 	};
@@ -415,6 +481,7 @@ export function buildPartyRowsModel(params: {
 		id: r.id,
 		value: r.shareValue,
 		tickValues: r.comparisons.map((c) => c.tickValue),
+		otherPlaceTickValues: r.otherPlaceCells.map((c) => c.tickValue),
 	});
 	const layout = computePartyRowsLayout(visibleRows.map(toGeom), foldedRows.map(toGeom));
 
@@ -509,6 +576,11 @@ export function buildPartyRowsModel(params: {
 		votesPerVoterSegments,
 		hasPreviousComparison,
 		comparisonModes: annotatedModes,
+		otherPlaces: activeOtherPlaces.map((op) => ({
+			slug: op.slug,
+			name: op.name,
+			announceText: fill(fr.cmpOtherPlaceAnnounce, { place: op.name }),
+		})),
 		noComparisonReason,
 		noComparisonSegments,
 		referencesReason: resolvedReferencesReason,
