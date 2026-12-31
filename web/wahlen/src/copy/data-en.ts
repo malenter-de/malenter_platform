@@ -40,8 +40,24 @@ export const dataEn: DataCopy = {
 		"sources.csv":
 			"Every official source file read into the release with publisher, URL, SHA-256 digest, retrieval date, and licence.",
 		"checks.csv": "All arithmetic checks and second-source cross-checks per election and source file.",
+		"reference_turnout.csv":
+			"Turnout and ballot totals for larger reference areas (country and state) per election and counting basis.",
+		"references.csv": "Official vote counts per party or alliance in larger reference areas (country and state).",
+		"direct_votes.csv":
+			"All documented municipal and state referendums and inadmissible petitions with date, outcome, and source.",
+		"direct_vote_options.csv": "Ballot choices and wording for each documented municipal or state referendum.",
+		"direct_vote_results.csv": "Official turnout counts and source references per counted area of each referendum.",
+		"direct_vote_counts.csv": "Official vote counts per ballot choice and counted area for each referendum.",
+		"direct_vote_rules.csv":
+			"Statutory steps and official sources explaining how municipal and state referendums work.",
+		"council_earlier.csv":
+			"Seat distributions of earlier municipal councils from earlier elections and verified public notices.",
+		"council_changes.csv":
+			"Mid-term seat changes in the current municipal council since election day, without former member names.",
+		"council_elsewhere.csv": "Official links to seat distributions at county, state, federal, and European level.",
+		"election_notes.csv": "Reader-facing bilingual comparability and editorial notes shown on individual elections.",
 		"datapackage.json":
-			"Machine-readable Frictionless Data Package describing all fourteen CSV tables with columns, units, and codes.",
+			"Machine-readable Frictionless Data Package describing every CSV table in this release with columns, units, and codes.",
 		"manifest.json":
 			"Release manifest listing the version, publisher summary, byte size, and SHA-256 digest of every file.",
 		"LICENSE.txt":
