@@ -36,6 +36,7 @@ def test_recount_of_every_election_finds_no_difference(
     malente_archive: Path,
     gerda_archive: Path,
     statistische_bibliothek_archive: Path,
+    bundeswahlleiterin_laender_archive: Path,
     tmp_path: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -44,6 +45,7 @@ def test_recount_of_every_election_finds_no_difference(
             pytest.skip(f"{tool} is not installed")
     archives = {
         "bundeswahlleiterin": federal_archive,
+        "bundeswahlleiterin_laender": bundeswahlleiterin_laender_archive,
         "statistik_nord": statistik_nord_archive,
         "wahlen_sh": wahlen_sh_archive,
         "kreis_oh": kreis_oh_archive,

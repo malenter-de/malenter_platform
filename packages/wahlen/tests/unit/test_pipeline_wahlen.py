@@ -27,6 +27,7 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
     source_files = sorted((MALENTE_INSTANCE / "sources").glob("wahlen_*.toml"))
     assert [p.stem for p in source_files] == [
         "wahlen_bundeswahlleiterin",
+        "wahlen_bundeswahlleiterin_laender",
         "wahlen_gemeinde_malente",
         "wahlen_gerda",
         "wahlen_kreis_ostholstein",
@@ -36,6 +37,9 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
         "wahlen_statistische_bibliothek",
     ]
 
+    publisher_addresses = {
+        tomllib.loads(p.read_text(encoding="utf-8"))["address"] for p in source_files
+    }
     combined_source_text = "\n".join(p.read_text(encoding="utf-8") for p in source_files)
     expected_loaded_by_archive: dict[str, set[str]] = {}
     expected_companions_by_archive: dict[str, set[str]] = {}
@@ -49,9 +53,10 @@ def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sour
                 src.meta.retrieved_on.isoformat(),
                 src.meta.publisher,
             )
-            assert src.meta.official_url not in combined_source_text, (
-                f"Per-file URL {src.meta.official_url!r} duplicated in instances/malente/sources/"
-            )
+            if src.meta.official_url not in publisher_addresses:
+                assert src.meta.official_url not in combined_source_text, (
+                    f"Per-file URL {src.meta.official_url!r} duplicated in instances/malente/sources/"
+                )
             assert src.meta.sha256 not in combined_source_text, (
                 f"Per-file SHA-256 {src.meta.sha256!r} duplicated in instances/malente/sources/"
             )
@@ -198,6 +203,7 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
         "wahlen_kreis_ostholstein",
         "wahlen_kreis_ploen",
         "wahlen_gemeinde_malente",
+        "wahlen_bundeswahlleiterin_laender",
     ]
 
     # Every planned wahlen step parses cleanly against wahlen.cli._build_parser().

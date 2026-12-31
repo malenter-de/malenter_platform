@@ -1,0 +1,40 @@
+# Official final-result tables for Germany, Länder and constituencies/districts
+# published by Die Bundeswahlleiterin. Per-election member declarations, SHA-256
+# digests and provenance live solely in instances/malente/elections/sources.toml.
+# The originals are archived in the dataset catalogue as
+# BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER (~/code/infra/datasets).
+id = "wahlen_bundeswahlleiterin_laender"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Endgültige Ergebnisse aller Bundestags- und Europawahlen für Bund, Länder und Kreise"
+publisher = "Die Bundeswahlleiterin"
+address = "https://www.bundeswahlleiterin.de"
+licence = "DL-DE-BY-2.0"
+
+[manual_check]
+month = 10
+reason = "The Bundeswahlleiterin updates btw_kerg.zip and ew_kerg.zip in place after each federal or European election; archive a new dated copy under BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER and update instances/malente/elections/sources.toml and this [load] list."
+
+[ingest]
+file = "instances/malente/elections/sources.toml"
+entry = "[[election.source]] (role = 'reference') and [[load.documents]] in instances/malente/sources/wahlen_bundeswahlleiterin_laender.toml"
+catalogue = "BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER"
+
+[load]
+# Loaded after all primary election sources so national final-result tables can
+# supply missing country references and cross-check summed district archives.
+archive = "bundeswahlleiterin_laender"
+order = 135
+
+[[load.documents]]
+path = "2026-12-30/btw_kerg.zip"
+fetched_at = "2026-12-30"
+
+[[load.documents]]
+path = "2026-12-30/ew_kerg.zip"
+fetched_at = "2026-12-30"
+
+[[load.documents]]
+path = "2026-12-30/ew_ab79_datenbank_ergebnisse.csv"
+skip_reason = "European elections 1979–2024 database table by Land with shares and seats; out of scope while national totals are read from ew_kerg.zip."

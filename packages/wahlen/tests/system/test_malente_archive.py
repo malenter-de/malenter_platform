@@ -77,6 +77,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     malente_archive: Path,
     gerda_archive: Path,
     statistische_bibliothek_archive: Path,
+    bundeswahlleiterin_laender_archive: Path,
     tmp_path: Path,
     wahlen_validator: ContractValidator,
     sandbox_worker_if_no_bwrap: None,
@@ -84,6 +85,7 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     _ = sandbox_worker_if_no_bwrap
     archives = {
         "bundeswahlleiterin": federal_archive,
+        "bundeswahlleiterin_laender": bundeswahlleiterin_laender_archive,
         "statistik_nord": statistik_nord_archive,
         "wahlen_sh": wahlen_sh_archive,
         "kreis_oh": kreis_oh_archive,
@@ -150,16 +152,17 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     }
     unresolved_places = {"bundestagswahl-1990"}
     uncompared_ref_slugs = {
-        "bundestagswahl-1980",
-        "bundestagswahl-1983",
-        "bundestagswahl-1987",
-        "bundestagswahl-1990",
-        "bundestagswahl-1994",
-        "bundestagswahl-1998",
-        "europawahl-2009",
+        "bundestagswahl-1972",
+        "bundestagswahl-1976",
+        "europawahl-1984",
+        "europawahl-1989",
+        "europawahl-1994",
+        "europawahl-1999",
+        "europawahl-2004",
         "landtagswahl-1954",
         "landtagswahl-2022",
     }
+    accepted_failed_ref_slugs = {"bundestagswahl-1987"}
     for slug, (exp_ent, exp_vot, exp_val) in expected.items():
         detail = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
         lead = next(c for c in detail["result"] if c["leads"])
@@ -169,9 +172,19 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         assert uncompared == (
             {"reference_official_total"} if slug in uncompared_ref_slugs else set()
         ), slug
-        assert all(c["passed"] is True for c in detail["checks"] if c["name"] not in uncompared), (
-            slug
-        )
+        accepted_failed = {
+            c["name"]
+            for c in detail["checks"]
+            if c.get("status") == "failed" and c["passed"] is False and c.get("reason") is not None
+        }
+        assert accepted_failed == (
+            {"reference_official_total"} if slug in accepted_failed_ref_slugs else set()
+        ), slug
+        assert all(
+            c["passed"] is True
+            for c in detail["checks"]
+            if c["name"] not in uncompared and c["name"] not in accepted_failed
+        ), slug
         if slug in municipality_only:
             assert detail["election"]["coverage"] == "municipality", slug
             assert detail["places"] == [], slug

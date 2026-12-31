@@ -39,7 +39,7 @@ kind = "federal"
 date = 1972-11-19
 round = 1
 title = { de = "Bundestagswahl 1972", en = "Federal election 1972" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1972 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken und ein amtliches Gesamtergebnis für Deutschland sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1972 federal election provides the municipality total without postal votes only; per-district figures and an official Germany-wide reference file are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1972 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1972 federal election provides the municipality total without postal votes only; per-district figures are not on file." }
 
 [[election.source]]
 id = "sb-btw-1972"
@@ -56,6 +56,21 @@ licence = "other-closed"
 channel = "transcribed"
 role = "primary"
 note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_1_5_1972.pdf (S. 50) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_1_5_1972.pdf (p. 50)." }
+
+[[election.source]]
+id = "bwl-kerg-btw-1972"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1972_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "gemeindewahl-1974"
@@ -111,7 +126,7 @@ kind = "federal"
 date = 1976-10-03
 round = 1
 title = { de = "Bundestagswahl 1976", en = "Federal election 1976" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1976 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken und ein amtliches Gesamtergebnis für Deutschland sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1976 federal election provides the municipality total without postal votes only; per-district figures and an official Germany-wide reference file are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1976 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1976 federal election provides the municipality total without postal votes only; per-district figures are not on file." }
 
 [[election.source]]
 id = "sb-btw-1976"
@@ -128,6 +143,21 @@ licence = "other-closed"
 channel = "transcribed"
 role = "primary"
 note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_1_5_1976.pdf (PDF-S. 82–83 (gedruckt S. 78–79)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_1_5_1976.pdf (PDF pp. 82–83 (printed pp. 78–79))." }
+
+[[election.source]]
+id = "bwl-kerg-btw-1976"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1976_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "gemeindewahl-1978"
@@ -279,7 +309,7 @@ kind = "european"
 date = 1984-06-17
 round = 1
 title = { de = "Europawahl 1984", en = "European election 1984" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1984 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken und ein amtliches Gesamtergebnis für Deutschland sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1984 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures and an official Germany-wide reference file are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1984 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1984 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
 
 [[election.source]]
 id = "sb-ew-1984"
@@ -296,6 +326,21 @@ licence = "other-closed"
 channel = "transcribed"
 role = "primary"
 note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1984.pdf (S. 52–53 und 134–135) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1984.pdf (pp. 52–53 and 134–135)." }
+
+[[election.source]]
+id = "bwl-kerg-ew-1984"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew1984_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "gemeindewahl-1986"
@@ -399,7 +444,7 @@ kind = "european"
 date = 1989-06-18
 round = 1
 title = { de = "Europawahl 1989", en = "European election 1989" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1989 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken und ein amtliches Gesamtergebnis für Deutschland sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1989 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures and an official Germany-wide reference file are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1989 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1989 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
 
 [[election.source]]
 id = "sb-ew-1989"
@@ -416,6 +461,21 @@ licence = "other-closed"
 channel = "transcribed"
 role = "primary"
 note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1989.pdf (S. 52–53 und 134–135) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1989.pdf (pp. 52–53 and 134–135)." }
+
+[[election.source]]
+id = "bwl-kerg-ew-1989"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew1989_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "gemeindewahl-1990"
@@ -519,7 +579,7 @@ kind = "european"
 date = 1994-06-12
 round = 1
 title = { de = "Europawahl 1994", en = "European election 1994" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1994 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken und ein amtliches Gesamtergebnis für Deutschland sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1994 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures and an official Germany-wide reference file are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1994 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1994 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
 
 [[election.source]]
 id = "sb-ew-1994"
@@ -536,6 +596,21 @@ licence = "other-closed"
 channel = "transcribed"
 role = "primary"
 note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1994.pdf (PDF-S. 57–58 und 141–142 (gedruckt S. 52–53 und 136–137)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1994.pdf (PDF pp. 57–58 and 141–142 (printed pp. 52–53 and 136–137))." }
+
+[[election.source]]
+id = "bwl-kerg-ew-1994"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew1994_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "gemeindewahl-1998"
@@ -567,7 +642,7 @@ kind = "european"
 date = 1999-06-13
 round = 1
 title = { de = "Europawahl 1999", en = "European election 1999" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1999 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken und ein amtliches Gesamtergebnis für Deutschland sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1999 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures and an official Germany-wide reference file are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1999 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1999 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
 
 [[election.source]]
 id = "sb-ew-1999"
@@ -584,6 +659,21 @@ licence = "other-closed"
 channel = "transcribed"
 role = "primary"
 note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1999.pdf (S. 60–61 und 154–155) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1999.pdf (pp. 60–61 and 154–155)." }
+
+[[election.source]]
+id = "bwl-kerg-ew-1999"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew1999_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "bundestagswahl-1980"
@@ -606,6 +696,21 @@ retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
 
+[[election.source]]
+id = "bwl-kerg-btw-1980"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1980_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
 [[election]]
 slug = "bundestagswahl-1983"
 kind = "federal"
@@ -626,6 +731,21 @@ sha256 = "8e1e36e91f9923dc2fb3bdd648f07f901762aad25f93636b93874e8e5bfb4b61"
 retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1983"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1983_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "bundestagswahl-1987"
@@ -648,6 +768,21 @@ retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
 
+[[election.source]]
+id = "bwl-kerg-btw-1987"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1987_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
 [[election]]
 slug = "bundestagswahl-1990"
 kind = "federal"
@@ -668,6 +803,21 @@ sha256 = "9e5129543682e0dffec59218d8c4387d605cd34477420154b765d5cf556176ca"
 retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1990"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1990_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "kreiswahl-1994"
@@ -713,6 +863,21 @@ sha256 = "c62c56414bab5a569dc1449fe88193402d7ff90baa822d82eb7832e82d7d83d8"
 retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1994"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1994_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "landtagswahl-1996"
@@ -781,6 +946,21 @@ sha256 = "ff9eeb6054e42e243b5c54ec30c4749456fda282313a3d2dfe465754ad2e906c"
 retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1998"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1998_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "landtagswahl-2000"
@@ -854,7 +1034,7 @@ kind = "european"
 date = 2004-06-13
 round = 1
 title = { de = "Europawahl 2004", en = "European election 2004" }
-note = { de = "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2004 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken und ein amtliches Gesamtergebnis für Deutschland sind nicht hinterlegt.", en = "Statistical report B VII 5/5 for the 2004 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures and an official Germany-wide reference file are not on file." }
+note = { de = "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2004 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Statistical report B VII 5/5 for the 2004 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
 
 [[election.source]]
 id = "sn-ew-2004"
@@ -871,6 +1051,21 @@ licence = "other-open"
 channel = "transcribed"
 role = "primary"
 note = { de = "Diese Zahlen wurden von diesem Projekt aus dem amtlichen Bericht B_VII_5_5_04_S.pdf (S. 60–61 und 154–155) übertragen und einzeln mit dem Text der Datei verglichen.", en = "These figures were transcribed by this project from the official report B_VII_5_5_04_S.pdf (pp. 60–61 and 154–155) and compared one by one with the text of the file." }
+
+[[election.source]]
+id = "bwl-kerg-ew-2004"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew2004_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "landtagswahl-2005"
@@ -977,6 +1172,21 @@ sha256 = "ba4f08090b94bafd179710099fdccc4aedc9bc4345d75390279c9f37c35d2d4f"
 retrieved_on = 2026-12-25
 channel = "official"
 role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-ew-2009"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew2009_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
 
 [[election]]
 slug = "landtagswahl-2009"

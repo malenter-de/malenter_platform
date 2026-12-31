@@ -130,23 +130,40 @@ def assert_historical_report_elections(base: Path) -> None:
         assert kw_h["sources"][0]["channel"] == "transcribed", slug
         assert kw_h["seats"] is None, slug
 
+    pre_reunification_name = {
+        "de": "Bundesgebiet ohne Berlin",
+        "en": "Federal territory excluding Berlin",
+    }
+    germany_name = {"de": "Deutschland", "en": "Germany"}
+
     for slug in ("bundestagswahl-1972", "bundestagswahl-1976"):
         bw_h = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
         assert [c["turnout"]["basis"] for c in bw_h["result"]] == [
             "without_postal",
             "without_postal",
         ], slug
-        assert bw_h["references"] == [] and bw_h["references_reason"] is not None, slug
-        assert bw_h["sources"][0]["channel"] == "transcribed", slug
+        assert len(bw_h["references"]) == 1 and bw_h["references_reason"] is None, slug
+        ref = bw_h["references"][0]
+        assert ref["area"]["name"] == pre_reunification_name, slug
+        assert [c["turnout"]["basis"] for c in ref["result"]] == ["all", "all"], slug
+        assert all(c["turnout"]["turnout_percent"] is not None for c in ref["result"]), slug
+        for c in bw_h["result"]:
+            for opt in c["options"]:
+                assert opt["against"][0]["points"] is None, slug
+                assert opt["against"][0]["reason"] is not None, slug
+        prim_src = next(s for s in bw_h["sources"] if s["role"] == "primary")
+        ref_src = next(s for s in bw_h["sources"] if s["role"] == "reference")
+        assert prim_src["channel"] == "transcribed", slug
+        assert ref_src["channel"] == "official", slug
 
     expected_eu_postal = {
-        "europawahl-1984": 364,
-        "europawahl-1989": 482,
-        "europawahl-1994": 462,
-        "europawahl-1999": 397,
-        "europawahl-2004": 362,
+        "europawahl-1984": (364, pre_reunification_name),
+        "europawahl-1989": (482, pre_reunification_name),
+        "europawahl-1994": (462, germany_name),
+        "europawahl-1999": (397, germany_name),
+        "europawahl-2004": (362, germany_name),
     }
-    for slug, exp_postal in expected_eu_postal.items():
+    for slug, (exp_postal, exp_area_name) in expected_eu_postal.items():
         eu_h = json.loads((base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
         assert eu_h["result"][0]["turnout"]["basis"] == "all", slug
         assert eu_h["ballot_box_result"][0]["turnout"]["basis"] == "ballot_box", slug
@@ -155,5 +172,14 @@ def assert_historical_report_elections(base: Path) -> None:
             - eu_h["ballot_box_result"][0]["turnout"]["voters"]
             == exp_postal
         ), slug
-        assert eu_h["references"] == [] and eu_h["references_reason"] is not None, slug
-        assert eu_h["sources"][0]["channel"] == "transcribed", slug
+        assert len(eu_h["references"]) == 1 and eu_h["references_reason"] is None, slug
+        ref = eu_h["references"][0]
+        assert ref["area"]["name"] == exp_area_name, slug
+        assert ref["result"][0]["turnout"]["basis"] == "all", slug
+        assert ref["result"][0]["turnout"]["turnout_percent"] is not None, slug
+        cdu_opt = next(o for o in eu_h["result"][0]["options"] if o["party_key"] == "cdu")
+        assert cdu_opt["against"][0]["points"] is not None, slug
+        prim_src = next(s for s in eu_h["sources"] if s["role"] == "primary")
+        ref_src = next(s for s in eu_h["sources"] if s["role"] == "reference")
+        assert prim_src["channel"] == "transcribed", slug
+        assert ref_src["channel"] == "official", slug

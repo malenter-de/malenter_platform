@@ -23,7 +23,7 @@ kind = "federal"
 from = 1972-11-19
 to = 1976-10-03
 missing = "districts"
-note = { de = "Bundestagswahlen 1972 und 1976: Aus den gedruckten Statistischen Berichten B VII 1/5 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht, und ein amtliches Gesamtergebnis für Deutschland ist nicht als Referenzdatei hinterlegt.", en = "1972 and 1976 federal elections: printed statistical reports B VII 1/5 publish the municipality total without postal votes only; per-district figures are not published, and no official Germany-wide reference file is on file." }
+note = { de = "Bundestagswahlen 1972 und 1976: Aus den gedruckten Statistischen Berichten B VII 1/5 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "1972 and 1976 federal elections: printed statistical reports B VII 1/5 publish the municipality total without postal votes only; per-district figures are not published." }
 
 [[gap]]
 kind = "district_council"
@@ -59,7 +59,7 @@ kind = "european"
 from = 1984-06-17
 to = 2004-06-13
 missing = "districts"
-note = { de = "Europawahlen 1984 bis 2004: Aus den Statistischen Berichten B VII 5/5 liegt das Gemeindeergebnis vor (Urnen- und Briefwahl über Tabelle 7 für die amtsfreie Gemeinde Malente); Ergebnisse nach Wahlbezirken sind in diesen Berichten nicht ausgewiesen, und ein amtliches Gesamtergebnis für Deutschland ist nicht als Referenzdatei hinterlegt.", en = "1984 to 2004 European elections: statistical reports B VII 5/5 provide the municipality total (ballot box and postal via Table 7 for the amtsfreie Gemeinde Malente); per-district figures are not printed in these reports, and no official Germany-wide reference file is on file." }
+note = { de = "Europawahlen 1984 bis 2004: Aus den Statistischen Berichten B VII 5/5 liegt das Gemeindeergebnis vor (Urnen- und Briefwahl über Tabelle 7 für die amtsfreie Gemeinde Malente); Ergebnisse nach Wahlbezirken sind in diesen Berichten nicht ausgewiesen.", en = "1984 to 2004 European elections: statistical reports B VII 5/5 provide the municipality total (ballot box and postal via Table 7 for the amtsfreie Gemeinde Malente); per-district figures are not printed in these reports." }
 
 [[gap]]
 kind = "federal"

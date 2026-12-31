@@ -174,6 +174,18 @@ def statistische_bibliothek_archive() -> Path:
     return path
 
 
+@pytest.fixture(scope="session")
+def bundeswahlleiterin_laender_archive() -> Path:
+    """Return the Bundeswahlleiterin national/Länder final-result archive when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE does not exist: {path}")
+    return path
+
+
 def make_source(
     source_id: str,
     *,

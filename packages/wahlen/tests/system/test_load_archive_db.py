@@ -37,15 +37,17 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
     malente_archive: Path,
     gerda_archive: Path,
     statistische_bibliothek_archive: Path,
+    bundeswahlleiterin_laender_archive: Path,
     tmp_path: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    """Req. 5 & 11: loading all 62 Malente archive files into Postgres freezes byte-for-byte equal."""
+    """Req. 5 & 11: loading all Malente archive files into Postgres freezes byte-for-byte equal."""
     _ = sandbox_worker_if_no_bwrap
     db.upgrade(database_url, "head")
 
     archives = {
         "bundeswahlleiterin": federal_archive,
+        "bundeswahlleiterin_laender": bundeswahlleiterin_laender_archive,
         "statistik_nord": statistik_nord_archive,
         "wahlen_sh": wahlen_sh_archive,
         "kreis_oh": kreis_oh_archive,
@@ -63,6 +65,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         ("wahlen_gemeinde_malente", malente_archive),
         ("wahlen_gerda", gerda_archive),
         ("wahlen_statistische_bibliothek", statistische_bibliothek_archive),
+        ("wahlen_bundeswahlleiterin_laender", bundeswahlleiterin_laender_archive),
     )
 
     loaded: list[tuple[str, Path, str]] = []
@@ -86,7 +89,7 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
                 )
                 loaded.append((source_id, arch_root / doc["path"], doc["fetched_at"]))
 
-        assert len(loaded) == 63
+        assert len(loaded) == 65
 
         # A second load of every file finds nothing to change.
         for source_id, file_path, fetched_at in loaded:

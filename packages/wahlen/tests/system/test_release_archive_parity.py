@@ -13,7 +13,10 @@ import pytest
 
 from malenter.freeze import format_iso_utc
 from malenter.instance import load_instance
-from wahlen.freeze import freeze_instance, load_election_inputs_from_archive
+from wahlen.freeze import (
+    freeze_instance,
+    read_verified_election_source,
+)
 from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_input
 from wahlen.load_source import load_publisher_source
@@ -51,6 +54,7 @@ def test_real_instance_release_gaps_direct_votes_and_notes_match_api(
     malente_archive: Path,
     gerda_archive: Path,
     statistische_bibliothek_archive: Path,
+    bundeswahlleiterin_laender_archive: Path,
     tmp_path: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -58,6 +62,7 @@ def test_real_instance_release_gaps_direct_votes_and_notes_match_api(
     _ = sandbox_worker_if_no_bwrap
     archives = {
         "bundeswahlleiterin": federal_archive,
+        "bundeswahlleiterin_laender": bundeswahlleiterin_laender_archive,
         "statistik_nord": statistik_nord_archive,
         "wahlen_sh": wahlen_sh_archive,
         "kreis_oh": kreis_oh_archive,
@@ -68,7 +73,6 @@ def test_real_instance_release_gaps_direct_votes_and_notes_match_api(
     }
     inst = load_instance(REAL_INSTANCE)
     cfg = load_elections_instance(REAL_INSTANCE)
-    inputs = load_election_inputs_from_archive(cfg, archives)
 
     pub_by_archive: dict[str, Any] = {}
     for src_file in sorted((REAL_INSTANCE / "sources").glob("wahlen_*.toml")):
@@ -78,16 +82,29 @@ def test_real_instance_release_gaps_direct_votes_and_notes_match_api(
 
     conn = FakeWahlenReleaseConn()
     conn.register_dataset("wahlen", cfg.licence)
-    decl_by_slug = {d.slug: d for d in cfg.elections}
-    for inp in inputs:
-        decl = decl_by_slug[inp.slug]
-        prim_decl = next(s for s in decl.sources if s.meta.role == "primary")
-        sec_decls = [s for s in decl.sources if s.meta.role == "second_source"]
-
-        def _load_one(source_inp: Any, sdecl: Any) -> None:
+    for decl in cfg.elections:
+        for sdecl in decl.sources:
             assert sdecl.archive is not None
             pub = pub_by_archive[sdecl.archive]
-            file_path = archives[sdecl.archive] / sdecl.file
+            arch_root = archives[sdecl.archive]
+            file_path = arch_root / sdecl.file
+            comp_path = arch_root / sdecl.companion if sdecl.companion is not None else None
+            tx_path = (
+                cfg.root / "elections" / sdecl.transcription
+                if sdecl.transcription is not None
+                else None
+            )
+            source_inp, actual_sha, file_bytes = read_verified_election_source(
+                decl,
+                sdecl,
+                file_path=file_path,
+                companion_path=comp_path,
+                transcription_path=tx_path,
+                ars=cfg.area.ars,
+                area_name=cfg.area.name,
+                intake_exceptions=cfg.intake_exceptions,
+                party_registry=cfg.parties,
+            )
             load_election_input(
                 conn,
                 source_inp,
@@ -95,14 +112,10 @@ def test_real_instance_release_gaps_direct_votes_and_notes_match_api(
                 publisher_source=pub,
                 source_decl=sdecl,
                 filename=file_path.name,
-                sha256=sdecl.meta.sha256,
-                file_bytes=file_path.stat().st_size,
+                sha256=actual_sha,
+                file_bytes=file_bytes,
                 fetched_at=sdecl.meta.retrieved_on.isoformat(),
             )
-
-        _load_one(inp, prim_decl)
-        for sec_inp, sec_decl in zip(inp.second_sources, sec_decls, strict=True):
-            _load_one(sec_inp, sec_decl)
 
     rel = release(
         conn,

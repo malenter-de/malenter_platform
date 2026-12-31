@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import recount_kerg as kerg_recount
 import recount_references as ref_recount
 import recount_sources as src
 import recount_sums
@@ -428,8 +429,11 @@ def recount(
 
         primary = original(layout, None, election)
         tally = compare_election(answer, primary, seed=seed, districts=districts)
-        if layout["reader"] == "report_transcription" and answer.get("references"):
-            prim_entry = next(s for s in election["source"] if s["role"] == "primary")
+        prim_entry = next(s for s in election["source"] if s["role"] == "primary")
+        prim_supplied_ref = any(
+            r["source_id"] == prim_entry["id"] for r in answer.get("references", ())
+        )
+        if layout["reader"] == "report_transcription" and prim_supplied_ref:
             prim_path = _verified(
                 archives[prim_entry.get("archive", "default")],
                 prim_entry["file"],
@@ -445,8 +449,7 @@ def recount(
                 alliances=alliances,
                 alias_rules=alias_rules,
             )
-        elif layout["reader"] == "federal_zip" and answer.get("references"):
-            prim_entry = next(s for s in election["source"] if s["role"] == "primary")
+        elif layout["reader"] == "federal_zip" and prim_supplied_ref:
             prim_path = _verified(
                 archives[prim_entry.get("archive", "default")],
                 prim_entry["file"],
@@ -460,8 +463,7 @@ def recount(
                 alliances=alliances,
                 alias_rules=alias_rules,
             )
-        elif layout["reader"] in ("letters", "coded") and answer.get("references"):
-            prim_entry = next(s for s in election["source"] if s["role"] == "primary")
+        elif layout["reader"] in ("letters", "coded") and prim_supplied_ref:
             prim_root = archives[prim_entry.get("archive", "default")]
             prim_path = _verified(prim_root, prim_entry["file"], prim_entry["sha256"])
             prim_comp = (
@@ -481,6 +483,15 @@ def recount(
             )
         elif answer.get("places"):
             ref_recount.check_against(tally, answer, alliances)
+        kerg_recount.recount_kerg_sources(
+            tally,
+            answer,
+            election,
+            archives,
+            aliases=aliases,
+            alliances=alliances,
+            alias_rules=alias_rules,
+        )
         if primary.seats:
             compare_seats(tally, answer, primary.seats)
         for extra in layout.get("extra", []):
