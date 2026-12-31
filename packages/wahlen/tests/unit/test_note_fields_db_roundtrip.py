@@ -7,9 +7,10 @@ from typing import Any
 
 import pytest
 
+from wahlen.checks import AcceptedCheck
 from wahlen.db_read import read_election_inputs_from_db
 from wahlen.load import load_election_input
-from wahlen.model import NoteRow
+from wahlen.model import BilingualText, NoteRow
 from wahlen.references import (
     ReferenceAreaDef,
     ReferenceBasisInput,
@@ -148,10 +149,21 @@ def test_fake_db_projects_sql_note_columns_and_roundtrips_all_note_fields(
         notes=(*bundle.federal_primary.notes, *expected_notes),
         references=(ref_input,),
     )
+    cfg = replace(
+        bundle.cfg,
+        accepted_checks=(
+            *bundle.cfg.accepted_checks,
+            AcceptedCheck(
+                election="bundestagswahl-2025",
+                check="reference_official_total",
+                reason=BilingualText(de="Synthetischer Test.", en="Synthetic test."),
+            ),
+        ),
+    )
     res = load_election_input(
         conn2,
         inp,
-        cfg=bundle.cfg,
+        cfg=cfg,
         publisher_source=bundle.publisher_source,
         source_decl=src_decl,
         filename="btw25_wbz.zip",

@@ -506,6 +506,7 @@ def test_db_roundtrip_preserves_structured_note_and_reference_note_fields(
     invented_municipality: Any,
 ) -> None:
     """PostgreSQL load and read-back preserve partner_area, partner_number, amount and contest."""
+    from wahlen.checks import AcceptedCheck
     from wahlen.references import (
         ReferenceAreaDef,
         ReferenceBasisInput,
@@ -516,7 +517,18 @@ def test_db_roundtrip_preserves_structured_note_and_reference_note_fields(
 
     db.upgrade(database_url, "head")
     bundle = invented_municipality
-    src_decl = _decl_for(bundle.cfg, "ni-btw-2025")
+    cfg = replace(
+        bundle.cfg,
+        accepted_checks=(
+            *bundle.cfg.accepted_checks,
+            AcceptedCheck(
+                election="bundestagswahl-2025",
+                check="reference_official_total",
+                reason=BilingualText(de="Synthetischer Test.", en="Synthetic test."),
+            ),
+        ),
+    )
+    src_decl = _decl_for(cfg, "ni-btw-2025")
     expected_notes = (
         NoteRow("merged_ballot_box", "prose", "btw25.csv:line 2", bundle.ars, "002"),
         NoteRow("votes_sum_mismatch", "prose", "btw25.csv:line 3", amount=-3, contest="first_vote"),
@@ -569,7 +581,7 @@ def test_db_roundtrip_preserves_structured_note_and_reference_note_fields(
         res = load_election_input(
             conn,
             inp,
-            cfg=bundle.cfg,
+            cfg=cfg,
             publisher_source=bundle.publisher_source,
             source_decl=src_decl,
             filename="btw25_wbz.zip",
