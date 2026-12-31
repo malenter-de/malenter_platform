@@ -81,7 +81,12 @@ def build_municipality_fixture(
     grw_sha = _sha(f"{tag}-grw-2021")
 
     (inst_dir / "instance.toml").write_text(
-        f'state = "NI"\n[area]\nars = "{ars}"\nname = "{name}"\nlevel = "municipality"\n',
+        f'state = "NI"\n[area]\nars = "{ars}"\nname = "{name}"\nlevel = "municipality"\n\n'
+        "[datasets.wahlen]\n"
+        f'title = "Wahlen in {name}"\n'
+        f'description = "Amtliche Wahlergebnisse für {name}."\n'
+        'licence = "CC-BY-4.0"\n'
+        'cadence = "yearly"\n',
         encoding="utf-8",
     )
     (inst_dir / "sources" / f"{pub_id}.toml").write_text(
@@ -325,6 +330,8 @@ def _normalize_label_and_timestamp(
     text = raw.decode("utf-8")
     text = text.replace(label, "<RELEASE_LABEL>")
     text = text.replace(released_at_iso, "<RELEASED_AT>")
+    if released_at_iso.endswith("Z"):
+        text = text.replace(released_at_iso[:-1] + "+00:00", "<RELEASED_AT>")
     return text.encode("utf-8")
 
 
@@ -352,6 +359,7 @@ def assert_releases_match_except_meta(
             m_shared = json.loads(p_shared.read_text(encoding="utf-8"))
             m_solo = json.loads(p_solo.read_text(encoding="utf-8"))
             for m in (m_shared, m_solo):
+                m.pop("release", None)
                 m.pop("label", None)
                 m.pop("released_at", None)
                 m.pop("release_id", None)

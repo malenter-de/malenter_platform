@@ -3,7 +3,7 @@ description: >-
   What was counted together in one reading: a polling district, a postal
   district, or a total the source prints.
 primary_key: [id]
-unique: [[load_id, position], [load_id, is_printed_total, source_ref]]
+unique: [[load_id, position], [load_id, is_printed_total, source_ref], [id, load_id], [id, municipality_id]]
 columns:
   - name: id
     type: serial
@@ -12,6 +12,10 @@ columns:
     type: integer
     description: The reading.
     references: wahlen.load.id
+  - name: municipality_id
+    type: integer
+    description: The municipality (`wahlen.load.municipality_id`) this unit belongs to.
+    references: core.area.id
   - name: area_id
     type: integer
     description: >-

@@ -31,16 +31,11 @@ _PARTY_KINDS = frozenset({"party", "voter_group"})
 # Ballots that name persons. Everywhere else a reader's "candidate" carries a
 # party label (the first votes of a federal election), so an unknown one stops.
 _PERSON_ELECTIONS: frozenset[ElectionKind] = frozenset({"mayor", "district_administrator"})
+_NATIONAL_RAW: Mapping[str, Any] = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
 _PRINTED_SUM_GROUP_LABELS: frozenset[str] = frozenset(
-    lbl.casefold()
-    for lbl in tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8")).get(
-        "printed_sum_group_labels", ()
-    )
+    lbl.casefold() for lbl in _NATIONAL_RAW.get("printed_sum_group_labels", ())
 )
-
-_SUM_LABEL_NAMES: Mapping[str, str] = tomllib.loads(
-    _NATIONAL_PARTIES_PATH.read_text(encoding="utf-8")
-).get("sum_label_names", {})
+_SUM_LABEL_NAMES: Mapping[str, str] = _NATIONAL_RAW.get("sum_label_names", {})
 
 
 def is_person_election(kind: ElectionKind) -> bool:
@@ -111,6 +106,7 @@ class PartyIdentity:
     aliases: tuple[str, ...]
     successor_of: str | None = None
     evidence: str | None = None
+    is_local: bool = False
 
     def evidence_text(self) -> str:
         """Return explicit evidence text or a concise summary of declared aliases."""
@@ -190,12 +186,9 @@ class PartyRegistry:
     election_date: date | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.alliances_by_key, Mapping):
-            object.__setattr__(self, "alliances_by_key", {})
-        if not isinstance(self.member_to_alliance, Mapping):
-            object.__setattr__(self, "member_to_alliance", {})
-        if not isinstance(self.alias_rules_by_label, Mapping):
-            object.__setattr__(self, "alias_rules_by_label", {})
+        for attr in ("alliances_by_key", "member_to_alliance", "alias_rules_by_label"):
+            if not isinstance(getattr(self, attr), Mapping):
+                object.__setattr__(self, attr, {})
 
     def alliance_for_party(self, party_key: str) -> PartyAlliance | None:
         """Return the alliance containing ``party_key``, or ``None``."""
@@ -367,13 +360,13 @@ def _parse_party_entries(
         evidence = optional_non_empty_str(item, "evidence", path, f"{prefix}.evidence")
         identities.append(
             PartyIdentity(
-                key=key,
-                short_name=short_name,
-                name=name,
-                kind=cast("PartyKind", kind_raw),
-                aliases=tuple(aliases),
-                successor_of=successor_of,
-                evidence=evidence,
+                key,
+                short_name,
+                name,
+                cast("PartyKind", kind_raw),
+                tuple(aliases),
+                successor_of,
+                evidence,
             )
         )
 
@@ -426,11 +419,11 @@ def _parse_party_entries(
             raise field_error(path, f"{prefix}.state_members", "must be a table")
         state_members: dict[str, str] = {}
         for st_pref, st_mem in state_members_raw.items():
-            if (
-                not isinstance(st_pref, str)
-                or not st_pref.strip()
-                or not isinstance(st_mem, str)
-                or not st_mem.strip()
+            if not (
+                isinstance(st_pref, str)
+                and st_pref.strip()
+                and isinstance(st_mem, str)
+                and st_mem.strip()
             ):
                 raise field_error(
                     path, f"{prefix}.state_members", "keys and values must be non-empty strings"
@@ -443,14 +436,14 @@ def _parse_party_entries(
             raise field_error(path, f"{prefix}.levels", "must be a list of 'country'/'state'")
         alliances.append(
             PartyAlliance(
-                key=key,
-                printed_short=printed_short,
-                name=name,
-                members=tuple(members),
-                reason=reason,
-                default_member=default_member,
-                state_members=state_members,
-                levels=tuple(levels_raw),
+                key,
+                printed_short,
+                name,
+                tuple(members),
+                reason,
+                default_member,
+                state_members,
+                tuple(levels_raw),
             )
         )
 
@@ -492,17 +485,35 @@ def build_party_registry(
     alias_to_key: dict[str, str] = {}
     where = source_path if source_path is not None else _NATIONAL_PARTIES_PATH
 
-    for identity in (*national_parties, *instance_parties):
-        if identity.key in parties_by_key:
-            raise InstanceConfigError(f"{where}: duplicate party key {identity.key!r}")
-        parties_by_key[identity.key] = identity
-        for alias in identity.aliases:
-            existing = alias_to_key.get(alias)
-            if existing is not None and existing != identity.key:
-                raise InstanceConfigError(
-                    f"{where}: party alias {alias!r} maps to both {existing!r} and {identity.key!r}"
-                )
-            alias_to_key[alias] = identity.key
+    for is_local, group in ((False, national_parties), (True, instance_parties)):
+        for raw in group:
+            identity = raw if raw.is_local == is_local else replace(raw, is_local=is_local)
+            if identity.key in parties_by_key:
+                raise InstanceConfigError(f"{where}: duplicate party key {identity.key!r}")
+            parties_by_key[identity.key] = identity
+            for alias in identity.aliases:
+                existing = alias_to_key.get(alias)
+                if existing is not None and existing != identity.key:
+                    raise InstanceConfigError(
+                        f"{where}: party alias {alias!r} maps to both {existing!r} and {identity.key!r}"
+                    )
+                alias_to_key[alias] = identity.key
+
+    for identity in parties_by_key.values():
+        pred_key = identity.successor_of
+        if pred_key is None:
+            continue
+        if pred_key == identity.key:
+            raise InstanceConfigError(f"{where}: party {identity.key!r} cannot continue itself")
+        pred = parties_by_key.get(pred_key)
+        if pred is None:
+            raise InstanceConfigError(
+                f"{where}: party {identity.key!r} references unknown successor_of {pred_key!r}"
+            )
+        if not identity.is_local and pred.is_local:
+            raise InstanceConfigError(
+                f"{where}: nationwide party {identity.key!r} cannot continue local party {pred.key!r}"
+            )
 
     alliances_by_key: dict[str, PartyAlliance] = {}
     member_to_alliance: dict[str, PartyAlliance] = {}
@@ -521,14 +532,12 @@ def build_party_registry(
             member_to_alliance[member] = alliance
         if alliance.default_member is not None and alliance.default_member not in alliance.members:
             raise InstanceConfigError(
-                f"{where}: alliance {alliance.key!r} default_member "
-                f"{alliance.default_member!r} is not in members"
+                f"{where}: alliance {alliance.key!r} default_member {alliance.default_member!r} is not in members"
             )
         for st_pref, st_mem in alliance.state_members.items():
             if st_mem not in alliance.members:
                 raise InstanceConfigError(
-                    f"{where}: alliance {alliance.key!r} state_members[{st_pref!r}] = "
-                    f"{st_mem!r} is not in members"
+                    f"{where}: alliance {alliance.key!r} state_members[{st_pref!r}] = {st_mem!r} is not in members"
                 )
         alliances_by_key[alliance.key] = alliance
 
@@ -539,16 +548,13 @@ def build_party_registry(
                 f"{where}: alias rule for {rule.label!r} references unknown party {rule.key!r}"
             )
         for prev in rules_grouped.get(rule.label, ()):
-            starts_before_prev_ends = prev.to_date is None or (
-                rule.from_date is None or rule.from_date <= prev.to_date
+            starts = (
+                prev.to_date is None or rule.from_date is None or rule.from_date <= prev.to_date
             )
-            prev_starts_before_ends = rule.to_date is None or (
-                prev.from_date is None or prev.from_date <= rule.to_date
-            )
-            if starts_before_prev_ends and prev_starts_before_ends:
+            ends = rule.to_date is None or prev.from_date is None or prev.from_date <= rule.to_date
+            if starts and ends:
                 raise InstanceConfigError(
-                    f"{where}: overlapping alias rules for {rule.label!r} "
-                    f"({prev.key!r} and {rule.key!r})"
+                    f"{where}: overlapping alias rules for {rule.label!r} ({prev.key!r} and {rule.key!r})"
                 )
         rules_grouped.setdefault(rule.label, []).append(rule)
 
@@ -565,33 +571,28 @@ def build_party_registry(
 def load_national_parties() -> list[PartyIdentity]:
     """Load the national party list shipped with ``packages/wahlen``."""
     raw = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
-    identities, _, _, _ = _parse_party_entries(raw, _NATIONAL_PARTIES_PATH)
-    return identities
+    return _parse_party_entries(raw, _NATIONAL_PARTIES_PATH)[0]
 
 
 def load_party_registry(instance_parties_path: Path | None = None) -> PartyRegistry:
     """Load the national party list and merge optional instance ``parties.toml``."""
     nat_raw = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
-    national, nat_unaligned, nat_alliances, nat_rules = _parse_party_entries(
-        nat_raw, _NATIONAL_PARTIES_PATH
-    )
-    if instance_parties_path is None or not instance_parties_path.is_file():
-        return build_party_registry(
-            national,
-            unaligned_labels=frozenset(nat_unaligned),
-            alliances=nat_alliances,
-            alias_rules=nat_rules,
+    national, unaligned, alliances, rules = _parse_party_entries(nat_raw, _NATIONAL_PARTIES_PATH)
+    instance_parties: list[PartyIdentity] = []
+    source_path: Path | None = None
+    if instance_parties_path is not None and instance_parties_path.is_file():
+        instance_parties, inst_unaligned, inst_alliances, inst_rules = _parse_party_entries(
+            read_toml(instance_parties_path), instance_parties_path
         )
-
-    raw = read_toml(instance_parties_path)
-    instance_parties, unaligned, inst_alliances, inst_rules = _parse_party_entries(
-        raw, instance_parties_path
-    )
+        unaligned |= inst_unaligned
+        alliances = [*alliances, *inst_alliances]
+        rules = [*rules, *inst_rules]
+        source_path = instance_parties_path
     return build_party_registry(
         national,
         instance_parties,
-        frozenset(nat_unaligned | unaligned),
-        alliances=(*nat_alliances, *inst_alliances),
-        alias_rules=(*nat_rules, *inst_rules),
-        source_path=instance_parties_path,
+        frozenset(unaligned),
+        alliances=alliances,
+        alias_rules=rules,
+        source_path=source_path,
     )

@@ -646,6 +646,153 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             END IF;
         END $$
         """,
+        """
+        DO $$
+        DECLARE
+            bad text;
+        BEGIN
+            SELECT string_agg(
+                format('(election_id=%s, slug=%L, area_id=%s, runs_after_id=%s, prev_area_id=%s)',
+                       e.id, e.slug, e.area_id, e.runs_after_id, prev.area_id),
+                ', ' ORDER BY e.id
+            ) INTO bad
+            FROM wahlen.election e
+            JOIN wahlen.election prev ON prev.id = e.runs_after_id
+            WHERE prev.area_id <> e.area_id;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.election runs_after_id crosses municipalities: %.', bad;
+            END IF;
+
+            SELECT string_agg(
+                format('(unit_id=%s, unit_load_id=%s, contest_id=%s, contest_load_id=%s)',
+                       t.unit_id, u.load_id, t.contest_id, c.load_id),
+                ', ' ORDER BY t.unit_id, t.contest_id
+            ) INTO bad
+            FROM wahlen.turnout t
+            JOIN wahlen.unit u ON u.id = t.unit_id
+            JOIN wahlen.contest c ON c.id = t.contest_id
+            WHERE u.load_id <> c.load_id;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.turnout joins unit and contest of different loads: %.', bad;
+            END IF;
+
+            SELECT string_agg(
+                format('(unit_id=%s, unit_load_id=%s, option_id=%s, option_load_id=%s)',
+                       v.unit_id, u.load_id, v.option_id, c.load_id),
+                ', ' ORDER BY v.unit_id, v.option_id
+            ) INTO bad
+            FROM wahlen.vote v
+            JOIN wahlen.unit u ON u.id = v.unit_id
+            JOIN wahlen.option o ON o.id = v.option_id
+            JOIN wahlen.contest c ON c.id = o.contest_id
+            WHERE u.load_id <> c.load_id;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.vote joins unit and option of different loads: %.', bad;
+            END IF;
+
+            SELECT string_agg(format('(unit_id=%s, option_id=%s)', unit_id, option_id), ', ' ORDER BY unit_id, option_id)
+            INTO bad
+            FROM wahlen.vote
+            WHERE votes IS NULL AND printed_share IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.vote rows have neither votes nor printed_share: %.', bad;
+            END IF;
+
+            SELECT string_agg(
+                format('(load_id=%s, option_id=%s, option_load_id=%s, unit_id=%s, unit_load_id=%s)',
+                       s.load_id, s.option_id, c.load_id, COALESCE(s.unit_id::text, 'NULL'), COALESCE(u.load_id::text, 'NULL')),
+                ', ' ORDER BY s.load_id, s.option_id
+            ) INTO bad
+            FROM wahlen.seat s
+            JOIN wahlen.option o ON o.id = s.option_id
+            JOIN wahlen.contest c ON c.id = o.contest_id
+            LEFT JOIN wahlen.unit u ON u.id = s.unit_id
+            WHERE s.load_id <> c.load_id OR (s.unit_id IS NOT NULL AND s.load_id <> u.load_id);
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.seat joins option or unit of another load: %.', bad;
+            END IF;
+
+            SELECT string_agg(
+                format('(place_id=%s, place_municipality_id=%s, unit_id=%s, unit_municipality_id=%s)',
+                       pu.place_id, p.municipality_id, pu.unit_id, e.area_id),
+                ', ' ORDER BY pu.place_id, pu.unit_id
+            ) INTO bad
+            FROM wahlen.place_unit pu
+            JOIN wahlen.place p ON p.id = pu.place_id
+            JOIN wahlen.unit u ON u.id = pu.unit_id
+            JOIN wahlen.load l ON l.id = u.load_id
+            JOIN wahlen.election e ON e.id = l.election_id
+            WHERE p.municipality_id <> e.area_id;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.place_unit holds a unit of another municipality: %.', bad;
+            END IF;
+
+            SELECT string_agg(
+                format('(reference_load_id=%s, contest_kind=%L, contest_position=%s, basis=%L, option_position=%s)',
+                       rv.reference_load_id, rv.contest_kind, rv.contest_position, rv.basis, rv.option_position),
+                ', ' ORDER BY rv.reference_load_id, rv.contest_kind, rv.contest_position, rv.basis, rv.option_position
+            ) INTO bad
+            FROM wahlen.reference_vote rv
+            LEFT JOIN wahlen.reference_turnout rt
+              ON rt.reference_load_id = rv.reference_load_id
+             AND rt.contest_kind = rv.contest_kind
+             AND rt.contest_position = rv.contest_position
+             AND rt.basis = rv.basis
+            WHERE rt.reference_load_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.reference_vote rows lack a matching wahlen.reference_turnout row: %.', bad;
+            END IF;
+
+            SELECT string_agg(
+                format('(release_id=%s, ars=%L, election_slug=%L, unit_key=%L, contest_kind=%L, contest_position=%s, option_position=%s)',
+                       release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position),
+                ', ' ORDER BY release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position
+            ) INTO bad
+            FROM published.wahlen_vote
+            WHERE votes IS NULL AND printed_share IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_vote rows have neither votes nor printed_share: %.', bad;
+            END IF;
+        END
+        $$
+        """,
+        """
+        DO $$
+        DECLARE
+            bad text;
+        BEGIN
+            SELECT string_agg(format('(key=%L, successor_of=%L)', p.key, p.successor_of), ', ' ORDER BY p.key)
+            INTO bad
+            FROM wahlen.party p
+            JOIN wahlen.party pred ON pred.key = p.successor_of
+            WHERE p.is_local IS FALSE AND pred.is_local IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: nationwide wahlen.party rows continue a local party: %.', bad;
+            END IF;
+
+            WITH RECURSIVE party_owners AS (
+                SELECT DISTINCT o.party_key AS key, o.municipality_id AS owner_area_id
+                FROM wahlen.option o
+                JOIN wahlen.party p ON p.key = o.party_key
+                WHERE p.is_local IS NULL
+                UNION
+                SELECT p.successor_of AS key, po.owner_area_id
+                FROM party_owners po
+                JOIN wahlen.party p ON p.key = po.key
+                JOIN wahlen.party pred ON pred.key = p.successor_of
+                WHERE pred.is_local IS NULL
+            )
+            SELECT string_agg(format('(key=%L, name=%L)', p.key, p.name), ', ' ORDER BY p.key)
+            INTO bad
+            FROM wahlen.party p
+            WHERE p.is_local IS NULL
+              AND NOT EXISTS (SELECT 1 FROM party_owners po WHERE po.key = p.key);
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: local wahlen.party rows have no election to determine owner_area_id: %.', bad;
+            END IF;
+        END
+        $$
+        """,
     )
 )
 
@@ -738,6 +885,11 @@ def _evaluate_migration_privileges(
         r"^ALTER\s+(SCHEMA|TABLE|VIEW|SEQUENCE)\s+(\S+)\s+OWNER\s+TO\s+([a-z_][a-z0-9_]*)$",
         re.IGNORECASE,
     )
+    alter_add_serial_re = re.compile(
+        r"^ALTER\s+TABLE\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s+"
+        r"ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s+serial\b",
+        re.IGNORECASE,
+    )
 
     for raw_stmt in _split_sql_statements(upgrade_sql):
         lines = [line for line in raw_stmt.splitlines() if not line.lstrip().startswith("--")]
@@ -776,6 +928,13 @@ def _evaluate_migration_privileges(
             inherited_table = default_tables.get((active_role, schema_name), {})
             relations[fqname] = {r: set(inherited_table.get(r, set())) for r in roles}
             relation_owners[fqname] = active_role
+            continue
+
+        if match := alter_add_serial_re.match(compact):
+            schema_name, table_name, col_name = match.groups()
+            seq_fqname = f"{schema_name}.{table_name}_{col_name}_seq"
+            inherited_seq = default_sequences.get((active_role, schema_name), {})
+            sequences[seq_fqname] = {r: set(inherited_seq.get(r, set())) for r in roles}
             continue
 
         if upper.startswith("DO "):
@@ -2946,6 +3105,13 @@ def test_db3_med1_all_system_test_inserts_match_head_table_schemas() -> None:
         "test_migration_0032_two_year_current_load_and_item_kind_backfill",
         "test_migration_0032_aborts_on_preexisting_multi_year_document_loads",
         "test_migration_0032_fails_with_sentence_on_undecidable_item_no",
+        "test_migration_0033_wahlen_upgrade_downgrade_empty_and_filled",
+        "test_migration_0034_wahlen_unit_holds_a_part_of_the_municipality",
+        "test_upgrade_0047_backfills_pre_0047_notes_including_separator_numbers_and_downgrades",
+        "_seed_two_municipalities_at_0048",
+        "test_upgrade_0049_splits_shared_local_parties_and_downgrades_when_unique",
+        "test_upgrade_0049_refuses_violating_pre_0049_rows_naming_them",
+        "test_downgrade_0049_stops_when_two_local_parties_share_a_key",
         "test_load_rejects_oversized_or_bad_inputs",
     }
 

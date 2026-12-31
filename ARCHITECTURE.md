@@ -161,7 +161,14 @@ What makes both possible:
   configuration, a second instance is a second file.
 - **Every row names its area by a key of the shared area model**
   (below), never by a name or a key of its own; there is no separate
-  tenant column, because the area already says whose the row is.
+  tenant column, because the area already says whose the row is. Where an
+  application keeps instance-declared local identities beside shared ones
+  (such as local voter groups in `wahlen.party`, alongside nationwide
+  parties whose `owner_area_id` is null, following `core.organisation`),
+  `owner_area_id` scopes the local identity to its municipality and
+  composite foreign keys keep every load's elections, units, contests,
+  options, turnout, votes, seats and places bound to one load and one
+  municipality.
 - **Packages are named after what they do** (`budget_pdf`, `oparl`),
   not after the place, so that one that is useful elsewhere can later
   be published on its own.

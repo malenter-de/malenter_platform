@@ -775,6 +775,11 @@ ROLE_PRIVILEGE_CONTRACT = RolePrivilegeContract(
             "malenter_release": _NONE,
             "malenter_api": _NONE,
         },
+        "wahlen.party_id_seq": {
+            "malenter_loader": _SEQ_USE,
+            "malenter_release": _NONE,
+            "malenter_api": _NONE,
+        },
         "wahlen.place_id_seq": {
             "malenter_loader": _SEQ_USE,
             "malenter_release": _NONE,

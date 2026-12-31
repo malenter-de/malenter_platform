@@ -259,7 +259,12 @@ def load_election_input(
             places_config=cfg.places,
         )
         used_party_keys = {k for k in option_party_map.values() if k is not None}
-        upsert_parties_to_db(cur, party_registry=cfg.parties, party_keys=used_party_keys)
+        party_refs = upsert_parties_to_db(
+            cur,
+            party_registry=cfg.parties,
+            party_keys=used_party_keys,
+            muni_id=muni_id,
+        )
         write_references_to_db(cur, references=election_input.references, document_id=document_id)
 
         if is_unchanged and current_same is not None:
@@ -278,9 +283,11 @@ def load_election_input(
                 refresh_unchanged_load_annotations(
                     cur,
                     load_id=existing_load_id,
+                    muni_id=muni_id,
                     election_input=election_input,
                     place_ids=place_ids,
                     option_party_map=option_party_map,
+                    party_refs=party_refs,
                     resolution=resolution,
                     prev_election=prev_election,
                 )
@@ -355,13 +362,14 @@ def load_election_input(
         load_row = cur.execute(
             """
             INSERT INTO wahlen.load (
-                election_id, document_id, source_key, version, reader,
+                election_id, municipality_id, document_id, source_key, version, reader,
                 role, result_status, channel, licence, reference_error, is_current
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true)
             RETURNING id
             """,
             (
                 election_id,
+                muni_id,
                 document_id,
                 source_key,
                 next_version,
@@ -387,6 +395,7 @@ def load_election_input(
                 ars=cfg.area.ars,
                 place_ids=place_ids,
                 option_party_map=option_party_map,
+                party_refs=party_refs,
                 resolution=resolution,
                 prev_election=prev_election,
             )

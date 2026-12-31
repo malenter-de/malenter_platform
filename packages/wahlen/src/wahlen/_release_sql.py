@@ -45,13 +45,14 @@ SELECT_LOADED_ELECTIONS_SQL: LiteralString = """
 SELECT_LOADED_OPTIONS_SQL: LiteralString = """
     SELECT a.ars, e.slug, c.kind, c.position, c.leads, c.votes_per_voter, c.question,
            o.position, o.kind, o.printed_name, o.printed_short, o.source_column,
-           o.party_key, pt.name, pt.short_name, pt.kind, pt.successor_of
+           pt.key, pt.name, pt.short_name, pt.kind, pred.key
     FROM wahlen.option o
     JOIN wahlen.contest c ON c.id = o.contest_id
     JOIN wahlen.load l ON l.id = c.load_id AND l.role = 'primary' AND l.is_current
     JOIN wahlen.election e ON e.id = l.election_id
     JOIN core.area a ON a.id = e.area_id
-    LEFT JOIN wahlen.party pt ON pt.key = o.party_key
+    LEFT JOIN wahlen.party pt ON pt.id = o.party_id
+    LEFT JOIN wahlen.party pred ON pred.id = pt.successor_of_id
     WHERE a.ars = %s AND e.slug = ANY(%s)
     ORDER BY e.slug ASC, c.kind ASC, c.position ASC, o.position ASC
 """

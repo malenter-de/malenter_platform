@@ -2,6 +2,10 @@ table: wahlen.vote
 description: The votes for one option in one unit.
 primary_key: [unit_id, option_id]
 columns:
+  - name: load_id
+    type: integer
+    description: The reading shared by `unit_id` and `option_id`.
+    references: wahlen.load.id
   - name: unit_id
     type: integer
     description: The unit.

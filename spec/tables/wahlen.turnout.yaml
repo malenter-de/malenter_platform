@@ -4,6 +4,10 @@ description: >-
   not print is null, never 0 and never worked out.
 primary_key: [unit_id, contest_id]
 columns:
+  - name: load_id
+    type: integer
+    description: The reading shared by `unit_id` and `contest_id`.
+    references: wahlen.load.id
   - name: unit_id
     type: integer
     description: The unit.

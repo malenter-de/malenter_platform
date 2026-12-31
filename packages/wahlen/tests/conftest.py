@@ -53,8 +53,16 @@ def _load_sibling_conftest(package: str) -> ModuleType:
 
 _malenter_conftest = _load_sibling_conftest("malenter")
 database_url = _malenter_conftest.database_url
+second_database_url = _malenter_conftest.second_database_url
 sandbox_worker_if_no_bwrap = _malenter_conftest.sandbox_worker_if_no_bwrap
 sandbox_worker_without_bwrap = _malenter_conftest.sandbox_worker_without_bwrap
+
+
+@pytest.fixture
+def third_database_url() -> Any:
+    """Create a third throwaway PostgreSQL database on the same test cluster."""
+    yield from _malenter_conftest._throwaway_database()
+
 
 INVENTED_ARS = "031590016016"
 INVENTED_NAME = "Musterhausen"

@@ -130,11 +130,12 @@ def read_single_load(
         contest_ids = [int(r[0]) for r in contest_rows]
         opt_rows = cur.execute(
             """
-            SELECT id, contest_id, position, kind, printed_name, printed_short,
-                   source_column, party_key
-            FROM wahlen.option
-            WHERE contest_id = ANY(%s)
-            ORDER BY contest_id ASC, position ASC
+            SELECT o.id, o.contest_id, o.position, o.kind, o.printed_name, o.printed_short,
+                   o.source_column, pt.key
+            FROM wahlen.option o
+            LEFT JOIN wahlen.party pt ON pt.id = o.party_id
+            WHERE o.contest_id = ANY(%s)
+            ORDER BY o.contest_id ASC, o.position ASC
             """,
             (contest_ids,),
         ).fetchall()

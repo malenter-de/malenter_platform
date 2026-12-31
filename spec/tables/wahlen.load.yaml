@@ -3,7 +3,7 @@ description: >-
   One reading of one document written to the database. A corrected file or a
   better reader gives a new row; the one before stays.
 primary_key: [id]
-unique: [[election_id, document_id, version]]
+unique: [[election_id, document_id, version], [id, municipality_id]]
 columns:
   - name: id
     type: serial
@@ -12,6 +12,10 @@ columns:
     type: integer
     description: The election the file is about.
     references: wahlen.election.id
+  - name: municipality_id
+    type: integer
+    description: The municipality (`wahlen.election.area_id`) the loaded election belongs to.
+    references: core.area.id
   - name: document_id
     type: integer
     description: The file.

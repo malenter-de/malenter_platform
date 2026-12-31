@@ -4,7 +4,7 @@ description: >-
   the second vote, the one vote of a simple ballot, one question of a
   referendum.
 primary_key: [id]
-unique: [[load_id, kind, position]]
+unique: [[load_id, kind, position], [id, load_id], [id, load_id, municipality_id]]
 columns:
   - name: id
     type: serial
@@ -13,6 +13,10 @@ columns:
     type: integer
     description: The reading.
     references: wahlen.load.id
+  - name: municipality_id
+    type: integer
+    description: The municipality (`wahlen.load.municipality_id`) this contest belongs to.
+    references: core.area.id
   - name: kind
     type: text
     description: >-

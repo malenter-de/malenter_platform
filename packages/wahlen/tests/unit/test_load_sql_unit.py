@@ -49,16 +49,27 @@ def _load_wahlen_specs() -> dict[str, dict[str, dict[str, Any]]]:
     return specs
 
 
+_PRE_HEAD_DB_TEST_FUNCS = frozenset(
+    {
+        "test_migration_0033_wahlen_upgrade_downgrade_empty_and_filled",
+        "test_migration_0034_wahlen_unit_holds_a_part_of_the_municipality",
+    }
+)
+
+
 def _iter_sql_strings(path: Path) -> list[tuple[int, str]]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     found: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and "wahlen." in node.value
-        ):
-            found.append((node.lineno, node.value))
+    for top in tree.body:
+        if isinstance(top, ast.FunctionDef) and top.name in _PRE_HEAD_DB_TEST_FUNCS:
+            continue
+        for node in ast.walk(top):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and "wahlen." in node.value
+            ):
+                found.append((node.lineno, node.value))
     return found
 
 

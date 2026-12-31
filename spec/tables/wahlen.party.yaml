@@ -3,8 +3,24 @@ description: >-
   A party or voter group as one identity over time, whatever name stood on
   the ballot. Parties known across the country come with the package, local
   voter groups from the instance.
-primary_key: [key]
+primary_key: [id]
+unique: [[owner_area_id, key], [id, is_local], [id, owner_area_id]]
 columns:
+  - name: id
+    type: serial
+    description: "Key of the row, written by the database."
+  - name: owner_area_id
+    type: integer
+    nullable: true
+    description: >-
+      Municipality in `core.area` whose `parties.toml` declares this local
+      identity; null for nationwide identities shipped with the package.
+    references: core.area.id
+  - name: is_local
+    type: boolean
+    description: >-
+      True for an instance-owned local identity (`owner_area_id` set); false
+      for a nationwide identity (`owner_area_id` null).
   - name: key
     type: text
     description: "Stable key, `gruene`, `freie-waehler-malente`."
@@ -18,13 +34,29 @@ columns:
     type: text
     description: What it is.
     codes: [party, voter_group]
-  - name: successor_of
-    type: text
+  - name: successor_of_id
+    type: integer
     nullable: true
     description: >-
-      The identity it continues, where the predecessor is kept apart; a line
-      over the years never joins the two by itself.
-    references: wahlen.party.key
+      The identity it continues, where the predecessor is kept apart; a local
+      identity may continue a nationwide one or another local one of the same
+      municipality, never a stranger, and a nationwide identity never continues
+      a local one.
+    references: wahlen.party.id
+  - name: successor_is_local
+    type: boolean
+    nullable: true
+    description: >-
+      Scope flag mirroring the referenced predecessor's `is_local`; null when
+      `successor_of_id` is null.
+  - name: successor_owner_area_id
+    type: integer
+    nullable: true
+    description: >-
+      Owner area mirroring the referenced predecessor's `owner_area_id` (equals
+      `owner_area_id` for local predecessors, null for nationwide predecessors
+      or when `successor_of_id` is null).
+    references: core.area.id
   - name: evidence
     type: text
     description: >-

@@ -5,6 +5,10 @@ description: >-
 primary_key: [place_id, unit_id]
 unique: [[unit_id]]
 columns:
+  - name: municipality_id
+    type: integer
+    description: The municipality shared by `place_id` and `unit_id`.
+    references: core.area.id
   - name: place_id
     type: integer
     description: The place.
