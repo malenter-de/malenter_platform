@@ -1,8 +1,8 @@
 table: published.wahlen_source
 description: >-
-  One official election file read into this release (primary or independent
-  second source), with publisher, address, SHA-256, retrieval date, licence
-  and channel.
+  One official election file read into this release (primary, independent
+  second source, or larger-area reference table), with publisher, address,
+  SHA-256, retrieval date, licence and channel.
 primary_key: [release_id, ars, election_slug, source_id]
 columns:
   - name: release_id
@@ -23,8 +23,11 @@ columns:
     description: Publisher source identifier matching `published.source.source_id`.
   - name: role
     type: text
-    description: Whether this file supplied the released figures or served as a second-source check.
-    codes: [primary, second_source]
+    description: >-
+      Whether this file supplied the released figures (`primary`), served as a
+      second-source check (`second_source`), or supplied or cross-checked a
+      larger reference area (`reference`).
+    codes: [primary, second_source, reference]
   - name: publisher
     type: text
     description: Name of the official publisher or returning officer.

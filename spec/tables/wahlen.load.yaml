@@ -30,8 +30,10 @@ columns:
   - name: role
     type: text
     description: >-
-      Whether its figures are released or serve to check the released ones.
-    codes: [primary, second_source]
+      Whether its figures are released (`primary`), serve as a municipal second
+      source (`second_source`), or supply or cross-check a larger reference area
+      (`reference`).
+    codes: [primary, second_source, reference]
   - name: result_status
     type: text
     description: What the file says about itself.

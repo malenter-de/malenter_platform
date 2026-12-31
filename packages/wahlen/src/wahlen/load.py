@@ -10,7 +10,7 @@ registers areas through :mod:`malenter.areas` and documents through
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -24,6 +24,8 @@ from malenter.load import (
     parse_fetched_at,
     validate_file_meta,
 )
+from wahlen._db_read_ref import read_references_for_election
+from wahlen._load_checks import check_cross_sources
 from wahlen._load_db import (
     refresh_place_unit_comparability,
     refresh_unchanged_load_annotations,
@@ -43,9 +45,9 @@ from wahlen._load_meta import (
     upsert_election_to_db,
     upsert_parties_to_db,
 )
-from wahlen._load_ref_db import write_references_to_db
+from wahlen._load_ref_db import same_reference_payload, write_references_to_db
 from wahlen.aggregate import active_positions_map
-from wahlen.checks import CheckFailureError, CheckResult, run_election_checks
+from wahlen.checks import CheckResult
 from wahlen.db_read import read_load_as_election_input
 from wahlen.instance import (
     ElectionsInstanceConfig,
@@ -77,108 +79,6 @@ class ElectionLoadResult:
     area_id: int
     action: str  # "inserted", "updated", or "unchanged"
     checks: tuple[CheckResult, ...]
-
-
-def _run_checked(
-    election_input: ElectionInput,
-    *,
-    filename: str,
-    cfg: ElectionsInstanceConfig,
-) -> tuple[CheckResult, ...]:
-    try:
-        return run_election_checks(
-            election_input,
-            places_config=cfg.places,
-            party_registry=cfg.parties,
-            accepted_checks=cfg.accepted_checks,
-            state_prefix=cfg.area.ars.strip()[:2] or None,
-        )
-    except (CheckFailureError, PlaceAssignmentError, PartyMappingError) as exc:
-        raise LoadError(f"{filename}: {exc}") from exc
-
-
-def _check_cross_sources(
-    cur: psycopg.Cursor[Any],
-    *,
-    election_id: int,
-    incoming: ElectionInput,
-    source_decl: ElectionSourceDecl,
-    filename: str,
-    cfg: ElectionsInstanceConfig,
-) -> tuple[tuple[CheckResult, ...], list[tuple[int, CheckResult]]]:
-    """Run checks on ``incoming`` plus any cross-source check against stored current loads.
-
-    Returns ``(checks_for_this_load, peer_second_source_updates)`` where
-    ``peer_second_source_updates`` lists ``(peer_load_id, second_source_check)``
-    to persist on the counterpart load once this load is inserted.
-    """
-    role = source_decl.meta.role
-    source_key = source_decl.meta.id
-
-    if role == "primary":
-        second_rows = cur.execute(
-            """
-            SELECT id
-            FROM wahlen.load
-            WHERE election_id = %s
-              AND role = 'second_source'
-              AND is_current
-              AND source_key <> %s
-            ORDER BY id ASC
-            """,
-            (election_id, source_key),
-        ).fetchall()
-        second_ids = [int(r[0]) for r in second_rows]
-        if not second_ids:
-            return _run_checked(incoming, filename=filename, cfg=cfg), []
-
-        second_inputs = tuple(read_load_as_election_input(cur, load_id=sid) for sid in second_ids)
-        combined = replace(incoming, second_sources=second_inputs)
-        checks = _run_checked(combined, filename=filename, cfg=cfg)
-        sec_check = next((c for c in checks if c.name == "second_source"), None)
-        peer_updates = [(sid, sec_check) for sid in second_ids] if sec_check is not None else []
-        return checks, peer_updates
-
-    # Incoming role == "second_source": check its own integrity first.
-    own_checks = list(_run_checked(incoming, filename=filename, cfg=cfg))
-
-    primary_row = cur.execute(
-        """
-        SELECT id
-        FROM wahlen.load
-        WHERE election_id = %s AND role = 'primary' AND is_current AND source_key <> %s
-        """,
-        (election_id, source_key),
-    ).fetchone()
-    if primary_row is None:
-        return tuple(own_checks), []
-
-    primary_id = int(primary_row[0])
-    primary_input = read_load_as_election_input(cur, load_id=primary_id)
-
-    # Combine with any other already-current second sources (excluding older version of self).
-    other_second_rows = cur.execute(
-        """
-        SELECT id
-        FROM wahlen.load
-        WHERE election_id = %s
-          AND role = 'second_source'
-          AND is_current
-          AND source_key <> %s
-        ORDER BY id ASC
-        """,
-        (election_id, source_key),
-    ).fetchall()
-    other_seconds = [read_load_as_election_input(cur, load_id=int(r[0])) for r in other_second_rows]
-    combined_primary = replace(primary_input, second_sources=(*other_seconds, incoming))
-    combined_checks = _run_checked(combined_primary, filename=filename, cfg=cfg)
-    sec_check = next((c for c in combined_checks if c.name == "second_source"), None)
-    if sec_check is None:
-        return tuple(own_checks), []
-
-    own_checks = [c for c in own_checks if c.name != "second_source"]
-    own_checks.append(sec_check)
-    return tuple(own_checks), [(primary_id, sec_check)]
 
 
 def load_election_input(
@@ -311,19 +211,35 @@ def load_election_input(
             """,
             (election_id, source_key),
         ).fetchone()
-        is_unchanged = (
+        same_payload = False
+        if (
             current_same is not None
             and str(current_same[4]) == sha256
             and str(current_same[2]) == reader_label
             and str(current_same[7]) == role
-            and same_reading_payload(
-                read_load_as_election_input(cur, load_id=int(current_same[0])),
-                election_input,
-            )
-        )
+        ):
+            if role == "reference":
+                stored_refs = read_references_for_election(
+                    cur,
+                    election_kind=election_input.kind,
+                    election_date=election_input.election_date,
+                    round_no=election_input.round,
+                    ars=cfg.area.ars,
+                    source_sha256=sha256,
+                )
+                same_payload = len(stored_refs) == len(election_input.references) and all(
+                    same_reference_payload(s_ref, in_ref)
+                    for s_ref, in_ref in zip(stored_refs, election_input.references, strict=True)
+                )
+            else:
+                same_payload = same_reading_payload(
+                    read_load_as_election_input(cur, load_id=int(current_same[0])),
+                    election_input,
+                )
+        is_unchanged = same_payload
 
         # Run every check before writing or refreshing any rows; a red unaccepted check rolls back.
-        checks, peer_updates = _check_cross_sources(
+        checks, peer_updates = check_cross_sources(
             cur,
             election_id=election_id,
             incoming=election_input,
@@ -358,22 +274,23 @@ def load_election_input(
                     "UPDATE wahlen.load SET channel = %s, licence = %s, reference_error = %s WHERE id = %s",
                     (*new_meta, existing_load_id),
                 )
-            refresh_unchanged_load_annotations(
-                cur,
-                load_id=existing_load_id,
-                election_input=election_input,
-                place_ids=place_ids,
-                option_party_map=option_party_map,
-                resolution=resolution,
-                prev_election=prev_election,
-            )
-            refresh_place_unit_comparability(
-                cur,
-                muni_id=muni_id,
-                kind=election_input.kind,
-                places_config=cfg.places,
-                prev_by_id=prev_by_id,
-            )
+            if role != "reference":
+                refresh_unchanged_load_annotations(
+                    cur,
+                    load_id=existing_load_id,
+                    election_input=election_input,
+                    place_ids=place_ids,
+                    option_party_map=option_party_map,
+                    resolution=resolution,
+                    prev_election=prev_election,
+                )
+                refresh_place_unit_comparability(
+                    cur,
+                    muni_id=muni_id,
+                    kind=election_input.kind,
+                    places_config=cfg.places,
+                    prev_by_id=prev_by_id,
+                )
             write_checks_to_db(
                 cur,
                 load_id=existing_load_id,
@@ -460,25 +377,26 @@ def load_election_input(
             raise RuntimeError(f"INSERT INTO wahlen.load failed for {election_input.slug!r}")
         load_id = int(load_row[0])
 
-        write_load_payload(
-            cur,
-            load_id=load_id,
-            filename=clean_name,
-            election_input=election_input,
-            muni_id=muni_id,
-            ars=cfg.area.ars,
-            place_ids=place_ids,
-            option_party_map=option_party_map,
-            resolution=resolution,
-            prev_election=prev_election,
-        )
-        refresh_place_unit_comparability(
-            cur,
-            muni_id=muni_id,
-            kind=election_input.kind,
-            places_config=cfg.places,
-            prev_by_id=prev_by_id,
-        )
+        if role != "reference":
+            write_load_payload(
+                cur,
+                load_id=load_id,
+                filename=clean_name,
+                election_input=election_input,
+                muni_id=muni_id,
+                ars=cfg.area.ars,
+                place_ids=place_ids,
+                option_party_map=option_party_map,
+                resolution=resolution,
+                prev_election=prev_election,
+            )
+            refresh_place_unit_comparability(
+                cur,
+                muni_id=muni_id,
+                kind=election_input.kind,
+                places_config=cfg.places,
+                prev_by_id=prev_by_id,
+            )
         write_checks_to_db(
             cur,
             load_id=load_id,

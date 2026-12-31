@@ -438,12 +438,17 @@ def prepare_wahlen_data(
         ):
             reader_notes.append(READER_NOTE_VALID_DERIVED_FROM_OPTIONS)
 
+        source_ids = {src.id for src in election.sources}
         source_id_by_sha = {src.sha256: src.id for src in election.sources}
         prepared_refs = tuple(
             prepare_reference(
                 ref_in,
                 party_registry,
-                source_id=source_id_by_sha.get(ref_in.sha256, ref_in.source_key),
+                source_id=(
+                    ref_in.source_key
+                    if ref_in.source_key in source_ids
+                    else source_id_by_sha.get(ref_in.sha256, ref_in.source_key)
+                ),
                 scope_notes=ref_reg.scope_notes_for(
                     ref_in.area.key, ref_in.election_kind, ref_in.election_date
                 ),

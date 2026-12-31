@@ -291,7 +291,7 @@ export interface components {
 			/** @enum {string} */
 			channel: "official" | "archived" | "mirror" | "transcribed";
 			/** @enum {string} */
-			role: "primary" | "second_source";
+			role: "primary" | "second_source" | "reference";
 			/** @description Optional reader-facing note on provenance (for example why a kept copy of the office's file is used and which printed official figure it agrees with); null or omitted when none applies. */
 			note?: components["schemas"]["Text"] | null;
 		};

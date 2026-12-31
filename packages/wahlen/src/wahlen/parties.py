@@ -149,6 +149,8 @@ class PartyAlliance:
 
     def applies_to_level(self, area_level: str | None) -> bool:
         """Return whether this alliance applies to reference area level ``area_level``."""
+        if not self.levels:
+            return False
         return area_level is None or area_level in self.levels
 
 
@@ -435,14 +437,10 @@ def _parse_party_entries(
                 )
             state_members[st_pref.strip()] = st_mem.strip()
         levels_raw = item.get("levels", ["country"])
-        if (
-            not isinstance(levels_raw, list)
-            or not levels_raw
-            or not all(isinstance(lvl, str) and lvl in ("country", "state") for lvl in levels_raw)
+        if not isinstance(levels_raw, list) or not all(
+            isinstance(lvl, str) and lvl in ("country", "state") for lvl in levels_raw
         ):
-            raise field_error(
-                path, f"{prefix}.levels", "must be a non-empty list of 'country'/'state'"
-            )
+            raise field_error(path, f"{prefix}.levels", "must be a list of 'country'/'state'")
         alliances.append(
             PartyAlliance(
                 key=key,

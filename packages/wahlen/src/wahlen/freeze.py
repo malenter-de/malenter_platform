@@ -18,7 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from election_files.reading import ElectionFileError, UnknownColumnError
+from election_files.reading import ElectionFileError
 from election_files.registry import get_format
 from malenter.freeze import (
     ContractValidationError,
@@ -31,7 +31,17 @@ from malenter.freeze import (
 from malenter.intake import IntakeError, IntakeException
 from malenter.load import sha256_file
 from malenter.sandbox import SandboxError
-from wahlen._freeze_refs import read_reference_totals_for_source
+from wahlen._freeze_refs import (
+    SourceHashMismatchError as SourceHashMismatchError,
+)
+from wahlen._freeze_refs import (
+    merge_election_references,
+    read_reference_source_input,
+    read_reference_totals_for_source,
+)
+from wahlen._freeze_refs import (
+    wrap_declared_source_error as _wrap_declared_source_error,
+)
 from wahlen.answers import (
     _ELECTION_KIND_ORDER,
     PreparedWahlenData,
@@ -74,16 +84,6 @@ PRUNE_SUBDIR = Path("v1/elections")
 MAX_CONCURRENT_READS = 4
 
 
-class SourceHashMismatchError(ValueError):
-    """Raised when an archive file's SHA-256 does not match ``sources.toml``."""
-
-    def __init__(self, path: Path, *, expected: str, actual: str) -> None:
-        self.path = path
-        self.expected = expected
-        self.actual = actual
-        super().__init__(f"{path}: SHA-256 mismatch (expected {expected}, got {actual})")
-
-
 def _resolve_archive_root(
     archives: Path | Mapping[str, Path],
     archive_name: str | None,
@@ -123,45 +123,6 @@ def _verify_file_sha256(file_path: Path, expected_sha256: str) -> str:
             actual=actual_sha,
         )
     return actual_sha
-
-
-type _DeclaredSourceError = ElectionFileError | IntakeError | SandboxError | SourceHashMismatchError
-
-
-def _wrap_declared_source_error(
-    exc: _DeclaredSourceError,
-    *,
-    source_id: str,
-    format_name: str,
-    filename: str,
-) -> _DeclaredSourceError:
-    """Ensure a declared-source refusal names source id, format and file while keeping its type."""
-    msg = str(exc)
-    missing: list[str] = []
-    if f"Source {source_id!r}" not in msg:
-        missing.append(f"Source {source_id!r}")
-    if f"{format_name!r}" not in msg:
-        missing.append(f"format {format_name!r}")
-    if filename not in msg:
-        missing.append(f"file {filename!r}")
-    if not missing:
-        return exc
-    new_msg = f"{', '.join(missing)}: {msg}"
-    if isinstance(exc, UnknownColumnError):
-        wrapped_unk = UnknownColumnError(exc.heading, member=exc.member)
-        wrapped_unk.args = (new_msg,)
-        return wrapped_unk
-    if isinstance(exc, SourceHashMismatchError):
-        wrapped_hash = SourceHashMismatchError(exc.path, expected=exc.expected, actual=exc.actual)
-        wrapped_hash.args = (new_msg,)
-        return wrapped_hash
-    cls: Any = type(exc)
-    try:
-        wrapped: _DeclaredSourceError = cls(new_msg)
-        return wrapped
-    except TypeError:
-        exc.args = (new_msg,)
-        return exc
 
 
 def read_verified_election_source(
@@ -251,6 +212,33 @@ def read_verified_election_source(
     )
     target_path = transcription_path if spec.needs_transcription else file_path
     assert target_path is not None
+    ref_reg = load_reference_registry() if reference_registry is None else reference_registry
+
+    if source_decl.meta.role == "reference":
+        try:
+            ref_input = read_reference_source_input(
+                decl,
+                source_decl,
+                file_path=file_path,
+                companion_path=companion_path,
+                transcription_path=transcription_path,
+                actual_sha=actual_sha,
+                ars=ars,
+                intake_exceptions=intake_exceptions,
+                reference_registry=ref_reg,
+                total_reader=total_election_file_sandboxed,
+            )
+        except (ElectionFileError, IntakeError, SandboxError) as exc:
+            wrapped = _wrap_declared_source_error(
+                exc,
+                source_id=sid,
+                format_name=spec.name,
+                filename=file_path.name,
+            )
+            if wrapped is exc:
+                raise
+            raise wrapped from exc
+        return ref_input, actual_sha, file_bytes
 
     try:
         if spec.source_file_kinds is not None:
@@ -268,6 +256,9 @@ def read_verified_election_source(
             companion=companion_path,
             publisher_url=source_decl.meta.official_url,
             state_prefix=source_decl.state_prefix,
+            member=source_decl.member,
+            area_key=source_decl.area_key,
+            encoding=source_decl.encoding,
             expected_report_sha256=actual_sha,
             expected_report_filename=file_path.name,
             intake_exceptions=intake_exceptions,
@@ -283,7 +274,6 @@ def read_verified_election_source(
             raise
         raise wrapped from exc
 
-    ref_reg = load_reference_registry() if reference_registry is None else reference_registry
     references, reference_error = read_reference_totals_for_source(
         decl,
         source_decl,
@@ -389,10 +379,21 @@ def load_election_inputs_from_archive(
     for decl in cfg.elections:
         primary_decl = next(s for s in decl.sources if s.meta.role == "primary")
         second_decls = [s for s in decl.sources if s.meta.role == "second_source"]
+        ref_decls = [s for s in decl.sources if s.meta.role == "reference"]
 
         primary_in = by_source_id[primary_decl.meta.id]
         second_inputs = [by_source_id[second_decl.meta.id] for second_decl in second_decls]
-        all_sources = [primary_decl.meta, *(second_decl.meta for second_decl in second_decls)]
+        ref_inputs = [by_source_id[ref_decl.meta.id] for ref_decl in ref_decls]
+        all_sources = [
+            primary_decl.meta,
+            *(second_decl.meta for second_decl in second_decls),
+            *(ref_decl.meta for ref_decl in ref_decls),
+        ]
+        combined_refs, official_checks, combined_ref_error = merge_election_references(
+            primary_in.references,
+            primary_in.reference_error,
+            [(ri.references, ri.reference_error) for ri in ref_inputs],
+        )
 
         inputs.append(
             ElectionInput(
@@ -409,8 +410,9 @@ def load_election_inputs_from_archive(
                 sources=tuple(all_sources),
                 second_sources=tuple(second_inputs),
                 reader_notes=primary_in.reader_notes,
-                references=primary_in.references,
-                reference_error=primary_in.reference_error,
+                references=combined_refs,
+                official_reference_checks=official_checks,
+                reference_error=combined_ref_error,
             )
         )
     return tuple(inputs)

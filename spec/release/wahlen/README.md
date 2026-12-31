@@ -301,7 +301,7 @@ One row per sitting seat from `council.toml`. Key: `(ars, seat_position)`. Order
 
 ### `sources.csv` ([`published.wahlen_source.yaml`](../../tables/published.wahlen_source.yaml))
 
-One row per file read into the release. Key: `(ars, election_slug, source_id)`. Order: `(ars, election_slug, role_order, source_id)` with `primary` before `second_source`.
+One row per file read into the release. Key: `(ars, election_slug, source_id)`. Order: `(ars, election_slug, role_order, source_id)` with `primary` before `second_source` before `reference`.
 
 | Column | Type | Unit | Meaning (empty = null) |
 |---|---|---|---|
@@ -309,7 +309,7 @@ One row per file read into the release. Key: `(ars, election_slug, source_id)`. 
 | `election_slug` | `text` | — | Election slug matching `elections.csv`. |
 | `source_id` | `text` | — | Stable per-file source identifier from the instance declaration. |
 | `core_source_id` | `text` | — | Publisher source identifier matching `published.source.source_id`. |
-| `role` | `text` | — | `primary` or `second_source`. |
+| `role` | `text` | — | `primary`, `second_source`, or `reference`. |
 | `publisher` | `text` | — | Name of the official publisher or returning officer. |
 | `title` | `text` | — | Title of the official file read. |
 | `official_url` | `text` | — | Publisher's own address of the file read. |

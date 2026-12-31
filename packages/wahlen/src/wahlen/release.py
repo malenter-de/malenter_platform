@@ -37,6 +37,7 @@ from malenter.release import (
     ensure_utc,
 )
 from wahlen import _release_sql as sql
+from wahlen._freeze_refs import source_filename_label
 from wahlen._release_extra_rows import (
     build_published_election_rows,
     insert_extra_published_rows,
@@ -261,7 +262,7 @@ def _build_release_spec(
         )
 
         declared_filenames = {
-            s.meta.id: Path(s.file).name for d in cfg.elections for s in d.sources
+            s.meta.id: source_filename_label(s) for d in cfg.elections for s in d.sources
         }
         inputs = read_election_inputs_from_db(
             cur.connection,

@@ -322,10 +322,11 @@ class FakeWahlenConn:
             )
         if "FROM wahlen.load WHERE election_id = %s AND is_current" in q:
             by_key = "source_key ASC" in q
+            role_ord = {"primary": 0, "second_source": 1, "reference": 2}
             cur = sorted(
                 (ld for ld in self.loads if ld["election_id"] == params[0] and ld["is_current"]),
                 key=lambda x: (
-                    0 if x["role"] == "primary" else 1,
+                    role_ord.get(x["role"], 2),
                     x["source_key"] if by_key else x["id"],
                 ),
             )

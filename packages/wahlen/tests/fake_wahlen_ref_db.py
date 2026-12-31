@@ -65,6 +65,22 @@ def init_ref_state(conn: Any) -> None:
 
 def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: type[Any]) -> Any:
     """Handle SQL statements targeting ``wahlen.reference_*`` tables."""
+    if "SELECT l.id, l.source_key, d.sha256, l.reference_error FROM wahlen.load l" in q:
+        want_role = "reference" if "l.role = 'reference'" in q else "primary"
+        rows = [
+            (
+                ld["id"],
+                ld["source_key"],
+                next(d["sha256"] for d in conn.documents if d["id"] == ld["document_id"]),
+                ld.get("reference_error"),
+            )
+            for ld in sorted(conn.loads, key=lambda x: x["source_key"])
+            if ld["election_id"] == params[0]
+            and ld["role"] == want_role
+            and ld["is_current"]
+            and ld["source_key"] != params[1]
+        ]
+        return result_cls(rows)
     if (
         "FROM wahlen.reference_load WHERE election_kind = %s AND election_date = %s AND round = %s AND area_id = %s AND sha256 = %s AND is_current"
         in q

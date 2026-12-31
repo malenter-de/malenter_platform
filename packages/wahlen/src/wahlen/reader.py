@@ -59,8 +59,8 @@ def _select_kwargs(
             continue
         val = available[opt]
         # Preserve explicit None for options whose default is None, while omitting
-        # max_member_bytes when None so the reader keeps its own byte-limit default.
-        if opt == "max_member_bytes" and val is None:
+        # options with non-None defaults (max_member_bytes, area_key) when None.
+        if opt in ("max_member_bytes", "area_key") and val is None:
             continue
         out[opt] = val
     return out
@@ -129,6 +129,9 @@ def _read_with_spec(
     publisher_url: str | None,
     max_member_bytes: int | None,
     state_prefix: str | None,
+    member: str | None,
+    area_key: str | None,
+    encoding: str | None,
     expected_report_sha256: str | None,
     expected_report_filename: str | None,
     intake_exceptions: Sequence[IntakeException],
@@ -153,6 +156,9 @@ def _read_with_spec(
         "publisher_url": publisher_url,
         "max_member_bytes": max_member_bytes,
         "state_prefix": state_prefix,
+        "member": member,
+        "area_key": area_key,
+        "encoding": encoding,
         "expected_report_sha256": expected_report_sha256,
         "expected_report_filename": expected_report_filename,
         **companion_payload,
@@ -187,6 +193,9 @@ def read_election_file_sandboxed(
     publisher_url: str | None = None,
     max_member_bytes: int | None = None,
     state_prefix: str | None = None,
+    member: str | None = None,
+    area_key: str | None = None,
+    encoding: str | None = None,
     expected_report_sha256: str | None = None,
     expected_report_filename: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
@@ -219,6 +228,9 @@ def read_election_file_sandboxed(
             publisher_url=publisher_url,
             max_member_bytes=max_member_bytes,
             state_prefix=state_prefix,
+            member=member,
+            area_key=area_key,
+            encoding=encoding,
             expected_report_sha256=expected_report_sha256,
             expected_report_filename=expected_report_filename,
             intake_exceptions=intake_exceptions,
@@ -227,7 +239,9 @@ def read_election_file_sandboxed(
 
     intake_result = preflight_file(path, kind=None, exceptions=intake_exceptions)
     candidates = [
-        spec for spec in formats_for_file_kind(intake_result.kind) if not spec.needs_transcription
+        spec
+        for spec in formats_for_file_kind(intake_result.kind)
+        if not spec.needs_transcription and (not spec.needs_member or member is not None)
     ]
     if not candidates:
         raise ElectionFileError(
@@ -250,6 +264,9 @@ def read_election_file_sandboxed(
                 publisher_url=publisher_url,
                 max_member_bytes=max_member_bytes,
                 state_prefix=state_prefix,
+                member=member,
+                area_key=area_key,
+                encoding=encoding,
                 expected_report_sha256=expected_report_sha256,
                 expected_report_filename=expected_report_filename,
                 intake_exceptions=intake_exceptions,
@@ -276,6 +293,9 @@ def total_election_file_sandboxed(
     publisher_url: str | None = None,
     max_member_bytes: int | None = None,
     state_prefix: str | None = None,
+    member: str | None = None,
+    area_key: str | None = None,
+    encoding: str | None = None,
     expected_report_sha256: str | None = None,
     expected_report_filename: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
@@ -307,6 +327,9 @@ def total_election_file_sandboxed(
         "publisher_url": publisher_url,
         "max_member_bytes": max_member_bytes,
         "state_prefix": state_prefix,
+        "member": member,
+        "area_key": area_key,
+        "encoding": encoding,
         "expected_report_sha256": expected_report_sha256,
         "expected_report_filename": expected_report_filename,
         **companion_payload,

@@ -122,12 +122,23 @@ level = "none"
 reason = { de = "Für einen Bürgerentscheid gibt es kein übergeordnetes Vergleichsergebnis: Jede Gemeinde stimmt über ihre eigene Frage ab.", en = "There is no higher-level comparison for a municipal referendum: each municipality votes on its own question." }
 
 # Historical scope notes for reference areas when territorial coverage or
-# electoral rules differed from today (attached to ElectionReference.reason).
+# electoral rules differed from today (attached to ElectionReference.reason;
+# optional area_name overrides the display name for that period while keeping
+# the canonical area key).
 [[reference_notes]]
 area_key = "000000000000"
 election_kind = "federal"
 from = 1957-01-01
 to = 1990-10-02
+area_name = { de = "Bundesgebiet ohne Berlin", en = "Federal territory excluding Berlin" }
+note = { de = "Das Vergleichsgebiet umfasst das frühere Bundesgebiet ohne Berlin (zehn westdeutsche Länder vor der Wiedervereinigung).", en = "The comparison area covers the former West German federal territory excluding Berlin (ten West German states before reunification)." }
+
+[[reference_notes]]
+area_key = "000000000000"
+election_kind = "european"
+from = 1979-01-01
+to = 1990-10-02
+area_name = { de = "Bundesgebiet ohne Berlin", en = "Federal territory excluding Berlin" }
 note = { de = "Das Vergleichsgebiet umfasst das frühere Bundesgebiet ohne Berlin (zehn westdeutsche Länder vor der Wiedervereinigung).", en = "The comparison area covers the former West German federal territory excluding Berlin (ten West German states before reunification)." }
 
 [[reference_notes]]

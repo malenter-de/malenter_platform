@@ -302,7 +302,7 @@ components:
             As the publisher names it (or the dataset catalogue tokens
             `other-open` / `other-closed`); null when none is named.
         channel: {type: string, enum: [official, archived, mirror, transcribed]}
-        role: {type: string, enum: [primary, second_source]}
+        role: {type: string, enum: [primary, second_source, reference]}
         note:
           description: >-
             Optional reader-facing note on provenance (for example why a kept

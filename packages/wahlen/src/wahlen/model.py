@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 Basis = Literal["all", "ballot_box", "postal", "without_postal", "unknown"]
 SourceChannel = Literal["official", "archived", "mirror", "transcribed"]
-SourceRole = Literal["primary", "second_source"]
+SourceRole = Literal["primary", "second_source", "reference"]
 GapMissing = Literal["everything", "votes", "districts", "places"]
 PartyKind = Literal["party", "voter_group"]
 
@@ -296,6 +296,7 @@ class ElectionInput:
     seats: SeatsRow | None = None
     reader_notes: tuple[BilingualText, ...] = ()
     references: tuple[ReferenceTotalInput, ...] = ()
+    official_reference_checks: tuple[ReferenceTotalInput, ...] = ()
     reference_error: str | None = None
 
 

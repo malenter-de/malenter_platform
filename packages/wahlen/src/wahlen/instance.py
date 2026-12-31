@@ -49,7 +49,7 @@ from wahlen.votes import DirectVotesConfig, load_votes_config
 
 SourceFormat = str
 _SOURCE_CHANNELS = frozenset({"official", "archived", "mirror", "transcribed"})
-_SOURCE_ROLES = frozenset({"primary", "second_source"})
+_SOURCE_ROLES = frozenset({"primary", "second_source", "reference"})
 _GAP_MISSING = frozenset({"everything", "votes", "districts", "places"})
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 DEFAULT_LICENCE = "CC-BY-4.0"
@@ -73,6 +73,9 @@ class ElectionSourceDecl:
     state_prefix: str | None = None
     area_name: str | None = None
     transcription: str | None = None
+    member: str | None = None
+    area_key: str | None = None
+    encoding: str | None = None
 
 
 @dataclass(frozen=True)
@@ -245,6 +248,21 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                     f"{sp}.transcription",
                     f"is not used by format {fmt_raw!r}",
                 )
+            member = optional_non_empty_str(s_raw, "member", path, f"{sp}.member")
+            if fmt_spec.needs_member and member is None:
+                raise field_error(path, f"{sp}.member", f"is required for format {fmt_raw!r}")
+            if not fmt_spec.needs_member and member is not None:
+                raise field_error(path, f"{sp}.member", f"is not used by format {fmt_raw!r}")
+            area_key = optional_non_empty_str(s_raw, "area_key", path, f"{sp}.area_key")
+            if area_key is not None and "area_key" not in (
+                fmt_spec.options | fmt_spec.totals_options
+            ):
+                raise field_error(path, f"{sp}.area_key", f"is not used by format {fmt_raw!r}")
+            encoding = optional_non_empty_str(s_raw, "encoding", path, f"{sp}.encoding")
+            if encoding is not None and "encoding" not in (
+                fmt_spec.options | fmt_spec.totals_options
+            ):
+                raise field_error(path, f"{sp}.encoding", f"is not used by format {fmt_raw!r}")
             publisher = require_non_empty_str(s_raw, "publisher", path, f"{sp}.publisher")
             s_title = require_non_empty_str(s_raw, "title", path, f"{sp}.title")
             official_url = validate_url(s_raw.get("official_url"), path, f"{sp}.official_url")
@@ -271,6 +289,13 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                 )
             if role_raw == "primary":
                 primary_count += 1
+            if role_raw == "reference" and not fmt_spec.can_total_area:
+                raise field_error(
+                    path,
+                    f"{sp}.role",
+                    f"role 'reference' requires a format that produces area totals, "
+                    f"got {fmt_raw!r}",
+                )
             s_note = (
                 _parse_text(s_raw["note"], path, f"{sp}.note")
                 if "note" in s_raw and s_raw["note"] is not None
@@ -299,6 +324,9 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                     state_prefix=state_prefix,
                     area_name=area_name,
                     transcription=transcription,
+                    member=member,
+                    area_key=area_key,
+                    encoding=encoding,
                 )
             )
 

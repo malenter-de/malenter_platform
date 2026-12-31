@@ -134,7 +134,7 @@ SELECT_LOADED_SOURCES_SQL: LiteralString = """
           SELECT 1 FROM wahlen.load lp
           WHERE lp.election_id = e.id AND lp.role = 'primary' AND lp.is_current
       )
-    ORDER BY e.slug ASC, CASE WHEN l.role = 'primary' THEN 0 ELSE 1 END, l.source_key ASC
+    ORDER BY e.slug ASC, CASE l.role WHEN 'primary' THEN 0 WHEN 'second_source' THEN 1 ELSE 2 END, l.source_key ASC
 """
 SELECT_LOADED_CHECKS_SQL: LiteralString = """
     SELECT a.ars, e.slug, l.source_key, ch.name, ch.passed, ch.status,

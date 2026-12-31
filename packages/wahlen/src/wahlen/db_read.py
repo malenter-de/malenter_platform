@@ -20,6 +20,7 @@ from malenter.areas import find_area
 from malenter.freeze import format_iso_utc
 from wahlen._db_read_load import read_load_as_election_input, read_single_load
 from wahlen._db_read_ref import read_references_for_election
+from wahlen._freeze_refs import merge_election_references, source_filename_label
 from wahlen.answers import prepare_wahlen_data
 from wahlen.checks import CheckStatus
 from wahlen.freeze import freeze_prepared_data
@@ -137,7 +138,11 @@ def read_election_inputs_from_db(
                 SELECT id, role, source_key
                 FROM wahlen.load
                 WHERE election_id = %s AND is_current
-                ORDER BY CASE WHEN role = 'primary' THEN 0 ELSE 1 END, source_key ASC
+                ORDER BY CASE role
+                    WHEN 'primary' THEN 0
+                    WHEN 'second_source' THEN 1
+                    ELSE 2
+                END, source_key ASC
                 """,
                 (elec_id,),
             ).fetchall()
@@ -145,11 +150,15 @@ def read_election_inputs_from_db(
             second_pairs = [
                 (int(r[0]), str(r[2])) for r in load_rows if str(r[1]) == "second_source"
             ]
+            ref_pairs = [(int(r[0]), str(r[2])) for r in load_rows if str(r[1]) == "reference"]
             if source_order is not None and slug in source_order:
                 declared = {k: idx for idx, k in enumerate(source_order[slug])}
                 second_pairs = [pair for pair in second_pairs if pair[1] in declared]
                 second_pairs.sort(key=lambda pair: (declared[pair[1]], pair[1]))
+                ref_pairs = [pair for pair in ref_pairs if pair[1] in declared]
+                ref_pairs.sort(key=lambda pair: (declared[pair[1]], pair[1]))
             second_ids = [pair[0] for pair in second_pairs]
+            ref_ids = [pair[0] for pair in ref_pairs]
             if not primary_ids:
                 continue
 
@@ -184,29 +193,64 @@ def read_election_inputs_from_db(
                 second_inputs.append(sec_in)
                 second_metas.append(sec_meta)
 
-            reference_error = primary_in.reference_error
-            raw_refs = (
-                ()
-                if reference_error is not None
-                else read_references_for_election(
+            def _refs_for_meta(
+                meta: SourceMeta,
+                err: str | None,
+                *,
+                _kind: ElectionKind = kind,
+                _el_date: Any = el_date,
+                _round_no: int = round_no,
+            ) -> tuple[tuple[Any, ...], str | None]:
+                if err is not None:
+                    return (), err
+                raw_refs = read_references_for_election(
                     cur,
-                    election_kind=kind,
+                    election_kind=_kind,
+                    election_date=_el_date,
+                    round_no=_round_no,
+                    ars=ars,
+                    source_sha256=meta.sha256,
+                )
+                declared_filename = (
+                    source_filenames.get(meta.id) if source_filenames is not None else None
+                )
+                return (
+                    tuple(
+                        replace(
+                            ref,
+                            source_key=meta.id,
+                            filename=(
+                                declared_filename if declared_filename is not None else ref.filename
+                            ),
+                        )
+                        for ref in raw_refs
+                    ),
+                    None,
+                )
+
+            primary_refs, primary_ref_err = _refs_for_meta(primary_meta, primary_in.reference_error)
+            ref_metas: list[SourceMeta] = []
+            ref_sources: list[tuple[tuple[Any, ...], str | None]] = []
+            for rid in ref_ids:
+                ref_in_holder, ref_meta = read_single_load(
+                    cur,
+                    load_id=rid,
+                    slug=slug,
+                    kind=kind,
                     election_date=el_date,
                     round_no=round_no,
-                    ars=ars,
-                    source_sha256=primary_meta.sha256,
+                    title=title,
+                    reader_notes=reader_notes,
                 )
-            )
-            declared_filename = (
-                source_filenames.get(primary_meta.id) if source_filenames is not None else None
-            )
-            refs = tuple(
-                replace(
-                    ref,
-                    source_key=primary_meta.id,
-                    filename=declared_filename if declared_filename is not None else ref.filename,
-                )
-                for ref in raw_refs
+                if source_notes and ref_meta.id in source_notes:
+                    ref_meta = replace(ref_meta, note=source_notes[ref_meta.id])
+                ref_metas.append(ref_meta)
+                ref_sources.append(_refs_for_meta(ref_meta, ref_in_holder.reference_error))
+
+            refs, official_checks, reference_error = merge_election_references(
+                primary_refs,
+                primary_ref_err,
+                ref_sources,
             )
 
             results.append(
@@ -221,11 +265,12 @@ def read_election_inputs_from_db(
                     units=primary_in.units,
                     printed_totals=primary_in.printed_totals,
                     notes=primary_in.notes,
-                    sources=(primary_meta, *second_metas),
+                    sources=(primary_meta, *second_metas, *ref_metas),
                     second_sources=tuple(second_inputs),
                     seats=primary_in.seats,
                     reader_notes=primary_in.reader_notes,
                     references=refs,
+                    official_reference_checks=official_checks,
                     reference_error=reference_error,
                 )
             )
@@ -244,7 +289,9 @@ def freeze_from_db(
     """Read loaded elections from PostgreSQL and write validated frozen JSON answers."""
     cfg = load_elections_instance(instance_dir)
     declared_order = {d.slug: tuple(s.meta.id for s in d.sources) for d in cfg.elections}
-    declared_filenames = {s.meta.id: Path(s.file).name for d in cfg.elections for s in d.sources}
+    declared_filenames = {
+        s.meta.id: source_filename_label(s) for d in cfg.elections for s in d.sources
+    }
     declared_notes = {
         s.meta.id: s.meta.note for d in cfg.elections for s in d.sources if s.meta.note is not None
     }

@@ -19,7 +19,7 @@ import psycopg
 from malenter.areas import store_area
 from wahlen._db_read_ref import read_reference_load
 from wahlen.load_source import default_reader_label
-from wahlen.references import ReferenceTotalInput
+from wahlen.references import ReferenceTotalInput, load_reference_registry
 
 _DEFAULT_REF_READER = default_reader_label("area_totals")
 
@@ -88,6 +88,7 @@ def write_references_to_db(
     document_id: int,
 ) -> tuple[int, ...]:
     """Persist ``references`` into ``wahlen.reference_*``, reusing identical current rows."""
+    ref_reg = load_reference_registry()
     written_ids: list[int] = []
     for ref in references:
         ref_reader = ref.reader or _DEFAULT_REF_READER
@@ -96,7 +97,7 @@ def write_references_to_db(
             level=ref.area.level,
             key_scheme="ars",
             key=ref.area.key,
-            name=ref.area.name.de,
+            name=ref_reg.canonical_name_for(ref.area),
         )
         current_row = cur.execute(
             """

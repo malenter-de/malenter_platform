@@ -304,6 +304,7 @@ def test_every_registered_format_refuses_wrong_content_naming_both_through_wahle
 
     cases: list[tuple[str, Path, dict[str, Any]]] = [
         ("federal_zip", wrong_zip, {}),
+        ("federal_kerg_zip", wrong_zip, {"member": "ew1984_kerg.csv"}),
         ("state_workbook", wrong_xlsx, {}),
         ("municipal_table", wrong_xlsx, {}),
         ("wahlen_sh_csv", wrong_csv, {"companion": comp_path}),

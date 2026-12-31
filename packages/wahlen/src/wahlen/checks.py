@@ -363,6 +363,7 @@ def _check_reference_official_total(
         election.references,
         party_registry=party_registry,
         official_totals=official_totals,
+        official_references=election.official_reference_checks,
     )
     if outcome is None:
         return None

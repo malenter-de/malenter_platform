@@ -41,11 +41,15 @@ Every municipality instance declares its election metadata and overrides under
       (statutory citation; required alongside or in place of `note` whenever
       `votes_per_voter` is set).
   - `[[election.source]]` — one or more files per election (exactly one with
-    `role = "primary"`, any number with `role = "second_source"`):
+    `role = "primary"`, any number with `role = "second_source"` or
+    `role = "reference"`):
     - `id` (unique across the instance), `format` (any format registered in
       `election_files.registry`, see [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
       optional `archive` (named publisher root passed via
       `--archive <name>=<dir>`), `file` (relative path under the archive root).
+    - Optional `member` (required for multi-member archive formats whose registry
+      entry sets `needs_member = True`, e.g. `federal_kerg_zip`), optional
+      `area_key` (e.g. `"999"`), and optional `encoding`.
     - Optional `area_name` (area name passed to multi-area local readers; defaults to the instance's `[area].name`).
     - Optional `companion` and `companion_sha256` (64 lowercase hex digits;
       `companion` is required for `format = "wahlen_sh_csv"`, and both keys
@@ -55,10 +59,13 @@ Every municipality instance declares its election metadata and overrides under
     - `publisher`, `title`, `official_url`, `sha256` (64 lowercase hex digits),
       `retrieved_on` (`YYYY-MM-DD`), optional `licence`, `channel`
       (`"official"`, `"archived"`, `"mirror"`, `"transcribed"`), `role`
-      (`"primary"` or `"second_source"`), and optional bilingual
+      (`"primary"`, `"second_source"`, or `"reference"`), and optional bilingual
       `note = { de = "...", en = "..." }` (provenance note serialized to
       OpenAPI `Source.note`, e.g. why a kept copy or transcription is used and
-      which official figure it agrees with).
+      which official figure it agrees with). A `role = "reference"` source
+      supplies the reference area when the primary carries none for that area,
+      or serves as the official total for `reference_official_total` when the
+      primary already summed that reference area from districts.
 - **`places.toml`** (required):
   - `[[place]]` — `slug`, `name`, and `[[place.units]]` entries with either
     `elections = { from = YYYY-MM-DD, to = YYYY-MM-DD }` (optional `to`) or a
@@ -95,8 +102,9 @@ Every municipality instance declares its election metadata and overrides under
 - **Package reference data (`data/reference_areas.toml`)**:
   - `[country]`, `[[states]]`, `[election_kind_reference.<kind>]`, and optional
     `[[reference_notes]]` (`area_key`, `election_kind`, optional `from` / `to`,
-    bilingual `note`) attaching historical territorial or electoral-rule notes
-    to `ElectionReference.reason`.
+    optional `area_name = { de = "...", en = "..." }` period display-name
+    override, bilingual `note`) attaching historical territorial or
+    electoral-rule notes to `ElectionReference.reason`.
 - **`checks.toml`** (optional):
   - `[[accepted]]` — `election`, `check`, `reason = { de = "...", en = "..." }`.
     The reason is a text for readers; the database and the released

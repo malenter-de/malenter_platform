@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -92,6 +92,7 @@ class ReferenceScopeNote:
     from_date: date | None
     to_date: date | None
     note: BilingualText
+    area_name: BilingualText | None = None
 
     def matches(self, area_key: str, election_kind: ElectionKind, election_date: date) -> bool:
         """Return whether this note applies to ``(area_key, election_kind, election_date)``."""
@@ -123,6 +124,39 @@ class ReferenceRegistry:
             for entry in self.scope_notes
             if entry.matches(area_key, election_kind, election_date)
         )
+
+    def area_for(
+        self,
+        area: ReferenceAreaDef,
+        election_kind: ElectionKind,
+        election_date: date,
+    ) -> ReferenceAreaDef:
+        """Return ``area`` with any period-specific display name applied for the election date."""
+        overrides = [
+            entry.area_name
+            for entry in self.scope_notes
+            if entry.area_name is not None and entry.matches(area.key, election_kind, election_date)
+        ]
+        if not overrides:
+            return area
+        unique = list(dict.fromkeys(overrides))
+        if len(unique) > 1:
+            raise ValueError(
+                f"Conflicting historical area_name overrides for {area.key!r} "
+                f"({election_kind} {election_date.isoformat()})"
+            )
+        return replace(area, name=unique[0])
+
+    def canonical_name_for(self, area: ReferenceAreaDef) -> str:
+        """Return the canonical German area name stored in ``core.area`` for ``area.key``."""
+        if area.key == self.country.key:
+            return self.country.name.de
+        if area.prefix is not None and area.prefix in self.states_by_prefix:
+            return self.states_by_prefix[area.prefix].name.de
+        for st in self.states_by_prefix.values():
+            if st.key == area.key:
+                return st.name.de
+        return area.name.de
 
     def state_for_municipality(self, ars: str) -> ReferenceAreaDef | None:
         """Derive the federal state from a municipality's official key."""
@@ -392,6 +426,11 @@ def parse_reference_registry(raw: Mapping[str, Any], path: Path) -> ReferenceReg
         to_d = _parse_optional_iso_date(item.get("to"))
         if from_d is not None and to_d is not None and to_d < from_d:
             raise field_error(path, f"{p}.to", f"({to_d}) precedes from ({from_d})")
+        area_name = (
+            _parse_bilingual(item["area_name"], path, f"{p}.area_name")
+            if item.get("area_name") is not None
+            else None
+        )
         scope_notes.append(
             ReferenceScopeNote(
                 area_key=area_key,
@@ -399,6 +438,7 @@ def parse_reference_registry(raw: Mapping[str, Any], path: Path) -> ReferenceReg
                 from_date=from_d,
                 to_date=to_d,
                 note=_parse_bilingual(item.get("note"), path, f"{p}.note"),
+                area_name=area_name,
             )
         )
 

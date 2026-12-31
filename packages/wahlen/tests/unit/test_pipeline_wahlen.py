@@ -236,7 +236,7 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
 
 
 def test_wahlen_dataset_manifest_discovered_by_malenter() -> None:
-    """malenter.datasets discovers wahlen with its eight election test archives."""
+    """malenter.datasets discovers wahlen with its nine election test archives."""
     reg = datasets.discover_datasets()
     entry = reg.require("wahlen")
     assert entry.order == 50
@@ -250,4 +250,5 @@ def test_wahlen_dataset_manifest_discovered_by_malenter() -> None:
         "ELECTION_FILES_MALENTE_ARCHIVE",
         "ELECTION_FILES_GERDA_ARCHIVE",
         "ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE",
+        "ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE",
     ]

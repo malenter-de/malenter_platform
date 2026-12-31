@@ -111,3 +111,8 @@ fixture = "gerda_archive"
 env = "ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE"
 archive_keys = ["statistische_bibliothek"]
 fixture = "statistische_bibliothek_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE"
+archive_keys = ["bundeswahlleiterin_laender"]
+fixture = "bundeswahlleiterin_laender_archive"
