@@ -251,3 +251,51 @@ test("Findings 2 & 4 (round 3): place with basis='all' and withheld turnout rend
 		await rm(outDir, { recursive: true, force: true });
 	}
 });
+
+test("reference-role source is labelled as a reference source, never as primary source", async () => {
+	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "wahlen-src-ref-role-"));
+	const apiCopy = path.join(tmpRoot, "api");
+	const outDir = path.join(pkgRoot, `.astro/test-dist-ref-role-${process.pid}`);
+	try {
+		await cp(fixtureApiDir, apiCopy, { recursive: true });
+		const btw21Path = path.join(apiCopy, "v1/elections/039990001001/elections/bundestagswahl-2021.json");
+		const btw21 = JSON.parse(await readFile(btw21Path, "utf8"));
+		btw21.sources = [
+			{
+				...btw21.sources[0],
+				id: "prim-2021",
+				title: "Municipal primary file",
+				role: "primary",
+			},
+			{
+				...btw21.sources[0],
+				id: "ref-kerg-2021",
+				title: "National comparison table",
+				role: "reference",
+			},
+		];
+		await writeFile(btw21Path, JSON.stringify(btw21), "utf8");
+
+		const res = runWahlenBuild(apiCopy, outDir, {
+			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+		});
+		assert.equal(res.status, 0, `wahlen build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const deHtml = await readFile(path.join(outDir, "wahl/bundestagswahl-2021/index.html"), "utf8");
+		const enHtml = await readFile(path.join(outDir, "en/election/bundestagswahl-2021/index.html"), "utf8");
+
+		const refItemRe =
+			/<li\b[^>]*class="source-item"[^>]*>(?:(?!<\/li>)[\s\S])*?National comparison table[\s\S]*?<\/li>/;
+		const deRefItem = deHtml.match(refItemRe)?.[0] ?? "";
+		const enRefItem = enHtml.match(refItemRe)?.[0] ?? "";
+		assert.ok(deRefItem, "DE page must render the reference source item");
+		assert.ok(enRefItem, "EN page must render the reference source item");
+		assert.doesNotMatch(deRefItem, /Hauptquelle/, "DE reference source must not be labelled Hauptquelle");
+		assert.doesNotMatch(enRefItem, /Primary source/, "EN reference source must not be labelled Primary source");
+		assert.match(deRefItem, /Vergleichsquelle/, "DE reference source must carry its reference label");
+		assert.match(enRefItem, /Reference source/, "EN reference source must carry its reference label");
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+		await rm(outDir, { recursive: true, force: true });
+	}
+});
