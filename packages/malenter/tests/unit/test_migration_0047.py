@@ -106,22 +106,52 @@ def test_migration_0047_has_no_python_backfill_copy_and_pins_every_sql_assignmen
     assert m_sep is not None and m_sep.group(1) == "002/1" and m_sep.group(2) == "990770042042"
     assert fed_re.fullmatch("Ballot box 001 (code 12) was counted elsewhere") is None
 
-    # 2. wahlen.note merged_ballot_box (wahlen-sh format): m[1] -> partner_number, m[3] -> partner_area
+    # 2. wahlen.note merged_ballot_box (wahlen-sh format):
+    #    - "<unit> / <ags>" -> partner_number=m[1], partner_area=m[3]
+    #    - lone "<ags>" (8-14 digits) -> partner_number stays NULL, partner_area=m[1]
+    #    - lone "<unit>" -> partner_number=m[1], partner_area stays NULL
     wsh_stmt = next(s for s in updates if "Polling district " in s)
     assert wsh_stmt.startswith("UPDATE wahlen.note SET ")
     assert "code = 'merged_ballot_box'" in wsh_stmt
-    assert "partner_number = parsed.m[1]" in wsh_stmt
-    assert "partner_area = COALESCE(wahlen.note.partner_area, parsed.m[3])" in wsh_stmt
     assert "lower(parsed.m[1]) <> 'elsewhere'" in wsh_stmt
+    assert (
+        "partner_number = CASE WHEN parsed.m[3] IS NULL AND parsed.m[1] ~ '^[0-9]{8,14}$' "
+        "THEN wahlen.note.partner_number ELSE parsed.m[1] END"
+    ) in wsh_stmt
+    assert (
+        "partner_area = COALESCE(wahlen.note.partner_area, CASE "
+        "WHEN parsed.m[3] IS NOT NULL THEN parsed.m[3] "
+        "WHEN parsed.m[1] ~ '^[0-9]{8,14}$' THEN parsed.m[1] "
+        "ELSE NULL END)"
+    ) in wsh_stmt
     wsh_pat_m = re.search(r"regexp_match\(btrim\(message\), '([^']+)'\)", wsh_stmt)
     assert wsh_pat_m is not None
     wsh_re = re.compile(wsh_pat_m.group(1))
-    m_wsh1 = wsh_re.fullmatch(
+    area_key_re = re.compile(r"^[0-9]{8,14}$")
+
+    def _apply_wsh_sql(message: str) -> tuple[str | None, str | None]:
+        match = wsh_re.search(message.strip())
+        if match is None or match.group(1).lower() == "elsewhere":
+            return None, None
+        m1, m3 = match.group(1), match.group(3)
+        if m3 is not None:
+            return m3, m1
+        if area_key_re.fullmatch(m1):
+            return m1, None
+        return None, m1
+
+    assert _apply_wsh_sql(
         "Polling district 001 (990770042042) was counted in 002-1 / 990770042042"
+    ) == ("990770042042", "002-1")
+    assert _apply_wsh_sql("Polling district 001 (990770042042) was counted in 003/2") == (
+        None,
+        "003/2",
     )
-    assert m_wsh1 is not None and m_wsh1.group(1) == "002-1" and m_wsh1.group(3) == "990770042042"
-    m_wsh2 = wsh_re.fullmatch("Polling district 001 (990770042042) was counted in 003/2")
-    assert m_wsh2 is not None and m_wsh2.group(1) == "003/2" and m_wsh2.group(3) is None
+    assert _apply_wsh_sql("Polling district 001 (99077042) was counted in 99077043") == (
+        "99077043",
+        None,
+    )
+    assert _apply_wsh_sql("Polling district 001 (99077042) was counted elsewhere") == (None, None)
 
     # 3 & 4. ballots_voters_mismatch and municipality_level_mixed_postal on BOTH tables
     for table in ("wahlen.note", "wahlen.reference_note"):

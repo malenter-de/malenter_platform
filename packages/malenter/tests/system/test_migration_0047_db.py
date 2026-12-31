@@ -145,6 +145,13 @@ def test_upgrade_0047_backfills_pre_0047_notes_including_separator_numbers_and_d
                 "ballot_box and postal totals omitted",
                 "btw.csv",
             ),
+            (
+                load_id,
+                7,
+                "merged_ballot_box",
+                "Polling district 009 (99077042) was counted in 99077043",
+                "portal.csv:line 10",
+            ),
         ]
         for row in note_rows:
             conn.execute(
@@ -212,6 +219,7 @@ def test_upgrade_0047_backfills_pre_0047_notes_including_separator_numbers_and_d
         (4, "merged_ballot_box", None, "008/2", None, None),
         (5, "ballots_voters_mismatch", None, None, -80, "first_vote"),
         (6, "municipality_level_mixed_postal", None, None, None, "first_vote"),
+        (7, "merged_ballot_box", "99077043", None, None, None),
     ]
     assert got_ref_notes == [
         (1, "ballots_voters_mismatch", None, None, -80, "first_vote"),
