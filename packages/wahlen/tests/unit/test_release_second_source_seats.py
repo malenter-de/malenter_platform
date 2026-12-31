@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import importlib.util
 import json
+import logging
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -38,17 +39,20 @@ pytestmark = pytest.mark.unit
 _TS = datetime(2026, 12, 26, 12, 0, 0, tzinfo=UTC)
 
 
-def _load_fake_release_conn_cls() -> type[Any]:
-    path = Path(__file__).resolve().parents[1] / "fake_wahlen_release_db.py"
-    spec = importlib.util.spec_from_file_location("_second_source_fake_db", path)
+def _load_helper(name: str, filename: str) -> Any:
+    path = Path(__file__).resolve().parents[1] / filename
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
-    return mod.FakeWahlenReleaseConn
+    return mod
 
 
-FakeWahlenReleaseConn = _load_fake_release_conn_cls()
+FakeWahlenReleaseConn = _load_helper(
+    "_second_source_fake_db", "fake_wahlen_release_db.py"
+).FakeWahlenReleaseConn
+_PARITY = _load_helper("_second_source_parity", "release_parity.py")
 
 
 def _decl_for(cfg: Any, source_id: str) -> Any:
@@ -62,8 +66,10 @@ def _decl_for(cfg: Any, source_id: str) -> Any:
 def test_release_succeeds_when_second_source_seats_pool_voter_groups(
     tmp_path: Path,
     invented_municipality: Any,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A second-source seat table with a pooled sum group omits seats.csv rows instead of failing."""
+    """A second-source seat table with a pooled sum group omits seats.csv rows cleanly and passes parity."""
+    assert not (invented_municipality.instance_dir / "elections" / "council.toml").exists()
     sources_toml = invented_municipality.instance_dir / "elections" / "sources.toml"
     sec_sha = "7" * 64
     parts = sources_toml.read_text(encoding="utf-8").split("[[election]]\n")
@@ -190,13 +196,14 @@ def test_release_succeeds_when_second_source_seats_pool_voter_groups(
             fetched_at="2026-12-25",
         )
 
-    res = release(
-        conn,
-        load_instance(invented_municipality.instance_dir),
-        released_by="second-source-seat-test",
-        out_dir=tmp_path / "rel",
-        released_at=_TS,
-    )
+    with caplog.at_level(logging.WARNING, logger="wahlen._release_rows"):
+        res = release(
+            conn,
+            load_instance(invented_municipality.instance_dir),
+            released_by="second-source-seat-test",
+            out_dir=tmp_path / "rel",
+            released_at=_TS,
+        )
     assert res.out_dir is not None
 
     with (res.out_dir / "seats.csv").open(encoding="utf-8", newline="") as handle:
@@ -205,23 +212,30 @@ def test_release_succeeds_when_second_source_seats_pool_voter_groups(
         ]
     assert seat_rows == []
 
-    api_detail = json.loads(
-        (
-            res.out_dir
-            / "api"
-            / "v1"
-            / "elections"
-            / invented_municipality.ars
-            / "elections"
-            / "gemeinderatswahl-2021.json"
-        ).read_text(encoding="utf-8")
+    with (res.out_dir / "council_earlier.csv").open(encoding="utf-8", newline="") as handle:
+        assert list(csv.DictReader(handle)) == []
+
+    expected_api_addr = (
+        f"api/v1/elections/{invented_municipality.ars}/elections/gemeinderatswahl-2021.json"
     )
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        "gemeinderatswahl-2021" in msg
+        and expected_api_addr in msg
+        and "council.toml" in msg
+        and "remain in council_earlier.csv" not in msg
+        for msg in warnings
+    ), f"Expected truthful omission warning naming {expected_api_addr!r}; got {warnings!r}"
+
+    api_detail = json.loads((res.out_dir / expected_api_addr).read_text(encoding="utf-8"))
     assert api_detail["seats"]["total"] == 21
     assert [g["name"] for g in api_detail["seats"]["groups"]] == [
         "CDU",
         "SPD",
         "Wählergruppen",
     ]
+
+    _PARITY.assert_council_and_notes_api_matches_csv(res.out_dir, ars=invented_municipality.ars)
 
 
 def test_duplicate_second_source_seat_group_error_names_second_source_not_council_toml() -> None:
