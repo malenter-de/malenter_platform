@@ -30,6 +30,7 @@ from malenter.freeze import (
 )
 from malenter.intake import IntakeError, IntakeException
 from malenter.load import sha256_file
+from malenter.sandbox import SandboxError
 from wahlen._freeze_refs import read_reference_totals_for_source
 from wahlen.answers import (
     _ELECTION_KIND_ORDER,
@@ -124,19 +125,22 @@ def _verify_file_sha256(file_path: Path, expected_sha256: str) -> str:
     return actual_sha
 
 
+type _DeclaredSourceError = ElectionFileError | IntakeError | SandboxError | SourceHashMismatchError
+
+
 def _wrap_declared_source_error(
-    exc: ElectionFileError | IntakeError,
+    exc: _DeclaredSourceError,
     *,
     source_id: str,
     format_name: str,
     filename: str,
-) -> ElectionFileError | IntakeError:
+) -> _DeclaredSourceError:
     """Ensure a declared-source refusal names source id, format and file while keeping its type."""
     msg = str(exc)
     missing: list[str] = []
-    if source_id not in msg:
+    if f"Source {source_id!r}" not in msg:
         missing.append(f"Source {source_id!r}")
-    if format_name not in msg:
+    if f"{format_name!r}" not in msg:
         missing.append(f"format {format_name!r}")
     if filename not in msg:
         missing.append(f"file {filename!r}")
@@ -147,9 +151,14 @@ def _wrap_declared_source_error(
         wrapped_unk = UnknownColumnError(exc.heading, member=exc.member)
         wrapped_unk.args = (new_msg,)
         return wrapped_unk
-    cls = type(exc)
+    if isinstance(exc, SourceHashMismatchError):
+        wrapped_hash = SourceHashMismatchError(exc.path, expected=exc.expected, actual=exc.actual)
+        wrapped_hash.args = (new_msg,)
+        return wrapped_hash
+    cls: Any = type(exc)
     try:
-        return cls(new_msg)
+        wrapped: _DeclaredSourceError = cls(new_msg)
+        return wrapped
     except TypeError:
         exc.args = (new_msg,)
         return exc
@@ -178,15 +187,24 @@ def read_verified_election_source(
     """
     if not file_path.is_file():
         raise FileNotFoundError(f"Declared election archive not found: {file_path}")
-    actual_sha = (
-        _verify_file_sha256(file_path, source_decl.meta.sha256)
-        if verify_sha256
-        else sha256_file(file_path)
-    )
+    sid = source_decl.meta.id
+    try:
+        actual_sha = (
+            _verify_file_sha256(file_path, source_decl.meta.sha256)
+            if verify_sha256
+            else sha256_file(file_path)
+        )
+    except SourceHashMismatchError as exc:
+        wrapped_hash = _wrap_declared_source_error(
+            exc,
+            source_id=sid,
+            format_name=source_decl.format,
+            filename=file_path.name,
+        )
+        raise wrapped_hash from exc
     file_bytes = file_path.stat().st_size
 
     spec = get_format(source_decl.format)
-    sid = source_decl.meta.id
 
     if spec.needs_companion and companion_path is None:
         raise ValueError(
@@ -202,7 +220,16 @@ def read_verified_election_source(
         if not companion_path.is_file():
             raise FileNotFoundError(f"Declared election companion not found: {companion_path}")
         if verify_sha256 and source_decl.companion_sha256 is not None:
-            _verify_file_sha256(companion_path, source_decl.companion_sha256)
+            try:
+                _verify_file_sha256(companion_path, source_decl.companion_sha256)
+            except SourceHashMismatchError as exc:
+                wrapped_comp = _wrap_declared_source_error(
+                    exc,
+                    source_id=sid,
+                    format_name=spec.name,
+                    filename=file_path.name,
+                )
+                raise wrapped_comp from exc
 
     if spec.needs_transcription and transcription_path is None:
         raise ValueError(
@@ -245,7 +272,7 @@ def read_verified_election_source(
             expected_report_filename=file_path.name,
             intake_exceptions=intake_exceptions,
         )
-    except (ElectionFileError, IntakeError) as exc:
+    except (ElectionFileError, IntakeError, SandboxError) as exc:
         wrapped = _wrap_declared_source_error(
             exc,
             source_id=sid,
