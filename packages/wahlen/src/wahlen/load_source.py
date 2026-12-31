@@ -12,6 +12,7 @@ import importlib.metadata
 from dataclasses import dataclass
 from pathlib import Path
 
+from election_files.registry import get_format
 from malenter.instance import (
     InstanceConfigError,
     SourceHeader,
@@ -187,7 +188,9 @@ def resolve_election_file_all(
             f"{file_path}: does not match any source declared in "
             f"{cfg.root / 'elections' / 'sources.toml'} for source {publisher_source.id!r}"
         )
-    if len(matched) > 1 and not all(s.format == "report_transcription" for _, s in matched):
+    if len(matched) > 1 and not all(
+        get_format(s.format).allow_shared_source_file for _, s in matched
+    ):
         ids = ", ".join(s.meta.id for _, s in matched)
         raise LoadError(
             f"{file_path}: matches multiple declarations in elections/sources.toml ({ids}); "

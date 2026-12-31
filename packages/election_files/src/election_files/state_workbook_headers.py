@@ -342,6 +342,7 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
     d_inv = d_val = f_inv = f_val = None
     d_opts: list[OptionCol] = []
     f_opts: list[OptionCol] = []
+    unknown_columns: list[str] = []
     first_kind: ContestKind = "first_vote" if has_second else "single"
 
     for c in range(width):
@@ -383,7 +384,8 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
                 continue
             role = _META_HEADING_ROLES.get(stack_low)
             if role is None:
-                raise UnknownColumnError(stack_text, member=f"{filename}:{sheet.name}")
+                unknown_columns.append(stack_text)
+                continue
             if role in roles:
                 raise ElectionFileError(
                     f"Duplicate metadata column {stack_text!r} in {filename} ({sheet.name})"
@@ -457,7 +459,7 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
             )
             f_opts.append(OptionCol(c, opt))
         else:
-            raise UnknownColumnError(code, member=f"{filename}:{sheet.name}")
+            unknown_columns.append(code)
 
     for req in ("statistical_key", "entitled", "voters"):
         if req not in roles:
@@ -466,6 +468,8 @@ def parse_headed_spec(sheet: SheetData, code_row_idx: int, *, filename: str) -> 
             )
     if d_val is None or not d_opts:
         raise ElectionFileError(f"Missing primary contest columns in {filename} ({sheet.name})")
+    if unknown_columns:
+        raise UnknownColumnError(unknown_columns[0], member=f"{filename}:{sheet.name}")
 
     contests: list[ContestSpec] = [ContestSpec(first_kind, 1, d_inv, d_val, tuple(d_opts))]
     if has_second:

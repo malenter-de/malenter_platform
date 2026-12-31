@@ -401,6 +401,8 @@ def test_l4_exact_wahlen_sh_reader_merged_partner_wording_refuses_only_pair(help
                 "merged_ballot_box",
                 f"Polling district 001 ({h.invented_ars}) was counted in 002 / {h.invented_ars}",
                 "f:1",
+                partner_area=h.invented_ars,
+                partner_number="002",
             ),
         ),
     )

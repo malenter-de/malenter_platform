@@ -91,11 +91,24 @@ def read_single_load(
     reference_error = None if len(load_row) <= 10 or load_row[10] is None else str(load_row[10])
 
     note_rows = cur.execute(
-        "SELECT code, message, source_ref FROM wahlen.note WHERE load_id = %s ORDER BY position ASC",
+        """
+        SELECT code, message, source_ref, partner_area, partner_number, amount, contest
+        FROM wahlen.note
+        WHERE load_id = %s
+        ORDER BY position ASC
+        """,
         (load_id,),
     ).fetchall()
     notes = tuple(
-        NoteRow(code=str(r[0]), message=str(r[1]), source_ref=None if r[2] is None else str(r[2]))
+        NoteRow(
+            code=str(r[0]),
+            message=str(r[1]),
+            source_ref=None if r[2] is None else str(r[2]),
+            partner_area=None if len(r) <= 3 or r[3] is None else str(r[3]),
+            partner_number=None if len(r) <= 4 or r[4] is None else str(r[4]),
+            amount=None if len(r) <= 5 or r[5] is None else int(r[5]),
+            contest=None if len(r) <= 6 or r[6] is None else cast("ContestKind", str(r[6])),
+        )
         for r in note_rows
     )
 

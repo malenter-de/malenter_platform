@@ -65,6 +65,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Path to the election file (.zip, .csv, .xls, .xlsx, .js, .html, .htm, or .pdf).",
     )
     read_p.add_argument(
+        "--format",
+        dest="source_format",
+        default=None,
+        help="Registered election_files format name (defaults to registry lookup by file kind).",
+    )
+    read_p.add_argument(
         "--key",
         default=None,
         help="Official municipality key (8-digit AGS, 11-digit key, or 12-digit ARS).",
@@ -282,6 +288,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ).intake_exceptions
             reading = read_election_file_sandboxed(
                 args.file,
+                source_format=args.source_format,
                 key=args.key,
                 area_name=args.area_name,
                 companion=args.companion,

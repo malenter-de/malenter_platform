@@ -41,6 +41,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnitKind,
+    format_reader,
 )
 from election_files.state_keys import (
     ags_matches_query,
@@ -146,6 +147,7 @@ def _check_workbook_offenders_on_full_file(
     return remaining, has_valid_row
 
 
+@format_reader("state_workbook")
 def read_state_workbook(
     path: Path,
     *,
@@ -173,6 +175,7 @@ def read_state_workbook(
         layout = lookup_headerless_layout(digest, extra_layouts=extra_headerless_layouts)
         if layout is None:
             raise ElectionFileError(
+                f"File {path.name!r} does not fit format 'state_workbook': "
                 f"Headerless workbook {path.name} (sha256={digest}) has no declared column layout"
             )
         spec = spec_from_headerless(layout, filename=path.name)
@@ -321,6 +324,8 @@ def read_state_workbook(
                                     f"{ocol.option.source_column!r}"
                                 ),
                                 source_ref=source_ref,
+                                amount=v_int,
+                                contest=cspec.kind,
                             )
                         )
                     votes.append(OptionVote(option_position=ocol.option.position, votes=v_int))
@@ -432,6 +437,7 @@ def read_state_workbook(
                         f"{', '.join(pooled_targets)}"
                     ),
                     source_ref=source_ref,
+                    partner_area=pooled_targets[0] if len(pooled_targets) == 1 else None,
                 )
             )
 

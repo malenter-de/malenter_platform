@@ -25,6 +25,8 @@ sys.modules[_ref_spec.name] = _ref_mod
 _ref_spec.loader.exec_module(_ref_mod)
 
 _FakeResult = _ref_mod.FakeResult
+_parse_ins = _ref_mod.parse_insert_cols
+_parse_sel = _ref_mod.parse_select_cols
 _proj = _ref_mod.proj_rows
 _rec = _ref_mod.rec_from
 _vote_share_scale = _ref_mod.vote_share_scale
@@ -359,13 +361,13 @@ class FakeWahlenConn:
     def _exec_payload(self, q: str, params: tuple[Any, ...]) -> _FakeResult | None:
         if q.startswith("INSERT INTO wahlen.note "):
             nid = self._next_id("wahlen.note")
-            self.notes.append(_rec("load_id position code message source_ref", params, id=nid))
+            self.notes.append(_rec(" ".join(_parse_ins(q)), params, id=nid))
             return _FakeResult([(nid,)])
         if "FROM wahlen.note WHERE load_id = %s" in q:
             ns = sorted(
                 (n for n in self.notes if n["load_id"] == params[0]), key=lambda n: n["position"]
             )
-            return _FakeResult(_proj(ns, "code message source_ref"))
+            return _FakeResult(_proj(ns, " ".join(_parse_sel(q))))
         if q.startswith("INSERT INTO wahlen.contest "):
             if params[5] and any(c["load_id"] == params[0] and c["leads"] for c in self.contests):
                 raise RuntimeError("uq_wahlen_contest_leads unique violation")

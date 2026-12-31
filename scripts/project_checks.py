@@ -3217,9 +3217,30 @@ SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
     }
 )
 
-# Reader functions that open a downloaded file from disk and must only be
-# called inside malenter's sandbox helper (keyed by defining module).
-SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
+
+def _load_election_files_registry_readers() -> dict[str, frozenset[str]]:
+    """Collect every reader, totals and companion function from ``election_files.registry``."""
+    ef_src = str(PROJECT_ROOT / "packages" / "election_files" / "src")
+    if ef_src not in sys.path:
+        sys.path.insert(0, ef_src)
+    from election_files.registry import reader_functions_by_module
+
+    return reader_functions_by_module()
+
+
+def _merge_reader_function_tables(
+    *tables: Mapping[str, frozenset[str]],
+) -> dict[str, frozenset[str]]:
+    merged: dict[str, set[str]] = {}
+    for table in tables:
+        for mod, fns in table.items():
+            merged.setdefault(mod, set()).update(fns)
+    return {mod: frozenset(fns) for mod, fns in sorted(merged.items())}
+
+
+# Non-registry reader functions (other packages plus low-level election_files helpers
+# that open or parse incoming files directly).
+_STATIC_SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.text": frozenset({"read_pages"}),
     "budget_pdf.plans": frozenset({"read_document"}),
     "budget_pdf.holdings": frozenset({"read_holdings_overviews"}),
@@ -3236,24 +3257,22 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "finanzstatistik.wegweiser_reader": frozenset({"read_wegweiser_csv"}),
     "election_files.dispatch": frozenset({"read_election_file"}),
     "election_files.excel_io": frozenset({"read_workbook_sheets", "verify_spreadsheet_magic"}),
-    "election_files.federal": frozenset({"read_federal_zip"}),
-    "election_files.federal_totals": frozenset({"total_federal_zip"}),
     "election_files.html_grid": frozenset({"extract_html_grid"}),
-    "election_files.html_table": frozenset({"read_html_table"}),
-    "election_files.municipal_table": frozenset({"read_municipal_table"}),
-    "election_files.pcwahl": frozenset({"read_pcwahl_js", "read_pcwahl_html"}),
     "election_files.pcwahl_extract": frozenset({"PcWahlHtmlExtractor"}),
     "election_files.pcwahl_tokenizer": frozenset({"tokenize_js", "parse_pcwahl_assignments"}),
     "election_files.pdf_extract": frozenset({"extract_pdf_geometry"}),
-    "election_files.pdf_table": frozenset({"read_pdf_table"}),
     "election_files.state_totals": frozenset({"total_state_workbook", "total_wahlen_sh_csv"}),
-    "election_files.state_workbook": frozenset({"read_state_workbook"}),
-    "election_files.state_workbook_totals": frozenset({"total_state_workbook"}),
-    "election_files.wahlen_sh_companion": frozenset({"read_companion_xlsx"}),
-    "election_files.wahlen_sh_csv": frozenset({"read_wahlen_sh_csv"}),
-    "election_files.wahlen_sh_totals": frozenset({"total_wahlen_sh_csv"}),
     "election_files.xls_formulas": frozenset({"inspect_xls_formulas", "inspect_xls_metadata"}),
 }
+
+# Reader functions that open a downloaded file from disk and must only be
+# called inside malenter's sandbox helper (keyed by defining module).
+# Format readers, area-totals readers and companion readers of ``election_files``
+# are populated dynamically from ``election_files.registry``.
+SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = _merge_reader_function_tables(
+    _STATIC_SAFE_INTAKE_READER_FUNCTIONS,
+    _load_election_files_registry_readers(),
+)
 
 # Shrink-only exceptions for modules that still import a downloaded-file parser
 # or call a reader outside malenter.sandbox, keyed by (repo-relative path, rule

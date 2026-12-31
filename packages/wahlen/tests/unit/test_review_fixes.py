@@ -166,6 +166,8 @@ def test_m2_merged_ballot_box_with_partner_refuses_both_places_only(helpers: Any
                 "merged_ballot_box",
                 f"Ballot box 1 (code 0001) was counted in 2 ({h.invented_ars})",
                 "f:2",
+                partner_area=h.invented_ars,
+                partner_number="2",
             ),
         ),
     )

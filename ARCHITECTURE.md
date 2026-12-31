@@ -78,7 +78,12 @@ functions, and static dynamic imports):
 | `wahlen` | `malenter`, `election_files` |
 
 `wahlen` reads through `election_files`, whose neutral reading is its input
-([contract](spec/readings/election_files.md)). `haushalt` and `beteiligungen`
+([contract](spec/readings/election_files.md)) and whose format registry
+(`election_files.registry`) declares every supported format once (name, file
+kinds, reader function, options, companion requirement and area-totals reader);
+`wahlen` selects readers strictly by the `format` declared in `sources.toml`
+and the `Safe Intake` gate populates its election reader list from the same
+registry. `haushalt` and `beteiligungen`
 import neither each other nor any reader package (`ALLOWED_PACKAGE_IMPORT_EXCEPTIONS`
 is empty): readers fill the core handover types in `malenter.reading`,
 `malenter.schedule_reading`, `malenter.statement_checks` and

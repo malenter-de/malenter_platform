@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from election_files._pcwahl_seats import build_pcwahl_seat_totals
 from election_files.local_common import (
     DEFAULT_LOCAL_LIMITS,
     LocalReaderLimits,
@@ -57,15 +58,14 @@ from election_files.reading import (
     DocumentMeta,
     ElectionMeta,
     Option,
-    OptionSeat,
     OptionVote,
     PostalMode,
     Reading,
     ReadingNote,
-    SeatAllocation,
     Turnout,
     Unit,
     UnitContestResult,
+    format_reader,
 )
 
 __all__ = ["is_pcwahl_html", "is_pcwahl_js", "read_pcwahl_html", "read_pcwahl_js"]
@@ -83,7 +83,14 @@ def _parse_pcwahl_core(
     limits: LocalReaderLimits,
     outside_texts: list[tuple[int, str]] | None = None,
     title_text: tuple[int, str] | None = None,
+    format_name: str = "pcwahl_js",
 ) -> Reading:
+    if not assigns:
+        raise refusal(
+            "missing_pcwahl_arrays",
+            filename,
+            f"file {filename!r} does not fit format {format_name!r}: no PC-Wahl data arrays found",
+        )
     supplied_key = parse_supplied_area_key(key, filename=filename, allow_higher_level=True)
     banz = req_int_var(assigns, "banz", filename=filename, min_value=1)
     panz = req_int_var(assigns, "panz", filename=filename, min_value=1)
@@ -393,6 +400,7 @@ def _parse_pcwahl_core(
             voters=voters1,
             source_ref=src_ref,
             notes=notes,
+            contest=first_kind,
         )
         uc_list: list[UnitContestResult] = [
             UnitContestResult(
@@ -416,6 +424,7 @@ def _parse_pcwahl_core(
                 voters=row2[zwpanz],
                 source_ref=src_ref,
                 notes=notes,
+                contest="second_vote",
             )
             uc_list.append(
                 UnitContestResult(
@@ -465,52 +474,17 @@ def _parse_pcwahl_core(
             )
         )
 
-    printed_totals: list[Unit] = []
-    mitsitz = opt_bool_var(assigns, "mitsitz", filename=filename)
-    if (not is_multi_area or area_name is None) and mitsitz and "sitze" in assigns:
-        sitze, sitze_line = req_int_array(assigns, "sitze", filename=filename)
-        if len(sitze) < panz:
-            raise refusal(
-                "array_length_mismatch",
-                f"{filename}:line {sitze_line}",
-                f"sitze has {len(sitze)} entries, expected at least panz={panz}",
-            )
-        if any(sitze[j] < 0 for j in range(panz)):
-            raise refusal(
-                "negative_seat_count",
-                f"{filename}:line {sitze_line}",
-                "seat allocation counts must be >= 0",
-            )
-        seat_opts = tuple(OptionSeat(option_position=j + 1, seats=sitze[j]) for j in range(panz))
-        seat_ref = f"{filename}:line {sitze_line}"
-        notes.append(
-            ReadingNote(
-                code="postal_mode_unstated",
-                message="Whole-election seat allocation carries no postal-vote coverage flag",
-                source_ref=seat_ref,
-            )
-        )
-        printed_totals.append(
-            Unit(
-                area_key=supplied_key,
-                number="",
-                printed_name=gemeinde,
-                kind="total",
-                postal_mode=None,
-                source_ref=seat_ref,
-                areas=(),
-                contests=(
-                    UnitContestResult(
-                        contest_kind=first_kind,
-                        contest_position=1,
-                        turnout=Turnout(),
-                        votes=(),
-                        seats=SeatAllocation(regular=None, awarded=None, options=seat_opts),
-                    ),
-                ),
-                area_key_source="supplied",
-            )
-        )
+    printed_totals = build_pcwahl_seat_totals(
+        assigns,
+        filename=filename,
+        panz=panz,
+        first_kind=first_kind,
+        supplied_key=supplied_key,
+        gemeinde=gemeinde,
+        is_multi_area=is_multi_area,
+        area_name=area_name,
+        notes=notes,
+    )
 
     return Reading(
         document=DocumentMeta(sha256=digest, filename=filename, publisher_url=publisher_url),
@@ -518,11 +492,12 @@ def _parse_pcwahl_core(
         result_status=result_status,
         contests=tuple(contests),
         units=tuple(units),
-        printed_totals=tuple(printed_totals),
+        printed_totals=printed_totals,
         notes=tuple(notes),
     )
 
 
+@format_reader("pcwahl_js")
 def read_pcwahl_js(
     path: Path,
     *,
@@ -545,9 +520,11 @@ def read_pcwahl_js(
         area_name=area_name,
         publisher_url=publisher_url,
         limits=limits,
+        format_name="pcwahl_js",
     )
 
 
+@format_reader("pcwahl_html")
 def read_pcwahl_html(
     path: Path,
     *,
@@ -565,16 +542,16 @@ def read_pcwahl_html(
     extractor.close()
     if not extractor.scripts:
         raise refusal(
-            "missing_inline_script", path.name, "HTML page contains no inline <script> data"
+            "missing_inline_script",
+            path.name,
+            f"file {path.name!r} does not fit format 'pcwahl_html': "
+            "HTML page contains no inline <script> data",
         )
 
     all_tokens = []
     for start_line, body in extractor.scripts:
         script_tokens = tokenize_js(
-            body,
-            filename=path.name,
-            line_offset=start_line - 1,
-            limits=limits,
+            body, filename=path.name, line_offset=start_line - 1, limits=limits
         )
         if len(all_tokens) + len(script_tokens) > limits.max_tokens:
             raise refusal(
@@ -596,4 +573,5 @@ def read_pcwahl_html(
         limits=limits,
         outside_texts=extractor.outside_texts,
         title_text=extractor.title_text,
+        format_name="pcwahl_html",
     )

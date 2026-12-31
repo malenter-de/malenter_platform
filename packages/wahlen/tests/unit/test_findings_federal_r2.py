@@ -142,11 +142,15 @@ def test_reference_ballots_voters_mismatch_is_named_in_reason_without_changing_f
                 "ballots_voters_mismatch",
                 "Invalid (5) + valid (325) = 330 differs from voters (400) by -70 (second_vote)",
                 "btw80.csv:line 10",
+                amount=-70,
+                contest="second_vote",
             ),
             NoteRow(
                 "ballots_voters_mismatch",
                 "Invalid (5) + valid (385) = 390 differs from voters (400) by -10 (second_vote)",
                 "btw80.csv:line 11",
+                amount=-10,
+                contest="second_vote",
             ),
         ),
     )
@@ -421,6 +425,7 @@ def test_reference_mixed_postal_explains_why_ballot_box_split_is_unavailable() -
                 "municipality_level_mixed_postal",
                 "Municipality-level first_vote table mixes postal-included and separate rows; ballot_box and postal totals omitted",
                 "BTW90_Erststimmen_Gemeinden.csv",
+                contest="first_vote",
             ),
         ),
     )

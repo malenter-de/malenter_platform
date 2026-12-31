@@ -20,7 +20,7 @@ from malenter.intake import MAX_FILE_BYTES, MAX_XLSX_META_XML_BYTES, IntakeError
 from malenter.sandbox import SandboxUnavailableError
 from wahlen import cli as wahlen_cli
 from wahlen import freeze as wahlen_freeze
-from wahlen.reader import read_election_file_sandboxed, read_federal_zip_sandboxed
+from wahlen.reader import read_election_file_sandboxed
 
 # Several worker starts per test; give generous room on busy hosts.
 pytestmark = [pytest.mark.unit, pytest.mark.timeout(60)]
@@ -87,7 +87,7 @@ def test_req5_no_fallback_when_bwrap_missing_or_cannot_start(
         ),
     )
     with pytest.raises(SandboxUnavailableError, match=r"sample\.zip.*bubblewrap"):
-        read_federal_zip_sandboxed(zip_path)
+        read_election_file_sandboxed(zip_path, source_format="federal_zip")
 
 
 def test_req5_reader_refusals_keep_type_and_sentence_through_sandbox(
@@ -317,9 +317,9 @@ def test_m1_unkeyed_federal_zip_raises_sandbox_limits_while_keyed_keeps_default(
     monkeypatch.setattr(reader_mod, "run_reader_in_sandbox", _capture)
 
     read_election_file_sandboxed(zip_path)
-    read_federal_zip_sandboxed(zip_path, key="990770042042")
+    read_election_file_sandboxed(zip_path, source_format="federal_zip", key="990770042042")
     custom = SandboxLimits(memory_bytes=512 * 1024 * 1024, max_output_bytes=4 * 1024 * 1024)
-    read_federal_zip_sandboxed(zip_path, key=None, limits=custom)
+    read_election_file_sandboxed(zip_path, source_format="federal_zip", key=None, limits=custom)
 
     unkeyed_limits, keyed_limits, explicit_limits = seen_limits
     assert unkeyed_limits.memory_bytes >= 6 * 1024 * 1024 * 1024

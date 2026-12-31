@@ -6,18 +6,45 @@ workbooks, county result pages, municipal tables, checked transcriptions)
 produces this same neutral shape as frozen Python dataclasses and as JSON
 validated against those types.
 
+## Registered formats
+
+Every supported publisher format is declared once in
+`election_files.registry` (`FormatSpec`). Downstream consumers — the instance
+schema (`wahlen.instance`), the sandboxed call (`wahlen.reader`), freeze and
+loader (`wahlen.freeze`, `wahlen.load`), reference totals (`wahlen._freeze_refs`)
+and the safe-intake gate (`scripts/project_checks.py`) — read this table.
+Adding a publisher's format means writing one pure reader and one registry
+entry; when a file does not fit its declared format, the reader refuses it with
+a message naming both the declared format and the file. If the new reader
+imports a file-parsing library directly (such as `zipfile`, `openpyxl`,
+`pdfminer` or `html.parser`), its module is also added by hand to
+`SAFE_INTAKE_READER_MODULES` in `scripts/project_checks.py` as a human review
+point.
+
+| Format | File kinds | Reader | Options | Companion | Area totals |
+|---|---|---|---|---|---|
+| `federal_zip` | `zip` | `election_files.federal:read_federal_zip` | `key`, `max_member_bytes`, `publisher_url` | no | `election_files.federal_totals:total_federal_zip` (`country`) |
+| `state_workbook` | `xls`, `xlsx` | `election_files.state_workbook:read_state_workbook` | `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | no | `election_files.state_workbook_totals:total_state_workbook` (`state`) |
+| `municipal_table` | `xls`, `xlsx` | `election_files.municipal_table:read_municipal_table` | `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | no | no |
+| `wahlen_sh_csv` | `csv` | `election_files.wahlen_sh_csv:read_wahlen_sh_csv` | `companion_map`, `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | `xlsx` (`election_files.wahlen_sh_companion:read_companion_xlsx`) | `election_files.wahlen_sh_totals:total_wahlen_sh_csv` (`state`) |
+| `pcwahl_js` | `js` | `election_files.pcwahl:read_pcwahl_js` | `area_name`, `key`, `publisher_url` | no | no |
+| `pcwahl_html` | `html` | `election_files.pcwahl:read_pcwahl_html` | `area_name`, `key`, `publisher_url` | no | no |
+| `html_table` | `html` | `election_files.html_table:read_html_table` | `area_name`, `key`, `publisher_url` | no | no |
+| `pdf_table` | `pdf` | `election_files.pdf_table:read_pdf_table` | `area_name`, `key`, `publisher_url` | no | no |
+| `report_transcription` | `json` (source `pdf`) | `election_files.report_transcription:read_report_transcription` | `expected_report_filename`, `expected_report_sha256`, `key`, `publisher_url` | no (transcription JSON) | `election_files.report_transcription:total_report_transcription` (`state`) |
+
 ## Top-level fields
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `int` (`3`) | Version of the neutral reading JSON contract (v2 added `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`; v3 adds `unit.area_key_source` and `UnitKind` `municipality_part`) |
+| `schema_version` | `int` (`4`) | Version of the neutral reading JSON contract (v2 added `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`; v3 added `unit.area_key_source` and `UnitKind` `municipality_part`; v4 adds optional structured fields `partner_area`, `partner_number`, `amount` and `contest` on `ReadingNote`; v3 payloads without those four keys remain readable) |
 | `document` | `DocumentMeta` | `sha256` (64-char lowercase hex), `filename` (basename), `publisher_url` (nullable string) |
 | `election` | `ElectionMeta` | `kind`, `election_date` (ISO 8601 `YYYY-MM-DD` or null), `year` (integer or null), `round` (positive integer or null), as far as the file states them; the source declaration fills the rest and a contradiction is an error |
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated`, as the file states it (a repeat in another area leaves a municipality's status `unstated` with a note) |
 | `contests` | `Contest[]` | Ordered contests declared by the file: `kind`, `position` (1-based), `options[]`, `votes_per_voter` (nullable), `question` (nullable) |
 | `units` | `Unit[]` | Polling and postal districts read from the file |
 | `printed_totals` | `Unit[]` | Same form as `units[]`, for rows the file prints as municipality or higher-level sums (including a municipality-level postal row where the file prints one beside the ballot-box total, with `kind = "postal"`, `postal_mode = null`, `number = ""`) |
-| `notes` | `ReadingNote[]` | Remarks from the file's data description (`source_remark`), companion text boxes (`companion_remark`), headerless layout provenance (`headerless_layout`), special polling districts (`special_district`), and anything else the reader saw and could not place cleanly (`code`, `message`, nullable `source_ref`); notes are not repeated when two contest files describe the same unit |
+| `notes` | `ReadingNote[]` | Remarks from the file's data description (`source_remark`), companion text boxes (`companion_remark`), headerless layout provenance (`headerless_layout`), special polling districts (`special_district`), and anything else the reader saw and could not place cleanly (`code`, `message`, nullable `source_ref`, plus optional structured fact fields `partner_area`, `partner_number`, `amount`, `contest` so downstream domains never parse `message` text); notes are not repeated when two contest files describe the same unit |
 
 ### `election.kind`
 
@@ -203,7 +230,12 @@ at construction and JSON validation):
   and produce a note; nothing is renumbered silently.
 - **Cross-unit pointers are noted, never merged.** A ballot box zeroed because
   it was counted in another district carries a `merged_ballot_box` note naming
-  the receiving unit; a municipality whose postal votes sit in a shared postal
+  the receiving unit and setting `partner_area` and `partner_number` directly
+  when a single receiving unit is known (leaving `partner_number` null when the
+  receiving row prints no district number, and accepting district numbers with
+  separators such as `002/1` so downstream comparability withholds only the
+  merged pair rather than every ballot box); a municipality whose postal votes
+  sit in a shared postal
   district carries a `joint_postal_district` note naming the shared postal key
   when the file's postal-group column, administrative union
   (`Verwaltungsgemeinschaft`), or a sole shared (`999`) postal district
@@ -520,11 +552,11 @@ header, key, companion, integer-parsing, and postal-district rules of its
 matching `Reading` reader; nothing is parsed a second way, and no area name,
 state, year, or party is hardcoded.
 
-### Top-level fields (`AreaTotals`, `schema_version = 1`)
+### Top-level fields (`AreaTotals`, `schema_version = 2`)
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `int` (`1`) | Version of the `AreaTotals` JSON contract |
+| `schema_version` | `int` (`2`) | Version of the `AreaTotals` JSON contract (v2 adds optional structured fact fields `partner_area`, `partner_number`, `amount`, `contest` on `ReadingNote`; v1 payloads remain readable) |
 | `document` | `DocumentMeta` | `sha256`, `filename`, `publisher_url` |
 | `election` | `ElectionMeta` | `kind`, `election_date`, `year`, `round` |
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated` |

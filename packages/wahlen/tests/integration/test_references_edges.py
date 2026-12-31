@@ -355,7 +355,7 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
         del args, kwargs
         raise ElectionFileError("stricter reader rejected foreign row")
 
-    monkeypatch.setattr(freeze_mod, "total_federal_zip_sandboxed", _fail_totals)
+    monkeypatch.setattr(freeze_mod, "total_election_file_sandboxed", _fail_totals)
     load_election_file(
         conn,
         instance_dir=inst1,

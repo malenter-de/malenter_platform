@@ -27,7 +27,19 @@ def rec_from(cols: str, vals: tuple[Any, ...], **extra: Any) -> dict[str, Any]:
 
 def proj_rows(rows: list[dict[str, Any]], cols: str) -> list[tuple[Any, ...]]:
     keys = cols.split()
-    return [tuple(r[k] for k in keys) for r in rows]
+    return [tuple(r.get(k) for k in keys) for r in rows]
+
+
+def parse_insert_cols(q: str) -> list[str]:
+    """Extract the column list from an ``INSERT INTO tbl (a, b, ...) VALUES ...`` SQL string."""
+    cols_part = q.split("(", 1)[1].split(")", 1)[0]
+    return [c.strip() for c in cols_part.split(",") if c.strip()]
+
+
+def parse_select_cols(q: str) -> list[str]:
+    """Extract the projected column names from a ``SELECT a, b, ... FROM ...`` SQL string."""
+    sel_part = q.split("SELECT ", 1)[1].split(" FROM ", 1)[0]
+    return [c.strip().split(".")[-1] for c in sel_part.split(",") if c.strip()]
 
 
 class FakeResult:
@@ -233,15 +245,16 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
         return result_cls([tuple(r[c] for c in cols) for r in rows_list])
 
     if q.startswith("INSERT INTO wahlen.reference_note "):
-        cols = ["reference_load_id", "position", "code", "message", "source_ref"]
+        cols = parse_insert_cols(q)
         rec = dict(zip(cols, params, strict=True))
         rec["id"] = conn._next_id("wahlen.reference_note")
         conn.reference_notes.append(rec)
         return result_cls([])
 
     if "FROM wahlen.reference_note WHERE reference_load_id = %s" in q:
+        cols = parse_select_cols(q)
         rows_list = [r for r in conn.reference_notes if r["reference_load_id"] == params[0]]
         rows_list.sort(key=lambda r: r["position"])
-        return result_cls([(r["code"], r["message"], r["source_ref"]) for r in rows_list])
+        return result_cls([tuple(r.get(c) for c in cols) for r in rows_list])
 
     return None

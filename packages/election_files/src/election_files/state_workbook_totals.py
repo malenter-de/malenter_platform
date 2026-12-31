@@ -39,6 +39,7 @@ from election_files.reading import (
     ElectionKind,
     ElectionMeta,
     ReadingNote,
+    format_reader,
 )
 from election_files.state_keys import (
     check_turnout_parts,
@@ -57,6 +58,7 @@ from election_files.state_workbook_postal import index_workbook_postal_rows
 from election_files.zip_io import sha256_file
 
 
+@format_reader("state_workbook")
 def total_state_workbook(
     path: Path,
     *,

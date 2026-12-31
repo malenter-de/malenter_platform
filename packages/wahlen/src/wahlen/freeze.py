@@ -18,6 +18,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from election_files.reading import ElectionFileError, UnknownColumnError
+from election_files.registry import get_format
 from malenter.freeze import (
     ContractValidationError,
     ContractValidator,
@@ -26,8 +28,9 @@ from malenter.freeze import (
     resolve_default_spec,
     write_frozen_answers,
 )
-from malenter.intake import IntakeException
+from malenter.intake import IntakeError, IntakeException
 from malenter.load import sha256_file
+from malenter.sandbox import SandboxError
 from wahlen._freeze_refs import read_reference_totals_for_source
 from wahlen.answers import (
     _ELECTION_KIND_ORDER,
@@ -59,19 +62,8 @@ from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
 from wahlen.parties import PartyRegistry
 from wahlen.reader import (
     read_election_file_sandboxed,
-    read_report_transcription_sandboxed,
-)
-from wahlen.reader import (
-    total_federal_zip_sandboxed as total_federal_zip_sandboxed,
-)
-from wahlen.reader import (
-    total_report_transcription_sandboxed as total_report_transcription_sandboxed,
-)
-from wahlen.reader import (
-    total_state_workbook_sandboxed as total_state_workbook_sandboxed,
-)
-from wahlen.reader import (
-    total_wahlen_sh_csv_sandboxed as total_wahlen_sh_csv_sandboxed,
+    total_election_file_sandboxed,
+    validate_source_file_kind,
 )
 from wahlen.references import ReferenceRegistry
 from wahlen.references import load_reference_registry as load_reference_registry
@@ -133,64 +125,43 @@ def _verify_file_sha256(file_path: Path, expected_sha256: str) -> str:
     return actual_sha
 
 
-_LOCAL_SOURCE_FORMATS = frozenset({"pcwahl_js", "pcwahl_html", "html_table", "pdf_table"})
+type _DeclaredSourceError = ElectionFileError | IntakeError | SandboxError | SourceHashMismatchError
 
 
-def _validate_source_format(
-    source_decl: ElectionSourceDecl,
-    file_path: Path,
-    companion_path: Path | None,
-    transcription_path: Path | None = None,
-) -> None:
-    suffix = file_path.suffix.lower()
-    fmt = source_decl.format
-    sid = source_decl.meta.id
-    if fmt == "federal_zip":
-        if suffix != ".zip" or companion_path is not None:
-            raise ValueError(
-                f"Source {sid!r} declares format='federal_zip' but file is {file_path.name!r} "
-                f"(companion={'set' if companion_path else 'none'})"
-            )
-    elif fmt in ("state_workbook", "municipal_table"):
-        if suffix not in (".xls", ".xlsx") or companion_path is not None:
-            raise ValueError(
-                f"Source {sid!r} declares format={fmt!r} but file is {file_path.name!r} "
-                f"(companion={'set' if companion_path else 'none'})"
-            )
-    elif fmt == "wahlen_sh_csv" and (
-        suffix != ".csv" or companion_path is None or companion_path.suffix.lower() != ".xlsx"
-    ):
-        raise ValueError(
-            f"Source {sid!r} declares format='wahlen_sh_csv' but file is {file_path.name!r} "
-            f"with companion {companion_path.name if companion_path else None!r}"
-        )
-    elif fmt == "pcwahl_js":
-        if suffix != ".js" or companion_path is not None:
-            raise ValueError(
-                f"Source {sid!r} declares format='pcwahl_js' but file is {file_path.name!r} "
-                f"(companion={'set' if companion_path else 'none'})"
-            )
-    elif fmt in ("pcwahl_html", "html_table"):
-        if suffix not in (".html", ".htm") or companion_path is not None:
-            raise ValueError(
-                f"Source {sid!r} declares format={fmt!r} but file is {file_path.name!r} "
-                f"(companion={'set' if companion_path else 'none'})"
-            )
-    elif fmt == "pdf_table" and (suffix != ".pdf" or companion_path is not None):
-        raise ValueError(
-            f"Source {sid!r} declares format='pdf_table' but file is {file_path.name!r} "
-            f"(companion={'set' if companion_path else 'none'})"
-        )
-    elif fmt == "report_transcription" and (
-        suffix != ".pdf"
-        or companion_path is not None
-        or transcription_path is None
-        or transcription_path.suffix.lower() != ".json"
-    ):
-        raise ValueError(
-            f"Source {sid!r} declares format='report_transcription' but file is {file_path.name!r} "
-            f"with transcription {transcription_path.name if transcription_path else None!r}"
-        )
+def _wrap_declared_source_error(
+    exc: _DeclaredSourceError,
+    *,
+    source_id: str,
+    format_name: str,
+    filename: str,
+) -> _DeclaredSourceError:
+    """Ensure a declared-source refusal names source id, format and file while keeping its type."""
+    msg = str(exc)
+    missing: list[str] = []
+    if f"Source {source_id!r}" not in msg:
+        missing.append(f"Source {source_id!r}")
+    if f"{format_name!r}" not in msg:
+        missing.append(f"format {format_name!r}")
+    if filename not in msg:
+        missing.append(f"file {filename!r}")
+    if not missing:
+        return exc
+    new_msg = f"{', '.join(missing)}: {msg}"
+    if isinstance(exc, UnknownColumnError):
+        wrapped_unk = UnknownColumnError(exc.heading, member=exc.member)
+        wrapped_unk.args = (new_msg,)
+        return wrapped_unk
+    if isinstance(exc, SourceHashMismatchError):
+        wrapped_hash = SourceHashMismatchError(exc.path, expected=exc.expected, actual=exc.actual)
+        wrapped_hash.args = (new_msg,)
+        return wrapped_hash
+    cls: Any = type(exc)
+    try:
+        wrapped: _DeclaredSourceError = cls(new_msg)
+        return wrapped
+    except TypeError:
+        exc.args = (new_msg,)
+        return exc
 
 
 def read_verified_election_source(
@@ -210,73 +181,109 @@ def read_verified_election_source(
     """Verify hashes, read ``file_path`` inside the sandbox and return ``(input, sha256, bytes)``.
 
     Shared single path used by both :func:`freeze_instance` and the database
-    loader so file verification, format checks, sandboxed reading and
-    ``Reading`` -> ``ElectionInput`` conversion exist in one place only.
+    loader so file verification, registry-driven reader selection, sandboxed
+    reading and ``Reading`` -> ``ElectionInput`` conversion exist in one place
+    only.
     """
     if not file_path.is_file():
         raise FileNotFoundError(f"Declared election archive not found: {file_path}")
-    actual_sha = (
-        _verify_file_sha256(file_path, source_decl.meta.sha256)
-        if verify_sha256
-        else sha256_file(file_path)
-    )
+    sid = source_decl.meta.id
+    try:
+        actual_sha = (
+            _verify_file_sha256(file_path, source_decl.meta.sha256)
+            if verify_sha256
+            else sha256_file(file_path)
+        )
+    except SourceHashMismatchError as exc:
+        wrapped_hash = _wrap_declared_source_error(
+            exc,
+            source_id=sid,
+            format_name=source_decl.format,
+            filename=file_path.name,
+        )
+        raise wrapped_hash from exc
     file_bytes = file_path.stat().st_size
 
+    spec = get_format(source_decl.format)
+
+    if spec.needs_companion and companion_path is None:
+        raise ValueError(
+            f"Source {sid!r} declares format={spec.name!r} for {file_path.name!r} "
+            "but no companion file was provided"
+        )
+    if not spec.needs_companion and companion_path is not None:
+        raise ValueError(
+            f"Source {sid!r} declares format={spec.name!r} for {file_path.name!r} "
+            "which does not accept a companion file"
+        )
     if companion_path is not None:
         if not companion_path.is_file():
             raise FileNotFoundError(f"Declared election companion not found: {companion_path}")
         if verify_sha256 and source_decl.companion_sha256 is not None:
-            _verify_file_sha256(companion_path, source_decl.companion_sha256)
+            try:
+                _verify_file_sha256(companion_path, source_decl.companion_sha256)
+            except SourceHashMismatchError as exc:
+                wrapped_comp = _wrap_declared_source_error(
+                    exc,
+                    source_id=sid,
+                    format_name=spec.name,
+                    filename=file_path.name,
+                )
+                raise wrapped_comp from exc
 
+    if spec.needs_transcription and transcription_path is None:
+        raise ValueError(
+            f"Source {sid!r} declares format={spec.name!r} for {file_path.name!r} "
+            "but no transcription file was provided"
+        )
+    if not spec.needs_transcription and transcription_path is not None:
+        raise ValueError(
+            f"Source {sid!r} declares format={spec.name!r} for {file_path.name!r} "
+            "which does not accept a transcription file"
+        )
     if transcription_path is not None and not transcription_path.is_file():
         raise FileNotFoundError(f"Declared report transcription not found: {transcription_path}")
 
-    _validate_source_format(source_decl, file_path, companion_path, transcription_path)
-
     eff_area_name = (
         source_decl.area_name or area_name
-        if source_decl.format in _LOCAL_SOURCE_FORMATS
+        if spec.accepts_default_area_name
         else source_decl.area_name
     )
+    target_path = transcription_path if spec.needs_transcription else file_path
+    assert target_path is not None
 
-    if source_decl.format == "report_transcription":
-        assert transcription_path is not None
-        reading = read_report_transcription_sandboxed(
-            transcription_path,
-            key=ars,
-            publisher_url=source_decl.meta.official_url,
-            expected_report_sha256=actual_sha,
-            expected_report_filename=file_path.name,
-            intake_exceptions=intake_exceptions,
-        )
-    else:
+    try:
+        if spec.source_file_kinds is not None:
+            validate_source_file_kind(
+                file_path,
+                format_name=spec.name,
+                allowed_kinds=spec.source_file_kinds,
+                intake_exceptions=intake_exceptions,
+            )
         reading = read_election_file_sandboxed(
-            file_path,
+            target_path,
+            source_format=spec.name,
             key=ars,
             area_name=eff_area_name,
             companion=companion_path,
             publisher_url=source_decl.meta.official_url,
             state_prefix=source_decl.state_prefix,
+            expected_report_sha256=actual_sha,
+            expected_report_filename=file_path.name,
             intake_exceptions=intake_exceptions,
         )
-
-    if source_decl.format == "municipal_table" and any(
-        u.kind == "ballot_box" for u in reading.units
-    ):
-        raise ValueError(
-            f"Source {source_decl.meta.id!r} declares format='municipal_table' "
-            f"but {file_path.name!r} produced per-district ballot_box units"
+    except (ElectionFileError, IntakeError, SandboxError) as exc:
+        wrapped = _wrap_declared_source_error(
+            exc,
+            source_id=sid,
+            format_name=spec.name,
+            filename=file_path.name,
         )
-    if (
-        source_decl.format == "state_workbook"
-        and not reading.units
-        and bool(reading.printed_totals)
-    ):
-        raise ValueError(
-            f"Source {source_decl.meta.id!r} declares format='state_workbook' "
-            f"but {file_path.name!r} produced municipality-only totals (expected municipal_table)"
-        )
+        if wrapped is exc:
+            raise
+        raise wrapped from exc
 
+    ref_reg = load_reference_registry() if reference_registry is None else reference_registry
     references, reference_error = read_reference_totals_for_source(
         decl,
         source_decl,
@@ -286,7 +293,8 @@ def read_verified_election_source(
         actual_sha=actual_sha,
         ars=ars,
         intake_exceptions=intake_exceptions,
-        reference_registry=reference_registry,
+        reference_registry=ref_reg,
+        total_reader=total_election_file_sandboxed,
     )
 
     election_input = reading_to_election_input(

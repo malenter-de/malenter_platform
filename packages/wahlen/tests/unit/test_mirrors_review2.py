@@ -104,27 +104,17 @@ def _registry_with_local_vg() -> PartyRegistry:
 
 def test_ballots_voters_mismatch_counts_distinct_rows_and_does_not_sum_across_contests() -> None:
     """Finding 4: multi-contest mismatches count distinct rows and never add ballots across votes."""
+
+    def _mm(ref: str, amt: int, ck: Any) -> NoteRow:
+        return NoteRow(
+            "ballots_voters_mismatch", f"differs by {amt:+d} ({ck})", ref, amount=amt, contest=ck
+        )
+
     two_rows_both_votes = (
-        NoteRow(
-            "ballots_voters_mismatch",
-            "Invalid (5) + valid (325) = 330 differs from voters (400) by -70 (first_vote)",
-            "btw80.csv:line 10",
-        ),
-        NoteRow(
-            "ballots_voters_mismatch",
-            "Invalid (5) + valid (325) = 330 differs from voters (400) by -70 (second_vote)",
-            "btw80.csv:line 10",
-        ),
-        NoteRow(
-            "ballots_voters_mismatch",
-            "Invalid (5) + valid (385) = 390 differs from voters (400) by -10 (first_vote)",
-            "btw80.csv:line 11",
-        ),
-        NoteRow(
-            "ballots_voters_mismatch",
-            "Invalid (5) + valid (385) = 390 differs from voters (400) by -10 (second_vote)",
-            "btw80.csv:line 11",
-        ),
+        _mm("btw80.csv:line 10", -70, "first_vote"),
+        _mm("btw80.csv:line 10", -70, "second_vote"),
+        _mm("btw80.csv:line 11", -10, "first_vote"),
+        _mm("btw80.csv:line 11", -10, "second_vote"),
     )
     multi = ballots_voters_mismatch_reason(two_rows_both_votes)
     assert multi is not None
@@ -136,16 +126,8 @@ def test_ballots_voters_mismatch_counts_distinct_rows_and_does_not_sum_across_co
     assert "80" in multi.de and "80" in multi.en
 
     single_contest = (
-        NoteRow(
-            "ballots_voters_mismatch",
-            "Invalid (5) + valid (325) = 330 differs from voters (400) by -70 (first_vote)",
-            "btw80.csv:line 10",
-        ),
-        NoteRow(
-            "ballots_voters_mismatch",
-            "Invalid (5) + valid (385) = 390 differs from voters (400) by -10 (first_vote)",
-            "btw80.csv:line 11",
-        ),
+        _mm("btw80.csv:line 10", -70, "first_vote"),
+        _mm("btw80.csv:line 11", -10, "first_vote"),
     )
     one = ballots_voters_mismatch_reason(single_contest)
     assert one is not None
@@ -551,6 +533,7 @@ def test_mixed_postal_reference_reason_applies_only_to_mixed_contest(helpers: An
                 "municipality_level_mixed_postal",
                 "first_vote mixes municipality rows with and without postal votes",
                 None,
+                contest="first_vote",
             ),
         ),
     )

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 
 from election_files import ContestKind
@@ -58,8 +57,6 @@ REASON_REFERENCE_AMBIGUOUS_PARTY = BilingualText(
     en="Multiple columns in the comparison area map to this party.",
 )
 
-_BALLOTS_DIFF_RE = re.compile(r"by ([+-]\d+)\b")
-_BALLOTS_CONTEST_RE = re.compile(r"\((first_vote|second_vote|single)\)\s*$")
 _CONTEST_ORDER = ("first_vote", "second_vote", "single")
 _CONTEST_LABEL_DE: Mapping[str, str] = {
     "first_vote": "Erststimmen",
@@ -102,9 +99,7 @@ def ballots_voters_mismatch_reason(notes: Sequence[NoteRow]) -> BilingualText | 
 
     by_contest: dict[str | None, list[NoteRow]] = {}
     for n in mm:
-        cm = _BALLOTS_CONTEST_RE.search(n.message)
-        ck = cm.group(1) if cm is not None else None
-        by_contest.setdefault(ck, []).append(n)
+        by_contest.setdefault(n.contest, []).append(n)
 
     ordered_contests = sorted(
         by_contest,
@@ -114,9 +109,7 @@ def ballots_voters_mismatch_reason(notes: Sequence[NoteRow]) -> BilingualText | 
     if len(ordered_contests) == 1:
         ck = ordered_contests[0]
         group = by_contest[ck]
-        diffs = [
-            int(m.group(1)) for n in group if (m := _BALLOTS_DIFF_RE.search(n.message)) is not None
-        ]
+        diffs = [n.amount for n in group if n.amount is not None]
         total_diff = sum(diffs) if len(diffs) == len(group) else None
         ck_key = ck or ""
         vote_de_label = _CONTEST_LABEL_DE.get(ck_key)
@@ -165,9 +158,7 @@ def ballots_voters_mismatch_reason(notes: Sequence[NoteRow]) -> BilingualText | 
     clauses_en: list[str] = []
     for ck in ordered_contests:
         group = by_contest[ck]
-        diffs = [
-            int(m.group(1)) for n in group if (m := _BALLOTS_DIFF_RE.search(n.message)) is not None
-        ]
+        diffs = [n.amount for n in group if n.amount is not None]
         total_diff = sum(diffs) if len(diffs) == len(group) else None
         c_de, c_en = _format_contest_diff_clause(ck, total_diff)
         clauses_de.append(c_de)
@@ -198,9 +189,11 @@ def mixed_postal_contests(
             continue
         if n.code != "municipality_level_mixed_postal":
             continue
-        for ck in ("first_vote", "second_vote", "single"):
-            if ck in n.message:
-                found.add(ck)
+        if n.contest is not None:
+            found.add(n.contest)
+        else:
+            # Older notes stored before migration 0047 lack the contest column: err on the safe side.
+            found.update(all_contests)
     return frozenset(found)
 
 

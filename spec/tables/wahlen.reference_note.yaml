@@ -22,3 +22,30 @@ columns:
     type: text
     nullable: true
     description: Exact line or member reference where known; null for file-wide notes.
+  - name: partner_area
+    type: text
+    nullable: true
+    description: >-
+      Official area key of a single partner unit referenced by the note; null
+      when not applicable or in rows written before migration 0047.
+  - name: partner_number
+    type: text
+    nullable: true
+    description: >-
+      Unit number of a single partner unit referenced by the note; null when
+      not applicable or in rows written before migration 0047.
+  - name: amount
+    type: integer
+    nullable: true
+    description: >-
+      Signed integer count or difference carried by the note (for example
+      invalid + valid minus voters in `ballots_voters_mismatch`); null when not
+      applicable or in rows written before migration 0047.
+  - name: contest
+    type: text
+    nullable: true
+    codes: [first_vote, second_vote, single, question]
+    description: >-
+      Ballot contest affected by the note (`first_vote`, `second_vote`,
+      `single`, `question`); null when file-wide, not applicable, or in rows
+      written before migration 0047.

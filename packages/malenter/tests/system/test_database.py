@@ -2083,6 +2083,27 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("wahlen.note", "contest"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.note (load_id, position, code, message, contest)
+                    VALUES (%s, 99, 'ballots_voters_mismatch', 'probe', %s)
+                    """,
+                    (wahlen_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_note", "contest"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_note (
+                        reference_load_id, position, code, message, contest
+                    ) VALUES (%s, 99, 'ballots_voters_mismatch', 'probe', %s)
+                    """,
+                    (wahlen_ref_load_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.wahlen_election", "kind"): lambda c, val: (
                 c.execute(
                     """
