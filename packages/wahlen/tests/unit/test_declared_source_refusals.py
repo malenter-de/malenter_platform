@@ -19,7 +19,8 @@ from election_files import (
     all_formats,
 )
 from malenter.intake import IntakeError
-from wahlen.freeze import read_verified_election_source
+from malenter.sandbox import SandboxError
+from wahlen.freeze import SourceHashMismatchError, read_verified_election_source
 from wahlen.instance import ElectionDecl, ElectionSourceDecl
 from wahlen.model import BilingualText, SourceMeta
 
@@ -391,3 +392,98 @@ def test_standalone_read_without_format_reports_every_tried_format_in_order(
     zip_msg = str(exc_zip.value)
     assert "federal_zip" in zip_msg
     assert "no registered format" not in zip_msg
+
+
+def test_source_id_is_named_explicitly_when_it_is_a_substring_of_filename(
+    tmp_path: Path,
+    sandbox_worker_without_bwrap: None,
+) -> None:
+    """When a source id occurs inside the filename, the refusal still names ``Source '<id>'``."""
+    _ = sandbox_worker_without_bwrap
+    zp = tmp_path / "btw21_wbz.zip"
+    with zipfile.ZipFile(zp, "w") as zf:
+        zf.writestr("readme.txt", "not an election")
+    el_decl, src_decl = _make_decls(
+        source_id="btw21",
+        fmt="federal_zip",
+        filename=zp.name,
+        sha256=hashlib.sha256(zp.read_bytes()).hexdigest(),
+    )
+    with pytest.raises(ElectionFileError) as exc_info:
+        read_verified_election_source(
+            el_decl,
+            src_decl,
+            file_path=zp,
+            companion_path=None,
+            ars="990770042042",
+        )
+    msg = str(exc_info.value)
+    assert "Source 'btw21'" in msg
+    assert "federal_zip" in msg
+    assert "btw21_wbz.zip" in msg
+
+
+def test_declared_source_sandbox_error_and_hash_mismatch_name_source_format_and_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SandboxError and SourceHashMismatchError keep their type while naming source, format and file."""
+    import wahlen.freeze as freeze_mod
+
+    js_path = tmp_path / "crash.js"
+    js_path.write_text("// stub\n", encoding="utf-8")
+    real_sha = hashlib.sha256(js_path.read_bytes()).hexdigest()
+    el_decl, src_decl = _make_decls(
+        source_id="src-crash",
+        fmt="pcwahl_js",
+        filename=js_path.name,
+        sha256=real_sha,
+    )
+
+    def _raise_sandbox(*_a: Any, **_kw: Any) -> Any:
+        raise SandboxError("crash.js: sandboxed reader failed (builtins:KeyError): 'x'")
+
+    monkeypatch.setattr(freeze_mod, "read_election_file_sandboxed", _raise_sandbox)
+    with pytest.raises(SandboxError) as exc_sb:
+        read_verified_election_source(
+            el_decl,
+            src_decl,
+            file_path=js_path,
+            companion_path=None,
+            ars="990770042042",
+            area_name="Musterhausen",
+        )
+    assert type(exc_sb.value) is SandboxError
+    sb_msg = str(exc_sb.value)
+    assert "Source 'src-crash'" in sb_msg
+    assert "pcwahl_js" in sb_msg
+    assert "crash.js" in sb_msg
+    assert "KeyError" in sb_msg
+
+    # Tampered archive: SourceHashMismatchError keeps path/expected/actual and names source & format.
+    zip_path = tmp_path / "replaced.zip"
+    zip_path.write_bytes(b"replaced bytes")
+    wrong_sha = "0" * 64
+    el_hash, src_hash = _make_decls(
+        source_id="src-hash",
+        fmt="federal_zip",
+        filename=zip_path.name,
+        sha256=wrong_sha,
+    )
+    with pytest.raises(SourceHashMismatchError) as exc_hm:
+        read_verified_election_source(
+            el_hash,
+            src_hash,
+            file_path=zip_path,
+            companion_path=None,
+            ars="990770042042",
+        )
+    assert type(exc_hm.value) is SourceHashMismatchError
+    assert exc_hm.value.path == zip_path
+    assert exc_hm.value.expected == wrong_sha
+    assert exc_hm.value.actual == hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    hm_msg = str(exc_hm.value)
+    assert "Source 'src-hash'" in hm_msg
+    assert "federal_zip" in hm_msg
+    assert "replaced.zip" in hm_msg
+    assert "SHA-256 mismatch" in hm_msg
