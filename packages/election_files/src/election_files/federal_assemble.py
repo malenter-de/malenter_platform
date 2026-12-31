@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import replace
 
 from election_files.federal_checks import resolve_total_kind_and_mode
 from election_files.federal_columns import QueryKey, association_differs
@@ -71,18 +72,31 @@ def _merge_paired_row_notes(
 ) -> list[ReadingNote]:
     """Emit shared district-level notes once per paired unit rather than twice."""
     merged: list[ReadingNote] = []
-    seen_shared: set[tuple[str, str]] = set()
+    seen_shared: set[tuple[object, ...]] = set()
     for note in frow.notes:
         if note.code in _DEDUP_UNIT_NOTE_CODES:
-            sig = (note.code, note.message)
-            seen_shared.add(sig)
-            merged.append(
-                ReadingNote(code=note.code, message=note.message, source_ref=combined_ref)
+            sig = (
+                note.code,
+                note.message,
+                note.partner_area,
+                note.partner_number,
+                note.amount,
+                note.contest,
             )
+            seen_shared.add(sig)
+            merged.append(replace(note, source_ref=combined_ref))
         else:
             merged.append(note)
     for note in srow.notes:
-        if note.code in _DEDUP_UNIT_NOTE_CODES and (note.code, note.message) in seen_shared:
+        sig = (
+            note.code,
+            note.message,
+            note.partner_area,
+            note.partner_number,
+            note.amount,
+            note.contest,
+        )
+        if note.code in _DEDUP_UNIT_NOTE_CODES and sig in seen_shared:
             continue
         merged.append(note)
     return merged

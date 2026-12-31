@@ -154,11 +154,24 @@ def write_load_payload(
     for pos, note in enumerate(election_input.notes, start=1):
         nrow = cur.execute(
             """
-            INSERT INTO wahlen.note (load_id, position, code, message, source_ref)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO wahlen.note (
+                load_id, position, code, message, source_ref,
+                partner_area, partner_number, amount, contest
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
-            (load_id, pos, note.code, note.message, note.source_ref),
+            (
+                load_id,
+                pos,
+                note.code,
+                note.message,
+                note.source_ref,
+                note.partner_area,
+                note.partner_number,
+                note.amount,
+                note.contest,
+            ),
         ).fetchone()
         if nrow is None:
             raise RuntimeError("INSERT INTO wahlen.note did not return an id")

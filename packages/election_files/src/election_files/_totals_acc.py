@@ -169,6 +169,8 @@ def accumulate_contest_row(
                     f"differs from voters ({voters}) by {b_diff:+d} ({contest_kind})"
                 ),
                 source_ref=source_ref,
+                amount=b_diff,
+                contest=contest_kind,
             )
         )
 
@@ -198,6 +200,8 @@ def accumulate_contest_row(
                             f"{option_columns[o_idx]!r}"
                         ),
                         source_ref=source_ref,
+                        amount=parsed,
+                        contest=contest_kind,
                     )
                 )
             present_sum += parsed
@@ -223,6 +227,8 @@ def accumulate_contest_row(
                             f"({contest_kind})"
                         ),
                         source_ref=source_ref,
+                        amount=diff,
+                        contest=contest_kind,
                     )
                 )
         elif not has_negative and present_sum == valid:

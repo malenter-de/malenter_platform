@@ -440,6 +440,8 @@ def read_wahlen_sh_csv(
                         f"counted in {target}"
                     ),
                     source_ref=source_ref,
+                    partner_area=merged_ags,
+                    partner_number=merged_unit,
                 )
             )
 

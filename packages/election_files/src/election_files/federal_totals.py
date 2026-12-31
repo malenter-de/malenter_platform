@@ -358,6 +358,7 @@ def total_federal_zip(
                                 "and separate rows; ballot_box and postal totals omitted"
                             ),
                             source_ref=member_name,
+                            contest=ct.contest_kind,
                         )
                     )
                 else:

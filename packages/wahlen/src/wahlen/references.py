@@ -523,7 +523,18 @@ def area_totals_to_reference_input(
         sha256=totals.document.sha256,
         result_status=totals.result_status,
         contests=tuple(contests_out),
-        notes=tuple(NoteRow(n.code, n.message, n.source_ref) for n in totals.notes),
+        notes=tuple(
+            NoteRow(
+                code=n.code,
+                message=n.message,
+                source_ref=n.source_ref,
+                partner_area=n.partner_area,
+                partner_number=n.partner_number,
+                amount=n.amount,
+                contest=n.contest,
+            )
+            for n in totals.notes
+        ),
         reader=reader,
         filename=filename if filename is not None else totals.document.filename,
     )

@@ -359,13 +359,18 @@ class FakeWahlenConn:
     def _exec_payload(self, q: str, params: tuple[Any, ...]) -> _FakeResult | None:
         if q.startswith("INSERT INTO wahlen.note "):
             nid = self._next_id("wahlen.note")
-            self.notes.append(_rec("load_id position code message source_ref", params, id=nid))
+            cols = "load_id position code message source_ref"
+            if len(params) == 9:
+                cols += " partner_area partner_number amount contest"
+            self.notes.append(_rec(cols, params, id=nid))
             return _FakeResult([(nid,)])
         if "FROM wahlen.note WHERE load_id = %s" in q:
             ns = sorted(
                 (n for n in self.notes if n["load_id"] == params[0]), key=lambda n: n["position"]
             )
-            return _FakeResult(_proj(ns, "code message source_ref"))
+            return _FakeResult(
+                _proj(ns, "code message source_ref partner_area partner_number amount contest")
+            )
         if q.startswith("INSERT INTO wahlen.contest "):
             if params[5] and any(c["load_id"] == params[0] and c["leads"] for c in self.contests):
                 raise RuntimeError("uq_wahlen_contest_leads unique violation")

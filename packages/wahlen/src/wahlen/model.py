@@ -215,6 +215,10 @@ class NoteRow:
     code: str
     message: str
     source_ref: str | None = None
+    partner_area: str | None = None
+    partner_number: str | None = None
+    amount: int | None = None
+    contest: ContestKind | None = None
 
 
 @dataclass(frozen=True)
@@ -428,20 +432,26 @@ class ReadingContradictionError(ValueError):
 def _convert_seats(raw_seats: object) -> SeatAllocationRow | None:
     if raw_seats is None:
         return None
-    raw_opts = getattr(raw_seats, "options", ())
+    opts = tuple(
+        OptionSeatRow(o.option_position, o.seats, o.direct_seats, o.women, o.men)
+        for o in getattr(raw_seats, "options", ())
+    )
     return SeatAllocationRow(
         regular=getattr(raw_seats, "regular", None),
         awarded=getattr(raw_seats, "awarded", None),
-        options=tuple(
-            OptionSeatRow(
-                option_position=o.option_position,
-                seats=o.seats,
-                direct_seats=o.direct_seats,
-                women=o.women,
-                men=o.men,
-            )
-            for o in raw_opts
-        ),
+        options=opts,
+    )
+
+
+def _convert_note(note: _ReadingNoteProto) -> NoteRow:
+    return NoteRow(
+        note.code,
+        note.message,
+        note.source_ref,
+        getattr(note, "partner_area", None),
+        getattr(note, "partner_number", None),
+        getattr(note, "amount", None),
+        getattr(note, "contest", None),
     )
 
 
@@ -456,30 +466,23 @@ def _convert_unit(unit: _ReadingUnitProto) -> UnitRow:
         election_kind=getattr(unit, "election_kind", None),
         contests=tuple(
             UnitContestRow(
-                contest_kind=uc.contest_kind,
-                contest_position=uc.contest_position,
-                turnout=TurnoutRow(
-                    entitled=uc.turnout.entitled,
-                    entitled_without_card=uc.turnout.entitled_without_card,
-                    entitled_with_card=uc.turnout.entitled_with_card,
-                    entitled_added=uc.turnout.entitled_added,
-                    voters=uc.turnout.voters,
-                    voters_without_card=uc.turnout.voters_without_card,
-                    voters_with_card=uc.turnout.voters_with_card,
-                    voters_ballot_box_with_card=uc.turnout.voters_ballot_box_with_card,
-                    voters_postal=uc.turnout.voters_postal,
-                    invalid=uc.turnout.invalid,
-                    valid=uc.turnout.valid,
+                uc.contest_kind,
+                uc.contest_position,
+                TurnoutRow(
+                    uc.turnout.entitled,
+                    uc.turnout.entitled_without_card,
+                    uc.turnout.entitled_with_card,
+                    uc.turnout.entitled_added,
+                    uc.turnout.voters,
+                    uc.turnout.voters_without_card,
+                    uc.turnout.voters_with_card,
+                    uc.turnout.voters_ballot_box_with_card,
+                    uc.turnout.voters_postal,
+                    uc.turnout.invalid,
+                    uc.turnout.valid,
                 ),
-                votes=tuple(
-                    VoteRow(
-                        option_position=v.option_position,
-                        votes=v.votes,
-                        printed_share=v.printed_share,
-                    )
-                    for v in uc.votes
-                ),
-                seats=_convert_seats(getattr(uc, "seats", None)),
+                tuple(VoteRow(v.option_position, v.votes, v.printed_share) for v in uc.votes),
+                _convert_seats(getattr(uc, "seats", None)),
             )
             for uc in unit.contests
         ),
@@ -573,15 +576,13 @@ def reading_to_election_input(
         kept_refs = {u.source_ref for u in (*kept_units, *kept_totals)}
         dropped_refs = {u.source_ref for u in (*all_units, *all_totals)} - kept_refs
         kept_notes = tuple(
-            NoteRow(code=n.code, message=n.message, source_ref=n.source_ref)
+            _convert_note(n)
             for n in reading.notes
             if n.source_ref is None or n.source_ref not in dropped_refs
         )
     else:
         kept_units, kept_totals = all_units, all_totals
-        kept_notes = tuple(
-            NoteRow(code=n.code, message=n.message, source_ref=n.source_ref) for n in reading.notes
-        )
+        kept_notes = tuple(_convert_note(n) for n in reading.notes)
     return ElectionInput(
         slug=slug,
         kind=kind,

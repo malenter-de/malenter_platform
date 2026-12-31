@@ -27,7 +27,7 @@ def rec_from(cols: str, vals: tuple[Any, ...], **extra: Any) -> dict[str, Any]:
 
 def proj_rows(rows: list[dict[str, Any]], cols: str) -> list[tuple[Any, ...]]:
     keys = cols.split()
-    return [tuple(r[k] for k in keys) for r in rows]
+    return [tuple(r.get(k) for k in keys) for r in rows]
 
 
 class FakeResult:
@@ -233,7 +233,21 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
         return result_cls([tuple(r[c] for c in cols) for r in rows_list])
 
     if q.startswith("INSERT INTO wahlen.reference_note "):
-        cols = ["reference_load_id", "position", "code", "message", "source_ref"]
+        cols = (
+            [
+                "reference_load_id",
+                "position",
+                "code",
+                "message",
+                "source_ref",
+                "partner_area",
+                "partner_number",
+                "amount",
+                "contest",
+            ]
+            if len(params) == 9
+            else ["reference_load_id", "position", "code", "message", "source_ref"]
+        )
         rec = dict(zip(cols, params, strict=True))
         rec["id"] = conn._next_id("wahlen.reference_note")
         conn.reference_notes.append(rec)
@@ -242,6 +256,19 @@ def exec_reference_sql(conn: Any, q: str, params: tuple[Any, ...], result_cls: t
     if "FROM wahlen.reference_note WHERE reference_load_id = %s" in q:
         rows_list = [r for r in conn.reference_notes if r["reference_load_id"] == params[0]]
         rows_list.sort(key=lambda r: r["position"])
-        return result_cls([(r["code"], r["message"], r["source_ref"]) for r in rows_list])
+        return result_cls(
+            [
+                (
+                    r["code"],
+                    r["message"],
+                    r["source_ref"],
+                    r.get("partner_area"),
+                    r.get("partner_number"),
+                    r.get("amount"),
+                    r.get("contest"),
+                )
+                for r in rows_list
+            ]
+        )
 
     return None

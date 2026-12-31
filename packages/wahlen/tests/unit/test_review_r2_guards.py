@@ -223,7 +223,15 @@ def test_l3_row3_merged_ballot_box_cross_municipality_partner_refuses_all_places
         "w2",
         election_date=date(2021, 9, 26),
         units=(_u("1", 0, "e2:1"), _u("2", 100, "e2:2"), _u("3", 110, "e2:3")),
-        notes=(NoteRow("merged_ballot_box", note_message, "e2:1"),),
+        notes=(
+            NoteRow(
+                "merged_ballot_box",
+                note_message,
+                "e2:1",
+                partner_area="031590099099",
+                partner_number="002",
+            ),
+        ),
     )
     det = get_election(_prep(h, (e1, e2), pl), h.invented_ars, "w2")
     for place_res in det["places"]:

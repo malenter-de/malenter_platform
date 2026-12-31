@@ -33,14 +33,14 @@ a message naming both the declared format and the file.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `int` (`3`) | Version of the neutral reading JSON contract (v2 added `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`; v3 adds `unit.area_key_source` and `UnitKind` `municipality_part`) |
+| `schema_version` | `int` (`4`) | Version of the neutral reading JSON contract (v2 added `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`; v3 added `unit.area_key_source` and `UnitKind` `municipality_part`; v4 adds optional structured fields `partner_area`, `partner_number`, `amount` and `contest` on `ReadingNote`; v3 payloads without those four keys remain readable) |
 | `document` | `DocumentMeta` | `sha256` (64-char lowercase hex), `filename` (basename), `publisher_url` (nullable string) |
 | `election` | `ElectionMeta` | `kind`, `election_date` (ISO 8601 `YYYY-MM-DD` or null), `year` (integer or null), `round` (positive integer or null), as far as the file states them; the source declaration fills the rest and a contradiction is an error |
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated`, as the file states it (a repeat in another area leaves a municipality's status `unstated` with a note) |
 | `contests` | `Contest[]` | Ordered contests declared by the file: `kind`, `position` (1-based), `options[]`, `votes_per_voter` (nullable), `question` (nullable) |
 | `units` | `Unit[]` | Polling and postal districts read from the file |
 | `printed_totals` | `Unit[]` | Same form as `units[]`, for rows the file prints as municipality or higher-level sums (including a municipality-level postal row where the file prints one beside the ballot-box total, with `kind = "postal"`, `postal_mode = null`, `number = ""`) |
-| `notes` | `ReadingNote[]` | Remarks from the file's data description (`source_remark`), companion text boxes (`companion_remark`), headerless layout provenance (`headerless_layout`), special polling districts (`special_district`), and anything else the reader saw and could not place cleanly (`code`, `message`, nullable `source_ref`); notes are not repeated when two contest files describe the same unit |
+| `notes` | `ReadingNote[]` | Remarks from the file's data description (`source_remark`), companion text boxes (`companion_remark`), headerless layout provenance (`headerless_layout`), special polling districts (`special_district`), and anything else the reader saw and could not place cleanly (`code`, `message`, nullable `source_ref`, plus optional structured fact fields `partner_area`, `partner_number`, `amount`, `contest` so downstream domains never parse `message` text); notes are not repeated when two contest files describe the same unit |
 
 ### `election.kind`
 
@@ -543,11 +543,11 @@ header, key, companion, integer-parsing, and postal-district rules of its
 matching `Reading` reader; nothing is parsed a second way, and no area name,
 state, year, or party is hardcoded.
 
-### Top-level fields (`AreaTotals`, `schema_version = 1`)
+### Top-level fields (`AreaTotals`, `schema_version = 2`)
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `int` (`1`) | Version of the `AreaTotals` JSON contract |
+| `schema_version` | `int` (`2`) | Version of the `AreaTotals` JSON contract (v2 adds optional structured fact fields `partner_area`, `partner_number`, `amount`, `contest` on `ReadingNote`; v1 payloads remain readable) |
 | `document` | `DocumentMeta` | `sha256`, `filename`, `publisher_url` |
 | `election` | `ElectionMeta` | `kind`, `election_date`, `year`, `round` |
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated` |

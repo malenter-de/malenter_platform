@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 AreaKeySource = Literal["read", "supplied"]
 ElectionKind = Literal[
@@ -424,11 +424,20 @@ class ReadingNote:
     code: str
     message: str
     source_ref: str | None = None
+    partner_area: str | None = None
+    partner_number: str | None = None
+    amount: int | None = None
+    contest: ContestKind | None = None
 
     def __post_init__(self) -> None:
         require_str(self.code, "note.code", non_empty=True)
         require_str(self.message, "note.message", non_empty=True)
         optional_str(self.source_ref, "note.source_ref", non_empty=True)
+        optional_str(self.partner_area, "note.partner_area", non_empty=True)
+        optional_str(self.partner_number, "note.partner_number", non_empty=True)
+        optional_int(self.amount, "note.amount")
+        if self.contest is not None:
+            require_literal(self.contest, CONTEST_KINDS, "note.contest")
 
 
 @dataclass(frozen=True)
