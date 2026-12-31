@@ -121,18 +121,18 @@ def test_db_release_invented_municipality_full_folder_and_api_equals_file_freeze
         # Role contract: malenter_api reads all published wahlen tables; malenter_loader is refused.
         with conn.transaction(), conn.cursor() as cur:
             cur.execute("SET LOCAL ROLE malenter_api")
-            for tbl in PUBLISHED_WAHLEN_TABLES:
+            for tbl, exp in zip(
+                (*PUBLISHED_WAHLEN_TABLES, *OPTIONAL_PUBLISHED_WAHLEN_TABLES),
+                RELEASE_EXPORTS,
+                strict=True,
+            ):
                 row = cur.execute(
                     f"SELECT count(*) FROM published.{tbl} WHERE release_id = %s",
                     (res.release_id,),
                 ).fetchone()
-                assert row is not None and int(row[0]) >= 1
-            for tbl in OPTIONAL_PUBLISHED_WAHLEN_TABLES:
-                row = cur.execute(
-                    f"SELECT count(*) FROM published.{tbl} WHERE release_id = %s",
-                    (res.release_id,),
-                ).fetchone()
-                assert row is not None and int(row[0]) >= 0
+                assert row is not None and int(row[0]) == res.row_counts[exp.name]
+                if tbl in PUBLISHED_WAHLEN_TABLES:
+                    assert int(row[0]) >= 1
         with (
             pytest.raises(psycopg.errors.InsufficientPrivilege),
             conn.transaction(),
