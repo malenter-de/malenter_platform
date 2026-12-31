@@ -12,9 +12,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 
-from election_files import ContestKind, ElectionKind
+from election_files import (
+    ContestKind,
+    ElectionKind,
+    get_format,
+    registered_format_names,
+)
 from election_files.reading import CONTEST_KINDS, ELECTION_KINDS
 from malenter.instance import (
     AreaConfig,
@@ -42,35 +47,17 @@ from wahlen.places import PlacesConfig, load_places_config
 from wahlen.records import ComingConfig, load_coming_config
 from wahlen.votes import DirectVotesConfig, load_votes_config
 
-SourceFormat = Literal[
-    "federal_zip",
-    "state_workbook",
-    "municipal_table",
-    "wahlen_sh_csv",
-    "pcwahl_js",
-    "pcwahl_html",
-    "html_table",
-    "pdf_table",
-    "report_transcription",
-]
-_SOURCE_FORMATS = frozenset(
-    {
-        "federal_zip",
-        "state_workbook",
-        "municipal_table",
-        "wahlen_sh_csv",
-        "pcwahl_js",
-        "pcwahl_html",
-        "html_table",
-        "pdf_table",
-        "report_transcription",
-    }
-)
+SourceFormat = str
 _SOURCE_CHANNELS = frozenset({"official", "archived", "mirror", "transcribed"})
 _SOURCE_ROLES = frozenset({"primary", "second_source"})
 _GAP_MISSING = frozenset({"everything", "votes", "districts", "places"})
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 DEFAULT_LICENCE = "CC-BY-4.0"
+
+
+def known_source_formats() -> frozenset[str]:
+    """Return every source format currently registered in ``election_files``."""
+    return registered_format_names()
 
 
 @dataclass(frozen=True)
@@ -211,20 +198,24 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
             seen_source_ids.add(sid)
 
             fmt_raw = require_non_empty_str(s_raw, "format", path, f"{sp}.format")
-            if fmt_raw not in _SOURCE_FORMATS:
+            allowed_formats = known_source_formats()
+            if fmt_raw not in allowed_formats:
                 raise field_error(
                     path,
                     f"{sp}.format",
-                    f"must be one of {sorted(_SOURCE_FORMATS)}, got {fmt_raw!r}",
+                    f"must be one of {sorted(allowed_formats)}, got {fmt_raw!r}",
                 )
+            fmt_spec = get_format(fmt_raw)
             archive_name = optional_non_empty_str(s_raw, "archive", path, f"{sp}.archive")
             rel_file = require_non_empty_str(s_raw, "file", path, f"{sp}.file")
             companion = optional_non_empty_str(s_raw, "companion", path, f"{sp}.companion")
             companion_sha256 = optional_non_empty_str(
                 s_raw, "companion_sha256", path, f"{sp}.companion_sha256"
             )
-            if fmt_raw == "wahlen_sh_csv" and companion is None:
-                raise field_error(path, f"{sp}.companion", "is required for format 'wahlen_sh_csv'")
+            if fmt_spec.needs_companion and companion is None:
+                raise field_error(path, f"{sp}.companion", f"is required for format {fmt_raw!r}")
+            if not fmt_spec.needs_companion and companion is not None:
+                raise field_error(path, f"{sp}.companion", f"is not used by format {fmt_raw!r}")
             if companion is not None and companion_sha256 is None:
                 raise field_error(
                     path, f"{sp}.companion_sha256", "is required whenever 'companion' is set"
@@ -244,15 +235,15 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
             transcription = optional_non_empty_str(
                 s_raw, "transcription", path, f"{sp}.transcription"
             )
-            if fmt_raw == "report_transcription" and transcription is None:
+            if fmt_spec.needs_transcription and transcription is None:
                 raise field_error(
-                    path, f"{sp}.transcription", "is required for format 'report_transcription'"
+                    path, f"{sp}.transcription", f"is required for format {fmt_raw!r}"
                 )
-            if fmt_raw != "report_transcription" and transcription is not None:
+            if not fmt_spec.needs_transcription and transcription is not None:
                 raise field_error(
                     path,
                     f"{sp}.transcription",
-                    "is only valid for format 'report_transcription'",
+                    f"is not used by format {fmt_raw!r}",
                 )
             publisher = require_non_empty_str(s_raw, "publisher", path, f"{sp}.publisher")
             s_title = require_non_empty_str(s_raw, "title", path, f"{sp}.title")
@@ -300,7 +291,7 @@ def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
                         role=cast("SourceRole", role_raw),
                         note=s_note,
                     ),
-                    format=cast("SourceFormat", fmt_raw),
+                    format=fmt_raw,
                     file=rel_file,
                     archive=archive_name,
                     companion=companion,

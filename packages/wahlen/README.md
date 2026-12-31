@@ -21,7 +21,7 @@ and [`spec/release/wahlen/README.md`](../../spec/release/wahlen/README.md).
 - `wahlen.answers` — pure answer builders for all ten frozen operations (`listElectionAreas`, `getElections`, `getElection`, `getHistory`, `getTurnoutHistory`, `listPlaces`, `getPlace`, `getComingElections`, `getCouncil`, `getDirectVotes`).
 - `wahlen.records` / `wahlen.council` / `wahlen.votes` — strict readers and checks for optional `coming.toml`, `council.toml` and `votes.toml`, election seat and gap cross-checks, and 120-day/past freshness checks.
 - `wahlen.instance` — reads `instances/<name>/elections/` (`sources.toml`, `places.toml`, `gaps.toml` and optional `parties.toml`, `checks.toml`, `coming.toml`, `council.toml`, `votes.toml`) plus reviewed `[[intake.exceptions]]` from `instance.toml`.
-- `wahlen.reader` — runs every `election_files` reader and the totals entry points (`total_federal_zip_sandboxed`, `total_state_workbook_sandboxed`, `total_wahlen_sh_csv_sandboxed`) behind `malenter.intake` and `malenter.sandbox` (reading coded CSV companions in a separate single-file sandbox first and handing the validated mapping as data).
+- `wahlen.reader` — runs every `election_files` reader and area-totals entry point behind `malenter.intake` and `malenter.sandbox`, selecting the reader, file kinds, options, companion workbook and totals capability from `election_files.registry` (reading companion files in a separate single-file sandbox first and handing the validated mapping as data).
 - `wahlen.load` / `wahlen.load_source` — transactional loader into schema `wahlen` (including shared `wahlen.reference_*` tables keyed by election, reference area and source SHA-256) as `malenter_loader` using the shared sandboxed reading path, `malenter.load` and `malenter.areas`, running all checks (including cross-source and `reference_official_total` checks) before commit, preserving earlier load versions and storing accepted red checks with their reasons.
 - `wahlen.db_read` — reads current loaded elections and matching shared `wahlen.reference_*` rows back from `wahlen.*` into plain `ElectionInput` structures (preserving `None`, zero vs absent options, notes, seats, second sources and reference totals) and freezes validated JSON answers (`freeze_from_db`) identical to file-based freezing.
 - `wahlen.release` — transactional release via `malenter.release.DatasetReleaseSpec` into `published.wahlen_*` (including references, direct votes, council extras and election notes), exporting all twenty-three CSVs, `turnout.parquet`, `votes.parquet`, `datapackage.json`, per-publisher `LICENSE.txt`, `manifest.json`, and validated frozen `api/` answers from the database (matching file-based freeze byte for byte).
@@ -42,9 +42,8 @@ Every municipality instance declares its election metadata and overrides under
       `votes_per_voter` is set).
   - `[[election.source]]` — one or more files per election (exactly one with
     `role = "primary"`, any number with `role = "second_source"`):
-    - `id` (unique across the instance), `format` (`"federal_zip"`,
-      `"state_workbook"`, `"municipal_table"`, `"wahlen_sh_csv"`,
-      `"pcwahl_js"`, `"pcwahl_html"`, `"html_table"` or `"pdf_table"`),
+    - `id` (unique across the instance), `format` (any format registered in
+      `election_files.registry`, see [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
       optional `archive` (named publisher root passed via
       `--archive <name>=<dir>`), `file` (relative path under the archive root).
     - Optional `area_name` (area name passed to multi-area local readers; defaults to the instance's `[area].name`).

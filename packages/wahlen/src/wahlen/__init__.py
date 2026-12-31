@@ -57,6 +57,7 @@ from wahlen.freeze import (
     freeze_prepared_data,
     read_verified_election_source,
 )
+from wahlen.instance import known_source_formats
 from wahlen.load import (
     ElectionLoadResult,
     load_election_file,
@@ -91,6 +92,7 @@ from wahlen.places import (
 from wahlen.reader import (
     read_election_file_sandboxed,
     read_federal_zip_sandboxed,
+    total_election_file_sandboxed,
     total_federal_zip_sandboxed,
 )
 from wahlen.records import (
@@ -203,6 +205,7 @@ __all__ = [
     "get_place",
     "get_turnout_history",
     "is_coming_past",
+    "known_source_formats",
     "list_election_areas",
     "list_places",
     "load_coming_config",
@@ -233,6 +236,7 @@ __all__ = [
     "resolve_election_places",
     "round_whole_percent",
     "run_election_checks",
+    "total_election_file_sandboxed",
     "total_federal_zip_sandboxed",
     "turnout_of_100",
     "validate_council_seats_against_elections",
