@@ -18,7 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from election_files.reading import ElectionFileError
+from election_files.reading import ElectionFileError, UnknownColumnError
 from election_files.registry import get_format
 from malenter.freeze import (
     ContractValidationError,
@@ -28,7 +28,7 @@ from malenter.freeze import (
     resolve_default_spec,
     write_frozen_answers,
 )
-from malenter.intake import IntakeException
+from malenter.intake import IntakeError, IntakeException
 from malenter.load import sha256_file
 from wahlen._freeze_refs import read_reference_totals_for_source
 from wahlen.answers import (
@@ -124,6 +124,37 @@ def _verify_file_sha256(file_path: Path, expected_sha256: str) -> str:
     return actual_sha
 
 
+def _wrap_declared_source_error(
+    exc: ElectionFileError | IntakeError,
+    *,
+    source_id: str,
+    format_name: str,
+    filename: str,
+) -> ElectionFileError | IntakeError:
+    """Ensure a declared-source refusal names source id, format and file while keeping its type."""
+    msg = str(exc)
+    missing: list[str] = []
+    if source_id not in msg:
+        missing.append(f"Source {source_id!r}")
+    if format_name not in msg:
+        missing.append(f"format {format_name!r}")
+    if filename not in msg:
+        missing.append(f"file {filename!r}")
+    if not missing:
+        return exc
+    new_msg = f"{', '.join(missing)}: {msg}"
+    if isinstance(exc, UnknownColumnError):
+        wrapped_unk = UnknownColumnError(exc.heading, member=exc.member)
+        wrapped_unk.args = (new_msg,)
+        return wrapped_unk
+    cls = type(exc)
+    try:
+        return cls(new_msg)
+    except TypeError:
+        exc.args = (new_msg,)
+        return exc
+
+
 def read_verified_election_source(
     decl: ElectionDecl,
     source_decl: ElectionSourceDecl,
@@ -186,19 +217,6 @@ def read_verified_election_source(
     if transcription_path is not None and not transcription_path.is_file():
         raise FileNotFoundError(f"Declared report transcription not found: {transcription_path}")
 
-    if spec.source_file_kinds is not None:
-        try:
-            validate_source_file_kind(
-                file_path,
-                format_name=spec.name,
-                allowed_kinds=spec.source_file_kinds,
-                intake_exceptions=intake_exceptions,
-            )
-        except ElectionFileError as exc:
-            if type(exc) is ElectionFileError and sid not in str(exc):
-                raise ElectionFileError(f"Source {sid!r}: {exc}") from exc
-            raise
-
     eff_area_name = (
         source_decl.area_name or area_name
         if spec.accepts_default_area_name
@@ -208,6 +226,13 @@ def read_verified_election_source(
     assert target_path is not None
 
     try:
+        if spec.source_file_kinds is not None:
+            validate_source_file_kind(
+                file_path,
+                format_name=spec.name,
+                allowed_kinds=spec.source_file_kinds,
+                intake_exceptions=intake_exceptions,
+            )
         reading = read_election_file_sandboxed(
             target_path,
             source_format=spec.name,
@@ -220,10 +245,16 @@ def read_verified_election_source(
             expected_report_filename=file_path.name,
             intake_exceptions=intake_exceptions,
         )
-    except ElectionFileError as exc:
-        if type(exc) is ElectionFileError and sid not in str(exc):
-            raise ElectionFileError(f"Source {sid!r}: {exc}") from exc
-        raise
+    except (ElectionFileError, IntakeError) as exc:
+        wrapped = _wrap_declared_source_error(
+            exc,
+            source_id=sid,
+            format_name=spec.name,
+            filename=file_path.name,
+        )
+        if wrapped is exc:
+            raise
+        raise wrapped from exc
 
     ref_reg = load_reference_registry() if reference_registry is None else reference_registry
     references, reference_error = read_reference_totals_for_source(
