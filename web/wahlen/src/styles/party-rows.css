@@ -3,6 +3,7 @@
    purely by CSS :has(:checked) with zero JavaScript required. */
 
 .pr-res {
+	container-type: inline-size;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 0.7rem;
@@ -347,8 +348,11 @@
 	print-color-adjust: exact;
 }
 
-/* Desktop & tablet 4-column grid: name | bar | share+votes | comparison */
-@media (min-width: 44rem) {
+/* Desktop & tablet 4-column grid: name | bar | share+votes | comparison.
+   Uses a container query in root-scaled rem so at 200% text on 768–1024 px
+   viewports (where the four fixed minimum columns cannot fit) the rows stay
+   stacked instead of overflowing horizontally. */
+@container (min-width: 38rem) {
 	.pr-has-cmp .pr-head {
 		display: grid;
 		grid-template-columns: minmax(9.5rem, 12.5rem) minmax(7rem, 1fr) minmax(6rem, auto) minmax(8.5rem, 11.5rem);
