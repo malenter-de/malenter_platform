@@ -100,18 +100,103 @@ test("AI briefs show official reference shares without a difference when countin
 			`${locale}: portal sentence beside different-basis reason must not repeat it: ${colLine}`,
 		);
 
+		const ownWithheldSentence = copy[locale].findings.trends.turnoutMissingWithoutPostal;
+		// L2: the results brief must not repeat the portal's own missing-postal sentence beside the different-basis reason.
+		assert.equal(
+			euSec.lines.join("\n").includes(ownWithheldSentence),
+			false,
+			`${locale}: results brief repeated "${ownWithheldSentence}" beside "${basisReason[locale]}"`,
+		);
+
 		const turnoutText = pair[locale].find((f) => f.topic === "turnout" && !f.isIndex).text;
 		assert.ok(
 			turnoutText.includes(basisReason[locale]),
 			`${locale}: different-basis reason missing from turnout brief`,
 		);
-		// L1: the turnout brief must not repeat "without postal votes" right beside the different-basis reason.
-		const repeatedWithheld = locale === "de" ? "enthält keine Briefwahlstimmen" : "does not include postal votes";
+		// L1 / L3: the turnout brief must not repeat the portal's own missing-postal sentence beside the different-basis reason.
 		assert.equal(
-			turnoutText.includes(repeatedWithheld),
+			turnoutText.includes(ownWithheldSentence),
 			false,
-			`${locale}: turnout brief repeated "${repeatedWithheld}" beside "${basisReason[locale]}"`,
+			`${locale}: turnout brief repeated "${ownWithheldSentence}" beside "${basisReason[locale]}"`,
 		);
+	}
+});
+
+test("L4: mixed-postal reference refusal keeps the own missing-postal note in turnout and results briefs", async () => {
+	const mixedPostalReason = {
+		de: "Die amtliche Datei für das Vergleichsgebiet mischt für diesen Stimmtyp Zeilen mit und ohne Briefwahlstimmen; eine getrennte Ausweisung nur für Urne oder Briefwahl ist daraus nicht möglich.",
+		en: "The official file for the comparison area mixes rows with and without postal votes for this vote type, so a separate ballot-box or postal figure cannot be derived from it.",
+	};
+
+	for (const ownBasis of ["ballot_box", "without_postal"]) {
+		const inputs = await loadFixtureInputs();
+		const eu = structuredClone(inputs.detailsBySlug.get("europawahl-2024"));
+		const c = eu.result[0];
+		c.turnout = {
+			...c.turnout,
+			basis: ownBasis,
+			turnout_percent: null,
+			ballot_box_percent: null,
+			turnout_reason: null,
+		};
+		eu.references = [
+			{
+				area: { level: "country", key: "000000000000", name: { de: "Deutschland", en: "Germany" } },
+				result: [{ kind: c.kind, turnout: { ...c.turnout, basis: "all", turnout_percent: 64.7 }, options: [] }],
+				ballot_box_result: [],
+				reason: null,
+				source_id: "bwl-ew24",
+			},
+		];
+		for (const o of c.options) {
+			o.against = [
+				{
+					area_key: "000000000000",
+					name: null,
+					share_percent: null,
+					points: null,
+					reason: mixedPostalReason,
+				},
+			];
+		}
+		inputs.detailsBySlug.set("europawahl-2024", eu);
+		const thPt = inputs.turnoutHistory.series
+			.find((s) => s.kind === "european")
+			?.points.find((p) => p.election === "europawahl-2024");
+		if (thPt) {
+			thPt.turnout = {
+				...thPt.turnout,
+				basis: ownBasis,
+				turnout_percent: null,
+				ballot_box_percent: null,
+				turnout_reason: null,
+			};
+		}
+
+		const pair = renderCompactBriefsPair(inputs);
+		for (const locale of ["de", "en"]) {
+			const ownWithheldSentence = copy[locale].findings.trends.turnoutMissingWithoutPostal;
+			const euText = pair[locale].find((f) => f.topic === "kind:european" && !f.isIndex).text;
+			const euSec = splitH2Sections(euText).find((s) => s.heading.includes("2024"));
+			assert.ok(
+				euSec.lines.join("\n").includes(mixedPostalReason[locale]),
+				`${ownBasis}/${locale}: mixed-postal reason missing from results brief`,
+			);
+			assert.ok(
+				euSec.lines.join("\n").includes(ownWithheldSentence),
+				`${ownBasis}/${locale}: results brief dropped own missing-postal note "${ownWithheldSentence}"`,
+			);
+
+			const turnoutText = pair[locale].find((f) => f.topic === "turnout" && !f.isIndex).text;
+			assert.ok(
+				turnoutText.includes(mixedPostalReason[locale]),
+				`${ownBasis}/${locale}: mixed-postal reason missing from turnout brief`,
+			);
+			assert.ok(
+				turnoutText.includes(ownWithheldSentence),
+				`${ownBasis}/${locale}: turnout brief dropped own missing-postal note "${ownWithheldSentence}"`,
+			);
+		}
 	}
 });
 
