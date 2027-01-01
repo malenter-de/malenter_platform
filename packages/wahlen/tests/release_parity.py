@@ -506,16 +506,14 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
         assert r["ars"] == ars
         bucket = enotes_by_slug.setdefault(r["election_slug"], [])
         assert int(r["position"]) == len(bucket) + 1
-        bucket.append({"de": r["note_de"], "en": r["note_en"]})
+        bucket.append({"de": r["note_de"], "en": r["note_en"], "kind": r["kind"]})
 
     assert set(elecs_by_slug) == {f.stem for f in (api_base / "elections").glob("*.json")}
     assert set(enotes_by_slug) <= set(elecs_by_slug)
 
     for slug, erow in elecs_by_slug.items():
         ed = json.loads((api_base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
-        assert [{"de": n["de"], "en": n["en"]} for n in ed.get("notes", [])] == enotes_by_slug.get(
-            slug, []
-        )
+        assert ed.get("notes", []) == enotes_by_slug.get(slug, [])
         assert ed["references_reason"] == _bilingual(
             erow["references_reason_de"], erow["references_reason_en"]
         )

@@ -536,6 +536,7 @@ One row per reader-facing bilingual note shown on an election answer (`ElectionD
 | `position` | `smallint` | `position` | 1-based order of the note matching `ElectionDetail.notes[]`. |
 | `note_de` | `text` | — | German text of the reader-facing note. |
 | `note_en` | `text` | — | English text of the reader-facing note. |
+| `kind` | `text` | — | Kind of note matching `ElectionDetail.notes[].kind` (`reading`, `valid_votes_summed`, `provenance`); empty (`null`) in database rows written before migration `0050`. |
 
 ## Deploy archive (`wahlen-release.tar.gz`)
 

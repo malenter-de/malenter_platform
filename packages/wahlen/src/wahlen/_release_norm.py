@@ -394,4 +394,4 @@ def norm_council_elsewhere(r: Sequence[Any]) -> tuple[Any, ...]:
 
 
 def norm_election_note(r: Sequence[Any]) -> tuple[Any, ...]:
-    return (str(r[0]).strip(), str(r[1]), int(r[2]), str(r[3]), str(r[4]))
+    return (str(r[0]).strip(), str(r[1]), int(r[2]), str(r[3]), str(r[4]), _opt_str(r[5]))

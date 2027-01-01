@@ -221,7 +221,7 @@ def build_election_note_rows(
     for pe in prepared_data.elections:
         slug = pe.election.slug
         for idx, note in enumerate(pe.reader_notes, start=1):
-            rows.append((release_id, ars, slug, idx, note.de, note.en))
+            rows.append((release_id, ars, slug, idx, note.de, note.en, note.kind))
     return rows
 
 

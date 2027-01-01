@@ -98,6 +98,21 @@ def test_gaps_direct_votes_council_and_notes_match_api_for_invented_instance(
     _PARITY.assert_gaps_api_matches_csv(release_dir, ars=invented_municipality.ars)
     _PARITY.assert_direct_votes_api_matches_csv(release_dir, ars=invented_municipality.ars)
     _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=invented_municipality.ars)
+    dp = json.loads((release_dir / "datapackage.json").read_text(encoding="utf-8"))
+    en_res = next(r for r in dp["resources"] if r["name"] == "election_notes")
+    en_fields = en_res["schema"]["fields"]
+    assert [f["name"] for f in en_fields] == [
+        "ars",
+        "election_slug",
+        "position",
+        "note_de",
+        "note_en",
+        "kind",
+    ]
+    kind_field = en_fields[-1]
+    assert kind_field["constraints"]["enum"] == ["reading", "valid_votes_summed", "provenance"]
+    assert kind_field["constraints"].get("required") is not True
+    assert "0050" in kind_field["description"]
     non_boundary_breaks = _PARITY.assert_unit_place_comparability_matches_api(
         release_dir, ars=invented_municipality.ars
     )
@@ -349,6 +364,7 @@ def test_parity_checks_catch_blanked_positions_keys_and_unexpected_earlier_keys(
         ("council_elsewhere.csv", "ars"),
         ("election_notes.csv", "position"),
         ("election_notes.csv", "ars"),
+        ("election_notes.csv", "kind"),
     ):
         _blank_col(csv_name, col, _PARITY.assert_council_and_notes_api_matches_csv)
 

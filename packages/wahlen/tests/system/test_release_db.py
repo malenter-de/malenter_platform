@@ -419,3 +419,42 @@ def test_db_release_populates_all_published_tables_and_matches_api(
             cur.execute(
                 "UPDATE published.wahlen_direct_vote SET scope = NULL WHERE kind <> 'petition'"
             )
+
+        # Migration 0050: every released note carries a valid kind, earlier rows may keep NULL,
+        # unknown kinds fail CHECK, and wahlen.load comments name the shared source catalogue.
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_api")
+            note_kinds = cur.execute(
+                "SELECT kind FROM published.wahlen_election_note WHERE release_id = %s",
+                (res.release_id,),
+            ).fetchall()
+            assert note_kinds and all(
+                r[0] in ("reading", "valid_votes_summed", "provenance") for r in note_kinds
+            )
+            title_comment = cur.execute(
+                "SELECT col_description('wahlen.load'::regclass, "
+                "(SELECT attnum FROM pg_attribute "
+                "WHERE attrelid = 'wahlen.load'::regclass AND attname = 'source_title'))"
+            ).fetchone()
+            url_comment = cur.execute(
+                "SELECT col_description('wahlen.load'::regclass, "
+                "(SELECT attnum FROM pg_attribute "
+                "WHERE attrelid = 'wahlen.load'::regclass AND attname = 'official_url'))"
+            ).fetchone()
+            assert title_comment is not None and "shared source catalogue" in str(title_comment[0])
+            assert url_comment is not None and "shared source catalogue" in str(url_comment[0])
+
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_owner")
+            cur.execute(
+                "UPDATE published.wahlen_election_note SET kind = 'other' WHERE release_id = %s",
+                (res.release_id,),
+            )
+
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_owner")
+            cur.execute(
+                "UPDATE published.wahlen_election_note SET kind = NULL WHERE release_id = %s",
+                (res.release_id,),
+            )
+            raise psycopg.Rollback()

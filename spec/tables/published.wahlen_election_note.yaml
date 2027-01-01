@@ -29,3 +29,11 @@ columns:
   - name: note_en
     type: text
     description: English text of the reader-facing note.
+  - name: kind
+    type: text
+    nullable: true
+    description: >-
+      Kind of note matching `ElectionDetail.notes[].kind` (`reading`,
+      `valid_votes_summed`, `provenance`); null in database rows written
+      before migration `0050`.
+    codes: [reading, valid_votes_summed, provenance]

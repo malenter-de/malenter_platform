@@ -2452,6 +2452,19 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 ),
                 None,
             )[1],
+            ("published.wahlen_election_note", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_election_note (
+                        release_id, ars, election_slug, position, note_de, note_en, kind
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 1, 'Hinweis', 'Note', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
             ("published.wahlen_direct_vote", "kind"): lambda c, val: (
                 c.execute(
                     """

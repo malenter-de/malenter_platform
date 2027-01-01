@@ -120,6 +120,7 @@ ELECTION_NOTE_COLUMNS: tuple[str, ...] = (
     "position",
     "note_de",
     "note_en",
+    "kind",
 )
 
 EXTRA_RELEASE_EXPORTS: tuple[ReleaseTableExport, ...] = (
