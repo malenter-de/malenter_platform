@@ -402,7 +402,15 @@ polling district follows streets, not village boundaries.
 - **Validity, not overwriting:** a polling district redrawn in 2023, a
   merger of municipalities, a renamed village each become new rows; the
   old ones stay valid for their years, so a result of 2020 still sits on
-  the map of 2020.
+  the map of 2020. Where one municipality keeps its territory while its
+  regional key changes (for instance after a district reform), the
+  instance declares its earlier 12-digit keys under `[[area.former_keys]]`
+  in `instance.toml` (`ars`, required last day `valid_to`, optional
+  `valid_from`, bilingual `evidence` and `evidence_en`): `malenter.instance.ars_on_date`
+  resolves the key valid on a given day while `core.area`, addresses,
+  answers and releases keep the municipality's current key. A merger of
+  several municipalities needs several keys at once and a declared sum,
+  and is refused, not guessed.
 - **Seeded from official open data** where it exists (the federal
   administrative areas, the constituencies of the returning officers),
   the polling districts from the municipality; each seed is a source
