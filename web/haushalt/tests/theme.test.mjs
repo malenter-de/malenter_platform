@@ -3,7 +3,9 @@
 // removing stored choice when returning to the device's theme).
 
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -178,6 +180,38 @@ test("every CSS custom property used by components, layouts and pages is defined
 	}
 
 	assert.ok(checkedRefs > 0, "Expected to verify at least one CSS custom property reference");
+});
+
+test("CSS custom property check catches an undefined var(--...) planted in web/_shared/src", async () => {
+	const tmpDir = await mkdtemp(path.join(os.tmpdir(), "haushalt-theme-shared-"));
+	try {
+		const tmpSharedSrc = path.join(tmpDir, "_shared/src");
+		const tmpHaushalt = path.join(tmpDir, "haushalt");
+		await cp(sharedSrcDir, tmpSharedSrc, { recursive: true });
+		await mkdir(path.join(tmpHaushalt, "tests"), { recursive: true });
+		await symlink(srcDir, path.join(tmpHaushalt, "src"));
+		await symlink(path.join(pkgRoot, "node_modules"), path.join(tmpHaushalt, "node_modules"));
+		await cp(fileURLToPath(import.meta.url), path.join(tmpHaushalt, "tests/theme.test.mjs"));
+
+		const trailPath = path.join(tmpSharedSrc, "components/Trail.astro");
+		const trailSrc = await readFile(trailPath, "utf8");
+		await writeFile(trailPath, `${trailSrc}\n<style>.probe { color: var(--not-defined-anywhere); }</style>\n`, "utf8");
+
+		const run = spawnSync(
+			process.execPath,
+			["--test", "--test-name-pattern=^every CSS custom property", path.join(tmpHaushalt, "tests/theme.test.mjs")],
+			{ cwd: tmpHaushalt, encoding: "utf8" },
+		);
+		const combined = `${run.stdout ?? ""}\n${run.stderr ?? ""}`;
+		assert.notEqual(
+			run.status,
+			0,
+			`Expected theme custom-property check to fail when var(--not-defined-anywhere) is planted in web/_shared/src/components/Trail.astro`,
+		);
+		assert.match(combined, /--not-defined-anywhere/, `Expected undefined variable name in output:\n${combined}`);
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
+	}
 });
 
 test("theme.css does not repeat :root aliases in a dark block and makes no unchecked contrast claim", async () => {
