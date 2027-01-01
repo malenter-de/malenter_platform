@@ -203,11 +203,21 @@ def load_elections_instance(
         inst.area, resolved.elections, elections_dir / "sources.toml"
     )
     places = load_places_config(elections_dir / "places.toml")
+    own_states = frozenset({inst.area.ars[:2], *(fk.ars[:2] for fk in inst.area.former_keys)})
     parties_path = elections_dir / "parties.toml"
-    parties = load_party_registry(parties_path if parties_path.is_file() else None)
+    parties = load_party_registry(
+        parties_path if parties_path.is_file() else None,
+        allowed_states=own_states,
+    )
     gaps = _parse_gaps_toml(elections_dir / "gaps.toml")
     coming = load_coming_config(elections_dir / "coming.toml")
-    council = load_council_config(elections_dir / "council.toml", party_registry=parties)
+    election_dates = {e.slug: e.election_date for e in resolved.elections}
+    council = load_council_config(
+        elections_dir / "council.toml",
+        party_registry=parties,
+        area=inst.area,
+        election_dates=election_dates,
+    )
     votes = load_votes_config(elections_dir / "votes.toml")
 
     return ElectionsInstanceConfig(

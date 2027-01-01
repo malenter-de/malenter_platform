@@ -61,7 +61,7 @@ parties = [
   { key = "csu", short_name = "CSU", name = "Christlich-Soziale Union in Bayern", kind = "party", aliases = ["CSU", "C S U"], evidence = "Printed as 'C S U' in Bundeswahlleiterin btw1976_kerg.csv–btw1987_kerg.csv (btw_kerg.zip) and 'CSU' in btw1972_kerg.csv and later files." },
   { key = "cdu-csu", short_name = "CDU/CSU", name = "Christlich Demokratische Union / Christlich-Soziale Union", kind = "party", aliases = ["CDU/CSU"] },
   { key = "spd", short_name = "SPD", name = "Sozialdemokratische Partei Deutschlands", kind = "party", aliases = ["SPD", "S P D"], evidence = "Printed as 'S P D' in Bundeswahlleiterin btw1976_kerg.csv–btw1987_kerg.csv (btw_kerg.zip) and 'SPD' in btw1972_kerg.csv and later files." },
-  { key = "gruene", short_name = "GRÜNE", name = "BÜNDNIS 90/DIE GRÜNEN", kind = "party", aliases = ["GRÜNE", "GRUENE", "GR", "BÜNDNIS 90/DIE GRÜNEN", "GRÜNE/B 90"], evidence = "DIE GRÜNEN (Bundestag 1980–1990) merged with Bündnis 90 on 14 May 1993 to form BÜNDNIS 90/DIE GRÜNEN (Bundestag from 1994 onward); both appear under 'GRÜNE' (or ASCII 'GRUENE' in SH tables, and 'GR' = DIE GRÜNEN in B_VII_2_5_1983.pdf p. 4 and B_VII_3_5_1982.pdf p. 5). The separate 1979/1982 Schleswig-Holstein list 'GRL' ('grl'), 1983 'DGL' ('dgl'), and 1990 East German 'B90/Gr' ('b90-gr') each keep their own key." },
+  { key = "gruene", short_name = "GRÜNE", name = "BÜNDNIS 90/DIE GRÜNEN", kind = "party", aliases = ["GRÜNE", "GRUENE", "BÜNDNIS 90/DIE GRÜNEN", "GRÜNE/B 90"], evidence = "DIE GRÜNEN (Bundestag 1980–1990) merged with Bündnis 90 on 14 May 1993 to form BÜNDNIS 90/DIE GRÜNEN (Bundestag from 1994 onward); both appear under 'GRÜNE' (or ASCII 'GRUENE' in btw1980_kerg.csv–btw1987_kerg.csv and SH tables). Short label 'GR' is mapped for Schleswig-Holstein via [[alias_rules]]. The separate 1979/1982 Schleswig-Holstein list 'GRL' ('grl'), 1983 'DGL' ('dgl'), and 1990 East German 'B90/Gr' ('b90-gr') each keep their own key." },
   { key = "b90-gr", short_name = "B90/Gr", name = "Bündnis 90/Grüne – BürgerInnenbewegungen", kind = "party", aliases = ["B90/Gr"], evidence = "Separate East German joint list in the 1990 Bundestag election alongside the West German 'GRÜNE' column (Bundeswahlleiterin, btw90_wbz.zip)." },
   { key = "fdp", short_name = "FDP", name = "Freie Demokratische Partei", kind = "party", aliases = ["FDP", "F.D.P.", "F.D.P"], evidence = "Official spelling variants of Freie Demokratische Partei ('F.D.P.' in SH 1996/1998 files, 'F.D.P' in SH 1994 county table, 'FDP' from 2000 onward)." },
   { key = "afd", short_name = "AfD", name = "Alternative für Deutschland", kind = "party", aliases = ["AfD"] },
@@ -114,7 +114,7 @@ parties = [
   { key = "liebe", short_name = "LIEBE", name = "Europäische Partei LIEBE", kind = "party", aliases = ["LIEBE"] },
   { key = "dritter-weg", short_name = "III. Weg", name = "DER DRITTE WEG", kind = "party", aliases = ["III. Weg"] },
   { key = "die-rechte", short_name = "DIE RECHTE", name = "DIE RECHTE", kind = "party", aliases = ["DIE RECHTE"] },
-  { key = "frauenpartei", short_name = "FRAUEN", name = "Frauenpartei", kind = "party", aliases = ["Frauenpartei", "FP"], evidence = "Frauenpartei (founded 1979; printed as 'FP' = FRAUENPARTEI (FRAUEN) in B_VII_2_5_1983.pdf p. 4, 'FRAUEN' in EW 1984 / BTW 1987 and 'FRAUEN'/'Frauen' in BTW 1990; distinct from Feministische Partei DIE FRAUEN founded in 1995; Bundeswahlleiterin, btw87_wbz.zip, btw90_wbz.zip)." },
+  { key = "frauenpartei", short_name = "FRAUEN", name = "Frauenpartei", kind = "party", aliases = ["Frauenpartei"], evidence = "Frauenpartei (founded 1979; printed as 'FRAUEN' in EW 1984 / BTW 1987 and 'FRAUEN'/'Frauen' in BTW 1990; distinct from Feministische Partei DIE FRAUEN founded in 1995; Bundeswahlleiterin, btw87_wbz.zip, btw90_wbz.zip). Short label 'FP' is mapped for Schleswig-Holstein via [[alias_rules]]." },
   { key = "die-frauen", short_name = "DIE FRAUEN", name = "Feministische Partei DIE FRAUEN", kind = "party", aliases = ["DIE FRAUEN", "FRAUEN"], evidence = "Feministische Partei DIE FRAUEN (founded 1995; printed as 'DIE FRAUEN' in BTW 1998/2005+ and 'FRAUEN' in BTW 2002; Bundeswahlleiterin). Pre-1995 'FRAUEN'/'Frauen' resolves to 'frauenpartei' via [[alias_rules]]." },
   { key = "die-violetten", short_name = "DIE VIOLETTEN", name = "DIE VIOLETTEN", kind = "party", aliases = ["DIE VIOLETTEN", "VIOLETTEN", "Violetten"] },
   { key = "graue", short_name = "GRAUE", name = "DIE GRAUEN – Graue Panther", kind = "party", aliases = ["GRAUE"], evidence = "DIE GRAUEN – Graue Panther (founded 1989, dissolved March 2008; printed as 'DIE GRAUEN' in BTW 1990 and 'GRAUE' in BTW 1994–2005; Bundeswahlleiterin). Mapped from 'DIE GRAUEN' through 2008-03-31 via [[alias_rules]]." },
@@ -169,15 +169,15 @@ parties = [
   { key = "pro-deutschland", short_name = "pro Deutschland", name = "Bürgerbewegung pro Deutschland", kind = "party", aliases = ["pro Deutschland"] },
   { key = "pro-dm", short_name = "Pro DM", name = "Pro Deutsche Mitte – Initiative Pro D-Mark", kind = "party", aliases = ["Pro DM"] },
   { key = "pro-nrw", short_name = "PRO NRW", name = "Bürgerbewegung pro NRW", kind = "party", aliases = ["PRO NRW"] },
-  { key = "statt-partei", short_name = "STATT Partei", name = "STATT Partei DIE UNABHÄNGIGEN", kind = "party", aliases = ["STATT Partei", "STATT PARTEI", "STATT"], evidence = "Printed as 'STATT PARTEI' in SH 1994 European report (B_VII_5_5_1994.pdf), 'STATT' in SH 1998 county report (B_VII_3_5_1998_T1.pdf, p. 67) and 'STATT Partei' in SH 2000 state election and federal files." },
+  { key = "statt-partei", short_name = "STATT Partei", name = "STATT Partei DIE UNABHÄNGIGEN", kind = "party", aliases = ["STATT Partei", "STATT PARTEI"], evidence = "Printed as 'STATT Partei' in federal files (Bundeswahlleiterin, btw94_wbz.zip, btw98_wbz.zip, btw1994_kerg.csv, ew1994_kerg.csv) and SH 2000 state election, and uppercase 'STATT PARTEI' in SH 1994 European report (B_VII_5_5_1994.pdf). Short label 'STATT' is mapped for Schleswig-Holstein via [[alias_rules]]." },
   # Regional / state-level parties verified from official Statistikamt Nord election reports
   { key = "dlvh", short_name = "DLVH", name = "Deutsche Liga für Volk und Heimat", kind = "party", aliases = ["DLVH"], evidence = "Stood in SH 1996 state election (B_VII_2_5_05_S.pdf, table 1.2, p. 7; Schleswig-Holstein_1996_Landtagswahl_Infodat.doc, p. 3)." },
   { key = "wsh", short_name = "WSH", name = "Wählergemeinschaft Schleswig-Holstein", kind = "voter_group", aliases = ["WSH"], evidence = "Stood in SH 1996 state election (B_VII_2_5_05_S.pdf, table 1.2, p. 7; Schleswig-Holstein_1996_Landtagswahl_Infodat.doc, p. 3)." },
-  { key = "dsp", short_name = "DSP", name = "Deutsche Seniorenpartei Die Generationsverbindende", kind = "party", aliases = ["DSP"] },
-  { key = "ipd", short_name = "IPD", name = "Interim Partei Deutschland DAS REICHT!", kind = "party", aliases = ["IPD"] },
-  { key = "zukunft-sh", short_name = "Z.", name = "Zukunft. Schleswig-Holstein", kind = "party", aliases = ["Z.", "Z.SH"] },
-  { key = "mud", short_name = "MUD", name = "Maritime Union Deutschland", kind = "party", aliases = ["MUD"] },
-  { key = "verbraucherschutzpartei", short_name = "VERBRAUCHERSCHUTZPARTEI", name = "Verbraucherschutzpartei – Landesverband Schleswig-Holstein", kind = "party", aliases = ["VERBRAUCHERSCHUTZPARTEI"] },
+  { key = "dsp", short_name = "DSP", name = "Deutsche Seniorenpartei Die Generationsverbindende", kind = "party", aliases = ["Deutsche Seniorenpartei Die Generationsverbindende"], evidence = "Mapped from 'DSP' for Schleswig-Holstein via [[alias_rules]] (B_VII_2_5_05_S.pdf)." },
+  { key = "ipd", short_name = "IPD", name = "Interim Partei Deutschland DAS REICHT!", kind = "party", aliases = ["Interim Partei Deutschland DAS REICHT!"], evidence = "Mapped from 'IPD' for Schleswig-Holstein via [[alias_rules]] (B_VII_2_5_09_S.pdf)." },
+  { key = "zukunft-sh", short_name = "Z.", name = "Zukunft. Schleswig-Holstein", kind = "party", aliases = ["Z.SH"], evidence = "Printed as 'Z.SH' in SH 2017 state election; short label 'Z.' is mapped for Schleswig-Holstein via [[alias_rules]]." },
+  { key = "mud", short_name = "MUD", name = "Maritime Union Deutschland", kind = "party", aliases = ["Maritime Union Deutschland"], evidence = "Mapped from 'MUD' for Schleswig-Holstein via [[alias_rules]] (Statistikamt Nord LTW 2012)." },
+  { key = "verbraucherschutzpartei", short_name = "VERBRAUCHERSCHUTZPARTEI", name = "Verbraucherschutzpartei – Landesverband Schleswig-Holstein", kind = "party", aliases = ["Verbraucherschutzpartei – Landesverband Schleswig-Holstein"], evidence = "Mapped from 'VERBRAUCHERSCHUTZPARTEI' for Schleswig-Holstein via [[alias_rules]]." },
   # Historical pre-2000 federal parties (kept ready when older archives are enabled)
   { key = "ab-2000", short_name = "AB 2000", name = "Aufbruch 2000", kind = "party", aliases = ["AB 2000"] },
   { key = "apd", short_name = "APD", name = "Autofahrer- und Bürgerinteressenpartei Deutschlands", kind = "party", aliases = ["APD"] },
@@ -221,8 +221,8 @@ parties = [
   { key = "shlp", short_name = "SHLP", name = "Schleswig-Holsteinische Landespartei", kind = "party", aliases = ["SHLP"], evidence = "Stood in SH 1954 state election (1226-1-7-80-9-54.pdf, Table A)." },
   { key = "aud", short_name = "AUD", name = "Aktionsgemeinschaft Unabhängiger Deutscher", kind = "party", aliases = ["AUD"], evidence = "Stood in BTW 1976 (B_VII_1_5_1976.pdf, p. 4)." },
   { key = "avp", short_name = "AVP", name = "Aktionsgemeinschaft Vierte Partei", kind = "party", aliases = ["AVP"], evidence = "Stood in BTW 1976 (B_VII_1_5_1976.pdf, p. 4)." },
-  { key = "grl", short_name = "GRL", name = "Grüne Liste Schleswig-Holstein", kind = "party", aliases = ["GRL", "Grüne Liste"], evidence = "Printed as 'GRL' / 'Grüne Liste' (Grüne Liste Schleswig-Holstein) in SH 1979 state election (B_VII_2_5_1979.pdf, p. 5) and SH 1982 county election (B_VII_3_5_1982.pdf, p. 5), where GRL and GR (Die GRÜNEN) stood side by side as separate parties. Note that the retrospective state summary tables in B_VII_2_5_1983.pdf (p. 5) and B_VII_2_5_1987.pdf (p. 7) place the 1979 GRL total (38,009) in the 'GR'/'GRÜNE' row; kept separate here because both ran as distinct parties in 1982." },
-  { key = "dgl", short_name = "DGL", name = "Demokratische Grüne Listen (Grüne Demokraten)", kind = "party", aliases = ["DGL", "Grüne Demokraten"], evidence = "Printed as 'DGL' (Demokratische Grüne Listen (Grüne Demokraten)) beside GR in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4; B_VII_2_5_1988.pdf, p. 4)." },
+  { key = "grl", short_name = "GRL", name = "Grüne Liste Schleswig-Holstein", kind = "party", aliases = ["Grüne Liste Schleswig-Holstein"], evidence = "Printed as 'GRL' / 'Grüne Liste' (Grüne Liste Schleswig-Holstein) in SH 1979 state election (B_VII_2_5_1979.pdf, p. 5) and SH 1982 county election (B_VII_3_5_1982.pdf, p. 5), where GRL and GR (Die GRÜNEN) stood side by side as separate parties; both labels are mapped for Schleswig-Holstein via [[alias_rules]]. Note that the retrospective state summary tables in B_VII_2_5_1983.pdf (p. 5) and B_VII_2_5_1987.pdf (p. 7) place the 1979 GRL total (38,009) in the 'GR'/'GRÜNE' row; kept separate here because both ran as distinct parties in 1982." },
+  { key = "dgl", short_name = "DGL", name = "Demokratische Grüne Listen (Grüne Demokraten)", kind = "party", aliases = ["Demokratische Grüne Listen (Grüne Demokraten)"], evidence = "Printed as 'DGL' (Demokratische Grüne Listen (Grüne Demokraten)) beside GR in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4; B_VII_2_5_1988.pdf, p. 4); both 'DGL' and 'Grüne Demokraten' are mapped for Schleswig-Holstein via [[alias_rules]]." },
   { key = "llsh", short_name = "LLSH", name = "LINKE LISTE Schleswig-Holstein", kind = "party", aliases = ["LLSH"], evidence = "Printed as 'LLSH' (LINKE LISTE Schleswig-Holstein) in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4; B_VII_2_5_1988.pdf, p. 4)." },
   { key = "frieden", short_name = "FRIEDEN", name = "DIE FRIEDENSLISTE", kind = "party", aliases = ["FRIEDEN"], evidence = "Printed as 'FRIEDEN' (DIE FRIEDENSLISTE) in EW 1984 (B_VII_5_5_1984.pdf, p. 4)." },
   { key = "uwsh", short_name = "UWSH", name = "Unabhängige Wählergemeinschaft Schleswig-Holstein", kind = "voter_group", aliases = ["UWSH"], evidence = "Printed as 'UWSH' (Unabhängige Wählergemeinschaft Schleswig-Holstein) in SH 1987 and 1988 state elections (B_VII_2_5_1988.pdf, p. 4)." },
@@ -233,9 +233,9 @@ parties = [
   { key = "rfp", short_name = "RFP", name = "RFP", kind = "party", aliases = ["RFP"], evidence = "Printed as 'RFP' in BTW 1976 first votes in North Rhine-Westphalia (227 votes; Bundeswahlleiterin, btw_kerg.zip:btw1976_kerg.csv)." },
   { key = "vl", short_name = "VL", name = "Vereinigte Linke", kind = "party", aliases = ["VL"], evidence = "Stood in BTW 1976 (Bundeswahlleiterin, btw_kerg.zip:btw1976_kerg.csv)." },
   { key = "deutsche-union", short_name = "DU", name = "Deutsche Union", kind = "party", aliases = ["DU", "D U"], evidence = "Printed as 'D U' in BTW 1980 first votes (421 votes; Bundeswahlleiterin, btw_kerg.zip:btw1980_kerg.csv; combined with UAP as 'DU/UAP' = 580 in btw80_wbz.zip). Distinct from Die Urbane ('du', founded 2017)." },
-  { key = "arbeitnehmer-europa", short_name = "ARB.", name = "Für das Europa der Arbeitnehmer/innen und der Demokratie", kind = "party", aliases = ["ARB.", "Arbeitnehmer"], evidence = "Printed as 'ARB.' in Bundeswahlleiterin ew_kerg.zip:ew1989_kerg.csv and 'Arbeitnehmer' (Für das Europa der Arbeitnehmer/innen und der Demokratie) in SH 1989 European report (B_VII_5_5_1989.pdf, p. 3)." },
+  { key = "arbeitnehmer-europa", short_name = "ARB.", name = "Für das Europa der Arbeitnehmer/innen und der Demokratie", kind = "party", aliases = ["ARB."], evidence = "Printed as 'ARB.' in Bundeswahlleiterin ew_kerg.zip:ew1989_kerg.csv; SH 1989 European report label 'Arbeitnehmer' is mapped for Schleswig-Holstein via [[alias_rules]]." },
   { key = "bewusstsein", short_name = "Bewußtsein", name = "Neues Bewußtsein – die ganzheitlich-esoterische Partei Deutschlands", kind = "party", aliases = ["Bewußtsein", "Bewusstsein"], evidence = "Printed as 'Bewußtsein' in Bundeswahlleiterin ew_kerg.zip:ew1989_kerg.csv and 'Neues Bewußtsein – die ganzheitlich-esoterische Partei Deutschlands' in SH 1989 European report (B_VII_5_5_1989.pdf, p. 3)." },
-  { key = "autonome", short_name = "Autonome", name = "Die Unregierbaren – Autonome Liste", kind = "party", aliases = ["Autonome", "Autonome Liste"], evidence = "Printed as 'Autonome' in Bundeswahlleiterin ew_kerg.zip:ew1994_kerg.csv and 'Autonome Liste' (Die Unregierbaren – Autonome Liste) in SH 1994 European report (B_VII_5_5_1994.pdf, p. 3)." },
+  { key = "autonome", short_name = "Autonome", name = "Die Unregierbaren – Autonome Liste", kind = "party", aliases = ["Autonome"], evidence = "Printed as 'Autonome' in Bundeswahlleiterin ew_kerg.zip:ew1994_kerg.csv; SH 1994 European report label 'Autonome Liste' is mapped for Schleswig-Holstein via [[alias_rules]]." },
   { key = "pead", short_name = "PEAD", name = "Plattform Europa der Arbeitnehmerinnen und Demokratie", kind = "party", aliases = ["PEAD"], evidence = "Printed as 'PEAD' in Bundeswahlleiterin ew_kerg.zip:ew1994_kerg.csv and 'Plattform Europa der Arbeitnehmerinnen und Demokratie' in SH 1994 European report (B_VII_5_5_1994.pdf, p. 3)." },
   { key = "asp", short_name = "ASP", name = "Automobile – Steuerzahler – Partei", kind = "party", aliases = ["ASP"], evidence = "Printed as 'ASP' in Bundeswahlleiterin ew_kerg.zip:ew1999_kerg.csv and 'Automobile – Steuerzahler – Partei' in SH 1999 European report (B_VII_5_5_1999.pdf, p. 3)." },
   { key = "dp", short_name = "DP", name = "DEUTSCHE PARTEI", kind = "party", aliases = ["DP"], evidence = "Printed as 'DP' in Bundeswahlleiterin ew_kerg.zip:ew2004_kerg.csv and 'DEUTSCHE PARTEI' in SH 2004 European report (B_VII_5_5_04_S.pdf, p. 3)." },
@@ -271,8 +271,9 @@ members = ["deutsche-union", "uap"]
 levels = []
 reason = { de = "In der Wahlbezirksdatei der Bundestagswahl 1980 stehen DU und UAP zusammen in einer Spalte (DU/UAP).", en = "In the 1980 Bundestag polling-district file, DU and UAP are printed together in one column (DU/UAP)." }
 
-# Date-scoped alias overrides when the same printed label belongs to different
-# parties in different periods (evaluated before flat party aliases).
+# Date- and/or state-scoped alias overrides (evaluated before flat party aliases;
+# a rule that names ``states`` takes precedence over one without ``states`` when
+# both match, and a reading without a state matches no rule with ``states``).
 [[alias_rules]]
 label = "DIE GRAUEN"
 key = "graue"
@@ -307,10 +308,95 @@ evidence = "Feministische Partei DIE FRAUEN (founded 1995; printed as 'FRAUEN' i
 label = "KPD"
 key = "kpd-1918"
 to = 1956-08-17
-evidence = "Historical KPD founded in 1918 and banned on 17 August 1956 (1 BvB 2/51); stood in SH 1954 state election (1226-1-7-80-9-54.pdf)."
+evidence = "Historical KPD founded in 1918 and banned on 17 August 1956 (1 BvB 2/51); stood in BTW 1949 and BTW 1953 (Bundeswahlleiterin, btw_kerg.zip: btw1949_kerg.csv, btw1953_kerg.csv) and SH 1954 state election (1226-1-7-80-9-54.pdf)."
 
 [[alias_rules]]
 label = "KPD"
 key = "kpd"
 from = 1956-08-18
 evidence = "Post-1956 parties printed as 'KPD' in BTW 1976 (B_VII_1_5_1976.pdf, p. 4) and BTW 1983/1990/1994 (Bundeswahlleiterin)."
+
+# State-scoped generic labels proven only by Schleswig-Holstein ("01") files.
+[[alias_rules]]
+label = "Grüne Liste"
+key = "grl"
+states = ["01"]
+evidence = "Printed as 'Grüne Liste' (Grüne Liste Schleswig-Holstein) in SH 1979 state election (B_VII_2_5_1979.pdf, p. 5) and SH 1982 county election (B_VII_3_5_1982.pdf, p. 5)."
+
+[[alias_rules]]
+label = "GRL"
+key = "grl"
+states = ["01"]
+evidence = "Printed as 'GRL' (Grüne Liste Schleswig-Holstein) in SH 1979 state election (B_VII_2_5_1979.pdf, p. 5) and SH 1982 county election (B_VII_3_5_1982.pdf, p. 5)."
+
+[[alias_rules]]
+label = "DGL"
+key = "dgl"
+states = ["01"]
+evidence = "Printed as 'DGL' (Demokratische Grüne Listen (Grüne Demokraten)) beside GR in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4; B_VII_2_5_1988.pdf, p. 4)."
+
+[[alias_rules]]
+label = "Grüne Demokraten"
+key = "dgl"
+states = ["01"]
+evidence = "Printed as 'Demokratische Grüne Listen (Grüne Demokraten)' in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4; B_VII_2_5_1988.pdf, p. 4)."
+
+[[alias_rules]]
+label = "GR"
+key = "gruene"
+states = ["01"]
+evidence = "Printed as 'GR' (DIE GRÜNEN) in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4) and SH 1982 county election (B_VII_3_5_1982.pdf, p. 5)."
+
+[[alias_rules]]
+label = "FP"
+key = "frauenpartei"
+states = ["01"]
+evidence = "Printed as 'FP' (FRAUENPARTEI (FRAUEN)) in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4)."
+
+[[alias_rules]]
+label = "Z."
+key = "zukunft-sh"
+states = ["01"]
+evidence = "Printed as 'Z.' (Zukunft. Schleswig-Holstein) in SH 2022 state election (wahlen-sh.de / Statistikamt Nord LTW 2022)."
+
+[[alias_rules]]
+label = "Arbeitnehmer"
+key = "arbeitnehmer-europa"
+states = ["01"]
+evidence = "Printed as 'Arbeitnehmer' (Für das Europa der Arbeitnehmer/innen und der Demokratie) in SH 1989 European report (B_VII_5_5_1989.pdf, p. 3)."
+
+[[alias_rules]]
+label = "Autonome Liste"
+key = "autonome"
+states = ["01"]
+evidence = "Printed as 'Autonome Liste' (Die Unregierbaren – Autonome Liste) in SH 1994 European report (B_VII_5_5_1994.pdf, p. 3)."
+
+[[alias_rules]]
+label = "STATT"
+key = "statt-partei"
+states = ["01"]
+evidence = "Printed as 'STATT' (STATT Partei) in SH 1998 county report (B_VII_3_5_1998_T1.pdf, p. 67)."
+
+[[alias_rules]]
+label = "DSP"
+key = "dsp"
+states = ["01"]
+evidence = "Printed as 'DSP' (Deutsche Seniorenpartei Die Generationsverbindende) in SH 2005 state election (B_VII_2_5_05_S.pdf)."
+
+[[alias_rules]]
+label = "IPD"
+key = "ipd"
+states = ["01"]
+evidence = "Printed as 'IPD' (Interim Partei Deutschland DAS REICHT!) in SH 2009 state election (B_VII_2_5_09_S.pdf)."
+
+[[alias_rules]]
+label = "MUD"
+key = "mud"
+states = ["01"]
+evidence = "Printed as 'MUD' (Maritime Union Deutschland) in SH 2012 state election (Statistikamt Nord LTW 2012)."
+
+[[alias_rules]]
+label = "VERBRAUCHERSCHUTZPARTEI"
+key = "verbraucherschutzpartei"
+states = ["01"]
+evidence = "Printed as 'VERBRAUCHERSCHUTZPARTEI' (Verbraucherschutzpartei – Landesverband Schleswig-Holstein) in SH 2008 and 2013 county elections (Statistikamt Nord)."

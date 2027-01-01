@@ -155,7 +155,7 @@ def _kerg_contest_map(
     election_kind: str,
     election_date: date,
     aliases: Mapping[str, list[tuple[str, tuple[str, ...] | None, str]]],
-    alias_rules: Mapping[str, list[tuple[str, date | None, date | None]]],
+    alias_rules: Mapping[str, list[ref_recount.AliasRuleTuple]],
 ) -> tuple[dict[str, int], int]:
     by_party: dict[str, int] = {}
     indep = 0
@@ -180,7 +180,7 @@ def _compare_kerg_official_check(
     *,
     aliases: Mapping[str, list[tuple[str, tuple[str, ...] | None, str]]],
     alliances: Mapping[str, tuple[str, tuple[str, ...], tuple[str, ...]]],
-    alias_rules: Mapping[str, list[tuple[str, date | None, date | None]]],
+    alias_rules: Mapping[str, list[ref_recount.AliasRuleTuple]],
 ) -> None:
     ref_chk = next(
         (c for c in answer.get("checks", ()) if c["name"] == "reference_official_total"), None
@@ -266,7 +266,7 @@ def recount_kerg_sources(
     *,
     aliases: Mapping[str, list[tuple[str, tuple[str, ...] | None, str]]],
     alliances: Mapping[str, tuple[str, tuple[str, ...], tuple[str, ...]]],
-    alias_rules: Mapping[str, list[tuple[str, date | None, date | None]]],
+    alias_rules: Mapping[str, list[ref_recount.AliasRuleTuple]],
 ) -> None:
     """Recount every ``federal_kerg_zip`` reference source declared on ``election``."""
     ref_source_ids = {r["source_id"] for r in answer.get("references", ())}

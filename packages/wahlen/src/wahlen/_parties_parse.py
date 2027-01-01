@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from malenter.instance import field_error, optional_non_empty_str, require_non_empty_str
+from malenter.instance import (
+    InstanceConfigError,
+    field_error,
+    optional_non_empty_str,
+    require_non_empty_str,
+)
+from wahlen._state_keys import (
+    contradicts_shared_states,
+    format_states_label,
+    parse_optional_states,
+    same_scope_state_overlap,
+)
 from wahlen.model import BilingualText, PartyKind
 
 if TYPE_CHECKING:
@@ -176,13 +188,107 @@ def parse_party_entries(
         key = require_non_empty_str(item, "key", path, f"{prefix}.key")
         from_d = parse_optional_date(item.get("from"), path, f"{prefix}.from")
         to_d = parse_optional_date(item.get("to"), path, f"{prefix}.to")
-        if from_d is None and to_d is None:
-            raise field_error(path, prefix, "must declare at least one of 'from' or 'to'")
+        states = parse_optional_states(item.get("states"), path, f"{prefix}.states")
+        if from_d is None and to_d is None and states is None:
+            raise field_error(
+                path, prefix, "must declare at least one of 'from', 'to', or 'states'"
+            )
         if from_d is not None and to_d is not None and to_d < from_d:
             raise field_error(path, f"{prefix}.to", f"({to_d}) precedes from ({from_d})")
         evidence = optional_non_empty_str(item, "evidence", path, f"{prefix}.evidence")
         alias_rules.append(
-            rule_cls(label=label, key=key, from_date=from_d, to_date=to_d, evidence=evidence)
+            rule_cls(
+                label=label,
+                key=key,
+                from_date=from_d,
+                to_date=to_d,
+                states=states,
+                evidence=evidence,
+                source_path=path,
+            )
         )
 
     return identities, unaligned, alliances, alias_rules
+
+
+def _periods_overlap(first: AliasRule, second: AliasRule) -> bool:
+    starts = first.to_date is None or second.from_date is None or second.from_date <= first.to_date
+    ends = second.to_date is None or first.from_date is None or first.from_date <= second.to_date
+    return starts and ends
+
+
+def validate_alias_rules(
+    shared_rules: Sequence[AliasRule],
+    instance_rules: Sequence[AliasRule],
+    *,
+    parties_by_key: Mapping[str, PartyIdentity],
+    national_alias_to_key: Mapping[str, str],
+    allowed_instance_states: AbstractSet[str] | None,
+    default_path: Path,
+) -> dict[str, tuple[AliasRule, ...]]:
+    """Validate shared and instance ``[[alias_rules]]`` and group them by label."""
+    shared_grouped: dict[str, list[AliasRule]] = {}
+    for rule in shared_rules:
+        where = rule.source_path if rule.source_path is not None else default_path
+        if rule.key not in parties_by_key:
+            raise InstanceConfigError(
+                f"{where}: alias rule for {rule.label!r} references unknown party {rule.key!r}"
+            )
+        for prev in shared_grouped.get(rule.label, ()):
+            if not _periods_overlap(prev, rule):
+                continue
+            overlap = same_scope_state_overlap(prev.states, rule.states)
+            if overlap is not None:
+                st_desc = format_states_label(overlap or None)
+                raise InstanceConfigError(
+                    f"{where}: overlapping alias rules for {rule.label!r} ({st_desc}: "
+                    f"{prev.key!r} and {rule.key!r})"
+                )
+        shared_grouped.setdefault(rule.label, []).append(rule)
+
+    inst_grouped: dict[str, list[AliasRule]] = {}
+    for rule in instance_rules:
+        where = rule.source_path if rule.source_path is not None else default_path
+        if rule.key not in parties_by_key:
+            raise InstanceConfigError(
+                f"{where}: alias rule for {rule.label!r} references unknown party {rule.key!r}"
+            )
+        if allowed_instance_states is not None and rule.states is not None:
+            for st in rule.states:
+                if st not in allowed_instance_states:
+                    raise InstanceConfigError(
+                        f"{where}: alias rule for {rule.label!r} names state {st!r}, "
+                        f"outside instance state(s) {sorted(allowed_instance_states)}"
+                    )
+        if rule.label in national_alias_to_key:
+            st_desc = format_states_label(rule.states)
+            raise InstanceConfigError(
+                f"{where}: alias rule for {rule.label!r} ({st_desc}) contradicts shared alias "
+                f"mapping to {national_alias_to_key[rule.label]!r}"
+            )
+        for prev in shared_grouped.get(rule.label, ()):
+            if not _periods_overlap(prev, rule):
+                continue
+            overlap = contradicts_shared_states(prev.states, rule.states)
+            if overlap is not None:
+                st_desc = format_states_label(overlap or rule.states or prev.states)
+                raise InstanceConfigError(
+                    f"{where}: alias rule for {rule.label!r} ({st_desc}) contradicts shared "
+                    f"alias rule ({prev.key!r} vs {rule.key!r})"
+                )
+        for prev in inst_grouped.get(rule.label, ()):
+            if not _periods_overlap(prev, rule):
+                continue
+            overlap = same_scope_state_overlap(prev.states, rule.states)
+            if overlap is not None:
+                st_desc = format_states_label(overlap or None)
+                raise InstanceConfigError(
+                    f"{where}: overlapping alias rules for {rule.label!r} ({st_desc}: "
+                    f"{prev.key!r} and {rule.key!r})"
+                )
+        inst_grouped.setdefault(rule.label, []).append(rule)
+
+    combined: dict[str, tuple[AliasRule, ...]] = {}
+    for label in dict.fromkeys((*shared_grouped, *inst_grouped)):
+        combined[label] = (*shared_grouped.get(label, ()), *inst_grouped.get(label, ()))
+    return combined

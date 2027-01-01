@@ -154,10 +154,17 @@ Every municipality instance declares only what is its own under
     `state_members = { "<2-digit state prefix>" = "<member key>" }` resolving a
     printed alliance column (such as `CDU/CSU`) to the standing member party
     per state while keeping the alliance intact for nationwide references.
-  - Optional `[[alias_rules]]` — date-scoped overrides (`label`, `key`, optional
-    `from` / `to` dates, optional `evidence`) evaluated before flat aliases when
-    the same printed label belongs to different parties in different periods;
-    overlapping date ranges for one label are refused.
+  - Optional `[[alias_rules]]` — date- and/or state-scoped overrides (`label`,
+    `key`, at least one of `from`, `to`, or `states = ["<2-digit state key>", ...]`,
+    optional `evidence`) evaluated before flat aliases when the same printed
+    label belongs to different parties in different periods or states. A rule
+    that names `states` takes precedence over one without `states` when both
+    match; a reading without a state (e.g. a nationwide file) matches no rule
+    with `states`. Two rules for one label are refused where both period and
+    state overlap; an instance `parties.toml` may declare rules for its own
+    state(s) only and may not contradict a shared rule or shared flat alias.
+    When an unmapped label has a rule for other states only,
+    `PartyMappingError` says so and names the file to add it to.
   - Optional `no_party = [...]` — printed labels that intentionally have no
     party identity.
 - **`gaps.toml`** (optional):
