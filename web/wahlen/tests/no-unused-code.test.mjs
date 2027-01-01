@@ -28,15 +28,7 @@ const sourceByRel = new Map(allFiles.map((f) => [path.relative(srcRoot, f), read
 
 // Dynamic class prefixes constructed via template strings in markup/JS.
 const DYNAMIC_CLASS_PREFIXES = ["party-", "dv-pattern-"];
-const DYNAMIC_CLASS_EXACT = new Set([
-	"is-start",
-	"is-center",
-	"is-end",
-	"is-right",
-	"is-dotted-wide",
-	"theme-toggle",
-	"lang-current",
-]);
+const DYNAMIC_CLASS_EXACT = new Set(["is-start", "is-center", "is-end", "is-right", "is-dotted-wide"]);
 
 // Copy sub-objects indexed dynamically by API enum values (e.g. t.kinds[kind]).
 const DYNAMIC_COPY_PARENTS = new Set([
