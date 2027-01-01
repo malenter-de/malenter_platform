@@ -347,6 +347,12 @@ def _compare_against_municipality(
     return _against_entry(municipality_ars, muni_name, muni_opt.share_percent, pts, None)
 
 
+def _combine_reasons(first: BilingualText, second: BilingualText | None) -> BilingualText:
+    if second is None:
+        return first
+    return BilingualText(de=f"{first.de} {second.de}", en=f"{first.en} {second.en}")
+
+
 def _compare_against_reference(
     own_opt: AggOption,
     own_contest: AggContest,
@@ -359,9 +365,13 @@ def _compare_against_reference(
         return _against_entry(area_key, None, None, None, own_refusal)
     if own_contest.basis == "unknown":
         return _against_entry(area_key, None, None, None, REASON_CURR_UNKNOWN_BASIS)
-    if own_contest.basis not in ("all", "ballot_box", "postal"):
+    different_basis = own_contest.basis == "without_postal"
+    if different_basis:
+        ref_contest = ref.contest_for(own_contest.contest.kind, "all")
+    elif own_contest.basis in ("all", "ballot_box", "postal"):
+        ref_contest = ref.contest_for(own_contest.contest.kind, own_contest.basis)
+    else:
         return _against_entry(area_key, None, None, None, REASON_DIFFERENT_AREA_BASIS)
-    ref_contest = ref.contest_for(own_contest.contest.kind, own_contest.basis)
     if ref_contest is None:
         if any(
             c.kind == own_contest.contest.kind and c.basis == "unknown" for c in ref.result_contests
@@ -392,6 +402,14 @@ def _compare_against_reference(
             ref_opt.share_percent,
             None,
             REASON_REFERENCE_MISSING_FIGURE,
+        )
+    if different_basis:
+        return _against_entry(
+            area_key,
+            ref_opt.printed_short,
+            ref_opt.share_percent,
+            None,
+            _combine_reasons(REASON_DIFFERENT_AREA_BASIS, ref_opt.alliance_reason),
         )
     if own_opt.votes is None or own_contest.valid is None or own_contest.valid <= 0:
         return _against_entry(

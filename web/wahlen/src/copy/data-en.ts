@@ -174,7 +174,7 @@ export const dataEn: DataCopy = {
 		rulesHeading: "Key rules for reading the figures",
 		rules: [
 			"Every figure carries a counting basis: all (ballot box and post), ballot_box (ballot box only, postal votes pooled), postal (postal votes only), without_postal (postal votes omitted), or unknown (source does not state).",
-			"Never compare a place's ballot-box result against the municipality total including post; follow only the API's comparison object.",
+			"Never compare a place's ballot-box result against the municipality total including post; follow only the API's comparison and against objects (where counting bases differ, against[] may carry the official share with points: null and a reason, never a difference).",
 			"Null means the official source did not state the figure – never zero per cent or zero votes.",
 			"All shares and percentage-point changes are computed from exact integer counts and rounded once half up to one decimal place; shares rounding to 0.0 with votes > 0 display as “< 0.1 %”.",
 			"Changes are exact differences between two official results (gains and losses), never estimated voter transitions.",

@@ -183,7 +183,7 @@ export const dataDe = {
 		rulesHeading: "Wichtige Regeln für die Auswertung",
 		rules: [
 			"Jede Zahl trägt eine Zählgrundlage (basis): all (Urne und Brief), ballot_box (nur Urne, Briefwahl gesondert), postal (nur Brief), without_postal (ohne Briefwahl) oder unknown (Quelle macht keine Angabe).",
-			"Niemals Urnenergebnisse eines Ortes mit dem Gesamtergebnis der Gemeinde inklusive Briefwahl vergleichen; Vergleiche folgen ausschließlich dem comparison-Objekt der API.",
+			"Niemals Urnenergebnisse eines Ortes mit dem Gesamtergebnis der Gemeinde inklusive Briefwahl vergleichen; Vergleiche folgen ausschließlich den Feldern comparison und against der API (bei abweichender Zählgrundlage kann against[] den amtlichen Anteil mit points: null und Begründung tragen, niemals einen Unterschied).",
 			"Leere Felder (null) bedeuten keine Angabe in der amtlichen Datei – niemals null Prozent oder null Stimmen.",
 			"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen kaufmännisch auf eine Nachkommastelle gerundet; Anteile, die trotz Stimmen auf 0,0 % runden, erscheinen als „< 0,1 %“.",
 			"Veränderungen sind Differenzen zweier amtlicher Ergebnisse (Gewinne und Verluste), niemals geschätzte Wählerwanderungen.",

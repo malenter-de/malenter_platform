@@ -263,17 +263,17 @@ export interface components {
 			/** @description Identifier matching `sources[].id`. */
 			source_id: string;
 		};
-		/** @description Comparison of this option against the municipality (beside a place) or against a larger reference area on the same contest and counting basis. */
+		/** @description Comparison of this option against the municipality (beside a place) or against a larger reference area. On the same contest and counting basis it carries `points`; where a municipality's `without_postal` result stands beside a larger area's `all` result, it carries the reference area's official `name` and `share_percent` with `points: null` and `reason`. Other refusals (a withheld figure, an unknown basis, a party that did not stand) keep `null`. */
 		OptionAgainst: {
 			/** @description Official key of the area compared against (municipality ARS or reference area key). */
 			area_key: string;
-			/** @description Printed short name of the party or alliance in the comparison area; null when absent or refused. */
+			/** @description Printed short name of the party or alliance in the comparison area; present on same-basis comparisons and when `without_postal` stands beside a reference area's `all` result, null on other refusals or when absent. */
 			name: string | null;
-			/** @description Comparison area's share on the same basis, rounded once half up to one decimal; null when absent or refused. */
+			/** @description Comparison area's official share, rounded once half up to one decimal; present on same-basis comparisons and when `without_postal` stands beside a reference area's `all` result (with `points: null` and `reason`), null on other refusals or when absent. */
 			share_percent: number | null;
-			/** @description Own share minus comparison share in percentage points, from exact counts rounded once half up to one decimal; null when refused. */
+			/** @description Own share minus comparison share in percentage points, from exact counts rounded once half up to one decimal; null whenever refused (including when counting bases differ). */
 			points: number | null;
-			/** @description Why no comparison is given or why an alliance was used; null when directly comparable. */
+			/** @description Why no percentage-point comparison is given and/or why an alliance was used; null when directly comparable without an alliance. */
 			reason: components["schemas"]["Text"] | null;
 		};
 		/** @description One official file the answer rests on. */

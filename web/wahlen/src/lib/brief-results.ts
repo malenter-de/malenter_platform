@@ -152,8 +152,8 @@ function renderContestLines(params: {
 		if (vanished) lines.push(cleanBriefText(vanished.plainText));
 	}
 
-	for (const { ref } of matchedRefs) {
-		lines.push(fill(b.refColumnNote, { area: ref.area.name[locale] }));
+	for (const { ref, sameBasis } of matchedRefs) {
+		lines.push(fill(sameBasis ? b.refColumnNote : b.refColumnDifferentBasisNote, { area: ref.area.name[locale] }));
 		if (ref.reason) lines.push(cleanBriefText(ref.reason[locale]));
 	}
 	if (matchedRefs.length === 0 && detail.references_reason) {
@@ -431,8 +431,8 @@ function renderPlaceContestSection(params: {
 
 	if (rows.length > 0) lines.push(...renderBriefTable(headers, rows, b.dash));
 
-	for (const { ref } of matchedRefs) {
-		lines.push(fill(b.refColumnNote, { area: ref.area.name[locale] }));
+	for (const { ref, sameBasis } of matchedRefs) {
+		lines.push(fill(sameBasis ? b.refColumnNote : b.refColumnDifferentBasisNote, { area: ref.area.name[locale] }));
 		if (ref.reason) lines.push(cleanBriefText(ref.reason[locale]));
 	}
 	if (matchedRefs.length === 0 && detail.references_reason) {

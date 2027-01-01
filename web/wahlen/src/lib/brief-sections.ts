@@ -125,7 +125,8 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 				lbl,
 			]);
 		}
-		const matchedRefs = detail && lead ? resolveMatchingReferences(detail.references, lead) : [];
+		const matchedRefs =
+			detail && lead ? resolveMatchingReferences(detail.references, lead).filter((m) => m.sameBasis) : [];
 		const refusedByArea = new Map<string, string[]>();
 		const addRefused = (areaKey: string, text: string): void => {
 			if (!text) return;
@@ -133,9 +134,21 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 			if (!list.includes(text)) list.push(text);
 			refusedByArea.set(areaKey, list);
 		};
+		const refReasonByKey = new Map<string, string>(
+			(detail?.references ?? [])
+				.filter((r) => r.reason)
+				.map((r) => [r.area.key, cleanBriefText(r.reason?.[locale] ?? "")]),
+		);
 		for (const opt of lead?.options ?? []) {
 			for (const ag of opt.against ?? []) {
-				if (ag.reason && ag.share_percent === null) addRefused(ag.area_key, cleanBriefText(ag.reason[locale]));
+				if (!ag.reason || ag.points !== null) continue;
+				const rawText = cleanBriefText(ag.reason[locale]);
+				const refReason = refReasonByKey.get(ag.area_key) ?? "";
+				const kept = rawText
+					.split(/(?<=[.!?])\s+/u)
+					.map((s) => s.trim())
+					.filter((s) => s && !refReason.includes(s));
+				addRefused(ag.area_key, kept.length > 0 ? kept.join(" ") : rawText);
 			}
 		}
 		for (const ref of detail?.references ?? []) {

@@ -121,6 +121,8 @@ export const briefsDe = {
 	refTurnoutBallotBoxPart: "Urnen-Beteiligung {area} (Gesamtgebiet): {percent}",
 	refColumnHeader: "{area} (Gesamtgebiet)",
 	refColumnNote: "Vergleichsspalte {area} (Gesamtgebiet): Ergebnis des gesamten Gebiets auf derselben Zählgrundlage.",
+	refColumnDifferentBasisNote:
+		"Spalte {area} (Gesamtgebiet): amtliche Anteile mit Briefwahl; wegen unterschiedlicher Zählgrundlage wird kein Unterschied berechnet.",
 	refReasonLine: "Vergleich {municipality} / {area} – {parties}: {reason}",
 	refUnmatchedReasonLine: "Vergleich {municipality} / {area}: {reason}",
 	validSummedTag: " (aus Wahlvorschlägen aufsummiert)",

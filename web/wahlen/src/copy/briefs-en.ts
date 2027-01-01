@@ -118,6 +118,8 @@ export const briefsEn: BriefsCopy = {
 	refTurnoutBallotBoxPart: "Ballot-box turnout {area} (whole area): {percent}",
 	refColumnHeader: "{area} (whole area)",
 	refColumnNote: "Reference column {area} (whole area): result of the whole area on the same counting basis.",
+	refColumnDifferentBasisNote:
+		"Column {area} (whole area): official shares including postal votes; no difference is calculated because the counting bases differ.",
 	refReasonLine: "Comparison {municipality} / {area} – {parties}: {reason}",
 	refUnmatchedReasonLine: "Comparison {municipality} / {area}: {reason}",
 	validSummedTag: " (summed from reported options)",

@@ -278,6 +278,14 @@ def test_without_postal_refuses_comparison_while_reference_shows_its_own_shares(
         assert against["area_key"] == "000000000000"
         assert against["points"] is None
         assert against["reason"] is not None
+        if opt["party_key"] == "cdu":
+            assert against["name"] == "CDU/CSU"
+            assert against["share_percent"] == 50.0
+            assert "CDU/CSU" in against["reason"]["de"]
+            assert "CDU/CSU" in against["reason"]["en"]
+        elif opt["party_key"] == "spd":
+            assert against["name"] == "S P D"
+            assert against["share_percent"] == 50.0
 
 
 def test_file_based_official_total_check_passes_with_combined_alliances_and_names_diffs(

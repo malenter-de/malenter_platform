@@ -94,6 +94,22 @@ export function buildHoistedContestBasis(params: {
 	});
 }
 
+/** Merge bilingual reason strings sentence by sentence without duplicating overlapping clauses. */
+export function mergeReasonTexts(texts: readonly string[]): string | null {
+	const seen = new Set<string>();
+	const parts: string[] = [];
+	for (const raw of texts) {
+		for (const sentence of raw.trim().split(/(?<=[.!?])\s+/u)) {
+			const clean = sentence.trim();
+			if (clean && !seen.has(clean)) {
+				seen.add(clean);
+				parts.push(clean);
+			}
+		}
+	}
+	return parts.length > 0 ? parts.join(" ") : null;
+}
+
 export function buildCountingBasisModel(params: {
 	readonly basis: Basis;
 	readonly hasMixedBases?: boolean;

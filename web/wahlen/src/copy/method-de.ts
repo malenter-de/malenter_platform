@@ -83,7 +83,7 @@ export const methodDe = {
 		id: "vergleiche",
 		heading: "Was wir vergleichen – und was niemals",
 		paragraphs: [
-			"Veränderungen in Prozentpunkten und Stimmen zeigen wir nur zwischen zwei Wahlen derselben Wahlart, auf derselben Zählgrundlage und ohne Bruch im Gebietszuschnitt. Eine Bundestagswahl wird nie per Linie mit einer Gemeindewahl verbunden, und ein Ergebnis mit unklarer Zählgrundlage wird niemals verglichen – nicht einmal mit einem anderen unklaren.",
+			"Veränderungen in Prozentpunkten und Stimmen zeigen wir nur zwischen zwei Wahlen derselben Wahlart, auf derselben Zählgrundlage und ohne Bruch im Gebietszuschnitt. Eine Bundestagswahl wird nie per Linie mit einer Gemeindewahl verbunden, und ein Ergebnis mit unklarer Zählgrundlage wird niemals verglichen – nicht einmal mit einem anderen unklaren. Zählt eine Wahl in der Gemeinde ohne Briefwahl und im größeren Vergleichsgebiet mit Briefwahl, stehen die amtlichen Anteile des Vergleichsgebiets mit Hinweis daneben, aber ohne Prozentpunkt-Unterschied.",
 			"Veränderungen sind immer die exakte Differenz zweier amtlicher Ergebnisse (Gewinne und Verluste). Geschätzte Wählerwanderungen zwischen einzelnen Parteien zeigen wir nicht: Die Wahl ist geheim, und wenige Wahlbezirke tragen keine verlässliche Schätzung.",
 			"Alle Wahlvorschläge stehen streng nach Stimmenzahl geordnet; Vorschläge unter 5,0 % sowie bereits in der amtlichen Datei als Sammelgruppe ausgewiesene Zeilen fassen wir nach einer einheitlichen Regel unter „Übrige“ zusammen, und du kannst sie mit einem Klick aufklappen. Der Name auf dem Stimmzettel bleibt erhalten; Linien über die Jahre folgen einer dokumentierten Parteizuordnung.",
 		],

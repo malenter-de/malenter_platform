@@ -227,27 +227,46 @@ export function wrapBriefFile(
 	};
 }
 
-/** Resolve matching reference-area contests on the exact same counting basis as `contest`. */
+export interface MatchedReference {
+	readonly ref: ElectionReference;
+	readonly refContest: ReferenceContestResult;
+	readonly sameBasis: boolean;
+}
+
+/** Resolve reference-area contests: same counting basis, or official ``all`` shares beside ``without_postal``. */
 export function resolveMatchingReferences(
 	references: readonly ElectionReference[],
 	contest: ContestResult,
-): readonly { readonly ref: ElectionReference; readonly refContest: ReferenceContestResult }[] {
+): readonly MatchedReference[] {
 	const basis = contest.turnout.basis;
-	if (basis !== "all" && basis !== "ballot_box") return [];
-	const out: { ref: ElectionReference; refContest: ReferenceContestResult }[] = [];
-	for (const ref of references) {
-		const pool = basis === "ballot_box" ? ref.ballot_box_result : ref.result;
-		const match = pool.find((c) => c.kind === contest.kind);
-		if (match) out.push({ ref, refContest: match });
+	if (basis === "all" || basis === "ballot_box") {
+		const out: MatchedReference[] = [];
+		for (const ref of references) {
+			const pool = basis === "ballot_box" ? ref.ballot_box_result : ref.result;
+			const match = pool.find((c) => c.kind === contest.kind);
+			if (match) out.push({ ref, refContest: match, sameBasis: true });
+		}
+		return out;
 	}
-	return out;
+	if (basis === "without_postal") {
+		const out: MatchedReference[] = [];
+		for (const ref of references) {
+			const match = ref.result.find((c) => c.kind === contest.kind && c.turnout.basis === "all");
+			const hasShare = contest.options.some((o) =>
+				o.against?.some((a) => a.area_key === ref.area.key && a.share_percent !== null),
+			);
+			if (match && hasShare) out.push({ ref, refContest: match, sameBasis: false });
+		}
+		return out;
+	}
+	return [];
 }
 
 /** Format a contest's turnout summary line without calculating or fabricating missing values. */
 export function formatContestTurnoutLine(params: {
 	readonly contest: ContestResult;
 	readonly detail: ElectionDetail;
-	readonly matchedRefs: readonly { readonly ref: ElectionReference; readonly refContest: ReferenceContestResult }[];
+	readonly matchedRefs: readonly MatchedReference[];
 	readonly locale: Locale;
 }): string {
 	const { contest, detail, matchedRefs, locale } = params;
@@ -288,7 +307,8 @@ export function formatContestTurnoutLine(params: {
 		parts.push(fill(b.withCardCountOnly, { count: cleanBriefText(formatCount(to.with_card, locale)) }));
 	}
 
-	for (const { ref, refContest } of matchedRefs) {
+	for (const { ref, refContest, sameBasis } of matchedRefs) {
+		if (!sameBasis) continue;
 		const isBallotBox = to.basis === "ballot_box";
 		const refPct = isBallotBox ? (refContest.turnout.ballot_box_percent ?? null) : refContest.turnout.turnout_percent;
 		if (refPct !== null) {
@@ -356,14 +376,19 @@ export function turnoutBasisWithheldReason(to: Turnout, locale: Locale): string 
 export function collectAgainstReasons(params: {
 	readonly contest: ContestResult;
 	readonly detail: ElectionDetail;
-	readonly matchedRefs: readonly { readonly ref: ElectionReference }[];
+	readonly matchedRefs: readonly { readonly ref: ElectionReference; readonly sameBasis?: boolean }[];
 	readonly areaName: string;
 	readonly locale: Locale;
 	readonly extraAreas?: ReadonlyMap<string, string>;
 	readonly matchedExtraAreas?: ReadonlyMap<string, string>;
 }): readonly string[] {
 	const { contest, detail, matchedRefs, areaName, locale, extraAreas, matchedExtraAreas } = params;
-	const matchedNames = new Map<string, string>(matchedRefs.map((m) => [m.ref.area.key, m.ref.area.name[locale]]));
+	const matchedNames = new Map<string, string>(
+		matchedRefs.filter((m) => m.sameBasis !== false).map((m) => [m.ref.area.key, m.ref.area.name[locale]]),
+	);
+	const printedRefReasonByKey = new Map<string, string>(
+		matchedRefs.filter((m) => m.ref.reason).map((m) => [m.ref.area.key, cleanBriefText(m.ref.reason?.[locale] ?? "")]),
+	);
 	for (const [k, v] of matchedExtraAreas ?? []) matchedNames.set(k, v);
 	const allRefNames = new Map<string, string>(detail.references.map((r) => [r.area.key, r.area.name[locale]]));
 	for (const [k, v] of extraAreas ?? []) allRefNames.set(k, v);
@@ -378,16 +403,22 @@ export function collectAgainstReasons(params: {
 	for (const opt of contest.options) {
 		const optName = opt.printed_short ?? opt.printed_name;
 		for (const ag of opt.against ?? []) {
-			if (!ag.reason || ag.share_percent !== null) continue;
-			const text = cleanBriefText(ag.reason[locale]);
-			if (!text) continue;
+			if (!ag.reason || ag.points !== null) continue;
+			const rawText = cleanBriefText(ag.reason[locale]);
+			if (!rawText) continue;
 			const matchedAreaName = matchedNames.get(ag.area_key);
 			if (matchedAreaName) {
-				const groupKey = `${ag.area_key}|${text}`;
-				const entry = groupedMatched.get(groupKey) ?? { area: matchedAreaName, reason: text, parties: [] };
+				const groupKey = `${ag.area_key}|${rawText}`;
+				const entry = groupedMatched.get(groupKey) ?? { area: matchedAreaName, reason: rawText, parties: [] };
 				if (!entry.parties.includes(optName)) entry.parties.push(optName);
 				groupedMatched.set(groupKey, entry);
 			} else {
+				const printedRefReason = printedRefReasonByKey.get(ag.area_key) ?? "";
+				const kept = rawText
+					.split(/(?<=[.!?])\s+/u)
+					.map((s) => s.trim())
+					.filter((s) => s && !printedRefReason.includes(s));
+				const text = kept.length > 0 ? kept.join(" ") : rawText;
 				const refAreaName = allRefNames.get(ag.area_key);
 				const dedupKey = `${ag.area_key}|${text}`;
 				if (!seenUnmatched.has(dedupKey)) {
@@ -402,8 +433,9 @@ export function collectAgainstReasons(params: {
 		}
 	}
 
+	const anyMatchedKeys = new Set(matchedRefs.map((m) => m.ref.area.key));
 	for (const ref of detail.references) {
-		if (matchedNames.has(ref.area.key) || !ref.reason) continue;
+		if (anyMatchedKeys.has(ref.area.key) || !ref.reason) continue;
 		const text = cleanBriefText(ref.reason[locale]);
 		const dedupKey = `${ref.area.key}|${text}`;
 		if (text && !seenUnmatched.has(dedupKey)) {
