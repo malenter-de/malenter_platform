@@ -3,6 +3,18 @@
 Revision ID: 0049
 Revises: 0048
 Create Date: 2026-12-31
+
+The upgrade deletes local parties no option uses, directly or as a predecessor:
+at 0048 nothing says whose they are, and a load writes them again from
+``parties.toml``.
+
+The downgrade drops title, address, publisher and retrieval date of a load.
+``core.document`` keeps the values of the first load; where a municipality
+declared others since, load the file again after the downgrade.
+
+Two links stay open, because no composite key reaches them: the municipality
+of ``unit.area_id`` and ``place.area_id`` lives in ``core.area_relation``.
+The loader derives both from the municipality it loads.
 """
 
 from __future__ import annotations

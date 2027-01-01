@@ -60,6 +60,11 @@ UPGRADE_STATEMENTS: tuple[str, ...] = (
 
 DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
+    (
+        "DELETE FROM published.wahlen_check c USING published.wahlen_source s "
+        "WHERE s.role = 'reference' AND s.release_id = c.release_id AND s.ars = c.ars "
+        "AND s.election_slug = c.election_slug AND s.source_id = c.source_id"
+    ),
     "DELETE FROM published.wahlen_source WHERE role = 'reference'",
     (
         "DELETE FROM wahlen.check "

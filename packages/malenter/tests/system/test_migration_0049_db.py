@@ -478,3 +478,47 @@ def test_upgrade_0049_refuses_violating_pre_0049_rows_naming_them(
 
     with pytest.raises(Exception, match=expected_msg):
         db.upgrade(database_url, "0049")
+
+
+@pytest.mark.timeout(60)
+def test_upgrade_after_a_downgrade_to_0047_keeps_no_check_without_its_source(
+    database_url: str,
+) -> None:
+    """0048's downgrade removes the checks of the reference sources it removes, so 0049 applies again."""
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "INSERT INTO core.dataset (id, title, description, licence, cadence) "
+            "VALUES ('wahlen', 'W', 'D', 'CC-BY-4.0', 'yearly') ON CONFLICT (id) DO NOTHING"
+        )
+        rel = _id(
+            conn,
+            "INSERT INTO core.release (dataset_id, label, released_at, released_by) "
+            "VALUES ('wahlen', '2026-12-30.1', now(), 'test') RETURNING id",
+        )
+        conn.execute(
+            "INSERT INTO published.wahlen_election (release_id, ars, slug, kind, title, title_en, election_date, "
+            "round, coverage, result_status, primary_source_id) VALUES "
+            "(%s, '999990000101', 'btw', 'federal', 'T', 'T', '2025-02-23', 1, 'districts', 'final', 'main')",
+            (rel,),
+        )
+        for source_id, role in (("main", "primary"), ("ref", "reference")):
+            conn.execute(
+                "INSERT INTO published.wahlen_source (release_id, ars, election_slug, source_id, core_source_id, "
+                "role, publisher, title, official_url, sha256, retrieved_on, channel, result_status, reader, load_version) "
+                "VALUES (%s, '999990000101', 'btw', %s, 'src', %s, 'P', 'T', 'https://example.invalid/x', %s, "
+                "'2026-12-30', 'official', 'final', 'r 1', 1)",
+                (rel, source_id, role, "a" * 64),
+            )
+            conn.execute(
+                "INSERT INTO published.wahlen_check (release_id, ars, election_slug, source_id, "
+                "name, passed, status, accepted) VALUES (%s, '999990000101', 'btw', %s, 'second_source', true, 'passed', false)",
+                (rel, source_id),
+            )
+        conn.commit()
+
+    db.downgrade(database_url, "0047")
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        rows = conn.execute("SELECT source_id FROM published.wahlen_check").fetchall()
+    assert rows == [("main",)]

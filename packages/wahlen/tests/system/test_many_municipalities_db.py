@@ -239,8 +239,6 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
             )
         with pytest.raises(psycopg.errors.ForeignKeyViolation), shared.transaction():
             shared.execute(
-                "INSERT INTO wahlen.place_unit "
-                "(municipality_id, place_id, unit_id, comparable, evidence, evidence_en) "
-                "VALUES (%s, %s, %s, true, 'E.', 'E.')",
+                "UPDATE wahlen.place_unit SET municipality_id = %s, place_id = %s WHERE unit_id = %s",
                 (a_area_id, place_a, unit_b),
             )
