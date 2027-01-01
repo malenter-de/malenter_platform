@@ -220,25 +220,32 @@ function findInstancesDirSync(
 	return null;
 }
 
-function listInstanceCandidatesSync(instancesDir: string): InstanceCandidate[] {
-	let entries: { name: string; isDirectory(): boolean }[];
+function readAndParseInstanceArsSync(filePath: string): string | null {
+	let raw: string;
 	try {
-		entries = readdirSync(instancesDir, { withFileTypes: true });
-	} catch {
-		return [];
+		raw = readFileSync(filePath, "utf8");
+	} catch (error) {
+		throw new Error(`Failed to read instance file "${filePath}".`, { cause: error });
 	}
+	try {
+		return parseInstanceArs(raw);
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		throw new Error(`Failed to parse instance file "${filePath}": ${detail}`, { cause: error });
+	}
+}
+
+function listInstanceCandidatesSync(instancesDir: string): InstanceCandidate[] {
+	const entries = readdirSync(instancesDir, { withFileTypes: true }).sort((a, b) =>
+		a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+	);
 	const candidates: InstanceCandidate[] = [];
 	for (const entry of entries) {
 		if (!entry.isDirectory()) continue;
 		const instDir = path.join(instancesDir, entry.name);
 		const instPath = path.join(instDir, "instance.toml");
 		if (!isFileSync(instPath)) continue;
-		try {
-			const raw = readFileSync(instPath, "utf8");
-			candidates.push({ dir: instDir, filePath: instPath, ars: parseInstanceArs(raw) });
-		} catch {
-			// skip incomplete or unreadable instance directories
-		}
+		candidates.push({ dir: instDir, filePath: instPath, ars: readAndParseInstanceArsSync(instPath) });
 	}
 	return candidates;
 }
@@ -287,13 +294,17 @@ export function resolveInstanceLocationSync(opts: ResolveInstanceOptions): Resol
 		} catch (error) {
 			throw new Error(`${opts.envVar}="${filePath}" could not be read.`, { cause: error });
 		}
-		if (ars) {
-			const fileArs = parseInstanceArs(raw);
-			if (fileArs !== ars) {
-				throw new Error(
-					`${opts.envVar}="${filePath}" has [area].ars=${fileArs ? `"${fileArs}"` : "missing"}, expected "${ars}".`,
-				);
-			}
+		let fileArs: string | null;
+		try {
+			fileArs = parseInstanceArs(raw);
+		} catch (error) {
+			const detail = error instanceof Error ? error.message : String(error);
+			throw new Error(`${opts.envVar}="${filePath}" could not be parsed: ${detail}`, { cause: error });
+		}
+		if (ars && fileArs !== ars) {
+			throw new Error(
+				`${opts.envVar}="${filePath}" has [area].ars=${fileArs ? `"${fileArs}"` : "missing"}, expected "${ars}".`,
+			);
 		}
 		return { filePath, dir: path.dirname(filePath), explicit: true };
 	}
@@ -310,12 +321,8 @@ export function resolveInstanceLocationSync(opts: ResolveInstanceOptions): Resol
 			: [path.join(path.dirname(apiDir), "instance.toml")];
 		for (const besideApi of candidates) {
 			if (!isFileSync(besideApi)) continue;
-			if (!ars) {
-				return { filePath: besideApi, dir: path.dirname(besideApi), explicit: false };
-			}
-			const siblingRaw = readFileSync(besideApi, "utf8");
-			const fileArs = parseInstanceArs(siblingRaw);
-			if (fileArs === ars) {
+			const fileArs = readAndParseInstanceArsSync(besideApi);
+			if (!ars || fileArs === ars) {
 				return { filePath: besideApi, dir: path.dirname(besideApi), explicit: false };
 			}
 			opts.onSiblingMismatch?.({ filePath: besideApi, fileArs });
