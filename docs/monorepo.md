@@ -86,7 +86,7 @@ just setup                                     # pnpm install --frozen-lockfile
 A new dataset package under `packages/<name>/` (beside `bevoelkerung` and
 `finanzstatistik`) plugs into the shared mechanics in
 [`packages/malenter`](../packages/malenter/src/malenter/) and
-[`web/haushalt/src/lib/api/frozen.ts`](../web/haushalt/src/lib/api/frozen.ts).
+[`web/_shared/src/lib/frozen.ts`](../web/_shared/src/lib/frozen.ts).
 The gate stage `Shared Mechanics` in
 [`scripts/project_checks.py`](../scripts/project_checks.py) refuses copies of
 those mechanics across dataset packages, out of `malenter`, or across web API
@@ -104,7 +104,7 @@ clients outside `frozen.ts`.
 | Transactional release & file export | [`malenter.release`](../packages/malenter/src/malenter/release.py) and [`malenter.export`](../packages/malenter/src/malenter/export.py) | `TableReference`, `ReleaseTableExport`, `ReleaseTableSpec`, `PreparedDatasetRelease`, `DatasetReleaseSpec` (`.release()`), `write_dataset_release_files`, `validate_source_row`, `format_dataset_release_summary` — handles `SET LOCAL ROLE malenter_release`, label numbering, `core.release` / `published.release` / `published.source`, ordered multi-table insert, total row order, intra-release reference checks, CSV + optional Parquet + `datapackage.json` + `LICENSE.txt` + `manifest.json`, undeclared-file guards, and atomic staging |
 | Published answers & OpenAPI freeze | [`malenter.freeze`](../packages/malenter/src/malenter/freeze.py) | `ProblemError`, `FreezeError`, `ReleaseRow`, `load_published_release_row`, `load_validated_published_sources`, `resolve_published_release`, `group_rows_by_area`, `FrozenOperation`, `FreezeSpec` (`.load_contract_validator()`, `.resolve_spec_path()`, `.build_frozen_answers()`, `.freeze_release()`) — derives addresses from the OpenAPI paths, enforces safe `[a-z0-9_-]+` + contract-pattern parameter values, rejects missing/extra handlers or duplicate addresses, and prunes strictly inside the dataset folder after validation and write |
 | Command line | [`malenter.cli`](../packages/malenter/src/malenter/cli.py) | `DatasetCliSpec` (`.main()`) wires `load`, `release`, `freeze`, optional `extra_commands`, `MALENTER_DATABASE_URL`, error handling and exit codes |
-| Web frozen-API client | [`web/haushalt/src/lib/api/frozen.ts`](../web/haushalt/src/lib/api/frozen.ts) | `createOptionalAreaClient`, `assertArs`, `readFrozenJsonAt`, `readOptionalReleaseManifest`, `orderReleaseFileList` |
+| Web frozen-API client | [`web/_shared/src/lib/frozen.ts`](../web/_shared/src/lib/frozen.ts) | `createOptionalAreaClient`, `assertArs`, `readFrozenJsonAt`, `readOptionalReleaseManifest`, `orderReleaseFileList` |
 
 ### What a new dataset has to bring
 

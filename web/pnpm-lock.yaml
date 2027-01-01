@@ -190,6 +190,10 @@ importers:
   .: {}
 
   _shared:
+    dependencies:
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.10

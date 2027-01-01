@@ -383,7 +383,7 @@ test("finance-statistics client reads FINANZSTATISTIK_API_DIR, returns null when
 });
 
 test("shared frozen API helpers format empty area lists and reject invalid JSON", async () => {
-	const { formatAreaLabel, formatAvailableAreas, readFrozenJsonAt } = await import("../src/lib/api/frozen.ts");
+	const { formatAreaLabel, formatAvailableAreas, readFrozenJsonAt } = await import("web-shared/frozen");
 	assert.equal(formatAreaLabel("999990000000"), "999990000000");
 	assert.equal(formatAreaLabel("999990000000", "Musterstadt"), "999990000000 (Musterstadt)");
 	assert.equal(formatAvailableAreas([]), "(none)");

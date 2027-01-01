@@ -1,5 +1,13 @@
-// Minimal ambient types for the Node built-ins used solely by src/lib/api/client.ts
-// (@types/node is not in devDependencies).
+// Minimal ambient types for the Node built-ins used by build-time portal
+// data clients (@types/node is not in devDependencies).
+
+declare module "node:crypto" {
+	export interface Hash {
+		update(data: string): Hash;
+		digest(encoding: "hex"): string;
+	}
+	export function createHash(algorithm: string): Hash;
+}
 
 declare module "node:fs" {
 	export interface Dirent {
@@ -24,6 +32,7 @@ declare module "node:fs/promises" {
 		isDirectory(): boolean;
 		isFile(): boolean;
 	}
+	export function mkdir(path: string, options?: { recursive?: boolean }): Promise<string | undefined>;
 	export function readdir(path: string, options: { withFileTypes: true }): Promise<Dirent[]>;
 	export function readFile(path: string, encoding: "utf8"): Promise<string>;
 	export function writeFile(path: string, data: string, encoding: "utf8"): Promise<void>;

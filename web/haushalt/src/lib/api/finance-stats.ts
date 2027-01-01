@@ -1,9 +1,9 @@
 // Data client for the official finance-statistics read API's frozen answers (`finanzstatistik`).
-// Delegates frozen JSON loading, ARS checks and manifest reading to ./frozen.ts.
+// Delegates frozen JSON loading, ARS checks and manifest reading to web-shared/frozen.
 
+import { createOptionalAreaClient } from "web-shared/frozen";
 import type { ReleaseManifest } from "./client.ts";
 import type { components, operations } from "./finance-stats-schema";
-import { createOptionalAreaClient } from "./frozen.ts";
 
 export type FinanceStatsArea = components["schemas"]["Area"];
 export type FinanceStatsAreaList =

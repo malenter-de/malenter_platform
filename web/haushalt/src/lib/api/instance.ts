@@ -7,27 +7,36 @@
 // Names no municipality statically and never silently substitutes a foreign
 // municipality when an ARS is known.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import {
+	formatAvailableAreas,
+	readOptionalAreasFromJsonSync,
+	readOptionalSingleArsSync,
+	resolveOptionalApiDir,
+} from "web-shared/frozen";
+import {
+	type PortalConfig,
+	type PortalLocalizedLinks,
+	parsePortalConfig,
+	type ResolvedInstance,
+	resolveInstanceLocationSync as resolveSharedInstanceLocationSync,
+} from "web-shared/portal-config";
 import {
 	type AccountingSwitchConfig,
 	type AreaEnglishNames,
 	type LevelConfig,
 	type LevelPlainNames,
 	type OutsideCoreBudgetNoteConfig,
-	type PortalConfig,
-	type PortalLocalizedLinks,
 	parseInstanceAccounting,
 	parseInstanceAreaNamesEn,
-	parseInstanceArs,
 	parseInstanceOutsideCoreBudgetNotes,
 	parseInstanceQuestions,
 	parseInstanceSearchHints,
 	parseInstanceUnitSynonyms,
 	parseLevelConfig,
-	parsePortalConfig,
 	QUESTION_TARGET_KEYS,
 	type QuestionsConfig,
 	type QuestionTarget,
@@ -35,12 +44,6 @@ import {
 	type SearchHintConfig,
 	type UnitSynonymConfig,
 } from "../instance-config.ts";
-import {
-	formatAvailableAreas,
-	readOptionalBudgetAreasSync,
-	readOptionalSingleBudgetArsSync,
-	resolveOptionalApiDir,
-} from "./frozen.ts";
 
 export type {
 	AccountingSwitchConfig,
@@ -82,16 +85,12 @@ interface WarnContext {
 	effect: string;
 }
 
-interface ResolvedInstance {
-	filePath: string;
-	dir: string;
-	explicit: boolean;
-}
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
-interface InstanceCandidate {
-	dir: string;
-	filePath: string;
-	ars: string | null;
+function extractBudgetAreas(parsed: unknown): Array<{ ars?: unknown; name?: unknown }> | null {
+	const budgets = (parsed as { budgets?: Array<{ area?: { ars?: unknown; name?: unknown } }> })?.budgets;
+	if (!Array.isArray(budgets)) return null;
+	return budgets.map((entry) => entry?.area ?? {});
 }
 
 const warnedMissingInstances = new Set<string>();
@@ -107,74 +106,10 @@ function emitInstanceWarning(opts: LoadInstanceOptions, warnKey: string, msg: st
 	}
 }
 
-function findInstancesDirFromSync(startDir: string): string | null {
-	let dir = path.resolve(startDir);
-	while (true) {
-		const candidate = path.join(dir, "instances");
-		try {
-			if (statSync(candidate).isDirectory()) return candidate;
-		} catch {
-			// continue walking up
-		}
-		const parent = path.dirname(dir);
-		if (parent === dir) break;
-		dir = parent;
-	}
-	return null;
-}
-
-function findInstancesDirSync(opts: { cwd?: string; searchModuleDir?: boolean }): string | null {
-	const fromCwd = findInstancesDirFromSync(opts.cwd ?? process.cwd());
-	if (fromCwd) return fromCwd;
-	if (opts.searchModuleDir !== false) {
-		try {
-			const moduleDir = path.dirname(fileURLToPath(import.meta.url));
-			const fromModule = findInstancesDirFromSync(moduleDir);
-			if (fromModule) return fromModule;
-		} catch {
-			// fall through
-		}
-	}
-	return null;
-}
-
-function listInstancesInDirSync(instancesDir: string): InstanceCandidate[] {
-	let entries: { name: string; isDirectory(): boolean }[];
-	try {
-		entries = readdirSync(instancesDir, { withFileTypes: true });
-	} catch {
-		return [];
-	}
-	const candidates: InstanceCandidate[] = [];
-	for (const entry of entries) {
-		if (!entry.isDirectory()) continue;
-		const instDir = path.join(instancesDir, entry.name);
-		const instPath = path.join(instDir, "instance.toml");
-		try {
-			if (!statSync(instPath).isFile()) continue;
-			const raw = readFileSync(instPath, "utf8");
-			candidates.push({ dir: instDir, filePath: instPath, ars: parseInstanceArs(raw) });
-		} catch {
-			// skip incomplete instance directories
-		}
-	}
-	return candidates;
-}
-
 /**
- * Single resolver locating the active municipality's `instance.toml` (and its
- * directory). Every loader in this module — portal config, English area names,
- * accounting switchover, unit synonyms, outside-core notes, questions config,
- * and level names — resolves through this function with the same precedence
- * and ARS-matching rules:
- * 1. `HAUSHALT_INSTANCE_FILE` (explicit override; refused when `ars` is given
- *    and disagrees with `[area].ars`).
- * 2. Sibling `instance.toml` beside `HAUSHALT_API_DIR` when its `[area].ars`
- *    matches `ars` (or when `ars` is unknown).
- * 3. `instances/<dir>/instance.toml` matching `[area].ars === ars` (never
- *    falling back to a foreign municipality when `ars` is known; only picking a
- *    sole `instances/<dir>/instance.toml` when `ars` is `null` and
- *    `allowSoleWhenNoArs` is true).
+ * Budget portal wrapper around `web-shared/portal-config`'s shared
+ * `resolveInstanceLocationSync`, binding `HAUSHALT_INSTANCE_FILE`,
+ * `HAUSHALT_API_DIR`, and budget-specific warning diagnostics.
  */
 function resolveInstanceLocationSync(
 	ars: string | null,
@@ -184,94 +119,49 @@ function resolveInstanceLocationSync(
 		checkExplicitOverride?: boolean;
 	} = {},
 ): ResolvedInstance | null {
-	const checkExplicit = opts.checkExplicitOverride !== false;
-	const explicit = checkExplicit ? process.env.HAUSHALT_INSTANCE_FILE?.trim() : undefined;
-	if (explicit) {
-		const filePath = path.resolve(explicit);
-		let raw: string;
-		try {
-			raw = readFileSync(filePath, "utf8");
-		} catch (error) {
-			throw new Error(`HAUSHALT_INSTANCE_FILE="${filePath}" could not be read.`, { cause: error });
-		}
-		if (ars) {
-			const fileArs = parseInstanceArs(raw);
-			if (fileArs !== ars) {
-				throw new Error(
-					`HAUSHALT_INSTANCE_FILE="${filePath}" has [area].ars=${fileArs ? `"${fileArs}"` : "missing"}, expected "${ars}".`,
-				);
-			}
-		}
-		return { filePath, dir: path.dirname(filePath), explicit: true };
-	}
-
-	// 1. Sibling `instance.toml` beside HAUSHALT_API_DIR (self-contained fixtures).
-	let warnedSiblingMismatch = false;
-	const apiDir = resolveOptionalApiDir("HAUSHALT_API_DIR");
-	if (apiDir) {
-		const besideApi = path.join(path.dirname(apiDir), "instance.toml");
-		let isSiblingFile = false;
-		try {
-			isSiblingFile = statSync(besideApi).isFile();
-		} catch {
-			isSiblingFile = false;
-		}
-		if (isSiblingFile) {
-			if (!ars) {
-				return { filePath: besideApi, dir: path.dirname(besideApi), explicit: false };
-			}
-			const siblingRaw = readFileSync(besideApi, "utf8");
-			const fileArs = parseInstanceArs(siblingRaw);
-			if (fileArs === ars) {
-				return { filePath: besideApi, dir: path.dirname(besideApi), explicit: false };
-			}
-			if (opts.warnContext) {
-				emitInstanceWarning(
-					opts,
-					`sibling-mismatch|${opts.warnContext.caller}|${ars}|${besideApi}|${fileArs ?? "missing"}`,
-					`${opts.warnContext.caller}(${ars}): refusing sibling "${besideApi}" whose [area].ars is ${fileArs ? `"${fileArs}"` : "missing"} (expected "${ars}").`,
-				);
-				warnedSiblingMismatch = true;
-			}
-		}
-	}
-
-	// 2. Search `instances/<dir>/instance.toml` upwards from cwd and module dir.
-	const instancesDir = findInstancesDirSync(opts);
-	if (!instancesDir) {
-		if (opts.warnContext && ars && !warnedSiblingMismatch) {
-			const cwd = opts.cwd ?? process.cwd();
-			emitInstanceWarning(
-				opts,
-				`missing|${opts.warnContext.caller}|${ars}|${cwd}`,
-				`${opts.warnContext.caller}(${ars}): could not locate an instances/ directory above "${cwd}"` +
-					` — set ${opts.warnContext.envVar} or place instance.toml beside HAUSHALT_API_DIR ${opts.warnContext.effect}.`,
-			);
-		}
-		return null;
-	}
-
-	const candidates = listInstancesInDirSync(instancesDir);
-	if (ars) {
-		const matched = candidates.find((c) => c.ars === ars);
-		if (matched) {
-			return { filePath: matched.filePath, dir: matched.dir, explicit: false };
-		}
-		if (opts.warnContext && !warnedSiblingMismatch) {
-			emitInstanceWarning(
-				opts,
-				`unmatched|${opts.warnContext.caller}|${ars}|${instancesDir}`,
-				`${opts.warnContext.caller}(${ars}): no instance.toml under "${instancesDir}" matched [area].ars = "${ars}"` +
-					` — set ${opts.warnContext.envVar} or check [area].ars ${opts.warnContext.effect}.`,
-			);
-		}
-		return null;
-	}
-
-	if (opts.allowSoleWhenNoArs && candidates.length === 1) {
-		return { filePath: candidates[0].filePath, dir: candidates[0].dir, explicit: false };
-	}
-	return null;
+	const warnContext = opts.warnContext;
+	return resolveSharedInstanceLocationSync({
+		envVar: "HAUSHALT_INSTANCE_FILE",
+		apiDirEnvVar: "HAUSHALT_API_DIR",
+		ars,
+		cwd: opts.cwd,
+		moduleDir,
+		searchModuleDir: opts.searchModuleDir,
+		allowSoleWhenNoArs: opts.allowSoleWhenNoArs,
+		checkExplicitOverride: opts.checkExplicitOverride,
+		onSiblingMismatch:
+			warnContext && ars
+				? ({ filePath, fileArs }) => {
+						emitInstanceWarning(
+							opts,
+							`sibling-mismatch|${warnContext.caller}|${ars}|${filePath}|${fileArs ?? "missing"}`,
+							`${warnContext.caller}(${ars}): refusing sibling "${filePath}" whose [area].ars is ${fileArs ? `"${fileArs}"` : "missing"} (expected "${ars}").`,
+						);
+					}
+				: undefined,
+		onMissingInstancesDir:
+			warnContext && ars
+				? (cwd) => {
+						emitInstanceWarning(
+							opts,
+							`missing|${warnContext.caller}|${ars}|${cwd}`,
+							`${warnContext.caller}(${ars}): could not locate an instances/ directory above "${cwd}"` +
+								` — set ${warnContext.envVar} or place instance.toml beside HAUSHALT_API_DIR ${warnContext.effect}.`,
+						);
+					}
+				: undefined,
+		onUnmatchedArs:
+			warnContext && ars
+				? (instancesDir) => {
+						emitInstanceWarning(
+							opts,
+							`unmatched|${warnContext.caller}|${ars}|${instancesDir}`,
+							`${warnContext.caller}(${ars}): no instance.toml under "${instancesDir}" matched [area].ars = "${ars}"` +
+								` — set ${warnContext.envVar} or check [area].ars ${warnContext.effect}.`,
+						);
+					}
+				: undefined,
+	});
 }
 
 let cachedKey: string | null = null;
@@ -469,7 +359,9 @@ let cachedPortalValue: PortalConfig | null = null;
 export function loadPortalConfigSync(opts: LoadPortalOptions = {}): PortalConfig {
 	const apiDir = resolveOptionalApiDir("HAUSHALT_API_DIR");
 	const activeArs =
-		opts.ars?.trim() || process.env.HAUSHALT_ARS?.trim() || (apiDir ? readOptionalSingleBudgetArsSync(apiDir) : null);
+		opts.ars?.trim() ||
+		process.env.HAUSHALT_ARS?.trim() ||
+		(apiDir ? readOptionalSingleArsSync(apiDir, "v1/budget.json", extractBudgetAreas) : null);
 
 	const resolved = resolveInstanceLocationSync(activeArs, {
 		...opts,
@@ -477,7 +369,7 @@ export function loadPortalConfigSync(opts: LoadPortalOptions = {}): PortalConfig
 	});
 	if (!resolved) {
 		if (activeArs && apiDir) {
-			const availableAreas = readOptionalBudgetAreasSync(apiDir);
+			const availableAreas = readOptionalAreasFromJsonSync(apiDir, "v1/budget.json", extractBudgetAreas);
 			if (availableAreas && availableAreas.length > 0 && !availableAreas.some((a) => a.ars === activeArs)) {
 				throw new Error(
 					`Budget release at "${apiDir}" does not contain area ${activeArs}. Available areas: ${formatAvailableAreas(availableAreas)}.`,

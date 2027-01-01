@@ -5,16 +5,21 @@
 // the build naming the file.
 
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import Ajv, { type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
-import { parse as parseToml } from "smol-toml";
+import {
+	type PortalConfig,
+	parseInstanceAreaName,
+	parsePortalConfig,
+	parsePortalSectionOverrides,
+	resolveInstanceLocationSync,
+} from "web-shared/portal-config";
 import { parse as parseYaml } from "yaml";
-import { type PortalConfig, parsePortalConfig } from "../../shared/portal-config.ts";
 import type { DateList, FeedList, SourceList } from "./types.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -206,109 +211,23 @@ export async function loadCalendarData(
 	return bundle;
 }
 
-function findInstancesDirUpwards(startDir: string): string | null {
-	let dir = path.resolve(startDir);
-	while (true) {
-		const candidate = path.join(dir, "instances");
-		try {
-			if (statSync(candidate).isDirectory()) return candidate;
-		} catch {
-			// continue walking up
-		}
-		const parent = path.dirname(dir);
-		if (parent === dir) break;
-		dir = parent;
-	}
-	return null;
-}
-
 function resolveInstanceFileSync(opts: { apiDir?: string; instanceFile?: string; cwd?: string } = {}): string {
-	const explicit = opts.instanceFile?.trim() || process.env.TERMINE_INSTANCE_FILE?.trim();
-	if (explicit) {
-		const resolved = path.resolve(explicit);
-		if (!statSync(resolved).isFile()) {
-			throw new Error(`TERMINE_INSTANCE_FILE="${resolved}" is not a file.`);
-		}
-		return resolved;
+	const resolved = resolveInstanceLocationSync({
+		envVar: "TERMINE_INSTANCE_FILE",
+		apiDirEnvVar: "TERMINE_API_DIR",
+		instanceFile: opts.instanceFile,
+		apiDir: opts.apiDir,
+		cwd: opts.cwd,
+		moduleDir: pkgRoot,
+		allowSoleWhenNoArs: true,
+		checkApiDirItself: true,
+	});
+	if (!resolved) {
+		throw new Error(
+			"Could not resolve instance.toml for calendar portal configuration — set TERMINE_INSTANCE_FILE or place instance.toml beside TERMINE_API_DIR.",
+		);
 	}
-
-	const rawApiDir = opts.apiDir ?? process.env.TERMINE_API_DIR;
-	if (rawApiDir?.trim()) {
-		const resolvedApi = path.resolve(rawApiDir.trim());
-		for (const candidate of [
-			path.join(resolvedApi, "instance.toml"),
-			path.join(path.dirname(resolvedApi), "instance.toml"),
-		]) {
-			try {
-				if (statSync(candidate).isFile()) return candidate;
-			} catch {
-				// try next
-			}
-		}
-	}
-
-	const instancesDir = findInstancesDirUpwards(opts.cwd ?? process.cwd()) ?? findInstancesDirUpwards(pkgRoot);
-	if (instancesDir) {
-		const matches: string[] = [];
-		for (const entry of readdirSync(instancesDir, { withFileTypes: true })) {
-			if (!entry.isDirectory()) continue;
-			const instPath = path.join(instancesDir, entry.name, "instance.toml");
-			try {
-				if (statSync(instPath).isFile()) matches.push(instPath);
-			} catch {
-				// ignore incomplete dir
-			}
-		}
-		if (matches.length === 1) return matches[0];
-	}
-
-	throw new Error(
-		"Could not resolve instance.toml for calendar portal configuration — set TERMINE_INSTANCE_FILE or place instance.toml beside TERMINE_API_DIR.",
-	);
-}
-
-function requireHttpUrl(table: Record<string, unknown>, key: string, fieldPath: string, source: string): string {
-	const value = table[key];
-	if (typeof value !== "string" || !value.trim()) {
-		throw new Error(`${source}: missing required entry "${fieldPath}".`);
-	}
-	const trimmed = value.trim();
-	if (!URL.canParse(trimmed)) {
-		throw new Error(`${source}: invalid URL for "${fieldPath}" (${JSON.stringify(trimmed)}).`);
-	}
-	const parsed = new URL(trimmed);
-	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-		throw new Error(`${source}: "${fieldPath}" must use http:// or https://.`);
-	}
-	return trimmed;
-}
-
-function parseTerminePortalOverrides(
-	doc: Record<string, unknown>,
-	source: string,
-): Pick<PortalConfig, "site" | "feedback"> {
-	const portals = doc.portals;
-	if (typeof portals !== "object" || portals === null || Array.isArray(portals)) {
-		throw new Error(`${source}: missing required [portals.termine] table (calendar portal origin).`);
-	}
-	const termine = (portals as Record<string, unknown>).termine;
-	if (typeof termine !== "object" || termine === null || Array.isArray(termine)) {
-		throw new Error(`${source}: missing required [portals.termine] table (calendar portal origin).`);
-	}
-	const rec = termine as Record<string, unknown>;
-	const site = requireHttpUrl(rec, "site", "portals.termine.site", source).replace(/\/+$/, "");
-	const feedbackRaw = rec.feedback;
-	if (typeof feedbackRaw !== "object" || feedbackRaw === null || Array.isArray(feedbackRaw)) {
-		throw new Error(`${source}: missing required [portals.termine.feedback] table.`);
-	}
-	const fb = feedbackRaw as Record<string, unknown>;
-	return {
-		site,
-		feedback: {
-			de: requireHttpUrl(fb, "de", "portals.termine.feedback.de", source),
-			en: requireHttpUrl(fb, "en", "portals.termine.feedback.en", source),
-		},
-	};
+	return resolved.filePath;
 }
 
 let cachedPortalKey: string | null = null;
@@ -330,13 +249,11 @@ export function loadCalendarPortalConfigSync(
 	}
 	const raw = readFileSync(filePath, "utf8");
 	const portal = parsePortalConfig(raw, filePath);
-	const doc = parseToml(raw) as Record<string, unknown>;
-	const area = doc.area as Record<string, unknown> | undefined;
-	const municipality = typeof area?.name === "string" && area.name.trim() ? area.name.trim() : "";
+	const municipality = parseInstanceAreaName(raw) ?? "";
 	if (!municipality) {
 		throw new Error(`${filePath}: missing required [area].name for calendar portal.`);
 	}
-	const termine = parseTerminePortalOverrides(doc, filePath);
+	const termine = parsePortalSectionOverrides(raw, "termine", filePath);
 	const result: CalendarPortalConfig = {
 		...portal,
 		site: termine.site,

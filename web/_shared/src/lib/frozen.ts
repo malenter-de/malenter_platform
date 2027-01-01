@@ -1,4 +1,4 @@
-// Shared frozen read-API mechanics for dataset clients under src/lib/api/.
+// Shared frozen read-API mechanics for static portals.
 // Centralises ARS validation, environment-directory resolution, JSON reading,
 // release manifest parsing and optional per-area dataset client construction.
 
@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
-const ARS_PATTERN = /^[0-9]{12}$/;
+export const ARS_PATTERN = /^[0-9]{12}$/;
 
 export interface ReleaseManifestFile {
 	path: string;
@@ -219,18 +219,24 @@ export function createOptionalAreaClient<TList extends AreaListResponse, TArea>(
 }
 
 /**
- * Synchronously read `<apiDir>/v1/budget.json` and return its listed areas
- * when readable; otherwise null.
+ * Synchronously read a JSON file under `apiDir` and extract validated 12-digit
+ * ARS area entries through a caller-provided extractor, returning null when
+ * unreadable or malformed.
  */
-export function readOptionalBudgetAreasSync(apiDir: string): AreaListEntry[] | null {
+export function readOptionalAreasFromJsonSync(
+	apiDir: string,
+	relativePath: string,
+	extract: (parsed: unknown) => Array<{ ars?: unknown; name?: unknown }> | null,
+): AreaListEntry[] | null {
 	try {
-		const raw = readFileSync(path.join(apiDir, "v1/budget.json"), "utf8");
-		const parsed = JSON.parse(raw) as { budgets?: Array<{ area?: { ars?: unknown; name?: unknown } }> };
-		if (!Array.isArray(parsed.budgets)) return null;
+		const raw = readFileSync(path.join(apiDir, relativePath), "utf8");
+		const parsed = JSON.parse(raw) as unknown;
+		const rows = extract(parsed);
+		if (!Array.isArray(rows)) return null;
 		const areas: AreaListEntry[] = [];
-		for (const entry of parsed.budgets) {
-			const ars = entry?.area?.ars;
-			const name = entry?.area?.name;
+		for (const entry of rows) {
+			const ars = entry?.ars;
+			const name = entry?.name;
 			if (typeof ars === "string" && ARS_PATTERN.test(ars.trim())) {
 				areas.push({ ars: ars.trim(), name: typeof name === "string" ? name : "" });
 			}
@@ -242,11 +248,15 @@ export function readOptionalBudgetAreasSync(apiDir: string): AreaListEntry[] | n
 }
 
 /**
- * Synchronously read `<apiDir>/v1/budget.json` and return its sole municipality's
- * 12-digit ARS when the release holds exactly one municipality; otherwise null.
+ * Synchronously read a JSON file under `apiDir` and return its sole 12-digit
+ * ARS when exactly one area entry is present; otherwise null.
  */
-export function readOptionalSingleBudgetArsSync(apiDir: string): string | null {
-	const areas = readOptionalBudgetAreasSync(apiDir);
+export function readOptionalSingleArsSync(
+	apiDir: string,
+	relativePath: string,
+	extract: (parsed: unknown) => Array<{ ars?: unknown; name?: unknown }> | null,
+): string | null {
+	const areas = readOptionalAreasFromJsonSync(apiDir, relativePath, extract);
 	if (areas?.length !== 1) return null;
 	return areas[0].ars;
 }
