@@ -140,5 +140,8 @@ def test_guard_catches_all_registry_parties_country_and_twelve_digit_ars() -> No
         'X = "freie-waehler"',
         'X = "010550028028"',
         'X = "000000000000"',
+        'X = "Kiel"',
+        'X = "Lübeck"',
+        'X = "München"',
     ):
         assert _find_violations(snippet, "<snippet>"), f"Guard missed {snippet}"
