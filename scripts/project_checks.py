@@ -4306,6 +4306,26 @@ _COMPONENT_NEUTRAL_HELPER_PATHS: frozenset[str] = frozenset(
 )
 _STATEMENT_SHAPE_PATH = "web/haushalt/src/lib/statement.ts"
 _COMPONENT_ALLOWED_EXTERNAL_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*(?:/[A-Za-z0-9._-]+)*$")
+_COMPONENT_ALLOWED_WEB_SHARED_NEUTRAL: frozenset[str] = frozenset(
+    {
+        "web-shared/locales",
+        "web-shared/text",
+        "web-shared/licences",
+        "web-shared/trail",
+        "web-shared/csv",
+        "web-shared/theme-script",
+    }
+)
+
+
+def _is_allowed_web_shared_spec(spec: str, *, allow_components_and_styles: bool) -> bool:
+    """Return whether a ``web-shared/...`` import specifier is neutral and allowed in components."""
+    if spec in _COMPONENT_ALLOWED_WEB_SHARED_NEUTRAL:
+        return True
+    return allow_components_and_styles and (
+        spec.startswith("web-shared/components/") or spec.startswith("web-shared/styles/")
+    )
+
 
 # Files under web/haushalt/src/components/ temporarily permitted to import a
 # dataset module or API type, keyed by repo-relative path -> reason. Stale
@@ -4343,6 +4363,8 @@ def _is_allowed_component_target(
     if allow_components_and_styles and (
         rel_target.startswith("web/haushalt/src/components/")
         or rel_target.startswith("web/haushalt/src/styles/")
+        or rel_target.startswith("web/_shared/src/components/")
+        or rel_target.startswith("web/_shared/src/styles/")
     ):
         return True
     allowed = set(_COMPONENT_NEUTRAL_HELPER_PATHS)
@@ -4376,15 +4398,21 @@ def find_component_import_violations(
 
     matched_exceptions: set[str] = set()
     scan_targets: list[tuple[Path, bool, bool]] = []
-    components_dir = root / "web/haushalt/src/components"
-    if components_dir.is_dir():
-        for file_path in sorted(components_dir.rglob("*")):
-            if not file_path.is_file() or file_path.suffix not in _COMPONENT_IMPORT_CODE_SUFFIXES:
-                continue
-            rel_parts = file_path.relative_to(components_dir).parts
-            if any(part in _COMPONENT_IMPORT_SKIP_DIRS for part in rel_parts):
-                continue
-            scan_targets.append((file_path, True, True))
+    for components_dir in (
+        root / "web/haushalt/src/components",
+        root / "web/_shared/src/components",
+    ):
+        if components_dir.is_dir():
+            for file_path in sorted(components_dir.rglob("*")):
+                if (
+                    not file_path.is_file()
+                    or file_path.suffix not in _COMPONENT_IMPORT_CODE_SUFFIXES
+                ):
+                    continue
+                rel_parts = file_path.relative_to(components_dir).parts
+                if any(part in _COMPONENT_IMPORT_SKIP_DIRS for part in rel_parts):
+                    continue
+                scan_targets.append((file_path, True, True))
 
     statement_file = root / _STATEMENT_SHAPE_PATH
     if statement_file.is_file():
@@ -4430,6 +4458,14 @@ def find_component_import_violations(
                     f"{rel_path}:{lineno}: forbidden import {spec!r} (resolves to {rel_target!r}); "
                     "components may import only src/lib/statement.ts, neutral helpers, styles and other components"
                 )
+            elif spec == "web-shared" or spec.startswith("web-shared/"):
+                if not _is_allowed_web_shared_spec(
+                    spec, allow_components_and_styles=allow_components_and_styles
+                ):
+                    file_violations.append(
+                        f"{rel_path}:{lineno}: forbidden web-shared import {spec!r}; "
+                        "components may import only neutral web-shared helpers, styles and components"
+                    )
             elif not _COMPONENT_ALLOWED_EXTERNAL_RE.match(spec) or spec.startswith(
                 ("haushalt/", "@haushalt/", "src/")
             ):
@@ -5963,6 +5999,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     ],
     "Component Imports": [
         "scripts/project_checks.py",
+        "web/_shared/src/components/**",
         "web/haushalt/src/components/**",
         "web/haushalt/src/lib/statement.ts",
         *sorted(_COMPONENT_NEUTRAL_HELPER_PATHS),

@@ -3405,9 +3405,15 @@ def test_component_imports_stage_refuses_non_neutral_web_shared_imports(tmp_path
     assert mod.find_component_import_violations(tmp_path, allowed_exceptions={}) == []
 
     # Non-neutral web-shared exports must be refused.
-    for bad_spec in ("web-shared/frozen", "web-shared/portal-config", "web-shared/scripts/live-build"):
+    for bad_spec in (
+        "web-shared/frozen",
+        "web-shared/portal-config",
+        "web-shared/scripts/live-build",
+    ):
         bad_file = comp_dir / "BadShared.svelte"
-        bad_file.write_text(f'<script>import * as x from "{bad_spec}";</script>\n', encoding="utf-8")
+        bad_file.write_text(
+            f'<script>import * as x from "{bad_spec}";</script>\n', encoding="utf-8"
+        )
         try:
             violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
             assert any("BadShared.svelte" in v and bad_spec in v for v in violations), (
@@ -3419,7 +3425,9 @@ def test_component_imports_stage_refuses_non_neutral_web_shared_imports(tmp_path
     # Shared components under web/_shared/src/components/ must also refuse frozen/portal-config.
     shared_comp = tmp_path / "web/_shared/src/components/BadSharedComp.astro"
     shared_comp.parent.mkdir(parents=True, exist_ok=True)
-    shared_comp.write_text('---\nimport { assertArs } from "../lib/frozen.ts";\n---\n', encoding="utf-8")
+    shared_comp.write_text(
+        '---\nimport { assertArs } from "../lib/frozen.ts";\n---\n', encoding="utf-8"
+    )
     violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
     assert any("BadSharedComp.astro" in v for v in violations), violations
 
