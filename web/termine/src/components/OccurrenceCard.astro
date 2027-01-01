@@ -9,7 +9,7 @@ import type { SeriesSummary } from "../lib/event-series.ts";
 import {
 	describeChange,
 	formatCorrectedFields,
-	formatDateTimeBerlin,
+	formatLocalDateTime,
 	formatDateTimeRange,
 	formatDayHeading,
 	formatMultiDayUntil,
@@ -113,7 +113,7 @@ const occLicence = !seriesInfo.licenceUniform ? resolveCalendarLicence(occ.licen
 				{occSourceInfo?.stale && (
 					<span class="cal-stale-inline">
 						{occSourceInfo.last_good_reading
-							? fill(t.home.staleDateNote, { time: formatDateTimeBerlin(occSourceInfo.last_good_reading, locale) })
+							? fill(t.home.staleDateNote, { time: formatLocalDateTime(occSourceInfo.last_good_reading, locale) })
 							: t.home.staleDateUnknown}
 					</span>
 				)}
@@ -161,7 +161,7 @@ const occLicence = !seriesInfo.licenceUniform ? resolveCalendarLicence(occ.licen
 			<div class="cal-notice" data-event-change>
 				<strong>{t.event.changeHeading}</strong>{" "}
 				<span class="cal-meta-line">
-					({fill(t.event.changeRecordedAt, { time: formatDateTimeBerlin(occ.change.at, locale) })})
+					({fill(t.event.changeRecordedAt, { time: formatLocalDateTime(occ.change.at, locale) })})
 				</span>
 				<ul>
 					{changeItems.map((item) => (

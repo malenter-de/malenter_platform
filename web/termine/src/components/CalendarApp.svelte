@@ -7,7 +7,7 @@ import {
 	countUpcomingByFeed,
 	fetchValidDateList,
 	filterPreparedDates,
-	getBerlinDateKey,
+	getLocalDateKey,
 	groupPreparedDatesLimited,
 	parseFilterStateFromUrl,
 	prepareDateIndex,
@@ -16,7 +16,7 @@ import {
 	type ViewMode,
 } from "../lib/calendar-logic.ts";
 import { buildCalendarFilterOptions } from "../lib/filter-options.ts";
-import { buildTagMap, buildVillageLabelMap, formatDateTimeBerlin, formatMonthHeading } from "../lib/format.ts";
+import { buildTagMap, buildVillageLabelMap, formatLocalDateTime, formatMonthHeading } from "../lib/format.ts";
 import {
 	buildRegularEventSummaries,
 	countCompactViewItems,
@@ -371,7 +371,7 @@ onMount(() => {
 		typeof runtimeOverride === "string" && runtimeOverride.trim()
 			? runtimeOverride.trim()
 			: (fixedNowIso ?? new Date().toISOString());
-	todayKey = getBerlinDateKey(activeNow);
+	todayKey = getLocalDateKey(activeNow);
 	monat = todayKey.slice(0, 7);
 
 	applyFromUrl();
@@ -432,7 +432,7 @@ onMount(() => {
 	<h1 class="display-lg">{fill(t.home.heading, { municipality })}</h1>
 	<p class="lead">{t.home.lead}</p>
 	<p class="cal-meta-line" data-last-updated>
-		{fill(t.home.lastUpdated, { time: formatDateTimeBerlin(writtenAt, locale) })}
+		{fill(t.home.lastUpdated, { time: formatLocalDateTime(writtenAt, locale) })}
 	</p>
 </div>
 

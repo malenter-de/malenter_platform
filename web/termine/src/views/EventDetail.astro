@@ -8,7 +8,7 @@ import { copy } from "../copy/index.ts";
 import { eventAlternates, eventIcsRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
 import Layout from "../layouts/Layout.astro";
 import type { CalendarDataBundle, CalendarDate, CalendarPortalConfig, Source } from "../lib/api/index.ts";
-import { getBerlinDateKey, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
+import { getLocalDateKey, safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
 import { analyzeEventSeries } from "../lib/event-series.ts";
 import {
 	buildEventJsonLd,
@@ -16,7 +16,7 @@ import {
 	buildVillageLabelMap,
 	formatCategoryLabel,
 	formatCorrectedFields,
-	formatDateTimeBerlin,
+	formatLocalDateTime,
 	formatDayHeading,
 	formatTagLabel,
 	formatVillageLabel,
@@ -40,7 +40,7 @@ const { locale, eventId, occurrences, data, portal } = Astro.props;
 const t = copy[locale];
 const primary = occurrences[0];
 const seriesInfo = analyzeEventSeries(occurrences);
-const todayKey = getBerlinDateKey(data.buildNowIso);
+const todayKey = getLocalDateKey(data.buildNowIso);
 const referenceYear = Number.parseInt(todayKey.slice(0, 4), 10);
 const villageLabels = buildVillageLabelMap(data.feeds.feeds, locale);
 const sourceMap = Object.fromEntries(data.sources.sources.map((s) => [s.id, s])) as Record<string, Source>;
@@ -115,7 +115,7 @@ const moreSummary =
 		<p class="cal-notice cal-notice-warning" data-stale-source>
 			{t.event.staleNotice}{" "}
 			{anyStaleSource.last_good_reading
-				? fill(t.event.lastGoodReading, { time: formatDateTimeBerlin(anyStaleSource.last_good_reading, locale) })
+				? fill(t.event.lastGoodReading, { time: formatLocalDateTime(anyStaleSource.last_good_reading, locale) })
 				: t.event.lastGoodReadingNever}
 		</p>
 	)}
@@ -186,7 +186,7 @@ const moreSummary =
 					<p class="cal-meta-line" data-last-good-reading>
 						{primarySourceInfo?.last_good_reading
 							? fill(t.event.lastGoodReading, {
-									time: formatDateTimeBerlin(primarySourceInfo.last_good_reading, locale),
+									time: formatLocalDateTime(primarySourceInfo.last_good_reading, locale),
 								})
 							: t.event.lastGoodReadingNever}
 					</p>
@@ -210,7 +210,7 @@ const moreSummary =
 									{info?.last_good_reading && (
 										<span class="cal-meta-line" data-last-good-reading>
 											{" "}
-											– {fill(t.event.lastGoodReading, { time: formatDateTimeBerlin(info.last_good_reading, locale) })}
+											– {fill(t.event.lastGoodReading, { time: formatLocalDateTime(info.last_good_reading, locale) })}
 										</span>
 									)}
 								</li>

@@ -3,7 +3,7 @@
 
 import type { Locale } from "../shared/locales.ts";
 import type { CalendarDate } from "./api/types.ts";
-import { addDaysToDateKey, getBerlinDateKey, getBerlinTimeHHMM, getIsoWeekday } from "./date-keys.ts";
+import { addDaysToDateKey, getIsoWeekday, getLocalDateKey, getLocalTimeHHMM } from "./date-keys.ts";
 
 const FAR_AHEAD_DAYS = 14;
 // A weekday belongs to the rhythm when it comes up more often than a quarter of the commonest
@@ -140,10 +140,10 @@ function formatTimeSignature(sig: string, locale: Locale): string {
 
 function extractTimeSignature(d: CalendarDate): string {
 	if (!d.starts_at) return "";
-	const start = getBerlinTimeHHMM(d.starts_at);
+	const start = getLocalTimeHHMM(d.starts_at);
 	if (d.ends_at) {
-		const endDay = getBerlinDateKey(d.ends_at);
-		const end = getBerlinTimeHHMM(d.ends_at);
+		const endDay = getLocalDateKey(d.ends_at);
+		const end = getLocalTimeHHMM(d.ends_at);
 		const sameDay = endDay === d.starts_on;
 		const endsAtMidnight = end === "00:00" && endDay === addDaysToDateKey(d.starts_on, 1);
 		if ((sameDay || endsAtMidnight) && end !== start) {

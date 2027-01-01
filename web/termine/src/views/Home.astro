@@ -7,7 +7,7 @@ import CalendarApp from "../components/CalendarApp.svelte";
 import { PAGE_BY_KEY } from "../i18n/pages.ts";
 import Layout from "../layouts/Layout.astro";
 import type { CalendarDataBundle, CalendarPortalConfig } from "../lib/api/index.ts";
-import { getBerlinDateKey, selectInitialSsrWindow } from "../lib/calendar-logic.ts";
+import { getLocalDateKey, selectInitialSsrWindow } from "../lib/calendar-logic.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 
@@ -20,7 +20,7 @@ interface Props {
 
 const { locale, data, portal, builtEventIds } = Astro.props;
 const entry = PAGE_BY_KEY.home;
-const todayKey = getBerlinDateKey(data.buildNowIso);
+const todayKey = getLocalDateKey(data.buildNowIso);
 const {
 	initialDates,
 	initialRegularSummaries,

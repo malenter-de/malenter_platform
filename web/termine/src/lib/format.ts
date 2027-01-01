@@ -5,9 +5,9 @@ import { localeInfo } from "../shared/locales.ts";
 import type { CalendarDate, Change, EventText, Feed, Source, Tag } from "./api/types.ts";
 import {
 	addDaysToDateKey,
-	getBerlinDateKey,
-	getBerlinTimeHHMM,
 	getEffectiveEndOn,
+	getLocalDateKey,
+	getLocalTimeHHMM,
 	isMultiDayDate,
 	LOCAL_TIME_ZONE,
 	safeHttpUrl,
@@ -82,11 +82,11 @@ export function formatMonthHeading(monthKey: string, locale: Locale): string {
 }
 
 /** Format an ISO date-time timestamp in Europe/Berlin ("15. Mai 2026, 10:00 Uhr" / "15 May 2026, 10:00"). */
-export function formatDateTimeBerlin(iso: string, locale: Locale): string {
+export function formatLocalDateTime(iso: string, locale: Locale): string {
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return iso;
-	const datePart = formatFullDate(getBerlinDateKey(d), locale);
-	const timePart = getBerlinTimeHHMM(iso);
+	const datePart = formatFullDate(getLocalDateKey(d), locale);
+	const timePart = getLocalTimeHHMM(iso);
 	return locale === "de" ? `${datePart}, ${timePart} Uhr` : `${datePart}, ${timePart}`;
 }
 
@@ -95,12 +95,12 @@ export function formatDateTimeRange(d: CalendarDate, locale: Locale): string {
 	if (!d.starts_at) {
 		return locale === "de" ? "ohne Uhrzeit" : "no time given";
 	}
-	const startTime = getBerlinTimeHHMM(d.starts_at);
+	const startTime = getLocalTimeHHMM(d.starts_at);
 	if (d.ends_at) {
-		const endBerlin = getBerlinDateKey(d.ends_at);
-		const endTime = getBerlinTimeHHMM(d.ends_at);
-		const sameDay = endBerlin === d.starts_on;
-		const endsAtMidnight = endTime === "00:00" && endBerlin === addDaysToDateKey(d.starts_on, 1);
+		const endLocal = getLocalDateKey(d.ends_at);
+		const endTime = getLocalTimeHHMM(d.ends_at);
+		const sameDay = endLocal === d.starts_on;
+		const endsAtMidnight = endTime === "00:00" && endLocal === addDaysToDateKey(d.starts_on, 1);
 		if ((sameDay || endsAtMidnight) && endTime !== startTime) {
 			return `${startTime}–${endTime}`;
 		}
@@ -229,8 +229,8 @@ export function describeChange(d: CalendarDate, change: Change, locale: Locale):
 		});
 	}
 	if (change.starts_at) {
-		const oldTime = getBerlinTimeHHMM(change.starts_at);
-		const newTime = d.starts_at ? getBerlinTimeHHMM(d.starts_at) : locale === "de" ? "ohne Uhrzeit" : "no time given";
+		const oldTime = getLocalTimeHHMM(change.starts_at);
+		const newTime = d.starts_at ? getLocalTimeHHMM(d.starts_at) : locale === "de" ? "ohne Uhrzeit" : "no time given";
 		if (oldTime !== newTime) {
 			items.push({
 				field: "time",

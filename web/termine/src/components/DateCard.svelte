@@ -6,8 +6,8 @@ import { getEffectiveEndOn, safeHttpUrl, urlHost } from "../lib/calendar-logic.t
 import {
 	describeChange,
 	formatCategoryLabel,
-	formatDateTimeBerlin,
 	formatDateTimeRange,
+	formatLocalDateTime,
 	formatMultiDayUntil,
 	formatTagLabel,
 	formatVillageLabel,
@@ -86,7 +86,7 @@ const statusLabel = $derived(
 const staleText = $derived(
 	sourceInfo?.stale
 		? sourceInfo.last_good_reading
-			? fill(t.home.staleDateNote, { time: formatDateTimeBerlin(sourceInfo.last_good_reading, locale) })
+			? fill(t.home.staleDateNote, { time: formatLocalDateTime(sourceInfo.last_good_reading, locale) })
 			: t.home.staleDateUnknown
 		: null,
 );
