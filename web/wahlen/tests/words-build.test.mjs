@@ -21,6 +21,9 @@ import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { parse as parseToml } from "smol-toml";
+import { buildCopy } from "../src/copy/index.ts";
+import { parseWordsConfig } from "../src/lib/words.ts";
 import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 
 const CITY_WORDS_TOML = `
@@ -277,7 +280,7 @@ const DE_LEAKED_PATTERNS = [
 	{ name: "Gemeinde (except Gemeindewahl)", re: /\bGemeinde(?!wahl\b|wahlen\b)\w*/gi },
 	{ name: "Ortsteil", re: /Ortsteil\w*/gi },
 	{ name: "Dorf / Dörfer", re: /\b(?:Dorf|Dorfes|Dorfs|Dörfer|Dörfern)\b/gi },
-	{ name: "Mitglied / Mitglieder", re: /\bMitglied(?:er|ern|s|es)?\b/gi },
+	{ name: "Mitglied* (except declared Ratsmitglied*)", re: /(?<!Rats)Mitglied\w*/gi },
 ];
 
 const EN_LEAKED_PATTERNS = [
@@ -285,6 +288,7 @@ const EN_LEAKED_PATTERNS = [
 	{ name: "Gemeinde (except Gemeindewahl)", re: /\bGemeinde(?!wahl\b|wahlen\b)\w*/gi },
 	{ name: "Ortsteil", re: /Ortsteil\w*/gi },
 	{ name: "Dorf / Dörfer", re: /\b(?:Dorf|Dorfes|Dorfs|Dörfer|Dörfern)\b/gi },
+	{ name: "Mitglied* (except declared Ratsmitglied*)", re: /(?<!Rats)Mitglied\w*/gi },
 	{ name: "municipality / municipalities", re: /\bmunicipalit(?:y|ies)\b/gi },
 	{ name: "municipal", re: /\bmunicipal\b/gi },
 	{ name: "village / villages", re: /\bvillages?\b/gi },
@@ -680,6 +684,52 @@ test("M1: audit scanner catches planted attribute leaks, member leaks, and wrong
 	});
 	const c9 = scanReaderTexts("aktuell.json", jsonToReaderTexts(jsonSample), true);
 	assert.ok(c9.leaks.length > 0, "Expected planted word in JSON manifest to be caught");
+
+	// 10. L1: planted German Mitglied* compounds ("Mitgliederliste", "Mitgliedsseite") caught while declared "Ratsmitglieder" stays allowed
+	const c10a = scanReaderTexts("stadtrat/index.html", ["Amtliche Mitgliederliste auf rat.example"], false);
+	assert.ok(c10a.leaks.length > 0, "Expected Mitgliederliste compound leak to be caught");
+	const c10b = scanReaderTexts("stadtrat/index.html", ["amtliche Mitgliedsseite"], false);
+	assert.ok(c10b.leaks.length > 0, "Expected Mitgliedsseite compound leak to be caught");
+	const c10ok = scanReaderTexts("stadtrat/index.html", ["Alle Ratsmitglieder des Stadtrats"], false);
+	assert.deepEqual(c10ok.leaks, [], "Declared Ratsmitglieder must not trigger leak");
+});
+
+test("L1: every string in buildCopy(cityWords) (rendered or unrendered) has zero leaked default words and zero wrong articles", () => {
+	const cityWords = parseWordsConfig(parseToml(CITY_WORDS_TOML).words, "city.toml");
+	const built = buildCopy(cityWords);
+
+	const collectCopyStrings = (val, prefix) => {
+		const out = [];
+		if (typeof val === "string") {
+			out.push([prefix, val]);
+		} else if (Array.isArray(val)) {
+			for (const [i, item] of val.entries()) out.push(...collectCopyStrings(item, `${prefix}[${i}]`));
+		} else if (val && typeof val === "object") {
+			for (const [k, v] of Object.entries(val)) out.push(...collectCopyStrings(v, `${prefix}.${k}`));
+		}
+		return out;
+	};
+
+	const deStrings = collectCopyStrings(built.de, "copy.de");
+	const enStrings = collectCopyStrings(built.en, "copy.en");
+	assert.ok(deStrings.length > 500, `Expected >500 DE copy strings, got ${deStrings.length}`);
+	assert.ok(enStrings.length > 500, `Expected >500 EN copy strings, got ${enStrings.length}`);
+
+	const leaks = [];
+	const articleErrors = [];
+	for (const [key, text] of deStrings) {
+		const res = scanReaderTexts(key, [text.replaceAll("{municipality}", "Erlenhagen")], false);
+		leaks.push(...res.leaks);
+		articleErrors.push(...res.articleErrors);
+	}
+	for (const [key, text] of enStrings) {
+		const res = scanReaderTexts(key, [text.replaceAll("{municipality}", "Erlenhagen")], true);
+		leaks.push(...res.leaks);
+		articleErrors.push(...res.articleErrors);
+	}
+
+	assert.deepEqual(leaks, [], `Leaked default words in buildCopy(cityWords):\n${leaks.join("\n")}`);
+	assert.deepEqual(articleErrors, [], `Wrong German articles in buildCopy(cityWords):\n${articleErrors.join("\n")}`);
 });
 
 test("city instance with different grammatical genders builds cleanly with zero leaked default words and zero wrong articles", async () => {
