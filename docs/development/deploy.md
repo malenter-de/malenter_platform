@@ -259,9 +259,12 @@ appends the following blocks, each wrapped in `<IfModule>`:
 
 The elections portal (`web/wahlen/`) is deployed as a static site over verified
 FTPS by [.github/workflows/wahlen.yml](../../.github/workflows/wahlen.yml). Its
-origin (`[portals.wahlen].site`), imprint and privacy links come from
-`instances/<name>/instance.toml`, and its build reads one published data release
-(`wahlen-release.tar.gz`) rather than files checked into the repository.
+origin (`[portals.wahlen].site`), imprint and privacy links, and optional
+municipality terminology (`[words]`, documented in
+[elections-records.md](elections-records.md#portal-terminology-words-in-instancetoml))
+come from `instances/<name>/instance.toml`, and its build reads one published
+data release (`wahlen-release.tar.gz`) rather than files checked into the
+repository.
 
 ### 6.1 Make the data release
 

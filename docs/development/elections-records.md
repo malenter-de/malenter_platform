@@ -114,3 +114,83 @@ just elections-freeze --instance instances/<name> \
 
 Instances whose `sources.toml` declares no `archive = "<name>"` pass a single
 unnamed `--archive <folder>` instead.
+
+## Portal terminology (`[words]` in `instance.toml`)
+
+An instance may declare an optional `[words]` table in
+`instances/<name>/instance.toml` to replace the elections portal's default
+municipality, council, council-member and sub-area wording across all German
+and English pages, AI briefs, filenames, routes, redirects, sitemap entries and
+glossary anchors. Official election names (such as `Gemeindewahl`) come from
+the data and stay unchanged.
+
+When `[words]` — or any of its four concept tables — is omitted, the defaults
+defined in `web/wahlen/src/lib/words.ts` hold (`die Gemeinde`,
+`die Gemeindevertretung`, `das Mitglied`, `der Ortsteil`; English
+`municipality`, `municipal council`, `member`, `village`). Unknown keys,
+incomplete tables, invalid German articles (only `der`, `die`, `das`), invalid
+ASCII slugs (`a-z`, `0-9`, `-`), or slugs colliding with fixed election kinds,
+portal routes, brief filenames or glossary anchor IDs fail the portal build
+naming the file and key.
+
+| Concept table | Required `de` keys | Optional `de` keys | Required `en` keys | Optional `en` keys |
+|---|---|---|---|---|
+| `[words.municipality]` | `article`, `singular`, `genitive`, `dative`, `plural`, `slug` | `accusative` (defaults to `singular`) | `singular`, `plural`, `adjective` | — |
+| `[words.council]` | `article`, `singular`, `genitive`, `dative`, `plural`, `slug` | `accusative` (`singular`), `short` (`singular`) | `singular`, `plural`, `slug` | `short` (`singular`), `short_plural` (`plural`), `brief_slug` (derived non-colliding slug) |
+| `[words.member]` | `article`, `singular`, `genitive`, `dative`, `plural` | `accusative` (`singular`) | `singular`, `plural` | — |
+| `[words.part]` | `article`, `singular`, `genitive`, `dative`, `plural`, `dative_plural` | `accusative` (`singular`) | `singular`, `plural` | — |
+
+Example for a town with a `Stadtrat`:
+
+```toml
+[words.municipality.de]
+article = "die"
+singular = "Stadt"
+genitive = "Stadt"
+dative = "Stadt"
+plural = "Städte"
+slug = "stadt"
+
+[words.municipality.en]
+singular = "city"
+plural = "cities"
+adjective = "city"
+
+[words.council.de]
+article = "der"
+singular = "Stadtrat"
+genitive = "Stadtrats"
+dative = "Stadtrat"
+plural = "Stadträte"
+slug = "stadtrat"
+
+[words.council.en]
+singular = "city council"
+plural = "city councils"
+short = "city council"
+slug = "city-council"
+brief_slug = "city-council-seats"
+
+[words.member.de]
+article = "das"
+singular = "Ratsmitglied"
+genitive = "Ratsmitglieds"
+dative = "Ratsmitglied"
+plural = "Ratsmitglieder"
+
+[words.member.en]
+singular = "councillor"
+plural = "councillors"
+
+[words.part.de]
+article = "der"
+singular = "Stadtteil"
+genitive = "Stadtteils"
+dative = "Stadtteil"
+plural = "Stadtteile"
+dative_plural = "Stadtteilen"
+
+[words.part.en]
+singular = "district"
+plural = "districts"
+```

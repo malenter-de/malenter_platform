@@ -2,10 +2,11 @@
 // error messages), default words, and German article declensions.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { buildCopy } from "../src/copy/index.ts";
 import { adaptPackageTexts } from "../src/lib/package-text-words.ts";
@@ -604,4 +605,19 @@ test("H1: adaptPackageTexts adapts every package-shipped sentence and is a no-op
 	assert.ok(adapted.omitted.de.includes("im Ergebnis der Stadt oder eines Ortes"));
 	assert.ok(adapted.checkReason.de.includes("auf Ebene der Stadt"));
 	assert.ok(adapted.checkReason.en.includes("at city total only"));
+});
+
+test("L4: documented [words] TOML example in docs/development/elections-records.md validates", async () => {
+	const docPath = path.resolve(
+		path.dirname(fileURLToPath(import.meta.url)),
+		"../../../docs/development/elections-records.md",
+	);
+	const md = await readFile(docPath, "utf8");
+	const tomlBlocks = [...md.matchAll(/```toml\n([\s\S]*?)```/g)].map((m) => m[1]);
+	const wordsBlock = tomlBlocks.find((block) => block.includes("[words."));
+	assert.ok(wordsBlock, "Expected a fenced ```toml [words.*] example in docs/development/elections-records.md");
+	const parsed = parseToml(wordsBlock);
+	const words = parseWordsConfig(parsed.words, docPath);
+	assert.equal(words.de.council.slug, "stadtrat");
+	assert.equal(words.en.council.slug, "city-council");
 });
