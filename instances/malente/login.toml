@@ -2,6 +2,9 @@
 # sign in to. `just login-service up` brings Pocket ID to this state (docs/development/login-service.md).
 # Who holds a right is not said here but at the account, by an admin.
 
+# What the service calls itself, on its pages and in its mails.
+title = "Malente-Konto"
+
 [[rights]]
 name = "enter-dates"
 label = "Termine eintragen"

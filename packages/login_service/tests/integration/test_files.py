@@ -15,7 +15,7 @@ _FOLDER = _ROOT / "deploy/login"
 
 @pytest.mark.integration
 def test_the_example_settings_start_a_local_service() -> None:
-    settings = load_settings(_FOLDER / ".env.example", _ROOT)
+    settings = load_settings(_FOLDER / ".env.example", _ROOT, "Konto")
     assert settings.local_mail
     assert settings.secrets_dir.is_relative_to(_ROOT / "_workspace")
 

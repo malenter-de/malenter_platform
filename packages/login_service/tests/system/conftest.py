@@ -446,7 +446,6 @@ def running(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Running]:
     env_file = folder / "env"
     env_file.write_text(
         f"""LOGIN_URL=http://localhost:{public}
-LOGIN_NAME=Malente-Konto
 LOGIN_PUBLIC_BIND=127.0.0.1:{public}
 LOGIN_ADMIN_BIND=127.0.0.1:{admin_port}
 LOGIN_NO_PROXY=false
@@ -465,8 +464,16 @@ LOGIN_BACKUP_KEY={_gpg_key(folder / "gpg")}
     )
     instance = folder / "login.toml"
     instance.write_text(
-        (_ROOT / "instances/malente/login.toml").read_text(encoding="utf-8")
-        + f"""
+        f"""title = "Muster-Konto"
+
+[[rights]]
+name = "enter-dates"
+label = "Termine eintragen"
+
+[[rights]]
+name = "own-calendar"
+label = "Eigener Kalender"
+
 [[clients]]
 name = "test-app"
 label = "Test-Anwendung"
@@ -476,7 +483,7 @@ backchannel_logout = "http://app:9090/logout"
         encoding="utf-8",
     )
     environ = {**os.environ, "GNUPGHOME": str(folder / "gpg")}
-    settings = load_settings(env_file, _ROOT)
+    settings = load_settings(env_file, _ROOT, load_instance(instance).title)
     service = KeyKeeper(settings, _ROOT / "deploy/login/compose.yml", project, environ)
     try:
         assert service.up(load_instance(instance)) is None, "nobody is an admin yet"

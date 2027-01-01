@@ -10,7 +10,6 @@ from login_service.settings import SettingsError, load_instance, load_settings
 
 _LOCAL = {
     "LOGIN_URL": "http://localhost:8470",
-    "LOGIN_NAME": "Konto",
     "LOGIN_PUBLIC_BIND": "127.0.0.1:8470",
     "LOGIN_ADMIN_BIND": "127.0.0.1:8471",
     "LOGIN_NO_PROXY": "true",
@@ -40,10 +39,11 @@ def _file(folder: Path, values: dict[str, str]) -> Path:
 
 @pytest.mark.unit
 def test_local_settings(tmp_path: Path) -> None:
-    settings = load_settings(_file(tmp_path, _LOCAL), tmp_path)
+    settings = load_settings(_file(tmp_path, _LOCAL), tmp_path, "Konto")
     assert settings.admin_url == "http://127.0.0.1:8471"
     assert settings.secrets_dir == tmp_path / "secrets"
     assert settings.backup_key is None
+    assert settings.compose_env["LOGIN_NAME"] == "Konto"
     assert settings.compose_env["LOGIN_HTTPS"] == "false"
     assert settings.compose_env["LOGIN_REDIRECT_DOMAINS"] == "localhost:8470"
     assert settings.compose_env["LOGIN_ANUBIS_IP"] == "10.90.77.254"
@@ -51,7 +51,7 @@ def test_local_settings(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_public_settings(tmp_path: Path) -> None:
-    settings = load_settings(_file(tmp_path, _PUBLIC), tmp_path)
+    settings = load_settings(_file(tmp_path, _PUBLIC), tmp_path, "Konto")
     assert settings.compose_env["LOGIN_HTTPS"] == "true"
     assert not settings.local_mail
 
@@ -82,7 +82,7 @@ def test_public_settings_that_would_open_the_service_up(
     tmp_path: Path, change: dict[str, str], reason: str
 ) -> None:
     with pytest.raises(SettingsError, match=reason):
-        load_settings(_file(tmp_path, _PUBLIC | change), tmp_path)
+        load_settings(_file(tmp_path, _PUBLIC | change), tmp_path, "Konto")
 
 
 @pytest.mark.unit
@@ -90,7 +90,7 @@ def test_a_line_without_a_value_is_named(tmp_path: Path) -> None:
     path = tmp_path / "env"
     path.write_text("LOGIN_URL\n")
     with pytest.raises(SettingsError, match=":1: expected KEY=value"):
-        load_settings(path, tmp_path)
+        load_settings(path, tmp_path, "Konto")
 
 
 _CLIENT = """
@@ -108,8 +108,11 @@ def test_an_instance(tmp_path: Path) -> None:
     client = _CLIENT.format(
         callback="https://kalender.example.test/callback", logout="http://calendar:8000/logout"
     )
-    path.write_text('[[rights]]\nname = "enter-dates"\nlabel = "Termine"\n' + client)
+    path.write_text(
+        'title = "Konto"\n[[rights]]\nname = "enter-dates"\nlabel = "Termine"\n' + client
+    )
     instance = load_instance(path)
+    assert instance.title == "Konto"
     assert [right.name for right in instance.rights] == ["enter-dates"]
     assert instance.clients[0].backchannel_logout == "http://calendar:8000/logout"
 
@@ -130,8 +133,17 @@ def test_an_instance(tmp_path: Path) -> None:
 )
 def test_an_instance_that_is_refused(tmp_path: Path, text: str, reason: str) -> None:
     path = tmp_path / "login.toml"
-    path.write_text(text)
+    path.write_text('title = "Konto"\n' + text)
     with pytest.raises(SettingsError, match=reason):
+        load_instance(path)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("text", ["", 'title = " "', "title = 3"])
+def test_an_instance_needs_a_title(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "login.toml"
+    path.write_text(text)
+    with pytest.raises(SettingsError, match="title must be text"):
         load_instance(path)
 
 
@@ -139,4 +151,4 @@ def test_an_instance_that_is_refused(tmp_path: Path, text: str, reason: str) -> 
 def test_without_a_proxy_only_this_machine_reaches_the_public_door(tmp_path: Path) -> None:
     values = _LOCAL | {"LOGIN_PUBLIC_BIND": "192.168.1.5:8470"}
     with pytest.raises(SettingsError, match="is loopback"):
-        load_settings(_file(tmp_path, values), tmp_path)
+        load_settings(_file(tmp_path, values), tmp_path, "Konto")

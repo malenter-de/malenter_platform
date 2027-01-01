@@ -17,7 +17,6 @@ _TAILNET = tuple(map(ipaddress.ip_network, ("100.64.0.0/10", "fd7a:115c:a1e0::/4
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _PASSED_ON = (
     "LOGIN_URL",
-    "LOGIN_NAME",
     "LOGIN_PUBLIC_BIND",
     "LOGIN_ADMIN_BIND",
     "LOGIN_NO_PROXY",
@@ -73,6 +72,7 @@ class Client:
 class Instance:
     """The state the login service is brought to."""
 
+    title: str
     rights: tuple[Right, ...]
     clients: tuple[Client, ...]
 
@@ -133,12 +133,13 @@ def _check_doors(admin: str, public: str, *, no_proxy: bool) -> None:
         raise SettingsError(f"without a reverse proxy LOGIN_PUBLIC_BIND is loopback: {public!r}")
 
 
-def load_settings(path: Path, root: Path) -> Settings:
+def load_settings(path: Path, root: Path, title: str) -> Settings:
     """Reads a host's settings and refuses those that would open the service up.
 
     Args:
         path: the settings file, `KEY=value` a line.
         root: the folder relative paths start from.
+        title: what the service calls itself, from the instance.
     """
     values = read_env_file(path)
     required = (*_PASSED_ON, "LOGIN_SECRETS_DIR", "LOGIN_BACKUP_DIR")
@@ -169,6 +170,7 @@ def load_settings(path: Path, root: Path) -> Settings:
     compose_env = {key: values[key] for key in _PASSED_ON}
     compose_env |= {
         "LOGIN_URL": url,
+        "LOGIN_NAME": title,
         "LOGIN_HTTPS": "true" if url.startswith("https://") else "false",
         "LOGIN_ANUBIS_IP": str(subnet[-2]),
         "LOGIN_REAL_IP_HEADER": "" if no_proxy else "X-Forwarded-For",
@@ -201,10 +203,13 @@ def _entry(table: Mapping[str, Any], keys: tuple[str, ...], where: str) -> dict[
 
 
 def load_instance(path: Path) -> Instance:
-    """Reads the rights and applications an instance declares."""
+    """Reads the title, rights and applications an instance declares."""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    if unknown := set(data) - {"rights", "clients"}:
+    if unknown := set(data) - {"title", "rights", "clients"}:
         raise SettingsError(f"{path}: unknown {', '.join(sorted(unknown))}")
+    title = data.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise SettingsError(f"{path}: title must be text")
     rights = tuple(
         Right(**_entry(table, ("name", "label"), f"{path}: right {number}"))
         for number, table in enumerate(data.get("rights", []), start=1)
@@ -227,4 +232,4 @@ def load_instance(path: Path) -> Instance:
     ):
         if len(set(names)) != len(names):
             raise SettingsError(f"{path}: a {kind} is declared twice")
-    return Instance(rights=rights, clients=clients)
+    return Instance(title=title, rights=rights, clients=clients)

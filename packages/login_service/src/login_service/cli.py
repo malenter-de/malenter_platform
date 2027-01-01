@@ -12,7 +12,7 @@ from pathlib import Path
 
 from login_service.pocket_id import Admin, PocketIdError
 from login_service.service import Service, ServiceError
-from login_service.settings import SettingsError, load_instance, load_settings
+from login_service.settings import Instance, SettingsError, load_instance, load_settings
 
 _FOLDER = Path("deploy/login")
 _PROJECT = "malenter-login"
@@ -20,7 +20,7 @@ _PROJECT = "malenter-login"
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="just login-service", description=__doc__)
-    parser.add_argument("--instance", type=Path, default=Path("instances/malente"))
+    parser.add_argument("--instance", type=Path, required=True, help="its folder")
     steps = parser.add_subparsers(dest="step", required=True)
     steps.add_parser("up", help="start it, in the state the instance declares")
     admin = steps.add_parser("admin", help="create an admin, start everything, print their link")
@@ -36,8 +36,8 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _up(service: Service, instance: Path, admin: Admin | None = None) -> int:
-    report = service.up(load_instance(instance / "login.toml"), admin)
+def _up(service: Service, instance: Instance, admin: Admin | None = None) -> int:
+    report = service.up(instance, admin)
     if report is None:
         print("There is no admin yet, so the public door stays shut. Create one:")
         print("  just login-service admin <username> <mail address> <first name> <last name>")
@@ -65,15 +65,16 @@ def _run(args: argparse.Namespace) -> int:
     env_file = _FOLDER / ".env"
     if not env_file.exists():
         env_file = _FOLDER / ".env.example"
-    settings = load_settings(env_file, root)
+    instance = load_instance(args.instance / "login.toml")
+    settings = load_settings(env_file, root, instance.title)
     service = Service(settings, root / _FOLDER / "compose.yml", _PROJECT, dict(os.environ))
     match args.step:
         case "up":
-            return _up(service, args.instance)
+            return _up(service, instance)
         case "admin":
             _up(
                 service,
-                args.instance,
+                instance,
                 Admin(args.username, args.email, args.first_name, args.last_name),
             )
             _print_link(service, args.username)

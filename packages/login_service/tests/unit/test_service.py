@@ -14,6 +14,7 @@ from login_service.service import Service, ServiceError
 from login_service.settings import Client, Instance, Right, Settings
 
 _INSTANCE = Instance(
+    title="Konto",
     rights=(Right("enter-dates", "Termine eintragen"),),
     clients=(Client("calendar", "Kalender", "https://k.example.test/c", "http://calendar:1/l"),),
 )

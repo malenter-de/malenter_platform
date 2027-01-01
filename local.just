@@ -328,7 +328,10 @@ test-db:
 [group('login')]
 [positional-arguments]
 login-service *args:
-    @uv run --locked python -m login_service "$@"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    instance_dir="$(bash scripts/resolve-instance.sh)"
+    exec uv run --locked python -m login_service --instance "$instance_dir" "$@"
 
 # Its security tests, each file against a throwaway service of its own (Podman, about a minute)
 [group('login')]
