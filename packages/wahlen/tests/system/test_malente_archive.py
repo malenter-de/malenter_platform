@@ -554,3 +554,4 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
     assert cdu_25["comparison"]["points"] == 5.0
     small_25 = [o for o in lead_25["options"] if (o["share_percent"] or 0.0) < 5.0]
     assert small_25 and all(o["folded"] is True for o in small_25)
+    _hist.assert_malente_election_note_kinds(base)

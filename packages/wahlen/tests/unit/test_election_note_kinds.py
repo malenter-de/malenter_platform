@@ -353,3 +353,41 @@ def test_db_readback_preserves_declared_provenance_note_kind(
             "en": "Read from the printed report.",
         }
     ]
+
+
+def test_election_note_requires_explicit_kind_and_all_note_constants_declare_expected_kinds() -> (
+    None
+):
+    """``ElectionNote`` has no silent default ``kind``, and every note constant declares its kind."""
+    from wahlen import _anomaly_texts
+    from wahlen.model import ElectionNote
+    from wahlen.prepare import READER_NOTE_VALID_DERIVED_FROM_OPTIONS
+
+    # Code constructing ElectionNote must pass kind explicitly (no silent default).
+    with pytest.raises(TypeError):
+        ElectionNote(de="Hinweis.", en="Note.")  # type: ignore[missing-argument]
+
+    expected_anomaly_kinds: dict[str, str] = {
+        "READER_NOTE_POSTAL_EXCEEDS_CARDS": "reading",
+        "READER_NOTE_UNLINKED_POSTAL": "reading",
+        "READER_NOTE_OTHER_MUNICIPALITY_POSTAL": "reading",
+        "READER_NOTE_COLLECTS_OTHER_POSTAL": "reading",
+        "READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW": "reading",
+        "READER_NOTE_MIXED_ELECTION_KINDS": "provenance",
+        "READER_NOTE_POSTAL_IN_BALLOT_BOX": "reading",
+        "READER_NOTE_AREA_KEY_MISMATCH": "reading",
+        "READER_NOTE_UNSTATED_POSTAL_MODE": "reading",
+        "READER_NOTE_INCLUDED_WITH_POSTAL": "reading",
+        "READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL": "reading",
+    }
+    actual_names = {name for name in vars(_anomaly_texts) if name.startswith("READER_NOTE_")}
+    assert actual_names == set(expected_anomaly_kinds), (
+        f"Uncovered or removed anomaly note constant: {actual_names ^ set(expected_anomaly_kinds)}"
+    )
+    for name, expected_kind in expected_anomaly_kinds.items():
+        note = getattr(_anomaly_texts, name)
+        assert isinstance(note, ElectionNote), f"{name} must be ElectionNote"
+        assert note.kind == expected_kind, f"{name}: expected {expected_kind!r}, got {note.kind!r}"
+
+    assert isinstance(READER_NOTE_VALID_DERIVED_FROM_OPTIONS, ElectionNote)
+    assert READER_NOTE_VALID_DERIVED_FROM_OPTIONS.kind == "valid_votes_summed"

@@ -189,3 +189,61 @@ def assert_historical_report_elections(base: Path) -> None:
         ref_src = next(s for s in eu_h["sources"] if s["role"] == "reference")
         assert prim_src["channel"] == "transcribed", slug
         assert ref_src["channel"] == "official", slug
+
+
+EXPECTED_MALENTE_NOTE_KINDS: dict[str, tuple[str, ...]] = {
+    "buergermeisterwahl-2016": ("reading", "valid_votes_summed"),
+    "buergermeisterwahl-2022": ("reading",),
+    "bundestagswahl-1972": ("provenance",),
+    "bundestagswahl-1976": ("provenance",),
+    "bundestagswahl-1980": ("provenance",),
+    "bundestagswahl-1983": ("provenance",),
+    "bundestagswahl-1987": ("provenance",),
+    "bundestagswahl-1990": ("provenance",),
+    "bundestagswahl-1994": ("provenance",),
+    "bundestagswahl-1998": ("provenance",),
+    "europawahl-1984": ("provenance",),
+    "europawahl-1989": ("provenance",),
+    "europawahl-1994": ("provenance",),
+    "europawahl-1999": ("provenance",),
+    "europawahl-2004": ("provenance",),
+    "gemeindewahl-1974": ("provenance",),
+    "gemeindewahl-1978": ("provenance",),
+    "gemeindewahl-1982": ("provenance",),
+    "gemeindewahl-1986": ("provenance",),
+    "gemeindewahl-1990": ("provenance",),
+    "gemeindewahl-1994": ("provenance",),
+    "gemeindewahl-1998": ("provenance",),
+    "kreiswahl-1974": ("reading",),
+    "kreiswahl-1978": ("reading",),
+    "kreiswahl-1982": ("reading",),
+    "kreiswahl-1986": ("reading",),
+    "kreiswahl-1990": ("reading",),
+    "kreiswahl-1994": ("reading",),
+    "kreiswahl-1998": ("reading",),
+    "kreiswahl-2003": ("reading",),
+    "kreiswahl-2008": ("reading",),
+    "kreiswahl-2013": ("reading",),
+    "kreiswahl-2018": ("reading",),
+    "kreiswahl-2023": ("reading",),
+    "landtagswahl-1954": ("reading", "provenance"),
+    "landtagswahl-1979": ("reading", "provenance"),
+    "landtagswahl-1983": ("reading", "provenance"),
+    "landtagswahl-1987": ("reading", "provenance"),
+    "landtagswahl-1988": ("reading", "provenance"),
+    "landtagswahl-1992": ("reading", "provenance"),
+    "landtagswahl-1996": ("reading", "reading"),
+    "landtagswahl-2000": ("reading",),
+    "landtagswahl-2012": ("reading",),
+}
+
+
+def assert_malente_election_note_kinds(base: Path) -> None:
+    """Assert the exact note ``kind`` tuple for every published Malente election."""
+    actual: dict[str, tuple[str, ...]] = {}
+    for path in sorted((base / "elections").glob("*.json")):
+        detail = json.loads(path.read_text(encoding="utf-8"))
+        notes = detail.get("notes", [])
+        if notes:
+            actual[path.stem] = tuple(n["kind"] for n in notes)
+    assert actual == EXPECTED_MALENTE_NOTE_KINDS
