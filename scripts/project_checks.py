@@ -4599,13 +4599,22 @@ def find_component_import_violations(
     *,
     allowed_exceptions: Mapping[str, str] = ALLOWED_COMPONENT_IMPORT_EXCEPTIONS,
 ) -> list[str]:
-    """Refuse API-type and dataset-module imports in ``web/haushalt/src/components/``, ``statement.ts`` and neutral helpers.
+    """Refuse API-type and dataset-module imports in portal components, views, and neutral helpers.
 
-    Components may import only ``src/lib/statement.ts``, pure neutral helpers
-    (``text``, ``label-rows``, ``colours``, ``licences``, ``search-core``,
-    ``i18n/locales``), shared styles, standard external packages (such as
-    ``d3-scale`` or ``d3-shape``), and other components. ``src/lib/statement.ts``
-    and every allowed neutral helper may import only pure neutral helpers.
+    In ``web/haushalt`` and ``web/_shared``, components may import only
+    ``src/lib/statement.ts``, pure neutral helpers (``text``, ``label-rows``,
+    ``colours``, ``licences``, ``search-core``, ``i18n/locales``), shared
+    styles, standard external packages (such as ``d3-scale`` or ``d3-shape``),
+    and other components; ``src/lib/statement.ts`` and every allowed neutral
+    helper may import only pure neutral helpers.
+
+    In ``web/wahlen``, components, views and layouts may not import from
+    ``src/lib/api/*``, and ``src/lib/*`` modules outside ``src/lib/api/`` may
+    not re-export contract types directly or via two-step named re-export /
+    plain type alias (``export type Alias = T;``). This text-based guard does
+    not inspect indexed access (``T["field"]``), ``interface ... extends T``,
+    namespace type imports (``import type * as NS``), or wrapped utility types
+    (such as ``Readonly<T>``).
     """
     violations: list[str] = []
     for rel_path, reason in allowed_exceptions.items():
@@ -4751,7 +4760,11 @@ def find_component_import_violations(
                     violations.extend(file_violations)
 
     # Guard against smuggling generated contract types into views/components via
-    # re-exports inside web/wahlen/src/lib/ (outside src/lib/api/).
+    # direct re-exports, two-step named re-exports, or plain type aliases inside
+    # web/wahlen/src/lib/ (outside src/lib/api/). Known limits of this regex
+    # scan: it does not see indexed access (T["field"]), interface extends,
+    # namespace imports (`import type * as`), or wrapped utility types
+    # (e.g. `Readonly<T>`).
     wahlen_lib_dir = root / _WAHLEN_LIB_DIR
     if wahlen_lib_dir.is_dir():
         for file_path in sorted(wahlen_lib_dir.rglob("*")):
@@ -4829,10 +4842,20 @@ def find_component_import_violations(
 
 
 def check_component_imports() -> None:
-    """Gate stage refusing API-type and dataset-module imports in portal components and views."""
+    """Gate stage refusing API-type and dataset-module imports in portal components and views.
+
+    In ``web/wahlen``, blocks direct ``src/lib/api/*`` imports in components,
+    views and layouts as well as direct, two-step named, and plain-alias
+    re-exports from ``src/lib/*``; does not see indexed access, ``extends``,
+    ``import type * as``, or wrapped utility types.
+    """
     violations = find_component_import_violations(PROJECT_ROOT)
     if violations:
         print("forbidden dataset or API contract imports found in portal components/views:")
+        print(
+            "  (note: web/wahlen re-export guard checks direct, two-step named, and plain-alias "
+            "re-exports; it does not see indexed access, extends, `import type * as`, or wrapped utility types)"
+        )
         for violation in violations:
             print(f"  {violation}")
         sys.exit(1)
