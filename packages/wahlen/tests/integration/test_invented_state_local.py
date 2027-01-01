@@ -304,6 +304,7 @@ def _write_state_and_local_archives(
 
 def test_invented_municipality_all_kinds_named_archives_and_wrong_second_source(
     tmp_path: Path,
+    empty_catalogue: Path,
     wahlen_validator: ContractValidator,
     capsys: pytest.CaptureFixture[str],
     helpers: Any,
@@ -421,6 +422,8 @@ role = "primary"
     )
 
     archive_args = [
+        "--catalogue",
+        str(empty_catalogue),
         "--archive",
         f"federal={federal_archive}",
         "--archive",

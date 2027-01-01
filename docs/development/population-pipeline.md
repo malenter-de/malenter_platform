@@ -24,6 +24,7 @@ Loading, registering and releasing population figures for an instance
 | Section / key | Required | Meaning |
 |---|---|---|
 | `[area]` `ars`, `name`, `level` | yes | 12-digit regional key (ARS), official name, and area level (`municipality`). |
+| `[[area.former_keys]]` `ars`, `valid_to`, `valid_from`, `evidence`, `evidence_en` | no | Optional former 12-digit regional keys of the same municipality (`valid_to` required, `valid_from` optional, non-empty `evidence` and `evidence_en`, contiguous without overlaps or gaps); used by elections via `malenter.instance.ars_on_date`, while population continues reading `[area].ars`. A merger of several municipalities needs several keys at once and a declared sum, and is refused, not guessed. |
 | `[datasets.bevoelkerung]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title and description in the portal's language, SPDX licence identifier (e.g. `DL-DE-BY-2.0`), and cadence (`yearly`). |
 | `[project]` `name` | no | Attribution name credited beside the publisher in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 

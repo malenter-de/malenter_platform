@@ -3,6 +3,10 @@ description: >-
   One released election or direct vote for a municipality, with coverage,
   result status, comparison predecessor and primary source reference.
 primary_key: [release_id, ars, slug]
+foreign_keys:
+  - columns: [release_id, ars, runs_after_slug]
+    references: published.wahlen_election
+    ref_columns: [release_id, ars, slug]
 columns:
   - name: release_id
     type: integer
@@ -59,3 +63,19 @@ columns:
     type: text
     nullable: true
     description: Optional reader-facing English note on this election; null when none applies.
+  - name: places_unresolved_reason_de
+    type: text
+    nullable: true
+    description: German reason why polling districts of this election cannot be assigned to places; null when places are resolved, no polling districts exist, or for releases written before migration 0046.
+  - name: places_unresolved_reason_en
+    type: text
+    nullable: true
+    description: English reason why polling districts of this election cannot be assigned to places; null when places are resolved, no polling districts exist, or for releases written before migration 0046.
+  - name: references_reason_de
+    type: text
+    nullable: true
+    description: German explanation why no larger-area reference result is shown for this election; null when reference results exist or for releases written before migration 0046.
+  - name: references_reason_en
+    type: text
+    nullable: true
+    description: English explanation why no larger-area reference result is shown for this election; null when reference results exist or for releases written before migration 0046.

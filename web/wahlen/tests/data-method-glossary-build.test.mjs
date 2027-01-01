@@ -190,7 +190,18 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 		}
 	}
 
-	// H1: Every portal URL printed in /llms.txt and /en/llms.txt must resolve to a real file in dist/ (zero skips).
+	// H1: Every portal URL printed in /llms.txt and /en/llms.txt must resolve to a real file in dist/ (zero skips,
+	// resolving /daten/wahlen/aktuell/ through the built .htaccess internal rewrite rule).
+	const htaccess = await readFile(path.join(distDir, ".htaccess"), "utf8");
+	const latestMatch = htaccess.match(
+		/^[\t ]*RewriteRule\s+\^daten\/wahlen\/aktuell\/\(\.\+\)\$\s+(\/daten\/wahlen\/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[E=latest:1,L\]$/m,
+	);
+	assert.ok(latestMatch, "Missing /daten/wahlen/aktuell/ rewrite in dist/.htaccess");
+	const resolveLlmsTarget = (urlPath) =>
+		urlPath.startsWith("/daten/wahlen/aktuell/")
+			? resolveDistTarget(distDir, `${latestMatch[1]}${urlPath.slice("/daten/wahlen/aktuell/".length)}`)
+			: resolveDistTarget(distDir, urlPath);
+
 	for (const rel of ["llms.txt", "en/llms.txt"]) {
 		const text = await readFile(path.join(distDir, rel), "utf8");
 		assert.ok(text.startsWith("# "), `${rel}: must start with markdown heading`);
@@ -200,7 +211,7 @@ test("fixture build emits /daten/, /methode/, /glossar/, /llms.txt, /en/llms.txt
 		assert.ok(portalUrls.length >= 15, `${rel}: expected >= 15 portal URLs, got ${portalUrls.length}`);
 		for (const urlPath of portalUrls) {
 			assert.equal(
-				await fileExists(resolveDistTarget(distDir, urlPath)),
+				await fileExists(resolveLlmsTarget(urlPath)),
 				true,
 				`${rel}: printed URL ${urlPath} does not exist in dist/`,
 			);
@@ -247,17 +258,21 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 		// Inject reader-facing notes using the real prepare.py READER_NOTE_VALID_DERIVED_FROM_OPTIONS prose (L4).
 		const preparePy = await readFile(path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/prepare.py"), "utf8");
 		const noteBlock =
-			preparePy.match(/READER_NOTE_VALID_DERIVED_FROM_OPTIONS\s*=\s*BilingualText\(([\s\S]*?)\)/)?.[1] ?? "";
+			preparePy.match(/READER_NOTE_VALID_DERIVED_FROM_OPTIONS\s*=\s*ElectionNote\(([\s\S]*?)\)/)?.[1] ?? "";
 		const realValidNote = {
+			kind: noteBlock.match(/kind="([^"]+)"/)?.[1] ?? "",
 			de: noteBlock.match(/de="([^"]+)"/)?.[1] ?? "",
 			en: noteBlock.match(/en="([^"]+)"/)?.[1] ?? "",
 		};
-		assert.ok(realValidNote.de.length > 0 && realValidNote.en.length > 0);
+		assert.ok(
+			realValidNote.de.length > 0 && realValidNote.en.length > 0 && realValidNote.kind === "valid_votes_summed",
+		);
 		const electionJsonPath = path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
 		const electionDetail = JSON.parse(await readFile(electionJsonPath, "utf8"));
 		electionDetail.notes = [
 			realValidNote,
 			{
+				kind: "reading",
 				de: "Die Sitze gelten für den gesamten Kreistag, nicht nur für Erlenhagen.",
 				en: "Seats are for the whole county council, not just Erlenhagen.",
 			},
@@ -267,6 +282,7 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 		electionDetail.result[0].options[0].comparison = {
 			with: null,
 			points: null,
+			previous_share_percent: null,
 			votes: null,
 			reason: {
 				de: "Kein Vergleich ausgewiesen: vorherige Stichwahl hatte eine andere Zählgrundlage.",
@@ -374,7 +390,17 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			}
 		}
 
-		// llms.txt & en/llms.txt list every staged file and every printed portal URL exists on disk (H1).
+		// llms.txt & en/llms.txt list every staged file and every printed portal URL exists on disk (H1,
+		// resolving /daten/wahlen/aktuell/ via the built .htaccess internal rewrite rule).
+		const popHtaccess = await readFile(path.join(outDir, ".htaccess"), "utf8");
+		const popLatest = popHtaccess.match(
+			/^[\t ]*RewriteRule\s+\^daten\/wahlen\/aktuell\/\(\.\+\)\$\s+(\/daten\/wahlen\/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[E=latest:1,L\]$/m,
+		);
+		assert.ok(popLatest, "Missing /daten/wahlen/aktuell/ rewrite in populated dist/.htaccess");
+		const resolvePopTarget = (urlPath) =>
+			urlPath.startsWith("/daten/wahlen/aktuell/")
+				? resolveDistTarget(outDir, `${popLatest[1]}${urlPath.slice("/daten/wahlen/aktuell/".length)}`)
+				: resolveDistTarget(outDir, urlPath);
 		for (const rel of ["llms.txt", "en/llms.txt"]) {
 			const text = await readFile(path.join(outDir, rel), "utf8");
 			for (const [name] of [...syntheticFiles, ["manifest.json", ""]]) {
@@ -383,7 +409,7 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			}
 			for (const urlPath of extractPortalUrlPaths(text)) {
 				assert.equal(
-					await fileExists(resolveDistTarget(outDir, urlPath)),
+					await fileExists(resolvePopTarget(urlPath)),
 					true,
 					`${rel}: printed URL ${urlPath} does not exist in populated dist/`,
 				);
@@ -398,15 +424,15 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 			["en/election/gemeindewahl-2023/index.html", "whole county council"],
 		]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
-			assert.match(html, /data-election-notes/, `${rel}: missing data-election-notes`);
+			assert.equal(html.match(/data-election-note(?=[ >])/g)?.length, 1, `${rel}: one note sentence in sight`);
 			assert.ok(html.includes(expectedNoteFragment), `${rel}: missing note "${expectedNoteFragment}"`);
 			assert.match(html, /data-valid-derived/, `${rel}: summed turnout.valid must carry data-valid-derived`);
 		}
 
-		// M1: Turnout page (/wahlbeteiligung/ and /en/turnout/) and its CSV must mark summed valid votes too.
+		// M1: Turnout page (/verlauf/wahlbeteiligung/ and /en/history/turnout/) and its CSV must mark summed valid votes too.
 		for (const [rel, expectedMark] of [
-			["wahlbeteiligung/index.html", "aus den Wahlvorschlägen aufsummiert"],
-			["en/turnout/index.html", "summed from reported options"],
+			["verlauf/wahlbeteiligung/index.html", "aus den Wahlvorschlägen aufsummiert"],
+			["en/history/turnout/index.html", "summed from reported options"],
 		]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
 			const rowHtml = html.match(/<tr[^>]*data-turnout-row="gemeindewahl-2023"[^>]*>[\s\S]*?<\/tr>/)?.[0] ?? "";
@@ -464,13 +490,12 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 
 		for (const rel of ["ort/oberdorf/index.html", "en/place/oberdorf/index.html"]) {
 			const html = await readFile(path.join(outDir, rel), "utf8");
-			const breaksPanel = html.match(/<div[^>]*data-chart-breaks[^>]*>[\s\S]*?<\/div>/)?.[0] ?? "";
-			assert.ok(breaksPanel.length > 0, `${rel}: missing data-chart-breaks`);
-			assert.match(breaksPanel, /data-term="bruch-zeitreihe"/, `${rel}: LineChart breaks heading must link term`);
+			const breaksPanel = html.match(/<details[^>]*data-yp-gaps-fold[^>]*>[\s\S]*?<\/details>/)?.[0] ?? "";
+			assert.ok(breaksPanel.length > 0, `${rel}: missing data-yp-gaps-fold`);
 			assert.match(
 				breaksPanel,
 				/data-term="zaehlgrundlage"/,
-				`${rel}: LineChart break reason must link counting basis`,
+				`${rel}: YearsPicture break reason must link counting basis`,
 			);
 			assert.match(html, /data-term="briefwahl"/, `${rel}: place page must link postal votes on first use`);
 		}

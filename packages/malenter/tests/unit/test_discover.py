@@ -689,7 +689,13 @@ def test_every_instance_source_is_covered_by_weekly_watch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every instances/*/sources/*.toml is valid for discovery and watch-sources.sh covers all."""
-    source_files = sorted((REPO_ROOT / "instances").glob("*/sources/*.toml"))
+    source_files = sorted(
+        [
+            *(REPO_ROOT / "instances").glob("*/sources/*.toml"),
+            *(REPO_ROOT / "packages").glob("*/src/*/data/catalogue/country/publishers/*.toml"),
+            *(REPO_ROOT / "packages").glob("*/src/*/data/catalogue/states/*/publishers/*.toml"),
+        ]
+    )
     assert source_files, "expected at least one source TOML under instances/*/sources/"
 
     for toml_path in source_files:
@@ -1034,7 +1040,11 @@ def test_watch_sources_script_passes_every_real_instance_toml_to_discover(
     )
     expected = sorted(
         p.relative_to(REPO_ROOT).as_posix()
-        for p in (REPO_ROOT / "instances").glob("*/sources/*.toml")
+        for p in [
+            *(REPO_ROOT / "instances").glob("*/sources/*.toml"),
+            *(REPO_ROOT / "packages").glob("*/src/*/data/catalogue/country/publishers/*.toml"),
+            *(REPO_ROOT / "packages").glob("*/src/*/data/catalogue/states/*/publishers/*.toml"),
+        ]
     )
     assert seen == expected
 

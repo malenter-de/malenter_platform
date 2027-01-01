@@ -2,317 +2,360 @@
 
 Every election file passes :func:`malenter.intake.preflight_file` in the parent
 and deep structural inspection inside ``bwrap`` before any reader in
-``election_files`` opens it. Coded ``wahlen-sh.de`` CSV downloads read their
-companion ``.xlsx`` workbook in a separate sandbox first and hand the validated
-:class:`CompanionMap` to the CSV sandbox as plain JSON data, keeping every
-sandbox invocation strictly single-file.
+``election_files`` opens it. Reader selection, accepted file kinds, companion
+handling, options and area-totaling capabilities come strictly from
+:mod:`election_files.registry`; no suffix or content rule lives here.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from election_files.area_totals import AreaTotals
-from election_files.reading import ElectionFileError, Reading
-from election_files.wahlen_sh_companion import CompanionMap
-from malenter._sandbox_codec import to_json_data
-from malenter.intake import IntakeException, preflight_file
+from election_files.reading import ElectionFileError, Reading, ensure_format_in_error
+from election_files.registry import FormatSpec, formats_for_file_kind, get_format
+from malenter.intake import (
+    IntakeException,
+    IntakeKindMismatchError,
+    IntakeResult,
+    preflight_file,
+)
 from malenter.sandbox import DEFAULT_LIMITS, SandboxLimits, run_reader_in_sandbox
 
-# Unkeyed whole-country Bundeswahlleiterin ZIPs hold ~95,000 units and serialize
-# to up to ~524 MiB of typed JSON (~3.6 GiB RSS for btw21_wbz.zip). Keyed reads
-# (including ``wahlen freeze``) and all non-federal files stay on DEFAULT_LIMITS.
-_UNKEYED_FEDERAL_LIMITS = SandboxLimits(
+# Unkeyed whole-country polling-district archives hold ~95,000 units and
+# serialize to up to ~524 MiB of typed JSON. Keyed reads and all other formats
+# stay on DEFAULT_LIMITS.
+_UNKEYED_LARGE_LIMITS = SandboxLimits(
     memory_bytes=6 * 1024 * 1024 * 1024,
     max_output_bytes=768 * 1024 * 1024,
 )
 
 
-def read_federal_zip_sandboxed(
+def validate_source_file_kind(
     path: Path,
     *,
-    key: str | None = None,
-    publisher_url: str | None = None,
-    max_member_bytes: int | None = None,
+    format_name: str,
+    allowed_kinds: Sequence[str],
     intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
+) -> IntakeResult:
+    """Verify ``path`` against ``allowed_kinds`` via ``malenter.intake`` without suffix rules."""
+    try:
+        return preflight_file(path, kind=allowed_kinds, exceptions=intake_exceptions)
+    except IntakeKindMismatchError as exc:
+        raise ElectionFileError(
+            f"Declared format {format_name!r} does not fit {path.name!r}: {exc}"
+        ) from exc
+
+
+def _select_kwargs(
+    allowed: frozenset[str],
+    available: Mapping[str, Any],
+) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for opt in sorted(allowed):
+        if opt not in available:
+            continue
+        val = available[opt]
+        # Preserve explicit None for options whose default is None, while omitting
+        # options with non-None defaults (max_member_bytes, area_key) when None.
+        if opt in ("max_member_bytes", "area_key") and val is None:
+            continue
+        out[opt] = val
+    return out
+
+
+def _read_companion_for_spec(
+    spec: FormatSpec,
+    path: Path,
+    companion: Path | None,
+    *,
+    max_member_bytes: int | None,
+    intake_exceptions: Sequence[IntakeException],
+    limits: SandboxLimits,
+) -> dict[str, Any]:
+    if not spec.needs_companion:
+        if companion is not None:
+            raise ElectionFileError(
+                f"Format {spec.name!r} ({path.name}) does not accept a companion file"
+            )
+        return {}
+    if companion is None:
+        raise ElectionFileError(
+            f"Format {spec.name!r} ({path.name}) requires a companion file (--companion)"
+        )
+    assert spec.companion_kind is not None
+    assert spec.companion_reader is not None
+    assert spec.companion_option is not None
+    validate_source_file_kind(
+        companion,
+        format_name=spec.name,
+        allowed_kinds=(spec.companion_kind,),
+        intake_exceptions=intake_exceptions,
+    )
+    comp_kwargs = _select_kwargs(
+        spec.companion_options,
+        {"max_member_bytes": max_member_bytes},
+    )
+    try:
+        companion_data = run_reader_in_sandbox(
+            companion,
+            spec.companion_reader,
+            dict[str, Any],
+            kind=spec.companion_kind,
+            kwargs=comp_kwargs,
+            exceptions=intake_exceptions,
+            error_types=(ElectionFileError,),
+            limits=limits,
+            extra_ro_binds=spec.extra_ro_binds,
+        )
+    except ElectionFileError as exc:
+        wrapped = ensure_format_in_error(exc, format_name=spec.name, filename=path.name)
+        if wrapped is exc:
+            raise
+        raise wrapped from exc
+    return {spec.companion_option: companion_data}
+
+
+def _read_with_spec(
+    path: Path,
+    spec: FormatSpec,
+    *,
+    intake_kind: str,
+    key: str | None,
+    area_name: str | None,
+    companion: Path | None,
+    publisher_url: str | None,
+    max_member_bytes: int | None,
+    state_prefix: str | None,
+    member: str | None,
+    area_key: str | None,
+    encoding: str | None,
+    expected_report_sha256: str | None,
+    expected_report_filename: str | None,
+    intake_exceptions: Sequence[IntakeException],
+    limits: SandboxLimits | None,
 ) -> Reading:
-    """Read one Bundeswahlleiterin ZIP archive inside ``malenter.sandbox``."""
-    kwargs: dict[str, Any] = {
-        "key": key,
-        "publisher_url": publisher_url,
-    }
-    if max_member_bytes is not None:
-        kwargs["max_member_bytes"] = max_member_bytes
     effective_limits = (
         limits
         if limits is not None
-        else (_UNKEYED_FEDERAL_LIMITS if key is None else DEFAULT_LIMITS)
+        else (_UNKEYED_LARGE_LIMITS if spec.large_unkeyed and key is None else DEFAULT_LIMITS)
     )
-    return run_reader_in_sandbox(
+    companion_payload = _read_companion_for_spec(
+        spec,
         path,
-        "election_files.federal:read_federal_zip",
-        Reading,
-        kind="zip",
-        kwargs=kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
+        companion,
+        max_member_bytes=max_member_bytes,
+        intake_exceptions=intake_exceptions,
         limits=effective_limits,
     )
-
-
-_LOCAL_SUFFIX_KINDS: dict[str, str] = {
-    ".pdf": "pdf",
-    ".html": "html",
-    ".htm": "html",
-    ".js": "js",
-}
+    available: dict[str, Any] = {
+        "key": key,
+        "area_name": area_name,
+        "publisher_url": publisher_url,
+        "max_member_bytes": max_member_bytes,
+        "state_prefix": state_prefix,
+        "member": member,
+        "area_key": area_key,
+        "encoding": encoding,
+        "expected_report_sha256": expected_report_sha256,
+        "expected_report_filename": expected_report_filename,
+        **companion_payload,
+    }
+    kwargs = _select_kwargs(spec.options, available)
+    try:
+        return run_reader_in_sandbox(
+            path,
+            spec.reader,
+            Reading,
+            kind=intake_kind,
+            kwargs=kwargs,
+            exceptions=intake_exceptions,
+            error_types=(ElectionFileError,),
+            limits=effective_limits,
+            extra_ro_binds=spec.extra_ro_binds,
+        )
+    except ElectionFileError as exc:
+        wrapped = ensure_format_in_error(exc, format_name=spec.name, filename=path.name)
+        if wrapped is exc:
+            raise
+        raise wrapped from exc
 
 
 def read_election_file_sandboxed(
     path: Path,
     *,
+    source_format: str | None = None,
     key: str | None = None,
     area_name: str | None = None,
     companion: Path | None = None,
     publisher_url: str | None = None,
     max_member_bytes: int | None = None,
     state_prefix: str | None = None,
+    member: str | None = None,
+    area_key: str | None = None,
+    encoding: str | None = None,
+    expected_report_sha256: str | None = None,
+    expected_report_filename: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
     limits: SandboxLimits | None = None,
 ) -> Reading:
-    """Read any supported election file (``.zip``, ``.csv``, ``.xls``, ``.xlsx``, ``.js``, ``.html``, ``.htm``, ``.pdf``) in ``bwrap``.
+    """Read one election file inside ``bwrap`` using :mod:`election_files.registry`.
 
-    For coded ``.csv`` downloads, the CSV passes parent preflight first, then
-    the companion ``.xlsx`` is checked and parsed in its own single-file
-    sandbox, and finally the CSV is checked and parsed in a second single-file
-    sandbox receiving only the validated companion mapping as plain data.
-    For local result pages and municipal tables (``.js``, ``.html``, ``.htm``,
-    ``.pdf``), ``area_name`` selects the municipality when a page covers more
-    than one area.
+    When ``source_format`` is given, the registered reader for that exact format
+    is invoked and any file-kind or content mismatch is refused naming both the
+    declared format and the file. When ``source_format`` is omitted (for example
+    in ad-hoc ``wahlen read`` CLI calls), ``malenter.intake.preflight_file``
+    determines the file kind and registered standalone formats for that kind are
+    tried via the registry without any suffix or dispatch-module coupling.
     """
-    suffix = path.suffix.lower()
-    if suffix == ".zip":
-        return read_federal_zip_sandboxed(
+    if source_format is not None:
+        spec = get_format(source_format)
+        intake_result = validate_source_file_kind(
             path,
+            format_name=spec.name,
+            allowed_kinds=spec.file_kinds,
+            intake_exceptions=intake_exceptions,
+        )
+        return _read_with_spec(
+            path,
+            spec,
+            intake_kind=intake_result.kind,
             key=key,
+            area_name=area_name,
+            companion=companion,
             publisher_url=publisher_url,
             max_member_bytes=max_member_bytes,
+            state_prefix=state_prefix,
+            member=member,
+            area_key=area_key,
+            encoding=encoding,
+            expected_report_sha256=expected_report_sha256,
+            expected_report_filename=expected_report_filename,
             intake_exceptions=intake_exceptions,
             limits=limits,
         )
 
-    effective_limits = limits if limits is not None else DEFAULT_LIMITS
-
-    if suffix in {".xls", ".xlsx"}:
-        kind = "xls" if suffix == ".xls" else "xlsx"
-        sheet_kwargs: dict[str, Any] = {
-            "key": key,
-            "publisher_url": publisher_url,
-            "state_prefix": state_prefix,
-        }
-        if max_member_bytes is not None:
-            sheet_kwargs["max_member_bytes"] = max_member_bytes
-        return run_reader_in_sandbox(
-            path,
-            "election_files.dispatch:read_election_file",
-            Reading,
-            kind=kind,
-            kwargs=sheet_kwargs,
-            exceptions=intake_exceptions,
-            error_types=(ElectionFileError,),
-            limits=effective_limits,
+    intake_result = preflight_file(path, kind=None, exceptions=intake_exceptions)
+    candidates = [
+        spec
+        for spec in formats_for_file_kind(intake_result.kind)
+        if not spec.needs_transcription and (not spec.needs_member or member is not None)
+    ]
+    if not candidates:
+        raise ElectionFileError(
+            f"Unsupported election file kind {intake_result.kind!r} for standalone reading "
+            f"({path.name}); pass --format explicitly if reading a checked transcription"
         )
 
-    if suffix == ".csv":
-        # Preflight the CSV in the parent first so an oversized or binary-disguised
-        # CSV is refused immediately before spawning a companion sandbox.
-        preflight_file(path, kind="csv", exceptions=intake_exceptions)
-        if companion is None:
-            raise ElectionFileError(
-                f"Coded CSV {path.name} requires a companion field-name workbook (--companion)"
+    matching_comp = [spec for spec in candidates if spec.needs_companion == (companion is not None)]
+    ordered = matching_comp if matching_comp else candidates
+    errors: list[tuple[str, ElectionFileError]] = []
+    for spec in ordered:
+        try:
+            return _read_with_spec(
+                path,
+                spec,
+                intake_kind=intake_result.kind,
+                key=key,
+                area_name=area_name,
+                companion=companion,
+                publisher_url=publisher_url,
+                max_member_bytes=max_member_bytes,
+                state_prefix=state_prefix,
+                member=member,
+                area_key=area_key,
+                encoding=encoding,
+                expected_report_sha256=expected_report_sha256,
+                expected_report_filename=expected_report_filename,
+                intake_exceptions=intake_exceptions,
+                limits=limits,
             )
-        comp_kwargs: dict[str, Any] = {}
-        if max_member_bytes is not None:
-            comp_kwargs["max_member_bytes"] = max_member_bytes
-        companion_map = run_reader_in_sandbox(
-            companion,
-            "election_files.wahlen_sh_companion:read_companion_xlsx",
-            CompanionMap,
-            kind="xlsx",
-            kwargs=comp_kwargs,
-            exceptions=intake_exceptions,
-            error_types=(ElectionFileError,),
-            limits=effective_limits,
-        )
-        csv_kwargs: dict[str, Any] = {
-            "companion_map": to_json_data(companion_map),
-            "key": key,
-            "publisher_url": publisher_url,
-            "state_prefix": state_prefix,
-        }
-        if max_member_bytes is not None:
-            csv_kwargs["max_member_bytes"] = max_member_bytes
-        return run_reader_in_sandbox(
-            path,
-            "election_files.wahlen_sh_csv:read_wahlen_sh_csv",
-            Reading,
-            kind="csv",
-            kwargs=csv_kwargs,
-            exceptions=intake_exceptions,
-            error_types=(ElectionFileError,),
-            limits=effective_limits,
-        )
-
-    if suffix in _LOCAL_SUFFIX_KINDS:
-        local_kwargs: dict[str, Any] = {
-            "key": key,
-            "area_name": area_name,
-            "publisher_url": publisher_url,
-        }
-        return run_reader_in_sandbox(
-            path,
-            "election_files.dispatch:read_election_file",
-            Reading,
-            kind=_LOCAL_SUFFIX_KINDS[suffix],
-            kwargs=local_kwargs,
-            exceptions=intake_exceptions,
-            error_types=(ElectionFileError,),
-            limits=effective_limits,
-        )
-
-    # Let parent preflight refuse missing files and unsupported suffixes consistently.
-    preflight_file(path, exceptions=intake_exceptions)
+        except ElectionFileError as exc:
+            if type(exc) is not ElectionFileError or len(ordered) == 1:
+                raise
+            errors.append((spec.name, exc))
+    if len(errors) == 1:
+        raise errors[0][1]
+    details = "; ".join(f"{name}: {err}" for name, err in errors)
     raise ElectionFileError(
-        f"Unsupported election file extension {path.suffix!r} for {path.name}; "
-        "expected .zip, .csv, .xls, .xlsx, .js, .html, .htm, or .pdf"
+        f"{path.name}: no registered format for file kind {intake_result.kind!r} fit ({details})"
     )
 
 
-def total_federal_zip_sandboxed(
+def total_election_file_sandboxed(
     path: Path,
     *,
+    source_format: str,
     area_key_prefix: str | None = None,
-    publisher_url: str | None = None,
-    max_member_bytes: int | None = None,
-    intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
-) -> AreaTotals:
-    """Sum one Bundeswahlleiterin ZIP archive inside ``malenter.sandbox`` (< 2 GiB)."""
-    kwargs: dict[str, Any] = {
-        "area_key_prefix": area_key_prefix,
-        "publisher_url": publisher_url,
-    }
-    if max_member_bytes is not None:
-        kwargs["max_member_bytes"] = max_member_bytes
-    effective_limits = limits if limits is not None else DEFAULT_LIMITS
-    return run_reader_in_sandbox(
-        path,
-        "election_files.federal_totals:total_federal_zip",
-        AreaTotals,
-        kind="zip",
-        kwargs=kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
-        limits=effective_limits,
-    )
-
-
-def total_state_workbook_sandboxed(
-    path: Path,
-    *,
-    area_key_prefix: str | None = None,
-    publisher_url: str | None = None,
-    max_member_bytes: int | None = None,
-    state_prefix: str | None = None,
-    intake_exceptions: Sequence[IntakeException] = (),
-    limits: SandboxLimits | None = None,
-) -> AreaTotals:
-    """Sum one statistical-office polling-district workbook inside ``malenter.sandbox``."""
-    suffix = path.suffix.lower()
-    if suffix not in {".xls", ".xlsx"}:
-        preflight_file(path, exceptions=intake_exceptions)
-        raise ElectionFileError(
-            f"Unsupported state workbook extension {path.suffix!r} for {path.name}"
-        )
-    kind = "xls" if suffix == ".xls" else "xlsx"
-    kwargs: dict[str, Any] = {
-        "area_key_prefix": area_key_prefix,
-        "publisher_url": publisher_url,
-        "state_prefix": state_prefix,
-    }
-    if max_member_bytes is not None:
-        kwargs["max_member_bytes"] = max_member_bytes
-    effective_limits = limits if limits is not None else DEFAULT_LIMITS
-    return run_reader_in_sandbox(
-        path,
-        "election_files.state_workbook_totals:total_state_workbook",
-        AreaTotals,
-        kind=kind,
-        kwargs=kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
-        limits=effective_limits,
-    )
-
-
-def total_wahlen_sh_csv_sandboxed(
-    path: Path,
-    *,
     companion: Path | None = None,
-    area_key_prefix: str | None = None,
     publisher_url: str | None = None,
     max_member_bytes: int | None = None,
     state_prefix: str | None = None,
+    member: str | None = None,
+    area_key: str | None = None,
+    encoding: str | None = None,
+    expected_report_sha256: str | None = None,
+    expected_report_filename: str | None = None,
     intake_exceptions: Sequence[IntakeException] = (),
     limits: SandboxLimits | None = None,
 ) -> AreaTotals:
-    """Sum one ``wahlen-sh.de`` coded CSV inside ``malenter.sandbox`` (companion first)."""
-    preflight_file(path, kind="csv", exceptions=intake_exceptions)
-    if companion is None:
+    """Sum an election file inside ``bwrap`` via the format's registered totals reader."""
+    spec = get_format(source_format)
+    if spec.totals_reader is None:
         raise ElectionFileError(
-            f"Coded CSV {path.name} requires a companion field-name workbook (--companion)"
+            f"Format {spec.name!r} ({path.name}) does not provide an area-totals reader"
         )
+    intake_result = validate_source_file_kind(
+        path,
+        format_name=spec.name,
+        allowed_kinds=spec.file_kinds,
+        intake_exceptions=intake_exceptions,
+    )
     effective_limits = limits if limits is not None else DEFAULT_LIMITS
-    comp_kwargs: dict[str, Any] = {}
-    if max_member_bytes is not None:
-        comp_kwargs["max_member_bytes"] = max_member_bytes
-    companion_map = run_reader_in_sandbox(
+    companion_payload = _read_companion_for_spec(
+        spec,
+        path,
         companion,
-        "election_files.wahlen_sh_companion:read_companion_xlsx",
-        CompanionMap,
-        kind="xlsx",
-        kwargs=comp_kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
+        max_member_bytes=max_member_bytes,
+        intake_exceptions=intake_exceptions,
         limits=effective_limits,
     )
-    csv_kwargs: dict[str, Any] = {
-        "companion_map": to_json_data(companion_map),
+    available: dict[str, Any] = {
         "area_key_prefix": area_key_prefix,
         "publisher_url": publisher_url,
+        "max_member_bytes": max_member_bytes,
         "state_prefix": state_prefix,
+        "member": member,
+        "area_key": area_key,
+        "encoding": encoding,
+        "expected_report_sha256": expected_report_sha256,
+        "expected_report_filename": expected_report_filename,
+        **companion_payload,
     }
-    if max_member_bytes is not None:
-        csv_kwargs["max_member_bytes"] = max_member_bytes
-    return run_reader_in_sandbox(
-        path,
-        "election_files.wahlen_sh_totals:total_wahlen_sh_csv",
-        AreaTotals,
-        kind="csv",
-        kwargs=csv_kwargs,
-        exceptions=intake_exceptions,
-        error_types=(ElectionFileError,),
-        limits=effective_limits,
-    )
+    kwargs = _select_kwargs(spec.totals_options, available)
+    try:
+        return run_reader_in_sandbox(
+            path,
+            spec.totals_reader,
+            AreaTotals,
+            kind=intake_result.kind,
+            kwargs=kwargs,
+            exceptions=intake_exceptions,
+            error_types=(ElectionFileError,),
+            limits=effective_limits,
+            extra_ro_binds=spec.extra_ro_binds,
+        )
+    except ElectionFileError as exc:
+        wrapped = ensure_format_in_error(exc, format_name=spec.name, filename=path.name)
+        if wrapped is exc:
+            raise
+        raise wrapped from exc
 
 
 __all__ = [
     "read_election_file_sandboxed",
-    "read_federal_zip_sandboxed",
-    "total_federal_zip_sandboxed",
-    "total_state_workbook_sandboxed",
-    "total_wahlen_sh_csv_sandboxed",
+    "total_election_file_sandboxed",
+    "validate_source_file_kind",
 ]

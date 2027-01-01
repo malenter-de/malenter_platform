@@ -1,0 +1,76 @@
+# Accepted failed checks for nationwide official German election files.
+# Inherited by every municipality instance automatically.
+# An accepted check still publishes passed = false and status = "failed" with
+# the bilingual reason below; no figure is altered or smoothed.
+#
+# Verbatim quote from BTW80_87_Hinweise_Wbz.pdf (in btw87_wbz.zip):
+# "Die Zahlen wurden dahingehend überprüft, dass sich durch Summierung das
+# amtliche Endergebnis ergibt und dass die Quersummen jedes Wahlbezirks
+# korrekt sind. Bei dieser Überprüfung wurden geringfügige, für das
+# Gesamtergebnis irrelevante Abweichungen festgestellt. Leider ist eine
+# Klärung dieser Differenzen nach so langer Zeit entweder gar nicht mehr oder
+# nur mit einem erheblichen Personal- und Zeitaufwand möglich. Aus
+# Kostengründen haben wir daher auf eine Abklärung verzichtet und stattdessen
+# die Wahlbezirksergebnisse mit rechnerischen Methoden an das amtliche
+# Ergebnis angepasst"
+
+[[accepted]]
+election = "bundestagswahl-1987"
+check = "reference_official_total"
+reason = { de = "Die Summe aller Wahlbezirke in btw87_wbz.zip weicht bei sieben Parteien der Zweitstimmen von der amtlichen Endtabelle btw1987_kerg.csv (Zeile 999, Bundesgebiet ohne Berlin) ab, während Wahlberechtigte, Wählerinnen und Wähler, ungültige und gültige Stimmen sowie CDU/CSU exakt übereinstimmen: SPD +479 (14.026.242 statt 14.025.763), FDP -454 (3.440.457 statt 3.440.911), FRAUEN -27 (62.877 statt 62.904), GRÜNE +3 (3.126.259 statt 3.126.256), NPD/HEIMAT +8 (227.062 statt 227.054), MLPD -1 (13.421 statt 13.422) und Patrioten -8 (22.724 statt 22.732), Summe der Abweichungen 0. Laut den beigelegten Hinweisen der Bundeswahlleiterin (BTW80_87_Hinweise_Wbz.pdf) wurden bei der Überprüfung der Summen gegen das amtliche Endergebnis geringfügige Abweichungen festgestellt, aus Kostengründen nicht einzeln geklärt und stattdessen die Wahlbezirksergebnisse rechnerisch an das amtliche Ergebnis angepasst; nach dieser Darstellung sollte die Summe mit dem amtlichen Ergebnis übereinstimmen, sodass die sieben verbleibenden Differenzen ungeklärt bleiben. Keine Zahl wird geglättet oder verändert.", en = "The sum of all polling districts in btw87_wbz.zip differs from the official final table btw1987_kerg.csv (row 999, Federal territory excluding Berlin) on seven second-vote parties while entitled voters, voters, invalid votes, valid votes and CDU/CSU match exactly: SPD +479 (14,026,242 vs. 14,025,763), FDP -454 (3,440,457 vs. 3,440,911), FRAUEN -27 (62,877 vs. 62,904), GRÜNE +3 (3,126,259 vs. 3,126,256), NPD/HEIMAT +8 (227,062 vs. 227,054), MLPD -1 (13,421 vs. 13,422) and Patrioten -8 (22,724 vs. 22,732), net difference 0. According to the accompanying notes of Die Bundeswahlleiterin (BTW80_87_Hinweise_Wbz.pdf), minor deviations were found when checking the sums against the official final result, were not clarified individually for cost reasons, and the polling-district figures were instead arithmetically adjusted to match the official result; by the office's own account the sum should equal the official result, so these seven remaining differences stay unexplained. No figure is smoothed or altered." }
+
+[[accepted.difference]]
+unit = "000000000000"
+contest = "second_vote"
+field = "fdp"
+primary = 3440457
+second = 3440911
+source = "bwl-kerg-btw-1987"
+
+[[accepted.difference]]
+unit = "000000000000"
+contest = "second_vote"
+field = "frauenpartei"
+primary = 62877
+second = 62904
+source = "bwl-kerg-btw-1987"
+
+[[accepted.difference]]
+unit = "000000000000"
+contest = "second_vote"
+field = "gruene"
+primary = 3126259
+second = 3126256
+source = "bwl-kerg-btw-1987"
+
+[[accepted.difference]]
+unit = "000000000000"
+contest = "second_vote"
+field = "heimat"
+primary = 227062
+second = 227054
+source = "bwl-kerg-btw-1987"
+
+[[accepted.difference]]
+unit = "000000000000"
+contest = "second_vote"
+field = "mlpd"
+primary = 13421
+second = 13422
+source = "bwl-kerg-btw-1987"
+
+[[accepted.difference]]
+unit = "000000000000"
+contest = "second_vote"
+field = "patrioten"
+primary = 22724
+second = 22732
+source = "bwl-kerg-btw-1987"
+
+[[accepted.difference]]
+unit = "000000000000"
+contest = "second_vote"
+field = "spd"
+primary = 14026242
+second = 14025763
+source = "bwl-kerg-btw-1987"

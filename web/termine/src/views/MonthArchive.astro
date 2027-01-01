@@ -7,7 +7,7 @@ import { monthArchiveAlternates, monthArchiveRoute, PAGE_BY_KEY } from "../i18n/
 import Layout from "../layouts/Layout.astro";
 import type { CalendarDataBundle, CalendarPortalConfig, Source } from "../lib/api/index.ts";
 import {
-	getBerlinDateKey,
+	getLocalDateKey,
 	getMonthRange,
 	groupPreparedDatesLimited,
 	overlapsRange,
@@ -34,7 +34,7 @@ const t = copy[locale];
 const heading = formatMonthHeading(monthKey, locale);
 const title = fill(t.month.archiveHeading, { month: heading });
 const alternates = monthArchiveAlternates(monthKey);
-const todayKey = getBerlinDateKey(data.buildNowIso);
+const todayKey = getLocalDateKey(data.buildNowIso);
 const referenceYear = Number.parseInt(todayKey.slice(0, 4), 10);
 
 const villageLabels = buildVillageLabelMap(data.feeds.feeds, locale);

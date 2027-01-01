@@ -216,6 +216,7 @@ url = "https://europa.example.invalid/seats"
 
 def test_invented_municipality_with_coming_and_council_records(
     tmp_path: Path,
+    empty_catalogue: Path,
     wahlen_validator: ContractValidator,
     capsys: pytest.CaptureFixture[str],
     helpers: Any,
@@ -225,12 +226,22 @@ def test_invented_municipality_with_coming_and_council_records(
     _ = sandbox_worker_if_no_bwrap
     ars = helpers.invented_ars
     inst, archive = build_invented_municipality(tmp_path)
+    cat_args = ["--catalogue", str(empty_catalogue)]
 
     # First freeze without the two files so we can prove getElections is identical
     out_plain = tmp_path / "out_plain"
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out_plain)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out_plain),
+            ]
         )
         == 0
     )
@@ -247,7 +258,16 @@ def test_invented_municipality_with_coming_and_council_records(
     capsys.readouterr()
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out1),
+            ]
         )
         == 0
     )
@@ -258,7 +278,16 @@ def test_invented_municipality_with_coming_and_council_records(
 
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out2)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out2),
+            ]
         )
         == 0
     )
@@ -318,7 +347,9 @@ def test_invented_municipality_with_coming_and_council_records(
 
     # records CLI reports the past coming election with its official page and exits 1
     capsys.readouterr()
-    assert wahlen_main(["records", "--instance", str(inst), "--today", "2026-12-25"]) == 1
+    assert (
+        wahlen_main(["records", "--instance", str(inst), *cat_args, "--today", "2026-12-25"]) == 1
+    )
     rec_out = capsys.readouterr().out
     assert "past (due by 2025-05-11)" in rec_out
     assert "https://musterhausen.example.invalid/wahlen/bm2025" in rec_out
@@ -327,7 +358,16 @@ def test_invented_municipality_with_coming_and_council_records(
     (inst / "elections" / "council.toml").unlink()
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out1),
+            ]
         )
         == 0
     )
@@ -339,7 +379,16 @@ def test_invented_municipality_with_coming_and_council_records(
     (inst / "elections" / "council.toml").write_text(_COUNCIL_TOML, encoding="utf-8")
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out1),
+            ]
         )
         == 0
     )
@@ -350,7 +399,16 @@ def test_invented_municipality_with_coming_and_council_records(
     (inst / "elections" / "council.toml").unlink()
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out1),
+            ]
         )
         == 0
     )

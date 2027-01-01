@@ -3,12 +3,13 @@
 @import "../shared/theme.css";
 @import "../shared/global.css";
 @import "./party-colours.css";
-@import "./line-chart.css";
-@import "./chart-interactive.css";
 @import "./party-rows.css";
-@import "./trend-panels.css";
-@import "./places-strip.css";
+@import "./fact-tiles.css";
+@import "./years-picture.css";
+@import "./years-picture-reading.css";
+@import "./places-by-party.css";
 @import "./places-table.css";
+@import "./council.css";
 @import "./views.css";
 @import "./place-compact.css";
 
@@ -41,6 +42,47 @@
 	min-width: 0;
 }
 
+/* Reflow safety at 320 px (with folds open) and 390 px at 200% text scaling. Hyphenation is a
+   bonus: a browser without a German dictionary does none. Only `anywhere` also lets a grid or
+   flex item become narrower than its longest word. A table column keeps its words. */
+main {
+	overflow-wrap: anywhere;
+}
+
+main table {
+	overflow-wrap: break-word;
+}
+
+main h1,
+main h2,
+main h3,
+.display-xl,
+.display-lg,
+.display-md {
+	overflow-wrap: anywhere;
+	hyphens: auto;
+}
+
+main details,
+main summary,
+.arbo-surface {
+	min-width: 0;
+	max-width: 100%;
+}
+
+main p,
+main li,
+main dd,
+main dt {
+	overflow-wrap: anywhere;
+	hyphens: auto;
+}
+
+main code,
+main pre {
+	overflow-wrap: anywhere;
+}
+
 .eyebrow {
 	margin: 0;
 	font-size: 0.84rem;
@@ -51,11 +93,13 @@
 .badge {
 	display: inline-flex;
 	align-items: center;
+	max-width: 100%;
 	padding: 0.14rem 0.55rem;
 	border-radius: 999px;
 	font-size: 0.78rem;
 	font-weight: 580;
 	line-height: 1.3;
+	overflow-wrap: anywhere;
 	background: var(--surface-2);
 	color: var(--ink);
 	border: 1px solid var(--arbo-hairline-strong);
@@ -78,22 +122,16 @@
 }
 
 /* The trailing arrow takes no width in the line, so it never wraps without the last word;
-   the link keeps the room for it. A leading arrow sits naturally before the text. */
-.text-link:has(> span[aria-hidden="true"]:not(.link-prev-arrow)) {
+   the link keeps the room for it. */
+.text-link:has(> span[aria-hidden="true"]) {
 	padding-inline-end: 0.7em;
 }
 
-.text-link > span[aria-hidden="true"]:not(.link-prev-arrow) {
+.text-link > span[aria-hidden="true"] {
 	display: inline-block;
 	width: 0.7em;
 	margin-inline-end: -0.7em;
 	padding-inline-start: 0.22em;
-	text-decoration: none;
-}
-
-.text-link > span.link-prev-arrow {
-	display: inline-block;
-	margin-inline-end: 0.25em;
 	text-decoration: none;
 }
 
@@ -105,6 +143,14 @@
 	.wrap {
 		width: min(1160px, 100% - 1.25rem);
 	}
+}
+
+.wa-fold-summary,
+.switch-pill {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	hyphens: auto;
+	white-space: normal;
 }
 
 @media print {
@@ -142,8 +188,8 @@
 	}
 
 	/* Beat Astro [data-astro-cid-*] and Svelte .svelte-* (0,2,0) scoped styles. */
-	main [class][data-kind-filter],
 	main [class][data-contest-switch],
+	main [class][data-chart-control],
 	main [class][data-election-nav],
 	main [class][data-party-picker],
 	main [class][data-district-toggle],
@@ -178,32 +224,28 @@
 	.section-stack > * + * {
 		margin-top: 1.25rem;
 	}
+
+	footer.site-foot {
+		break-inside: avoid;
+	}
 }
 
 @media (forced-colors: active) {
 	.seat-segment,
-	.row-dot,
 	.seat-mark-fill,
-	.seat-mark-ring,
-	.swatch-fill,
-	.swatch-ring,
-	.group-arc,
-	.chip-dot {
+	.group-arc {
 		forced-color-adjust: none;
 	}
 
 	.seat-bar,
 	.badge,
-	.filter-link,
+	.ybtn,
 	.contest-link,
 	.party-pill,
-	.breaks-panel,
 	.calendar-btn,
 	.subscribe-url,
 	.hemicycle-figure,
-	.elsewhere-card,
-	.coming-card,
-	.earlier-group-chip,
+	.coming-list,
 	.dv-bar-track,
 	.dv-card,
 	.dv-result-box,

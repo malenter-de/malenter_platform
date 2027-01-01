@@ -1,0 +1,37 @@
+table: published.wahlen_direct_vote_count
+description: >-
+  Printed vote count per ballot option inside one counted area result of a
+  direct vote.
+primary_key: [release_id, ars, direct_vote_position, result_position, option_position]
+foreign_keys:
+  - columns: [release_id, ars, direct_vote_position, option_position]
+    references: published.wahlen_direct_vote_option
+    ref_columns: [release_id, ars, direct_vote_position, option_position]
+  - columns: [release_id, ars, direct_vote_position, result_position]
+    references: published.wahlen_direct_vote_result
+    ref_columns: [release_id, ars, direct_vote_position, result_position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: direct_vote_position
+    type: integer
+    unit: position
+    description: Position matching `published.wahlen_direct_vote.position`.
+  - name: result_position
+    type: smallint
+    unit: position
+    description: Area result position matching `published.wahlen_direct_vote_result.result_position`.
+  - name: option_position
+    type: smallint
+    unit: position
+    description: Ballot option position matching `published.wahlen_direct_vote_option.option_position`.
+  - name: votes
+    type: integer
+    unit: vote
+    nullable: true
+    description: Votes as printed for this option in this area; null when unstated.

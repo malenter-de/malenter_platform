@@ -63,7 +63,7 @@ passed as command-line arguments and never printed to logs or error output.
 | `TERMINE_FTPS_PORT` | no | `21` | FTPS control port |
 | `TERMINE_FTPS_DIR` | no | `.` | Remote base directory on the FTPS target |
 | `TERMINE_FTPS_CA_FILE` | no | system trust store | Optional PEM CA bundle for FTPS certificate verification |
-| `TERMINE_INSTANCE` | no | `instances/malente` via `just termine-round` | Instance directory |
+| `TERMINE_INSTANCE` | no | resolved in order: shell `TERMINE_INSTANCE`, shell `INSTANCE`, `TERMINE_INSTANCE` in `MALENTER_ENV_FILE` (container script), then the sole `instances/*/instance.toml` | Instance directory |
 | `TERMINE_STATE_DIR` | yes (or `--state-dir`) | — | Persistent directory outside the repository and `_workspace/` holding lock and JSON state files |
 | `TERMINE_ORIGINALS_DIR` | yes (or `--originals-dir`) | — | Persistent directory outside the repository and `_workspace/` archiving fetched payloads and `.fetch.json` metadata |
 | `TERMINE_READINGS_DIR` | no | — | Optional directory of pre-built `event_feeds` JSON readings |
@@ -123,6 +123,12 @@ repository, no Python and no `uv`.
    just termine-container round
    ```
 
+- **Instance choice:** Both `setup` and `round` pick the instance in one order:
+  `TERMINE_INSTANCE` from the shell, then `INSTANCE` from the shell, then
+  `TERMINE_INSTANCE` from `MALENTER_ENV_FILE` (read as data, never sourced),
+  then the sole folder under `instances/`. Calling `podman compose` directly
+  without setting `TERMINE_INSTANCE` passes it empty so `termine round` stops
+  and names `TERMINE_INSTANCE`.
 - **The host's timer calls `round`.** A round that finds
   nothing due and nothing changed uploads nothing, so an hourly call is fine; how
   often a source is asked is its `every`.

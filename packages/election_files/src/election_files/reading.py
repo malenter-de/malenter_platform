@@ -8,12 +8,15 @@ record is a frozen dataclass; JSON encoding and strict decoding live in
 from __future__ import annotations
 
 import ast
+import functools
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Literal
+from pathlib import Path
+from typing import Literal, ParamSpec, TypeVar
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 AreaKeySource = Literal["read", "supplied"]
 ElectionKind = Literal[
@@ -91,6 +94,51 @@ class UnknownColumnError(ElectionFileError):
 
 class ZipLimitError(ElectionFileError):
     """Raised when a ZIP archive member exceeds the caller's byte limit."""
+
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def ensure_format_in_error(
+    exc: ElectionFileError,
+    *,
+    format_name: str,
+    filename: str,
+) -> ElectionFileError:
+    """Return ``exc`` wrapped with ``format_name`` and ``filename`` when plain and missing either."""
+    if type(exc) is not ElectionFileError:
+        return exc
+    msg = str(exc)
+    if format_name in msg and (not filename or filename in msg):
+        return exc
+    prefix = (
+        f"File {filename!r} does not fit format {format_name!r}"
+        if filename
+        else f"File does not fit format {format_name!r}"
+    )
+    return ElectionFileError(f"{prefix}: {msg}")
+
+
+def format_reader(format_name: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
+    """Decorate a format reader so plain ``ElectionFileError`` refusals name format and file."""
+
+    def _decorator(fn: Callable[_P, _R]) -> Callable[_P, _R]:
+        @functools.wraps(fn)
+        def _wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+            path = args[0] if args else kwargs.get("path")
+            filename = path.name if isinstance(path, Path) else ""
+            try:
+                return fn(*args, **kwargs)
+            except ElectionFileError as exc:
+                wrapped = ensure_format_in_error(exc, format_name=format_name, filename=filename)
+                if wrapped is exc:
+                    raise
+                raise wrapped from exc
+
+        return _wrapped
+
+    return _decorator
 
 
 def require_str(value: object, field: str, *, non_empty: bool = False) -> str:
@@ -424,11 +472,20 @@ class ReadingNote:
     code: str
     message: str
     source_ref: str | None = None
+    partner_area: str | None = None
+    partner_number: str | None = None
+    amount: int | None = None
+    contest: ContestKind | None = None
 
     def __post_init__(self) -> None:
         require_str(self.code, "note.code", non_empty=True)
         require_str(self.message, "note.message", non_empty=True)
         optional_str(self.source_ref, "note.source_ref", non_empty=True)
+        optional_str(self.partner_area, "note.partner_area", non_empty=True)
+        optional_str(self.partner_number, "note.partner_number", non_empty=True)
+        optional_int(self.amount, "note.amount")
+        if self.contest is not None:
+            require_literal(self.contest, CONTEST_KINDS, "note.contest")
 
 
 @dataclass(frozen=True)

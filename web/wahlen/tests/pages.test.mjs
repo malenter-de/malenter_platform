@@ -96,39 +96,39 @@ test("M1: buildPageList emits distinct DE and EN routes for two contests of the 
 	assert.notEqual(refPages[0].paths.en, refPages[1].paths.en, "EN routes for two questions must differ");
 });
 
-test("headerNavItems includes elections, places and the council, and omits a council that is not there", () => {
-	const deNav = headerNavItems("de");
-	const enNav = headerNavItems("en");
+test("headerNavItems lists all five entries in order and omits any entry without data", () => {
+	const deNav = headerNavItems("de", undefined, "/verlauf/bundestag/");
+	const enNav = headerNavItems("en", undefined, "/en/history/federal/");
 
 	assert.deepEqual(
-		deNav.map((item) => item.key),
-		["elections", "places", "council"],
+		deNav.map((item) => [item.key, item.label, item.href]),
+		[
+			["elections", "Wahlen", "/wahlen/"],
+			["places", "Orte", "/orte/"],
+			["history", "Über die Jahre", "/verlauf/bundestag/"],
+			["council", "Gemeindevertretung", "/gemeindevertretung/"],
+			["dates", "Termine", "/termine/"],
+		],
 	);
-	assert.equal(deNav[0].label, "Wahlen");
-	assert.equal(deNav[0].href, "/wahlen/");
-	assert.equal(deNav[1].label, "Orte");
-	assert.equal(deNav[1].href, "/orte/");
-	assert.equal(deNav[2].label, "Gemeindevertretung");
-	assert.equal(deNav[2].href, "/gemeindevertretung/");
 
 	assert.deepEqual(
-		enNav.map((item) => item.key),
-		["elections", "places", "council"],
+		enNav.map((item) => [item.key, item.label, item.href]),
+		[
+			["elections", "Elections", "/en/elections/"],
+			["places", "Places", "/en/places/"],
+			["history", "Over the years", "/en/history/federal/"],
+			["council", "Council", "/en/municipal-council/"],
+			["dates", "Dates", "/en/dates/"],
+		],
 	);
-	assert.equal(enNav[0].label, "Elections");
-	assert.equal(enNav[0].href, "/en/elections/");
-	assert.equal(enNav[1].label, "Places");
-	assert.equal(enNav[1].href, "/en/places/");
-	assert.equal(enNav[2].label, "Council");
-	assert.equal(enNav[2].href, "/en/municipal-council/");
 
 	assert.deepEqual(
-		headerNavItems("de", { council: false }).map((item) => item.key),
-		["elections", "places"],
+		headerNavItems("de", { council: false, dates: false }).map((item) => item.key),
+		["elections", "places", "history"],
 	);
 	assert.deepEqual(
-		headerNavItems("en", { council: false }).map((item) => item.key),
-		["elections", "places"],
+		headerNavItems("en", { places: false, council: false }).map((item) => item.key),
+		["elections", "history", "dates"],
 	);
 });
 
@@ -142,4 +142,32 @@ test("L3: historyYearToken returns 4-digit year normally and falls back to slug 
 	assert.equal(historyYearToken(points, "buergermeisterwahl-2016"), "buergermeisterwahl-2016");
 	assert.equal(historyYearToken(points, "buergermeisterwahl-2016-stichwahl"), "buergermeisterwahl-2016-stichwahl");
 	assert.equal(historyYearToken(points, "unknown-slug"), "unknown-slug");
+});
+
+test("Req 8: turnout lives under /verlauf/wahlbeteiligung/ and /en/history/turnout/, and no single-year history pages exist", async () => {
+	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, "v1/elections/039990001001.json"), "utf8"));
+	const federalHistory = JSON.parse(
+		await readFile(path.join(fixtureApi, "v1/elections/039990001001/history/federal.json"), "utf8"),
+	);
+	const turnoutHistory = JSON.parse(
+		await readFile(path.join(fixtureApi, "v1/elections/039990001001/turnout.json"), "utf8"),
+	);
+	const pages = buildPageList(catalogue, new Map(), {
+		historiesByKind: new Map([["federal", federalHistory]]),
+		turnoutHistory,
+	});
+	const turnoutPage = pages.find((p) => p.view === "turnout");
+	assert.ok(turnoutPage);
+	assert.equal(turnoutPage.paths.de, "/verlauf/wahlbeteiligung/");
+	assert.equal(turnoutPage.paths.en, "/en/history/turnout/");
+	assert.equal(
+		pages.some((p) => /^\/verlauf\/[^/]+\/(?:[^/]+\/)?\d{4}\/$/.test(p.paths.de)),
+		false,
+		"No single-year DE history pages may be emitted",
+	);
+	assert.equal(
+		pages.some((p) => /^\/en\/history\/[^/]+\/(?:[^/]+\/)?\d{4}\/$/.test(p.paths.en)),
+		false,
+		"No single-year EN history pages may be emitted",
+	);
 });

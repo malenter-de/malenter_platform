@@ -235,8 +235,9 @@ def test_upgrade_head_matches_every_table_declaration(
             fk_rows = conn.execute(
                 """
                 SELECT
-                    a.attname::text,
-                    fn.nspname || '.' || fc.relname || '.' || fa.attname
+                    array_agg(a.attname::text ORDER BY u.ord) AS cols,
+                    fn.nspname || '.' || fc.relname AS ref_table,
+                    array_agg(fa.attname::text ORDER BY u.ord) AS ref_cols
                 FROM pg_constraint con
                 JOIN pg_class c ON c.oid = con.conrelid
                 JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -247,12 +248,21 @@ def test_upgrade_head_matches_every_table_declaration(
                 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum
                 JOIN pg_attribute fa ON fa.attrelid = fc.oid AND fa.attnum = fu.attnum
                 WHERE n.nspname = %s AND c.relname = %s AND con.contype = 'f'
+                GROUP BY con.oid, fn.nspname, fc.relname
                 """,
                 (schema, table),
             ).fetchall()
-            actual_fks = {r[0]: r[1] for r in fk_rows}
-            expected_fks = {c["name"]: c["references"] for c in expected_cols if "references" in c}
-            assert actual_fks == expected_fks, f"{spec['table']}: foreign key mismatch"
+            actual_fks = sorted((tuple(r[0]), str(r[1]), tuple(r[2])) for r in fk_rows)
+            expected_fks: list[tuple[tuple[str, ...], str, tuple[str, ...]]] = []
+            for c in expected_cols:
+                if "references" in c:
+                    ref_schema, ref_tbl, ref_col = c["references"].split(".")
+                    expected_fks.append(((c["name"],), f"{ref_schema}.{ref_tbl}", (ref_col,)))
+            for fk in spec.get("foreign_keys", []):
+                expected_fks.append(
+                    (tuple(fk["columns"]), fk["references"], tuple(fk["ref_columns"]))
+                )
+            assert actual_fks == sorted(expected_fks), f"{spec['table']}: foreign key mismatch"
 
 
 @pytest.mark.system
@@ -552,25 +562,27 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         wahlen_load_id = conn.execute(
             """
             INSERT INTO wahlen.load (
-                election_id, document_id, source_key, version, reader,
+                election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                document_id, source_key, version, reader,
                 role, result_status, channel, is_current
             ) VALUES (
-                %s, %s, 'probe-src', 1, 'federal_zip 0.1.0',
+                %s, %s, 'src', 'Probe', 'https://example.org/p', now(),
+                %s, 'probe-src', 1, 'federal_zip 0.1.0',
                 'primary', 'final', 'official', true
             )
             RETURNING id
             """,
-            (wahlen_election_id[0], doc_id[0]),
+            (wahlen_election_id[0], area_id[0], doc_id[0]),
         ).fetchone()
         assert wahlen_load_id is not None
 
         wahlen_contest_id = conn.execute(
             """
-            INSERT INTO wahlen.contest (load_id, kind, position, leads)
-            VALUES (%s, 'second_vote', 1, true)
+            INSERT INTO wahlen.contest (load_id, municipality_id, kind, position, leads)
+            VALUES (%s, %s, 'second_vote', 1, true)
             RETURNING id
             """,
-            (wahlen_load_id[0],),
+            (wahlen_load_id[0], area_id[0]),
         ).fetchone()
         assert wahlen_contest_id is not None
 
@@ -591,6 +603,129 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
             (area_id[0], doc_id[0]),
         ).fetchone()
         assert wahlen_ref_load_id is not None
+
+        # Seed parent rows required by composite FKs added in revision 0049.
+        for ck in ("first_vote", "second_vote", "single", "question"):
+            conn.execute(
+                """
+                INSERT INTO wahlen.reference_turnout (
+                    reference_load_id, contest_kind, contest_position, basis, districts
+                ) VALUES (%s, %s, 11, 'all', 1)
+                """,
+                (wahlen_ref_load_id[0], ck),
+            )
+            conn.execute(
+                """
+                INSERT INTO published.wahlen_reference_turnout (
+                    release_id, area_level, area_key, area_name_de, area_name_en,
+                    election_slug, contest_kind, contest_position, basis, districts,
+                    source_id, sha256
+                ) VALUES (
+                    %s, 'country', '900000000000', 'Musterland', 'Sampleland',
+                    'probe-election-2025', %s, 11, 'all', 1,
+                    'probe-src', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+                )
+                """,
+                (release_id[0], ck),
+            )
+        for ref_basis in ("all", "ballot_box", "postal", "unknown"):
+            conn.execute(
+                """
+                INSERT INTO wahlen.reference_turnout (
+                    reference_load_id, contest_kind, contest_position, basis, districts
+                ) VALUES (%s, 'second_vote', 12, %s, 1)
+                """,
+                (wahlen_ref_load_id[0], ref_basis),
+            )
+            conn.execute(
+                """
+                INSERT INTO published.wahlen_reference_turnout (
+                    release_id, area_level, area_key, area_name_de, area_name_en,
+                    election_slug, contest_kind, contest_position, basis, districts,
+                    source_id, sha256
+                ) VALUES (
+                    %s, 'country', '900000000000', 'Musterland', 'Sampleland',
+                    'probe-election-2025', 'second_vote', 12, %s, 1,
+                    'probe-src', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+                )
+                """,
+                (release_id[0], ref_basis),
+            )
+        conn.execute(
+            """
+            INSERT INTO wahlen.reference_turnout (
+                reference_load_id, contest_kind, contest_position, basis, districts
+            ) VALUES (%s, 'second_vote', 13, 'all', 1)
+            """,
+            (wahlen_ref_load_id[0],),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.wahlen_election (
+                release_id, ars, slug, kind, election_date, round,
+                title, title_en, coverage, result_status, primary_source_id
+            ) VALUES (
+                %s, '999990000001', 'probe-el', 'federal', '2025-02-23', 1,
+                'Wahl', 'Election', 'districts', 'final', 'src-1'
+            )
+            """,
+            (release_id[0],),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.wahlen_unit (
+                release_id, ars, election_slug, unit_key, area_key,
+                unit_position, is_printed_total, kind, postal_mode, source_ref
+            ) VALUES (
+                %s, '999990000001', 'probe-el', 'uk-seed', '999990000001',
+                10, false, 'ballot_box', NULL, 'line 10'
+            )
+            """,
+            (release_id[0],),
+        )
+        for ck in ("first_vote", "second_vote", "single", "question"):
+            conn.execute(
+                """
+                INSERT INTO published.wahlen_option (
+                    release_id, ars, election_slug, contest_kind, contest_position,
+                    contest_leads, option_position, option_kind, printed_name, source_column
+                ) VALUES (
+                    %s, '999990000001', 'probe-el', %s, 10,
+                    false, 1, 'list', 'CDU', 'CDU'
+                )
+                """,
+                (release_id[0], ck),
+            )
+        conn.execute(
+            """
+            INSERT INTO published.wahlen_source (
+                release_id, ars, election_slug, source_id, core_source_id,
+                role, publisher, title, official_url, sha256, retrieved_on,
+                channel, result_status, reader, load_version
+            ) VALUES (
+                %s, '999990000001', 'probe-el', 'src-1', 'core-src',
+                'primary', 'Pub', 'Title', 'https://example.invalid', %s, '2026-12-25',
+                'official', 'final', 'federal_zip 0.1.0', 1
+            )
+            """,
+            (release_id[0], "0" * 64),
+        )
+        conn.execute(
+            """
+            INSERT INTO published.wahlen_direct_vote (
+                release_id, ars, position, kind, scope, year, vote_date,
+                title_de, title_en, question_note_de, question_note_en,
+                outcome, note_de, note_en, source_url,
+                source_title_de, source_title_en, checked_on
+            ) VALUES (
+                %s, '999990000001', 10, 'municipal_referendum', 'municipality', 2020, '2020-01-01',
+                'Titel', 'Title', 'Frage', 'Question',
+                'accepted', 'Hinweis', 'Note', 'https://example.invalid',
+                'Quelle', 'Source', '2026-12-25'
+            )
+            """,
+            (release_id[0],),
+        )
 
         probes: dict[tuple[str, str], Callable[[psycopg.Connection[Any], str], None]] = {
             ("core.area_level", "hierarchy"): lambda c, val: (
@@ -1949,8 +2084,8 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
             ("wahlen.party", "kind"): lambda c, val: (
                 c.execute(
                     """
-                    INSERT INTO wahlen.party (key, name, short_name, kind, evidence)
-                    VALUES ('probe-party', 'Probe Partei', 'PP', %s, 'Single printed name.')
+                    INSERT INTO wahlen.party (owner_area_id, is_local, key, name, short_name, kind, evidence)
+                    VALUES (NULL, false, 'probe-party', 'Probe Partei', 'PP', %s, 'Single printed name.')
                     """,
                     (val,),
                 ),
@@ -1960,14 +2095,16 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.load (
-                        election_id, document_id, source_key, version, reader,
+                        election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                        document_id, source_key, version, reader,
                         role, result_status, channel, is_current
                     ) VALUES (
-                        %s, %s, 'probe-role', 2, 'federal_zip 0.1.0',
+                        %s, %s, 'src', 'Probe', 'https://example.org/p', now(),
+                        %s, 'probe-role', 2, 'federal_zip 0.1.0',
                         %s, 'final', 'official', false
                     )
                     """,
-                    (wahlen_election_id[0], doc_id[0], val),
+                    (wahlen_election_id[0], area_id[0], doc_id[0], val),
                 ),
                 None,
             )[1],
@@ -1975,14 +2112,16 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.load (
-                        election_id, document_id, source_key, version, reader,
+                        election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                        document_id, source_key, version, reader,
                         role, result_status, channel, is_current
                     ) VALUES (
-                        %s, %s, 'probe-status', 3, 'federal_zip 0.1.0',
+                        %s, %s, 'src', 'Probe', 'https://example.org/p', now(),
+                        %s, 'probe-status', 3, 'federal_zip 0.1.0',
                         'second_source', %s, 'official', false
                     )
                     """,
-                    (wahlen_election_id[0], doc_id[0], val),
+                    (wahlen_election_id[0], area_id[0], doc_id[0], val),
                 ),
                 None,
             )[1],
@@ -1990,24 +2129,26 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.load (
-                        election_id, document_id, source_key, version, reader,
+                        election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                        document_id, source_key, version, reader,
                         role, result_status, channel, is_current
                     ) VALUES (
-                        %s, %s, 'probe-channel', 4, 'federal_zip 0.1.0',
+                        %s, %s, 'src', 'Probe', 'https://example.org/p', now(),
+                        %s, 'probe-channel', 4, 'federal_zip 0.1.0',
                         'second_source', 'final', %s, false
                     )
                     """,
-                    (wahlen_election_id[0], doc_id[0], val),
+                    (wahlen_election_id[0], area_id[0], doc_id[0], val),
                 ),
                 None,
             )[1],
             ("wahlen.contest", "kind"): lambda c, val: (
                 c.execute(
                     """
-                    INSERT INTO wahlen.contest (load_id, kind, position, leads)
-                    VALUES (%s, %s, 2, false)
+                    INSERT INTO wahlen.contest (load_id, municipality_id, kind, position, leads)
+                    VALUES (%s, %s, %s, 2, false)
                     """,
-                    (wahlen_load_id[0], val),
+                    (wahlen_load_id[0], area_id[0], val),
                 ),
                 None,
             )[1],
@@ -2015,10 +2156,10 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.option (
-                        contest_id, position, kind, printed_name, source_column
-                    ) VALUES (%s, 1, %s, 'Option A', 'Option A')
+                        contest_id, load_id, municipality_id, position, kind, printed_name, source_column
+                    ) VALUES (%s, %s, %s, 1, %s, 'Option A', 'Option A')
                     """,
-                    (wahlen_contest_id[0], val),
+                    (wahlen_contest_id[0], wahlen_load_id[0], area_id[0], val),
                 ),
                 None,
             )[1],
@@ -2026,14 +2167,14 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.unit (
-                        load_id, area_id, position, is_printed_total, area_key,
+                        load_id, municipality_id, area_id, position, is_printed_total, area_key,
                         kind, postal_mode, number, source_ref
                     ) VALUES (
-                        %s, %s, 1, false, '999990000001',
+                        %s, %s, %s, 1, false, '999990000001',
                         %s, NULL, '001', 'line 1'
                     )
                     """,
-                    (wahlen_load_id[0], area_id[0], val),
+                    (wahlen_load_id[0], area_id[0], area_id[0], val),
                 ),
                 None,
             )[1],
@@ -2041,15 +2182,16 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.unit (
-                        load_id, area_id, position, is_printed_total, area_key,
+                        load_id, municipality_id, area_id, position, is_printed_total, area_key,
                         kind, postal_mode, number, source_ref
                     ) VALUES (
-                        %s, %s, 2, %s, '999990000001',
+                        %s, %s, %s, 2, %s, '999990000001',
                         %s, %s, '002', 'line 2'
                     )
                     """,
                     (
                         wahlen_load_id[0],
+                        area_id[0],
                         area_id[0],
                         val == "excluded",
                         "total" if val == "excluded" else "ballot_box",
@@ -2062,14 +2204,14 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.unit (
-                        load_id, area_id, position, is_printed_total, area_key,
+                        load_id, municipality_id, area_id, position, is_printed_total, area_key,
                         kind, postal_mode, election_kind, number, source_ref
                     ) VALUES (
-                        %s, %s, 3, false, '999990000001',
+                        %s, %s, %s, 3, false, '999990000001',
                         'ballot_box', 'separate', %s, '003', 'line 3'
                     )
                     """,
-                    (wahlen_load_id[0], area_id[0], val),
+                    (wahlen_load_id[0], area_id[0], area_id[0], val),
                 ),
                 None,
             )[1],
@@ -2080,6 +2222,27 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     VALUES (%s, %s, true, 'passed', false)
                     """,
                     (wahlen_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.note", "contest"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.note (load_id, position, code, message, contest)
+                    VALUES (%s, 99, 'ballots_voters_mismatch', 'probe', %s)
+                    """,
+                    (wahlen_load_id[0], val),
+                ),
+                None,
+            )[1],
+            ("wahlen.reference_note", "contest"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO wahlen.reference_note (
+                        reference_load_id, position, code, message, contest
+                    ) VALUES (%s, 99, 'ballots_voters_mismatch', 'probe', %s)
+                    """,
+                    (wahlen_ref_load_id[0], val),
                 ),
                 None,
             )[1],
@@ -2214,7 +2377,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     """
                     INSERT INTO published.wahlen_turnout (
                         release_id, ars, election_slug, unit_key, contest_kind, contest_position
-                    ) VALUES (%s, '999990000001', 'probe-el', 'uk-1', %s, 1)
+                    ) VALUES (%s, '999990000001', 'probe-el', 'uk-seed', %s, 1)
                     """,
                     (release_id[0], val),
                 ),
@@ -2226,7 +2389,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     INSERT INTO published.wahlen_vote (
                         release_id, ars, election_slug, unit_key,
                         contest_kind, contest_position, option_position, votes
-                    ) VALUES (%s, '999990000001', 'probe-el', 'uk-1', %s, 1, 1, 10)
+                    ) VALUES (%s, '999990000001', 'probe-el', 'uk-seed', %s, 10, 1, 10)
                     """,
                     (release_id[0], val),
                 ),
@@ -2238,7 +2401,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     INSERT INTO published.wahlen_seat (
                         release_id, ars, election_slug, contest_kind,
                         contest_position, option_position, seats
-                    ) VALUES (%s, '999990000001', 'probe-el', %s, 1, 1, 5)
+                    ) VALUES (%s, '999990000001', 'probe-el', %s, 10, 1, 5)
                     """,
                     (release_id[0], val),
                 ),
@@ -2268,6 +2431,164 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     ) VALUES (
                         %s, '999990000001', 2, 'federal', '2020-01-01', '2020-01-01',
                         %s, 'Hinweis', 'Note'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_gap", "contest"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_gap (
+                        release_id, ars, position, kind, from_date, to_date,
+                        missing, note_de, note_en, contest
+                    ) VALUES (
+                        %s, '999990000001', 3, 'federal', '2020-01-01', '2020-01-01',
+                        'votes', 'Hinweis', 'Note', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_election_note", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_election_note (
+                        release_id, ars, election_slug, position, note_de, note_en, kind
+                    ) VALUES (
+                        %s, '999990000001', 'probe-el', 1, 'Hinweis', 'Note', %s
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote", "kind"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote (
+                        release_id, ars, position, kind, scope, year, vote_date,
+                        title_de, title_en, question_note_de, question_note_en,
+                        outcome, note_de, note_en, source_url,
+                        source_title_de, source_title_en, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 1, %s, %s, 2020, %s,
+                        'Titel', 'Title', %s, %s,
+                        %s, 'Hinweis', 'Note', 'https://example.invalid',
+                        'Quelle', 'Source', %s
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        val,
+                        None
+                        if val == "petition"
+                        else ("state" if val == "state_referendum" else "municipality"),
+                        None if val == "petition" else "2020-01-01",
+                        None if val == "petition" else "Frage",
+                        None if val == "petition" else "Question",
+                        "inadmissible" if val == "petition" else "accepted",
+                        None if val == "petition" else "2026-12-25",
+                    ),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote", "scope"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote (
+                        release_id, ars, position, kind, scope, year, vote_date,
+                        title_de, title_en, question_note_de, question_note_en,
+                        outcome, note_de, note_en, source_url,
+                        source_title_de, source_title_en, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 2, %s, %s, 2020, '2020-01-01',
+                        'Titel', 'Title', 'Frage', 'Question',
+                        'accepted', 'Hinweis', 'Note', 'https://example.invalid',
+                        'Quelle', 'Source', '2026-12-25'
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        "state_referendum" if val == "state" else "municipal_referendum",
+                        val,
+                    ),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote", "outcome"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote (
+                        release_id, ars, position, kind, scope, year, vote_date,
+                        title_de, title_en, question_note_de, question_note_en,
+                        outcome, note_de, note_en, source_url,
+                        source_title_de, source_title_en, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 3, %s, %s, 2020, %s,
+                        'Titel', 'Title', %s, %s,
+                        %s, 'Hinweis', 'Note', 'https://example.invalid',
+                        'Quelle', 'Source', %s
+                    )
+                    """,
+                    (
+                        release_id[0],
+                        "petition" if val == "inadmissible" else "municipal_referendum",
+                        None if val == "inadmissible" else "municipality",
+                        None if val == "inadmissible" else "2020-01-01",
+                        None if val == "inadmissible" else "Frage",
+                        None if val == "inadmissible" else "Question",
+                        val,
+                        None if val == "inadmissible" else "2026-12-25",
+                    ),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote_result", "area_level"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote_result (
+                        release_id, ars, direct_vote_position, result_position,
+                        area_level, area_name_de, area_name_en,
+                        source_url, source_title_de, source_title_en, source_ref
+                    ) VALUES (
+                        %s, '999990000001', 10, 1,
+                        %s, 'Gebiet', 'Area',
+                        'https://example.invalid', 'Quelle', 'Source', 'S. 1'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_direct_vote_rule", "level"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_direct_vote_rule (
+                        release_id, ars, rule_position, step_position,
+                        level, title_de, title_en, step_de, step_en,
+                        source_url, source_title_de, source_title_en,
+                        as_of, checked_on
+                    ) VALUES (
+                        %s, '999990000001', 1, 1,
+                        %s, 'Regel', 'Rule', 'Schritt', 'Step',
+                        'https://example.invalid', 'Quelle', 'Source',
+                        '2025-01-01', '2026-12-25'
+                    )
+                    """,
+                    (release_id[0], val),
+                ),
+                None,
+            )[1],
+            ("published.wahlen_council_elsewhere", "level"): lambda c, val: (
+                c.execute(
+                    """
+                    INSERT INTO published.wahlen_council_elsewhere (
+                        release_id, ars, level, title_de, title_en, url
+                    ) VALUES (
+                        %s, '999990000001', %s, 'Gremium', 'Body', 'https://example.invalid'
                     )
                     """,
                     (release_id[0], val),
@@ -2487,7 +2808,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     INSERT INTO wahlen.reference_vote (
                         reference_load_id, contest_kind, contest_position, basis,
                         option_position, printed_name, option_kind, votes
-                    ) VALUES (%s, %s, 1, 'all', 1, 'Option', 'list', 10)
+                    ) VALUES (%s, %s, 11, 'all', 1, 'Option', 'list', 10)
                     """,
                     (wahlen_ref_load_id[0], val),
                 ),
@@ -2499,7 +2820,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     INSERT INTO wahlen.reference_vote (
                         reference_load_id, contest_kind, contest_position, basis,
                         option_position, printed_name, option_kind, votes
-                    ) VALUES (%s, 'second_vote', 2, %s, 1, 'Option', 'list', 10)
+                    ) VALUES (%s, 'second_vote', 12, %s, 1, 'Option', 'list', 10)
                     """,
                     (wahlen_ref_load_id[0], val),
                 ),
@@ -2511,7 +2832,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                     INSERT INTO wahlen.reference_vote (
                         reference_load_id, contest_kind, contest_position, basis,
                         option_position, printed_name, option_kind, votes
-                    ) VALUES (%s, 'second_vote', 3, 'all', 1, 'Option', %s, 10)
+                    ) VALUES (%s, 'second_vote', 13, 'all', 1, 'Option', %s, 10)
                     """,
                     (wahlen_ref_load_id[0], val),
                 ),
@@ -2575,7 +2896,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                         release_id, area_key, election_slug, contest_kind, contest_position,
                         basis, option_position, printed_short, votes
                     ) VALUES (
-                        %s, '900000000000', 'probe-election-2025', %s, 1,
+                        %s, '900000000000', 'probe-election-2025', %s, 11,
                         'all', 1, 'Opt', 10
                     )
                     """,
@@ -2590,7 +2911,7 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                         release_id, area_key, election_slug, contest_kind, contest_position,
                         basis, option_position, printed_short, votes
                     ) VALUES (
-                        %s, '900000000000', 'probe-election-2025', 'second_vote', 2,
+                        %s, '900000000000', 'probe-election-2025', 'second_vote', 12,
                         %s, 1, 'Opt', 10
                     )
                     """,
@@ -4797,12 +5118,14 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
         load_id = conn.execute(
             """
             INSERT INTO wahlen.load
-                (election_id, document_id, source_key, version, reader,
+                (election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                 document_id, source_key, version, reader,
                  role, result_status, channel, is_current)
-            VALUES (%s, %s, 'src-1', 1, 'federal_zip 0.1.0', 'primary', 'final', 'official', true)
+            VALUES (%s, %s, 'w-c', 'E', 'https://example.invalid/wc', now(),
+                    %s, 'src-1', 1, 'federal_zip 0.1.0', 'primary', 'final', 'official', true)
             RETURNING id
             """,
-            (elec_id[0], doc_id[0]),
+            (elec_id[0], muni_id[0], doc_id[0]),
         ).fetchone()
         assert load_id is not None
 
@@ -4811,56 +5134,62 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
             conn.execute(
                 """
                 INSERT INTO wahlen.load
-                    (election_id, document_id, source_key, version, reader,
+                    (election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                     document_id, source_key, version, reader,
                      role, result_status, channel, is_current)
-                VALUES (%s, %s, 'src-2', 2, 'federal_zip 0.1.0',
+                VALUES (%s, %s, 'w-c', 'E', 'https://example.invalid/wc', now(),
+                        %s, 'src-2', 2, 'federal_zip 0.1.0',
                         'primary', 'final', 'official', true)
                 """,
-                (elec_id[0], doc_id[0]),
+                (elec_id[0], muni_id[0], doc_id[0]),
             )
 
         # A current second_source alongside the current primary is allowed.
         second_load_id = conn.execute(
             """
             INSERT INTO wahlen.load
-                (election_id, document_id, source_key, version, reader,
+                (election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                 document_id, source_key, version, reader,
                  role, result_status, channel, is_current)
-            VALUES (%s, %s, 'src-2', 2, 'wahlen_sh 0.1.0',
+            VALUES (%s, %s, 'w-c', 'E', 'https://example.invalid/wc', now(),
+                    %s, 'src-2', 2, 'wahlen_sh 0.1.0',
                     'second_source', 'final', 'official', true)
             RETURNING id
             """,
-            (elec_id[0], doc_id[0]),
+            (elec_id[0], muni_id[0], doc_id[0]),
         ).fetchone()
         assert second_load_id is not None
 
         contest_id = conn.execute(
-            "INSERT INTO wahlen.contest (load_id, kind, position, leads) "
-            "VALUES (%s, 'second_vote', 1, true) RETURNING id",
-            (load_id[0],),
+            "INSERT INTO wahlen.contest (load_id, municipality_id, kind, position, leads) "
+            "VALUES (%s, %s, 'second_vote', 1, true) RETURNING id",
+            (load_id[0], muni_id[0]),
         ).fetchone()
         assert contest_id is not None
         option_id = conn.execute(
-            "INSERT INTO wahlen.option (contest_id, position, kind, printed_name, source_column) "
-            "VALUES (%s, 1, 'list', 'A', 'A') RETURNING id",
-            (contest_id[0],),
+            "INSERT INTO wahlen.option "
+            "(contest_id, load_id, municipality_id, position, kind, printed_name, source_column) "
+            "VALUES (%s, %s, %s, 1, 'list', 'A', 'A') RETURNING id",
+            (contest_id[0], load_id[0], muni_id[0]),
         ).fetchone()
         unit_id = conn.execute(
             """
             INSERT INTO wahlen.unit
-                (load_id, area_id, position, is_printed_total, area_key,
+                (load_id, municipality_id, area_id, position, is_printed_total, area_key,
                  kind, postal_mode, number, source_ref)
-            VALUES (%s, %s, 1, false, '999990000011', 'ballot_box', 'separate', '001', 'line 1')
+            VALUES (%s, %s, %s, 1, false, '999990000011', 'ballot_box', 'separate', '001', 'line 1')
             RETURNING id
             """,
-            (load_id[0], muni_id[0]),
+            (load_id[0], muni_id[0], muni_id[0]),
         ).fetchone()
         assert option_id is not None and unit_id is not None
 
         # Negative vote without note is rejected.
         with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
             conn.execute(
-                "INSERT INTO wahlen.vote (unit_id, option_id, votes) VALUES (%s, %s, -3)",
-                (unit_id[0], option_id[0]),
+                "INSERT INTO wahlen.vote (load_id, unit_id, option_id, votes) "
+                "VALUES (%s, %s, %s, -3)",
+                (load_id[0], unit_id[0], option_id[0]),
             )
 
         # Negative vote with non-negative_vote_count note is rejected by trigger.
@@ -4872,9 +5201,9 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
         assert other_note is not None
         with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
             conn.execute(
-                "INSERT INTO wahlen.vote (unit_id, option_id, votes, negative_note_id) "
-                "VALUES (%s, %s, -3, %s)",
-                (unit_id[0], option_id[0], other_note[0]),
+                "INSERT INTO wahlen.vote (load_id, unit_id, option_id, votes, negative_note_id) "
+                "VALUES (%s, %s, %s, -3, %s)",
+                (load_id[0], unit_id[0], option_id[0], other_note[0]),
             )
 
         # Negative vote with negative_vote_count note from another load is rejected by trigger.
@@ -4886,9 +5215,9 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
         assert foreign_note is not None
         with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
             conn.execute(
-                "INSERT INTO wahlen.vote (unit_id, option_id, votes, negative_note_id) "
-                "VALUES (%s, %s, -3, %s)",
-                (unit_id[0], option_id[0], foreign_note[0]),
+                "INSERT INTO wahlen.vote (load_id, unit_id, option_id, votes, negative_note_id) "
+                "VALUES (%s, %s, %s, -3, %s)",
+                (load_id[0], unit_id[0], option_id[0], foreign_note[0]),
             )
 
         # Negative vote with negative_vote_count note from the same load succeeds.
@@ -4899,9 +5228,9 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
         ).fetchone()
         assert neg_note is not None
         conn.execute(
-            "INSERT INTO wahlen.vote (unit_id, option_id, votes, negative_note_id) "
-            "VALUES (%s, %s, -3, %s)",
-            (unit_id[0], option_id[0], neg_note[0]),
+            "INSERT INTO wahlen.vote (load_id, unit_id, option_id, votes, negative_note_id) "
+            "VALUES (%s, %s, %s, -3, %s)",
+            (load_id[0], unit_id[0], option_id[0], neg_note[0]),
         )
 
         # A place break requires both German and English reasons; a unit belongs to at most one place.
@@ -4920,23 +5249,23 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
         with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
             conn.execute(
                 "INSERT INTO wahlen.place_unit "
-                "(place_id, unit_id, comparable, break_reason_de, evidence, evidence_en) "
-                "VALUES (%s, %s, false, 'Nur deutsch', 'Nachweis', 'Evidence')",
-                (place_a[0], unit_id[0]),
+                "(municipality_id, place_id, unit_id, comparable, break_reason_de, evidence, evidence_en) "
+                "VALUES (%s, %s, %s, false, 'Nur deutsch', 'Nachweis', 'Evidence')",
+                (muni_id[0], place_a[0], unit_id[0]),
             )
 
         conn.execute(
             "INSERT INTO wahlen.place_unit "
-            "(place_id, unit_id, comparable, evidence, evidence_en) "
-            "VALUES (%s, %s, true, 'Nachweis', 'Evidence')",
-            (place_a[0], unit_id[0]),
+            "(municipality_id, place_id, unit_id, comparable, evidence, evidence_en) "
+            "VALUES (%s, %s, %s, true, 'Nachweis', 'Evidence')",
+            (muni_id[0], place_a[0], unit_id[0]),
         )
         with pytest.raises(psycopg.errors.UniqueViolation), conn.transaction():
             conn.execute(
                 "INSERT INTO wahlen.place_unit "
-                "(place_id, unit_id, comparable, evidence, evidence_en) "
-                "VALUES (%s, %s, true, 'Nachweis', 'Evidence')",
-                (place_b[0], unit_id[0]),
+                "(municipality_id, place_id, unit_id, comparable, evidence, evidence_en) "
+                "VALUES (%s, %s, %s, true, 'Nachweis', 'Evidence')",
+                (muni_id[0], place_b[0], unit_id[0]),
             )
 
         # Accepted check requires status = 'failed' and a non-empty accepted_reason.

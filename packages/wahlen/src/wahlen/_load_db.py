@@ -146,6 +146,7 @@ def write_load_payload(
     ars: str,
     place_ids: Mapping[str, int],
     option_party_map: Mapping[tuple[str, int, int], str | None],
+    party_refs: Mapping[str, tuple[int, bool, int | None]],
     resolution: ElectionPlaceResolution,
     prev_election: tuple[int, str, date] | None,
 ) -> None:
@@ -154,11 +155,24 @@ def write_load_payload(
     for pos, note in enumerate(election_input.notes, start=1):
         nrow = cur.execute(
             """
-            INSERT INTO wahlen.note (load_id, position, code, message, source_ref)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO wahlen.note (
+                load_id, position, code, message, source_ref,
+                partner_area, partner_number, amount, contest
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
-            (load_id, pos, note.code, note.message, note.source_ref),
+            (
+                load_id,
+                pos,
+                note.code,
+                note.message,
+                note.source_ref,
+                note.partner_area,
+                note.partner_number,
+                note.amount,
+                note.contest,
+            ),
         ).fetchone()
         if nrow is None:
             raise RuntimeError("INSERT INTO wahlen.note did not return an id")
@@ -176,13 +190,14 @@ def write_load_payload(
         crow = cur.execute(
             """
             INSERT INTO wahlen.contest (
-                load_id, kind, position, votes_per_voter, question,
+                load_id, municipality_id, kind, position, votes_per_voter, question,
                 leads, regular_seats, awarded_seats
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
                 load_id,
+                muni_id,
                 contest.kind,
                 contest.position,
                 contest.votes_per_voter,
@@ -199,22 +214,27 @@ def write_load_payload(
 
         for opt in contest.options:
             pkey = option_party_map.get((contest.kind, contest.position, opt.position))
+            pid, p_local, p_owner = party_refs[pkey] if pkey is not None else (None, None, None)
             orow = cur.execute(
                 """
                 INSERT INTO wahlen.option (
-                    contest_id, position, kind, printed_name,
-                    printed_short, source_column, party_key
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    contest_id, load_id, municipality_id, position, kind, printed_name,
+                    printed_short, source_column, party_id, party_is_local, party_owner_area_id
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
                     cid,
+                    load_id,
+                    muni_id,
                     opt.position,
                     opt.kind,
                     opt.printed_name,
                     opt.printed_short,
                     opt.source_column,
-                    pkey,
+                    pid,
+                    p_local,
+                    p_owner,
                 ),
             ).fetchone()
             if orow is None:
@@ -248,13 +268,14 @@ def write_load_payload(
         urow = cur.execute(
             """
             INSERT INTO wahlen.unit (
-                load_id, area_id, position, is_printed_total, area_key,
+                load_id, municipality_id, area_id, position, is_printed_total, area_key,
                 kind, postal_mode, election_kind, number, printed_name, source_ref
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
                 load_id,
+                muni_id,
                 unit_area_id,
                 pos,
                 is_total,
@@ -279,12 +300,13 @@ def write_load_payload(
             cur.execute(
                 """
                 INSERT INTO wahlen.turnout (
-                    unit_id, contest_id, entitled, entitled_without_card, entitled_with_card,
+                    load_id, unit_id, contest_id, entitled, entitled_without_card, entitled_with_card,
                     entitled_added, voters, voters_without_card, voters_with_card,
                     voters_ballot_box_with_card, voters_postal, invalid, valid
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
+                    load_id,
                     uid,
                     cid,
                     t.entitled,
@@ -314,10 +336,10 @@ def write_load_payload(
                 share_val = None if vote.printed_share is None else Decimal(vote.printed_share)
                 cur.execute(
                     """
-                    INSERT INTO wahlen.vote (unit_id, option_id, votes, printed_share, negative_note_id)
-                    VALUES (%s, %s, %s, %s, %s)
+                    INSERT INTO wahlen.vote (load_id, unit_id, option_id, votes, printed_share, negative_note_id)
+                    VALUES (%s, %s, %s, %s, %s, %s)
                     """,
-                    (uid, oid, vote.votes, share_val, neg_note_id),
+                    (load_id, uid, oid, vote.votes, share_val, neg_note_id),
                 )
             if uc.seats is not None:
                 for oseat in uc.seats.options:
@@ -401,11 +423,12 @@ def write_load_payload(
             cur.execute(
                 """
                 INSERT INTO wahlen.place_unit (
-                    place_id, unit_id, comparable, break_reason_de,
+                    municipality_id, place_id, unit_id, comparable, break_reason_de,
                     break_reason_en, evidence, evidence_en
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
+                    muni_id,
                     pid,
                     uid,
                     comparable,
@@ -421,16 +444,18 @@ def refresh_unchanged_load_annotations(
     cur: psycopg.Cursor[Any],
     *,
     load_id: int,
+    muni_id: int,
     election_input: ElectionInput,
     place_ids: Mapping[str, int],
     option_party_map: Mapping[tuple[str, int, int], str | None],
+    party_refs: Mapping[str, tuple[int, bool, int | None]],
     resolution: ElectionPlaceResolution,
     prev_election: tuple[int, str, date] | None,
 ) -> None:
-    """Refresh instance-derived ``option.party_key`` and ``place_unit`` rows for an unchanged load."""
+    """Refresh instance-derived ``option.party_id`` and ``place_unit`` rows for an unchanged load."""
     opt_rows = cur.execute(
         """
-        SELECT c.kind, c.position, o.position, o.id, o.party_key
+        SELECT c.kind, c.position, o.position, o.id, o.party_id, o.party_is_local, o.party_owner_area_id
         FROM wahlen.option o
         JOIN wahlen.contest c ON c.id = o.contest_id
         WHERE c.load_id = %s
@@ -438,30 +463,22 @@ def refresh_unchanged_load_annotations(
         (load_id,),
     ).fetchall()
     for row in opt_rows:
-        ckind, cpos, opos, oid, existing_key = (
-            str(row[0]),
-            int(row[1]),
-            int(row[2]),
-            int(row[3]),
-            row[4],
-        )
+        ckind, cpos, opos, oid = str(row[0]), int(row[1]), int(row[2]), int(row[3])
+        existing_ref = (row[4], row[5], row[6])
         new_key = option_party_map.get((ckind, cpos, opos))
-        if new_key != existing_key:
-            cur.execute("UPDATE wahlen.option SET party_key = %s WHERE id = %s", (new_key, oid))
+        new_ref = party_refs[new_key] if new_key is not None else (None, None, None)
+        if new_ref != existing_ref:
+            cur.execute(
+                "UPDATE wahlen.option SET party_id = %s, party_is_local = %s, party_owner_area_id = %s WHERE id = %s",
+                (*new_ref, oid),
+            )
 
     cur.execute(
-        """
-        DELETE FROM wahlen.place_unit
-        WHERE unit_id IN (SELECT id FROM wahlen.unit WHERE load_id = %s)
-        """,
+        "DELETE FROM wahlen.place_unit WHERE unit_id IN (SELECT id FROM wahlen.unit WHERE load_id = %s)",
         (load_id,),
     )
     unit_rows = cur.execute(
-        """
-        SELECT id, source_ref
-        FROM wahlen.unit
-        WHERE load_id = %s AND NOT is_printed_total
-        """,
+        "SELECT id, source_ref FROM wahlen.unit WHERE load_id = %s AND NOT is_printed_total",
         (load_id,),
     ).fetchall()
     unit_id_by_ref = {str(r[1]): int(r[0]) for r in unit_rows}
@@ -475,11 +492,12 @@ def refresh_unchanged_load_annotations(
             cur.execute(
                 """
                 INSERT INTO wahlen.place_unit (
-                    place_id, unit_id, comparable, break_reason_de,
+                    municipality_id, place_id, unit_id, comparable, break_reason_de,
                     break_reason_en, evidence, evidence_en
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
+                    muni_id,
                     pid,
                     uid,
                     comparable,

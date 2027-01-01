@@ -1,7 +1,7 @@
 table: wahlen.reference_turnout
 description: >-
   Aggregated turnout counts per contest and counting basis (`all`,
-  `ballot_box`, `postal`) for one loaded reference area.
+  `ballot_box`, `postal`, `unknown`) for one loaded reference area.
 primary_key: [reference_load_id, contest_kind, contest_position, basis]
 columns:
   - name: reference_load_id
@@ -19,7 +19,7 @@ columns:
   - name: basis
     type: text
     description: Counting basis.
-    codes: [all, ballot_box, postal]
+    codes: [all, ballot_box, postal, unknown]
   - name: districts
     type: integer
     unit: district

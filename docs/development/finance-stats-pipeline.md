@@ -31,6 +31,7 @@ transcription CSV beside the source file.
 | Section / key | Required | Meaning |
 |---|---|---|
 | `[area]` `ars`, `name`, `level` | yes | 12-digit regional key (ARS), official name, and area level (`municipality`), as in [population-pipeline.md](population-pipeline.md). |
+| `[[area.former_keys]]` `ars`, `valid_to`, `valid_from`, `evidence`, `evidence_en` | no | Optional former 12-digit regional keys of the same municipality, as in [population-pipeline.md](population-pipeline.md); finance statistics continues reading `[area].ars`. |
 | `[datasets.finanzstatistik]` `title`, `description`, `licence`, `cadence` | for `register` | Dataset catalogue entry written to `core.dataset`: title and description in the portal's language, stricter SPDX licence identifier across the mixed sources (`DL-DE-BY-2.0` when combining `DL-DE-BY-2.0` and `CC0-1.0`), and cadence (`yearly`). |
 | `[project]` `name` | no | Attribution name credited beside the publishers in `LICENSE.txt` (falls back to a neutral platform description when omitted). |
 

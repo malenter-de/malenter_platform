@@ -96,6 +96,10 @@ class IntakeError(ValueError):
     """Raised when a downloaded file fails the structural intake check."""
 
 
+class IntakeKindMismatchError(IntakeError):
+    """Raised when a file's ending does not match the caller's expected file kind(s)."""
+
+
 @dataclass(frozen=True)
 class IntakeException:
     """One reviewed SHA-256 exception from an instance's ``instance.toml``."""
@@ -1230,29 +1234,43 @@ _SUFFIX_TO_KIND: dict[str, str] = {
 }
 
 
-def _resolve_kind(path: Path, expected_kind: str | None) -> FileKindCheck:
+def _refuse_kind_mismatch(display_name: str, reason: str) -> IntakeKindMismatchError:
+    return IntakeKindMismatchError(f"{display_name}: {reason}")
+
+
+def _resolve_kind(path: Path, expected_kind: str | Sequence[str] | None) -> FileKindCheck:
     suffix = path.suffix.lower()
     if expected_kind is not None:
-        key = expected_kind.lower()
-        if key not in FILE_KINDS:
-            allowed = ", ".join(sorted(FILE_KINDS))
-            raise _refuse(
-                path.name, f"unsupported file kind {expected_kind!r} (expected one of {allowed})"
+        if isinstance(expected_kind, str):
+            kinds: tuple[str, ...] = (expected_kind,)
+        else:
+            kinds = tuple(expected_kind)
+            if not kinds:
+                raise _refuse(path.name, "expected file kind list must not be empty")
+        entries: list[FileKindCheck] = []
+        for raw_kind in kinds:
+            key = raw_kind.lower()
+            if key not in FILE_KINDS:
+                allowed = ", ".join(sorted(FILE_KINDS))
+                raise _refuse(
+                    path.name, f"unsupported file kind {raw_kind!r} (expected one of {allowed})"
+                )
+            entries.append(FILE_KINDS[key])
+        for entry in entries:
+            if (suffix and suffix in entry.suffixes) or (not suffix and entry.allow_suffixless):
+                return entry
+        expected_suffixes = ", ".join(dict.fromkeys(s for e in entries for s in e.suffixes))
+        if len(entries) == 1:
+            kind_desc = repr(entries[0].kind)
+            label = f"expected kind {kind_desc} ({expected_suffixes})"
+        else:
+            kinds_desc = ", ".join(repr(e.kind) for e in entries)
+            label = f"expected kind in ({kinds_desc}) ({expected_suffixes})"
+        if not suffix:
+            raise _refuse_kind_mismatch(
+                path.name, f"file has no ending; expected {expected_suffixes} for {label}"
             )
-        entry = FILE_KINDS[key]
-        if suffix and suffix not in entry.suffixes:
-            expected_suffixes = ", ".join(entry.suffixes)
-            raise _refuse(
-                path.name,
-                f"file ending {suffix!r} does not match expected kind {entry.kind!r} ({expected_suffixes})",
-            )
-        if not suffix and not entry.allow_suffixless:
-            expected_suffixes = ", ".join(entry.suffixes)
-            raise _refuse(
-                path.name,
-                f"file has no ending; expected {expected_suffixes} for kind {entry.kind!r}",
-            )
-        return entry
+        raise _refuse_kind_mismatch(path.name, f"file ending {suffix!r} does not match {label}")
 
     if not suffix or suffix not in _SUFFIX_TO_KIND:
         supported = ", ".join(sorted(_SUFFIX_TO_KIND))
@@ -1266,7 +1284,7 @@ def _resolve_kind(path: Path, expected_kind: str | None) -> FileKindCheck:
 def preflight_file(
     path: Path,
     *,
-    kind: str | None = None,
+    kind: str | Sequence[str] | None = None,
     exceptions: Sequence[IntakeException] | Mapping[str, str] = (),
 ) -> IntakeResult:
     """Run parent-side preflight checks only: existence, size, leading bytes, SHA-256 and exceptions.

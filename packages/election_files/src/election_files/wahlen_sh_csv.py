@@ -36,6 +36,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnitKind,
+    format_reader,
 )
 from election_files.state_keys import (
     ags_matches_query,
@@ -148,6 +149,7 @@ def _check_csv_offenders_on_full_file(
     return remaining, has_valid_row
 
 
+@format_reader("wahlen_sh_csv")
 def read_wahlen_sh_csv(
     path: Path,
     *,
@@ -162,15 +164,22 @@ def read_wahlen_sh_csv(
     if not path.is_file():
         raise ElectionFileError(f"Election CSV file not found: {path}")
     if path.suffix.lower() != ".csv":
-        raise ElectionFileError(f"Expected .csv file, got {path.suffix!r} for {path.name}")
+        raise ElectionFileError(
+            f"File {path.name!r} does not fit format 'wahlen_sh_csv': "
+            f"Expected .csv file, got {path.suffix!r} for {path.name}"
+        )
     if companion is None and companion_map is None:
         raise ElectionFileError(
-            f"Coded CSV {path.name} requires a companion field-name workbook (--companion)"
+            f"Coded CSV {path.name} (format 'wahlen_sh_csv') requires a companion "
+            "field-name workbook (--companion)"
         )
 
     raw_bytes = path.read_bytes()
     if not raw_bytes or raw_bytes.startswith(_BINARY_MAGICS):
-        raise ElectionFileError(f"File {path.name} is empty or binary, not a valid CSV")
+        raise ElectionFileError(
+            f"File {path.name!r} does not fit format 'wahlen_sh_csv': "
+            f"File {path.name} is empty or binary, not a valid CSV"
+        )
     digest = sha256_file(path)
     if companion_map is not None:
         cmap = (
@@ -433,6 +442,8 @@ def read_wahlen_sh_csv(
                         f"counted in {target}"
                     ),
                     source_ref=source_ref,
+                    partner_area=merged_ags,
+                    partner_number=merged_unit,
                 )
             )
 
@@ -467,6 +478,7 @@ def read_wahlen_sh_csv(
                         f"{', '.join(pooled_targets)}"
                     ),
                     source_ref=source_ref,
+                    partner_area=pooled_targets[0] if len(pooled_targets) == 1 else None,
                 )
             )
 

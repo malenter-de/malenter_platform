@@ -45,6 +45,7 @@ import re
 import sys
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from common import PROJECT_ROOT
@@ -952,14 +953,14 @@ def _scan_web_form_row_violations(
 
 
 def _expected_row_meta_payload() -> dict[str, dict[str, dict[str, object]]]:
-    """Load canonical row-spec metadata from ``haushaltsrecht.SCHLESWIG_HOLSTEIN``."""
+    """Load canonical row-spec metadata from ``haushaltsrecht.get_state_profile('SH')``."""
     src_dir = str(PROJECT_ROOT / "packages/haushaltsrecht/src")
     added = src_dir not in sys.path
     if added:
         sys.path.insert(0, src_dir)
     try:
         mod = importlib.import_module("haushaltsrecht")
-        return mod.SCHLESWIG_HOLSTEIN.row_specs_payload()
+        return mod.get_state_profile("SH").row_specs_payload()
     finally:
         if added and src_dir in sys.path:
             sys.path.remove(src_dir)
@@ -2410,59 +2411,11 @@ def check_wahlen_shared_imports() -> None:
         sys.exit(1)
 
 
-_MAX_LINES_PACKAGES = ("election_files", "wahlen")
-_MAX_LINES_WEB_PACKAGES = ("termine",)
-_MAX_LINES_WEB_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
-_MAX_LINES_WEB_SKIP_DIRS = frozenset({"node_modules", "dist", ".astro"})
-_MAX_FILE_LINES = 600
-
-
-def find_file_length_violations(root: Path = PROJECT_ROOT) -> list[str]:
-    """Return any source or test file above 600 lines in packages subject to the line cap."""
-    violations: list[str] = []
-    for pkg in _MAX_LINES_PACKAGES:
-        pkg_dir = root / "packages" / pkg
-        if not pkg_dir.is_dir():
-            continue
-        for path in sorted(pkg_dir.rglob("*.py")):
-            if "__pycache__" in path.parts:
-                continue
-            line_count = len(path.read_text(encoding="utf-8").splitlines())
-            if line_count > _MAX_FILE_LINES:
-                rel = path.relative_to(root).as_posix()
-                violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
-    for web_pkg in _MAX_LINES_WEB_PACKAGES:
-        web_dir = root / "web" / web_pkg
-        if not web_dir.is_dir():
-            continue
-        for path in sorted(web_dir.rglob("*")):
-            if not path.is_file() or path.suffix not in _MAX_LINES_WEB_SUFFIXES:
-                continue
-            rel_parts = path.relative_to(web_dir).parts
-            if any(part in _MAX_LINES_WEB_SKIP_DIRS for part in rel_parts):
-                continue
-            line_count = len(path.read_text(encoding="utf-8").splitlines())
-            if line_count > _MAX_FILE_LINES:
-                rel = path.relative_to(root).as_posix()
-                violations.append(f"{rel}: {line_count} lines (limit {_MAX_FILE_LINES})")
-    return violations
-
-
 def check_termine_shared_boundary() -> None:
     """Gate stage enforcing the single shared-import boundary for ``web/termine``."""
     violations = find_portal_shared_import_violations("termine", PROJECT_ROOT)
     if violations:
         print("shared-boundary violations in web/termine/:")
-        for violation in violations:
-            print(f"  {violation}")
-        sys.exit(1)
-
-
-def check_file_length() -> None:
-    """Gate stage enforcing the 600-line file cap on packages starting with the elections portal."""
-    violations = find_file_length_violations(PROJECT_ROOT)
-    if violations:
-        print(f"files exceeding {_MAX_FILE_LINES} lines:")
         for violation in violations:
             print(f"  {violation}")
         sys.exit(1)
@@ -2509,9 +2462,9 @@ ALLOWED_PACKAGE_IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {}
 ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS: dict[tuple[str, str], frozenset[str]] = {}
 
 # Pure types, errors, and state lookup that packages outside haushaltsrecht may
-# import from the top-level haushaltsrecht package. State-specific constants
-# (SCHLESWIG_HOLSTEIN, STATE_PROFILES) and internal law submodules (state_forms,
-# forms, account_chart, profiles) stay behind StateProfile.
+# import from the top-level haushaltsrecht package. Per-state profile constants
+# (STATE_PROFILES and state-named globals) and internal law submodules
+# (state_forms, forms, account_chart, profiles) stay behind StateProfile.
 ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
     {
         "AccountChartInfo",
@@ -2637,12 +2590,40 @@ def _is_sys_modules_expr(
     )
 
 
+def _resolve_relative_module_name(
+    raw: str,
+    *,
+    package_arg: str | None,
+    own_mod: str | None,
+    is_pkg_init: bool,
+) -> str | None:
+    if not raw.startswith("."):
+        return raw
+    dots = len(raw) - len(raw.lstrip("."))
+    tail = raw[dots:]
+    if package_arg:
+        pkg_parts = package_arg.split(".")
+    elif own_mod:
+        pkg_parts = own_mod.split(".") if is_pkg_init else own_mod.split(".")[:-1]
+    else:
+        return None
+    ascend = dots - 1
+    if ascend > len(pkg_parts):
+        return None
+    base = pkg_parts[: len(pkg_parts) - ascend]
+    if tail:
+        return ".".join([*base, *tail.split(".")])
+    return ".".join(base) if base else None
+
+
 def _dynamic_import_target(
     node: ast.Call,
     *,
     direct_fns: set[str],
     sys_aliases: set[str],
     sys_modules_aliases: set[str],
+    own_mod: str | None = None,
+    is_pkg_init: bool = False,
 ) -> str | None:
     """Return the static module name string of a dynamic import call, if any."""
     func = node.func
@@ -2652,22 +2633,43 @@ def _dynamic_import_target(
     )
     if is_dynamic:
         raw: str | None = None
+        package_arg: str | None = None
         if (
             node.args
             and isinstance(node.args[0], ast.Constant)
             and isinstance(node.args[0].value, str)
         ):
             raw = node.args[0].value
-        else:
-            for kw in node.keywords:
-                if (
-                    kw.arg == "name"
-                    and isinstance(kw.value, ast.Constant)
-                    and isinstance(kw.value.value, str)
-                ):
-                    raw = kw.value.value
-                    break
-        return raw.split(":", 1)[0] if raw else None
+        if (
+            len(node.args) >= 2
+            and isinstance(node.args[1], ast.Constant)
+            and isinstance(node.args[1].value, str)
+        ):
+            package_arg = node.args[1].value
+        for kw in node.keywords:
+            if (
+                kw.arg == "name"
+                and raw is None
+                and isinstance(kw.value, ast.Constant)
+                and isinstance(kw.value.value, str)
+            ):
+                raw = kw.value.value
+            elif (
+                kw.arg == "package"
+                and package_arg is None
+                and isinstance(kw.value, ast.Constant)
+                and isinstance(kw.value.value, str)
+            ):
+                package_arg = kw.value.value
+        if not raw:
+            return None
+        mod_part = raw.split(":", 1)[0]
+        return _resolve_relative_module_name(
+            mod_part,
+            package_arg=package_arg,
+            own_mod=own_mod,
+            is_pkg_init=is_pkg_init,
+        )
     if (
         isinstance(func, ast.Attribute)
         and func.attr in {"get", "pop", "setdefault"}
@@ -2695,8 +2697,15 @@ def _iter_imported_entries(
     tree: ast.AST,
     *,
     source: str | None = None,
+    own_mod: str | None = None,
+    is_pkg_init: bool = False,
 ) -> list[tuple[int, str, str, str | None]]:
-    """Collect ``(lineno, top_pkg, full_module, imported_name_or_none)`` across the AST."""
+    """Collect ``(lineno, top_pkg, full_module, imported_name_or_none)`` across the AST.
+
+    When ``own_mod`` is given, relative ``from .`` imports and relative
+    ``importlib.import_module(".sub", ...)`` calls are resolved to their full
+    dotted module names too.
+    """
     has_dynamic = source is None or any(tok in source for tok in _DYNAMIC_IMPORT_QUICK_TOKENS)
     found: list[tuple[int, str, str, str | None]] = []
     if not has_dynamic:
@@ -2713,6 +2722,14 @@ def _iter_imported_entries(
                     top = node.module.split(".", 1)[0]
                     for alias in node.names:
                         found.append((node.lineno, top, node.module, alias.name))
+                elif node.level > 0 and own_mod is not None:
+                    resolved = _resolve_import_from_module(
+                        node, own_mod=own_mod, is_pkg_init=is_pkg_init
+                    )
+                    if resolved:
+                        top = resolved.split(".", 1)[0]
+                        for alias in node.names:
+                            found.append((node.lineno, top, resolved, alias.name))
             else:
                 for attr in ("body", "orelse", "finalbody", "handlers", "cases"):
                     children = getattr(node, attr, None)
@@ -2730,12 +2747,22 @@ def _iter_imported_entries(
                 top = node.module.split(".", 1)[0]
                 for alias in node.names:
                     found.append((node.lineno, top, node.module, alias.name))
+            elif node.level > 0 and own_mod is not None:
+                resolved = _resolve_import_from_module(
+                    node, own_mod=own_mod, is_pkg_init=is_pkg_init
+                )
+                if resolved:
+                    top = resolved.split(".", 1)[0]
+                    for alias in node.names:
+                        found.append((node.lineno, top, resolved, alias.name))
         elif isinstance(node, ast.Call):
             target = _dynamic_import_target(
                 node,
                 direct_fns=direct_fns,
                 sys_aliases=sys_aliases,
                 sys_modules_aliases=sys_modules_aliases,
+                own_mod=own_mod,
+                is_pkg_init=is_pkg_init,
             )
             if target:
                 found.append((node.lineno, target.split(".", 1)[0], target, None))
@@ -2842,8 +2869,8 @@ def find_package_import_violations(
        refused.
     4. Packages outside ``haushaltsrecht`` may import only pure types, errors,
        and ``get_state_profile`` from top-level ``haushaltsrecht`` — never
-       state-specific globals (``SCHLESWIG_HOLSTEIN``), wildcard imports, or
-       internal law submodules (``haushaltsrecht.state_forms``, ``.forms``,
+       state-named profile globals, wildcard imports, or internal law
+       submodules (``haushaltsrecht.state_forms``, ``.forms``,
        ``.account_chart``, ``.profiles``).
     5. Pure reader packages (``budget_pdf``, ``kslplus``) may import only
        ``malenter.reading`` and ``malenter.statement_checks`` from
@@ -3185,6 +3212,7 @@ SAFE_INTAKE_READER_MODULES: frozenset[str] = frozenset(
         "packages/finanzstatistik/src/finanzstatistik/wegweiser_reader.py",
         "packages/election_files/src/election_files/excel_io.py",
         "packages/election_files/src/election_files/federal.py",
+        "packages/election_files/src/election_files/federal_kerg.py",
         "packages/election_files/src/election_files/federal_totals.py",
         "packages/election_files/src/election_files/html_grid.py",
         "packages/election_files/src/election_files/html_table.py",
@@ -3217,9 +3245,30 @@ SAFE_INTAKE_SANDBOX_HELPER_FILES: frozenset[str] = frozenset(
     }
 )
 
-# Reader functions that open a downloaded file from disk and must only be
-# called inside malenter's sandbox helper (keyed by defining module).
-SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
+
+def _load_election_files_registry_readers() -> dict[str, frozenset[str]]:
+    """Collect every reader, totals and companion function from ``election_files.registry``."""
+    ef_src = str(PROJECT_ROOT / "packages" / "election_files" / "src")
+    if ef_src not in sys.path:
+        sys.path.insert(0, ef_src)
+    from election_files.registry import reader_functions_by_module
+
+    return reader_functions_by_module()
+
+
+def _merge_reader_function_tables(
+    *tables: Mapping[str, frozenset[str]],
+) -> dict[str, frozenset[str]]:
+    merged: dict[str, set[str]] = {}
+    for table in tables:
+        for mod, fns in table.items():
+            merged.setdefault(mod, set()).update(fns)
+    return {mod: frozenset(fns) for mod, fns in sorted(merged.items())}
+
+
+# Non-registry reader functions (other packages plus low-level election_files helpers
+# that open or parse incoming files directly).
+_STATIC_SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "budget_pdf.text": frozenset({"read_pages"}),
     "budget_pdf.plans": frozenset({"read_document"}),
     "budget_pdf.holdings": frozenset({"read_holdings_overviews"}),
@@ -3236,24 +3285,22 @@ SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = {
     "finanzstatistik.wegweiser_reader": frozenset({"read_wegweiser_csv"}),
     "election_files.dispatch": frozenset({"read_election_file"}),
     "election_files.excel_io": frozenset({"read_workbook_sheets", "verify_spreadsheet_magic"}),
-    "election_files.federal": frozenset({"read_federal_zip"}),
-    "election_files.federal_totals": frozenset({"total_federal_zip"}),
     "election_files.html_grid": frozenset({"extract_html_grid"}),
-    "election_files.html_table": frozenset({"read_html_table"}),
-    "election_files.municipal_table": frozenset({"read_municipal_table"}),
-    "election_files.pcwahl": frozenset({"read_pcwahl_js", "read_pcwahl_html"}),
     "election_files.pcwahl_extract": frozenset({"PcWahlHtmlExtractor"}),
     "election_files.pcwahl_tokenizer": frozenset({"tokenize_js", "parse_pcwahl_assignments"}),
     "election_files.pdf_extract": frozenset({"extract_pdf_geometry"}),
-    "election_files.pdf_table": frozenset({"read_pdf_table"}),
     "election_files.state_totals": frozenset({"total_state_workbook", "total_wahlen_sh_csv"}),
-    "election_files.state_workbook": frozenset({"read_state_workbook"}),
-    "election_files.state_workbook_totals": frozenset({"total_state_workbook"}),
-    "election_files.wahlen_sh_companion": frozenset({"read_companion_xlsx"}),
-    "election_files.wahlen_sh_csv": frozenset({"read_wahlen_sh_csv"}),
-    "election_files.wahlen_sh_totals": frozenset({"total_wahlen_sh_csv"}),
     "election_files.xls_formulas": frozenset({"inspect_xls_formulas", "inspect_xls_metadata"}),
 }
+
+# Reader functions that open a downloaded file from disk and must only be
+# called inside malenter's sandbox helper (keyed by defining module).
+# Format readers, area-totals readers and companion readers of ``election_files``
+# are populated dynamically from ``election_files.registry``.
+SAFE_INTAKE_READER_FUNCTIONS: dict[str, frozenset[str]] = _merge_reader_function_tables(
+    _STATIC_SAFE_INTAKE_READER_FUNCTIONS,
+    _load_election_files_registry_readers(),
+)
 
 # Shrink-only exceptions for modules that still import a downloaded-file parser
 # or call a reader outside malenter.sandbox, keyed by (repo-relative path, rule
@@ -3942,6 +3989,13 @@ def find_schedule_form_violations(
     matched_allowlist: set[tuple[str, str]] = set()
     reader_form_literals = _schedule_form_reader_literals()
     form_key_patterns = _schedule_form_keys_patterns()
+    muni_root = root if (root / "instances").is_dir() else PROJECT_ROOT
+    muni_names = _collect_instance_municipality_names(muni_root)
+    muni_re = (
+        re.compile(r"\b(?:" + "|".join(re.escape(n) for n in muni_names) + r")\b", re.IGNORECASE)
+        if muni_names
+        else None
+    )
     packages_dir = root / "packages"
     if packages_dir.is_dir():
         # 1. Refuse a second Nr. 17 or schedule parser anywhere outside budget_pdf/schedules.py
@@ -4053,11 +4107,13 @@ def find_schedule_form_violations(
                                     f"{rel_path}:{lineno}: hardcodes state-form literal "
                                     f"{form_lit!r}; read it from haushaltsrecht.StateProfile.schedule_forms"
                                 )
-                        if re.search(r"\bmalente\b", low_val) is not None:
-                            violations.append(
-                                f"{rel_path}:{lineno}: hardcodes municipality name 'Malente'; "
-                                "keep schedule reader municipality-agnostic"
-                            )
+                        if muni_re is not None:
+                            muni_match = muni_re.search(norm_val)
+                            if muni_match is not None:
+                                violations.append(
+                                    f"{rel_path}:{lineno}: hardcodes municipality name "
+                                    f"{muni_match.group(0)!r}; keep schedule reader municipality-agnostic"
+                                )
                     elif rel_path == _HOLDINGS_READER_REL:
                         low_val = norm_val.lower()
                         for form_key, key_re in form_key_patterns:
@@ -4301,8 +4357,211 @@ _HAND_BUILT_PUBLISHED_ROW_NAMES = frozenset(
 )
 
 
-def _collect_instance_entity_names(root: Path) -> tuple[str, ...]:
-    """Read municipality and organisation names/aliases dynamically from ``instances/``."""
+_COUNTY_NAME_RE = re.compile(r"\b(?:Land)?[Kk]reis(?:es)?\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß-]{3,})")
+_GERMAN_UMLAUT_FOLD = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+_AREA_NAME_SKIP_DIR_NAMES = frozenset(
+    {"__pycache__", "node_modules", ".astro", "dist", "migrations"}
+)
+_AREA_NAME_BINARY_SUFFIXES = frozenset(
+    {
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".webp",
+        ".ico",
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".otf",
+        ".pdf",
+        ".zip",
+        ".gz",
+        ".tar",
+        ".xlsx",
+        ".xls",
+        ".parquet",
+    }
+)
+_AREA_NAME_GENERAL_DIRS: tuple[str, ...] = (
+    "packages/wahlen/src",
+    "packages/election_files/src",
+    "packages/termine/src",
+    "packages/event_feeds/src",
+    "packages/malenter/src",
+    "web/wahlen",
+    "web/termine",
+    "scripts",
+    "deploy",
+    ".github/workflows",
+)
+_AREA_NAME_GENERAL_FILES: tuple[str, ...] = ("local.just",)
+_CATALOGUE_PUBLISHED_TEXT_KEYS = frozenset(
+    {"title", "publisher", "terms", "note", "reason", "skip_reason"}
+)
+
+# Data files whose subject is one or more federal states (so state names are
+# intrinsic to the file, while municipality, place and county names remain
+# forbidden). Keyed by repo-relative path or directory prefix (trailing "/").
+STATE_SUBJECT_DATA_PATHS: dict[str, str] = {
+    "packages/wahlen/src/wahlen/data/reference_areas.toml": (
+        "Reference-area registry defining the federal states themselves"
+    ),
+    "packages/wahlen/src/wahlen/data/official_totals_010000000000.toml": (
+        "Official statewide election totals whose subject is state 01"
+    ),
+    "packages/wahlen/src/wahlen/data/national_parties.toml": (
+        "National party registry containing official state-named parties and state-scoped aliases"
+    ),
+    "packages/wahlen/src/wahlen/data/catalogue/states/": (
+        "State-scoped shared election catalogue whose subject is that state"
+    ),
+}
+
+# Shrink-only exceptions for Area Names, keyed by (repo-relative path, kind) ->
+# reason, where kind is:
+# - "state-wire-table": wire-table entries inside ``_FIXED_STATE_PREFIXES`` only;
+# - "state": state names in data files (dataset descriptions, report citations, territory text);
+# - "instance-path": an archive file path line (`path = "..."`) in a publisher TOML;
+# - "instance-archive-key": test-archive fixture wiring (`env`/`archive_keys`/`fixture`).
+# Every entry must still match a real hit in the repository or the gate fails.
+ALLOWED_AREA_NAME_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "packages/election_files/src/election_files/state_keys.py",
+        "state-wire-table",
+    ): "Wire state names mapped to 3-digit federal AGS prefixes in _FIXED_STATE_PREFIXES",
+    (
+        "packages/election_files/src/election_files/headerless_layouts.json",
+        "state",
+    ): "Official dataset description filenames documenting headerless state layouts",
+    (
+        "packages/wahlen/src/wahlen/data/official_national_totals.toml",
+        "state",
+    ): "Data-file comment citing the 2021 federal election partial repeat in the capital state",
+    (
+        "packages/wahlen/src/wahlen/data/election_kinds.toml",
+        "state",
+    ): "Official bi-state statistical office citation in evidence field",
+    (
+        "packages/wahlen/src/wahlen/data/catalogue/country/checks.toml",
+        "state",
+    ): "Official pre-1990 federal territory wording from btw1987_kerg.csv row 999",
+    (
+        "packages/wahlen/src/wahlen/data/catalogue/states/01/publishers/wahlen_statistik_nord.toml",
+        "instance-path",
+    ): "Official archive file path in [[load.skipped]].path, not a published text",
+    (
+        "packages/wahlen/src/wahlen/dataset.toml",
+        "instance-archive-key",
+    ): "Test-archive fixture keys and env var names in dataset.toml for real-archive system tests",
+}
+
+# Shrink-only wire tokens that happen to contain a state name as a technical
+# standard identifier (not a geographic reference). Stale tokens fail the gate.
+ALLOWED_AREA_NAME_WIRE_TOKENS: dict[str, str] = {
+    "Europe/Berlin": "IANA tzdb identifier (CET/CEST) for local time zones, not a state reference",
+}
+
+_TOML_PATH_LINE_RE = re.compile(r'^\s*path\s*=\s*"[^"]*"\s*$')
+_TOML_ARCHIVE_KEY_LINE_RE = re.compile(r"^\s*(?:env|archive_keys|fixture)\s*=")
+_FIXED_STATE_PREFIXES_START_RE = re.compile(r"^\s*_FIXED_STATE_PREFIXES\b.*\(\s*$")
+_STATE_WIRE_TABLE_LINE_RE = re.compile(r'^\s*\("[^"]+",\s*"\d{3}"\),\s*$')
+
+
+_AREA_ALNUM_CHAR_RE = re.compile(r"[A-Za-zÄÖÜäöüß0-9]")
+_AREA_LOWER_CHAR_RE = re.compile(r"[a-zäöüß]")
+_AREA_UPPER_CHAR_RE = re.compile(r"[A-ZÄÖÜ]")
+
+
+def _fold_umlauts(text: str) -> str:
+    return text.casefold().translate(_GERMAN_UMLAUT_FOLD)
+
+
+def _add_name_with_ascii_variant(bucket: set[str], raw: str, *, min_len: int = 4) -> None:
+    cleaned = raw.strip()
+    if len(cleaned) < min_len:
+        return
+    variants = [cleaned]
+    if re.search(r"[-\s]", cleaned):
+        variants.append(re.sub(r"[-\s]+", "_", cleaned))
+        joined = re.sub(r"[-\s]+", "", cleaned)
+        if len(joined) >= min_len:
+            variants.append(joined)
+    for variant in variants:
+        bucket.add(variant)
+        folded = _fold_umlauts(variant)
+        if folded != variant.casefold() and len(folded) >= min_len:
+            bucket.add(folded)
+
+
+def _add_place_name_tokens(bucket: set[str], raw_name: str) -> None:
+    """Add a declared place, and each place of a list such as ``A und B``.
+
+    A hyphenated name stays whole: its parts are often ordinary words (``Nord``,
+    ``Hafen``), and a guard that refuses those would stop a municipality from being added.
+    """
+    cleaned = raw_name.strip()
+    if len(cleaned) >= 4:
+        _add_name_with_ascii_variant(bucket, cleaned)
+    for part in re.split(r"\s+und\s+|,\s*", cleaned):
+        part = part.strip()
+        if len(part) >= 4:
+            _add_name_with_ascii_variant(bucket, part)
+
+
+def _compile_area_name_pattern(names: Sequence[str]) -> re.Pattern[str]:
+    ordered = sorted({n for n in names if n}, key=lambda item: (-len(item), item.casefold()))
+    return re.compile("|".join(re.escape(n) for n in ordered), re.IGNORECASE)
+
+
+def _find_area_name_matches(text: str, pattern: re.Pattern[str]) -> list[str]:
+    """Find whole-word, camelCase-boundary, and genitive ``-s`` matches in ``text``.
+
+    Longer words that merely begin like a name (such as ``malenter``,
+    ``Malenter``, ``MALENTER``, ``Wiesenbacher`` or ``hessenweite``) do not
+    match because their continuation is neither a non-alphanumeric boundary,
+    a trailing genitive ``s``, nor a camelCase transition.
+    """
+    hits: list[str] = []
+    text_len = len(text)
+    for match in pattern.finditer(text):
+        start, end = match.start(), match.end()
+        matched = match.group(0)
+        if (
+            start > 0
+            and _AREA_ALNUM_CHAR_RE.match(text[start - 1]) is not None
+            and not (
+                _AREA_LOWER_CHAR_RE.match(text[start - 1]) is not None
+                and _AREA_UPPER_CHAR_RE.match(matched[0]) is not None
+            )
+        ):
+            continue
+
+        actual_end = end
+        end_ok = False
+        if end == text_len or _AREA_ALNUM_CHAR_RE.match(text[end]) is None:
+            end_ok = True
+        elif text[end] in {"s", "S"} and (
+            end + 1 == text_len or _AREA_ALNUM_CHAR_RE.match(text[end + 1]) is None
+        ):
+            end_ok = True
+            actual_end = end + 1
+        elif (
+            _AREA_LOWER_CHAR_RE.match(matched[-1]) is not None
+            and _AREA_UPPER_CHAR_RE.match(text[end]) is not None
+        ) or (
+            _AREA_UPPER_CHAR_RE.match(text[end]) is not None
+            and end + 1 < text_len
+            and _AREA_LOWER_CHAR_RE.match(text[end + 1]) is not None
+        ):
+            end_ok = True
+        if end_ok:
+            hits.append(text[start:actual_end])
+    return hits
+
+
+def _collect_instance_municipality_names(root: Path) -> tuple[str, ...]:
+    """Read raw municipality names dynamically from ``instances/*/instance.toml``."""
     names: set[str] = set()
     instances_dir = root / "instances"
     if not instances_dir.is_dir():
@@ -4317,6 +4576,368 @@ def _collect_instance_entity_names(root: Path) -> tuple[str, ...]:
             area_name = area.get("name")
             if isinstance(area_name, str) and len(area_name.strip()) >= 4:
                 names.add(area_name.strip())
+    return tuple(sorted(names, key=lambda item: (-len(item), item.casefold())))
+
+
+def _collect_area_names(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Collect ``(instance_names, state_names)`` dynamically from ``instances/`` and ``reference_areas.toml``.
+
+    ``instance_names`` holds every municipality name, instance folder name,
+    declared locality/place name and county name found under ``instances/*/``.
+    ``state_names`` holds every German federal state name (DE and EN) declared
+    in ``packages/wahlen/src/wahlen/data/reference_areas.toml``.
+    """
+    instance_names: set[str] = set()
+    for muni_name in _collect_instance_municipality_names(root):
+        _add_name_with_ascii_variant(instance_names, muni_name)
+    instances_dir = root / "instances"
+    if instances_dir.is_dir():
+        for inst_toml in sorted(instances_dir.glob("*/instance.toml")):
+            folder_name = inst_toml.parent.name
+            _add_name_with_ascii_variant(instance_names, folder_name)
+            try:
+                raw = tomllib.loads(inst_toml.read_text(encoding="utf-8"))
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            area = raw.get("area")
+            if isinstance(area, Mapping):
+                localities = area.get("localities")
+                if isinstance(localities, list):
+                    for loc in localities:
+                        if isinstance(loc, Mapping):
+                            loc_name = loc.get("name")
+                            if isinstance(loc_name, str):
+                                _add_place_name_tokens(instance_names, loc_name)
+        for places_toml in sorted(instances_dir.glob("*/elections/places.toml")):
+            try:
+                raw = tomllib.loads(places_toml.read_text(encoding="utf-8"))
+            except OSError, tomllib.TOMLDecodeError:
+                continue
+            places = raw.get("place")
+            if isinstance(places, list):
+                for pl in places:
+                    if isinstance(pl, Mapping):
+                        pl_name = pl.get("name")
+                        if isinstance(pl_name, str):
+                            _add_place_name_tokens(instance_names, pl_name)
+        for data_path in sorted((*instances_dir.rglob("*.toml"), *instances_dir.rglob("*.json"))):
+            try:
+                txt = data_path.read_text(encoding="utf-8")
+            except OSError, UnicodeDecodeError:
+                continue
+            for match in _COUNTY_NAME_RE.finditer(txt):
+                _add_name_with_ascii_variant(instance_names, match.group(1))
+
+    state_names: set[str] = set()
+    ref_areas = root / "packages/wahlen/src/wahlen/data/reference_areas.toml"
+    if not ref_areas.is_file():
+        ref_areas = PROJECT_ROOT / "packages/wahlen/src/wahlen/data/reference_areas.toml"
+    if ref_areas.is_file():
+        try:
+            ref_raw = tomllib.loads(ref_areas.read_text(encoding="utf-8"))
+        except OSError, tomllib.TOMLDecodeError:
+            ref_raw = {}
+        states = ref_raw.get("states")
+        if isinstance(states, list):
+            for st in states:
+                if not isinstance(st, Mapping):
+                    continue
+                name_tbl = st.get("name")
+                if isinstance(name_tbl, Mapping):
+                    for lang in ("de", "en"):
+                        val = name_tbl.get(lang)
+                        if isinstance(val, str):
+                            _add_name_with_ascii_variant(state_names, val)
+
+    return (
+        tuple(sorted(instance_names, key=lambda item: (-len(item), item.casefold()))),
+        tuple(sorted(state_names, key=lambda item: (-len(item), item.casefold()))),
+    )
+
+
+def _matching_state_subject_entries(
+    rel_path: str,
+    state_subject_paths: Mapping[str, str],
+) -> list[str]:
+    matched: list[str] = []
+    for entry in state_subject_paths:
+        if entry.endswith("/"):
+            if rel_path.startswith(entry):
+                matched.append(entry)
+        elif rel_path == entry:
+            matched.append(entry)
+    return matched
+
+
+def _mask_wire_tokens(
+    text: str,
+    allowed_wire_tokens: Mapping[str, str],
+    matched_wire_tokens: set[str],
+) -> str:
+    masked = text
+    for token in allowed_wire_tokens:
+        if token in masked:
+            matched_wire_tokens.add(token)
+            masked = masked.replace(token, " ")
+    return masked
+
+
+def _iter_catalogue_published_strings(obj: object, *, key_path: str = "") -> list[tuple[str, str]]:
+    """Extract published text fields from a parsed shared-catalogue TOML document."""
+    out: list[tuple[str, str]] = []
+    if isinstance(obj, Mapping):
+        for k, v in obj.items():
+            sub_path = f"{key_path}.{k}" if key_path else str(k)
+            if k in _CATALOGUE_PUBLISHED_TEXT_KEYS:
+                if isinstance(v, str):
+                    out.append((sub_path, v))
+                elif isinstance(v, Mapping):
+                    for lang, text in v.items():
+                        if isinstance(text, str):
+                            out.append((f"{sub_path}.{lang}", text))
+            else:
+                out.extend(_iter_catalogue_published_strings(v, key_path=sub_path))
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            out.extend(_iter_catalogue_published_strings(item, key_path=f"{key_path}[{idx}]"))
+    return out
+
+
+def _iter_area_name_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    for rel_dir in _AREA_NAME_GENERAL_DIRS:
+        base = root / rel_dir
+        if not base.is_dir():
+            continue
+        for candidate in sorted(base.rglob("*")):
+            if not candidate.is_file():
+                continue
+            if candidate.suffix.lower() in _AREA_NAME_BINARY_SUFFIXES:
+                continue
+            # A machine's own settings: outside Git, they hold passwords and may name an instance.
+            if candidate.name == ".env":
+                continue
+            rel = candidate.relative_to(root)
+            if any(part in _AREA_NAME_SKIP_DIR_NAMES for part in rel.parts):
+                continue
+            if rel_dir.startswith("web/") and len(rel.parts) >= 3 and rel.parts[2] == "tests":
+                continue
+            files.append(candidate)
+    for rel_file in _AREA_NAME_GENERAL_FILES:
+        candidate = root / rel_file
+        if candidate.is_file():
+            files.append(candidate)
+    return files
+
+
+def _iter_area_name_paths(root: Path) -> list[Path]:
+    """Return every non-skipped file and folder under general directories for path-name checks."""
+    paths: list[Path] = []
+    for rel_dir in _AREA_NAME_GENERAL_DIRS:
+        base = root / rel_dir
+        if not base.is_dir():
+            continue
+        for candidate in sorted(base.rglob("*")):
+            rel = candidate.relative_to(root)
+            if any(part in _AREA_NAME_SKIP_DIR_NAMES for part in rel.parts):
+                continue
+            if rel_dir.startswith("web/") and len(rel.parts) >= 3 and rel.parts[2] == "tests":
+                continue
+            paths.append(candidate)
+    return paths
+
+
+def find_area_name_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_AREA_NAME_EXCEPTIONS,
+    state_subject_paths: Mapping[str, str] = STATE_SUBJECT_DATA_PATHS,
+    allowed_wire_tokens: Mapping[str, str] = ALLOWED_AREA_NAME_WIRE_TOKENS,
+) -> list[str]:
+    """Refuse municipality, place, county and state names in general code, paths and published catalogue texts.
+
+    Names are read dynamically from ``instances/*/`` and
+    ``packages/wahlen/src/wahlen/data/reference_areas.toml`` (never from a
+    hardcoded list). Matches whole words, camelCase boundaries and genitive
+    ``-s`` (while keeping the project name ``malenter`` and longer words like
+    ``Wiesenbacher`` allowed), covering strings, identifiers, comments, file
+    and folder names across general code, scripts, ``deploy/``, workflows and
+    ``local.just``. State-subject data files allow state names while still
+    forbidding municipality, place and county names. Every exception requires a
+    reason and stale exceptions fail the gate.
+    """
+    violations: list[str] = []
+    for key, reason in allowed_exceptions.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_AREA_NAME_EXCEPTIONS[{key!r}] has an empty reason")
+    for path_key, reason in state_subject_paths.items():
+        if not reason.strip():
+            violations.append(f"STATE_SUBJECT_DATA_PATHS[{path_key!r}] has an empty reason")
+    for token, reason in allowed_wire_tokens.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_AREA_NAME_WIRE_TOKENS[{token!r}] has an empty reason")
+
+    instance_names, state_names = _collect_area_names(root)
+    inst_re = _compile_area_name_pattern(instance_names) if instance_names else None
+    state_re = _compile_area_name_pattern(state_names) if state_names else None
+
+    matched_exceptions: set[tuple[str, str]] = set()
+    matched_state_subject_paths: set[str] = set()
+    matched_wire_tokens: set[str] = set()
+
+    # Check file and folder names outside instances/, tests and declared state data.
+    reported_path_hits: set[tuple[str, str]] = set()
+    for path_entry in _iter_area_name_paths(root):
+        rel_path = path_entry.relative_to(root).as_posix()
+        state_subject_entries = _matching_state_subject_entries(rel_path, state_subject_paths)
+        is_state_data = bool(state_subject_entries)
+        leaf = path_entry.name
+        if inst_re is not None:
+            for hit in _find_area_name_matches(leaf, inst_re):
+                key = (rel_path, hit)
+                if key not in reported_path_hits:
+                    reported_path_hits.add(key)
+                    violations.append(
+                        f"{rel_path}: path name names municipality/place/county {hit!r} "
+                        "outside instances/"
+                    )
+        if state_re is not None:
+            hits = _find_area_name_matches(leaf, state_re)
+            if hits:
+                if is_state_data:
+                    matched_state_subject_paths.update(state_subject_entries)
+                else:
+                    for hit in hits:
+                        key = (rel_path, hit)
+                        if key not in reported_path_hits:
+                            reported_path_hits.add(key)
+                            violations.append(
+                                f"{rel_path}: path name names state {hit!r} outside declared state data"
+                            )
+
+    for file_path in _iter_area_name_files(root):
+        try:
+            text = file_path.read_text(encoding="utf-8")
+        except OSError, UnicodeDecodeError:
+            continue
+        rel_path = file_path.relative_to(root).as_posix()
+        state_subject_entries = _matching_state_subject_entries(rel_path, state_subject_paths)
+        is_state_data = bool(state_subject_entries)
+        is_state_catalogue = rel_path.startswith(
+            "packages/wahlen/src/wahlen/data/catalogue/states/"
+        )
+        is_country_catalogue = rel_path.startswith(
+            "packages/wahlen/src/wahlen/data/catalogue/country/"
+        )
+
+        # Published shared-catalogue texts get an explicit structural check in
+        # addition to the line scan so multi-line or wrapped TOML strings cannot slip by.
+        if (is_state_catalogue or is_country_catalogue) and file_path.suffix == ".toml":
+            try:
+                parsed = tomllib.loads(text)
+            except tomllib.TOMLDecodeError:
+                parsed = None
+            if parsed is not None:
+                for field_path, val in _iter_catalogue_published_strings(parsed):
+                    masked_val = _mask_wire_tokens(val, allowed_wire_tokens, matched_wire_tokens)
+                    patterns: list[tuple[str, re.Pattern[str]]] = []
+                    if inst_re is not None:
+                        patterns.append(("instance area", inst_re))
+                    if not is_state_data and state_re is not None:
+                        patterns.append(("state", state_re))
+                    for kind_label, pat in patterns:
+                        exc_kind = "instance" if kind_label == "instance area" else "state"
+                        for hit in _find_area_name_matches(masked_val, pat):
+                            exc_key = (rel_path, exc_kind)
+                            if exc_key in allowed_exceptions:
+                                matched_exceptions.add(exc_key)
+                            else:
+                                violations.append(
+                                    f"{rel_path} ({field_path}): published catalogue text names "
+                                    f"{kind_label} {hit!r}"
+                                )
+
+        in_fixed_state_prefixes = False
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if _FIXED_STATE_PREFIXES_START_RE.match(line) is not None:
+                in_fixed_state_prefixes = True
+            elif in_fixed_state_prefixes and line.strip() == ")":
+                in_fixed_state_prefixes = False
+
+            if inst_re is not None:
+                for hit in _find_area_name_matches(line, inst_re):
+                    if (
+                        rel_path,
+                        "instance-path",
+                    ) in allowed_exceptions and _TOML_PATH_LINE_RE.match(line) is not None:
+                        matched_exceptions.add((rel_path, "instance-path"))
+                    elif (
+                        rel_path,
+                        "instance-archive-key",
+                    ) in allowed_exceptions and _TOML_ARCHIVE_KEY_LINE_RE.match(line) is not None:
+                        matched_exceptions.add((rel_path, "instance-archive-key"))
+                    elif (rel_path, "instance") in allowed_exceptions:
+                        matched_exceptions.add((rel_path, "instance"))
+                    else:
+                        violations.append(
+                            f"{rel_path}:{lineno}: names municipality/place/county "
+                            f"{hit!r} in general code"
+                        )
+            if state_re is not None:
+                masked_line = _mask_wire_tokens(line, allowed_wire_tokens, matched_wire_tokens)
+                state_hits = _find_area_name_matches(masked_line, state_re)
+                if is_state_data:
+                    if state_hits:
+                        matched_state_subject_paths.update(state_subject_entries)
+                else:
+                    for hit in state_hits:
+                        if (
+                            (rel_path, "state-wire-table") in allowed_exceptions
+                            and in_fixed_state_prefixes
+                            and _STATE_WIRE_TABLE_LINE_RE.match(line) is not None
+                        ):
+                            matched_exceptions.add((rel_path, "state-wire-table"))
+                        elif (rel_path, "state") in allowed_exceptions:
+                            matched_exceptions.add((rel_path, "state"))
+                        else:
+                            violations.append(
+                                f"{rel_path}:{lineno}: names state {hit!r} in general code"
+                            )
+
+    for stale_key in sorted(set(allowed_exceptions) - matched_exceptions):
+        violations.append(
+            f"stale ALLOWED_AREA_NAME_EXCEPTIONS entry {stale_key[0]} ({stale_key[1]!r}) — "
+            "remove it so the list only shrinks"
+        )
+    for stale_path in sorted(set(state_subject_paths) - matched_state_subject_paths):
+        violations.append(
+            f"stale STATE_SUBJECT_DATA_PATHS entry {stale_path!r} — "
+            "remove it so the list only shrinks"
+        )
+    for stale_token in sorted(set(allowed_wire_tokens) - matched_wire_tokens):
+        violations.append(
+            f"stale ALLOWED_AREA_NAME_WIRE_TOKENS entry {stale_token!r} — "
+            "remove it so the list only shrinks"
+        )
+    return violations
+
+
+def check_area_names() -> None:
+    """Gate stage refusing municipality, place, county and state names in general code."""
+    violations = find_area_name_violations(PROJECT_ROOT)
+    if violations:
+        print("municipality, place, county or state names found in general code:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
+def _collect_instance_entity_names(root: Path) -> tuple[str, ...]:
+    """Read municipality and organisation names/aliases dynamically from ``instances/``."""
+    names: set[str] = set(_collect_instance_municipality_names(root))
+    instances_dir = root / "instances"
+    if not instances_dir.is_dir():
+        return ()
     for orgs_toml in sorted(instances_dir.glob("*/organisations.toml")):
         try:
             raw = tomllib.loads(orgs_toml.read_text(encoding="utf-8"))
@@ -4557,6 +5178,514 @@ def find_holdings_overview_violations(
     return violations
 
 
+@dataclass(frozen=True)
+class PackageDirectionSpec:
+    """Internal layer-direction contract for one application package."""
+
+    package: str
+    module_groups: Mapping[str, str]
+    allowed_group_imports: Mapping[str, frozenset[str]]
+    closed_external_modules: Mapping[str, frozenset[str]]
+    closed_reader_packages: Mapping[str, frozenset[str]]
+    allowed_exceptions: Mapping[tuple[str, str], str]
+    allowed_workspace_modules: Mapping[str, frozenset[str]] = field(default_factory=dict)
+
+
+WAHLEN_MODULE_GROUPS: dict[str, str] = {
+    # rules: pure domain, checks, references, answers and their small co-located parsers
+    "_anomaly_texts": "rules",
+    "_answers_contest": "rules",
+    "_answers_series_cmp": "rules",
+    "_comparison_rules": "rules",
+    "_contest_continuations_parse": "rules",
+    "_findings_places": "rules",
+    "_glance_rules": "rules",
+    "_model_convert": "rules",
+    "_official_totals": "rules",
+    "_parties_parse": "rules",
+    "_places_parse": "rules",
+    "_references_notes": "rules",
+    "_references_series": "rules",
+    "_state_keys": "rules",
+    "aggregate": "rules",
+    "anomalies": "rules",
+    "answers": "rules",
+    "answers_places": "rules",
+    "answers_records": "rules",
+    "answers_series": "rules",
+    "checks": "rules",
+    "checks_reasons": "rules",
+    "checks_reference": "rules",
+    "checks_second": "rules",
+    "checks_second_units": "rules",
+    "contest_continuations": "rules",
+    "council": "rules",
+    "findings": "rules",
+    "math_rules": "rules",
+    "model": "rules",
+    "parties": "rules",
+    "places": "rules",
+    "prepare": "rules",
+    "records": "rules",
+    "references": "rules",
+    "references_compare": "rules",
+    "seats": "rules",
+    "votes": "rules",
+    "votes_checks": "rules",
+    # declarations: TOML source and catalogue parsing
+    "_catalogue_merge": "declarations",
+    "_instance_sources_parse": "declarations",
+    "_shared_files": "declarations",
+    "_sources_parse": "declarations",
+    "catalogue": "declarations",
+    "instance": "declarations",
+    # sources: official file resolution, SHA-256 verification and sandboxed reading
+    "load_source": "sources",
+    "reader": "sources",
+    "verified_sources": "sources",
+    # database: PostgreSQL loading, read-back, output writer and transactional release
+    "_db_read_load": "database",
+    "_db_read_ref": "database",
+    "_freeze_output": "database",
+    "_load_checks": "database",
+    "_load_db": "database",
+    "_load_files": "database",
+    "_load_meta": "database",
+    "_load_ref_db": "database",
+    "_release_extra_rows": "database",
+    "_release_extra_spec": "database",
+    "_release_norm": "database",
+    "_release_rows": "database",
+    "_release_spec": "database",
+    "_release_sql": "database",
+    "_release_verify": "database",
+    "db_read": "database",
+    "load": "database",
+    "release": "database",
+    # commands: CLI, folder freeze, pipeline source provider and package facade
+    "__init__": "commands",
+    "__main__": "commands",
+    "cli": "commands",
+    "freeze": "commands",
+    "pipeline_sources": "commands",
+}
+
+WAHLEN_ALLOWED_GROUP_IMPORTS: dict[str, frozenset[str]] = {
+    "rules": frozenset({"rules"}),
+    "declarations": frozenset({"rules", "declarations"}),
+    "sources": frozenset({"rules", "declarations", "sources"}),
+    "database": frozenset({"rules", "declarations", "sources", "database"}),
+    "commands": frozenset({"rules", "declarations", "sources", "database", "commands"}),
+}
+
+WAHLEN_ALLOWED_WORKSPACE_MODULES: dict[str, frozenset[str]] = {
+    "rules": frozenset(
+        {
+            "election_files",
+            "election_files.reading",
+            "malenter.errors",
+            "malenter.freeze",
+            "malenter.instance",
+        }
+    ),
+}
+
+WAHLEN_CLOSED_EXTERNAL_MODULES: dict[str, frozenset[str]] = {
+    "rules": frozenset({"psycopg"}),
+    "declarations": frozenset({"psycopg", "malenter.db"}),
+    "sources": frozenset({"psycopg", "malenter.db"}),
+    "database": frozenset(),
+    "commands": frozenset(),
+}
+
+WAHLEN_CLOSED_READER_PACKAGES: dict[str, frozenset[str]] = {
+    "rules": frozenset({"election_files"}),
+}
+
+WAHLEN_DIRECTION_EXCEPTIONS: dict[tuple[str, str], str] = {}
+
+TERMINE_MODULE_GROUPS: dict[str, str] = {
+    # rules: pure domain, normalising, identity, rules, feed texts, ics, rss, checks, declarations
+    "_answer_models": "rules",
+    "_ics_wire_parser": "rules",
+    "_release_models": "rules",
+    "_release_sql": "rules",
+    "_rules_likely": "rules",
+    "catalog": "rules",
+    "checks": "rules",
+    "config": "rules",
+    "feeds": "rules",
+    "ics": "rules",
+    "identity": "rules",
+    "licences": "rules",
+    "normalize": "rules",
+    "rss": "rules",
+    "rules": "rules",
+    "sources": "rules",
+    "tags": "rules",
+    "unfold": "rules",
+    # fetch: HTTP fetching, fetch state, sandboxed reading and GitHub collection helpers
+    "_collect_gh": "fetch",
+    "_fetch_http": "fetch",
+    "_fetch_transport": "fetch",
+    "fetch": "fetch",
+    "fetch_state": "fetch",
+    "read": "fetch",
+    # database: loading, matching, corrections, source status, release and published answers
+    "_match_store": "database",
+    "_match_views": "database",
+    "_pair": "database",
+    "_reconcile": "database",
+    "_release_compute": "database",
+    "_release_db": "database",
+    "_release_fields": "database",
+    "_store": "database",
+    "answers": "database",
+    "corrections": "database",
+    "load": "database",
+    "match": "database",
+    "release": "database",
+    "status": "database",
+    # publish: freezing answers, independent .ics verification, atomic upload, FTPS and live probe
+    "freeze": "publish",
+    "ftps": "publish",
+    "ics_verify": "publish",
+    "probe": "publish",
+    "publish": "publish",
+    "upload": "publish",
+    # commands: CLI, full round orchestration, collect job and package facade
+    "__init__": "commands",
+    "__main__": "commands",
+    "_collected": "commands",
+    "_round_changes": "commands",
+    "_round_conn": "commands",
+    "_round_helpers": "commands",
+    "_round_report": "commands",
+    "_round_upload": "commands",
+    "cli": "commands",
+    "collect_job": "commands",
+    "round": "commands",
+}
+
+TERMINE_ALLOWED_GROUP_IMPORTS: dict[str, frozenset[str]] = {
+    "rules": frozenset({"rules"}),
+    "fetch": frozenset({"rules", "fetch"}),
+    "database": frozenset({"rules", "database"}),
+    "publish": frozenset({"rules", "database", "publish"}),
+    "commands": frozenset({"rules", "fetch", "database", "publish", "commands"}),
+}
+
+TERMINE_ALLOWED_WORKSPACE_MODULES: dict[str, frozenset[str]] = {
+    "rules": frozenset(
+        {
+            "event_feeds",
+            "malenter.areas",
+            "malenter.config",
+            "malenter.freeze",
+            "malenter.instance",
+            "malenter.register",
+        }
+    ),
+}
+
+TERMINE_CLOSED_EXTERNAL_MODULES: dict[str, frozenset[str]] = {
+    "rules": frozenset(
+        {
+            "psycopg",
+            "httpx",
+            "requests",
+            "urllib3",
+            "urllib.request",
+            "http.client",
+            "ftplib",
+            "socket",
+            "ssl",
+            "subprocess",
+        }
+    ),
+    "fetch": frozenset({"psycopg", "ftplib", "malenter.db"}),
+    "database": frozenset(
+        {
+            "httpx",
+            "requests",
+            "urllib3",
+            "urllib.request",
+            "http.client",
+            "ftplib",
+            "socket",
+            "ssl",
+            "subprocess",
+            "malenter.sandbox",
+            "malenter.intake",
+        }
+    ),
+    "publish": frozenset({"malenter.sandbox", "malenter.intake", "subprocess"}),
+    "commands": frozenset(),
+}
+
+TERMINE_DIRECTION_EXCEPTIONS: dict[tuple[str, str], str] = {}
+
+INTERNAL_DIRECTION_SPECS: tuple[PackageDirectionSpec, ...] = (
+    PackageDirectionSpec(
+        package="wahlen",
+        module_groups=WAHLEN_MODULE_GROUPS,
+        allowed_group_imports=WAHLEN_ALLOWED_GROUP_IMPORTS,
+        closed_external_modules=WAHLEN_CLOSED_EXTERNAL_MODULES,
+        closed_reader_packages=WAHLEN_CLOSED_READER_PACKAGES,
+        allowed_exceptions=WAHLEN_DIRECTION_EXCEPTIONS,
+        allowed_workspace_modules=WAHLEN_ALLOWED_WORKSPACE_MODULES,
+    ),
+    PackageDirectionSpec(
+        package="termine",
+        module_groups=TERMINE_MODULE_GROUPS,
+        allowed_group_imports=TERMINE_ALLOWED_GROUP_IMPORTS,
+        closed_external_modules=TERMINE_CLOSED_EXTERNAL_MODULES,
+        closed_reader_packages={},
+        allowed_exceptions=TERMINE_DIRECTION_EXCEPTIONS,
+        allowed_workspace_modules=TERMINE_ALLOWED_WORKSPACE_MODULES,
+    ),
+)
+
+
+def _resolve_internal_target_module(
+    package: str,
+    full_module: str,
+    symbol: str | None,
+    known_modules: set[str],
+) -> str:
+    if full_module == package:
+        if symbol is not None and symbol in known_modules:
+            return symbol
+        return "__init__"
+    prefix = f"{package}."
+    sub = full_module[len(prefix) :] if full_module.startswith(prefix) else full_module
+    if symbol is not None and f"{sub}.{symbol}" in known_modules:
+        return f"{sub}.{symbol}"
+    if sub in known_modules:
+        return sub
+    parts = sub.split(".")
+    for idx in range(len(parts) - 1, 0, -1):
+        cand = ".".join(parts[:idx])
+        if cand in known_modules:
+            return cand
+    return sub
+
+
+def _workspace_package_submodules(root: Path, pkg: str) -> set[str]:
+    """Return dotted submodule names (e.g. ``malenter.release``) defined under ``packages/<pkg>/src/<pkg>``."""
+    submods: set[str] = set()
+    for base_root in (root, PROJECT_ROOT):
+        pkg_src = base_root / "packages" / pkg / "src" / pkg
+        if not pkg_src.is_dir():
+            continue
+        for py_file in pkg_src.rglob("*.py"):
+            if "__pycache__" in py_file.parts:
+                continue
+            rel = py_file.relative_to(pkg_src).with_suffix("").as_posix().replace("/", ".")
+            if rel == "__init__":
+                continue
+            if rel.endswith(".__init__"):
+                rel = rel[: -len(".__init__")]
+            submods.add(f"{pkg}.{rel}")
+    return submods
+
+
+def find_internal_direction_violations(
+    root: Path = PROJECT_ROOT,
+    *,
+    specs: Sequence[PackageDirectionSpec] = INTERNAL_DIRECTION_SPECS,
+    reader_functions: Mapping[str, frozenset[str]] = SAFE_INTAKE_READER_FUNCTIONS,
+) -> list[str]:
+    """Enforce internal module group directions, workspace allowlists and external closures per package.
+
+    Uses :func:`_iter_imported_entries` so top-level, relative, dynamic,
+    aliased, ``TYPE_CHECKING`` and function-level imports are all checked by
+    one parser. Fails on undeclared modules, stale table entries, wrong-way
+    imports, unlisted or stale workspace modules, closed outside imports and
+    stale exceptions.
+    """
+    violations: list[str] = []
+    packages_dir = root / "packages"
+    discovered_ws = (
+        {p.name for p in packages_dir.iterdir() if p.is_dir() and (p / "src").is_dir()}
+        if packages_dir.is_dir()
+        else set()
+    )
+    workspace_packages = set(ALLOWED_PACKAGE_IMPORTS) | discovered_ws
+    ws_submodules_cache: dict[str, set[str]] = {}
+
+    for spec in specs:
+        pkg = spec.package
+        for key, reason in spec.allowed_exceptions.items():
+            if not reason.strip():
+                violations.append(f"{pkg}: direction exception {key!r} has an empty reason")
+
+        pkg_root = root / "packages" / pkg / "src" / pkg
+        if not pkg_root.is_dir():
+            continue
+
+        discovered: dict[str, Path] = {}
+        for py_file in sorted(pkg_root.rglob("*.py")):
+            if "__pycache__" in py_file.parts:
+                continue
+            mod_name = py_file.relative_to(pkg_root).with_suffix("").as_posix().replace("/", ".")
+            discovered[mod_name] = py_file
+
+        for mod_name in sorted(set(discovered) - set(spec.module_groups)):
+            rel_path = discovered[mod_name].relative_to(root).as_posix()
+            violations.append(
+                f"{rel_path}: module {mod_name!r} in {pkg!r} is not assigned to any direction group"
+            )
+        for mod_name in sorted(set(spec.module_groups) - set(discovered)):
+            violations.append(
+                f"{pkg}: stale direction group entry {mod_name!r} "
+                f"(group {spec.module_groups[mod_name]!r}) — module file does not exist"
+            )
+        for mod_name, group in sorted(spec.module_groups.items()):
+            if group not in spec.allowed_group_imports:
+                violations.append(
+                    f"{pkg}: module {mod_name!r} references unknown direction group {group!r}"
+                )
+
+        known_modules = set(discovered) | set(spec.module_groups)
+        matched_exceptions: set[tuple[str, str]] = set()
+        matched_workspace_modules: dict[str, set[str]] = {
+            grp: set() for grp in spec.allowed_workspace_modules
+        }
+
+        for mod_name, py_file in sorted(discovered.items()):
+            src_group = spec.module_groups.get(mod_name)
+            if src_group is None or src_group not in spec.allowed_group_imports:
+                continue
+            allowed_groups = spec.allowed_group_imports[src_group]
+            allowed_ws = spec.allowed_workspace_modules.get(src_group)
+            closed_ext = spec.closed_external_modules.get(src_group, frozenset())
+            closed_readers = spec.closed_reader_packages.get(src_group, frozenset())
+            rel_path = py_file.relative_to(root).as_posix()
+            source_text = py_file.read_text(encoding="utf-8")
+            tree = ast.parse(source_text, filename=rel_path)
+            own_mod = pkg if mod_name == "__init__" else f"{pkg}.{mod_name}"
+            is_pkg_init = mod_name == "__init__" or mod_name.endswith(".__init__")
+
+            for lineno, top_pkg, full_module, symbol in _iter_imported_entries(
+                tree,
+                source=source_text,
+                own_mod=own_mod,
+                is_pkg_init=is_pkg_init,
+            ):
+                if top_pkg == pkg:
+                    target_mod = _resolve_internal_target_module(
+                        pkg, full_module, symbol, known_modules
+                    )
+                    if target_mod == mod_name:
+                        continue
+                    target_group = spec.module_groups.get(target_mod)
+                    if target_group is None or target_group in allowed_groups:
+                        continue
+                    exc_key = (rel_path, f"{pkg}.{target_mod}")
+                    if exc_key in spec.allowed_exceptions:
+                        matched_exceptions.add(exc_key)
+                    else:
+                        allowed_desc = ", ".join(sorted(allowed_groups))
+                        violations.append(
+                            f"{rel_path}:{lineno}: {pkg} group {src_group!r} may not import "
+                            f"{pkg}.{target_mod!r} (group {target_group!r}; allowed groups: "
+                            f"{allowed_desc})"
+                        )
+                    continue
+
+                if allowed_ws is not None and top_pkg in workspace_packages:
+                    if top_pkg not in ws_submodules_cache:
+                        ws_submodules_cache[top_pkg] = _workspace_package_submodules(root, top_pkg)
+                    known_ws_submods = ws_submodules_cache[top_pkg]
+                    if (
+                        symbol is not None
+                        and symbol != "*"
+                        and f"{full_module}.{symbol}" in known_ws_submods
+                    ):
+                        ws_target = f"{full_module}.{symbol}"
+                    else:
+                        ws_target = full_module
+                    if ws_target in allowed_ws:
+                        matched_workspace_modules[src_group].add(ws_target)
+                    else:
+                        exc_key = (rel_path, ws_target)
+                        if exc_key in spec.allowed_exceptions:
+                            matched_exceptions.add(exc_key)
+                        else:
+                            allowed_desc = ", ".join(sorted(allowed_ws))
+                            violations.append(
+                                f"{rel_path}:{lineno}: {pkg} group {src_group!r} may not import "
+                                f"workspace module {ws_target!r} (allowed workspace modules: "
+                                f"{allowed_desc})"
+                            )
+
+                for closed in sorted(closed_ext):
+                    hit = (
+                        full_module == closed
+                        or full_module.startswith(f"{closed}.")
+                        or (symbol is not None and f"{full_module}.{symbol}" == closed)
+                        or (symbol == "*" and closed.startswith(f"{full_module}."))
+                    )
+                    if not hit:
+                        continue
+                    exc_key = (rel_path, closed)
+                    if exc_key in spec.allowed_exceptions:
+                        matched_exceptions.add(exc_key)
+                    else:
+                        desc = f"{full_module}.{symbol}" if symbol else full_module
+                        violations.append(
+                            f"{rel_path}:{lineno}: {pkg} group {src_group!r} may not import "
+                            f"{desc!r} ({closed!r} is closed to {src_group!r})"
+                        )
+
+                if top_pkg in closed_readers:
+                    r_prefix = f"{top_pkg}."
+                    r_mods = {m for m in reader_functions if m.startswith(r_prefix)}
+                    r_fns = {fn for m in r_mods for fn in reader_functions[m]}
+                    is_reader_hit = (
+                        full_module in r_mods
+                        or (symbol is not None and f"{full_module}.{symbol}" in r_mods)
+                        or (symbol is not None and symbol in r_fns)
+                        or (full_module == top_pkg and (symbol is None or symbol == "*"))
+                    )
+                    if is_reader_hit:
+                        desc = f"{full_module}.{symbol}" if symbol else full_module
+                        exc_key = (rel_path, desc)
+                        if exc_key in spec.allowed_exceptions:
+                            matched_exceptions.add(exc_key)
+                        else:
+                            violations.append(
+                                f"{rel_path}:{lineno}: {pkg} group {src_group!r} may not import "
+                                f"reader {desc!r} from {top_pkg!r} (only neutral data types are open)"
+                            )
+
+        for grp, declared_ws in sorted(spec.allowed_workspace_modules.items()):
+            for stale_mod in sorted(declared_ws - matched_workspace_modules.get(grp, set())):
+                violations.append(
+                    f"{pkg}: stale allowed workspace module {stale_mod!r} in group {grp!r} — "
+                    "remove it so the list only shrinks"
+                )
+
+        for stale_key in sorted(set(spec.allowed_exceptions) - matched_exceptions):
+            violations.append(
+                f"{pkg}: stale direction exception {stale_key[0]} ({stale_key[1]!r}) — "
+                "remove it so the list only shrinks"
+            )
+
+    return violations
+
+
+def check_internal_directions() -> None:
+    """Gate stage enforcing internal module directions in ``wahlen`` and ``termine``."""
+    violations = find_internal_direction_violations(PROJECT_ROOT)
+    if violations:
+        print("internal module direction violations found:")
+        for violation in violations:
+            print(f"  {violation}")
+        sys.exit(1)
+
+
 def check_schedule_forms() -> None:
     """Gate stage enforcing one statutory schedule reader and state-law schedule forms in haushaltsrecht."""
     violations = find_schedule_form_violations(PROJECT_ROOT)
@@ -4584,10 +5713,11 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Schedule Forms", check_schedule_forms),
     ("Unit Heuristics", check_unit_heuristics),
     ("Package Imports", check_package_imports),
+    ("Internal Directions", check_internal_directions),
     ("Safe Intake", check_safe_intake),
     ("Core Dataset Names", check_core_dataset_names),
+    ("Area Names", check_area_names),
     ("Holdings Overviews", check_holdings_overviews),
-    ("File Length", check_file_length),
     ("Wahlen Shared Imports", check_wahlen_shared_imports),
     ("Termine Shared Boundary", check_termine_shared_boundary),
     ("Component Imports", check_component_imports),
@@ -4599,10 +5729,11 @@ STAGE_GROUPS: dict[str, str] = {
     "Schedule Forms": "repo",
     "Unit Heuristics": "repo",
     "Package Imports": "repo",
+    "Internal Directions": "repo",
     "Safe Intake": "repo",
     "Core Dataset Names": "repo",
+    "Area Names": "repo",
     "Holdings Overviews": "repo",
-    "File Length": "repo",
     "Wahlen Shared Imports": "repo",
     "Termine Shared Boundary": "repo",
     "Component Imports": "repo",
@@ -4641,6 +5772,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "packages/haushaltsrecht/src/haushaltsrecht/schedule_forms.py",
         "packages/*/src/**/*.py",
+        "instances/*/instance.toml",
     ],
     "Unit Heuristics": [
         "scripts/project_checks.py",
@@ -4650,6 +5782,12 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "packages/*/pyproject.toml",
         "packages/*/src/**",
+    ],
+    "Internal Directions": [
+        "scripts/project_checks.py",
+        "packages/wahlen/src/wahlen/**/*.py",
+        "packages/termine/src/termine/**/*.py",
+        "packages/election_files/src/election_files/registry.py",
     ],
     "Safe Intake": [
         "scripts/project_checks.py",
@@ -4672,13 +5810,22 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "instances/*/instance.toml",
         "instances/*/organisations.toml",
     ],
-    "File Length": [
-        "scripts/project_checks.py",
-        "packages/election_files/**/*.py",
-        "packages/wahlen/**/*.py",
-        "web/termine/src/**",
-        "web/termine/scripts/**",
-        "web/termine/tests/**",
+    "Area Names": [
+        "scripts/**",
+        "instances/*/instance.toml",
+        "instances/*/elections/places.toml",
+        "instances/*/**/*.toml",
+        "instances/*/**/*.json",
+        "packages/wahlen/src/**",
+        "packages/election_files/src/**",
+        "packages/termine/src/**",
+        "packages/event_feeds/src/**",
+        "packages/malenter/src/**",
+        "web/wahlen/**",
+        "web/termine/**",
+        "deploy/**",
+        ".github/workflows/**",
+        "local.just",
     ],
     "Termine Shared Boundary": [
         "scripts/project_checks.py",

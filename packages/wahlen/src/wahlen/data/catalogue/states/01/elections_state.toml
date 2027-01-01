@@ -1,0 +1,282 @@
+# Statewide official files for state parliament elections in Schleswig-Holstein (state key 01).
+# Shared across every municipality whose election-day regional key starts with 01.
+# Report transcriptions omit per-municipality transcription paths and page notes;
+# an instance activates a historical report by adding its transcription under
+# [[source_addition]] in instances/<name>/elections/sources.toml.
+
+[[election]]
+slug = "landtagswahl-1954"
+kind = "state"
+date = 1954-09-12
+round = 1
+title = { de = "Landtagswahl 1954", en = "State election 1954" }
+
+[[election.source]]
+id = "sb-ltw-1954"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "landtag-1954-1996/1226-1-7-80-9-54.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Sonderdienst des Statistischen Landesamts Schleswig-Holstein – Die Landtagswahlen am 12. September 1954"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00009938/1226-1-7-80-9-54.pdf"
+sha256 = "559adc9bc0f78babb181fa43bbc4fd398e0949ba1df55637376fccc0509f6908"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-1979"
+kind = "state"
+date = 1979-04-29
+round = 1
+title = { de = "Landtagswahl 1979", en = "State election 1979" }
+
+[[election.source]]
+id = "sb-ltw-1979"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "landtag-1954-1996/B_VII_2_5_1979.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Landtagswahl am 29. April 1979 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008893/B_VII_2_5_1979.pdf"
+sha256 = "f38cf68b9a6a168a82177962c777a363ab98967d7b8d06aa21051844f762f507"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-1983"
+kind = "state"
+date = 1983-03-13
+round = 1
+title = { de = "Landtagswahl 1983", en = "State election 1983" }
+
+[[election.source]]
+id = "sb-ltw-1983"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "landtag-1954-1996/B_VII_2_5_1983.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Landtagswahl am 13. März 1983 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008895/B_VII_2_5_1983.pdf"
+sha256 = "c8bcb1d7a0b1090048a0f321a4d23c96e5036f29ba36f9fb453f8331dce140ed"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-1987"
+kind = "state"
+date = 1987-09-13
+round = 1
+title = { de = "Landtagswahl 1987", en = "State election 1987" }
+
+[[election.source]]
+id = "sb-ltw-1987"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "landtag-1954-1996/B_VII_2_5_1987.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Landtagswahl am 13. September 1987 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008894/B_VII_2_5_1987.pdf"
+sha256 = "89f539cbab96f13abcf91210b1c998ecc28e7478f657e82eb70c4bc0caf9e874"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-1988"
+kind = "state"
+date = 1988-05-08
+round = 1
+title = { de = "Landtagswahl 1988", en = "State election 1988" }
+
+[[election.source]]
+id = "sb-ltw-1988"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "landtag-1954-1996/B_VII_2_5_1988.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Landtagswahl am 8. Mai 1988 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008896/B_VII_2_5_1988.pdf"
+sha256 = "e224ad7dad69fc4dbfbaeb5b5618e47564fad5e294860a94cddafda89490d571"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-1992"
+kind = "state"
+date = 1992-04-05
+round = 1
+title = { de = "Landtagswahl 1992", en = "State election 1992" }
+
+[[election.source]]
+id = "sb-ltw-1992"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "landtag-1954-1996/B_VII_2_5_1992.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Landtagswahl in Schleswig-Holstein am 5. April 1992 – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008897/B_VII_2_5_1992.pdf"
+sha256 = "0f8ede7d28a4563c3219c1ed30eb8a3da90de5f0f20a2cf0b1b0d891bcf39e7c"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-1996"
+kind = "state"
+date = 1996-03-24
+round = 1
+title = { de = "Landtagswahl 1996", en = "State election 1996" }
+note = { de = "Die Briefwahlstimmen sind in den einzelnen Wahlbezirken mitgezählt.", en = "Postal votes are included inside each polling district." }
+
+[[election.source]]
+id = "gerda-ltw-1996"
+archive = "gerda"
+format = "state_workbook"
+file = "landtag/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 1996 in Schleswig-Holstein – Ergebnisse der Wahlbezirke (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx"
+sha256 = "6db90106e50720a58bcef4cd1557a97a9d801b42bac7aceed633ec3724891ea7"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-2000"
+kind = "state"
+date = 2000-02-27
+round = 1
+title = { de = "Landtagswahl 2000", en = "State election 2000" }
+
+[[election.source]]
+id = "gerda-ltw-2000"
+archive = "gerda"
+format = "state_workbook"
+file = "landtag/Schleswig-Holstein_2000_Landtagswahl.xls"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 2000 in Schleswig-Holstein – Ergebnisse der Wahlbezirke (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_2000_Landtagswahl.xls"
+sha256 = "c09e4f35950b83623242d31aba80bb817fad032b27548446e5915385b1c47896"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; jede Landes-Parteiensumme der Erst- und Zweitstimmen stimmt exakt mit dem gedruckten Statistischen Bericht B VII 2/5 05 (Tab. 1.2, S. 7: Zweitstimmen SPD 630.728, CDU 515.421) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; every statewide first-vote and second-vote party total agrees to the vote with printed statistical report B VII 2/5 05 (table 1.2, p. 7: second votes SPD 630,728, CDU 515,421)." }
+
+[[election]]
+slug = "landtagswahl-2005"
+kind = "state"
+date = 2005-02-20
+round = 1
+title = { de = "Landtagswahl 2005", en = "State election 2005" }
+
+[[election.source]]
+id = "sn-ltw-2005"
+archive = "statistik_nord"
+format = "state_workbook"
+file = "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 2005 in Schleswig-Holstein – Ergebnisse der Wahlbezirke"
+official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx"
+sha256 = "7d67b6fba92220936c510887a1a91e803c244d60ac21db83499d7709662a046e"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-2009"
+kind = "state"
+date = 2009-09-27
+round = 1
+title = { de = "Landtagswahl 2009", en = "State election 2009" }
+
+[[election.source]]
+id = "sn-ltw-2009"
+archive = "statistik_nord"
+format = "state_workbook"
+file = "landtag-2009/DatenL2009Wb.xls"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 2009 in Schleswig-Holstein – Ergebnisse der Wahlbezirke"
+official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Landtagswahlen/2009/DatenL2009Wb.xls"
+sha256 = "633e3d8aad2faf011622b3ebd7ff0505b80648f77a796243c725e189a6cfd5c4"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-2012"
+kind = "state"
+date = 2012-05-06
+round = 1
+title = { de = "Landtagswahl 2012", en = "State election 2012" }
+
+[[election.source]]
+id = "gerda-ltw-2012"
+archive = "gerda"
+format = "state_workbook"
+file = "landtag/Schleswig-Holstein_2012_Landtag.xls"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 2012 in Schleswig-Holstein – Ergebnisse in den Wahlbezirken (aufbewahrte Kopie)"
+official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_2012_Landtag.xls"
+sha256 = "b8ce1b1f14b9f7726a7a9d6384f250f476b0fdfdc355ffe90038ee322d264367"
+retrieved_on = 2026-12-29
+licence = "other-closed"
+channel = "mirror"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-2017"
+kind = "state"
+date = 2017-05-07
+round = 1
+title = { de = "Landtagswahl 2017", en = "State election 2017" }
+
+[[election.source]]
+id = "sn-ltw-2017"
+archive = "statistik_nord"
+format = "state_workbook"
+file = "landtag-2017/LTW2017_e_Inter_Down_5.xlsx"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Landtagswahl 2017 in Schleswig-Holstein – Endgültige Ergebnisse nach Wahlbezirken"
+official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Landtagswahlen/2017/endg%C3%BCltig/LTW2017_e_Inter_Down_5.xlsx"
+sha256 = "01c9114ac3ba375e87d8e207c39110720371d436fe3b9e61a33de43dbd5963eb"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "landtagswahl-2022"
+kind = "state"
+date = 2022-05-08
+round = 1
+title = { de = "Landtagswahl 2022", en = "State election 2022" }
+
+[[election.source]]
+id = "wsh-ltw-2022"
+archive = "wahlen_sh"
+format = "wahlen_sh_csv"
+file = "landtag-2022/ergebnis-download.csv"
+companion = "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx"
+companion_sha256 = "5f98aa222ffeddbfc978e41c88c9bda139c56a838c2758f0d15e21572dfc5ecf"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
+title = "Landtagswahl 2022 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
+official_url = "https://www.wahlen-sh.de/ltw_2022/ergebnis-download.csv"
+sha256 = "b3b7bbf2780493a0788ce0abf845cb8179c2034fddc80069c1b9e79ba4aa902c"
+retrieved_on = 2026-12-25
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "primary"

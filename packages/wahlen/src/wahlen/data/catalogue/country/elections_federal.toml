@@ -1,0 +1,399 @@
+# Nationwide official federal election files for Germany (Die Bundeswahlleiterin).
+# Shared across every municipality instance automatically without instance declaration.
+# Archives:
+# - archive = "bundeswahlleiterin":         BUNDESWAHLLEITERIN/WAHLBEZIRKE
+# - archive = "bundeswahlleiterin_laender": BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER
+
+[[election]]
+slug = "bundestagswahl-1972"
+kind = "federal"
+date = 1972-11-19
+round = 1
+title = { de = "Bundestagswahl 1972", en = "Federal election 1972" }
+
+[[election.source]]
+id = "bwl-kerg-btw-1972"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1972_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "bundestagswahl-1976"
+kind = "federal"
+date = 1976-10-03
+round = 1
+title = { de = "Bundestagswahl 1976", en = "Federal election 1976" }
+
+[[election.source]]
+id = "bwl-kerg-btw-1976"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1976_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "bundestagswahl-1980"
+kind = "federal"
+date = 1980-10-05
+round = 1
+title = { de = "Bundestagswahl 1980", en = "Federal election 1980" }
+
+[[election.source]]
+id = "bwl-btw-1980"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1980/btw80_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1980 – Ergebnisse nach Gemeinden"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/bd5c49db-8d83-463b-bab4-630b418b99cf/btw80_wbz.zip"
+sha256 = "314dee0bf47ee82fe4375e42d146bc0f21f7471ffdf3f17b446779117d163988"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1980"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1980_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "bundestagswahl-1983"
+kind = "federal"
+date = 1983-03-06
+round = 1
+title = { de = "Bundestagswahl 1983", en = "Federal election 1983" }
+
+[[election.source]]
+id = "bwl-btw-1983"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1983/btw83_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1983 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/8b384f87-bad0-4b99-a7a9-88af7f5f01d3/btw83_wbz.zip"
+sha256 = "8e1e36e91f9923dc2fb3bdd648f07f901762aad25f93636b93874e8e5bfb4b61"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1983"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1983_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "bundestagswahl-1987"
+kind = "federal"
+date = 1987-01-25
+round = 1
+title = { de = "Bundestagswahl 1987", en = "Federal election 1987" }
+
+[[election.source]]
+id = "bwl-btw-1987"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1987/btw87_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1987 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/7590fb53-3965-438b-a339-d63878bf0e64/btw87_wbz.zip"
+sha256 = "21bc1613b728fa1d1aef0ed9b2043cc81f0a6157ec4152c198ebcfde2bb59f82"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1987"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1987_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "bundestagswahl-1990"
+kind = "federal"
+date = 1990-12-02
+round = 1
+title = { de = "Bundestagswahl 1990", en = "Federal election 1990" }
+
+[[election.source]]
+id = "bwl-btw-1990"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1990/btw90_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1990 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/f57480e9-f383-4782-9488-fae3d206a84c/btw90_wbz.zip"
+sha256 = "9e5129543682e0dffec59218d8c4387d605cd34477420154b765d5cf556176ca"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1990"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1990_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "bundestagswahl-1994"
+kind = "federal"
+date = 1994-10-16
+round = 1
+title = { de = "Bundestagswahl 1994", en = "Federal election 1994" }
+
+[[election.source]]
+id = "bwl-btw-1994"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1994/btw94_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1994 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/538a1f46-4407-49b4-995b-02bd9e3a8399/btw94_wbz.zip"
+sha256 = "c62c56414bab5a569dc1449fe88193402d7ff90baa822d82eb7832e82d7d83d8"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1994"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1994_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "bundestagswahl-1998"
+kind = "federal"
+date = 1998-09-27
+round = 1
+title = { de = "Bundestagswahl 1998", en = "Federal election 1998" }
+
+[[election.source]]
+id = "bwl-btw-1998"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-1998/btw98_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 1998 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e2063bc8-4827-4826-a2db-a6cae5d9cf15/btw98_wbz.zip"
+sha256 = "ff9eeb6054e42e243b5c54ec30c4749456fda282313a3d2dfe465754ad2e906c"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-btw-1998"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/btw_kerg.zip"
+member = "btw1998_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
+sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "bundestagswahl-2002"
+kind = "federal"
+date = 2002-09-22
+round = 1
+title = { de = "Bundestagswahl 2002", en = "Federal election 2002" }
+
+[[election.source]]
+id = "bwl-btw-2002"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-2002/btw02_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2002 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/16a4f1b0-fbd6-4c79-b5a6-b2792ba6df72/btw02_wbz.zip"
+sha256 = "dcefcc7d43a38cd0f3bac3ffdc80af7f2ec752e2bf94123e939fb7b024234555"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2005"
+kind = "federal"
+date = 2005-09-18
+round = 1
+title = { de = "Bundestagswahl 2005", en = "Federal election 2005" }
+
+[[election.source]]
+id = "bwl-btw-2005"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-2005/btw05_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2005 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/3a8aa53f-53a1-4ad9-938f-0aa52c18863d/btw05_wbz.zip"
+sha256 = "c088763e9e7c0038702c81e5a4efb34e64dbc1d8a6686b7294f0bd738c43b428"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2009"
+kind = "federal"
+date = 2009-09-27
+round = 1
+title = { de = "Bundestagswahl 2009", en = "Federal election 2009" }
+
+[[election.source]]
+id = "bwl-btw-2009"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-2009/btw09_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2009 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/159344fc-d466-4d34-b432-25d7891ab09f/btw09_wbz.zip"
+sha256 = "6573072519ef02a02b85a57a325e9cdaa9efd5d12264ac0697a1ba1062fe2397"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2013"
+kind = "federal"
+date = 2013-09-22
+round = 1
+title = { de = "Bundestagswahl 2013", en = "Federal election 2013" }
+
+[[election.source]]
+id = "bwl-btw-2013"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-2013/btw13_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2013 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/0ad35576-0c4b-4fa5-85f5-284618b8fa25/btw13_wbz.zip"
+sha256 = "ad7a87caa8bddc8d38cb53c5ec5334eaf66541a59b2217bca1d19973654850e8"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2017"
+kind = "federal"
+date = 2017-09-24
+round = 1
+title = { de = "Bundestagswahl 2017", en = "Federal election 2017" }
+
+[[election.source]]
+id = "bwl-btw-2017"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-2017/btw17_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2017 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/a2eef6bd-0225-447c-9943-7af0f46c94d1/btw17_wbz.zip"
+sha256 = "8c629884825f08b5ab6da4e720d432e6fc0cb2498a71756425f355d98c31c244"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2021"
+kind = "federal"
+date = 2021-09-26
+round = 1
+title = { de = "Bundestagswahl 2021", en = "Federal election 2021" }
+
+[[election.source]]
+id = "bwl-btw-2021"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-2021/btw21_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2021 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/c2cd99e6-064e-4ebc-b634-f86b5c0e14b3/btw21_wbz.zip"
+sha256 = "ccdceeb7d210c35eebdd4e297399f36e6e5afa8569eaaf45e90b489faa068726"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2025"
+kind = "federal"
+date = 2025-02-23
+round = 1
+title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }
+
+[[election.source]]
+id = "bwl-btw-2025"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "bundestag-2025/btw25_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Bundestagswahl 2025 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e79a7bd3-0607-4e87-9752-8e601e299e00/btw25_wbz.zip"
+sha256 = "faedc8af49617131af59af9edeb38c17a166bea5c3badfc7ed566e4d49c7e516"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"

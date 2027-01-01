@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from election_files import ElectionKind
-from malenter.instance import InstanceConfigError
+from malenter.instance import InstanceConfigError, ars_on_date
 from malenter.release import ReleaseError
 from wahlen._load_db import _place_comparability_for, accepted_reason_for
 from wahlen._release_rows import utc_date
+from wahlen._sources_parse import format_declaration_source
 from wahlen.aggregate import active_positions_map
 from wahlen.instance import ElectionsInstanceConfig
 from wahlen.load_source import load_publisher_source
@@ -38,6 +40,7 @@ def verify_declared_sources_loaded(
     *,
     cfg: ElectionsInstanceConfig,
     loaded_sources: Sequence[Sequence[Any]],
+    catalogue_dir: Path | None = None,
 ) -> None:
     """Refuse release when any declared source or publisher metadata is missing or outdated."""
     loaded_map: dict[tuple[str, str], Sequence[Any]] = {
@@ -91,9 +94,9 @@ def verify_declared_sources_loaded(
             continue
         checked_publishers.add(core_id)
         try:
-            pub = load_publisher_source(cfg.root, core_id)
+            pub = load_publisher_source(cfg.root, core_id, catalogue_dir=catalogue_dir)
         except InstanceConfigError as exc:
-            outdated.append(f"publisher {core_id} (cannot read sources/{core_id}.toml: {exc})")
+            outdated.append(f"publisher {core_id} ({exc})")
             continue
         stored_pub_mismatches: list[str] = []
         if str(row[15]).strip() != pub.title:
@@ -164,7 +167,8 @@ def verify_declared_elections_loaded(
         if _opt_clean_str(row[12]) != exp_note_en:
             mismatches.append(f"note_en {_opt_clean_str(row[12])!r} != {exp_note_en!r}")
         if mismatches:
-            outdated.append(f"{decl.slug} (" + ", ".join(mismatches) + ")")
+            loc = format_declaration_source(decl.declared_in, cfg.root)
+            outdated.append(f"{decl.slug} ({loc}: " + ", ".join(mismatches) + ")")
 
     if not missing and not outdated:
         return
@@ -173,7 +177,7 @@ def verify_declared_elections_loaded(
     if missing:
         parts.append("not loaded in database: " + ", ".join(missing))
     if outdated:
-        parts.append("outdated against elections/sources.toml: " + ", ".join(outdated))
+        parts.append("outdated against declared configuration: " + ", ".join(outdated))
     raise ReleaseError(
         "Cannot release elections; declared election(s) "
         + "; ".join(parts)
@@ -191,17 +195,22 @@ def verify_declared_votes_per_voter(
 
     A stored value without a declaration is left alone: the file may have stated it.
     """
-    declared = {d.slug: d.votes_per_voter for d in cfg.elections if d.votes_per_voter is not None}
+    declared = {
+        d.slug: (d.votes_per_voter, format_declaration_source(d.declared_in, cfg.root))
+        for d in cfg.elections
+        if d.votes_per_voter is not None
+    }
     outdated = [
-        f"{inp.slug} (votes_per_voter {contest.votes_per_voter!r} != {declared[inp.slug]!r})"
+        f"{inp.slug} ({declared[inp.slug][1]}: votes_per_voter "
+        f"{contest.votes_per_voter!r} != {declared[inp.slug][0]!r})"
         for inp in inputs
         if inp.slug in declared
         for contest in inp.contests
-        if contest.votes_per_voter != declared[inp.slug]
+        if contest.votes_per_voter != declared[inp.slug][0]
     ]
     if outdated:
         raise ReleaseError(
-            "Cannot release elections; outdated against elections/sources.toml: "
+            "Cannot release elections; outdated against declared configuration: "
             + ", ".join(outdated)
             + ". "
             + _reload_hint(cfg.root)
@@ -390,8 +399,8 @@ def verify_loaded_matches_instance(
             None if row[16] is None else str(row[16]),
         )
 
-    state_prefix = cfg.area.ars.strip()[:2] or None
     for inp in inputs:
+        state_prefix = ars_on_date(cfg.area, inp.election_date).strip()[:2] or None
         active_for_inp = active_by_slug.get(inp.slug)
         try:
             mapped = cfg.parties.for_election(
@@ -420,8 +429,18 @@ def verify_loaded_matches_instance(
             )
             got_party = stored_opts.get(opt_key, (None, None, None, None, None))
             if got_party != exp_party:
+                diffs = [
+                    f"{field_name} {got_val!r} != {exp_val!r}"
+                    for field_name, got_val, exp_val in zip(
+                        ("key", "name", "short_name", "kind", "successor_of"),
+                        got_party,
+                        exp_party,
+                        strict=True,
+                    )
+                    if got_val != exp_val
+                ]
                 raise ReleaseError(
                     f"Election {inp.slug!r} option {opt_key} stored party {got_party[0]!r} "
-                    f"disagrees with current parties.toml ({exp_party[0]!r}); "
+                    f"disagrees with current parties.toml ({', '.join(diffs)}); "
                     f"reload {inp.slug!r} before releasing."
                 )

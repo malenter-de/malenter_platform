@@ -217,6 +217,7 @@ test("populated release build: folded <details data-more-files> opens without sc
 		const detail = JSON.parse(await readFile(electionPath, "utf8"));
 		detail.notes = [
 			{
+				kind: "valid_votes_summed",
 				de: "Die amtliche Datei nennt keine eigene Zahl der gültigen Stimmen; die gültigen Stimmen sind die Summe der ausgezählten Wahlvorschläge.",
 				en: "The official file states no separate count of valid votes; the valid-vote figure is the sum of the reported options.",
 			},
@@ -254,7 +255,7 @@ test("populated release build: folded <details data-more-files> opens without sc
 					"/daten/",
 					"/wahl/gemeindewahl-2023/",
 					"/en/election/gemeindewahl-2023/",
-					"/wahlbeteiligung/",
+					"/verlauf/wahlbeteiligung/",
 				]) {
 					await browser.goto(`${tmpServer.origin}${route}`);
 					if (theme === "dark") {

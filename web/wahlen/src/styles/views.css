@@ -101,6 +101,12 @@
 	font-weight: 560;
 }
 
+th .inline-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
+}
+
 .inline-link:hover {
 	color: var(--blue-hover);
 }
@@ -264,8 +270,8 @@
 	right: 0;
 	top: calc(100% + 0.35rem);
 	z-index: 20;
-	min-width: 15rem;
-	max-width: min(22rem, 88vw);
+	min-width: min(15rem, calc(100vw - 2rem));
+	max-width: min(22rem, calc(100vw - 2rem));
 	padding: 0.35rem;
 	box-shadow: var(--arbo-shadow-soft);
 }
@@ -316,18 +322,6 @@
 	font-weight: 650;
 }
 
-.postal-context {
-	margin: 0;
-	padding-top: 0.65rem;
-	border-top: 1px solid var(--arbo-hairline);
-	font-size: 0.86rem;
-	color: var(--muted);
-}
-
-.postal-context strong {
-	color: var(--ink);
-}
-
 .folded-pill {
 	font-size: 0.72rem;
 	font-weight: 540;
@@ -353,10 +347,10 @@
 
 .pe-head {
 	display: flex;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 0.5rem 0.9rem;
+	gap: 0.3rem 0.9rem;
 }
 
 .pe-title-block {
@@ -380,6 +374,9 @@
 }
 
 .pe-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
 	font-size: 0.96rem;
 	font-weight: 640;
 	line-height: 1.3;
@@ -505,6 +502,21 @@
 		overflow: visible;
 		max-width: none;
 		border: 0;
+	}
+
+	/* A sheet cannot be scrolled: every column has to fit an upright A4 page. */
+	main .data-table {
+		font-size: 0.62rem;
+	}
+
+	main .table-wrap .data-table th,
+	main .table-wrap .data-table td {
+		padding: 0.25rem 0.22rem;
+		white-space: normal;
+	}
+
+	main .table-wrap .data-table thead th {
+		hyphens: auto;
 	}
 }
 

@@ -19,7 +19,6 @@ from election_files import ElectionKind
 from election_files.reading import ELECTION_KINDS
 from malenter.instance import InstanceConfigError, read_toml
 from wahlen.model import BilingualText
-from wahlen.parties import load_party_registry
 
 if TYPE_CHECKING:
     from wahlen.council import CouncilConfig
@@ -527,24 +526,3 @@ def find_stale_or_past_records(
         findings.extend(_collect_votes_findings(votes, today=today, max_age_days=max_age_days))
 
     return tuple(findings)
-
-
-def check_records_freshness(
-    instance_dir: Path,
-    *,
-    today: date,
-    max_age_days: int = DEFAULT_MAX_AGE_DAYS,
-) -> tuple[RecordFinding, ...]:
-    """Load an instance's ``coming.toml``, ``council.toml`` and ``votes.toml`` and check freshness."""
-    from wahlen.council import load_council_config
-    from wahlen.votes import load_votes_config
-
-    elections_dir = instance_dir / "elections"
-    parties_path = elections_dir / "parties.toml"
-    party_registry = load_party_registry(parties_path if parties_path.is_file() else None)
-    coming = load_coming_config(elections_dir / "coming.toml")
-    council = load_council_config(elections_dir / "council.toml", party_registry=party_registry)
-    votes = load_votes_config(elections_dir / "votes.toml", check_future=False)
-    return find_stale_or_past_records(
-        coming, council, votes, today=today, max_age_days=max_age_days
-    )

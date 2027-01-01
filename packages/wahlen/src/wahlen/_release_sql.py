@@ -6,9 +6,18 @@ from typing import LiteralString, cast
 
 from wahlen._release_spec import (
     CHECK_COLUMNS,
+    COUNCIL_CHANGE_COLUMNS,
     COUNCIL_COLUMNS,
+    COUNCIL_EARLIER_COLUMNS,
+    COUNCIL_ELSEWHERE_COLUMNS,
     DATE_COLUMNS,
+    DIRECT_VOTE_COLUMNS,
+    DIRECT_VOTE_COUNT_COLUMNS,
+    DIRECT_VOTE_OPTION_COLUMNS,
+    DIRECT_VOTE_RESULT_COLUMNS,
+    DIRECT_VOTE_RULE_COLUMNS,
     ELECTION_COLUMNS,
+    ELECTION_NOTE_COLUMNS,
     GAP_COLUMNS,
     OPTION_COLUMNS,
     PLACE_COLUMNS,
@@ -36,13 +45,14 @@ SELECT_LOADED_ELECTIONS_SQL: LiteralString = """
 SELECT_LOADED_OPTIONS_SQL: LiteralString = """
     SELECT a.ars, e.slug, c.kind, c.position, c.leads, c.votes_per_voter, c.question,
            o.position, o.kind, o.printed_name, o.printed_short, o.source_column,
-           o.party_key, pt.name, pt.short_name, pt.kind, pt.successor_of
+           pt.key, pt.name, pt.short_name, pt.kind, pred.key
     FROM wahlen.option o
     JOIN wahlen.contest c ON c.id = o.contest_id
     JOIN wahlen.load l ON l.id = c.load_id AND l.role = 'primary' AND l.is_current
     JOIN wahlen.election e ON e.id = l.election_id
     JOIN core.area a ON a.id = e.area_id
-    LEFT JOIN wahlen.party pt ON pt.key = o.party_key
+    LEFT JOIN wahlen.party pt ON pt.id = o.party_id
+    LEFT JOIN wahlen.party pred ON pred.id = pt.successor_of_id
     WHERE a.ars = %s AND e.slug = ANY(%s)
     ORDER BY e.slug ASC, c.kind ASC, c.position ASC, o.position ASC
 """
@@ -109,14 +119,14 @@ SELECT_LOADED_SEATS_SQL: LiteralString = """
     ORDER BY e.slug ASC, c.kind ASC, c.position ASC, o.position ASC
 """
 SELECT_LOADED_SOURCES_SQL: LiteralString = """
-    SELECT a.ars, e.slug, l.source_key, s.id, l.role, s.publisher, d.title, d.official_url,
-           d.sha256, d.fetched_at, l.licence, l.channel, l.result_status, l.reader, l.version,
+    SELECT a.ars, e.slug, l.source_key, s.id, l.role, s.publisher, l.source_title, l.official_url,
+           d.sha256, l.fetched_at, l.licence, l.channel, l.result_status, l.reader, l.version,
            s.title, s.address, s.licence, s.terms
     FROM wahlen.load l
     JOIN wahlen.election e ON e.id = l.election_id
     JOIN core.area a ON a.id = e.area_id
     JOIN core.document d ON d.id = l.document_id
-    JOIN core.source s ON s.id = d.source_id
+    JOIN core.source s ON s.id = l.source_id
     WHERE a.ars = %s
       AND l.is_current
       AND e.slug = ANY(%s)
@@ -125,7 +135,7 @@ SELECT_LOADED_SOURCES_SQL: LiteralString = """
           SELECT 1 FROM wahlen.load lp
           WHERE lp.election_id = e.id AND lp.role = 'primary' AND lp.is_current
       )
-    ORDER BY e.slug ASC, CASE WHEN l.role = 'primary' THEN 0 ELSE 1 END, l.source_key ASC
+    ORDER BY e.slug ASC, CASE l.role WHEN 'primary' THEN 0 WHEN 'second_source' THEN 1 ELSE 2 END, l.source_key ASC
 """
 SELECT_LOADED_CHECKS_SQL: LiteralString = """
     SELECT a.ars, e.slug, l.source_key, ch.name, ch.passed, ch.status,
@@ -171,6 +181,15 @@ INSERT_SOURCE_SQL = _insert_sql("wahlen_source", SOURCE_COLUMNS)
 INSERT_CHECK_SQL = _insert_sql("wahlen_check", CHECK_COLUMNS)
 INSERT_REFERENCE_TURNOUT_SQL = _insert_sql("wahlen_reference_turnout", REFERENCE_TURNOUT_COLUMNS)
 INSERT_REFERENCE_SQL = _insert_sql("wahlen_reference", REFERENCE_COLUMNS)
+INSERT_DIRECT_VOTE_SQL = _insert_sql("wahlen_direct_vote", DIRECT_VOTE_COLUMNS)
+INSERT_DIRECT_VOTE_OPTION_SQL = _insert_sql("wahlen_direct_vote_option", DIRECT_VOTE_OPTION_COLUMNS)
+INSERT_DIRECT_VOTE_RESULT_SQL = _insert_sql("wahlen_direct_vote_result", DIRECT_VOTE_RESULT_COLUMNS)
+INSERT_DIRECT_VOTE_COUNT_SQL = _insert_sql("wahlen_direct_vote_count", DIRECT_VOTE_COUNT_COLUMNS)
+INSERT_DIRECT_VOTE_RULE_SQL = _insert_sql("wahlen_direct_vote_rule", DIRECT_VOTE_RULE_COLUMNS)
+INSERT_COUNCIL_EARLIER_SQL = _insert_sql("wahlen_council_earlier", COUNCIL_EARLIER_COLUMNS)
+INSERT_COUNCIL_CHANGE_SQL = _insert_sql("wahlen_council_change", COUNCIL_CHANGE_COLUMNS)
+INSERT_COUNCIL_ELSEWHERE_SQL = _insert_sql("wahlen_council_elsewhere", COUNCIL_ELSEWHERE_COLUMNS)
+INSERT_ELECTION_NOTE_SQL = _insert_sql("wahlen_election_note", ELECTION_NOTE_COLUMNS)
 
 SELECT_PUB_ELECTION_SQL = _select_pub_sql("wahlen_election", ELECTION_COLUMNS)
 SELECT_PUB_OPTION_SQL = _select_pub_sql("wahlen_option", OPTION_COLUMNS)
@@ -188,3 +207,22 @@ SELECT_PUB_REFERENCE_TURNOUT_SQL = _select_pub_sql(
     "wahlen_reference_turnout", REFERENCE_TURNOUT_COLUMNS
 )
 SELECT_PUB_REFERENCE_SQL = _select_pub_sql("wahlen_reference", REFERENCE_COLUMNS)
+SELECT_PUB_DIRECT_VOTE_SQL = _select_pub_sql("wahlen_direct_vote", DIRECT_VOTE_COLUMNS)
+SELECT_PUB_DIRECT_VOTE_OPTION_SQL = _select_pub_sql(
+    "wahlen_direct_vote_option", DIRECT_VOTE_OPTION_COLUMNS
+)
+SELECT_PUB_DIRECT_VOTE_RESULT_SQL = _select_pub_sql(
+    "wahlen_direct_vote_result", DIRECT_VOTE_RESULT_COLUMNS
+)
+SELECT_PUB_DIRECT_VOTE_COUNT_SQL = _select_pub_sql(
+    "wahlen_direct_vote_count", DIRECT_VOTE_COUNT_COLUMNS
+)
+SELECT_PUB_DIRECT_VOTE_RULE_SQL = _select_pub_sql(
+    "wahlen_direct_vote_rule", DIRECT_VOTE_RULE_COLUMNS
+)
+SELECT_PUB_COUNCIL_EARLIER_SQL = _select_pub_sql("wahlen_council_earlier", COUNCIL_EARLIER_COLUMNS)
+SELECT_PUB_COUNCIL_CHANGE_SQL = _select_pub_sql("wahlen_council_change", COUNCIL_CHANGE_COLUMNS)
+SELECT_PUB_COUNCIL_ELSEWHERE_SQL = _select_pub_sql(
+    "wahlen_council_elsewhere", COUNCIL_ELSEWHERE_COLUMNS
+)
+SELECT_PUB_ELECTION_NOTE_SQL = _select_pub_sql("wahlen_election_note", ELECTION_NOTE_COLUMNS)

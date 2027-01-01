@@ -6,19 +6,19 @@ import type { CalendarDate, EventText, Feed, Tag } from "./api/types.ts";
 import {
 	addDaysToDateKey,
 	addMonthsToMonthKey,
-	BERLIN_TIME_ZONE,
 	buildMonthDayMap,
 	compareDatesWithinDay,
 	deCollator,
-	getBerlinDateKey,
-	getBerlinTimeHHMM,
 	getDisplayDay,
 	getEffectiveEndOn,
 	getIsoWeekday,
+	getLocalDateKey,
+	getLocalTimeHHMM,
 	getMonthGrid,
 	getMonthRange,
 	getWeekendRange,
 	isMultiDayDate,
+	LOCAL_TIME_ZONE,
 	type MonthCell,
 	monthHasDates,
 	overlapsRange,
@@ -125,7 +125,7 @@ export function buildSearchHaystack(
 }
 
 /**
- * Precompute normalized search haystacks, Berlin end-dates, display days and
+ * Precompute normalized search haystacks, Europe/Berlin end-dates, display days and
  * canonical sort order once per dataset load so interactive search stays < 10 ms.
  * Each unique event description text is normalized once regardless of series length.
  */
@@ -158,7 +158,7 @@ export function prepareDateIndex(
 			textHaystack: normalizedTexts.get(d.event) ?? "",
 			effectiveEndOn,
 			displayDay,
-			startTimeHHMM: d.starts_at ? getBerlinTimeHHMM(d.starts_at) : "",
+			startTimeHHMM: d.starts_at ? getLocalTimeHHMM(d.starts_at) : "",
 		};
 	}
 	entries.sort((a, b) => {
@@ -533,18 +533,18 @@ export {
 export {
 	addDaysToDateKey,
 	addMonthsToMonthKey,
-	BERLIN_TIME_ZONE,
 	buildMonthDayMap,
 	compareDatesWithinDay,
-	getBerlinDateKey,
-	getBerlinTimeHHMM,
 	getDisplayDay,
 	getEffectiveEndOn,
 	getIsoWeekday,
+	getLocalDateKey,
+	getLocalTimeHHMM,
 	getMonthGrid,
 	getMonthRange,
 	getWeekendRange,
 	isMultiDayDate,
+	LOCAL_TIME_ZONE,
 	type MonthCell,
 	monthHasDates,
 	overlapsRange,

@@ -1,9 +1,13 @@
 table: published.wahlen_source
 description: >-
-  One official election file read into this release (primary or independent
-  second source), with publisher, address, SHA-256, retrieval date, licence
-  and channel.
+  One official election file read into this release (primary, independent
+  second source, or larger-area reference table), with publisher, address,
+  SHA-256, retrieval date, licence and channel.
 primary_key: [release_id, ars, election_slug, source_id]
+foreign_keys:
+  - columns: [release_id, ars, election_slug]
+    references: published.wahlen_election
+    ref_columns: [release_id, ars, slug]
 columns:
   - name: release_id
     type: integer
@@ -23,8 +27,11 @@ columns:
     description: Publisher source identifier matching `published.source.source_id`.
   - name: role
     type: text
-    description: Whether this file supplied the released figures or served as a second-source check.
-    codes: [primary, second_source]
+    description: >-
+      Whether this file supplied the released figures (`primary`), served as a
+      second-source check (`second_source`), or supplied or cross-checked a
+      larger reference area (`reference`).
+    codes: [primary, second_source, reference]
   - name: publisher
     type: text
     description: Name of the official publisher or returning officer.
@@ -61,3 +68,11 @@ columns:
     type: integer
     description: Monotonic load version number from `wahlen.load`.
     unit: version
+  - name: note_de
+    type: text
+    nullable: true
+    description: Optional German provenance note on this source file; null when none applies or for releases written before migration 0046.
+  - name: note_en
+    type: text
+    nullable: true
+    description: Optional English provenance note on this source file; null when none applies or for releases written before migration 0046.

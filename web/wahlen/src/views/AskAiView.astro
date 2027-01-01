@@ -1,0 +1,416 @@
+---
+// Elections "Ask with ChatGPT, Gemini or Claude" page rendered at
+// `/ki-fragen/` (de) and `/en/ask-ai/` (en) from the single page list.
+// Complete without JavaScript; zero inline script; zero arithmetic.
+import AskAiCopyScript from "../components/AskAiCopyScript.astro";
+import TermText from "../components/TermText.astro";
+import { copy } from "../copy/index.ts";
+import type { Catalogue, Council, PlaceList } from "../lib/api/client.ts";
+import { buildAskAiExampleQuestions, buildAskAiPrompt } from "../lib/ask-ai.ts";
+import type { BriefFile } from "../lib/brief-format.ts";
+import { AI_APP_LINKS, askAiPath, dataPath, homePath } from "../lib/pages.ts";
+import { urlHost } from "../lib/portal-config.ts";
+import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
+import type { Locale } from "../shared/locales.ts";
+import { fill } from "../shared/text.ts";
+import Trail from "../shared/Trail.astro";
+
+interface Props {
+	locale: Locale;
+	site: URL | string;
+	catalogue: Catalogue;
+	placeList: PlaceList | null;
+	council: Council | null;
+	briefFiles: readonly BriefFile[];
+}
+
+const { locale, site, catalogue, placeList, council, briefFiles } = Astro.props;
+const t = copy[locale];
+const ai = t.askAi;
+const municipality = catalogue.area.name;
+const tracker = createPageTermTracker(locale, "ask-ai");
+
+const promptText = buildAskAiPrompt(locale, municipality, site, briefFiles);
+const examples = buildAskAiExampleQuestions({
+	locale,
+	site,
+	catalogue,
+	placeList,
+	council,
+	files: briefFiles,
+});
+
+const trailItems = [
+	{ label: t.nav.home, href: homePath(locale) },
+	{ label: ai.navLabel, href: askAiPath(locale) },
+];
+
+const leadSegments = annotateTextWithTerms(fill(ai.lead, { municipality }), tracker);
+const step1Segments = annotateTextWithTerms(ai.step1Intro, tracker);
+const noJsSegments = annotateTextWithTerms(ai.noscriptHint, tracker);
+const step2Segments = annotateTextWithTerms(ai.step2Intro, tracker);
+const leavesSegments = annotateTextWithTerms(ai.step2LeavesPortal, tracker);
+const otherAppsSegments = annotateTextWithTerms(ai.step2OtherApps, tracker);
+const step3Segments = annotateTextWithTerms(ai.step3Intro, tracker);
+const annotatedExamples = examples.map((ex) => ({
+	...ex,
+	segments: annotateTextWithTerms(ex.text, tracker),
+}));
+const honestSegments = ai.honestItems.map((line) => annotateTextWithTerms(line, tracker));
+---
+
+<section class="section" data-ask-ai-root data-copied-msg={ai.copiedMessage} data-failed-msg={ai.copyFailedMessage}>
+	<div class="wrap section-stack">
+		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
+
+		<header class="page-head">
+			<h1 class="display-xl">{ai.heading}</h1>
+			<p class="lead"><TermText segments={leadSegments} /></p>
+			<p class="wa-ask-data-ref">
+				<span>{ai.dataLinkIntro}</span>{" "}
+				<a class="text-link" href={dataPath(locale)}>
+					{ai.dataLinkLabel}
+				</a
+				>.
+			</p>
+		</header>
+
+		<section class="wa-ask-step" aria-labelledby="step-1-heading" data-ask-step="1">
+			<h2 id="step-1-heading" class="display-lg">{ai.step1Heading}</h2>
+			<p class="wa-ask-prose"><TermText segments={step1Segments} /></p>
+
+			<div class="wa-copy-row" data-copy-control>
+				<button
+					type="button"
+					class="wa-copy-btn wa-copy-primary"
+					command="--copy"
+					commandfor="ask-ai-prompt"
+					data-copy-prompt-btn
+				>
+					<svg
+						class="wa-copy-glyph wa-copy-idle"
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.8"
+					>
+						<rect x="9" y="9" width="11" height="11" rx="2" />
+						<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+					</svg>
+					<svg
+						class="wa-copy-glyph wa-copy-done"
+						aria-hidden="true"
+						width="18"
+						height="18"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.2"
+					>
+						<polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round" />
+					</svg>
+					<span>{ai.copyPromptButton}</span>
+				</button>
+				<span class="wa-copy-status" role="status" data-copy-status></span>
+			</div>
+
+			<figure class="wa-prompt-card arbo-surface">
+				<figcaption class="sr-only">{ai.promptLabel}</figcaption>
+				<pre id="ask-ai-prompt" class="wa-prompt-pre" data-prompt-box><code>{promptText}</code></pre>
+			</figure>
+
+			<noscript>
+				<style>
+				[data-ask-ai-root] [data-copy-control] {
+					display: none;
+				}
+				</style>
+				<p class="wa-ask-note"><TermText segments={noJsSegments} /></p>
+			</noscript>
+		</section>
+
+		<section class="wa-ask-step" aria-labelledby="step-2-heading" data-ask-step="2">
+			<h2 id="step-2-heading" class="display-lg">{ai.step2Heading}</h2>
+			<p class="wa-ask-prose"><TermText segments={step2Segments} /></p>
+			<p class="wa-ask-note"><TermText segments={leavesSegments} /></p>
+			<ul class="wa-ai-links" data-ai-app-links>
+				{AI_APP_LINKS.map((app) => (
+					<li>
+						<a class="wa-ai-link" href={app.url} rel="noopener noreferrer external">
+							{fill(ai.step2AppLink, { name: app.name, host: urlHost(app.url) })}
+						</a>
+					</li>
+				))}
+			</ul>
+			<p class="wa-ask-prose"><TermText segments={otherAppsSegments} /></p>
+		</section>
+
+		<section class="wa-ask-step" aria-labelledby="step-3-heading" data-ask-step="3">
+			<h2 id="step-3-heading" class="display-lg">{ai.step3Heading}</h2>
+			<p class="wa-ask-prose"><TermText segments={step3Segments} /></p>
+
+			<ul class="wa-example-list" data-question-list>
+				{annotatedExamples.map((q) => (
+					<li class="wa-example-card arbo-surface" data-question-item>
+						<p id={q.id} class="wa-example-text" data-copy-text={q.copyText}>
+							<TermText segments={q.segments} />
+						</p>
+						<div class="wa-copy-row" data-copy-control>
+							<button
+								type="button"
+								class="wa-copy-btn wa-copy-secondary"
+								command="--copy-question"
+								commandfor={q.id}
+								data-copy-question-btn
+							>
+								<svg
+									class="wa-copy-glyph wa-copy-idle"
+									aria-hidden="true"
+									width="16"
+									height="16"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.8"
+								>
+									<rect x="9" y="9" width="11" height="11" rx="2" />
+									<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+								</svg>
+								<svg
+									class="wa-copy-glyph wa-copy-done"
+									aria-hidden="true"
+									width="16"
+									height="16"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2.2"
+								>
+									<polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round" />
+								</svg>
+								<span>{ai.copyQuestionButton}</span>
+								<span class="sr-only"> {fill(ai.copyQuestionAriaSuffix, { question: q.text })}</span>
+							</button>
+							<span class="wa-copy-status" role="status" data-copy-status></span>
+						</div>
+					</li>
+				))}
+			</ul>
+		</section>
+
+		<aside class="wa-honest-card arbo-surface" aria-labelledby="honest-box-heading" data-honest-box>
+			<h2 id="honest-box-heading" class="display-md">{ai.honestHeading}</h2>
+			<ul class="wa-honest-list">
+				{honestSegments.map((segments) => (
+					<li>
+						<TermText segments={segments} />
+					</li>
+				))}
+			</ul>
+		</aside>
+	</div>
+</section>
+
+<AskAiCopyScript />
+
+<style>
+.wa-ask-data-ref {
+	margin: 0;
+	font-size: 0.94rem;
+	color: var(--muted);
+}
+.wa-ask-step {
+	display: grid;
+	gap: 0.75rem;
+	padding-block-start: 1.4rem;
+	border-block-start: 1px solid var(--arbo-hairline);
+}
+.wa-ask-step h2 {
+	margin: 0;
+}
+.wa-ask-prose {
+	margin: 0;
+	max-inline-size: 72ch;
+	color: var(--muted);
+	font-size: 0.95rem;
+	line-height: 1.6;
+}
+.wa-ask-note {
+	margin: 0;
+	max-inline-size: 72ch;
+	color: var(--muted);
+	font-size: 0.9rem;
+	line-height: 1.55;
+}
+
+.wa-copy-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.65rem;
+	min-block-size: var(--arbo-target);
+}
+.wa-copy-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45rem;
+	min-block-size: var(--arbo-target);
+	min-inline-size: var(--arbo-target);
+	padding-block: 0.45rem;
+	padding-inline: 1rem;
+	border-radius: var(--radius);
+	font: inherit;
+	font-size: 0.94rem;
+	font-weight: 620;
+	cursor: pointer;
+}
+.wa-copy-primary {
+	border: 1px solid var(--blue);
+	background: var(--blue);
+	color: var(--on-blue);
+}
+.wa-copy-primary:hover {
+	background: var(--blue-hover);
+	border-color: var(--blue-hover);
+}
+.wa-copy-secondary {
+	border: 1px solid var(--arbo-border-strong);
+	background: var(--surface);
+	color: var(--ink);
+	font-size: 0.88rem;
+	padding-block: 0.35rem;
+	padding-inline: 0.85rem;
+}
+.wa-copy-secondary:hover {
+	background: var(--surface-2);
+}
+.wa-copy-glyph {
+	flex: none;
+}
+.wa-copy-done,
+.wa-copy-btn[data-copied] .wa-copy-idle {
+	display: none;
+}
+.wa-copy-btn[data-copied] .wa-copy-done {
+	display: block;
+}
+.wa-copy-btn[data-copied] {
+	border-color: var(--area-text);
+}
+
+.wa-copy-status {
+	font-size: 0.86rem;
+	font-weight: 560;
+	line-height: 1.25;
+	min-block-size: 1.25em;
+	color: var(--area-text);
+	opacity: 0;
+	transition: opacity 150ms ease;
+}
+.wa-copy-status:not(:empty) {
+	opacity: 1;
+}
+.wa-copy-btn[data-failed] + .wa-copy-status {
+	color: var(--ink);
+}
+
+.wa-prompt-card {
+	margin: 0;
+	padding: 0.95rem 1.05rem;
+	overflow: hidden;
+}
+.wa-prompt-pre {
+	margin: 0;
+	font-family: var(--body);
+	font-size: 0.94rem;
+	line-height: 1.58;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	color: var(--ink);
+}
+.wa-prompt-pre code {
+	font-family: inherit;
+}
+
+.wa-ai-links {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.55rem 0.85rem;
+}
+.wa-ai-link {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--arbo-target);
+	padding: 0.35rem 0.85rem;
+	border: 1px solid var(--arbo-border-strong);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--blue);
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+.wa-ai-link:hover {
+	background: var(--surface-2);
+	color: var(--blue-hover);
+}
+
+.wa-example-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: 0.75rem;
+}
+.wa-example-card {
+	display: grid;
+	gap: 0.55rem;
+	padding: 0.85rem 1rem;
+}
+.wa-example-text {
+	margin: 0;
+	color: var(--ink);
+	font-size: 0.96rem;
+	line-height: 1.5;
+}
+
+.wa-honest-card {
+	padding: 1.15rem 1.2rem;
+	border-inline-start: 3px solid var(--area);
+	display: grid;
+	gap: 0.65rem;
+}
+.wa-honest-card h2 {
+	margin: 0;
+}
+.wa-honest-list {
+	margin: 0;
+	padding-inline-start: 1.25rem;
+	display: grid;
+	gap: 0.5rem;
+	color: var(--muted);
+	line-height: 1.6;
+}
+
+@media print {
+	.wa-copy-row {
+		display: none;
+	}
+}
+@media (forced-colors: active) {
+	.wa-copy-btn,
+	.wa-ai-link,
+	.wa-prompt-card,
+	.wa-example-card,
+	.wa-honest-card {
+		border: 1px solid CanvasText;
+	}
+}
+</style>

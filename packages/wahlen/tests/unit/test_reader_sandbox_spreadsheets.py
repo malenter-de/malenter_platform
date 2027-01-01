@@ -85,7 +85,21 @@ def test_a_refused_companion_keeps_its_error(tmp_path: Path) -> None:
 
 def test_an_xls_reaches_its_reader(tmp_path: Path) -> None:
     path = Path(shutil.copy(HEADLESS_XLS, tmp_path))
-    _refused_alike(path)
+    with pytest.raises(ElectionFileError) as direct_declared:
+        read_election_file(path, source_format="state_workbook")
+    with pytest.raises(ElectionFileError) as declared:
+        read_election_file_sandboxed(path, source_format="state_workbook")
+    assert type(declared.value) is type(direct_declared.value)
+    assert str(declared.value) == str(direct_declared.value)
+    with pytest.raises(ElectionFileError) as direct_standalone:
+        read_election_file(path)
+    with pytest.raises(ElectionFileError) as standalone:
+        read_election_file_sandboxed(path)
+    assert type(standalone.value) is type(direct_standalone.value)
+    assert str(standalone.value) == str(direct_standalone.value)
+    assert str(declared.value) in str(standalone.value)
+    assert "state_workbook:" in str(standalone.value)
+    assert "municipal_table:" in str(standalone.value)
 
 
 def test_the_publishers_address_arrives_for_a_zip(tmp_path: Path, helpers: Any) -> None:

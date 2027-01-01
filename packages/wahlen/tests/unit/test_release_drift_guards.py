@@ -44,7 +44,12 @@ def _loaded(bundle: Any) -> Any:
 
 def _release(conn: Any, bundle: Any, out: Path) -> Path:
     return release(
-        conn, load_instance(bundle.instance_dir), released_by="op", out_dir=out, released_at=_TS
+        conn,
+        load_instance(bundle.instance_dir),
+        released_by="op",
+        out_dir=out,
+        released_at=_TS,
+        catalogue_dir=bundle.catalogue_dir,
     ).out_dir
 
 
@@ -92,6 +97,65 @@ def test_refuses_an_accepted_reason_reworded_after_the_load(
     with pytest.raises(ReleaseError, match=r"checks\.toml.*Another reason") as exc_info:
         _release(conn, b, tmp_path / "out")
     assert "wahlen-load" in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("field_name", "old_line", "new_line", "stored_val", "declared_val"),
+    [
+        (
+            "name",
+            'name = "Bürgerliste Musterhausen"',
+            'name = "Bürgerliste Musterhausen Neu"',
+            "Bürgerliste Musterhausen",
+            "Bürgerliste Musterhausen Neu",
+        ),
+        (
+            "short_name",
+            'short_name = "BLM"',
+            'short_name = "BLMN"',
+            "BLM",
+            "BLMN",
+        ),
+        (
+            "kind",
+            'kind = "voter_group"',
+            'kind = "party"',
+            "voter_group",
+            "party",
+        ),
+        (
+            "successor_of",
+            'successor_of = "buergerliste-alt"',
+            'successor_of = "spd"',
+            "buergerliste-alt",
+            "spd",
+        ),
+    ],
+)
+def test_refuses_party_metadata_drift_naming_field_stored_and_declared_values(
+    tmp_path: Path,
+    invented_municipality: Any,
+    field_name: str,
+    old_line: str,
+    new_line: str,
+    stored_val: str,
+    declared_val: str,
+) -> None:
+    """A party metadata edit after load is refused naming the field, stored and declared values."""
+    b = invented_municipality
+    conn = _loaded(b)
+    parties_toml = b.instance_dir / "elections" / "parties.toml"
+    text = parties_toml.read_text(encoding="utf-8")
+    assert old_line in text
+    parties_toml.write_text(text.replace(old_line, new_line, 1), encoding="utf-8")
+
+    with pytest.raises(ReleaseError) as exc_info:
+        _release(conn, b, tmp_path / "out")
+    msg = str(exc_info.value)
+    assert "buergerliste-musterhausen" in msg
+    assert field_name in msg
+    assert stored_val in msg
+    assert declared_val in msg
 
 
 def test_check_status_differs_from_the_answers_only_for_a_partial_comparison(

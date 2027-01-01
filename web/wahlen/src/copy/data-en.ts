@@ -4,7 +4,7 @@
 import type { DataCopy } from "./data-de.ts";
 
 export const dataEn: DataCopy = {
-	heading: "Sources and data",
+	heading: "Data and sources",
 	lead: "Here you find all open files of this release, the frozen read-API addresses, version metadata, and how to cite the data.",
 	jumpNavLabel: "Sections on this page",
 	downloadsHeading: "Dataset files",
@@ -15,10 +15,6 @@ export const dataEn: DataCopy = {
 	downloadsEmptyNotice:
 		"This release currently ships only the frozen read-API JSON answers (plus CSV tables directly on the individual election, place and history pages). Full CSV and Parquet dataset files are not included in this archive yet.",
 	downloadsEmptyReleaseLink: "Open release {tag} on {host}",
-	downloadsEmptyLeaving: "Leaves this portal.",
-	fileFormatLabel: "Format",
-	fileSizeLabel: "Size",
-	fileLicenceLabel: "Licence",
 	formats: {
 		csv: "CSV",
 		parquet: "Parquet",
@@ -44,8 +40,24 @@ export const dataEn: DataCopy = {
 		"sources.csv":
 			"Every official source file read into the release with publisher, URL, SHA-256 digest, retrieval date, and licence.",
 		"checks.csv": "All arithmetic checks and second-source cross-checks per election and source file.",
+		"reference_turnout.csv":
+			"Turnout and ballot totals for larger reference areas (country and state) per election and counting basis.",
+		"references.csv": "Official vote counts per party or alliance in larger reference areas (country and state).",
+		"direct_votes.csv":
+			"All documented municipal and state referendums and inadmissible petitions with date, outcome, and source.",
+		"direct_vote_options.csv": "Ballot choices and wording for each documented municipal or state referendum.",
+		"direct_vote_results.csv": "Official turnout counts and source references per counted area of each referendum.",
+		"direct_vote_counts.csv": "Official vote counts per ballot choice and counted area for each referendum.",
+		"direct_vote_rules.csv":
+			"Statutory steps and official sources explaining how municipal and state referendums work.",
+		"council_earlier.csv":
+			"Seat distributions of earlier municipal councils from earlier elections and verified public notices.",
+		"council_changes.csv":
+			"Mid-term seat changes in the current municipal council since election day, without former member names.",
+		"council_elsewhere.csv": "Official links to seat distributions at county, state, federal, and European level.",
+		"election_notes.csv": "Reader-facing bilingual comparability and editorial notes shown on individual elections.",
 		"datapackage.json":
-			"Machine-readable Frictionless Data Package describing all fourteen CSV tables with columns, units, and codes.",
+			"Machine-readable Frictionless Data Package describing every CSV table in this release with columns, units, and codes.",
 		"manifest.json":
 			"Release manifest listing the version, publisher summary, byte size, and SHA-256 digest of every file.",
 		"LICENSE.txt":
@@ -57,12 +69,19 @@ export const dataEn: DataCopy = {
 		"Every frozen read-API answer is published as a static JSON file under this release. Simply append “.json” to any path listed below or marked as a static file in the OpenAPI description.",
 	apiPrefixLabel: "Path prefix of this release:",
 	apiOpenApiDesc: "Machine-readable OpenAPI 3.1 description of all addresses and fields, bound to this release.",
+	apiAktuellDesc:
+		"Fixed address without a release date: names the current release, its path prefix, all elections, the OpenAPI specification and the short text files.",
+	apiBriefsDesc:
+		"Short plain-text overview with the latest elections, dates, gaps and links to all further text files (at most 9,000 characters each).",
+	apiAskAiLabel: "Ask with ChatGPT, Gemini or Claude",
+	apiAskAiBadge: "Guide",
+	apiAskAiDesc: "Short guide for copying the text-file addresses together with three plain-language example questions.",
 	apiLlmsDeDesc: "Compact German guide for AI assistants and scripts with all URLs and rules.",
 	apiLlmsEnDesc: "Compact English guide for AI assistants and scripts built from the same facts.",
 	apiRunningOnlyNote:
-		"Raw rows via /v1/elections/{ars}/results are served only by a running data server; for all raw rows use votes.csv or votes.parquet above on this page.",
+		"For full raw rows use votes.csv or votes.parquet above on this page; every JSON address below is served as a static file in this release.",
 	apiRunningOnlyEmptyNote:
-		"Raw rows via /v1/elections/{ars}/results are served only by a running data server; in this release use the static JSON addresses below or the CSV tables directly on the election, place, and history pages.",
+		"In this release use the static JSON addresses below or the CSV tables directly on the election, place, and history pages.",
 	workedHeading: "Worked example",
 	workedLead: "In two steps you first fetch the list of all elections and then retrieve one full election result:",
 	workedStep1: "1. Fetch all elections and named gaps for the municipality:",
@@ -112,6 +131,11 @@ export const dataEn: DataCopy = {
 		summary:
 			"Official election results for {municipality} (ARS {ars}) – no forecasts, no commentary; every figure carries its counting basis and official source.",
 		independence: "Independent project – this is not an official website of {municipality}.",
+		compactHeading: "Compact text files for AI assistants",
+		compactSummary:
+			"Each file is self-contained, at most 9,000 characters long, and states the rules, counting basis and page addresses. Open only the one or two files that fit the question.",
+		aktuellLabel: "Stable discovery address of the current release (JSON)",
+		askAiPageLabel: 'Guide "Ask with ChatGPT, Gemini or Claude"',
 		releaseHeading: "Release",
 		municipalityLabel: "Municipality",
 		arsLabel: "Official regional key (ARS)",
@@ -131,14 +155,15 @@ export const dataEn: DataCopy = {
 		datesPageLabel: "Coming election dates",
 		icsLabel: "Election dates calendar (ICS)",
 		directVotesPageLabel: "Direct votes (referendums)",
-		dataPageLabel: "Sources and data",
+		dataPageLabel: "Data and sources",
 		methodPageLabel: "Method",
 		glossaryPageLabel: "Glossary",
 		counterpartLlmsLabel: "German guide (llms.txt)",
 		apiHeading: "Frozen read API",
 		apiNote:
-			"Every path marked as a static file (x-frozen: true) in the OpenAPI description is served as a fixed JSON file under this release's path prefix (path + .json).",
-		apiPrefixLabel: "Path prefix",
+			"Every path in /openapi.yaml is served as a static JSON file (path + .json). Use the fixed prefix `/daten/wahlen/aktuell/api` to read the newest release, and this release's dated prefix for permanent citations.",
+		apiPrefixLabel: "Dated prefix for citing (immutable)",
+		latestApiPrefixLabel: "Fixed prefix for reading (newest release)",
 		apiEntryLabel: "Entry point",
 		openApiLabel: "OpenAPI 3.1 (YAML)",
 		workedHeading: "Worked example",
@@ -149,7 +174,7 @@ export const dataEn: DataCopy = {
 		rulesHeading: "Key rules for reading the figures",
 		rules: [
 			"Every figure carries a counting basis: all (ballot box and post), ballot_box (ballot box only, postal votes pooled), postal (postal votes only), without_postal (postal votes omitted), or unknown (source does not state).",
-			"Never compare a place's ballot-box result against the municipality total including post; follow only the API's comparison object.",
+			"Never compare a place's ballot-box result against the municipality total including post; follow only the API's comparison and against objects (where counting bases differ, against[] may carry the official share with points: null and a reason, never a difference).",
 			"Null means the official source did not state the figure – never zero per cent or zero votes.",
 			"All shares and percentage-point changes are computed from exact integer counts and rounded once half up to one decimal place; shares rounding to 0.0 with votes > 0 display as “< 0.1 %”.",
 			"Changes are exact differences between two official results (gains and losses), never estimated voter transitions.",

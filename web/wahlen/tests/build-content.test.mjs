@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { formatCount, formatPercent, formatPoints, formatSignedCount } from "../src/lib/format.ts";
+import { formatCount, formatPercent, formatPoints } from "../src/lib/format.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import { visibleText } from "./helpers/council-dates-html.mjs";
 
@@ -62,16 +62,14 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		assertContestBarsMatchFixture(html, leading, locale, rel);
 
-		// Headline sentences carry exact turnout percent (and counting basis is stated directly above the bars).
+		// Four fact tiles carry exact turnout-of-100 figure (and normal basis="all" stays silent on Start).
 		const latestCard = html.match(/data-latest-election[\s\S]*?<\/article>/)?.[0] ?? "";
 		const latestText = visibleText(latestCard);
 		const ofHundred = formatCount(leading.findings.turnout_of_100, locale);
-		const turnoutSentence =
-			locale === "de"
-				? `${ofHundred} von 100 Wahlberechtigten haben gewählt.`
-				: `${ofHundred} in 100 entitled voters voted.`;
-		assert.ok(latestText.includes(turnoutSentence), `${rel}: start latest card missing "${turnoutSentence}"`);
-		assert.match(latestCard, /data-counting-basis/, `${rel}: start latest card missing counting basis`);
+		const turnoutTile = locale === "de" ? `${ofHundred} von 100` : `${ofHundred} in 100`;
+		assert.ok(latestText.includes(turnoutTile), `${rel}: start latest card missing "${turnoutTile}"`);
+		// P1 Req 5: normal basis ("all") stays silent on the Start latest card.
+		assert.doesNotMatch(latestCard, /data-counting-basis/, `${rel}: normal basis=all must stay silent on Start`);
 		if (latest.result.length > 1) {
 			const expectedContest = locale === "de" ? "Zweitstimme" : "Second vote";
 			assert.ok(
@@ -119,13 +117,9 @@ test("M4 Req 6: Start page renders latest bars, turnout, earlier rows with 3 ent
 	}
 });
 
-test("M4 Req 7: All elections page renders strongest three per row and every gap note by name", async () => {
+test("M4 Req 7 & P1 Req 3: All elections page renders kind cards with year buttons and every gap note in a closed fold", async () => {
 	const distDir = ensureFixtureDist();
 	const catalogue = await readFixtureJson(`v1/elections/${FIXTURE_ARS}.json`);
-	const details = new Map();
-	for (const ref of catalogue.elections) {
-		details.set(ref.slug, await readFixtureJson(`v1/elections/${FIXTURE_ARS}/elections/${ref.slug}.json`));
-	}
 
 	for (const [locale, rel] of [
 		["de", "wahlen/index.html"],
@@ -133,28 +127,16 @@ test("M4 Req 7: All elections page renders strongest three per row and every gap
 	]) {
 		const html = await readFile(path.join(distDir, rel), "utf8");
 		for (const ref of catalogue.elections) {
-			const detail = details.get(ref.slug);
-			const contest = detail.result.find((c) => c.leads) ?? detail.result[0];
-			const rowHtml = html.match(new RegExp(`data-election-row="${escapeRe(ref.slug)}"[\\s\\S]*?<\\/li>`))?.[0] ?? "";
-			assert.ok(rowHtml.length > 0, `${rel}: missing election row for ${ref.slug}`);
-			for (const opt of contest.options.slice(0, 3)) {
-				const shortName = opt.printed_short ?? opt.printed_name;
-				assert.ok(rowHtml.includes(shortName), `${rel} ${ref.slug}: missing strongest-three "${shortName}"`);
-				assert.ok(
-					rowHtml.includes(formatPercent(opt.share_percent, locale)),
-					`${rel} ${ref.slug}: missing strongest-three share for ${shortName}`,
-				);
-				assert.ok(
-					rowHtml.includes(formatCount(opt.votes, locale)),
-					`${rel} ${ref.slug}: missing strongest-three votes for ${shortName}`,
-				);
-			}
-			assert.match(rowHtml, /data-summary-basis/, `${rel} ${ref.slug}: missing counting basis`);
+			const year = ref.date.slice(0, 4);
+			const rowHtml = html.match(new RegExp(`data-election-row="${escapeRe(ref.slug)}"[\\s\\S]*?<\\/a>`))?.[0] ?? "";
+			assert.ok(rowHtml.length > 0, `${rel}: missing election year button for ${ref.slug}`);
+			assert.ok(rowHtml.includes(year), `${rel} ${ref.slug}: year button must show ${year}`);
 		}
 
-		// Every gap from catalogue.gaps must appear with its note text.
-		const gapsBlock = html.match(/data-gaps-section[\s\S]*?<\/section>/)?.[0] ?? "";
-		assert.ok(gapsBlock.length > 0, `${rel}: missing gaps section`);
+		// Every gap from catalogue.gaps must appear inside the closed gaps <details> fold.
+		const gapsBlock = html.match(/<details[^>]*data-gaps-section[\s\S]*?<\/details>/)?.[0] ?? "";
+		assert.ok(gapsBlock.length > 0, `${rel}: missing folded gaps details`);
+		assert.doesNotMatch(gapsBlock, /<details[^>]*\bopen\b/, `${rel}: gaps fold must start closed`);
 		const gapsVisible = visibleText(gapsBlock);
 		for (const gap of catalogue.gaps) {
 			assert.ok(gapsVisible.includes(gap.note[locale]), `${rel}: missing gap note "${gap.note[locale]}"`);
@@ -168,22 +150,26 @@ test("M4 Req 8-9: One election pages render bars, turnout + invalid votes, chang
 	const gem = await readFixtureJson(`v1/elections/${FIXTURE_ARS}/elections/gemeindewahl-2023.json`);
 	const eu = await readFixtureJson(`v1/elections/${FIXTURE_ARS}/elections/europawahl-2024.json`);
 
-	// 1. bundestagswahl-2025: bars, turnout + invalid votes, comparisons, places + postal, official_url.
+	// 1. bundestagswahl-2025: bars, fact tiles (turnout + voters/entitled), secondary line (polling-card & invalid/valid),
+	// comparisons, places + postal, official_url.
 	const btwHtml = await readFile(path.join(distDir, "wahl/bundestagswahl-2025/index.html"), "utf8");
 	const btwSecond = btw.result[0];
 	assertContestBarsMatchFixture(btwHtml, btwSecond, "de", "wahl/bundestagswahl-2025/index.html");
 
-	const turnoutBlock = btwHtml.match(/data-turnout-strip[\s\S]*?<\/section>/)?.[0] ?? "";
-	assert.ok(turnoutBlock.includes(formatPercent(btwSecond.turnout.turnout_percent, "de")), "missing turnout %");
-	assert.ok(turnoutBlock.includes(formatCount(btwSecond.turnout.voters, "de")), "missing turnout voters");
-	assert.ok(turnoutBlock.includes(formatCount(btwSecond.turnout.entitled, "de")), "missing turnout entitled");
-	assert.ok(turnoutBlock.includes(formatPercent(btwSecond.turnout.with_card_percent, "de")), "missing polling-card %");
-	assert.ok(turnoutBlock.includes(formatCount(btwSecond.turnout.valid, "de")), "missing valid votes");
-	assert.ok(turnoutBlock.includes(formatCount(btwSecond.turnout.invalid, "de")), "missing invalid votes");
+	const resultCard = btwHtml.match(/data-election-result-card[\s\S]*?<\/section>/)?.[0] ?? "";
+	assert.ok(
+		resultCard.includes(`${formatCount(btwSecond.turnout.turnout_of_100, "de")} von 100`),
+		"missing turnout-of-100 tile",
+	);
+	assert.ok(resultCard.includes(formatCount(btwSecond.turnout.voters, "de")), "missing turnout voters");
+	assert.ok(resultCard.includes(formatCount(btwSecond.turnout.entitled, "de")), "missing turnout entitled");
+	assert.ok(resultCard.includes(formatPercent(btwSecond.turnout.with_card_percent, "de")), "missing polling-card %");
+	assert.ok(resultCard.includes(formatCount(btwSecond.turnout.valid, "de")), "missing valid votes");
+	assert.ok(resultCard.includes(formatCount(btwSecond.turnout.invalid, "de")), "missing invalid votes");
 
 	const cduOpt = btwSecond.options[0];
 	const cduPoints = formatPoints(cduOpt.comparison.points, "de").replace(/\s*Pp\.$/, "");
-	const partyRowsBlock = btwHtml.match(/data-party-rows[\s\S]*?<\/article>/)?.[0] ?? "";
+	const partyRowsBlock = btwHtml.match(/data-party-rows[\s\S]*?<\/section>/)?.[0] ?? "";
 	assert.ok(partyRowsBlock.includes(cduPoints), "missing CDU percentage-point change in unified party rows");
 	assert.match(
 		btwHtml,
@@ -191,13 +177,13 @@ test("M4 Req 8-9: One election pages render bars, turnout + invalid votes, chang
 		"election page must link prozentpunkte on first use",
 	);
 	assert.ok(
-		partyRowsBlock.includes(formatSignedCount(cduOpt.comparison.votes, "de")),
-		"missing CDU vote change in unified party rows",
+		partyRowsBlock.includes(formatPercent(cduOpt.comparison.previous_share_percent, "de")),
+		"missing CDU previous share beside percentage-point change",
 	);
 	assert.match(partyRowsBlock, /\bneu\b/, "missing BSW new-party marker in unified party rows");
 
 	const placesBlock = btwHtml.match(/data-places-section[\s\S]*?<\/section>/)?.[0] ?? "";
-	assert.ok(placesBlock.includes("Erlenhagen, Urne"), "missing yardstick label");
+	assert.ok(placesBlock.includes("Erlenhagen, Wahllokal"), "missing yardstick label");
 	assert.ok(placesBlock.includes("Oberdorf") && placesBlock.includes("32,0\u00A0%"), "missing Oberdorf figure");
 	assert.ok(placesBlock.includes("Briefwahlbezirk I") && placesBlock.includes("Briefwahlbezirk II"), "missing postal");
 

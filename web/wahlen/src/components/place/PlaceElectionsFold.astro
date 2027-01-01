@@ -1,0 +1,159 @@
+---
+// Folded list of elections for the active kind in one place.
+// Switches to block flow in print so rows split cleanly across pages.
+
+import { copy } from "../../copy/index.ts";
+import type { PlaceElectionRow } from "../../lib/places-view-models.ts";
+import { annotateTextWithTerms, type PageTermTracker } from "../../lib/terms.ts";
+import type { Locale } from "../../shared/locales.ts";
+import { fill } from "../../shared/text.ts";
+import TermText from "../TermText.astro";
+
+interface Props {
+	locale: Locale;
+	summary: string;
+	rows: readonly PlaceElectionRow[];
+	termTracker: PageTermTracker;
+	dataLang?: string;
+}
+
+const { locale, summary, rows, termTracker, dataLang } = Astro.props;
+const t = copy[locale];
+---
+
+<details class="wa-fold place-fold-card" data-place-elections>
+	<summary class="wa-fold-summary">{summary}</summary>
+	<div class="wa-fold-body place-fold-body">
+		<ul class="place-election-list">
+			{rows.map((row) => (
+				<li class="place-election-row arbo-surface" data-place-election-row={row.slug}>
+					<div class="pe-head">
+						<div class="pe-title-block">
+							<span class="pe-year mono">{row.year}</span>
+							<div class="pe-title-wrap">
+								<a
+									class="pe-link"
+									href={row.href}
+									aria-label={row.contestLabel ? `${row.title} (${row.contestLabel})` : undefined}
+								>
+									{row.title}
+								</a>
+								<span class="pe-meta">
+									{row.dateLabel} · <TermText segments={annotateTextWithTerms(row.kindLabel, termTracker)} />
+									{row.contestLabel && (
+										<>
+											{" · "}
+											<TermText segments={annotateTextWithTerms(row.contestLabel, termTracker)} />
+										</>
+									)}
+									{" · "}
+									<TermText segments={annotateTextWithTerms(row.basisLabel, termTracker)} />
+								</span>
+							</div>
+						</div>
+						<a
+							class="text-link pe-open"
+							href={row.href}
+							aria-label={fill(t.place.openElectionAria, {
+								title: row.contestLabel ? `${row.title} (${row.contestLabel})` : row.title,
+							})}
+						>
+							{t.place.openElection}&#x2060;<span aria-hidden="true">›</span>
+						</a>
+					</div>
+
+					<dl class="pe-figures tnum">
+						<div class="pe-stat">
+							<dt>
+								<TermText
+									segments={annotateTextWithTerms(
+										row.basis === "ballot_box"
+											? t.election.turnoutBallotBoxLabel
+											: row.basis === "all"
+												? t.election.turnoutPercentLabel
+												: t.election.colVoters,
+										termTracker,
+									)}
+								/>
+							</dt>
+							<dd>
+								<strong>{row.primaryPercentText}</strong>
+								{row.votersOfEntitledText && <span class="pe-sub"> ({row.votersOfEntitledText})</span>}
+							</dd>
+						</div>
+						<div class="pe-stat">
+							<dt>
+								<TermText segments={annotateTextWithTerms(t.place.colWithCard, termTracker)} />
+							</dt>
+							<dd>
+								<strong>{row.withCardPercentText}</strong>
+								{row.withCardCountText && <span class="pe-sub"> ({row.withCardCountText})</span>}
+							</dd>
+						</div>
+					</dl>
+
+					{row.turnoutReason && (
+						<p class="place-fold-lead" data-place-turnout-reason>
+							<TermText segments={annotateTextWithTerms(row.turnoutReason, termTracker)} />
+						</p>
+					)}
+
+					{row.strongest.length > 0 && (
+						<div class="pe-strongest tnum">
+							{row.strongest.map((top) => (
+								<span class="top-chip">
+									<span class={`top-dot ${top.colourClass}`} aria-hidden="true"></span>
+									<span class="top-name" lang={dataLang}>
+										{top.label}
+									</span>
+									<span class="top-share">{top.shareText}</span>
+									{top.hasVotes && <span class="top-votes">({top.votesText})</span>}
+								</span>
+							))}
+						</div>
+					)}
+				</li>
+			))}
+		</ul>
+	</div>
+</details>
+
+<style>
+.place-fold-card {
+	background: var(--surface);
+	min-width: 0;
+	max-width: 100%;
+}
+
+.place-fold-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.65rem;
+	padding-top: 0.65rem;
+	min-width: 0;
+}
+
+.place-fold-body > * {
+	min-width: 0;
+}
+
+.place-fold-lead {
+	margin: 0;
+	font-size: 0.88rem;
+	color: var(--muted);
+	max-width: 68ch;
+}
+
+@media print {
+	.place-fold-body,
+	.place-election-list {
+		display: block;
+	}
+
+	.place-election-row {
+		break-inside: avoid;
+		page-break-inside: avoid;
+		margin-top: 0.6rem;
+	}
+}
+</style>

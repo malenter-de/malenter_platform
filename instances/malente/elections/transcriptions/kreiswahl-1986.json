@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_3_5_1986.pdf",
+    "sha256": "11bc28ebb6685fca1923f85defb7907cc5ac2466191ad731eb257064c0d973d5",
+    "title": "Die Kreis- und Gemeindewahl am 2. März 1986 in Schleswig-Holstein – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "3. WAHLERGEBNISSE IN DEN GEMEINDEN",
+    "pdf_pages": [
+      72,
+      73
+    ],
+    "printed_pages": [
+      "72",
+      "73"
+    ],
+    "pdf_page_count": 154
+  },
+  "election": {
+    "kind": "district_council",
+    "election_date": "1986-03-02",
+    "year": 1986,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "election_kind": {
+      "pdf_page": 4,
+      "printed_page": "4",
+      "quote": "1. Zeile: Kreisfreie Städte: Wahlberechtigte, Wähler und Stimmen der Gemeindewahl; Kreisangehörige Gemeinden: Wahlberechtigte, Wähler und Stimmen der Kreiswahl. 3. Zeile: Sitzverteilung der Gemeindewahl."
+    },
+    "postal": {
+      "basis": "included",
+      "pdf_page": 72,
+      "printed_page": "72",
+      "quote": "WAEHLER: INSGESAMT | URNENWAEHLER OHNE WAHLSCHEIN | URNENWAEHLER MIT WAHLSCHEIN | BRIEFWAEHLER",
+      "reason": "Table 3 column headings (p. 72) list BRIEFWAEHLER directly as a sub-column inside WAEHLER INSGESAMT; on Malente's row 55 028, 5308 + 5 + 401 = 5714 (7.0 % postal)."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "WAHLBERECHTIGTE INSGESAMT",
+          "role": "entitled"
+        },
+        {
+          "column": "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "WAEHLER INSGESAMT",
+          "role": "voters"
+        },
+        {
+          "column": "URNENWAEHLER OHNE WAHLSCHEIN",
+          "role": "voters_without_card"
+        },
+        {
+          "column": "URNENWAEHLER MIT WAHLSCHEIN",
+          "role": "voters_ballot_box_with_card"
+        },
+        {
+          "column": "BRIEFWAEHLER",
+          "role": "voters_postal"
+        },
+        {
+          "column": "UNGUELTIGE STIMMEN",
+          "role": "invalid"
+        },
+        {
+          "column": "GUELTIGE STIMMEN",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRUENE",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "F.D.P.",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "OEDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "WAEHLERGRUPP.",
+          "role": "option",
+          "option_kind": "group"
+        },
+        {
+          "column": "EINZELBEWERB.",
+          "role": "option",
+          "option_kind": "candidate"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "included",
+          "pdf_pages": [
+            72,
+            73
+          ],
+          "printed_pages": [
+            "72",
+            "73"
+          ],
+          "table": "3. WAHLERGEBNISSE IN DEN GEMEINDEN (Zeile 1–2: Kreiswahl)",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": 8053,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": 7623,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": 430,
+            "WAEHLER INSGESAMT": 5714,
+            "URNENWAEHLER OHNE WAHLSCHEIN": 5308,
+            "URNENWAEHLER MIT WAHLSCHEIN": 5,
+            "BRIEFWAEHLER": 401,
+            "UNGUELTIGE STIMMEN": 97,
+            "GUELTIGE STIMMEN": 5617,
+            "CDU": 2642,
+            "SPD": 1960,
+            "GRUENE": 374,
+            "F.D.P.": 562,
+            "SSW": null,
+            "DKP": null,
+            "OEDP": 79,
+            "WAEHLERGRUPP.": null,
+            "EINZELBEWERB.": null
+          },
+          "printed_percents": {
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": "94,7",
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": "5,3",
+            "WAEHLER INSGESAMT": "71,0",
+            "URNENWAEHLER OHNE WAHLSCHEIN": "92,9",
+            "URNENWAEHLER MIT WAHLSCHEIN": "0,1",
+            "BRIEFWAEHLER": "7,0",
+            "UNGUELTIGE STIMMEN": "1,7",
+            "CDU": "47,0",
+            "SPD": "34,9",
+            "GRUENE": "6,7",
+            "F.D.P.": "10,0",
+            "OEDP": "1,4"
+          },
+          "remarks": []
+        }
+      ]
+    }
+  ]
+}

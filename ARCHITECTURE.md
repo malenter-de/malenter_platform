@@ -53,8 +53,11 @@ Inside this repository, a uv workspace under `packages/`:
 | one per kind of document (`budget_pdf`, `kslplus`) | A reader: documents in, core `malenter.reading` tables or `malenter.holdings_reading` readings out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
-Sources are declared per instance under `instances/<instance>/sources/<id>.toml`
-(see "Sources").
+Instance-specific sources are declared under
+`instances/<instance>/sources/<id>.toml`; shared country- and state-wide
+publishers (such as official election publishers) live once in their package
+catalogue (`packages/<pkg>/src/<pkg>/data/catalogue/{country,states/<key>}/publishers/<id>.toml`)
+and are inherited by every matching instance (see "Sources").
 
 ### Allowed package imports
 
@@ -78,7 +81,12 @@ functions, and static dynamic imports):
 | `wahlen` | `malenter`, `election_files` |
 
 `wahlen` reads through `election_files`, whose neutral reading is its input
-([contract](spec/readings/election_files.md)). `haushalt` and `beteiligungen`
+([contract](spec/readings/election_files.md)) and whose format registry
+(`election_files.registry`) declares every supported format once (name, file
+kinds, reader function, options, companion requirement and area-totals reader);
+`wahlen` selects readers strictly by the `format` declared in `sources.toml`
+and the `Safe Intake` gate populates its election reader list from the same
+registry. `haushalt` and `beteiligungen`
 import neither each other nor any reader package (`ALLOWED_PACKAGE_IMPORT_EXCEPTIONS`
 is empty): readers fill the core handover types in `malenter.reading`,
 `malenter.schedule_reading`, `malenter.statement_checks` and
@@ -99,6 +107,26 @@ Packages outside `haushaltsrecht` read state rules strictly through a handed
 `haushaltsrecht.{state_forms,forms,account_chart,schedule_forms}` fail
 `Package Imports`, and hardcoded model-form rows in `packages/budget_pdf/src`
 or `packages/haushalt/src` fail `Form Rows`).
+
+### Internal module directions
+
+Inside `wahlen` and `termine`, the `Internal Directions` gate stage in
+`scripts/project_checks.py` puts every module into one group and refuses
+wrong-way, undeclared, stale or closed-package imports (top-level, relative,
+dynamic, aliased, `TYPE_CHECKING` and function-level):
+
+| Package | Group | May import | Closed outside |
+|---|---|---|---|
+| `wahlen` | `rules` | `rules` | `psycopg`, `election_files` readers, and every workspace module outside its allowlist (`election_files` neutral types, `election_files.reading`, `malenter.{errors,freeze,instance}`) |
+| `wahlen` | `declarations` | `rules`, `declarations` | `psycopg`, `malenter.db` |
+| `wahlen` | `sources` | `rules`, `declarations`, `sources` | `psycopg`, `malenter.db` |
+| `wahlen` | `database` | `rules`, `declarations`, `sources`, `database` | *(none)* |
+| `wahlen` | `commands` | all `wahlen` groups | *(none)* |
+| `termine` | `rules` | `rules` | `psycopg`, network (`httpx`, `requests`, `urllib3`, `urllib.request`, `http.client`, `ftplib`, `socket`, `ssl`), `subprocess`, and every workspace module outside its allowlist (`event_feeds`, `malenter.{areas,config,freeze,instance,register}`) |
+| `termine` | `fetch` | `rules`, `fetch` | `psycopg`, `ftplib`, `malenter.db` |
+| `termine` | `database` | `rules`, `database` | network (`httpx`, `requests`, `urllib3`, `urllib.request`, `http.client`, `ftplib`, `socket`, `ssl`), `subprocess`, `malenter.{sandbox,intake}` (`answers` reads `published` via `psycopg`) |
+| `termine` | `publish` | `rules`, `database`, `publish` | `subprocess`, `malenter.{sandbox,intake}` |
+| `termine` | `commands` | all `termine` groups | *(none)* |
 
 - **An application depends on the core, never on another application.**
   **Why:** the applications are to stay separable: one can be retired
@@ -151,12 +179,37 @@ What makes both possible:
 - **The code knows no municipality.** Malente is an instance: a
   configuration under `instances/malente/` names its areas, its
   sources, its domain, its names and its legal notice. Package code
-  never names Malente, a village or a key of its own. **Why:** a
+  never names Malente, a village or a key of its own — enforced across
+  general packages, portals, published shared-catalogue texts, scripts,
+  `local.just` and workflows by the `Area Names` gate stage in
+  `scripts/project_checks.py` (reading names dynamically from
+  `instances/*/` and `reference_areas.toml`). **Why:** a
   municipality in the code is a fork waiting to happen; in the
   configuration, a second instance is a second file.
+- **Choosing an instance without naming it in workflows or scripts.**
+  `scripts/resolve-instance.sh` and
+  `malenter.instance.resolve_instance_dir` (used by
+  `malenter.pipeline.discover_archive_instance`) share one rule: if the
+  environment variable `INSTANCE` is set, it must name one immediate
+  folder under `instances/` holding an `instance.toml` (absolute paths,
+  `..`, nested paths and escapes are refused); otherwise the sole folder
+  under `instances/` holding an `instance.toml` is used, and with none or
+  several it stops and says what to set. GitHub workflows pass the
+  repository variable `vars.INSTANCE` through `env:` (never interpolated
+  into `run:`), while existing overrides (`TERMINE_INSTANCE`,
+  `TERMINE_INSTANCE_FILE`, `WAHLEN_INSTANCE_FILE`) keep working.
 - **Every row names its area by a key of the shared area model**
   (below), never by a name or a key of its own; there is no separate
-  tenant column, because the area already says whose the row is.
+  tenant column, because the area already says whose the row is. Where an
+  application keeps instance-declared local identities beside shared ones
+  (such as local voter groups in `wahlen.party`, alongside nationwide
+  parties whose `owner_area_id` is null, following `core.organisation`),
+  `owner_area_id` scopes the local identity to its municipality,
+  composite foreign keys and `CHECK` constraints keep every load's
+  elections, units, contests, options (including their party), turnout,
+  votes, seats and places bound to one load and one municipality, and
+  `wahlen.load` keeps each municipality's declared source reference,
+  title, URL and retrieval date beside the shared `core.document` row.
 - **Packages are named after what they do** (`budget_pdf`, `oparl`),
   not after the place, so that one that is useful elsewhere can later
   be published on its own.
@@ -190,7 +243,7 @@ What makes both possible:
 
 ```
 sources (council system, feeds, PDFs, state portal, ...)
-  │  declared per instance in instances/<instance>/sources/<id>.toml
+  │  declared in instances/<instance>/sources/<id>.toml or shared package catalogues
   │  watched by malenter.discover → archived originals (immutable, SHA-256, never served)
   ▼  readers (budget_pdf, kslplus, election_files, event_feeds, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik, termine, wahlen)
 Postgres + PostGIS        internal only: one schema per domain + `core`
@@ -199,7 +252,8 @@ Postgres + PostGIS        internal only: one schema per domain + `core`
 `published` schema       the released versions, in the same Postgres
   ├─ files                Parquet, CSV, GeoJSON, precomputed JSON, built into
   │                       the static portals at All-Inkl
-  ├─ REST + OpenAPI       reads `published`, never the internal schemas
+  ├─ REST + OpenAPI       planned (no API runs yet): reads `published`, never
+  │                       the internal schemas; for `wahlen`, serves frozen `api/`
   ├─ standards            OParl, OGC API Features, DCAT-AP.de, iCalendar
   └─ MCP server           calls the REST API
   ▼
@@ -219,7 +273,7 @@ chain runs one way; nothing reaches back or around.
 | **Loader** (in the application package) | Dispatches the reader named in the source TOML (`[load].reader`) inside `malenter.sandbox` and writes any conforming reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
 | **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next, whether every unit shared across `task` and `department` lenses carries identical result and financial figures (`published.haushalt_lens_unit_check`), per-document release checks of correction counts, withheld-table counts, root-total impacts and confirmed-complete columns (`published.haushalt_caveat_check`), per-document cash roll-forward and post-supplement original-plan basis checks (`published.haushalt_cash_check`), annual-accounts column population checks flagging unfilled all-zero result columns (`published.haushalt_accounts_column_check`), statutory schedule printed-sum, cross-document stock, financial-statement borrowing/redemption and third-party-money roll-forward checks (`published.haushalt_schedule_check`), and official finance-statistics primary-series and cross-source overlap checks (`published.finanzstatistik_history_check`) | The same tables, with the result of each check beside the data |
 | **Release** (core, with the application's export) | Copies what a person released into `published` and writes the data files | `spec/tables/published.*.yaml`, `spec/release/<dataset>/` |
-| **Read API** (in the application package) | Answers from `published` and nothing else | The application's OpenAPI document, committed and checked against the code |
+| **Read API** (in the application package) | Answers from `published` and nothing else; for `wahlen`, answers are built at release from the internal `wahlen` tables and the instance's files and frozen under `api/` (no API runs yet; a later API serves the frozen answers) | The application's OpenAPI document, committed and checked against the code |
 | **MCP server** | Serves agents | A client of the read API |
 | **Portal** (`web/<subdomain>/`) | Shows it to residents | A client of the read API |
 
@@ -236,11 +290,15 @@ What makes a component replaceable on its own:
   portal against types generated from that document.
 - **The read API is delivered twice, from one piece of code:** running,
   for agents and programs, and frozen, as one JSON file per address in
-  the release folder (`api/`). The portal is built from the frozen
-  answers today and may ask the running API tomorrow; one module of the
-  portal knows which, and no page or chart does. So every address a
-  page needs is a plain path without parameters: a finite list that can
-  be written out. Filtering and paging exist only in the running API.
+  the release folder (`api/`). No API server runs yet. The portal is built
+  from the frozen answers today and may ask the running API tomorrow; one
+  module of the portal knows which, and no page or chart does. For `wahlen`,
+  those answers are built at release from the internal `wahlen` tables and
+  the instance's files and then frozen under `api/` (checked against
+  `spec/api/wahlen.openapi.yaml` and `published.wahlen_*`); a later API
+  serves the frozen answers rather than querying internal schemas. So every
+  address a page needs is a plain path without parameters: a finite list
+  that can be written out. Filtering and paging exist only in a running API.
 - **The portal's own layers are separate too:** the data module (the
   generated client under `src/lib/api/`), the neutral statement shape
   (`src/lib/statement.ts`) and per-dataset adapters (`src/lib/*`, which
@@ -270,7 +328,7 @@ platform connects to it:
 | `core` | What every domain refers to: the areas, the sources, the dataset catalogue, the versions |
 | `haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, organisation, source and time |
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
-| `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema the API reads |
+| `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema a database-backed API reads (`wahlen` builds its answers at release from internal `wahlen` tables and instance files and freezes them under `api/`, and a later API serves those frozen answers) |
 
 **One definition, for now in two places** (2026-12-25). Until one machine
 carries everything, the database stands on the workstation, with what is
@@ -388,7 +446,15 @@ polling district follows streets, not village boundaries.
 - **Validity, not overwriting:** a polling district redrawn in 2023, a
   merger of municipalities, a renamed village each become new rows; the
   old ones stay valid for their years, so a result of 2020 still sits on
-  the map of 2020.
+  the map of 2020. Where one municipality keeps its territory while its
+  regional key changes (for instance after a district reform), the
+  instance declares its earlier 12-digit keys under `[[area.former_keys]]`
+  in `instance.toml` (`ars`, required last day `valid_to`, optional
+  `valid_from`, bilingual `evidence` and `evidence_en`): `malenter.instance.ars_on_date`
+  resolves the key valid on a given day while `core.area`, addresses,
+  answers and releases keep the municipality's current key. A merger of
+  several municipalities needs several keys at once and a declared sum,
+  and is refused, not guessed.
 - **Seeded from official open data** where it exists (the federal
   administrative areas, the constituencies of the returning officers),
   the polling districts from the municipality; each seed is a source
@@ -557,22 +623,30 @@ AGS column and nothing more.
 ## Sources
 
 There is no `sources/<id>/` plugin folder and no `just new-source` scaffold.
-What actually exists is split cleanly between **source declarations per
-instance**, **shared discovery**, **archived originals**, and **format readers
-and loaders in `packages/`**:
+What actually exists is split cleanly between **source declarations** (per
+instance or in a shared package catalogue), **shared discovery**, **archived
+originals**, and **format readers and loaders in `packages/`**:
 
-- **Declarations (`instances/<instance>/sources/<id>.toml`):** each source of
-  an instance is a TOML file naming the source's publisher, licence, watch
+- **Declarations (`instances/<instance>/sources/<id>.toml` and shared package
+  catalogues):** each instance-specific source is a TOML file under
+  `instances/<instance>/sources/<id>.toml`, while shared country- and
+  state-wide publishers (currently official election publishers under
+  `packages/wahlen/src/wahlen/data/catalogue/{country,states/<key>}/publishers/<id>.toml`)
+  are declared once in their package and inherited automatically by every
+  matching instance. Every source TOML names the publisher, licence, watch
   rules (`pages`, `listings`, or `probes` with `[match]` filters, or a
   `[manual_check]` schedule), optional known `[files]` entries, and the
   `[ingest]` metadata linking it to its archive entry. Where an older edition
   exists only as a scan, a checked transcription CSV sits beside the TOML
   (for example `real_tax_comparison_2004_2011.csv`).
-- **Discovery state (`instances/<instance>/sources/<id>.state.json`):** sits
-  beside the TOML and records the last seen URLs, headers, withdrawn flags,
-  archived document metadata or completed manual-check date.
+- **Discovery state (`<id>.state.json`):** sits beside its source TOML (in
+  `instances/<instance>/sources/` or in the catalogue's `publishers/` folder)
+  and records the last seen URLs, headers, withdrawn flags, archived document
+  metadata or completed manual-check date.
 - **Discovery (`malenter.discover`, `scripts/watch-sources.sh`):** `just
   sources` runs `malenter.discover` over every `instances/*/sources/*.toml`
+  and every shared catalogue publisher
+  (`packages/*/src/*/data/catalogue/{country,states/*}/publishers/*.toml`)
   without writing state, reporting new, changed, unseeded or withdrawn
   documents and due manual checks. Weekly, `.github/workflows/sources.yml`
   runs the same script and maintains one `source-update` GitHub issue per
@@ -766,7 +840,10 @@ size:
   JSON per area and year, not live queries; data of a faster cadence
   comes as small static JSON files from the reverse proxy, which costs
   next to nothing.
-- **The API reads `published` only**, never the internal schemas.
+- **The API reads `published` only**, never the internal schemas. No API
+  runs yet; for `wahlen`, answers are built at release from the internal
+  `wahlen` tables and the instance's files and then frozen under `api/`,
+  and a later API serves those frozen answers.
 - **Limits at the door:** rate limits per client at the reverse proxy,
   a page size cap per operation, and free API keys with a higher quota
   later if someone needs more. Every operation is explicit, so no

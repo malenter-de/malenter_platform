@@ -25,6 +25,8 @@ sys.modules[_ref_spec.name] = _ref_mod
 _ref_spec.loader.exec_module(_ref_mod)
 
 _FakeResult = _ref_mod.FakeResult
+_parse_ins = _ref_mod.parse_insert_cols
+_parse_sel = _ref_mod.parse_select_cols
 _proj = _ref_mod.proj_rows
 _rec = _ref_mod.rec_from
 _vote_share_scale = _ref_mod.vote_share_scale
@@ -40,7 +42,7 @@ class FakeWahlenConn:
         self.sources: dict[str, dict[str, Any]] = {}
         self.documents: list[dict[str, Any]] = []
         self.elections: list[dict[str, Any]] = []
-        self.parties: dict[str, dict[str, Any]] = {}
+        self.parties: dict[int, dict[str, Any]] = {}
         self.loads: list[dict[str, Any]] = []
         self.notes: list[dict[str, Any]] = []
         self.contests: list[dict[str, Any]] = []
@@ -180,7 +182,14 @@ class FakeWahlenConn:
             self.elections.append(_rec(cols, params, id=eid, runs_after_id=None))
             return _FakeResult([(eid,)])
         if q.startswith("UPDATE wahlen.election SET runs_after_id = %s"):
-            next(x for x in self.elections if x["id"] == params[1])["runs_after_id"] = params[0]
+            el = next(x for x in self.elections if x["id"] == params[1])
+            if params[0] is not None:
+                if params[0] == el["id"]:
+                    raise RuntimeError("ck_wahlen_election_runs_after_not_self violation")
+                prev = next((x for x in self.elections if x["id"] == params[0]), None)
+                if prev is None or prev["area_id"] != el["area_id"]:
+                    raise RuntimeError("fk_wahlen_election_runs_after_same_area violation")
+            el["runs_after_id"] = params[0]
             return _FakeResult([])
         if q.startswith("UPDATE wahlen.election SET kind = %s"):
             cols = "kind election_date round title title_en note_de note_en coverage"
@@ -201,8 +210,8 @@ class FakeWahlenConn:
                 _proj(es, "id slug kind election_date round title title_en note_de note_en")
             )
         if q.startswith("INSERT INTO wahlen.party "):
-            self.parties[params[0]] = _rec("key name short_name kind successor_of evidence", params)
-            return _FakeResult([])
+            pid = _ref_mod.upsert_scoped_party(self, params)
+            return _FakeResult([(pid,)])
         if q.startswith("INSERT INTO wahlen.place "):
             for p in self.places:
                 if p["municipality_id"] == params[0] and p["slug"] == params[2]:
@@ -239,17 +248,36 @@ class FakeWahlenConn:
                         row = (*row, ld["role"])
                     if "l.reference_error" in q:
                         row = (*row, ld.get("reference_error"))
+                    if "l.source_id" in q:
+                        row = (
+                            *row,
+                            ld["source_id"],
+                            ld["source_title"],
+                            ld["official_url"],
+                            ld["fetched_at"],
+                        )
                     out.append(row)
             return _FakeResult(out)
         if q.startswith(
-            "UPDATE wahlen.load SET channel = %s, licence = %s, reference_error = %s WHERE id = %s"
+            "UPDATE wahlen.load SET channel = %s, licence = %s, reference_error = %s, source_id = %s"
         ):
-            ld = next(x for x in self.loads if x["id"] == params[3])
-            ld["channel"], ld["licence"], ld["reference_error"] = params[0], params[1], params[2]
+            ld = next(x for x in self.loads if x["id"] == params[7])
+            keys = (
+                "channel",
+                "licence",
+                "reference_error",
+                "source_id",
+                "source_title",
+                "official_url",
+                "fetched_at",
+            )
+            ld.update(dict(zip(keys, params[:7], strict=True)))
             return _FakeResult([])
-        if q.startswith("UPDATE wahlen.load SET channel = %s, licence = %s WHERE id = %s"):
-            ld = next(x for x in self.loads if x["id"] == params[2])
+        if q.startswith("UPDATE wahlen.load SET channel = %s, licence = %s"):
+            ld = next(x for x in self.loads if x["id"] == params[-1])
             ld["channel"], ld["licence"] = params[0], params[1]
+            if len(params) == 4:
+                ld["reference_error"] = params[2]
             return _FakeResult([])
         if "SELECT COALESCE(MAX(version), 0) FROM wahlen.load" in q:
             vers = [
@@ -275,14 +303,12 @@ class FakeWahlenConn:
                     out_ids.append((ld["id"],))
             return _FakeResult(out_ids)
         if q.startswith("INSERT INTO wahlen.load "):
-            cols = (
-                "election_id document_id source_key version reader role result_status "
-                "channel licence reference_error"
-                if "reference_error" in q
-                else "election_id document_id source_key version reader role result_status channel licence"
-            )
+            cols = " ".join(c for c in _parse_ins(q) if c != "is_current")
             rec = _rec(cols, params, id=self._next_id("wahlen.load"), is_current=True)
             rec.setdefault("reference_error", None)
+            el = next((e for e in self.elections if e["id"] == rec["election_id"]), None)
+            if el is None or el["area_id"] != rec["municipality_id"]:
+                raise RuntimeError("fk_wahlen_load_election_area violation")
             for ld in self.loads:
                 if not ld["is_current"] or ld["election_id"] != rec["election_id"]:
                     continue
@@ -320,10 +346,11 @@ class FakeWahlenConn:
             )
         if "FROM wahlen.load WHERE election_id = %s AND is_current" in q:
             by_key = "source_key ASC" in q
+            role_ord = {"primary": 0, "second_source": 1, "reference": 2}
             cur = sorted(
                 (ld for ld in self.loads if ld["election_id"] == params[0] and ld["is_current"]),
                 key=lambda x: (
-                    0 if x["role"] == "primary" else 1,
+                    role_ord.get(x["role"], 2),
                     x["source_key"] if by_key else x["id"],
                 ),
             )
@@ -332,7 +359,7 @@ class FakeWahlenConn:
         if "SELECT l.source_key, l.role, l.result_status, l.channel, l.licence" in q:
             ld = next(x for x in self.loads if x["id"] == params[0])
             doc = next(d for d in self.documents if d["id"] == ld["document_id"])
-            src = self.sources[doc["source_id"]]
+            src = self.sources[ld.get("source_id", doc["source_id"])]
             row = (
                 ld["source_key"],
                 ld["role"],
@@ -340,10 +367,10 @@ class FakeWahlenConn:
                 ld["channel"],
                 ld["licence"],
                 src["publisher"],
-                doc["title"],
-                doc["official_url"],
+                ld.get("source_title", doc["title"]),
+                ld.get("official_url", doc["official_url"]),
                 doc["sha256"],
-                doc["fetched_at"],
+                ld.get("fetched_at", doc["fetched_at"]),
             )
             if "l.reference_error" in q:
                 row = (*row, ld.get("reference_error"))
@@ -359,22 +386,24 @@ class FakeWahlenConn:
     def _exec_payload(self, q: str, params: tuple[Any, ...]) -> _FakeResult | None:
         if q.startswith("INSERT INTO wahlen.note "):
             nid = self._next_id("wahlen.note")
-            self.notes.append(_rec("load_id position code message source_ref", params, id=nid))
+            self.notes.append(_rec(" ".join(_parse_ins(q)), params, id=nid))
             return _FakeResult([(nid,)])
         if "FROM wahlen.note WHERE load_id = %s" in q:
             ns = sorted(
                 (n for n in self.notes if n["load_id"] == params[0]), key=lambda n: n["position"]
             )
-            return _FakeResult(_proj(ns, "code message source_ref"))
+            return _FakeResult(_proj(ns, " ".join(_parse_sel(q))))
         if q.startswith("INSERT INTO wahlen.contest "):
-            if params[5] and any(c["load_id"] == params[0] and c["leads"] for c in self.contests):
+            rec = _rec(" ".join(_parse_ins(q)), params, id=self._next_id("wahlen.contest"))
+            ld = next((x for x in self.loads if x["id"] == rec["load_id"]), None)
+            if ld is None or ld["municipality_id"] != rec["municipality_id"]:
+                raise RuntimeError("fk_wahlen_contest_load_municipality violation")
+            if rec["leads"] and any(
+                c["load_id"] == rec["load_id"] and c["leads"] for c in self.contests
+            ):
                 raise RuntimeError("uq_wahlen_contest_leads unique violation")
-            cid = self._next_id("wahlen.contest")
-            cols = (
-                "load_id kind position votes_per_voter question leads regular_seats awarded_seats"
-            )
-            self.contests.append(_rec(cols, params, id=cid))
-            return _FakeResult([(cid,)])
+            self.contests.append(rec)
+            return _FakeResult([(rec["id"],)])
         if "FROM wahlen.contest WHERE load_id = %s" in q:
             cs = sorted(
                 (c for c in self.contests if c["load_id"] == params[0]), key=lambda c: c["id"]
@@ -383,10 +412,23 @@ class FakeWahlenConn:
                 _proj(cs, "id kind position votes_per_voter question regular_seats awarded_seats")
             )
         if q.startswith("INSERT INTO wahlen.option "):
-            oid = self._next_id("wahlen.option")
-            cols = "contest_id position kind printed_name printed_short source_column party_key"
-            self.options.append(_rec(cols, params, id=oid))
-            return _FakeResult([(oid,)])
+            rec = _rec(" ".join(_parse_ins(q)), params, id=self._next_id("wahlen.option"))
+            con = next((c for c in self.contests if c["id"] == rec["contest_id"]), None)
+            if (
+                con is None
+                or con["load_id"] != rec["load_id"]
+                or con["municipality_id"] != rec["municipality_id"]
+            ):
+                raise RuntimeError("fk_wahlen_option_contest_load_municipality violation")
+            _ref_mod.check_option_party_scope(
+                self,
+                muni_id=rec["municipality_id"],
+                party_id=rec.get("party_id"),
+                party_is_local=rec.get("party_is_local"),
+                party_owner=rec.get("party_owner_area_id"),
+            )
+            self.options.append(rec)
+            return _FakeResult([(rec["id"],)])
         if "FROM wahlen.option o JOIN wahlen.contest c ON c.id = o.contest_id" in q:
             cmap = {c["id"]: c for c in self.contests if c["load_id"] == params[0]}
             return _FakeResult(
@@ -396,31 +438,51 @@ class FakeWahlenConn:
                         cmap[o["contest_id"]]["position"],
                         o["position"],
                         o["id"],
-                        o["party_key"],
+                        o.get("party_id"),
+                        o.get("party_is_local"),
+                        o.get("party_owner_area_id"),
                     )
                     for o in self.options
                     if o["contest_id"] in cmap
                 ]
             )
-        if q.startswith("UPDATE wahlen.option SET party_key = %s WHERE id = %s"):
-            next(o for o in self.options if o["id"] == params[1])["party_key"] = params[0]
+        if q.startswith("UPDATE wahlen.option SET party_id = %s"):
+            opt = next(o for o in self.options if o["id"] == params[3])
+            _ref_mod.check_option_party_scope(
+                self,
+                muni_id=opt["municipality_id"],
+                party_id=params[0],
+                party_is_local=params[1],
+                party_owner=params[2],
+            )
+            opt["party_id"], opt["party_is_local"], opt["party_owner_area_id"] = params[:3]
             return _FakeResult([])
-        if "FROM wahlen.option WHERE contest_id = ANY(%s)" in q:
+        if "FROM wahlen.option o LEFT JOIN wahlen.party pt" in q and "o.contest_id = ANY(%s)" in q:
             cids = set(params[0])
             opts = sorted(
                 (o for o in self.options if o["contest_id"] in cids),
                 key=lambda o: (o["contest_id"], o["position"]),
             )
             return _FakeResult(
-                _proj(
-                    opts,
-                    "id contest_id position kind printed_name printed_short source_column party_key",
-                )
+                [
+                    (
+                        o["id"],
+                        o["contest_id"],
+                        o["position"],
+                        o["kind"],
+                        o["printed_name"],
+                        o["printed_short"],
+                        o["source_column"],
+                        self.parties[o["party_id"]]["key"] if o.get("party_id") else None,
+                    )
+                    for o in opts
+                ]
             )
         if q.startswith("INSERT INTO wahlen.unit "):
-            uid = self._next_id("wahlen.unit")
-            cols = "load_id area_id position is_printed_total area_key kind postal_mode election_kind number printed_name source_ref"
-            rec = _rec(cols, params, id=uid)
+            rec = _rec(" ".join(_parse_ins(q)), params, id=self._next_id("wahlen.unit"))
+            ld = next((x for x in self.loads if x["id"] == rec["load_id"]), None)
+            if ld is None or ld["municipality_id"] != rec["municipality_id"]:
+                raise RuntimeError("fk_wahlen_unit_load_municipality violation")
             for u in self.units:
                 if u["load_id"] == rec["load_id"] and (
                     u["position"] == rec["position"]
@@ -439,7 +501,7 @@ class FakeWahlenConn:
             ):
                 raise RuntimeError("ck_wahlen_unit_kind_postal_mode violation")
             self.units.append(rec)
-            return _FakeResult([(uid,)])
+            return _FakeResult([(rec["id"],)])
         if (
             "SELECT id, source_ref FROM wahlen.unit WHERE load_id = %s AND NOT is_printed_total"
             in q
@@ -462,12 +524,19 @@ class FakeWahlenConn:
                 )
             )
         if q.startswith("INSERT INTO wahlen.turnout "):
-            pk = (params[0], params[1])
+            lid, uid, cid = params[0], params[1], params[2]
+            unit = next((u for u in self.units if u["id"] == uid), None)
+            con = next((c for c in self.contests if c["id"] == cid), None)
+            if unit is None or unit["load_id"] != lid:
+                raise RuntimeError("fk_wahlen_turnout_unit_load violation")
+            if con is None or con["load_id"] != lid:
+                raise RuntimeError("fk_wahlen_turnout_contest_load violation")
+            pk = (uid, cid)
             if pk in self.turnouts:
                 raise RuntimeError("wahlen.turnout pk violation")
-            if any(v is not None and v < 0 for v in params[2:]):
+            if any(v is not None and v < 0 for v in params[3:]):
                 raise RuntimeError("ck_wahlen_turnout_non_negative violation")
-            self.turnouts[pk] = params[2:]
+            self.turnouts[pk] = params[3:]
             return _FakeResult([])
         if "FROM wahlen.turnout WHERE unit_id = ANY(%s)" in q:
             uids = set(params[0])
@@ -475,10 +544,18 @@ class FakeWahlenConn:
                 [(uid, cid, *vals) for (uid, cid), vals in self.turnouts.items() if uid in uids]
             )
         if q.startswith("INSERT INTO wahlen.vote "):
-            pk = (params[0], params[1])
+            lid, uid, oid, votes, share, neg_id = params
+            unit = next((u for u in self.units if u["id"] == uid), None)
+            opt = next((o for o in self.options if o["id"] == oid), None)
+            if unit is None or unit["load_id"] != lid:
+                raise RuntimeError("fk_wahlen_vote_unit_load violation")
+            if opt is None or opt["load_id"] != lid:
+                raise RuntimeError("fk_wahlen_vote_option_load violation")
+            if votes is None and share is None:
+                raise RuntimeError("ck_wahlen_vote_has_value violation")
+            pk = (uid, oid)
             if pk in self.votes:
                 raise RuntimeError("wahlen.vote pk violation")
-            votes, share, neg_id = params[2], params[3], params[4]
             if votes is not None and votes < 0 and neg_id is None:
                 raise RuntimeError("ck_wahlen_vote_non_negative violation")
             if neg_id is not None and (votes is None or votes >= 0):
@@ -487,8 +564,8 @@ class FakeWahlenConn:
             if isinstance(share, Decimal) and scale is not None:
                 share = share.quantize(Decimal(10) ** -scale)
             self.votes[pk] = _rec(
-                "unit_id option_id votes printed_share negative_note_id",
-                (params[0], params[1], votes, share, neg_id),
+                "load_id unit_id option_id votes printed_share negative_note_id",
+                (lid, uid, oid, votes, share, neg_id),
             )
             return _FakeResult([])
         if "FROM wahlen.vote v JOIN wahlen.option o" in q:
@@ -509,77 +586,7 @@ class FakeWahlenConn:
                 key=lambda r: (r[0], r[1], r[2]),
             )
             return _FakeResult(rows)
-        if q.startswith("INSERT INTO wahlen.seat "):
-            pk = (params[0], params[1])
-            if pk in self.seats:
-                raise RuntimeError("wahlen.seat pk violation")
-            self.seats[pk] = _rec("load_id option_id unit_id seats direct_seats women men", params)
-            return _FakeResult([])
-        if "FROM wahlen.seat s JOIN wahlen.option o" in q:
-            opt_map = {o["id"]: o for o in self.options}
-            rows = sorted(
-                _proj(
-                    [s for s in self.seats.values() if s["load_id"] == params[0]],
-                    "option_id unit_id seats direct_seats women men",
-                ),
-                key=lambda r: (opt_map[r[0]]["contest_id"], opt_map[r[0]]["position"]),
-            )
-            return _FakeResult(rows)
-        if q.startswith("DELETE FROM wahlen.place_unit WHERE unit_id IN"):
-            uids = {u["id"] for u in self.units if u["load_id"] == params[0]}
-            self.place_units = {k: v for k, v in self.place_units.items() if k[1] not in uids}
-            return _FakeResult([])
-        if q.startswith("INSERT INTO wahlen.place_unit "):
-            pid, uid, comp, br_de, br_en = params[:5]
-            if any(k[1] == uid for k in self.place_units):
-                raise RuntimeError("wahlen.place_unit unique(unit_id) violation")
-            if (comp and (br_de is not None or br_en is not None)) or (
-                not comp and (not (br_de and br_de.strip()) or not (br_en and br_en.strip()))
-            ):
-                raise RuntimeError("ck_wahlen_place_unit_break_reason violation")
-            self.place_units[(pid, uid)] = _rec(
-                "place_id unit_id comparable break_reason_de break_reason_en evidence evidence_en",
-                params,
-            )
-            return _FakeResult([])
-        if q.startswith("UPDATE wahlen.place_unit SET comparable = %s"):
-            comp, br_de, br_en, muni_id, place_slug, elec_id = params
-            lids = {ld["id"] for ld in self.loads if ld["election_id"] == elec_id}
-            uids = {u["id"] for u in self.units if u["load_id"] in lids}
-            pids = {
-                p["id"]
-                for p in self.places
-                if p["municipality_id"] == muni_id and p["slug"] == place_slug
-            }
-            for (pid, uid), pu in self.place_units.items():
-                if pid in pids and uid in uids:
-                    pu["comparable"], pu["break_reason_de"], pu["break_reason_en"] = (
-                        comp,
-                        br_de,
-                        br_en,
-                    )
-            return _FakeResult([])
-        if q.startswith("DELETE FROM wahlen.check WHERE load_id = %s"):
-            keep = set(params[1]) if "NOT (name = ANY(%s))" in q else set()
-            self.checks = {
-                k: v for k, v in self.checks.items() if k[0] != params[0] or k[1] in keep
-            }
-            return _FakeResult([])
-        if q.startswith("INSERT INTO wahlen.check "):
-            _, _, _, status, accepted, reason, _ = params
-            if accepted and (status != "failed" or not (reason and reason.strip())):
-                raise RuntimeError("ck_wahlen_check_accepted_reason violation")
-            self.checks[(params[0], params[1])] = _rec(
-                "load_id name passed status accepted accepted_reason note", params
-            )
-            return _FakeResult([])
-        if "FROM wahlen.check WHERE load_id = %s" in q:
-            cs = sorted(
-                (c for c in self.checks.values() if c["load_id"] == params[0]),
-                key=lambda c: c["name"],
-            )
-            return _FakeResult(_proj(cs, "name passed status accepted accepted_reason note"))
-        return None
+        return _ref_mod.exec_seat_place_check_sql(self, q, params, _FakeResult)
 
     def execute(self, sql: str, params: tuple[Any, ...] = ()) -> _FakeResult:
         q = " ".join(sql.split())

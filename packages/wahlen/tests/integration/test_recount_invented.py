@@ -27,14 +27,16 @@ sums = importlib.import_module("recount_sums")
 _SLUGS = ("bundestagswahl-2013", "bundestagswahl-2017", "bundestagswahl-2021", "europawahl-2024")
 
 
-def _frozen(tmp_path: Path, build: Callable[[Path], tuple[Path, Path]]) -> tuple[Path, Path, Path]:
+def _frozen(
+    tmp_path: Path, build: Callable[[Path], tuple[Path, Path]], catalogue_dir: Path
+) -> tuple[Path, Path, Path]:
     instance, archive = build(tmp_path)
     (instance / "elections" / "recount.toml").write_text(
         "".join(f'[[election]]\nslug = "{slug}"\nreader = "federal_zip"\n' for slug in _SLUGS),
         encoding="utf-8",
     )
     out = tmp_path / "out"
-    freeze_instance(instance, archive, out)
+    freeze_instance(instance, archive, out, catalogue_dir=catalogue_dir)
     return instance, archive, out
 
 
@@ -50,55 +52,83 @@ def _edit(path: Path, change: Callable[[dict[str, Any]], None]) -> None:
 
 def test_recount_agrees_and_turns_red_on_one_changed_figure(
     tmp_path: Path,
+    empty_catalogue: Path,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
     sandbox_worker_if_no_bwrap: None,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    instance, archive, out = _frozen(tmp_path, build_invented_municipality)
-    argv = ["--answers", str(out), "--instance", str(instance), "--archive", str(archive)]
+    instance, archive, out = _frozen(tmp_path, build_invented_municipality, empty_catalogue)
+    argv = [
+        "--answers",
+        str(out),
+        "--instance",
+        str(instance),
+        "--catalogue",
+        str(empty_catalogue),
+        "--archive",
+        str(archive),
+    ]
 
     assert recount.main([*argv, "--seed", "5"]) == 0
     text = capsys.readouterr().out
     assert "recount seed 5" in text
     assert "0 differences." in text
-    tallies = recount.recount(out, instance, {"default": archive}, districts=0)
+    tallies = recount.recount(
+        out, instance, {"default": archive}, districts=0, catalogue_dir=empty_catalogue
+    )
     assert [t.slug for t in tallies] == list(_SLUGS)
     assert all(t.figures > 20 and not t.differences for t in tallies)
-    drawn = [t.drawn for t in recount.recount(out, instance, {"default": archive}, districts=2)]
-    again = [t.drawn for t in recount.recount(out, instance, {"default": archive}, districts=2)]
+    drawn = [
+        t.drawn
+        for t in recount.recount(
+            out, instance, {"default": archive}, districts=2, catalogue_dir=empty_catalogue
+        )
+    ]
+    again = [
+        t.drawn
+        for t in recount.recount(
+            out, instance, {"default": archive}, districts=2, catalogue_dir=empty_catalogue
+        )
+    ]
     assert drawn == again and all(len(d) == 2 for d in drawn)
 
     def one_vote(answer: dict[str, Any]) -> None:
         answer["units"][0]["contests"][0]["options"][0]["votes"] += 1
 
     _edit(_answer(out, "bundestagswahl-2017"), one_vote)
-    red = recount.recount(out, instance, {"default": archive}, districts=0)
+    red = recount.recount(
+        out, instance, {"default": archive}, districts=0, catalogue_dir=empty_catalogue
+    )
     assert [t.slug for t in red if t.differences] == ["bundestagswahl-2017"]
     assert recount.main([*argv, "--districts", "0"]) == 1
 
 
 def test_recount_recomputes_the_shares_of_a_place(
     tmp_path: Path,
+    empty_catalogue: Path,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    instance, archive, out = _frozen(tmp_path, build_invented_municipality)
+    instance, archive, out = _frozen(tmp_path, build_invented_municipality, empty_catalogue)
 
     def one_share(answer: dict[str, Any]) -> None:
         options = answer["places"][0]["contests"][0]["options"]
         next(o for o in options if o["share_percent"])["share_percent"] += 10
 
     _edit(_answer(out, "bundestagswahl-2017"), one_share)
-    red = recount.recount(out, instance, {"default": archive}, districts=0)
+    red = recount.recount(
+        out, instance, {"default": archive}, districts=0, catalogue_dir=empty_catalogue
+    )
     assert [t.slug for t in red if t.differences] == ["bundestagswahl-2017"]
 
 
 def test_place_sums_hold_where_the_municipality_lacks_postal_votes(
     tmp_path: Path,
+    empty_catalogue: Path,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    _, _, out = _frozen(tmp_path, build_invented_municipality)
+    _, _, out = _frozen(tmp_path, build_invented_municipality, empty_catalogue)
     path = _answer(out, "europawahl-2024")
     answer = json.loads(path.read_text("utf-8"))
     # The postal votes were counted elsewhere: the ballot boxes are all there is.
@@ -114,10 +144,11 @@ def test_place_sums_hold_where_the_municipality_lacks_postal_votes(
 
 def test_place_sums_hold_and_turn_red(
     tmp_path: Path,
+    empty_catalogue: Path,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    _, _, out = _frozen(tmp_path, build_invented_municipality)
+    _, _, out = _frozen(tmp_path, build_invented_municipality, empty_catalogue)
     outcomes = {s.slug: s for s in sums.check_answers(out)}
     assert not any(s.differences for s in outcomes.values())
     assert outcomes["bundestagswahl-2017"].figures > 10
@@ -136,10 +167,11 @@ def test_place_sums_hold_and_turn_red(
 
 def test_repeated_figures_hold_and_turn_red(
     tmp_path: Path,
+    empty_catalogue: Path,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    _, _, out = _frozen(tmp_path, build_invented_municipality)
+    _, _, out = _frozen(tmp_path, build_invented_municipality, empty_catalogue)
     repeats = sums.check_repeats(out)
     assert not [d for s in repeats for d in s.differences]
     assert {s.slug.split("/")[0] for s in repeats} == {"history", "turnout", "places"}
@@ -159,7 +191,13 @@ def test_repeated_figures_hold_and_turn_red(
 
 
 def test_recount_shares_no_code_with_the_readers() -> None:
-    for name in ("recount.py", "recount_references.py", "recount_sources.py", "recount_sums.py"):
+    for name in (
+        "recount.py",
+        "recount_catalogue.py",
+        "recount_references.py",
+        "recount_sources.py",
+        "recount_sums.py",
+    ):
         tree = ast.parse((SYSTEM / name).read_text(encoding="utf-8"))
         imported = {
             (node.module if isinstance(node, ast.ImportFrom) else alias.name).split(".")[0]

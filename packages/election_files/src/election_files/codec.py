@@ -15,6 +15,7 @@ from election_files.reading import (
     OPTION_KINDS,
     POSTAL_MODES,
     RESULT_STATUSES,
+    SCHEMA_VERSION,
     UNIT_KINDS,
     AreaKeySource,
     AreaRef,
@@ -45,6 +46,39 @@ from election_files.reading import (
 )
 
 _ISO_EXTENDED_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_NOTE_REQUIRED_KEYS = frozenset({"code", "message", "source_ref"})
+_NOTE_OPTIONAL_KEYS = frozenset({"partner_area", "partner_number", "amount", "contest"})
+_NOTE_ALL_KEYS = _NOTE_REQUIRED_KEYS | _NOTE_OPTIONAL_KEYS
+_READABLE_SCHEMA_VERSIONS = frozenset({3, SCHEMA_VERSION})
+
+
+def _note_from_dict(raw: object, field: str) -> ReadingNote:
+    if not isinstance(raw, Mapping):
+        raise ReadingValidationError(f"{field} must be an object, got {type(raw).__name__}")
+    keys = set(raw.keys())
+    unknown = sorted(keys - _NOTE_ALL_KEYS)
+    if unknown:
+        raise ReadingValidationError(f"{field} has unknown key(s): {unknown}")
+    missing = sorted(_NOTE_REQUIRED_KEYS - keys)
+    if missing:
+        raise ReadingValidationError(f"{field} is missing key(s): {missing}")
+    raw_contest = raw.get("contest")
+    contest: ContestKind | None = (
+        None
+        if raw_contest is None
+        else cast(ContestKind, require_literal(raw_contest, CONTEST_KINDS, f"{field}.contest"))
+    )
+    return ReadingNote(
+        code=require_str(raw["code"], f"{field}.code", non_empty=True),
+        message=require_str(raw["message"], f"{field}.message", non_empty=True),
+        source_ref=optional_str(raw["source_ref"], f"{field}.source_ref", non_empty=True),
+        partner_area=optional_str(raw.get("partner_area"), f"{field}.partner_area", non_empty=True),
+        partner_number=optional_str(
+            raw.get("partner_number"), f"{field}.partner_number", non_empty=True
+        ),
+        amount=optional_int(raw.get("amount"), f"{field}.amount"),
+        contest=contest,
+    )
 
 
 def _req_mapping(value: object, field: str, expected_keys: frozenset[str]) -> Mapping[str, Any]:
@@ -172,7 +206,15 @@ def reading_to_dict(reading: Reading) -> dict[str, Any]:
         "units": [_unit_to_dict(u) for u in reading.units],
         "printed_totals": [_unit_to_dict(u) for u in reading.printed_totals],
         "notes": [
-            {"code": n.code, "message": n.message, "source_ref": n.source_ref}
+            {
+                "code": n.code,
+                "message": n.message,
+                "source_ref": n.source_ref,
+                "partner_area": n.partner_area,
+                "partner_number": n.partner_number,
+                "amount": n.amount,
+                "contest": n.contest,
+            }
             for n in reading.notes
         ],
     }
@@ -472,18 +514,16 @@ def reading_from_dict(data: object) -> Reading:
         for i, item in enumerate(_req_list(root["printed_totals"], "printed_totals"))
     )
     notes = tuple(
-        ReadingNote(
-            code=require_str(n["code"], "note.code", non_empty=True),
-            message=require_str(n["message"], "note.message", non_empty=True),
-            source_ref=optional_str(n["source_ref"], "note.source_ref", non_empty=True),
-        )
-        for n in (
-            _req_mapping(nitem, f"notes[{i}]", frozenset({"code", "message", "source_ref"}))
-            for i, nitem in enumerate(_req_list(root["notes"], "notes"))
-        )
+        _note_from_dict(nitem, f"notes[{i}]")
+        for i, nitem in enumerate(_req_list(root["notes"], "notes"))
     )
+    raw_version = require_int(root["schema_version"], "schema_version", min_value=1)
+    if raw_version not in _READABLE_SCHEMA_VERSIONS:
+        raise ReadingValidationError(
+            f"Unsupported schema_version {raw_version}; expected {SCHEMA_VERSION}"
+        )
     return Reading(
-        schema_version=require_int(root["schema_version"], "schema_version", min_value=1),
+        schema_version=SCHEMA_VERSION,
         document=document,
         election=election,
         result_status=cast(

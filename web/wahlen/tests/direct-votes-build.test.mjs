@@ -149,17 +149,19 @@ test("Req 4: /abstimmungen/ and /en/direct-votes/ render votes, 3 options, non-m
 			`${locale}: 3 options need 3 distinct patterns in both areas`,
 		);
 
-		// Petitions in a list of their own, archive wording preserved.
+		// Petitions in a list of their own; archived official source wording lives in the single SourceNotice fold.
 		const petSection = main.match(/data-dv-petitions[\s\S]*?<\/section>/)?.[0] ?? "";
 		assert.ok(petSection.length > 0, `${locale}: missing petitions section`);
 		assert.equal([...petSection.matchAll(/data-dv-petition="/g)].length, 2);
+		const sourceNotice = main.match(/<aside[^>]*data-source-notice[\s\S]*?<\/aside>/)?.[0] ?? "";
+		assert.ok(sourceNotice.length > 0, `${locale}: missing single SourceNotice bar`);
 		assert.ok(
-			petSection.includes(
+			sourceNotice.includes(
 				locale === "de" ? "Archivierte amtliche Seite (web.archive.org)" : "Archived official page (web.archive.org)",
 			),
 		);
 
-		// Rules as numbered steps (<ol>) with as_of date and official source href (M2).
+		// Rules as numbered steps (<ol>) with as_of date on the card and official source href in SourceNotice.
 		const rulesSection = main.match(/data-dv-rules[\s\S]*?<\/section>/)?.[0] ?? "";
 		const ruleBlocks = rulesSection
 			.split(/(?=<article\b[^>]*data-dv-rule=")/)
@@ -173,8 +175,8 @@ test("Req 4: /abstimmungen/ and /en/direct-votes/ render votes, 3 options, non-m
 				`${locale}: rule[${rIdx}] missing as_of date`,
 			);
 			assert.ok(
-				block.includes(`href="${expectedRule.source_url}"`),
-				`${locale}: rule[${rIdx}] missing official source href "${expectedRule.source_url}"`,
+				sourceNotice.includes(`href="${expectedRule.source_url}"`),
+				`${locale}: rule[${rIdx}] missing official source href "${expectedRule.source_url}" in SourceNotice`,
 			);
 		}
 

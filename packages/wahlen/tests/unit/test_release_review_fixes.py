@@ -65,7 +65,7 @@ def _keep_only_elections(instance_dir: Path, keep_slugs: set[str]) -> None:
 
 
 def _load_all_musterhausen(bundle: Any, conn: Any, *, skip_slugs: set[str] = frozenset()) -> Any:
-    cfg = load_elections_instance(bundle.instance_dir)
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
     conn.register_dataset("wahlen", "CC-BY-4.0")
     loads = [
         (bundle.federal_primary, "ni-btw-2025", "btw25_wbz.zip"),
@@ -118,6 +118,7 @@ def test_m1_district_moved_without_reload_refuses_release(
             released_by="op",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert conn.core_releases == []
 
@@ -144,6 +145,7 @@ def test_m1_place_renamed_without_reload_refuses_release(
             released_by="op",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert conn.core_releases == []
 
@@ -172,6 +174,7 @@ def test_m1_gap_added_between_rounds_without_reload_refuses_release(
             released_by="op",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert conn.core_releases == []
 
@@ -200,6 +203,7 @@ def test_m1_party_changed_without_reload_refuses_release(
             released_by="op",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert conn.core_releases == []
 
@@ -226,6 +230,7 @@ def test_m2_place_renamed_and_reloaded_drops_old_place_from_places_csv(
         released_by="op",
         out_dir=tmp_path / "out",
         released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     csv_slugs = [r["place_slug"] for r in _read_csv_dicts(res.out_dir / "places.csv")]
@@ -264,6 +269,7 @@ def test_l3_undeclared_predecessor_cleared_on_reload_and_release_succeeds(
         released_by="op",
         out_dir=tmp_path / "out",
         released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     elec_rows = {r["slug"]: r for r in _read_csv_dicts(res.out_dir / "elections.csv")}
@@ -289,7 +295,9 @@ def test_m4_refuses_source_with_no_licence_and_no_terms(
         encoding="utf-8",
     )
     pub = load_publisher_source(invented_municipality.instance_dir, "wahlen_niedersachsen")
-    cfg = load_elections_instance(invented_municipality.instance_dir)
+    cfg = load_elections_instance(
+        invented_municipality.instance_dir, catalogue_dir=invented_municipality.catalogue_dir
+    )
     conn.register_dataset("wahlen", "CC-BY-4.0")
     src_decl = _decl_for(cfg, "ni-grw-2021")
     load_election_input(
@@ -311,6 +319,7 @@ def test_m4_refuses_source_with_no_licence_and_no_terms(
             released_by="op",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert conn.core_releases == []
 
@@ -335,7 +344,9 @@ def test_m4_refuses_other_open_without_declared_publisher_terms(
         encoding="utf-8",
     )
     pub = load_publisher_source(invented_municipality.instance_dir, "wahlen_niedersachsen")
-    cfg = load_elections_instance(invented_municipality.instance_dir)
+    cfg = load_elections_instance(
+        invented_municipality.instance_dir, catalogue_dir=invented_municipality.catalogue_dir
+    )
     conn.register_dataset("wahlen", "CC-BY-4.0")
     src_decl = _decl_for(cfg, "ni-grw-2021")
     load_election_input(
@@ -357,6 +368,7 @@ def test_m4_refuses_other_open_without_declared_publisher_terms(
             released_by="op",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert conn.core_releases == []
 
@@ -394,7 +406,9 @@ def test_m4_license_prints_declared_terms_only_and_malente_sources_declare_terms
         encoding="utf-8",
     )
     pub = load_publisher_source(invented_municipality.instance_dir, "wahlen_niedersachsen")
-    cfg = load_elections_instance(invented_municipality.instance_dir)
+    cfg = load_elections_instance(
+        invented_municipality.instance_dir, catalogue_dir=invented_municipality.catalogue_dir
+    )
     conn.register_dataset("wahlen", "CC-BY-4.0")
     src_decl = _decl_for(cfg, "ni-grw-2021")
     load_election_input(
@@ -415,6 +429,7 @@ def test_m4_license_prints_declared_terms_only_and_malente_sources_declare_terms
         released_by="op",
         out_dir=tmp_path / "out",
         released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     lic = (res.out_dir / "LICENSE.txt").read_text(encoding="utf-8")
@@ -444,7 +459,14 @@ def test_l1_post_commit_rename_failure_preserves_staged_api(
 
     monkeypatch.setattr(Path, "rename", _fail_release_rename)
     with pytest.raises(ReleaseError, match="committed to the database") as exc_info:
-        release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        release(
+            conn,
+            inst,
+            released_by="op",
+            out_dir=out_root,
+            released_at=ts,
+            catalogue_dir=invented_municipality.catalogue_dir,
+        )
 
     # DB release is committed, and the single unified staging dir keeps both data files and api/.
     assert len(conn.core_releases) == 1
@@ -463,7 +485,9 @@ def test_l4_rebuild_compare_ignores_db_load_version_counter(
 ) -> None:
     """L4: loading twice with two reader labels then rebuilding into empty DB compares identical."""
     _keep_only_elections(invented_municipality.instance_dir, {"gemeinderatswahl-2021"})
-    cfg = load_elections_instance(invented_municipality.instance_dir)
+    cfg = load_elections_instance(
+        invented_municipality.instance_dir, catalogue_dir=invented_municipality.catalogue_dir
+    )
     src_decl = _decl_for(cfg, "ni-grw-2021")
     ts = datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC)
 
@@ -484,7 +508,14 @@ def test_l4_rebuild_compare_ignores_db_load_version_counter(
             reader=reader,
         )
     inst = load_instance(invented_municipality.instance_dir)
-    r_base = release(conn_orig, inst, released_by="op", out_dir=tmp_path / "base", released_at=ts)
+    r_base = release(
+        conn_orig,
+        inst,
+        released_by="op",
+        out_dir=tmp_path / "base",
+        released_at=ts,
+        catalogue_dir=invented_municipality.catalogue_dir,
+    )
 
     # Fresh empty DB rebuild: loaded once with current reader v2 -> load_version = 1.
     conn_rebuild = FakeWahlenReleaseConn()
@@ -502,7 +533,12 @@ def test_l4_rebuild_compare_ignores_db_load_version_counter(
         reader="municipal_table:2.0",
     )
     r_new = release(
-        conn_rebuild, inst, released_by="op", out_dir=tmp_path / "rebuild", released_at=ts
+        conn_rebuild,
+        inst,
+        released_by="op",
+        out_dir=tmp_path / "rebuild",
+        released_at=ts,
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert r_base.out_dir is not None and r_new.out_dir is not None
 

@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_3_5_1974.pdf",
+    "sha256": "2671a9d9fe80f3ea53e58f144bd8be8e4c5ce34e44870b5c909e322ea2e1da95",
+    "title": "Die Kreis- und Gemeindewahl am 24. März 1974 in Schleswig-Holstein – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "3. Wahlergebnisse in den Gemeinden (Zeile 3: Sitzverteilung zur Gemeindewahl)",
+    "pdf_pages": [
+      44
+    ],
+    "printed_pages": [
+      "44"
+    ],
+    "pdf_page_count": 95
+  },
+  "election": {
+    "kind": "municipal_council",
+    "election_date": "1974-03-24",
+    "year": 1974,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "election_kind": {
+      "pdf_page": 4,
+      "printed_page": null,
+      "quote": "Bei der Wiedergabe der einzelnen Ergebnisse sind in der ersten Zeile die Stimmenergebnisse, in der zweiten Zeile die Prozentzahlen der Kreiswahl und in der dritten Zeile die Sitzverteilung zur Gemeindewahl angegeben."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "Sitze insgesamt",
+          "role": "seats_total"
+        },
+        {
+          "column": "CDU",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GPD",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "Wählergruppen",
+          "role": "seats_option",
+          "option_kind": "group"
+        },
+        {
+          "column": "Einzelbewerber",
+          "role": "seats_option",
+          "option_kind": "candidate"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_seats",
+          "area_key": "010550028028",
+          "printed_key": "55 28",
+          "printed_name": "MALENTE",
+          "pdf_pages": [
+            44
+          ],
+          "printed_pages": [
+            "44"
+          ],
+          "table": "3. Wahlergebnisse in den Gemeinden (Zeile 3)",
+          "seats": {
+            "Sitze insgesamt": 23,
+            "CDU": 13,
+            "SPD": 7,
+            "FDP": 3,
+            "SSW": null,
+            "DKP": null,
+            "GPD": null,
+            "Wählergruppen": null,
+            "Einzelbewerber": null
+          },
+          "direct_seats": null,
+          "missing": {
+            "direct_seats": "Direct seats are not printed separately in the 1974 municipal table."
+          },
+          "remarks": [
+            "Direct seats are not printed separately in the 1974 municipal table."
+          ]
+        }
+      ]
+    }
+  ]
+}

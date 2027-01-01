@@ -3,7 +3,7 @@
 
 import type { CalendarDate } from "./api/types.ts";
 
-export const BERLIN_TIME_ZONE = "Europe/Berlin";
+export const LOCAL_TIME_ZONE = "Europe/Berlin";
 
 export interface MonthCell {
 	readonly dateKey: string;
@@ -14,15 +14,15 @@ export interface MonthCell {
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_KEY_RE = /^(\d{4})-(\d{2})$/;
 
-const berlinDateFmt = new Intl.DateTimeFormat("en-CA", {
-	timeZone: BERLIN_TIME_ZONE,
+const localDateFmt = new Intl.DateTimeFormat("en-CA", {
+	timeZone: LOCAL_TIME_ZONE,
 	year: "numeric",
 	month: "2-digit",
 	day: "2-digit",
 });
 
-const berlinTimeFmt = new Intl.DateTimeFormat("de-DE", {
-	timeZone: BERLIN_TIME_ZONE,
+const localTimeFmt = new Intl.DateTimeFormat("de-DE", {
+	timeZone: LOCAL_TIME_ZONE,
 	hour: "2-digit",
 	minute: "2-digit",
 	hourCycle: "h23",
@@ -36,14 +36,14 @@ const dateKeyOfIso = new Map<string, string>();
 const timeOfIso = new Map<string, string>();
 
 /** Return YYYY-MM-DD in Europe/Berlin for a Date or ISO timestamp, independent of the host timezone. */
-export function getBerlinDateKey(input: Date | string): string {
+export function getLocalDateKey(input: Date | string): string {
 	if (typeof input === "string" && DATE_KEY_RE.test(input)) {
 		return input;
 	}
 	const known = typeof input === "string" ? dateKeyOfIso.get(input) : undefined;
 	if (known !== undefined) return known;
 	const d = typeof input === "string" ? new Date(input) : input;
-	const parts = berlinDateFmt.formatToParts(d);
+	const parts = localDateFmt.formatToParts(d);
 	let y = "";
 	let m = "";
 	let day = "";
@@ -58,11 +58,11 @@ export function getBerlinDateKey(input: Date | string): string {
 }
 
 /** Return HH:MM (24-hour) in Europe/Berlin for an ISO date-time string. */
-export function getBerlinTimeHHMM(iso: string): string {
+export function getLocalTimeHHMM(iso: string): string {
 	const known = timeOfIso.get(iso);
 	if (known !== undefined) return known;
 	const d = new Date(iso);
-	const parts = berlinTimeFmt.formatToParts(d);
+	const parts = localTimeFmt.formatToParts(d);
 	let h = "00";
 	let m = "00";
 	for (const p of parts) {
@@ -176,11 +176,11 @@ export function getEffectiveEndOn(d: CalendarDate): string {
 		return d.ends_on;
 	}
 	if (d.ends_at) {
-		let endBerlin = getBerlinDateKey(d.ends_at);
-		if (endBerlin > d.starts_on && getBerlinTimeHHMM(d.ends_at) === "00:00") {
-			endBerlin = addDaysToDateKey(endBerlin, -1);
+		let endLocal = getLocalDateKey(d.ends_at);
+		if (endLocal > d.starts_on && getLocalTimeHHMM(d.ends_at) === "00:00") {
+			endLocal = addDaysToDateKey(endLocal, -1);
 		}
-		if (endBerlin >= d.starts_on) return endBerlin;
+		if (endLocal >= d.starts_on) return endLocal;
 	}
 	return d.starts_on;
 }
@@ -210,8 +210,8 @@ export function overlapsRange(d: CalendarDate, startKey: string, endKey: string)
 
 /** Sort comparator for dates within the same day: untimed ("ohne Uhrzeit") first, then ascending time, then title. */
 export function compareDatesWithinDay(a: CalendarDate, b: CalendarDate): number {
-	const aTime = a.starts_at ? getBerlinTimeHHMM(a.starts_at) : "";
-	const bTime = b.starts_at ? getBerlinTimeHHMM(b.starts_at) : "";
+	const aTime = a.starts_at ? getLocalTimeHHMM(a.starts_at) : "";
+	const bTime = b.starts_at ? getLocalTimeHHMM(b.starts_at) : "";
 	if (aTime !== bTime) {
 		if (aTime === "") return -1;
 		if (bTime === "") return 1;

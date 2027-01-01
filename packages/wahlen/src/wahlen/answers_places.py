@@ -8,13 +8,22 @@ from typing import Any
 from election_files import ElectionKind
 from malenter.freeze import ProblemError, area_dict
 from malenter.instance import AreaConfig
+from wahlen._glance_rules import (
+    build_code_texts,
+    latest_contest_availability_from_slices,
+    latest_election_by_contest,
+    reference_latest_contest_availability,
+)
 from wahlen.answers_series import (
     SeriesElectionSlice,
     build_party_series,
     build_series_contest_entries,
     build_turnout_series,
 )
-from wahlen.contest_continuations import contest_map_for_kind
+from wahlen.contest_continuations import (
+    chronological_transition_notes,
+    contest_map_for_election,
+)
 from wahlen.findings import compute_series_findings
 from wahlen.math_rules import REASON_COUNTED_WITH_OTHER
 from wahlen.model import Basis, BilingualText
@@ -165,7 +174,13 @@ def build_get_place(
             if pe.resolution.unresolved_reason is not None
         ]
         kind_gaps = [g for g in data.gaps if g.kind == kind]
-        cmap = contest_map_for_kind(kind, data.active_continuations)
+        cmaps_by_slug = {
+            pe.election.slug: contest_map_for_election(
+                kind, pe.election.slug, data.active_continuations
+            )
+            for pe in of_kind
+        }
+        brks = data.ballot_breaks.get(kind, ())
 
         place_slices: list[SeriesElectionSlice] = []
         muni_slices: list[SeriesElectionSlice] = []
@@ -177,6 +192,7 @@ def build_get_place(
                 continue
             contributing.append(pe)
             period_by_slug[pe.election.slug] = (matched.period_index, matched, pe)
+            pe_cmap = cmaps_by_slug[pe.election.slug]
             place_slices.append(
                 to_slice(
                     pe,
@@ -187,7 +203,7 @@ def build_get_place(
                     joint_postal=(matched.basis != "ballot_box" and pe.anomalies.has_joint_postal),
                     extra_refusal=matched.extra_refusal,
                     turnout_extra_refusal=matched.turnout_extra_refusal,
-                    contest_map=cmap,
+                    contest_map=pe_cmap,
                 )
             )
             muni_contests: Sequence[AggContest]
@@ -207,7 +223,7 @@ def build_get_place(
                     counted_with_other=pe.anomalies.counted_with_other_global,
                     joint_postal=(muni_basis != "ballot_box" and pe.anomalies.has_joint_postal),
                     extra_refusal=muni_extra_refusal,
-                    contest_map=cmap,
+                    contest_map=pe_cmap,
                 )
             )
 
@@ -227,6 +243,27 @@ def build_get_place(
                     curr_date=pe_j.election.election_date,
                 )
 
+        kind_muni_slices = [
+            to_slice(
+                pe,
+                pe.result_contests,
+                basis=pe.result_contests[0].basis,
+                counted_with_other=pe.anomalies.counted_with_other_global,
+                joint_postal=pe.anomalies.has_joint_postal,
+                extra_refusal=pe.anomalies.municipality_extra_refusal(),
+                contest_map=cmaps_by_slug[pe.election.slug],
+            )
+            for pe in of_kind
+            if pe.result_contests
+        ]
+        latest_by_contest = latest_election_by_contest(kind_muni_slices)
+        place_availability = latest_contest_availability_from_slices(
+            place_slices, latest_by_contest
+        )
+        muni_availability = latest_contest_availability_from_slices(
+            kind_muni_slices, latest_by_contest
+        )
+
         place_series = build_party_series(
             place_slices,
             parties_by_key=data.party_registry.parties_by_key,
@@ -237,6 +274,9 @@ def build_get_place(
             area_name=area.name,
             place_level=True,
             include_comparison=True,
+            latest_election_by_contest=latest_by_contest,
+            latest_availability_by_contest=place_availability,
+            ballot_breaks=brks,
         )
         allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in place_series)
         allowed_points = frozenset(
@@ -274,10 +314,22 @@ def build_get_place(
                 allowed_party_contests=allowed_pairs,
                 allowed_points=allowed_points,
                 own_break_reasons=own_break_reasons,
+                latest_election_by_contest=latest_by_contest,
+                latest_availability_by_contest=reference_latest_contest_availability(
+                    {
+                        pe.election.slug: next(
+                            (r for r in pe.references if r.area.key == ref_area.key), None
+                        )
+                        for pe in of_kind
+                    },
+                    latest_by_contest,
+                    contest_map_by_slug=cmaps_by_slug,
+                ),
                 gaps=kind_gaps,
                 unresolved_dates=unresolved_dates,
                 place_level=True,
-                contest_map=cmap,
+                contest_map_by_slug=cmaps_by_slug,
+                ballot_breaks=brks,
             )
             for ref_area in ref_areas
         ]
@@ -285,6 +337,12 @@ def build_get_place(
         tr = data.active_continuations.get(kind)
         kind_has_continuation = tr is not None and any(
             sl.source_contest_by_contest for sl in place_slices
+        )
+        place_slug_set = {sl.slug for sl in place_slices}
+        ordered_kind_notes = chronological_transition_notes(
+            tr if kind_has_continuation else None,
+            brks,
+            allowed_slugs=place_slug_set,
         )
         kind_entry: dict[str, Any] = {
             "kind": kind,
@@ -303,6 +361,9 @@ def build_get_place(
                 unresolved_dates=unresolved_dates,
                 area_name=area.name,
                 place_level=True,
+                latest_election_by_contest=latest_by_contest,
+                latest_availability_by_contest=muni_availability,
+                ballot_breaks=brks,
             ),
             "reference_series": ref_series_out,
             "turnout": build_turnout_series(
@@ -315,8 +376,8 @@ def build_get_place(
                 place_level=True,
             ),
         }
-        if kind_has_continuation and tr is not None:
-            kind_entry["notes"] = [tr.reader_note().to_dict()]
+        if ordered_kind_notes:
+            kind_entry["notes"] = [n.to_dict() for n in ordered_kind_notes]
         kinds_out.append(kind_entry)
 
     return {
@@ -326,5 +387,6 @@ def build_get_place(
         "name": place.name,
         "membership": membership,
         "kinds": kinds_out,
+        "code_texts": build_code_texts(),
         "sources": dedup_sources(contributing),
     }

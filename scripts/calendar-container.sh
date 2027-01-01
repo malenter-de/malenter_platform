@@ -31,6 +31,60 @@ require_env_file() {
     fi
 }
 
+read_env_file_instance() {
+    local line raw value=""
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        case "$line" in
+            ""|\#*) continue ;;
+        esac
+        if [[ "$line" == export[[:space:]]* ]]; then
+            line="${line#export}"
+            line="${line#"${line%%[![:space:]]*}"}"
+        fi
+        if [[ "$line" =~ ^TERMINE_INSTANCE[[:space:]]*=(.*)$ ]]; then
+            raw="${BASH_REMATCH[1]}"
+            raw="${raw#"${raw%%[![:space:]]*}"}"
+            if [[ "$raw" == \"*\"* ]]; then
+                raw="${raw#\"}"
+                raw="${raw%%\"*}"
+                value="$raw"
+            elif [[ "$raw" == \'*\'* ]]; then
+                raw="${raw#\'}"
+                raw="${raw%%\'*}"
+                value="$raw"
+            else
+                raw="${raw%%[[:space:]]#*}"
+                raw="${raw%"${raw##*[![:space:]]}"}"
+                value="$raw"
+            fi
+        fi
+    done < "$ENV_FILE"
+    printf '%s\n' "$value"
+}
+
+resolve_instance() {
+    if [ -n "${TERMINE_INSTANCE:-}" ]; then
+        export TERMINE_INSTANCE
+        return
+    fi
+    if [ -n "${INSTANCE:-}" ]; then
+        TERMINE_INSTANCE="$(bash scripts/resolve-instance.sh)"
+        export TERMINE_INSTANCE
+        return
+    fi
+    local from_env_file
+    from_env_file="$(read_env_file_instance)"
+    if [ -n "$from_env_file" ]; then
+        TERMINE_INSTANCE="$from_env_file"
+        export TERMINE_INSTANCE
+        return
+    fi
+    TERMINE_INSTANCE="$(INSTANCE="" bash scripts/resolve-instance.sh)"
+    export TERMINE_INSTANCE
+}
+
 password() {
     if [ -n "${TERMINE_FTPS_PASSWORD_FILE:-}" ]; then
         head -n 1 -- "$TERMINE_FTPS_PASSWORD_FILE"
@@ -59,12 +113,14 @@ case "$step" in
         ;;
     setup)
         require_env_file
+        resolve_instance
         compose up -d --wait db
         compose run --rm -T calendar malenter db upgrade </dev/null
-        compose run --rm -T calendar malenter.register --instance "${TERMINE_INSTANCE:-instances/malente}" </dev/null
+        compose run --rm -T calendar malenter.register --instance "$TERMINE_INSTANCE" </dev/null
         ;;
     round)
         require_env_file
+        resolve_instance
         dry_run=0
         for arg in "$@"; do
             [ "$arg" != "--dry-run" ] || dry_run=1

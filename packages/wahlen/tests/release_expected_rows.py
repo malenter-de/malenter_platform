@@ -38,6 +38,10 @@ def assert_m2_complete_release_rows(
         "primary_source_id": "ni-btw-2025",
         "note_de": "Hinweis Deutsch 2025.",
         "note_en": "English note 2025.",
+        "places_unresolved_reason_de": "",
+        "places_unresolved_reason_en": "",
+        "references_reason_de": "Für diese Wahl liegt kein Vergleichsergebnis eines größeren Gebiets vor.",
+        "references_reason_en": "No larger-area reference result is on file for this election.",
     }
     assert elecs["buergermeisterwahl-2024-stichwahl"] == {
         "ars": ars,
@@ -53,6 +57,10 @@ def assert_m2_complete_release_rows(
         "primary_source_id": "ni-bm-2024-r2",
         "note_de": "",
         "note_en": "",
+        "places_unresolved_reason_de": "",
+        "places_unresolved_reason_en": "",
+        "references_reason_de": "Für eine Bürgermeisterwahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihr eigenes Gemeindeoberhaupt.",
+        "references_reason_en": "There is no nationwide result for a mayoral election: each municipality elects its own mayor.",
     }
 
     # 2. options.csv (all 17 columns) + parity with api/
@@ -226,9 +234,10 @@ def assert_m2_complete_release_rows(
         "direct_seats": "7",
         "women": "4",
         "men": "6",
+        "source_url": "",
     }
 
-    # 8. gaps.csv (all 8 columns)
+    # 8. gaps.csv (all 9 columns)
     assert _read_csv(release_dir / "gaps.csv") == [
         {
             "ars": ars,
@@ -239,6 +248,7 @@ def assert_m2_complete_release_rows(
             "missing": "everything",
             "note_de": "Europawahl 2019 fehlt im Test.",
             "note_en": "2019 European election missing in test.",
+            "contest": "",
         }
     ]
 
@@ -317,6 +327,8 @@ def assert_m2_complete_release_rows(
         "result_status": "final",
         "reader": "federal_zip 0.1.0",
         "load_version": "1",
+        "note_de": "",
+        "note_en": "",
     }
     assert srcs["ni-btw-2025-second"] == {
         "ars": ars,
@@ -334,6 +346,8 @@ def assert_m2_complete_release_rows(
         "result_status": "final",
         "reader": "state_workbook 0.1.0",
         "load_version": "1",
+        "note_de": "",
+        "note_en": "",
     }
 
     # 12. checks.csv (all 9 columns across passed and accepted failed)

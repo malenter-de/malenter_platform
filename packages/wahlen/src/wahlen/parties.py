@@ -11,41 +11,27 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from election_files import OptionKind
-from malenter.instance import (
-    InstanceConfigError,
-    field_error,
-    optional_non_empty_str,
-    read_toml,
-    require_non_empty_str,
-)
+from malenter.instance import InstanceConfigError, read_toml
+from wahlen._parties_parse import normalize_label as _normalize_label
+from wahlen._parties_parse import parse_party_entries, validate_alias_rules
 from wahlen.model import BilingualText, ContestRow, ElectionKind, OptionRow, PartyKind
 
 _NATIONAL_PARTIES_PATH = Path(__file__).resolve().parent / "data" / "national_parties.toml"
-_PARTY_KINDS = frozenset({"party", "voter_group"})
 # Ballots that name persons. Everywhere else a reader's "candidate" carries a
 # party label (the first votes of a federal election), so an unknown one stops.
 _PERSON_ELECTIONS: frozenset[ElectionKind] = frozenset({"mayor", "district_administrator"})
-_PRINTED_SUM_GROUP_LABELS = frozenset(
-    {
-        "einzelbewerber",
-        "einzelbewerber/-in",
-        "einzelbewerber/-innen",
-        "einzelbewerber/in",
-        "einzelbewerber:in",
-        "einzelbewerber:innen",
-        "einzelbewerber/einzelbewerberinnen",
-        "wählergruppen",
-        "waelergruppen",
-        "waehler-gruppen",
-        "andere",
-    }
+_NATIONAL_RAW: Mapping[str, Any] = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
+_PRINTED_SUM_GROUP_LABELS: frozenset[str] = frozenset(
+    lbl.casefold() for lbl in _NATIONAL_RAW.get("printed_sum_group_labels", ())
 )
+_SUM_LABEL_NAMES: Mapping[str, str] = _NATIONAL_RAW.get("sum_label_names", {})
 
 
 def is_person_election(kind: ElectionKind) -> bool:
@@ -58,6 +44,11 @@ def is_printed_sum_group_label(label: str) -> bool:
     return _normalize_label(label).casefold() in _PRINTED_SUM_GROUP_LABELS
 
 
+def sum_label_name(label: str) -> str:
+    """Return the readable name of a printed residual sum, or ``label`` itself."""
+    return _SUM_LABEL_NAMES.get(_normalize_label(label).casefold(), label)
+
+
 def effective_option_kind(kind: OptionKind, printed_name: str) -> OptionKind:
     """Return ``'group'`` for residual sum labels, otherwise the option's printed kind."""
     return "group" if kind == "group" or is_printed_sum_group_label(printed_name) else kind
@@ -66,12 +57,45 @@ def effective_option_kind(kind: OptionKind, printed_name: str) -> OptionKind:
 class PartyMappingError(ValueError):
     """Raised when one or more ballot options cannot be mapped to a party identity."""
 
-    def __init__(self, unmapped: Sequence[str], *, election: str | None = None) -> None:
+    def __init__(
+        self,
+        unmapped: Sequence[str],
+        *,
+        election: str | None = None,
+        other_state_hints: Mapping[str, tuple[str, ...]] | None = None,
+        state_prefix: str | None = None,
+        target_files: Sequence[str] = (),
+    ) -> None:
         self.unmapped = tuple(unmapped)
         self.election = election
+        self.other_state_hints: Mapping[str, tuple[str, ...]] = (
+            dict(other_state_hints) if other_state_hints else {}
+        )
+        self.state_prefix = state_prefix
         prefix = f"{election}: " if election else ""
         names = ", ".join(repr(name) for name in self.unmapped)
-        super().__init__(f"{prefix}unmapped ballot option(s): {names}")
+        detail = ""
+        if self.other_state_hints:
+            files_str = (
+                " or ".join(target_files)
+                if target_files
+                else "elections/parties.toml or data/national_parties.toml"
+            )
+            parts: list[str] = []
+            for lbl, states in self.other_state_hints.items():
+                st_str = ", ".join(repr(s) for s in states)
+                if state_prefix is not None:
+                    parts.append(
+                        f"{lbl!r} has alias rule(s) for state(s) {st_str} only, "
+                        f"not for state {state_prefix!r}"
+                    )
+                else:
+                    parts.append(
+                        f"{lbl!r} has alias rule(s) for state(s) {st_str} only "
+                        "(no state given for this reading)"
+                    )
+            detail = f" ({'; '.join(parts)}; add a rule in {files_str})"
+        super().__init__(f"{prefix}unmapped ballot option(s): {names}{detail}")
 
 
 class DuplicatePartyMappingError(PartyMappingError):
@@ -111,6 +135,7 @@ class PartyIdentity:
     aliases: tuple[str, ...]
     successor_of: str | None = None
     evidence: str | None = None
+    is_local: bool = False
 
     def evidence_text(self) -> str:
         """Return explicit evidence text or a concise summary of declared aliases."""
@@ -149,28 +174,43 @@ class PartyAlliance:
 
     def applies_to_level(self, area_level: str | None) -> bool:
         """Return whether this alliance applies to reference area level ``area_level``."""
+        if not self.levels:
+            return False
         return area_level is None or area_level in self.levels
 
 
 @dataclass(frozen=True)
 class AliasRule:
-    """Date-scoped mapping from a printed label to a party key when names change hands."""
+    """Date- and/or state-scoped mapping from a printed label to a party key."""
 
     label: str
     key: str
     from_date: date | None = None
     to_date: date | None = None
+    states: tuple[str, ...] | None = None
     evidence: str | None = None
+    source_path: Path | None = None
 
-    def matches(self, election_date: date) -> bool:
+    def matches_period(self, election_date: date | None) -> bool:
         """Return whether ``election_date`` falls inside ``[from_date, to_date]``."""
+        if self.from_date is None and self.to_date is None:
+            return True
+        if election_date is None:
+            return False
         if self.from_date is not None and election_date < self.from_date:
             return False
         return self.to_date is None or election_date <= self.to_date
 
-
-def _normalize_label(label: str) -> str:
-    return " ".join(label.strip().split())
+    def matches(
+        self,
+        election_date: date | None,
+        *,
+        state_prefix: str | None = None,
+    ) -> bool:
+        """Return whether this rule applies on ``election_date`` in ``state_prefix``."""
+        if self.states is not None and (state_prefix is None or state_prefix not in self.states):
+            return False
+        return self.matches_period(election_date)
 
 
 @dataclass(frozen=True)
@@ -186,6 +226,7 @@ class PartyRegistry:
     alias_rules_by_label: Mapping[str, tuple[AliasRule, ...]] = field(default_factory=dict)
     state_prefix: str | None = None
     election_date: date | None = None
+    instance_parties_path: Path | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.alliances_by_key, Mapping):
@@ -223,12 +264,32 @@ class PartyRegistry:
         member = alliance.member_for_state(self.state_prefix)
         return member if member is not None else key
 
+    def _target_files(self) -> tuple[str, ...]:
+        if self.instance_parties_path is not None:
+            return (str(self.instance_parties_path), "data/national_parties.toml")
+        return ("elections/parties.toml", "data/national_parties.toml")
+
+    def _other_state_rules(self, candidates: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        hints: dict[str, tuple[str, ...]] = {}
+        for cand in candidates:
+            states: set[str] = set()
+            for rule in self.alias_rules_by_label.get(cand, ()):
+                if rule.states is None or not rule.matches_period(self.election_date):
+                    continue
+                if self.state_prefix is None or self.state_prefix not in rule.states:
+                    states.update(rule.states)
+            if states:
+                hints[cand] = tuple(sorted(states))
+        return hints
+
     def lookup(self, option: OptionRow) -> str | None:
         """Resolve ``option`` to a ``party_key``, or ``None`` if explicitly party-less.
 
-        On a ballot of persons (``for_election`` of a mayoral election) a
-        ``candidate`` the registry does not know returns ``None``: the name
-        stays as printed, without a party identity.
+        A state-scoped ``AliasRule`` takes precedence over an unscoped one when
+        both match; a reading without a state (``state_prefix=None``) matches no
+        rule that names ``states``. On a ballot of persons (``for_election`` of
+        a mayoral election) a ``candidate`` the registry does not know returns
+        ``None``: the name stays as printed, without a party identity.
 
         Raises:
             PartyMappingError: If the printed name is neither in the registry
@@ -243,13 +304,16 @@ class PartyRegistry:
             if short_norm not in candidates:
                 candidates.append(short_norm)
 
-        if self.election_date is not None:
-            for cand in candidates:
-                for rule in self.alias_rules_by_label.get(cand, ()):
-                    if rule.matches(self.election_date):
-                        return self._resolve_state_alliance(rule.key)
-
+        # Candidate order: full printed name before short label. Within one
+        # candidate, state-scoped alias rules precede unscoped rules, which
+        # precede flat aliases and explicit party-less labels.
         for cand in candidates:
+            for require_states in (True, False):
+                for rule in self.alias_rules_by_label.get(cand, ()):
+                    if (rule.states is not None) != require_states:
+                        continue
+                    if rule.matches(self.election_date, state_prefix=self.state_prefix):
+                        return self._resolve_state_alliance(rule.key)
             if cand in self.alias_to_key:
                 return self._resolve_state_alliance(self.alias_to_key[cand])
             if cand in self.unaligned_labels:
@@ -258,7 +322,13 @@ class PartyRegistry:
         if self.names_persons and option.kind == "candidate":
             return None
 
-        raise PartyMappingError((option.printed_name,))
+        other_hints = self._other_state_rules(candidates)
+        raise PartyMappingError(
+            (option.printed_name,),
+            other_state_hints=other_hints or None,
+            state_prefix=self.state_prefix,
+            target_files=self._target_files(),
+        )
 
     def map_contests(
         self,
@@ -279,6 +349,7 @@ class PartyRegistry:
         mapped: dict[tuple[str, int, int], str | None] = {}
         unmapped: list[str] = []
         seen_unmapped: set[str] = set()
+        other_state_hints: dict[str, tuple[str, ...]] = {}
         for contest in contests:
             seen_keys: dict[str, str] = {}
             active_for_contest = (
@@ -290,13 +361,15 @@ class PartyRegistry:
                 is_active = active_for_contest is None or option.position in active_for_contest
                 try:
                     party_key = self.lookup(option)
-                except PartyMappingError:
+                except PartyMappingError as exc:
                     if not is_active:
                         mapped[(contest.kind, contest.position, option.position)] = None
                         continue
                     if option.printed_name not in seen_unmapped:
                         seen_unmapped.add(option.printed_name)
                         unmapped.append(option.printed_name)
+                    if exc.other_state_hints:
+                        other_state_hints.update(exc.other_state_hints)
                     continue
                 if party_key is not None and is_active:
                     prev_name = seen_keys.get(party_key)
@@ -311,173 +384,27 @@ class PartyRegistry:
                     seen_keys[party_key] = option.printed_name
                 mapped[(contest.kind, contest.position, option.position)] = party_key
         if unmapped:
-            raise PartyMappingError(unmapped, election=election)
+            raise PartyMappingError(
+                unmapped,
+                election=election,
+                other_state_hints=other_state_hints or None,
+                state_prefix=self.state_prefix,
+                target_files=self._target_files(),
+            )
         return mapped
-
-
-def _parse_optional_date(raw: Any, path: Path, field_name: str) -> date | None:
-    if raw is None:
-        return None
-    if isinstance(raw, date):
-        return raw
-    if isinstance(raw, str):
-        try:
-            return date.fromisoformat(raw.strip())
-        except ValueError as exc:
-            raise field_error(path, field_name, f"must be YYYY-MM-DD, got {raw!r}") from exc
-    raise field_error(path, field_name, f"must be a date, got {type(raw).__name__}")
 
 
 def _parse_party_entries(
     raw: Mapping[str, Any],
     path: Path,
 ) -> tuple[list[PartyIdentity], set[str], list[PartyAlliance], list[AliasRule]]:
-    entries_raw = raw.get("parties")
-    if entries_raw is None:
-        entries_raw = raw.get("party", [])
-    if not isinstance(entries_raw, list):
-        raise field_error(path, "parties", "must be a list of tables")
-
-    identities: list[PartyIdentity] = []
-    for idx, item in enumerate(entries_raw):
-        prefix = f"parties[{idx}]"
-        if not isinstance(item, Mapping):
-            raise field_error(path, prefix, "must be a table")
-        key = require_non_empty_str(item, "key", path, f"{prefix}.key")
-        short_name = require_non_empty_str(item, "short_name", path, f"{prefix}.short_name")
-        name = require_non_empty_str(item, "name", path, f"{prefix}.name")
-        kind_raw = require_non_empty_str(item, "kind", path, f"{prefix}.kind")
-        if kind_raw not in _PARTY_KINDS:
-            raise field_error(
-                path,
-                f"{prefix}.kind",
-                f"must be one of {sorted(_PARTY_KINDS)}, got {kind_raw!r}",
-            )
-        aliases_raw = item.get("aliases", [short_name])
-        if not isinstance(aliases_raw, list) or not aliases_raw:
-            raise field_error(path, f"{prefix}.aliases", "must be a non-empty list of strings")
-        aliases: list[str] = []
-        for a_idx, alias in enumerate(aliases_raw):
-            if not isinstance(alias, str) or not alias.strip():
-                raise field_error(path, f"{prefix}.aliases[{a_idx}]", "must be a non-empty string")
-            aliases.append(_normalize_label(alias))
-        successor_of = optional_non_empty_str(item, "successor_of", path, f"{prefix}.successor_of")
-        evidence = optional_non_empty_str(item, "evidence", path, f"{prefix}.evidence")
-        identities.append(
-            PartyIdentity(
-                key=key,
-                short_name=short_name,
-                name=name,
-                kind=cast("PartyKind", kind_raw),
-                aliases=tuple(aliases),
-                successor_of=successor_of,
-                evidence=evidence,
-            )
-        )
-
-    unaligned: set[str] = set()
-    no_party_raw = raw.get("no_party", [])
-    if not isinstance(no_party_raw, list):
-        raise field_error(path, "no_party", "must be a list of strings")
-    for idx, label in enumerate(no_party_raw):
-        if not isinstance(label, str) or not label.strip():
-            raise field_error(path, f"no_party[{idx}]", "must be a non-empty string")
-        unaligned.add(_normalize_label(label))
-
-    alliances: list[PartyAlliance] = []
-    alliances_raw = raw.get("alliances", [])
-    if not isinstance(alliances_raw, list):
-        raise field_error(path, "alliances", "must be a list of tables")
-    for idx, item in enumerate(alliances_raw):
-        prefix = f"alliances[{idx}]"
-        if not isinstance(item, Mapping):
-            raise field_error(path, prefix, "must be a table")
-        key = require_non_empty_str(item, "key", path, f"{prefix}.key")
-        printed_short = require_non_empty_str(
-            item, "printed_short", path, f"{prefix}.printed_short"
-        )
-        name = require_non_empty_str(item, "name", path, f"{prefix}.name")
-        members_raw = item.get("members")
-        if not isinstance(members_raw, list) or len(members_raw) < 2:
-            raise field_error(
-                path, f"{prefix}.members", "must be a list of at least two party keys"
-            )
-        members: list[str] = []
-        for m_idx, member in enumerate(members_raw):
-            if not isinstance(member, str) or not member.strip():
-                raise field_error(path, f"{prefix}.members[{m_idx}]", "must be a non-empty string")
-            members.append(member.strip())
-        if len(set(members)) != len(members):
-            raise field_error(path, f"{prefix}.members", "must not contain duplicate party keys")
-        reason_raw = item.get("reason")
-        if not isinstance(reason_raw, Mapping):
-            raise field_error(path, f"{prefix}.reason", "must be a table with 'de' and 'en'")
-        reason = BilingualText(
-            de=require_non_empty_str(reason_raw, "de", path, f"{prefix}.reason.de"),
-            en=require_non_empty_str(reason_raw, "en", path, f"{prefix}.reason.en"),
-        )
-        default_member = optional_non_empty_str(
-            item, "default_member", path, f"{prefix}.default_member"
-        )
-        state_members_raw = item.get("state_members", {})
-        if not isinstance(state_members_raw, Mapping):
-            raise field_error(path, f"{prefix}.state_members", "must be a table")
-        state_members: dict[str, str] = {}
-        for st_pref, st_mem in state_members_raw.items():
-            if (
-                not isinstance(st_pref, str)
-                or not st_pref.strip()
-                or not isinstance(st_mem, str)
-                or not st_mem.strip()
-            ):
-                raise field_error(
-                    path, f"{prefix}.state_members", "keys and values must be non-empty strings"
-                )
-            state_members[st_pref.strip()] = st_mem.strip()
-        levels_raw = item.get("levels", ["country"])
-        if (
-            not isinstance(levels_raw, list)
-            or not levels_raw
-            or not all(isinstance(lvl, str) and lvl in ("country", "state") for lvl in levels_raw)
-        ):
-            raise field_error(
-                path, f"{prefix}.levels", "must be a non-empty list of 'country'/'state'"
-            )
-        alliances.append(
-            PartyAlliance(
-                key=key,
-                printed_short=printed_short,
-                name=name,
-                members=tuple(members),
-                reason=reason,
-                default_member=default_member,
-                state_members=state_members,
-                levels=tuple(levels_raw),
-            )
-        )
-
-    alias_rules: list[AliasRule] = []
-    rules_raw = raw.get("alias_rules", [])
-    if not isinstance(rules_raw, list):
-        raise field_error(path, "alias_rules", "must be a list of tables")
-    for idx, item in enumerate(rules_raw):
-        prefix = f"alias_rules[{idx}]"
-        if not isinstance(item, Mapping):
-            raise field_error(path, prefix, "must be a table")
-        label = _normalize_label(require_non_empty_str(item, "label", path, f"{prefix}.label"))
-        key = require_non_empty_str(item, "key", path, f"{prefix}.key")
-        from_d = _parse_optional_date(item.get("from"), path, f"{prefix}.from")
-        to_d = _parse_optional_date(item.get("to"), path, f"{prefix}.to")
-        if from_d is None and to_d is None:
-            raise field_error(path, prefix, "must declare at least one of 'from' or 'to'")
-        if from_d is not None and to_d is not None and to_d < from_d:
-            raise field_error(path, f"{prefix}.to", f"({to_d}) precedes from ({from_d})")
-        evidence = optional_non_empty_str(item, "evidence", path, f"{prefix}.evidence")
-        alias_rules.append(
-            AliasRule(label=label, key=key, from_date=from_d, to_date=to_d, evidence=evidence)
-        )
-
-    return identities, unaligned, alliances, alias_rules
+    return parse_party_entries(
+        raw,
+        path,
+        identity_cls=PartyIdentity,
+        alliance_cls=PartyAlliance,
+        rule_cls=AliasRule,
+    )
 
 
 def build_party_registry(
@@ -487,24 +414,62 @@ def build_party_registry(
     *,
     alliances: Sequence[PartyAlliance] = (),
     alias_rules: Sequence[AliasRule] = (),
+    instance_alias_rules: Sequence[AliasRule] = (),
+    shared_unaligned_labels: AbstractSet[str] | None = None,
+    instance_unaligned_labels: AbstractSet[str] = frozenset(),
+    allowed_instance_states: AbstractSet[str] | None = None,
     source_path: Path | None = None,
+    instance_parties_path: Path | None = None,
 ) -> PartyRegistry:
     """Combine national and instance party identities into one ``PartyRegistry``."""
     parties_by_key: dict[str, PartyIdentity] = {}
     alias_to_key: dict[str, str] = {}
+    national_alias_to_key: dict[str, str] = {}
+    instance_alias_to_key: dict[str, str] = {}
     where = source_path if source_path is not None else _NATIONAL_PARTIES_PATH
 
-    for identity in (*national_parties, *instance_parties):
-        if identity.key in parties_by_key:
-            raise InstanceConfigError(f"{where}: duplicate party key {identity.key!r}")
-        parties_by_key[identity.key] = identity
-        for alias in identity.aliases:
-            existing = alias_to_key.get(alias)
-            if existing is not None and existing != identity.key:
+    for is_local, group in ((False, national_parties), (True, instance_parties)):
+        for raw in group:
+            identity = raw if raw.is_local == is_local else replace(raw, is_local=is_local)
+            if identity.key in parties_by_key:
+                raise InstanceConfigError(f"{where}: duplicate party key {identity.key!r}")
+            parties_by_key[identity.key] = identity
+            for alias in identity.aliases:
+                existing = alias_to_key.get(alias)
+                if existing is not None and existing != identity.key:
+                    raise InstanceConfigError(
+                        f"{where}: party alias {alias!r} maps to both {existing!r} and {identity.key!r}"
+                    )
+                alias_to_key[alias] = identity.key
+                if is_local:
+                    instance_alias_to_key[alias] = identity.key
+                else:
+                    national_alias_to_key[alias] = identity.key
+
+    for identity in parties_by_key.values():
+        pred_key = identity.successor_of
+        if pred_key is None:
+            continue
+        if pred_key == identity.key:
+            raise InstanceConfigError(f"{where}: party {identity.key!r} cannot continue itself")
+        pred = parties_by_key.get(pred_key)
+        if pred is None:
+            raise InstanceConfigError(
+                f"{where}: party {identity.key!r} references unknown successor_of {pred_key!r}"
+            )
+        if not identity.is_local and pred.is_local:
+            raise InstanceConfigError(
+                f"{where}: nationwide party {identity.key!r} cannot continue local party {pred.key!r}"
+            )
+        chain = [identity.key]
+        while pred is not None:
+            if pred.key in chain:
                 raise InstanceConfigError(
-                    f"{where}: party alias {alias!r} maps to both {existing!r} and {identity.key!r}"
+                    f"{where}: parties continue each other in a circle: "
+                    f"{' -> '.join([*chain, pred.key])}"
                 )
-            alias_to_key[alias] = identity.key
+            chain.append(pred.key)
+            pred = parties_by_key.get(pred.successor_of) if pred.successor_of else None
 
     alliances_by_key: dict[str, PartyAlliance] = {}
     member_to_alliance: dict[str, PartyAlliance] = {}
@@ -523,36 +488,35 @@ def build_party_registry(
             member_to_alliance[member] = alliance
         if alliance.default_member is not None and alliance.default_member not in alliance.members:
             raise InstanceConfigError(
-                f"{where}: alliance {alliance.key!r} default_member "
-                f"{alliance.default_member!r} is not in members"
+                f"{where}: alliance {alliance.key!r} default_member {alliance.default_member!r} is not in members"
             )
         for st_pref, st_mem in alliance.state_members.items():
             if st_mem not in alliance.members:
                 raise InstanceConfigError(
-                    f"{where}: alliance {alliance.key!r} state_members[{st_pref!r}] = "
-                    f"{st_mem!r} is not in members"
+                    f"{where}: alliance {alliance.key!r} state_members[{st_pref!r}] = {st_mem!r} is not in members"
                 )
         alliances_by_key[alliance.key] = alliance
 
-    rules_grouped: dict[str, list[AliasRule]] = {}
-    for rule in alias_rules:
-        if rule.key not in parties_by_key:
-            raise InstanceConfigError(
-                f"{where}: alias rule for {rule.label!r} references unknown party {rule.key!r}"
-            )
-        for prev in rules_grouped.get(rule.label, ()):
-            starts_before_prev_ends = prev.to_date is None or (
-                rule.from_date is None or rule.from_date <= prev.to_date
-            )
-            prev_starts_before_ends = rule.to_date is None or (
-                prev.from_date is None or prev.from_date <= rule.to_date
-            )
-            if starts_before_prev_ends and prev_starts_before_ends:
-                raise InstanceConfigError(
-                    f"{where}: overlapping alias rules for {rule.label!r} "
-                    f"({prev.key!r} and {rule.key!r})"
-                )
-        rules_grouped.setdefault(rule.label, []).append(rule)
+    resolved_shared_unaligned = (
+        unaligned_labels - set(instance_unaligned_labels)
+        if shared_unaligned_labels is None
+        else shared_unaligned_labels
+    )
+    alias_rules_by_label = validate_alias_rules(
+        alias_rules,
+        instance_alias_rules,
+        parties_by_key=parties_by_key,
+        national_alias_to_key=national_alias_to_key,
+        instance_alias_to_key=instance_alias_to_key,
+        shared_unaligned_labels=frozenset(
+            _normalize_label(lbl) for lbl in resolved_shared_unaligned
+        ),
+        instance_unaligned_labels=frozenset(
+            _normalize_label(lbl) for lbl in instance_unaligned_labels
+        ),
+        allowed_instance_states=allowed_instance_states,
+        default_path=where,
+    )
 
     return PartyRegistry(
         parties_by_key=parties_by_key,
@@ -560,40 +524,49 @@ def build_party_registry(
         unaligned_labels=frozenset(_normalize_label(lbl) for lbl in unaligned_labels),
         alliances_by_key=alliances_by_key,
         member_to_alliance=member_to_alliance,
-        alias_rules_by_label={lbl: tuple(rs) for lbl, rs in rules_grouped.items()},
+        alias_rules_by_label=alias_rules_by_label,
+        instance_parties_path=instance_parties_path,
     )
 
 
 def load_national_parties() -> list[PartyIdentity]:
     """Load the national party list shipped with ``packages/wahlen``."""
     raw = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
-    identities, _, _, _ = _parse_party_entries(raw, _NATIONAL_PARTIES_PATH)
-    return identities
+    return _parse_party_entries(raw, _NATIONAL_PARTIES_PATH)[0]
 
 
-def load_party_registry(instance_parties_path: Path | None = None) -> PartyRegistry:
+def load_party_registry(
+    instance_parties_path: Path | None = None,
+    *,
+    allowed_states: AbstractSet[str] | None = None,
+) -> PartyRegistry:
     """Load the national party list and merge optional instance ``parties.toml``."""
     nat_raw = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
-    national, nat_unaligned, nat_alliances, nat_rules = _parse_party_entries(
+    national, shared_unaligned, alliances, rules = _parse_party_entries(
         nat_raw, _NATIONAL_PARTIES_PATH
     )
-    if instance_parties_path is None or not instance_parties_path.is_file():
-        return build_party_registry(
-            national,
-            unaligned_labels=frozenset(nat_unaligned),
-            alliances=nat_alliances,
-            alias_rules=nat_rules,
+    unaligned = set(shared_unaligned)
+    instance_parties: list[PartyIdentity] = []
+    inst_rules: list[AliasRule] = []
+    inst_unaligned: set[str] = set()
+    source_path: Path | None = None
+    if instance_parties_path is not None and instance_parties_path.is_file():
+        instance_parties, inst_unaligned, inst_alliances, inst_rules = _parse_party_entries(
+            read_toml(instance_parties_path), instance_parties_path
         )
-
-    raw = read_toml(instance_parties_path)
-    instance_parties, unaligned, inst_alliances, inst_rules = _parse_party_entries(
-        raw, instance_parties_path
-    )
+        unaligned |= inst_unaligned
+        alliances = [*alliances, *inst_alliances]
+        source_path = instance_parties_path
     return build_party_registry(
         national,
         instance_parties,
-        frozenset(nat_unaligned | unaligned),
-        alliances=(*nat_alliances, *inst_alliances),
-        alias_rules=(*nat_rules, *inst_rules),
-        source_path=instance_parties_path,
+        frozenset(unaligned),
+        alliances=alliances,
+        alias_rules=rules,
+        instance_alias_rules=inst_rules,
+        shared_unaligned_labels=frozenset(shared_unaligned),
+        instance_unaligned_labels=frozenset(inst_unaligned),
+        allowed_instance_states=allowed_states,
+        source_path=source_path,
+        instance_parties_path=instance_parties_path,
     )

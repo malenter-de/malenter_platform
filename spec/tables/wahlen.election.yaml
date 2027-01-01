@@ -3,7 +3,11 @@ description: >-
   One election or vote on one day in one area. Two elections on the same
   day are two rows; a run-off is a row of its own.
 primary_key: [id]
-unique: [[slug, area_id], [kind, election_date, round, area_id]]
+unique: [[slug, area_id], [kind, election_date, round, area_id], [id, area_id]]
+foreign_keys:
+  - columns: [runs_after_id, area_id]
+    references: wahlen.election
+    ref_columns: [id, area_id]
 columns:
   - name: id
     type: serial
@@ -49,6 +53,5 @@ columns:
     type: integer
     nullable: true
     description: >-
-      The election of the same kind its changes are measured against; null
-      for the first, and where the one between is missing.
-    references: wahlen.election.id
+      The election of the same kind and municipality its changes are measured
+      against; null for the first, and where the one between is missing.

@@ -4,7 +4,11 @@ description: >-
   the second vote, the one vote of a simple ballot, one question of a
   referendum.
 primary_key: [id]
-unique: [[load_id, kind, position]]
+unique: [[load_id, kind, position], [id, load_id], [id, load_id, municipality_id]]
+foreign_keys:
+  - columns: [load_id, municipality_id]
+    references: wahlen.load
+    ref_columns: [id, municipality_id]
 columns:
   - name: id
     type: serial
@@ -12,7 +16,6 @@ columns:
   - name: load_id
     type: integer
     description: The reading.
-    references: wahlen.load.id
   - name: kind
     type: text
     description: >-
@@ -50,3 +53,6 @@ columns:
       Total seats actually awarded as printed in the file; null when no seat
       table prints them.
     unit: seat
+  - name: municipality_id
+    type: integer
+    description: The municipality (`wahlen.load.municipality_id`) this contest belongs to.

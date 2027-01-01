@@ -30,6 +30,7 @@ def test_postgres_two_municipalities_share_reference_totals_and_release(
     database_url: str,
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Two municipalities share one ``wahlen.reference_load`` row in Postgres and release cleanly."""
@@ -106,6 +107,7 @@ def test_postgres_two_municipalities_share_reference_totals_and_release(
                 source_id="wahlen_bwl",
                 file_path=zp,
                 fetched_at="2026-12-28",
+                catalogue_dir=empty_catalogue,
             )
         with conn.cursor() as cur:
             row = cur.execute(
@@ -116,10 +118,20 @@ def test_postgres_two_municipalities_share_reference_totals_and_release(
         out_f = tmp_path / "out_files"
         out_d = tmp_path / "out_db"
         fp = freeze_instance(
-            inst1, arch, out_f, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+            inst1,
+            arch,
+            out_f,
+            release_label="2026-12-28.1",
+            released_at="2026-12-28T00:00:00Z",
+            catalogue_dir=empty_catalogue,
         )
         dp = freeze_from_db(
-            conn, inst1, out_d, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+            conn,
+            inst1,
+            out_d,
+            release_label="2026-12-28.1",
+            released_at="2026-12-28T00:00:00Z",
+            catalogue_dir=empty_catalogue,
         )
         assert [p.relative_to(out_f) for p in fp] == [p.relative_to(out_d) for p in dp]
         for f_file, d_file in zip(fp, dp, strict=True):
@@ -132,6 +144,7 @@ def test_postgres_two_municipalities_share_reference_totals_and_release(
             released_by="test",
             out_dir=tmp_path / "rel",
             released_at=datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC),
+            catalogue_dir=empty_catalogue,
         )
         assert res.out_dir is not None
         rf_rows = list(csv.DictReader((res.out_dir / "references.csv").open(encoding="utf-8")))

@@ -18,13 +18,22 @@ import psycopg
 from election_files import ElectionKind
 from malenter.areas import find_area
 from malenter.freeze import format_iso_utc
+from malenter.instance import AreaConfig, ars_on_date
 from wahlen._db_read_load import read_load_as_election_input, read_single_load
 from wahlen._db_read_ref import read_references_for_election
+from wahlen._freeze_output import freeze_prepared_data
 from wahlen.answers import prepare_wahlen_data
 from wahlen.checks import CheckStatus
-from wahlen.freeze import freeze_prepared_data
 from wahlen.instance import load_elections_instance
-from wahlen.model import BilingualText, ElectionInput, ReleaseMeta, SourceMeta
+from wahlen.model import (
+    BilingualText,
+    ElectionInput,
+    ElectionNote,
+    ElectionNoteKind,
+    ReleaseMeta,
+    SourceMeta,
+)
+from wahlen.verified_sources import merge_election_references, source_filename_label
 
 
 @dataclass(frozen=True)
@@ -71,15 +80,17 @@ def read_election_inputs_from_db(
     connection: psycopg.Connection[Any],
     *,
     ars: str,
+    area: AreaConfig | None = None,
     election_slugs: Sequence[str] | None = None,
     source_order: Mapping[str, Sequence[str]] | None = None,
     source_filenames: Mapping[str, str] | None = None,
-    source_notes: Mapping[str, BilingualText] | None = None,
+    source_notes: Mapping[str, ElectionNote | BilingualText] | None = None,
+    election_note_kinds: Mapping[str, ElectionNoteKind] | None = None,
 ) -> tuple[ElectionInput, ...]:
     """Read every current primary election (with current second sources) for ``ars``."""
     with connection.cursor() as cur:
-        area = find_area(cur, key_scheme="ars", key=ars)
-        if area is None:
+        area_row = find_area(cur, key_scheme="ars", key=ars)
+        if area_row is None:
             return ()
 
         effective_slugs: tuple[str, ...] | None = (
@@ -104,7 +115,7 @@ def read_election_inputs_from_db(
                 WHERE area_id = %s AND slug = ANY(%s)
                 ORDER BY election_date ASC, round ASC, slug ASC
                 """,
-                (area.id, list(effective_slugs)),
+                (area_row.id, list(effective_slugs)),
             ).fetchall()
         else:
             elec_rows = cur.execute(
@@ -115,7 +126,7 @@ def read_election_inputs_from_db(
                 WHERE area_id = %s
                 ORDER BY election_date ASC, round ASC, slug ASC
                 """,
-                (area.id,),
+                (area_row.id,),
             ).fetchall()
 
         results: list[ElectionInput] = []
@@ -126,8 +137,13 @@ def read_election_inputs_from_db(
             el_date = erow[3]
             round_no = int(erow[4])
             title = BilingualText(de=str(erow[5]), en=str(erow[6]))
+            note_kind: ElectionNoteKind = (
+                election_note_kinds.get(slug, "reading")
+                if election_note_kinds is not None
+                else "reading"
+            )
             reader_notes = (
-                (BilingualText(de=str(erow[7]), en=str(erow[8])),)
+                (ElectionNote(de=str(erow[7]), en=str(erow[8]), kind=note_kind),)
                 if erow[7] is not None and erow[8] is not None
                 else ()
             )
@@ -137,7 +153,11 @@ def read_election_inputs_from_db(
                 SELECT id, role, source_key
                 FROM wahlen.load
                 WHERE election_id = %s AND is_current
-                ORDER BY CASE WHEN role = 'primary' THEN 0 ELSE 1 END, source_key ASC
+                ORDER BY CASE role
+                    WHEN 'primary' THEN 0
+                    WHEN 'second_source' THEN 1
+                    ELSE 2
+                END, source_key ASC
                 """,
                 (elec_id,),
             ).fetchall()
@@ -145,11 +165,15 @@ def read_election_inputs_from_db(
             second_pairs = [
                 (int(r[0]), str(r[2])) for r in load_rows if str(r[1]) == "second_source"
             ]
+            ref_pairs = [(int(r[0]), str(r[2])) for r in load_rows if str(r[1]) == "reference"]
             if source_order is not None and slug in source_order:
                 declared = {k: idx for idx, k in enumerate(source_order[slug])}
                 second_pairs = [pair for pair in second_pairs if pair[1] in declared]
                 second_pairs.sort(key=lambda pair: (declared[pair[1]], pair[1]))
+                ref_pairs = [pair for pair in ref_pairs if pair[1] in declared]
+                ref_pairs.sort(key=lambda pair: (declared[pair[1]], pair[1]))
             second_ids = [pair[0] for pair in second_pairs]
+            ref_ids = [pair[0] for pair in ref_pairs]
             if not primary_ids:
                 continue
 
@@ -184,29 +208,65 @@ def read_election_inputs_from_db(
                 second_inputs.append(sec_in)
                 second_metas.append(sec_meta)
 
-            reference_error = primary_in.reference_error
-            raw_refs = (
-                ()
-                if reference_error is not None
-                else read_references_for_election(
+            def _refs_for_meta(
+                meta: SourceMeta,
+                err: str | None,
+                *,
+                _kind: ElectionKind = kind,
+                _el_date: Any = el_date,
+                _round_no: int = round_no,
+            ) -> tuple[tuple[Any, ...], str | None]:
+                if err is not None:
+                    return (), err
+                ref_ars = ars_on_date(area, _el_date) if area is not None else ars
+                raw_refs = read_references_for_election(
                     cur,
-                    election_kind=kind,
+                    election_kind=_kind,
+                    election_date=_el_date,
+                    round_no=_round_no,
+                    ars=ref_ars,
+                    source_sha256=meta.sha256,
+                )
+                declared_filename = (
+                    source_filenames.get(meta.id) if source_filenames is not None else None
+                )
+                return (
+                    tuple(
+                        replace(
+                            ref,
+                            source_key=meta.id,
+                            filename=(
+                                declared_filename if declared_filename is not None else ref.filename
+                            ),
+                        )
+                        for ref in raw_refs
+                    ),
+                    None,
+                )
+
+            primary_refs, primary_ref_err = _refs_for_meta(primary_meta, primary_in.reference_error)
+            ref_metas: list[SourceMeta] = []
+            ref_sources: list[tuple[tuple[Any, ...], str | None]] = []
+            for rid in ref_ids:
+                ref_in_holder, ref_meta = read_single_load(
+                    cur,
+                    load_id=rid,
+                    slug=slug,
+                    kind=kind,
                     election_date=el_date,
                     round_no=round_no,
-                    ars=ars,
-                    source_sha256=primary_meta.sha256,
+                    title=title,
+                    reader_notes=reader_notes,
                 )
-            )
-            declared_filename = (
-                source_filenames.get(primary_meta.id) if source_filenames is not None else None
-            )
-            refs = tuple(
-                replace(
-                    ref,
-                    source_key=primary_meta.id,
-                    filename=declared_filename if declared_filename is not None else ref.filename,
-                )
-                for ref in raw_refs
+                if source_notes and ref_meta.id in source_notes:
+                    ref_meta = replace(ref_meta, note=source_notes[ref_meta.id])
+                ref_metas.append(ref_meta)
+                ref_sources.append(_refs_for_meta(ref_meta, ref_in_holder.reference_error))
+
+            refs, official_checks, reference_error = merge_election_references(
+                primary_refs,
+                primary_ref_err,
+                ref_sources,
             )
 
             results.append(
@@ -221,11 +281,12 @@ def read_election_inputs_from_db(
                     units=primary_in.units,
                     printed_totals=primary_in.printed_totals,
                     notes=primary_in.notes,
-                    sources=(primary_meta, *second_metas),
+                    sources=(primary_meta, *second_metas, *ref_metas),
                     second_sources=tuple(second_inputs),
                     seats=primary_in.seats,
                     reader_notes=primary_in.reader_notes,
                     references=refs,
+                    official_reference_checks=official_checks,
                     reference_error=reference_error,
                 )
             )
@@ -240,20 +301,26 @@ def freeze_from_db(
     spec_path: Path | None = None,
     release_label: str | None = None,
     released_at: str | None = None,
+    catalogue_dir: Path | None = None,
 ) -> list[Path]:
     """Read loaded elections from PostgreSQL and write validated frozen JSON answers."""
-    cfg = load_elections_instance(instance_dir)
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
     declared_order = {d.slug: tuple(s.meta.id for s in d.sources) for d in cfg.elections}
-    declared_filenames = {s.meta.id: Path(s.file).name for d in cfg.elections for s in d.sources}
+    declared_filenames = {
+        s.meta.id: source_filename_label(s) for d in cfg.elections for s in d.sources
+    }
     declared_notes = {
         s.meta.id: s.meta.note for d in cfg.elections for s in d.sources if s.meta.note is not None
     }
+    declared_note_kinds = {d.slug: d.note.kind for d in cfg.elections if d.note is not None}
     inputs = read_election_inputs_from_db(
         connection,
         ars=cfg.area.ars,
+        area=cfg.area,
         source_order=declared_order,
         source_filenames=declared_filenames,
         source_notes=declared_notes,
+        election_note_kinds=declared_note_kinds,
     )
     if not inputs:
         raise ValueError(f"No loaded primary elections found in database for ARS {cfg.area.ars!r}")
@@ -276,6 +343,7 @@ def freeze_from_db(
         accepted_checks=cfg.accepted_checks,
         coming=cfg.coming,
         council=cfg.council,
+        contest_continuations=cfg.contest_continuations,
     )
     return freeze_prepared_data(data, out_dir, spec_path=spec_path, votes=cfg.votes)
 

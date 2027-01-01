@@ -68,6 +68,10 @@ def norm_election(r: Sequence[Any]) -> tuple[Any, ...]:
         str(r[10]),
         _opt_str(r[11]),
         _opt_str(r[12]),
+        _opt_str(r[13]),
+        _opt_str(r[14]),
+        _opt_str(r[15]),
+        _opt_str(r[16]),
     )
 
 
@@ -153,6 +157,7 @@ def norm_seat(r: Sequence[Any]) -> tuple[Any, ...]:
         int(r[4]),
         _opt_str(r[5]),
         *(_opt_int(v) for v in r[6:12]),
+        _opt_str(r[12]),
     )
 
 
@@ -166,6 +171,7 @@ def norm_gap(r: Sequence[Any]) -> tuple[Any, ...]:
         str(r[5]),
         str(r[6]),
         str(r[7]),
+        _opt_str(r[8]),
     )
 
 
@@ -224,6 +230,8 @@ def norm_source(r: Sequence[Any]) -> tuple[Any, ...]:
         str(r[12]),
         str(r[13]),
         int(r[14]),
+        _opt_str(r[15]),
+        _opt_str(r[16]),
     )
 
 
@@ -255,6 +263,8 @@ def norm_reference_turnout(r: Sequence[Any]) -> tuple[Any, ...]:
         *(_opt_int(v) for v in r[9:15]),
         str(r[15]),
         str(r[16]).strip(),
+        _opt_str(r[17]),
+        _opt_str(r[18]),
     )
 
 
@@ -271,3 +281,117 @@ def norm_reference(r: Sequence[Any]) -> tuple[Any, ...]:
         str(r[8]),
         _opt_int(r[9]),
     )
+
+
+def norm_direct_vote(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (
+        str(r[0]).strip(),
+        int(r[1]),
+        str(r[2]),
+        _opt_str(r[3]),
+        int(r[4]),
+        _opt_date(r[5]),
+        str(r[6]),
+        str(r[7]),
+        _opt_str(r[8]),
+        _opt_str(r[9]),
+        str(r[10]),
+        _opt_str(r[11]),
+        _opt_str(r[12]),
+        _opt_str(r[13]),
+        _opt_str(r[14]),
+        _opt_str(r[15]),
+        _opt_date(r[16]),
+    )
+
+
+def norm_direct_vote_option(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (
+        str(r[0]).strip(),
+        int(r[1]),
+        int(r[2]),
+        str(r[3]),
+        str(r[4]),
+        str(r[5]),
+        str(r[6]),
+    )
+
+
+def norm_direct_vote_result(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (
+        str(r[0]).strip(),
+        int(r[1]),
+        int(r[2]),
+        str(r[3]),
+        str(r[4]),
+        str(r[5]),
+        _opt_int(r[6]),
+        _opt_int(r[7]),
+        _opt_int(r[8]),
+        _opt_int(r[9]),
+        str(r[10]),
+        str(r[11]),
+        str(r[12]),
+        str(r[13]),
+    )
+
+
+def norm_direct_vote_count(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (str(r[0]).strip(), int(r[1]), int(r[2]), int(r[3]), _opt_int(r[4]))
+
+
+def norm_direct_vote_rule(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (
+        str(r[0]).strip(),
+        int(r[1]),
+        int(r[2]),
+        str(r[3]),
+        str(r[4]),
+        str(r[5]),
+        str(r[6]),
+        str(r[7]),
+        str(r[8]),
+        str(r[9]),
+        str(r[10]),
+        _opt_date(r[11]),
+        _opt_date(r[12]),
+    )
+
+
+def norm_council_earlier(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (
+        str(r[0]).strip(),
+        str(r[1]),
+        _opt_date(r[2]),
+        int(r[3]),
+        _opt_int(r[4]),
+        int(r[5]),
+        str(r[6]),
+        _opt_str(r[7]),
+        int(r[8]),
+        _opt_int(r[9]),
+        _opt_int(r[10]),
+        _opt_int(r[11]),
+        str(r[12]),
+    )
+
+
+def norm_council_change(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (
+        str(r[0]).strip(),
+        int(r[1]),
+        str(r[2]),
+        _opt_date(r[3]),
+        str(r[4]),
+        _opt_str(r[5]),
+        _opt_str(r[6]),
+        _opt_str(r[7]),
+    )
+
+
+def norm_council_elsewhere(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (str(r[0]).strip(), str(r[1]), str(r[2]), str(r[3]), str(r[4]))
+
+
+def norm_election_note(r: Sequence[Any]) -> tuple[Any, ...]:
+    return (str(r[0]).strip(), str(r[1]), int(r[2]), str(r[3]), str(r[4]), _opt_str(r[5]))

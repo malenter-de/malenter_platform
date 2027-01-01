@@ -11,7 +11,7 @@ import {
 } from "../lib/api/index.ts";
 import {
 	compareDatesWithinDay,
-	getBerlinDateKey,
+	getLocalDateKey,
 	getEffectiveEndOn,
 	selectInitialSsrWindow,
 } from "../lib/calendar-logic.ts";
@@ -40,7 +40,7 @@ interface StaticProps {
 export async function getStaticPaths() {
 	const data = await loadCalendarData();
 	const portal = loadCalendarPortalConfigSync({ apiDir: data.apiDir });
-	const todayKey = getBerlinDateKey(data.buildNowIso);
+	const todayKey = getLocalDateKey(data.buildNowIso);
 
 	// Group upcoming occurrences per lasting event id, soonest first.
 	const eventsMap = new Map<string, CalendarDate[]>();

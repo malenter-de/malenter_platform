@@ -31,6 +31,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
@@ -38,7 +39,8 @@
 						}
 					}
 				}
-			]
+			],
+			"latest_presence": "stood"
 		},
 		{
 			"party": {
@@ -61,6 +63,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
@@ -68,7 +71,8 @@
 						}
 					}
 				}
-			]
+			],
+			"latest_presence": "stood"
 		},
 		{
 			"party": {
@@ -91,6 +95,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
@@ -98,7 +103,8 @@
 						}
 					}
 				}
-			]
+			],
+			"latest_presence": "stood"
 		},
 		{
 			"party": {
@@ -121,6 +127,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
@@ -128,7 +135,8 @@
 						}
 					}
 				}
-			]
+			],
+			"latest_presence": "stood"
 		},
 		{
 			"party": {
@@ -151,6 +159,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
@@ -158,7 +167,8 @@
 						}
 					}
 				}
-			]
+			],
+			"latest_presence": "stood"
 		},
 		{
 			"party": {
@@ -181,6 +191,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
@@ -188,7 +199,8 @@
 						}
 					}
 				}
-			]
+			],
+			"latest_presence": "stood"
 		},
 		{
 			"party": {
@@ -211,6 +223,7 @@
 					"comparison": {
 						"with": null,
 						"points": null,
+						"previous_share_percent": null,
 						"votes": null,
 						"reason": {
 							"de": "Ohne Briefwahl gezählt – kein Vergleich mit einer Gesamtzahl möglich.",
@@ -218,7 +231,8 @@
 						}
 					}
 				}
-			]
+			],
+			"latest_presence": "stood"
 		}
 	],
 	"reference_series": [],
@@ -237,15 +251,67 @@
 					"with_card": null,
 					"with_card_percent": null,
 					"invalid": 20,
-					"valid": 2280
+					"valid": 2280,
+					"turnout_of_100": null
 				},
 				"joined": false,
-				"break_reason": null
+				"break_reason": null,
+				"turnout_of_100": null
 			}
 		]
 	},
 	"seats": [],
 	"gaps": [],
+	"code_texts": {
+		"line_breaks": {
+			"different_basis": {
+				"de": "Unterschiedliche oder unklare Zählgrundlage zwischen den Wahlen.",
+				"en": "Different or unstated counting basis between elections."
+			},
+			"figure_withheld": {
+				"de": "Mindestens eine Kennzahl wurde wegen einer Auffälligkeit in der Quelle nicht berechnet.",
+				"en": "At least one figure was withheld because of an anomaly in the source."
+			},
+			"missing_election": {
+				"de": "Mindestens eine Wahl dazwischen fehlt oder liegt für dieses Gebiet nicht mit derselben Zählgrundlage vor.",
+				"en": "At least one intervening election is missing or not available for this area on the same counting basis."
+			},
+			"no_votes_or_absent": {
+				"de": "In mindestens einer Wahl dazwischen keine Stimmen in diesem Gebiet oder nicht angetreten.",
+				"en": "No votes in this area in at least one intervening election, or did not stand."
+			},
+			"omitted_to_match_area": {
+				"de": "Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
+				"en": "No entry in the municipality or place result for the election in between."
+			},
+			"party_did_not_stand": {
+				"de": "Trat in mindestens einer Wahl dazwischen nicht an.",
+				"en": "Did not stand in at least one intervening election."
+			},
+			"place_break": {
+				"de": "Ortszuschnitt geändert oder Wahlbezirk mit einem anderen zusammen ausgezählt.",
+				"en": "Place boundaries changed or polling district counted together with another."
+			},
+			"pooled_in_group": {
+				"de": "Eine Wahl dazwischen weist weitere Wahlvorschläge nur als Summe aus.",
+				"en": "An intervening election prints other options only as a combined total."
+			}
+		},
+		"latest_presence": {
+			"stood": {
+				"de": "In der jüngsten ausgezählten Wahl dieser Art mit Stimmen in diesem Gebiet vertreten.",
+				"en": "Recorded with votes in this area in the latest counted election of this kind."
+			},
+			"ended_or_absent": {
+				"de": "In der jüngsten ausgezählten Wahl dieser Art keine Stimmen in diesem Gebiet oder nicht angetreten.",
+				"en": "No votes in this area in the latest counted election of this kind, or did not stand."
+			},
+			"unknown": {
+				"de": "Für die jüngste ausgezählte Wahl dieser Art liegt für diese Partei in diesem Gebiet kein einzelnes Ergebnis vor.",
+				"en": "No separate result is available for this party in this area in the latest counted election of this kind."
+			}
+		}
+	},
 	"sources": [
 		{
 			"id": "lsn-ew24",
@@ -278,9 +344,11 @@
 							"election": "europawahl-2024",
 							"date": "2024-06-09",
 							"year": 2024,
-							"tied": false
+							"tied": false,
+							"basis": "without_postal"
 						}
-					]
+					],
+					"basis": "without_postal"
 				}
 			],
 			"first": {
@@ -310,7 +378,8 @@
 						"votes": 456,
 						"share_percent": 20.0
 					}
-				]
+				],
+				"basis": "without_postal"
 			},
 			"last": {
 				"election": "europawahl-2024",
@@ -339,8 +408,10 @@
 						"votes": 456,
 						"share_percent": 20.0
 					}
-				]
-			}
+				],
+				"basis": "without_postal"
+			},
+			"basis": "without_postal"
 		}
 	]
 }

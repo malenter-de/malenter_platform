@@ -1,0 +1,267 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_2_5_1979.pdf",
+    "sha256": "f38cf68b9a6a168a82177962c777a363ab98967d7b8d06aa21051844f762f507",
+    "title": "Die Landtagswahl am 29. April 1979 in Schleswig-Holstein – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN",
+    "pdf_pages": [
+      53,
+      54
+    ],
+    "printed_pages": [
+      "52",
+      "53"
+    ],
+    "pdf_page_count": 119
+  },
+  "election": {
+    "kind": "state",
+    "election_date": "1979-04-29",
+    "year": 1979,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "postal": {
+      "basis": "excluded",
+      "pdf_page": 13,
+      "printed_page": "12",
+      "quote": "BRIEFWAEHLER",
+      "reason": "Tables 3.11 (PDF p. 13, printed p. 12) and 5.21 (PDF p. 18, printed p. 17) of B VII 2 - 5/79 print postal voters (165,806) in a separate 'BRIEFWAEHLER' row outside municipality totals, Table 6 has no postal-voter column, and B VII 2 - 5/87 (PDF p. 6 / printed p. 4, 5. Briefwähler) explicitly confirms: 'Seit dieser Landtagswahl sind die Briefwähler in den Ergebnissen jeder Gemeinde enthalten.'"
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "WAHLBERECHTIGTE INSGESAMT",
+          "role": "entitled"
+        },
+        {
+          "column": "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "WAEHLER INSGESAMT",
+          "role": "voters"
+        },
+        {
+          "column": "WAEHLER MIT WAHLSCH.",
+          "role": "voters_ballot_box_with_card"
+        },
+        {
+          "column": "UNGUELTIGE STIMMEN",
+          "role": "invalid"
+        },
+        {
+          "column": "GUELTIGE STIMMEN",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "NPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRL",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KBW",
+          "role": "option",
+          "option_kind": "list"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "excluded",
+          "pdf_pages": [
+            53,
+            54
+          ],
+          "printed_pages": [
+            "52",
+            "53"
+          ],
+          "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": 7542,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": 6822,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": 720,
+            "WAEHLER INSGESAMT": 5773,
+            "WAEHLER MIT WAHLSCH.": null,
+            "UNGUELTIGE STIMMEN": 34,
+            "GUELTIGE STIMMEN": 5739,
+            "CDU": 3158,
+            "SPD": 1959,
+            "FDP": 491,
+            "SSW": null,
+            "NPD": 17,
+            "DKP": 3,
+            "GRL": 109,
+            "KBW": 2
+          },
+          "printed_percents": {
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": "90,5",
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": "9,5",
+            "WAEHLER INSGESAMT": "76,5",
+            "UNGUELTIGE STIMMEN": "0,6",
+            "CDU": "55,0",
+            "SPD": "34,1",
+            "FDP": "8,6",
+            "NPD": "0,3",
+            "DKP": "0,1",
+            "GRL": "1,9"
+          },
+          "missing": {
+            "WAEHLER MIT WAHLSCH.": "Cell is blank in the printed Table 6 (PDF p. 53) for Malente."
+          },
+          "remarks": [
+            "KBW (2 votes, 0.03%) has a blank percentage cell in the print."
+          ]
+        }
+      ]
+    }
+  ],
+  "reference_tables": [
+    {
+      "area_key": "010000000000",
+      "printed_name": "Schleswig-Holstein",
+      "contest_kind": "single",
+      "contest_position": 1,
+      "postal_mode": "included",
+      "table": "1. LANDESERGEBNIS – 1.1 Gesamtergebnis",
+      "pdf_pages": [
+        6
+      ],
+      "printed_pages": [
+        "5"
+      ],
+      "headings": [
+        {
+          "column": "Wahlberechtigte",
+          "role": "entitled"
+        },
+        {
+          "column": "Wähler",
+          "role": "voters"
+        },
+        {
+          "column": "Ungültige Stimmen",
+          "role": "invalid"
+        },
+        {
+          "column": "Gültige Stimmen",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "NPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "Grüne Liste",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KBW",
+          "role": "option",
+          "option_kind": "list"
+        }
+      ],
+      "counts": {
+        "Wahlberechtigte": 1893242,
+        "Wähler": 1576769,
+        "Ungültige Stimmen": 7936,
+        "Gültige Stimmen": 1568833,
+        "CDU": 757664,
+        "SPD": 653982,
+        "FDP": 90131,
+        "SSW": 22293,
+        "NPD": 2825,
+        "DKP": 3123,
+        "Grüne Liste": 38009,
+        "KBW": 806
+      },
+      "printed_percents": {
+        "Wähler": "83,3",
+        "Ungültige Stimmen": "0,5",
+        "Gültige Stimmen": "99,5",
+        "CDU": "48,3",
+        "SPD": "41,7",
+        "FDP": "5,7",
+        "SSW": "1,4",
+        "NPD": "0,2",
+        "DKP": "0,2",
+        "Grüne Liste": "2,4",
+        "KBW": "0,1"
+      },
+      "remarks": []
+    }
+  ]
+}

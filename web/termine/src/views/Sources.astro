@@ -7,7 +7,7 @@ import { PAGE_BY_KEY } from "../i18n/pages.ts";
 import Layout from "../layouts/Layout.astro";
 import type { CalendarDataBundle, CalendarPortalConfig } from "../lib/api/index.ts";
 import { safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
-import { formatDateTimeBerlin } from "../lib/format.ts";
+import { formatLocalDateTime } from "../lib/format.ts";
 import { resolveCalendarLicence } from "../lib/licences.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -45,7 +45,7 @@ const trailItems = [
 		<h1 class="display-lg">{t.sources.heading}</h1>
 		<p class="lead">{t.sources.lead}</p>
 		<p class="cal-meta-line">
-			{fill(t.sources.writtenAt, { time: formatDateTimeBerlin(data.sources.written_at, locale) })}
+			{fill(t.sources.writtenAt, { time: formatLocalDateTime(data.sources.written_at, locale) })}
 		</p>
 	</header>
 
@@ -107,7 +107,7 @@ const trailItems = [
 							<dt>{t.sources.lastReadingLabel}</dt>
 							<dd class="tnum">
 								{source.last_good_reading
-									? formatDateTimeBerlin(source.last_good_reading, locale)
+									? formatLocalDateTime(source.last_good_reading, locale)
 									: t.sources.lastReadingNever}
 							</dd>
 						</div>

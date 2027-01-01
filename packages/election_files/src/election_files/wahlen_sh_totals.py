@@ -14,7 +14,6 @@ from typing import Any
 from election_files._totals_acc import (
     accumulate_contest_row,
     basis_split_note,
-    classify_ballot_box_split,
     finalize_contest_totals,
     make_bucket,
     row_matches_prefix,
@@ -33,8 +32,14 @@ from election_files.reading import (
     ElectionMeta,
     Option,
     ReadingNote,
+    format_reader,
 )
-from election_files.state_keys import make_turnout, unit_election_kind_for_area
+from election_files.state_keys import (
+    check_turnout_parts,
+    classify_ballot_box_postal_mode,
+    make_turnout,
+    unit_election_kind_for_area,
+)
 from election_files.wahlen_sh_companion import (
     CompanionMap,
     CompanionOption,
@@ -94,6 +99,7 @@ def _resolve_csv_totals_columns(
                                 f"({contest_kind})"
                             ),
                             source_ref=filename,
+                            contest=contest_kind,
                         )
                     )
                 continue
@@ -173,6 +179,7 @@ def _resolve_csv_totals_columns(
     return options, per_row_vals
 
 
+@format_reader("wahlen_sh_csv")
 def total_wahlen_sh_csv(
     path: Path,
     *,
@@ -359,6 +366,25 @@ def total_wahlen_sh_csv(
         voters = _int_role("voters")
         vot_card = _int_role("voters_with_card")
         vot_postal = _int_role("voters_postal")
+        row_turnout = make_turnout(
+            filename=path.name,
+            source_ref=source_ref,
+            entitled=entitled,
+            entitled_without_card=_int_role("entitled_without_card"),
+            entitled_with_card=ent_card,
+            entitled_added=_int_role("entitled_added"),
+            voters=voters,
+            voters_without_card=_int_role("voters_without_card"),
+            voters_with_card=vot_card,
+            voters_ballot_box_with_card=_int_role("voters_ballot_box_with_card"),
+            voters_postal=vot_postal,
+        )
+        check_turnout_parts(
+            row_turnout,
+            is_postal_row=ident.is_postal,
+            filename=path.name,
+            source_ref=source_ref,
+        )
 
         if ident.is_postal:
             saw_postal_row = True
@@ -376,15 +402,14 @@ def total_wahlen_sh_csv(
                     vg_name_postal=vg_name_postal,
                 )
             )
-            bb_cls = classify_ballot_box_split(
+            bb_cls = classify_ballot_box_postal_mode(
+                row_turnout,
+                has_postal_column=has_postal_col,
                 has_separate_postal_unit=has_own_postal or bool(pooled_targets),
-                has_postal_col=has_postal_col,
-                voters_postal=vot_postal,
-                entitled_with_card=ent_card,
             )
-            if bb_cls == "included":
+            if bb_cls in ("included", "separate_with_postal_voters"):
                 saw_included_bb = True
-            elif bb_cls == "unstated":
+            elif bb_cls in ("unstated", "collects_other"):
                 saw_unstated_bb = True
 
         for c_idx, (c_kind, _c_pos, _cc, inv_r, val_r) in enumerate(contest_specs):
@@ -393,15 +418,6 @@ def total_wahlen_sh_csv(
             make_turnout(
                 filename=path.name,
                 source_ref=source_ref,
-                entitled=entitled,
-                entitled_without_card=_int_role("entitled_without_card"),
-                entitled_with_card=ent_card,
-                entitled_added=_int_role("entitled_added"),
-                voters=voters,
-                voters_without_card=_int_role("voters_without_card"),
-                voters_with_card=vot_card,
-                voters_ballot_box_with_card=_int_role("voters_ballot_box_with_card"),
-                voters_postal=vot_postal,
                 invalid=inv,
                 valid=val,
             )

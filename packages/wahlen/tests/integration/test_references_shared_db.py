@@ -123,8 +123,10 @@ def _write_instance(
     return inst
 
 
-def _load_zip_into(conn: Any, inst: Path, zp: Path, *, strip_references: bool = False) -> None:
-    cfg = load_elections_instance(inst)
+def _load_zip_into(
+    conn: Any, inst: Path, zp: Path, *, catalogue_dir: Path, strip_references: bool = False
+) -> None:
+    cfg = load_elections_instance(inst, catalogue_dir=catalogue_dir)
     pub = load_publisher_source(inst, "wahlen_bwl")
     decl = cfg.elections[0]
     sdecl = decl.sources[0]
@@ -168,6 +170,7 @@ def _load_zip_into(conn: Any, inst: Path, zp: Path, *, strip_references: bool = 
 def test_two_editions_of_same_election_stay_isolated_across_municipalities(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Two municipalities pinning different archive editions keep their own totals and both release."""
@@ -203,26 +206,26 @@ def test_two_editions_of_same_election_stay_isolated_across_municipalities(
         sha256=sha2,
     )
 
-    _load_zip_into(conn, inst1, zp1)
-    _load_zip_into(conn, inst2, zp2)
+    _load_zip_into(conn, inst1, zp1, catalogue_dir=empty_catalogue)
+    _load_zip_into(conn, inst2, zp2, catalogue_dir=empty_catalogue)
 
+    kw = {
+        "release_label": "2026-12-28.1",
+        "released_at": "2026-12-28T00:00:00Z",
+        "catalogue_dir": empty_catalogue,
+    }
     for inst, expected_sid, expected_union in (
         (inst1, "nord-src", 230),
         (inst2, "sued-src", 222),
     ):
-        out_f = tmp_path / f"{inst.name}_files"
-        out_d = tmp_path / f"{inst.name}_db"
-        fp = freeze_instance(
-            inst, arch, out_f, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
-        )
-        dp = freeze_from_db(
-            conn, inst, out_d, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
-        )
+        out_f, out_d = tmp_path / f"{inst.name}_files", tmp_path / f"{inst.name}_db"
+        fp = freeze_instance(inst, arch, out_f, **kw)
+        dp = freeze_from_db(conn, inst, out_d, **kw)
         assert [p.relative_to(out_f) for p in fp] == [p.relative_to(out_d) for p in dp]
         for f_file, d_file in zip(fp, dp, strict=True):
             assert f_file.read_bytes() == d_file.read_bytes()
 
-        ars = load_elections_instance(inst).area.ars
+        ars = load_elections_instance(inst, catalogue_dir=empty_catalogue).area.ars
         el_json = json.loads(
             (out_d / "v1/elections" / ars / "elections/bundestagswahl-2025.json").read_text("utf-8")
         )
@@ -237,6 +240,7 @@ def test_two_editions_of_same_election_stay_isolated_across_municipalities(
             released_by="test",
             out_dir=tmp_path / f"rel_{inst.name}",
             released_at=datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC),
+            catalogue_dir=empty_catalogue,
         )
         assert rel.out_dir is not None
 
@@ -244,6 +248,7 @@ def test_two_editions_of_same_election_stay_isolated_across_municipalities(
 def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """A municipality without a federal_zip primary (or moving away from one) gets no reference."""
@@ -278,12 +283,17 @@ def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
     )
 
     # Municipality 1 loads federal_zip; Municipality 2 loads a non-ZIP source without references.
-    _load_zip_into(conn, inst1, zp1)
-    _load_zip_into(conn, inst2, zp1, strip_references=True)
+    _load_zip_into(conn, inst1, zp1, catalogue_dir=empty_catalogue)
+    _load_zip_into(conn, inst2, zp1, catalogue_dir=empty_catalogue, strip_references=True)
 
     out_m2 = tmp_path / "m2_db"
     freeze_from_db(
-        conn, inst2, out_m2, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+        conn,
+        inst2,
+        out_m2,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     m2_json = json.loads(
         (out_m2 / "v1/elections/091620000000/elections/bundestagswahl-2025.json").read_text("utf-8")
@@ -297,6 +307,7 @@ def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
         released_by="test",
         out_dir=tmp_path / "rel_m2",
         released_at=datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
     assert rel_m2.out_dir is not None
 
@@ -311,7 +322,7 @@ def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
         sha256=sha_m1_new,
         accept_ref=False,
     )
-    _load_zip_into(conn, inst1_moved, zp1, strip_references=True)
+    _load_zip_into(conn, inst1_moved, zp1, catalogue_dir=empty_catalogue, strip_references=True)
 
     out_m1_moved = tmp_path / "m1_moved_db"
     freeze_from_db(
@@ -320,6 +331,7 @@ def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
         out_m1_moved,
         release_label="2026-12-28.2",
         released_at="2026-12-28T01:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     m1_json = json.loads(
         (out_m1_moved / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(
@@ -333,6 +345,7 @@ def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
         released_by="test",
         out_dir=tmp_path / "rel_m1_moved",
         released_at=datetime(2026, 12, 28, 13, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
     assert rel_m1.out_dir is not None
 
@@ -340,6 +353,7 @@ def test_non_zip_neighbour_and_format_switch_never_inherit_foreign_reference(
 def test_foreign_reference_row_error_becomes_checkable_failure_not_lost_election(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """A row-sum error in another municipality fails ``reference_official_total``, not the load."""
@@ -381,6 +395,7 @@ def test_foreign_reference_row_error_becomes_checkable_failure_not_lost_election
             tmp_path / "out_strict",
             release_label="2026-12-28.1",
             released_at="2026-12-28T00:00:00Z",
+            catalogue_dir=empty_catalogue,
         )
 
     # With reference_official_total explicitly accepted in checks.toml, Nordheim's own valid
@@ -402,6 +417,7 @@ def test_foreign_reference_row_error_becomes_checkable_failure_not_lost_election
         out_files,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
 
     conn = _load_fake_release_conn()()
@@ -411,6 +427,7 @@ def test_foreign_reference_row_error_becomes_checkable_failure_not_lost_election
         source_id="wahlen_bwl",
         file_path=zp,
         fetched_at="2026-12-28",
+        catalogue_dir=empty_catalogue,
     )
     out_db = tmp_path / "out_db"
     dp = freeze_from_db(
@@ -419,6 +436,7 @@ def test_foreign_reference_row_error_becomes_checkable_failure_not_lost_election
         out_db,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     assert [p.relative_to(out_files) for p in fp] == [p.relative_to(out_db) for p in dp]
     for f_file, d_file in zip(fp, dp, strict=True):
@@ -441,6 +459,7 @@ def test_foreign_reference_row_error_becomes_checkable_failure_not_lost_election
 def test_two_municipalities_with_different_party_registries_share_one_reference_row(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Two municipalities with different ``parties.toml`` share one ``reference_load`` row."""
@@ -485,19 +504,19 @@ def test_two_municipalities_with_different_party_registries_share_one_reference_
     row_counts: list[int] = []
     for _ in range(2):
         for inst, _ars, _pkey in instances:
-            _load_zip_into(conn, inst, zp)
+            _load_zip_into(conn, inst, zp, catalogue_dir=empty_catalogue)
             row_counts.append(len(conn.reference_loads))
     assert row_counts == [1, 1, 1, 1]
 
+    kw = {
+        "release_label": "2026-12-28.1",
+        "released_at": "2026-12-28T00:00:00Z",
+        "catalogue_dir": empty_catalogue,
+    }
     for inst, ars, pkey in instances:
-        out_f = tmp_path / f"{inst.name}_files"
-        out_d = tmp_path / f"{inst.name}_db"
-        fp = freeze_instance(
-            inst, arch, out_f, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
-        )
-        dp = freeze_from_db(
-            conn, inst, out_d, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
-        )
+        out_f, out_d = tmp_path / f"{inst.name}_files", tmp_path / f"{inst.name}_db"
+        fp = freeze_instance(inst, arch, out_f, **kw)
+        dp = freeze_from_db(conn, inst, out_d, **kw)
         assert [p.relative_to(out_f) for p in fp] == [p.relative_to(out_d) for p in dp]
         for f_file, d_file in zip(fp, dp, strict=True):
             assert f_file.read_bytes() == d_file.read_bytes()

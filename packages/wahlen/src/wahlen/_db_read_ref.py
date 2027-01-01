@@ -24,7 +24,7 @@ from wahlen.references import (
     ReferenceTotalInput,
 )
 
-_BASIS_ORDER = {"all": 0, "ballot_box": 1, "postal": 2}
+_BASIS_ORDER = {"all": 0, "ballot_box": 1, "postal": 2, "unknown": 3}
 
 
 def read_reference_load(
@@ -140,7 +140,7 @@ def read_reference_load(
 
     note_rows = cur.execute(
         """
-        SELECT code, message, source_ref
+        SELECT code, message, source_ref, partner_area, partner_number, amount, contest
         FROM wahlen.reference_note
         WHERE reference_load_id = %s
         ORDER BY position ASC
@@ -152,6 +152,10 @@ def read_reference_load(
             code=str(nr[0]),
             message=str(nr[1]),
             source_ref=None if nr[2] is None else str(nr[2]),
+            partner_area=None if len(nr) <= 3 or nr[3] is None else str(nr[3]),
+            partner_number=None if len(nr) <= 4 or nr[4] is None else str(nr[4]),
+            amount=None if len(nr) <= 5 or nr[5] is None else int(nr[5]),
+            contest=None if len(nr) <= 6 or nr[6] is None else cast("ContestKind", str(nr[6])),
         )
         for nr in note_rows
     )

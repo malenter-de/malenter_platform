@@ -37,31 +37,23 @@ test("Council M1: printing from dark theme renders light ground and >= 4.5:1 SVG
 		{
 			route: "/gemeindevertretung/",
 			textSelectors: [
-				".hemicycle-wide .group-label",
-				".hemicycle-wide .majority-label",
-				".hemicycle-wide .center-total",
-				".hemicycle-wide .center-caption",
+				".hemicycle-svg .majority-label",
+				".hemicycle-svg .center-total",
+				".hemicycle-svg .center-caption",
 			],
+			htmlTextSelectors: [".hemicycle-legend .legend-name"],
 			checkRing: true,
 		},
 		{
-			route: "/wahlbeteiligung/",
-			textSelectors: [
-				".chart-svg-wide .axis-label",
-				".chart-svg-wide .axis-unit",
-				".chart-svg-wide .end-label",
-				".chart-svg-wide .end-label-val",
-			],
+			route: "/verlauf/wahlbeteiligung/",
+			textSelectors: [],
+			htmlTextSelectors: ["[data-years-picture] .yp-end", "[data-years-picture] .yp-ax"],
 			checkRing: false,
 		},
 		{
 			route: "/ort/oberdorf/",
 			textSelectors: [],
-			htmlTextSelectors: [
-				"[data-trend-panels] .tp-name",
-				"[data-trend-panels] .tp-val:not([hidden])",
-				"[data-trend-panels] .tp-xax span",
-			],
+			htmlTextSelectors: ["[data-years-picture] .yp-end", "[data-years-picture] .yp-ax"],
 			checkRing: false,
 		},
 		{
@@ -126,7 +118,7 @@ test("Council M1: printing from dark theme renders light ground and >= 4.5:1 SVG
 				}
 				let ringLight = true;
 				if (${JSON.stringify(spec.checkRing)}) {
-					const rings = [...document.querySelectorAll(".hemicycle-wide .seat-mark-ring, .swatch-ring")];
+					const rings = [...document.querySelectorAll(".hemicycle-svg .seat-mark-hollow, .party-shape-mark .psm-mark.is-hollow")];
 					ringLight = rings.length > 0 && rings.every((el) => lum(rgb(getComputedStyle(el).fill)) > 0.85);
 				}
 				return { bodyBgLum: +bodyBgLum.toFixed(3), bodyTextRatio, svgIssues, ringLight };
@@ -199,4 +191,22 @@ test("Council L2: hemicycle figure stays intact on one print page in A4 landscap
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
 	}
+});
+
+test("the printed turnout table keeps every column on an upright A4 sheet", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+	// 210 mm less 2 x 10 mm margin at 96 px per inch.
+	await browser.setViewport(718, 1000);
+	await browser.goto(`${server.origin}/verlauf/wahlbeteiligung/`);
+	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+	const widths = await browser.eval(`(() => {
+		document.querySelector("[data-turnout-table-fold]").open = true;
+		const table = document.querySelector("[data-turnout-table] table");
+		return { right: Math.round(table.getBoundingClientRect().right), page: document.documentElement.clientWidth };
+	})()`);
+	await browser.send("Emulation.setEmulatedMedia", { media: "" });
+	assert.ok(widths.right <= widths.page, JSON.stringify(widths));
 });

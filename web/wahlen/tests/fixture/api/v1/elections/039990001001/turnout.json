@@ -24,7 +24,8 @@
 						"with_card": 882,
 						"with_card_percent": 18.0,
 						"invalid": 42,
-						"valid": 3682
+						"valid": 3682,
+						"turnout_of_100": 76
 					},
 					"joined": false,
 					"break_reason": null,
@@ -42,7 +43,8 @@
 						"with_card": 1386,
 						"with_card_percent": 28.0,
 						"invalid": 41,
-						"valid": 3820
+						"valid": 3820,
+						"turnout_of_100": 78
 					},
 					"joined": true,
 					"break_reason": null,
@@ -60,7 +62,8 @@
 						"with_card": 1200,
 						"with_card_percent": 24.0,
 						"invalid": 40,
-						"valid": 4060
+						"valid": 4060,
+						"turnout_of_100": 82
 					},
 					"joined": true,
 					"break_reason": null,
@@ -83,7 +86,8 @@
 						"with_card": null,
 						"with_card_percent": null,
 						"invalid": 20,
-						"valid": 2280
+						"valid": 2280,
+						"turnout_of_100": null
 					},
 					"joined": false,
 					"break_reason": null,
@@ -106,7 +110,8 @@
 						"with_card": 601,
 						"with_card_percent": 12.0,
 						"invalid": 45,
-						"valid": 7380
+						"valid": 7380,
+						"turnout_of_100": 50
 					},
 					"joined": false,
 					"break_reason": null,
@@ -115,6 +120,56 @@
 			]
 		}
 	],
+	"code_texts": {
+		"line_breaks": {
+			"different_basis": {
+				"de": "Unterschiedliche oder unklare Zählgrundlage zwischen den Wahlen.",
+				"en": "Different or unstated counting basis between elections."
+			},
+			"figure_withheld": {
+				"de": "Mindestens eine Kennzahl wurde wegen einer Auffälligkeit in der Quelle nicht berechnet.",
+				"en": "At least one figure was withheld because of an anomaly in the source."
+			},
+			"missing_election": {
+				"de": "Mindestens eine Wahl dazwischen fehlt oder liegt für dieses Gebiet nicht mit derselben Zählgrundlage vor.",
+				"en": "At least one intervening election is missing or not available for this area on the same counting basis."
+			},
+			"no_votes_or_absent": {
+				"de": "In mindestens einer Wahl dazwischen keine Stimmen in diesem Gebiet oder nicht angetreten.",
+				"en": "No votes in this area in at least one intervening election, or did not stand."
+			},
+			"omitted_to_match_area": {
+				"de": "Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
+				"en": "No entry in the municipality or place result for the election in between."
+			},
+			"party_did_not_stand": {
+				"de": "Trat in mindestens einer Wahl dazwischen nicht an.",
+				"en": "Did not stand in at least one intervening election."
+			},
+			"place_break": {
+				"de": "Ortszuschnitt geändert oder Wahlbezirk mit einem anderen zusammen ausgezählt.",
+				"en": "Place boundaries changed or polling district counted together with another."
+			},
+			"pooled_in_group": {
+				"de": "Eine Wahl dazwischen weist weitere Wahlvorschläge nur als Summe aus.",
+				"en": "An intervening election prints other options only as a combined total."
+			}
+		},
+		"latest_presence": {
+			"stood": {
+				"de": "In der jüngsten ausgezählten Wahl dieser Art mit Stimmen in diesem Gebiet vertreten.",
+				"en": "Recorded with votes in this area in the latest counted election of this kind."
+			},
+			"ended_or_absent": {
+				"de": "In der jüngsten ausgezählten Wahl dieser Art keine Stimmen in diesem Gebiet oder nicht angetreten.",
+				"en": "No votes in this area in the latest counted election of this kind, or did not stand."
+			},
+			"unknown": {
+				"de": "Für die jüngste ausgezählte Wahl dieser Art liegt für diese Partei in diesem Gebiet kein einzelnes Ergebnis vor.",
+				"en": "No separate result is available for this party in this area in the latest counted election of this kind."
+			}
+		}
+	},
 	"sources": [
 		{
 			"id": "bwl-btw17",

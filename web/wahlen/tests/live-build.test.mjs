@@ -6,7 +6,13 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { parse as parseToml } from "smol-toml";
-import { buildRobotsTxt, buildSitemapXml, extractInlineScriptHashes, inspectPageHead } from "../scripts/live-build.mjs";
+import {
+	buildRobotsTxt,
+	buildSitemapXml,
+	buildWahlenRouteRedirects,
+	extractInlineScriptHashes,
+	inspectPageHead,
+} from "../scripts/live-build.mjs";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 
 async function listDistFiles(dir, base = dir) {
@@ -41,6 +47,40 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 		"Missing 301 HTTPS RewriteRule keeping path and query",
 	);
 
+	// Retired turnout & single-year history routes redirect cleanly (NE preserves # fragments).
+	assert.ok(
+		htaccess.includes("RewriteRule ^wahlbeteiligung/?$ /verlauf/wahlbeteiligung/ [R=301,L]"),
+		"Missing 301 redirect /wahlbeteiligung/ -> /verlauf/wahlbeteiligung/",
+	);
+	assert.ok(
+		htaccess.includes("RewriteRule ^en/turnout/?$ /en/history/turnout/ [R=301,L]"),
+		"Missing 301 redirect /en/turnout/ -> /en/history/turnout/",
+	);
+	assert.ok(
+		htaccess.includes(
+			"RewriteRule ^verlauf/bundestag/(?!(?:erststimme|zweitstimme|ergebnis)/?$)([a-z0-9-]+)/?$ /verlauf/bundestag/#alle-$1 [R=301,NE,L]",
+		),
+		"Missing 301 NE redirect for /verlauf/bundestag/<year>/",
+	);
+	assert.ok(
+		htaccess.includes(
+			"RewriteRule ^verlauf/bundestag/(erststimme|zweitstimme|ergebnis)/([a-z0-9-]+)/?$ /verlauf/bundestag/$1/#alle-$2 [R=301,NE,L]",
+		),
+		"Missing 301 NE redirect for /verlauf/bundestag/<contest>/<year>/",
+	);
+	assert.ok(
+		htaccess.includes(
+			"RewriteRule ^en/history/federal/(?!(?:first-vote|second-vote|result)/?$)([a-z0-9-]+)/?$ /en/history/federal/#all-$1 [R=301,NE,L]",
+		),
+		"Missing 301 NE redirect for /en/history/federal/<year>/",
+	);
+	assert.ok(
+		htaccess.includes(
+			"RewriteRule ^en/history/federal/(first-vote|second-vote|result)/([a-z0-9-]+)/?$ /en/history/federal/$1/#all-$2 [R=301,NE,L]",
+		),
+		"Missing 301 NE redirect for /en/history/federal/<contest>/<year>/",
+	);
+
 	// MIME, cache, and CORS rules (including .yaml, /llms.txt, and /daten/wahlen/<label>/).
 	assert.match(htaccess, /AddDefaultCharset utf-8/i);
 	assert.match(htaccess, /AddType "text\/calendar; charset=utf-8" \.ics/);
@@ -68,8 +108,15 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 		"Missing CORS * rule for /daten/wahlen/ release files",
 	);
 
-	// L4 (Review 1): Evaluate parsed .htaccess MIME, Cache-Control, and CORS directives against concrete URLs.
-	const evaluateHtaccess = (uri) => {
+	// L4 (Review 1) & Req 5: Evaluate parsed .htaccess MIME, Cache-Control, and CORS directives against concrete URLs.
+	const latestRule = htaccess.match(
+		/^[\t ]*RewriteRule\s+\^daten\/wahlen\/aktuell\/\(\.\+\)\$\s+(\/daten\/wahlen\/[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[E=latest:1,L\]$/m,
+	);
+	assert.ok(latestRule, "Missing internal RewriteRule for /daten/wahlen/aktuell/");
+	const evaluateHtaccess = (inputUri) => {
+		const isLatest = inputUri.startsWith("/daten/wahlen/aktuell/");
+		const uri = isLatest ? `${latestRule[1]}${inputUri.slice("/daten/wahlen/aktuell/".length)}` : inputUri;
+		const env = isLatest ? { REDIRECT_latest: "1" } : {};
 		const headers = {};
 		let mime = null;
 		for (const m of htaccess.matchAll(/^[\t ]*AddType\s+"([^"]+)"\s+(\.\w+)/gm)) {
@@ -90,6 +137,8 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 					if (pos) return new RegExp(pos[1]).test(uri);
 					const neg = clause.match(/%\{REQUEST_URI\}\s*!~\s*m#([^#]+)#/);
 					if (neg) return !new RegExp(neg[1]).test(uri);
+					const envEq = clause.match(/reqenv\('([A-Za-z0-9_]+)'\)\s*==\s*'([^']*)'/);
+					if (envEq) return (env[envEq[1]] ?? "") === envEq[2];
 					throw new Error(`Unsupported .htaccess <If> clause: ${clause}`);
 				});
 				body = m[4];
@@ -102,6 +151,10 @@ test("dist/.htaccess enforces HTTPS 301, 404, hidden manifest, no indexes, .ics 
 		}
 		return { mime, headers };
 	};
+
+	const latestApi = evaluateHtaccess("/daten/wahlen/aktuell/api/v1/elections.json");
+	assert.equal(latestApi.headers["Cache-Control"], "public, max-age=300", "/daten/wahlen/aktuell/ Cache-Control");
+	assert.equal(latestApi.headers["Access-Control-Allow-Origin"], "*", "/daten/wahlen/aktuell/ CORS");
 
 	const openapi = evaluateHtaccess("/openapi.yaml");
 	assert.equal(openapi.mime, "application/yaml; charset=utf-8");
@@ -292,4 +345,47 @@ test("footer links to instance imprint & privacy on every page in both languages
 			await rm(tmpBase, { recursive: true, force: true });
 		}
 	}
+});
+
+test("review_1 M6: route redirects match same-year slug tokens (e.g. -stichwahl) without intercepting live contest routes", () => {
+	const rules = buildWahlenRouteRedirects({
+		publishedKinds: ["federal", "mayor"],
+		latestKind: "federal",
+	});
+	const parsed = rules
+		.map((line) => line.match(/^RewriteRule\s+(\S+)\s+(\S+)\s+\[([^\]]+)\]$/))
+		.filter(Boolean)
+		.map((m) => ({ re: new RegExp(m[1]), target: m[2], flags: m[3] }));
+
+	const resolve = (reqPath) => {
+		const rel = reqPath.replace(/^\/+/, "");
+		for (const rule of parsed) {
+			const match = rel.match(rule.re);
+			if (match) {
+				const dest = rule.target.replace(/\$(\d+)/g, (_, idx) => match[Number(idx)] ?? "");
+				return { dest, flags: rule.flags };
+			}
+		}
+		return null;
+	};
+
+	assert.deepEqual(resolve("/verlauf/buergermeister/buergermeisterwahl-2016-stichwahl/"), {
+		dest: "/verlauf/buergermeister/#alle-buergermeisterwahl-2016-stichwahl",
+		flags: "R=301,NE,L",
+	});
+	assert.deepEqual(resolve("/en/history/mayor/buergermeisterwahl-2016-stichwahl/"), {
+		dest: "/en/history/mayor/#all-buergermeisterwahl-2016-stichwahl",
+		flags: "R=301,NE,L",
+	});
+	assert.deepEqual(resolve("/verlauf/bundestag/erststimme/bundestagswahl-2025-wiederholung/"), {
+		dest: "/verlauf/bundestag/erststimme/#alle-bundestagswahl-2025-wiederholung",
+		flags: "R=301,NE,L",
+	});
+	assert.deepEqual(resolve("/verlauf/bundestag/2025/"), {
+		dest: "/verlauf/bundestag/#alle-2025",
+		flags: "R=301,NE,L",
+	});
+	// Live contest pages must never be redirected.
+	assert.equal(resolve("/verlauf/bundestag/erststimme/"), null);
+	assert.equal(resolve("/en/history/federal/first-vote/"), null);
 });

@@ -1,40 +1,30 @@
 ---
 // Municipality history over time rendered at `/verlauf/<kind>/`,
-// `/en/history/<kind>/`, per-year routes, and secondary contest routes.
-// Rebuilt per Concept section 2 (History) & 3.2/3.3/3.4/3.9:
-// headline finding sentences (leader frequency, first & last top two, and where
-// larger reference areas had another leader), kind & contest switches, one card
-// with CountingBasis, small-multiple TrendPanels (Share | Change from 3
-// comparisons | All in one picture), folded full table carrying reference areas
-// and CSV, folded changes table, compact list of all elections of this kind,
-// known gaps, and official sources.
-import ChangesTableFold from "../components/ChangesTableFold.astro";
+// `/en/history/<kind>/`, and secondary contest routes.
+// One picture of the years (YearsPicture): all standing parties in one chart,
+// ended parties behind dashed buttons, year reading beside/below, URL hash
+// state, single closed gaps fold, folded full table + CSV, known gaps, sources.
 import ChartControlsScript from "../components/ChartControlsScript.astro";
-import CountingBasis from "../components/CountingBasis.svelte";
 import SentenceText from "../components/SentenceText.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
-import TrendPanels from "../components/TrendPanels.svelte";
 import TrendTableFold from "../components/TrendTableFold.astro";
+import YearsPicture from "../components/YearsPicture.svelte";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, History, PartySeries } from "../lib/api/client.ts";
+import type { Catalogue, ElectionDetail, ElectionKind, History, PartySeries } from "../lib/api/client.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
 import { formatGapPeriod } from "../lib/format.ts";
 import {
 	distinctSeriesContests,
-	seriesContestNotes,
-	electionContestPath,
-	electionPath,
 	electionsPath,
 	historyPath,
-	historyYearToken,
 	homePath,
 	publishedElectionKinds,
 	turnoutPath,
 } from "../lib/pages.ts";
-import { buildHistoryChangesTableModel } from "../lib/series-tables.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import { buildHistoryTrendModel } from "../lib/trend-panels-models.ts";
-import { buildStrongestThree, gapMissingLabel } from "../lib/view-models.ts";
+import { gapMissingLabel } from "../lib/view-models.ts";
+import { buildHistoryYearsModel } from "../lib/years-picture-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
 import Trail from "../shared/Trail.astro";
@@ -45,10 +35,12 @@ interface Props {
 	history: History;
 	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
 	activeContest?: PartySeries["contest"];
-	selectedElectionSlug?: string;
+	defaultHistoryKind?: ElectionKind | null;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
-const { locale, catalogue, history, detailsBySlug, activeContest, selectedElectionSlug } = Astro.props;
+const { locale, catalogue, history, detailsBySlug, activeContest, defaultHistoryKind, releasePartyMarkers } =
+	Astro.props;
 const t = copy[locale];
 const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
@@ -58,84 +50,54 @@ const availableKinds = publishedElectionKinds(catalogue);
 const availableContests = distinctSeriesContests(history.series);
 const resolvedContest =
 	activeContest && availableContests.includes(activeContest) ? activeContest : (availableContests[0] ?? "single");
-const contestNotes = seriesContestNotes(history.notes, history.series, resolvedContest);
+const isLeadingContest = availableContests.length === 0 || resolvedContest === availableContests[0];
 
-const trendModel = buildHistoryTrendModel({
+const yearsModel = buildHistoryYearsModel({
 	history,
 	activeContest: resolvedContest,
-	selectedElectionSlug,
+	isLeadingContest,
 	mode: "history",
+	releasePartyMarkers,
 	catalogue,
 	detailsBySlug,
 	locale,
 	termTracker,
 });
 
-const heading =
-	trendModel.firstYear && trendModel.timeline.length >= 2
-		? fill(tr.historyHeadingSince, { kind: t.kinds[history.kind], year: trendModel.firstYear })
-		: fill(t.history.heading, { kind: t.kinds[history.kind], municipality: catalogue.area.name });
+const capitalizeFirst = (s: string): string => (s.length > 0 ? `${s.slice(0, 1).toUpperCase()}${s.slice(1)}` : s);
 
-const cardHeading =
-	availableContests.length > 1
-		? `${tr.cardHeading} · ${t.contests[resolvedContest] ?? resolvedContest}`
-		: tr.cardHeading;
+const heading =
+	yearsModel.firstYear && yearsModel.slots.length >= 2
+		? fill(tr.historyHeadingPluralSince, {
+				kindsPlural: capitalizeFirst(t.kindsPlural[history.kind]),
+				year: yearsModel.firstYear,
+			})
+		: fill(t.history.heading, { kind: t.kinds[history.kind], municipality: catalogue.area.name });
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
-	{ label: t.nav.elections, href: electionsPath(locale) },
+	{ label: t.nav.history, href: historyPath(locale, defaultHistoryKind ?? availableKinds[0] ?? history.kind) },
 	{ label: t.kinds[history.kind], href: historyPath(locale, history.kind) },
 ];
-const allKindLabel = fill(t.history.allElectionsOfKindLink, { kind: t.kinds[history.kind] });
 
-const selectedYearToken =
-	selectedElectionSlug &&
-	history.turnout.points.length > 1 &&
-	history.turnout.points.at(-1)?.election !== selectedElectionSlug &&
-	history.turnout.points.some((pt) => pt.election === selectedElectionSlug)
-		? historyYearToken(history.turnout.points, selectedElectionSlug)
-		: undefined;
+const otherContests = availableContests
+	.map((contest, idx) => ({ contest, idx }))
+	.filter((item) => item.contest !== resolvedContest);
 
-const hasFindingSentences = Boolean(
-	trendModel.findingsSentences.led ||
-		trendModel.findingsSentences.snapshots ||
-		trendModel.findingsSentences.referenceDifferences.length > 0,
-);
-const fallbackLeadSegments = !hasFindingSentences ? annotateTextWithTerms(t.history.lead, termTracker) : undefined;
-
-const changesTable = buildHistoryChangesTableModel({
-	history,
-	activeContest: resolvedContest,
-	catalogue,
-	detailsBySlug,
-	locale,
-});
-
-// Compact list of all published elections of this kind (newest first, matching Concept section 2).
-const kindElectionItems = catalogue.elections
-	.filter((ref) => ref.kind === history.kind)
-	.map((ref) => {
-		const detail = detailsBySlug?.get(ref.slug);
-		const contestIdx = detail ? detail.result.findIndex((c) => c.kind === resolvedContest) : -1;
-		const href =
-			detail && contestIdx >= 0
-				? electionContestPath(locale, ref.slug, detail.result, contestIdx)
-				: electionPath(locale, ref.slug);
-		const strongest = detail ? buildStrongestThree(detail, catalogue.parties, locale) : [];
-		return {
-			slug: ref.slug,
-			title: ref.title[locale],
-			href,
-			strongest,
-			seatsTotal: detail?.seats?.total ?? null,
-		};
-	});
+const showLedSentence = Boolean(!yearsModel.isSingleElection && yearsModel.findingsLed);
+const fallbackLeadSegments =
+	!showLedSentence && !yearsModel.isSingleElection ? annotateTextWithTerms(t.history.lead, termTracker) : undefined;
 
 const gaps = history.gaps.map((g) => ({
 	missingLabel: gapMissingLabel(g.kind, g.missing, locale),
 	period: formatGapPeriod(g.from, g.to, locale),
 	note: g.note[locale],
 }));
+
+const showInteractiveControls =
+	(!yearsModel.isSingleElection && yearsModel.series.length > 0) ||
+	availableKinds.length > 0 ||
+	otherContests.length > 0;
 ---
 
 <section class="section" data-history-view={history.kind}>
@@ -144,24 +106,10 @@ const gaps = history.gaps.map((g) => ({
 
 		<div class="page-head">
 			<h1 class="display-xl">{heading}</h1>
-			{hasFindingSentences ? (
-				<div class="history-findings" data-history-findings>
-					{trendModel.findingsSentences.led && (
-						<p class="wa-finding" data-history-led-finding>
-							<SentenceText sentence={trendModel.findingsSentences.led} />
-						</p>
-					)}
-					{trendModel.findingsSentences.snapshots && (
-						<p class="wa-finding" data-history-snapshot-finding>
-							<SentenceText sentence={trendModel.findingsSentences.snapshots} />
-						</p>
-					)}
-					{trendModel.findingsSentences.referenceDifferences.map((sent) => (
-						<p class="wa-finding" data-history-ref-diff-finding>
-							<SentenceText sentence={sent} />
-						</p>
-					))}
-				</div>
+			{showLedSentence && yearsModel.findingsLed ? (
+				<p class="lead history-led" data-history-led-finding data-finding-key={yearsModel.findingsLed.findingKey}>
+					<SentenceText sentence={yearsModel.findingsLed} />
+				</p>
 			) : (
 				fallbackLeadSegments && (
 					<p class="lead">
@@ -171,93 +119,58 @@ const gaps = history.gaps.map((g) => ({
 			)}
 		</div>
 
-		{availableKinds.length > 1 && (
+		{availableKinds.length > 0 && (
 			<nav class="kind-switch" aria-label={t.history.kindsNavLabel} data-history-kind-switch>
 				{availableKinds.map((kind) => (
 					<a
 						class="switch-pill"
 						href={historyPath(locale, kind)}
 						aria-current={kind === history.kind ? "page" : undefined}
+						data-keep-party
 					>
 						{t.kindsShort[kind]}
 					</a>
 				))}
-			</nav>
-		)}
-
-		{availableContests.length > 1 && (
-			<nav class="contest-switch" aria-label={t.history.contestSwitchLabel} data-history-contest-switch>
-				{availableContests.map((contest, idx) => {
-					const targetHasUnfolded = history.series.some((s) => s.contest === contest && !s.folded);
-					return (
-						<a
-							class="contest-link"
-							href={historyPath(
-								locale,
-								history.kind,
-								contest,
-								idx === 0,
-								targetHasUnfolded ? selectedYearToken : undefined,
-							)}
-							aria-current={contest === resolvedContest ? "page" : undefined}
-						>
-							{t.contests[contest] ?? contest}
-						</a>
-					);
-				})}
+				<a class="switch-pill" href={turnoutPath(locale)} data-keep-party>
+					{t.turnout.navLabel}
+				</a>
 			</nav>
 		)}
 
 		<section class="chart-card arbo-surface" data-history-chart>
-			<h2 class="display-md">{cardHeading}</h2>
+			<h2 class="sr-only">{t.history.chartSrHeading}</h2>
 
-			{trendModel.isFewElections && trendModel.fewElectionsSentence ? (
-				<>
-					{contestNotes.length > 0 && (
-						<div class="history-notes" data-history-notes>
-							{contestNotes.map((note) => (
-								<p class="history-note" data-history-note>
-									<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
-								</p>
-							))}
-						</div>
-					)}
-					<p class="wa-finding" data-few-elections-sentence>
-						<SentenceText sentence={trendModel.fewElectionsSentence} />
-					</p>
-					{trendModel.fewElectionReasons.map((item) => (
-						<p class="wa-finding" data-few-elections-reason>
-							{item.segments ? <TermText segments={item.segments} /> : item.text}
-						</p>
+			{otherContests.length > 0 && (
+				<p class="yp-contest-line" data-history-contest-switch>
+					<TermText
+						segments={annotateTextWithTerms(
+							fill(tr.contestShowing, { contest: t.contests[resolvedContest] ?? resolvedContest }),
+							termTracker,
+						)}
+					/>{" "}
+					{otherContests.map((item, cIdx) => (
+						<>
+							{cIdx > 0 && " · "}
+							<a
+								class="inline-link"
+								href={historyPath(locale, history.kind, item.contest, item.idx === 0)}
+								data-keep-party
+							>
+								{fill(tr.contestSwitchTo, { contest: t.contests[item.contest] ?? item.contest })}
+							</a>
+						</>
 					))}
-					{trendModel.table.rows.length > 0 && (
-						<TrendTableFold table={trendModel.table} locale={locale} dataLang={dataLang} />
-					)}
-				</>
-			) : trendModel.panels.length > 0 ? (
-				<>
-					<CountingBasis model={trendModel.countingBasis} />
-					{contestNotes.length > 0 && (
-						<div class="history-notes" data-history-notes>
-							{contestNotes.map((note) => (
-								<p class="history-note" data-history-note>
-									<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
-								</p>
-							))}
-						</div>
-					)}
-					<TrendPanels model={trendModel} municipalityName={catalogue.area.name} locale={locale} dataLang={dataLang} />
-					<TrendTableFold table={trendModel.table} locale={locale} dataLang={dataLang} />
-					{changesTable && (
-						<ChangesTableFold model={changesTable} locale={locale} termTracker={termTracker} dataLang={dataLang} />
-					)}
-				</>
+				</p>
+			)}
+
+			{yearsModel.series.length > 0 || yearsModel.readings.some((r) => r.rows.length > 0) ? (
+				<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
 			) : (
 				<>
 					<p class="lead">{t.history.emptySeries}</p>
 					<p class="related-links">
-						<a class="text-link" href={electionsPath(locale, history.kind)}>
-							{allKindLabel}&#x2060;<span aria-hidden="true">›</span>
+						<a class="text-link" href={electionsPath(locale)}>
+							{t.election.allLink}&#x2060;<span aria-hidden="true">›</span>
 						</a>
 						<a class="text-link" href={turnoutPath(locale)}>
 							{t.history.turnoutLink}&#x2060;<span aria-hidden="true">›</span>
@@ -267,45 +180,16 @@ const gaps = history.gaps.map((g) => ({
 			)}
 		</section>
 
-		{kindElectionItems.length > 0 && (
-			<section class="chart-card arbo-surface" aria-labelledby="history-elections-heading" data-history-elections-list>
-				<h2 id="history-elections-heading" class="display-md">
-					{fill(tr.allKindElectionsHeading, { kindsPlural: t.kindsPlural[history.kind] })}
-				</h2>
-				<ul class="tp-elections-list">
-					{kindElectionItems.map((item) => (
-						<li class="tp-election-item" data-history-election-item={item.slug}>
-							<a class="tp-election-link" href={item.href}>
-								{item.title}
-							</a>
-							{item.strongest.length > 0 ? (
-								<p class="tp-election-top tnum">
-									{item.strongest.map((top) => (
-										<span class="tp-election-chip">
-											<span class={`party-dot ${top.colourClass}`} aria-hidden="true"></span>
-											<span lang={dataLang}>{top.label}</span> <span>{top.shareText}</span>
-										</span>
-									))}
-								</p>
-							) : (
-								item.seatsTotal !== null && (
-									<p class="tp-election-meta">{fill(t.home.seatsSummary, { total: item.seatsTotal })}</p>
-								)
-							)}
-						</li>
-					))}
-				</ul>
-			</section>
+		{yearsModel.table.rows.length > 0 && (
+			<TrendTableFold table={yearsModel.table} locale={locale} dataLang={dataLang} />
 		)}
 
 		{gaps.length > 0 && (
-			<section class="section-stack" aria-labelledby="history-gaps-heading" data-history-gaps>
-				<h2 id="history-gaps-heading" class="display-lg">
-					{t.elections.gapsHeading}
-				</h2>
+			<details class="wa-fold" data-history-gaps>
+				<summary class="wa-fold-summary">{`${t.elections.gapsHeading} (${gaps.length})`}</summary>
 				<ul class="gap-list">
 					{gaps.map((gap) => (
-						<li class="gap-card arbo-surface" data-gap-row>
+						<li class="gap-row" data-gap-row>
 							<div class="card-head">
 								<span class="gap-period mono">{gap.period}</span>
 								<span class="badge">{gap.missingLabel}</span>
@@ -316,31 +200,20 @@ const gaps = history.gaps.map((g) => ({
 						</li>
 					))}
 				</ul>
-			</section>
+			</details>
 		)}
 
-		{history.sources.length > 0 && <SourceNotice sources={history.sources} locale={locale} />}
+		{history.sources.length > 0 && (
+			<SourceNotice sources={history.sources} releaseLicence={catalogue.release.licence} locale={locale} />
+		)}
 	</div>
 </section>
 
-{trendModel.showControls && <ChartControlsScript />}
+{showInteractiveControls && <ChartControlsScript />}
 
 <style>
-.history-findings {
-	display: grid;
-	gap: 0.25rem;
-}
-
-.history-notes {
-	display: grid;
-	gap: 0.25rem;
-}
-
-.history-note {
+.history-led {
 	margin: 0;
-	font-size: 0.88rem;
-	color: var(--muted);
-	max-width: 68ch;
 }
 
 .related-links {
@@ -351,17 +224,24 @@ const gaps = history.gaps.map((g) => ({
 }
 
 .gap-list {
-	margin: 0;
-	padding: 0;
+	margin: 0.65rem 0 0;
+	padding: 0.65rem 0 0;
 	list-style: none;
+	border-top: 1px solid var(--arbo-hairline);
 	display: grid;
-	gap: 0.75rem;
+	gap: 0.65rem;
 }
 
-.gap-card {
-	padding: 0.95rem 1.15rem;
+.gap-row {
 	display: grid;
-	gap: 0.35rem;
+	gap: 0.25rem;
+	padding-bottom: 0.6rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.gap-row:last-child {
+	padding-bottom: 0;
+	border-bottom: 0;
 }
 
 .gap-period {
@@ -374,68 +254,6 @@ const gaps = history.gaps.map((g) => ({
 	font-size: 0.9rem;
 	color: var(--muted);
 	max-width: 72ch;
-}
-
-.tp-elections-list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-}
-
-.tp-election-item {
-	padding-block: 0.5rem;
-	border-bottom: 1px solid var(--arbo-hairline);
-	display: grid;
-	gap: 0.14rem;
-}
-
-.tp-election-item:last-child {
-	border-bottom: 0;
-}
-
-.tp-election-link {
-	display: inline-flex;
-	align-items: center;
-	min-height: 1.75rem;
-	color: var(--blue);
-	font-size: 0.94rem;
-	font-weight: 620;
-	text-decoration-line: underline;
-	text-underline-offset: 0.2em;
-}
-
-.tp-election-link:hover {
-	color: var(--blue-hover);
-}
-
-.tp-election-top {
-	margin: 0;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.15rem 0.7rem;
-	font-size: 0.84rem;
-	color: var(--ink);
-}
-
-.tp-election-chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.25rem;
-	white-space: nowrap;
-}
-
-.tp-election-meta {
-	margin: 0;
-	font-size: 0.82rem;
-	color: var(--muted);
-}
-
-@media (min-width: 60rem) {
-	.tp-elections-list {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		column-gap: 2.25rem;
-	}
+	overflow-wrap: anywhere;
 }
 </style>

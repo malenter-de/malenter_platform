@@ -19,9 +19,9 @@ import psycopg
 from malenter.areas import store_area
 from wahlen._db_read_ref import read_reference_load
 from wahlen.load_source import default_reader_label
-from wahlen.references import ReferenceTotalInput
+from wahlen.references import ReferenceTotalInput, load_reference_registry
 
-_DEFAULT_REF_READER = default_reader_label("federal_zip_totals")
+_DEFAULT_REF_READER = default_reader_label("area_totals")
 
 
 def _canonical_reference_payload(ref: ReferenceTotalInput) -> dict[str, Any]:
@@ -61,7 +61,18 @@ def _canonical_reference_payload(ref: ReferenceTotalInput) -> dict[str, Any]:
             )
             for c in sorted(ref.contests, key=lambda x: (x.contest_kind, x.contest_position))
         ],
-        "notes": sorted((n.code, n.message, n.source_ref) for n in ref.notes),
+        "notes": sorted(
+            (
+                n.code,
+                n.message,
+                n.source_ref,
+                n.partner_area,
+                n.partner_number,
+                n.amount,
+                n.contest,
+            )
+            for n in ref.notes
+        ),
     }
 
 
@@ -77,6 +88,7 @@ def write_references_to_db(
     document_id: int,
 ) -> tuple[int, ...]:
     """Persist ``references`` into ``wahlen.reference_*``, reusing identical current rows."""
+    ref_reg = load_reference_registry()
     written_ids: list[int] = []
     for ref in references:
         ref_reader = ref.reader or _DEFAULT_REF_READER
@@ -85,7 +97,7 @@ def write_references_to_db(
             level=ref.area.level,
             key_scheme="ars",
             key=ref.area.key,
-            name=ref.area.name.de,
+            name=ref_reg.canonical_name_for(ref.area),
         )
         current_row = cur.execute(
             """
@@ -234,11 +246,22 @@ def write_references_to_db(
             cur.executemany(
                 """
                 INSERT INTO wahlen.reference_note (
-                    reference_load_id, position, code, message, source_ref
-                ) VALUES (%s, %s, %s, %s, %s)
+                    reference_load_id, position, code, message, source_ref,
+                    partner_area, partner_number, amount, contest
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 [
-                    (ref_load_id, idx, n.code, n.message, n.source_ref)
+                    (
+                        ref_load_id,
+                        idx,
+                        n.code,
+                        n.message,
+                        n.source_ref,
+                        n.partner_area,
+                        n.partner_number,
+                        n.amount,
+                        n.contest,
+                    )
                     for idx, n in enumerate(ref.notes, start=1)
                 ],
             )

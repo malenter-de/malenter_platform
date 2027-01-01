@@ -8,16 +8,21 @@ knowing neither a database, nor the core package, nor any municipality.
 ## Running it
 
 `election_files` is a pure library with no standalone CLI so every election
-file passes `malenter.intake` and `malenter.sandbox`. Invoke it through
-`wahlen`:
+file passes `malenter.intake` and `malenter.sandbox`. All supported formats are
+declared once in `election_files.registry` (`FormatSpec`, `all_formats`,
+`get_format`). Invoke it through `wahlen`:
 
 ```bash
-uv run --locked python -m wahlen read <file> --key <official-key> [--companion <field-names.xlsx>]
+uv run --locked python -m wahlen read <file> [--format <name>] --key <official-key> [--companion <field-names.xlsx>]
 ```
 
 Supported input formats via `python -m wahlen read`:
 
-- `.zip`: Bundeswahlleiterin polling-district archives (Bundestag and Europe).
+- `.zip`: Bundeswahlleiterin polling-district archives (Bundestag and Europe,
+  `federal_zip`) and Bundeswahlleiterin multi-election final-result archives
+  (`btw_kerg.zip` / `ew_kerg.zip`, `federal_kerg_zip`, reading one declared CSV
+  member for one area key such as `999` with strict encoding/umlaut, header,
+  `Vorperiode` and option-sum checks).
 - `.xls` / `.xlsx`: statistical-office district workbooks (headed with letter
   codes `A1`, `B2a`, `D1`, … or uncoded option columns after `D`, and
   SHA-256-registered historical headerless files), municipality-per-row
@@ -27,12 +32,8 @@ Supported input formats via `python -m wahlen read`:
 - `.csv`: `wahlen-sh.de` coded-column CSV downloads, paired with their
   `--companion` field-name `.xlsx` workbook.
 
-Additional local formats supported by `election_files.read_election_file`
-(not yet reachable through `wahlen read` — `.js`, `.html`, and `.htm` require
-`malenter.intake` support for those endings, `.pdf` is already admitted by
-`malenter.intake` but lacks a dispatch branch in `wahlen/reader.py`, and
-multi-municipality pages require an `--area-name` option in `wahlen read`;
-those changes live outside `election_files` and are tracked separately):
+Additional local formats (registered in `election_files.registry` and reachable
+both via `wahlen read` with `--area-name` and via `election_files.read_election_file`):
 
 - Local result pages and tables (dispatched strictly by content, never by
   filename, year or municipality; caller supplies `key`, recorded as

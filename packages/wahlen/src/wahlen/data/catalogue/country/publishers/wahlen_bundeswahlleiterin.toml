@@ -1,0 +1,30 @@
+# Official federal and European polling-district archives published by Die
+# Bundeswahlleiterin. Shared across every municipality instance.
+# Per-file download URLs, SHA-256 digests and election metadata live solely in
+# packages/wahlen/src/wahlen/data/catalogue/country/elections_{federal,european}.toml;
+# the pipeline derives loaded documents directly from those declarations.
+# The originals are archived in the dataset catalogue as
+# BUNDESWAHLLEITERIN/WAHLBEZIRKE (~/code/infra/datasets).
+id = "wahlen_bundeswahlleiterin"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Ergebnisse nach Wahlbezirken – Bundestags- und Europawahlen"
+publisher = "Die Bundeswahlleiterin"
+address = "https://www.bundeswahlleiterin.de"
+terms = "Reproduction and distribution permitted with source attribution (imprint of Die Bundeswahlleiterin)."
+
+[manual_check]
+month = 10
+reason = "Federal and European polling-district ZIP archives appear at unpredictable JCR asset URLs after each election; archive new files in BUNDESWAHLLEITERIN/WAHLBEZIRKE and add one [[election]] / [[election.source]] entry in packages/wahlen/src/wahlen/data/catalogue/country/elections_{federal,european}.toml."
+
+[ingest]
+file = "packages/wahlen/src/wahlen/data/catalogue/country/elections_federal.toml"
+entry = "[[election]] / [[election.source]] (or elections_european.toml for European elections)"
+catalogue = "BUNDESWAHLLEITERIN/WAHLBEZIRKE"
+
+[load]
+# Loaded before wahlen_sh (order 100) so primary federal/European readings are
+# already in PostgreSQL when wahlen-sh.de second sources are cross-checked.
+archive = "bundeswahlleiterin"
+order = 80

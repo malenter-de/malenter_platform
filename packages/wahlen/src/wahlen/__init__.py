@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from wahlen.answers import (
+    DEFAULT_SPEC_PATH,
     PreparedWahlenData,
+    build_frozen_answers,
     get_coming_elections,
     get_council,
     get_direct_votes,
@@ -50,20 +52,25 @@ from wahlen.findings import (
     turnout_of_100,
 )
 from wahlen.freeze import (
-    DEFAULT_SPEC_PATH,
-    SourceHashMismatchError,
-    build_frozen_answers,
     freeze_instance,
     freeze_prepared_data,
-    read_verified_election_source,
 )
+from wahlen.instance import check_records_freshness, known_source_formats
 from wahlen.load import (
     ElectionLoadResult,
     load_election_file,
     load_election_files,
     load_election_input,
 )
-from wahlen.model import SeatGroupRow, SeatsRow, compute_majority
+from wahlen.model import (
+    ELECTION_NOTE_KINDS,
+    AreaKeyNotFoundError,
+    ElectionNote,
+    ElectionNoteKind,
+    SeatGroupRow,
+    SeatsRow,
+    compute_majority,
+)
 from wahlen.parties import (
     PartyAlliance,
     PartyIdentity,
@@ -90,15 +97,13 @@ from wahlen.places import (
 )
 from wahlen.reader import (
     read_election_file_sandboxed,
-    read_federal_zip_sandboxed,
-    total_federal_zip_sandboxed,
+    total_election_file_sandboxed,
 )
 from wahlen.records import (
     ComingConfig,
     ComingElection,
     RecordFinding,
     RecordValidationError,
-    check_records_freshness,
     find_stale_or_past_records,
     is_coming_past,
     load_coming_config,
@@ -119,6 +124,10 @@ from wahlen.references import (
     parse_official_totals,
     parse_reference_registry,
 )
+from wahlen.verified_sources import (
+    SourceHashMismatchError,
+    read_verified_election_source,
+)
 from wahlen.votes import (
     DirectVote,
     DirectVoteOption,
@@ -134,8 +143,10 @@ from wahlen.votes import (
 
 __all__ = [
     "DEFAULT_SPEC_PATH",
+    "ELECTION_NOTE_KINDS",
     "ONE_VOTE_MATTERS_VALID_LIMIT",
     "AcceptedCheck",
+    "AreaKeyNotFoundError",
     "CheckFailureError",
     "CheckResult",
     "ComingConfig",
@@ -151,6 +162,8 @@ __all__ = [
     "DirectVotesConfig",
     "EarlierCouncil",
     "ElectionLoadResult",
+    "ElectionNote",
+    "ElectionNoteKind",
     "ElectionPlaceResolution",
     "ElsewhereLink",
     "OfficialExpectedTotal",
@@ -203,6 +216,7 @@ __all__ = [
     "get_place",
     "get_turnout_history",
     "is_coming_past",
+    "known_source_formats",
     "list_election_areas",
     "list_places",
     "load_coming_config",
@@ -227,13 +241,12 @@ __all__ = [
     "read_checks_from_db",
     "read_election_file_sandboxed",
     "read_election_inputs_from_db",
-    "read_federal_zip_sandboxed",
     "read_load_as_election_input",
     "read_verified_election_source",
     "resolve_election_places",
     "round_whole_percent",
     "run_election_checks",
-    "total_federal_zip_sandboxed",
+    "total_election_file_sandboxed",
     "turnout_of_100",
     "validate_council_seats_against_elections",
     "validate_votes_against_gaps",

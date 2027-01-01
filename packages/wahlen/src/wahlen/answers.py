@@ -16,6 +16,7 @@ Implements all ten frozen operations without touching a database:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from election_files import ContestKind, ElectionKind
@@ -28,7 +29,12 @@ from wahlen.answers_series import (
     build_turnout_history_payload,
     to_series_slice,
 )
-from wahlen.contest_continuations import contest_map_for_kind, resolve_prev_contest
+from wahlen.contest_continuations import (
+    ballot_break_reason,
+    chronological_transition_notes,
+    contest_map_for_election,
+    resolve_prev_contest,
+)
 from wahlen.findings import compute_places_findings
 from wahlen.math_rules import (
     REASON_COUNTED_WITH_OTHER,
@@ -148,10 +154,42 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
     names_persons = is_person_election(pe.election.kind)
 
     def _prev_res_for(ck: ContestKind) -> AggContest | None:
-        return resolve_prev_contest(prev_res, ck, pe.election.kind, data.active_continuations)
+        return resolve_prev_contest(
+            prev_res,
+            ck,
+            pe.election.kind,
+            data.active_continuations,
+            prev_slug=prev_slug,
+            curr_slug=pe.election.slug,
+            ballot_breaks=data.ballot_breaks,
+        )
 
     def _prev_bb_for(ck: ContestKind) -> AggContest | None:
-        return resolve_prev_contest(prev_bb, ck, pe.election.kind, data.active_continuations)
+        return resolve_prev_contest(
+            prev_bb,
+            ck,
+            pe.election.kind,
+            data.active_continuations,
+            prev_slug=prev_slug,
+            curr_slug=pe.election.slug,
+            ballot_breaks=data.ballot_breaks,
+        )
+
+    def _missing_prev_refusal(ck: ContestKind, *, place_level: bool) -> Any:
+        if prev_el is None:
+            return None
+        g = gap_covering(
+            data.gaps,
+            pe.election.kind,
+            prev_el.election.election_date,
+            place_level=place_level,
+            contest=ck,
+        )
+        if g is not None:
+            return g.note
+        return ballot_break_reason(
+            pe.election.kind, prev_el.election.slug, pe.election.slug, ck, data.ballot_breaks
+        )
 
     result_out = [
         _serialize_contest(
@@ -178,21 +216,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     contest=agg.contest.kind,
                 )
                 if prev_el is not None and prev_c is not None
-                else (
-                    g.note
-                    if prev_el is not None
-                    and (
-                        g := gap_covering(
-                            data.gaps,
-                            pe.election.kind,
-                            prev_el.election.election_date,
-                            place_level=False,
-                            contest=agg.contest.kind,
-                        )
-                    )
-                    is not None
-                    else None
-                )
+                else _missing_prev_refusal(agg.contest.kind, place_level=False)
             ),
             missing_prev_reason=REASON_FIRST_ELECTION,
             include_against=True,
@@ -233,21 +257,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                     )
                 )
                 is not None
-                else (
-                    g.note
-                    if prev_el is not None
-                    and (
-                        g := gap_covering(
-                            data.gaps,
-                            pe.election.kind,
-                            prev_el.election.election_date,
-                            place_level=True,
-                            contest=agg.contest.kind,
-                        )
-                    )
-                    is not None
-                    else None
-                )
+                else _missing_prev_refusal(agg.contest.kind, place_level=True)
             ),
             missing_prev_reason=REASON_FIRST_ELECTION,
             include_against=True,
@@ -303,6 +313,9 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                                 agg.contest.kind,
                                 pe.election.kind,
                                 data.active_continuations,
+                                prev_slug=eff_prev_slug,
+                                curr_slug=pe.election.slug,
+                                ballot_breaks=data.ballot_breaks,
                             )
                         ),
                         refusal=(
@@ -331,19 +344,8 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                             )
                             if prev_el is not None and prev_pp is not None and prev_p_c is not None
                             else (
-                                g.note
-                                if prev_el is not None
-                                and prev_pp is not None
-                                and (
-                                    g := gap_covering(
-                                        data.gaps,
-                                        pe.election.kind,
-                                        prev_el.election.election_date,
-                                        place_level=True,
-                                        contest=agg.contest.kind,
-                                    )
-                                )
-                                is not None
+                                _missing_prev_refusal(agg.contest.kind, place_level=True)
+                                if prev_el is not None and prev_pp is not None
                                 else None
                             )
                         ),
@@ -411,7 +413,19 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
         "checks": [chk.to_dict() for chk in pe.checks],
         "sources": _dedup_sources([pe]),
     }
-    payload["places_findings"] = compute_places_findings(payload)
+    place_refusals = {
+        pp.place.slug: refusal
+        for pp in pe.places
+        if (
+            refusal := pp.extra_refusal
+            or (REASON_COUNTED_WITH_OTHER if pp.counted_with_other else None)
+        )
+        is not None
+    }
+    payload["places_findings"] = compute_places_findings(
+        payload,
+        place_refusals=place_refusals or None,
+    )
     if pe.reader_notes:
         payload["notes"] = [note.to_dict() for note in pe.reader_notes]
     return payload
@@ -422,7 +436,12 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
     area = data.require_area(ars)
     of_kind = _elections_of_kind(data, kind)
     all_dates = [pe.election.election_date for pe in of_kind]
-    cmap = contest_map_for_kind(kind, data.active_continuations)
+    cmaps_by_slug = {
+        pe.election.slug: contest_map_for_election(
+            kind, pe.election.slug, data.active_continuations
+        )
+        for pe in of_kind
+    }
     slices = [
         to_series_slice(
             pe,
@@ -431,14 +450,15 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
             counted_with_other=pe.anomalies.counted_with_other_global,
             joint_postal=pe.anomalies.has_joint_postal,
             extra_refusal=pe.anomalies.municipality_extra_refusal(),
-            contest_map=cmap,
+            contest_map=cmaps_by_slug[pe.election.slug],
         )
         for pe in of_kind
         if pe.result_contests
     ]
     kind_gaps = [g for g in data.gaps if g.kind == kind]
     tr = data.active_continuations.get(kind)
-    hist_notes = (tr.reader_note(),) if tr is not None else ()
+    brks = data.ballot_breaks.get(kind, ())
+    hist_notes = chronological_transition_notes(tr, brks)
     return build_history_payload(
         release_dict=data.release.to_dict(),
         area_dict_val=area_dict(area.ars, area.name),
@@ -453,8 +473,9 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
         build_ref_series=build_reference_series,
         collect_ref_areas=collect_reference_areas,
         party_registry=data.party_registry,
-        contest_map=cmap,
+        contest_map_by_slug=cmaps_by_slug,
         notes=hist_notes,
+        ballot_breaks=brks,
     )
 
 
@@ -510,8 +531,90 @@ def get_direct_votes(
     return build_direct_votes(data, ars, votes)
 
 
+DEFAULT_SPEC_PATH = Path("spec/api/wahlen.openapi.yaml")
+PRUNE_SUBDIR = Path("v1/elections")
+
+
+def build_frozen_answers(
+    data: PreparedWahlenData,
+    *,
+    votes: DirectVotesConfig | None = None,
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """Build every frozen answer tuple ``(operation_id, address, payload)``."""
+    ars = data.area.ars
+    place_list = list_places(data, ars)
+    answers: list[tuple[str, str, dict[str, Any]]] = [
+        ("listElectionAreas", "/v1/elections", list_election_areas(data)),
+        ("getElections", f"/v1/elections/{ars}", get_elections(data, ars)),
+        ("getTurnoutHistory", f"/v1/elections/{ars}/turnout", get_turnout_history(data, ars)),
+        ("listPlaces", f"/v1/elections/{ars}/places", place_list),
+    ]
+
+    for pe in data.elections:
+        slug = pe.election.slug
+        answers.append(
+            (
+                "getElection",
+                f"/v1/elections/{ars}/elections/{slug}",
+                get_election(data, ars, slug),
+            )
+        )
+
+    kinds_present = sorted({pe.election.kind for pe in data.elections})
+    for kind in kinds_present:
+        answers.append(
+            (
+                "getHistory",
+                f"/v1/elections/{ars}/history/{kind}",
+                get_history(data, ars, kind),
+            )
+        )
+
+    for place_entry in place_list["places"]:
+        p_slug = str(place_entry["slug"])
+        answers.append(
+            (
+                "getPlace",
+                f"/v1/elections/{ars}/places/{p_slug}",
+                get_place(data, ars, p_slug),
+            )
+        )
+
+    if data.coming is not None:
+        answers.append(
+            (
+                "getComingElections",
+                f"/v1/elections/{ars}/coming",
+                get_coming_elections(data, ars),
+            )
+        )
+
+    if data.council is not None:
+        answers.append(
+            (
+                "getCouncil",
+                f"/v1/elections/{ars}/council",
+                get_council(data, ars),
+            )
+        )
+
+    if votes is not None:
+        answers.append(
+            (
+                "getDirectVotes",
+                f"/v1/elections/{ars}/direct-votes",
+                get_direct_votes(data, ars, votes),
+            )
+        )
+
+    return answers
+
+
 __all__ = [
+    "DEFAULT_SPEC_PATH",
+    "PRUNE_SUBDIR",
     "PreparedWahlenData",
+    "build_frozen_answers",
     "get_coming_elections",
     "get_council",
     "get_direct_votes",

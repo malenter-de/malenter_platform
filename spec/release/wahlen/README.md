@@ -23,7 +23,16 @@ wahlen/<release>/                    <release> is core.release.label, e.g. 2026-
   checks.csv                         published.wahlen_check of this release, without release_id
   reference_turnout.csv              published.wahlen_reference_turnout of this release, without release_id
   references.csv                     published.wahlen_reference of this release, without release_id
-  datapackage.json                   a Frictionless Data Package describing all fourteen CSV files,
+  direct_votes.csv                   published.wahlen_direct_vote of this release, without release_id
+  direct_vote_options.csv            published.wahlen_direct_vote_option of this release, without release_id
+  direct_vote_results.csv            published.wahlen_direct_vote_result of this release, without release_id
+  direct_vote_counts.csv             published.wahlen_direct_vote_count of this release, without release_id
+  direct_vote_rules.csv              published.wahlen_direct_vote_rule of this release, without release_id
+  council_earlier.csv                published.wahlen_council_earlier of this release, without release_id
+  council_changes.csv                published.wahlen_council_change of this release, without release_id
+  council_elsewhere.csv              published.wahlen_council_elsewhere of this release, without release_id
+  election_notes.csv                 published.wahlen_election_note of this release, without release_id
+  datapackage.json                   a Frictionless Data Package describing all twenty-three CSV files,
                                      field descriptions, units and codes from spec/tables/
   api/                               the frozen read-API answers of spec/api/wahlen.openapi.yaml,
                                      one JSON file per address, matching file-based freeze byte for byte
@@ -55,12 +64,19 @@ wahlen/<release>/                    <release> is core.release.label, e.g. 2026-
   (`zstd`), with exact types mapped from `spec/tables/published.wahlen_turnout.yaml`
   and `spec/tables/published.wahlen_vote.yaml`, matching `turnout.csv` and
   `votes.csv` row by row and cell by cell.
-- **Instance records published with the release:** `dates.csv`, `council.csv`
-  and `gaps.csv` have no tables of their own in internal schema `wahlen`; they
-  are read from the instance's checked records (`coming.toml`, `council.toml`,
-  `gaps.toml`) at release time, verified against elections and gaps, and
-  written into `published.wahlen_{date,council,gap}` and the release folder.
-  `dates.csv` omits coming elections already due on or before the release date.
+- **Instance records published with the release:** `dates.csv`, `council.csv`,
+  `council_changes.csv`, `council_elsewhere.csv`, `gaps.csv`,
+  `direct_votes.csv`, `direct_vote_options.csv`, `direct_vote_results.csv`,
+  `direct_vote_counts.csv` and `direct_vote_rules.csv` have no tables of their
+  own in internal schema `wahlen`; they are read from the instance's checked
+  records (`coming.toml`, `council.toml`, `gaps.toml`, `votes.toml`) at release
+  time, verified against elections and gaps, and written into
+  `published.wahlen_*` and the release folder. `council_earlier.csv` merges
+  earlier council terms declared in `council.toml` with seat allocations from
+  loaded earlier municipal council elections (primary or agreeing second
+  source). An instance without one of those optional files releases empty tables
+  and header-only CSV files. `dates.csv` omits coming elections already due on
+  or before the release date.
 - **Personal data:** `council.csv` holds public office data only — sitting
   members' names, groups, public roles, notice dates and official links, never
   an address, telephone number, e-mail address or birth year. In `options.csv`,
@@ -100,6 +116,10 @@ One row per election. Key: `(ars, slug)`. Order: `(ars, election_date, round, sl
 | `primary_source_id` | `text` | — | Primary source identifier matching `sources.csv`. |
 | `note_de` | `text` | — | Optional German reader note; empty when none applies. |
 | `note_en` | `text` | — | Optional English reader note; empty when none applies. |
+| `places_unresolved_reason_de` | `text` | — | German reason why polling districts cannot be assigned to places; empty when resolved, no districts exist, or in database rows written before migration `0046`. |
+| `places_unresolved_reason_en` | `text` | — | English reason why polling districts cannot be assigned to places; empty when resolved, no districts exist, or in database rows written before migration `0046`. |
+| `references_reason_de` | `text` | — | German explanation why no larger-area reference result is shown; empty when references exist or in database rows written before migration `0046`. |
+| `references_reason_en` | `text` | — | English explanation why no larger-area reference result is shown; empty when references exist or in database rows written before migration `0046`. |
 
 ### `options.csv` ([`published.wahlen_option.yaml`](../../tables/published.wahlen_option.yaml))
 
@@ -154,7 +174,7 @@ One row per counted unit of an election. Key: `(ars, election_slug, unit_key)`. 
 | `number` | `text` | — | Unit number as printed; empty for a municipality part or a printed total without a number. |
 | `printed_name` | `text` | — | Unit name or polling room as printed; empty when unstated. |
 | `place_slug` | `text` | — | Place slug matching `places.csv`; empty for postal units, municipality parts, totals or unresolved elections. |
-| `place_comparable` | `boolean` | — | Whether the place assignment is comparable with the preceding election; empty when `place_slug` is empty. |
+| `place_comparable` | `boolean` | — | Whether the place assignment is comparable with the preceding election; empty when `place_slug` is empty. Covers changed boundaries only; other reasons for a break stand in the place's answer. |
 | `place_break_reason_de` | `text` | — | German break reason when not comparable; empty when comparable or `place_slug` is empty. |
 | `place_break_reason_en` | `text` | — | English break reason when not comparable; empty when comparable or `place_slug` is empty. |
 | `place_evidence_de` | `text` | — | German evidence for the place assignment; empty when `place_slug` is empty. |
@@ -203,7 +223,7 @@ One row per unit, contest and option. Key: `(ars, election_slug, unit_key, conte
 ### `seats.csv` ([`published.wahlen_seat.yaml`](../../tables/published.wahlen_seat.yaml))
 
 One row per election, contest and option carrying seats. Key: `(ars, election_slug, contest_kind, contest_position, option_position)`. Order: same as key.
-Rows come from the election's own result file when it prints a seat table, or from the instance's checked `council.toml` (`[[election_group]]`, unchanged `[[group]]`, or `[[earlier]]`) when a municipal election file prints votes without seats; release stops if any council group matches no active ballot option.
+Rows come from the election's own result file (or an agreeing second source when every seat group maps to a single active ballot option — a second-source seat table containing a pooled sum group such as `Wählergruppen` is not written to `seats.csv` so no partial total is emitted; those seats appear in `council_earlier.csv` only for a term before the current council of an instance with `council.toml`, and otherwise only in the frozen JSON answer `api/v1/elections/<ars>/elections/<slug>.json`), or from the instance's checked `council.toml` (`[[election_group]]`, unchanged `[[group]]`, or `[[earlier]]`) when a municipal election file prints votes without seats; release stops if a `council.toml` group matches no active ballot option.
 
 | Column | Type | Unit | Meaning (empty = null) |
 |---|---|---|---|
@@ -212,13 +232,14 @@ Rows come from the election's own result file when it prints a seat table, or fr
 | `contest_kind` | `text` | — | Contest kind carrying the seat allocation. |
 | `contest_position` | `smallint` | `position` | 1-based contest position on the ballot. |
 | `option_position` | `smallint` | `position` | 1-based option position matching `options.csv`. |
-| `unit_key` | `text` | — | Unit key whose contest printed the seat table; empty for seats-only readings without units or for rows backfilled from `council.toml`. |
+| `unit_key` | `text` | — | Unit key whose contest printed the seat table; empty for seats-only readings without units or for rows supplied by an agreeing second source or `council.toml`. |
 | `regular_seats` | `smallint` | `seat` | Regular statutory seats as printed; empty when unstated. |
 | `awarded_seats` | `smallint` | `seat` | Total seats awarded as printed; empty when unstated. |
 | `seats` | `smallint` | `seat` | Total seats won by this option; empty when the source prints only sub-counts such as women/men. |
 | `direct_seats` | `smallint` | `seat` | Direct ward seats won by this option; empty when unstated. |
 | `women` | `smallint` | `seat` | Seats held by women as printed; empty when unstated. |
 | `men` | `smallint` | `seat` | Seats held by men as printed; empty when unstated. |
+| `source_url` | `text` | — | Official election notice or council URL when seats were backfilled from `council.toml`; empty when seats came from an election result file (primary or agreeing second source) or in database rows written before migration `0046`. |
 
 ### `gaps.csv` ([`published.wahlen_gap.yaml`](../../tables/published.wahlen_gap.yaml))
 
@@ -234,6 +255,7 @@ One row per documented gap from `gaps.toml`. Key: `(ars, position)`. Order: `(ar
 | `missing` | `text` | — | What is missing (`everything`, `votes`, `districts`, `places`). |
 | `note_de` | `text` | — | German explanation of what is known, what is missing and who was asked. |
 | `note_en` | `text` | — | English explanation of what is known, what is missing and who was asked. |
+| `contest` | `text` | — | Contest affected by this gap (`first_vote`, `second_vote`, `single`, `question`); empty when the gap applies to all contests or in database rows written before migration `0046`. |
 
 ### `dates.csv` ([`published.wahlen_date.yaml`](../../tables/published.wahlen_date.yaml))
 
@@ -279,7 +301,7 @@ One row per sitting seat from `council.toml`. Key: `(ars, seat_position)`. Order
 
 ### `sources.csv` ([`published.wahlen_source.yaml`](../../tables/published.wahlen_source.yaml))
 
-One row per file read into the release. Key: `(ars, election_slug, source_id)`. Order: `(ars, election_slug, role_order, source_id)` with `primary` before `second_source`.
+One row per file read into the release. Key: `(ars, election_slug, source_id)`. Order: `(ars, election_slug, role_order, source_id)` with `primary` before `second_source` before `reference`.
 
 | Column | Type | Unit | Meaning (empty = null) |
 |---|---|---|---|
@@ -287,7 +309,7 @@ One row per file read into the release. Key: `(ars, election_slug, source_id)`. 
 | `election_slug` | `text` | — | Election slug matching `elections.csv`. |
 | `source_id` | `text` | — | Stable per-file source identifier from the instance declaration. |
 | `core_source_id` | `text` | — | Publisher source identifier matching `published.source.source_id`. |
-| `role` | `text` | — | `primary` or `second_source`. |
+| `role` | `text` | — | `primary`, `second_source`, or `reference`. |
 | `publisher` | `text` | — | Name of the official publisher or returning officer. |
 | `title` | `text` | — | Title of the official file read. |
 | `official_url` | `text` | — | Publisher's own address of the file read. |
@@ -298,6 +320,8 @@ One row per file read into the release. Key: `(ars, election_slug, source_id)`. 
 | `result_status` | `text` | — | Result status reported by this reading (`preliminary`, `final`, `corrected`, `unstated`). |
 | `reader` | `text` | — | Reader name and version that produced this reading. |
 | `load_version` | `integer` | `version` | Monotonic load version number from `wahlen.load`. |
+| `note_de` | `text` | — | Optional German provenance note on this source file; empty when none applies or in database rows written before migration `0046`. |
+| `note_en` | `text` | — | Optional English provenance note on this source file; empty when none applies or in database rows written before migration `0046`. |
 
 ### `checks.csv` ([`published.wahlen_check.yaml`](../../tables/published.wahlen_check.yaml))
 
@@ -342,6 +366,8 @@ when no district omitted a count). Key: `(area_key, election_slug, contest_kind,
 | `valid` | `integer` | `vote` | Valid ballots or votes; empty when omitted in any district. |
 | `source_id` | `text` | — | Source identifier matching `sources.csv`. |
 | `sha256` | `char(64)` | — | SHA-256 hex digest of the source file summed. |
+| `reason_de` | `text` | — | Optional German note explaining an alliance sum or comparability caveat for this reference area; empty when none applies or in database rows written before migration `0046`. |
+| `reason_en` | `text` | — | Optional English note explaining an alliance sum or comparability caveat for this reference area; empty when none applies or in database rows written before migration `0046`. |
 
 ### `references.csv` ([`published.wahlen_reference.yaml`](../../tables/published.wahlen_reference.yaml))
 
@@ -361,6 +387,157 @@ resolved option or alliance (long form, alliances summed once). Key: `(area_key,
 | `printed_short` | `text` | — | Short name of the party or alliance as printed (for example `CDU/CSU`). |
 | `votes` | `integer` | `vote` | Total votes across the reference area on this basis; empty when omitted in any district. |
 
+### `direct_votes.csv` ([`published.wahlen_direct_vote.yaml`](../../tables/published.wahlen_direct_vote.yaml))
+
+One row per municipal or state referendum or inadmissible petition from `votes.toml`. Key: `(ars, position)`. Order: `(ars, position)` (referendums newest first, then petitions newest first, matching `direct-votes.json`). Empty with header when an instance has no `votes.toml`.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `position` | `integer` | `position` | 1-based deterministic order matching `direct-votes.json`. |
+| `kind` | `text` | — | `municipal_referendum`, `state_referendum` or `petition`. |
+| `scope` | `text` | — | `municipality` or `state` for referendums; empty for petitions. |
+| `year` | `smallint` | `year` | Calendar year of the referendum or petition decision. |
+| `vote_date` | `date` | — | Calendar day of the referendum or petition decision; empty for a petition with year only. |
+| `title_de` | `text` | — | German title. |
+| `title_en` | `text` | — | English title. |
+| `question_note_de` | `text` | — | One-sentence German summary of what the vote was about; empty for petitions. |
+| `question_note_en` | `text` | — | One-sentence English summary of what the vote was about; empty for petitions. |
+| `outcome` | `text` | — | Outcome or status (`accepted`, `rejected`, `quorum_missed`, `unknown`, `inadmissible`). |
+| `note_de` | `text` | — | Optional German explanatory note; empty when none applies. |
+| `note_en` | `text` | — | Optional English explanatory note; empty when none applies. |
+| `source_url` | `text` | — | Official source page URL; empty when no official source exists. |
+| `source_title_de` | `text` | — | German title of the official source; empty when `source_url` is empty. |
+| `source_title_en` | `text` | — | English title of the official source; empty when `source_url` is empty. |
+| `checked_on` | `date` | — | Calendar day a person last checked `source_url`; empty when omitted on a petition. |
+
+### `direct_vote_options.csv` ([`published.wahlen_direct_vote_option.yaml`](../../tables/published.wahlen_direct_vote_option.yaml))
+
+One row per selectable ballot choice of a direct vote. Key: `(ars, direct_vote_position, option_position)`. Order: same as key.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `direct_vote_position` | `integer` | `position` | Position matching `direct_votes.csv`. |
+| `option_position` | `smallint` | `position` | 1-based printed order of the choice on the ballot. |
+| `name_de` | `text` | — | German label of the choice. |
+| `name_en` | `text` | — | English label of the choice. |
+| `text_de` | `text` | — | German wording or explanation of the choice. |
+| `text_en` | `text` | — | English wording or explanation of the choice. |
+
+### `direct_vote_results.csv` ([`published.wahlen_direct_vote_result.yaml`](../../tables/published.wahlen_direct_vote_result.yaml))
+
+One row per counted area of a direct vote (turnout figures and area-level source). County or state figures belong to that named area, never to the municipality. Key: `(ars, direct_vote_position, result_position)`. Order: same as key.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `direct_vote_position` | `integer` | `position` | Position matching `direct_votes.csv`. |
+| `result_position` | `smallint` | `position` | 1-based order of the counted area within this direct vote. |
+| `area_level` | `text` | — | Administrative level of the counted area (`municipality`, `county`, `state`). |
+| `area_name_de` | `text` | — | German name of the counted area. |
+| `area_name_en` | `text` | — | English name of the counted area. |
+| `entitled` | `integer` | `person` | Entitled voters as printed; empty when unstated. |
+| `voters` | `integer` | `person` | Voters as printed; empty when unstated. |
+| `invalid` | `integer` | `ballot` | Invalid ballots as printed; empty when unstated. |
+| `valid` | `integer` | `vote` | Valid ballots as printed; empty when unstated. |
+| `source_url` | `text` | — | Official publication URL for this area's figures. |
+| `source_title_de` | `text` | — | German title of the official publication. |
+| `source_title_en` | `text` | — | English title of the official publication. |
+| `source_ref` | `text` | — | Exact page or table reference in the official publication. |
+
+### `direct_vote_counts.csv` ([`published.wahlen_direct_vote_count.yaml`](../../tables/published.wahlen_direct_vote_count.yaml))
+
+One row per ballot option inside one counted area result of a direct vote. Key: `(ars, direct_vote_position, result_position, option_position)`. Order: same as key.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `direct_vote_position` | `integer` | `position` | Position matching `direct_votes.csv`. |
+| `result_position` | `smallint` | `position` | Area result position matching `direct_vote_results.csv`. |
+| `option_position` | `smallint` | `position` | Option position matching `direct_vote_options.csv`. |
+| `votes` | `integer` | `vote` | Votes as printed for this option in this area; empty when unstated. |
+
+### `direct_vote_rules.csv` ([`published.wahlen_direct_vote_rule.yaml`](../../tables/published.wahlen_direct_vote_rule.yaml))
+
+One row per procedural step explaining how a municipal or state referendum comes about. Key: `(ars, rule_position, step_position)`. Order: same as key.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `rule_position` | `smallint` | `position` | 1-based order of the rule in `votes.toml`. |
+| `step_position` | `smallint` | `position` | 1-based order of the step within the rule. |
+| `level` | `text` | — | Administrative level governed by the rule (`municipality`, `state`). |
+| `title_de` | `text` | — | German heading of the rule. |
+| `title_en` | `text` | — | English heading of the rule. |
+| `step_de` | `text` | — | German text of this procedural step. |
+| `step_en` | `text` | — | English text of this procedural step. |
+| `source_url` | `text` | — | Official page or statute explaining the procedure. |
+| `source_title_de` | `text` | — | German title of the official source. |
+| `source_title_en` | `text` | — | English title of the official source. |
+| `as_of` | `date` | — | Date stated by the official source itself. |
+| `checked_on` | `date` | — | Calendar day a person last checked `source_url`. |
+
+### `council_earlier.csv` ([`published.wahlen_council_earlier.yaml`](../../tables/published.wahlen_council_earlier.yaml))
+
+One row per political group in each earlier municipal council term shown in `council.json` (`earlier[]`), merging seat allocations from loaded earlier municipal council elections (primary or agreeing second source) with terms declared only in `council.toml`. Key: `(ars, election_slug, group_position)`. Order: newest election first, then `election_slug`, then `group_position`.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `election_slug` | `text` | — | Election slug of the earlier municipal council term. |
+| `election_date` | `date` | — | Calendar day of that municipal council election. |
+| `group_position` | `smallint` | `position` | 1-based display order of the group within that council term. |
+| `regular_seats` | `smallint` | `seat` | Regular statutory seats of the council as printed; empty when unstated. |
+| `total_seats` | `smallint` | `seat` | Total seats awarded in that council term. |
+| `group_name` | `text` | — | Political group name as printed or recorded. |
+| `party_key` | `text` | — | Stable party or voter-group key; empty for unseparated sum groups. |
+| `seats` | `smallint` | `seat` | Total seats won by this group. |
+| `direct_seats` | `smallint` | `seat` | Direct ward seats won by this group; empty when unstated. |
+| `women` | `smallint` | `seat` | Seats held by women as printed; empty when unstated. |
+| `men` | `smallint` | `seat` | Seats held by men as printed; empty when unstated. |
+| `source_url` | `text` | — | Official election notice or result publication URL backing this council term. |
+
+### `council_changes.csv` ([`published.wahlen_council_change.yaml`](../../tables/published.wahlen_council_change.yaml))
+
+One row per seat change since the current municipal council election from `council.toml`. Never names a former member or a departure reason. Key: `(ars, position)`. Order: `(ars, position)` matching `council.json` (`changes[]`).
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `position` | `smallint` | `position` | 1-based order matching `council.json` (`changes[]`). |
+| `election_slug` | `text` | — | Election slug of the current council term. |
+| `change_date` | `date` | — | Official notice date of the seat change; empty when no notice is at hand. |
+| `group_name` | `text` | — | Political group whose seat changed hands. |
+| `source_url` | `text` | — | Official notice URL backing `change_date`; empty when `change_date` is empty. |
+| `note_de` | `text` | — | Optional German note; empty when none applies. |
+| `note_en` | `text` | — | Optional English note; empty when none applies. |
+
+### `council_elsewhere.csv` ([`published.wahlen_council_elsewhere.yaml`](../../tables/published.wahlen_council_elsewhere.yaml))
+
+One row per official seat-distribution link for another level of representation from `council.toml`. Key: `(ars, level)`. Order: `(ars, level_order)` (`district`, `state`, `federal`, `european`).
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `level` | `text` | — | Level of representation (`district`, `state`, `federal`, `european`). |
+| `title_de` | `text` | — | German name of the body. |
+| `title_en` | `text` | — | English name of the body. |
+| `url` | `text` | — | Official page URL showing the body's seat distribution. |
+
+### `election_notes.csv` ([`published.wahlen_election_note.yaml`](../../tables/published.wahlen_election_note.yaml))
+
+One row per reader-facing bilingual note shown on an election answer (`ElectionDetail.notes[]`). Key: `(ars, election_slug, position)`. Order: same as key.
+
+| Column | Type | Unit | Meaning (empty = null) |
+|---|---|---|---|
+| `ars` | `char(12)` | — | The municipality's 12-digit regional key. |
+| `election_slug` | `text` | — | Election slug matching `elections.csv`. |
+| `position` | `smallint` | `position` | 1-based order of the note matching `ElectionDetail.notes[]`. |
+| `note_de` | `text` | — | German text of the reader-facing note. |
+| `note_en` | `text` | — | English text of the reader-facing note. |
+| `kind` | `text` | — | Kind of note matching `ElectionDetail.notes[].kind` (`reading`, `valid_votes_summed`, `provenance`); empty (`null`) in database rows written before migration `0050`. |
+
 ## Deploy archive (`wahlen-release.tar.gz`)
 
 `just wahlen-release <folder>` packs a release folder into a deterministic
@@ -368,7 +545,7 @@ resolved option or alliance (long form, alliances summed once). Key: `(area_key,
 
 - `api/v1/...` — the validated frozen read-API JSON answers;
 - `daten/...` — `manifest.json` and every open release file listed in it (the
-  fourteen CSVs, `turnout.parquet`, `votes.parquet`, `datapackage.json`,
+  twenty-three CSVs, `turnout.parquet`, `votes.parquet`, `datapackage.json`,
   `LICENSE.txt`);
 - `SHA256SUMS` — sorted `<sha256>  <path>` lines covering every `api/v1/...`
   and `daten/...` member.

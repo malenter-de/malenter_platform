@@ -35,6 +35,7 @@ from election_files.reading import (
     ReadingNote,
     ResultStatus,
     Unit,
+    format_reader,
 )
 from election_files.zip_io import (
     DEFAULT_MAX_MEMBER_BYTES,
@@ -52,6 +53,8 @@ _WHITESPACE_RE = re.compile(r"\s+")
 
 def _classify_zip_members(
     archive: zipfile.ZipFile,
+    *,
+    filename: str = "",
 ) -> tuple[str | None, str | None, str | None, str | None, str | None]:
     leitband: str | None = None
     hinweise: str | None = None
@@ -99,7 +102,8 @@ def _classify_zip_members(
             f"{first_member or second_member!r}"
         )
     if first_member is None and second_member is None and single_member is None:
-        raise ElectionFileError("No election result CSV member found in ZIP archive")
+        where = f"File {filename!r} does not fit format 'federal_zip': " if filename else ""
+        raise ElectionFileError(f"{where}No election result CSV member found in ZIP archive")
     return leitband, hinweise, first_member, second_member, single_member
 
 
@@ -185,6 +189,7 @@ def _parse_hinweise(
     return status, notes
 
 
+@format_reader("federal_zip")
 def read_federal_zip(
     path: Path,
     *,
@@ -210,10 +215,15 @@ def read_federal_zip(
     with archive_ctx as archive:
         try:
             leitband_name, hinweise_name, first_member, second_member, single_member = (
-                _classify_zip_members(archive)
+                _classify_zip_members(archive, filename=path.name)
             )
+        except ElectionFileError:
+            raise
         except ZIP_CORRUPT_ERRORS as exc:
-            raise ElectionFileError(f"Cannot inspect ZIP archive {path.name}: {exc}") from exc
+            raise ElectionFileError(
+                f"File {path.name!r} does not fit format 'federal_zip': "
+                f"Cannot inspect ZIP archive {path.name}: {exc}"
+            ) from exc
         leitband = LeitbandIndex()
         if leitband_name is not None:
             lb_raw = read_zip_member(archive, leitband_name, max_bytes=max_member_bytes)

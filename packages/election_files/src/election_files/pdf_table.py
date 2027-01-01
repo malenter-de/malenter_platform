@@ -60,6 +60,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnitKind,
+    format_reader,
 )
 
 _SHARE_LABEL_RE = re.compile(r"^(?:in\s*%|%)$", re.IGNORECASE)
@@ -224,6 +225,7 @@ def _build_unit(
         voters=voters,
         source_ref=row.source_ref,
         notes=notes,
+        contest="single",
     )
 
     area_refs: list[AreaRef] = []
@@ -415,6 +417,7 @@ def _collect_preamble_remarks(preamble: list[tuple[str, str]]) -> list[tuple[str
     return out
 
 
+@format_reader("pdf_table")
 def read_pdf_table(
     path: Path,
     *,
@@ -423,18 +426,7 @@ def read_pdf_table(
     publisher_url: str | None = None,
     limits: LocalReaderLimits = DEFAULT_LOCAL_LIMITS,
 ) -> Reading:
-    """Read a local election result PDF table by character position.
-
-    Args:
-        path: Path to the PDF file.
-        key: Caller-supplied regional key (mandatory; PDFs carry no ARS).
-        area_name: Optional area label for ``AreaRef`` and printed total.
-        publisher_url: Optional publisher URL for ``document.publisher_url``.
-        limits: Pre-parse and parse-time safety limits.
-
-    Returns:
-        Neutral ``Reading`` with ``area_key_source="supplied"``.
-    """
+    """Read a local election result PDF table by character position into a neutral ``Reading``."""
     filename = path.name
     supplied_key = parse_supplied_area_key(key, filename=filename)
     extracted = extract_pdf_geometry(path, limits=limits)
@@ -446,7 +438,11 @@ def read_pdf_table(
     if total_row is None:
         total_row = promote_unnumbered_sum_row(data_rows, layout.columns)
     if not data_rows and total_row is None:
-        raise refusal("empty_pdf_table", filename, "no election data rows found in PDF table")
+        raise refusal(
+            "empty_pdf_table",
+            filename,
+            f"file {filename!r} does not fit format 'pdf_table': no election data rows found in PDF table",
+        )
 
     role_to_col = {c.role: c.index for c in layout.columns if c.role != "option"}
     option_cols = [c for c in layout.columns if c.role == "option"]

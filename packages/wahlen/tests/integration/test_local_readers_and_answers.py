@@ -58,6 +58,7 @@ def test_req1_reader_and_cli_read_js_html_htm_and_pdf_through_sandbox(
 def test_local_formats_municipality_part_second_source_seats_and_mayor_freeze(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     wahlen_validator: ContractValidator,
     sandbox_worker_without_bwrap: None,
 ) -> None:
@@ -339,6 +340,7 @@ role = "second_source"
         inst,
         {"county": arch_county, "muni": arch_muni, "state": arch_state},
         out_dir,
+        catalogue_dir=empty_catalogue,
     )
 
     base = out_dir / "v1" / "elections" / ars

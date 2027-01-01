@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_2_5_1992.pdf",
+    "sha256": "0f8ede7d28a4563c3219c1ed30eb8a3da90de5f0f20a2cf0b1b0d891bcf39e7c",
+    "title": "Landtagswahl in Schleswig-Holstein am 5. April 1992 – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN",
+    "pdf_pages": [
+      54,
+      55
+    ],
+    "printed_pages": [
+      "54",
+      "55"
+    ],
+    "pdf_page_count": 121
+  },
+  "election": {
+    "kind": "state",
+    "election_date": "1992-04-05",
+    "year": 1992,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "postal": {
+      "basis": "included",
+      "pdf_page": 54,
+      "printed_page": "54",
+      "quote": "WAEHLERINNEN/WAEHLER: INSGESAMT | URNENWAHL OHNE WAHLSCHEIN | URNENWAHL MIT WAHLSCHEIN | BRIEFWAHL",
+      "reason": "Table 6 column headings (p. 54) list BRIEFWAHL directly as a sub-column inside WAEHLERINNEN/WAEHLER INSGESAMT; on Malente's row 55 028, 5437 + 2 + 590 = 6029."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "WAHLBERECHTIGTE INSGESAMT",
+          "role": "entitled"
+        },
+        {
+          "column": "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "P 17.3 LWO",
+          "role": "entitled_added"
+        },
+        {
+          "column": "WAEHLERINNEN/WAEHLER INSGESAMT",
+          "role": "voters"
+        },
+        {
+          "column": "URNENWAHL OHNE WAHLSCHEIN",
+          "role": "voters_without_card"
+        },
+        {
+          "column": "URNENWAHL MIT WAHLSCHEIN",
+          "role": "voters_ballot_box_with_card"
+        },
+        {
+          "column": "BRIEFWAHL",
+          "role": "voters_postal"
+        },
+        {
+          "column": "UNGUELTIGE STIMMEN",
+          "role": "invalid"
+        },
+        {
+          "column": "GUELTIGE STIMMEN",
+          "role": "valid"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "F.D.P.",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRUENE",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "REP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DVU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "EINZELBEWERB.",
+          "role": "option",
+          "option_kind": "candidate"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "included",
+          "pdf_pages": [
+            54,
+            55
+          ],
+          "printed_pages": [
+            "54",
+            "55"
+          ],
+          "table": "6. WAHLERGEBNISSE IN DEN GEMEINDEN",
+          "counts": {
+            "WAHLBERECHTIGTE INSGESAMT": 8261,
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": 7633,
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": 628,
+            "P 17.3 LWO": null,
+            "WAEHLERINNEN/WAEHLER INSGESAMT": 6029,
+            "URNENWAHL OHNE WAHLSCHEIN": 5437,
+            "URNENWAHL MIT WAHLSCHEIN": 2,
+            "BRIEFWAHL": 590,
+            "UNGUELTIGE STIMMEN": 65,
+            "GUELTIGE STIMMEN": 5964,
+            "SPD": 2531,
+            "CDU": 2301,
+            "F.D.P.": 375,
+            "GRUENE": 258,
+            "SSW": null,
+            "REP": 57,
+            "DVU": 442,
+            "EINZELBEWERB.": null
+          },
+          "printed_percents": {
+            "WAHLBERECHTIGTE OHNE WAHLSCHEINVERM.": "92,4",
+            "WAHLBERECHTIGTE MIT WAHLSCHEINVERM.": "7,6",
+            "WAEHLERINNEN/WAEHLER INSGESAMT": "73,0",
+            "URNENWAHL OHNE WAHLSCHEIN": "90,2",
+            "URNENWAHL MIT WAHLSCHEIN": "0,0",
+            "BRIEFWAHL": "9,8",
+            "UNGUELTIGE STIMMEN": "1,1",
+            "SPD": "42,4",
+            "CDU": "38,6",
+            "F.D.P.": "6,3",
+            "GRUENE": "4,3",
+            "REP": "1,0",
+            "DVU": "7,4"
+          },
+          "remarks": [
+            "At 400 DPI the leading digit '8' of 8261 has a faintly printed left side (easily misread as '3' by OCR); top-left and bottom-left strokes of '8' are visible and 7633 + 628 = 8261."
+          ]
+        }
+      ]
+    }
+  ],
+  "reference_tables": [
+    {
+      "area_key": "010000000000",
+      "printed_name": "Schleswig-Holstein",
+      "contest_kind": "single",
+      "contest_position": 1,
+      "postal_mode": "included",
+      "table": "1. Landesergebnis – 1.1 Wahlberechtigte, Wählerinnen/Wähler und Stimmen",
+      "pdf_pages": [
+        5
+      ],
+      "printed_pages": [
+        "5"
+      ],
+      "headings": [
+        {
+          "column": "Wahlberechtigte",
+          "role": "entitled"
+        },
+        {
+          "column": "Wählerinnen/Wähler",
+          "role": "voters"
+        },
+        {
+          "column": "Ungültige Stimmen",
+          "role": "invalid"
+        },
+        {
+          "column": "Gültige Stimmen",
+          "role": "valid"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "F.D.P.",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRÜNE",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "REP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DVU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "Einzelbewerber",
+          "role": "option",
+          "option_kind": "candidate"
+        }
+      ],
+      "counts": {
+        "Wahlberechtigte": 2091342,
+        "Wählerinnen/Wähler": 1500410,
+        "Ungültige Stimmen": 12501,
+        "Gültige Stimmen": 1487909,
+        "SPD": 687427,
+        "CDU": 503510,
+        "F.D.P.": 82963,
+        "GRÜNE": 74014,
+        "SSW": 28245,
+        "REP": 18225,
+        "DVU": 93295,
+        "Einzelbewerber": 230
+      },
+      "printed_percents": {
+        "Wählerinnen/Wähler": "71,7",
+        "Ungültige Stimmen": "0,8",
+        "Gültige Stimmen": "99,2",
+        "SPD": "46,2",
+        "CDU": "33,8",
+        "F.D.P.": "5,6",
+        "GRÜNE": "4,97",
+        "SSW": "1,9",
+        "REP": "1,2",
+        "DVU": "6,3",
+        "Einzelbewerber": "0,0"
+      },
+      "remarks": [
+        "Footnote a): GRÜNE printed unrounded as 4,97% due to the statutory 5% threshold."
+      ]
+    }
+  ]
+}

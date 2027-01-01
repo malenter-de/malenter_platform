@@ -36,16 +36,16 @@ from malenter.load import LoadError
 from malenter.release import ReleaseError
 from malenter.sandbox import SandboxError
 from wahlen.checks import CheckFailureError
-from wahlen.freeze import SourceHashMismatchError, freeze_instance
-from wahlen.instance import resolve_instance_dir
+from wahlen.freeze import freeze_instance
+from wahlen.instance import check_records_freshness, resolve_instance_dir
 from wahlen.load import load_election_files
 from wahlen.model import ReadingContradictionError
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError, PlaceConfigError
 from wahlen.reader import read_election_file_sandboxed
-from wahlen.records import check_records_freshness
 from wahlen.release import format_wahlen_release_summary
 from wahlen.release import release as release_elections
+from wahlen.verified_sources import SourceHashMismatchError
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -63,6 +63,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "file",
         type=Path,
         help="Path to the election file (.zip, .csv, .xls, .xlsx, .js, .html, .htm, or .pdf).",
+    )
+    read_p.add_argument(
+        "--format",
+        dest="source_format",
+        default=None,
+        help="Registered election_files format name (defaults to registry lookup by file kind).",
     )
     read_p.add_argument(
         "--key",
@@ -151,6 +157,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional UTC ISO-8601 timestamp (defaults deterministically from source dates).",
     )
+    freeze_p.add_argument(
+        "--catalogue",
+        type=Path,
+        default=None,
+        help="Optional shared source catalogue directory (defaults to the shipped catalogue).",
+    )
 
     records_p = sub.add_parser(
         "records",
@@ -160,6 +172,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "--instance",
         required=True,
         help="Instance directory path or bare instance name under instances/.",
+    )
+    records_p.add_argument(
+        "--catalogue",
+        type=Path,
+        default=None,
+        help="Optional shared source catalogue directory (defaults to the shipped catalogue).",
     )
     records_p.add_argument(
         "--today",
@@ -202,6 +220,12 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     load_p.add_argument(
+        "--catalogue",
+        type=Path,
+        default=None,
+        help="Optional shared source catalogue directory (defaults to the shipped catalogue).",
+    )
+    load_p.add_argument(
         "files",
         nargs="+",
         type=Path,
@@ -238,6 +262,12 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Optional path to spec/api/wahlen.openapi.yaml.",
+    )
+    release_p.add_argument(
+        "--catalogue",
+        type=Path,
+        default=None,
+        help="Optional shared source catalogue directory (defaults to the shipped catalogue).",
     )
     return parser
 
@@ -282,6 +312,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ).intake_exceptions
             reading = read_election_file_sandboxed(
                 args.file,
+                source_format=args.source_format,
                 key=args.key,
                 area_name=args.area_name,
                 companion=args.companion,
@@ -309,6 +340,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 spec_path=args.spec,
                 release_label=args.release_label,
                 released_at=args.released_at,
+                catalogue_dir=args.catalogue,
             )
             print(f"Wrote {len(written)} frozen election answer(s) to {args.out}")
             return 0
@@ -324,6 +356,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     fetched_at=args.fetched_at,
                     companion=args.companion,
                     election_source_id=args.election_source,
+                    catalogue_dir=args.catalogue,
                 )
             for res in results:
                 print(
@@ -343,13 +376,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                     out_dir=args.out,
                     note=args.note,
                     spec_path=args.spec,
+                    catalogue_dir=args.catalogue,
                 )
             print(format_wahlen_release_summary(rel_result))
             return 0
         if args.command == "records":
             instance_dir = resolve_instance_dir(args.instance)
             today = args.today if args.today is not None else datetime.now(UTC).date()
-            findings = check_records_freshness(instance_dir, today=today)
+            findings = check_records_freshness(
+                instance_dir, today=today, catalogue_dir=args.catalogue
+            )
             if findings:
                 for finding in findings:
                     print(finding.format_line())

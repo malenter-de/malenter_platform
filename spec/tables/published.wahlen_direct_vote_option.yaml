@@ -1,0 +1,35 @@
+table: published.wahlen_direct_vote_option
+description: One selectable ballot choice of a direct vote from `votes.toml`.
+primary_key: [release_id, ars, direct_vote_position, option_position]
+foreign_keys:
+  - columns: [release_id, ars, direct_vote_position]
+    references: published.wahlen_direct_vote
+    ref_columns: [release_id, ars, position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: direct_vote_position
+    type: integer
+    unit: position
+    description: Position matching `published.wahlen_direct_vote.position`.
+  - name: option_position
+    type: smallint
+    unit: position
+    description: 1-based printed order of the choice on the ballot.
+  - name: name_de
+    type: text
+    description: German label of the choice.
+  - name: name_en
+    type: text
+    description: English label of the choice.
+  - name: text_de
+    type: text
+    description: German wording or explanation of the choice.
+  - name: text_en
+    type: text
+    description: English wording or explanation of the choice.

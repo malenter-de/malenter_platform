@@ -1,12 +1,12 @@
 ---
-// Sources and data view rendered at `/daten/` and `/en/data/`.
+// Data and sources view rendered at `/daten/` and `/en/data/`.
 // Shows the release files (top three first, rest folded; clear notice + link
 // to the release when the archive holds no files), frozen read-API addresses
 // with a worked example, OpenAPI and llms.txt links, version/date, and citation.
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
 import type { DataGuideModel } from "../lib/data-models.ts";
-import { dataPath, homePath, llmsPath, methodPath, OPENAPI_PATH } from "../lib/pages.ts";
+import { dataPath, homePath, methodPath } from "../lib/pages.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import LicenceLink from "../shared/LicenceLink.astro";
 import type { Locale } from "../shared/locales.ts";
@@ -126,9 +126,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 						rel="noopener noreferrer external"
 						data-release-archive-link
 					>
-						{fill(d.downloadsEmptyReleaseLink, { tag: model.releaseTag, host: model.githubHost })}
+						{fill(d.downloadsEmptyReleaseLink, { tag: model.releaseTag, host: model.githubHost })}&#x2060;
+						<span aria-hidden="true">↗</span>
 					</a>
-					<span class="leaving-hint">{d.downloadsEmptyLeaving}</span>
 				</p>
 			</div>
 		)}
@@ -147,27 +147,19 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 		</div>
 
 		<ul class="file-list" data-machine-files>
-			<li class="file-card arbo-surface">
-				<div class="file-head">
-					<a class="file-link mono" href={OPENAPI_PATH} data-machine-link>{OPENAPI_PATH}</a>
-					<span class="badge badge-accent">OpenAPI 3.1 (YAML)</span>
-				</div>
-				<p class="file-desc">{d.apiOpenApiDesc}</p>
-			</li>
-			<li class="file-card arbo-surface">
-				<div class="file-head">
-					<a class="file-link mono" href={llmsPath("de")} data-machine-link>{llmsPath("de")}</a>
-					<span class="badge">Text · DE</span>
-				</div>
-				<p class="file-desc">{d.apiLlmsDeDesc}</p>
-			</li>
-			<li class="file-card arbo-surface">
-				<div class="file-head">
-					<a class="file-link mono" href={llmsPath("en")} data-machine-link>{llmsPath("en")}</a>
-					<span class="badge">Text · EN</span>
-				</div>
-				<p class="file-desc">{d.apiLlmsEnDesc}</p>
-			</li>
+			{model.machineFiles.map((item) => (
+				<li class="file-card arbo-surface">
+					<div class="file-head">
+						<a class:list={["file-link", { mono: item.mono }]} href={item.href} data-machine-link>
+							{item.label}
+						</a>
+						<span class:list={["badge", { "badge-accent": item.accent }]}>{item.badge}</span>
+					</div>
+					<p class="file-desc">
+						<TermText segments={annotateTextWithTerms(item.desc, tracker)} />
+					</p>
+				</li>
+			))}
 		</ul>
 
 		<article class="worked-card arbo-surface" data-worked-example>
@@ -282,7 +274,6 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 .wa-jump-nav {
 	margin-top: 0.25rem;
 }
-
 .wa-jump-list {
 	margin: 0;
 	padding: 0;
@@ -291,7 +282,6 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	flex-wrap: wrap;
 	gap: 0.4rem;
 }
-
 .wa-jump-list a {
 	display: inline-flex;
 	align-items: center;
@@ -304,7 +294,6 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	font: 560 0.88rem / 1.2 var(--body);
 	text-decoration: none;
 }
-
 .wa-jump-list a:hover {
 	background: var(--surface-2);
 	color: var(--blue-hover);
@@ -316,6 +305,7 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	max-width: 72ch;
 	font-size: 0.94rem;
 	line-height: 1.6;
+	overflow-wrap: anywhere;
 }
 
 .file-list {
@@ -329,7 +319,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 .file-card {
 	padding: 0.95rem 1.15rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.4rem;
+	min-width: 0;
 }
 
 .file-head {
@@ -409,7 +401,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 .empty-files-card {
 	padding: 1.1rem 1.25rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.65rem;
+	min-width: 0;
 }
 
 .empty-files-link-row {
@@ -418,11 +412,6 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	flex-wrap: wrap;
 	align-items: baseline;
 	gap: 0.25rem 0.75rem;
-}
-
-.leaving-hint {
-	font-size: 0.82rem;
-	color: var(--muted);
 }
 
 .api-prefix-line {
@@ -448,7 +437,9 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 .worked-card {
 	padding: clamp(1rem, 2.8vw, 1.5rem);
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.65rem;
+	min-width: 0;
 }
 
 .worked-step {
@@ -456,6 +447,7 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	font-size: 0.9rem;
 	font-weight: 580;
 	color: var(--ink);
+	overflow-wrap: anywhere;
 }
 
 .code-block {
@@ -467,19 +459,24 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	color: var(--ink);
 	font-size: 0.82rem;
 	line-height: 1.45;
+	min-width: 0;
 	overflow-wrap: anywhere;
 }
 
 .api-endpoints-list {
 	margin: 0;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.65rem;
+	min-width: 0;
 }
 
 .api-endpoint-card {
 	padding: 0.85rem 1.05rem;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.3rem;
+	min-width: 0;
 }
 
 .api-endpoint-link {
@@ -564,18 +561,15 @@ const workedElectionCmd = model.workedElectionUrl ? `curl -s "${model.workedElec
 	.wa-jump-nav {
 		display: none;
 	}
-
 	.file-card,
 	.worked-card,
 	.api-endpoint-card,
 	.cite-box {
 		break-inside: avoid;
 	}
-
 	.meta-grid {
 		display: block;
 	}
-
 	.meta-grid > div + div {
 		margin-top: 0.65rem;
 	}

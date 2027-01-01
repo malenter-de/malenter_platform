@@ -87,12 +87,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
+          INSTANCE: ${{ vars.INSTANCE }}
         run: |
           set -euo pipefail
+          instance_dir="$(bash scripts/resolve-instance.sh)"
           options=()
           [ "$EVENT_NAME" != "schedule" ] || options+=(--scheduled)
           uv run --locked --no-dev python -m termine.collect_job read "${options[@]}" \
-            --instance instances/malente \
+            --instance "$instance_dir" \
             --work-dir "$RUNNER_TEMP/termine-work" \
             --handover "$RUNNER_TEMP/termine-handover"
 
@@ -135,9 +137,11 @@ jobs:
       - name: Validate and store readings on release
         env:
           GH_TOKEN: ${{ github.token }}
+          INSTANCE: ${{ vars.INSTANCE }}
         run: |
           set -euo pipefail
+          instance_dir="$(bash scripts/resolve-instance.sh)"
           uv run --locked --no-dev python -m termine.collect_job store \
-            --instance instances/malente \
+            --instance "$instance_dir" \
             --handover "$RUNNER_TEMP/termine-handover" \
             --summary "$GITHUB_STEP_SUMMARY"

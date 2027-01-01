@@ -47,6 +47,7 @@ function makePoints(shares, opts = {}) {
 				? {
 						with: null,
 						points: null,
+						previous_share_percent: null,
 						votes: null,
 						reason: null,
 					}
@@ -54,6 +55,7 @@ function makePoints(shares, opts = {}) {
 					? {
 							with: TWENTY_ELECTIONS[idx - 1].slug,
 							points: null,
+							previous_share_percent: null,
 							votes: null,
 							reason: breakReason,
 						}
@@ -61,12 +63,14 @@ function makePoints(shares, opts = {}) {
 						? {
 								with: TWENTY_ELECTIONS[idx - 1].slug,
 								points,
+								previous_share_percent: prev,
 								votes: withVotes ? Math.round((share - prev) * 45) : null,
 								reason: null,
 							}
 						: {
 								with: TWENTY_ELECTIONS[idx - 1].slug,
 								points: null,
+								previous_share_percent: null,
 								votes: null,
 								reason:
 									share !== null && prev === null
@@ -117,23 +121,30 @@ export async function prepareInventedTrendsApi(apiDir) {
 		en: "National counting basis adjusted in 2002.",
 	};
 
-	fed.turnout.points = TWENTY_ELECTIONS.map((el, idx) => ({
-		election: el.slug,
-		date: el.date,
-		turnout: {
-			basis: "all",
-			entitled: 5000,
-			voters: 3900 + (idx % 4) * 80,
-			turnout_percent: Math.round(((3900 + (idx % 4) * 80) / 5000) * 1000) / 10,
-			ballot_box_percent: null,
-			with_card: 600 + idx * 35,
-			with_card_percent: Math.round(((600 + idx * 35) / (3900 + (idx % 4) * 80)) * 1000) / 10,
-			valid: 3850 + (idx % 4) * 80,
-			invalid: 50,
-		},
-		joined: idx > 0 && idx !== 10,
-		break_reason: idx === 10 ? ownBreak : null,
-	}));
+	fed.turnout.points = TWENTY_ELECTIONS.map((el, idx) => {
+		const voters = 3900 + (idx % 4) * 80;
+		const pct = Math.round((voters / 5000) * 1000) / 10;
+		const of100 = Math.round((voters / 5000) * 100);
+		return {
+			election: el.slug,
+			date: el.date,
+			turnout: {
+				basis: "all",
+				entitled: 5000,
+				voters,
+				turnout_percent: pct,
+				turnout_of_100: of100,
+				ballot_box_percent: null,
+				with_card: 600 + idx * 35,
+				with_card_percent: Math.round(((600 + idx * 35) / voters) * 1000) / 10,
+				valid: 3850 + (idx % 4) * 80,
+				invalid: 50,
+			},
+			turnout_of_100: of100,
+			joined: idx > 0 && idx !== 10,
+			break_reason: idx === 10 ? ownBreak : null,
+		};
+	});
 
 	const cduShares = [44, 48, 43, 45, 42, 39, 44, 40, 46, 41, 42, 40, 35, 37, 36, 33, 40, 34, 24, 30.2];
 	const spdShares = [28, 31, 35, 38, 41, 45, 42, 43, 37, 36, 33, 36, 40, 38, 34, 23, 25, 22, 27, 17.5];
@@ -237,6 +248,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 		contest: "second_vote",
 		party: item.party,
 		folded: item.folded,
+		latest_presence: item.shares.at(-1) !== null ? "stood" : "ended_or_absent",
 		points: makePoints(item.shares, { breakIdx: 10, breakReason: ownBreak }),
 	}));
 
@@ -249,6 +261,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 		contest: "first_vote",
 		party: item.party,
 		folded: item.folded,
+		latest_presence: item.shares.at(-1) !== null ? "stood" : "ended_or_absent",
 		points: makePoints(item.shares, { breakIdx: 10, breakReason: ownBreak }),
 	}));
 
@@ -256,6 +269,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 	fed.findings = [
 		{
 			contest: "second_vote",
+			basis: "all",
 			elections_count: 20,
 			compared_elections_count: 18,
 			led: [
@@ -263,22 +277,26 @@ export async function prepareInventedTrendsApi(apiDir) {
 					party: pMeta("cdu"),
 					printed_name: null,
 					count: 15,
+					basis: "all",
 					elections: TWENTY_ELECTIONS.filter((_, i) => ![5, 7, 12, 13, 18].includes(i)).map((e) => ({
 						election: e.slug,
 						date: e.date,
 						year: e.year,
 						tied: false,
+						basis: "all",
 					})),
 				},
 				{
 					party: pMeta("spd"),
 					printed_name: null,
 					count: 5,
+					basis: "all",
 					elections: [5, 7, 12, 13, 18].map((i) => ({
 						election: TWENTY_ELECTIONS[i].slug,
 						date: TWENTY_ELECTIONS[i].date,
 						year: TWENTY_ELECTIONS[i].year,
 						tied: false,
+						basis: "all",
 					})),
 				},
 			],
@@ -286,6 +304,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 				election: "bundestagswahl-1953",
 				date: "1953-09-06",
 				year: 1953,
+				basis: "all",
 				top_two: [
 					{ party: pMeta("cdu"), printed_name: null, share_percent: 44.0, votes: 1980 },
 					{ party: pMeta("spd"), printed_name: null, share_percent: 28.0, votes: 1260 },
@@ -295,6 +314,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 				election: "bundestagswahl-2025",
 				date: "2025-02-23",
 				year: 2025,
+				basis: "all",
 				top_two: [
 					{ party: pMeta("cdu"), printed_name: null, share_percent: 30.2, votes: 1359 },
 					{ party: pMeta("afd"), printed_name: null, share_percent: 18.4, votes: 828 },
@@ -312,6 +332,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 				contest: "second_vote",
 				party: pMeta("cdu"),
 				folded: false,
+				latest_presence: "stood",
 				points: makePoints(gerCduShares, {
 					breakIdx: 13,
 					breakReason: refBreak,
@@ -323,12 +344,14 @@ export async function prepareInventedTrendsApi(apiDir) {
 				contest: "second_vote",
 				party: pMeta("spd"),
 				folded: false,
+				latest_presence: "stood",
 				points: makePoints(gerSpdShares, { breakIdx: 13, breakReason: refBreak, withVotes: false }),
 			},
 		],
 		findings: [
 			{
 				contest: "second_vote",
+				basis: "all",
 				elections_count: 20,
 				compared_elections_count: 18,
 				led: [
@@ -336,22 +359,26 @@ export async function prepareInventedTrendsApi(apiDir) {
 						party: pMeta("cdu"),
 						printed_name: "CDU/CSU",
 						count: 16,
+						basis: "all",
 						elections: TWENTY_ELECTIONS.filter((_, i) => ![5, 12, 13, 18].includes(i)).map((e) => ({
 							election: e.slug,
 							date: e.date,
 							year: e.year,
 							tied: false,
+							basis: "all",
 						})),
 					},
 					{
 						party: pMeta("spd"),
 						printed_name: null,
 						count: 4,
+						basis: "all",
 						elections: [5, 12, 13, 18].map((i) => ({
 							election: TWENTY_ELECTIONS[i].slug,
 							date: TWENTY_ELECTIONS[i].date,
 							year: TWENTY_ELECTIONS[i].year,
 							tied: false,
+							basis: "all",
 						})),
 					},
 				],
@@ -359,6 +386,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 					election: "bundestagswahl-1953",
 					date: "1953-09-06",
 					year: 1953,
+					basis: "all",
 					top_two: [
 						{ party: pMeta("cdu"), printed_name: "CDU/CSU", share_percent: 42.5, votes: null },
 						{ party: pMeta("spd"), printed_name: null, share_percent: 28.8, votes: null },
@@ -368,6 +396,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 					election: "bundestagswahl-2025",
 					date: "2025-02-23",
 					year: 2025,
+					basis: "all",
 					top_two: [
 						{ party: pMeta("cdu"), printed_name: "CDU/CSU", share_percent: 28.7, votes: null },
 						{ party: pMeta("spd"), printed_name: null, share_percent: 18.3, votes: null },
@@ -427,8 +456,14 @@ export async function prepareInventedTrendsApi(apiDir) {
 			break_reason: idx === 2 ? { de: "Wahlrecht 2018 geändert.", en: "Electoral rules changed in 2018." } : null,
 			comparison:
 				idx === 1 || idx === 3
-					? { with: munDates[idx - 1].slug, points: 0.5, votes: 12, reason: null }
-					: { with: idx > 0 ? munDates[idx - 1].slug : null, points: null, votes: null, reason: null },
+					? { with: munDates[idx - 1].slug, points: 0.5, previous_share_percent: baseVal, votes: 12, reason: null }
+					: {
+							with: idx > 0 ? munDates[idx - 1].slug : null,
+							points: null,
+							previous_share_percent: null,
+							votes: null,
+							reason: null,
+						},
 		}));
 	}
 	// Add 1 ended unfolded party (total unfolded <= 10 -> must remain a panel!).
@@ -436,6 +471,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 		contest: "single",
 		party: pMeta("ended-alt"),
 		folded: false,
+		latest_presence: "ended_or_absent",
 		points: munDates.map((d, idx) => ({
 			election: d.slug,
 			date: d.date,
@@ -447,13 +483,14 @@ export async function prepareInventedTrendsApi(apiDir) {
 			break_reason: null,
 			comparison:
 				idx === 1
-					? { with: munDates[0].slug, points: 0.2, votes: 5, reason: null }
-					: { with: null, points: null, votes: null, reason: null },
+					? { with: munDates[0].slug, points: 0.2, previous_share_percent: 8.2, votes: 5, reason: null }
+					: { with: null, points: null, previous_share_percent: null, votes: null, reason: null },
 		})),
 	});
 	mun.findings = [
 		{
 			contest: "single",
+			basis: "all",
 			elections_count: 4,
 			compared_elections_count: 2,
 			led: [
@@ -461,13 +498,21 @@ export async function prepareInventedTrendsApi(apiDir) {
 					party: pMeta("cdu"),
 					printed_name: null,
 					count: 4,
-					elections: munDates.map((d) => ({ election: d.slug, date: d.date, year: d.year, tied: false })),
+					basis: "all",
+					elections: munDates.map((d) => ({
+						election: d.slug,
+						date: d.date,
+						year: d.year,
+						tied: false,
+						basis: "all",
+					})),
 				},
 			],
 			first: {
 				election: "gemeindewahl-2008",
 				date: "2008-05-25",
 				year: 2008,
+				basis: "all",
 				top_two: [
 					{ party: pMeta("cdu"), printed_name: null, share_percent: 38.0, votes: 950 },
 					{ party: pMeta("spd"), printed_name: null, share_percent: 29.0, votes: 725 },
@@ -477,6 +522,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 				election: "gemeindewahl-2023",
 				date: "2023-05-14",
 				year: 2023,
+				basis: "all",
 				top_two: [
 					{ party: pMeta("cdu"), printed_name: null, share_percent: 36.0, votes: 900 },
 					{ party: pMeta("spd"), printed_name: null, share_percent: 24.0, votes: 600 },
@@ -499,12 +545,14 @@ export async function prepareInventedTrendsApi(apiDir) {
 			entitled: 1000,
 			voters: 620,
 			turnout_percent: null,
+			turnout_of_100: null,
 			ballot_box_percent: 62.0,
 			with_card: 200,
 			with_card_percent: 20.0,
 			valid: 610,
 			invalid: 10,
 		},
+		turnout_of_100: null,
 		joined: idx > 0 && idx !== 10,
 		break_reason: idx === 10 ? ownBreak : null,
 	}));
@@ -520,6 +568,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 		contest: "second_vote",
 		party: item.party,
 		folded: item.folded,
+		latest_presence: item.shares.at(-1) !== null ? "stood" : "ended_or_absent",
 		points: makePoints(item.shares, { breakIdx: 10, breakReason: ownBreak, basis: "ballot_box" }),
 	}));
 	obFed.municipality_series = [
@@ -534,6 +583,7 @@ export async function prepareInventedTrendsApi(apiDir) {
 		contest: "second_vote",
 		party: item.party,
 		folded: item.folded,
+		latest_presence: item.shares.at(-1) !== null ? "stood" : "ended_or_absent",
 		points: makePoints(item.shares, { breakIdx: -1, basis: "ballot_box" }),
 	}));
 	obFed.reference_series = [gerRef];
@@ -576,7 +626,10 @@ export async function prepareInventedTrendsApi(apiDir) {
 				...structuredClone(pt),
 				joined: idx > 0 && pt.share_percent !== null,
 				break_reason: null,
-				comparison: idx === 0 ? { with: null, points: null, votes: null, reason: null } : pt.comparison,
+				comparison:
+					idx === 0
+						? { with: null, points: null, previous_share_percent: null, votes: null, reason: null }
+						: pt.comparison,
 			})),
 		}));
 	emFed.series = trimSeries(obFed.series);

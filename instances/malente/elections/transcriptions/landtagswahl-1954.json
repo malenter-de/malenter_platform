@@ -1,0 +1,283 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "1226-1-7-80-9-54.pdf",
+    "sha256": "559adc9bc0f78babb181fa43bbc4fd398e0949ba1df55637376fccc0509f6908",
+    "title": "Sonderdienst des Statistischen Landesamts Schleswig-Holstein – Die Landtagswahlen am 12. September 1954",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "C. Wahlberechtigte, Wahlbeteiligung und Stimmenverteilung nach Gemeinden",
+    "pdf_pages": [
+      20
+    ],
+    "printed_pages": [
+      "60"
+    ],
+    "pdf_page_count": 62
+  },
+  "election": {
+    "kind": "state",
+    "election_date": "1954-09-12",
+    "year": 1954,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "postal": {
+      "basis": "unknown",
+      "pdf_page": null,
+      "printed_page": null,
+      "quote": null,
+      "reason": "The 1954 report prints neither a postal-vote column nor any remark on postal voting (Briefwahl is not mentioned anywhere in the volume; Table A.1 / B.1 footnote 1 mentions only polling cards, Wahlscheine)."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "Wahlberechtigte",
+          "role": "entitled"
+        },
+        {
+          "column": "Abgegebene Stimmen insgesamt",
+          "role": "voters"
+        },
+        {
+          "column": "Abgegebene Stimmen darunter ungültig",
+          "role": "invalid"
+        },
+        {
+          "column": "Gültige Stimmen insges.",
+          "role": "valid"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GB/BHE",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DRP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "BdD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SHB",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SHLP",
+          "role": "option",
+          "option_kind": "list"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "Kreis Eutin 116",
+          "printed_name": "Malente",
+          "postal_mode": null,
+          "pdf_pages": [
+            20
+          ],
+          "printed_pages": [
+            "60"
+          ],
+          "table": "C. Wahlberechtigte, Wahlbeteiligung und Stimmenverteilung nach Gemeinden",
+          "counts": {
+            "Wahlberechtigte": 7234,
+            "Abgegebene Stimmen insgesamt": 6011,
+            "Abgegebene Stimmen darunter ungültig": 99,
+            "Gültige Stimmen insges.": 5912,
+            "SPD": 1599,
+            "GB/BHE": 1296,
+            "CDU": 1627,
+            "FDP": 364,
+            "SSW": null,
+            "DRP": 71,
+            "KPD": 40,
+            "BdD": 50,
+            "SHB": 865,
+            "SHLP": null
+          },
+          "prints_percents": false,
+          "percents_reason": "Table C prints absolute counts only (no percentage row per municipality).",
+          "printed_percents": {},
+          "remarks": [
+            "Table C prints absolute counts only (no percentage row per municipality). Malente appears under Kreis Eutin (pre-1970 county reform), Gem. Nr. 116; entitled voters (7,234) verified at 600 dpi and against the Kreis Eutin column total (61,992 minus 54,758 for the other nine municipalities = 7,234)."
+          ]
+        }
+      ]
+    }
+  ],
+  "reference_tables": [
+    {
+      "area_key": "010000000000",
+      "printed_name": "SCHLESWIG-HOLSTEIN",
+      "contest_kind": "single",
+      "contest_position": 1,
+      "postal_mode": "unknown",
+      "postal_reason": "The 1954 report prints neither a postal-vote column nor any remark on postal voting (Briefwahl is not mentioned anywhere in the volume; Table A.1 / B.1 footnote 1 mentions only polling cards, Wahlscheine).",
+      "table": "A. Ergebnis in den Wahlkreisen (1. Wahlberechtigte und Wähler; 2. Stimmenverteilung a) absolut, b) Verhältniszahlen) und B.1",
+      "pdf_pages": [
+        9,
+        10,
+        11,
+        15,
+        16
+      ],
+      "printed_pages": [
+        "49",
+        "50",
+        "51",
+        "55",
+        "56"
+      ],
+      "headings": [
+        {
+          "column": "Wahlberechtigte nach dem Wählerverzeichnis",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "Abgegebene Wahlscheine",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "Wahlberechtigte zusammen Spalte 1 u. 2",
+          "role": "entitled"
+        },
+        {
+          "column": "Abgegebene Stimmzettel absolut",
+          "role": "voters"
+        },
+        {
+          "column": "Abgegebene Stimmzettel darunter ungültig absolut",
+          "role": "invalid"
+        },
+        {
+          "column": "Gültige Stimmen absolut",
+          "role": "valid"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GB/BHE",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DRP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "KPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "BdD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SHB",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SHLP",
+          "role": "option",
+          "option_kind": "list"
+        }
+      ],
+      "counts": {
+        "Wahlberechtigte nach dem Wählerverzeichnis": 1522835,
+        "Abgegebene Wahlscheine": 25997,
+        "Wahlberechtigte zusammen Spalte 1 u. 2": 1548832,
+        "Abgegebene Stimmzettel absolut": 1217519,
+        "Abgegebene Stimmzettel darunter ungültig absolut": 23231,
+        "Gültige Stimmen absolut": 1194288,
+        "SPD": 396073,
+        "GB/BHE": 167320,
+        "CDU": 384875,
+        "FDP": 89415,
+        "SSW": 42242,
+        "DRP": 17318,
+        "KPD": 24731,
+        "BdD": 10009,
+        "SHB": 61277,
+        "SHLP": 1028
+      },
+      "printed_percents": {
+        "Abgegebene Stimmzettel absolut": "78,6",
+        "Abgegebene Stimmzettel darunter ungültig absolut": "1,9",
+        "Gültige Stimmen absolut": "98,1",
+        "SPD": "33,2",
+        "GB/BHE": "14,0",
+        "CDU": "32,2",
+        "FDP": "7,5",
+        "SSW": "3,5",
+        "DRP": "1,5",
+        "KPD": "2,1",
+        "BdD": "0,8",
+        "SHB": "5,1",
+        "SHLP": "0,1"
+      },
+      "remarks": [
+        "Statewide totals on election day 12 September 1954 (excluding the 7 November 1954 by-election in Wahlkreis 28 Kiel-Ost, which Table 4 p. 45 notes did not alter statewide seat allocation)."
+      ]
+    }
+  ]
+}

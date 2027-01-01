@@ -24,6 +24,7 @@ from election_files.codec import (
 )
 from election_files.dispatch import read_election_file
 from election_files.federal import read_federal_zip
+from election_files.federal_kerg import read_federal_kerg_zip, total_federal_kerg_zip
 from election_files.federal_totals import total_federal_zip
 from election_files.headerless import HeaderlessColumn, HeaderlessLayout, load_headerless_layouts
 from election_files.html_table import read_html_table
@@ -59,6 +60,25 @@ from election_files.reading import (
     UnknownColumnError,
     ZipLimitError,
 )
+from election_files.registry import (
+    BUILTIN_FORMATS,
+    FormatSpec,
+    all_formats,
+    formats_for_file_kind,
+    get_format,
+    reader_functions_by_module,
+    register_format,
+    registered_format,
+    registered_format_names,
+    unregister_format,
+)
+from election_files.report_transcription import (
+    REPORT_TRANSCRIPTION_FORMAT,
+    REPORT_TRANSCRIPTION_SCHEMA_VERSION,
+    is_report_transcription_json,
+    read_report_transcription,
+    total_report_transcription,
+)
 from election_files.state_totals import total_state_workbook, total_wahlen_sh_csv
 from election_files.state_workbook import read_state_workbook
 from election_files.wahlen_sh_csv import read_wahlen_sh_csv
@@ -69,8 +89,11 @@ __all__ = [
     "AREA_TOTALS_BASES",
     "AREA_TOTALS_BASIS_ORDER",
     "AREA_TOTALS_SCHEMA_VERSION",
+    "BUILTIN_FORMATS",
     "DEFAULT_LOCAL_LIMITS",
     "DEFAULT_MAX_MEMBER_BYTES",
+    "REPORT_TRANSCRIPTION_FORMAT",
+    "REPORT_TRANSCRIPTION_SCHEMA_VERSION",
     "SCHEMA_VERSION",
     "AreaKeySource",
     "AreaRef",
@@ -85,6 +108,7 @@ __all__ = [
     "ElectionFileError",
     "ElectionKind",
     "ElectionMeta",
+    "FormatSpec",
     "HeaderlessColumn",
     "HeaderlessLayout",
     "LocalReaderLimits",
@@ -104,25 +128,38 @@ __all__ = [
     "UnitKind",
     "UnknownColumnError",
     "ZipLimitError",
+    "all_formats",
     "area_totals_from_dict",
     "area_totals_from_json",
     "area_totals_to_dict",
     "area_totals_to_json",
+    "formats_for_file_kind",
+    "get_format",
+    "is_report_transcription_json",
     "load_headerless_layouts",
     "read_election_file",
+    "read_federal_kerg_zip",
     "read_federal_zip",
     "read_html_table",
     "read_municipal_table",
     "read_pcwahl_html",
     "read_pcwahl_js",
     "read_pdf_table",
+    "read_report_transcription",
     "read_state_workbook",
     "read_wahlen_sh_csv",
+    "reader_functions_by_module",
     "reading_from_dict",
     "reading_from_json",
     "reading_to_dict",
     "reading_to_json",
+    "register_format",
+    "registered_format",
+    "registered_format_names",
+    "total_federal_kerg_zip",
     "total_federal_zip",
+    "total_report_transcription",
     "total_state_workbook",
     "total_wahlen_sh_csv",
+    "unregister_format",
 ]

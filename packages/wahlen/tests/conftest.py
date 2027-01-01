@@ -7,6 +7,7 @@ import importlib.util
 import os
 import sys
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -51,8 +52,16 @@ def _load_sibling_conftest(package: str) -> ModuleType:
 
 _malenter_conftest = _load_sibling_conftest("malenter")
 database_url = _malenter_conftest.database_url
+second_database_url = _malenter_conftest.second_database_url
 sandbox_worker_if_no_bwrap = _malenter_conftest.sandbox_worker_if_no_bwrap
 sandbox_worker_without_bwrap = _malenter_conftest.sandbox_worker_without_bwrap
+
+
+@pytest.fixture
+def third_database_url() -> Any:
+    """Create a third throwaway PostgreSQL database on the same test cluster."""
+    yield from _malenter_conftest._throwaway_database()
+
 
 INVENTED_ARS = "031590016016"
 INVENTED_NAME = "Musterhausen"
@@ -157,6 +166,30 @@ def gerda_archive() -> Path:
     path = Path(raw)
     if not path.is_dir():
         pytest.fail(f"ELECTION_FILES_GERDA_ARCHIVE does not exist: {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
+def statistische_bibliothek_archive() -> Path:
+    """Return the printed SH statistical reports archive when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE does not exist: {path}")
+    return path
+
+
+@pytest.fixture(scope="session")
+def bundeswahlleiterin_laender_archive() -> Path:
+    """Return the Bundeswahlleiterin national/Länder final-result archive when configured, else skip."""
+    raw = os.environ.get("ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE", "").strip()
+    if not raw:
+        pytest.skip("ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE is unset")
+    path = Path(raw)
+    if not path.is_dir():
+        pytest.fail(f"ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE does not exist: {path}")
     return path
 
 
@@ -355,3 +388,23 @@ def helpers() -> WahlenTestHelpers:
         make_election=make_election,
         write_federal_zip=write_federal_zip,
     )
+
+
+@pytest.fixture(scope="session")
+def empty_catalogue(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return an empty catalogue directory for self-contained synthetic instance tests."""
+    return tmp_path_factory.mktemp("empty_catalogue")
+
+
+def _declared_wahlen_loads(instance_dir: Path) -> int:
+    from wahlen.instance import load_elections_instance
+
+    cfg = load_elections_instance(instance_dir)
+    unique_files = {(src.archive, src.file) for decl in cfg.elections for src in decl.sources}
+    return len(unique_files)
+
+
+@pytest.fixture
+def declared_wahlen_loads() -> Callable[[Path], int]:
+    """Count the election files an instance declares for loading."""
+    return _declared_wahlen_loads

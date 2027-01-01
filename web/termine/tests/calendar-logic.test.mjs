@@ -13,10 +13,10 @@ import {
 	countUpcomingByFeed,
 	filterPreparedDates,
 	findSmallestCoveringFeed,
-	getBerlinDateKey,
 	getDisplayDay,
 	getEffectiveEndOn,
 	getIsoWeekday,
+	getLocalDateKey,
 	getMonthGrid,
 	getWeekendRange,
 	groupPreparedDatesLimited,
@@ -80,29 +80,29 @@ test("F10 + Req 13: Europe/Berlin calculations stay identical under Pacific/Auck
 			addDaysToDateKey,
 			addMonthsToMonthKey,
 			filterPreparedDates,
-			getBerlinDateKey,
-			getBerlinTimeHHMM,
+			getLocalDateKey,
+			getLocalTimeHHMM,
 			getWeekendRange,
 			prepareDateIndex,
 		} from ${JSON.stringify(logicModuleUrl)};
 
 		// Turn of year: 23:30 UTC on 31 Dec 2026 is 00:30 on 1 Jan 2027 in Europe/Berlin.
-		assert.equal(getBerlinDateKey("2026-12-31T23:30:00Z"), "2027-01-01");
-		assert.equal(getBerlinTimeHHMM("2026-12-31T23:30:00Z"), "00:30");
-		assert.equal(getBerlinDateKey("2026-12-31T22:30:00Z"), "2026-12-31");
-		assert.equal(getBerlinTimeHHMM("2026-12-31T22:30:00Z"), "23:30");
+		assert.equal(getLocalDateKey("2026-12-31T23:30:00Z"), "2027-01-01");
+		assert.equal(getLocalTimeHHMM("2026-12-31T23:30:00Z"), "00:30");
+		assert.equal(getLocalDateKey("2026-12-31T22:30:00Z"), "2026-12-31");
+		assert.equal(getLocalTimeHHMM("2026-12-31T22:30:00Z"), "23:30");
 
 		// Spring-forward DST (Sun 2026-03-29): 00:30Z=01:30 CET, 01:30Z=03:30 CEST.
-		assert.equal(getBerlinDateKey("2026-03-29T00:30:00Z"), "2026-03-29");
-		assert.equal(getBerlinTimeHHMM("2026-03-29T00:30:00Z"), "01:30");
-		assert.equal(getBerlinTimeHHMM("2026-03-29T01:30:00Z"), "03:30");
+		assert.equal(getLocalDateKey("2026-03-29T00:30:00Z"), "2026-03-29");
+		assert.equal(getLocalTimeHHMM("2026-03-29T00:30:00Z"), "01:30");
+		assert.equal(getLocalTimeHHMM("2026-03-29T01:30:00Z"), "03:30");
 		assert.equal(addDaysToDateKey("2026-03-29", 1), "2026-03-30");
 		assert.deepEqual(getWeekendRange("2026-03-27"), { startKey: "2026-03-28", endKey: "2026-03-29" });
 
 		// Fall-back DST (Sun 2026-10-25): 00:30Z=02:30 CEST, 01:30Z=02:30 CET, 02:30Z=03:30 CET.
-		assert.equal(getBerlinTimeHHMM("2026-10-25T00:30:00Z"), "02:30");
-		assert.equal(getBerlinTimeHHMM("2026-10-25T01:30:00Z"), "02:30");
-		assert.equal(getBerlinTimeHHMM("2026-10-25T02:30:00Z"), "03:30");
+		assert.equal(getLocalTimeHHMM("2026-10-25T00:30:00Z"), "02:30");
+		assert.equal(getLocalTimeHHMM("2026-10-25T01:30:00Z"), "02:30");
+		assert.equal(getLocalTimeHHMM("2026-10-25T02:30:00Z"), "03:30");
 		assert.equal(addDaysToDateKey("2026-10-25", 1), "2026-10-26");
 		assert.deepEqual(getWeekendRange("2026-10-23"), { startKey: "2026-10-24", endKey: "2026-10-25" });
 
@@ -342,7 +342,7 @@ test("F4: prepareDateIndex, filterPreparedDates and groupPreparedDatesLimited re
 
 test("Smallest covering feed uses d.feeds strictly and reports when a feed holds more", () => {
 	const fixture = generateFixture(FIXTURE_NOW);
-	const todayKey = getBerlinDateKey(FIXTURE_NOW);
+	const todayKey = getLocalDateKey(FIXTURE_NOW);
 	const prepared = prepareDateIndex(fixture.dates.dates, todayKey, {});
 	const upcoming = prepared.filter((e) => e.displayDay !== null).map((e) => e.date);
 	const counts = countUpcomingByFeed(upcoming);

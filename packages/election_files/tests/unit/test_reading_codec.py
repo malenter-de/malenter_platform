@@ -314,11 +314,22 @@ def test_strict_type_validation_rejects_bool_as_int_and_bad_values() -> None:
 
 def test_json_decoder_rejects_unknown_keys_bad_types_and_dangling_refs() -> None:
     payload = reading_to_dict(_sample_reading())
-    assert SCHEMA_VERSION == 3
-    assert payload["schema_version"] == 3
+    assert SCHEMA_VERSION == 4
+    assert payload["schema_version"] == 4
     old_ver = dict(payload, schema_version=2)
     with pytest.raises(ReadingValidationError, match="Unsupported schema_version"):
         reading_from_dict(old_ver)
+
+    # Older v3 readings whose notes omit the four structured fields remain readable.
+    v3_payload = dict(
+        payload,
+        schema_version=3,
+        notes=[{"code": "adjusted_figures", "message": "Adjusted.", "source_ref": "hinweise.pdf"}],
+    )
+    decoded_v3 = reading_from_dict(v3_payload)
+    assert decoded_v3.notes == (
+        ReadingNote(code="adjusted_figures", message="Adjusted.", source_ref="hinweise.pdf"),
+    )
 
     extra = dict(payload, unexpected=123)
     with pytest.raises(ReadingValidationError, match="unknown key"):

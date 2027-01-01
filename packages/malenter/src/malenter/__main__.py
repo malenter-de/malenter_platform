@@ -237,7 +237,10 @@ def _run_pipeline_cli(args: argparse.Namespace) -> int:
 
 def _run_test_archive_cli(args: argparse.Namespace) -> int:
     try:
-        instance_dir = args.instance or pipeline.discover_archive_instance(Path("instances"))
+        instance_dir = args.instance or pipeline.discover_archive_instance(
+            Path("instances"),
+            instance_env=os.environ.get("INSTANCE"),
+        )
         extra = [arg for arg in args.pytest_args if arg != "--"]
         return pipeline.run_test_archive(
             instance_dir,

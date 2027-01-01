@@ -6,8 +6,10 @@
 	display: inline;
 }
 
+/* One box keeps a bracket or comma with its term, and lets a term wider than the line wrap. */
 .wa-term-keep {
-	white-space: nowrap;
+	display: inline-block;
+	max-width: 100%;
 }
 
 .wa-term-btn {

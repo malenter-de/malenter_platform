@@ -166,6 +166,8 @@ def test_m2_merged_ballot_box_with_partner_refuses_both_places_only(helpers: Any
                 "merged_ballot_box",
                 f"Ballot box 1 (code 0001) was counted in 2 ({h.invented_ars})",
                 "f:2",
+                partner_area=h.invented_ars,
+                partner_number="2",
             ),
         ),
     )
@@ -358,6 +360,7 @@ def test_l2_l7_second_source_and_units_equal_total_omit_uncompared_checks(helper
 def test_l3_every_second_source_is_hashed_opened_and_compared(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_without_bwrap: None,
 ) -> None:
     _ = sandbox_worker_without_bwrap
@@ -443,7 +446,7 @@ role = "second_source"
 """,
         encoding="utf-8",
     )
-    cfg = load_elections_instance(inst)
+    cfg = load_elections_instance(inst, catalogue_dir=empty_catalogue)
     inputs = load_election_inputs_from_archive(cfg, archive)
     assert len(inputs[0].second_sources) == 2
     with pytest.raises(CheckFailureError, match="second_source"):

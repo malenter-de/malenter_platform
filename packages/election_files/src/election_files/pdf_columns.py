@@ -117,15 +117,12 @@ def _is_wrapped_top_header_line(prev: PdfLine, *, gridded: bool) -> bool:
 
 def _find_header_block(page: PdfPageGeometry, *, filename: str) -> list[int]:
     """Locate the contiguous header line indices on page 1."""
-    first_idx: int | None = None
-    for idx, line in enumerate(page.lines):
-        if _is_header_candidate(line):
-            first_idx = idx
-            break
+    first_idx = next((i for i, line in enumerate(page.lines) if _is_header_candidate(line)), None)
     if first_idx is None:
         raise refusal(
             "missing_table_header",
             f"{filename}:page {page.page}",
+            f"file {filename!r} does not fit format 'pdf_table': "
             "could not locate election table header rows on page 1",
         )
     block = [first_idx]

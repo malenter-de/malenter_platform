@@ -1,15 +1,19 @@
 ---
-// Start page view rendered at `/` and `/en/` (Concept section 2).
-// Phone order: title, slim next-election strip, latest election (with sentences
-// and party rows), places ("Wie hat dein Ort gewählt?"), latest of other kinds,
-// turnout, council (with sentence), source.
-// Desktop (>= 60rem): latest election left, places + other elections right;
-// turnout + council side by side below. Any missing card closes the grid up.
+// Start page view rendered at `/` and `/en/` (Concept section 2 & P2 Req 4):
+// Strict concept order on phone and desktop:
+// 1. Title & subtitle
+// 2. Slim next-election strip
+// 3. Latest result card (with prominent "Wie hat dein Ort gewählt?" button in
+//    the first screen on a phone, 4 fact tiles, and PartyRows with radio)
+// 4. Other elections & Turnout (one bar per kind: "82 von 100") — side by side
+//    on wide screens
+// 5. The years (HomeTrendCard moved as a whole)
+// 6. The council (one bar of seats)
+// 7. Single source line with fold
 import HomeCouncilCard from "../components/home/HomeCouncilCard.astro";
 import HomeEarlierElections from "../components/home/HomeEarlierElections.astro";
 import HomeLatestElectionCard from "../components/home/HomeLatestElectionCard.astro";
 import HomeNextElectionCard from "../components/home/HomeNextElectionCard.astro";
-import HomePlacesCard from "../components/home/HomePlacesCard.astro";
 import HomeTrendCard from "../components/home/HomeTrendCard.astro";
 import HomeTurnoutCard from "../components/home/HomeTurnoutCard.astro";
 import SourceNotice from "../components/SourceNotice.astro";
@@ -24,7 +28,9 @@ import type {
 	PlaceList,
 	TurnoutHistory,
 } from "../lib/api/client.ts";
+import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildHomeTurnoutSummary } from "../lib/history-view-models.ts";
+import { pickLeadingContestIndex } from "../lib/pages.ts";
 import { createPageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "../shared/locales.ts";
 import { tokenize } from "../shared/text.ts";
@@ -38,26 +44,44 @@ interface Props {
 	turnoutHistory: TurnoutHistory;
 	council: Council | null;
 	coming: ComingList | null;
+	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 }
 
-const { locale, catalogue, detailsBySlug, historiesByKind, placeList, turnoutHistory, council, coming } = Astro.props;
+const {
+	locale,
+	catalogue,
+	detailsBySlug,
+	historiesByKind,
+	placeList,
+	turnoutHistory,
+	council,
+	coming,
+	releasePartyMarkers,
+} = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 
 const hasNextElection = coming !== null && coming.coming.length > 0;
-const hasPlaces = placeList !== null && placeList.places.length > 0;
-
 const latestRef = catalogue.elections[0] ?? null;
 const latestDetail = latestRef ? (detailsBySlug.get(latestRef.slug) ?? null) : null;
+const latestContest = latestDetail ? (latestDetail.result[pickLeadingContestIndex(latestDetail.result)] ?? null) : null;
+const latestVisibleBasisKind =
+	latestContest && latestContest.turnout.basis !== "all"
+		? latestContest.turnout.basis === "ballot_box" || latestContest.turnout.basis === "without_postal"
+			? "ballot_box"
+			: "unknown"
+		: null;
+const latestHasAllianceNotes = Boolean(
+	latestDetail?.references.some((ref) => ref.reason !== null && ref.result.some((c) => c.kind === latestContest?.kind)),
+);
 const latestHistory = latestRef ? (historiesByKind?.get(latestRef.kind) ?? null) : null;
+const municipalHistory = historiesByKind?.get("municipal_council");
 const hasOtherElections = catalogue.elections.length > 1;
-const hasRightRail = hasPlaces || hasOtherElections;
 
 const turnoutSummary = buildHomeTurnoutSummary(turnoutHistory, locale);
-const hasTurnout = turnoutSummary.series.length > 0 || turnoutSummary.lastValues.length > 0;
+const hasTurnout =
+	turnoutSummary.rows.length > 0 || turnoutSummary.ballotBoxLines.length > 0 || turnoutSummary.omittedNotes.length > 0;
 const hasCouncil = council !== null;
-const hasBottomPair = hasTurnout || hasCouncil;
-const hasBothBottom = hasTurnout && hasCouncil;
 const termTracker = createPageTermTracker(locale, "home");
 ---
 
@@ -89,36 +113,34 @@ const termTracker = createPageTermTracker(locale, "home");
 
 		{hasNextElection && coming && <HomeNextElectionCard locale={locale} coming={coming} />}
 
-		<div
-			class={`home-main-grid ${latestRef && latestDetail && hasRightRail ? "home-main-two" : ""}`}
-			data-home-main-grid
-		>
-			{latestRef && latestDetail ? (
-				<HomeLatestElectionCard
-					locale={locale}
-					catalogue={catalogue}
-					latestRef={latestRef}
-					latestDetail={latestDetail}
-					termTracker={termTracker}
-				/>
-			) : (
-				<p class="lead">{t.home.noElections}</p>
-			)}
+		{latestRef && latestDetail ? (
+			<HomeLatestElectionCard
+				locale={locale}
+				catalogue={catalogue}
+				latestRef={latestRef}
+				latestDetail={latestDetail}
+				placeList={placeList}
+				municipalHistory={municipalHistory}
+				releasePartyMarkers={releasePartyMarkers}
+				termTracker={termTracker}
+			/>
+		) : (
+			<p class="lead">{t.home.noElections}</p>
+		)}
 
-			{hasRightRail && (
-				<div class="home-right-rail" data-home-right-rail>
-					{hasPlaces && placeList && <HomePlacesCard locale={locale} placeList={placeList} />}
-					{hasOtherElections && (
-						<HomeEarlierElections
-							locale={locale}
-							catalogue={catalogue}
-							detailsBySlug={detailsBySlug}
-							termTracker={termTracker}
-						/>
-					)}
-				</div>
-			)}
-		</div>
+		{(hasOtherElections || hasTurnout) && (
+			<div class={`home-mid-grid ${hasOtherElections && hasTurnout ? "home-mid-two" : ""}`} data-home-mid-grid>
+				{hasOtherElections && (
+					<HomeEarlierElections
+						locale={locale}
+						catalogue={catalogue}
+						detailsBySlug={detailsBySlug}
+						termTracker={termTracker}
+					/>
+				)}
+				{hasTurnout && <HomeTurnoutCard locale={locale} turnoutSummary={turnoutSummary} termTracker={termTracker} />}
+			</div>
+		)}
 
 		{latestHistory && (
 			<HomeTrendCard
@@ -126,87 +148,57 @@ const termTracker = createPageTermTracker(locale, "home");
 				catalogue={catalogue}
 				history={latestHistory}
 				detailsBySlug={detailsBySlug}
+				releasePartyMarkers={releasePartyMarkers}
+				governedByBasisKind={latestVisibleBasisKind}
+				showAllianceNotes={!latestHasAllianceNotes}
 				termTracker={termTracker}
 			/>
 		)}
 
-		{hasBottomPair && (
-			<div class={`home-pair ${hasBothBottom ? "home-pair-two" : ""}`} data-home-bottom-pair>
-				{hasTurnout && (
-					<HomeTurnoutCard
-						locale={locale}
-						municipality={catalogue.area.name}
-						turnoutSummary={turnoutSummary}
-						termTracker={termTracker}
-					/>
-				)}
-				{hasCouncil && council && <HomeCouncilCard locale={locale} catalogue={catalogue} council={council} />}
-			</div>
+		{hasCouncil && council && (
+			<HomeCouncilCard
+				locale={locale}
+				catalogue={catalogue}
+				council={council}
+				municipalHistory={municipalHistory}
+				releasePartyMarkers={releasePartyMarkers}
+			/>
+		)}
+
+		{latestDetail && latestDetail.sources.length > 0 && (
+			<SourceNotice sources={latestDetail.sources} releaseLicence={catalogue.release.licence} locale={locale} />
 		)}
 	</div>
 </section>
 
-{latestDetail && latestDetail.sources.length > 0 && (
-	<section class="section rule-top home-sources-section">
-		<div class="wrap">
-			<SourceNotice sources={latestDetail.sources} locale={locale} />
-		</div>
-	</section>
-)}
-
 <style>
 .home-hero {
-	padding-block: clamp(0.85rem, 2.2vw, 1.8rem) clamp(1rem, 2.6vw, 2.2rem);
+	padding-block: clamp(0.7rem, 2vw, 1.5rem) clamp(0.9rem, 2.4vw, 2rem);
 }
 
 .home-stack {
-	gap: clamp(0.7rem, 1.8vw, 1.15rem);
+	gap: clamp(0.65rem, 1.6vw, 1.15rem);
 }
 
 .hero-head {
 	display: grid;
-	gap: 0.25rem;
+	gap: 0.2rem;
 }
 
 .home-lead {
 	font-size: clamp(0.92rem, 1.5vw, 1rem);
 }
 
-.home-main-grid {
+.home-mid-grid {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: clamp(0.7rem, 1.8vw, 1.15rem);
+	gap: clamp(0.65rem, 1.6vw, 1.15rem);
 	align-items: start;
 }
 
-.home-right-rail {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: clamp(0.7rem, 1.8vw, 1.15rem);
-	align-content: start;
-	min-width: 0;
-}
-
-.home-pair {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: clamp(0.7rem, 1.8vw, 1.15rem);
-}
-
-.home-sources-section {
-	padding-block: clamp(0.95rem, 2.4vw, 1.75rem);
-}
-
-@media (min-width: 60rem) {
-	.home-main-two {
-		grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-	}
-}
-
 @media (min-width: 56rem) {
-	.home-pair-two {
+	.home-mid-two {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		align-items: stretch;
 	}
 }
 </style>

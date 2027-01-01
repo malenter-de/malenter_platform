@@ -1,0 +1,4 @@
+# Accepted failed checks specific to Malente's own units and local sources.
+# Nationwide accepted differences (such as the 1987 federal polling-district
+# sum against btw1987_kerg.csv) live in
+# packages/wahlen/src/wahlen/data/catalogue/country/checks.toml.

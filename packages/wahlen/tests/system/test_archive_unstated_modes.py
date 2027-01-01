@@ -126,6 +126,7 @@ def test_real_archive_unstated_postal_mode_municipalities_freeze_as_unknown(
     statistik_nord_archive: Path,
     wahlen_sh_archive: Path,
     tmp_path: Path,
+    empty_catalogue: Path,
     wahlen_validator: ContractValidator,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -143,7 +144,7 @@ def test_real_archive_unstated_postal_mode_municipalities_freeze_as_unknown(
         sources_toml=_ELECTION_2022,
         unresolved_slugs=("landtagswahl-2022",),
     )
-    freeze_instance(inst_1, archives, out_1)
+    freeze_instance(inst_1, archives, out_1, catalogue_dir=empty_catalogue)
     d1 = json.loads(
         (out_1 / "v1/elections/010560002002/elections/landtagswahl-2022.json").read_text(
             encoding="utf-8"
@@ -168,7 +169,7 @@ def test_real_archive_unstated_postal_mode_municipalities_freeze_as_unknown(
         sources_toml=_ELECTION_2009,
         unresolved_slugs=("landtagswahl-2009",),
     )
-    freeze_instance(inst_2, archives, out_2)
+    freeze_instance(inst_2, archives, out_2, catalogue_dir=empty_catalogue)
     d2 = json.loads(
         (out_2 / "v1/elections/010560000028/elections/landtagswahl-2009.json").read_text(
             encoding="utf-8"
@@ -193,7 +194,7 @@ def test_real_archive_unstated_postal_mode_municipalities_freeze_as_unknown(
         sources_toml=_ELECTION_2017 + "\n" + _ELECTION_2022,
         unresolved_slugs=("landtagswahl-2017", "landtagswahl-2022"),
     )
-    freeze_instance(inst_3, archives, out_3)
+    freeze_instance(inst_3, archives, out_3, catalogue_dir=empty_catalogue)
     d3_22 = json.loads(
         (out_3 / "v1/elections/010540108108/elections/landtagswahl-2022.json").read_text(
             encoding="utf-8"

@@ -58,7 +58,19 @@ def _build_synthetic_instance(tmp_path: Path) -> _FixtureSetup:
     kpl_dir = archive_root / "DEMO" / "KREIS_PLOEN"
     mal_dir = archive_root / "DEMO" / "MALENTE"
     gerda_dir = archive_root / "DEMO" / "GERDA"
-    for d in (federal_dir, sn_dir, wsh_dir, koh_dir, kpl_dir, mal_dir, gerda_dir):
+    sb_dir = archive_root / "DEMO" / "STATISTISCHE_BIBLIOTHEK"
+    bwl_laender_dir = archive_root / "DEMO" / "BUNDESWAHLLEITERIN_LAENDER"
+    for d in (
+        federal_dir,
+        sn_dir,
+        wsh_dir,
+        koh_dir,
+        kpl_dir,
+        mal_dir,
+        gerda_dir,
+        sb_dir,
+        bwl_laender_dir,
+    ):
         d.mkdir(parents=True, exist_ok=True)
 
     for path in (
@@ -109,6 +121,8 @@ kreis_oh = "{koh_dir}"
 kreis_ploen = "{kpl_dir}"
 malente_de = "{mal_dir}"
 gerda = "{gerda_dir}"
+statistische_bibliothek = "{sb_dir}"
+bundeswahlleiterin_laender = "{bwl_laender_dir}"
 
 [datasets.haushalt]
 title = "Budget Musterstadt"
@@ -644,6 +658,12 @@ def test_test_archive_env_fails_red_when_archive_missing(tmp_path: Path) -> None
         "ELECTION_FILES_KREIS_PLOEN_ARCHIVE": str(setup.archive_root / "DEMO" / "KREIS_PLOEN"),
         "ELECTION_FILES_MALENTE_ARCHIVE": str(setup.archive_root / "DEMO" / "MALENTE"),
         "ELECTION_FILES_GERDA_ARCHIVE": str(setup.archive_root / "DEMO" / "GERDA"),
+        "ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE": str(
+            setup.archive_root / "DEMO" / "STATISTISCHE_BIBLIOTHEK"
+        ),
+        "ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE": str(
+            setup.archive_root / "DEMO" / "BUNDESWAHLLEITERIN_LAENDER"
+        ),
     }
 
     # Explicit override to a missing path fails red (ArchiveError, never a skip).
@@ -703,11 +723,20 @@ def test_real_instance_load_configuration_parses_completely() -> None:
     archives = pipeline.load_instance_archives(instance_dir)
     sources = pipeline.load_pipeline_sources(instance_dir, archives)
 
-    # Every source TOML under sources/ is loaded in unique positive order with at least one document.
-    expected_tomls = sorted((instance_dir / "sources").glob("*.toml"))
+    # Every local source TOML under sources/ is loaded; datasets declaring sources_provider
+    # may additionally contribute shared catalogue sources. All load in unique positive order.
+    expected_stems = {p.stem for p in (instance_dir / "sources").glob("*.toml")}
+    loaded_stems = {spec.stem for spec in sources}
     assert sources
-    assert len(sources) == len(expected_tomls)
+    assert expected_stems <= loaded_stems
+    provider_datasets = {
+        e.id for e in datasets.discover_datasets().entries if e.source.sources_provider is not None
+    }
+    assert all(
+        spec.dataset in provider_datasets for spec in sources if spec.stem not in expected_stems
+    )
     assert [spec.order for spec in sources] == sorted(spec.order for spec in sources)
+    assert len({spec.order for spec in sources}) == len(sources)
     assert all(spec.documents for spec in sources)
 
     steps = pipeline.build_steps(

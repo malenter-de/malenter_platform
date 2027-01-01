@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -22,6 +23,8 @@ from wahlen.answers_records import split_coming_elections
 from wahlen.council import CouncilConfig
 from wahlen.model import GapDef
 from wahlen.records import ComingConfig, ComingElection
+
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -281,9 +284,23 @@ def build_gap_rows(
     gaps: Sequence[GapDef],
 ) -> list[tuple[Any, ...]]:
     """Build deterministic ``published.wahlen_gap`` insert rows from checked ``gaps.toml``."""
-    ordered = sorted(gaps, key=lambda g: (g.from_date, g.kind, g.to_date, g.missing, g.note.de))
+    ordered = sorted(
+        gaps,
+        key=lambda g: (g.from_date, g.kind, g.to_date, g.missing, g.contest or "", g.note.de),
+    )
     return [
-        (release_id, ars, idx, g.kind, g.from_date, g.to_date, g.missing, g.note.de, g.note.en)
+        (
+            release_id,
+            ars,
+            idx,
+            g.kind,
+            g.from_date,
+            g.to_date,
+            g.missing,
+            g.note.de,
+            g.note.en,
+            g.contest,
+        )
         for idx, g in enumerate(ordered, start=1)
     ]
 
@@ -404,6 +421,8 @@ def build_reference_rows(
                         rc.turnout["valid"],
                         ref.source_id,
                         ref.sha256,
+                        None if ref.reason is None else ref.reason.de,
+                        None if ref.reason is None else ref.reason.en,
                     )
                 )
                 for idx, opt in enumerate(rc.options, start=1):
@@ -432,7 +451,7 @@ def build_council_backfilled_seat_rows(
     active_options: Sequence[Sequence[Any]],
     existing_seat_slugs: frozenset[str],
 ) -> list[tuple[Any, ...]]:
-    """Build ``published.wahlen_seat`` rows for elections whose seats came from ``council.toml``."""
+    """Build ``published.wahlen_seat`` rows for seats supplied by a second source or ``council.toml``."""
     opt_positions_by_slug: dict[str, dict[tuple[str, int], set[int]]] = {}
     for r in active_options:
         slug, c_kind, c_pos, opt_pos = str(r[1]), str(r[2]), int(r[3]), int(r[7])
@@ -441,7 +460,7 @@ def build_council_backfilled_seat_rows(
     rows: list[tuple[Any, ...]] = []
     for pe in prepared_data.elections:
         slug = pe.election.slug
-        if pe.seats is None or slug in existing_seat_slugs or pe.seats.source_url is None:
+        if pe.seats is None or slug in existing_seat_slugs:
             continue
         lead_agg = next((c for c in pe.result_contests if c.leads), None)
         if lead_agg is None:
@@ -467,7 +486,10 @@ def build_council_backfilled_seat_rows(
                     pos_by_name[lbl] = None
                 else:
                     pos_by_name[lbl] = opt.option.position
+        from_council_toml = pe.seats.source_url is not None
         seen_pos: set[int] = set()
+        election_rows: list[tuple[Any, ...]] = []
+        omitted = False
         for group in pe.seats.groups:
             pos = (
                 pos_by_party.get(group.party_key)
@@ -475,18 +497,34 @@ def build_council_backfilled_seat_rows(
                 else pos_by_name.get(group.name.strip().casefold())
             )
             if pos is None:
+                if not from_council_toml:
+                    _LOG.warning(
+                        "Omitting second-source seat rows in seats.csv for %r: "
+                        "second-source seat group %r matches no single active ballot option "
+                        "(for example a pooled sum group). These seats appear in "
+                        "council_earlier.csv only for a term before the current council of an "
+                        "instance with council.toml; otherwise only the frozen JSON answer "
+                        "(api/v1/elections/%s/elections/%s.json) carries them.",
+                        slug,
+                        group.name,
+                        ars,
+                        slug,
+                    )
+                    omitted = True
+                    break
                 raise ReleaseError(
-                    f"Cannot write seats.csv for {slug!r}: council group {group.name!r} "
+                    f"Cannot write seats.csv for {slug!r}: council.toml group {group.name!r} "
                     "matches no active ballot option; name the ballot option or set 'party' "
                     "in council.toml."
                 )
             if pos in seen_pos:
+                origin = "council.toml group" if from_council_toml else "second-source seat group"
                 raise ReleaseError(
-                    f"Cannot write seats.csv for {slug!r}: council group {group.name!r} "
+                    f"Cannot write seats.csv for {slug!r}: {origin} {group.name!r} "
                     f"duplicates ballot option position {pos} already matched by another group."
                 )
             seen_pos.add(pos)
-            rows.append(
+            election_rows.append(
                 (
                     release_id,
                     ars,
@@ -501,6 +539,9 @@ def build_council_backfilled_seat_rows(
                     group.direct_seats,
                     group.women,
                     group.men,
+                    pe.seats.source_url,
                 )
             )
+        if not omitted:
+            rows.extend(election_rows)
     return rows

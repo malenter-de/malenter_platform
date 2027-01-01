@@ -72,7 +72,7 @@ export const glossaryEn: GlossaryCopy = {
 			term: "Counting basis",
 			germanTerm: "Zählgrundlage",
 			definition:
-				"The label beside every figure stating whether it counts ballot-box votes, postal votes, both together, or omits post.",
+				"The label beside every figure stating whether it counts ballot-box votes, postal votes, both together, or omits post; where counting bases differ, official shares can stand side by side without a difference.",
 		},
 		{
 			id: "gueltige-stimmen",

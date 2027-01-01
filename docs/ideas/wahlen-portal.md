@@ -1,50 +1,93 @@
 # Idea: the elections portal at wahlen.malenter.de
 
-> **Status: PARTIALLY BUILT (updated 2026-12-29).** Built are the federal,
+> **Status: PARTIALLY BUILT (updated 2026-12-31).** Built are the federal,
 > state, county and local readers (`packages/election_files`, against
 > [`spec/readings/election_files.md`](../../spec/readings/election_files.md)),
 > the internal `wahlen` database, places, checks, answers, release and freeze
 > (`packages/wahlen`, against
-> [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml)),
-> 36 official elections for Malente (Bundestag back to 1980 with Germany
-> beside them, eight villages from 1983 except 1990; state elections back to
-> 1996 with Schleswig-Holstein beside them on the same counting basis — single-vote
-> 1996 continuing into the two-vote second-vote line — and county elections back to
-> 1994 using kept copies of the office's
-> older files (`channel = "mirror"`, 1996/2000/2012/2013) and 2024 Excel
-> transcriptions of printed reports (`channel = "transcribed"`, 1994/1998/2003)
-> kept by GERDA; municipal and European elections from 2008/2009),
-> the independent recount (`wa-proof`), and `web/wahlen` with Start (slim next-election strip, latest election opening
-> with headline finding sentences, counting basis, unified party rows with
-> change and larger-area reference marks, places, latest of other kinds,
-> trend panels of the latest kind without controls, turnout, and council with
-> sentence), All elections, One election (opening with headline finding
-> sentences, one combined result-and-change card with counting basis, unified
-> party rows, desktop history sparklines, turnout facts, and election links;
-> places dot strip with headline sentence, counting basis, lowest/highest
-> place in text, "Dein Ort", municipality tick and larger-area triangle, and
-> folded places table carrying municipality and reference rows; reader-facing
-> notes and summed valid-vote markings), Places (`/orte/`), One place
-> (`/ort/<key>/`, opening with headline sentences comparing the place with the
-> municipality and larger reference areas, latest result card with unified
-> party rows carrying both municipality tick and reference mark, turnout and
-> one-vote paragraph, link to all places, trend panels from three elections on
-> with dashed municipality and dotted larger-area lines, Share/Change view
-> switch from three comparisons, year stepper, folded full and changes tables,
-> and folded elections, sources and membership below; one sentence for one or
-> two elections), Over the years (`/verlauf/<kind>/` and per-year addresses
-> `/verlauf/<kind>/<year>/`, opening with leader-frequency, first/last top-two
-> and larger-area leader-difference sentences, small-multiple trend panels for
-> Share, Change from three comparisons and All in one picture with one year
-> stepper, folded full table holding reference areas and their counting basis,
-> folded changes table, and compact list of all elections of the kind),
-> Turnout (`/wahlbeteiligung/`, with year selection on the line charts),
-> Municipal council, Coming elections with the `.ics` calendar, Direct votes
-> (`/abstimmungen/`), Data (`/daten/`), Method (`/methode/`), Glossary
-> (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and `/openapi.yaml`. Still to
-> come: council/turnout rebuild (`P3`), shared web package extraction
-> (`web-shared`) and the remaining printed reports back to 1972
-> (`wa-history-reports`). What is decided already stands in
+> [`spec/api/wahlen.openapi.yaml`](../../spec/api/wahlen.openapi.yaml) v0.3.5,
+> including the glance-view answer fields: `SeriesBasis` per series finding
+> and leader plus `Basis` per snapshot, required `Comparison.previous_share_percent`,
+> `PlacesContestFindings` shared-basis comparability and ranked `places` /
+> `missing_places` with `ranking_municipality`, `ranking_municipality_reason`,
+> `ranking_references`, and `ranking_references_reason` per unfolded party, `ContestFindings.basis` and
+> `change_reason`, three-state `PartySeries.latest_presence` (`stood`,
+> `ended_or_absent`, `unknown`), line-interruption `break_code`, answer-level
+> bilingual `code_texts` (`line_breaks` and `latest_presence`) on `History`,
+> `PlaceDetail`, and `TurnoutHistory`, and required `turnout_of_100` beside
+> `turnout_percent` on every `Turnout`, `TurnoutSeries.points[]`, and
+> `DirectVoteResult`),
+> 61 official elections for Malente (Bundestag back to 1972 — 1972/1976 from
+> printed reports, 1980–2025 with Germany beside them, eight villages from
+> 1983 except 1990; state elections back to 1954 — 1954 and 1979–1992 from
+> printed reports with Schleswig-Holstein beside them, 1958–1975 named as a
+> gap, 1996–2022 per district with Schleswig-Holstein beside them on the same
+> counting basis and single-vote 1954–1996 continuing into the two-vote
+> second-vote line; European elections 1984–2004 from the statistical
+> reports with Amt postal split and 2009–2024 per district; county
+> elections back to 1974 — 1974–1990 from printed reports, 1994/1998/2003
+> from 2024 Excel transcriptions kept by GERDA (`channel = "transcribed"`),
+> 2008–2023 per district with 2013 and state 1996/2000/2012 from kept office
+> files (`channel = "mirror"`); municipal council seats back to 1974 from
+> printed reports plus 2003/2013 and votes for 2008/2018/2023),
+> the independent recount (`wa-proof`), and `web/wahlen` covering Start,
+> All elections (`/wahlen/`), One election (`/wahl/<slug>/`), Places (`/orte/`),
+> One place (`/ort/<key>/`), Over the years (`/verlauf/<kind>/`), Turnout
+> (`/verlauf/wahlbeteiligung/`, with `/wahlbeteiligung/` redirecting), Municipal council
+> (`/gemeindevertretung/`), Coming elections with the `.ics` calendar
+> (`/termine/`), Direct votes (`/abstimmungen/`), Data (`/daten/`), Ask AI (`/ki-fragen/`), self-contained
+> plain-text AI briefs (`/wahlen-kompakt.txt`, `/wahlen-<part>.txt` and
+> English `/en/elections-*.txt` twins, at most 9,000 characters each),
+> `/aktuell.json` (fixed discovery address of the current release),
+> `/daten/wahlen/aktuell/...` (internal `.htaccess` rewrite serving the active
+> release without redirect), Method
+> (`/methode/`), Glossary (`/glossar/`), `/llms.txt`, `/en/llms.txt`, and
+> `/openapi.yaml` (offering only paths that answer on this site) — including `wa-ux-clear` (UX redesign package P1: five-item
+> header menu in the same order on desktop and in an in-place phone `<details>`
+> menu with exact `aria-current`, compact 3-column footer with sister-portal
+> links from `instance.toml`, `.htaccess` redirects for `/verlauf/` and retired
+> `/wahlen/<kind>/` routes, silent normal counting basis with one exception
+> per page quoting this municipality's strongest-party pair and zero
+> "gleich gezählt"/"gemischt" jargon, one compact source line and fold per
+> page, `/wahlen/` kind cards with year buttons and folded gaps, streamlined
+> Start with in-card place picker and proportional council bar, single-list
+> Places and Dates, postal-share history and unresolved elections on Method,
+> and Municipal council with seats told once via half circle plus legend
+> changes, replacements merged into members, and earlier-only strips with one
+> shared legend), `wa-ux-glance` (UX redesign package P2: four glanceable
+> fact tiles on Start, Election and Place replacing finding paragraphs,
+> `PartyRows` with one chosen comparison in a native zero-JS `:has(:checked)`
+> radio group — municipality first on Place, pure CSS share bars with clean
+> rounded ends and one vertical tick, Start in concept order with prominent
+> phone first-screen place picker and `82 von 100` turnout bars per kind,
+> single-line `.yearnav` election-to-election navigation, printed-report
+> provenance notes moved into the source fold, and no empty "In den Orten"
+> card when place results are absent), and
+> `wa-ux-years` (UX redesign package P3, "one picture of the years": unified `YearsPicture` component
+> powering Over the years, One place, Turnout at `/verlauf/wahlbeteiligung/` and
+> `/en/history/turnout/`, and the compact Start picture without a reading panel;
+> interactive party chips with dashed buttons for ended parties; tap, horizontal
+> drag with touch vertical-scroll preservation, 44 px `‹ ›` buttons, arrow keys
+> and `Home`/`End`; URL hash `#<party>-<year>` keeping party across kinds on
+> History and Place; honest breaks and hatched shortened gaps above twelve years
+> with one "Warum hat die Linie Lücken?" fold from API `code_texts`;
+> collision-free end labels and counted reference labels such as `CDU/CSU`;
+> pure-CSS `:has()` party/year choice without script plus full table parity;
+> single-election and candidate-only result views without a line chart; and
+> `.htaccess` 301 redirects for the retired 128 single-year pages and
+> `/wahlbeteiligung/` / `/en/turnout/`), and
+> `wa-ux-places` (UX redesign package P4, `web/wahlen` only: `PlacesByParty`
+> replacing dot strips on election pages with a native zero-JS `:has(:checked)`
+> party radio group, strongest-down named bars with wrapping links,
+> municipality and larger reference area on the same counting basis, honest
+> `missing_places` reasons, mixed-basis refusal, URL hash `#<party>`, and the
+> folded full table; `"Anderer Ort"` / `"Another place"` `<select>` comparison
+> in `PartyRows` on place pages for same-basis places side by side without
+> client arithmetic, pure-CSS `:has(option:checked)` switching, `< 60 KB`
+> compressed at 30 places, and coordinated `#<party>-<year>-<place>` hash
+> keeping old `#<party>-<year>` links working; `PlaceView.astro` split into
+> focused sub-components each well below 600 lines; and block-flow print
+> pagination). Still to come: shared web package extraction (`web-shared`). What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
@@ -68,7 +111,7 @@ It holds **official results only.** No forecast, no exit poll, no comment.
 | Readers apart? | **Yes, further than for the budget:** a package of its own that turns files into one neutral form and knows neither the database nor a municipality |
 | Other municipalities? | **By configuration.** The files of the Bundeswahlleiterin cover the whole country, those of the statistical office the whole state. A second municipality is its key, its places, its local voter groups and its dates; only its own tables and its county's pages may need a reader more |
 | Are there direct votes here? | **A few:** one Bürgerentscheid (2014) and two state referendums (1997, 1998). They get a page that also says what is missing |
-| How far back? | **Per polling district to 1983 for the Bundestag, to 2005 for the Landtag, to 2008 for the Kreistag, to 2009 for Europe; for the municipality as a whole to 1972.** The municipal election is the thin part: votes for 2008, 2018 and 2023 only, for the others at most seats |
+| How far back? | **Per polling district to 1983 for the Bundestag, to 2005 for the Landtag, to 2008 for the Kreistag, to 2009 for Europe; for the municipality as a whole to 1954.** The municipal election is the thin part: votes for 2008, 2018 and 2023 only, for the others at most seats |
 | Voter transitions? | **Gains and losses yes, exactly. Transitions between parties no,** not for Malente: sixteen districts cannot carry an estimate ("Voter transitions" below) |
 
 ## Rules of the presentation
@@ -89,18 +132,25 @@ usable without script and at 320 px. What elections add:
    a two-vote ballot (as Schleswig-Holstein's state election did between
    1996 and 2000; `B VII 2 - 5/05 S`, Erläuterungen 2.7 p. 5 and Table 1.2
    p. 7 place both first and second votes beside 1996's single vote), a
-   data-declared continuation rule (`election_kinds.toml`) continues the
-   single vote into the seat-determining party-vote (`second_vote`) line as
-   the project's choice. Each remapped series point carries
-   `source_contest: "single"`, and a bilingual reader note naming both
-   transition years from the data appears on every single-vote election, on
-   the first two-vote election, and in the history and place answers and
-   pages; the first vote keeps its own series from the first two-vote
-   election on. Unifying earlier single-vote state elections into
-   `second_vote` retires the separate `ergebnis`/`result` contest tab
-   addresses (`/verlauf/landtag/ergebnis/...`, `/ort/<slug>/landtag/ergebnis/`,
-   and their English equivalents — 32 pages for Malente, bringing the built
-   site from 429 to 397 pages) with no redirects declared.
+   state-scoped continuation rule (`election_kinds.toml`, `states = ["01"]`
+   for Schleswig-Holstein, or an instance's own `elections/election_kinds.toml`
+   for its state) continues the single vote into the seat-determining
+   party-vote (`second_vote`) line as the project's choice. Each remapped
+   series point carries `source_contest: "single"`, and a bilingual reader
+   note naming both transition years from the data appears on every
+   single-vote election, on the first two-vote election, and in the history
+   and place answers and pages; the first vote keeps its own series from
+   the first two-vote election on. Unifying earlier single-vote state
+   elections into `second_vote` retires the separate `ergebnis`/`result`
+   contest tab addresses (`/verlauf/landtag/ergebnis/...`,
+   `/ort/<slug>/landtag/ergebnis/`, and their English equivalents — 32 pages
+   for Malente, bringing the built site from 429 to 397 pages) with no
+   redirects declared. Where a state has no matching continuation rule (or a
+   municipality changed its state and the two sides' rules do not agree),
+   nothing is joined silently and nothing is dropped: the earlier single
+   vote and the later two-vote series stay separate and carry a bilingual
+   reader note and non-comparison reason saying what changed and that the
+   two are not compared.
 3. **Every figure says what was counted.** At the ballot box, by post, or
    both. Where postal votes are pooled, a village shows its ballot-box
    result, says so, and is compared with the municipality's ballot-box
@@ -128,9 +178,10 @@ usable without script and at 320 px. What elections add:
 9. **Persons only in their public office.** Candidates and elected members
    as the official notice names them; nothing about where they live.
 10. **It must not look official.** The same notice as on the budget portal,
-    and at every result the link to the authority that published it. Pages with
-    up to two sources keep them open; pages with more than two fold them into
-    one closed `<details>` naming count and publishers (open in print).
+    and at every result the link to the authority that published it. Every page
+    shows one compact source line (`Quelle: <publishers>`) with one closed
+    `<details>` fold for files, checks, and licence (open in print); external
+    arrows and hostnames replace repeated leaving-portal boilerplate.
 11. **On election night it points elsewhere.** The page links to the live
     results of the returning officers; its own figures come with the final
     result. A preliminary one may be shown before, marked at the figure.
@@ -148,6 +199,11 @@ usable without script and at 320 px. What elections add:
     Schleswig-Holstein 2017 and 2022) or counts postal votes inside all
     polling districts (1996–2012), only the statewide `all` total is emitted
     and any `ballot_box` comparison is refused with the stated reason.
+    Where a municipality's official source omits postal votes
+    (`without_postal`) beside a larger area's `all`-votes total, the
+    larger area's official party or alliance share is shown beside the
+    reason so the reader still sees how the larger area voted, while no
+    percentage-point difference is calculated (`points: null`).
     Because CDU and CSU never stand in the same federal state (2025
     nationwide: CDU alone 22.6 %, CDU/CSU together 28.5 %), voters outside
     Bavaria can vote for CDU only; the `country`-level alliance rule sums
@@ -175,58 +231,62 @@ usable without script and at 320 px. What elections add:
 | One election | `/wahl/bundestagswahl-2025/` | The result, the change, turnout, the places, the seats, the source |
 | Places | `/orte/` | The places, and what each consists of |
 | One place | `/ort/timmdorf/` | The same place over all elections |
-| Over the years | `/verlauf/bundestagswahl/` | One kind of election across decades |
-| Turnout | `/wahlbeteiligung/` | Every kind of election side by side |
+| Over the years | `/verlauf/bundestag/` | One kind of election across decades (interactive years picture; single-year URLs redirect to `#alle-<year>`) |
+| Turnout | `/verlauf/wahlbeteiligung/` | Every kind of election side by side (`/wahlbeteiligung/` redirects here) |
 | Council | `/gemeindevertretung/` | Seats today, changes since the election, earlier councils; official pages for Kreis, Land, Bund and Europe |
 | Direct votes | `/abstimmungen/` | Bürgerentscheid and Volksentscheid, and how one comes about |
 | Dates | `/termine/` | Coming elections, as a list and as a calendar to subscribe to |
 | Data | `/daten/` | Files, interface, licence, version |
+| Ask AI | `/ki-fragen/` | How to ask ChatGPT, Gemini or Claude using the short plain-text briefs |
 | Method, glossary | `/methode/`, `/glossar/` | How places are formed, what postal votes do to a figure |
 
-Everything exists in English under `/en/`. Three entries in the header:
-Wahlen, Orte, Gemeindevertretung; the rest stands in the footer in the same
-three groups as on the budget portal.
+Everything exists in English under `/en/`. Five entries in the header in the
+same order on desktop and in an in-place phone `<details>` menu (absent when an
+instance lacks data for an entry): Wahlen, Orte, Über die Jahre (`/verlauf/`
+redirects to the latest election's kind; turnout belongs to this entry),
+Gemeindevertretung, Termine. Secondary pages, sister portals from
+`instance.toml`, and legal links stand in a compact 3-column footer.
 
 ### Start
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│ Malenter · Wahlen          Wahlen  Orte  Gemeindevertretung  │
-├──────────────────────────────────────────────────────────────┤
-│ Wie hat Malente gewählt?                                     │
-│ Amtliche Ergebnisse. Keine Prognosen, kein Kommentar.        │
-│                                                              │
-│ ▏Nächste Wahl: Landtagswahl, Sonntag, 18. April 2027  Termine›│
-│                                                              │
-│ ┌ Zuletzt: Bundestagswahl 2025 ───┐ ┌ Wie hat dein Ort … ──┐ │
-│ │ Die meisten Stimmen: CDU mit …  │ │ Bad Malente · Benz … │ │
-│ │ 82 von 100 … haben gewählt.     │ └──────────────────────┘ │
-│ │ Gezählt: alle Stimmen Was …?    │ ┌ Die letzten anderen ─┐ │
-│ │ CDU   ████████ 30,7 %  +5,0 ▌   │ │ Europawahl 2024      │ │
-│ │   2.243 · ▽ Deutschland CDU/CSU │ │ Kreistagswahl 2023   │ │
-│ │ Übrige: 7 weitere (8,0 %)    ▾  │ │ Alle Wahlen ›        │ │
-│ │ Ganzes Ergebnis mit allen Orten›│ └──────────────────────┘ │
-│ └─────────────────────────────────┘                          │
-│                                                              │
-│ ┌ Bundestagswahl seit 2002 (Trend-Kacheln ohne Steuerung) ─┐ │
-│ │ Die meisten Stimmen: CDU bei 6 von 7 Wahlen, SPD 2021.   │ │
-│ │ [CDU]  [AfD]  [SPD]  /  [GRÜNE]  [Die Linke]  [FDP]      │ │
-│ │ Jedes Jahr ansehen ›  Landtag  Europa  Kreistag  Gemeinde│ │
-│ └──────────────────────────────────────────────────────────┘ │
-│                                                              │
-│ Wahlbeteiligung seit 1983      Gemeindevertretung            │
-│ [eine Linie je Wahlart]        [Satz + 25 Sitze]             │
-└──────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────┐
+│ Malenter · Wahlen   Wahlen  Orte  Über die Jahre  Gemeindevertretung … │
+├────────────────────────────────────────────────────────────────────────┤
+│ Wie hat Malente gewählt?                                               │
+│ Amtliche Ergebnisse. Keine Prognosen, kein Kommentar.                  │
+│                                                                        │
+│ ▏Nächste Wahl: Landtagswahl, Sonntag, 18. April 2027          Termine ›│
+│                                                                        │
+│ ┌ Zuletzt: Bundestagswahl 2025  [Dein Ort ▾] ┐ ┌ Die letzten anderen ┐ │
+│ │ Die meisten Stimmen: CDU mit …             │ │ Europawahl 2024     │ │
+│ │ 82 von 100 … haben gewählt.                │ │ Kreistagswahl 2023  │ │
+│ │ CDU   ████████ 30,7 %  +5,0 ▌              │ │ Alle Wahlen ›       │ │
+│ │   2.243 · ▽ Deutschland CDU/CSU            │ └─────────────────────┘ │
+│ │ Übrige: 7 weitere (8,0 %)               ▾  │ ┌ Wie viele gehen … ─┐ │
+│ │ Ganzes Ergebnis mit allen Orten ›          │ │ [0–100 %-Zeilen]    │ │
+│ └────────────────────────────────────────────┘ └─────────────────────┘ │
+│                                                                        │
+│ ┌ Bundestagswahl seit 1972 (kompaktes Jahresbild ohne Ablese) ───────┐ │
+│ │ Die meisten Stimmen: CDU bei … von … Wahlen.                       │ │
+│ │ [Linienbild mit Endbeschriftungen, ohne Steuerung]                 │ │
+│ │ Jedes Jahr ansehen ›  Landtag  Europa  Kreistag  Gemeinde          │ │
+│ └────────────────────────────────────────────────────────────────────┘ │
+│                                                                        │
+│ ┌ Wer sitzt in der Gemeindevertretung?     Mitglieder und frühere … ›┐ │
+│ │ Satz + proportionaler Sitzbalken mit Mehrheitsmarke + Legende      │ │
+│ └────────────────────────────────────────────────────────────────────┘ │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
 On a phone the order is: title, slim next-election strip, latest election
-(headline sentences, counting basis, unified party rows with change and
-larger-area reference marks), places ("Wie hat dein Ort gewählt?"), latest
-election of every other kind, trend panels of the latest kind without
-controls, turnout, council (with headline sentence), and source. On desktop
-(from 60 rem) the latest election stands on the left beside places and the
-latest other elections on the right, followed by the full-width trend panels
-and turnout and council side by side below.
+(with the in-card `Dein Ort` place picker, headline sentences, and unified
+party rows with change and larger-area reference marks), latest election of
+every other kind, turnout, the compact years picture of the latest kind
+without controls or reading panel, council seat bar (with headline sentence),
+and one compact source line + fold. On desktop (from 60 rem) the latest
+election stands on the left beside other elections and turnout on the right,
+followed by the full-width compact years picture and council bar below.
 
 ### One election
 
@@ -239,7 +299,6 @@ and turnout and council side by side below.
  [ Zweitstimme | Erststimme ]
  ──────────────────────────────────────────────────────────────
  Ergebnis und Veränderung seit 2021
- Gezählt: alle Stimmen · Was heißt das?
  Partei · Anteil · Balken (0–50/75/100 %) mit ▽ Referenz |
    Veränderung in Prozentpunkten (Balken um 0) | Verlauf (ab 60 rem)
  Weggefallene Parteien ab 5 % · Übrige (Anzahl + Anteil) ▾
@@ -247,24 +306,28 @@ and turnout and council side by side below.
  Gewählt haben · Bei der Wahl davor · Mit Wahlschein · Ungültig
  ‹ 2021 · Verlauf seit 2002 · Alle Wahlen
  ──────────────────────────────────────────────────────────────
- So verschieden haben die Orte gewählt
- Die meisten Stimmen an der Urne: CDU in 8 von 9 Orten, AfD in Benz.
- Gezählt: nur Urne · Was heißt das?
- Dein Ort [ Bitte wählen ▾ ]
- je Partei: Punkte je Ort · Strich Gemeinde · ▽ Referenz
-   niedrigster: … · höchster: …
- Alle Orte als Tabelle, mit Wahlbezirken (Gemeinde + Referenz + Orte) ▾
+ So haben die Orte gewählt
+ Nur Stimmen aus dem Wahllokal. Warum? ▾
+ Die meisten Stimmen: CDU in 8 von 9 Orten, AfD in Benz.
+ Partei: [ CDU ] [ AfD ] [ SPD ] [ GRÜNE ] [ Die Linke ] [ FDP ]
+ Ganz Malente · Deutschland (CDU/CSU) (schraffiert)
+ Orte vom stärksten abwärts als benannte Balken-Links + | Gemeinde-Strich
+ Alle Orte und Wahlbezirke als Tabelle (Gemeinde + Referenz + Orte) ▾
  ──────────────────────────────────────────────────────────────
- Wie wird gezählt? · Quelle: Bundeswahlleiterin
+ Quelle: Bundeswahlleiterin · Dateien, Prüfungen und Lizenz ▾
 ```
 
 - **One party, one row.** Share, votes, change against the previous election,
   and larger-area reference marks share one row on a single scale per card
   (0–50, 0–75 or 0–100 %), so no result card lists the same parties twice.
-- **Counting basis in one fixed place.** Directly above every result card and
-  places strip, a folded "Gezählt: alle Stimmen | nur Urne | Briefwahl unklar"
-  explains what was counted (naming any larger reference area on the ballot-box
-  basis and any combined alliance such as CDU/CSU where that name appears).
+- **Counting basis silent when normal, stated once on exceptions.** When all
+  votes (polling station and post) are counted, no counting-basis box appears.
+  Where an exception holds (polling-station votes only, without postal votes,
+  unclear, or mixed), one folded box (`Nur Stimmen aus dem Wahllokal. Warum?`
+  / `Ohne Briefwahl gezählt. Warum?` / `Briefwahl unklar. Warum?`) stands above
+  the first finding or figure it governs and explains the difference — using
+  the municipality's strongest party's polling-station vs. total share where
+  they differ — and carries any combined-alliance note such as CDU/CSU.
 - **The table of places is folded** inside the places card and carries a row
   for the municipality and one for each larger reference area on the same
   counting basis, followed by every place (expandable to districts), pooled
@@ -279,22 +342,26 @@ and turnout and council side by side below.
  392 Wahlberechtigte (2025) · Wahlbezirk 7
  [ Bundestag | Landtag | Europa | Kreistag | Gemeinde ]
  ──────────────────────────────────────────────────────────────
- Bundestagswahl 2025, die meisten Stimmen an der Urne: CDU mit 30,5 %.
- In ganz Malente an der Urne: CDU 28,8 %.
+ Nur Stimmen aus dem Wahllokal. Warum? ▾
+ Bundestagswahl 2025, die meisten Stimmen: CDU mit 30,5 %.
+ In ganz Malente: CDU 28,8 %.
  Größter Zuwachs seit 2021: … Verglichen mit …
  ──────────────────────────────────────────────────────────────
  Bundestagswahl 2025
- Gezählt: nur Urne · Was heißt das?
- Partei · Balken mit | Gemeinde-Strich & ▽ Referenz | Veränderung
- 63,3 % an der Urne · Wahlschein · Bei < 1.000 Stimmen zählt jede Stimme
+ Vergleichen mit: [ Malente ] [ Deutschland ] [ Wahl 2021 ] [ Anderer Ort ]
+   [ anderer Ort auf derselben Grundlage ▾ ]
+ Partei · Balken mit | Vergleichsstrich | Vergleichswert
+ 63,3 % im Wahllokal · Wahlschein · Bei < 1.000 Stimmen zählt jede Stimme
  Alle Orte bei dieser Wahl ›
  ──────────────────────────────────────────────────────────────
- Timmdorf seit 2002 (ab 3 Wahlen; bei 1–2 Wahlen nur ein Satz)
- [ Anteil | Veränderung (ab 3 Vergleichen) ]   [ ‹  2025  › ]
- Kacheln je Partei: Ort durchgezogen, Gemeinde gestrichelt, Referenz gepunktet
- Alle Anteile als Tabelle (Ort, Gemeinde, Referenz, CSV) ▾
+ Timmdorf seit 1983 (ein Bild der Jahre; bei 1 Wahl Ergebnis + Satz)
+ [ Alle ] [ CDU ] [ SPD ] … [ -- frühere -- ]
+ Linienbild (Ort durchgezogen, Gemeinde gestrichelt, Referenz gepunktet)
+ Ablese für das gewählte Jahr (‹ 2025 ›) mit Link zum ganzen Ergebnis
+ Warum hat die Linie Lücken? ▾ · Alle Zahlen als Tabelle (CSV) ▾
  ──────────────────────────────────────────────────────────────
- Alle Wahlen dieser Art im Ort ▾ · Quellen ▾ · Woraus dieser Ort besteht ▾
+ Alle Wahlen dieser Art im Ort ▾ · Woraus dieser Ort besteht ▾
+ Quelle: … · Dateien, Prüfungen und Lizenz ▾
 ```
 
 Malente has **nine places**: Nüchel, Benz, Malkwitz und Söhren, Krummsee,
@@ -307,15 +374,25 @@ in another order ([the evidence](../research/elections-2026-12.md)).
 
 ### Council
 
-Twenty-five seats as a half circle of labelled groups with its table,
-the majority marked at thirteen; below it what changed since the election,
-each change with its official notice. Then four cards that lead to the
-official pages of Kreistag, Landtag, Bundestag and European Parliament.
-Nothing is copied from those.
+Opens with a headline sentence answering whether one party can decide alone.
+Below it stand the twenty-five seats as a half circle using each party's
+unified marker shape (so neutral local voter groups are told apart by shape as
+well as text, with the majority marked at thirteen) above a compact legend
+naming each group's seats and its seat change against the previous council
+where available (plus a "Nicht mehr vertreten" line for groups that held seats
+in the previous council and hold none today, skipping combined residual rows
+such as "Wählergruppen").
 
-The table names every member with group, functions and term. Address,
-telephone and mail are not shown; each name links to the member's page in
-the council's information system ("Kontakt im Ratsinformationssystem").
+Members are grouped by seat group in one compact line each — name, functions,
+and inline entry date and official notice where a member took over after
+election day (with any unattributed seat replacements appended to their
+group). Address, telephone and mail are not shown; each name links to the
+member's page in the council's information system. Next follow earlier
+councils as proportional seat strips whose width reflects the seat count with
+a majority notch, one shared legend above the strips, and older councils
+folded once more than eight exist — followed by four official links to
+Kreistag, Landtag, Bundestag and European Parliament. Nothing is copied from
+those.
 
 ## How it looks
 
@@ -337,81 +414,109 @@ the council's information system ("Kontakt im Ratsinformationssystem").
     larger reference areas, optional desktop sparkline from 60 rem when three
     or more elections exist, vanished parties of 5 % or more below the list,
     uncompared reasons in full below, and small parties folded under "Übrige"
-    with their combined count and share.
-  - **Counting basis (`CountingBasis`)** — one component placed directly above
-    every party-row card and places strip showing `Gezählt: alle Stimmen |
-    nur Urne | Briefwahl unklar` with a native `<details>` explanation (stating
-    when larger reference areas are also ballot-box only, and carrying any
-    combined-alliance explanation such as CDU/CSU from the answer where that
+    with their combined count and share. On a place page the reader can also
+    set any other place counted on the same basis beside it (`Anderer Ort`):
+    both shares, no difference, since the answer carries none.
+  - **Counting basis (`CountingBasis`)** — silent when all votes are counted;
+    surfaces at most once per governed section above the first finding or
+    figure whenever an exception holds (`Nur Stimmen aus dem Wahllokal. Warum?`,
+    `Ohne Briefwahl gezählt. Warum?`, `Briefwahl unklar. Warum?`, or mixed
+    across places/elections), with a native `<details>` explanation giving the
+    municipality's strongest-party polling-station vs. total share where they
+    differ (stating when larger reference areas are also polling-station only,
+    and carrying any combined-alliance explanation such as CDU/CSU where that
     name appears).
-  - **Places dot strip ("How differently the places voted")** — on One election,
-    opening with the headline leader sentence and counting basis: one HTML row
-    per party naming the lowest and highest place(s) in text, a shared-scale
-    horizontal SVG strip with countable beeswarm dots, a black vertical tick
-    for the whole municipality, and hollow triangle(s) above the strip for
-    larger reference areas on the same counting basis; "Dein Ort" (without
-    storage) or tapping a dot rings that place across every party and reveals
-    its share and votes below each row; the full table of places (carrying the
+  - **Places by party (`PlacesByParty`, "So haben die Orte gewählt")** — on One
+    election, opening with the headline leader sentence and counting basis: the
+    reader chooses a party and sees every place by name with its bar, from the
+    strongest down in the order of the answer, below the whole municipality
+    (also a vertical tick on every bar) and the larger reference areas
+    (hatched) on the same counting basis. A place without a comparable figure
+    stands below with its reason, never as 0 %; places on different bases are
+    not ranked together. The full table of places (carrying the
     municipality row, reference area row(s), places with expandable districts,
     pooled postal districts, and CSV download) sits folded inside the same card.
-  - **Trend panels (`TrendPanels`)** — one small picture per party that
-    reached 5 % at least once (two columns on a phone, three on a desktop, in
-    latest-result order, on one shared scale from 0 to the next full ten
-    above the largest drawn value, at least 20 %, with middle and top grid
-    values and true years on the x axis; once more than ten panels would
-    appear, parties that no longer stood move into the folded table). Each
-    panel draws at most three lines — solid with a stable party marker shape
-    (assigned deterministically by party key across Start, History and Place)
-    for the page's area, dashed for the municipality on place pages, dotted
-    grey (or wide-dotted for a second larger area) for a reference area —
-    each stopping at its own comparability breaks, with a legend in words
-    below (naming the years whenever a reference area's printed party name
-    changed across the series). One view switch toggles Share, Change
-    (diverging bars on a shared symmetric scale with scale values, shown only
-    from three comparisons on, with desktop bar values and "neu" up to eight
-    elections from 768 px on, hollow dots below or above eight elections, and
-    official refusal reasons below), and All in one picture (municipality
-    History only, with end labels, distinct marker shapes telling neutral
-    groups apart by shape as well as name, and party focus chips). One year
-    stepper (`‹`, `<select autocomplete="off">`, `›`) moves the vertical
-    marker and updates every panel's caption (including reference values)
-    across Share and Change, while print and no-script views show the chosen
-    year as text above the panels. With only one or two elections, one
-    sentence naming the years and any party- or place-dated reasons replace
-    the panels; Start shows the latest kind's panels without controls. A
-    folded full table holds every party, municipality and larger reference
-    area row with its counting basis and CSV download, alongside the folded
-    changes table.
-  - **Lines over elections (`LineChart`)** — turnout and postal-ballot share
-    by election kind on Turnout (with year selection, party/kind chips using
-    distinct marker shapes, and readout beside/below the chart), plus the
-    compact turnout preview on Start.
-  - **The half circle of seats** — the municipal council's seat distribution by
-    group, with the majority marked.
+  - **One picture of the years (`YearsPicture`)** — one shared interactive
+    component across Over the years (`/verlauf/<kind>/`), One place
+    (`/ort/<slug>/`), Turnout (`/verlauf/wahlbeteiligung/` and
+    `/en/history/turnout/`), and in compact form without chips or reading
+    panel on Start. One shared-axis SVG chart draws every party that reached
+    5 % at least once (plus ended parties behind dashed buttons, separated by
+    `latest_presence`) with collision-free names at the line ends at
+    320, 390 and 1280 px. With large text on a narrow screen the names move
+    into a list below, and each line then carries its party's release-wide
+    marker shape at both ends, so colour never carries meaning alone. Choosing a party chip brings its line forward together with
+    the municipality (dashed on place pages) and the larger reference area
+    (dotted grey, named as counted such as `CDU/CSU`) on the same basis while
+    the other lines step back. No line crosses a change of counting basis or
+    a missing election; one folded explanation ("Warum hat die Linie Lücken?")
+    explains every break from the API's `code_texts`, and gaps longer than
+    twelve years are visually shortened and hatched with a note in words.
+    Tap, horizontal drag (preserving vertical page scroll on touch), 44 px
+    `‹ ›` step buttons and arrow keys move through the years and keep the
+    chosen party and year in the URL hash (`#cdu-1983`), carrying the party
+    over when switching election kinds; the reading panel beside or below the
+    picture names the election, turnout, every party's share, election-to-election
+    change and reference value, with a link to the full result. Pure-CSS
+    `:has()` rules keep party and year selection working without script,
+    alongside a folded full data table (with CSV download) holding the exact
+    same figures. When an election kind has only one election, no line is
+    drawn; instead the component shows that election's result and the
+    single-election sentence.
+  - **Turnout over the years (reusing `YearsPicture`)** — served at
+    `/verlauf/wahlbeteiligung/` and `/en/history/turnout/` (with `/wahlbeteiligung/`
+    and `/en/turnout/` redirecting by 301). Headline sentences for the latest
+    election of each kind open the page, followed by `YearsPicture` on a
+    0–100 % scale showing one neutral line per election kind (distinguished by
+    marker shape and end label) with each kind's matching larger-area dotted
+    reference line (Germany for federal/European, the state for state
+    elections) when focused, and a folded complete table with CSV (carrying
+    polling-card / postal shares too, alongside the municipality postal-share
+    history on `/methode/`). Kinds whose source states only polling-station
+    shares are worded as "haben im Wahllokal gewählt", never "Wahlbeteiligung",
+    and never plotted beside full turnout.
+  - **The half circle of seats, council strips, and election seat bar** — on
+    Council, a headline sentence answers whether one party can decide alone,
+    followed by the half circle with unified party marker shapes and majority
+    mark above a compact seat legend showing each group's seat change against
+    the previous council (plus a "Nicht mehr vertreten" line for vanished
+    single groups), grouped compact member lines with inline replacement dates
+    and notices, proportional seat strips for earlier councils whose width
+    equals the seat count (with majority notch, unified marker shapes, one
+    shared legend, and source-grouped labels such as "Wählergruppen" preserved
+    verbatim), and official links to county, state, federal and European
+    bodies. On Start, a single proportional seat bar with majority mark,
+    unified party marker shapes, seat counts, and legend links to Council. On
+    Election pages with seats, one proportional seat bar with majority notch
+    and unified marker shapes stands above seats in words and a folded semantic
+    table with CSV.
   - **Direct-vote bars** — the yes/no shares and vote counts for a referendum
     or recall vote on Direct votes, with neutral patterns and the quorum shown
     beside the result.
-  - **Compact turnout line preview** — the small, plain turnout overview on
-    the start page without controls; it links to Turnout for the full table
-    and CSV.
-  Over the years, One place and Turnout have a table and a CSV beside their
-  pictures (the first two also for election-to-election changes); the direct
-  votes print every figure in the bars themselves.
-- **Choosing a year by tap or pointer:** a tap or pointer chooses the nearest
-  election across the whole plot height. Targets are at least 24 px wide
-  wherever neighbours stand 24 px or more apart (including histories of up to
-  eight elections at 320 px); only where two elections stand closer than 24 px
-  do their bands share the gap while the two 44 px step buttons reach every
-  election.
+  - **Compact turnout rows** — on Start, one row per election kind in one
+    neutral civic colour with the kind's name, a small 0–100 % sparkline over
+    the common years (with Germany's dotted line where available), the last
+    value and year, and Germany's value beside it where available; it links
+    to Turnout for the full panels, table and CSV.
+  Over the years, One place and Turnout have a folded table and a CSV beside
+  their pictures; the direct votes print every figure in the bars themselves.
+- **Choosing a party, year or place:** on History, Place and Turnout,
+  `YearsPicture` lets readers pick a party via chips (dashed buttons for ended
+  parties) and move through the years by tap, horizontal drag, 44 px `‹ ›`
+  step buttons or arrow keys, syncing `#<party>-<year>` to the URL and keeping
+  the chosen party when switching kinds; without script, pure-CSS `:has()`
+  radios keep party and year selection working alongside the full table. On
+  One election's places strip, tapping a dot or using "Dein Ort" highlights
+  that place across every party.
 - **The server draws, the script only shows and hides.** Every state a reader
-  can choose (year, share or votes, party focus, percentage points or votes)
+  can choose (party focus, chosen year and reading panel, highlighted place)
   is built into the static HTML as finished SVG and markup. One bundled
   self-hosted module (below 4 KB compressed, no inline script, no library)
-  only toggles `hidden`, `disabled`, `aria-*`, `tabindex`, `inert`, `open` on
-  the phone extra-parties fold, CSS classes, and the polite live-region
-  announcement text copied from server-rendered attributes — it never formats
-  a number, computes a figure, or fetches data. Without script the page is
-  complete at the last election with no dead controls; print outputs the
+  only syncs radio/URL state, `hidden`, `disabled`, `aria-*`, `tabindex`, CSS
+  classes, and the polite live-region announcement text copied from
+  server-rendered attributes — it never formats a number, computes a figure,
+  or fetches data. Without script the page is complete and interactive through
+  native radios and CSS `:has()` with no dead controls; print outputs the
   current state on screen with folded tables open.
 - **No map in the first version.** There is no official outline of a
   polling district; a map drawn by us would claim a precision nobody has.
@@ -456,12 +561,10 @@ What the budget portal taught, turned into rules a tool can check:
    with what, and why not: fields of the API with their reason.
 4. **One list of pages.** The German and the English address of a page come
    from one entry; no page file exists twice.
-5. **No file above 600 lines,** in the packages that begin here; the gate
-   says so.
-6. **An invented municipality runs along** in every test: another state,
+5. **An invented municipality runs along** in every test: another state,
    other keys, two postal districts, a merged district, a run-off. What
    works only for Malente turns red.
-7. **A page changes only when its figures do.** No version label in pages
+6. **A page changes only when its figures do.** No version label in pages
    that do not need it, so that an upload carries what changed.
 
 ### The data in one paragraph

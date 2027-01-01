@@ -15,10 +15,10 @@ import yaml
 
 from malenter.load import LoadError
 from wahlen._db_read_load import _format_printed_share
+from wahlen._load_checks import run_checked
 from wahlen._load_db import _place_comparability, _seat_totals_by_contest, write_checks_to_db
 from wahlen._load_meta import _order_parties_for_fk
 from wahlen.checks import AcceptedCheck, CheckResult
-from wahlen.load import _run_checked
 from wahlen.model import BilingualText
 from wahlen.parties import PartyIdentity, build_party_registry
 
@@ -49,16 +49,27 @@ def _load_wahlen_specs() -> dict[str, dict[str, dict[str, Any]]]:
     return specs
 
 
+_PRE_HEAD_DB_TEST_FUNCS = frozenset(
+    {
+        "test_migration_0033_wahlen_upgrade_downgrade_empty_and_filled",
+        "test_migration_0034_wahlen_unit_holds_a_part_of_the_municipality",
+    }
+)
+
+
 def _iter_sql_strings(path: Path) -> list[tuple[int, str]]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     found: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and "wahlen." in node.value
-        ):
-            found.append((node.lineno, node.value))
+    for top in tree.body:
+        if isinstance(top, ast.FunctionDef) and top.name in _PRE_HEAD_DB_TEST_FUNCS:
+            continue
+        for node in ast.walk(top):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and "wahlen." in node.value
+            ):
+                found.append((node.lineno, node.value))
     return found
 
 
@@ -165,7 +176,7 @@ def test_loader_helpers_and_error_sentences(invented_municipality: Any) -> None:
         units=(*bundle.referendum_primary.units[:2], bad_unit),
     )
     with pytest.raises(LoadError) as exc_info:
-        _run_checked(bad_ref, filename="ref24.xlsx", cfg=bundle.cfg)
+        run_checked(bad_ref, filename="ref24.xlsx", cfg=bundle.cfg)
     msg = str(exc_info.value)
     assert "ref24.xlsx" in msg and "003" in msg and "777" in msg
 

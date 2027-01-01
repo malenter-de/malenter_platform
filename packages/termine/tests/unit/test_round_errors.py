@@ -189,3 +189,17 @@ def test_every_failed_step_stops_immediately_with_its_own_exit_code(
         expected_ran = steps_order[: steps_order.index(failing_step) + 1]
         assert executed == expected_ran
         assert SECRET_PW not in str(exc_info.value)
+
+
+def test_round_cli_stops_naming_termine_instance_when_env_is_empty(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """When deploy/compose.yml passes TERMINE_INSTANCE empty, `termine round` stops naming TERMINE_INSTANCE."""
+    from termine.cli import main
+
+    monkeypatch.setenv("TERMINE_INSTANCE", "")
+    rc = main(["round", "--dry-run"])
+    err = capsys.readouterr().err
+    assert rc != 0
+    assert "TERMINE_INSTANCE" in err

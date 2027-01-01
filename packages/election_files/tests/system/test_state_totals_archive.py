@@ -19,6 +19,7 @@ from election_files import (
     AreaTotals,
     area_totals_from_json,
     area_totals_to_json,
+    total_report_transcription,
     total_state_workbook,
     total_wahlen_sh_csv,
 )
@@ -318,3 +319,139 @@ def test_state_totals_wahlen_sh_2022(wahlen_sh_archive: Path) -> None:
         "Tierschutzpartei": 10227,
         "Volt": 4215,
     }
+
+
+@pytest.mark.timeout(120)
+def test_state_totals_report_transcriptions_1954_1992(
+    statistische_bibliothek_archive: Path,
+) -> None:
+    """Statewide SH totals from printed statistical reports 1954 and 1979–1992 verify and match."""
+    import hashlib
+
+    tx_dir = (
+        Path(__file__).resolve().parents[4]
+        / "instances"
+        / "malente"
+        / "elections"
+        / "transcriptions"
+    )
+    expected: dict[str, tuple[str, tuple[int, int, int, int], dict[str, int]]] = {
+        "landtagswahl-1954.json": (
+            "landtag-1954-1996/1226-1-7-80-9-54.pdf",
+            (1548832, 1217519, 23231, 1194288),
+            {
+                "SPD": 396073,
+                "GB/BHE": 167320,
+                "CDU": 384875,
+                "FDP": 89415,
+                "SSW": 42242,
+                "DRP": 17318,
+                "KPD": 24731,
+                "BdD": 10009,
+                "SHB": 61277,
+                "SHLP": 1028,
+            },
+        ),
+        "landtagswahl-1979.json": (
+            "landtag-1954-1996/B_VII_2_5_1979.pdf",
+            (1893242, 1576769, 7936, 1568833),
+            {
+                "CDU": 757664,
+                "SPD": 653982,
+                "FDP": 90131,
+                "SSW": 22293,
+                "NPD": 2825,
+                "DKP": 3123,
+                "Grüne Liste": 38009,
+                "KBW": 806,
+            },
+        ),
+        "landtagswahl-1983.json": (
+            "landtag-1954-1996/B_VII_2_5_1983.pdf",
+            (1965881, 1667294, 4822, 1662472),
+            {
+                "CDU": 814557,
+                "SPD": 726632,
+                "F.D.P.": 35832,
+                "SSW": 21807,
+                "DKP": 2199,
+                "DGL": 1506,
+                "GR": 59358,
+                "FP": 409,
+                "FSU": 8,
+                "LLSH": 108,
+                "Einzelbewerber": 56,
+            },
+        ),
+        "landtagswahl-1987.json": (
+            "landtag-1954-1996/B_VII_2_5_1987.pdf",
+            (2035382, 1559330, 9294, 1550036),
+            {
+                "CDU": 660484,
+                "SPD": 701124,
+                "GRÜNE": 60408,
+                "F.D.P.": 81113,
+                "SSW": 23316,
+                "DKP": 2338,
+                "FSU": 39,
+                "ÖDP": 556,
+                "UWSH": 20628,
+                "Einzelbewerber": 30,
+            },
+        ),
+        "landtagswahl-1988.json": (
+            "landtag-1954-1996/B_VII_2_5_1988.pdf",
+            (2041062, 1580465, 13628, 1566837),
+            {
+                "SPD": 857956,
+                "CDU": 521264,
+                "F.D.P.": 69620,
+                "GRÜNE": 44898,
+                "SSW": 26643,
+                "UWSH": 12791,
+                "DKP": 2253,
+                "ÖDP": 1170,
+                "FSU": 170,
+                "REP": 8673,
+                "NPD": 19154,
+                "S-H-P": 2245,
+            },
+        ),
+        "landtagswahl-1992.json": (
+            "landtag-1954-1996/B_VII_2_5_1992.pdf",
+            (2091342, 1500410, 12501, 1487909),
+            {
+                "SPD": 687427,
+                "CDU": 503510,
+                "F.D.P.": 82963,
+                "GRÜNE": 74014,
+                "SSW": 28245,
+                "REP": 18225,
+                "DVU": 93295,
+                "Einzelbewerber": 230,
+            },
+        ),
+    }
+    for fname, (pdf_rel, exp_turnout, exp_opts) in expected.items():
+        pdf_path = statistische_bibliothek_archive / pdf_rel
+        pdf_sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+        totals = total_report_transcription(
+            tx_dir / fname,
+            area_key_prefix="01",
+            expected_report_sha256=pdf_sha,
+            expected_report_filename=pdf_path.name,
+        )
+        assert area_totals_from_json(area_totals_to_json(totals)) == totals
+        assert totals.area_key_prefix == "01"
+        if fname == "landtagswahl-1954.json":
+            all_b = totals.totals[0].by_basis("all")
+            assert all_b.districts == 0 and all_b.valid is None
+            unk_b = totals.totals[0].by_basis("unknown")
+            opt_names = {o.position: o.printed_name for o in totals.contests[0].options}
+            opts = {opt_names[v.option_position]: v.votes for v in unk_b.votes}
+            assert (unk_b.entitled, unk_b.voters, unk_b.invalid, unk_b.valid) == exp_turnout, fname
+            assert opts == exp_opts, fname
+        else:
+            all_b, opts = _all_basis(totals, "single")
+            assert (all_b.entitled, all_b.voters, all_b.invalid, all_b.valid) == exp_turnout, fname
+            assert opts == exp_opts, fname

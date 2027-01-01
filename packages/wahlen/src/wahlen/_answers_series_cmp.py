@@ -8,6 +8,8 @@ from typing import Any
 
 from election_files import ContestKind
 from wahlen._anomaly_texts import printed_sum_reason_for_missing_option
+from wahlen._glance_rules import LineBreakCode, previous_share_percent
+from wahlen.contest_continuations import ballot_break_between
 from wahlen.math_rules import (
     REASON_FIRST_ELECTION,
     REASON_MISSING_CONTEST,
@@ -15,7 +17,7 @@ from wahlen.math_rules import (
     REASON_MISSING_VOTES,
     REASON_NOT_ON_BALLOT,
     REASON_PLACE_MISSING_PREV,
-    comparison_refusal_reason,
+    comparison_refusal_with_code,
     gap_between,
     gap_covering,
     reason_zero_or_not_on_ballot,
@@ -35,7 +37,7 @@ def _unresolved_between(
     return None
 
 
-def join_decision(
+def classify_line_break(
     *,
     prev: Any,
     curr: Any,
@@ -48,15 +50,30 @@ def join_decision(
     place_level: bool = False,
     contest: ContestKind | None = None,
     for_turnout: bool = False,
-) -> tuple[bool, BilingualText | None]:
-    """Decide whether two consecutive series points may be joined with a line."""
+    contest_dates: frozenset[date] | None = None,
+    declared_between: bool = False,
+    pooled_between: bool = False,
+    area_name: str | None = None,
+    ballot_breaks: Sequence[Any] = (),
+) -> tuple[bool, BilingualText | None, LineBreakCode | None]:
+    """Decide whether two consecutive points join and classify any line interruption.
+
+    Returns ``(joined, break_reason, break_code)`` where ``break_reason`` preserves
+    the legacy contract text unchanged and ``break_code`` keys into the answer's
+    ``code_texts.line_breaks`` whenever ``joined`` is ``False`` (both ``None`` when
+    ``joined`` is ``True``).
+    """
+    if not for_turnout and contest is not None and ballot_breaks:
+        brk_note = ballot_break_between(prev.slug, curr.slug, contest, ballot_breaks)
+        if brk_note is not None:
+            return False, brk_note, "different_basis"
     prev_extra = (
         (prev.turnout_extra_refusal or prev.extra_refusal) if for_turnout else prev.extra_refusal
     )
     curr_extra = (
         (curr.turnout_extra_refusal or curr.extra_refusal) if for_turnout else curr.extra_refusal
     )
-    refusal = comparison_refusal_reason(
+    refusal = comparison_refusal_with_code(
         prev_kind=prev.kind,
         curr_kind=curr.kind,
         prev_basis=prev_basis,
@@ -75,20 +92,113 @@ def join_decision(
         contest=contest,
     )
     if refusal is not None:
-        return False, refusal
+        reason, code = refusal
+        return False, reason, code
 
     unres_reason = _unresolved_between(unresolved_dates, prev.election_date, curr.election_date)
     if unres_reason is not None:
-        return False, unres_reason
+        return False, unres_reason, "missing_election"
 
-    if any(prev.election_date < d < curr.election_date for d in all_dates_of_kind):
-        return False, REASON_MISSING_ELECTION_BETWEEN
+    intervening = [d for d in all_dates_of_kind if prev.election_date < d < curr.election_date]
+    if intervening:
+        zero_reason = (
+            reason_zero_or_not_on_ballot(area_name)
+            if declared_between and area_name is not None
+            else None
+        )
+        break_reason = zero_reason if zero_reason is not None else REASON_MISSING_ELECTION_BETWEEN
+        if for_turnout or contest_dates is None or not all(d in contest_dates for d in intervening):
+            return False, break_reason, "missing_election"
+        if pooled_between:
+            return False, break_reason, "pooled_in_group"
+        if declared_between:
+            return False, break_reason, "no_votes_or_absent"
+        return False, break_reason, "party_did_not_stand"
 
-    return True, None
+    return True, None, None
+
+
+def join_decision(
+    *,
+    prev: Any,
+    curr: Any,
+    prev_basis: Basis,
+    curr_basis: Basis,
+    all_dates_of_kind: Sequence[date],
+    gaps: Sequence[GapDef],
+    unresolved_dates: Sequence[tuple[date, BilingualText]],
+    place_break: BilingualText | None,
+    place_level: bool = False,
+    contest: ContestKind | None = None,
+    for_turnout: bool = False,
+    ballot_breaks: Sequence[Any] = (),
+) -> tuple[bool, BilingualText | None]:
+    """Decide whether two consecutive series points may be joined with a line."""
+    joined, break_reason, _ = classify_line_break(
+        prev=prev,
+        curr=curr,
+        prev_basis=prev_basis,
+        curr_basis=curr_basis,
+        all_dates_of_kind=all_dates_of_kind,
+        gaps=gaps,
+        unresolved_dates=unresolved_dates,
+        place_break=place_break,
+        place_level=place_level,
+        contest=contest,
+        for_turnout=for_turnout,
+        ballot_breaks=ballot_breaks,
+    )
+    return joined, break_reason
+
+
+def reconcile_reference_breaks(
+    series: Sequence[dict[str, Any]],
+    *,
+    available_dates: Mapping[tuple[str, ContestKind], set[date]],
+    own_break_reasons: Mapping[tuple[str, ContestKind, str], dict[str, str] | None] | None,
+    fallback_reason: BilingualText,
+) -> None:
+    """Align generic missing-entry breaks in ``ReferenceSeries`` with reference and own area state.
+
+    Legacy ``break_reason`` stays unchanged for backwards compatibility; ``break_code`` keeps the
+    reference line's own classification unless the reference actually had votes in between and was
+    omitted only to match the municipality or place line (``omitted_to_match_area``).
+    """
+    missing_dict = REASON_MISSING_ELECTION_BETWEEN.to_dict()
+    fallback_dict = fallback_reason.to_dict()
+    for s in series:
+        p_key = str(s["party"]["key"])
+        c_kind = s["contest"]
+        pair_dates = available_dates.get((p_key, c_kind), set())
+        prev_dt: date | None = None
+        for pt in s["points"]:
+            curr_dt = date.fromisoformat(str(pt["date"]))
+            if prev_dt is not None and pt["break_reason"] == missing_dict:
+                slug = str(pt["election"])
+                own_reason = (
+                    own_break_reasons.get((p_key, c_kind, slug))
+                    if own_break_reasons is not None
+                    else None
+                )
+                ref_has_votes_between = any(prev_dt < d < curr_dt for d in pair_dates)
+                if own_reason is not None and own_reason != missing_dict:
+                    pt["break_reason"] = own_reason
+                elif ref_has_votes_between:
+                    pt["break_reason"] = fallback_dict
+
+                if ref_has_votes_between:
+                    pt["break_code"] = "omitted_to_match_area"
+            prev_dt = curr_dt
 
 
 def _no_comparison(reason: BilingualText) -> dict[str, Any]:
-    return {"with": None, "points": None, "votes": None, "reason": reason.to_dict()}
+    return {
+        "with": None,
+        "points": None,
+        "previous_share_percent": None,
+        "votes": None,
+        "reason": reason.to_dict(),
+    }
 
 
 def series_point_comparison(
@@ -106,6 +216,7 @@ def series_point_comparison(
     area_name: str | None,
     place_level: bool,
     party_kind: str | None = None,
+    ballot_breaks: Sequence[Any] = (),
 ) -> dict[str, Any]:
     """Build ``SeriesPoint.comparison`` for one party in one election slice."""
     earlier_dates = [d for d in all_dates_of_kind if d < sl.election_date]
@@ -133,6 +244,10 @@ def series_point_comparison(
                 return _no_comparison(gap.note)
         return _no_comparison(REASON_MISSING_ELECTION_BETWEEN)
 
+    brk_note = ballot_break_between(imm_prev.slug, sl.slug, c_kind, ballot_breaks)
+    if brk_note is not None:
+        return _no_comparison(brk_note)
+
     if c_kind not in imm_prev.options_by_contest:
         gap = gap_covering(
             gaps,
@@ -141,7 +256,9 @@ def series_point_comparison(
             place_level=place_level,
             contest=c_kind,
         )
-        return _no_comparison(gap.note if gap is not None else REASON_MISSING_CONTEST)
+        if gap is not None:
+            return _no_comparison(gap.note)
+        return _no_comparison(REASON_MISSING_CONTEST)
 
     p_break = (
         place_break_lookup.get((imm_prev.slug, sl.slug))
@@ -159,6 +276,7 @@ def series_point_comparison(
         place_break=p_break,
         place_level=place_level,
         contest=c_kind,
+        ballot_breaks=ballot_breaks,
     )
     if not ok:
         assert refusal is not None
@@ -191,9 +309,12 @@ def series_point_comparison(
     ):
         return _no_comparison(REASON_MISSING_VOTES)
 
+    pts = round_diff_percent(entry.votes, curr_valid, prev_entry.votes, prev_valid)
+    prev_share = previous_share_percent(prev_entry.votes, prev_valid)
     return {
         "with": imm_prev.slug,
-        "points": round_diff_percent(entry.votes, curr_valid, prev_entry.votes, prev_valid),
+        "points": pts,
+        "previous_share_percent": prev_share if pts is not None else None,
         "votes": entry.votes - prev_entry.votes,
         "reason": None,
     }

@@ -4,7 +4,7 @@ import type { CalendarDate, EventText, Feed, Source, Tag } from "../lib/api/type
 import {
 	addMonthsToMonthKey,
 	buildMonthDayMap,
-	getBerlinTimeHHMM,
+	getLocalTimeHHMM,
 	getMonthGrid,
 	keyedDates,
 	monthHasDates,
@@ -87,7 +87,7 @@ function countLabel(n: number): string {
 }
 
 function entryPrefix(d: CalendarDate): string {
-	return d.starts_at ? `${getBerlinTimeHHMM(d.starts_at)} ` : "";
+	return d.starts_at ? `${getLocalTimeHHMM(d.starts_at)} ` : "";
 }
 </script>
 

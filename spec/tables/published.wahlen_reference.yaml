@@ -3,6 +3,10 @@ description: >-
   Released option and alliance vote totals for a larger reference area per
   election, contest and counting basis (long form).
 primary_key: [release_id, area_key, election_slug, contest_kind, contest_position, basis, option_position]
+foreign_keys:
+  - columns: [release_id, area_key, election_slug, contest_kind, contest_position, basis]
+    references: published.wahlen_reference_turnout
+    ref_columns: [release_id, area_key, election_slug, contest_kind, contest_position, basis]
 columns:
   - name: release_id
     type: integer
@@ -25,7 +29,7 @@ columns:
   - name: basis
     type: text
     description: Counting basis.
-    codes: [all, ballot_box, postal]
+    codes: [all, ballot_box, postal, unknown]
   - name: option_position
     type: smallint
     unit: position

@@ -169,6 +169,8 @@ def accumulate_contest_row(
                     f"differs from voters ({voters}) by {b_diff:+d} ({contest_kind})"
                 ),
                 source_ref=source_ref,
+                amount=b_diff,
+                contest=contest_kind,
             )
         )
 
@@ -198,6 +200,8 @@ def accumulate_contest_row(
                             f"{option_columns[o_idx]!r}"
                         ),
                         source_ref=source_ref,
+                        amount=parsed,
+                        contest=contest_kind,
                     )
                 )
             present_sum += parsed
@@ -223,6 +227,8 @@ def accumulate_contest_row(
                             f"({contest_kind})"
                         ),
                         source_ref=source_ref,
+                        amount=diff,
+                        contest=contest_kind,
                     )
                 )
         elif not has_negative and present_sum == valid:
@@ -381,6 +387,7 @@ def finalize_contest_totals(
                         "and omitted from options"
                     ),
                     source_ref=member_name,
+                    contest=kind,
                 )
             )
             continue
@@ -405,6 +412,7 @@ def finalize_contest_totals(
                         "options summed to valid (counted as 0)"
                     ),
                     source_ref=all_opt.first_verified_zero_ref,
+                    contest=kind,
                 )
             )
         if all_opt.missing_count > 0:
@@ -417,6 +425,7 @@ def finalize_contest_totals(
                         "total is null"
                     ),
                     source_ref=all_opt.first_missing_ref,
+                    contest=kind,
                 )
             )
 
@@ -438,6 +447,7 @@ def finalize_contest_totals(
                         f"{all_field.missing_count} row(s); affected totals are null"
                     ),
                     source_ref=all_field.first_missing_ref,
+                    contest=kind,
                 )
             )
 
@@ -569,20 +579,3 @@ def basis_split_note(
         ),
         source_ref=source_ref,
     )
-
-
-def classify_ballot_box_split(
-    *,
-    has_separate_postal_unit: bool,
-    has_postal_col: bool,
-    voters_postal: int | None,
-    entitled_with_card: int | None,
-) -> str:
-    """Return ``'separate'``, ``'included'``, or ``'unstated'`` for one non-postal row."""
-    if has_separate_postal_unit:
-        return "included" if (voters_postal or 0) > 0 else "separate"
-    if has_postal_col and (
-        (voters_postal or 0) > 0 or (voters_postal == 0 and entitled_with_card == 0)
-    ):
-        return "included"
-    return "unstated"

@@ -19,7 +19,7 @@ from typing import Any
 COMMAND_STEPS = ("register", "load", "release", "freeze", "proof")
 
 _TOP_LEVEL_KEYS = frozenset({"id", "order", "source", "commands", "compare", "test_archives"})
-_SOURCE_KEYS = frozenset({"require_year", "year_flag", "kind_year_flags"})
+_SOURCE_KEYS = frozenset({"require_year", "year_flag", "kind_year_flags", "sources_provider"})
 _COMMAND_KEYS = frozenset({"module", "subcommand", "recipe", "args"})
 _REGISTER_COMMAND_KEYS = _COMMAND_KEYS | frozenset({"registers_all"})
 _RELEASE_COMMAND_KEYS = _COMMAND_KEYS | frozenset({"note_args"})
@@ -30,6 +30,9 @@ _TEST_ARCHIVE_KEYS = frozenset({"env", "archive_keys", "fixture"})
 _ID_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
 _FLAG_RE = re.compile(r"^--?[A-Za-z0-9][A-Za-z0-9_-]*$")
 MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
+_PROVIDER_RE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+)
 _RECIPE_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _ENV_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _FIXTURE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
@@ -57,6 +60,7 @@ class SourceSpec:
     require_year: bool = False
     year_flag: str | None = None
     kind_year_flags: Mapping[str, str] = field(default_factory=dict)
+    sources_provider: str | None = None
 
     @property
     def has_year_flag(self) -> bool:
@@ -327,8 +331,19 @@ def _parse_source(raw: Mapping[str, Any], path: Path) -> SourceSpec:
             )
             kind_year_flags[kind.strip()] = cleaned_flag
 
+    sources_provider = _optional_str(
+        section,
+        "sources_provider",
+        path,
+        "source.sources_provider",
+        pattern=_PROVIDER_RE,
+        pattern_hint="Python module:callable",
+    )
     return SourceSpec(
-        require_year=raw_req_year, year_flag=year_flag, kind_year_flags=kind_year_flags
+        require_year=raw_req_year,
+        year_flag=year_flag,
+        kind_year_flags=kind_year_flags,
+        sources_provider=sources_provider,
     )
 
 

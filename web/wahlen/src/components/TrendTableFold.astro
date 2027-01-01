@@ -4,7 +4,7 @@
 // and every larger reference area from `reference_series` as rows of their own,
 // named as the answer names them, with their counting basis and RFC 4180 CSV.
 import { copy } from "../copy/index.ts";
-import type { TrendTableModel } from "../lib/trend-panels-types.ts";
+import type { TrendTableModel } from "../lib/trend-table-models.ts";
 import type { Locale } from "../shared/locales.ts";
 
 interface Props {
@@ -31,7 +31,7 @@ const tr = t.findings.trends;
 							{table.hasMultipleAreas && <th scope="col">{tr.colArea}</th>}
 							{table.hasMultipleAreas && !table.hasMixedBases && <th scope="col">{tr.colBasis}</th>}
 							{table.columns.map((col) => (
-								<th scope="col" class="col-num">
+								<th scope="col" class="col-num" data-trend-col-slug={col.slug}>
 									{col.href ? (
 										<a class="inline-link" href={col.href}>
 											{col.label}

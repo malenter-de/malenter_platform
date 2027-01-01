@@ -59,6 +59,22 @@ test("Findings 2 & 7: mirror and transcribed sources show their note and neither
 		];
 		await writeFile(btw17Path, JSON.stringify(btw17), "utf8");
 
+		const ew24Path = path.join(electionsDir, "europawahl-2024.json");
+		const ew24 = JSON.parse(await readFile(ew24Path, "utf8"));
+		ew24.sources = [
+			{
+				...ew24.sources[0],
+				official_url: "https://reports.example/archive/B_VII_2_5_1988.pdf",
+				channel: "transcribed",
+				role: "primary",
+				note: {
+					de: "Zweimal von diesem Projekt aus dem Scan des gedruckten amtlichen Berichts gelesen (S. 52–53).",
+					en: "Read twice by this project from the scan of the printed official report (pp. 52–53).",
+				},
+			},
+		];
+		await writeFile(ew24Path, JSON.stringify(ew24), "utf8");
+
 		const res = runWahlenBuild(apiCopy, outDir, {
 			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
 		});
@@ -121,6 +137,17 @@ test("Findings 2 & 7: mirror and transcribed sources show their note and neither
 		assert.match(transEn, /Transcription of a printed official report/);
 		assert.match(transDe, /Übertragung auf github\.com öffnen/);
 		assert.match(transEn, /Open transcription on github\.com/);
+
+		// Own transcription pointing to an official printed PDF report:
+		// must link to the printed report, never claim somebody else hosts a transcription.
+		const pdfDe = await readFile(path.join(outDir, "wahl/europawahl-2024/index.html"), "utf8");
+		const pdfEn = await readFile(path.join(outDir, "en/election/europawahl-2024/index.html"), "utf8");
+		assert.match(pdfDe, /Gedruckten amtlichen Bericht auf reports\.example öffnen/);
+		assert.match(pdfEn, /Open printed official report on reports\.example/);
+		assert.doesNotMatch(pdfDe, /Übertragung auf reports\.example öffnen/);
+		assert.doesNotMatch(pdfEn, /Open transcription on reports\.example/);
+		assert.doesNotMatch(pdfDe, /Amtliche Quellen/);
+		assert.doesNotMatch(pdfEn, /Official sources/);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 		await rm(outDir, { recursive: true, force: true });
@@ -136,6 +163,7 @@ test("Findings 2 & 4 (round 3): place with basis='all' and withheld turnout rend
 		const grwPath = path.join(apiCopy, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
 		const grw = JSON.parse(await readFile(grwPath, "utf8"));
 		const overflowNote = {
+			kind: "reading",
 			de: "Mindestens ein Wahlbezirk weist mehr Briefwahlstimmen als eigene Wahlscheine aus, während die Wahlscheine der gesamten Gemeinde alle Briefwahlstimmen abdecken. Das Gemeindeergebnis und alle Orte umfassen die Briefwahlstimmen; für den betroffenen Ort wird die Wahlbeteiligung wegen der höheren Zahl an Briefwahlstimmen nicht berechnet, die Stimmenanteile und Vergleiche bleiben ausgewiesen.",
 			en: "At least one polling district records more postal votes than its own polling cards, while the municipality's total polling cards cover all postal votes. The municipality result and all places include postal votes; turnout is withheld for the affected place because postal votes exceed its own polling cards, while vote shares and comparisons remain shown.",
 		};
@@ -193,11 +221,14 @@ test("Findings 2 & 4 (round 3): place with basis='all' and withheld turnout rend
 		);
 
 		// 2. Contrast election with one place basis='unknown': MUST warn about mixed basis
-		// (proves the assertions above cannot pass vacuously).
+		// in plain language (P1 Req 5: no "gemischt" jargon; proves assertions above are non-vacuous).
 		const contrastDe = await readFile(path.join(outDir, "wahl/bundestagswahl-2021/index.html"), "utf8");
 		const contrastEn = await readFile(path.join(outDir, "en/election/bundestagswahl-2021/index.html"), "utf8");
-		assert.match(contrastDe, /gemischt/, "DE contrast page with unknown place basis must show mixed warning");
-		assert.match(contrastEn, /mixed/, "EN contrast page with unknown place basis must show mixed warning");
+		assert.match(contrastDe, /data-counting-basis="mixed"/, "DE contrast page must mark mixed basis");
+		assert.match(contrastDe, /Briefwahl nicht überall dabei/, "DE contrast page must warn in plain German");
+		assert.doesNotMatch(contrastDe, /\bgemischt\b/i, "DE contrast page must not use jargon 'gemischt'");
+		assert.match(contrastEn, /data-counting-basis="mixed"/, "EN contrast page must mark mixed basis");
+		assert.match(contrastEn, /Postal votes not included everywhere/, "EN contrast page must warn in plain English");
 
 		// 3. Affected place page (DE & EN): renders turnout_reason AND published with_card_percent (7.5%).
 		const placeDe = await readFile(path.join(outDir, `ort/${affectedSlug}/gemeinde/index.html`), "utf8");
@@ -216,6 +247,54 @@ test("Findings 2 & 4 (round 3): place with basis='all' and withheld turnout rend
 		assert.match(placeEnText, /7\.5\s*%/, "EN place page must publish polling-card share (7.5%)");
 		assert.match(placeDe, /data-place-turnout-reason/, "DE place election row must mark turnout reason");
 		assert.match(placeEn, /data-place-turnout-reason/, "EN place election row must mark turnout reason");
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+		await rm(outDir, { recursive: true, force: true });
+	}
+});
+
+test("reference-role source is labelled as a reference source, never as primary source", async () => {
+	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "wahlen-src-ref-role-"));
+	const apiCopy = path.join(tmpRoot, "api");
+	const outDir = path.join(pkgRoot, `.astro/test-dist-ref-role-${process.pid}`);
+	try {
+		await cp(fixtureApiDir, apiCopy, { recursive: true });
+		const btw21Path = path.join(apiCopy, "v1/elections/039990001001/elections/bundestagswahl-2021.json");
+		const btw21 = JSON.parse(await readFile(btw21Path, "utf8"));
+		btw21.sources = [
+			{
+				...btw21.sources[0],
+				id: "prim-2021",
+				title: "Municipal primary file",
+				role: "primary",
+			},
+			{
+				...btw21.sources[0],
+				id: "ref-kerg-2021",
+				title: "National comparison table",
+				role: "reference",
+			},
+		];
+		await writeFile(btw21Path, JSON.stringify(btw21), "utf8");
+
+		const res = runWahlenBuild(apiCopy, outDir, {
+			WAHLEN_INSTANCE_FILE: path.join(pkgRoot, "tests/fixture/instance.toml"),
+		});
+		assert.equal(res.status, 0, `wahlen build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const deHtml = await readFile(path.join(outDir, "wahl/bundestagswahl-2021/index.html"), "utf8");
+		const enHtml = await readFile(path.join(outDir, "en/election/bundestagswahl-2021/index.html"), "utf8");
+
+		const refItemRe =
+			/<li\b[^>]*class="source-item"[^>]*>(?:(?!<\/li>)[\s\S])*?National comparison table[\s\S]*?<\/li>/;
+		const deRefItem = deHtml.match(refItemRe)?.[0] ?? "";
+		const enRefItem = enHtml.match(refItemRe)?.[0] ?? "";
+		assert.ok(deRefItem, "DE page must render the reference source item");
+		assert.ok(enRefItem, "EN page must render the reference source item");
+		assert.doesNotMatch(deRefItem, /Hauptquelle/, "DE reference source must not be labelled Hauptquelle");
+		assert.doesNotMatch(enRefItem, /Primary source/, "EN reference source must not be labelled Primary source");
+		assert.match(deRefItem, /Vergleichsquelle/, "DE reference source must carry its reference label");
+		assert.match(enRefItem, /Reference source/, "EN reference source must carry its reference label");
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 		await rm(outDir, { recursive: true, force: true });

@@ -199,7 +199,8 @@ termine-round *args:
         fi
     done
     if [ "$has_instance" -eq 0 ] && [ -z "${TERMINE_INSTANCE:-}" ]; then
-        exec uv run --locked python -m termine round --instance instances/malente "$@"
+        instance_dir="$(bash scripts/resolve-instance.sh)"
+        exec uv run --locked python -m termine round --instance "$instance_dir" "$@"
     fi
     exec uv run --locked python -m termine round "$@"
 

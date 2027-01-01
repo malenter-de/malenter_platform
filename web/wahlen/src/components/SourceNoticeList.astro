@@ -7,9 +7,6 @@ import { fill } from "../shared/text.ts";
 
 export interface RenderedSourceItem {
 	src: Source;
-	archived: boolean;
-	baseLabel: string;
-	fileName: string;
 	visibleLabel: string;
 	lic: { label: string; url: string | null };
 	roleLabel: string;
@@ -28,7 +25,7 @@ const t = copy[locale].sources;
 ---
 
 <ul class="source-list">
-	{items.map(({ src, archived, baseLabel, fileName, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
+	{items.map(({ src, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
 		<li class="source-item">
 			<p class="source-title">
 				<strong lang={dataLang}>{src.title}</strong>
@@ -66,9 +63,7 @@ const t = copy[locale].sources;
 					rel="noopener noreferrer external"
 					aria-label={`${visibleLabel}: ${src.title}`}
 				>
-					{baseLabel}
-					{archived ? " – " : " "}
-					<span class="source-file">{archived ? fileName : `(${fileName})`}</span>
+					{visibleLabel}&#x2060;<span aria-hidden="true">↗</span>
 				</a>
 			</p>
 		</li>
@@ -87,6 +82,7 @@ const t = copy[locale].sources;
 .source-item {
 	display: grid;
 	gap: 0.16rem;
+	min-width: 0;
 }
 
 .source-item + .source-item {
@@ -97,6 +93,7 @@ const t = copy[locale].sources;
 .source-item p {
 	margin: 0;
 	line-height: 1.35;
+	overflow-wrap: anywhere;
 }
 
 .source-title strong {
@@ -133,13 +130,6 @@ const t = copy[locale].sources;
 	width: fit-content;
 	max-width: 100%;
 	padding-block: 0.35rem;
-}
-
-/* An office's file name is one long word: it takes a line of its own where it
-   does not fit beside the label, and breaks where a phone is narrower still. */
-.source-file {
-	display: inline-block;
-	max-width: 100%;
 	overflow-wrap: anywhere;
 }
 
@@ -151,5 +141,17 @@ const t = copy[locale].sources;
 
 .source-inline-link:hover {
 	color: var(--blue-hover);
+}
+
+/* On paper a source entry stays whole: a flex list split between two pages prints one entry over the next. */
+@media print {
+	.source-list {
+		display: block;
+	}
+
+	.source-item {
+		display: block;
+		break-inside: avoid;
+	}
 }
 </style>

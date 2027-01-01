@@ -114,8 +114,8 @@ test("M2: buildPlacesTable honours each place's own counting basis and turnout i
 	const csvLine = csvText.split("\r\n").find((line) => line.startsWith(`${mixedPlace.name},`));
 	assert.ok(csvLine, `Expected CSV row for ${mixedPlace.name}`);
 	assert.ok(
-		csvLine.startsWith(`${mixedPlace.name},,Urne und Brief,`),
-		`Expected CSV row basis 'Urne und Brief', got: ${csvLine}`,
+		csvLine.startsWith(`${mixedPlace.name},,Wahllokal und Brief,`),
+		`Expected CSV row basis 'Wahllokal und Brief', got: ${csvLine}`,
 	);
 	assert.ok(csvLine.includes(",81.5,"), `Expected CSV row to carry turnout 81.5, got: ${csvLine}`);
 });
@@ -334,11 +334,9 @@ test("0.0 share with positive votes displays '< 0,1 %' on places table while CSV
 
 test("removed bar exports leave no dead comparison or home-turnout exports", async () => {
 	const viewModels = await import("../src/lib/view-models.ts");
-	const termAnnotations = await import("../src/lib/term-annotations.ts");
 	assert.equal("resolveComparisonBanner" in viewModels, false);
 	assert.equal("buildBarItems" in viewModels, false);
 	assert.equal("formatHomeTurnoutLine" in viewModels, false);
-	assert.equal("annotateBarItems" in termAnnotations, false);
 });
 
 test("buildPlacesTable appends reference area rows on matching counting basis and preserves alliance subLabels", async () => {
@@ -447,8 +445,8 @@ test("buildPlacesTable appends reference area rows on matching counting basis an
 	assert.ok(tableDe);
 	const refRows = tableDe.rows.filter((r) => r.kind === "reference");
 	assert.equal(refRows.length, 2);
-	assert.equal(refRows[0].label, "Nordland, Urne");
-	assert.equal(refRows[1].label, "Republik, Urne");
+	assert.equal(refRows[0].label, "Nordland, Wahllokal");
+	assert.equal(refRows[1].label, "Republik, Wahllokal");
 	const cduIdx = tableDe.parties.findIndex((p) => p.shortName === "CDU");
 	assert.ok(cduIdx >= 0);
 	assert.equal(refRows[1].cells[cduIdx].subLabel, "CDU/CSU");
@@ -457,15 +455,15 @@ test("buildPlacesTable appends reference area rows on matching counting basis an
 	const csvDe = decodeURIComponent(tableDe.csvHref.slice("data:text/csv;charset=utf-8,".length));
 	const [csvHeaderLine, ...csvBodyLines] = csvDe.split("\r\n");
 	const csvCols = csvHeaderLine.split(",");
-	assert.match(csvDe, /"Nordland, Urne",,an der Urne gezählt,/);
-	assert.match(csvDe, /"Republik, Urne",,an der Urne gezählt,/);
+	assert.match(csvDe, /"Nordland, Wahllokal",,im Wahllokal gezählt,/);
+	assert.match(csvDe, /"Republik, Wahllokal",,im Wahllokal gezählt,/);
 
 	// H2: Alliance reference (CDU/CSU) must appear under its own named CSV columns, never under plain "CDU".
 	const cduColIdx = csvCols.indexOf("CDU (%)");
 	const allianceColIdx = csvCols.indexOf("CDU/CSU (%)");
 	assert.ok(allianceColIdx >= 0, `Places CSV header must name CDU/CSU (%): ${csvHeaderLine}`);
 	assert.ok(csvCols.includes("CDU/CSU (Stimmen)"), `Places CSV header must name CDU/CSU (Stimmen): ${csvHeaderLine}`);
-	const repLine = csvBodyLines.find((line) => line.startsWith('"Republik, Urne",'));
+	const repLine = csvBodyLines.find((line) => line.startsWith('"Republik, Wahllokal",'));
 	assert.ok(repLine, "Expected Republik CSV row");
 	// Simple CSV split for quoted first field ("Republik, Urne",...)
 	const repCells = [repLine.slice(1, repLine.indexOf('",')), ...repLine.slice(repLine.indexOf('",') + 2).split(",")];
@@ -477,7 +475,7 @@ test("buildPlacesTable appends reference area rows on matching counting basis an
 	const tableEn = buildPlacesTable(detail, active, catalogue.parties, "en");
 	assert.ok(tableEn);
 	const refRowsEn = tableEn.rows.filter((r) => r.kind === "reference");
-	assert.equal(refRowsEn[1].label, "Republic, ballot box");
+	assert.equal(refRowsEn[1].label, "Republic, polling station");
 
 	// Older ballots print the alliance's name themselves; the larger area's sum has no party key.
 	const older = structuredClone(detail);
@@ -510,4 +508,63 @@ test("a vote counted for the municipality only gives no table of empty places", 
 	for (const place of detail.places) place.contests = place.contests.filter((c) => c.kind !== "first_vote");
 	assert.equal(buildPlacesTable(detail, first, catalogue.parties, "de"), null);
 	assert.ok(buildPlacesTable(detail, second, catalogue.parties, "de"));
+});
+
+test("buildPlacesTable omits a reference row whose result has basis unknown when places are basis all", async () => {
+	const { catalogue, detail } = await withFixtureApi(async () => ({
+		catalogue: await getElections(FIXTURE_ARS),
+		detail: structuredClone(await getElection(FIXTURE_ARS, "bundestagswahl-2025")),
+	}));
+	const active = pickLeadingContest(detail);
+	assert.ok(active);
+	for (const place of detail.places) {
+		place.basis = "all";
+		for (const pc of place.contests) pc.turnout.basis = "all";
+	}
+	detail.ballot_box_result = [];
+	detail.units = detail.units.filter((u) => u.basis !== "postal");
+	for (const u of detail.units) {
+		u.basis = "all";
+		for (const uc of u.contests) uc.turnout.basis = "all";
+	}
+	detail.references = [
+		{
+			area: { level: "state", key: "990000000000", name: { de: "Nordland", en: "Nordland" } },
+			result: [
+				{
+					kind: active.kind,
+					turnout: {
+						basis: "unknown",
+						entitled: 100000,
+						voters: 55000,
+						turnout_percent: null,
+						ballot_box_percent: null,
+						with_card: 2000,
+						with_card_percent: 2.0,
+						valid: 54000,
+						invalid: 1000,
+					},
+					options: active.options.map((opt) => ({
+						party_key: opt.party_key,
+						alliance_key: null,
+						printed_short: opt.printed_short ?? opt.printed_name,
+						votes: opt.votes,
+						share_percent: opt.share_percent,
+					})),
+				},
+			],
+			ballot_box_result: [],
+			reason: {
+				de: "Die Quelle des Vergleichsgebiets gibt nicht an, ob Briefwahlstimmen enthalten sind.",
+				en: "The comparison area's source does not state whether postal votes are included.",
+			},
+			source_id: "s-nordland",
+		},
+	];
+	const table = buildPlacesTable(detail, active, catalogue.parties, "de");
+	assert.ok(table);
+	assert.deepEqual(
+		table.rows.filter((r) => r.kind === "reference"),
+		[],
+	);
 });

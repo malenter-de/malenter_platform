@@ -4,7 +4,7 @@
 import type { GlossaryTermId } from "../copy/glossary-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
-import type { Catalogue, ContestResult, ElectionKind, PartySeries } from "./api/client.ts";
+import type { Catalogue, ContestResult, ElectionKind, History, PartySeries } from "./api/client.ts";
 
 export type { GlossaryTermId };
 
@@ -21,9 +21,13 @@ export type ViewKind =
 	| "directVotes"
 	| "data"
 	| "method"
-	| "glossary";
-export type HeaderNavKey = "elections" | "places" | "council";
-export type NavKey = "home" | HeaderNavKey | "dates" | "directVotes" | "data" | "method" | "glossary";
+	| "glossary"
+	| "askAi";
+export type HeaderNavKey = "elections" | "places" | "history" | "council" | "dates";
+export type NavKey = "home" | HeaderNavKey | "directVotes" | "data" | "method" | "glossary" | "askAi";
+
+export type BriefFixedTopic = "overview" | "places" | "turnout" | "council" | "terms" | "gaps";
+export type BriefTopicId = BriefFixedTopic | `kind:${ElectionKind}`;
 
 /** Return true for direct-vote referendum kinds, which are not election kinds. */
 export function isReferendumKind(kind: ElectionKind): boolean {
@@ -54,35 +58,61 @@ const SERIES_CONTEST_PRECEDENCE: readonly PartySeries["contest"][] = ["second_vo
 const HOME_ROUTES: Readonly<Record<Locale, string>> = { de: "/", en: "/en/" };
 const ELECTIONS_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlen/", en: "/en/elections/" };
 const PLACES_ROUTES: Readonly<Record<Locale, string>> = { de: "/orte/", en: "/en/places/" };
-const TURNOUT_ROUTES: Readonly<Record<Locale, string>> = { de: "/wahlbeteiligung/", en: "/en/turnout/" };
+const HISTORY_INDEX_ROUTES: Readonly<Record<Locale, string>> = { de: "/verlauf/", en: "/en/history/" };
+const TURNOUT_ROUTES: Readonly<Record<Locale, string>> = {
+	de: "/verlauf/wahlbeteiligung/",
+	en: "/en/history/turnout/",
+};
 const COUNCIL_ROUTES: Readonly<Record<Locale, string>> = { de: "/gemeindevertretung/", en: "/en/municipal-council/" };
 const DATES_ROUTES: Readonly<Record<Locale, string>> = { de: "/termine/", en: "/en/dates/" };
 const DIRECT_VOTES_ROUTES: Readonly<Record<Locale, string>> = { de: "/abstimmungen/", en: "/en/direct-votes/" };
 const DATA_ROUTES: Readonly<Record<Locale, string>> = { de: "/daten/", en: "/en/data/" };
 const METHOD_ROUTES: Readonly<Record<Locale, string>> = { de: "/methode/", en: "/en/method/" };
 const GLOSSARY_ROUTES: Readonly<Record<Locale, string>> = { de: "/glossar/", en: "/en/glossary/" };
+const ASK_AI_ROUTES: Readonly<Record<Locale, string>> = { de: "/ki-fragen/", en: "/en/ask-ai/" };
 const ICS_PATHS: Readonly<Record<Locale, string>> = { de: "/termine/wahlen.ics", en: "/en/dates/elections.ics" };
 const LLMS_PATHS: Readonly<Record<Locale, string>> = { de: "/llms.txt", en: "/en/llms.txt" };
 export const OPENAPI_PATH = "/openapi.yaml";
+export const AKTUELL_JSON_PATH = "/aktuell.json";
+export const LATEST_DATASET_PREFIX = "/daten/wahlen/aktuell/";
+export const LATEST_API_PREFIX = "/daten/wahlen/aktuell/api";
+
+const BRIEF_FIXED_PARTS: Readonly<Record<BriefFixedTopic, Readonly<Record<Locale, string>>>> = {
+	overview: { de: "kompakt", en: "brief" },
+	places: { de: "orte", en: "places" },
+	turnout: { de: "wahlbeteiligung", en: "turnout" },
+	council: { de: "gemeindevertretung", en: "council" },
+	terms: { de: "begriffe", en: "terms" },
+	gaps: { de: "luecken", en: "gaps" },
+};
+
+export const AI_APP_LINKS = [
+	{ id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" },
+	{ id: "gemini", name: "Gemini", url: "https://gemini.google.com/" },
+	{ id: "claude", name: "Claude", url: "https://claude.ai/" },
+] as const;
 
 /** Static top-level route table: only views that exist today are registered here. */
 export const STATIC_ROUTES: Readonly<Partial<Record<NavKey, Readonly<Record<Locale, string>>>>> = {
 	home: HOME_ROUTES,
 	elections: ELECTIONS_ROUTES,
 	places: PLACES_ROUTES,
+	history: HISTORY_INDEX_ROUTES,
 	council: COUNCIL_ROUTES,
 	dates: DATES_ROUTES,
 	directVotes: DIRECT_VOTES_ROUTES,
 	data: DATA_ROUTES,
 	method: METHOD_ROUTES,
 	glossary: GLOSSARY_ROUTES,
+	askAi: ASK_AI_ROUTES,
 };
 
-const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "council"];
+const HEADER_NAV_ORDER: readonly HeaderNavKey[] = ["elections", "places", "history", "council", "dates"];
 
 export function headerNavItems(
 	locale: Locale,
 	available?: Readonly<Partial<Record<HeaderNavKey, boolean>>>,
+	historyHref?: string,
 ): Array<{ key: HeaderNavKey; href: string; label: string }> {
 	const t = copy[locale];
 	const items: Array<{ key: HeaderNavKey; href: string; label: string }> = [];
@@ -90,9 +120,33 @@ export function headerNavItems(
 		if (available && available[key] === false) continue;
 		const route = STATIC_ROUTES[key];
 		if (!route) continue;
-		items.push({ key, href: route[locale], label: t.nav[key] });
+		const href = key === "history" && historyHref ? historyHref : route[locale];
+		items.push({ key, href, label: t.nav[key] });
 	}
 	return items;
+}
+
+/** Return the non-referendum election kind with the most recent election date in the release. */
+export function latestHistoryKind(
+	catalogue: Catalogue,
+	historiesByKind?: ReadonlyMap<ElectionKind, History>,
+): ElectionKind | null {
+	let bestKind: ElectionKind | null = null;
+	let bestDate = "";
+	for (const ref of catalogue.elections) {
+		if (isReferendumKind(ref.kind)) continue;
+		if (historiesByKind && !historiesByKind.has(ref.kind)) continue;
+		if (bestKind === null || ref.date > bestDate) {
+			bestKind = ref.kind;
+			bestDate = ref.date;
+		}
+	}
+	if (bestKind !== null) return bestKind;
+	const published = publishedElectionKinds(catalogue);
+	if (historiesByKind) {
+		return published.find((k) => historiesByKind.has(k)) ?? null;
+	}
+	return published[0] ?? null;
 }
 
 export function councilPath(locale: Locale): string {
@@ -132,6 +186,26 @@ export function glossaryAnchor(locale: Locale, id: GlossaryTermId): string {
 	return `${GLOSSARY_ROUTES[locale]}#${id}`;
 }
 
+export function askAiPath(locale: Locale): string {
+	return ASK_AI_ROUTES[locale];
+}
+
+export function briefFixedPart(locale: Locale, topic: BriefFixedTopic): string {
+	return BRIEF_FIXED_PARTS[topic][locale];
+}
+
+export function briefKindPart(locale: Locale, kind: ElectionKind): string {
+	return KIND_SLUGS[kind][locale];
+}
+
+export function briefPartRoute(locale: Locale, part: string): string {
+	return locale === "de" ? `/wahlen-${part}.txt` : `/en/elections-${part}.txt`;
+}
+
+export function briefOverviewPath(locale: Locale): string {
+	return briefPartRoute(locale, briefFixedPart(locale, "overview"));
+}
+
 export function llmsPath(locale: Locale): string {
 	return LLMS_PATHS[locale];
 }
@@ -163,14 +237,22 @@ export function frozenApiUrl(site: URL | string | undefined, releaseLabel: strin
 	return site ? new URL(rel, site).href : rel;
 }
 
+export function latestFrozenApiPath(operationPath: string): string {
+	const normalized = operationPath.startsWith("/") ? operationPath : `/${operationPath}`;
+	return `${LATEST_API_PREFIX}${normalized}.json`;
+}
+
+export function latestFrozenApiUrl(site: URL | string | undefined, operationPath: string): string {
+	const rel = latestFrozenApiPath(operationPath);
+	return site ? new URL(rel, site).href : rel;
+}
+
 export function homePath(locale: Locale): string {
 	return HOME_ROUTES[locale];
 }
 
-export function electionsPath(locale: Locale, kind?: ElectionKind): string {
-	const base = ELECTIONS_ROUTES[locale];
-	if (!kind) return base;
-	return `${base}${KIND_SLUGS[kind][locale]}/`;
+export function electionsPath(locale: Locale): string {
+	return ELECTIONS_ROUTES[locale];
 }
 
 export function placesPath(locale: Locale): string {
@@ -188,16 +270,49 @@ export function distinctSeriesContests(series: readonly PartySeries[]): PartySer
 }
 
 /**
- * The notes of a kind, only for the contest whose line runs across a change of the ballot
- * (a point counted from another contest): on the other contests the notes would be untrue.
+ * The elections that held ``contest``. An election whose figures belong to other contests only
+ * had no such vote (one-vote ballots have no first votes), so nobody can have missed it.
+ */
+export function pointsWithContest<P extends { readonly election: string }>(
+	points: readonly P[],
+	series: readonly PartySeries[],
+	contest: PartySeries["contest"],
+): P[] {
+	const electionsOf = (own: boolean): Set<string> =>
+		new Set(
+			series
+				.filter((s) => (s.contest === contest) === own)
+				.flatMap((s) => s.points.filter((p) => p.share_percent !== null || p.votes !== null).map((p) => p.election)),
+		);
+	const withFigures = electionsOf(true);
+	const elsewhere = electionsOf(false);
+	return points.filter((p) => withFigures.has(p.election) || !elsewhere.has(p.election));
+}
+
+/**
+ * The notes of a kind: when a continuation rule remapped an earlier contest
+ * onto one line (marked by ``source_contest``), only that continued contest
+ * shows the note so sibling contests (such as first votes) stay clean; when no
+ * continuation remapped any line (an unjoined ballot-structure break), every
+ * contest carries the break note. A contest with figures both before and after a
+ * remapped election has such a break inside its own line, so it shows the notes too.
  */
 export function seriesContestNotes<N>(
 	notes: readonly N[] | undefined,
 	series: readonly PartySeries[],
 	contest: PartySeries["contest"],
 ): readonly N[] {
+	const hasAnyContinuation = series.some((s) => s.points.some((p) => p.source_contest !== undefined));
+	if (!hasAnyContinuation) return notes ?? [];
 	const continued = series.some((s) => s.contest === contest && s.points.some((p) => p.source_contest !== undefined));
-	return continued ? (notes ?? []) : [];
+	if (continued) return notes ?? [];
+	if (contest === "single" && series.some((s) => s.contest === "single")) return notes ?? [];
+	const remapped = series.flatMap((s) => s.points.filter((p) => p.source_contest !== undefined).map((p) => p.date));
+	const own = series
+		.filter((s) => s.contest === contest)
+		.flatMap((s) => s.points.filter((p) => p.share_percent !== null || p.votes !== null).map((p) => p.date));
+	if (remapped.some((day) => own.some((d) => d < day) && own.some((d) => d > day))) return notes ?? [];
+	return [];
 }
 
 export function placePath(
@@ -237,12 +352,10 @@ export function historyPath(
 	kind: ElectionKind,
 	contest?: PartySeries["contest"],
 	isLeadingContest = true,
-	yearToken?: string,
 ): string {
 	const base = locale === "de" ? `/verlauf/${KIND_SLUGS[kind].de}/` : `/en/history/${KIND_SLUGS[kind].en}/`;
 	const contestPart = contest && !isLeadingContest ? `${CONTEST_SLUGS[contest][locale]}/` : "";
-	const yearPart = yearToken ? `${yearToken}/` : "";
-	return `${base}${contestPart}${yearPart}`;
+	return `${base}${contestPart}`;
 }
 
 export function pickLeadingContestIndex(contests: readonly ContestResult[]): number {
@@ -311,18 +424,6 @@ export function electionContestPath(
 export function pathToRouteParam(pathname: string): string | undefined {
 	const trimmed = pathname.replace(/^\/+|\/+$/g, "");
 	return trimmed.length === 0 ? undefined : trimmed;
-}
-
-/** Collect every non-referendum ElectionKind present in elections or gaps, preserving contract enum order. */
-export function activeElectionKinds(catalogue: Catalogue): ElectionKind[] {
-	const present = new Set<ElectionKind>();
-	for (const e of catalogue.elections) {
-		if (!isReferendumKind(e.kind)) present.add(e.kind);
-	}
-	for (const g of catalogue.gaps) {
-		if (!isReferendumKind(g.kind)) present.add(g.kind);
-	}
-	return (Object.keys(KIND_SLUGS) as ElectionKind[]).filter((k) => present.has(k));
 }
 
 /** Collect non-referendum ElectionKinds that actually have published elections (and thus a history answer). */

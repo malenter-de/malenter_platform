@@ -69,7 +69,7 @@ test("R2-F1: place contest switch navigates to first-vote page without script in
 	});
 });
 
-test("R2-F2: print media names the vote in the place chart heading and hides empty history-links heading on turnout", async (t) => {
+test("R2-F2: print media names the vote in the place chart heading", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
@@ -91,18 +91,6 @@ test("R2-F2: print media names the vote in the place chart heading and hides emp
 			})()`);
 			assert.ok(heading.includes(expected), `${route} in print: chart heading "${heading}" must name "${expected}"`);
 		}
-
-		await browser.goto(`${server.origin}/wahlbeteiligung/`);
-		const emptyHeadingVisible = await browser.eval(`(() => {
-			const box = document.querySelector(".history-links-box");
-			if (!box) return false;
-			return getComputedStyle(box).display !== "none" && box.getBoundingClientRect().height > 0;
-		})()`);
-		assert.equal(
-			emptyHeadingVisible,
-			false,
-			"/wahlbeteiligung/ must not print an empty 'Stimmenverlauf nach Wahlart' heading",
-		);
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	}
@@ -116,42 +104,51 @@ test("R2-F6 & L2: no chart text is drawn below 11 px at 320, 375, 576, 600, or 7
 
 	for (const width of [320, 375, 576, 600, 768]) {
 		await browser.setViewport(width, 900);
-		for (const route of ["/", "/ort/oberdorf/", "/verlauf/bundestag/", "/wahlbeteiligung/"]) {
+		for (const route of ["/", "/ort/oberdorf/", "/verlauf/bundestag/", "/verlauf/wahlbeteiligung/"]) {
 			await browser.goto(`${server.origin}${route}`);
 			const report = await browser.eval(`(() => {
-				for (const d of document.querySelectorAll("[data-folded-series]")) d.open = true;
+				const root = document.querySelector("[data-years-picture]");
+				const card = root?.closest(".chart-card, .home-trend-card") ?? root;
+				const cardRect = card ? card.getBoundingClientRect() : null;
 				const tooSmall = [];
 				const clipped = [];
-				for (const svg of document.querySelectorAll("svg.line-chart-svg")) {
-					if (getComputedStyle(svg).display === "none") continue;
-					const svgRect = svg.getBoundingClientRect();
-					if (svgRect.width <= 0) continue;
-					const vb = svg.viewBox.baseVal;
-					const scale = svgRect.width / vb.width;
-					for (const el of svg.querySelectorAll("text, tspan")) {
-						if (!el.textContent?.trim()) continue;
-						const fontPx = Number.parseFloat(getComputedStyle(el).fontSize) * scale;
-						if (fontPx < 11) {
-							tooSmall.push({
-								cls: el.getAttribute("class") ?? el.tagName,
+				let checked = 0;
+				for (const el of root ? root.querySelectorAll(".yp-g > em, .yp-ax, .yp-end, .yp-val") : []) {
+					if (!el.textContent?.trim()) continue;
+					const cs = getComputedStyle(el);
+					if (cs.display === "none" || cs.visibility === "hidden" || el.getClientRects().length === 0) continue;
+					checked++;
+					const fontPx = Number.parseFloat(cs.fontSize);
+					if (fontPx < 11) {
+						tooSmall.push({
+							cls: el.getAttribute("class") ?? el.tagName,
+							text: el.textContent.trim(),
+							fontPx: Math.round(fontPx * 10) / 10,
+						});
+					}
+					if (cardRect) {
+						const range = document.createRange();
+						range.selectNodeContents(el);
+						const r = range.getBoundingClientRect();
+						if (r.right > cardRect.right + 2 || r.left < cardRect.left - 2) {
+							clipped.push({
 								text: el.textContent.trim(),
-								fontPx: Math.round(fontPx * 10) / 10,
+								left: Math.round(r.left),
+								right: Math.round(r.right),
+								cardLeft: Math.round(cardRect.left),
+								cardRight: Math.round(cardRect.right),
 							});
-						}
-						if (el.tagName.toLowerCase() === "text") {
-							const r = el.getBoundingClientRect();
-							if (r.right > svgRect.right + 2 || r.left < svgRect.left - 2) {
-								clipped.push({ text: el.textContent.trim(), right: Math.round(r.right), boxRight: Math.round(svgRect.right) });
-							}
 						}
 					}
 				}
 				return {
+					checked,
 					overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
 					tooSmall: tooSmall.slice(0, 6),
 					clipped: clipped.slice(0, 6),
 				};
 			})()`);
+			assert.ok(report.checked >= 1, `${route} @ ${width}px: expected >= 1 visible YearsPicture text element`);
 			assert.equal(report.overflow, false, `${route} @ ${width}px must not overflow`);
 			assert.deepEqual(report.tooSmall, [], `${route} @ ${width}px has chart text < 11 px`);
 			assert.deepEqual(report.clipped, [], `${route} @ ${width}px has clipped chart labels`);
@@ -215,6 +212,7 @@ test("H1: printing a place page with a multi-page folded table draws no overlapp
 				party: { key, short_name: `KLEIN-${i}`, name: `Kleine Partei ${i}`, kind: "party" },
 				contest: "second_vote",
 				folded: true,
+				latest_presence: "stood",
 				points: templatePts.map((pt) => ({
 					...pt,
 					votes: i,
@@ -262,32 +260,29 @@ test("H1: printing a place page with a multi-page folded table draws no overlapp
 	}
 });
 
-test("L1: no kind end label on Start or Turnout contains an ellipsis in DE or EN", async (t) => {
+test("L1: no kind label on Start or Turnout contains an ellipsis or clips in DE or EN", async (t) => {
 	if (!chromeBin) {
 		t.skip("No headless Chromium binary available");
 		return;
 	}
-	const routes = ["/", "/en/", "/wahlbeteiligung/", "/en/turnout/"];
+	const routes = ["/", "/en/", "/verlauf/wahlbeteiligung/", "/en/history/turnout/"];
 	for (const width of [320, 375, 1280]) {
 		await browser.setViewport(width, 900);
 		for (const route of routes) {
 			await browser.goto(`${server.origin}${route}`);
 			const labels = await browser.eval(`(() => {
 				const out = [];
-				for (const svg of document.querySelectorAll("svg.line-chart-svg")) {
-					const svgRect = svg.getBoundingClientRect();
-					if (svgRect.width <= 0 || getComputedStyle(svg).display === "none") continue;
-					for (const el of svg.querySelectorAll("text.end-label")) {
-						const r = el.getBoundingClientRect();
-						out.push({
-							text: el.textContent.replace(/\\s+/g, " ").trim(),
-							clipped: r.right > svgRect.right + 2 || r.left < svgRect.left - 2,
-						});
-					}
+				for (const el of document.querySelectorAll("[data-home-turnout-rows] .ht-kind, [data-turnout-chart] .yp-opt > span, [data-turnout-chart] .yp-end")) {
+					const r = el.getBoundingClientRect();
+					if (r.width <= 0 || r.height <= 0) continue;
+					out.push({
+						text: el.textContent.replace(/\\s+/g, " ").trim(),
+						clipped: el.scrollWidth > el.clientWidth + 2,
+					});
 				}
 				return out;
 			})()`);
-			assert.ok(labels.length > 0, `${route} @ ${width}px: expected chart end labels`);
+			assert.ok(labels.length > 0, `${route} @ ${width}px: expected turnout kind labels`);
 			for (const lbl of labels) {
 				assert.doesNotMatch(lbl.text, /…/, `${route} @ ${width}px: kind label must not truncate: "${lbl.text}"`);
 				assert.equal(lbl.clipped, false, `${route} @ ${width}px: kind label must not clip: "${lbl.text}"`);

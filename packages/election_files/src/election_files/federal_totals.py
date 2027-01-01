@@ -54,6 +54,7 @@ from election_files.reading import (
     ElectionFileError,
     ElectionMeta,
     ReadingNote,
+    format_reader,
 )
 from election_files.zip_io import (
     DEFAULT_MAX_MEMBER_BYTES,
@@ -271,6 +272,7 @@ def _total_csv_member(
     return tuple(preamble), contests_out, totals_out, matched_rows, is_muni_level
 
 
+@format_reader("federal_zip")
 def total_federal_zip(
     path: Path,
     *,
@@ -298,8 +300,10 @@ def total_federal_zip(
     with archive_ctx as archive:
         try:
             _leitband, hinweise_name, first_member, second_member, single_member = (
-                _classify_zip_members(archive)
+                _classify_zip_members(archive, filename=path.name)
             )
+        except ElectionFileError:
+            raise
         except ZIP_CORRUPT_ERRORS as exc:
             raise ElectionFileError(f"Cannot inspect ZIP archive {path.name}: {exc}") from exc
 
@@ -358,6 +362,7 @@ def total_federal_zip(
                                 "and separate rows; ballot_box and postal totals omitted"
                             ),
                             source_ref=member_name,
+                            contest=ct.contest_kind,
                         )
                     )
                 else:

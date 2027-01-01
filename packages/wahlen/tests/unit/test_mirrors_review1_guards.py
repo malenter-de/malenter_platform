@@ -17,7 +17,15 @@ from wahlen.checks import run_election_checks
 from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_input
 from wahlen.math_rules import gap_between
-from wahlen.model import BilingualText, GapDef, TurnoutRow, UnitContestRow, UnitRow, VoteRow
+from wahlen.model import (
+    BilingualText,
+    ElectionNote,
+    GapDef,
+    TurnoutRow,
+    UnitContestRow,
+    UnitRow,
+    VoteRow,
+)
 from wahlen.parties import load_party_registry
 from wahlen.places import parse_places_config
 from wahlen.release import release
@@ -333,9 +341,9 @@ def test_release_emits_declared_source_notes_in_frozen_api_answers(
     grw_block = grw_block.rstrip() + f'\nnote = {{ de = "{note_de}", en = "{note_en}" }}\n'
     sources_toml.write_text(grw_block, encoding="utf-8")
 
-    cfg = load_elections_instance(bundle.instance_dir)
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
     src_decl = cfg.elections[0].sources[0]
-    assert src_decl.meta.note == BilingualText(de=note_de, en=note_en)
+    assert src_decl.meta.note == ElectionNote(de=note_de, en=note_en, kind="provenance")
 
     fake_conn_cls = _load_fake_release_conn_cls()
     conn = fake_conn_cls()
@@ -361,6 +369,7 @@ def test_release_emits_declared_source_notes_in_frozen_api_answers(
         out_dir=out_dir,
         released_by="Test",
         released_at=datetime(2026, 12, 29, 12, 0, tzinfo=UTC),
+        catalogue_dir=bundle.catalogue_dir,
     )
     assert rel.out_dir is not None
     grw_json = (

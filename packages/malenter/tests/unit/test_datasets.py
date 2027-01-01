@@ -86,6 +86,8 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
         ("ELECTION_FILES_KREIS_PLOEN_ARCHIVE", ("kreis_ploen",)),
         ("ELECTION_FILES_MALENTE_ARCHIVE", ("malente_de",)),
         ("ELECTION_FILES_GERDA_ARCHIVE", ("gerda",)),
+        ("ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE", ("statistische_bibliothek",)),
+        ("ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE", ("bundeswahlleiterin_laender",)),
     )
     assert registry.archive_fixtures() == frozenset(
         {
@@ -100,6 +102,8 @@ def test_installed_manifests_match_schema_and_discover_in_order() -> None:
             "kreis_ploen_archive",
             "malente_archive",
             "gerda_archive",
+            "statistische_bibliothek_archive",
+            "bundeswahlleiterin_laender_archive",
         }
     )
     assert registry.workspace_package_dirs(REPO_ROOT) == (
@@ -143,7 +147,7 @@ def test_discovery_imports_no_application_and_no_reader() -> None:
         "beteiligungen",
     ]
     assert payload["imported"] == []
-    assert payload["env_count"] == 11
+    assert payload["env_count"] == 13
 
 
 def test_duplicate_dataset_id_rejected_naming_both_files(tmp_path: Path) -> None:
@@ -466,3 +470,26 @@ def test_only_a_conftest_reads_the_variable_of_an_archive() -> None:
         if path.name != "conftest.py" and reads.search(path.read_text(encoding="utf-8"))
     ]
     assert found == []
+
+
+def test_source_sources_provider_validates_against_schema_and_loader(tmp_path: Path) -> None:
+    """Optional ``source.sources_provider`` accepts ``module:callable`` and rejects invalid forms."""
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+
+    base = _minimal_manifest_toml(dataset_id="sample", order=50)
+    valid_text = base + '\n[source]\nsources_provider = "sample.provider:collect"\n'
+    valid_path = tmp_path / "valid_provider" / "dataset.toml"
+    valid_path.parent.mkdir(parents=True)
+    valid_path.write_text(valid_text, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(valid_text))) == []
+    entry = datasets.load_dataset_manifest(valid_path)
+    assert entry.source.sources_provider == "sample.provider:collect"
+
+    bad_text = base + '\n[source]\nsources_provider = "not_a_colon_ref"\n'
+    bad_path = tmp_path / "bad_provider" / "dataset.toml"
+    bad_path.parent.mkdir(parents=True)
+    bad_path.write_text(bad_text, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(bad_text)))
+    with pytest.raises(datasets.DatasetRegistryError, match="sources_provider"):
+        datasets.load_dataset_manifest(bad_path)

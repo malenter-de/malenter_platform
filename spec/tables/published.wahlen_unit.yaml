@@ -4,6 +4,13 @@ description: >-
   municipality part or printed total) together with its place assignment and
   comparability notes.
 primary_key: [release_id, ars, election_slug, unit_key]
+foreign_keys:
+  - columns: [release_id, ars, election_slug]
+    references: published.wahlen_election
+    ref_columns: [release_id, ars, slug]
+  - columns: [release_id, ars, place_slug]
+    references: published.wahlen_place
+    ref_columns: [release_id, ars, place_slug]
 columns:
   - name: release_id
     type: integer
@@ -67,7 +74,8 @@ columns:
     nullable: true
     description: >-
       Whether the place assignment is comparable with the preceding election of
-      the same kind; null when `place_slug` is null.
+      the same kind; null when `place_slug` is null. Covers changed boundaries
+      only; other reasons for a break stand in the place's answer.
   - name: place_break_reason_de
     type: text
     nullable: true

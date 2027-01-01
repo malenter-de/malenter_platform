@@ -96,6 +96,7 @@ def _write_minimal_xlsx(path: Path, sheet_name: str, rows: list[list[str]]) -> s
 
 def test_council_election_seats_midterm_change_source_url_and_seats_csv(
     tmp_path: Path,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Review 1 Finding 7: election seats keep election-day counts, cite source_url, and populate seats.csv."""
@@ -201,6 +202,7 @@ def test_council_election_seats_midterm_change_source_url_and_seats_csv(
         file_path=gw23_path,
         companion=arch / "gw2023_comp.xlsx",
         fetched_at=datetime(2026, 12, 28, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
     rel_dir = tmp_path / "release"
     res = release(
@@ -209,6 +211,7 @@ def test_council_election_seats_midterm_change_source_url_and_seats_csv(
         released_by="tester",
         out_dir=rel_dir,
         released_at=datetime(2026, 12, 29, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
 
     api_prefix = res.out_dir / "api" / "v1" / "elections" / _ARS
@@ -242,6 +245,7 @@ def test_council_election_seats_midterm_change_source_url_and_seats_csv(
 
 def test_release_stops_when_council_seat_group_matches_no_ballot_option(
     tmp_path: Path,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Review 2 Finding 4 & 8: unmatched council group stops release naming the group."""
@@ -340,6 +344,7 @@ def test_release_stops_when_council_seat_group_matches_no_ballot_option(
         file_path=gw23_path,
         companion=arch / "gw2023_comp.xlsx",
         fetched_at=datetime(2026, 12, 28, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
 
     _write_council("Brandt")
@@ -350,6 +355,7 @@ def test_release_stops_when_council_seat_group_matches_no_ballot_option(
             released_by="tester",
             out_dir=tmp_path / "rel_bad",
             released_at=datetime(2026, 12, 29, 0, 0, tzinfo=UTC),
+            catalogue_dir=empty_catalogue,
         )
     assert not (tmp_path / "rel_bad").exists()
 
@@ -361,6 +367,7 @@ def test_release_stops_when_council_seat_group_matches_no_ballot_option(
         released_by="tester",
         out_dir=tmp_path / "rel_ok",
         released_at=datetime(2026, 12, 29, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
     with (res.out_dir / "seats.csv").open(encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))

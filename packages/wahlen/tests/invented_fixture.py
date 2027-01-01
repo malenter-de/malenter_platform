@@ -1,16 +1,9 @@
 """Invented Lower Saxony municipality fixture covering cases Malente does not have.
 
-Provides a complete synthetic instance (``031590016016``, ``Musterhausen``)
-and ``ElectionInput`` builders exercising all five scenarios required by the
-``wa-load`` brief:
-1. A postal district shared with a neighbouring municipality (``bundestagswahl-2025``).
-2. Two polling districts merged on election day (``001`` counted in ``002``).
-3. A mayoral run-off (``round = 1`` and ``round = 2``) with a place break.
-4. A municipal referendum with an explicit ballot question (Ja/Nein) and a
-   matching ``second_source``.
-5. A village (``norddorf``) split between two polling districts (``001``, ``002``),
-   plus a municipal council election with 3 votes per voter and official women/men
-   seat counts.
+Synthetic instance (``031590016016``, ``Musterhausen``) exercising a shared
+postal district, merged districts, a mayoral run-off with a place break, a
+municipal referendum with matching ``second_source``, a split village, and a
+municipal council election with 3 votes per voter and women/men seat counts.
 """
 
 from __future__ import annotations
@@ -103,6 +96,7 @@ class InventedMunicipalityBundle:
 
     ars: str
     instance_dir: Path
+    catalogue_dir: Path
     cfg: ElectionsInstanceConfig
     publisher_source: PublisherSourceConfig
     federal_primary: ElectionInput
@@ -251,9 +245,13 @@ def _write_instance_files(root: Path) -> None:
 def build_invented_municipality(tmp_path: Path) -> InventedMunicipalityBundle:
     """Create the invented Lower Saxony municipality instance and all 5 scenario fixtures."""
     instance_dir = tmp_path / "instances" / "musterhausen"
+    catalogue_dir = tmp_path / "_empty_catalogue"
+    catalogue_dir.mkdir(parents=True, exist_ok=True)
     _write_instance_files(instance_dir)
-    cfg = load_elections_instance(instance_dir)
-    pub_src = load_publisher_source(instance_dir, "wahlen_niedersachsen")
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
+    pub_src = load_publisher_source(
+        instance_dir, "wahlen_niedersachsen", catalogue_dir=catalogue_dir
+    )
 
     # 1 & 2: Federal 2025 — merged ballot box (001 in 002), shared postal district (9001),
     # split village Norddorf (001 + 002), split turnout, 0 vs absent option, second_source (not_compared).
@@ -582,17 +580,17 @@ def build_invented_municipality(tmp_path: Path) -> InventedMunicipalityBundle:
         notes=(),
         sources=(_src("ni-grw-2021"),),
     )
-
     return InventedMunicipalityBundle(
-        ars=NI_ARS,
-        instance_dir=instance_dir,
-        cfg=cfg,
-        publisher_source=pub_src,
-        federal_primary=federal_primary,
-        federal_second=federal_second,
-        mayor_round1=mayor_round1,
-        mayor_round2=mayor_round2,
-        referendum_primary=referendum_primary,
-        referendum_second=referendum_second,
-        council=council,
+        NI_ARS,
+        instance_dir,
+        catalogue_dir,
+        cfg,
+        pub_src,
+        federal_primary,
+        federal_second,
+        mayor_round1,
+        mayor_round2,
+        referendum_primary,
+        referendum_second,
+        council,
     )

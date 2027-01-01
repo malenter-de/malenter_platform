@@ -159,6 +159,8 @@ def validate_contest_options(
                             f"({remapped_contest.kind})"
                         ),
                         source_ref=rows[r_idx].source_ref,
+                        amount=row_sum,
+                        contest=remapped_contest.kind,
                     )
                 )
 
@@ -186,6 +188,8 @@ def validate_contest_options(
                             f"({remapped_contest.kind})"
                         ),
                         source_ref=rows[r_idx].source_ref,
+                        amount=row_sum - valid_val,
+                        contest=remapped_contest.kind,
                     )
                 )
 

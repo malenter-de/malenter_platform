@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_1_5_1972.pdf",
+    "sha256": "4d7bae21b0ef954040ca56dbef8ca01fb52635c5257ffdce133247e0c398bf41",
+    "title": "Die Bundestagswahl am 19. November 1972 in Schleswig-Holstein – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "11. Wahlergebnisse in den Gemeinden",
+    "pdf_pages": [
+      50
+    ],
+    "printed_pages": [
+      "50"
+    ],
+    "pdf_page_count": 101
+  },
+  "election": {
+    "kind": "federal",
+    "election_date": "1972-11-19",
+    "year": 1972,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "postal": {
+      "basis": "excluded",
+      "pdf_page": 4,
+      "printed_page": null,
+      "quote": "Die Briefwahlbezirke der Bundestagswahl lassen sich weder nach Landtagswahlkreisen noch nach Gemeinden aufteilen. In den Umrechnungen auf die Landtagswahlkreise (Tabellen 5 und 6) und auf Gemeindegrößenklassen (Tabellen 7 und 8) sowie in den Gemeindeergebnissen (Tabelle 11) sind daher die Briefwähler nicht enthalten.",
+      "reason": "Report notes (Erläuterungen 2. Briefwähler, PDF p. 4) explicitly state that postal voters are excluded from municipal results (Table 11)."
+    },
+    "row_layout": {
+      "pdf_page": 4,
+      "printed_page": null,
+      "quote": "Bei der Wiedergabe der einzelnen Gemeindeergebnisse sind in der ersten Zeile die Erst-, in der zweiten Zeile die Zweitstimmenergebnisse und in der dritten Zeile die Prozentzahlen der Zweitstimmenergebnisse angegeben."
+    }
+  },
+  "contests": [
+    {
+      "kind": "first_vote",
+      "position": 1,
+      "headings": [
+        {
+          "column": "Wahlberechtigte",
+          "role": "entitled"
+        },
+        {
+          "column": "Wähler",
+          "role": "voters"
+        },
+        {
+          "column": "Ungültige Stimmen",
+          "role": "invalid"
+        },
+        {
+          "column": "Gültige Stimmen",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "EFP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "NPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FSU",
+          "role": "option",
+          "option_kind": "list"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "excluded",
+          "pdf_pages": [
+            50
+          ],
+          "printed_pages": [
+            "50"
+          ],
+          "table": "11. Wahlergebnisse in den Gemeinden (Zeile 1: Erststimmen)",
+          "counts": {
+            "Wahlberechtigte": 7327,
+            "Wähler": 6040,
+            "Ungültige Stimmen": 55,
+            "Gültige Stimmen": 5985,
+            "CDU": 3017,
+            "SPD": 2688,
+            "FDP": 230,
+            "DKP": 9,
+            "EFP": 8,
+            "NPD": 33,
+            "FSU": null
+          },
+          "prints_percents": false,
+          "percents_reason": "Printed percentages in line 3 apply to second votes only (Erläuterungen 4, PDF p. 4).",
+          "printed_percents": {},
+          "remarks": [
+            "Printed percentages in line 3 apply to second votes only (Erläuterungen 4, PDF p. 4)."
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "second_vote",
+      "position": 2,
+      "headings": [
+        {
+          "column": "Wahlberechtigte",
+          "role": "entitled"
+        },
+        {
+          "column": "Wähler",
+          "role": "voters"
+        },
+        {
+          "column": "Ungültige Stimmen",
+          "role": "invalid"
+        },
+        {
+          "column": "Gültige Stimmen",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FDP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "EFP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "NPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "FSU",
+          "role": "option",
+          "option_kind": "list"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_total",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "postal_mode": "excluded",
+          "pdf_pages": [
+            50
+          ],
+          "printed_pages": [
+            "50"
+          ],
+          "table": "11. Wahlergebnisse in den Gemeinden (Zeile 2–3: Zweitstimmen)",
+          "counts": {
+            "Wahlberechtigte": 7327,
+            "Wähler": 6040,
+            "Ungültige Stimmen": 39,
+            "Gültige Stimmen": 6001,
+            "CDU": 2962,
+            "SPD": 2521,
+            "FDP": 470,
+            "DKP": 6,
+            "EFP": 3,
+            "NPD": 39,
+            "FSU": null
+          },
+          "printed_percents": {
+            "Wähler": "82,4",
+            "Ungültige Stimmen": "0,6",
+            "Gültige Stimmen": "99,4",
+            "CDU": "49,4",
+            "SPD": "42,0",
+            "FDP": "7,8",
+            "DKP": "0,1",
+            "EFP": "0,0",
+            "NPD": "0,6"
+          },
+          "remarks": [
+            "Wahlberechtigte (7327) and Wähler (6040) are printed once in line 1 for both contests."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -22,7 +22,6 @@ const PAGES_TO_AUDIT = [
 	"/",
 	"/en/",
 	"/wahlen/",
-	"/wahlen/bundestag/",
 	"/en/elections/",
 	"/wahl/bundestagswahl-2025/",
 	"/wahl/bundestagswahl-2025/erststimme/",
@@ -134,13 +133,20 @@ test("portal works completely without JavaScript: Übrige fold, kind filter, con
 		assert.equal(startState.isOpen, true, "Übrige <details> must open on summary click without JS");
 		assert.ok(startState.openedRows >= 4, `Expected folded rows inside Übrige, got ${startState.openedRows}`);
 
-		// 2. All elections kind filter works via plain links without JS.
+		// 2. All elections kind cards and folded gaps work without JS (P1 Req 3).
 		await page.goto(`${server.origin}/wahlen/`);
-		const allCount = await page.eval(`document.querySelectorAll("[data-election-row]").length`);
-		assert.equal(allCount, 5);
-		await page.goto(`${server.origin}/wahlen/bundestag/`);
-		const federalCount = await page.eval(`document.querySelectorAll("[data-election-row]").length`);
-		assert.equal(federalCount, 3);
+		const electionsNoJs = await page.eval(`(() => {
+			const rows = document.querySelectorAll("[data-election-row]").length;
+			const kindCards = document.querySelectorAll("[data-kind-card]").length;
+			const gapsFold = document.querySelector("[data-gaps-section]");
+			const gapsInitiallyClosed = gapsFold ? !gapsFold.open : false;
+			if (gapsFold) gapsFold.querySelector("summary").click();
+			return { rows, kindCards, gapsInitiallyClosed, gapsOpened: gapsFold?.open ?? false };
+		})()`);
+		assert.equal(electionsNoJs.rows, 5);
+		assert.equal(electionsNoJs.kindCards, 3);
+		assert.equal(electionsNoJs.gapsInitiallyClosed, true, "Gaps <details> must start closed");
+		assert.equal(electionsNoJs.gapsOpened, true, "Gaps <details> must open on summary click without JS");
 
 		// 3. One election at 375 px without JS: phone party picker shows 1 party at a time and switches cleanly.
 		await page.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
@@ -241,12 +247,14 @@ test("theme toggle with JS, print media, and forced-colors mode work cleanly", a
 		);
 		assert.match(printState.contestHeadingText ?? "", /Zweitstimme/, "Print heading must name active contest");
 
-		// Print media on /wahlen/ also hides the kind filter pills.
+		// Print media on /wahlen/ keeps kind cards and hides site navigation.
 		await browser.goto(`${server.origin}/wahlen/`);
-		const filterHiddenInPrint = await browser.eval(
-			`getComputedStyle(document.querySelector("[data-kind-filter]")).display === "none"`,
-		);
-		assert.equal(filterHiddenInPrint, true, "Kind filter pills must be hidden in print");
+		const wahlenPrint = await browser.eval(`(() => ({
+			navHidden: getComputedStyle(document.querySelector(".site-nav")).display === "none",
+			cardsVisible: document.querySelectorAll("[data-kind-card]").length >= 3,
+		}))()`);
+		assert.equal(wahlenPrint.navHidden, true, "Site navigation must be hidden in print");
+		assert.equal(wahlenPrint.cardsVisible, true, "Kind cards must remain visible in print");
 		await browser.goto(`${server.origin}/wahl/bundestagswahl-2025/`);
 	} finally {
 		await browser.send("Emulation.setEmulatedMedia", { media: "", features: [] });
@@ -278,8 +286,8 @@ test("theme toggle with JS, print media, and forced-colors mode work cleanly", a
 		})()`);
 		assert.deepEqual(unreadable, [], `forced-colors (${scheme}): text below 4.5:1`);
 		const fcMetrics = await browser.eval(`(() => {
-			const tracks = [...document.querySelectorAll(".pr-bar-rail")];
-			const fills = [...document.querySelectorAll(".pr-bar-fill")];
+			const tracks = [...document.querySelectorAll(".pr-bar")];
+			const fills = [...document.querySelectorAll(".pr-fill")];
 			const activeLink = document.querySelector('[data-contest-switch] a[aria-current="page"]');
 			return {
 				trackBordersVisible: tracks.length > 0 && tracks.every((el) => Number.parseFloat(getComputedStyle(el).borderTopWidth) >= 1),

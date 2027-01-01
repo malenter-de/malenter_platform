@@ -1,0 +1,93 @@
+# Statewide official files for federal elections in Schleswig-Holstein (state key 01).
+# Shared across every municipality whose election-day regional key starts with 01.
+# Report transcriptions omit per-municipality transcription paths and page notes;
+# an instance activates a historical report by adding its transcription under
+# [[source_addition]] in instances/<name>/elections/sources.toml.
+
+[[election]]
+slug = "bundestagswahl-1972"
+kind = "federal"
+date = 1972-11-19
+round = 1
+title = { de = "Bundestagswahl 1972", en = "Federal election 1972" }
+
+[[election.source]]
+id = "sb-btw-1972"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "bundestag-1972-1976/B_VII_1_5_1972.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Bundestagswahl am 19. November 1972 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00007643/B_VII_1_5_1972.pdf"
+sha256 = "4d7bae21b0ef954040ca56dbef8ca01fb52635c5257ffdce133247e0c398bf41"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-1976"
+kind = "federal"
+date = 1976-10-03
+round = 1
+title = { de = "Bundestagswahl 1976", en = "Federal election 1976" }
+
+[[election.source]]
+id = "sb-btw-1976"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "bundestag-1972-1976/B_VII_1_5_1976.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Bundestagswahl am 3. Oktober 1976 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00007644/B_VII_1_5_1976.pdf"
+sha256 = "ea967507e52438e20d83b276f2b4f3bcf306b6edf48c3f2dcd9492cff50c7968"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "bundestagswahl-2021"
+kind = "federal"
+date = 2021-09-26
+round = 1
+title = { de = "Bundestagswahl 2021", en = "Federal election 2021" }
+
+[[election.source]]
+id = "wsh-btw-2021"
+archive = "wahlen_sh"
+format = "wahlen_sh_csv"
+file = "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv"
+companion = "bundestag-2021/feldbezeichner_btw21-sh.xlsx"
+companion_sha256 = "7cf9e7ad56004a965640a5ea41d396fd13424df8e4ec1a0efeef20f3dc32e4d7"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
+title = "Bundestagswahl 2021 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
+official_url = "https://www.wahlen-sh.de/btw21/ergebnis-download-bundestagswahl_2021_sh.csv"
+sha256 = "126ccddd7a79c11e549ac30cc30b71e94f7fecd9e163f6677065e2cc52d24de9"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "official"
+role = "second_source"
+
+[[election]]
+slug = "bundestagswahl-2025"
+kind = "federal"
+date = 2025-02-23
+round = 1
+title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }
+
+[[election.source]]
+id = "wsh-btw-2025"
+archive = "wahlen_sh"
+format = "wahlen_sh_csv"
+file = "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv"
+companion = "bundestag-2025/feldbezeichner_btw25-sh.xlsx"
+companion_sha256 = "121e927b99532fd8ecf4d81e4c708e761a29c461bb9c138d7b724c316746e5ee"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
+title = "Bundestagswahl 2025 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
+official_url = "https://www.wahlen-sh.de/btw25/ergebnis-download-bundestagswahl_2025_sh.csv"
+sha256 = "b5c89d78c740a322dd599fdab8c3d3ea8496862a6efa84953d0e6450afb405c1"
+retrieved_on = 2026-12-25
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "second_source"

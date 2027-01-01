@@ -23,7 +23,7 @@ const SKIP_DIRS = new Set(["node_modules", ".astro", "dist"]);
 /**
  * Primary line-chart geometry file (kept exported for existing callers/tests).
  */
-export const ALLOWED_GEOMETRY_FILE = "src/lib/chart-layout.ts";
+export const ALLOWED_GEOMETRY_FILE = "src/lib/years-picture-layout.ts";
 
 /**
  * Pure SVG geometry files allowed to compute visual coordinates and label
@@ -33,32 +33,24 @@ export const ALLOWED_GEOMETRY_FILE = "src/lib/chart-layout.ts";
  */
 export const ALLOWED_GEOMETRY_FILES = new Map([
 	[
-		"src/lib/chart-layout.ts",
-		"Computes SVG date-to-X coordinates, Y-axis scale and ticks, straight polyline segments, break markers, end-label lanes, and year hit targets for LineChart.",
-	],
-	[
-		"src/lib/trend-panels-layout.ts",
-		"Computes proportional date-to-X positions, shared Y scales (next full ten >= 20), straight polyline segments stopping at breaks, non-clipping first-value and grid-value label anchors, and deterministic party marker shapes for TrendPanels.",
-	],
-	[
-		"src/lib/trend-change-layout.ts",
-		"Computes proportional date-to-X positions, symmetric change scale, diverging bar geometry, and non-overlapping scale labels for TrendChangePanels.",
+		"src/lib/years-picture-layout.ts",
+		"Computes proportional date-to-X coordinates (shortening > 12-year empty spans), Y-axis scale and ticks, straight polyline segments stopping at breaks, non-overlapping end-label lanes, and year hit zones for YearsPicture.",
 	],
 	[
 		"src/lib/trend-marker-shapes.ts",
-		"Maps stable release party keys deterministically to the 10 distinct marker shapes for TrendPanels and TrendAllInOne.",
+		"Maps stable release party keys deterministically to the 10 distinct marker shapes for YearsPicture.",
 	],
 	[
 		"src/lib/party-rows-layout.ts",
-		"Computes shared bar scale (0-50, 0-75, 0-100%), bar widths, municipality tick and reference-area mark positions, symmetric diverging change scale/rects, and optional desktop sparkline coordinates for PartyRows.",
+		"Computes shared bar scale (0-50, 0-75, 0-100%), bar widths, and single comparison tick positions for PartyRows.",
 	],
 	[
-		"src/lib/places-strip-layout.ts",
-		"Computes shared horizontal percent scale, beeswarm dot positions for coinciding values, municipality stroke geometry, and non-overlapping selected-place value labels for PlacesStripChart.",
+		"src/lib/places-by-party-layout.ts",
+		"Computes shared bar scale (0-40, 0-50, 0-75, 0-100%), proportional bar widths, municipality tick positions, and pure-CSS :has() rules for PlacesByParty.",
 	],
 	[
-		"src/lib/nearest-dot.ts",
-		"Measures the distance on the screen from a tap to the dots of PlacesStripChart, so the nearest one is chosen.",
+		"src/lib/touch-drag.ts",
+		"Classifies touch pointer pixel deltas for YearsPicture horizontal drag so vertical touch scrolling stays native pan-y.",
 	],
 ]);
 

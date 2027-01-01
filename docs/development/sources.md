@@ -4,8 +4,10 @@
 > person or agent
 
 Every source of every instance is a TOML file under
-`instances/<instance>/sources/`, read by `malenter.discover` (its docstring
-says what the file declares). Nothing is skipped: every source must either
+`instances/<instance>/sources/` — or, for shared country/state election
+publishers, under
+`packages/wahlen/src/wahlen/data/catalogue/{country,states/<key>}/publishers/`
+—, read by `malenter.discover` (its docstring says what the file declares). Nothing is skipped: every source must either
 declare how to watch it (`pages`, `listings`, or `probes`, with `[match]`
 rules) or declare `[manual_check]` with a `reason` and the `month` (1–12) in
 which a person checks it. A source with neither — or a watched page that
@@ -20,10 +22,16 @@ the last seen headers and archived document list (for watched sources) or the
 date of the last completed manual check.
 
 Every Monday `.github/workflows/sources.yml` runs `scripts/watch-sources.sh`
-over every `instances/*/sources/*.toml` and keeps one open issue per source,
+over every `instances/*/sources/*.toml` and every shared catalogue publisher
+TOML (`packages/*/src/*/data/catalogue/{country,states/*}/publishers/*.toml`)
+and keeps one open issue per source,
 labelled `source-update`, that names the source, every new, changed,
 unseeded or withdrawn document or file (or a due manual check), and which
-entry of which file records it (`[ingest]`). `just sources` runs the same
+entry of which file records it (`[ingest]`). When an existing publisher moves
+from `instances/<instance>/sources/` into a package catalogue, its issue title
+changes from `Source changed: <instance>/<id>` to `Source changed: catalogue/<id>`;
+close any previously open `<instance>/<id>` issue once after the move so it is
+not left orphaned alongside the new `catalogue/<id>` issue. `just sources` runs the same
 comparison locally and writes nothing. It also asks for the election dates and
 council an instance keeps by hand and opens "Records due" when they need a look
 ([elections-records.md](elections-records.md)).
@@ -76,6 +84,14 @@ council an instance keeps by hand and opens "Records due" when they need a look
      file size disagrees with `bytes`.
    - For a `[files]` source, add a matching `[[load.documents]]` entry (`path`
      + `fetched_at`, or `path` + `skip_reason`) in that same source TOML file.
+   - For an official election file, do **not** edit any `[[load.documents]]`
+     list: add one `[[election]]` / `[[election.source]]` entry in
+     `packages/wahlen/src/wahlen/data/catalogue/{country,states/<key>}/elections_<kind>.toml`
+     (for a shared country/state file) or in
+     `instances/<instance>/elections/sources.toml` (for a municipality/county
+     file). `just pipeline` derives loaded files and companion workbooks from
+     those declarations automatically; only archive files left unloaded on
+     purpose go under `[[load.skipped]]` in the publisher TOML.
    - Verify with `just pipeline --instance instances/<instance> --plan` that no
      archived file is unlisted and no listed file is missing.
 5. **Commit the updated TOML / state here** with `Closes #<issue>` in the

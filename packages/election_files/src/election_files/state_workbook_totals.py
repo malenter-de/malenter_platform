@@ -14,7 +14,6 @@ from typing import Any
 from election_files._totals_acc import (
     accumulate_contest_row,
     basis_split_note,
-    classify_ballot_box_split,
     finalize_contest_totals,
     make_bucket,
     row_matches_prefix,
@@ -40,8 +39,11 @@ from election_files.reading import (
     ElectionKind,
     ElectionMeta,
     ReadingNote,
+    format_reader,
 )
 from election_files.state_keys import (
+    check_turnout_parts,
+    classify_ballot_box_postal_mode,
     make_turnout,
     parse_statistical_key,
     unit_election_kind_for_area,
@@ -56,6 +58,7 @@ from election_files.state_workbook_postal import index_workbook_postal_rows
 from election_files.zip_io import sha256_file
 
 
+@format_reader("state_workbook")
 def total_state_workbook(
     path: Path,
     *,
@@ -190,18 +193,7 @@ def total_state_workbook(
         )
         amt_norm = amt_raw.lstrip("0") if amt_raw and amt_raw.isdigit() else ""
 
-        if sk.is_postal_code:
-            if sk.municipality == "900" or (
-                not amt_norm and (row_state_prefix, sk.county) in pidx.independent_city_counties
-            ):
-                ags = f"{row_state_prefix}{sk.county}000"
-            else:
-                postal_amt = amt_norm or str(int(sk.municipality) - 900)
-                ags = pidx.single_muni_by_county_amt.get(
-                    (sk.county, postal_amt), f"{row_state_prefix}{sk.county}{sk.municipality}"
-                )
-        else:
-            ags = f"{row_state_prefix}{sk.county}{sk.municipality}"
+        ags = pidx.resolve_row_ags(sk=sk, state_prefix=row_state_prefix, amt_norm=amt_norm)
 
         if not row_matches_prefix(ags, ags, prefix):
             continue
@@ -238,6 +230,25 @@ def total_state_workbook(
         voters = _int_role("voters")
         vot_card = _int_role("voters_with_card")
         vot_postal = _int_role("voters_postal")
+        row_turnout = make_turnout(
+            filename=path.name,
+            source_ref=source_ref,
+            entitled=entitled,
+            entitled_without_card=_int_role("entitled_without_card"),
+            entitled_with_card=ent_card,
+            entitled_added=_int_role("entitled_added"),
+            voters=voters,
+            voters_without_card=_int_role("voters_without_card"),
+            voters_with_card=vot_card,
+            voters_ballot_box_with_card=_int_role("voters_ballot_box_with_card"),
+            voters_postal=vot_postal,
+        )
+        check_turnout_parts(
+            row_turnout,
+            is_postal_row=is_postal_row,
+            filename=path.name,
+            source_ref=source_ref,
+        )
 
         if is_postal_row:
             saw_postal_row = True
@@ -250,15 +261,14 @@ def total_state_workbook(
                 if (amt_norm and not has_own_postal)
                 else []
             )
-            bb_cls = classify_ballot_box_split(
+            bb_cls = classify_ballot_box_postal_mode(
+                row_turnout,
+                has_postal_column=has_postal_col,
                 has_separate_postal_unit=has_own_postal or bool(pooled_targets),
-                has_postal_col=has_postal_col,
-                voters_postal=vot_postal,
-                entitled_with_card=ent_card,
             )
-            if bb_cls == "included":
+            if bb_cls in ("included", "separate_with_postal_voters"):
                 saw_included_bb = True
-            elif bb_cls == "unstated":
+            elif bb_cls in ("unstated", "collects_other"):
                 saw_unstated_bb = True
 
         for c_idx, cspec in enumerate(spec.contests):
@@ -283,15 +293,6 @@ def total_state_workbook(
             make_turnout(
                 filename=path.name,
                 source_ref=source_ref,
-                entitled=entitled,
-                entitled_without_card=_int_role("entitled_without_card"),
-                entitled_with_card=ent_card,
-                entitled_added=_int_role("entitled_added"),
-                voters=voters,
-                voters_without_card=_int_role("voters_without_card"),
-                voters_with_card=vot_card,
-                voters_ballot_box_with_card=_int_role("voters_ballot_box_with_card"),
-                voters_postal=vot_postal,
                 invalid=inv,
                 valid=val,
             )

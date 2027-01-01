@@ -28,7 +28,6 @@ const EVERY_PAGE_KIND = [
 	"/",
 	"/en/",
 	"/wahlen/",
-	"/wahlen/bundestag/",
 	"/en/elections/",
 	"/wahl/bundestagswahl-2025/",
 	"/wahl/bundestagswahl-2025/erststimme/",
@@ -40,8 +39,8 @@ const EVERY_PAGE_KIND = [
 	"/en/place/oberdorf/",
 	"/verlauf/bundestag/",
 	"/en/history/federal/",
-	"/wahlbeteiligung/",
-	"/en/turnout/",
+	"/verlauf/wahlbeteiligung/",
+	"/en/history/turnout/",
 	"/gemeindevertretung/",
 	"/en/municipal-council/",
 	"/termine/",
@@ -54,6 +53,8 @@ const EVERY_PAGE_KIND = [
 	"/en/method/",
 	"/glossar/",
 	"/en/glossary/",
+	"/ki-fragen/",
+	"/en/ask-ai/",
 	"/does-not-exist-404/",
 ];
 
@@ -161,7 +162,7 @@ test("every kind of page loads cleanly under dist/.htaccess CSP with zero cookie
 	});
 
 	for (const route of EVERY_PAGE_KIND) {
-		await browser.goto(`${server.origin}${route}`);
+		await browser.goto(`${server.origin}${route}`, { allowNotFound: route === "/does-not-exist-404/" });
 		const check = await browser.eval(`(() => {
 			const resourceOrigins = performance
 				.getEntriesByType("resource")

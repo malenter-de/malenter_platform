@@ -15,7 +15,7 @@ export const methodDe = {
 			"Jede eingelesene Datei wird unverändert mit ihrer SHA-256-Prüfsumme archiviert, aber nicht von uns weiterverbreitet. Unter jedem Ergebnis führt dich ein direkter Link zur Quelle – zur Originaladresse beim Herausgeber oder, wo keine aktuelle amtliche Datei online liegt, zur archivierten Kopie oder Übertragung des gedruckten Berichts.",
 		],
 		publishersLead: "Herausgeber in dieser Veröffentlichung:",
-		linkDataLabel: "Alle Dateien und Quellen auf „Quellen und Daten“",
+		linkDataLabel: "Alle Dateien und Quellen auf „Daten und Quellen“",
 		linkElectionLabel: "Beispiel für Quellenangaben bei {title}",
 	},
 	checks: {
@@ -67,11 +67,14 @@ export const methodDe = {
 		pooledTurnout:
 			"Wer per Brief wählt, steht im Wählerverzeichnis seines Dorfes (Wahlberechtigte), wird aber im Briefwahlbezirk als wählend gezählt. Für das Dorf lässt sich deshalb keine echte Gesamt-Wahlbeteiligung berechnen – sie wäre künstlich zu niedrig. Stattdessen nennen wir den Urnenanteil und den Anteil der Wahlberechtigten mit Wahlschein.",
 		pooledYardstick:
-			"Da Briefwählerinnen und Briefwähler oft anders abstimmen als Menschen im Wahllokal, steht das Urnenergebnis eines Ortes immer neben dem Urnenergebnis der ganzen Gemeinde als Vergleichswert – niemals neben dem Gesamtergebnis mit Briefwahl.",
+			"Da Briefwählerinnen und Briefwähler oft anders abstimmen als Menschen im Wahllokal, steht das Urnenergebnis eines Ortes immer neben dem Urnenergebnis der ganzen Gemeinde als Vergleichswert – niemals neben dem Gesamtergebnis mit Briefwahl. Zählt eine Seite alle Stimmen (Wahllokal und Briefwahl zusammen), nennt sie das nicht jedes Mal extra; ein Hinweis erscheint nur bei Abweichungen. Jede Vergleichslinie auf dem Portal vergleicht Gebiete auf derselben Zählgrundlage.",
 		noPooledParagraph:
-			"In dieser Veröffentlichung werden Briefwahlstimmen in den Wahlbezirken mitgezählt oder zusammen mit dem Gesamtergebnis ausgewiesen; jede Zahl nennt ihre Zählgrundlage.",
+			"In dieser Veröffentlichung werden Briefwahlstimmen in den Wahlbezirken mitgezählt oder zusammen mit dem Gesamtergebnis ausgewiesen. Zählt eine Seite alle Stimmen, nennt sie das nicht jedes Mal extra; ein Hinweis erscheint nur bei Abweichungen.",
 		withheldParagraph:
 			"Fehlt die Briefwahl in einer Quelle oder sagt die Quelle nicht, ob Briefwahl enthalten ist, bleibt die Gesamtbeteiligung offen.",
+		postalSharesHeading: "Anteil der Briefwahl in der Gemeinde im Zeitverlauf",
+		postalSharesLead:
+			"Anteil der Wahlberechtigten mit Wahlschein in ganz {municipality} – je höher dieser Anteil, desto stärker verschieben sich reine Urnenwerte gegenüber dem Gesamtergebnis:",
 		linkTurnoutLabel: "Wahlbeteiligung und Wahlschein-Anteil über alle Jahre",
 		linkBallotBoxLabel: "Urnenergebnis, Vergleichswert und Briefwahl bei {title}",
 		linkWithheldLabel: "Wahl mit offener Gesamtbeteiligung: {title}",
@@ -80,7 +83,7 @@ export const methodDe = {
 		id: "vergleiche",
 		heading: "Was wir vergleichen – und was niemals",
 		paragraphs: [
-			"Veränderungen in Prozentpunkten und Stimmen zeigen wir nur zwischen zwei Wahlen derselben Wahlart, auf derselben Zählgrundlage und ohne Bruch im Gebietszuschnitt. Eine Bundestagswahl wird nie per Linie mit einer Gemeindewahl verbunden, und ein Ergebnis mit unklarer Zählgrundlage wird niemals verglichen – nicht einmal mit einem anderen unklaren.",
+			"Veränderungen in Prozentpunkten und Stimmen zeigen wir nur zwischen zwei Wahlen derselben Wahlart, auf derselben Zählgrundlage und ohne Bruch im Gebietszuschnitt. Eine Bundestagswahl wird nie per Linie mit einer Gemeindewahl verbunden, und ein Ergebnis mit unklarer Zählgrundlage wird niemals verglichen – nicht einmal mit einem anderen unklaren. Zählt eine Wahl in der Gemeinde ohne Briefwahl und im größeren Vergleichsgebiet mit Briefwahl, stehen die amtlichen Anteile des Vergleichsgebiets mit Hinweis daneben, aber ohne Prozentpunkt-Unterschied.",
 			"Veränderungen sind immer die exakte Differenz zweier amtlicher Ergebnisse (Gewinne und Verluste). Geschätzte Wählerwanderungen zwischen einzelnen Parteien zeigen wir nicht: Die Wahl ist geheim, und wenige Wahlbezirke tragen keine verlässliche Schätzung.",
 			"Alle Wahlvorschläge stehen streng nach Stimmenzahl geordnet; Vorschläge unter 5,0 % sowie bereits in der amtlichen Datei als Sammelgruppe ausgewiesene Zeilen fassen wir nach einer einheitlichen Regel unter „Übrige“ zusammen, und du kannst sie mit einem Klick aufklappen. Der Name auf dem Stimmzettel bleibt erhalten; Linien über die Jahre folgen einer dokumentierten Parteizuordnung.",
 		],
@@ -97,7 +100,7 @@ export const methodDe = {
 			"Nennt die amtliche Datei Stimmenzahlen, stehen sie in Balken und Tabellen neben dem Anteil – in einem kleinen Dorf machen schon wenige Stimmen einen ganzen Prozentpunkt aus. Verlaufslinien zeigen nur Anteile; die Stimmenzahlen dazu findest du in der Tabelle unter dem Diagramm.",
 		],
 		linkElectionLabel: "Anteile, Stimmen und Übrige am Beispiel {title}",
-		linkDataLabel: "Exakte Ganzzahlen in den offenen Dateien auf „Quellen und Daten“",
+		linkDataLabel: "Exakte Ganzzahlen in den offenen Dateien auf „Daten und Quellen“",
 	},
 	missing: {
 		id: "luecken",
@@ -110,8 +113,7 @@ export const methodDe = {
 		gapsCountNone: "Für den veröffentlichten Zeitraum sind derzeit keine offenen Lücken verzeichnet.",
 		unresolvedLine: "Bei {count} Wahlen liegen Bezirksdaten vor, lassen sich aber keinem Ort eindeutig zuordnen.",
 		unresolvedOne: "Bei 1 Wahl liegen Bezirksdaten vor, lassen sich aber keinem Ort eindeutig zuordnen.",
-		linkGapsLabel: "Alle benannten Lücken unter „Alle Wahlen“",
-		linkUnresolvedLabel: "Wahlen ohne Ortszuordnung unter „Orte“",
+		linkGapsLabel: "Alle benannten Lücken unter „Wahlen“",
 		linkDirectVotesLabel: "Direkte Abstimmungen und offene Ergebnisse unter „Abstimmungen“",
 	},
 	independent: {

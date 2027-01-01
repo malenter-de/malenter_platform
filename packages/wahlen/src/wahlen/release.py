@@ -1,12 +1,12 @@
 """Transactional release for ``wahlen`` via :mod:`malenter.release`.
 
 Publishes checked current election readings from ``wahlen.*`` together with the
-instance's checked records (``gaps.toml``, ``coming.toml``, ``council.toml``)
-into ``published.wahlen_*`` under ``SET LOCAL ROLE malenter_release``, writes
-the fourteen CSVs, Parquet files for ``turnout`` and ``votes``,
-``datapackage.json``, ``LICENSE.txt``, ``manifest.json``, and validated frozen
-read-API answers under ``api/`` matching file-based freeze byte for byte.
-Knows no municipality.
+instance's checked records (``gaps.toml``, ``coming.toml``, ``council.toml``,
+``votes.toml``) into ``published.wahlen_*`` under
+``SET LOCAL ROLE malenter_release``, writes the twenty-three CSVs, Parquet
+files for ``turnout`` and ``votes``, ``datapackage.json``, ``LICENSE.txt``,
+``manifest.json``, and validated frozen read-API answers under ``api/``
+matching file-based freeze byte for byte. Knows no municipality.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, LiteralString
 
 import psycopg
 
@@ -37,6 +37,10 @@ from malenter.release import (
     ensure_utc,
 )
 from wahlen import _release_sql as sql
+from wahlen._release_extra_rows import (
+    build_published_election_rows,
+    insert_extra_published_rows,
+)
 from wahlen._release_rows import (
     PublisherLicenseSummary,
     build_council_backfilled_seat_rows,
@@ -61,17 +65,71 @@ from wahlen._release_verify import (
     verify_declared_votes_per_voter,
     verify_loaded_matches_instance,
 )
-from wahlen.answers import prepare_wahlen_data
+from wahlen.answers import DEFAULT_SPEC_PATH, build_frozen_answers, prepare_wahlen_data
 from wahlen.answers_records import format_omitted_coming_notice
 from wahlen.checks import CheckFailureError
 from wahlen.db_read import read_election_inputs_from_db
-from wahlen.freeze import DEFAULT_SPEC_PATH, build_frozen_answers
 from wahlen.instance import ElectionsInstanceConfig, load_elections_instance
-from wahlen.model import ReleaseMeta
+from wahlen.model import BilingualText, ElectionNote, ElectionNoteKind, ReleaseMeta
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError
+from wahlen.verified_sources import source_filename_label
 
 _EXPORTS_BY_NAME = {exp.name: exp for exp in RELEASE_EXPORTS}
+
+
+_POST_INSERT_TABLES: tuple[tuple[str, LiteralString, LiteralString], ...] = (
+    ("votes", sql.INSERT_VOTE_SQL, sql.SELECT_PUB_VOTE_SQL),
+    ("seats", sql.INSERT_SEAT_SQL, sql.SELECT_PUB_SEAT_SQL),
+    ("gaps", sql.INSERT_GAP_SQL, sql.SELECT_PUB_GAP_SQL),
+    ("dates", sql.INSERT_DATE_SQL, sql.SELECT_PUB_DATE_SQL),
+    ("council", sql.INSERT_COUNCIL_SQL, sql.SELECT_PUB_COUNCIL_SQL),
+)
+_TAIL_EMPTY_TABLES: tuple[tuple[str, LiteralString, LiteralString], ...] = (
+    ("reference_turnout", sql.INSERT_REFERENCE_TURNOUT_SQL, sql.SELECT_PUB_REFERENCE_TURNOUT_SQL),
+    ("references", sql.INSERT_REFERENCE_SQL, sql.SELECT_PUB_REFERENCE_SQL),
+    ("direct_votes", sql.INSERT_DIRECT_VOTE_SQL, sql.SELECT_PUB_DIRECT_VOTE_SQL),
+    (
+        "direct_vote_options",
+        sql.INSERT_DIRECT_VOTE_OPTION_SQL,
+        sql.SELECT_PUB_DIRECT_VOTE_OPTION_SQL,
+    ),
+    (
+        "direct_vote_results",
+        sql.INSERT_DIRECT_VOTE_RESULT_SQL,
+        sql.SELECT_PUB_DIRECT_VOTE_RESULT_SQL,
+    ),
+    ("direct_vote_counts", sql.INSERT_DIRECT_VOTE_COUNT_SQL, sql.SELECT_PUB_DIRECT_VOTE_COUNT_SQL),
+    ("direct_vote_rules", sql.INSERT_DIRECT_VOTE_RULE_SQL, sql.SELECT_PUB_DIRECT_VOTE_RULE_SQL),
+    ("council_earlier", sql.INSERT_COUNCIL_EARLIER_SQL, sql.SELECT_PUB_COUNCIL_EARLIER_SQL),
+    ("council_changes", sql.INSERT_COUNCIL_CHANGE_SQL, sql.SELECT_PUB_COUNCIL_CHANGE_SQL),
+    ("council_elsewhere", sql.INSERT_COUNCIL_ELSEWHERE_SQL, sql.SELECT_PUB_COUNCIL_ELSEWHERE_SQL),
+    ("election_notes", sql.INSERT_ELECTION_NOTE_SQL, sql.SELECT_PUB_ELECTION_NOTE_SQL),
+)
+
+
+def _empty_table_spec(
+    name: str,
+    insert_sql: LiteralString,
+    select_pub_sql: LiteralString,
+) -> ReleaseTableSpec:
+    return ReleaseTableSpec(
+        export=_EXPORTS_BY_NAME[name],
+        select_loaded_sql=sql.EMPTY_SELECT_SQL,
+        insert_published_sql=insert_sql,
+        select_published_sql=select_pub_sql,
+        to_published_row=lambda rid, r: (rid, *r),
+        select_loaded_params=lambda _inst, _pre: (),
+    )
+
+
+def _insert_if_any(
+    cur: psycopg.Cursor[Any],
+    insert_sql: LiteralString,
+    rows: Sequence[Sequence[Any]],
+) -> None:
+    if rows:
+        cur.executemany(insert_sql, rows)
 
 
 @dataclass(frozen=True)
@@ -99,6 +157,8 @@ class _WahlenPreState:
     declared_place_slugs: list[str]
     declared_source_keys: list[str]
     declared_order: dict[str, tuple[str, ...]]
+    source_notes: dict[str, ElectionNote | BilingualText]
+    election_note_kinds: dict[str, ElectionNoteKind]
     validator: ContractValidator
     unit_keys: dict[int, str] = field(default_factory=dict)
     answers: tuple[tuple[str, str, Mapping[str, Any]], ...] = ()
@@ -109,6 +169,7 @@ class _WahlenPreState:
 def _build_release_spec(
     *,
     spec_path: Path | None,
+    catalogue_dir: Path | None = None,
 ) -> tuple[
     DatasetReleaseSpec[_WahlenPreState, tuple[PublisherLicenseSummary, ...], WahlenReleaseResult],
     list[_WahlenPreState],
@@ -116,19 +177,28 @@ def _build_release_spec(
     state_box: list[_WahlenPreState] = []
 
     def before_transaction(instance: InstanceConfig) -> _WahlenPreState:
-        cfg = load_elections_instance(instance.root)
+        cfg = load_elections_instance(instance.root, catalogue_dir=catalogue_dir)
         effective_spec = resolve_default_spec(spec_path, DEFAULT_SPEC_PATH)
         validator = load_contract_validator(effective_spec)
         slugs = [d.slug for d in cfg.elections]
         place_slugs = [p.slug for p in cfg.places.places]
         source_keys = [s.meta.id for d in cfg.elections for s in d.sources]
         order_map = {d.slug: tuple(s.meta.id for s in d.sources) for d in cfg.elections}
+        source_notes = {
+            s.meta.id: s.meta.note
+            for d in cfg.elections
+            for s in d.sources
+            if s.meta.note is not None
+        }
+        election_note_kinds = {d.slug: d.note.kind for d in cfg.elections if d.note is not None}
         pre = _WahlenPreState(
             cfg=cfg,
             declared_slugs=slugs,
             declared_place_slugs=place_slugs,
             declared_source_keys=source_keys,
             declared_order=order_map,
+            source_notes=source_notes,
+            election_note_kinds=election_note_kinds,
             validator=validator,
         )
         state_box.clear()
@@ -143,6 +213,7 @@ def _build_release_spec(
         verify_declared_sources_loaded(
             cfg=pre_state.cfg,
             loaded_sources=loaded_by_table["sources"],
+            catalogue_dir=catalogue_dir,
         )
         verify_stored_checks_passed(loaded_by_table["checks"])
         verify_accepted_reasons_current(cfg=pre_state.cfg, check_rows=loaded_by_table["checks"])
@@ -183,35 +254,28 @@ def _build_release_spec(
             )
         verify_declared_elections_loaded(cfg=cfg, loaded_elections=raw_elections)
 
-        gap_rows = build_gap_rows(release_id, ars, cfg.gaps)
-        if gap_rows:
-            cur.executemany(sql.INSERT_GAP_SQL, gap_rows)
+        _insert_if_any(cur, sql.INSERT_GAP_SQL, build_gap_rows(release_id, ars, cfg.gaps))
 
         date_rows, omitted = build_date_rows(release_id, ars, cfg.coming, as_of=as_of_date)
-        if date_rows:
-            cur.executemany(sql.INSERT_DATE_SQL, date_rows)
+        _insert_if_any(cur, sql.INSERT_DATE_SQL, date_rows)
         if omitted:
             pre_state.omitted_coming_notice = format_omitted_coming_notice(omitted, as_of_date)
 
-        council_rows = build_council_rows(release_id, ars, cfg.council)
-        if council_rows:
-            cur.executemany(sql.INSERT_COUNCIL_SQL, council_rows)
+        _insert_if_any(
+            cur, sql.INSERT_COUNCIL_SQL, build_council_rows(release_id, ars, cfg.council)
+        )
 
         declared_filenames = {
-            s.meta.id: Path(s.file).name for d in cfg.elections for s in d.sources
-        }
-        declared_notes = {
-            s.meta.id: s.meta.note
-            for d in cfg.elections
-            for s in d.sources
-            if s.meta.note is not None
+            s.meta.id: source_filename_label(s) for d in cfg.elections for s in d.sources
         }
         inputs = read_election_inputs_from_db(
             cur.connection,
             ars=ars,
+            area=cfg.area,
             source_order=pre_state.declared_order,
             source_filenames=declared_filenames,
-            source_notes=declared_notes,
+            source_notes=pre_state.source_notes,
+            election_note_kinds=pre_state.election_note_kinds,
         )
         if not inputs:
             raise ReleaseError(f"No loaded primary elections found in database for ARS {ars!r}.")
@@ -258,6 +322,7 @@ def _build_release_spec(
                 accepted_checks=cfg.accepted_checks,
                 coming=cfg.coming,
                 council=cfg.council,
+                contest_continuations=cfg.contest_continuations,
             )
             answers = build_frozen_answers(prepared_data, votes=cfg.votes)
             for op_id, address, payload in answers:
@@ -276,32 +341,17 @@ def _build_release_spec(
 
         cur.executemany(
             sql.INSERT_ELECTION_SQL,
-            [
-                (
-                    release_id,
-                    str(r[0]).strip(),
-                    str(r[1]),
-                    r[2],
-                    r[3],
-                    r[4],
-                    r[5],
-                    r[6],
-                    r[7],
-                    prepared_data.elections_by_slug[str(r[1])].result_status,
-                    *r[9:],
-                )
-                for r in raw_elections
-            ],
+            build_published_election_rows(release_id, raw_elections, prepared_data),
         )
         cur.executemany(
             sql.INSERT_OPTION_SQL,
             [(release_id, str(r[0]).strip(), *r[1:]) for r in active_options],
         )
-        if active_votes:
-            cur.executemany(
-                sql.INSERT_VOTE_SQL,
-                [to_published_vote_row(release_id, r, pre_state.unit_keys) for r in active_votes],
-            )
+        _insert_if_any(
+            cur,
+            sql.INSERT_VOTE_SQL,
+            [to_published_vote_row(release_id, r, pre_state.unit_keys) for r in active_votes],
+        )
         seat_insert_rows = [
             (
                 release_id,
@@ -312,6 +362,7 @@ def _build_release_spec(
                 int(r[5]),
                 _opt_unit_key(r[0]),
                 *r[6:12],
+                None,
             )
             for r in active_seats
         ]
@@ -324,13 +375,18 @@ def _build_release_spec(
                 frozenset(str(r[2]) for r in active_seats),
             )
         )
-        if seat_insert_rows:
-            cur.executemany(sql.INSERT_SEAT_SQL, seat_insert_rows)
+        _insert_if_any(cur, sql.INSERT_SEAT_SQL, seat_insert_rows)
+
         ref_turnout_rows, ref_opt_rows = build_reference_rows(release_id, prepared_data)
-        if ref_turnout_rows:
-            cur.executemany(sql.INSERT_REFERENCE_TURNOUT_SQL, ref_turnout_rows)
-        if ref_opt_rows:
-            cur.executemany(sql.INSERT_REFERENCE_SQL, ref_opt_rows)
+        _insert_if_any(cur, sql.INSERT_REFERENCE_TURNOUT_SQL, ref_turnout_rows)
+        _insert_if_any(cur, sql.INSERT_REFERENCE_SQL, ref_opt_rows)
+        insert_extra_published_rows(
+            cur,
+            release_id=release_id,
+            ars=ars,
+            prepared_data=prepared_data,
+            votes=cfg.votes,
+        )
 
     def after_stage(staging_dir: Path, pre_state: _WahlenPreState | None) -> None:
         assert pre_state is not None
@@ -346,23 +402,13 @@ def _build_release_spec(
     def _opt_unit_key(uid: Any) -> str | None:
         return None if uid is None else state_box[0].unit_keys[int(uid)]
 
+    def _source_note(source_id: str) -> tuple[str | None, str | None]:
+        note = state_box[0].source_notes.get(source_id)
+        return (None, None) if note is None else (note.de, note.en)
+
     tables = (
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["elections"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_ELECTION_SQL,
-            select_published_sql=sql.SELECT_PUB_ELECTION_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["options"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_OPTION_SQL,
-            select_published_sql=sql.SELECT_PUB_OPTION_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
+        _empty_table_spec("elections", sql.INSERT_ELECTION_SQL, sql.SELECT_PUB_ELECTION_SQL),
+        _empty_table_spec("options", sql.INSERT_OPTION_SQL, sql.SELECT_PUB_OPTION_SQL),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["places"],
             select_loaded_sql=sql.SELECT_LOADED_PLACES_SQL,
@@ -414,46 +460,7 @@ def _build_release_spec(
                 pre.declared_slugs if pre else [],
             ),
         ),
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["votes"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_VOTE_SQL,
-            select_published_sql=sql.SELECT_PUB_VOTE_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["seats"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_SEAT_SQL,
-            select_published_sql=sql.SELECT_PUB_SEAT_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["gaps"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_GAP_SQL,
-            select_published_sql=sql.SELECT_PUB_GAP_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["dates"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_DATE_SQL,
-            select_published_sql=sql.SELECT_PUB_DATE_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["council"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_COUNCIL_SQL,
-            select_published_sql=sql.SELECT_PUB_COUNCIL_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
+        *(_empty_table_spec(*spec_args) for spec_args in _POST_INSERT_TABLES),
         ReleaseTableSpec(
             export=_EXPORTS_BY_NAME["sources"],
             select_loaded_sql=sql.SELECT_LOADED_SOURCES_SQL,
@@ -476,6 +483,7 @@ def _build_release_spec(
                 str(r[12]),
                 str(r[13]),
                 int(r[14]),
+                *_source_note(str(r[2])),
             ),
             select_loaded_params=lambda inst, pre: (
                 inst.area.ars,
@@ -495,22 +503,7 @@ def _build_release_spec(
                 pre.declared_source_keys if pre else [],
             ),
         ),
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["reference_turnout"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_REFERENCE_TURNOUT_SQL,
-            select_published_sql=sql.SELECT_PUB_REFERENCE_TURNOUT_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
-        ReleaseTableSpec(
-            export=_EXPORTS_BY_NAME["references"],
-            select_loaded_sql=sql.EMPTY_SELECT_SQL,
-            insert_published_sql=sql.INSERT_REFERENCE_SQL,
-            select_published_sql=sql.SELECT_PUB_REFERENCE_SQL,
-            to_published_row=lambda rid, r: (rid, *r),
-            select_loaded_params=lambda _inst, _pre: (),
-        ),
+        *(_empty_table_spec(*spec_args) for spec_args in _TAIL_EMPTY_TABLES),
     )
 
     spec = DatasetReleaseSpec(
@@ -561,9 +554,10 @@ def release(
     released_at: datetime | None = None,
     spec_path: Path | None = None,
     spec_tables_dir: Path | None = None,
+    catalogue_dir: Path | None = None,
 ) -> WahlenReleaseResult:
     """Run one transactional ``wahlen`` release via :mod:`malenter.release`."""
-    spec, state_box = _build_release_spec(spec_path=spec_path)
+    spec, state_box = _build_release_spec(spec_path=spec_path, catalogue_dir=catalogue_dir)
     result = spec.release(
         connection,
         instance,

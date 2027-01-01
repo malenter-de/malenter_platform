@@ -1,0 +1,35 @@
+# Official coded CSV polling-district downloads from wahlen-sh.de (Statistik
+# Nord). Shared across every municipality whose election-day regional key
+# starts with 01. Per-file download URLs, SHA-256 digests, companion workbook
+# hashes, per-file licences and election metadata live solely in
+# packages/wahlen/src/wahlen/data/catalogue/states/01/elections_*.toml;
+# the pipeline derives loaded CSVs and companion workbooks directly from them.
+# The originals are archived in the dataset catalogue as
+# WAHLEN_SH/WAHLBEZIRKE (~/code/infra/datasets).
+id = "wahlen_sh"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Ergebnisdownloads nach Wahlbezirken (wahlen-sh.de)"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
+address = "https://www.wahlen-sh.de"
+terms = "Reproduction and distribution permitted with source attribution, unaltered (Statistikamt Nord / wahlen-sh.de terms of use); GovData states DL-DE-BY-2.0 for 2022 and 2025."
+
+[manual_check]
+month = 10
+reason = "Each election on wahlen-sh.de receives its own subdirectory with coded CSV and companion field-name workbook; archive new pairs in WAHLEN_SH/WAHLBEZIRKE and declare them once in packages/wahlen/src/wahlen/data/catalogue/states/01/elections_*.toml."
+
+[ingest]
+file = "packages/wahlen/src/wahlen/data/catalogue/states/01/elections_state.toml"
+entry = "[[election]] / [[election.source]] (in the matching elections_<kind>.toml under catalogue/states/01/)"
+catalogue = "WAHLEN_SH/WAHLBEZIRKE"
+
+[load]
+# Loaded after wahlen_bundeswahlleiterin (order 80) so second-source CSVs for
+# federal and European elections compare against the already-loaded primaries.
+archive = "wahlen_sh"
+order = 100
+
+[[load.skipped]]
+path = "europa-2024/gebietsstruktur_ew24_sh_stand_14052024.xlsx"
+skip_reason = "Area-structure reference workbook for the 2024 European election; not a results table."

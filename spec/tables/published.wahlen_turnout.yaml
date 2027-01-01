@@ -3,6 +3,10 @@ description: >-
   Entitled voters, voters, invalid and valid counts per unit and contest in a
   released election. Unstated figures are null, never zero.
 primary_key: [release_id, ars, election_slug, unit_key, contest_kind, contest_position]
+foreign_keys:
+  - columns: [release_id, ars, election_slug, unit_key]
+    references: published.wahlen_unit
+    ref_columns: [release_id, ars, election_slug, unit_key]
 columns:
   - name: release_id
     type: integer

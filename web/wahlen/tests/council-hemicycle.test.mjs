@@ -1,38 +1,15 @@
-// Unit tests for hemicycle geometry, council view models, coming-elections view
-// models, and optional council/coming API loaders.
+// Unit tests for hemicycle geometry and proportional seat-strip layouts.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { getOptionalComingElections, getOptionalCouncil } from "../src/lib/api/client.ts";
-import { buildComingViewModel } from "../src/lib/coming-models.ts";
-import { buildCouncilViewModel, memberSinceLinkLabel } from "../src/lib/council-models.ts";
-import { computeHemicycleLayout, groupShapeAt } from "../src/lib/hemicycle-geometry.ts";
-import { formatSourceLinkLabel, isArchiveHost } from "../src/lib/source-links.ts";
+import { computeHemicycleLayout, computeSeatStripLayouts } from "../src/lib/hemicycle-geometry.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
 const FIXTURE_ARS = "039990001001";
-
-async function withEnv(overrides, fn) {
-	const prev = {};
-	for (const [k, v] of Object.entries(overrides)) {
-		prev[k] = process.env[k];
-		if (v === undefined) delete process.env[k];
-		else process.env[k] = v;
-	}
-	try {
-		return await fn();
-	} finally {
-		for (const [k, v] of Object.entries(prev)) {
-			if (v === undefined) delete process.env[k];
-			else process.env[k] = v;
-		}
-	}
-}
 
 function distPointToSeg(px, py, x1, y1, x2, y2) {
 	const dx = x2 - x1;
@@ -162,18 +139,9 @@ test("computeHemicycleLayout places one non-overlapping mark per seat, distinct 
 		}
 	}
 
-	// Labels on each side must not overlap vertically.
-	for (const anchor of ["end", "start"]) {
-		const side = layout.groups.filter((g) => g.labelAnchor === anchor).sort((a, b) => a.labelY - b.labelY);
-		for (let i = 1; i < side.length; i++) {
-			assert.ok(side[i].labelY - side[i - 1].labelY >= 18, `Labels collide on ${anchor} side`);
-		}
-	}
-
 	// Majority marker respects the exact number supplied by the API, clears every seat
 	// centre by at least markRadius along its drawn SVG path, and places strictly
 	// `seats.majority` seats on its left.
-	assert.equal(layout.useCompactLegend, false, "6-group fixture fits wide labels without compact fallback");
 	assertMajorityPathSeparatesAndClears(layout, "fixture (19, majority 10)");
 	const custom = computeHemicycleLayout({
 		...council.seats,
@@ -203,22 +171,37 @@ test("majority line clears every seat by at least markRadius and keeps exact maj
 	);
 });
 
-test("L1: seven groups with long names flag useCompactLegend when wide label columns cannot fit without overlap", () => {
-	const crowded = {
-		total: 25,
-		majority: 13,
-		groups: [
-			{ name: "CDU", party_key: "cdu", seats: 11, direct_seats: null },
-			{ name: "SPD", party_key: "spd", seats: 5, direct_seats: null },
-			{ name: "BÜNDNIS 90/DIE GRÜNEN", party_key: "gruene", seats: 3, direct_seats: null },
-			{ name: "Wählergemeinschaft Erlenhagen Nord", party_key: null, seats: 2, direct_seats: null },
-			{ name: "Wählergemeinschaft Erlenhagen Süd", party_key: null, seats: 2, direct_seats: null },
-			{ name: "Freie Demokratische Partei", party_key: "fdp", seats: 1, direct_seats: null },
-			{ name: "Südschleswigscher Wählerverband", party_key: "ssw", seats: 1, direct_seats: null },
-		],
-	};
-	const layout = computeHemicycleLayout(crowded);
-	assert.equal(layout.useCompactLegend, true, "Crowded 7-group layout must fall back to compact legend");
+test("computeSeatStripLayouts scales strip widths proportionally to seat totals and places majority notches accurately", () => {
+	const strips = computeSeatStripLayouts([
+		{
+			id: "2023",
+			total: 25,
+			majority: 13,
+			segments: [
+				{ key: "cdu", seats: 11 },
+				{ key: "spd", seats: 6 },
+				{ key: "fwm", seats: 3 },
+				{ key: "fm", seats: 3 },
+				{ key: "fdp", seats: 2 },
+			],
+		},
+		{
+			id: "2018",
+			total: 20,
+			majority: 11,
+			segments: [
+				{ key: "cdu", seats: 10 },
+				{ key: "spd", seats: 10 },
+			],
+		},
+	]);
+	assert.equal(strips.length, 2);
+	assert.equal(strips[0].widthPct, 100);
+	assert.equal(strips[1].widthPct, 80);
+	assert.equal(strips[0].majorityLeftPct, 52);
+	assert.equal(strips[1].majorityLeftPct, 55);
+	assert.equal(strips[0].segments[0].widthPct, 44);
+	assert.equal(strips[0].segments[0].seats, 11);
 });
 
 function makeSeatsPayload(groupSizes) {
@@ -363,211 +346,4 @@ test("hemicycle keeps groups contiguous and arcs matched for real, small middle 
 			}
 		}
 	}
-});
-
-test("buildCouncilViewModel keeps null since/profile/direct_seats truthful and maps local groups to neutral with distinct shapes", async () => {
-	const catalogue = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}.json`), "utf8"));
-	const council = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/council.json`), "utf8"));
-
-	const vmDe = buildCouncilViewModel(council, catalogue, "de");
-	const vmEn = buildCouncilViewModel(council, catalogue, "en");
-
-	assert.equal(vmDe.seatsTotal, 19);
-	assert.equal(vmDe.seatsMajority, 10);
-	assert.equal(vmDe.hasDirectSeats, true);
-	assert.equal(vmDe.electionHref, "/wahl/gemeindewahl-2023/");
-	assert.equal(vmEn.electionHref, "/en/election/gemeindewahl-2023/");
-
-	// Local group without party_key and local voter_group both use party-neutral, but carry distinct shapes.
-	const bfRow = vmDe.seatRows.find((r) => r.name === "Bürgerforum Erlenhagen");
-	const ubeRow = vmDe.seatRows.find((r) => r.name === "UBE");
-	assert.ok(bfRow && ubeRow);
-	assert.equal(bfRow.colourClass, "party-neutral");
-	assert.equal(ubeRow.colourClass, "party-neutral");
-	assert.notEqual(bfRow.shape, ubeRow.shape);
-	assert.equal(bfRow.shape, groupShapeAt(2));
-	assert.equal(ubeRow.shape, groupShapeAt(3));
-
-	// Member without `since` stays null (never substituted with election date).
-	const noSince = vmDe.members.find((m) => m.name === "Svenja Brandt");
-	assert.ok(noSince);
-	assert.equal(noSince.sinceIso, null);
-	assert.equal(noSince.sinceFormatted, null);
-	assert.equal(noSince.sinceUrl, null);
-
-	// Member without `profile_url` stays null.
-	const noProfile = vmDe.members.find((m) => m.name === "Dirk Engel");
-	assert.ok(noProfile);
-	assert.equal(noProfile.profileUrl, null);
-
-	// German public office names in fixture name the office rather than using slash forms.
-	for (const member of vmDe.members) {
-		if (member.role !== null) {
-			assert.equal(member.role.includes("/"), false, `German office name must not use slash form: ${member.role}`);
-		}
-	}
-
-	// Note-only change keeps date/sourceUrl null and carries localised note.
-	const noteOnly = vmDe.changes.find((c) => c.sourceUrl === null);
-	assert.ok(noteOnly);
-	assert.equal(noteOnly.dateIso, null);
-	assert.match(noteOnly.note ?? "", /Bekanntmachung/);
-
-	// Four elsewhere levels in API order.
-	assert.deepEqual(
-		vmEn.elsewhere.map((e) => e.level),
-		["district", "state", "federal", "european"],
-	);
-});
-
-test("buildComingViewModel preserves order, explains all four certainty kinds, and never renders a span as a single day", async () => {
-	const coming = JSON.parse(await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/coming.json`), "utf8"));
-	const vmDe = buildComingViewModel(coming, "de", "https://wahlen.erlenhagen.example");
-	const vmEn = buildComingViewModel(coming, "en", "https://wahlen.erlenhagen.example");
-
-	assert.equal(vmDe.entries.length, 4);
-	assert.equal(vmDe.fixedCount, 1);
-	assert.equal(vmDe.icsHref, "/termine/wahlen.ics");
-	assert.equal(vmDe.icsSubscribeUrl, "https://wahlen.erlenhagen.example/termine/wahlen.ics");
-	assert.equal(vmEn.icsHref, "/en/dates/elections.ics");
-	assert.equal(vmEn.icsSubscribeUrl, "https://wahlen.erlenhagen.example/en/dates/elections.ics");
-
-	assert.deepEqual(
-		vmDe.entries.map((e) => e.certainty),
-		["fixed", "calculated", "announced", "window"],
-	);
-
-	// Fixed has fixedIsoDate; non-fixed entries keep fixedIsoDate null and rely on `when` without a duplicate span line.
-	assert.equal(vmDe.entries[0].fixedIsoDate, "2027-04-18");
-	assert.equal("spanText" in vmDe.entries[0], false);
-
-	assert.equal(vmDe.entries[1].fixedIsoDate, null);
-	assert.equal("spanText" in vmDe.entries[1], false);
-	assert.match(vmDe.entries[1].when, /November 2027 und April 2028/);
-	assert.match(vmDe.entries[1].certaintyLabel, /nicht amtlich/i);
-	assert.match(vmEn.entries[1].certaintyLabel, /not official/i);
-
-	assert.equal(vmDe.entries[2].fixedIsoDate, null);
-	assert.equal("spanText" in vmDe.entries[2], false);
-
-	assert.equal(vmDe.entries[3].fixedIsoDate, null);
-	assert.equal("spanText" in vmDe.entries[3], false);
-	assert.match(vmDe.entries[3].when, /Ende Januar und Ende März 2029/);
-});
-
-test("getOptionalCouncil and getOptionalComingElections return null when absent and fail loudly on invalid, wrong ARS, or wrong release", async () => {
-	const tmpDir = await mkdtemp(path.join(os.tmpdir(), "wahlen-optional-client-"));
-	const councilFile = path.join(tmpDir, `v1/elections/${FIXTURE_ARS}/council.json`);
-	const comingFile = path.join(tmpDir, `v1/elections/${FIXTURE_ARS}/coming.json`);
-	const validCouncil = JSON.parse(
-		await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/council.json`), "utf8"),
-	);
-	const validComing = JSON.parse(
-		await readFile(path.join(fixtureApi, `v1/elections/${FIXTURE_ARS}/coming.json`), "utf8"),
-	);
-	try {
-		await cp(fixtureApi, tmpDir, { recursive: true });
-		await rm(councilFile);
-		await rm(comingFile);
-
-		await withEnv({ WAHLEN_API_DIR: tmpDir, WAHLEN_ARS: undefined }, async () => {
-			assert.equal(await getOptionalCouncil(FIXTURE_ARS, "2026-03-01.1"), null);
-			assert.equal(await getOptionalComingElections(FIXTURE_ARS, "2026-03-01.1"), null);
-		});
-
-		// Corrupt / schema-invalid JSON fails loudly for both loaders.
-		await writeFile(councilFile, '{"bad":true}', "utf8");
-		await writeFile(comingFile, "{not-json", "utf8");
-		await withEnv({ WAHLEN_API_DIR: tmpDir, WAHLEN_ARS: undefined }, async () => {
-			await assert.rejects(
-				() => getOptionalCouncil(FIXTURE_ARS, "2026-03-01.1"),
-				(err) => err instanceof Error && err.message.includes("council.json"),
-			);
-			await assert.rejects(
-				() => getOptionalComingElections(FIXTURE_ARS, "2026-03-01.1"),
-				(err) => err instanceof Error && err.message.includes("coming.json"),
-			);
-		});
-
-		// Mismatched area.ars fails loudly for both loaders.
-		await writeFile(
-			councilFile,
-			JSON.stringify({ ...validCouncil, area: { ars: "999999999999", name: "Other" } }),
-			"utf8",
-		);
-		await writeFile(
-			comingFile,
-			JSON.stringify({ ...validComing, area: { ars: "999999999999", name: "Other" } }),
-			"utf8",
-		);
-		await withEnv({ WAHLEN_API_DIR: tmpDir, WAHLEN_ARS: undefined }, async () => {
-			await assert.rejects(() => getOptionalCouncil(FIXTURE_ARS, "2026-03-01.1"), /area\.ars|ARS/i);
-			await assert.rejects(() => getOptionalComingElections(FIXTURE_ARS, "2026-03-01.1"), /area\.ars|ARS/i);
-		});
-
-		// Mismatched release.label fails loudly for both loaders.
-		await writeFile(
-			councilFile,
-			JSON.stringify({ ...validCouncil, release: { ...validCouncil.release, label: "2099-01-01.1" } }),
-			"utf8",
-		);
-		await writeFile(
-			comingFile,
-			JSON.stringify({ ...validComing, release: { ...validComing.release, label: "2099-01-01.1" } }),
-			"utf8",
-		);
-		await withEnv({ WAHLEN_API_DIR: tmpDir, WAHLEN_ARS: undefined }, async () => {
-			await assert.rejects(() => getOptionalCouncil(FIXTURE_ARS, "2026-03-01.1"), /release/i);
-			await assert.rejects(() => getOptionalComingElections(FIXTURE_ARS, "2026-03-01.1"), /release/i);
-		});
-	} finally {
-		await rm(tmpDir, { recursive: true, force: true });
-	}
-});
-
-test("formatSourceLinkLabel and memberSinceLinkLabel label web.archive.org as archived official page in DE and EN", () => {
-	const archivedUrl = "https://web.archive.org/web/20191122003241/https://erlenhagen.example/docs/gw2013.pdf";
-	const officialUrl = "https://erlenhagen.example/wahlen/gw-2018.pdf";
-
-	assert.equal(isArchiveHost(archivedUrl), true);
-	assert.equal(isArchiveHost("web.archive.org"), true);
-	assert.equal(isArchiveHost(officialUrl), false);
-
-	assert.equal(
-		formatSourceLinkLabel(archivedUrl, "de", "Amtliche Quelle 2013 auf web.archive.org öffnen"),
-		"Archivierte amtliche Seite (web.archive.org)",
-	);
-	assert.equal(
-		formatSourceLinkLabel(archivedUrl, "en", "Open official source 2013 on web.archive.org"),
-		"Archived official page (web.archive.org)",
-	);
-	assert.equal(
-		formatSourceLinkLabel(officialUrl, "de", "Amtliche Quelle 2018 auf erlenhagen.example öffnen"),
-		"Amtliche Quelle 2018 auf erlenhagen.example öffnen",
-	);
-
-	// Mirrored copy must never be labelled as an official original file.
-	const mirrorUrl = "https://github.com/example/election_data/blob/deadbeef/ltw_2000.xls";
-	assert.equal(
-		formatSourceLinkLabel(mirrorUrl, "de", "Amtliche Originaldatei auf github.com öffnen", "mirror"),
-		"Aufbewahrte Kopie auf github.com öffnen",
-	);
-	assert.equal(
-		formatSourceLinkLabel(mirrorUrl, "en", "Open official file on github.com", "mirror"),
-		"Open kept copy on github.com",
-	);
-
-	// Member `since_url` hosted on web.archive.org must announce archived official page, not official notice on archive.
-	assert.equal(
-		memberSinceLinkLabel("Katrin Albrecht", "14. Mai 2023", archivedUrl, "de"),
-		"14. Mai 2023 – Archivierte amtliche Seite (web.archive.org) (Katrin Albrecht)",
-	);
-	assert.equal(
-		memberSinceLinkLabel("Katrin Albrecht", "14 May 2023", archivedUrl, "en"),
-		"14 May 2023 – Archived official page (web.archive.org) (Katrin Albrecht)",
-	);
-	assert.equal(
-		memberSinceLinkLabel("Katrin Albrecht", "14. Mai 2023", "erlenhagen.example", "de"),
-		"14. Mai 2023 – amtliche Bekanntmachung für Katrin Albrecht auf erlenhagen.example öffnen",
-	);
 });

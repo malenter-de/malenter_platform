@@ -9,11 +9,13 @@ municipality.
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -23,6 +25,7 @@ from malenter.register import DatasetConfig, parse_datasets
 
 AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
+INSTANCE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 LOCALITY_SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SHA256_HEX_PATTERN = re.compile(r"^[0-9a-f]{64}$")
@@ -34,12 +37,24 @@ class InstanceConfigError(ValueError):
 
 
 @dataclass(frozen=True)
+class FormerAreaKey:
+    """One validated ``[[area.former_keys]]`` entry in ``instance.toml``."""
+
+    ars: str
+    valid_to: date
+    evidence: str
+    evidence_en: str
+    valid_from: date | None = None
+
+
+@dataclass(frozen=True)
 class AreaConfig:
     """Validated ``[area]`` section of an instance's ``instance.toml``."""
 
     ars: str
     name: str
     level: str
+    former_keys: tuple[FormerAreaKey, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -190,6 +205,161 @@ def read_json(path: Path) -> dict[str, Any]:
     return data
 
 
+def _parse_area_date(raw: Any, path: Path, field: str) -> date:
+    if isinstance(raw, (bool, datetime)):
+        raise field_error(path, field, f"must be a calendar date (YYYY-MM-DD), got {raw!r}")
+    if isinstance(raw, date):
+        return raw
+    if isinstance(raw, str):
+        text = raw.strip()
+        if ISO_DATE_PATTERN.fullmatch(text):
+            try:
+                return date.fromisoformat(text)
+            except ValueError as exc:
+                raise field_error(
+                    path, field, f"must be a valid calendar date, got {raw!r}"
+                ) from exc
+        raise field_error(path, field, f"must be an ISO date YYYY-MM-DD, got {raw!r}")
+    raise field_error(path, field, f"must be a date (YYYY-MM-DD), got {type(raw).__name__}")
+
+
+def parse_former_keys(
+    area_raw: Mapping[str, Any],
+    current_ars: str,
+    path: Path,
+) -> tuple[FormerAreaKey, ...]:
+    """Validate optional ``[[area.former_keys]]`` entries of a parsed ``[area]`` table."""
+    if "former_keys" not in area_raw:
+        return ()
+    entries_raw = area_raw["former_keys"]
+    if not isinstance(entries_raw, list):
+        raise field_error(path, "area.former_keys", "must be a list of tables")
+
+    allowed = frozenset({"ars", "valid_from", "valid_to", "evidence", "evidence_en"})
+    indexed: list[tuple[int, FormerAreaKey]] = []
+    for idx, entry in enumerate(entries_raw):
+        prefix = f"area.former_keys[{idx}]"
+        if not isinstance(entry, Mapping):
+            raise field_error(path, prefix, "must be a table")
+        reject_unknown_keys(entry, allowed, path, prefix)
+        ars = require_non_empty_str(entry, "ars", path, f"{prefix}.ars")
+        if not ars.isascii() or not ARS_PATTERN.fullmatch(ars):
+            raise field_error(path, f"{prefix}.ars", f"must be 12 digits, got {ars!r}")
+        if ars == current_ars:
+            raise field_error(
+                path,
+                f"{prefix}.ars",
+                f"must not repeat the current area.ars ({current_ars!r})",
+            )
+        if "valid_to" not in entry:
+            raise field_error(path, f"{prefix}.valid_to", "is missing")
+        valid_to = _parse_area_date(entry["valid_to"], path, f"{prefix}.valid_to")
+        valid_from = (
+            _parse_area_date(entry["valid_from"], path, f"{prefix}.valid_from")
+            if "valid_from" in entry
+            else None
+        )
+        if valid_from is not None and valid_from > valid_to:
+            raise field_error(
+                path,
+                f"{prefix}.valid_from",
+                f"({valid_from.isoformat()}) must not be after valid_to ({valid_to.isoformat()})",
+            )
+        evidence = require_non_empty_str(entry, "evidence", path, f"{prefix}.evidence")
+        evidence_en = require_non_empty_str(entry, "evidence_en", path, f"{prefix}.evidence_en")
+        indexed.append(
+            (
+                idx,
+                FormerAreaKey(
+                    ars=ars,
+                    valid_to=valid_to,
+                    evidence=evidence,
+                    evidence_en=evidence_en,
+                    valid_from=valid_from,
+                ),
+            )
+        )
+
+    open_starts = [(idx, fk) for idx, fk in indexed if fk.valid_from is None]
+    if len(open_starts) > 1:
+        second_idx = open_starts[1][0]
+        raise field_error(
+            path,
+            f"area.former_keys[{second_idx}].valid_from",
+            "overlaps an earlier open-start period (at most one former key may omit valid_from)",
+        )
+
+    indexed.sort(
+        key=lambda pair: (
+            pair[1].valid_from is not None,
+            pair[1].valid_from or date.min,
+            pair[1].valid_to,
+            pair[0],
+        )
+    )
+    for (prev_idx, prev), (curr_idx, curr) in itertools.pairwise(indexed):
+        assert curr.valid_from is not None
+        if curr.valid_from <= prev.valid_to:
+            raise field_error(
+                path,
+                f"area.former_keys[{curr_idx}]",
+                (
+                    f"period starting {curr.valid_from.isoformat()} overlaps "
+                    f"area.former_keys[{prev_idx}] ending {prev.valid_to.isoformat()}"
+                ),
+            )
+        expected_next = prev.valid_to + timedelta(days=1)
+        if curr.valid_from > expected_next:
+            raise field_error(
+                path,
+                f"area.former_keys[{curr_idx}]",
+                (
+                    f"leaves a gap after area.former_keys[{prev_idx}] ending "
+                    f"{prev.valid_to.isoformat()} (expected valid_from "
+                    f"{expected_next.isoformat()}, got {curr.valid_from.isoformat()})"
+                ),
+            )
+
+    return tuple(fk for _, fk in indexed)
+
+
+def ars_on_date(area: AreaConfig, on_date: date) -> str:
+    """Return the municipality's 12-digit ARS valid on ``on_date``.
+
+    An instance without ``[[area.former_keys]]`` always returns ``area.ars``.
+    With former keys declared, ``area.ars`` applies from the day after the
+    latest ``valid_to`` onward; earlier dates resolve to the matching former
+    period. Dates preceding the earliest declared ``valid_from`` are refused.
+    """
+    if not area.former_keys:
+        return area.ars
+    latest_former_end = max(fk.valid_to for fk in area.former_keys)
+    if on_date > latest_former_end:
+        return area.ars
+    matches = [
+        fk
+        for fk in area.former_keys
+        if (fk.valid_from is None or fk.valid_from <= on_date) and on_date <= fk.valid_to
+    ]
+    if len(matches) == 1:
+        return matches[0].ars
+    if len(matches) > 1:
+        keys = ", ".join(repr(fk.ars) for fk in matches)
+        msg = (
+            f"Overlapping former regional keys ({keys}) for {area.name!r} ({area.ars}) "
+            f"on {on_date.isoformat()}; fix [[area.former_keys]] in instance.toml"
+        )
+        raise ValueError(msg)
+    bounded_starts = [fk.valid_from for fk in area.former_keys if fk.valid_from is not None]
+    earliest = min(bounded_starts).isoformat() if bounded_starts else "unknown"
+    msg = (
+        f"No declared regional key covers {on_date.isoformat()} for {area.name!r} ({area.ars}; "
+        f"earliest declared valid_from is {earliest}); add the earlier period under "
+        "[[area.former_keys]] in instance.toml"
+    )
+    raise ValueError(msg)
+
+
 def parse_area(raw: Mapping[str, Any], path: Path) -> AreaConfig:
     """Validate the required ``[area]`` section of a parsed ``instance.toml``."""
     area_raw = raw.get("area")
@@ -206,7 +376,8 @@ def parse_area(raw: Mapping[str, Any], path: Path) -> AreaConfig:
         allowed = ", ".join(sorted(AREA_LEVELS))
         raise field_error(path, "area.level", f"must be one of ({allowed}), got {level!r}")
 
-    return AreaConfig(ars=ars, name=name, level=level)
+    former_keys = parse_former_keys(area_raw, ars, path)
+    return AreaConfig(ars=ars, name=name, level=level, former_keys=former_keys)
 
 
 def parse_localities(raw: Mapping[str, Any], path: Path) -> tuple[LocalityConfig, ...]:
@@ -411,3 +582,91 @@ def parse_source_header(
         terms=terms,
         format=resolved_format,
     )
+
+
+def resolve_instance_dir(
+    instances_root: Path,
+    *,
+    instance_env: str | None = None,
+) -> Path:
+    """Resolve the active instance folder under ``instances_root``.
+
+    Shares one rule with ``scripts/resolve-instance.sh``:
+    - When ``instance_env`` is non-empty, it must name a single folder under
+      ``instances_root`` (``<name>`` or ``instances/<name>``) holding an
+      ``instance.toml``; absolute paths, ``..``, nested paths and symlink
+      escapes are refused.
+    - When ``instance_env`` is unset or empty, return the sole folder under
+      ``instances_root`` holding an ``instance.toml``; with none or several,
+      raise :class:`InstanceConfigError` naming ``INSTANCE``.
+    """
+    if not instances_root.is_dir():
+        msg = f"Instances directory not found: {instances_root}"
+        raise InstanceConfigError(msg)
+    root_real = instances_root.resolve()
+
+    if instance_env is not None and instance_env != "":
+        if "\n" in instance_env or "\r" in instance_env:
+            msg = "Invalid INSTANCE: must be a single folder name under instances/"
+            raise InstanceConfigError(msg)
+        if instance_env.startswith("/") or ".." in instance_env:
+            msg = (
+                f"Invalid INSTANCE {instance_env!r}: absolute paths and '..' are refused; "
+                "set INSTANCE to a folder name under instances/"
+            )
+            raise InstanceConfigError(msg)
+        name = (
+            instance_env[len("instances/") :]
+            if instance_env.startswith("instances/")
+            else instance_env
+        )
+        if INSTANCE_NAME_PATTERN.fullmatch(name) is None:
+            msg = (
+                f"Invalid INSTANCE {instance_env!r}: must name a single folder under "
+                f"{instances_root}"
+            )
+            raise InstanceConfigError(msg)
+        candidate = instances_root / name
+        if not candidate.is_dir():
+            msg = f"Instance folder not found: {candidate} (check INSTANCE)"
+            raise InstanceConfigError(msg)
+        candidate_real = candidate.resolve()
+        try:
+            candidate_real.relative_to(root_real)
+        except ValueError as exc:
+            msg = f"Invalid INSTANCE {instance_env!r}: resolves outside {instances_root}"
+            raise InstanceConfigError(msg) from exc
+        if candidate_real == root_real:
+            msg = f"Invalid INSTANCE {instance_env!r}: resolves outside {instances_root}"
+            raise InstanceConfigError(msg)
+        if not (candidate / "instance.toml").is_file():
+            msg = f"Instance folder {candidate} has no instance.toml (check INSTANCE)"
+            raise InstanceConfigError(msg)
+        return candidate
+
+    matches: list[Path] = []
+    for candidate in sorted(instances_root.iterdir()):
+        if not candidate.is_dir() or not (candidate / "instance.toml").is_file():
+            continue
+        candidate_real = candidate.resolve()
+        try:
+            candidate_real.relative_to(root_real)
+        except ValueError:
+            continue
+        if candidate_real != root_real:
+            matches.append(candidate)
+
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        msg = (
+            f"No instance with instance.toml found under {instances_root}; "
+            "set INSTANCE=<name> or pass --instance"
+        )
+        raise InstanceConfigError(msg)
+    found_names = ", ".join(m.name for m in matches)
+    msg = (
+        f"Multiple instances found under {instances_root} ({found_names}); "
+        "set INSTANCE=<name> or pass --instance"
+    )
+    raise InstanceConfigError(msg)

@@ -6,18 +6,46 @@ workbooks, county result pages, municipal tables, checked transcriptions)
 produces this same neutral shape as frozen Python dataclasses and as JSON
 validated against those types.
 
+## Registered formats
+
+Every supported publisher format is declared once in
+`election_files.registry` (`FormatSpec`). Downstream consumers — the instance
+schema (`wahlen.instance`), the sandboxed call (`wahlen.reader`), freeze and
+loader (`wahlen.freeze`, `wahlen.load`), reference totals (`wahlen.verified_sources`)
+and the safe-intake gate (`scripts/project_checks.py`) — read this table.
+Adding a publisher's format means writing one pure reader and one registry
+entry; when a file does not fit its declared format, the reader refuses it with
+a message naming both the declared format and the file. If the new reader
+imports a file-parsing library directly (such as `zipfile`, `openpyxl`,
+`pdfminer` or `html.parser`), its module is also added by hand to
+`SAFE_INTAKE_READER_MODULES` in `scripts/project_checks.py` as a human review
+point.
+
+| Format | File kinds | Reader | Options | Companion | Area totals |
+|---|---|---|---|---|---|
+| `federal_zip` | `zip` | `election_files.federal:read_federal_zip` | `key`, `max_member_bytes`, `publisher_url` | no | `election_files.federal_totals:total_federal_zip` (`country`) |
+| `federal_kerg_zip` | `zip` | `election_files.federal_kerg:read_federal_kerg_zip` | `encoding`, `key`, `max_member_bytes`, `member`, `publisher_url` | no | `election_files.federal_kerg:total_federal_kerg_zip` (`country`) |
+| `state_workbook` | `xls`, `xlsx` | `election_files.state_workbook:read_state_workbook` | `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | no | `election_files.state_workbook_totals:total_state_workbook` (`state`) |
+| `municipal_table` | `xls`, `xlsx` | `election_files.municipal_table:read_municipal_table` | `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | no | no |
+| `wahlen_sh_csv` | `csv` | `election_files.wahlen_sh_csv:read_wahlen_sh_csv` | `companion_map`, `key`, `max_member_bytes`, `publisher_url`, `state_prefix` | `xlsx` (`election_files.wahlen_sh_companion:read_companion_xlsx`) | `election_files.wahlen_sh_totals:total_wahlen_sh_csv` (`state`) |
+| `pcwahl_js` | `js` | `election_files.pcwahl:read_pcwahl_js` | `area_name`, `key`, `publisher_url` | no | no |
+| `pcwahl_html` | `html` | `election_files.pcwahl:read_pcwahl_html` | `area_name`, `key`, `publisher_url` | no | no |
+| `html_table` | `html` | `election_files.html_table:read_html_table` | `area_name`, `key`, `publisher_url` | no | no |
+| `pdf_table` | `pdf` | `election_files.pdf_table:read_pdf_table` | `area_name`, `key`, `publisher_url` | no | no |
+| `report_transcription` | `json` (source `pdf`) | `election_files.report_transcription:read_report_transcription` | `expected_report_filename`, `expected_report_sha256`, `key`, `publisher_url` | no (transcription JSON) | `election_files.report_transcription:total_report_transcription` (`state`) |
+
 ## Top-level fields
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `int` (`3`) | Version of the neutral reading JSON contract (v2 added `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`; v3 adds `unit.area_key_source` and `UnitKind` `municipality_part`) |
+| `schema_version` | `int` (`4`) | Version of the neutral reading JSON contract (v2 added `unit.election_kind`, split `turnout` fields, `seats`, typed constituency levels, and per-unit `source_ref` validation for unstated `postal_mode`; v3 added `unit.area_key_source` and `UnitKind` `municipality_part`; v4 adds optional structured fields `partner_area`, `partner_number`, `amount` and `contest` on `ReadingNote`; v3 payloads without those four keys remain readable) |
 | `document` | `DocumentMeta` | `sha256` (64-char lowercase hex), `filename` (basename), `publisher_url` (nullable string) |
 | `election` | `ElectionMeta` | `kind`, `election_date` (ISO 8601 `YYYY-MM-DD` or null), `year` (integer or null), `round` (positive integer or null), as far as the file states them; the source declaration fills the rest and a contradiction is an error |
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated`, as the file states it (a repeat in another area leaves a municipality's status `unstated` with a note) |
 | `contests` | `Contest[]` | Ordered contests declared by the file: `kind`, `position` (1-based), `options[]`, `votes_per_voter` (nullable), `question` (nullable) |
 | `units` | `Unit[]` | Polling and postal districts read from the file |
 | `printed_totals` | `Unit[]` | Same form as `units[]`, for rows the file prints as municipality or higher-level sums (including a municipality-level postal row where the file prints one beside the ballot-box total, with `kind = "postal"`, `postal_mode = null`, `number = ""`) |
-| `notes` | `ReadingNote[]` | Remarks from the file's data description (`source_remark`), companion text boxes (`companion_remark`), headerless layout provenance (`headerless_layout`), special polling districts (`special_district`), and anything else the reader saw and could not place cleanly (`code`, `message`, nullable `source_ref`); notes are not repeated when two contest files describe the same unit |
+| `notes` | `ReadingNote[]` | Remarks from the file's data description (`source_remark`), companion text boxes (`companion_remark`), headerless layout provenance (`headerless_layout`), special polling districts (`special_district`), and anything else the reader saw and could not place cleanly (`code`, `message`, nullable `source_ref`, plus optional structured fact fields `partner_area`, `partner_number`, `amount`, `contest` so downstream domains never parse `message` text); notes are not repeated when two contest files describe the same unit |
 
 ### `election.kind`
 
@@ -203,7 +231,12 @@ at construction and JSON validation):
   and produce a note; nothing is renumbered silently.
 - **Cross-unit pointers are noted, never merged.** A ballot box zeroed because
   it was counted in another district carries a `merged_ballot_box` note naming
-  the receiving unit; a municipality whose postal votes sit in a shared postal
+  the receiving unit and setting `partner_area` and `partner_number` directly
+  when a single receiving unit is known (leaving `partner_number` null when the
+  receiving row prints no district number, and accepting district numbers with
+  separators such as `002/1` so downstream comparability withholds only the
+  merged pair rather than every ballot box); a municipality whose postal votes
+  sit in a shared postal
   district carries a `joint_postal_district` note naming the shared postal key
   when the file's postal-group column, administrative union
   (`Verwaltungsgemeinschaft`), or a sole shared (`999`) postal district
@@ -520,20 +553,20 @@ header, key, companion, integer-parsing, and postal-district rules of its
 matching `Reading` reader; nothing is parsed a second way, and no area name,
 state, year, or party is hardcoded.
 
-### Top-level fields (`AreaTotals`, `schema_version = 1`)
+### Top-level fields (`AreaTotals`, `schema_version = 2`)
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | `int` (`1`) | Version of the `AreaTotals` JSON contract |
+| `schema_version` | `int` (`2`) | Version of the `AreaTotals` JSON contract (v2 adds optional structured fact fields `partner_area`, `partner_number`, `amount`, `contest` on `ReadingNote`; v1 payloads remain readable) |
 | `document` | `DocumentMeta` | `sha256`, `filename`, `publisher_url` |
 | `election` | `ElectionMeta` | `kind`, `election_date`, `year`, `round` |
 | `result_status` | `ResultStatus` | `preliminary`, `final`, `corrected`, or `unstated` |
 | `area_key_prefix` | `str \| null` | Caller-supplied 1–12 digit key prefix (`null` = whole file, e.g. `"01"` = one state) |
 | `contests` | `Contest[]` | Ordered contests declared by the file (`first_vote`, `second_vote`, `single`) |
-| `totals` | `ContestTotals[]` | Per contest, three `BasisTotals` entries in order: `all`, `ballot_box`, `postal` (empty `[]` when a state-reader file covers only one municipality or county) |
+| `totals` | `ContestTotals[]` | Per contest, `BasisTotals` entries in order: `all`, `ballot_box`, `postal` (plus `unknown` when a printed higher-area summary does not state postal-vote coverage; empty `[]` when a state-reader file covers only one municipality or county) |
 | `notes` | `ReadingNote[]` | Remarks from the archive/file description plus any missing-figure, empty-cell, basis-split, or sub-state coverage notes |
 
-Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
+Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`, or `unknown`), `districts`
 (row count), `entitled`, `entitled_with_card`, `voters`, `voters_with_card`,
 `invalid`, `valid`, and `votes[]` (`option_position`, `votes`).
 
@@ -575,7 +608,119 @@ Each `BasisTotals` holds `basis` (`all`, `ballot_box`, `postal`), `districts`
   `null` with a `missing_option_votes` note.
 - **Checked before returning:** every row with no missing option cells must
   satisfy `sum(options) == valid` (and rows with empty option cells may never
-  exceed `valid`), headerless layouts check every declared `expected_totals`
-  column sum against the printed total, and every split contest must satisfy
-  `all == ballot_box + postal` for `districts`, every turnout count, and every
-  option vote count; any violation raises `ElectionFileError`.
+  exceed `valid`), printed `entitled` and `voters` totals are checked against
+  their printed parts (`A1 + A2 + A3 == A`, `B1 + B2a + B2b == B`, letting
+  postal rows whose parts are all empty or zero pass), headerless layouts check
+  every declared `expected_totals` column sum against the printed total, and
+  every split contest must satisfy `all == ballot_box + postal` for `districts`,
+  every turnout count, and every option vote count; any violation raises
+  `ElectionFileError`.
+
+## Printed-report transcriptions (`report_transcription`)
+
+Where an official election result survives only as a scanned printed report
+(typically with a defective or absent text layer), each election is recorded as
+one JSON transcription file (`format = "report_transcription"`,
+`schema_version = 1`) beside the instance's configuration, while the official
+PDF report itself stays registered as the source and its SHA-256 is verified
+against the archive.
+
+`read_report_transcription(path, *, key=None, publisher_url=None, expected_report_sha256=None, expected_report_filename=None)`
+turns a transcription into a standard `Reading`; `total_report_transcription(path, *, area_key_prefix=None, ...)`
+extracts higher-area summaries from `reference_tables[]` as `AreaTotals`. Both
+know no municipality, state, year, or party.
+
+### Top-level fields (`report_transcription`, `schema_version = 1`)
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema_version` | `int` (`1`) | Contract version |
+| `format` | `str` (`"report_transcription"`) | Content-detected format tag |
+| `report` | `object` | `file`, `sha256` (64-hex of the PDF), `title`, `publisher`, `table`, `pdf_pages[]` (1-based), `printed_pages[]`, `pdf_page_count` (total PDF page count, positive integer `>= max(pdf_pages)`) |
+| `election` | `object` | `kind`, `election_date` (ISO), `year`, `round`, `result_status` |
+| `evidence` | `object` | Optional verbatim quotes + pages proving `election_kind`, `postal` (`basis`: `included` \| `excluded` \| `unknown` + `reason`), and `amt_equivalence` |
+| `contests[]` | `object[]` | `kind`, `position`, ordered `headings[]` (`column`, `role`, optional `option_kind`), and `rows[]` |
+| `reference_tables[]` | `object[]` | Optional higher-area summary tables (`area_key`, `printed_name`, `contest_kind`, `contest_position`, `postal_mode`: `included` \| `excluded` \| `unknown`, `postal_reason` (required when `unknown`), `table`, `pdf_pages[]`, `printed_pages[]`, `headings[]`, `counts`, `prints_percents` (default `true`), `percents_reason` (required when `prints_percents = false`), `prints_turnout_percent` (default `true`), `turnout_percent_reason` (required when `prints_turnout_percent = false`), `printed_percents`, `missing`, `remarks[]`) |
+
+Supported `row_kind` values in `contests[].rows[]`:
+
+- `municipality_total`: one municipality row (`postal_mode` = `included`,
+  `excluded`, or `null` when `evidence.postal.basis == "unknown"`).
+- Split-table triad (`municipality_ballot_box`, `amt_total`, `amt_postal`): used
+  when a report prints an independent municipality without postal votes in a
+  municipality table and with postal votes plus an explicit postal sub-row in an
+  association (`Amt`) table. Requires `evidence.amt_equivalence`; emits the
+  ballot-box row (`kind = "total"`, `postal_mode = "excluded"`) and the postal
+  sub-row (`kind = "postal"`, `postal_mode = null`) only after verifying that
+  entitled counts match identically and `ballot_box + postal == amt_total` on
+  every count column.
+- `municipality_seats`: seats-only municipal council row (`seats`, optional
+  `direct_seats`); emits `SeatAllocation` with `votes = ()` and empty `Turnout`.
+
+### Proof checks (every failure raises `ElectionFileError`)
+
+- `report.sha256` and `report.file` match the registered PDF source when supplied.
+- Every page cited anywhere in the transcription (`report.pdf_pages`,
+  `rows[].pdf_pages`, `reference_tables[].pdf_pages`, and `evidence.*.pdf_page`)
+  must lie within `1..report.pdf_page_count`, and every row's `pdf_pages` must
+  be a subset of `report.pdf_pages`.
+- County (`district_council`) and municipal (`municipal_council`) transcriptions
+  must carry `evidence.election_kind` with a verbatim `quote` and a positive
+  `pdf_page`.
+- Row `counts` / `seats` / `direct_seats` keys match `headings[]` in exact printed order.
+- Turnout parts (`A1 + A2 + A3 == A`, `B1 + B2a + B2b == B` or `B1 + B2 == B`,
+  and `B2a + B2b == B2` whenever voters-with-card sub-columns are printed),
+  `voters <= entitled` (non-postal rows), `voters_postal <= voters`,
+  `voters_with_card <= voters`, `invalid + valid == voters`, and
+  `sum(option votes) == valid`. Whenever the page prints a column for a
+  turnout or ballot figure (`entitled`, `entitled_without_card`,
+  `entitled_with_card`, `voters_without_card`, `invalid`, `voters_postal`, or
+  an unproven `entitled_added`, `voters_with_card`, or
+  `voters_ballot_box_with_card`), a `null` value requires a column-specific
+  explanation in `missing["<column>"]` (unrelated row `remarks` never excuse
+  a missing figure; unknown or non-null keys in `missing` are refused). When a
+  part of a turnout sum (`entitled_added`, `voters_ballot_box_with_card`, or
+  `voters_postal`) or a split-table cell is `null` with an explanation in
+  `missing`, exact equality relaxes to `known parts <= total`; when a
+  percentage's denominator is `null` with an explanation in `missing`, the
+  printed percentage is kept as syntax-checked with an audit note rather than
+  refused.
+- Split-table triads (`municipality_ballot_box`, `amt_total`, `amt_postal`)
+  verify identical entitled counts (including parts) and
+  `ballot_box + postal == amt_total` across every voter, turnout-part,
+  ballot, and option column.
+- For seat tables: `sum(option seats) == seats_total`, `direct_seats <= seats`
+  per option. Omitting the entire `direct_seats` object (`null`) requires
+  `missing["direct_seats"]`; when `direct_seats` is printed, a `null` total or
+  a `null` direct-seat count on an option that won seats requires a
+  column-specific explanation in `missing["<column>"]` (unrelated row `remarks`
+  never excuse a missing direct seat, and stale keys in `missing` are refused).
+  Unprinted zeros (such as `"7/"` with nothing behind the slash) are stored as
+  `null` with their `missing["<column>"]` reason in the JSON file;
+  `derive_proven_zero_direct_seats` derives `0` in the emitted `SeatAllocation`
+  only when the printed `direct_seats` total equals the sum of printed non-null
+  option direct seats. When the printed total does not prove zero (missing
+  total or sum below total), unprinted direct seats stay `null`; sums above
+  total or unreachable totals refuse the load.
+- Unless a vote row or reference table explicitly sets `prints_percents = false`
+  together with a dedicated non-empty `percents_reason` (unrelated row
+  `remarks` never excuse omitting percentages; setting `percents_reason` when
+  `prints_percents` is `true` is refused; emits a `no_printed_percents` note
+  stating the reason and that figures without a column sum are unchecked by row
+  percentages), `printed_percents` must be non-empty, must include the printed
+  turnout percentage on non-postal rows
+  with `entitled > 0` (unless `prints_turnout_percent = false` together with a
+  dedicated non-empty `turnout_percent_reason`; unrelated row `remarks` never
+  excuse omitting the turnout percentage, and setting `turnout_percent_reason`
+  when `prints_turnout_percent` is `true` or `prints_percents` is `false` is
+  refused), must cover every non-null option whose share rounds to `>= 0.1 %`
+  (`2000 * count >= valid`), and every entry must agree with
+  `count * 100 / denominator` rounded half-up to the printed number of decimal
+  places.
+- Each `reference_tables[]` entry must declare `postal_mode` (`included` ->
+  populates `basis = "all"`; `excluded` -> populates `basis = "ballot_box"`
+  only, with `postal_excluded_in_reference`, never `basis = "all"`;
+  `unknown` -> requires a non-empty `postal_reason`, populates `basis = "unknown"`
+  only with a `postal_mode_unstated` note, leaves `all`/`ballot_box`/`postal`
+  empty, and is never treated as a comparable basis).
+- Nothing is computed or stored in the JSON file; any failure refuses the load.

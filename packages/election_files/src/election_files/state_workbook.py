@@ -41,6 +41,7 @@ from election_files.reading import (
     Unit,
     UnitContestResult,
     UnitKind,
+    format_reader,
 )
 from election_files.state_keys import (
     ags_matches_query,
@@ -146,6 +147,7 @@ def _check_workbook_offenders_on_full_file(
     return remaining, has_valid_row
 
 
+@format_reader("state_workbook")
 def read_state_workbook(
     path: Path,
     *,
@@ -173,6 +175,7 @@ def read_state_workbook(
         layout = lookup_headerless_layout(digest, extra_layouts=extra_headerless_layouts)
         if layout is None:
             raise ElectionFileError(
+                f"File {path.name!r} does not fit format 'state_workbook': "
                 f"Headerless workbook {path.name} (sha256={digest}) has no declared column layout"
             )
         spec = spec_from_headerless(layout, filename=path.name)
@@ -246,18 +249,7 @@ def read_state_workbook(
         )
         amt_norm = amt_raw.lstrip("0") if amt_raw and amt_raw.isdigit() else ""
 
-        if sk.is_postal_code:
-            if sk.municipality == "900" or (
-                not amt_norm and (prefix, sk.county) in pidx.independent_city_counties
-            ):
-                ags = f"{prefix}{sk.county}000"
-            else:
-                postal_amt = amt_norm or str(int(sk.municipality) - 900)
-                ags = pidx.single_muni_by_county_amt.get(
-                    (sk.county, postal_amt), f"{prefix}{sk.county}{sk.municipality}"
-                )
-        else:
-            ags = f"{prefix}{sk.county}{sk.municipality}"
+        ags = pidx.resolve_row_ags(sk=sk, state_prefix=prefix, amt_norm=amt_norm)
 
         if query_key is not None and not ags_matches_query(query_key, ags):
             continue
@@ -332,6 +324,8 @@ def read_state_workbook(
                                     f"{ocol.option.source_column!r}"
                                 ),
                                 source_ref=source_ref,
+                                amount=v_int,
+                                contest=cspec.kind,
                             )
                         )
                     votes.append(OptionVote(option_position=ocol.option.position, votes=v_int))
@@ -443,6 +437,7 @@ def read_state_workbook(
                         f"{', '.join(pooled_targets)}"
                     ),
                     source_ref=source_ref,
+                    partner_area=pooled_targets[0] if len(pooled_targets) == 1 else None,
                 )
             )
 

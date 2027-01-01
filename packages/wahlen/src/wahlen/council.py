@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
-from malenter.instance import read_toml
+from malenter.instance import AreaConfig, ars_on_date, read_toml
 from wahlen.model import (
     BilingualText,
     ElectionInput,
@@ -149,6 +149,12 @@ def _host_key(url: str) -> tuple[str, int]:
     return (parts.hostname.casefold(), port)
 
 
+def _state_prefix_on(area: AreaConfig | None, on_date: date) -> str | None:
+    if area is None:
+        return None
+    return ars_on_date(area, on_date).strip()[:2] or None
+
+
 def _parse_seat_groups(
     raw_groups: Any,
     *,
@@ -157,6 +163,8 @@ def _parse_seat_groups(
     owner_label: str,
     group_prefix: str,
     party_registry: PartyRegistry | None,
+    state_prefix: str | None = None,
+    election_date: date | None = None,
 ) -> SeatsRow:
     if not isinstance(raw_groups, list) or not raw_groups:
         raise rec_error(path, owner_label, "must declare a non-empty list of groups.")
@@ -181,16 +189,13 @@ def _parse_seat_groups(
                 raise rec_error(path, g_label, f"references unknown party key {party_key!r}.")
         elif party_registry is not None and not is_printed_sum_group_label(name):
             try:
-                party_key = party_registry.for_election("municipal_council").lookup(
-                    OptionRow(
-                        position=idx + 1,
-                        kind="list",
-                        printed_name=name,
-                        printed_short=name,
-                        source_column=name,
-                    )
+                scoped = party_registry.for_election(
+                    "municipal_council", state_prefix=state_prefix, election_date=election_date
                 )
-            except PartyMappingError:
+                party_key = scoped.lookup(OptionRow(idx + 1, "list", name, name, name))
+            except PartyMappingError as exc:
+                if exc.other_state_hints:
+                    raise
                 party_key = None
 
         if "seats" not in g_raw:
@@ -336,6 +341,7 @@ def _parse_earlier(
     current_election: str,
     party_registry: PartyRegistry | None,
     path: Path,
+    area: AreaConfig | None = None,
 ) -> tuple[EarlierCouncil, ...]:
     if not isinstance(raw_earlier, list):
         raise rec_error(path, "earlier", "must be a list of tables.")
@@ -365,6 +371,8 @@ def _parse_earlier(
             owner_label=e_label,
             group_prefix=f"{e_label}.groups",
             party_registry=party_registry,
+            state_prefix=_state_prefix_on(area, e_date),
+            election_date=e_date,
         )
         earlier.append(
             EarlierCouncil(election=e_slug, election_date=e_date, source_url=e_url, seats=e_seats)
@@ -406,6 +414,8 @@ def parse_council_config(
     path: Path,
     *,
     party_registry: PartyRegistry | None = None,
+    area: AreaConfig | None = None,
+    election_dates: Mapping[str, date] | None = None,
 ) -> CouncilConfig:
     """Validate and parse a ``council.toml`` mapping into ``CouncilConfig``."""
     reject_unknown_keys(raw, _COUNCIL_TOP_KEYS, path, "council")
@@ -423,6 +433,8 @@ def parse_council_config(
         else None
     )
 
+    council_date = election_dates.get(election, as_of) if election_dates else as_of
+    council_state = _state_prefix_on(area, council_date)
     seats = _parse_seat_groups(
         raw.get("group"),
         total=total,
@@ -430,6 +442,8 @@ def parse_council_config(
         owner_label="council",
         group_prefix="group",
         party_registry=party_registry,
+        state_prefix=council_state,
+        election_date=council_date,
     )
     election_seats = (
         _parse_seat_groups(
@@ -439,6 +453,8 @@ def parse_council_config(
             owner_label="council",
             group_prefix="election_group",
             party_registry=party_registry,
+            state_prefix=council_state,
+            election_date=council_date,
         )
         if "election_group" in raw
         else None
@@ -453,6 +469,7 @@ def parse_council_config(
         current_election=election,
         party_registry=party_registry,
         path=path,
+        area=area,
     )
     elsewhere = _parse_elsewhere(raw.get("elsewhere", []), path=path)
 
@@ -475,11 +492,19 @@ def load_council_config(
     path: Path,
     *,
     party_registry: PartyRegistry | None = None,
+    area: AreaConfig | None = None,
+    election_dates: Mapping[str, date] | None = None,
 ) -> CouncilConfig | None:
     """Load ``council.toml`` if present, else return ``None``."""
     if not path.is_file():
         return None
-    return parse_council_config(read_toml(path), path, party_registry=party_registry)
+    return parse_council_config(
+        read_toml(path),
+        path,
+        party_registry=party_registry,
+        area=area,
+        election_dates=election_dates,
+    )
 
 
 def _seat_group_key(group: SeatGroupRow) -> tuple[str, str]:
@@ -489,26 +514,14 @@ def _seat_group_key(group: SeatGroupRow) -> tuple[str, str]:
 
 
 def _compare_seat_tables(
-    council_seats: SeatsRow,
-    election_seats: SeatsRow,
-    *,
-    path: Path,
-    entry: str,
+    council_seats: SeatsRow, election_seats: SeatsRow, *, path: Path, entry: str
 ) -> None:
     if council_seats.total != election_seats.total:
-        raise rec_error(
-            path,
-            entry,
-            f"council total seats ({council_seats.total}) differ from election seats "
-            f"({election_seats.total}).",
-        )
+        msg = f"council total seats ({council_seats.total}) differ from election seats ({election_seats.total})."
+        raise rec_error(path, entry, msg)
     if council_seats.majority != election_seats.majority:
-        raise rec_error(
-            path,
-            entry,
-            f"council majority ({council_seats.majority}) differs from election majority "
-            f"({election_seats.majority}).",
-        )
+        msg = f"council majority ({council_seats.majority}) differs from election majority ({election_seats.majority})."
+        raise rec_error(path, entry, msg)
     c_map = {_seat_group_key(g): g for g in council_seats.groups}
     e_map = {_seat_group_key(g): g for g in election_seats.groups}
     if set(c_map) != set(e_map):
@@ -516,56 +529,31 @@ def _compare_seat_tables(
         unmatched_e = {normalize_name(e_map[k].name): e_map[k] for k in set(e_map) - set(c_map)}
         shared_names = sorted(set(unmatched_c) & set(unmatched_e))
         if shared_names:
-            cg = unmatched_c[shared_names[0]]
-            eg = unmatched_e[shared_names[0]]
+            cg, eg = unmatched_c[shared_names[0]], unmatched_e[shared_names[0]]
             if cg.party_key is None and eg.party_key is not None:
-                raise rec_error(
-                    path,
-                    entry,
-                    f"group {cg.name!r} has no 'party' key in council.toml while election "
-                    f"carries party_key {eg.party_key!r}.",
-                )
+                msg = f"group {cg.name!r} has no 'party' key in council.toml while election carries party_key {eg.party_key!r}."
+                raise rec_error(path, entry, msg)
             if cg.party_key is not None and eg.party_key is None:
-                raise rec_error(
-                    path,
-                    entry,
-                    f"group {cg.name!r} sets 'party = {cg.party_key!r}' in council.toml while "
-                    "election has no party_key.",
-                )
-            raise rec_error(
-                path,
-                entry,
-                f"group {cg.name!r} sets 'party = {cg.party_key!r}' in council.toml while "
-                f"election carries party_key {eg.party_key!r}.",
-            )
+                msg = f"group {cg.name!r} sets 'party = {cg.party_key!r}' in council.toml while election has no party_key."
+                raise rec_error(path, entry, msg)
+            msg = f"group {cg.name!r} sets 'party = {cg.party_key!r}' in council.toml while election carries party_key {eg.party_key!r}."
+            raise rec_error(path, entry, msg)
         only_c = sorted(c_map[k].name for k in set(c_map) - set(e_map))
         only_e = sorted(e_map[k].name for k in set(e_map) - set(c_map))
-        raise rec_error(
-            path,
-            entry,
-            f"council seat groups differ from election seat groups "
-            f"(only in council: {only_c}; only in election: {only_e}).",
-        )
+        msg = f"council seat groups differ from election seat groups (only in council: {only_c}; only in election: {only_e})."
+        raise rec_error(path, entry, msg)
     for key in sorted(c_map):
-        cg = c_map[key]
-        eg = e_map[key]
+        cg, eg = c_map[key], e_map[key]
         if cg.seats != eg.seats:
-            raise rec_error(
-                path,
-                entry,
-                f"group {cg.name!r} has {cg.seats} seat(s) in council but {eg.seats} in election.",
-            )
+            msg = f"group {cg.name!r} has {cg.seats} seat(s) in council but {eg.seats} in election."
+            raise rec_error(path, entry, msg)
         if (
             cg.direct_seats is not None
             and eg.direct_seats is not None
             and cg.direct_seats != eg.direct_seats
         ):
-            raise rec_error(
-                path,
-                entry,
-                f"group {cg.name!r} has {cg.direct_seats} direct seat(s) in council "
-                f"but {eg.direct_seats} in election.",
-            )
+            msg = f"group {cg.name!r} has {cg.direct_seats} direct seat(s) in council but {eg.direct_seats} in election."
+            raise rec_error(path, entry, msg)
 
 
 def validate_council_seats_against_elections(

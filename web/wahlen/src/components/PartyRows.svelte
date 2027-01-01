@@ -1,13 +1,16 @@
 <script lang="ts">
-// Unified party-row component (Concept 3.1, 3.8, 3.9) replacing ResultBars and
-// ElectionChangesChart. Renders every party once with share, votes, change,
-// municipality mark, larger reference area mark(s), shared scale axis,
-// vanished parties, and folded "Übrige" with count and share.
-// Zero arithmetic: every visual coordinate comes from party-rows-layout.ts.
+// Party rows with one chosen comparison (P2 & P4):
+// - Native radio group ("Vergleichen mit" / "Compare with") switched purely by
+//   CSS `:has(:checked)` so the default and switching work without JavaScript.
+// - On place pages, an optional "Anderer Ort" / "Another place" radio reveals
+//   a native <select> whose chosen place is also switched purely by CSS :has().
+// - Pure HTML/CSS share bars with crisp rounded ends at every viewport width.
+// - One vertical tick on the bar and one comparison figure beside it per row.
+// - Folded smaller parties share the exact same scale and active comparison.
+// Zero arithmetic.
 
 import { copy } from "../copy/index.ts";
-import { formatSignedCount, formatSignedDecimal } from "../lib/format.ts";
-import { computePartyRowsLayout, type LayoutPartyRow, type ReferenceMarkShape } from "../lib/party-rows-layout.ts";
+import { buildPartyRowsOtherPlaceCss } from "../lib/party-rows-layout.ts";
 import type { PartyRowItem, PartyRowsModel } from "../lib/party-rows-models.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
@@ -18,258 +21,129 @@ import TermText from "./TermText.svelte";
 interface Props {
 	model: PartyRowsModel;
 	locale: Locale;
-	showBasis?: boolean;
-	dataLang?: string;
+	showCountingBasis?: boolean;
 }
 
-const { model, locale, showBasis = true, dataLang }: Props = $props();
+const { model, locale, showCountingBasis = true }: Props = $props();
+
 const fr = $derived(copy[locale].findings.rows);
-
-const formatBarTick = $derived((v: number, isLast: boolean) =>
-	isLast ? (locale === "de" ? `${v}\u00A0%` : `${v}%`) : `${v}`,
-);
-const formatChangeTick = $derived((v: number) =>
-	v === 0 ? "0" : model.changeMode === "points" ? formatSignedDecimal(v, locale) : formatSignedCount(v, locale),
-);
-
-const layout = $derived(
-	computePartyRowsLayout(
-		model.visibleRows.map((r) => r.geometry),
-		model.foldedRows.map((r) => r.geometry),
-		{
-			changeMode: model.changeMode,
-			timelineDates: model.timelineDates,
-			formatBarTick,
-			formatChangeTick,
-		},
-	),
-);
-
+const dataLang = $derived(locale === "de" ? undefined : "de");
+const layout = $derived(model.layout);
+const modes = $derived(model.comparisonModes);
+const hasComparison = $derived(modes.length > 0);
+const hasMultipleModes = $derived(modes.length > 1);
+const hasOtherPlaces = $derived(model.otherPlaces.length > 0);
+const isOtherPlaceOnly = $derived(modes.length === 1 && modes[0].kind === "other_place");
+const otherPlaceStateCss = $derived(buildPartyRowsOtherPlaceCss(model.otherPlaces.length));
+const otherSelectId = $derived(`cmp-${model.idPrefix}-other-select`);
 const visibleLayoutById = $derived(new Map(layout.rows.map((r) => [r.id, r])));
 const foldedLayoutById = $derived(new Map(layout.foldedRows.map((r) => [r.id, r])));
-const sparkRefStyleByKey = $derived(new Map(model.sparklineReferenceAreas.map((a) => [a.areaKey, a.style])));
-const hasBarLegend = $derived(model.hasMunicipalityMark || model.referenceAreas.length > 0);
-const hasSparkLegend = $derived(model.hasSparklines && model.sparklineReferenceAreas.length > 0);
-const hasLegend = $derived(hasBarLegend || hasSparkLegend);
+const hasAllianceOutsideBasis = $derived(!showCountingBasis || !model.countingBasis.visible);
+const scaleCaption = $derived(fill(fr.cmpCapScale, { max: String(model.barScaleMax) }));
 </script>
 
-{#snippet renderRefMarkSvg(shape: ReferenceMarkShape, cssClass: string)}
-	{#if shape === "triangle"}
-		<svg class={cssClass} viewBox="0 0 12 9" width="12" height="9" aria-hidden="true" focusable="false">
-			<polygon class="pr-ref-shape" points="1,1 11,1 6,8" />
-		</svg>
-	{:else}
-		<svg class={cssClass} viewBox="0 0 12 10" width="12" height="10" aria-hidden="true" focusable="false">
-			<polygon class="pr-ref-shape" points="6,1 11,5 6,9 1,5" />
-		</svg>
-	{/if}
-{/snippet}
-
-{#snippet renderRow(item: PartyRowItem, geom: LayoutPartyRow, isFolded: boolean)}
-	<li
-		class={`pr-row ${item.colourClass}`}
-		data-party-row
-		data-bar-row
-		data-folded-row={isFolded ? "" : undefined}
-		data-change-status={item.changeStatus}
-	>
-		<div class="pr-pn">
-			<span class="pr-name-wrap">
-				<span class={`pr-swatch ${item.colourClass}`} aria-hidden="true"></span>
-				<span class="pr-name" lang={dataLang} title={item.fullName !== item.shortName ? item.fullName : undefined}>
-					{item.shortName}
-				</span>
+{#snippet renderRow(row: PartyRowItem, isFolded: boolean)}
+	{@const geom = isFolded ? foldedLayoutById.get(row.id) : visibleLayoutById.get(row.id)}
+	<li class="pr-row" data-bar-row data-party-row={row.shortName} data-folded-row={isFolded ? "true" : undefined}>
+		<div class="pr-row-name">
+			<span class={`pr-swatch ${row.colourClass}`} aria-hidden="true"></span>
+			<span class="pr-name" lang={dataLang} title={row.isAbbreviated ? row.fullName : undefined}>
+				{row.shortName}
 			</span>
-			<span class="pr-share tnum">{item.shareText}</span>
 		</div>
 
-		{#if model.hasComparison}
-			<div class="pr-chg tnum" class:pr-chg-word={item.changeStatus === "new" || item.changeStatus === "not_stated"}>
-				{item.changePrimary}{#if item.changeSrUnit && item.changeStatus === "value"}
-					<span class="sr-only">{` ${item.changeSrUnit}`}</span>
+		<div class="pr-bar-col">
+			<span class="pr-bar" aria-hidden="true">
+				{#if geom && row.shareValue !== null}
+					<i class={`pr-fill ${row.colourClass}`} style={`width: ${geom.barWidthPct}%`}></i>
 				{/if}
-			</div>
-		{/if}
-
-		<div class="pr-bar-track" class:has-ref-headroom={layout.hasAnyReferenceMarks} aria-hidden="true">
-			<div class="pr-bar-rail">
-				<svg class="pr-bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-					{#if geom.hasBar}
-						<rect class={`pr-bar-fill ${item.colourClass}`} x="0" y="0" width={geom.barWidthPct} height="10" rx="1.5" />
-					{/if}
-				</svg>
-				{#if geom.municipalityXPct !== null}
-					<span class="pr-muni-tick" data-muni-mark style={`left:${geom.municipalityXPct}%`}></span>
-				{/if}
-			</div>
-			{#each geom.referenceMarks as mark (mark.areaKey)}
-				<span class="pr-ref-mark" data-ref-mark={mark.areaKey} data-ref-shape={mark.shape} style={`left:${mark.xPct}%`}>
-					{@render renderRefMarkSvg(mark.shape, "pr-ref-svg")}
-				</span>
-			{/each}
-		</div>
-
-		{#if model.hasComparison}
-			<div class="pr-div-track" class:has-ref-headroom={layout.hasAnyReferenceMarks} aria-hidden="true">
-				<svg class="pr-div-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-					<line class="pr-zero-line" x1="50" x2="50" y1="0" y2="10" />
-					{#if geom.changeDirection !== "none"}
-						<rect
-							class={`pr-div-fill ${item.colourClass}`}
-							x={geom.changeRectX}
-							y="1"
-							width={geom.changeRectWidth}
-							height="8"
-							rx="1.2"
-						/>
-					{/if}
-				</svg>
-			</div>
-		{/if}
-
-		<div class="pr-meta tnum">
-			<span class="pr-votes">{item.votesLine}</span>
-			{#if item.municipalityText || item.referenceItems.length > 0}
-				<span class="pr-cmpl">
-					{#if item.municipalityText}
-						<span class="pr-cmpl-item" data-muni-text>
-							<span class="pr-key-tick" aria-hidden="true"></span>
-							<span>{item.municipalityText}</span>
-						</span>
-					{/if}
-					{#each item.referenceItems as refItem (refItem.areaKey)}
-						<span class="pr-cmpl-item" data-ref-text={refItem.areaKey}>
-							{@render renderRefMarkSvg(refItem.shape, "pr-key-ref-svg")}
-							<span>{refItem.label}</span>
-						</span>
-					{/each}
-				</span>
-			{/if}
-		</div>
-
-		{#if model.hasComparison}
-			<div class="pr-sub-chg tnum">
-				{item.changeSecondary}
-			</div>
-		{/if}
-
-		{#if model.hasSparklines}
-			<div class="pr-spark" aria-hidden="true">
-				{#if !isFolded && geom.sparkline}
-					<svg
-						class="pr-spark-svg"
-						viewBox="0 0 100 100"
-						preserveAspectRatio="none"
-						aria-hidden="true"
-						focusable="false"
-					>
-						<path class="pr-spark-grid-0" d="M0 100H100" />
-						<path class="pr-spark-grid" d="M0 50H100" />
-						{#each geom.sparkline.refSegments as refSeg (refSeg.areaKey)}
-							{#each refSeg.segments as seg, sIdx (sIdx)}
-								<path class={`pr-spark-ref is-${sparkRefStyleByKey.get(refSeg.areaKey) ?? "dotted"}`} d={seg} />
+				{#if geom && hasComparison}
+					{#each modes as mode, slotIdx (mode.id)}
+						{#if mode.kind === "other_place"}
+							{#each geom.otherPlaceTickXPcts as oTickX, oIdx (oIdx)}
+								{#if oTickX !== null}
+									<i
+										class="pr-tick"
+										data-cmp-slot={slotIdx}
+										data-other-slot={oIdx}
+										data-cmp-tick
+										style={`left: ${oTickX}%`}
+									></i>
+								{/if}
 							{/each}
-						{/each}
-						{#each geom.sparkline.segments as seg, sIdx (sIdx)}
-							<path class={`pr-spark-line ${item.colourClass}`} d={seg} />
-						{/each}
-						{#each geom.sparkline.dots as dot, dIdx (dIdx)}
-							<path class={`pr-spark-dot ${item.colourClass}`} d={`M${dot.x} ${dot.y}h0.01`} />
-						{/each}
-					</svg>
+						{:else if geom.tickXPcts[slotIdx] !== null && geom.tickXPcts[slotIdx] !== undefined}
+							<i class="pr-tick" data-cmp-slot={slotIdx} data-cmp-tick style={`left: ${geom.tickXPcts[slotIdx]}%`}></i>
+						{/if}
+					{/each}
 				{/if}
+			</span>
+		</div>
+
+		<div class="pr-val tnum">
+			<span class="pr-share">{row.shareText}</span>
+			<span class="pr-votes">{row.votesText}</span>
+		</div>
+
+		{#if hasComparison}
+			<div class="pr-cmpv tnum">
+				{#each modes as mode, slotIdx (mode.id)}
+					{#if mode.kind === "other_place"}
+						{#each row.otherPlaceCells as oCell, oIdx (oIdx)}
+							<span
+								class="pr-cmp-entry pr-cmp-other"
+								data-cmp-slot={slotIdx}
+								data-other-slot={oIdx}
+								data-cmp-status={oCell.status}
+								data-cmp-cell
+							>
+								{#if oCell.status === "value"}
+									<span class="pr-cmp-main">{oCell.primaryText}</span>
+									{#if oCell.secondaryText}
+										<span class="pr-cmp-sub" lang={dataLang}>{oCell.secondaryText}</span>
+									{/if}
+								{:else}
+									<span class="sr-only">{oCell.srText}</span>
+									<span class="pr-cmp-main" aria-hidden="true">{oCell.primaryText}</span>
+									{#if oCell.secondaryText}
+										<span class="pr-cmp-sub" aria-hidden="true" lang={dataLang}>{oCell.secondaryText}</span>
+									{/if}
+								{/if}
+							</span>
+						{/each}
+					{:else}
+						{@const cell = row.comparisons[slotIdx]}
+						{#if cell}
+							<span class="pr-cmp-entry" data-cmp-slot={slotIdx} data-cmp-status={cell.status} data-cmp-cell>
+								<span class="sr-only">{cell.srText}</span>
+								<span class="pr-cmp-main" aria-hidden="true">{cell.primaryText}</span>
+								{#if cell.secondaryText}
+									<span class="pr-cmp-sub" aria-hidden="true">{cell.secondaryText}</span>
+								{/if}
+							</span>
+						{/if}
+					{/if}
+				{/each}
 			</div>
 		{/if}
 	</li>
 {/snippet}
 
 <div
-	class="party-rows-block"
+	class={`pr-res ${hasComparison ? "pr-has-cmp" : "pr-no-cmp"}${isOtherPlaceOnly ? " pr-other-only" : ""}`}
 	data-party-rows
-	data-has-comparison={model.hasComparison ? "true" : "false"}
-	data-bar-scale-max={layout.barScaleMax}
-	data-spark-scale-max={model.hasSparklines ? layout.sparkScaleMax : undefined}
+	data-bar-scale-max={model.barScaleMax}
+	data-comparison-count={modes.length}
 >
-	{#if showBasis}
+	{#if otherPlaceStateCss}
+		<svelte:element this={"style"}>{otherPlaceStateCss}</svelte:element>
+	{/if}
+
+	{#if showCountingBasis}
 		<CountingBasis model={model.countingBasis} />
 	{/if}
 
-	<div class="pr-grid-wrap" class:is-single={!model.hasComparison} class:has-spark={model.hasSparklines}>
-		<div class="pr-col-heads">
-			<span>
-				{#if model.colShareSegments}
-					<TermText segments={model.colShareSegments} />
-				{:else}
-					{model.colShareLabel}
-				{/if}
-			</span>
-			{#if model.hasComparison}
-				<span class="pr-col-right">{model.colChangeLabel}</span>
-			{/if}
-			{#if model.hasSparklines && model.colSparklineLabel}
-				<span class="pr-col-spark">{model.colSparklineLabel}</span>
-			{/if}
-		</div>
-
-		<ul class="pr-list">
-			{#each model.visibleRows as item (item.id)}
-				{@const geom = visibleLayoutById.get(item.id)}
-				{#if geom}
-					{@render renderRow(item, geom, false)}
-				{/if}
-			{/each}
-		</ul>
-
-		<div class="pr-axis-row" aria-hidden="true">
-			<div class="pr-axis-track tnum">
-				{#each layout.barTicks as tick (tick.value)}
-					<span style={`left:${tick.xPct}%`}>{tick.label}</span>
-				{/each}
-			</div>
-			{#if model.hasComparison && layout.hasAnyChangeBars}
-				<div class="pr-axis-track tnum">
-					{#each layout.changeTicks as tick (tick.value)}
-						<span style={`left:${tick.xPct}%`}>{tick.label}</span>
-					{/each}
-				</div>
-			{/if}
-			{#if model.hasSparklines}
-				<div class="pr-axis-spark tnum" data-spark-scale>
-					{fill(fr.sparkScaleAxis, { max: layout.sparkScaleMax })}
-				</div>
-			{/if}
-		</div>
-	</div>
-
-	{#if hasLegend}
-		<p class="pr-key" class:pr-key-spark-only={!hasBarLegend && hasSparkLegend} data-party-rows-legend>
-			{#if model.hasMunicipalityMark && model.municipalityLegendLabel}
-				<span class="pr-key-item">
-					<span class="pr-key-tick" aria-hidden="true"></span>
-					<span>{model.municipalityLegendLabel}</span>
-				</span>
-			{/if}
-			{#each model.referenceAreas as area (area.areaKey)}
-				<span class="pr-key-item" data-legend-ref={area.areaKey}>
-					{@render renderRefMarkSvg(area.shape, "pr-key-ref-svg")}
-					<span>{fill(fr.legendReference, { area: area.name })}</span>
-				</span>
-			{/each}
-			{#if hasSparkLegend}
-				{#each model.sparklineReferenceAreas as sparkArea (sparkArea.areaKey)}
-					<span class="pr-key-item pr-key-spark-ref" data-legend-spark-ref={sparkArea.areaKey}>
-						<svg class="pr-key-line-svg" viewBox="0 0 22 6" width="22" height="6" aria-hidden="true" focusable="false">
-							<line class={`pr-key-line is-${sparkArea.style}`} x1="1" y1="3" x2="21" y2="3" />
-						</svg>
-						<span>{sparkArea.legendText}</span>
-					</span>
-				{/each}
-			{/if}
-		</p>
-	{/if}
-
 	{#if model.votesPerVoterNote}
-		<p class="pr-note" data-votes-per-voter>
+		<p class="pr-note">
 			{#if model.votesPerVoterSegments}
 				<TermText segments={model.votesPerVoterSegments} />
 			{:else}
@@ -278,76 +152,95 @@ const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 		</p>
 	{/if}
 
-	{#if model.vanishedSentence}
-		<p class="pr-note" data-vanished-parties>
-			<SentenceText sentence={model.vanishedSentence} />
-		</p>
-	{/if}
-
-	{#if !model.hasComparison && model.noComparisonReason}
-		<p class="pr-note" data-no-comparison-reason>
-			{#if model.noComparisonReasonSegments}
-				<TermText segments={model.noComparisonReasonSegments} />
-			{:else}
-				{`${fr.noComparisonPrefix} ${model.noComparisonReason}`}
-			{/if}
-		</p>
-	{/if}
-
-	{#if model.uncomparedReasons.length > 0}
-		<div class="pr-reasons" data-uncompared-reasons>
-			<ul class="pr-reasons-list" aria-label={fr.reasonsHeading}>
-				{#each model.uncomparedReasons as item (item.key)}
-					<li class="pr-reason-item">
-						{#if !item.isShared && item.partyLabels.length > 0}
-							<strong lang={dataLang}>{`${item.partyLabels.join(", ")}:`}</strong>{" "}
-						{/if}
-						{#if item.reasonSegments}
-							<TermText segments={item.reasonSegments} />
-						{:else}
-							{item.reason}
-						{/if}
-					</li>
+	{#if hasMultipleModes}
+		<fieldset class="pr-cmp-bar" data-cmp-group>
+			<legend class="pr-cmp-legend">{fr.cmpLegend}</legend>
+			<div class="pr-cmp-radios">
+				{#each modes as mode, idx (mode.id)}
+					<input
+						class="pr-cmp-input"
+						type="radio"
+						name={`cmp-${model.idPrefix}`}
+						id={`cmp-${model.idPrefix}-${idx}`}
+						checked={idx === 0}
+						autocomplete="off"
+						data-cmp-radio={idx}
+						data-cmp-kind={mode.kind}
+					>
+					<label class="pr-cmp-label" for={`cmp-${model.idPrefix}-${idx}`}>
+						{mode.radioLabel}
+					</label>
 				{/each}
-			</ul>
+			</div>
+		</fieldset>
+	{:else if modes.length === 1}
+		<p class="pr-cmp-single" data-cmp-single>
+			<span class="pr-cmp-single-label">{fr.cmpSinglePrefix}</span>{" "}
+			<strong data-cmp-kind={modes[0].kind}>{modes[0].radioLabel}</strong>
+		</p>
+	{/if}
+
+	{#if hasOtherPlaces}
+		<div class="pr-other-wrap" data-other-place-wrap>
+			<label class="sr-only" for={otherSelectId}>{fr.cmpOtherPlaceSelectLabel}</label>
+			<select id={otherSelectId} class="pr-other-select" autocomplete="off" data-other-place-select>
+				{#each model.otherPlaces as other, oIdx (other.slug)}
+					<option
+						value={other.slug}
+						data-other-opt={oIdx}
+						data-other-announce={other.announceText}
+						selected={oIdx === 0}
+						lang={dataLang}
+					>
+						{other.name}
+					</option>
+				{/each}
+			</select>
 		</div>
 	{/if}
 
-	{#if model.referencesReason}
-		<p class="pr-note" data-references-reason>
-			{#if model.referencesReasonSegments}
-				<TermText segments={model.referencesReasonSegments} />
-			{:else}
-				{model.referencesReason}
-			{/if}
-		</p>
+	{#if hasComparison}
+		<div class="pr-head" data-cmp-header>
+			<span class="pr-head-share">{fr.cmpColShare}</span>
+			<span class="pr-head-cmp">
+				{#each modes as mode, idx (mode.id)}
+					<span class="pr-head-mode" data-cmp-slot={idx} data-cmp-col-label>
+						{#if mode.columnLabelSegments}
+							<TermText segments={mode.columnLabelSegments} />
+						{:else}
+							{mode.columnLabel}
+						{/if}
+					</span>
+				{/each}
+			</span>
+		</div>
 	{/if}
 
-	{#if model.foldedRows.length > 0}
-		<details class="wa-fold pr-folded-wrap" data-folded-options>
-			<summary class="wa-fold-summary">
-				<span class="pr-folded-swatch" aria-hidden="true"></span>
+	<ul class="pr-list">
+		{#each model.visibleRows as row (row.id)}
+			{@render renderRow(row, false)}
+		{/each}
+	</ul>
+
+	{#if model.foldedRows.length > 0 && model.foldedSummary}
+		<details class="pr-fold" data-folded-options>
+			<summary class="pr-fold-sum">
+				<span class="pr-fold-chevron" aria-hidden="true">▸</span>
 				<span>{model.foldedSummary}</span>
 			</summary>
-			<div class="wa-fold-body">
-				<div class="pr-grid-wrap" class:is-single={!model.hasComparison} class:has-spark={model.hasSparklines}>
-					<ul class="pr-list" aria-label={model.foldedAriaLabel}>
-						{#each model.foldedRows as item (item.id)}
-							{@const geom = foldedLayoutById.get(item.id)}
-							{#if geom}
-								{@render renderRow(item, geom, true)}
-							{/if}
-						{/each}
-					</ul>
-				</div>
+			<div class="pr-fold-body">
+				<ul class="pr-list pr-list-folded" aria-label={fr.foldedAriaLabel}>
+					{#each model.foldedRows as row (row.id)}
+						{@render renderRow(row, true)}
+					{/each}
+				</ul>
 				{#if model.foldedUncomparedReasons.length > 0}
-					<div class="pr-reasons pr-reasons-folded" data-folded-uncompared-reasons>
-						<ul class="pr-reasons-list" aria-label={fr.reasonsHeading}>
-							{#each model.foldedUncomparedReasons as item (item.key)}
-								<li class="pr-reason-item">
-									{#if !item.isShared && item.partyLabels.length > 0}
-										<strong lang={dataLang}>{`${item.partyLabels.join(", ")}:`}</strong>{" "}
-									{/if}
+					<div class="pr-reasons" data-folded-uncompared-reasons>
+						<p class="pr-reasons-head">{fr.reasonsHeading}</p>
+						<ul>
+							{#each model.foldedUncomparedReasons as item (item.optionName)}
+								<li>
+									<strong lang={dataLang}>{item.optionName}:</strong>{" "}
 									{#if item.reasonSegments}
 										<TermText segments={item.reasonSegments} />
 									{:else}
@@ -362,20 +255,90 @@ const hasLegend = $derived(hasBarLegend || hasSparkLegend);
 		</details>
 	{/if}
 
-	{#if model.showPpFold}
-		<details class="wa-fold" data-pp-fold>
-			<summary class="wa-fold-summary">
-				<span>{fr.ppFoldSummary}</span>
-			</summary>
-			<div class="wa-fold-body">
-				<p class="pr-note">
-					{#if model.ppFoldSegments}
-						<TermText segments={model.ppFoldSegments} />
+	<p class="pr-cap" data-party-rows-caption>
+		{#if hasComparison}
+			<span class="pr-cap-tick" aria-hidden="true"></span>
+			{#each modes as mode, idx (mode.id)}
+				<span class="pr-cap-mode" data-cmp-slot={idx}>{mode.captionText}</span>
+			{/each}
+			{" "}
+		{/if}
+		<span>{scaleCaption}</span>
+	</p>
+
+	{#if hasAllianceOutsideBasis}
+		{#each modes as mode, idx (mode.id)}
+			{#if mode.allianceNote}
+				<p class="pr-note" data-cmp-slot={idx} data-basis-alliance-note>
+					{#if mode.allianceNoteSegments}
+						<TermText segments={mode.allianceNoteSegments} />
 					{:else}
-						{fr.ppFoldText}
+						{mode.allianceNote}
 					{/if}
 				</p>
-			</div>
+			{/if}
+		{/each}
+	{/if}
+
+	{#if model.vanishedSentence}
+		<p class="pr-note" data-vanished-parties>
+			<SentenceText sentence={model.vanishedSentence} />
+		</p>
+	{/if}
+
+	{#if model.noComparisonReason}
+		<p class="pr-note" data-no-comparison-reason>
+			<strong>{fr.noComparisonPrefix}</strong>{" "}
+			{#if model.noComparisonSegments}
+				<TermText segments={model.noComparisonSegments} />
+			{:else}
+				{model.noComparisonReason}
+			{/if}
+		</p>
+	{/if}
+
+	{#if model.referencesReason}
+		<p class="pr-note" data-references-reason>
+			{#if model.referencesReasonSegments}
+				<TermText segments={model.referencesReasonSegments} />
+			{:else}
+				{model.referencesReason}
+			{/if}
+		</p>
+	{/if}
+
+	{#if model.uncomparedReasons.length > 0}
+		<div class="pr-reasons" data-uncompared-reasons>
+			<p class="pr-reasons-head">{fr.reasonsHeading}</p>
+			<ul>
+				{#each model.uncomparedReasons as item (item.optionName)}
+					<li>
+						<strong lang={dataLang}>{item.optionName}:</strong>{" "}
+						{#if item.reasonSegments}
+							<TermText segments={item.reasonSegments} />
+						{:else}
+							{item.reason}
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
+
+	{#if model.showPpFold}
+		<details class="pr-pp-fold" data-pp-fold>
+			<summary class="pr-pp-sum">{fr.ppFoldSummary}</summary>
+			<p class="pr-pp-text">
+				{#if model.ppFoldSegments}
+					<TermText segments={model.ppFoldSegments} />
+				{:else}
+					{fr.ppFoldText}
+				{/if}
+			</p>
 		</details>
+	{/if}
+
+	{#if hasOtherPlaces}
+		<p class="sr-only" aria-live="polite" aria-atomic="true" data-pr-live></p>
 	{/if}
 </div>

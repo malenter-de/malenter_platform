@@ -1,0 +1,41 @@
+---
+// Four (or fewer) glanceable fact tiles answering who won, how many voted,
+// who gained most, and who lost most. Each tile carries a semantic
+// `data-finding-key` so no finding is ever duplicated on a page.
+import type { FactTileItem } from "../lib/fact-tiles.ts";
+import TermText from "./TermText.astro";
+
+interface Props {
+	tiles: readonly FactTileItem[];
+}
+
+const { tiles } = Astro.props;
+---
+
+{tiles.length > 0 && (
+	<dl class="ft-grid" data-fact-tiles data-tile-count={tiles.length}>
+		{tiles.map((tile) => (
+			<div class="ft-tile" data-fact-tile={tile.kind} data-finding-key={tile.findingKey}>
+				<dt class="ft-label">{tile.labelSegments ? <TermText segments={tile.labelSegments} /> : tile.label}</dt>
+				<dd class="ft-value tnum">
+					{tile.parties.length > 0 ? (
+						<span class="ft-parties">
+							{tile.parties.map((party, idx) => (
+								<span class="ft-party" lang={party.lang}>
+									{idx > 0 && <span class="ft-sep">, </span>}
+									<span class={`ft-dot ${party.colourClass}`} aria-hidden="true"></span>
+									<span>{party.name}</span>
+								</span>
+							))}
+						</span>
+					) : (
+						tile.valueText
+					)}
+				</dd>
+				{tile.subText && (
+					<dd class="ft-sub tnum">{tile.subSegments ? <TermText segments={tile.subSegments} /> : tile.subText}</dd>
+				)}
+			</div>
+		))}
+	</dl>
+)}

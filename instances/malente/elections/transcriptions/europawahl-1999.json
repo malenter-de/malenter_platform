@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_5_5_1999.pdf",
+    "sha256": "9b33188652ee250e5b4904d004975353277358c0bb10ba70c4801a7070d9b690",
+    "title": "Europawahl in Schleswig-Holstein am 13. Juni 1999 – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "6. Ergebnisse nach Gemeinden / 7. Ergebnisse nach Ämtern und amtsfreien Gemeinden",
+    "pdf_pages": [
+      60,
+      61,
+      154,
+      155
+    ],
+    "printed_pages": [
+      "60",
+      "61",
+      "154",
+      "155"
+    ],
+    "pdf_page_count": 192
+  },
+  "election": {
+    "kind": "european",
+    "election_date": "1999-06-13",
+    "year": 1999,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "postal": {
+      "basis": "included",
+      "pdf_page": 4,
+      "printed_page": "4",
+      "quote": "Entsprechend der Einsetzung von Briefwahlvorständen für Ämter und amtsfreie Gemeinden aufgrund § 1 der Landesverordnung zur Durchführung des Europawahlgesetzes vom 29. März 1984 (GVOBl. Schl.-H. S. 78) liegen Briefwahlergebnisse nur für Ämter und amtsfreie Gemeinden vor (Tabelle 7). In den Ergebnissen für Gemeindegrößenklassen (Tabelle 5) und in den Wahlergebnissen der Gemeinden (Tabelle 6) sind Briefwahlergebnisse daher nicht enthalten.",
+      "reason": "Report notes (2.8 Ergebnisse der Briefwahl, p. 4) prove that postal votes are excluded from Table 6 and included (with a separate darunter Briefwähler/-innen row) for amtsfreie Gemeinden in Table 7."
+    },
+    "amt_equivalence": {
+      "pdf_page": 4,
+      "printed_page": "4",
+      "quote": "2.7 Ergebnisse nach Ämtern und amtsfreien Gemeinden",
+      "reason": "Erläuterungen 2.7–2.8 (p. 4) and the Table 7 heading 'Noch: 7. Ergebnisse nach Ämtern / Amt / amtsfreie Gemeinde' (p. 154) place amtsfreie Gemeinden in Table 7 with postal votes; Table 7 row 55 49 Malente has identical entitled voters (8,508 = 8,083 + 425) to Table 6 row 55 028 Malente, proving it is the amtsfreie Gemeinde Malente including 397 postal voters."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "Wahlberechtigte insgesamt",
+          "role": "entitled"
+        },
+        {
+          "column": "Wahlberechtigte ohne Wahlscheinvermerk",
+          "role": "entitled_without_card"
+        },
+        {
+          "column": "Wahlberechtigte mit Wahlscheinvermerk",
+          "role": "entitled_with_card"
+        },
+        {
+          "column": "§ 24.2 EuWO",
+          "role": "entitled_added"
+        },
+        {
+          "column": "Wählerinnen/Wähler insgesamt",
+          "role": "voters"
+        },
+        {
+          "column": "Wählerinnen/Wähler mit Wahlschein",
+          "role": "voters_with_card"
+        },
+        {
+          "column": "Stimmen ungültig",
+          "role": "invalid"
+        },
+        {
+          "column": "Stimmen gültig",
+          "role": "valid"
+        },
+        {
+          "column": "CDU",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SPD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRÜNE",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "F.D.P.",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "PDS",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "REP",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "Tierschutz",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRAUE",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "APD",
+          "role": "option",
+          "option_kind": "list"
+        },
+        {
+          "column": "Andere",
+          "role": "option",
+          "option_kind": "group"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_ballot_box",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "Malente",
+          "postal_mode": "excluded",
+          "pdf_pages": [
+            60,
+            61
+          ],
+          "printed_pages": [
+            "60",
+            "61"
+          ],
+          "table": "6. Ergebnisse nach Gemeinden",
+          "counts": {
+            "Wahlberechtigte insgesamt": 8508,
+            "Wahlberechtigte ohne Wahlscheinvermerk": 8083,
+            "Wahlberechtigte mit Wahlscheinvermerk": 425,
+            "§ 24.2 EuWO": null,
+            "Wählerinnen/Wähler insgesamt": 3265,
+            "Wählerinnen/Wähler mit Wahlschein": null,
+            "Stimmen ungültig": 41,
+            "Stimmen gültig": 3224,
+            "CDU": 1779,
+            "SPD": 1045,
+            "GRÜNE": 148,
+            "F.D.P.": 99,
+            "PDS": 25,
+            "REP": 15,
+            "Tierschutz": 18,
+            "GRAUE": 18,
+            "APD": 9,
+            "Andere": 68
+          },
+          "printed_percents": {
+            "Wahlberechtigte ohne Wahlscheinvermerk": "95,0",
+            "Wahlberechtigte mit Wahlscheinvermerk": "5,0",
+            "Wählerinnen/Wähler insgesamt": "38,4",
+            "Stimmen ungültig": "1,3",
+            "Stimmen gültig": "98,7",
+            "CDU": "55,2",
+            "SPD": "32,4",
+            "GRÜNE": "4,6",
+            "F.D.P.": "3,1",
+            "PDS": "0,8",
+            "REP": "0,5",
+            "Tierschutz": "0,6",
+            "GRAUE": "0,6",
+            "APD": "0,3",
+            "Andere": "2,1"
+          },
+          "remarks": []
+        },
+        {
+          "row_kind": "amt_total",
+          "area_key": "010550028028",
+          "printed_key": "55 49",
+          "printed_name": "Malente",
+          "postal_mode": "included",
+          "pdf_pages": [
+            154,
+            155
+          ],
+          "printed_pages": [
+            "154",
+            "155"
+          ],
+          "table": "7. Ergebnisse nach Ämtern und amtsfreien Gemeinden",
+          "counts": {
+            "Wahlberechtigte insgesamt": 8508,
+            "Wahlberechtigte ohne Wahlscheinvermerk": 8083,
+            "Wahlberechtigte mit Wahlscheinvermerk": 425,
+            "§ 24.2 EuWO": null,
+            "Wählerinnen/Wähler insgesamt": 3662,
+            "Wählerinnen/Wähler mit Wahlschein": 397,
+            "Stimmen ungültig": 43,
+            "Stimmen gültig": 3619,
+            "CDU": 2027,
+            "SPD": 1132,
+            "GRÜNE": 176,
+            "F.D.P.": 115,
+            "PDS": 26,
+            "REP": 18,
+            "Tierschutz": 20,
+            "GRAUE": 20,
+            "APD": 10,
+            "Andere": 75
+          },
+          "printed_percents": {
+            "Wahlberechtigte ohne Wahlscheinvermerk": "95,0",
+            "Wahlberechtigte mit Wahlscheinvermerk": "5,0",
+            "Wählerinnen/Wähler insgesamt": "43,0",
+            "Wählerinnen/Wähler mit Wahlschein": "10,8",
+            "Stimmen ungültig": "1,2",
+            "Stimmen gültig": "98,8",
+            "CDU": "56,0",
+            "SPD": "31,3",
+            "GRÜNE": "4,9",
+            "F.D.P.": "3,2",
+            "PDS": "0,7",
+            "REP": "0,5",
+            "Tierschutz": "0,6",
+            "GRAUE": "0,6",
+            "APD": "0,3",
+            "Andere": "2,1"
+          },
+          "remarks": []
+        },
+        {
+          "row_kind": "amt_postal",
+          "area_key": "010550028028",
+          "printed_key": "55 49 Brief.",
+          "printed_name": "darunter Briefwähler/-innen",
+          "postal_mode": null,
+          "pdf_pages": [
+            154,
+            155
+          ],
+          "printed_pages": [
+            "154",
+            "155"
+          ],
+          "table": "7. Ergebnisse nach Ämtern und amtsfreien Gemeinden (darunter Briefwähler/-innen)",
+          "counts": {
+            "Wahlberechtigte insgesamt": null,
+            "Wahlberechtigte ohne Wahlscheinvermerk": null,
+            "Wahlberechtigte mit Wahlscheinvermerk": null,
+            "§ 24.2 EuWO": null,
+            "Wählerinnen/Wähler insgesamt": 397,
+            "Wählerinnen/Wähler mit Wahlschein": 397,
+            "Stimmen ungültig": 2,
+            "Stimmen gültig": 395,
+            "CDU": 248,
+            "SPD": 87,
+            "GRÜNE": 28,
+            "F.D.P.": 16,
+            "PDS": 1,
+            "REP": 3,
+            "Tierschutz": 2,
+            "GRAUE": 2,
+            "APD": 1,
+            "Andere": 7
+          },
+          "printed_percents": {
+            "Wählerinnen/Wähler mit Wahlschein": "100,0",
+            "Stimmen ungültig": "0,5",
+            "Stimmen gültig": "99,5",
+            "CDU": "62,8",
+            "SPD": "22,0",
+            "GRÜNE": "7,1",
+            "F.D.P.": "4,1",
+            "PDS": "0,3",
+            "REP": "0,8",
+            "Tierschutz": "0,5",
+            "GRAUE": "0,5",
+            "APD": "0,3",
+            "Andere": "1,8"
+          },
+          "remarks": []
+        }
+      ]
+    }
+  ]
+}

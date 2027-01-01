@@ -28,4 +28,9 @@ jobs:
           persist-credentials: false
 
       - name: Check the live portal
-        run: bash scripts/check-live.sh --instance instances/malente/instance.toml
+        env:
+          INSTANCE: ${{ vars.INSTANCE }}
+        run: |
+          set -euo pipefail
+          instance_file="$(bash scripts/resolve-instance.sh --file)"
+          bash scripts/check-live.sh --instance "$instance_file"

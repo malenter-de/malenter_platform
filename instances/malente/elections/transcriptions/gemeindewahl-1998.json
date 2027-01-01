@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_3_5_1998_T2.pdf",
+    "sha256": "221781f553cdd68ce70ab9221212934cfb66fd028dc0375270bb7c0a0e101c5c",
+    "title": "Gemeindewahl in den kreisfreien Städten und kreisangehörigen Gemeinden in Schleswig-Holstein am 22. März 1998 – Endgültiges Ergebnis (Teil 2)",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "5. Ergebnisse nach Gemeinden",
+    "pdf_pages": [
+      71,
+      72,
+      73,
+      74
+    ],
+    "printed_pages": [
+      "58",
+      "59",
+      "60",
+      "61"
+    ],
+    "pdf_page_count": 157
+  },
+  "election": {
+    "kind": "municipal_council",
+    "election_date": "1998-03-22",
+    "year": 1998,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "election_kind": {
+      "pdf_page": 1,
+      "printed_page": null,
+      "quote": "B VII 3 - 5/98 Teil 2: Gemeindewahl in den kreisfreien Städten und kreisangehörigen Gemeinden in Schleswig-Holstein am 22. März 1998 – Endgültiges Ergebnis"
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "Sitze insgesamt",
+          "role": "seats_total"
+        },
+        {
+          "column": "SPD",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "CDU",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRÜNE",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "F.D.P.",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "STATT",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "Wählergruppen",
+          "role": "seats_option",
+          "option_kind": "group"
+        },
+        {
+          "column": "Einzelbewerber/-innen",
+          "role": "seats_option",
+          "option_kind": "candidate"
+        },
+        {
+          "column": "Andere",
+          "role": "seats_option",
+          "option_kind": "group"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_seats",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "Malente",
+          "pdf_pages": [
+            71,
+            72,
+            73,
+            74
+          ],
+          "printed_pages": [
+            "58",
+            "59",
+            "60",
+            "61"
+          ],
+          "table": "5. Ergebnisse nach Gemeinden",
+          "seats": {
+            "Sitze insgesamt": 23,
+            "SPD": 9,
+            "CDU": 10,
+            "GRÜNE": null,
+            "F.D.P.": 2,
+            "SSW": null,
+            "STATT": null,
+            "Wählergruppen": 2,
+            "Einzelbewerber/-innen": null,
+            "Andere": null
+          },
+          "direct_seats": {
+            "Sitze insgesamt": 12,
+            "SPD": 7,
+            "CDU": 5,
+            "GRÜNE": null,
+            "F.D.P.": 0,
+            "SSW": null,
+            "STATT": null,
+            "Wählergruppen": 0,
+            "Einzelbewerber/-innen": null,
+            "Andere": null
+          },
+          "remarks": [
+            "Women's seats columns ('weibl.') are omitted by rule; list seats (total 11: SPD 2, CDU 5, F.D.P. 2, Wählergruppen 2) equal total minus direct seats."
+          ]
+        }
+      ]
+    }
+  ]
+}

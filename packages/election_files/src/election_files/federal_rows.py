@@ -134,6 +134,8 @@ def _parse_turnout_and_votes(
                             f"{opt_col.option.source_column!r}"
                         ),
                         source_ref=source_ref,
+                        amount=parsed,
+                        contest=contest_cols.kind,
                     )
                 )
             votes.append(OptionVote(option_position=opt_col.option.position, votes=parsed))
@@ -449,7 +451,13 @@ def parse_result_csv(
             t0 = prow.contest_results[0].turnout
             if (t0.entitled or 0) == 0 and (t0.voters or 0) == 0:
                 targets = merged_receivers.get(_merged_scope(prow.row_key, prow.merged_code), [])
+                partner_area: str | None = None
+                partner_number: str | None = None
                 if targets:
+                    if len(targets) == 1:
+                        p_area, p_num = targets[0]
+                        partner_area = p_area or None
+                        partner_number = p_num or None
                     target_desc = ", ".join(f"{num} ({key})" for key, num in targets)
                     msg = (
                         f"Ballot box {prow.number or prow.row_key.area_key} "
@@ -461,7 +469,13 @@ def parse_result_csv(
                         f"(code {prow.merged_code}) was counted elsewhere"
                     )
                 extra.append(
-                    ReadingNote(code="merged_ballot_box", message=msg, source_ref=prow.source_ref)
+                    ReadingNote(
+                        code="merged_ballot_box",
+                        message=msg,
+                        source_ref=prow.source_ref,
+                        partner_area=partner_area,
+                        partner_number=partner_number,
+                    )
                 )
         if extra:
             prow = ParsedRow(

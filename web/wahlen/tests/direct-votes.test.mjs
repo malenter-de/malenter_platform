@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { getOptionalDirectVotes, getOptionalPlaces } from "../src/lib/api/client.ts";
 import { buildDirectVotesViewModel } from "../src/lib/direct-votes-models.ts";
 import { buildHomeTurnoutSummary, buildTurnoutViewModel } from "../src/lib/history-view-models.ts";
-import { activeElectionKinds, buildPageList, isReferendumKind, publishedElectionKinds } from "../src/lib/pages.ts";
+import { buildPageList, isReferendumKind, publishedElectionKinds } from "../src/lib/pages.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtureApi = path.join(pkgRoot, "tests/fixture/api");
@@ -135,9 +135,9 @@ test("Req 4: referendums are excluded from election kinds, history routes, and t
 	assert.equal(isReferendumKind("federal"), false);
 
 	// Fixture catalogue carries both state_referendum and municipal_referendum gaps; neither may appear as an election kind.
-	const active = activeElectionKinds(catalogue);
-	assert.equal(active.includes("state_referendum"), false);
-	assert.equal(active.includes("municipal_referendum"), false);
+	const published = publishedElectionKinds(catalogue);
+	assert.equal(published.includes("state_referendum"), false);
+	assert.equal(published.includes("municipal_referendum"), false);
 
 	// Even if a catalogue.elections or turnout.series entry had a referendum kind, it stays out of history & turnout.
 	const withRefElection = structuredClone(catalogue);
@@ -211,9 +211,9 @@ test("Req 4: referendums are excluded from election kinds, history routes, and t
 	});
 	const turnoutVm = buildTurnoutViewModel(turnoutWithRef, catalogue, "de");
 	assert.equal(
-		turnoutVm.turnoutSeries.some((s) => s.id.includes("referendum")),
+		turnoutVm.yearsPicture?.series.some((s) => s.id.includes("referendum")),
 		false,
-		"Turnout chart must exclude referendum series",
+		"Turnout picture must exclude referendum series",
 	);
 	assert.equal(
 		turnoutVm.rows.some((r) => isReferendumKind(r.kind)),
@@ -222,14 +222,9 @@ test("Req 4: referendums are excluded from election kinds, history routes, and t
 	);
 	const homeTurnout = buildHomeTurnoutSummary(turnoutWithRef, "de");
 	assert.equal(
-		homeTurnout.series.some((s) => s.id.includes("referendum")),
+		homeTurnout.rows.some((r) => isReferendumKind(r.kind)),
 		false,
-		"Start turnout summary must exclude referendum series",
-	);
-	assert.equal(
-		homeTurnout.lastValues.some((v) => isReferendumKind(v.kind)),
-		false,
-		"Start turnout text must exclude referendum kinds",
+		"Start turnout rows must exclude referendum kinds",
 	);
 });
 

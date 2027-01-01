@@ -295,6 +295,7 @@ def test_m3_second_source_not_compared_for_no_shared_contest_and_joint_postal(he
 def test_m3_companion_sha256_tampering_and_votes_per_voter_validation(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
 ) -> None:
     h = helpers
     archive = tmp_path / "archive"
@@ -344,7 +345,7 @@ role = "primary"
 """,
         encoding="utf-8",
     )
-    cfg = load_elections_instance(inst)
+    cfg = load_elections_instance(inst, catalogue_dir=empty_catalogue)
     with pytest.raises(SourceHashMismatchError, match="SHA-256 mismatch"):
         load_election_inputs_from_archive(cfg, archive)
 
@@ -374,7 +375,7 @@ role = "primary"
         encoding="utf-8",
     )
     with pytest.raises(InstanceConfigError, match="votes_per_voter_source"):
-        load_elections_instance(inst)
+        load_elections_instance(inst, catalogue_dir=empty_catalogue)
 
     # 8b. File votes_per_voter contradicting declared votes_per_voter raises ReadingContradictionError
     fake_reading = SimpleNamespace(

@@ -283,6 +283,7 @@ def _write_invented_instance(tmp_path: Path, helpers: Any) -> tuple[Path, Path]:
         f'sha256 = "{h21}"\nretrieved_on = 2026-12-28\nlicence = "CC-BY-4.0"\nchannel = "official"\nrole = "primary"\n\n'
         '[[election]]\nslug = "bundestagswahl-2025"\nkind = "federal"\ndate = 2025-02-23\nround = 1\n'
         'title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }\n'
+        'note = { de = "Aus dem Beispielbericht.", en = "From the sample report.", kind = "provenance" }\n'
         '[[election.source]]\nid = "btw25"\nformat = "federal_zip"\nfile = "btw25.zip"\n'
         'publisher = "Test"\ntitle = "BTW 25"\nofficial_url = "https://example.invalid/25"\n'
         f'sha256 = "{h25}"\nretrieved_on = 2026-12-28\nlicence = "CC-BY-4.0"\nchannel = "official"\nrole = "primary"\n\n'
@@ -305,6 +306,7 @@ def _write_invented_instance(tmp_path: Path, helpers: Any) -> tuple[Path, Path]:
 def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Full end-to-end check: findings, series comparisons, councils, and file == DB freeze."""
@@ -318,6 +320,7 @@ def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
         out_files,
         release_label="2026-12-29.1",
         released_at="2026-12-29T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
 
     # Load into fake DB and freeze from DB; assert byte-for-byte parity across every JSON file!
@@ -337,6 +340,7 @@ def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
             file_path=arch_dir / fname,
             companion=None if comp is None else arch_dir / comp,
             fetched_at=fetched,
+            catalogue_dir=empty_catalogue,
         )
 
     out_db = tmp_path / "frozen_db"
@@ -346,6 +350,7 @@ def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
         out_db,
         release_label="2026-12-29.1",
         released_at="2026-12-29T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
 
     f_files = {p.relative_to(out_files): p.read_bytes() for p in out_files.rglob("*.json")}
@@ -359,6 +364,10 @@ def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
     btw25 = json.loads(
         (prefix / "elections" / "bundestagswahl-2025.json").read_text(encoding="utf-8")
     )
+    assert {"de": "Aus dem Beispielbericht.", "en": "From the sample report."}.items() <= (
+        btw25["notes"][0].items()
+    )
+    assert btw25["notes"][0]["kind"] == "provenance"
     sv = btw25["result"][0]
     assert sv["folded_rest"] == {"count": 1, "votes": 35, "share_percent": 3.5}
     assert sv["findings"]["most_votes"][0]["party_key"] == "cdu"

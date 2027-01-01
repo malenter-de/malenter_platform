@@ -39,11 +39,21 @@ from election_files.reading import (
     require_str,
 )
 
-AREA_TOTALS_SCHEMA_VERSION = 1
+AREA_TOTALS_SCHEMA_VERSION = 2
+_READABLE_AREA_TOTALS_VERSIONS = frozenset({1, AREA_TOTALS_SCHEMA_VERSION})
+_NOTE_REQUIRED_KEYS = frozenset({"code", "message", "source_ref"})
+_NOTE_OPTIONAL_KEYS = frozenset({"partner_area", "partner_number", "amount", "contest"})
+_NOTE_ALL_KEYS = _NOTE_REQUIRED_KEYS | _NOTE_OPTIONAL_KEYS
 
-AreaTotalsBasis = Literal["all", "ballot_box", "postal"]
-AREA_TOTALS_BASES: frozenset[str] = frozenset({"all", "ballot_box", "postal"})
+AreaTotalsBasis = Literal["all", "ballot_box", "postal", "unknown"]
+AREA_TOTALS_BASES: frozenset[str] = frozenset({"all", "ballot_box", "postal", "unknown"})
 AREA_TOTALS_BASIS_ORDER: tuple[AreaTotalsBasis, ...] = ("all", "ballot_box", "postal")
+AREA_TOTALS_BASIS_ORDER_WITH_UNKNOWN: tuple[AreaTotalsBasis, ...] = (
+    "all",
+    "ballot_box",
+    "postal",
+    "unknown",
+)
 
 _PREFIX_RE = re.compile(r"^[0-9]{1,12}$")
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -109,10 +119,10 @@ class ContestTotals:
         ):
             raise ReadingValidationError("contest_totals.bases must be a tuple of BasisTotals")
         seen = [b.basis for b in self.bases]
-        if tuple(seen) != AREA_TOTALS_BASIS_ORDER:
+        if tuple(seen) not in (AREA_TOTALS_BASIS_ORDER, AREA_TOTALS_BASIS_ORDER_WITH_UNKNOWN):
             raise ReadingValidationError(
-                f"contest_totals.bases must carry {AREA_TOTALS_BASIS_ORDER!r} in order, "
-                f"got {tuple(seen)!r}"
+                f"contest_totals.bases must carry {AREA_TOTALS_BASIS_ORDER!r} or "
+                f"{AREA_TOTALS_BASIS_ORDER_WITH_UNKNOWN!r} in order, got {tuple(seen)!r}"
             )
 
     def by_basis(self, basis: AreaTotalsBasis) -> BasisTotals:
@@ -276,7 +286,15 @@ def area_totals_to_dict(area_totals: AreaTotals) -> dict[str, Any]:
             for ct in area_totals.totals
         ],
         "notes": [
-            {"code": n.code, "message": n.message, "source_ref": n.source_ref}
+            {
+                "code": n.code,
+                "message": n.message,
+                "source_ref": n.source_ref,
+                "partner_area": n.partner_area,
+                "partner_number": n.partner_number,
+                "amount": n.amount,
+                "contest": n.contest,
+            }
             for n in area_totals.notes
         ],
     }
@@ -470,19 +488,49 @@ def area_totals_from_dict(data: object) -> AreaTotals:
             )
         )
 
-    notes = tuple(
-        ReadingNote(
-            code=require_str(n["code"], "note.code", non_empty=True),
-            message=require_str(n["message"], "note.message", non_empty=True),
-            source_ref=optional_str(n["source_ref"], "note.source_ref", non_empty=True),
+    notes_list: list[ReadingNote] = []
+    for i, nitem in enumerate(_req_list(root["notes"], "notes")):
+        if not isinstance(nitem, Mapping):
+            raise ReadingValidationError(
+                f"notes[{i}] must be an object, got {type(nitem).__name__}"
+            )
+        nkeys = set(nitem.keys())
+        if unknown := sorted(nkeys - _NOTE_ALL_KEYS):
+            raise ReadingValidationError(f"notes[{i}] has unknown key(s): {unknown}")
+        if missing := sorted(_NOTE_REQUIRED_KEYS - nkeys):
+            raise ReadingValidationError(f"notes[{i}] is missing key(s): {missing}")
+        raw_c = nitem.get("contest")
+        c_val: ContestKind | None = (
+            None
+            if raw_c is None
+            else cast(ContestKind, require_literal(raw_c, CONTEST_KINDS, f"notes[{i}].contest"))
         )
-        for n in (
-            _req_mapping(nitem, f"notes[{i}]", frozenset({"code", "message", "source_ref"}))
-            for i, nitem in enumerate(_req_list(root["notes"], "notes"))
+        notes_list.append(
+            ReadingNote(
+                code=require_str(nitem["code"], f"notes[{i}].code", non_empty=True),
+                message=require_str(nitem["message"], f"notes[{i}].message", non_empty=True),
+                source_ref=optional_str(
+                    nitem["source_ref"], f"notes[{i}].source_ref", non_empty=True
+                ),
+                partner_area=optional_str(
+                    nitem.get("partner_area"), f"notes[{i}].partner_area", non_empty=True
+                ),
+                partner_number=optional_str(
+                    nitem.get("partner_number"), f"notes[{i}].partner_number", non_empty=True
+                ),
+                amount=optional_int(nitem.get("amount"), f"notes[{i}].amount"),
+                contest=c_val,
+            )
         )
-    )
+    notes = tuple(notes_list)
+    raw_version = require_int(root["schema_version"], "schema_version", min_value=1)
+    if raw_version not in _READABLE_AREA_TOTALS_VERSIONS:
+        raise ReadingValidationError(
+            f"Unsupported AreaTotals schema_version {raw_version}; "
+            f"expected {AREA_TOTALS_SCHEMA_VERSION}"
+        )
     return AreaTotals(
-        schema_version=require_int(root["schema_version"], "schema_version", min_value=1),
+        schema_version=AREA_TOTALS_SCHEMA_VERSION,
         document=document,
         election=election,
         result_status=cast(

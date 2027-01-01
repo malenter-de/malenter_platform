@@ -162,6 +162,24 @@ def test_read_verified_source_attaches_state_reference_for_workbook_and_csv(
                         95,
                         83,
                     ],
+                    # Second state 92 must be filtered out by area_key_prefix="91"
+                    [
+                        "920",
+                        "21001001",
+                        "Fremdstadt",
+                        400,
+                        80,
+                        250,
+                        40,
+                        5,
+                        245,
+                        140,
+                        105,
+                        4,
+                        246,
+                        130,
+                        116,
+                    ],
                 ],
             )
         ],
@@ -286,6 +304,8 @@ def test_read_verified_source_attaches_state_reference_for_workbook_and_csv(
                 "910110001001;11001901;BRIEFWAHLBEZIRK;Nordstadt;0;0;35;35;0;35;20;15;0;35;19;16",
                 "910120002002;12002001;STIMMBEZIRK;Osthausen;250;50;130;0;2;128;70;58;1;129;69;60",
                 "910120002002;12002901;BRIEFWAHLBEZIRK;Osthausen;0;0;45;45;0;45;25;20;0;45;24;21",
+                # Second state 92 must be filtered out by area_key_prefix="91"
+                "920210001001;21001001;STIMMBEZIRK;Fremdstadt;400;80;240;0;4;236;120;116;3;237;119;118",
             ]
         ),
         encoding="utf-8",
@@ -315,3 +335,70 @@ def test_read_verified_source_attaches_state_reference_for_workbook_and_csv(
     assert all_csv.entitled == 450
     assert all_csv.valid == 317
     assert [o.votes for o in all_csv.options] == [170, 147]
+
+    # 4. Broken option sum in another municipality of state_workbook surfaces reference_error
+    wb_bad = tmp_path / "ltw_2020_bad_ref.xlsx"
+    write_minimal_xlsx(
+        wb_bad,
+        [
+            (
+                "Tabelle1",
+                [
+                    *_WB_HEADERS,
+                    [
+                        "910",
+                        "11001001",
+                        "Nordstadt",
+                        200,
+                        40,
+                        120,
+                        20,
+                        2,
+                        118,
+                        70,
+                        48,
+                        1,
+                        119,
+                        68,
+                        51,
+                    ],
+                    # Broken second_vote option sum (90 + 80 = 170 != 178) in another county
+                    [
+                        "910",
+                        "12002001",
+                        "Osthausen",
+                        300,
+                        50,
+                        180,
+                        30,
+                        3,
+                        177,
+                        100,
+                        77,
+                        2,
+                        178,
+                        90,
+                        80,
+                    ],
+                ],
+            )
+        ],
+    )
+    decl_bad, src_bad = _make_decl(
+        slug="landtagswahl-2020-bad",
+        election_date=date(2020, 5, 14),
+        fmt="state_workbook",
+        file_path=wb_bad,
+    )
+    el_bad, _, _ = read_verified_election_source(
+        decl_bad,
+        src_bad,
+        file_path=wb_bad,
+        companion_path=None,
+        ars="910110001001",
+        party_registry=_PARTY_REG,
+        reference_registry=_STATE_REF_REG,
+    )
+    assert el_bad.references == ()
+    assert el_bad.reference_error is not None
+    assert "Option votes sum" in el_bad.reference_error

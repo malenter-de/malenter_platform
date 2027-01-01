@@ -97,6 +97,7 @@ def _write_instance(
 def test_unknown_foreign_party_with_votes_fails_check_and_can_be_accepted(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """An unknown party standing only elsewhere fails ``reference_official_total``, not the load."""
@@ -133,6 +134,7 @@ def test_unknown_foreign_party_with_votes_fails_check_and_can_be_accepted(
             tmp_path / "out_strict",
             release_label="2026-12-28.1",
             released_at="2026-12-28T00:00:00Z",
+            catalogue_dir=empty_catalogue,
         )
     msg = str(exc_info.value)
     assert "reference_official_total" in msg
@@ -158,6 +160,7 @@ def test_unknown_foreign_party_with_votes_fails_check_and_can_be_accepted(
         out_f,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     conn = _load_fake_release_conn()()
     conn.register_dataset()
@@ -167,6 +170,7 @@ def test_unknown_foreign_party_with_votes_fails_check_and_can_be_accepted(
         source_id="wahlen_bwl",
         file_path=zp,
         fetched_at="2026-12-28",
+        catalogue_dir=empty_catalogue,
     )
     out_d = tmp_path / "out_db"
     dp = freeze_from_db(
@@ -175,6 +179,7 @@ def test_unknown_foreign_party_with_votes_fails_check_and_can_be_accepted(
         out_d,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     assert [p.relative_to(out_f) for p in fp] == [p.relative_to(out_d) for p in dp]
     for f_file, d_file in zip(fp, dp, strict=True):
@@ -239,6 +244,7 @@ def test_unknown_foreign_party_without_votes_in_reference_is_silent(
 def test_non_numeric_foreign_count_reports_general_read_error_not_row_sum(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """A reader error (e.g. non-numeric cell) reports an incomplete read, not a row-sum error."""
@@ -271,6 +277,7 @@ def test_non_numeric_foreign_count_reports_general_read_error_not_row_sum(
         out_f,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     detail = json.loads(
         (out_f / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text("utf-8")
@@ -294,6 +301,7 @@ def test_non_numeric_foreign_count_reports_general_read_error_not_row_sum(
 def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     monkeypatch: pytest.MonkeyPatch,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -304,7 +312,7 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
 
     from election_files import ElectionFileError
     from malenter.instance import load_instance
-    from wahlen import freeze as freeze_mod
+    from wahlen import verified_sources as verified_sources_mod
     from wahlen.release import release
 
     csv_text = _CSV_HEADER_BASE + "\n".join(
@@ -347,6 +355,7 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
             source_id="wahlen_bwl",
             file_path=zp,
             fetched_at="2026-12-28",
+            catalogue_dir=empty_catalogue,
         )
     assert len(conn.reference_loads) == 1
 
@@ -355,22 +364,33 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
         del args, kwargs
         raise ElectionFileError("stricter reader rejected foreign row")
 
-    monkeypatch.setattr(freeze_mod, "total_federal_zip_sandboxed", _fail_totals)
+    monkeypatch.setattr(verified_sources_mod, "total_election_file_sandboxed", _fail_totals)
     load_election_file(
         conn,
         instance_dir=inst1,
         source_id="wahlen_bwl",
         file_path=zp,
         fetched_at="2026-12-28",
+        catalogue_dir=empty_catalogue,
     )
 
     out_f1 = tmp_path / "m1_files"
     out_d1 = tmp_path / "m1_db"
     fp1 = freeze_instance(
-        inst1, arch, out_f1, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+        inst1,
+        arch,
+        out_f1,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     dp1 = freeze_from_db(
-        conn, inst1, out_d1, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+        conn,
+        inst1,
+        out_d1,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     assert [p.relative_to(out_f1) for p in fp1] == [p.relative_to(out_d1) for p in dp1]
     for f_file, d_file in zip(fp1, dp1, strict=True):
@@ -388,6 +408,7 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
         released_by="test",
         out_dir=tmp_path / "rel1",
         released_at=datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
     assert rel1.out_dir is not None
     assert list(csv.DictReader((rel1.out_dir / "references.csv").open(encoding="utf-8"))) == []
@@ -395,7 +416,12 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
     # Neighbour inst2 (whose load succeeded) still keeps its shared reference row untouched.
     out_d2 = tmp_path / "m2_db"
     freeze_from_db(
-        conn, inst2, out_d2, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
+        conn,
+        inst2,
+        out_d2,
+        release_label="2026-12-28.1",
+        released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     d2_detail = json.loads(
         (out_d2 / "v1/elections/091620000000/elections/bundestagswahl-2025.json").read_text("utf-8")

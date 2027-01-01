@@ -20,6 +20,8 @@ from wahlen.model import (
     BilingualText,
     ContestRow,
     ElectionInput,
+    ElectionNote,
+    ElectionNoteKind,
     NoteRow,
     OptionRow,
     OptionSeatRow,
@@ -58,17 +60,17 @@ def read_single_load(
     election_date: Any,
     round_no: int,
     title: BilingualText,
-    reader_notes: tuple[BilingualText, ...],
+    reader_notes: tuple[ElectionNote, ...],
 ) -> tuple[ElectionInput, SourceMeta]:
     """Reconstruct one ``wahlen.load`` row and its full graph into ``(ElectionInput, SourceMeta)``."""
     load_row = cur.execute(
         """
         SELECT l.source_key, l.role, l.result_status, l.channel, l.licence,
-               s.publisher, d.title, d.official_url, d.sha256, d.fetched_at,
+               s.publisher, l.source_title, l.official_url, d.sha256, l.fetched_at,
                l.reference_error
         FROM wahlen.load l
         JOIN core.document d ON d.id = l.document_id
-        JOIN core.source s ON s.id = d.source_id
+        JOIN core.source s ON s.id = l.source_id
         WHERE l.id = %s
         """,
         (load_id,),
@@ -91,11 +93,24 @@ def read_single_load(
     reference_error = None if len(load_row) <= 10 or load_row[10] is None else str(load_row[10])
 
     note_rows = cur.execute(
-        "SELECT code, message, source_ref FROM wahlen.note WHERE load_id = %s ORDER BY position ASC",
+        """
+        SELECT code, message, source_ref, partner_area, partner_number, amount, contest
+        FROM wahlen.note
+        WHERE load_id = %s
+        ORDER BY position ASC
+        """,
         (load_id,),
     ).fetchall()
     notes = tuple(
-        NoteRow(code=str(r[0]), message=str(r[1]), source_ref=None if r[2] is None else str(r[2]))
+        NoteRow(
+            code=str(r[0]),
+            message=str(r[1]),
+            source_ref=None if r[2] is None else str(r[2]),
+            partner_area=None if len(r) <= 3 or r[3] is None else str(r[3]),
+            partner_number=None if len(r) <= 4 or r[4] is None else str(r[4]),
+            amount=None if len(r) <= 5 or r[5] is None else int(r[5]),
+            contest=None if len(r) <= 6 or r[6] is None else cast("ContestKind", str(r[6])),
+        )
         for r in note_rows
     )
 
@@ -117,11 +132,12 @@ def read_single_load(
         contest_ids = [int(r[0]) for r in contest_rows]
         opt_rows = cur.execute(
             """
-            SELECT id, contest_id, position, kind, printed_name, printed_short,
-                   source_column, party_key
-            FROM wahlen.option
-            WHERE contest_id = ANY(%s)
-            ORDER BY contest_id ASC, position ASC
+            SELECT o.id, o.contest_id, o.position, o.kind, o.printed_name, o.printed_short,
+                   o.source_column, pt.key
+            FROM wahlen.option o
+            LEFT JOIN wahlen.party pt ON pt.id = o.party_id
+            WHERE o.contest_id = ANY(%s)
+            ORDER BY o.contest_id ASC, o.position ASC
             """,
             (contest_ids,),
         ).fetchall()
@@ -346,7 +362,12 @@ def read_single_load(
     return election_input, source_meta
 
 
-def read_load_as_election_input(cur: psycopg.Cursor[Any], *, load_id: int) -> ElectionInput:
+def read_load_as_election_input(
+    cur: psycopg.Cursor[Any],
+    *,
+    load_id: int,
+    election_note_kind: ElectionNoteKind = "reading",
+) -> ElectionInput:
     """Read one ``wahlen.load`` row and its full graph into an ``ElectionInput``."""
     row = cur.execute(
         """
@@ -362,7 +383,7 @@ def read_load_as_election_input(cur: psycopg.Cursor[Any], *, load_id: int) -> El
         raise ValueError(f"wahlen.load id={load_id} not found")
     title = BilingualText(de=str(row[4]), en=str(row[5]))
     reader_notes = (
-        (BilingualText(de=str(row[6]), en=str(row[7])),)
+        (ElectionNote(de=str(row[6]), en=str(row[7]), kind=election_note_kind),)
         if row[6] is not None and row[7] is not None
         else ()
     )

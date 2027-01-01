@@ -12,7 +12,7 @@ from typing import Literal
 
 from election_files import ElectionKind, ResultStatus
 from malenter.freeze import ProblemError
-from malenter.instance import AreaConfig
+from malenter.instance import AreaConfig, ars_on_date
 from wahlen.aggregate import (
     AggContest,
     AggOption,
@@ -23,7 +23,9 @@ from wahlen.aggregate import (
 from wahlen.checks import AcceptedCheck, CheckResult, run_election_checks
 from wahlen.contest_continuations import (
     ActiveContestTransition,
+    BallotStructureBreak,
     ContestContinuationRegistry,
+    chronological_transition_notes,
     load_contest_continuations,
 )
 from wahlen.council import CouncilConfig, validate_council_seats_against_elections
@@ -33,9 +35,11 @@ from wahlen.model import (
     BilingualText,
     ContestRow,
     ElectionInput,
+    ElectionNote,
     GapDef,
     ReleaseMeta,
     SeatsRow,
+    UnitContestRow,
     UnitRow,
 )
 from wahlen.parties import PartyIdentity, PartyRegistry
@@ -55,7 +59,7 @@ from wahlen.references import (
     load_reference_registry,
 )
 from wahlen.references_compare import prepare_reference
-from wahlen.seats import extract_election_seats
+from wahlen.seats import extract_election_seats, name_seat_groups
 
 CoverageKind = Literal["districts", "municipality", "seats_only", "share_only", "none"]
 
@@ -73,9 +77,10 @@ _DEFAULT_COUNTY_NOTE_TEMPLATE = (
     "County council seats are decided across the whole county and are not shown here.",
 )
 
-READER_NOTE_VALID_DERIVED_FROM_OPTIONS = BilingualText(
+READER_NOTE_VALID_DERIVED_FROM_OPTIONS = ElectionNote(
     de="Die amtliche Datei nennt keine eigene Zahl der gültigen Stimmen; die gültigen Stimmen sind die Summe der ausgezählten Wahlvorschläge.",
     en="The official file states no separate count of valid votes; the valid-vote figure is the sum of the reported options.",
+    kind="valid_votes_summed",
 )
 REASON_REFERENCE_NOT_LOADED = BilingualText(
     de="Für diese Wahl liegt kein Vergleichsergebnis eines größeren Gebiets vor.",
@@ -119,7 +124,7 @@ class PreparedElection:
     active_party_keys: frozenset[str]
     result_status: ResultStatus = "unstated"
     seats: SeatsRow | None = None
-    reader_notes: tuple[BilingualText, ...] = ()
+    reader_notes: tuple[ElectionNote, ...] = ()
     references: tuple[PreparedReference, ...] = ()
     references_reason: BilingualText | None = None
 
@@ -139,6 +144,9 @@ class PreparedWahlenData:
     coming: ComingConfig | None = None
     council: CouncilConfig | None = None
     active_continuations: Mapping[ElectionKind, ActiveContestTransition] = field(
+        default_factory=dict
+    )
+    ballot_breaks: Mapping[ElectionKind, tuple[BallotStructureBreak, ...]] = field(
         default_factory=dict
     )
 
@@ -182,7 +190,14 @@ def _determine_coverage(election: ElectionInput, *, seats: SeatsRow | None) -> C
         return "municipality"
     if any(v.printed_share is not None for u in all_units for uc in u.contests for v in uc.votes):
         return "share_only"
-    return "none"
+    return "seats_only" if seats is not None else "none"
+
+
+def _uc_has_vote_data(uc: UnitContestRow) -> bool:
+    if any(v.votes is not None or v.printed_share is not None for v in uc.votes):
+        return True
+    t = uc.turnout
+    return any(x is not None for x in (t.entitled, t.voters, t.invalid, t.valid))
 
 
 def _municipality_contests_for_election(
@@ -204,12 +219,18 @@ def _municipality_contests_for_election(
         u_with = [
             u
             for u in election.units
-            if any((uc.contest_kind, uc.contest_position) == ckey for uc in u.contests)
+            if any(
+                (uc.contest_kind, uc.contest_position) == ckey and _uc_has_vote_data(uc)
+                for uc in u.contests
+            )
         ]
         t_with = [
             u
             for u in election.printed_totals
-            if any((uc.contest_kind, uc.contest_position) == ckey for uc in u.contests)
+            if any(
+                (uc.contest_kind, uc.contest_position) == ckey and _uc_has_vote_data(uc)
+                for uc in u.contests
+            )
         ]
         active = None if active_by_contest is None else active_by_contest.get(ckey)
 
@@ -281,9 +302,9 @@ def prepare_wahlen_data(
     used_party_keys: set[str] = set()
     elections_with_seats: list[ElectionInput] = []
 
-    state_prefix = area.ars.strip()[:2] or None
-
     for election in ordered_inputs:
+        election_ars = ars_on_date(area, election.election_date)
+        state_prefix = election_ars.strip()[:2] or None
         checks = run_election_checks(
             election,
             places_config=places_config,
@@ -291,6 +312,7 @@ def prepare_wahlen_data(
             accepted_checks=accepted_checks,
             official_totals=official_totals,
             state_prefix=state_prefix,
+            area_key_tried=election_ars,
         )
         active_by_contest = active_positions_map(election)
         option_party_map = party_registry.for_election(
@@ -308,7 +330,8 @@ def prepare_wahlen_data(
             party_registry=party_registry,
             state_prefix=state_prefix,
         )
-        if seats is not None and election.seats is None:
+        if seats is not None:
+            seats = name_seat_groups(seats, party_registry)
             elections_with_seats.append(replace(election, seats=seats))
         else:
             elections_with_seats.append(election)
@@ -409,9 +432,10 @@ def prepare_wahlen_data(
         reader_notes = list(election.reader_notes)
         if election.kind == "district_council" and not reader_notes:
             reader_notes.append(
-                BilingualText(
+                ElectionNote(
                     de=_DEFAULT_COUNTY_NOTE_TEMPLATE[0].format(area=area.name),
                     en=_DEFAULT_COUNTY_NOTE_TEMPLATE[1].format(area=area.name),
+                    kind="reading",
                 )
             )
         for anom_note in anomalies.reader_notes():
@@ -423,12 +447,17 @@ def prepare_wahlen_data(
         ):
             reader_notes.append(READER_NOTE_VALID_DERIVED_FROM_OPTIONS)
 
+        source_ids = {src.id for src in election.sources}
         source_id_by_sha = {src.sha256: src.id for src in election.sources}
         prepared_refs = tuple(
             prepare_reference(
                 ref_in,
                 party_registry,
-                source_id=source_id_by_sha.get(ref_in.sha256, ref_in.source_key),
+                source_id=(
+                    ref_in.source_key
+                    if ref_in.source_key in source_ids
+                    else source_id_by_sha.get(ref_in.sha256, ref_in.source_key)
+                ),
                 scope_notes=ref_reg.scope_notes_for(
                     ref_in.area.key, ref_in.election_kind, ref_in.election_date
                 ),
@@ -443,7 +472,7 @@ def prepare_wahlen_data(
         elif election.reference_error is not None:
             refs_reason = REASON_REFERENCE_READ_ERROR
         else:
-            _, absent_reason = ref_reg.expected_for(election.kind, area.ars)
+            _, absent_reason = ref_reg.expected_for(election.kind, election_ars)
             refs_reason = absent_reason or REASON_REFERENCE_NOT_LOADED
 
         effective_status = _resolve_effective_result_status(election, checks)
@@ -500,25 +529,19 @@ def prepare_wahlen_data(
     cont_reg = (
         load_contest_continuations() if contest_continuations is None else contest_continuations
     )
-    active_continuations = cont_reg.active_transitions(prepared_list)
-    if active_continuations:
-        for idx, pe in enumerate(prepared_list):
-            tr = active_continuations.get(pe.election.kind)
-            if tr is None:
-                continue
-            has_from = any(
-                c.contest.kind == tr.continuation.from_contest for c in pe.result_contests
+    active_continuations, ballot_breaks = cont_reg.evaluate(prepared_list, area)
+    for idx, pe in enumerate(prepared_list):
+        added = tuple(
+            ElectionNote(de=n.de, en=n.en, kind="reading")
+            for n in chronological_transition_notes(
+                active_continuations.get(pe.election.kind),
+                ballot_breaks.get(pe.election.kind, ()),
+                slug=pe.election.slug,
             )
-            has_to = any(c.contest.kind == tr.continuation.to_contest for c in pe.result_contests)
-            is_single_before = has_from and not has_to
-            is_first_transition = has_to and pe.election.election_date.year == tr.first_to_year
-            if is_single_before or is_first_transition:
-                cont_note = tr.reader_note()
-                if cont_note not in pe.reader_notes:
-                    prepared_list[idx] = replace(
-                        pe,
-                        reader_notes=(cont_note, *pe.reader_notes),
-                    )
+        )
+        new_notes = tuple(n for n in added if n not in pe.reader_notes)
+        if new_notes:
+            prepared_list[idx] = replace(pe, reader_notes=(*new_notes, *pe.reader_notes))
 
     parties_used = tuple(
         party_registry.parties_by_key[k]
@@ -539,6 +562,7 @@ def prepare_wahlen_data(
         coming=coming,
         council=council,
         active_continuations=active_continuations,
+        ballot_breaks=ballot_breaks,
     )
 
 

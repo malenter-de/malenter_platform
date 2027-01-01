@@ -2,7 +2,7 @@
 // Resident-friendly, short sentences, "du" tone, no municipality hardcoded.
 
 export const dataDe = {
-	heading: "Quellen und Daten",
+	heading: "Daten und Quellen",
 	lead: "Hier findest du alle offenen Dateien dieser Veröffentlichung, die Adressen der Lese-Schnittstelle (API), Stand und Zitierhinweis.",
 	jumpNavLabel: "Abschnitte auf dieser Seite",
 	downloadsHeading: "Datensatz-Dateien",
@@ -14,10 +14,6 @@ export const dataDe = {
 	downloadsEmptyNotice:
 		"Diese Veröffentlichung enthält bisher nur die eingefrorenen JSON-Antworten der Lese-Schnittstelle (und CSV-Tabellen direkt auf den einzelnen Wahl-, Orts- und Verlaufsseiten). Die vollständigen CSV- und Parquet-Dateien liegen in diesem Archiv noch nicht vor.",
 	downloadsEmptyReleaseLink: "Veröffentlichung {tag} auf {host} ansehen",
-	downloadsEmptyLeaving: "Verlässt dieses Portal.",
-	fileFormatLabel: "Format",
-	fileSizeLabel: "Größe",
-	fileLicenceLabel: "Lizenz",
 	formats: {
 		csv: "CSV",
 		parquet: "Parquet",
@@ -46,8 +42,28 @@ export const dataDe = {
 		"sources.csv":
 			"Jede eingelesene amtliche Originaldatei mit Herausgeber, Adresse, SHA-256-Prüfsumme, Abrufdatum und Lizenz.",
 		"checks.csv": "Alle rechnerischen Prüfungen und Zweitquellen-Abgleiche je Wahl und Quelldatei.",
+		"reference_turnout.csv":
+			"Wahlbeteiligung und Stimmzahlen der übergeordneten Vergleichsgebiete (Bund und Land) je Wahl und Zählgrundlage.",
+		"references.csv":
+			"Amtliche Stimmenzahlen je Partei oder Bündnis in den übergeordneten Vergleichsgebieten (Bund und Land).",
+		"direct_votes.csv":
+			"Alle dokumentierten Bürger- und Volksentscheide sowie nicht zugelassene Bürgerbegehren mit Datum, Status und Quelle.",
+		"direct_vote_options.csv":
+			"Die Abstimmungsmöglichkeiten und Fragen der dokumentierten Bürger- und Volksentscheide.",
+		"direct_vote_results.csv":
+			"Amtliche Wahlbeteiligung und Quellenangaben der Bürger- und Volksentscheide je ausgezähltem Gebiet.",
+		"direct_vote_counts.csv":
+			"Stimmenzahlen je Abstimmungsmöglichkeit und Gebiet für die dokumentierten Bürger- und Volksentscheide.",
+		"direct_vote_rules.csv":
+			"Verfahrensschritte und Rechtsgrundlagen für Bürger- und Volksentscheide mit amtlichen Quellen.",
+		"council_earlier.csv":
+			"Sitzverteilungen früherer Gemeindevertretungen aus früheren Wahlen und geprüften Bekanntmachungen.",
+		"council_changes.csv":
+			"Sitzwechsel in der laufenden Gemeindevertretung seit dem Wahltag ohne Namen früherer Mitglieder.",
+		"council_elsewhere.csv": "Amtliche Links zu den Sitzverteilungen auf Kreis-, Landes-, Bundes- und Europaebene.",
+		"election_notes.csv": "Redaktionelle und methodische Hinweise zu einzelnen Wahlen auf Deutsch und Englisch.",
 		"datapackage.json":
-			"Maschinenlesbare Beschreibung aller vierzehn CSV-Tabellen mit Spalten, Einheiten und Codes (Frictionless).",
+			"Maschinenlesbare Beschreibung aller CSV-Tabellen dieser Veröffentlichung mit Spalten, Einheiten und Codes (Frictionless).",
 		"manifest.json":
 			"Verzeichnis dieser Veröffentlichung mit Version, Quellenübersicht sowie Größe und SHA-256 jeder Datei.",
 		"LICENSE.txt":
@@ -60,12 +76,20 @@ export const dataDe = {
 	apiPrefixLabel: "Pfad-Präfix dieser Veröffentlichung:",
 	apiOpenApiDesc:
 		"Maschinenlesbare Beschreibung aller Abrufadressen und Felder (OpenAPI 3.1), gebunden an diese Veröffentlichung.",
+	apiAktuellDesc:
+		"Feste Adresse ohne Datum: nennt die aktuelle Veröffentlichung, ihr Pfad-Präfix, alle Wahlen, die OpenAPI-Beschreibung und die kurzen Textdateien.",
+	apiBriefsDesc:
+		"Kurze Textdatei mit den letzten Wahlen, Terminen, Lücken und Links zu allen weiteren Textdateien (je höchstens 9.000 Zeichen).",
+	apiAskAiLabel: "Mit ChatGPT, Gemini oder Claude fragen",
+	apiAskAiBadge: "Anleitung",
+	apiAskAiDesc:
+		"Kurze Anleitung zum Kopieren der Textdatei-Adressen mit drei Beispielfragen für gängige KI-Assistenten.",
 	apiLlmsDeDesc: "Kompakter Einstieg auf Deutsch für KI-Assistenten und Skripte mit allen Adressen und Regeln.",
 	apiLlmsEnDesc: "Kompakter Einstieg auf Englisch für KI-Assistenten und Skripte aus denselben Daten.",
 	apiRunningOnlyNote:
-		"Einzelne Rohzeilen über /v1/elections/{ars}/results liefert nur ein laufender Datenserver; für alle Rohdaten nutze direkt votes.csv oder votes.parquet oben auf dieser Seite.",
+		"Für vollständige Rohzeilen nutze direkt votes.csv oder votes.parquet oben auf dieser Seite; jede JSON-Adresse unten liegt statisch in dieser Veröffentlichung.",
 	apiRunningOnlyEmptyNote:
-		"Einzelne Rohzeilen über /v1/elections/{ars}/results liefert nur ein laufender Datenserver; in dieser Veröffentlichung nutzt du die festen JSON-Adressen unten oder die CSV-Tabellen direkt auf den Wahl-, Orts- und Verlaufsseiten.",
+		"In dieser Veröffentlichung nutzt du die festen JSON-Adressen unten oder die CSV-Tabellen direkt auf den Wahl-, Orts- und Verlaufsseiten.",
 	workedHeading: "Ein konkretes Beispiel",
 	workedLead:
 		"So holst du dir in zwei Schritten erst die Liste aller Wahlen und danach ein vollständiges Wahlergebnis:",
@@ -116,6 +140,11 @@ export const dataDe = {
 		summary:
 			"Amtliche Wahlergebnisse für {municipality} (ARS {ars}) – keine Prognosen, kein Kommentar, jede Zahl mit Zählgrundlage und amtlicher Quelle.",
 		independence: "Unabhängiges Projekt – dies ist keine offizielle Seite von {municipality}.",
+		compactHeading: "Kompakte Textdateien für KI-Assistenten",
+		compactSummary:
+			"Jede Datei ist eigenständig, höchstens 9.000 Zeichen lang und nennt Regeln, Zählgrundlage und Seitenadressen. Öffne nur die ein oder zwei Dateien, die zur Frage passen.",
+		aktuellLabel: "Feste Einstiegsadresse der aktuellen Veröffentlichung (JSON)",
+		askAiPageLabel: "Anleitung „Mit ChatGPT, Gemini oder Claude fragen“",
 		releaseHeading: "Veröffentlichung",
 		municipalityLabel: "Gemeinde",
 		arsLabel: "Amtlicher Regionalschlüssel (ARS)",
@@ -135,14 +164,15 @@ export const dataDe = {
 		datesPageLabel: "Kommende Wahltermine",
 		icsLabel: "Wahltermine als Kalender (ICS)",
 		directVotesPageLabel: "Abstimmungen (Bürger- und Volksentscheide)",
-		dataPageLabel: "Quellen und Daten",
+		dataPageLabel: "Daten und Quellen",
 		methodPageLabel: "Methode",
 		glossaryPageLabel: "Glossar",
 		counterpartLlmsLabel: "Englische Übersicht (llms.txt)",
 		apiHeading: "Eingefrorene Lese-Schnittstelle (API)",
 		apiNote:
-			"Jeder als statische Datei markierte Pfad (x-frozen: true) in der OpenAPI-Beschreibung liegt als feste JSON-Datei unter dem Pfad-Präfix dieser Veröffentlichung (Pfad + .json).",
-		apiPrefixLabel: "Pfad-Präfix",
+			"Jeder Pfad in /openapi.yaml liegt als statische JSON-Datei vor (Pfad + .json). Zum Lesen der jeweils aktuellen Veröffentlichung den festen Präfix `/daten/wahlen/aktuell/api` nutzen, zum dauerhaften Zitieren den datierten Präfix dieser Version.",
+		apiPrefixLabel: "Datierter Präfix zum Zitieren (unveränderlich)",
+		latestApiPrefixLabel: "Fester Präfix zum Lesen (neueste Version)",
 		apiEntryLabel: "Einstieg",
 		openApiLabel: "OpenAPI 3.1 (YAML)",
 		workedHeading: "Beispielabruf",
@@ -153,7 +183,7 @@ export const dataDe = {
 		rulesHeading: "Wichtige Regeln für die Auswertung",
 		rules: [
 			"Jede Zahl trägt eine Zählgrundlage (basis): all (Urne und Brief), ballot_box (nur Urne, Briefwahl gesondert), postal (nur Brief), without_postal (ohne Briefwahl) oder unknown (Quelle macht keine Angabe).",
-			"Niemals Urnenergebnisse eines Ortes mit dem Gesamtergebnis der Gemeinde inklusive Briefwahl vergleichen; Vergleiche folgen ausschließlich dem comparison-Objekt der API.",
+			"Niemals Urnenergebnisse eines Ortes mit dem Gesamtergebnis der Gemeinde inklusive Briefwahl vergleichen; Vergleiche folgen ausschließlich den Feldern comparison und against der API (bei abweichender Zählgrundlage kann against[] den amtlichen Anteil mit points: null und Begründung tragen, niemals einen Unterschied).",
 			"Leere Felder (null) bedeuten keine Angabe in der amtlichen Datei – niemals null Prozent oder null Stimmen.",
 			"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen kaufmännisch auf eine Nachkommastelle gerundet; Anteile, die trotz Stimmen auf 0,0 % runden, erscheinen als „< 0,1 %“.",
 			"Veränderungen sind Differenzen zweier amtlicher Ergebnisse (Gewinne und Verluste), niemals geschätzte Wählerwanderungen.",

@@ -1,0 +1,68 @@
+table: published.wahlen_direct_vote_result
+description: >-
+  Official turnout counts and source for one counted area of a direct vote from
+  `votes.toml`. County or state figures belong to that named area, never to the
+  municipality.
+primary_key: [release_id, ars, direct_vote_position, result_position]
+foreign_keys:
+  - columns: [release_id, ars, direct_vote_position]
+    references: published.wahlen_direct_vote
+    ref_columns: [release_id, ars, position]
+columns:
+  - name: release_id
+    type: integer
+    description: The release the row belongs to.
+    references: core.release.id
+  - name: ars
+    type: char(12)
+    description: The municipality's 12-digit regional key.
+  - name: direct_vote_position
+    type: integer
+    unit: position
+    description: Position matching `published.wahlen_direct_vote.position`.
+  - name: result_position
+    type: smallint
+    unit: position
+    description: 1-based order of the counted area within this direct vote.
+  - name: area_level
+    type: text
+    description: Administrative level of the counted area.
+    codes: [municipality, county, state]
+  - name: area_name_de
+    type: text
+    description: German name of the counted area.
+  - name: area_name_en
+    type: text
+    description: English name of the counted area.
+  - name: entitled
+    type: integer
+    unit: person
+    nullable: true
+    description: Entitled voters as printed; null when unstated.
+  - name: voters
+    type: integer
+    unit: person
+    nullable: true
+    description: Voters as printed; null when unstated.
+  - name: invalid
+    type: integer
+    unit: ballot
+    nullable: true
+    description: Invalid ballots as printed; null when unstated.
+  - name: valid
+    type: integer
+    unit: vote
+    nullable: true
+    description: Valid ballots as printed; null when unstated.
+  - name: source_url
+    type: text
+    description: Official publication URL for this area's figures.
+  - name: source_title_de
+    type: text
+    description: German title of the official publication.
+  - name: source_title_en
+    type: text
+    description: English title of the official publication.
+  - name: source_ref
+    type: text
+    description: Exact page or table reference in the official publication.

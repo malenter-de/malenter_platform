@@ -121,11 +121,13 @@ def parse_csv_header(header_cells: list[str], *, filename: str) -> ParsedCsvHead
     d_cols: list[tuple[int, str]] = []
     f_cols: list[tuple[int, str]] = []
     seen_codes: set[str] = set()
+    unknown_headings: list[str] = []
 
     for idx in range(end):
         raw = header_cells[idx].strip()
         if not raw:
-            raise UnknownColumnError("", member=filename)
+            unknown_headings.append("")
+            continue
         if _CODE_D_RE.fullmatch(raw):
             if raw in seen_codes:
                 raise ElectionFileError(f"Duplicate coded column {raw!r} in {filename}")
@@ -140,20 +142,35 @@ def parse_csv_header(header_cells: list[str], *, filename: str) -> ParsedCsvHead
             continue
         role = _STRUCTURAL_HEADINGS.get(raw.lower())
         if role is None:
-            raise UnknownColumnError(raw, member=filename)
+            unknown_headings.append(raw)
+            continue
         if role in roles:
             raise ElectionFileError(f"Duplicate column {raw!r} in {filename}")
         roles[role] = idx
 
     for req in ("unit_key", "unit_kind", "entitled", "voters"):
         if req not in roles:
-            raise ElectionFileError(f"Missing required column role {req!r} in {filename}")
+            raise ElectionFileError(
+                f"File {filename!r} does not fit format 'wahlen_sh_csv': "
+                f"Missing required column role {req!r} in {filename}"
+            )
     if not d_cols:
-        raise ElectionFileError(f"No coded option columns (D1, …) found in {filename}")
+        raise ElectionFileError(
+            f"File {filename!r} does not fit format 'wahlen_sh_csv': "
+            f"No coded option columns (D1, …) found in {filename}"
+        )
     if "single_valid" not in roles and "first_valid" not in roles:
-        raise ElectionFileError(f"Missing valid-votes column (D) in {filename}")
+        raise ElectionFileError(
+            f"File {filename!r} does not fit format 'wahlen_sh_csv': "
+            f"Missing valid-votes column (D) in {filename}"
+        )
     if f_cols and "second_valid" not in roles:
-        raise ElectionFileError(f"Missing second-vote valid column (F) in {filename}")
+        raise ElectionFileError(
+            f"File {filename!r} does not fit format 'wahlen_sh_csv': "
+            f"Missing second-vote valid column (F) in {filename}"
+        )
+    if unknown_headings:
+        raise UnknownColumnError(unknown_headings[0], member=filename)
 
     return ParsedCsvHeader(
         roles=roles,
@@ -483,6 +500,8 @@ def resolve_contest_options_and_votes(
                         code="negative_vote_count",
                         message=f"Source printed negative vote count {val} in column {code!r}",
                         source_ref=source_ref,
+                        amount=val,
+                        contest=contest_kind,
                     )
                 )
             per_row_votes[r_idx].append(OptionVote(option_position=pos, votes=val))
@@ -500,6 +519,7 @@ def resolve_contest_options_and_votes(
                             f"omitted from options ({contest_kind})"
                         ),
                         source_ref=filename,
+                        contest=contest_kind,
                     )
                 )
             else:
@@ -511,6 +531,7 @@ def resolve_contest_options_and_votes(
                             f"and no votes in any read row; omitted ({contest_kind})"
                         ),
                         source_ref=filename,
+                        contest=contest_kind,
                     )
                 )
 

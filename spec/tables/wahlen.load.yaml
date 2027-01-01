@@ -3,7 +3,11 @@ description: >-
   One reading of one document written to the database. A corrected file or a
   better reader gives a new row; the one before stays.
 primary_key: [id]
-unique: [[election_id, document_id, version]]
+unique: [[election_id, document_id, version], [id, municipality_id]]
+foreign_keys:
+  - columns: [election_id, municipality_id]
+    references: wahlen.election
+    ref_columns: [id, area_id]
 columns:
   - name: id
     type: serial
@@ -11,7 +15,6 @@ columns:
   - name: election_id
     type: integer
     description: The election the file is about.
-    references: wahlen.election.id
   - name: document_id
     type: integer
     description: The file.
@@ -30,8 +33,10 @@ columns:
   - name: role
     type: text
     description: >-
-      Whether its figures are released or serve to check the released ones.
-    codes: [primary, second_source]
+      Whether its figures are released (`primary`), serve as a municipal second
+      source (`second_source`), or supply or cross-check a larger reference area
+      (`reference`).
+    codes: [primary, second_source, reference]
   - name: result_status
     type: text
     description: What the file says about itself.
@@ -62,3 +67,25 @@ columns:
       Verbatim reader error message when summing the reference area of this
       file failed; null when no reference reader error occurred. Rows loaded
       before this column carry null until the election file is loaded again.
+  - name: municipality_id
+    type: integer
+    description: The municipality (`wahlen.election.area_id`) the loaded election belongs to.
+  - name: source_id
+    type: text
+    references: core.source.id
+    description: Publisher entry in `core.source` declared by this municipality for this load.
+  - name: source_title
+    type: text
+    description: >-
+      Document title declared in the shared source catalogue or this
+      municipality's `elections/sources.toml` for this load.
+  - name: official_url
+    type: text
+    description: >-
+      Official publisher URL declared in the shared source catalogue or this
+      municipality's `elections/sources.toml` for this load.
+  - name: fetched_at
+    type: timestamptz
+    description: >-
+      Retrieval timestamp declared by this municipality for this load (keeps shared
+      `core.document` rows isolated across municipalities).

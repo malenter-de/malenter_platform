@@ -26,6 +26,7 @@ from wahlen.math_rules import (
 )
 from wahlen.model import (
     BilingualText,
+    ElectionNote,
     NoteRow,
     OptionRow,
     SourceMeta,
@@ -145,7 +146,7 @@ note = {{ de = "{note.de}", en = "{note.en}" }}
     src_meta = decls[0].sources[0].meta
     assert isinstance(src_meta, SourceMeta)
     assert src_meta.channel == "mirror"
-    assert src_meta.note == note
+    assert src_meta.note == ElectionNote(de=note.de, en=note.en, kind="provenance")
 
     pl = _places(("a", ["1"]))
     el = replace(

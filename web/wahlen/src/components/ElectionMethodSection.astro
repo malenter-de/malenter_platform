@@ -1,8 +1,10 @@
 ---
-// Method notes, arithmetic checks summary, and official sources section for
-// ElectionView.astro (extracted to keep ElectionView well below 600 lines).
+// Single source bar for ElectionView.astro holding checks, counting notes,
+// printed-report provenance notes, method link, files, SHA-256 hashes, and
+// licences inside one fold (P1 Req 6 & P2).
 import { copy } from "../copy/index.ts";
 import type { ContestResult, ElectionDetail } from "../lib/api/client.ts";
+import type { RenderedElectionNote } from "../lib/election-notes.ts";
 import { methodPath } from "../lib/pages.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "../lib/terms.ts";
 import type { PlacesTableModel } from "../lib/view-models.ts";
@@ -17,10 +19,21 @@ interface Props {
 	activeContest: ContestResult | null;
 	placesModel: PlacesTableModel | null;
 	hasUnresolvedDistricts: boolean;
+	provenanceNotes?: readonly RenderedElectionNote[];
+	placesEmptyNote?: string | null;
 	termTracker: PageTermTracker;
 }
 
-const { locale, detail, activeContest, placesModel, hasUnresolvedDistricts, termTracker } = Astro.props;
+const {
+	locale,
+	detail,
+	activeContest,
+	placesModel,
+	hasUnresolvedDistricts,
+	provenanceNotes = [],
+	placesEmptyNote = null,
+	termTracker,
+} = Astro.props;
 const t = copy[locale];
 
 type CheckItem = ElectionDetail["checks"][number];
@@ -134,163 +147,187 @@ const methodBody = !activeContest
 						: t.election.methodMunicipalityAllNote;
 ---
 
-<section class="section rule-top" aria-labelledby="method-heading" data-method-note>
-	<div class="wrap section-stack">
-		<div class="method-card arbo-surface">
-			<h2 id="method-heading" class="display-md">{t.election.methodHeading}</h2>
-			{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
+<section class="section election-source-section" data-method-note>
+	<div class="wrap">
+		<SourceNotice
+			sources={detail.sources}
+			releaseLicence={detail.release.licence}
+			foldId="method-heading"
+			locale={locale}
+		>
 			{failedChecks.length > 0 && (
-				<ul class="method-checks-notes" data-checks-failed>
-					{failedChecks.map((chk) => {
-						const r = checkReason(chk);
-						return (
-							<li>
-								<strong>
-									<TermText
-										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-									/>
-								</strong>{" "}
-								({t.election.checkFailedLabel})
-								{r ? (
-									<>
-										:{" "}
-										{r.foreignLang ? (
-											<span lang="en">{r.text}</span>
-										) : (
-											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
-										)}
-									</>
-								) : (
-									""
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-			{partialChecks.length > 0 && (
-				<ul class="method-checks-notes" data-checks-partial>
-					{partialChecks.map((chk) => {
-						const r = checkReason(chk);
-						return (
-							<li>
-								<strong>
-									<TermText
-										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-									/>
-								</strong>{" "}
-								({t.election.checkPartialLabel})
-								{r ? (
-									<>
-										:{" "}
-										{r.foreignLang ? (
-											<span lang="en">{r.text}</span>
-										) : (
-											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
-										)}
-									</>
-								) : (
-									""
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-			{notComparedChecks.length > 0 && (
-				<ul class="method-checks-notes" data-checks-not-compared>
-					{notComparedChecks.map((chk) => {
-						const r = checkReason(chk);
-						return (
-							<li>
-								<strong>
-									<TermText
-										segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-									/>
-								</strong>{" "}
-								({t.election.checkNotComparedLabel})
-								{r ? (
-									<>
-										:{" "}
-										{r.foreignLang ? (
-											<span lang="en">{r.text}</span>
-										) : (
-											<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
-										)}
-									</>
-								) : (
-									""
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-			<details class="wa-fold method-details-fold">
-				<summary class="wa-fold-summary">{t.findings.rows.methodDetailsToggle}</summary>
-				<div class="wa-fold-body method-fold-body">
-					<p><TermText segments={annotateTextWithTerms(methodBody, termTracker)} /></p>
-					{activeContest && (
-						<p>
-							<TermText segments={annotateTextWithTerms(t.election.methodComparisonNote, termTracker)} />
-						</p>
-					)}
-					{passedChecks.length > 0 && (
-						<p data-checks-passed>
-							{t.election.checksPassedLabel}{" "}
-							<TermText
-								segments={annotateTextWithTerms(
-									`${passedChecks.map((chk) => t.election.checkNames[chk.name] ?? chk.name).join(", ")}.`,
-									termTracker,
-								)}
-							/>
-						</p>
-					)}
+				<div slot="alert" class="method-alert">
+					<p class="method-checks">{checksSummary}</p>
+					<ul class="method-checks-notes" data-checks-failed>
+						{failedChecks.map((chk) => {
+							const r = checkReason(chk);
+							const statusTag = `(${t.election.checkFailedLabel})${r ? ":" : ""}`;
+							return (
+								<li>
+									<strong>
+										<TermText
+											segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
+										/>
+									</strong>{" "}
+									{statusTag}
+									{r && (
+										<>
+											{" "}
+											{r.foreignLang ? (
+												<span lang="en">{r.text}</span>
+											) : (
+												<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+											)}
+										</>
+									)}
+								</li>
+							);
+						})}
+					</ul>
 				</div>
-			</details>
-			<p class="method-more-row">
-				<a class="text-link" href={methodPath(locale)} data-election-method-link>
-					{t.election.methodMoreLink}&#x2060;<span aria-hidden="true">›</span>
-				</a>
-			</p>
-		</div>
+			)}
 
-		<SourceNotice sources={detail.sources} locale={locale} />
+			<div slot="before-files" class="method-fold-block">
+				{provenanceNotes.length > 0 && (
+					<div class="method-provenance" data-provenance-notes>
+						{provenanceNotes.map((note) => (
+							<p class="method-detail-p" data-provenance-note>
+								<TermText segments={annotateTextWithTerms(note.text, termTracker)} />
+							</p>
+						))}
+					</div>
+				)}
+				{placesEmptyNote && (
+					<p class="method-detail-p" data-places-empty>
+						<TermText segments={annotateTextWithTerms(placesEmptyNote, termTracker)} />
+					</p>
+				)}
+				{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
+				{partialChecks.length > 0 && (
+					<ul class="method-checks-notes" data-checks-partial>
+						{partialChecks.map((chk) => {
+							const r = checkReason(chk);
+							const statusTag = `(${t.election.checkPartialLabel})${r ? ":" : ""}`;
+							return (
+								<li>
+									<strong>
+										<TermText
+											segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
+										/>
+									</strong>{" "}
+									{statusTag}
+									{r && (
+										<>
+											{" "}
+											{r.foreignLang ? (
+												<span lang="en">{r.text}</span>
+											) : (
+												<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+											)}
+										</>
+									)}
+								</li>
+							);
+						})}
+					</ul>
+				)}
+				{notComparedChecks.length > 0 && (
+					<ul class="method-checks-notes" data-checks-not-compared>
+						{notComparedChecks.map((chk) => {
+							const r = checkReason(chk);
+							const statusTag = `(${t.election.checkNotComparedLabel})${r ? ":" : ""}`;
+							return (
+								<li>
+									<strong>
+										<TermText
+											segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
+										/>
+									</strong>{" "}
+									{statusTag}
+									{r && (
+										<>
+											{" "}
+											{r.foreignLang ? (
+												<span lang="en">{r.text}</span>
+											) : (
+												<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+											)}
+										</>
+									)}
+								</li>
+							);
+						})}
+					</ul>
+				)}
+				<p class="method-detail-p"><TermText segments={annotateTextWithTerms(methodBody, termTracker)} /></p>
+				{activeContest && (
+					<p class="method-detail-p">
+						<TermText segments={annotateTextWithTerms(t.election.methodComparisonNote, termTracker)} />
+					</p>
+				)}
+				{passedChecks.length > 0 && (
+					<p class="method-detail-p" data-checks-passed>
+						{t.election.checksPassedLabel}{" "}
+						<TermText
+							segments={annotateTextWithTerms(
+								`${passedChecks.map((chk) => t.election.checkNames[chk.name] ?? chk.name).join(", ")}.`,
+								termTracker,
+							)}
+						/>
+					</p>
+				)}
+				<p class="method-more-row">
+					<a class="text-link" href={methodPath(locale)} data-election-method-link>
+						{t.election.methodMoreLink}&#x2060;<span aria-hidden="true">›</span>
+					</a>
+				</p>
+			</div>
+		</SourceNotice>
 	</div>
 </section>
 
 <style>
-.method-card {
-	padding: clamp(0.75rem, 2vw, 1.2rem);
-	display: grid;
-	gap: 0.4rem;
+.election-source-section {
+	padding-block-start: 0.4rem;
 }
 
-.method-fold-body {
+.method-alert,
+.method-fold-block,
+.method-provenance {
 	display: grid;
-	gap: 0.4rem;
-	padding-top: 0.5rem;
+	gap: 0.35rem;
+	min-width: 0;
 }
 
+.method-fold-block {
+	padding-bottom: 0.65rem;
+	border-bottom: 1px solid var(--arbo-hairline);
+}
+
+.method-checks,
+.method-detail-p,
 .method-more-row {
 	margin: 0;
-}
-
-.method-more-row .text-link {
-	padding-block: 0.3rem;
-}
-
-.method-card p {
-	margin: 0;
-	color: var(--muted);
 	max-width: 72ch;
 	font-size: 0.84rem;
-	line-height: 1.38;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
 }
 
 .method-checks {
 	color: var(--ink);
-	font-weight: 560;
+	font-weight: 580;
+}
+
+.method-detail-p {
+	color: var(--muted);
+}
+
+.method-more-row .text-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2rem;
+	padding-block: 0.25rem;
 }
 
 .method-checks-notes {

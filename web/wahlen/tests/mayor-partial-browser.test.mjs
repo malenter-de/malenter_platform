@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startStaticServer } from "./helpers/chrome.mjs";
 
-const noComp = { with: null, points: null, votes: null, reason: null };
+const noComp = { with: null, points: null, previous_share_percent: null, votes: null, reason: null };
 
 function candidateOption(name, votes, share) {
 	return {
@@ -31,6 +31,7 @@ function makeTurnout(basis, entitled, voters, valid, invalid) {
 		entitled,
 		voters,
 		turnout_percent: basis === "all" ? pct : null,
+		turnout_of_100: basis === "all" && pct !== null ? Math.round(pct) : null,
 		ballot_box_percent: basis === "ballot_box" ? pct : null,
 		with_card: null,
 		with_card_percent: null,
@@ -244,6 +245,9 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			"utf8",
 		);
 
+		const turnoutPath = path.join(apiDir, `v1/elections/${ars}/turnout.json`);
+		const turnoutData = JSON.parse(await readFile(turnoutPath, "utf8"));
+
 		// Mayor history (empty party series because candidates have party_key: null)
 		const mayorHistory = {
 			release: cat.release,
@@ -258,6 +262,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 						election: mayorSingleRef.slug,
 						date: mayorSingleRef.date,
 						turnout: makeTurnout("unknown", 1000, 600, 590, 10),
+						turnout_of_100: null,
 						joined: true,
 						break_reason: null,
 					},
@@ -265,6 +270,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 						election: mayorRunoffRef.slug,
 						date: mayorRunoffRef.date,
 						turnout: makeTurnout("unknown", 1000, 580, 570, 10),
+						turnout_of_100: null,
 						joined: true,
 						break_reason: null,
 					},
@@ -273,6 +279,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			seats: [],
 			gaps: [],
 			sources: templateDetail.sources,
+			code_texts: turnoutData.code_texts,
 		};
 		await writeFile(
 			path.join(apiDir, `v1/elections/${ars}/history/mayor.json`),
@@ -281,8 +288,6 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 		);
 
 		// Add mayor unknown-basis points to turnout.json (M2 & L3: real API emits turnout_percent: null)
-		const turnoutPath = path.join(apiDir, `v1/elections/${ars}/turnout.json`);
-		const turnoutData = JSON.parse(await readFile(turnoutPath, "utf8"));
 		turnoutData.series.push(mayorHistory.turnout);
 		await writeFile(turnoutPath, JSON.stringify(turnoutData, null, 2), "utf8");
 
@@ -301,6 +306,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 						election: mayorSingleRef.slug,
 						date: mayorSingleRef.date,
 						turnout: makeTurnout("unknown", 500, 310, 305, 5),
+						turnout_of_100: null,
 						joined: true,
 						break_reason: null,
 					},
@@ -308,6 +314,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 						election: mayorRunoffRef.slug,
 						date: mayorRunoffRef.date,
 						turnout: makeTurnout("unknown", 500, 300, 295, 5),
+						turnout_of_100: null,
 						joined: true,
 						break_reason: null,
 					},
@@ -329,21 +336,30 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 		assert.match(shareHtml, /74,2\u00A0%/, "share_only single candidate share must be shown");
 		assert.match(shareHtml, /nur Stimmenanteile/, "share_only method note must say shares only");
 
-		const listHtml = await readFile(path.join(outDir, "wahlen/buergermeister/index.html"), "utf8");
-		const shareRow = listHtml.match(/data-election-row="buergermeisterwahl-2010"[\s\S]*?<\/li>/)?.[0] ?? "";
-		assert.doesNotMatch(shareRow, /\(–\)/, "share_only list row must not print (–) next to share");
-		assert.match(listHtml, /Stichwahl/, "run-off must show Stichwahl badge in list");
+		const listHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
+		const mayorCard = listHtml.match(/data-kind-card="mayor"[\s\S]*?<\/section>/)?.[0] ?? "";
+		assert.ok(mayorCard.length > 0, "wahlen/index.html must include a mayor kind card");
+		const shareRow = mayorCard.match(/data-election-row="buergermeisterwahl-2010"[\s\S]*?<\/a>/)?.[0] ?? "";
+		assert.ok(shareRow.length > 0, "mayor kind card must include buergermeisterwahl-2010 button");
+		assert.doesNotMatch(shareRow, /\(–\)/, "share_only list button must not print (–)");
+		assert.match(mayorCard, /Stichwahl/, "run-off must show Stichwahl label in mayor card");
 
 		const homeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
 		assert.match(homeHtml, /Stichwahl/, "latest run-off must show Stichwahl badge on Start");
-		assert.match(homeHtml, /580 Wählerinnen und Wähler/, "basis=unknown latest election must report counted voters");
+		assert.match(
+			homeHtml,
+			/data-home-turnout-omitted[\s\S]*Bürgermeisterwahl/,
+			"basis=unknown latest election must appear in Start omitted-turnout note",
+		);
 		assert.doesNotMatch(
 			homeHtml,
 			/laut amtlicher Datei nicht ausgewiesen/,
 			"M2: basis=unknown latest election must not claim source omits turnout",
 		);
+		const runoffHtml = await readFile(path.join(outDir, `wahl/${mayorRunoffRef.slug}/index.html`), "utf8");
+		assert.match(runoffHtml, /580 Wählerinnen und Wähler/, "basis=unknown election page must report counted voters");
 
-		const turnoutDeHtml = await readFile(path.join(outDir, "wahlbeteiligung/index.html"), "utf8");
+		const turnoutDeHtml = await readFile(path.join(outDir, "verlauf/wahlbeteiligung/index.html"), "utf8");
 		assert.doesNotMatch(
 			turnoutDeHtml,
 			/weist die Quelle keine Wahlbeteiligung aus/,
@@ -355,7 +371,7 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			"M2 DE: must explain unstated postal basis",
 		);
 
-		const turnoutEnHtml = await readFile(path.join(outDir, "en/turnout/index.html"), "utf8");
+		const turnoutEnHtml = await readFile(path.join(outDir, "en/history/turnout/index.html"), "utf8");
 		assert.doesNotMatch(
 			turnoutEnHtml,
 			/The source states no turnout figure/i,
@@ -365,6 +381,18 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 
 		const histHtml = await readFile(path.join(outDir, "verlauf/buergermeister/index.html"), "utf8");
 		assert.doesNotMatch(histHtml, /gemischt \(Urne \/ gesamt\)/, "mayor history must not falsely say mixed basis");
+		// review_1 H2: candidate-only history with 2 elections must display each election's candidate shares and links.
+		assert.match(histHtml, /Weber, Anna/, "H2: mayor history must display 2016 candidate name");
+		assert.match(histHtml, /80,0\u00A0%/, "H2: mayor history must display 2016 candidate share");
+		assert.match(histHtml, /Meyer, Jörg/, "H2: mayor history must display 2022 candidate name");
+		assert.match(histHtml, /60,0\u00A0%/, "H2: mayor history must display 2022 candidate share");
+		assert.match(histHtml, /href="\/wahl\/buergermeisterwahl-2016\/"/, "H2: mayor history must link to 2016 election");
+		assert.match(
+			histHtml,
+			/href="\/wahl\/buergermeisterwahl-2022-stichwahl\/"/,
+			"H2: mayor history must link to 2022 election",
+		);
+		assert.doesNotMatch(histHtml, /keine Stimmenreihen/, "H2: mayor history with results must not claim empty series");
 
 		const placeMayorHtml = await readFile(path.join(outDir, "ort/oberdorf/buergermeister/index.html"), "utf8");
 		assert.doesNotMatch(
@@ -394,11 +422,11 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 			`/en/election/${mayorSingleRef.slug}/`,
 			`/wahl/${mayorRunoffRef.slug}/`,
 			`/en/election/${mayorRunoffRef.slug}/`,
-			"/wahlen/buergermeister/",
+			"/wahlen/",
 			"/verlauf/buergermeister/",
 			"/ort/oberdorf/buergermeister/",
-			"/wahlbeteiligung/",
-			"/en/turnout/",
+			"/verlauf/wahlbeteiligung/",
+			"/en/history/turnout/",
 		];
 
 		for (const width of [320, 390, 1280]) {
@@ -456,6 +484,108 @@ test("Req 7: mayor variants (single-candidate share, districts, run-off) and L4 
 	} finally {
 		if (browser) await browser.close();
 		if (server) await server.close();
+		await rm(tmpBase, { recursive: true, force: true });
+	}
+});
+
+test("review_1 H2: candidate-only kind with one election shows candidate shares, link, and single-election sentence", async () => {
+	const astroCache = path.join(pkgRoot, ".astro");
+	await mkdir(astroCache, { recursive: true });
+	const tmpBase = await mkdtemp(path.join(astroCache, "test-h2-single-mayor-"));
+	const apiDir = path.join(tmpBase, "api");
+	const outDir = path.join(tmpBase, "dist");
+	try {
+		await cp(fixtureApiDir, apiDir, { recursive: true });
+		await cp(path.join(pkgRoot, "tests/fixture/instance.toml"), path.join(tmpBase, "instance.toml"));
+		const ars = "039990001001";
+		const catPath = path.join(apiDir, `v1/elections/${ars}.json`);
+		const cat = JSON.parse(await readFile(catPath, "utf8"));
+		const templateDetail = JSON.parse(
+			await readFile(path.join(apiDir, `v1/elections/${ars}/elections/europawahl-2024.json`), "utf8"),
+		);
+		const mayorRef = {
+			slug: "buergermeisterwahl-2022",
+			kind: "mayor",
+			date: "2022-05-08",
+			round: 1,
+			title: { de: "Bürgermeisterwahl 2022", en: "Mayoral election 2022" },
+			result_status: "final",
+			coverage: "districts",
+		};
+		cat.elections.push(mayorRef);
+		await writeFile(catPath, JSON.stringify(cat, null, 2), "utf8");
+
+		const detail = {
+			...structuredClone(templateDetail),
+			election: mayorRef,
+			previous: null,
+			next: null,
+			result: [
+				{
+					kind: "single",
+					leads: true,
+					question: null,
+					votes_per_voter: 1,
+					turnout: makeTurnout("all", 1000, 600, 590, 10),
+					options: [candidateOption("Godow", 354, 60.0), candidateOption("Rönck", 236, 40.0)],
+				},
+			],
+			ballot_box_result: [],
+			places: [],
+			units: [],
+			seats: null,
+			checks: [{ name: "votes_equal_valid", passed: true, note: null }],
+		};
+		await writeFile(
+			path.join(apiDir, `v1/elections/${ars}/elections/${mayorRef.slug}.json`),
+			JSON.stringify(detail, null, 2),
+			"utf8",
+		);
+		const turnoutData = JSON.parse(await readFile(path.join(apiDir, `v1/elections/${ars}/turnout.json`), "utf8"));
+		const mayorHistory = {
+			release: cat.release,
+			area: cat.area,
+			kind: "mayor",
+			series: [],
+			reference_series: [],
+			turnout: {
+				kind: "mayor",
+				points: [
+					{
+						election: mayorRef.slug,
+						date: mayorRef.date,
+						turnout: makeTurnout("all", 1000, 600, 590, 10),
+						turnout_of_100: 60,
+						joined: false,
+						break_reason: null,
+					},
+				],
+			},
+			seats: [],
+			gaps: [],
+			sources: templateDetail.sources,
+			code_texts: turnoutData.code_texts,
+		};
+		await writeFile(
+			path.join(apiDir, `v1/elections/${ars}/history/mayor.json`),
+			JSON.stringify(mayorHistory, null, 2),
+			"utf8",
+		);
+
+		const res = runWahlenBuild(apiDir, outDir);
+		assert.equal(res.status, 0, `Single-mayor build failed:\n${res.stdout}\n${res.stderr}`);
+
+		const deHtml = await readFile(path.join(outDir, "verlauf/buergermeister/index.html"), "utf8");
+		assert.match(deHtml, /Bisher gibt es Zahlen für eine Wahl\./, "H2 DE: single-election sentence required");
+		assert.match(deHtml, /Godow/, "H2 DE: candidate name required");
+		assert.match(deHtml, /60,0\u00A0%/, "H2 DE: candidate share required");
+		assert.match(deHtml, /href="\/wahl\/buergermeisterwahl-2022\/"/, "H2 DE: election link required");
+		assert.doesNotMatch(deHtml, /<svg class="yp-svg"/, "H2 DE: single election must draw no line chart");
+
+		const enHtml = await readFile(path.join(outDir, "en/history/mayor/index.html"), "utf8");
+		assert.match(enHtml, /So far there are figures for one election\./, "H2 EN: single-election sentence required");
+		assert.match(enHtml, /60\.0%/, "H2 EN: candidate share required");
+	} finally {
 		await rm(tmpBase, { recursive: true, force: true });
 	}
 });

@@ -41,20 +41,13 @@ def test_shared_mechanics_stage_passes_on_repository() -> None:
     assert "Shared Mechanics" in mod.STAGE_INPUTS
 
 
-def test_file_length_stage_passes_on_repository_and_refuses_over_600_lines(
-    tmp_path: Path,
-) -> None:
+def test_file_length_cap_stage_is_removed() -> None:
+    """The 600-line file length cap stage and its finder are removed."""
     mod = _load_project_checks()
-    assert mod.find_file_length_violations(REPO_ROOT) == []
+    assert not hasattr(mod, "find_file_length_violations")
     stage_names = [name for name, _fn in mod.STAGES]
-    assert "File Length" in stage_names
-    assert "File Length" in mod.STAGE_INPUTS
-
-    long_file = tmp_path / "packages/wahlen/src/wahlen/too_long.py"
-    long_file.parent.mkdir(parents=True)
-    long_file.write_text("# line\n" * 601, encoding="utf-8")
-    violations = mod.find_file_length_violations(tmp_path)
-    assert any("too_long.py" in v and "601" in v for v in violations)
+    assert "File Length" not in stage_names
+    assert "File Length" not in mod.STAGE_INPUTS
 
 
 def test_shared_mechanics_stage_goes_red_on_python_duplicate_and_malenter_owned_symbol(
@@ -3034,16 +3027,6 @@ def test_form_rows_and_unit_heuristics_do_not_skip_web_termine(tmp_path: Path) -
     assert any("web/termine/src/lib/bad_unit.ts" in v for v in unit_violations), unit_violations
 
 
-def test_file_length_stage_covers_web_termine_files(tmp_path: Path) -> None:
-    """Any web/termine source or test file above 600 lines fails File Length."""
-    mod = _load_project_checks()
-    too_long = tmp_path / "web/termine/src/lib/huge.ts"
-    too_long.parent.mkdir(parents=True)
-    too_long.write_text("// line\n" * 601, encoding="utf-8")
-    violations = mod.find_file_length_violations(tmp_path)
-    assert any("web/termine/src/lib/huge.ts" in v and "601" in v for v in violations)
-
-
 def test_package_imports_isolates_beteiligungen_haushalt_and_reader(tmp_path: Path) -> None:
     """Req 7: beteiligungen and haushalt import nothing of each other, and budget_pdf imports neither."""
     mod = _load_project_checks()
@@ -3561,3 +3544,1181 @@ def test_holdings_overviews_stage_flags_instance_names_and_stale_allowlist(tmp_p
         },
     )
     assert any("stale ALLOWED_HOLDINGS_OVERVIEW_EXCEPTIONS" in v and "gone.py" in v for v in stale)
+
+
+def _seed_direction_package(root: Path, pkg: str, module_names: list[str]) -> Path:
+    pkg_dir = root / "packages" / pkg / "src" / pkg
+    pkg_dir.mkdir(parents=True, exist_ok=True)
+    for mod_name in module_names:
+        target = pkg_dir / (mod_name.replace(".", "/") + ".py")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('"""Stub module."""\n', encoding="utf-8")
+    # Seed valid allowed workspace imports into a quiet rules module so strict
+    # stale-allowlist checks pass on synthetic stubs without touching probe files.
+    if pkg == "wahlen" and "votes_checks" in module_names:
+        (pkg_dir / "votes_checks.py").write_text(
+            "from election_files import ElectionKind\n"
+            "from election_files.reading import ELECTION_KINDS\n"
+            "from malenter.errors import LoadError\n"
+            "from malenter.freeze import area_dict\n"
+            "from malenter.instance import AreaConfig\n",
+            encoding="utf-8",
+        )
+    elif pkg == "termine" and "unfold" in module_names:
+        (pkg_dir / "unfold.py").write_text(
+            "from event_feeds import EventRecord\n"
+            "from malenter.areas import AreaError\n"
+            "from malenter.config import ConfigError\n"
+            "from malenter.freeze import ReleaseRow\n"
+            "from malenter.instance import InstanceConfig\n"
+            "from malenter.register import SPDX_LICENCE_PATTERN\n",
+            encoding="utf-8",
+        )
+    return pkg_dir
+
+
+def test_wahlen_internal_directions_pass_on_repository_and_refuse_wrong_way_imports(
+    tmp_path: Path,
+) -> None:
+    """Internal Directions holds every wahlen layer and external closure, with zero exceptions."""
+    mod = _load_project_checks()
+    assert mod.find_internal_direction_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Internal Directions" in stage_names
+    assert "Internal Directions" in mod.STAGE_INPUTS
+    assert mod.WAHLEN_DIRECTION_EXCEPTIONS == {}
+
+    spec = mod.INTERNAL_DIRECTION_SPECS[0]
+    assert spec.package == "wahlen"
+    pkg_dir = _seed_direction_package(tmp_path, "wahlen", list(spec.module_groups))
+    assert mod.find_internal_direction_violations(tmp_path, specs=(spec,)) == []
+
+    # Neutral election_files types in rules stay green.
+    answers = pkg_dir / "answers.py"
+    answers.write_text(
+        "from election_files import ContestKind, ElectionKind\n"
+        "from election_files.reading import CONTEST_KINDS\n",
+        encoding="utf-8",
+    )
+    assert mod.find_internal_direction_violations(tmp_path, specs=(spec,)) == []
+
+    # Every wrong-way or closed import style in rules turns the gate red.
+    bad_rules_snippets = [
+        ("import psycopg\n", "psycopg"),
+        ("from wahlen import load\n", "wahlen.'load'"),
+        ("from . import load\n", "wahlen.'load'"),
+        ("from .db_read import read_checks_from_db\n", "wahlen.'db_read'"),
+        (
+            "import importlib\ndef f():\n    return importlib.import_module('wahlen.load')\n",
+            "wahlen.'load'",
+        ),
+        (
+            "import importlib as il\nil.import_module('.load', 'wahlen')\n",
+            "wahlen.'load'",
+        ),
+        (
+            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from wahlen.freeze import freeze_instance\n",
+            "wahlen.'freeze'",
+        ),
+        ("def f():\n    import malenter.db\n", "malenter.db"),
+        ("from malenter import sandbox\n", "malenter.sandbox"),
+        ("from malenter.intake import preflight_file\n", "malenter.intake"),
+        ("from malenter.load import LoadError\n", "malenter.load"),
+        ("from election_files import read_election_file\n", "election_files"),
+        ("import election_files.federal\n", "election_files"),
+    ]
+    for snippet, expected in bad_rules_snippets:
+        answers.write_text(snippet, encoding="utf-8")
+        violations = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+        assert any("answers.py" in v and expected in v for v in violations), (
+            f"expected {expected!r} violation for {snippet!r}, got {violations}"
+        )
+    answers.write_text('"""Stub."""\n', encoding="utf-8")
+
+    # psycopg is closed to declarations and sources; database may not import commands.
+    (pkg_dir / "instance.py").write_text("import psycopg\n", encoding="utf-8")
+    v_decl = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+    assert any("instance.py" in v and "psycopg" in v for v in v_decl), v_decl
+    (pkg_dir / "instance.py").write_text('"""Stub."""\n', encoding="utf-8")
+
+    (pkg_dir / "reader.py").write_text("import psycopg\n", encoding="utf-8")
+    v_src = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+    assert any("reader.py" in v and "psycopg" in v for v in v_src), v_src
+    (pkg_dir / "reader.py").write_text('"""Stub."""\n', encoding="utf-8")
+
+    # The module that opens the connection is as closed to them as the driver.
+    for name in ("instance.py", "reader.py"):
+        (pkg_dir / name).write_text("from malenter.db import connect\n", encoding="utf-8")
+        v_conn = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+        assert any(name in v and "malenter.db" in v for v in v_conn), v_conn
+        (pkg_dir / name).write_text('"""Stub."""\n', encoding="utf-8")
+
+    (pkg_dir / "db_read.py").write_text(
+        "from wahlen.freeze import freeze_instance\n", encoding="utf-8"
+    )
+    v_db = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+    assert any("db_read.py" in v and "freeze" in v for v in v_db), v_db
+    (pkg_dir / "db_read.py").write_text('"""Stub."""\n', encoding="utf-8")
+
+    # Undeclared module fails.
+    stray = pkg_dir / "undeclared_module.py"
+    stray.write_text('"""Stray."""\n', encoding="utf-8")
+    v_stray = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+    assert any("undeclared_module" in v and "not assigned" in v for v in v_stray), v_stray
+    stray.unlink()
+
+    # Stale table entry (missing module file) fails.
+    (pkg_dir / "seats.py").unlink()
+    v_stale_mod = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+    assert any("stale direction group entry" in v and "seats" in v for v in v_stale_mod), (
+        v_stale_mod
+    )
+    (pkg_dir / "seats.py").write_text('"""Stub."""\n', encoding="utf-8")
+
+    # Stale exception fails.
+    stale_spec = mod.PackageDirectionSpec(
+        package=spec.package,
+        module_groups=spec.module_groups,
+        allowed_group_imports=spec.allowed_group_imports,
+        closed_external_modules=spec.closed_external_modules,
+        closed_reader_packages=spec.closed_reader_packages,
+        allowed_exceptions={("packages/wahlen/src/wahlen/answers.py", "psycopg"): "stale"},
+    )
+    v_stale_exc = mod.find_internal_direction_violations(tmp_path, specs=(stale_spec,))
+    assert any("stale direction exception" in v and "answers.py" in v for v in v_stale_exc), (
+        v_stale_exc
+    )
+
+
+def test_termine_internal_directions_pass_on_repository_and_refuse_wrong_way_imports(
+    tmp_path: Path,
+) -> None:
+    """Internal Directions isolates termine pure rules, keeps fetch apart from publish, and allows answers DB access."""
+    mod = _load_project_checks()
+    assert mod.TERMINE_DIRECTION_EXCEPTIONS == {}
+    spec = mod.INTERNAL_DIRECTION_SPECS[1]
+    assert spec.package == "termine"
+
+    pkg_dir = _seed_direction_package(tmp_path, "termine", list(spec.module_groups))
+    assert mod.find_internal_direction_violations(tmp_path, specs=(spec,)) == []
+
+    # answers.py may use psycopg (reads published).
+    (pkg_dir / "answers.py").write_text("import psycopg\n", encoding="utf-8")
+    assert mod.find_internal_direction_violations(tmp_path, specs=(spec,)) == []
+
+    # Pure modules know neither psycopg nor network nor sandbox.
+    for mod_file, snippet, expected in (
+        ("ics.py", "import psycopg\n", "psycopg"),
+        ("normalize.py", "import httpx\n", "httpx"),
+        ("rules.py", "from malenter.sandbox import run_reader_in_sandbox\n", "malenter.sandbox"),
+        ("rss.py", "import socket\n", "socket"),
+        ("checks.py", "from . import fetch\n", "termine.'fetch'"),
+    ):
+        target = pkg_dir / mod_file
+        target.write_text(snippet, encoding="utf-8")
+        violations = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+        assert any(mod_file in v and expected in v for v in violations), (
+            f"expected {expected!r} violation in {mod_file}, got {violations}"
+        )
+        target.write_text('"""Stub."""\n', encoding="utf-8")
+
+    # What fetches does not import what publishes (and vice versa).
+    (pkg_dir / "fetch.py").write_text(
+        "from termine.publish import publish_calendar\n", encoding="utf-8"
+    )
+    v_fp = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+    assert any("fetch.py" in v and "publish" in v for v in v_fp), v_fp
+    (pkg_dir / "fetch.py").write_text('"""Stub."""\n', encoding="utf-8")
+
+    (pkg_dir / "publish.py").write_text("import termine.fetch\n", encoding="utf-8")
+    v_pf = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+    assert any("publish.py" in v and "fetch" in v for v in v_pf), v_pf
+    (pkg_dir / "publish.py").write_text('"""Stub."""\n', encoding="utf-8")
+
+    # Undeclared module fails.
+    (pkg_dir / "extra.py").write_text('"""Extra."""\n', encoding="utf-8")
+    v_extra = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+    assert any("extra" in v and "not assigned" in v for v in v_extra), v_extra
+
+
+def test_area_names_guard_passes_on_repository_and_refuses_municipality_place_county_state(
+    tmp_path: Path,
+) -> None:
+    """Area Names reads names dynamically from instances/ and reference_areas.toml and guards code, comments and catalogue."""
+    mod = _load_project_checks()
+    assert mod.find_area_name_violations(REPO_ROOT) == []
+    stage_names = [name for name, _fn in mod.STAGES]
+    assert "Area Names" in stage_names
+    assert "Area Names" in mod.STAGE_INPUTS
+
+    # Synthetic instance + state registry with invented names (nothing hardcoded in the gate).
+    inst = tmp_path / "instances/wiesenbach"
+    (inst / "sources").mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "990770042042"\nname = "Wiesenbach"\nlevel = "municipality"\n'
+        '[[area.localities]]\nslug = "erlenhain"\nname = "Erlenhain"\n',
+        encoding="utf-8",
+    )
+    (inst / "sources/county.toml").write_text(
+        'publisher = "Kreis Nordmark"\n',
+        encoding="utf-8",
+    )
+    ref_areas = tmp_path / "packages/wahlen/src/wahlen/data/reference_areas.toml"
+    ref_areas.parent.mkdir(parents=True)
+    ref_areas.write_text(
+        '[[states]]\nprefix = "99"\nkey = "990000000000"\n'
+        'name = { de = "Musterland", en = "Sample State" }\n'
+        '[[states]]\nprefix = "98"\nkey = "980000000000"\n'
+        'name = { de = "Berlin", en = "Berlin" }\n',
+        encoding="utf-8",
+    )
+
+    # Whole-word check allows project-name-like words containing the municipality name and IANA Europe/Berlin.
+    ok_file = tmp_path / "packages/termine/src/termine/ok.py"
+    ok_file.parent.mkdir(parents=True)
+    ok_file.write_text(
+        'PROJECT = "Wiesenbacher"\nZONE = "Europe/Berlin"\n',
+        encoding="utf-8",
+    )
+    # Migrations under packages/malenter/src/malenter/migrations/ are excluded.
+    mig_file = tmp_path / "packages/malenter/src/malenter/migrations/0001_init.py"
+    mig_file.parent.mkdir(parents=True)
+    mig_file.write_text('COMMENT = "Wiesenbach in Musterland"\n', encoding="utf-8")
+    # State-subject data files allow state names (but still forbid instance names).
+    state_cat = (
+        tmp_path / "packages/wahlen/src/wahlen/data/catalogue/states/99/elections_state.toml"
+    )
+    state_cat.parent.mkdir(parents=True)
+    state_cat.write_text('title = "Landtagswahl Musterland"\n', encoding="utf-8")
+
+    synth_state_subject_paths = {
+        "packages/wahlen/src/wahlen/data/reference_areas.toml": "state registry",
+        "packages/wahlen/src/wahlen/data/catalogue/states/": "state catalogue",
+    }
+    assert (
+        mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths=synth_state_subject_paths,
+        )
+        == []
+    )
+
+    # Strings, identifiers and comments across general code all fail.
+    bad_cases = [
+        ("packages/wahlen/src/wahlen/bad_str.py", 'X = "Wiesenbach"\n', "Wiesenbach"),
+        ("packages/wahlen/src/wahlen/bad_ident.py", "wiesenbach_key = 1\n", "wiesenbach"),
+        (
+            "packages/election_files/src/election_files/bad_cmt.py",
+            "# see Wiesenbach\n",
+            "Wiesenbach",
+        ),
+        ("web/wahlen/src/copy/de.ts", 'export const x = "Erlenhain";\n', "Erlenhain"),
+        ("packages/termine/src/termine/bad_county.py", 'COUNTY = "Nordmark"\n', "Nordmark"),
+        ("packages/malenter/src/malenter/bad_state.py", 'STATE = "Musterland"\n', "Musterland"),
+        ("web/termine/src/lib/bad_state.ts", 'export const s = "Berlin";\n', "Berlin"),
+        (
+            "packages/wahlen/src/wahlen/data/catalogue/states/99/elections_state.toml",
+            'title = "Wahl in Wiesenbach (Kreis Nordmark)"\n',
+            "Wiesenbach",
+        ),
+        (
+            "packages/wahlen/src/wahlen/data/catalogue/country/elections_federal.toml",
+            'title = "Bundestagswahl Musterland"\n',
+            "Musterland",
+        ),
+    ]
+    for rel_path, content, expected in bad_cases:
+        target = tmp_path / rel_path
+        prev = target.read_text(encoding="utf-8") if target.exists() else None
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        violations = mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths=synth_state_subject_paths,
+        )
+        assert any(rel_path in v and expected in v for v in violations), (
+            f"expected {expected!r} violation in {rel_path}, got {violations}"
+        )
+        if prev is None:
+            target.unlink()
+        else:
+            target.write_text(prev, encoding="utf-8")
+
+    # Stale exception turns the gate red.
+    stale_v = mod.find_area_name_violations(
+        tmp_path,
+        allowed_exceptions={("packages/wahlen/src/wahlen/gone.py", "state"): "stale"},
+        state_subject_paths=synth_state_subject_paths,
+    )
+    assert any("stale ALLOWED_AREA_NAME_EXCEPTIONS" in v and "gone.py" in v for v in stale_v)
+
+
+def test_workflows_refuse_instance_names_and_resolve_instance_follows_one_rule(
+    tmp_path: Path,
+) -> None:
+    """Workflows/scripts refuse hardcoded instance names and resolve-instance.sh shares one rule with Python."""
+    import subprocess
+
+    from malenter.instance import InstanceConfigError, resolve_instance_dir
+    from malenter.pipeline import discover_archive_instance
+
+    mod = _load_project_checks()
+    inst_dir = tmp_path / "instances/wiesenbach"
+    inst_dir.mkdir(parents=True)
+    (inst_dir / "instance.toml").write_text(
+        '[area]\nars = "990770042042"\nname = "Wiesenbach"\nlevel = "municipality"\n'
+        '[archives]\ndatasets = "~/datasets"\n',
+        encoding="utf-8",
+    )
+
+    # Planting instances/<name> in a workflow, local.just or script turns the gate red.
+    for rel_path, content in (
+        (
+            ".github/workflows/live.yml",
+            "run: bash scripts/check-live.sh --instance instances/wiesenbach/instance.toml\n",
+        ),
+        ("local.just", "run --instance instances/wiesenbach\n"),
+        ("scripts/calendar-container.sh", "echo instances/wiesenbach\n"),
+    ):
+        target = tmp_path / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        violations = mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths={},
+            allowed_wire_tokens={},
+        )
+        assert any(rel_path in v and "wiesenbach" in v for v in violations), (
+            f"expected instance-name violation in {rel_path}, got {violations}"
+        )
+        target.unlink()
+
+    resolver = REPO_ROOT / "scripts/resolve-instance.sh"
+
+    def _run_sh(env_val: str | None, *extra: str) -> subprocess.CompletedProcess[str]:
+        env = {"PATH": "/usr/bin:/bin"}
+        if env_val is not None:
+            env["INSTANCE"] = env_val
+        return subprocess.run(
+            ["bash", str(resolver), "--root", str(tmp_path), *extra],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    # 1. Single instance with INSTANCE unset or empty -> resolves cleanly in both bash and Python.
+    for env_val in (None, ""):
+        res = _run_sh(env_val)
+        assert res.returncode == 0, res.stderr
+        assert res.stdout.strip() == "instances/wiesenbach"
+        res_file = _run_sh(env_val, "--file")
+        assert res_file.returncode == 0, res_file.stderr
+        assert res_file.stdout.strip() == "instances/wiesenbach/instance.toml"
+        assert resolve_instance_dir(tmp_path / "instances", instance_env=env_val) == inst_dir
+        assert discover_archive_instance(tmp_path / "instances", instance_env=env_val) == inst_dir
+
+    # 2. Second instance -> unset stops and names INSTANCE; explicit INSTANCE selects cleanly.
+    second = tmp_path / "instances/norddorf"
+    second.mkdir()
+    (second / "instance.toml").write_text(
+        '[area]\nars = "990770042099"\nname = "Norddorf"\nlevel = "municipality"\n'
+        '[archives]\ndatasets = "~/datasets"\n',
+        encoding="utf-8",
+    )
+    res_multi = _run_sh(None)
+    assert res_multi.returncode != 0
+    assert "INSTANCE" in res_multi.stderr
+    with pytest.raises(InstanceConfigError, match="INSTANCE"):
+        resolve_instance_dir(tmp_path / "instances")
+
+    for explicit in ("norddorf", "instances/norddorf"):
+        res_pick = _run_sh(explicit)
+        assert res_pick.returncode == 0, res_pick.stderr
+        assert res_pick.stdout.strip() == "instances/norddorf"
+        assert resolve_instance_dir(tmp_path / "instances", instance_env=explicit) == second
+        assert discover_archive_instance(tmp_path / "instances", instance_env=explicit) == second
+
+    # 3. Traversal, absolute paths, nested paths, missing folders and symlink escapes are refused.
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "instance.toml").write_text("[area]\n", encoding="utf-8")
+    (tmp_path / "instances/escape").symlink_to(outside)
+    (tmp_path / "instances/empty_dir").mkdir()
+
+    for bad in (
+        "../outside",
+        "/etc",
+        "instances/../outside",
+        "wiesenbach/sub",
+        "missing",
+        "empty_dir",
+        "escape",
+        "wiesenbach\nevil",
+    ):
+        res_bad = _run_sh(bad)
+        assert res_bad.returncode != 0, f"resolve-instance.sh must refuse INSTANCE={bad!r}"
+        with pytest.raises(InstanceConfigError):
+            resolve_instance_dir(tmp_path / "instances", instance_env=bad)
+
+    # 4. Zero instances -> stops and names INSTANCE.
+    empty_root = tmp_path / "no_instances"
+    (empty_root / "instances").mkdir(parents=True)
+    res_none = subprocess.run(
+        ["bash", str(resolver), "--root", str(empty_root)],
+        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_none.returncode != 0
+    assert "INSTANCE" in res_none.stderr
+    with pytest.raises(InstanceConfigError, match="INSTANCE"):
+        resolve_instance_dir(empty_root / "instances")
+
+    # 5. All five checked-in workflows pass vars.INSTANCE through env:, never inside run:.
+    for wf_name in ("haushalt.yml", "live.yml", "termine.yml", "termine-sources.yml", "wahlen.yml"):
+        wf_text = (REPO_ROOT / ".github/workflows" / wf_name).read_text(encoding="utf-8")
+        assert "INSTANCE: ${{ vars.INSTANCE }}" in wf_text, f"{wf_name} missing env INSTANCE"
+        assert "scripts/resolve-instance.sh" in wf_text, f"{wf_name} missing resolve-instance.sh"
+        assert "instances/malente" not in wf_text, f"{wf_name} must not name an instance"
+        for line in wf_text.splitlines():
+            if "${{ vars.INSTANCE }}" in line:
+                assert line.strip().startswith("INSTANCE:"), (
+                    f"{wf_name} interpolates vars.INSTANCE outside env: {line!r}"
+                )
+
+
+def test_area_names_refuses_hyphenated_state_identifiers_and_json_counties(
+    tmp_path: Path,
+) -> None:
+    """Hyphenated/multi-word state names as underscore identifiers and JSON counties are refused."""
+    mod = _load_project_checks()
+    inst = tmp_path / "instances/wiesenbach"
+    (inst / "elections/transcriptions").mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "990770042042"\nname = "Wiesenbach"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    (inst / "elections/transcriptions/state-1954.json").write_text(
+        '{"publisher": "Kreis Nordstadt"}\n',
+        encoding="utf-8",
+    )
+    ref_areas = tmp_path / "packages/wahlen/src/wahlen/data/reference_areas.toml"
+    ref_areas.parent.mkdir(parents=True)
+    ref_areas.write_text(
+        '[[states]]\nprefix = "99"\nkey = "990000000000"\n'
+        'name = { de = "Muster-Land", en = "Sample-State" }\n'
+        '[[states]]\nprefix = "98"\nkey = "980000000000"\n'
+        'name = { de = "Bär-Land", en = "North West" }\n',
+        encoding="utf-8",
+    )
+
+    target = tmp_path / "packages/wahlen/src/wahlen/probe.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    for snippet, expected in (
+        ("muster_land = 1\n", "muster_land"),
+        ('MUSTER_LAND = "x"\n', "MUSTER_LAND"),
+        ("sample_state = 1\n", "sample_state"),
+        ("north_west = 1\n", "north_west"),
+        ("baer_land = 1\n", "baer_land"),
+        ("BÄR_LAND = 1\n", "BÄR_LAND"),
+        ('COUNTY = "Nordstadt"\n', "Nordstadt"),
+    ):
+        target.write_text(snippet, encoding="utf-8")
+        violations = mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths={
+                "packages/wahlen/src/wahlen/data/reference_areas.toml": "state registry"
+            },
+        )
+        assert any("probe.py" in v and expected in v for v in violations), (
+            f"expected {expected!r} violation for {snippet!r}, got {violations}"
+        )
+
+    # Historical counties declared in real instance transcription JSONs are collected dynamically.
+    repo_inst_names, _ = mod._collect_area_names(REPO_ROOT)
+    assert any(name.casefold() == "eutin" for name in repo_inst_names), repo_inst_names
+
+
+def test_area_names_keep_a_hyphenated_place_whole(tmp_path: Path) -> None:
+    """A part of a hyphenated place is an ordinary word and bans nothing by itself."""
+    mod = _load_project_checks()
+    inst = tmp_path / "instances/wiesenbach"
+    (inst / "elections").mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "990770042042"\nname = "Wiesenbach"\nlevel = "municipality"\n'
+        '[[area.localities]]\nslug = "hafen-nord"\nname = "Hafen-Nord"\n',
+        encoding="utf-8",
+    )
+    (inst / "elections/places.toml").write_text(
+        '[[place]]\nslug = "markt-mitte-erlenhain"\nname = "Markt-Mitte und Erlenhain"\n',
+        encoding="utf-8",
+    )
+    probe = tmp_path / "packages/wahlen/src/wahlen/probe.py"
+    probe.parent.mkdir(parents=True)
+
+    def violations(text: str) -> list[str]:
+        probe.write_text(text, encoding="utf-8")
+        found = mod.find_area_name_violations(
+            tmp_path, allowed_exceptions={}, state_subject_paths={}, allowed_wire_tokens={}
+        )
+        return [v for v in found if "probe.py" in v]
+
+    assert violations('OFFICE = "Statistik Nord, Hafen und Markt in der Mitte"\n') == []
+    for name in ("Hafen-Nord", "hafen_nord", "HafenNord", "Markt-Mitte", "Erlenhain"):
+        assert violations(f"# {name}\n"), name
+
+
+def test_area_names_never_read_a_local_env_file(tmp_path: Path) -> None:
+    """A machine's `.env` holds passwords and may name its instance; its example is guarded."""
+    mod = _load_project_checks()
+    inst = tmp_path / "instances/wiesenbach"
+    inst.mkdir(parents=True)
+    (inst / "instance.toml").write_text('[area]\nname = "Wiesenbach"\n', encoding="utf-8")
+    deploy = tmp_path / "deploy/calendar"
+    deploy.mkdir(parents=True)
+    for name in (".env", ".env.example"):
+        (deploy / name).write_text("TERMINE_INSTANCE=instances/wiesenbach\n", encoding="utf-8")
+    found = mod.find_area_name_violations(
+        tmp_path, allowed_exceptions={}, state_subject_paths={}, allowed_wire_tokens={}
+    )
+    assert any("deploy/calendar/.env.example" in v for v in found), found
+    assert not any("deploy/calendar/.env:" in v for v in found), found
+
+
+def test_area_names_stale_state_subject_paths_wire_tokens_and_scoped_state_keys(
+    tmp_path: Path,
+) -> None:
+    """Stale STATE_SUBJECT_DATA_PATHS and wire tokens fail, and state_keys exception is line-scoped."""
+    mod = _load_project_checks()
+    inst = tmp_path / "instances/wiesenbach"
+    inst.mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "990770042042"\nname = "Wiesenbach"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    ref_areas = tmp_path / "packages/wahlen/src/wahlen/data/reference_areas.toml"
+    ref_areas.parent.mkdir(parents=True)
+    ref_areas.write_text(
+        '[[states]]\nprefix = "99"\nkey = "990000000000"\n'
+        'name = { de = "Musterland", en = "Sample State" }\n'
+        '[[states]]\nprefix = "98"\nkey = "980000000000"\n'
+        'name = { de = "Berlin", en = "Berlin" }\n',
+        encoding="utf-8",
+    )
+    no_state = tmp_path / "packages/wahlen/src/wahlen/data/no_state.toml"
+    no_state.write_text('title = "Neutral"\n', encoding="utf-8")
+
+    # Missing file, existing file with no state hit, and unmatched dir prefix must all fail as stale.
+    stale_v = mod.find_area_name_violations(
+        tmp_path,
+        allowed_exceptions={},
+        state_subject_paths={
+            "packages/wahlen/src/wahlen/data/reference_areas.toml": "state registry",
+            "packages/wahlen/src/wahlen/data/gone.toml": "stale missing",
+            "packages/wahlen/src/wahlen/data/no_state.toml": "stale no hit",
+            "packages/wahlen/src/wahlen/data/empty_states/": "stale dir",
+        },
+    )
+    for expected_path in ("gone.toml", "no_state.toml", "empty_states/"):
+        assert any("stale STATE_SUBJECT_DATA_PATHS" in v and expected_path in v for v in stale_v), (
+            f"expected stale STATE_SUBJECT_DATA_PATHS for {expected_path!r}, got {stale_v}"
+        )
+
+    # Wire tokens live in a declared table with reasons and fail when stale.
+    assert "Europe/Berlin" in mod.ALLOWED_AREA_NAME_WIRE_TOKENS
+    assert mod.ALLOWED_AREA_NAME_WIRE_TOKENS["Europe/Berlin"].strip()
+    stale_tok_v = mod.find_area_name_violations(
+        tmp_path,
+        allowed_exceptions={},
+        state_subject_paths={
+            "packages/wahlen/src/wahlen/data/reference_areas.toml": "state registry"
+        },
+        allowed_wire_tokens={"Europe/NoSuchPlace": "stale"},
+    )
+    assert any(
+        "stale ALLOWED_AREA_NAME_WIRE_TOKENS" in v and "Europe/NoSuchPlace" in v
+        for v in stale_tok_v
+    ), stale_tok_v
+
+    # state_keys.py exception is scoped to _FIXED_STATE_PREFIXES wire lines, not the whole file.
+    state_keys_rel = "packages/election_files/src/election_files/state_keys.py"
+    assert (state_keys_rel, "state") not in mod.ALLOWED_AREA_NAME_EXCEPTIONS
+    assert (state_keys_rel, "state-wire-table") in mod.ALLOWED_AREA_NAME_EXCEPTIONS
+    sk = tmp_path / state_keys_rel
+    sk.parent.mkdir(parents=True)
+    sk.write_text(
+        "_FIXED_STATE_PREFIXES: tuple[tuple[str, str], ...] = (\n"
+        '    ("musterland", "990"),\n'
+        ")\n"
+        'OUTSIDE = "Musterland"\n',
+        encoding="utf-8",
+    )
+    sk_v = mod.find_area_name_violations(
+        tmp_path,
+        allowed_exceptions={(state_keys_rel, "state-wire-table"): "wire table"},
+        state_subject_paths={
+            "packages/wahlen/src/wahlen/data/reference_areas.toml": "state registry"
+        },
+    )
+    assert any(state_keys_rel in v and ":4:" in v and "Musterland" in v for v in sk_v), sk_v
+    assert not any(":2:" in v for v in sk_v), sk_v
+
+
+def test_area_names_stage_inputs_cover_all_scanned_files_and_structural_catalogue_text(
+    tmp_path: Path,
+) -> None:
+    """Every file scanned by Area Names matches STAGE_INPUTS, and wrapped TOML strings are caught."""
+    import importlib.util
+
+    mod = _load_project_checks()
+    stamps_spec = importlib.util.spec_from_file_location("stamps", REPO_ROOT / "scripts/stamps.py")
+    assert stamps_spec is not None and stamps_spec.loader is not None
+    stamps_mod = importlib.util.module_from_spec(stamps_spec)
+    stamps_spec.loader.exec_module(stamps_mod)
+
+    tree = stamps_mod.Tree()
+    matched = set(tree.match(mod.STAGE_INPUTS["Area Names"]))
+    scanned = {p.relative_to(REPO_ROOT).as_posix() for p in mod._iter_area_name_files(REPO_ROOT)}
+    missing = sorted(scanned - matched)
+    assert not missing, f"Area Names scans files missing from STAGE_INPUTS: {missing}"
+
+    # Multi-line line-ending backslash and Unicode-escaped TOML strings evade raw line scan
+    # and must still be refused by the structural published-catalogue check.
+    inst = tmp_path / "instances/wiesenbach"
+    inst.mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "990770042042"\nname = "Wiesenbach"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    cat = tmp_path / "packages/wahlen/src/wahlen/data/catalogue/country/elections_federal.toml"
+    cat.parent.mkdir(parents=True)
+    for snippet in (
+        'title = """Wahl in Wiesen\\\nbach"""\n',
+        'title = "Wahl in Wiesen\\u0062ach"\n',
+    ):
+        cat.write_text(snippet, encoding="utf-8")
+        v = mod.find_area_name_violations(tmp_path, allowed_exceptions={}, state_subject_paths={})
+        assert any("published catalogue text" in item and "Wiesenbach" in item for item in v), (
+            f"expected structural catalogue violation for {snippet!r}, got {v}"
+        )
+
+
+def test_internal_directions_refuse_every_forbidden_border_and_closed_module(
+    tmp_path: Path,
+) -> None:
+    """Every forbidden group edge and closed external module in wahlen and termine turns red."""
+    mod = _load_project_checks()
+
+    expected_wahlen_allowed = {
+        "rules": frozenset({"rules"}),
+        "declarations": frozenset({"rules", "declarations"}),
+        "sources": frozenset({"rules", "declarations", "sources"}),
+        "database": frozenset({"rules", "declarations", "sources", "database"}),
+        "commands": frozenset({"rules", "declarations", "sources", "database", "commands"}),
+    }
+    expected_wahlen_closed = {
+        "rules": ("psycopg", "malenter.db", "malenter.load", "malenter.sandbox", "malenter.intake"),
+        "declarations": ("psycopg",),
+        "sources": ("psycopg",),
+        "database": (),
+        "commands": (),
+    }
+    expected_termine_allowed = {
+        "rules": frozenset({"rules"}),
+        "fetch": frozenset({"rules", "fetch"}),
+        "database": frozenset({"rules", "database"}),
+        "publish": frozenset({"rules", "database", "publish"}),
+        "commands": frozenset({"rules", "fetch", "database", "publish", "commands"}),
+    }
+    expected_termine_closed = {
+        "rules": (
+            "psycopg",
+            "httpx",
+            "urllib.request",
+            "http.client",
+            "ftplib",
+            "socket",
+            "ssl",
+            "subprocess",
+            "malenter.db",
+            "malenter.load",
+            "malenter.sandbox",
+            "malenter.intake",
+        ),
+        "fetch": ("psycopg", "ftplib", "malenter.db"),
+        "database": (
+            "httpx",
+            "urllib.request",
+            "http.client",
+            "ftplib",
+            "socket",
+            "ssl",
+            "subprocess",
+            "malenter.sandbox",
+            "malenter.intake",
+        ),
+        "publish": ("malenter.sandbox", "malenter.intake", "subprocess"),
+        "commands": (),
+    }
+
+    for spec, allowed_map, closed_map in (
+        (mod.INTERNAL_DIRECTION_SPECS[0], expected_wahlen_allowed, expected_wahlen_closed),
+        (mod.INTERNAL_DIRECTION_SPECS[1], expected_termine_allowed, expected_termine_closed),
+    ):
+        root = tmp_path / spec.package
+        pkg_dir = _seed_direction_package(root, spec.package, list(spec.module_groups))
+        rep_by_group: dict[str, str] = {}
+        for mod_name, grp in sorted(spec.module_groups.items()):
+            if mod_name not in {"__init__", "__main__"} and grp not in rep_by_group:
+                rep_by_group[grp] = mod_name
+
+        # Every forbidden group -> group edge must fail.
+        for src_grp, src_mod in rep_by_group.items():
+            src_file = pkg_dir / (src_mod.replace(".", "/") + ".py")
+            for dst_grp, dst_mod in rep_by_group.items():
+                if dst_grp in allowed_map[src_grp]:
+                    continue
+                src_file.write_text(f"import {spec.package}.{dst_mod}\n", encoding="utf-8")
+                v = mod.find_internal_direction_violations(root, specs=(spec,))
+                assert any(f"{src_mod}.py" in item and dst_mod in item for item in v), (
+                    f"{spec.package}: expected {src_grp}->{dst_grp} ({src_mod}->{dst_mod}) refusal, got {v}"
+                )
+            src_file.write_text('"""Stub."""\n', encoding="utf-8")
+
+        # Every closed external module for each group must fail.
+        for src_grp, closed_mods in closed_map.items():
+            src_mod = rep_by_group[src_grp]
+            src_file = pkg_dir / (src_mod.replace(".", "/") + ".py")
+            for closed_mod in closed_mods:
+                snippets = [f"import {closed_mod}\n"]
+                if "." in closed_mod:
+                    parent, leaf = closed_mod.rsplit(".", 1)
+                    snippets.append(f"from {parent} import {leaf}\n")
+                for snippet in snippets:
+                    src_file.write_text(snippet, encoding="utf-8")
+                    v = mod.find_internal_direction_violations(root, specs=(spec,))
+                    assert any(f"{src_mod}.py" in item and closed_mod in item for item in v), (
+                        f"{spec.package}: expected {src_grp} refusal for {snippet!r}, got {v}"
+                    )
+            src_file.write_text('"""Stub."""\n', encoding="utf-8")
+
+    # urllib.parse stays open to termine rules and database even though urllib.request is closed.
+    t_root = tmp_path / "termine"
+    t_dir = t_root / "packages/termine/src/termine"
+    for allowed_mod in ("ics.py", "load.py"):
+        (t_dir / allowed_mod).write_text("from urllib.parse import urljoin\n", encoding="utf-8")
+    assert (
+        mod.find_internal_direction_violations(t_root, specs=(mod.INTERNAL_DIRECTION_SPECS[1],))
+        == []
+    )
+
+
+def test_calendar_container_setup_and_round_export_same_resolved_instance(
+    tmp_path: Path,
+) -> None:
+    """calendar-container.sh resolves INSTANCE once and exports TERMINE_INSTANCE for setup and round."""
+    import shutil
+    import subprocess
+
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    shutil.copy2(REPO_ROOT / "scripts/calendar-container.sh", scripts_dir / "calendar-container.sh")
+    shutil.copy2(REPO_ROOT / "scripts/resolve-instance.sh", scripts_dir / "resolve-instance.sh")
+    (tmp_path / "deploy/calendar").mkdir(parents=True)
+    (tmp_path / "deploy/calendar/.env").write_text(
+        "MALENTER_DATABASE_URL=postgres://stub\n", encoding="utf-8"
+    )
+    for name in ("one", "two"):
+        d = tmp_path / "instances" / name
+        d.mkdir(parents=True)
+        (d / "instance.toml").write_text(
+            f'[area]\nars = "990770042001"\nname = "{name.title()}"\nlevel = "municipality"\n',
+            encoding="utf-8",
+        )
+
+    log_file = tmp_path / "podman.log"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    stub_podman = fake_bin / "podman"
+    stub_podman.write_text(
+        f'#!/usr/bin/env bash\nprintf "TERMINE_INSTANCE=%s | %s\\n" "${{TERMINE_INSTANCE:-<unset>}}" "$*" >> "{log_file}"\n',
+        encoding="utf-8",
+    )
+    stub_podman.chmod(0o755)
+
+    env = {"PATH": f"{fake_bin}:/usr/bin:/bin", "INSTANCE": "two"}
+    r_setup = subprocess.run(
+        ["bash", str(scripts_dir / "calendar-container.sh"), "setup"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_setup.returncode == 0, r_setup.stderr
+    r_round = subprocess.run(
+        ["bash", str(scripts_dir / "calendar-container.sh"), "round", "--dry-run"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_round.returncode == 0, r_round.stderr
+
+    lines = log_file.read_text(encoding="utf-8").splitlines()
+    register_lines = [line for line in lines if "malenter.register" in line]
+    round_lines = [line for line in lines if "termine round" in line]
+    assert register_lines, lines
+    assert round_lines, lines
+    assert all(line.startswith("TERMINE_INSTANCE=instances/two |") for line in register_lines), (
+        register_lines
+    )
+    assert all(line.startswith("TERMINE_INSTANCE=instances/two |") for line in round_lines), (
+        round_lines
+    )
+
+
+def test_area_names_matches_camelcase_genitive_and_paths_while_keeping_longer_words(
+    tmp_path: Path,
+) -> None:
+    """Area Names refuses camelCase identifiers, genitives, file/folder names and deploy/ hits while keeping project/longer words allowed."""
+    mod = _load_project_checks()
+    for folder, name in (("wiesenbach", "Wiesenbach"), ("malente", "Malente")):
+        inst = tmp_path / "instances" / folder
+        (inst / "sources").mkdir(parents=True)
+        (inst / "instance.toml").write_text(
+            f'[area]\nars = "990770042042"\nname = "{name}"\nlevel = "municipality"\n',
+            encoding="utf-8",
+        )
+    (tmp_path / "instances/wiesenbach/sources/county.toml").write_text(
+        'publisher = "Kreis Nordmark"\n',
+        encoding="utf-8",
+    )
+    ref_areas = tmp_path / "packages/wahlen/src/wahlen/data/reference_areas.toml"
+    ref_areas.parent.mkdir(parents=True)
+    ref_areas.write_text(
+        '[[states]]\nprefix = "99"\nkey = "990000000000"\n'
+        'name = { de = "Muster-Land", en = "Sample State" }\n'
+        '[[states]]\nprefix = "98"\nkey = "980000000000"\n'
+        'name = { de = "Berlin", en = "Berlin" }\n'
+        '[[states]]\nprefix = "97"\nkey = "970000000000"\n'
+        'name = { de = "Hessen", en = "Hesse" }\n',
+        encoding="utf-8",
+    )
+    state_subject = {
+        "packages/wahlen/src/wahlen/data/reference_areas.toml": "state registry",
+        "packages/wahlen/src/wahlen/data/catalogue/states/": "state catalogue",
+    }
+
+    # Longer words and the project name in every case stay allowed.
+    ok_file = tmp_path / "packages/termine/src/termine/ok.py"
+    ok_file.parent.mkdir(parents=True)
+    ok_file.write_text(
+        'A = "malenter"\n'
+        'B = "Malenter"\n'
+        'C = "MALENTER"\n'
+        "MALENTERConfig = 1\n"
+        "malenterConfig = 1\n"
+        'D = "Wiesenbacher"\n'
+        'E = "hessenweite"\n'
+        'TZ = "Europe/Berlin"\n',
+        encoding="utf-8",
+    )
+    # State-subject data file may carry a state name in its file name and content.
+    state_cat = tmp_path / "packages/wahlen/src/wahlen/data/catalogue/states/99/musterland.toml"
+    state_cat.parent.mkdir(parents=True)
+    state_cat.write_text('title = "Landtagswahl Muster-Land"\n', encoding="utf-8")
+
+    assert (
+        mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths=state_subject,
+        )
+        == []
+    )
+
+    # CamelCase identifiers, genitive -s, and deploy/ content must all be refused.
+    bad_content_cases = [
+        ("web/wahlen/src/lib/bad.ts", "export function loadWiesenbachConfig() {}\n", "Wiesenbach"),
+        ("web/termine/src/lib/bad.ts", "export const wiesenbachFeeds = [];\n", "wiesenbach"),
+        ("packages/wahlen/src/wahlen/bad.py", "class WiesenbachArea:\n    pass\n", "Wiesenbach"),
+        ("web/termine/src/lib/bad.ts", "const musterLand = 1;\n", "musterLand"),
+        ("web/termine/src/lib/bad.ts", "export function getBerlinDateKey() {}\n", "Berlin"),
+        ("web/termine/src/lib/bad.ts", "const berlinDateFmt = 1;\n", "berlin"),
+        ("web/termine/src/lib/bad.ts", "const endBerlin = 1;\n", "Berlin"),
+        ("packages/wahlen/src/wahlen/bad.py", "# Wiesenbachs Haushalt\n", "Wiesenbachs"),
+        ("packages/wahlen/src/wahlen/bad.py", "# Nordmarks Kreistag\n", "Nordmarks"),
+        (
+            "deploy/compose.yml",
+            "TERMINE_INSTANCE: ${TERMINE_INSTANCE:-instances/wiesenbach}\n",
+            "wiesenbach",
+        ),
+    ]
+    for rel_path, content, expected in bad_content_cases:
+        target = tmp_path / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        violations = mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths=state_subject,
+        )
+        assert any(rel_path in v and expected in v for v in violations), (
+            f"expected {expected!r} violation in {rel_path} for {content!r}, got {violations}"
+        )
+        target.unlink()
+
+    # File names and folder names outside instances/, tests and declared state data must fail.
+    bad_path_cases = [
+        (
+            "packages/wahlen/src/wahlen/wiesenbach.py",
+            "packages/wahlen/src/wahlen/wiesenbach.py",
+            "wiesenbach",
+        ),
+        (
+            "packages/wahlen/src/wahlen/wiesenbach_helpers/ok.py",
+            "packages/wahlen/src/wahlen/wiesenbach_helpers",
+            "wiesenbach",
+        ),
+        ("web/termine/src/lib/berlin.ts", "web/termine/src/lib/berlin.ts", "berlin"),
+        (
+            "packages/termine/src/termine/nordmark/ok.py",
+            "packages/termine/src/termine/nordmark",
+            "nordmark",
+        ),
+        (
+            "packages/wahlen/src/wahlen/data/catalogue/states/99/wiesenbach.toml",
+            "packages/wahlen/src/wahlen/data/catalogue/states/99/wiesenbach.toml",
+            "wiesenbach",
+        ),
+    ]
+    for rel_path, expected_path, expected in bad_path_cases:
+        target = tmp_path / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("X = 1\n", encoding="utf-8")
+        violations = mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths=state_subject,
+        )
+        assert any(expected_path in v and expected in v for v in violations), (
+            f"expected path violation {expected!r} for {expected_path}, got {violations}"
+        )
+        target.unlink()
+        if target.parent != tmp_path and not any(target.parent.iterdir()):
+            target.parent.rmdir()
+
+
+def test_calendar_container_instance_precedence_and_env_file_parsing(tmp_path: Path) -> None:
+    """calendar-container.sh follows shell TERMINE_INSTANCE > shell INSTANCE > env-file TERMINE_INSTANCE > sole folder without sourcing .env."""
+    import shutil
+    import subprocess
+
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    shutil.copy2(REPO_ROOT / "scripts/calendar-container.sh", scripts_dir / "calendar-container.sh")
+    shutil.copy2(REPO_ROOT / "scripts/resolve-instance.sh", scripts_dir / "resolve-instance.sh")
+    env_file = tmp_path / "deploy/calendar/.env"
+    env_file.parent.mkdir(parents=True)
+    for name in ("one", "two"):
+        d = tmp_path / "instances" / name
+        d.mkdir(parents=True)
+        (d / "instance.toml").write_text(
+            f'[area]\nars = "990770042001"\nname = "{name.title()}"\nlevel = "municipality"\n',
+            encoding="utf-8",
+        )
+
+    log_file = tmp_path / "podman.log"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    stub_podman = fake_bin / "podman"
+    stub_podman.write_text(
+        f'#!/usr/bin/env bash\nprintf "TERMINE_INSTANCE=%s | %s\\n" "${{TERMINE_INSTANCE:-<unset>}}" "$*" >> "{log_file}"\n',
+        encoding="utf-8",
+    )
+    stub_podman.chmod(0o755)
+
+    def _run_both(extra_env: dict[str, str]) -> tuple[list[str], list[str]]:
+        log_file.write_text("", encoding="utf-8")
+        env = {"PATH": f"{fake_bin}:/usr/bin:/bin", **extra_env}
+        for args in (["setup"], ["round", "--dry-run"]):
+            res = subprocess.run(
+                ["bash", str(scripts_dir / "calendar-container.sh"), *args],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert res.returncode == 0, f"{args}: {res.stderr}"
+        lines = log_file.read_text(encoding="utf-8").splitlines()
+        return (
+            [line for line in lines if "malenter.register" in line],
+            [line for line in lines if "termine round" in line],
+        )
+
+    canary = tmp_path / "sourced_canary"
+    # 1. Env file TERMINE_INSTANCE works with two instances, handles quotes and later-line-wins, and is never sourced.
+    env_file.write_text(
+        f"MALENTER_DATABASE_URL=postgres://stub\n"
+        f"DANGER=$(touch '{canary}')\n"
+        'TERMINE_INSTANCE="instances/one"\n'
+        "TERMINE_INSTANCE='instances/two'\n",
+        encoding="utf-8",
+    )
+    reg, rnd = _run_both({})
+    assert not canary.exists(), "env file must never be sourced"
+    assert all(line.startswith("TERMINE_INSTANCE=instances/two |") for line in reg), reg
+    assert all(line.startswith("TERMINE_INSTANCE=instances/two |") for line in rnd), rnd
+
+    # 2. Shell INSTANCE beats env-file TERMINE_INSTANCE.
+    reg, rnd = _run_both({"INSTANCE": "one"})
+    assert all(line.startswith("TERMINE_INSTANCE=instances/one |") for line in reg), reg
+    assert all(line.startswith("TERMINE_INSTANCE=instances/one |") for line in rnd), rnd
+
+    # 3. Shell TERMINE_INSTANCE beats shell INSTANCE and env-file TERMINE_INSTANCE.
+    reg, rnd = _run_both({"TERMINE_INSTANCE": "instances/two", "INSTANCE": "one"})
+    assert all(line.startswith("TERMINE_INSTANCE=instances/two |") for line in reg), reg
+    assert all(line.startswith("TERMINE_INSTANCE=instances/two |") for line in rnd), rnd
+
+    # 4. Double-quoted value in env file with trailing comment and without shell vars.
+    env_file.write_text(
+        'MALENTER_DATABASE_URL=postgres://stub\nTERMINE_INSTANCE="instances/one" # host default\n',
+        encoding="utf-8",
+    )
+    reg, rnd = _run_both({})
+    assert all(line.startswith("TERMINE_INSTANCE=instances/one |") for line in reg), reg
+    assert all(line.startswith("TERMINE_INSTANCE=instances/one |") for line in rnd), rnd
+
+
+def test_deploy_compose_passes_empty_termine_instance_without_municipality() -> None:
+    """deploy/compose.yml passes TERMINE_INSTANCE empty (not :?, not a municipality) and Area Names scans deploy/."""
+    mod = _load_project_checks()
+    compose = (REPO_ROOT / "deploy/compose.yml").read_text(encoding="utf-8")
+    assert "TERMINE_INSTANCE: ${TERMINE_INSTANCE:-}" in compose
+    assert "TERMINE_INSTANCE: ${TERMINE_INSTANCE:?" not in compose
+    assert "instances/malente" not in compose
+    assert "deploy/**" in mod.STAGE_INPUTS["Area Names"]
+
+
+def test_internal_directions_rules_workspace_allowlist_and_extra_http_clients(
+    tmp_path: Path,
+) -> None:
+    """rules allowlists workspace modules (refusing unlisted and stale entries) and termine closes requests/urllib3."""
+    mod = _load_project_checks()
+    assert hasattr(mod, "WAHLEN_ALLOWED_WORKSPACE_MODULES")
+    assert hasattr(mod, "TERMINE_ALLOWED_WORKSPACE_MODULES")
+    assert mod.find_internal_direction_violations(REPO_ROOT) == []
+
+    # wahlen rules: unlisted workspace modules (malenter neighbours, election_files.zip_io) fail.
+    w_spec = mod.INTERNAL_DIRECTION_SPECS[0]
+    w_root = tmp_path / "wahlen"
+    w_dir = _seed_direction_package(w_root, "wahlen", list(w_spec.module_groups))
+    for snippet, expected in (
+        ("import malenter.release\n", "malenter.release"),
+        ("import malenter.areas\n", "malenter.areas"),
+        ("import malenter.export\n", "malenter.export"),
+        ("import malenter.register\n", "malenter.register"),
+        ("import malenter.organisations\n", "malenter.organisations"),
+        ("import malenter.pipeline\n", "malenter.pipeline"),
+        ("from election_files.zip_io import read_zip_member\n", "election_files.zip_io"),
+        ("from election_files import zip_io\n", "election_files.zip_io"),
+    ):
+        (w_dir / "answers.py").write_text(snippet, encoding="utf-8")
+        v = mod.find_internal_direction_violations(w_root, specs=(w_spec,))
+        assert any("answers.py" in item and expected in item for item in v), (
+            f"wahlen rules must refuse {snippet!r}, got {v}"
+        )
+    (w_dir / "answers.py").write_text('"""Stub."""\n', encoding="utf-8")
+
+    # Stale workspace allowlist entry in rules fails.
+    stale_w_spec = mod.PackageDirectionSpec(
+        package=w_spec.package,
+        module_groups=w_spec.module_groups,
+        allowed_group_imports=w_spec.allowed_group_imports,
+        closed_external_modules=w_spec.closed_external_modules,
+        closed_reader_packages=w_spec.closed_reader_packages,
+        allowed_exceptions=w_spec.allowed_exceptions,
+        allowed_workspace_modules={"rules": frozenset({"malenter.release"})},
+    )
+    v_stale = mod.find_internal_direction_violations(w_root, specs=(stale_w_spec,))
+    assert any(
+        "stale allowed workspace module" in item and "malenter.release" in item for item in v_stale
+    ), v_stale
+
+    # termine rules & database: unlisted workspace modules and requests/urllib3 fail.
+    t_spec = mod.INTERNAL_DIRECTION_SPECS[1]
+    t_root = tmp_path / "termine"
+    t_dir = _seed_direction_package(t_root, "termine", list(t_spec.module_groups))
+    for target_name, snippet, expected in (
+        ("ics.py", "import malenter.release\n", "malenter.release"),
+        ("ics.py", "import malenter.pipeline\n", "malenter.pipeline"),
+        ("ics.py", "import event_feeds.ical\n", "event_feeds.ical"),
+        ("ics.py", "import requests\n", "requests"),
+        ("ics.py", "import urllib3\n", "urllib3"),
+        ("load.py", "import requests\n", "requests"),
+        ("load.py", "import urllib3\n", "urllib3"),
+    ):
+        (t_dir / target_name).write_text(snippet, encoding="utf-8")
+        v = mod.find_internal_direction_violations(t_root, specs=(t_spec,))
+        assert any(target_name in item and expected in item for item in v), (
+            f"termine {target_name} must refuse {snippet!r}, got {v}"
+        )
+        (t_dir / target_name).write_text('"""Stub."""\n', encoding="utf-8")
+
+
+def test_schedule_forms_keeps_base_word_boundary_and_declares_instance_toml_input(
+    tmp_path: Path,
+) -> None:
+    """Schedule Forms lists instances/*/instance.toml in STAGE_INPUTS and preserves base \\b matching without ASCII widening."""
+    import importlib.util
+
+    mod = _load_project_checks()
+    stamps_spec = importlib.util.spec_from_file_location("stamps", REPO_ROOT / "scripts/stamps.py")
+    assert stamps_spec is not None and stamps_spec.loader is not None
+    stamps_mod = importlib.util.module_from_spec(stamps_spec)
+    stamps_spec.loader.exec_module(stamps_mod)
+
+    tree = stamps_mod.Tree()
+    sched_matched = set(tree.match(mod.STAGE_INPUTS["Schedule Forms"]))
+    instance_tomls = sorted(
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in (REPO_ROOT / "instances").glob("*/instance.toml")
+    )
+    assert instance_tomls
+    for inst_toml in instance_tomls:
+        assert inst_toml in sched_matched, (
+            f"Schedule Forms STAGE_INPUTS missing {inst_toml!r}: {mod.STAGE_INPUTS['Schedule Forms']}"
+        )
+
+    for folder, name in (("malente", "Malente"), ("gruenau", "Grünau")):
+        inst = tmp_path / "instances" / folder
+        inst.mkdir(parents=True)
+        (inst / "instance.toml").write_text(
+            f'[area]\nars = "990770042042"\nname = "{name}"\nlevel = "municipality"\n',
+            encoding="utf-8",
+        )
+    sched = tmp_path / "packages/budget_pdf/src/budget_pdf/schedules.py"
+    sched.parent.mkdir(parents=True)
+    # Underscore-joined names and ASCII umlaut spellings stay allowed as at base (\b only, no ASCII variants).
+    sched.write_text(
+        'A = "x_malente"\nB = "malente_2024"\nC = "gruenau"\n',
+        encoding="utf-8",
+    )
+    assert mod.find_schedule_form_violations(tmp_path, allowed_exceptions={}) == []
+
+    # Exact whole-word municipality names from instance.toml are still refused.
+    for bad_line, expected in (
+        ('BAD = "Gemeinde Malente"\n', "Malente"),
+        ('BAD = "Grünau"\n', "Grünau"),
+    ):
+        sched.write_text(bad_line, encoding="utf-8")
+        v = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
+        assert any("schedules.py" in item and expected in item for item in v), (
+            f"expected {expected!r} schedule violation for {bad_line!r}, got {v}"
+        )

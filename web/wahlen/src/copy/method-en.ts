@@ -16,7 +16,7 @@ export const methodEn: MethodCopy = {
 			"Every file read is archived unchanged with its SHA-256 checksum, never redistributed here. Below every result a direct link leads to the source – to the publisher's own address or, where no current official file is online, to the archived copy or transcription of the printed report.",
 		],
 		publishersLead: "Publishers in this release:",
-		linkDataLabel: "All files and sources on “Sources and data”",
+		linkDataLabel: "All files and sources on “Data and sources”",
 		linkElectionLabel: "Example source citations on {title}",
 	},
 	checks: {
@@ -68,11 +68,14 @@ export const methodEn: MethodCopy = {
 		pooledTurnout:
 			"Postal voters remain on their village's electoral roll (entitled voters) while their ballots are counted in a postal district. Computing an overall turnout for that village would therefore be artificially too low. Instead, we show the ballot-box share and the share of entitled voters issued a polling card.",
 		pooledYardstick:
-			"Because postal voters often vote differently from ballot-box voters, a place's ballot-box result is only ever shown beside the municipality's ballot-box yardstick – never beside the municipality total including post.",
+			"Because postal voters often vote differently from ballot-box voters, a place's ballot-box result is only ever shown beside the municipality's ballot-box yardstick – never beside the municipality total including post. Where a page counts all votes (polling station and post together), it stays silent instead of repeating a notice; a notice appears only where postal votes are missing or counted separately. Every comparison line on the portal compares areas on the same counting basis.",
 		noPooledParagraph:
-			"In this release postal ballots are counted inside the polling districts or reported in the overall total; every figure states its counting basis.",
+			"In this release postal ballots are counted inside the polling districts or reported in the overall total. Where a page counts all votes, it does not say so each time; a notice appears only where something else is counted.",
 		withheldParagraph:
 			"When a source omits postal votes or does not state whether they are included, overall turnout is withheld.",
+		postalSharesHeading: "Postal-vote share across the municipality over time",
+		postalSharesLead:
+			"Share of entitled voters with a polling card across {municipality} – the higher this share, the further polling-station figures diverge from the overall total:",
 		linkTurnoutLabel: "Turnout and polling-card share over the years",
 		linkBallotBoxLabel: "Ballot-box result, yardstick, and postal votes on {title}",
 		linkWithheldLabel: "Election with withheld overall turnout: {title}",
@@ -81,7 +84,7 @@ export const methodEn: MethodCopy = {
 		id: "comparisons",
 		heading: "What is compared – and what never",
 		paragraphs: [
-			"Changes in percentage points and votes are shown only between two elections of the same kind, on the same counting basis, and across comparable place boundaries. A federal election is never joined by a line to a municipal one, and a figure whose postal basis is unknown is never compared – not even with another unknown.",
+			"Changes in percentage points and votes are shown only between two elections of the same kind, on the same counting basis, and across comparable place boundaries. A federal election is never joined by a line to a municipal one, and a figure whose postal basis is unknown is never compared – not even with another unknown. Where the municipality is counted without postal votes while a larger reference area includes them, the reference area's official shares stand beside the result with a notice, never as a percentage-point difference.",
 			"Changes are always the exact difference between two official results (gains and losses). We do not publish estimated voter transitions between individual parties: the ballot is secret, and a small number of polling districts cannot support a reliable estimate.",
 			"All options are ordered strictly by votes in that election; options below 5.0%, as well as residual summary groups already grouped in the official file, fold under “Other” by one uniform rule and open with a single click. The name printed on the ballot stays as published; lines over the years follow a documented party identity.",
 		],
@@ -98,7 +101,7 @@ export const methodEn: MethodCopy = {
 			"Where the official file states vote counts, bars and tables show them beside the share – in a small village a handful of votes moves a whole percentage point. Lines over time show shares only; the counts are in the table below the chart.",
 		],
 		linkElectionLabel: "Shares, vote counts, and Other on {title}",
-		linkDataLabel: "Exact integer counts in the open files on “Sources and data”",
+		linkDataLabel: "Exact integer counts in the open files on “Data and sources”",
 	},
 	missing: {
 		id: "missing",
@@ -111,8 +114,7 @@ export const methodEn: MethodCopy = {
 		gapsCountNone: "No open data gaps are currently recorded for the published period.",
 		unresolvedLine: "For {count} elections, district figures exist but cannot be assigned unambiguously to places.",
 		unresolvedOne: "For 1 election, district figures exist but cannot be assigned unambiguously to places.",
-		linkGapsLabel: "All named gaps under “All elections”",
-		linkUnresolvedLabel: "Elections without place assignment under “Places”",
+		linkGapsLabel: "All named gaps under “Elections”",
 		linkDirectVotesLabel: "Direct votes and unknown outcomes under “Direct votes”",
 	},
 	independent: {

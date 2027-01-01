@@ -5,6 +5,7 @@ order = 50
 
 [source]
 require_year = false
+sources_provider = "wahlen.pipeline_sources:collect_wahlen_pipeline_sources"
 
 [commands.load]
 module = "wahlen"
@@ -36,8 +37,15 @@ note_args = ["--note", "{note}"]
 
 # sources.csv carries load_version (resets to 1 on an empty-database rebuild)
 # and dates.csv omits elections due by the release date (depends on the day),
-# so both are excluded from byte-for-byte rebuild comparison; all other ten CSVs
-# are compared strictly.
+# so both are excluded from byte-for-byte rebuild comparison; all other core CSVs
+# are compared strictly. `when_in_baseline` adds comparison whenever the file is
+# present in the baseline release: the two older reference files
+# (reference_turnout.csv, references.csv) and the nine CSVs added by migration
+# 0046. Because migration 0046 appended trailing columns to elections.csv,
+# seats.csv, gaps.csv and reference_turnout.csv (and added agreeing
+# second-source rows to seats.csv), the first `--compare` against a pre-0046
+# baseline reports DIFFERS on those four files and exits 1 once until a
+# post-0046 baseline exists.
 [compare]
 required = [
   "elections.csv",
@@ -50,6 +58,19 @@ required = [
   "gaps.csv",
   "council.csv",
   "checks.csv",
+]
+when_in_baseline = [
+  "reference_turnout.csv",
+  "references.csv",
+  "direct_votes.csv",
+  "direct_vote_options.csv",
+  "direct_vote_results.csv",
+  "direct_vote_counts.csv",
+  "direct_vote_rules.csv",
+  "council_earlier.csv",
+  "council_changes.csv",
+  "council_elsewhere.csv",
+  "election_notes.csv",
 ]
 
 [[test_archives]]
@@ -86,3 +107,13 @@ fixture = "malente_archive"
 env = "ELECTION_FILES_GERDA_ARCHIVE"
 archive_keys = ["gerda"]
 fixture = "gerda_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_STATISTISCHE_BIBLIOTHEK_ARCHIVE"
+archive_keys = ["statistische_bibliothek"]
+fixture = "statistische_bibliothek_archive"
+
+[[test_archives]]
+env = "ELECTION_FILES_BUNDESWAHLLEITERIN_LAENDER_ARCHIVE"
+archive_keys = ["bundeswahlleiterin_laender"]
+fixture = "bundeswahlleiterin_laender_archive"

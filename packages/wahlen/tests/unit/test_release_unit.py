@@ -38,24 +38,12 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 SPEC_TABLES_DIR = REPO_ROOT / "spec" / "tables"
 
 EXPECTED_DATA_FILES = frozenset(
-    {
-        "elections.csv",
-        "options.csv",
-        "places.csv",
-        "units.csv",
-        "turnout.csv",
-        "turnout.parquet",
-        "votes.csv",
-        "votes.parquet",
-        "seats.csv",
-        "gaps.csv",
-        "dates.csv",
-        "council.csv",
-        "sources.csv",
-        "checks.csv",
-        "reference_turnout.csv",
-        "references.csv",
-    }
+    {"elections.csv", "options.csv", "places.csv", "units.csv", "turnout.csv", "turnout.parquet"}
+    | {"votes.csv", "votes.parquet", "seats.csv", "gaps.csv", "dates.csv", "council.csv"}
+    | {"sources.csv", "checks.csv", "reference_turnout.csv", "references.csv", "direct_votes.csv"}
+    | {"direct_vote_options.csv", "direct_vote_results.csv", "direct_vote_counts.csv"}
+    | {"direct_vote_rules.csv", "council_earlier.csv", "council_changes.csv"}
+    | {"council_elsewhere.csv", "election_notes.csv"}
 )
 EXPECTED_TOP_FILES = EXPECTED_DATA_FILES | {"LICENSE.txt", "datapackage.json", "manifest.json"}
 
@@ -202,7 +190,7 @@ def _load_full_musterhausen(bundle: Any, conn: Any) -> tuple[Any, tuple[Any, ...
     ).replace('licence = "DL-DE-BY-2.0"\n', "", 1)
     assert updated != raw_sources
     sources_toml.write_text(updated, encoding="utf-8")
-    cfg = load_elections_instance(bundle.instance_dir)
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
     conn.register_dataset("wahlen", "CC-BY-4.0")
 
     bund_toml = bundle.instance_dir / "sources" / "wahlen_bund_test.toml"
@@ -261,6 +249,16 @@ def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
+def _rel(conn: Any, bundle: Any, out: Path, **kw: Any) -> Any:
+    return release(
+        conn,
+        load_instance(bundle.instance_dir),
+        out_dir=out,
+        catalogue_dir=bundle.catalogue_dir,
+        **kw,
+    )
+
+
 def test_release_full_folder_contract_parquet_sums_and_api_parity(
     tmp_path: Path,
     invented_municipality: Any,
@@ -268,15 +266,14 @@ def test_release_full_folder_contract_parquet_sums_and_api_parity(
     """Req. 1-4, 6-8: full invented municipality release matches contract, Parquet, sums and freeze."""
     conn = FakeWahlenReleaseConn()
     cfg, combined_inputs = _load_full_musterhausen(invented_municipality, conn)
-    inst = load_instance(invented_municipality.instance_dir)
     out_root = tmp_path / "releases"
     rel_at = datetime(2026, 12, 26, 10, 30, 0, tzinfo=UTC)
 
-    res = release(
+    res = _rel(
         conn,
-        inst,
+        invented_municipality,
+        out_root,
         released_by="test-operator",
-        out_dir=out_root,
         note="Initial test release",
         released_at=rel_at,
     )
@@ -426,11 +423,10 @@ def test_second_release_leaves_first_untouched(
     """Req. 2 & 8: a second release writes .2 beside .1 without touching .1 in DB or on disk."""
     conn = FakeWahlenReleaseConn()
     _load_full_musterhausen(invented_municipality, conn)
-    inst = load_instance(invented_municipality.instance_dir)
     out_root = tmp_path / "releases"
     ts = datetime(2026, 12, 26, 12, 0, 0, tzinfo=UTC)
 
-    r1 = release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+    r1 = _rel(conn, invented_municipality, out_root, released_by="op", released_at=ts)
     assert r1.label == "2026-12-26.1"
     assert r1.out_dir is not None
     r1_snapshot = {
@@ -440,7 +436,9 @@ def test_second_release_leaves_first_untouched(
     }
     r1_db_votes = [row for row in conn.pub_tables["wahlen_vote"] if row[0] == r1.release_id]
 
-    r2 = release(conn, inst, released_by="op", out_dir=out_root, released_at=ts, note="Second run")
+    r2 = _rel(
+        conn, invented_municipality, out_root, released_by="op", released_at=ts, note="Second run"
+    )
     assert r2.label == "2026-12-26.2"
     assert r2.release_id != r1.release_id
     assert r2.out_dir == out_root / "wahlen" / "2026-12-26.2"
@@ -465,7 +463,6 @@ def test_broken_releases_leave_nothing_in_db_or_on_disk(
     """Req. 2 & 8: unaccepted failed check, bad council.toml or existing dir rolls back cleanly."""
     conn = FakeWahlenReleaseConn()
     _load_full_musterhausen(invented_municipality, conn)
-    inst = load_instance(invented_municipality.instance_dir)
     out_root = tmp_path / "releases"
     ts = datetime(2026, 12, 26, 12, 0, 0, tzinfo=UTC)
 
@@ -477,7 +474,7 @@ def test_broken_releases_leave_nothing_in_db_or_on_disk(
     conn.checks[any_key]["accepted"] = False
     conn.checks[any_key]["accepted_reason"] = None
     with pytest.raises(ReleaseError, match="unaccepted failed check"):
-        release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        _rel(conn, invented_municipality, out_root, released_by="op", released_at=ts)
     assert conn.core_releases == []
     assert conn.pub_releases == {}
     assert conn.pub_tables == {}
@@ -501,7 +498,7 @@ def test_broken_releases_leave_nothing_in_db_or_on_disk(
     assert drop_block in broken_council
     council_path.write_text(broken_council.replace(drop_block, ""), encoding="utf-8")
     with pytest.raises(ReleaseError):
-        release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        _rel(conn, invented_municipality, out_root, released_by="op", released_at=ts)
     assert conn.core_releases == []
     assert conn.pub_releases == {}
     assert conn.pub_tables == {}
@@ -514,7 +511,7 @@ def test_broken_releases_leave_nothing_in_db_or_on_disk(
     sentinel = collision / "keep.txt"
     sentinel.write_text("existing", encoding="utf-8")
     with pytest.raises(ReleaseError, match="already exists"):
-        release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        _rel(conn, invented_municipality, out_root, released_by="op", released_at=ts)
     assert conn.core_releases == []
     assert conn.pub_tables == {}
     assert sentinel.read_text(encoding="utf-8") == "existing"
@@ -547,6 +544,8 @@ def test_cli_release_runs_and_prints_pipeline_label(
             "release",
             "--instance",
             str(invented_municipality.instance_dir),
+            "--catalogue",
+            str(invented_municipality.catalogue_dir),
             "--out",
             str(out_root),
             "--released-by",
@@ -571,19 +570,18 @@ def test_release_preserves_null_vs_zero_and_printed_share_and_checks_registratio
     """Req. 1, 7: empty cell != 0 in CSV and Parquet; unregistered dataset refuses cleanly."""
     conn = FakeWahlenReleaseConn()
     _load_full_musterhausen(invented_municipality, conn)
-    inst = load_instance(invented_municipality.instance_dir)
     out_root = tmp_path / "releases"
     ts = datetime(2026, 12, 26, 15, 0, 0, tzinfo=UTC)
 
     # Unregistered dataset fails cleanly and leaves no folder.
     conn.datasets.clear()
     with pytest.raises(ReleaseError, match="not registered"):
-        release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        _rel(conn, invented_municipality, out_root, released_by="op", released_at=ts)
     assert not (out_root / "wahlen").exists()
     conn.register_dataset("wahlen", "CC-BY-4.0")
 
     # Verify both votes=0 and NULL entitled/printed_share survive CSV + Parquet unchanged.
-    res = release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+    res = _rel(conn, invented_municipality, out_root, released_by="op", released_at=ts)
     assert res.out_dir is not None
     votes_df = pl.read_parquet(res.out_dir / "votes.parquet")
     turnout_df = pl.read_parquet(res.out_dir / "turnout.parquet")

@@ -13,8 +13,8 @@ import type { CalendarDate, DateList, EventText, Tag } from "./api/types.ts";
 import {
 	compareDatesWithinDay,
 	fetchValidDateList,
-	getBerlinDateKey,
 	getEffectiveEndOn,
+	getLocalDateKey,
 	safeHttpUrl,
 	urlHost,
 } from "./calendar-logic.ts";
@@ -167,7 +167,7 @@ function renderResolvedEvent(
 ): void {
 	const t = copy[locale];
 	const primary = occurrences[0];
-	const todayKey = getBerlinDateKey(new Date());
+	const todayKey = getLocalDateKey(new Date());
 	const referenceYear = Number.parseInt(todayKey.slice(0, 4), 10);
 	const isOver = occurrences.every((d) => getEffectiveEndOn(d) < todayKey);
 	const allCancelled = occurrences.every((d) => d.status === "cancelled");

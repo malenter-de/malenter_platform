@@ -263,6 +263,7 @@ def test_r3_l7_convert_unit_reads_split_turnout_fields_directly() -> None:
 def test_r3_l8_invented_real_zip_file_to_db_freeze_equals_file_freeze(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     fake_wahlen_conn_factory: Any,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -347,6 +348,7 @@ role = "primary"
         source_id="wahlen_ni",
         file_path=zip_path,
         fetched_at="2026-12-25",
+        catalogue_dir=empty_catalogue,
     )
     assert res.action == "inserted"
 
@@ -358,10 +360,152 @@ role = "primary"
         out_files,
         release_label="2026-12-25.1",
         released_at="2026-12-25T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     d_paths = freeze_from_db(
-        conn, inst, out_db, release_label="2026-12-25.1", released_at="2026-12-25T00:00:00Z"
+        conn,
+        inst,
+        out_db,
+        release_label="2026-12-25.1",
+        released_at="2026-12-25T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     assert [p.relative_to(out_files) for p in f_paths] == [p.relative_to(out_db) for p in d_paths]
     for fp, dp in zip(f_paths, d_paths, strict=True):
         assert fp.read_bytes() == dp.read_bytes(), str(fp.relative_to(out_files))
+
+
+def test_freeze_instance_and_freeze_from_db_share_output_writer_and_coming_notice(
+    tmp_path: Path,
+    helpers: Any,
+    empty_catalogue: Path,
+    fake_wahlen_conn_factory: Any,
+    sandbox_worker_if_no_bwrap: None,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """File freeze and DB freeze share one freeze_prepared_data writer and emit identical files and stderr notices."""
+    import wahlen.db_read as db_read_mod
+    import wahlen.freeze as freeze_mod
+
+    _ = sandbox_worker_if_no_bwrap
+    ni_ars = helpers.invented_ars
+    arch_dir = tmp_path / "arch"
+    zip_path = arch_dir / "bundestag-2025" / "btw25_wbz.zip"
+    csv_text = (
+        "Wahlkreis;Land;Regierungsbezirk;Kreis;Verbandsgemeinde;Gemeinde;"
+        "Wahlbezirk;Bezirksart;"
+        "Wahlberechtigte (A);Wahlberechtigte ohne Sperrvermerk (A1);"
+        "Wahlberechtigte mit Sperrvermerk (A2);Wahlberechtigte nach § 25 Abs. 2 BWO (A3);"
+        "Wählende (B);Wählende mit Wahlschein (B1);"
+        "Ungültige - Erststimmen;Gültige - Erststimmen;CDU - Erststimmen;SPD - Erststimmen;"
+        "Ungültige - Zweitstimmen;Gültige - Zweitstimmen;CDU - Zweitstimmen;SPD - Zweitstimmen\n"
+        "53;03;1;59;0016;016;001;0;200;160;40;0;120;5;1;119;60;59;2;118;65;53\n"
+        "53;03;1;59;0016;016;901;5;0;0;0;0;65;65;1;64;32;32;1;64;34;30\n"
+    )
+    sha = helpers.write_federal_zip(
+        zip_path, csv_member="btw25_wbz_ergebnisse.csv", csv_text=csv_text
+    )
+
+    inst = tmp_path / "instances" / "ni_coming"
+    (inst / "elections").mkdir(parents=True)
+    (inst / "sources").mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        f'state = "NI"\n[area]\nars = "{ni_ars}"\nname = "Musterhausen"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    (inst / "sources" / "wahlen_ni.toml").write_text(
+        'id = "wahlen_ni"\ndataset = "wahlen"\ntitle = "Bund NI"\n'
+        'publisher = "Die Bundeswahlleiterin"\naddress = "https://example.invalid/ni"\n'
+        '[load]\narchive = "ni"\norder = 100\n',
+        encoding="utf-8",
+    )
+    (inst / "elections" / "places.toml").write_text(
+        '[[place]]\nslug = "norddorf"\nname = "Norddorf"\n'
+        '[[place.units]]\nelections = { from = 2020-01-01 }\nnumbers = ["001"]\n'
+        'evidence = { de = "Register.", en = "Register." }\n',
+        encoding="utf-8",
+    )
+    (inst / "elections" / "sources.toml").write_text(
+        f"""
+[[election]]
+slug = "bundestagswahl-2025"
+kind = "federal"
+date = 2025-02-23
+round = 1
+title = {{ de = "Bundestagswahl 2025", en = "Federal election 2025" }}
+
+[[election.source]]
+id = "ni-btw-2025"
+archive = "ni"
+format = "federal_zip"
+file = "bundestag-2025/btw25_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "BTW 2025 NI"
+official_url = "https://example.invalid/btw25_wbz.zip"
+sha256 = "{sha}"
+retrieved_on = 2026-12-25
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "primary"
+""".strip()
+        + "\n",
+        encoding="utf-8",
+    )
+    (inst / "elections" / "checks.toml").write_text(
+        '[[accepted]]\nelection = "bundestagswahl-2025"\ncheck = "reference_official_total"\n'
+        'reason = { de = "Synthetisches Testarchiv ohne bundesweite Bezirke.", '
+        'en = "Synthetic test archive without nationwide districts." }\n',
+        encoding="utf-8",
+    )
+    (inst / "elections" / "coming.toml").write_text(
+        '[[coming]]\nkind = "mayor"\ncertainty = "fixed"\ndate = 2026-06-14\n'
+        'title = { de = "Vergangene Wahl", en = "Past election" }\n'
+        'when = { de = "Sonntag, 14. Juni 2026", en = "Sunday, 14 June 2026" }\n'
+        'source_url = "https://example.invalid/coming"\nchecked_on = 2026-01-10\n\n'
+        '[[coming]]\nkind = "state"\ncertainty = "fixed"\ndate = 2027-04-18\n'
+        'title = { de = "Landtagswahl", en = "State election" }\n'
+        'when = { de = "Sonntag, 18. April 2027", en = "Sunday, 18 April 2027" }\n'
+        'source_url = "https://example.invalid/coming"\nchecked_on = 2026-12-25\n',
+        encoding="utf-8",
+    )
+
+    conn = fake_wahlen_conn_factory()
+    res = load_election_file(
+        conn,
+        instance_dir=inst,
+        source_id="wahlen_ni",
+        file_path=zip_path,
+        fetched_at="2026-12-25",
+        catalogue_dir=empty_catalogue,
+    )
+    assert res.action == "inserted"
+
+    out_files = tmp_path / "out_files"
+    out_db = tmp_path / "out_db"
+    capsys.readouterr()
+    f_paths = freeze_instance(
+        inst,
+        {"ni": arch_dir},
+        out_files,
+        release_label="2026-12-25.1",
+        released_at="2026-12-25T00:00:00Z",
+        catalogue_dir=empty_catalogue,
+    )
+    stderr_files = capsys.readouterr().err
+
+    d_paths = freeze_from_db(
+        conn,
+        inst,
+        out_db,
+        release_label="2026-12-25.1",
+        released_at="2026-12-25T00:00:00Z",
+        catalogue_dir=empty_catalogue,
+    )
+    stderr_db = capsys.readouterr().err
+
+    assert [p.relative_to(out_files) for p in f_paths] == [p.relative_to(out_db) for p in d_paths]
+    for fp, dp in zip(f_paths, d_paths, strict=True):
+        assert fp.read_bytes() == dp.read_bytes(), str(fp.relative_to(out_files))
+    assert stderr_files.strip(), "expected omitted-coming notice on stderr"
+    assert stderr_db == stderr_files
+    assert getattr(db_read_mod, "freeze_prepared_data", None) is freeze_mod.freeze_prepared_data

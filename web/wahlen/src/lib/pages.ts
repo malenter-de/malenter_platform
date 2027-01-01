@@ -12,14 +12,13 @@ import type {
 	ElectionDetail,
 	ElectionKind,
 	History,
-	PartySeries,
 	PlaceDetail,
 	PlaceList,
 	TurnoutHistory,
 } from "./api/client.ts";
 import { formatIsoDate } from "./format.ts";
 import {
-	activeElectionKinds,
+	askAiPath,
 	contestDisplayLabel,
 	councilPath,
 	dataPath,
@@ -31,7 +30,6 @@ import {
 	electionsPath,
 	glossaryPath,
 	historyPath,
-	historyYearToken,
 	homePath,
 	isReferendumKind,
 	methodPath,
@@ -53,13 +51,11 @@ export interface PageDefinition {
 	readonly paths: Readonly<Record<Locale, string>>;
 	readonly titles: Readonly<Record<Locale, string | undefined>>;
 	readonly descriptions: Readonly<Record<Locale, string>>;
-	readonly filterKind?: ElectionKind;
 	readonly electionSlug?: string;
 	readonly placeSlug?: string;
 	readonly seriesKind?: ElectionKind;
 	readonly contestKind?: ContestResult["kind"];
 	readonly contestIndex?: number;
-	readonly selectedElectionSlug?: string;
 }
 
 export interface BuildPageListExtras {
@@ -109,24 +105,6 @@ export function buildPageList(
 			},
 		},
 	];
-
-	for (const kind of activeElectionKinds(catalogue)) {
-		pages.push({
-			id: `elections:${kind}`,
-			view: "elections",
-			navKey: "elections",
-			filterKind: kind,
-			paths: { de: electionsPath("de", kind), en: electionsPath("en", kind) },
-			titles: {
-				de: fill(copy.de.elections.headingKind, { kind: copy.de.kinds[kind], municipality }),
-				en: fill(copy.en.elections.headingKind, { kind: copy.en.kinds[kind], municipality }),
-			},
-			descriptions: {
-				de: fill(copy.de.meta.electionsKindDescription, { kind: copy.de.kinds[kind], municipality }),
-				en: fill(copy.en.meta.electionsKindDescription, { kind: copy.en.kinds[kind], municipality }),
-			},
-		});
-	}
 
 	const describeElection = (
 		locale: Locale,
@@ -295,7 +273,7 @@ export function buildPageList(
 			pages.push({
 				id: `history:${kind}`,
 				view: "history",
-				navKey: "elections",
+				navKey: "history",
 				seriesKind: kind,
 				contestKind: leadingContest,
 				paths: { de: historyPath("de", kind), en: historyPath("en", kind) },
@@ -309,52 +287,11 @@ export function buildPageList(
 				},
 			});
 
-			const pushYearPages = (contest: PartySeries["contest"] | undefined, isLeading: boolean) => {
-				if (!contest) return;
-				const hasUnfolded = history.series.some((s) => s.contest === contest && !s.folded);
-				if (!hasUnfolded || history.turnout.points.length <= 1) return;
-				for (const pt of history.turnout.points.slice(0, -1)) {
-					const yearToken = historyYearToken(history.turnout.points, pt.election);
-					const ref = catalogue.elections.find((e) => e.slug === pt.election);
-					const yearLabel = pt.date.slice(0, 4);
-					const suffixDe = isLeading ? yearLabel : `${copy.de.contests[contest]} · ${yearLabel}`;
-					const suffixEn = isLeading ? yearLabel : `${copy.en.contests[contest]} · ${yearLabel}`;
-					pages.push({
-						id: isLeading ? `history:${kind}:year:${pt.election}` : `history:${kind}:${contest}:year:${pt.election}`,
-						view: "history",
-						navKey: "elections",
-						seriesKind: kind,
-						contestKind: contest,
-						selectedElectionSlug: pt.election,
-						paths: {
-							de: historyPath("de", kind, contest, isLeading, yearToken),
-							en: historyPath("en", kind, contest, isLeading, yearToken),
-						},
-						titles: {
-							de: `${fill(copy.de.history.heading, { kind: copy.de.kinds[kind], municipality })} – ${suffixDe}`,
-							en: `${fill(copy.en.history.heading, { kind: copy.en.kinds[kind], municipality })} – ${suffixEn}`,
-						},
-						descriptions: {
-							de: fill(copy.de.meta.historyDescription, {
-								kind: ref ? ref.title.de : copy.de.kinds[kind],
-								municipality,
-							}),
-							en: fill(copy.en.meta.historyDescription, {
-								kind: ref ? ref.title.en : copy.en.kinds[kind],
-								municipality,
-							}),
-						},
-					});
-				}
-			};
-
-			pushYearPages(leadingContest, true);
-
 			for (const contest of contests.slice(1)) {
 				pages.push({
 					id: `history:${kind}:${contest}`,
 					view: "history",
-					navKey: "elections",
+					navKey: "history",
 					seriesKind: kind,
 					contestKind: contest,
 					paths: {
@@ -370,7 +307,6 @@ export function buildPageList(
 						en: fill(copy.en.meta.historyDescription, { kind: copy.en.kinds[kind], municipality }),
 					},
 				});
-				pushYearPages(contest, false);
 			}
 		}
 	}
@@ -379,7 +315,7 @@ export function buildPageList(
 		pages.push({
 			id: "turnout",
 			view: "turnout",
-			navKey: "elections",
+			navKey: "history",
 			paths: { de: turnoutPath("de"), en: turnoutPath("en") },
 			titles: {
 				de: fill(copy.de.turnout.heading, { municipality }),
@@ -475,6 +411,17 @@ export function buildPageList(
 			descriptions: {
 				de: fill(copy.de.meta.glossaryDescription, { municipality }),
 				en: fill(copy.en.meta.glossaryDescription, { municipality }),
+			},
+		},
+		{
+			id: "ask-ai",
+			view: "askAi",
+			navKey: "askAi",
+			paths: { de: askAiPath("de"), en: askAiPath("en") },
+			titles: { de: copy.de.askAi.heading, en: copy.en.askAi.heading },
+			descriptions: {
+				de: fill(copy.de.meta.askAiDescription, { municipality }),
+				en: fill(copy.en.meta.askAiDescription, { municipality }),
 			},
 		},
 	);

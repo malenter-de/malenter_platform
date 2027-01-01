@@ -16,13 +16,10 @@ from typing import Any, Protocol
 import psycopg
 
 from malenter.areas import build_local_key, find_area, store_area, store_area_relation
+from malenter.errors import LoadError as LoadError
 from malenter.instance import ISO_DATE_PATTERN, AreaConfig, InstanceConfig, field_error
 
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-
-
-class LoadError(ValueError):
-    """Raised when a dataset file or its metadata cannot be loaded validly."""
 
 
 class SourceMetadata(Protocol):

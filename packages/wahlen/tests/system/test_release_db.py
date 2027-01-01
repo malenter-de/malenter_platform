@@ -50,6 +50,19 @@ PUBLISHED_WAHLEN_TABLES = (
     "wahlen_source",
     "wahlen_check",
 )
+OPTIONAL_PUBLISHED_WAHLEN_TABLES = (
+    "wahlen_reference_turnout",
+    "wahlen_reference",
+    "wahlen_direct_vote",
+    "wahlen_direct_vote_option",
+    "wahlen_direct_vote_result",
+    "wahlen_direct_vote_count",
+    "wahlen_direct_vote_rule",
+    "wahlen_council_earlier",
+    "wahlen_council_change",
+    "wahlen_council_elsewhere",
+    "wahlen_election_note",
+)
 
 
 def _load_helper(name: str, filename: str) -> Any:
@@ -64,6 +77,8 @@ def _load_helper(name: str, filename: str) -> Any:
 
 _FIX = _load_helper("_db_m2_fixture", "release_m2_fixture.py")
 _EXP = _load_helper("_db_release_expected_rows", "release_expected_rows.py")
+_PARITY_FIX = _load_helper("_db_parity_fixture", "release_parity_fixture.py")
+_PARITY = _load_helper("_db_parity_checks", "release_parity.py")
 
 
 def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
@@ -98,20 +113,27 @@ def test_db_release_invented_municipality_full_folder_and_api_equals_file_freeze
             out_dir=out_root,
             note="DB system release",
             released_at=rel_at,
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
         assert res.label == "2026-12-26.1"
         assert res.out_dir == out_root / "wahlen" / "2026-12-26.1"
         release_dir = res.out_dir
 
-        # Role contract: malenter_api reads all 12 tables; malenter_loader is refused.
+        # Role contract: malenter_api reads all published wahlen tables; malenter_loader is refused.
         with conn.transaction(), conn.cursor() as cur:
             cur.execute("SET LOCAL ROLE malenter_api")
-            for tbl in PUBLISHED_WAHLEN_TABLES:
+            for tbl, exp in zip(
+                (*PUBLISHED_WAHLEN_TABLES, *OPTIONAL_PUBLISHED_WAHLEN_TABLES),
+                RELEASE_EXPORTS,
+                strict=True,
+            ):
                 row = cur.execute(
                     f"SELECT count(*) FROM published.{tbl} WHERE release_id = %s",
                     (res.release_id,),
                 ).fetchone()
-                assert row is not None and int(row[0]) >= 1
+                assert row is not None and int(row[0]) == res.row_counts[exp.name]
+                if tbl in PUBLISHED_WAHLEN_TABLES:
+                    assert int(row[0]) >= 1
         with (
             pytest.raises(psycopg.errors.InsufficientPrivilege),
             conn.transaction(),
@@ -186,14 +208,28 @@ def test_db_second_release_leaves_first_untouched(
         out_root = tmp_path / "releases"
         ts = datetime(2026, 12, 26, 11, 0, 0, tzinfo=UTC)
 
-        r1 = release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        r1 = release(
+            conn,
+            inst,
+            released_by="op",
+            out_dir=out_root,
+            released_at=ts,
+            catalogue_dir=invented_municipality.catalogue_dir,
+        )
         assert r1.out_dir is not None
         r1_files = {
             p.relative_to(r1.out_dir): p.read_bytes()
             for p in sorted(r1.out_dir.rglob("*"))
             if p.is_file()
         }
-        r2 = release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        r2 = release(
+            conn,
+            inst,
+            released_by="op",
+            out_dir=out_root,
+            released_at=ts,
+            catalogue_dir=invented_municipality.catalogue_dir,
+        )
         assert r1.label == "2026-12-26.1" and r2.label == "2026-12-26.2"
         assert {
             p.relative_to(r1.out_dir): p.read_bytes()
@@ -242,7 +278,14 @@ def test_db_failed_release_rolls_back_and_leaves_nothing(
             encoding="utf-8",
         )
         with pytest.raises(ReleaseError):
-            release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+            release(
+                conn,
+                inst,
+                released_by="op",
+                out_dir=out_root,
+                released_at=ts,
+                catalogue_dir=invented_municipality.catalogue_dir,
+            )
 
         with conn.cursor() as cur:
             assert cur.execute("SELECT count(*) FROM core.release").fetchone() == (0,)
@@ -276,6 +319,8 @@ def test_db_cli_wahlen_release_end_to_end(
             "release",
             "--instance",
             str(invented_municipality.instance_dir),
+            "--catalogue",
+            str(invented_municipality.catalogue_dir),
             "--out",
             str(out_root),
             "--released-by",
@@ -313,6 +358,105 @@ def test_db_release_preserves_printed_share_and_negative_note(
             released_by="db-m2",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert res.out_dir is not None
     _EXP.assert_share_and_negative_rows(res.out_dir, ars=invented_municipality.ars)
+
+
+@pytest.mark.timeout(60)
+def test_db_release_populates_all_published_tables_and_matches_api(
+    database_url: str,
+    tmp_path: Path,
+    invented_municipality: Any,
+) -> None:
+    """Rich PostgreSQL release inserts non-empty rows through all 23 published tables and CHECKs."""
+    db.upgrade(database_url, "head")
+    with psycopg.connect(database_url) as conn:
+        _PARITY_FIX.prepare_and_load_rich_parity_instance(
+            conn,
+            invented_municipality,
+            register_fn=lambda: register_datasets(
+                conn, load_instance(invented_municipality.instance_dir)
+            ),
+        )
+        inst = load_instance(invented_municipality.instance_dir)
+        res = release(
+            conn,
+            inst,
+            released_by="db-parity-test",
+            out_dir=tmp_path / "out",
+            released_at=datetime(2026, 12, 26, 13, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
+        )
+        assert res.out_dir is not None
+        release_dir = res.out_dir
+
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_api")
+            for tbl in (*PUBLISHED_WAHLEN_TABLES, *OPTIONAL_PUBLISHED_WAHLEN_TABLES):
+                row = cur.execute(
+                    f"SELECT count(*) FROM published.{tbl} WHERE release_id = %s",
+                    (res.release_id,),
+                ).fetchone()
+                assert row is not None and int(row[0]) >= 1, (
+                    f"published.{tbl} must have >= 1 row in rich PostgreSQL release"
+                )
+        with (
+            pytest.raises(psycopg.errors.InsufficientPrivilege),
+            conn.transaction(),
+            conn.cursor() as cur,
+        ):
+            cur.execute("SET LOCAL ROLE malenter_loader")
+            cur.execute("SELECT 1 FROM published.wahlen_direct_vote LIMIT 1")
+
+        _PARITY.assert_gaps_api_matches_csv(release_dir, ars=invented_municipality.ars)
+        _PARITY.assert_direct_votes_api_matches_csv(release_dir, ars=invented_municipality.ars)
+        _PARITY.assert_council_and_notes_api_matches_csv(release_dir, ars=invented_municipality.ars)
+
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_owner")
+            cur.execute(
+                "UPDATE published.wahlen_direct_vote SET scope = NULL WHERE kind <> 'petition'"
+            )
+
+        # Migration 0050: every released note carries a valid kind, earlier rows may keep NULL,
+        # unknown kinds fail CHECK, and wahlen.load comments name the shared source catalogue.
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_api")
+            note_kinds = cur.execute(
+                "SELECT kind FROM published.wahlen_election_note WHERE release_id = %s",
+                (res.release_id,),
+            ).fetchall()
+            assert note_kinds and all(
+                r[0] in ("reading", "valid_votes_summed", "provenance") for r in note_kinds
+            )
+        # The API role may not look into the internal schema, so the comments are read without it.
+        with conn.transaction(), conn.cursor() as cur:
+            title_comment = cur.execute(
+                "SELECT col_description('wahlen.load'::regclass, "
+                "(SELECT attnum FROM pg_attribute "
+                "WHERE attrelid = 'wahlen.load'::regclass AND attname = 'source_title'))"
+            ).fetchone()
+            url_comment = cur.execute(
+                "SELECT col_description('wahlen.load'::regclass, "
+                "(SELECT attnum FROM pg_attribute "
+                "WHERE attrelid = 'wahlen.load'::regclass AND attname = 'official_url'))"
+            ).fetchone()
+            assert title_comment is not None and "shared source catalogue" in str(title_comment[0])
+            assert url_comment is not None and "shared source catalogue" in str(url_comment[0])
+
+        with pytest.raises(psycopg.errors.CheckViolation), conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_owner")
+            cur.execute(
+                "UPDATE published.wahlen_election_note SET kind = 'other' WHERE release_id = %s",
+                (res.release_id,),
+            )
+
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute("SET LOCAL ROLE malenter_owner")
+            cur.execute(
+                "UPDATE published.wahlen_election_note SET kind = NULL WHERE release_id = %s",
+                (res.release_id,),
+            )
+            raise psycopg.Rollback()

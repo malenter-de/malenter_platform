@@ -76,29 +76,35 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 				const r = el.getBoundingClientRect();
 				return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height };
 			};
+			const latestEl = document.querySelector("[data-latest-election]");
+			const placesEl = document.querySelector("[data-home-places]");
 			return {
 				next: rect("[data-home-next-election]"),
-				places: rect("[data-home-places]"),
-				firstChip: rect("[data-home-places] .place-chip"),
+				placesInsideLatest: Boolean(latestEl && placesEl && latestEl.contains(placesEl)),
 				latest: rect("[data-latest-election]"),
 				turnout: rect("[data-home-turnout-card]"),
+				trend: rect("[data-home-trend-card]"),
 				council: rect("[data-home-council]"),
 				earlier: rect("[data-earlier-elections]"),
 			};
 		})()`);
 
 		assert.ok(
-			phone.next && phone.places && phone.firstChip && phone.latest && phone.turnout && phone.council && phone.earlier,
+			phone.next && phone.placesInsideLatest && phone.latest && phone.turnout && phone.council && phone.earlier,
 			`${route}: missing Start sections`,
 		);
 
-		// Strict phone vertical order (Concept section 2):
-		// slim next strip -> latest election -> places -> other elections -> turnout -> council
+		// Strict phone vertical order (P1 Req 4):
+		// slim next strip -> latest election (with place picker inside) -> other elections -> turnout -> trend -> council
 		assert.ok(phone.next.top < phone.latest.top, `${route}: slim next strip must precede latest on phone`);
-		assert.ok(phone.latest.top < phone.places.top, `${route}: latest must precede places on phone`);
-		assert.ok(phone.places.top < phone.earlier.top, `${route}: places must precede other elections on phone`);
+		assert.ok(phone.latest.top < phone.earlier.top, `${route}: latest must precede other elections on phone`);
 		assert.ok(phone.earlier.top < phone.turnout.top, `${route}: other elections must precede turnout on phone`);
-		assert.ok(phone.turnout.top < phone.council.top, `${route}: turnout must precede council on phone`);
+		if (phone.trend) {
+			assert.ok(phone.turnout.top < phone.trend.top, `${route}: turnout must precede trend on phone`);
+			assert.ok(phone.trend.top < phone.council.top, `${route}: trend must precede council on phone`);
+		} else {
+			assert.ok(phone.turnout.top < phone.council.top, `${route}: turnout must precede council on phone`);
+		}
 
 		// First screen (375 x 812) shows the slim next strip and the beginning of the latest election
 		assert.ok(
@@ -110,7 +116,7 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 			`${route}: latest election must begin inside the first screen at 375x812, got latest.top=${phone.latest.top.toFixed(1)}`,
 		);
 
-		// 1280 px desktop: latest on the left beside right rail (places + other elections); turnout beside council
+		// 1280 px desktop (P2 concept layout): latest full width above side-by-side other elections & turnout; council below
 		await browser.setViewport(1280, 900);
 		const desktop = await browser.eval(`(() => {
 			const rect = (sel) => {
@@ -119,7 +125,6 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 			};
 			return {
 				latest: rect("[data-latest-election]"),
-				places: rect("[data-home-places]"),
 				earlier: rect("[data-earlier-elections]"),
 				turnout: rect("[data-home-turnout-card]"),
 				council: rect("[data-home-council]"),
@@ -127,16 +132,16 @@ test("Req 1 & Req 2: Start page phone order, first screen at 375x812, and 1280 p
 		})()`);
 
 		assert.ok(
-			Math.abs(desktop.latest.top - desktop.places.top) <= 4 && desktop.places.left >= desktop.latest.right,
-			`${route} @1280: latest election and places rail must stand side by side`,
+			desktop.earlier.top >= desktop.latest.bottom - 2,
+			`${route} @1280: other elections must sit below the full-width latest election card`,
 		);
 		assert.ok(
-			desktop.earlier.top >= desktop.places.bottom - 2 && Math.abs(desktop.earlier.left - desktop.places.left) <= 4,
-			`${route} @1280: other elections must sit under places in the right rail`,
+			Math.abs(desktop.earlier.top - desktop.turnout.top) <= 4 && desktop.turnout.left >= desktop.earlier.right,
+			`${route} @1280: other elections and turnout must stand side by side`,
 		);
 		assert.ok(
-			Math.abs(desktop.turnout.top - desktop.council.top) <= 4 && desktop.council.left >= desktop.turnout.right,
-			`${route} @1280: turnout and council must stand side by side`,
+			desktop.council.top >= desktop.turnout.bottom - 2,
+			`${route} @1280: council card must sit below the mid grid`,
 		);
 
 		// Req 6, Review 2 L7, Round 3 #9: single party list on Start, source box type >= 0.75rem (12px),
@@ -409,7 +414,7 @@ test("Req 7 & Council M1: Start and Direct Votes print light with >= 4.5:1 SVG t
 				);
 			}
 			if (route === "/") {
-				const border = `getComputedStyle(document.querySelector(".pr-bar-rail")).borderLeftColor`;
+				const border = `getComputedStyle(document.querySelector(".pr-bar")).borderLeftColor`;
 				const fromDark = await browser.eval(border);
 				await browser.eval(`document.documentElement.dataset.theme = "light"`);
 				assert.equal(fromDark, await browser.eval(border), "bar tracks must print alike from both themes");

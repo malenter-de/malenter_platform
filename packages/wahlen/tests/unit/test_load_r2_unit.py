@@ -229,7 +229,7 @@ def test_r2_l2_unchanged_reload_refreshes_place_evidence_party_key_and_checks(
     blm_opt = next(
         o for o in conn.options if o["contest_id"] in grw_cids and o["printed_name"] == "BLM"
     )
-    assert blm_opt["party_key"] == "blm-2026"
+    assert conn.parties[blm_opt["party_id"]]["key"] == "blm-2026"
 
 
 def test_r2_l4_mismatched_fetched_at_or_publisher_refused(

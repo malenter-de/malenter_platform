@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "format": "report_transcription",
+  "report": {
+    "file": "B_VII_3_5_1994.pdf",
+    "sha256": "d9a9c61473d98ca674d456413d085b100c766cf26beadf24787566894ec2dc30",
+    "title": "Kommunalwahl in Schleswig-Holstein am 20. März 1994 – Endgültiges Ergebnis",
+    "publisher": "Statistisches Landesamt Schleswig-Holstein",
+    "table": "3. WAHLERGEBNISSE IN DEN GEMEINDEN (Zeile 3: Sitzverteilung der Gemeindewahl)",
+    "pdf_pages": [
+      89
+    ],
+    "printed_pages": [
+      "85"
+    ],
+    "pdf_page_count": 194
+  },
+  "election": {
+    "kind": "municipal_council",
+    "election_date": "1994-03-20",
+    "year": 1994,
+    "round": 1,
+    "result_status": "final"
+  },
+  "evidence": {
+    "election_kind": {
+      "pdf_page": 5,
+      "printed_page": null,
+      "quote": "3. Zeile - Sitzverteilung der Gemeindewahl - Frauen und Männer zusammen -. Die Angaben vor dem Schrägstrich sind die Sitze insgesamt und hinter dem Schrägstrich die unmittelbaren Sitze."
+    }
+  },
+  "contests": [
+    {
+      "kind": "single",
+      "position": 1,
+      "headings": [
+        {
+          "column": "Sitze insgesamt",
+          "role": "seats_total"
+        },
+        {
+          "column": "SPD",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "CDU",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "F.D.P.",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "GRUENE",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "SSW",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "REP",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "DKP",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "STATT PARTEI",
+          "role": "seats_option",
+          "option_kind": "list"
+        },
+        {
+          "column": "WAEHLERGRUPPEN",
+          "role": "seats_option",
+          "option_kind": "group"
+        },
+        {
+          "column": "ANDERE",
+          "role": "seats_option",
+          "option_kind": "group"
+        }
+      ],
+      "rows": [
+        {
+          "row_kind": "municipality_seats",
+          "area_key": "010550028028",
+          "printed_key": "55 028",
+          "printed_name": "MALENTE",
+          "pdf_pages": [
+            89
+          ],
+          "printed_pages": [
+            "85"
+          ],
+          "table": "3. WAHLERGEBNISSE IN DEN GEMEINDEN (Zeile 3)",
+          "seats": {
+            "Sitze insgesamt": 23,
+            "SPD": 8,
+            "CDU": 9,
+            "F.D.P.": 1,
+            "GRUENE": 2,
+            "SSW": null,
+            "REP": null,
+            "DKP": null,
+            "STATT PARTEI": null,
+            "WAEHLERGRUPPEN": 3,
+            "ANDERE": null
+          },
+          "direct_seats": {
+            "Sitze insgesamt": 12,
+            "SPD": 6,
+            "CDU": 6,
+            "F.D.P.": 0,
+            "GRUENE": 0,
+            "SSW": null,
+            "REP": null,
+            "DKP": null,
+            "STATT PARTEI": null,
+            "WAEHLERGRUPPEN": 0,
+            "ANDERE": null
+          },
+          "remarks": [
+            "Printed as '23/12', '8/ 6', '* 9/ 6', '1/ -', '2/ -', '3/ -'. Line 4 (women's seats) is omitted by rule."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -9,6 +9,7 @@ publish county seats in municipality answers.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from wahlen.aggregate import active_positions_map
 from wahlen.model import (
@@ -19,7 +20,7 @@ from wahlen.model import (
     SeatsRow,
     compute_majority,
 )
-from wahlen.parties import PartyRegistry
+from wahlen.parties import PartyRegistry, sum_label_name
 
 
 def _find_printed_seat_allocation(
@@ -32,6 +33,21 @@ def _find_printed_seat_allocation(
                 contest = contests_by_key[(uc.contest_kind, uc.contest_position)]
                 return contest, uc.seats
     return None
+
+
+def name_seat_groups(seats: SeatsRow, party_registry: PartyRegistry) -> SeatsRow:
+    """Return ``seats`` with the names readers know: the party's short name, or a sum's full word.
+
+    Old reports print ``GRUENE``, ``F.D.P.`` or ``WAEHLERGRUPP.``; the print stays in the stored
+    reading, and one council beside the next names the same group the same way.
+    """
+    groups = tuple(
+        replace(group, name=party_registry.parties_by_key[group.party_key].short_name)
+        if group.party_key is not None and group.party_key in party_registry.parties_by_key
+        else replace(group, name=sum_label_name(group.name))
+        for group in seats.groups
+    )
+    return replace(seats, groups=groups)
 
 
 def extract_election_seats(

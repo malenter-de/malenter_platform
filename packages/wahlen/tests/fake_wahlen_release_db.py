@@ -167,7 +167,12 @@ class FakeWahlenReleaseConn(FakeWahlenConn):
                 if c is None:
                     continue
                 a, e = by_lid[c["load_id"]]
-                pt = self.parties.get(o["party_key"]) if o["party_key"] else None
+                pt = self.parties.get(o["party_id"]) if o.get("party_id") else None
+                pred = (
+                    self.parties.get(pt["successor_of_id"])
+                    if pt and pt.get("successor_of_id")
+                    else None
+                )
                 rows.append(
                     (
                         a["ars"],
@@ -182,11 +187,11 @@ class FakeWahlenReleaseConn(FakeWahlenConn):
                         o["printed_name"],
                         o["printed_short"],
                         o["source_column"],
-                        o["party_key"],
+                        pt["key"] if pt else None,
                         pt["name"] if pt else None,
                         pt["short_name"] if pt else None,
                         pt["kind"] if pt else None,
-                        pt["successor_of"] if pt else None,
+                        pred["key"] if pred else None,
                     )
                 )
             rows.sort(key=lambda r: (r[1], r[2], r[3], r[7]))
@@ -338,7 +343,7 @@ class FakeWahlenReleaseConn(FakeWahlenConn):
                 e = elec_by_id[ld["election_id"]]
                 a = area_by_id[e["area_id"]]
                 doc = doc_by_id[ld["document_id"]]
-                src = self.sources[doc["source_id"]]
+                src = self.sources[ld.get("source_id", doc["source_id"])]
                 rows.append(
                     (
                         a["ars"],
@@ -347,10 +352,10 @@ class FakeWahlenReleaseConn(FakeWahlenConn):
                         src["id"],
                         ld["role"],
                         src["publisher"],
-                        doc["title"],
-                        doc["official_url"],
+                        ld.get("source_title", doc["title"]),
+                        ld.get("official_url", doc["official_url"]),
                         doc["sha256"],
-                        doc["fetched_at"],
+                        ld.get("fetched_at", doc["fetched_at"]),
                         ld["licence"],
                         ld["channel"],
                         ld["result_status"],

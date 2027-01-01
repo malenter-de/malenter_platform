@@ -3,7 +3,7 @@ description: >-
   A place as residents know it, stable over the elections. Comes from the
   instance.
 primary_key: [id]
-unique: [[municipality_id, slug], [area_id]]
+unique: [[municipality_id, slug], [area_id], [id, municipality_id]]
 columns:
   - name: id
     type: serial

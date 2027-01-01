@@ -12,12 +12,26 @@ import re
 from dataclasses import dataclass, replace
 from datetime import date
 
+from election_files._state_turnout import (
+    BallotBoxPostalClassification as BallotBoxPostalClassification,
+)
+from election_files._state_turnout import (
+    check_turnout_parts as check_turnout_parts,
+)
+from election_files._state_turnout import (
+    classify_ballot_box_postal_mode as classify_ballot_box_postal_mode,
+)
+from election_files._state_turnout import (
+    resolve_ballot_box_postal_mode as resolve_ballot_box_postal_mode,
+)
+from election_files._state_turnout import (
+    turnout_collects_other_postal_votes as turnout_collects_other_postal_votes,
+)
 from election_files.federal_columns import QueryKey
 from election_files.reading import (
     AreaRef,
     ElectionFileError,
     ElectionKind,
-    PostalMode,
     ReadingNote,
     ReadingValidationError,
     Turnout,
@@ -376,109 +390,6 @@ def make_turnout(
         )
     except ReadingValidationError as exc:
         raise ElectionFileError(f"{exc} in {filename} ({source_ref})") from exc
-
-
-def turnout_collects_other_postal_votes(turnout: Turnout) -> bool:
-    """Return True when a ballot box's columns contradict 'with its own postal votes'."""
-    postal = turnout.voters_postal
-    if (
-        postal is not None
-        and postal > 0
-        and turnout.entitled_with_card is not None
-        and postal > turnout.entitled_with_card + (turnout.entitled_added or 0)
-    ):
-        return True
-    return (
-        turnout.entitled is not None
-        and turnout.voters is not None
-        and turnout.voters > turnout.entitled
-    )
-
-
-def resolve_ballot_box_postal_mode(
-    turnout: Turnout,
-    *,
-    has_postal_column: bool,
-    has_separate_postal_unit: bool,
-    area_key: str,
-    source_ref: str,
-    notes: list[ReadingNote],
-    sole_collecting_district: str | None = None,
-    file_has_postal_units: bool = False,
-) -> PostalMode | None:
-    """Derive ``postal_mode`` for a polling district strictly from the file's columns.
-
-    Never inspects the year. Where the columns contradict 'with its own postal
-    votes' (``voters_postal > entitled_with_card + entitled_added`` or
-    ``voters > entitled``), returns ``None`` and records a
-    ``collects_other_postal_votes`` note. Where the columns do not decide
-    whether postal votes are included or counted separately, returns ``None``
-    and records a ``postal_mode_unstated`` note (naming the sole collecting
-    district in the same municipality when there is exactly one).
-    """
-    if has_separate_postal_unit:
-        if (turnout.voters_postal or 0) > 0:
-            notes.append(
-                ReadingNote(
-                    code="postal_voters_in_ballot_box_with_separate_postal",
-                    message=(
-                        f"Polling district in {area_key} records {turnout.voters_postal} postal "
-                        "voters even though separate postal district(s) exist for this area"
-                    ),
-                    source_ref=source_ref,
-                )
-            )
-        return "separate"
-
-    if has_postal_column:
-        if turnout_collects_other_postal_votes(turnout):
-            cards = (
-                (turnout.entitled_with_card or 0) + (turnout.entitled_added or 0)
-                if turnout.entitled_with_card is not None
-                else None
-            )
-            notes.append(
-                ReadingNote(
-                    code="collects_other_postal_votes",
-                    message=(
-                        f"Polling district in {area_key} holds postal votes beyond its own "
-                        f"polling cards/entitled (entitled={turnout.entitled}, "
-                        f"cards={cards}, voters={turnout.voters}, "
-                        f"voters_postal={turnout.voters_postal})"
-                    ),
-                    source_ref=source_ref,
-                )
-            )
-            return None
-        if (turnout.voters_postal or 0) > 0:
-            return "included"
-        if turnout.voters_postal == 0 and turnout.entitled_with_card == 0:
-            return "included"
-
-    collector_hint = (
-        f"; polling district {sole_collecting_district} collects additional postal votes "
-        f"in {area_key}"
-        if sole_collecting_district is not None
-        else ""
-    )
-    postal_context = (
-        "the file does not name the postal district"
-        if file_has_postal_units
-        else "no separate postal unit in file"
-    )
-    notes.append(
-        ReadingNote(
-            code="postal_mode_unstated",
-            message=(
-                f"File columns do not decide whether postal votes are included in polling "
-                f"district for {area_key} (voters_postal={turnout.voters_postal}, "
-                f"entitled_with_card={turnout.entitled_with_card}, {postal_context})"
-                f"{collector_hint}"
-            ),
-            source_ref=source_ref,
-        )
-    )
-    return None
 
 
 def clean_wrapped_heading(raw: str) -> str:

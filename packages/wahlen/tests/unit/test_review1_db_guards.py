@@ -211,4 +211,4 @@ def test_load_election_input_uses_state_prefix_for_cdu_csu(
         fetched_at=date(2026, 12, 25),
     )
     assert res.action == "inserted"
-    assert {opt["party_key"] for opt in conn.options} == {"csu", "graue"}
+    assert {conn.parties[opt["party_id"]]["key"] for opt in conn.options} == {"csu", "graue"}

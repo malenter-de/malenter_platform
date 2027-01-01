@@ -111,29 +111,51 @@ def upsert_parties_to_db(
     *,
     party_registry: PartyRegistry,
     party_keys: Iterable[str],
-) -> None:
-    """Upsert all referenced party identities (and predecessors) into ``wahlen.party``."""
+    muni_id: int,
+) -> dict[str, tuple[int, bool, int | None]]:
+    """Upsert referenced party identities into ``wahlen.party`` and return ``(id, is_local, owner)``."""
+    refs: dict[str, tuple[int, bool, int | None]] = {}
     for ident in _order_parties_for_fk(party_registry, party_keys):
-        cur.execute(
+        is_local = ident.is_local
+        owner_area_id = muni_id if is_local else None
+        if ident.successor_of is not None:
+            pred_id, pred_is_local, pred_owner_area_id = refs[ident.successor_of]
+        else:
+            pred_id, pred_is_local, pred_owner_area_id = None, None, None
+        row = cur.execute(
             """
-            INSERT INTO wahlen.party (key, name, short_name, kind, successor_of, evidence)
-            VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (key) DO UPDATE
+            INSERT INTO wahlen.party (
+                owner_area_id, is_local, key, name, short_name, kind,
+                successor_of_id, successor_is_local, successor_owner_area_id, evidence
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT ON CONSTRAINT uq_wahlen_party_owner_key DO UPDATE
             SET name = EXCLUDED.name,
                 short_name = EXCLUDED.short_name,
                 kind = EXCLUDED.kind,
-                successor_of = EXCLUDED.successor_of,
+                successor_of_id = EXCLUDED.successor_of_id,
+                successor_is_local = EXCLUDED.successor_is_local,
+                successor_owner_area_id = EXCLUDED.successor_owner_area_id,
                 evidence = EXCLUDED.evidence
+            RETURNING id
             """,
             (
+                owner_area_id,
+                is_local,
                 ident.key,
                 ident.name,
                 ident.short_name,
                 ident.kind,
-                ident.successor_of,
+                pred_id,
+                pred_is_local,
+                pred_owner_area_id,
                 ident.evidence_text(),
             ),
-        )
+        ).fetchone()
+        if row is None:
+            raise RuntimeError(f"Failed to upsert wahlen.party for {ident.key!r}")
+        refs[ident.key] = (int(row[0]), is_local, owner_area_id)
+    return refs
 
 
 def upsert_election_to_db(

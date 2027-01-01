@@ -91,7 +91,8 @@
 						"de": "Gemeinde Erlenhagen: Amtliches Endergebnis Bürgerentscheid 2024",
 						"en": "Municipality of Erlenhagen: Official final result of the 2024 municipal referendum"
 					},
-					"source_ref": "Bekanntmachung, S. 1"
+					"source_ref": "Bekanntmachung, S. 1",
+					"turnout_of_100": 45
 				}
 			]
 		},
@@ -219,7 +220,8 @@
 						"de": "Landesamt für Statistik Beispiel-Nord: Monatsheft 10/2012",
 						"en": "Statistical Office of Beispiel-Nord: Monthly report 10/2012"
 					},
-					"source_ref": "S. 14, Tabelle 2"
+					"source_ref": "S. 14, Tabelle 2",
+					"turnout_of_100": 31
 				},
 				{
 					"area_name": {
@@ -266,7 +268,8 @@
 						"de": "Landesamt für Statistik Beispiel-Nord: Monatsheft 10/2012",
 						"en": "Statistical Office of Beispiel-Nord: Monthly report 10/2012"
 					},
-					"source_ref": "S. 14, Tabelle 2"
+					"source_ref": "S. 14, Tabelle 2",
+					"turnout_of_100": 33
 				}
 			]
 		}

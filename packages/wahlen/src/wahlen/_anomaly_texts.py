@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from wahlen.model import BilingualText
+from wahlen.model import BilingualText, ElectionNote
 
 _VOTER_GROUP_SUM_LABELS = frozenset(
     {"wählergruppen", "waelergruppen", "waehlergruppen", "waehler-gruppen"}
@@ -100,7 +100,7 @@ REASON_MIXED_POSTAL_WITHOUT_POSTAL = BilingualText(
     ),
 )
 
-READER_NOTE_POSTAL_EXCEEDS_CARDS = BilingualText(
+READER_NOTE_POSTAL_EXCEEDS_CARDS = ElectionNote(
     de=(
         "Der Briefwahlbezirk in der Quelldatei enthält Briefwahlstimmen weiterer Gemeinden. "
         "Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
@@ -111,8 +111,9 @@ READER_NOTE_POSTAL_EXCEEDS_CARDS = BilingualText(
         "The municipality result therefore shows ballot-box votes only (without postal votes); "
         "overall turnout and vote shares are not calculated."
     ),
+    kind="reading",
 )
-READER_NOTE_UNLINKED_POSTAL = BilingualText(
+READER_NOTE_UNLINKED_POSTAL = ElectionNote(
     de=(
         "Der Briefwahlbezirk in der Quelldatei ist keiner Gemeinde eindeutig zugeordnet. "
         "Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
@@ -123,9 +124,10 @@ READER_NOTE_UNLINKED_POSTAL = BilingualText(
         "The municipality result therefore shows ballot-box votes only (without postal votes); "
         "overall turnout and vote shares are not calculated."
     ),
+    kind="reading",
 )
 READER_NOTE_OTHER_MUNICIPALITY_POSTAL = READER_NOTE_POSTAL_EXCEEDS_CARDS
-READER_NOTE_COLLECTS_OTHER_POSTAL = BilingualText(
+READER_NOTE_COLLECTS_OTHER_POSTAL = ElectionNote(
     de=(
         "Mindestens ein Wahlbezirk in der Quelldatei enthält Briefwahlstimmen anderer Gemeinden. "
         "Wahlbeteiligung und Stimmenanteile werden für die betroffenen Ergebnisse nicht berechnet."
@@ -134,8 +136,9 @@ READER_NOTE_COLLECTS_OTHER_POSTAL = BilingualText(
         "At least one polling district in the source file contains postal votes from other "
         "municipalities. Turnout and vote shares are not calculated for the affected results."
     ),
+    kind="reading",
 )
-READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = BilingualText(
+READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = ElectionNote(
     de=(
         "Mindestens ein Wahlbezirk weist mehr Briefwahlstimmen als eigene Wahlscheine aus, "
         "während die Wahlscheine der gesamten Gemeinde alle Briefwahlstimmen abdecken. "
@@ -150,8 +153,9 @@ READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = BilingualText(
         "place because postal votes exceed its own polling cards, while vote shares and "
         "comparisons remain shown."
     ),
+    kind="reading",
 )
-READER_NOTE_MIXED_ELECTION_KINDS = BilingualText(
+READER_NOTE_MIXED_ELECTION_KINDS = ElectionNote(
     de=(
         "Die amtliche Quelldatei fasst Gemeindewahlen in kreisfreien Städten und Kreiswahlen "
         "in den Kreisen zusammen; ausgewertet werden nur die Wahlbezirke dieser Wahlart."
@@ -161,8 +165,9 @@ READER_NOTE_MIXED_ELECTION_KINDS = BilingualText(
         "with county council elections in counties; only districts of this election kind "
         "are included here."
     ),
+    kind="provenance",
 )
-READER_NOTE_POSTAL_IN_BALLOT_BOX = BilingualText(
+READER_NOTE_POSTAL_IN_BALLOT_BOX = ElectionNote(
     de=(
         "Mindestens ein Urnenwahlbezirk weist trotz eigener Briefwahlbezirke auch "
         "Briefwählerinnen und Briefwähler aus; Urnenvergleiche für betroffene Bezirke "
@@ -172,8 +177,9 @@ READER_NOTE_POSTAL_IN_BALLOT_BOX = BilingualText(
         "At least one ballot-box district records postal voters despite separate postal "
         "districts; ballot-box comparisons for affected districts are withheld."
     ),
+    kind="reading",
 )
-READER_NOTE_AREA_KEY_MISMATCH = BilingualText(
+READER_NOTE_AREA_KEY_MISMATCH = ElectionNote(
     de=(
         "Bei mindestens einem Wahlbezirk weichen Gebietsschlüssel und Wahlbezirksnummer in "
         "der Quelldatei voneinander ab; Vergleiche für betroffene Orte unterbleiben."
@@ -182,8 +188,9 @@ READER_NOTE_AREA_KEY_MISMATCH = BilingualText(
         "In at least one polling district the area key and district number disagree in the "
         "source file; comparisons for affected places are withheld."
     ),
+    kind="reading",
 )
-READER_NOTE_UNSTATED_POSTAL_MODE = BilingualText(
+READER_NOTE_UNSTATED_POSTAL_MODE = ElectionNote(
     de=(
         "Bei mindestens einem Wahlbezirk gibt die amtliche Quelldatei nicht an, ob "
         "Briefwahlstimmen enthalten sind. Wahlbeteiligung, ein gesondertes Urnenergebnis "
@@ -194,8 +201,9 @@ READER_NOTE_UNSTATED_POSTAL_MODE = BilingualText(
         "postal votes are included. Overall turnout, a separate ballot-box result, and "
         "comparisons with other elections are therefore withheld."
     ),
+    kind="reading",
 )
-READER_NOTE_INCLUDED_WITH_POSTAL = BilingualText(
+READER_NOTE_INCLUDED_WITH_POSTAL = ElectionNote(
     de=(
         "Die Quelldatei weist Wahlbezirke einschließlich Briefwahl und zugleich gesonderte "
         "Briefwahlbezirke aus. Alle gezählten Stimmen sind enthalten; Wahlbeteiligung, "
@@ -208,8 +216,9 @@ READER_NOTE_INCLUDED_WITH_POSTAL = BilingualText(
         "a separate ballot-box result, and comparisons with other elections are withheld "
         "due to the conflicting postal-vote accounting."
     ),
+    kind="reading",
 )
-READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL = BilingualText(
+READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL = ElectionNote(
     de=(
         "Die Quelldatei weist nebeneinander Wahlbezirke mit und ohne Briefwahl aus, "
         "enthält aber keinen gesonderten Briefwahlbezirk. Wahlbeteiligung, ein "
@@ -222,6 +231,7 @@ READER_NOTE_MIXED_POSTAL_WITHOUT_POSTAL = BilingualText(
         "turnout, a separate ballot-box result, and comparisons with other elections are "
         "therefore withheld."
     ),
+    kind="reading",
 )
 
 
@@ -247,3 +257,18 @@ def printed_sum_reason_for_missing_option(
     if norm & _GENERAL_OTHER_SUM_LABELS:
         return REASON_PREV_OTHER_SUM_ONLY
     return None
+
+
+def has_matching_pooled_group(
+    group_labels: Sequence[str],
+    *,
+    party_kind: str | None = None,
+    option_kind: str | None = None,
+) -> bool:
+    """Return whether ``group_labels`` contains a sum row that could hide this option kind."""
+    return (
+        printed_sum_reason_for_missing_option(
+            group_labels, party_kind=party_kind, option_kind=option_kind
+        )
+        is not None
+    )

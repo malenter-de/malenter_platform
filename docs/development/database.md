@@ -82,7 +82,7 @@ their rights are pinned table by table in the database test suite:
 | Role | Schemas (`USAGE`) | Table and sequence rights |
 |---|---|---|
 | `malenter_owner` | `public`, owns `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `intake`, `published` | Owns every object in the platform schemas; carries the `ALTER DEFAULT PRIVILEGES` rules for future tables and sequences. |
-| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on either); `SELECT, INSERT, UPDATE` (no `DELETE`) on `core.organisation` (with `core.organisation_id_seq`); `SELECT, INSERT, UPDATE, DELETE` on `core.organisation_relation` (with `core.organisation_relation_id_seq`), `core.source`, `core.document` (with `core.document_id_seq`), `core.dataset_document_source` and all tables/views in `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen` and `intake` (with their sequences). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
+| `malenter_loader` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `intake` | `SELECT` on all of `core` (including `core.area_level`); `INSERT` only on `core.area` (with `USAGE, SELECT` on `core.area_id_seq`) and `core.area_relation` (no `UPDATE`/`DELETE` on either); `SELECT, INSERT, UPDATE` (no `DELETE`) on `core.organisation` (with `core.organisation_id_seq`); `SELECT, INSERT, UPDATE, DELETE` on `core.organisation_relation` (with `core.organisation_relation_id_seq`), `core.source`, `core.document` (with `core.document_id_seq`), `core.dataset_document_source` and all tables/views in `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen` and `intake` (with their sequences, including `wahlen.party_id_seq` for municipality-scoped local parties in `wahlen.party`). Read-only on `core.area_level`, `core.dataset` and `core.release`; no access to `published`. |
 | `malenter_release` | `public`, `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine`, `wahlen`, `published` | `SELECT` on `core`, `haushalt`, `bevoelkerung`, `finanzstatistik`, `beteiligungen`, `termine` and `wahlen`; `SELECT, INSERT, UPDATE, DELETE` on `core.release` (with `core.release_id_seq`) and all tables in `published` (including `published.organisation`, `published.organisation_relation`, `published.beteiligungen_fact`, `published.beteiligungen_check`, `published.bevoelkerung_population`, `published.finanzstatistik_indicator`, `published.termine_*` and `published.wahlen_*`, with their sequences). No access to `intake`. |
 | `malenter_api` | `published` only | `SELECT` on tables in `published` (including `published.organisation`, `published.organisation_relation`, `published.beteiligungen_fact`, `published.beteiligungen_check`, `published.termine_*` and `published.wahlen_*`), nothing elsewhere, and no `TEMPORARY` table creation. |
 
@@ -120,10 +120,12 @@ an empty database from the archived originals and the instance files is its
 backup**. Every document loaded into `haushalt`, `bevoelkerung`,
 `finanzstatistik` and `wahlen`, its archive path, its `fetched_at` date, its
 load order and every archived file left out on purpose (with its `skip_reason`)
-is declared in the instance directory — `instances/<name>/instance.toml`
-(`[archives]`), `instances/<name>/sources/budget_documents.state.json` and the
-other `instances/<name>/sources/*.toml` files. Nothing is kept only in memory
-or in code.
+is declared in the instance directory (`instances/<name>/instance.toml`
+(`[archives]`), `instances/<name>/sources/budget_documents.state.json`, the
+instance's `sources/*.toml` files, and `instances/<name>/elections/sources.toml`)
+together with shared package catalogues (for `wahlen`,
+`packages/wahlen/src/wahlen/data/catalogue/{country,states/<key>}/`). Nothing
+is kept only in memory or in code.
 
 ### Dry run (`--plan`)
 
@@ -220,8 +222,12 @@ never creates a GitHub release or uploads anything.
 ### Verifying byte-for-byte identity (`--compare`)
 
 Pass `--compare <release folder>` (repeatable) to compare the newly written
-`amounts.csv` (and `units.csv`), `population.csv` and `indicators.csv` byte by
-byte against an earlier release — either a release root containing
+release CSVs — `amounts.csv` (and `units.csv`), `population.csv`,
+`indicators.csv`, and for `wahlen` the ten core CSVs plus the eleven
+`when_in_baseline` CSVs (the two older reference files `reference_turnout.csv`
+and `references.csv`, together with the nine tables added by migration `0046`)
+whenever present in the baseline — byte by byte against an earlier release:
+either a release root containing
 `<dataset>/<label>/` for every active dataset, one or more single-dataset
 release folders (e.g. `_workspace/release/haushalt/<label>`), or explicit
 `<dataset>=<folder>` arguments:
@@ -241,6 +247,13 @@ byte-identical together with its baseline path; on any mismatch,
 differing lines and exits `1`.
 
 ### Adding a new document (one entry in one file)
+
+For a new official country-wide or statewide election file, archive the file
+in `~/code/infra/datasets` and add **one entry in one file** under
+`packages/wahlen/src/wahlen/data/catalogue/{country,states/<two-digit-key>}/elections_<kind>.toml`
+(or under `instances/<name>/elections/sources.toml` for a municipality- or
+county-only file); `just pipeline` derives every election load step and
+companion workbook automatically without repeating `[[load.documents]]`.
 
 For a budget plan, supplementary budget or annual accounts document of a
 further year (for example `2027`), archive the new version folder in the

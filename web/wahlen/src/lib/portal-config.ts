@@ -13,6 +13,8 @@ import { type PortalConfig, parseInstanceArs, parsePortalConfig } from "../share
 import type { Locale } from "../shared/locales.ts";
 
 export interface WahlenPortalConfig extends PortalConfig {
+	readonly budgetSite?: string;
+	readonly calendarSite?: string;
 	readonly seatsMunicipalNote?: Readonly<Record<Locale, string>>;
 }
 
@@ -56,16 +58,27 @@ function parseOptionalLocalizedText(
 	return { de, en };
 }
 
+function parseOptionalHttpUrl(
+	table: Record<string, unknown>,
+	key: string,
+	fieldPath: string,
+	source: string,
+): string | undefined {
+	if (table[key] === undefined) return undefined;
+	return requireHttpUrl(table, key, fieldPath, source).replace(/\/+$/, "");
+}
+
 function parseWahlenPortalOverrides(
 	raw: string,
 	source: string,
-): Pick<WahlenPortalConfig, "site" | "feedback" | "seatsMunicipalNote"> {
+): Pick<WahlenPortalConfig, "site" | "feedback" | "calendarSite" | "seatsMunicipalNote"> {
 	const doc = parseToml(raw);
 	const portals = doc.portals;
 	if (typeof portals !== "object" || portals === null || Array.isArray(portals)) {
 		throw new Error(`${source}: missing required [portals.wahlen] table (elections portal origin).`);
 	}
-	const wahlen = (portals as Record<string, unknown>).wahlen;
+	const portalsRec = portals as Record<string, unknown>;
+	const wahlen = portalsRec.wahlen;
 	if (typeof wahlen !== "object" || wahlen === null || Array.isArray(wahlen)) {
 		throw new Error(`${source}: missing required [portals.wahlen] table (elections portal origin).`);
 	}
@@ -82,12 +95,18 @@ function parseWahlenPortalOverrides(
 		"portals.wahlen.seats_municipal_note",
 		source,
 	);
+	const termine = portalsRec.termine;
+	const calendarSite =
+		typeof termine === "object" && termine !== null && !Array.isArray(termine)
+			? parseOptionalHttpUrl(termine as Record<string, unknown>, "site", "portals.termine.site", source)
+			: undefined;
 	return {
 		site,
 		feedback: {
 			de: requireHttpUrl(fb, "de", "portals.wahlen.feedback.de", source),
 			en: requireHttpUrl(fb, "en", "portals.wahlen.feedback.en", source),
 		},
+		calendarSite,
 		seatsMunicipalNote,
 	};
 }
@@ -183,12 +202,21 @@ export function loadWahlenPortalConfigSync(): WahlenPortalConfig {
 	const raw = readFileSync(filePath, "utf8");
 	const shared = parsePortalConfig(raw, filePath);
 	const wahlen = parseWahlenPortalOverrides(raw, filePath);
+	const sharedSite = shared.site.replace(/\/+$/, "");
 	return {
 		...shared,
 		site: wahlen.site,
+		budgetSite: sharedSite !== wahlen.site ? sharedSite : undefined,
+		calendarSite: wahlen.calendarSite && wahlen.calendarSite !== wahlen.site ? wahlen.calendarSite : undefined,
 		feedback: wahlen.feedback,
 		seatsMunicipalNote: wahlen.seatsMunicipalNote,
 	};
+}
+
+/** Localised root URL of a sister portal (`/` for German, `/en/` for English). */
+export function localizedPortalUrl(origin: string, locale: Locale): string {
+	const base = origin.replace(/\/+$/, "");
+	return locale === "en" ? `${base}/en/` : `${base}/`;
 }
 
 /** Hostname of an external URL for visible host disclosure in link text. */

@@ -9,25 +9,21 @@ import LanguageLinks from "../components/LanguageLinks.astro";
 import { copy } from "../copy/index.ts";
 import type { ElectionKind, Release } from "../lib/api/client.ts";
 import {
-	councilPath,
+	askAiPath,
 	dataPath,
-	datesPath,
 	directVotesPath,
-	electionsPath,
 	glossaryPath,
 	headerNavItems,
 	historyPath,
 	homePath,
 	methodPath,
 	type NavKey,
-	placesPath,
-	turnoutPath,
 } from "../lib/pages.ts";
-import { loadWahlenPortalConfigSync, urlHost } from "../lib/portal-config.ts";
+import { loadWahlenPortalConfigSync, localizedPortalUrl } from "../lib/portal-config.ts";
 import BrandMark from "../shared/BrandMark.astro";
-import { resolveLicence } from "../shared/licences.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "../shared/locales.ts";
 import { fill, tokenize } from "../shared/text.ts";
+import { resolveLicence } from "../shared/licences.ts";
 import ThemeScript from "../shared/ThemeScript.astro";
 import ThemeToggle from "../shared/ThemeToggle.astro";
 
@@ -39,9 +35,10 @@ interface Props {
 	description: string;
 	municipality: string;
 	release: Release;
-	historyKinds?: readonly ElectionKind[];
+	defaultHistoryKind?: ElectionKind | null;
 	noindex?: boolean;
 	includeReleaseMeta?: boolean;
+	hasElections?: boolean;
 	hasPlaces?: boolean;
 	hasCouncil?: boolean;
 	hasComing?: boolean;
@@ -57,9 +54,10 @@ const {
 	description,
 	municipality,
 	release,
-	historyKinds = [],
+	defaultHistoryKind = null,
 	noindex = false,
 	includeReleaseMeta = false,
+	hasElections = true,
 	hasPlaces = true,
 	hasCouncil = false,
 	hasComing = false,
@@ -70,10 +68,20 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const currentPath = noindex ? "" : alternates[locale];
 const homeHref = homePath(locale);
-const navItems = headerNavItems(locale, { places: hasPlaces, council: hasCouncil });
+const historyHref = defaultHistoryKind ? historyPath(locale, defaultHistoryKind) : undefined;
+const navItems = headerNavItems(
+	locale,
+	{
+		elections: hasElections,
+		places: hasPlaces,
+		history: defaultHistoryKind !== null,
+		council: hasCouncil,
+		dates: hasComing,
+	},
+	historyHref,
+);
 const otherLocales = locales.filter((code) => code !== locale);
 const portal = loadWahlenPortalConfigSync();
-const licence = resolveLicence(release.licence);
 
 const pageTitle = title
 	? fill(t.meta.pageTitle, { title, portalName: t.portalName, municipality })
@@ -85,59 +93,54 @@ const navCurrentAttr = (key: NavKey, href: string): "page" | "true" | undefined 
 	return href === currentPath ? "page" : "true";
 };
 
-const ext = (href: string, template: string, extra: Record<string, string> = {}) => ({
-	href,
-	label: fill(template, { ...extra, host: urlHost(href) }),
-	external: true,
-});
-
 const themeToggleProps = {
 	label: t.ui.themeToggle,
 	labelDark: t.ui.themeToggleToDark,
 	labelLight: t.ui.themeToggleToLight,
 };
 
-const footerGroups = [
+interface FooterLink {
+	readonly href: string;
+	readonly label: string;
+	readonly external: boolean;
+}
+
+const footerGroups: Array<{ id: string; heading: string; links: FooterLink[] }> = [
 	{
-		id: "foot-understand",
-		heading: t.footer.groups.understand,
+		id: "foot-elections",
+		heading: t.footer.groups.elections,
 		links: [
-			{ href: homeHref, label: t.footer.links.home, external: false },
-			{ href: electionsPath(locale), label: t.footer.links.elections, external: false },
-			...(hasPlaces ? [{ href: placesPath(locale), label: t.footer.links.places, external: false }] : []),
-			{ href: turnoutPath(locale), label: t.footer.links.turnout, external: false },
-			...historyKinds.map((kind) => ({
-				href: historyPath(locale, kind),
-				label: fill(t.footer.links.history, { kind: t.kinds[kind] }),
-				external: false,
-			})),
-			...(hasCouncil ? [{ href: councilPath(locale), label: t.footer.links.council, external: false }] : []),
 			...(hasDirectVotes
 				? [{ href: directVotesPath(locale), label: t.footer.links.directVotes, external: false }]
 				: []),
-			...(hasComing ? [{ href: datesPath(locale), label: t.footer.links.dates, external: false }] : []),
 			{ href: glossaryPath(locale), label: t.footer.links.glossary, external: false },
 			{ href: methodPath(locale), label: t.footer.links.method, external: false },
-		],
-	},
-	{
-		id: "foot-data",
-		heading: t.footer.groups.data,
-		links: [
 			{ href: dataPath(locale), label: t.footer.links.data, external: false },
-			ext(licence.url, t.footer.links.licence, { licence: licence.name[locale] }),
-			ext(portal.sourceCode, t.footer.links.sourceCode),
+			{ href: askAiPath(locale), label: t.footer.links.askAi, external: false },
 		],
 	},
 	{
-		id: "foot-project",
-		heading: t.footer.groups.project,
+		id: "foot-also",
+		heading: fill(t.footer.groups.also, { project: portal.projectName }),
 		links: [
-			ext(portal.project[locale], t.footer.links.project, { project: portal.projectName }),
-			ext(portal.imprint[locale], t.footer.links.imprint),
-			ext(portal.privacy[locale], t.footer.links.privacy),
-			ext(portal.accessibility[locale], t.footer.links.accessibility),
-			ext(portal.feedback[locale], t.footer.links.feedback),
+			...(portal.budgetSite
+				? [{ href: localizedPortalUrl(portal.budgetSite, locale), label: t.footer.links.budget, external: true }]
+				: []),
+			...(portal.calendarSite
+				? [{ href: localizedPortalUrl(portal.calendarSite, locale), label: t.footer.links.calendar, external: true }]
+				: []),
+			{ href: portal.project[locale], label: t.footer.links.project, external: true },
+		],
+	},
+	{
+		id: "foot-legal",
+		heading: t.footer.groups.legal,
+		links: [
+			{ href: resolveLicence(release.licence).url, label: t.footer.links.licence, external: true },
+			{ href: portal.imprint[locale], label: t.footer.links.imprint, external: true },
+			{ href: portal.privacy[locale], label: t.footer.links.privacy, external: true },
+			{ href: portal.accessibility[locale], label: t.footer.links.accessibility, external: true },
+			{ href: portal.feedback[locale], label: t.footer.links.feedback, external: true },
 		],
 	},
 ];
@@ -160,13 +163,8 @@ const footerGroups = [
 		<noscript>
 			<style is:inline>
 			:root[data-theme] button.theme-toggle,
-			main [data-chart-control],
-			main [data-chart-year-layer],
-			main [data-strip-hit-layer] {
+			main [data-chart-control] {
 				display: none;
-			}
-			main [data-trend-chosen-year]:not([hidden]) {
-				display: block;
 			}
 			</style>
 		</noscript>
@@ -185,6 +183,22 @@ const footerGroups = [
 					</a>
 
 					<div class="wa-mobile-controls">
+						{otherLocales.map((code) => {
+							const info = localeInfo[code];
+							return (
+								<a
+									class="wa-mobile-lang"
+									href={alternates[code]}
+									hreflang={code}
+									lang={info.htmlLang}
+									aria-label={`${info.label} (${info.name})`}
+									data-phone-lang-link
+								>
+									{info.label}
+								</a>
+							);
+						})}
+
 						<details class="wa-mobile-menu phone-menu" data-phone-menu>
 							<summary class="wa-menu-btn">{t.ui.phoneMenu}</summary>
 							<div class="wa-drawer">
@@ -204,32 +218,11 @@ const footerGroups = [
 										))}
 									</ul>
 								</nav>
-								<div class="wa-drawer-foot">
-									<a href="#footer-nav" aria-label={t.ui.morePagesAria} data-phone-menu-more>
-										{t.ui.morePages} <span aria-hidden="true">↓</span>
-									</a>
-								</div>
 								<div class="wa-drawer-tools">
 									<ThemeToggle {...themeToggleProps} />
 								</div>
 							</div>
 						</details>
-
-						{otherLocales.map((code) => {
-							const info = localeInfo[code];
-							return (
-								<a
-									class="wa-mobile-lang"
-									href={alternates[code]}
-									hreflang={code}
-									lang={info.htmlLang}
-									aria-label={`${info.label} (${info.name})`}
-									data-phone-lang-link
-								>
-									{info.label}
-								</a>
-							);
-						})}
 					</div>
 				</div>
 
@@ -277,6 +270,11 @@ const footerGroups = [
 											aria-current={link.href === currentPath ? "page" : undefined}
 										>
 											{link.label}
+											{link.external && (
+												<span class="wa-ext-arrow" aria-hidden="true">
+													&#x2060;&#x2009;↗
+												</span>
+											)}
 										</a>
 									</li>
 								))}

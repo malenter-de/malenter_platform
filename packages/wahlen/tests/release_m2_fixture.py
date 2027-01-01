@@ -14,6 +14,7 @@ from wahlen.model import (
     BilingualText,
     ContestRow,
     ElectionInput,
+    ElectionNote,
     NoteRow,
     OptionRow,
     OptionSeatRow,
@@ -146,10 +147,12 @@ def prepare_and_load_m2_musterhausen(
     """Load the enriched Musterhausen fixture exercising all 149 exported columns."""
     _write_m2_instance_files(bundle)
     register_fn()
-    cfg = load_elections_instance(bundle.instance_dir)
-    federal_pub = load_publisher_source(bundle.instance_dir, "wahlen_bund_test")
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
+    federal_pub = load_publisher_source(
+        bundle.instance_dir, "wahlen_bund_test", catalogue_dir=bundle.catalogue_dir
+    )
     fed_decl = _decl_for(cfg, "ni-btw-2025")
-    fed_note = (BilingualText("Hinweis Deutsch 2025.", "English note 2025."),)
+    fed_note = (ElectionNote("Hinweis Deutsch 2025.", "English note 2025.", "reading"),)
     fed_primary = replace(bundle.federal_primary, sources=(fed_decl.meta,), reader_notes=fed_note)
     fed_second = replace(bundle.federal_second, reader_notes=fed_note)
 
@@ -306,7 +309,7 @@ def prepare_and_load_share_and_negative(
         encoding="utf-8",
     )
     register_fn()
-    cfg = load_elections_instance(bundle.instance_dir)
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
     decl = _decl_for(cfg, "ni-grw-2021")
     special_inp = ElectionInput(
         slug="gemeinderatswahl-2021",

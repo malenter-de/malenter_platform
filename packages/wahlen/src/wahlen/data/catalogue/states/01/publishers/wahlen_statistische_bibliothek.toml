@@ -1,0 +1,50 @@
+# Printed statistical reports (Statistische Berichte B VII) of the
+# Statistisches Landesamt Schleswig-Holstein, 1954 to 2003, digitized as PDFs
+# in the Statistische Bibliothek (Statistische Ämter des Bundes und der Länder).
+# Shared across every municipality whose election-day regional key starts with 01.
+# Archived in the dataset catalogue as STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH
+# (~/code/infra/datasets). Originals are never redistributed; shared PDF facts
+# live in packages/wahlen/src/wahlen/data/catalogue/states/01/elections_*.toml
+# and each municipality activates a report by adding its verified transcription
+# under [[source_addition]] in instances/<name>/elections/sources.toml.
+id = "wahlen_statistische_bibliothek"
+dataset = "wahlen"
+# What the loader records about the source in core.source. German, as the
+# publisher names itself.
+title = "Statistische Berichte B VII zu Wahlen in Schleswig-Holstein (1954–1999, Statistische Bibliothek)"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+address = "https://www.statistischebibliothek.de/"
+terms = "Printed statistical reports of Statistisches Landesamt Schleswig-Holstein (electronic distribution reserved by the publisher; figures read twice from the official scans and cited with page references, originals never served)."
+
+[manual_check]
+month = 10
+reason = "Historical printed statistical reports archived in the Statistische Bibliothek; check annually whether Statistikamt Nord publishes machine-readable tables for pre-2000 elections to replace report_transcription entries in catalogue/states/01/."
+
+[ingest]
+file = "packages/wahlen/src/wahlen/data/catalogue/states/01/elections_state.toml"
+entry = "[[election]] / [[election.source]] in catalogue/states/01/elections_<kind>.toml (plus [[source_addition]] in the instance)"
+catalogue = "STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH"
+
+[load]
+archive = "statistische_bibliothek"
+order = 96
+
+[[load.skipped]]
+path = "bundestag-2002/B_VII_1_5_2002.pdf"
+skip_reason = "Reference report for Bundestag 2002; machine-readable polling-district ZIP from Die Bundeswahlleiterin is primary."
+
+[[load.skipped]]
+path = "landtag-1954-1996/B_VII_2_5_1996.pdf"
+skip_reason = "Printed reference report for state election 1996; polling-district workbook in GERDA/WAHLDATEIEN_SH is primary."
+
+[[load.skipped]]
+path = "kommunal-1974-1998/B_VII_3_5_1998_T1.pdf"
+skip_reason = "Printed reference report for county election 1998; verified Excel table in GERDA/WAHLDATEIEN_SH is primary."
+
+[[load.skipped]]
+path = "kommunal-2003/B_VII_3_-_5_2003_T1.pdf"
+skip_reason = "Printed reference report for county election 2003; verified Excel table in GERDA/WAHLDATEIEN_SH is primary."
+
+[[load.skipped]]
+path = "kommunal-2003/B_VII_3_-_5_2003_T2.pdf"
+skip_reason = "Printed seats-only report (Teil 2) for the 2003 SH municipal elections; carries seat counts only (no vote counts) and is not loaded as a vote file because seat records are maintained per instance."

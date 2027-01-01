@@ -112,6 +112,7 @@ def _write_instance(
 def test_same_file_under_two_names_uses_declared_filename(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Finding 0(a): check note names the file declared by the prepared municipality."""
@@ -139,10 +140,15 @@ def test_same_file_under_two_names_uses_declared_filename(
             source_id="wahlen_bwl",
             file_path=arch / fn,
             fetched_at="2026-12-28",
+            catalogue_dir=empty_catalogue,
         )
         insts.append((inst, ars, fn))
 
-    kw = {"release_label": "2026-12-28.1", "released_at": "2026-12-28T00:00:00Z"}
+    kw = {
+        "release_label": "2026-12-28.1",
+        "released_at": "2026-12-28T00:00:00Z",
+        "catalogue_dir": empty_catalogue,
+    }
     for inst, ars, fn in insts:
         out_f, out_d = tmp_path / f"{inst.name}_f", tmp_path / f"{inst.name}_d"
         fp = freeze_instance(inst, arch, out_f, **kw)
@@ -164,6 +170,7 @@ def test_same_file_under_two_names_uses_declared_filename(
         released_by="test",
         out_dir=tmp_path / "rel_hafen",
         released_at=datetime(2026, 12, 28, 12, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
     assert rel.out_dir is not None
     with (rel.out_dir / "checks.csv").open(encoding="utf-8") as fh:
@@ -182,6 +189,7 @@ def test_same_file_under_two_names_uses_declared_filename(
 def test_reference_error_with_bar_in_reason_and_reason_change_without_reload(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Finding 0(b): reference reader error is stored verbatim, never sliced from check text."""
@@ -213,9 +221,14 @@ def test_reference_error_with_bar_in_reason_and_reason_change_without_reload(
         source_id="wahlen_bwl",
         file_path=arch / "bad_ref.zip",
         fetched_at="2026-12-28",
+        catalogue_dir=empty_catalogue,
     )
 
-    kw = {"release_label": "2026-12-28.1", "released_at": "2026-12-28T00:00:00Z"}
+    kw = {
+        "release_label": "2026-12-28.1",
+        "released_at": "2026-12-28T00:00:00Z",
+        "catalogue_dir": empty_catalogue,
+    }
     out_f1, out_d1 = tmp_path / "bar_f1", tmp_path / "bar_d1"
     fp1 = freeze_instance(inst, arch, out_f1, **kw)
     dp1 = freeze_from_db(conn, inst, out_d1, **kw)
@@ -246,6 +259,7 @@ def test_reference_error_with_bar_in_reason_and_reason_change_without_reload(
 def test_duplicate_reference_party_columns_reported_and_never_overwritten(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Finding 0(c): two active reference columns for one party fail reference_official_total."""
@@ -304,6 +318,7 @@ def test_duplicate_reference_party_columns_reported_and_never_overwritten(
             tmp_path / "out_strict",
             release_label="2026-12-28.1",
             released_at="2026-12-28T00:00:00Z",
+            catalogue_dir=empty_catalogue,
         )
     err_msg = str(exc_info.value)
     assert "reference_official_total" in err_msg
@@ -326,6 +341,7 @@ def test_duplicate_reference_party_columns_reported_and_never_overwritten(
         out_acc,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     detail = json.loads(
         (out_acc / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(
@@ -342,6 +358,7 @@ def test_duplicate_reference_party_columns_reported_and_never_overwritten(
 def test_reference_reload_with_changed_vote_count_creates_new_version(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Finding 0(d): same SHA and reader label with a changed reference vote count writes version 2."""
@@ -376,7 +393,7 @@ def test_reference_reload_with_changed_vote_count_creates_new_version(
         sha256=sha,
         accept_ref=True,
     )
-    cfg = load_elections_instance(inst)
+    cfg = load_elections_instance(inst, catalogue_dir=empty_catalogue)
     pub = load_publisher_source(inst, "wahlen_bwl")
     decl = cfg.elections[0]
     src_decl = decl.sources[0]
@@ -449,6 +466,7 @@ def test_reference_reload_with_changed_vote_count_creates_new_version(
         out_db,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     detail = json.loads(
         (out_db / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text("utf-8")
@@ -462,6 +480,7 @@ def test_reference_reload_with_changed_vote_count_creates_new_version(
 def test_upgrade_empty_reference_error_repaired_by_reload(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     monkeypatch: pytest.MonkeyPatch,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -486,7 +505,7 @@ def test_upgrade_empty_reference_error_repaired_by_reload(
 
         raise ElectionFileError("corrupt reference total")
 
-    monkeypatch.setattr("wahlen.freeze.total_federal_zip_sandboxed", _boom)
+    monkeypatch.setattr("wahlen.verified_sources.total_election_file_sandboxed", _boom)
 
     conn = _load_fake_release_conn()()
     load_election_file(
@@ -496,6 +515,7 @@ def test_upgrade_empty_reference_error_repaired_by_reload(
         election_source_id="src-up",
         file_path=zp,
         fetched_at="2026-12-28",
+        catalogue_dir=empty_catalogue,
     )
     assert conn.loads[0]["reference_error"] == "corrupt reference total"
 
@@ -508,6 +528,7 @@ def test_upgrade_empty_reference_error_repaired_by_reload(
         out_before,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     d_before = json.loads(
         (out_before / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(
@@ -525,6 +546,7 @@ def test_upgrade_empty_reference_error_repaired_by_reload(
         election_source_id="src-up",
         file_path=zp,
         fetched_at="2026-12-28",
+        catalogue_dir=empty_catalogue,
     )
     assert conn.loads[-1]["reference_error"] == "corrupt reference total"
     out_after = tmp_path / "out_after_reload"
@@ -534,6 +556,7 @@ def test_upgrade_empty_reference_error_repaired_by_reload(
         out_after,
         release_label="2026-12-28.1",
         released_at="2026-12-28T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     d_after = json.loads(
         (out_after / "v1/elections/010550028028/elections/bundestagswahl-2025.json").read_text(

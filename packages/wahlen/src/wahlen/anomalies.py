@@ -8,7 +8,6 @@ and area-key/district mismatches. Any unknown code stops the run.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -31,7 +30,7 @@ from wahlen._anomaly_texts import (
     REASON_OTHER_MUNICIPALITY_POSTAL,
     REASON_POSTAL_IN_BALLOT_BOX,
 )
-from wahlen.model import BilingualText, NoteRow, UnitRow
+from wahlen.model import BilingualText, ElectionNote, NoteRow, UnitRow
 from wahlen.places import canonical_unit_number
 
 # Informational note codes emitted by packages/election_files that do not
@@ -63,6 +62,7 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "source_remark",
         "companion_remark",
         "headerless_layout",
+        "no_printed_percents",
         # Parts of a workbook that hold no row of a district.
         "extra_sheet_ignored",
         "skipped_formula_total",
@@ -76,6 +76,7 @@ KNOWN_INFO_NOTE_CODES: frozenset[str] = frozenset(
         "missing_turnout_figure",
         "mixed_postal_basis",
         "municipality_level_mixed_postal",
+        "postal_excluded_in_reference",
         "postal_included_in_ballot_boxes",
         "sub_state_coverage_only",
         "unsplit_postal_basis",
@@ -100,13 +101,6 @@ KNOWN_NOTE_CODES: frozenset[str] = KNOWN_INFO_NOTE_CODES | frozenset(
         NOTE_CODE_POSTAL_IN_BALLOT_BOX,
         NOTE_CODE_AREA_KEY_MISMATCH,
     }
-)
-
-_FEDERAL_MERGED_PARTNER_RE = re.compile(
-    r"^Ballot box \S+ \(code \S+\) was counted in ([A-Za-z0-9]+) \((\d{8,14})\)$"
-)
-_WAHLEN_SH_MERGED_PARTNER_RE = re.compile(
-    r"^Polling district \S+ \(\d{8,14}\) was counted in ([A-Za-z0-9]+)(?: / (\d{8,14}))?$"
 )
 
 
@@ -258,9 +252,9 @@ class ElectionAnomalies:
             return REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
         return None
 
-    def reader_notes(self) -> tuple[BilingualText, ...]:
+    def reader_notes(self) -> tuple[ElectionNote, ...]:
         """Return bilingual reader-facing notes required by active anomalies."""
-        notes: list[BilingualText] = []
+        notes: list[ElectionNote] = []
         if self.has_postal_exceeds_cards:
             notes.append(READER_NOTE_POSTAL_EXCEEDS_CARDS)
         if self.has_unlinked_postal:
@@ -285,19 +279,14 @@ class ElectionAnomalies:
 
 
 def _find_partner_ballot_box(
-    message: str,
+    note: NoteRow,
     ballot_boxes: Sequence[UnitRow],
     source_unit: UnitRow,
 ) -> UnitRow | None:
-    text = message.strip()
-    match = _FEDERAL_MERGED_PARTNER_RE.fullmatch(text) or _WAHLEN_SH_MERGED_PARTNER_RE.fullmatch(
-        text
-    )
-    if match is None:
+    partner_tok = note.partner_number
+    if partner_tok is None or not partner_tok.strip():
         return None
-    partner_tok, partner_area = match.group(1), match.group(2)
-    if partner_tok.lower() == "elsewhere":
-        return None
+    partner_area = note.partner_area
     if partner_area is not None and _area_key_ags(partner_area) != _area_key_ags(
         source_unit.area_key
     ):
@@ -344,7 +333,7 @@ def inspect_anomalies(notes: Sequence[NoteRow], units: Sequence[UnitRow]) -> Ele
         if code == NOTE_CODE_MERGED_BALLOT_BOX:
             src_unit = bb_by_ref.get(note.source_ref) if note.source_ref is not None else None
             if src_unit is not None:
-                partner = _find_partner_ballot_box(note.message, ballot_boxes, src_unit)
+                partner = _find_partner_ballot_box(note, ballot_boxes, src_unit)
                 if partner is not None:
                     counted_refs.add(src_unit.source_ref)
                     counted_refs.add(partner.source_ref)

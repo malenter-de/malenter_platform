@@ -37,3 +37,8 @@ columns:
   - name: note_en
     type: text
     description: English explanation of what is known, what is missing and who was asked.
+  - name: contest
+    type: text
+    nullable: true
+    description: Contest affected by this gap; null when the gap applies to all contests of the election or for releases written before migration 0046.
+    codes: [first_vote, second_vote, single, question]
