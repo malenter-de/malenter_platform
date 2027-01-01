@@ -21,6 +21,7 @@ from wahlen.model import (
     ContestRow,
     ElectionInput,
     ElectionNote,
+    ElectionNoteKind,
     NoteRow,
     OptionRow,
     OptionSeatRow,
@@ -361,7 +362,12 @@ def read_single_load(
     return election_input, source_meta
 
 
-def read_load_as_election_input(cur: psycopg.Cursor[Any], *, load_id: int) -> ElectionInput:
+def read_load_as_election_input(
+    cur: psycopg.Cursor[Any],
+    *,
+    load_id: int,
+    election_note_kind: ElectionNoteKind = "reading",
+) -> ElectionInput:
     """Read one ``wahlen.load`` row and its full graph into an ``ElectionInput``."""
     row = cur.execute(
         """
@@ -377,7 +383,7 @@ def read_load_as_election_input(cur: psycopg.Cursor[Any], *, load_id: int) -> El
         raise ValueError(f"wahlen.load id={load_id} not found")
     title = BilingualText(de=str(row[4]), en=str(row[5]))
     reader_notes = (
-        (ElectionNote(de=str(row[6]), en=str(row[7]), kind="reading"),)
+        (ElectionNote(de=str(row[6]), en=str(row[7]), kind=election_note_kind),)
         if row[6] is not None and row[7] is not None
         else ()
     )
