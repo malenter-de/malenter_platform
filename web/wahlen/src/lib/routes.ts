@@ -290,16 +290,23 @@ export function pointsWithContest<P extends { readonly election: string }>(
 }
 
 /**
- * The notes of a kind, only for the contest whose line runs across a change of the ballot
- * (a point counted from another contest): on the other contests the notes would be untrue.
+ * The notes of a kind: when a continuation rule remapped an earlier contest
+ * onto one line (marked by ``source_contest``), only that continued contest
+ * shows the note so sibling contests (such as first votes) stay clean; when no
+ * continuation remapped any line (an unjoined ballot-structure break), every
+ * contest carries the break note.
  */
 export function seriesContestNotes<N>(
 	notes: readonly N[] | undefined,
 	series: readonly PartySeries[],
 	contest: PartySeries["contest"],
 ): readonly N[] {
+	const hasAnyContinuation = series.some((s) => s.points.some((p) => p.source_contest !== undefined));
+	if (!hasAnyContinuation) return notes ?? [];
 	const continued = series.some((s) => s.contest === contest && s.points.some((p) => p.source_contest !== undefined));
-	return continued ? (notes ?? []) : [];
+	if (continued) return notes ?? [];
+	if (contest === "single" && series.some((s) => s.contest === "single")) return notes ?? [];
+	return [];
 }
 
 export function placePath(

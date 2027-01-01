@@ -58,6 +58,7 @@ function buildCoreYearsModel(params: {
 	readonly ownAreaName: string;
 	readonly municipalityName: string;
 	readonly contestSeries: readonly PartySeries[];
+	readonly allSeries: readonly PartySeries[];
 	readonly municipalitySeries: readonly PartySeries[];
 	readonly referenceSeries: readonly ReferenceSeries[];
 	readonly turnoutPoints: TurnoutSeries["points"];
@@ -81,6 +82,7 @@ function buildCoreYearsModel(params: {
 		ownAreaName,
 		municipalityName,
 		contestSeries,
+		allSeries,
 		municipalitySeries,
 		referenceSeries,
 		turnoutPoints,
@@ -397,7 +399,7 @@ function buildCoreYearsModel(params: {
 			: { led: null, snapshots: null, referenceDifferences: [] };
 
 	const breakExplanations = collectYearsBreaks(breakInputs, codeTexts, locale, termTracker);
-	const rawNotes = seriesContestNotes(notes, contestSeries, contest);
+	const rawNotes = seriesContestNotes(notes, allSeries, contest);
 	const contestNotes = [
 		...rawNotes.map((note) => note[locale]),
 		...(mode === "start" ? [] : referenceAreaPeriodNotes(activeRefAreas, rawTimeline, detailsBySlug, locale)),
@@ -501,6 +503,7 @@ export function buildHistoryYearsModel(params: {
 		ownAreaName: catalogue.area.name,
 		municipalityName: catalogue.area.name,
 		contestSeries: history.series.filter((s) => s.contest === activeContest),
+		allSeries: history.series,
 		municipalitySeries: [],
 		referenceSeries: history.reference_series,
 		turnoutPoints: pointsWithContest(history.turnout.points, history.series, activeContest),
@@ -553,6 +556,7 @@ export function buildPlaceYearsModel(params: {
 		ownAreaName: placeDetail.name,
 		municipalityName: placeDetail.area.name,
 		contestSeries: kindEntry.series.filter((s) => s.contest === activeContest),
+		allSeries: kindEntry.series,
 		municipalitySeries: kindEntry.municipality_series.filter((s) => s.contest === activeContest),
 		referenceSeries: kindEntry.reference_series,
 		turnoutPoints: pointsWithContest(kindEntry.turnout.points, kindEntry.series, activeContest),

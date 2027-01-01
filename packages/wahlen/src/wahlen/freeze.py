@@ -580,6 +580,7 @@ def freeze_instance(
         accepted_checks=cfg.accepted_checks,
         coming=cfg.coming,
         council=cfg.council,
+        contest_continuations=cfg.contest_continuations,
     )
     return freeze_prepared_data(data, out_dir, spec_path=spec_path, votes=cfg.votes)
 

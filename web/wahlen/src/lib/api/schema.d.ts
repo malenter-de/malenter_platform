@@ -811,7 +811,7 @@ export interface components {
 			/** @description Postal districts included. */
 			units: components["schemas"]["UnitResult"][];
 			seats: components["schemas"]["Seats"] | null;
-			/** @description Optional reader-facing notes in both languages explaining scope, statutory rules (such as votes per voter) or source caveats that affect how figures are read. Omitted when empty. */
+			/** @description Optional reader-facing notes in both languages explaining scope, statutory rules (such as votes per voter), ballot-structure changes (joined continuations or unjoined breaks) or source caveats that affect how figures are read. Omitted when empty. */
 			notes?: components["schemas"]["Text"][];
 			checks: {
 				name: string;
@@ -903,7 +903,7 @@ export interface components {
 			}[];
 			gaps: components["schemas"]["Gap"][];
 			code_texts: components["schemas"]["CodeTexts"];
-			/** @description Optional reader-facing notes in both languages explaining series rules (such as a single-vote ballot continuing into the two-vote `second_vote` line). Omitted when empty. */
+			/** @description Optional reader-facing notes in both languages explaining series rules (such as a state-scoped single-vote ballot continuing into the two-vote `second_vote` line, or an unjoined ballot-structure break where no continuation rule applies). Omitted when empty. */
 			notes?: components["schemas"]["Text"][];
 			sources: components["schemas"]["Source"][];
 		};
@@ -957,7 +957,7 @@ export interface components {
 				/** @description Per reference area, the same parties as `series`, point by point on the same counting basis as the place (ballot box only where postal votes are pooled). Empty when no reference area applies. */
 				reference_series: components["schemas"]["ReferenceSeries"][];
 				turnout: components["schemas"]["TurnoutSeries"];
-				/** @description Optional reader-facing notes in both languages for this election kind at this place (such as a single-vote ballot continuing into `second_vote`). Omitted when empty. */
+				/** @description Optional reader-facing notes in both languages for this election kind at this place (such as a state-scoped single-vote ballot continuing into `second_vote`, or an unjoined ballot-structure break). Omitted when empty. */
 				notes?: components["schemas"]["Text"][];
 			}[];
 			code_texts: components["schemas"]["CodeTexts"];

@@ -590,7 +590,7 @@ def main(argv: list[str] | None = None) -> int:
         catalogue_dir=args.catalogue,
     )
     sums = recount_sums.check_answers(args.answers)
-    repeats = recount_sums.check_repeats(args.answers)
+    repeats = recount_sums.check_repeats(args.answers, instance=args.instance)
     print(report(tallies, sums, repeats, seed=args.seed))
     failed = any(t.differences for t in tallies) or any(s.differences for s in (*sums, *repeats))
     return 1 if failed else 0

@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import importlib.util
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 import pytest
 
+from malenter.instance import AreaConfig, FormerAreaKey, InstanceConfigError
 from wahlen.answers import get_election, get_history, get_place, prepare_wahlen_data
-from wahlen.instance import AreaConfig
+from wahlen.contest_continuations import (
+    ContestContinuation,
+    ContestContinuationRegistry,
+    build_contest_continuations,
+    load_contest_continuations,
+)
 from wahlen.model import (
     BilingualText,
     ContestRow,
@@ -173,21 +181,31 @@ def _two_vote_election(year: int, *, votes: tuple[int, int], area_key: str) -> E
     )
 
 
+def _prepare(
+    elections: list[ElectionInput],
+    *,
+    area: AreaConfig = OTHER_STATE_AREA,
+    cont_reg: ContestContinuationRegistry | None = None,
+):
+    return prepare_wahlen_data(
+        release=ReleaseMeta("test-1", datetime(2026, 1, 1, tzinfo=UTC), "CC BY 4.0"),
+        area=area,
+        elections=elections,
+        places_config=_places_cfg(),
+        party_registry=_registry(),
+        reference_registry=_ref_reg(),
+        official_totals={},
+        contest_continuations=cont_reg,
+    )
+
+
 def test_other_state_without_continuation_rule_breaks_instead_of_joining_silently() -> None:
     """A state without a declared continuation rule must not join single into second_vote."""
     elections = [
         _single_election(1994, votes=(60, 40), area_key=OTHER_STATE_AREA.ars),
         _two_vote_election(1998, votes=(55, 45), area_key=OTHER_STATE_AREA.ars),
     ]
-    data = prepare_wahlen_data(
-        release=ReleaseMeta("test-1", datetime(2026, 1, 1, tzinfo=UTC), "CC BY 4.0"),
-        area=OTHER_STATE_AREA,
-        elections=elections,
-        places_config=_places_cfg(),
-        party_registry=_registry(),
-        reference_registry=_ref_reg(),
-        official_totals={},
-    )
+    data = _prepare(elections)
 
     hist = get_history(data, OTHER_STATE_AREA.ars, "state")
     assert {s["contest"] for s in hist["series"]} == {"single", "second_vote", "first_vote"}
@@ -197,13 +215,262 @@ def test_other_state_without_continuation_rule_breaks_instead_of_joining_silentl
     assert "1994" in hist["notes"][0]["en"] and "1998" in hist["notes"][0]["en"]
     assert "not compared" in hist["notes"][0]["en"]
 
+    a94 = get_election(data, OTHER_STATE_AREA.ars, "landtagswahl-1994")
+    assert hist["notes"][0] in a94["notes"]
+
     a98 = get_election(data, OTHER_STATE_AREA.ars, "landtagswahl-1998")
     sec98 = next(c for c in a98["result"] if c["kind"] == "second_vote")
     assert sec98["options"][0]["comparison"]["with"] is None
     assert sec98["options"][0]["comparison"]["reason"] == hist["notes"][0]
+    assert sec98["findings"]["change_state"] == "not_compared"
+    assert sec98["findings"]["change_reason"] == hist["notes"][0]
     assert hist["notes"][0] in a98["notes"]
 
     place = get_place(data, OTHER_STATE_AREA.ars, "mitte")
     st_kind = next(k for k in place["kinds"] if k["kind"] == "state")
     assert {s["contest"] for s in st_kind["series"]} == {"single", "second_vote", "first_vote"}
     assert hist["notes"][0] in st_kind["notes"]
+
+
+@pytest.mark.parametrize(
+    ("bad_states", "pattern"),
+    [
+        ("states = []", "non-empty"),
+        ('states = "03"', "list"),
+        ('states = ["3"]', "two-digit"),
+        ('states = ["00"]', "two-digit"),
+        ('states = ["03", "03"]', "duplicate"),
+    ],
+)
+def test_invalid_states_on_contest_continuation_are_refused(
+    tmp_path: Path, bad_states: str, pattern: str
+) -> None:
+    """Malformed, empty, zero or duplicate states on [[contest_continuation]] fail loudly."""
+    cfg = tmp_path / "election_kinds.toml"
+    cfg.write_text(
+        f"""
+[[contest_continuation]]
+election_kind = "state"
+from_contest = "single"
+to_contest = "second_vote"
+{bad_states}
+evidence = "Official state statistical report"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=pattern):
+        load_contest_continuations(cfg, allowed_states=frozenset({"03"}))
+
+
+def test_continuation_overlap_and_precedence() -> None:
+    """Overlapping state rules fail; disjoint states pass; state-scoped precedes unscoped."""
+    with pytest.raises(InstanceConfigError, match="overlap"):
+        build_contest_continuations(
+            [
+                ContestContinuation("state", "single", "second_vote", "ev 1", states=("03",)),
+                ContestContinuation("state", "single", "first_vote", "ev 2", states=("03", "04")),
+            ]
+        )
+
+    reg = build_contest_continuations(
+        [
+            ContestContinuation("state", "single", "second_vote", "global ev", states=None),
+            ContestContinuation("state", "single", "first_vote", "state 03 ev", states=("03",)),
+            ContestContinuation("state", "single", "second_vote", "state 04 ev", states=("04",)),
+        ]
+    )
+    assert reg.rule_for("state", "single", "03").to_contest == "first_vote"
+    assert reg.rule_for("state", "single", "04").to_contest == "second_vote"
+    assert reg.rule_for("state", "single", "05").to_contest == "second_vote"
+    assert reg.rule_for("state", "single", None).to_contest == "second_vote"
+
+
+def test_instance_election_kinds_allows_own_state_and_refuses_foreign_or_contradiction(
+    tmp_path: Path,
+) -> None:
+    """Instance election_kinds.toml works for own state, rejects foreign states and contradictions."""
+    own_file = tmp_path / "election_kinds.toml"
+    own_file.write_text(
+        """
+[[contest_continuation]]
+election_kind = "state"
+from_contest = "single"
+to_contest = "second_vote"
+states = ["03"]
+evidence = "Landeswahlgesetz Musterbeleg"
+""",
+        encoding="utf-8",
+    )
+    reg = load_contest_continuations(own_file, allowed_states=frozenset({"03"}))
+    assert reg.rule_for("state", "single", "03") is not None
+    assert reg.rule_for("state", "single", "03").to_contest == "second_vote"
+    assert reg.rule_for("state", "single", "01") is not None
+
+    # Foreign state is refused with file, kind and state.
+    foreign = tmp_path / "foreign.toml"
+    foreign.write_text(
+        """
+[[contest_continuation]]
+election_kind = "state"
+from_contest = "single"
+to_contest = "second_vote"
+states = ["05"]
+evidence = "Foreign state attempt"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError) as exc_foreign:
+        load_contest_continuations(foreign, allowed_states=frozenset({"03"}))
+    assert "foreign.toml" in str(exc_foreign.value)
+    assert "state" in str(exc_foreign.value)
+    assert "05" in str(exc_foreign.value)
+
+    # Instance rule without states is refused (would apply to foreign states).
+    unscoped = tmp_path / "unscoped.toml"
+    unscoped.write_text(
+        """
+[[contest_continuation]]
+election_kind = "state"
+from_contest = "single"
+to_contest = "second_vote"
+evidence = "Missing states"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match="states"):
+        load_contest_continuations(unscoped, allowed_states=frozenset({"03"}))
+
+    # Contradicting a shared rule for an overlapping own state is refused with file, kind and state.
+    conflict = tmp_path / "conflict.toml"
+    conflict.write_text(
+        """
+[[contest_continuation]]
+election_kind = "state"
+from_contest = "single"
+to_contest = "first_vote"
+states = ["01"]
+evidence = "Contradicts shipped state 01 rule"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError) as exc_conflict:
+        load_contest_continuations(conflict, allowed_states=frozenset({"01"}))
+    assert "conflict.toml" in str(exc_conflict.value)
+    assert "state" in str(exc_conflict.value)
+    assert "01" in str(exc_conflict.value)
+
+
+def test_state_changing_municipality_joins_only_when_both_sides_agree() -> None:
+    """A municipality that changed state joins across the change only when both states agree."""
+    border_area = AreaConfig(
+        ars="039990001001",
+        name="Grenzort",
+        level="municipality",
+        former_keys=(
+            FormerAreaKey(
+                ars="019990001001",
+                valid_from=None,
+                valid_to=date(1996, 12, 31),
+                evidence="Wechsel zum 1.1.1997",
+                evidence_en="Transferred on 1 Jan 1997",
+            ),
+        ),
+    )
+    elections = [
+        _single_election(1994, votes=(60, 40), area_key="019990001001"),
+        _two_vote_election(1998, votes=(55, 45), area_key="039990001001"),
+    ]
+
+    # Case 1: state 01 has rule (single -> second_vote), state 03 has none -> BREAK.
+    data_one_side = _prepare(elections, area=border_area)
+    hist_one = get_history(data_one_side, border_area.ars, "state")
+    assert {s["contest"] for s in hist_one["series"]} == {"single", "second_vote", "first_vote"}
+    assert "notes" in hist_one and "not compared" in hist_one["notes"][0]["en"]
+
+    # Case 2: state 01 maps single -> second_vote, state 03 maps single -> first_vote -> BREAK.
+    disagree_reg = build_contest_continuations(
+        [
+            ContestContinuation("state", "single", "second_vote", "state 01", states=("01",)),
+            ContestContinuation("state", "single", "first_vote", "state 03", states=("03",)),
+        ]
+    )
+    data_disagree = _prepare(elections, area=border_area, cont_reg=disagree_reg)
+    hist_disagree = get_history(data_disagree, border_area.ars, "state")
+    assert {s["contest"] for s in hist_disagree["series"]} == {
+        "single",
+        "second_vote",
+        "first_vote",
+    }
+    assert "notes" in hist_disagree and "not compared" in hist_disagree["notes"][0]["en"]
+
+    # Case 3: both state 01 and state 03 map single -> second_vote -> JOINED.
+    agree_reg = build_contest_continuations(
+        [
+            ContestContinuation("state", "single", "second_vote", "state 01", states=("01",)),
+            ContestContinuation("state", "single", "second_vote", "state 03", states=("03",)),
+        ]
+    )
+    data_agree = _prepare(elections, area=border_area, cont_reg=agree_reg)
+    hist_agree = get_history(data_agree, border_area.ars, "state")
+    assert {s["contest"] for s in hist_agree["series"]} == {"second_vote", "first_vote"}
+    a98_agree = get_election(data_agree, border_area.ars, "landtagswahl-1998")
+    sec98 = next(c for c in a98_agree["result"] if c["kind"] == "second_vote")
+    assert sec98["options"][0]["comparison"]["with"] == "landtagswahl-1994"
+
+
+def test_recount_sums_respects_state_scoped_continuations_and_former_keys(tmp_path: Path) -> None:
+    """Independent recount_sums.py honours states, instance election_kinds.toml and former_keys."""
+    mod_path = Path(__file__).resolve().parents[1] / "system" / "recount_sums.py"
+    spec = importlib.util.spec_from_file_location("recount_sums_test", mod_path)
+    assert spec is not None and spec.loader is not None
+    rs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rs)
+
+    inst = tmp_path / "inst"
+    (inst / "elections").mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        """
+[area]
+ars = "039990001001"
+name = "Heidestadt"
+level = "municipality"
+
+[[area.former_keys]]
+ars = "019990001001"
+valid_to = 1996-12-31
+evidence = "Wechsel"
+evidence_en = "Change"
+""",
+        encoding="utf-8",
+    )
+    (inst / "elections" / "election_kinds.toml").write_text(
+        """
+[[contest_continuation]]
+election_kind = "state"
+from_contest = "single"
+to_contest = "second_vote"
+states = ["03"]
+evidence = "Instance rule"
+""",
+        encoding="utf-8",
+    )
+    rules_shipped_only = rs._load_contest_continuations(None)
+    contests = [{"kind": "single", "turnout": {}, "options": []}]
+    # Shipped rule matches state 01 but not state 03.
+    assert (
+        rs._match_contest(contests, "second_vote", "state", rules_shipped_only, state_prefix="01")
+        is not None
+    )
+    assert (
+        rs._match_contest(contests, "second_vote", "state", rules_shipped_only, state_prefix="03")
+        is None
+    )
+    # With instance election_kinds.toml, state 03 matches too; former_keys resolves 1994 -> "01".
+    rules_with_inst = rs._load_contest_continuations(inst)
+    assert (
+        rs._match_contest(contests, "second_vote", "state", rules_with_inst, state_prefix="03")
+        is not None
+    )
+    fks = rs._load_former_keys(inst)
+    assert rs._state_on_date("039990001001", "1994-03-20", fks) == "01"
+    assert rs._state_on_date("039990001001", "1998-03-20", fks) == "03"

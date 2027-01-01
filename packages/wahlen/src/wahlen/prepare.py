@@ -23,6 +23,7 @@ from wahlen.aggregate import (
 from wahlen.checks import AcceptedCheck, CheckResult, run_election_checks
 from wahlen.contest_continuations import (
     ActiveContestTransition,
+    BallotStructureBreak,
     ContestContinuationRegistry,
     load_contest_continuations,
 )
@@ -142,6 +143,7 @@ class PreparedWahlenData:
     active_continuations: Mapping[ElectionKind, ActiveContestTransition] = field(
         default_factory=dict
     )
+    ballot_breaks: Mapping[ElectionKind, BallotStructureBreak] = field(default_factory=dict)
 
     def require_area(self, ars: str) -> AreaConfig:
         """Return ``self.area`` if ``ars`` matches, else raise ``ProblemError``."""
@@ -521,25 +523,22 @@ def prepare_wahlen_data(
     cont_reg = (
         load_contest_continuations() if contest_continuations is None else contest_continuations
     )
-    active_continuations = cont_reg.active_transitions(prepared_list)
-    if active_continuations:
-        for idx, pe in enumerate(prepared_list):
-            tr = active_continuations.get(pe.election.kind)
-            if tr is None:
-                continue
-            has_from = any(
-                c.contest.kind == tr.continuation.from_contest for c in pe.result_contests
-            )
-            has_to = any(c.contest.kind == tr.continuation.to_contest for c in pe.result_contests)
-            is_single_before = has_from and not has_to
-            is_first_transition = has_to and pe.election.election_date.year == tr.first_to_year
-            if is_single_before or is_first_transition:
-                cont_note = tr.reader_note()
-                if cont_note not in pe.reader_notes:
-                    prepared_list[idx] = replace(
-                        pe,
-                        reader_notes=(cont_note, *pe.reader_notes),
-                    )
+    active_continuations, ballot_breaks = cont_reg.evaluate(prepared_list, area)
+    for idx, pe in enumerate(prepared_list):
+        added: list[BilingualText] = []
+        tr = active_continuations.get(pe.election.kind)
+        if tr is not None and (
+            pe.election.slug in tr.remapped_slugs or pe.election.slug in tr.first_to_slugs
+        ):
+            added.append(tr.reader_note())
+        brk = ballot_breaks.get(pe.election.kind)
+        if brk is not None and (
+            pe.election.slug in brk.before_slugs or pe.election.slug in brk.first_after_slugs
+        ):
+            added.append(brk.reader_note())
+        new_notes = tuple(n for n in added if n not in pe.reader_notes)
+        if new_notes:
+            prepared_list[idx] = replace(pe, reader_notes=(*new_notes, *pe.reader_notes))
 
     parties_used = tuple(
         party_registry.parties_by_key[k]
@@ -560,6 +559,7 @@ def prepare_wahlen_data(
         coming=coming,
         council=council,
         active_continuations=active_continuations,
+        ballot_breaks=ballot_breaks,
     )
 
 

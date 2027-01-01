@@ -16,7 +16,6 @@ from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.contest_continuations import (
     ContestContinuation,
     ContestContinuationRegistry,
-    load_contest_continuations,
 )
 from wahlen.instance import AreaConfig
 from wahlen.math_rules import reason_zero_or_not_on_ballot
@@ -379,13 +378,26 @@ def test_continuation_ballot_box_comparison_declared_zero_and_group_sum() -> Non
         unresolved=(),
     )
 
+    cont_reg = ContestContinuationRegistry(
+        by_kind={
+            "state": (
+                ContestContinuation(
+                    election_kind="state",
+                    from_contest="single",
+                    to_contest="second_vote",
+                    evidence="Sample state continuation rule",
+                    states=("91",),
+                ),
+            )
+        }
+    )
     data = prepare_wahlen_data(
         release=RELEASE,
         area=SAMPLE_AREA,
         elections=[el94, el98],
         places_config=places_cfg,
         party_registry=reg,
-        contest_continuations=load_contest_continuations(),
+        contest_continuations=cont_reg,
     )
 
     # 1. Ballot-box comparison across single (1994) -> second_vote (1998) (answers.py:154)

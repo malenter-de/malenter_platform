@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import tomllib
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 _FIGURES = ("entitled", "with_card", "voters", "invalid", "valid")
@@ -27,30 +28,74 @@ _ELECTION_KINDS_TOML = (
 )
 
 
-def _load_contest_continuations() -> dict[tuple[str, str], str]:
-    """Map ``(election_kind, to_contest) -> from_contest`` from package data."""
-    if not _ELECTION_KINDS_TOML.is_file():
-        return {}
-    raw = tomllib.loads(_ELECTION_KINDS_TOML.read_text("utf-8"))
-    return {
-        (entry["election_kind"], entry["to_contest"]): entry["from_contest"]
-        for entry in raw.get("contest_continuation", ())
-    }
+def _load_contest_continuations(
+    instance: Path | None = None,
+) -> list[tuple[str, str, str, tuple[str, ...] | None]]:
+    """Return ``(election_kind, to_contest, from_contest, states)`` rules from data and instance."""
+    paths = [_ELECTION_KINDS_TOML]
+    if instance is not None:
+        paths.append(instance / "elections" / "election_kinds.toml")
+    rules: list[tuple[str, str, str, tuple[str, ...] | None]] = []
+    for path in paths:
+        if not path.is_file():
+            continue
+        raw = tomllib.loads(path.read_text("utf-8"))
+        for entry in raw.get("contest_continuation", ()):
+            st = tuple(entry["states"]) if entry.get("states") is not None else None
+            rules.append((entry["election_kind"], entry["to_contest"], entry["from_contest"], st))
+    return rules
+
+
+def _load_former_keys(instance: Path | None) -> list[tuple[date | None, date, str]]:
+    if instance is None or not (instance / "instance.toml").is_file():
+        return []
+    area = tomllib.loads((instance / "instance.toml").read_text("utf-8")).get("area", {})
+    out: list[tuple[date | None, date, str]] = []
+    for fk in area.get("former_keys", ()):
+        vf = fk.get("valid_from")
+        vt = fk["valid_to"]
+        d_from = vf if isinstance(vf, date) else (date.fromisoformat(str(vf)) if vf else None)
+        d_to = vt if isinstance(vt, date) else date.fromisoformat(str(vt))
+        out.append((d_from, d_to, str(fk["ars"]).strip()))
+    return out
+
+
+def _state_on_date(
+    current_ars: str,
+    election_date: str | None,
+    former_keys: list[tuple[date | None, date, str]],
+) -> str | None:
+    if election_date and former_keys:
+        ed = date.fromisoformat(election_date)
+        for d_from, d_to, ars in former_keys:
+            if (d_from is None or ed >= d_from) and ed <= d_to:
+                return ars[:2] or None
+    return current_ars[:2] or None
 
 
 def _match_contest(
     contests: list[dict],
     contest_kind: str,
     election_kind: str | None,
-    continuations: dict[tuple[str, str], str],
+    continuations: list[tuple[str, str, str, tuple[str, ...] | None]],
+    *,
+    state_prefix: str | None = None,
 ) -> dict | None:
     direct = next((c for c in contests if c["kind"] == contest_kind), None)
     if direct is not None:
         return direct
     if election_kind is not None:
-        prev_kind = continuations.get((election_kind, contest_kind))
-        if prev_kind is not None:
-            return next((c for c in contests if c["kind"] == prev_kind), None)
+        for require_states in (True, False):
+            for ek, to_c, from_c, states in continuations:
+                if ek != election_kind or to_c != contest_kind:
+                    continue
+                if (states is not None) != require_states:
+                    continue
+                if states is not None and (state_prefix is None or state_prefix not in states):
+                    continue
+                found = next((c for c in contests if c["kind"] == from_c), None)
+                if found is not None:
+                    return found
     return None
 
 
@@ -165,16 +210,22 @@ def _series(
     contests_of,
     *,
     election_kind: str | None = None,
-    continuations: dict[tuple[str, str], str] | None = None,
+    continuations: list[tuple[str, str, str, tuple[str, ...] | None]] | None = None,
+    state_of=None,
 ) -> None:
     """Party series against the options of the contests ``contests_of(election)`` returns."""
-    cont = {} if continuations is None else continuations
+    cont = [] if continuations is None else continuations
     for line in series:
         key = line["party"]["key"]
         for point in line["points"]:
             target_contest = point.get("source_contest") or line["contest"]
+            st = None if state_of is None else state_of(point["election"])
             matched = _match_contest(
-                contests_of(point["election"]), target_contest, election_kind, cont
+                contests_of(point["election"]),
+                target_contest,
+                election_kind,
+                cont,
+                state_prefix=st,
             )
             option = (
                 next((o for o in matched["options"] if o["party_key"] == key), {})
@@ -193,10 +244,11 @@ def _reference_series(
     refs_of,
     *,
     election_kind: str | None = None,
-    continuations: dict[tuple[str, str], str] | None = None,
+    continuations: list[tuple[str, str, str, tuple[str, ...] | None]] | None = None,
+    state_of=None,
 ) -> None:
     """Reference series against ``ElectionDetail.references[]`` on the matching basis."""
-    cont = {} if continuations is None else continuations
+    cont = [] if continuations is None else continuations
     for entry in ref_series_list:
         area_key = entry["area"]["key"]
         for line in entry["series"]:
@@ -204,7 +256,10 @@ def _reference_series(
             for point in line["points"]:
                 contests = refs_of(point["election"], area_key, point["basis"])
                 target_contest = point.get("source_contest") or line["contest"]
-                matched = _match_contest(contests, target_contest, election_kind, cont)
+                st = None if state_of is None else state_of(point["election"])
+                matched = _match_contest(
+                    contests, target_contest, election_kind, cont, state_prefix=st
+                )
                 option = (
                     next(
                         (
@@ -239,15 +294,23 @@ def _turnouts(outcome: Sum, label: str, points: list[dict], contests_of) -> None
             _same(outcome, f"{label} {point['election']} {name}", said, source.get(name))
 
 
-def check_repeats(answers: Path) -> list[Sum]:
+def check_repeats(answers: Path, *, instance: Path | None = None) -> list[Sum]:
     """Hold history, turnout and place answers against the election answers."""
     outcomes: list[Sum] = []
+    continuations = _load_contest_continuations(instance)
+    former_keys = _load_former_keys(instance)
     for area in sorted(p for p in (answers / "v1" / "elections").iterdir() if p.is_dir()):
 
         def load(path: Path) -> dict:
             return json.loads(path.read_text("utf-8"))
 
         elections = {p.stem: load(p) for p in sorted((area / "elections").glob("*.json"))}
+
+        def state_of(
+            slug: str, elections: dict = elections, area_ars: str = area.name
+        ) -> str | None:
+            el_date = elections.get(slug, {}).get("election", {}).get("date")
+            return _state_on_date(area_ars, el_date, former_keys)
 
         def municipality(slug: str, elections: dict = elections) -> list[dict]:
             return elections[slug]["result"]
@@ -267,7 +330,6 @@ def check_repeats(answers: Path) -> list[Sum]:
                 return ref["result"]
             return []
 
-        continuations = _load_contest_continuations()
         for path in sorted((area / "history").glob("*.json")):
             history, outcome = load(path), Sum(f"history/{path.stem}")
             el_kind = history.get("kind")
@@ -278,6 +340,7 @@ def check_repeats(answers: Path) -> list[Sum]:
                 municipality,
                 election_kind=el_kind,
                 continuations=continuations,
+                state_of=state_of,
             )
             _reference_series(
                 outcome,
@@ -286,6 +349,7 @@ def check_repeats(answers: Path) -> list[Sum]:
                 ref_contests,
                 election_kind=el_kind,
                 continuations=continuations,
+                state_of=state_of,
             )
             _turnouts(outcome, outcome.slug, history["turnout"]["points"], municipality)
             for entry in history["seats"]:
@@ -301,7 +365,7 @@ def check_repeats(answers: Path) -> list[Sum]:
             _turnouts(outcome, outcome.slug, series["points"], municipality)
         outcomes.append(outcome)
         for path in sorted((area / "places").glob("*.json")):
-            outcomes.append(_check_place(load(path), elections, continuations))
+            outcomes.append(_check_place(load(path), elections, continuations, state_of))
         outcome = Sum("places")
         for place in load(area / "places.json")["places"]:
             here = _place(elections[place["entitled_in"]], place["slug"])
@@ -323,7 +387,8 @@ def _place(answer: dict, slug: str) -> dict:
 def _check_place(
     place: dict,
     elections: dict,
-    continuations: dict[tuple[str, str], str] | None = None,
+    continuations: list[tuple[str, str, str, tuple[str, ...] | None]] | None = None,
+    state_of=None,
 ) -> Sum:
     slug = place["slug"]
     outcome = Sum(f"places/{slug}")
@@ -361,6 +426,7 @@ def _check_place(
             here,
             election_kind=el_kind,
             continuations=continuations,
+            state_of=state_of,
         )
         _series(
             outcome,
@@ -369,6 +435,7 @@ def _check_place(
             around,
             election_kind=el_kind,
             continuations=continuations,
+            state_of=state_of,
         )
         _reference_series(
             outcome,
@@ -377,6 +444,7 @@ def _check_place(
             ref_for_place,
             election_kind=el_kind,
             continuations=continuations,
+            state_of=state_of,
         )
         _turnouts(outcome, outcome.slug, kind["turnout"]["points"], here)
     return outcome

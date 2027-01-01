@@ -341,6 +341,19 @@ def test_single_vote_continues_into_second_vote_across_answers_history_places_an
         _two_vote_el(1998, n_sec=(45, 45, 10), s_sec=(35, 55, 10), ref_sec=(400, 500, 100)),
         _two_vote_el(2002, n_sec=(50, 40, 10), s_sec=(40, 50, 10), ref_sec=(450, 450, 100)),
     ]
+    cont_reg = ContestContinuationRegistry(
+        by_kind={
+            "state": (
+                ContestContinuation(
+                    election_kind="state",
+                    from_contest="single",
+                    to_contest="second_vote",
+                    evidence="Sample state continuation rule",
+                    states=("91",),
+                ),
+            )
+        }
+    )
     data = prepare_wahlen_data(
         release=ReleaseMeta("test-1", datetime(2026, 1, 1, tzinfo=UTC), "CC BY 4.0"),
         area=SAMPLE_AREA,
@@ -349,6 +362,7 @@ def test_single_vote_continues_into_second_vote_across_answers_history_places_an
         party_registry=_reg(),
         reference_registry=_ref_reg(),
         official_totals={},
+        contest_continuations=cont_reg,
     )
 
     # Dynamic years in single-vote reader notes (1990 and 1994) AND on the transition
@@ -482,18 +496,21 @@ def test_empty_continuation_registry_leaves_single_vote_separate() -> None:
         contest_continuations=ContestContinuationRegistry(by_kind={}),
     )
     a94 = get_election(data, SAMPLE_AREA.ars, "landtagswahl-1994")
-    assert "notes" not in a94
+    a98 = get_election(data, SAMPLE_AREA.ars, "landtagswahl-1998")
     hist = get_history(data, SAMPLE_AREA.ars, "state")
     assert {s["contest"] for s in hist["series"]} == {"single", "second_vote", "first_vote"}
+    assert "notes" in hist and len(hist["notes"]) == 1
+    assert hist["notes"][0] in a94["notes"]
+    assert hist["notes"][0] in a98["notes"]
 
-    # Shipped registry declares state: single -> second_vote with evidence
+    # Shipped registry declares state: single -> second_vote scoped to Schleswig-Holstein ("01")
     shipped = load_contest_continuations()
-    assert shipped.by_kind["state"] == (
-        ContestContinuation(
-            election_kind="state",
-            from_contest="single",
-            to_contest="second_vote",
-            evidence=shipped.by_kind["state"][0].evidence,
-        ),
+    rule = shipped.by_kind["state"][0]
+    assert len(shipped.by_kind["state"]) == 1
+    assert (rule.election_kind, rule.from_contest, rule.to_contest, rule.states) == (
+        "state",
+        "single",
+        "second_vote",
+        ("01",),
     )
-    assert "B VII 2 - 5/05 S" in shipped.by_kind["state"][0].evidence
+    assert "B VII 2 - 5/05 S" in rule.evidence

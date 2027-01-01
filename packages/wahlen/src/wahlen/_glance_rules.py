@@ -304,6 +304,7 @@ def reference_latest_contest_availability(
     latest_by_contest: Mapping[ContestKind, str],
     *,
     contest_map: Mapping[ContestKind, ContestKind] | None = None,
+    contest_map_by_slug: Mapping[str, Mapping[ContestKind, ContestKind]] | None = None,
 ) -> dict[ContestKind, LatestContestAvailability]:
     """Single home deriving latest-election availability and positive-vote parties for a reference area."""
     out: dict[ContestKind, LatestContestAvailability] = {}
@@ -314,10 +315,9 @@ def reference_latest_contest_availability(
             continue
         all_rcs = (*ref.result_contests, *ref.ballot_box_contests, *ref.postal_contests)
         raw_kinds = {rc.kind for rc in all_rcs}
+        eff_map = contest_map_by_slug.get(slug, contest_map) if contest_map_by_slug else contest_map
         matching = [
-            rc
-            for rc in all_rcs
-            if canonical_contest_kind(rc.kind, raw_kinds, contest_map) == c_kind
+            rc for rc in all_rcs if canonical_contest_kind(rc.kind, raw_kinds, eff_map) == c_kind
         ]
         if not matching:
             out[c_kind] = LatestContestAvailability(has_result=False)

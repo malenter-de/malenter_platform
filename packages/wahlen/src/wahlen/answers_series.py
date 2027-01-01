@@ -97,6 +97,7 @@ def build_party_series(
     include_comparison: bool = False,
     latest_election_by_contest: Mapping[ContestKind, str] | None = None,
     latest_availability_by_contest: Mapping[ContestKind, LatestContestAvailability] | None = None,
+    ballot_break: Any = None,
 ) -> list[dict[str, Any]]:
     """Build ``PartySeries[]`` ordered by contest precedence, peak share desc, party key asc."""
     ordered = sorted(slices, key=lambda s: (s.election_date, s.slug))
@@ -219,6 +220,7 @@ def build_party_series(
                     area_name=area_name,
                     place_level=place_level,
                     party_kind=party.kind,
+                    ballot_break=ballot_break,
                 )
             pt["joined"] = joined
             if break_code is not None:
@@ -497,7 +499,9 @@ def build_history_payload(
     collect_ref_areas: Any,
     party_registry: Any,
     contest_map: Mapping[ContestKind, ContestKind] | None = None,
+    contest_map_by_slug: Mapping[str, Mapping[ContestKind, ContestKind]] | None = None,
     notes: Sequence[BilingualText] = (),
+    ballot_break: Any = None,
 ) -> dict[str, Any]:
     """Assemble ``getHistory`` including ``reference_series``."""
     main_series = build_party_series(
@@ -507,6 +511,7 @@ def build_history_payload(
         gaps=kind_gaps,
         area_name=area_name,
         include_comparison=True,
+        ballot_break=ballot_break,
     )
     allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in main_series)
     allowed_points = frozenset(
@@ -541,6 +546,7 @@ def build_history_payload(
             latest_election_by_contest=latest_by_contest,
             gaps=kind_gaps,
             contest_map=contest_map,
+            contest_map_by_slug=contest_map_by_slug,
         )
         for ref_area in ref_areas
     ]

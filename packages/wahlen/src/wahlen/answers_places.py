@@ -20,7 +20,7 @@ from wahlen.answers_series import (
     build_series_contest_entries,
     build_turnout_series,
 )
-from wahlen.contest_continuations import contest_map_for_kind
+from wahlen.contest_continuations import contest_map_for_election
 from wahlen.findings import compute_series_findings
 from wahlen.math_rules import REASON_COUNTED_WITH_OTHER
 from wahlen.model import Basis, BilingualText
@@ -171,7 +171,13 @@ def build_get_place(
             if pe.resolution.unresolved_reason is not None
         ]
         kind_gaps = [g for g in data.gaps if g.kind == kind]
-        cmap = contest_map_for_kind(kind, data.active_continuations)
+        cmaps_by_slug = {
+            pe.election.slug: contest_map_for_election(
+                kind, pe.election.slug, data.active_continuations
+            )
+            for pe in of_kind
+        }
+        brk = data.ballot_breaks.get(kind)
 
         place_slices: list[SeriesElectionSlice] = []
         muni_slices: list[SeriesElectionSlice] = []
@@ -183,6 +189,7 @@ def build_get_place(
                 continue
             contributing.append(pe)
             period_by_slug[pe.election.slug] = (matched.period_index, matched, pe)
+            pe_cmap = cmaps_by_slug[pe.election.slug]
             place_slices.append(
                 to_slice(
                     pe,
@@ -193,7 +200,7 @@ def build_get_place(
                     joint_postal=(matched.basis != "ballot_box" and pe.anomalies.has_joint_postal),
                     extra_refusal=matched.extra_refusal,
                     turnout_extra_refusal=matched.turnout_extra_refusal,
-                    contest_map=cmap,
+                    contest_map=pe_cmap,
                 )
             )
             muni_contests: Sequence[AggContest]
@@ -213,7 +220,7 @@ def build_get_place(
                     counted_with_other=pe.anomalies.counted_with_other_global,
                     joint_postal=(muni_basis != "ballot_box" and pe.anomalies.has_joint_postal),
                     extra_refusal=muni_extra_refusal,
-                    contest_map=cmap,
+                    contest_map=pe_cmap,
                 )
             )
 
@@ -241,7 +248,7 @@ def build_get_place(
                 counted_with_other=pe.anomalies.counted_with_other_global,
                 joint_postal=pe.anomalies.has_joint_postal,
                 extra_refusal=pe.anomalies.municipality_extra_refusal(),
-                contest_map=cmap,
+                contest_map=cmaps_by_slug[pe.election.slug],
             )
             for pe in of_kind
             if pe.result_contests
@@ -266,6 +273,7 @@ def build_get_place(
             include_comparison=True,
             latest_election_by_contest=latest_by_contest,
             latest_availability_by_contest=place_availability,
+            ballot_break=brk,
         )
         allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in place_series)
         allowed_points = frozenset(
@@ -312,12 +320,12 @@ def build_get_place(
                         for pe in of_kind
                     },
                     latest_by_contest,
-                    contest_map=cmap,
+                    contest_map_by_slug=cmaps_by_slug,
                 ),
                 gaps=kind_gaps,
                 unresolved_dates=unresolved_dates,
                 place_level=True,
-                contest_map=cmap,
+                contest_map_by_slug=cmaps_by_slug,
             )
             for ref_area in ref_areas
         ]
@@ -325,6 +333,9 @@ def build_get_place(
         tr = data.active_continuations.get(kind)
         kind_has_continuation = tr is not None and any(
             sl.source_contest_by_contest for sl in place_slices
+        )
+        kind_has_break = brk is not None and any(
+            sl.slug in brk.before_slugs or sl.slug in brk.first_after_slugs for sl in place_slices
         )
         kind_entry: dict[str, Any] = {
             "kind": kind,
@@ -357,8 +368,13 @@ def build_get_place(
                 place_level=True,
             ),
         }
+        kind_notes: list[dict[str, str]] = []
         if kind_has_continuation and tr is not None:
-            kind_entry["notes"] = [tr.reader_note().to_dict()]
+            kind_notes.append(tr.reader_note().to_dict())
+        if kind_has_break and brk is not None:
+            kind_notes.append(brk.reader_note().to_dict())
+        if kind_notes:
+            kind_entry["notes"] = kind_notes
         kinds_out.append(kind_entry)
 
     return {

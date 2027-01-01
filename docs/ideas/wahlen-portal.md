@@ -132,18 +132,25 @@ usable without script and at 320 px. What elections add:
    a two-vote ballot (as Schleswig-Holstein's state election did between
    1996 and 2000; `B VII 2 - 5/05 S`, Erläuterungen 2.7 p. 5 and Table 1.2
    p. 7 place both first and second votes beside 1996's single vote), a
-   data-declared continuation rule (`election_kinds.toml`) continues the
-   single vote into the seat-determining party-vote (`second_vote`) line as
-   the project's choice. Each remapped series point carries
-   `source_contest: "single"`, and a bilingual reader note naming both
-   transition years from the data appears on every single-vote election, on
-   the first two-vote election, and in the history and place answers and
-   pages; the first vote keeps its own series from the first two-vote
-   election on. Unifying earlier single-vote state elections into
-   `second_vote` retires the separate `ergebnis`/`result` contest tab
-   addresses (`/verlauf/landtag/ergebnis/...`, `/ort/<slug>/landtag/ergebnis/`,
-   and their English equivalents — 32 pages for Malente, bringing the built
-   site from 429 to 397 pages) with no redirects declared.
+   state-scoped continuation rule (`election_kinds.toml`, `states = ["01"]`
+   for Schleswig-Holstein, or an instance's own `elections/election_kinds.toml`
+   for its state) continues the single vote into the seat-determining
+   party-vote (`second_vote`) line as the project's choice. Each remapped
+   series point carries `source_contest: "single"`, and a bilingual reader
+   note naming both transition years from the data appears on every
+   single-vote election, on the first two-vote election, and in the history
+   and place answers and pages; the first vote keeps its own series from
+   the first two-vote election on. Unifying earlier single-vote state
+   elections into `second_vote` retires the separate `ergebnis`/`result`
+   contest tab addresses (`/verlauf/landtag/ergebnis/...`,
+   `/ort/<slug>/landtag/ergebnis/`, and their English equivalents — 32 pages
+   for Malente, bringing the built site from 429 to 397 pages) with no
+   redirects declared. Where a state has no matching continuation rule (or a
+   municipality changed its state and the two sides' rules do not agree),
+   nothing is joined silently and nothing is dropped: the earlier single
+   vote and the later two-vote series stay separate and carry a bilingual
+   reader note and non-comparison reason saying what changed and that the
+   two are not compared.
 3. **Every figure says what was counted.** At the ballot box, by post, or
    both. Where postal votes are pooled, a village shows its ballot-box
    result, says so, and is compared with the municipality's ballot-box

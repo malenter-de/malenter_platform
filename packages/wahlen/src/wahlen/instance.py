@@ -10,7 +10,7 @@ municipality.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -55,6 +55,10 @@ from wahlen._sources_parse import (
     known_source_formats as known_source_formats,
 )
 from wahlen.checks import AcceptedCheck
+from wahlen.contest_continuations import (
+    ContestContinuationRegistry,
+    load_contest_continuations,
+)
 from wahlen.council import CouncilConfig, load_council_config
 from wahlen.model import GapDef, GapMissing
 from wahlen.parties import PartyRegistry, load_party_registry
@@ -84,6 +88,9 @@ class ElectionsInstanceConfig:
     votes: DirectVotesConfig | None = None
     excluded_sources: tuple[ExcludedCatalogueSource, ...] = ()
     dormant_sources: tuple[DormantCatalogueSource, ...] = ()
+    contest_continuations: ContestContinuationRegistry = field(
+        default_factory=load_contest_continuations
+    )
 
 
 def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
@@ -209,6 +216,11 @@ def load_elections_instance(
         parties_path if parties_path.is_file() else None,
         allowed_states=own_states,
     )
+    election_kinds_path = elections_dir / "election_kinds.toml"
+    contest_continuations = load_contest_continuations(
+        election_kinds_path if election_kinds_path.is_file() else None,
+        allowed_states=own_states,
+    )
     gaps = _parse_gaps_toml(elections_dir / "gaps.toml")
     coming = load_coming_config(elections_dir / "coming.toml")
     election_dates = {e.slug: e.election_date for e in resolved.elections}
@@ -235,4 +247,5 @@ def load_elections_instance(
         votes=votes,
         excluded_sources=resolved.excluded_sources,
         dormant_sources=resolved.dormant_sources,
+        contest_continuations=contest_continuations,
     )

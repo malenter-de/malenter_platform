@@ -208,6 +208,7 @@ def series_point_comparison(
     area_name: str | None,
     place_level: bool,
     party_kind: str | None = None,
+    ballot_break: Any = None,
 ) -> dict[str, Any]:
     """Build ``SeriesPoint.comparison`` for one party in one election slice."""
     earlier_dates = [d for d in all_dates_of_kind if d < sl.election_date]
@@ -243,7 +244,15 @@ def series_point_comparison(
             place_level=place_level,
             contest=c_kind,
         )
-        return _no_comparison(gap.note if gap is not None else REASON_MISSING_CONTEST)
+        if gap is not None:
+            return _no_comparison(gap.note)
+        if (
+            ballot_break is not None
+            and (imm_prev.slug, sl.slug) in ballot_break.break_pairs
+            and c_kind in ballot_break.to_contests
+        ):
+            return _no_comparison(ballot_break.reader_note())
+        return _no_comparison(REASON_MISSING_CONTEST)
 
     p_break = (
         place_break_lookup.get((imm_prev.slug, sl.slug))

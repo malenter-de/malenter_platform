@@ -977,8 +977,9 @@ components:
           type: array
           description: >-
             Optional reader-facing notes in both languages explaining scope,
-            statutory rules (such as votes per voter) or source caveats that
-            affect how figures are read. Omitted when empty.
+            statutory rules (such as votes per voter), ballot-structure
+            changes (joined continuations or unjoined breaks) or source
+            caveats that affect how figures are read. Omitted when empty.
           items: {$ref: "#/components/schemas/Text"}
         checks:
           type: array
@@ -1130,8 +1131,9 @@ components:
           type: array
           description: >-
             Optional reader-facing notes in both languages explaining series
-            rules (such as a single-vote ballot continuing into the two-vote
-            `second_vote` line). Omitted when empty.
+            rules (such as a state-scoped single-vote ballot continuing into
+            the two-vote `second_vote` line, or an unjoined ballot-structure
+            break where no continuation rule applies). Omitted when empty.
           items: {$ref: "#/components/schemas/Text"}
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}
     TurnoutHistory:
@@ -1223,8 +1225,9 @@ components:
                 type: array
                 description: >-
                   Optional reader-facing notes in both languages for this
-                  election kind at this place (such as a single-vote ballot
-                  continuing into `second_vote`). Omitted when empty.
+                  election kind at this place (such as a state-scoped
+                  single-vote ballot continuing into `second_vote`, or an
+                  unjoined ballot-structure break). Omitted when empty.
                 items: {$ref: "#/components/schemas/Text"}
         code_texts: {$ref: "#/components/schemas/CodeTexts"}
         sources: {type: array, items: {$ref: "#/components/schemas/Source"}}

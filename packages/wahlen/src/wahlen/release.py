@@ -319,6 +319,7 @@ def _build_release_spec(
                 accepted_checks=cfg.accepted_checks,
                 coming=cfg.coming,
                 council=cfg.council,
+                contest_continuations=cfg.contest_continuations,
             )
             answers = build_frozen_answers(prepared_data, votes=cfg.votes)
             for op_id, address, payload in answers:

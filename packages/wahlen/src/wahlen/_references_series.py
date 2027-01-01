@@ -39,6 +39,7 @@ def build_reference_series(
     unresolved_dates: Sequence[tuple[Any, BilingualText]] = (),
     place_level: bool = False,
     contest_map: Mapping[ContestKind, ContestKind] | None = None,
+    contest_map_by_slug: Mapping[str, Mapping[ContestKind, ContestKind]] | None = None,
 ) -> dict[str, Any]:
     """Build one ``ReferenceSeries`` entry for ``area`` matching ``allowed_party_contests``."""
     ref_slices: list[SeriesElectionSlice] = []
@@ -58,11 +59,12 @@ def build_reference_series(
         first_basis: Basis | None = None
         iso_date = election_date.isoformat()
         raw_kinds_here = {ck for ck, _ in target_contests}
+        eff_map = contest_map_by_slug.get(slug, contest_map) if contest_map_by_slug else contest_map
         for raw_c_kind, target_basis in target_contests:
             rc = ref.contest_for(raw_c_kind, target_basis)
             if rc is None:
                 continue
-            c_kind = canonical_contest_kind(raw_c_kind, raw_kinds_here, contest_map)
+            c_kind = canonical_contest_kind(raw_c_kind, raw_kinds_here, eff_map)
             if c_kind != raw_c_kind:
                 src_by_contest[c_kind] = raw_c_kind
             uncut_opts: list[dict[str, Any]] = []
@@ -154,7 +156,10 @@ def build_reference_series(
         latest_availability_by_contest
         if latest_availability_by_contest is not None
         else reference_latest_contest_availability(
-            ref_by_slug, effective_latest, contest_map=contest_map
+            ref_by_slug,
+            effective_latest,
+            contest_map=contest_map,
+            contest_map_by_slug=contest_map_by_slug,
         )
     )
     series = build_party_series(
