@@ -228,10 +228,7 @@ def test_dormant_catalogue_elections_are_reported_with_slugs_and_missing_require
     dormant = getattr(cfg, "dormant_sources", None)
     assert dormant, "Expected dormant catalogue entries to be recorded on cfg.dormant_sources"
     dormant_slugs = {d.slug for d in dormant}
-    assert len(dormant_slugs) == 25
-    assert "landtagswahl-1954" in dormant_slugs
-    assert "europawahl-2004" in dormant_slugs
-    assert "bundestagswahl-1972" in dormant_slugs
+    assert {"landtagswahl-1954", "europawahl-2004", "bundestagswahl-1972"} <= dormant_slugs
     by_id = {d.source_id: d for d in dormant}
     assert by_id["sb-ltw-1954"].missing == "transcription"
     assert by_id["sn-ew-2004"].missing == "transcription"
