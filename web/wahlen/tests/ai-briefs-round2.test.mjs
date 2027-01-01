@@ -402,6 +402,43 @@ test("L2: split 180-member council question covers every member (all parts or ba
 	}
 });
 
+test("M1: two-file example prompt speaks of 'eine Adresse' / 'an address', not one fixed address", async () => {
+	const inputs = await loadFixtureInputs();
+	const pair = renderCompactBriefsPair(inputs);
+
+	for (const [locale, expectedPhrase, forbiddenPhrase] of [
+		["de", "Falls sich eine Adresse nicht öffnen lässt", "Falls sich die Adresse nicht öffnen lässt"],
+		["en", "If an address does not open", "If the address does not open"],
+	]) {
+		const baseFiles = pair[locale].filter((f) => f.topic !== "council");
+		const origCouncil = pair[locale].find((f) => f.topic === "council" && !f.isIndex);
+		assert.ok(origCouncil, `${locale}: expected fixture council brief`);
+		const twoPartFiles = [
+			...baseFiles,
+			{ ...origCouncil, path: origCouncil.path.replace(/\.txt$/, "-1.txt"), part: `${origCouncil.part}-1` },
+			{ ...origCouncil, path: origCouncil.path.replace(/\.txt$/, "-2.txt"), part: `${origCouncil.part}-2` },
+		];
+		const questions = buildAskAiExampleQuestions({
+			locale,
+			site: FIXTURE_SITE,
+			catalogue: inputs.catalogue,
+			placeList: inputs.placeList,
+			council: inputs.council,
+			files: twoPartFiles,
+		});
+		const councilQ = questions.find((q) => q.topics.includes("council"));
+		assert.ok(councilQ, `${locale}: missing council example question`);
+		const urls = [...councilQ.copyText.matchAll(/https:\/\/wahlen\.erlenhagen\.example\/[^\s]+/g)].map((m) => m[0]);
+		assert.equal(urls.length, 2, `${locale}: expected two-file council prompt, got ${urls.join(", ")}`);
+		assert.ok(councilQ.copyText.includes(expectedPhrase), `${locale}: two-file prompt missing "${expectedPhrase}"`);
+		assert.equal(
+			councilQ.copyText.includes(forbiddenPhrase),
+			false,
+			`${locale}: two-file prompt still says "${forbiddenPhrase}"`,
+		);
+	}
+});
+
 test("L3: change column header names the compared election year", async () => {
 	const inputs = await loadFixtureInputs();
 	const pair = renderCompactBriefsPair(inputs);
