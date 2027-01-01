@@ -55,7 +55,7 @@ class ElectionNote:
 
     de: str
     en: str
-    kind: ElectionNoteKind = "reading"
+    kind: ElectionNoteKind
 
     def to_dict(self) -> dict[str, str]:
         """Serialise to the OpenAPI ``ElectionNote`` schema."""
