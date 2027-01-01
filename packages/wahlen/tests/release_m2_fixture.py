@@ -14,6 +14,7 @@ from wahlen.model import (
     BilingualText,
     ContestRow,
     ElectionInput,
+    ElectionNote,
     NoteRow,
     OptionRow,
     OptionSeatRow,
@@ -151,7 +152,7 @@ def prepare_and_load_m2_musterhausen(
         bundle.instance_dir, "wahlen_bund_test", catalogue_dir=bundle.catalogue_dir
     )
     fed_decl = _decl_for(cfg, "ni-btw-2025")
-    fed_note = (BilingualText("Hinweis Deutsch 2025.", "English note 2025."),)
+    fed_note = (ElectionNote("Hinweis Deutsch 2025.", "English note 2025.", "reading"),)
     fed_primary = replace(bundle.federal_primary, sources=(fed_decl.meta,), reader_notes=fed_note)
     fed_second = replace(bundle.federal_second, reader_notes=fed_note)
 
