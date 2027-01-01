@@ -390,10 +390,67 @@ def check_shipped_rule_evidence(
     return errors
 
 
+def _state_naming_tokens(data_dir: Path) -> tuple[set[str], set[str]]:
+    """Derive full state names and uppercase hyphen-split initials from ``reference_areas.toml``."""
+    ref_raw = tomllib.loads((data_dir / "reference_areas.toml").read_text("utf-8"))
+    full_names: set[str] = set()
+    upper_initials: set[str] = set()
+    for st in ref_raw.get("states", ()):
+        names = st.get("name", {})
+        for v in names.values():
+            norm = _norm_token(str(v))
+            if len(norm) >= 4:
+                full_names.add(norm)
+        de_name = str(names.get("de", "")).strip()
+        parts = [p for p in re.split(r"[\s-]+", de_name) if p]
+        if len(parts) >= 2:
+            upper_initials.add("".join(p[0].upper() for p in parts))
+            upper_initials.add("-".join(p[0].upper() for p in parts))
+    return full_names, upper_initials
+
+
+def check_shipped_party_aliases(
+    parties: list[Mapping[str, Any]],
+    alias_rules: list[Mapping[str, Any]],
+    *,
+    country_markers: set[str],
+    full_state_names: set[str],
+    upper_state_initials: set[str],
+) -> list[str]:
+    """Return violations for plain party aliases backed by non-nationwide evidence without ``states``."""
+    scoped_keys = {str(r["key"]) for r in alias_rules if r.get("states") is not None}
+    errors: list[str] = []
+    for party in parties:
+        ev = str(party.get("evidence", "")).strip()
+        if not ev:
+            continue
+        norm_ev = _norm_token(ev)
+        if any(m in norm_ev for m in country_markers):
+            continue
+        key = str(party["key"])
+        full_name = str(party.get("name", ""))
+        for alias in party.get("aliases", ()):
+            alias_str = str(alias)
+            if alias_str == full_name and key in scoped_keys:
+                continue
+            norm_alias = _norm_token(alias_str)
+            if any(name in norm_alias for name in full_state_names):
+                continue
+            if any(tok in alias_str for tok in upper_state_initials):
+                continue
+            errors.append(
+                f"parties[{key!r}] plain alias {alias_str!r}: evidence cites no nationwide file "
+                f"and label does not name a state; move to [[alias_rules]] with states or cite "
+                "a nationwide file"
+            )
+    return errors
+
+
 def validate_shipped_data_dir(data_dir: Path) -> list[str]:
     """Run shipped-data state-scoping checks over ``data_dir`` and return any violations."""
     country_markers, state_markers = _catalogue_evidence_markers(data_dir)
     known_states = set(state_markers)
+    full_state_names, upper_state_initials = _state_naming_tokens(data_dir)
 
     parties_raw = tomllib.loads((data_dir / "national_parties.toml").read_text("utf-8"))
     kinds_raw = tomllib.loads((data_dir / "election_kinds.toml").read_text("utf-8"))
@@ -408,6 +465,15 @@ def validate_shipped_data_dir(data_dir: Path) -> list[str]:
         known_states=known_states,
         country_markers=country_markers,
         state_markers=state_markers,
+    )
+    violations.extend(
+        check_shipped_party_aliases(
+            list(parties_raw.get("parties", ())),
+            alias_rules,
+            country_markers=country_markers,
+            full_state_names=full_state_names,
+            upper_state_initials=upper_state_initials,
+        )
     )
     flat_aliases = {
         str(a).strip().casefold()
