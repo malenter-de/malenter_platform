@@ -133,7 +133,9 @@ def test_db_invented_municipality_roundtrip_equals_file_freeze_byte_for_byte(
 
         out_db = tmp_path / "out_db"
         out_direct = tmp_path / "out_direct"
-        written_db = freeze_from_db(conn, bundle.instance_dir, out_db)
+        written_db = freeze_from_db(
+            conn, bundle.instance_dir, out_db, catalogue_dir=bundle.catalogue_dir
+        )
 
         release = default_release_meta(bundle.cfg)
         direct_data = prepare_wahlen_data(
@@ -413,6 +415,7 @@ def test_db_cli_load_end_to_end_equals_file_freeze(
     database_url: str,
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     monkeypatch: pytest.MonkeyPatch,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -480,6 +483,8 @@ def test_db_cli_load_end_to_end_equals_file_freeze(
             "load",
             "--instance",
             str(inst),
+            "--catalogue",
+            str(empty_catalogue),
             "--source",
             "wahlen_bwl",
             "--fetched-at",
@@ -491,9 +496,9 @@ def test_db_cli_load_end_to_end_equals_file_freeze(
 
     out_files = tmp_path / "out_files"
     out_db = tmp_path / "out_db"
-    w_files = freeze_instance(inst, {"bwl": arch_dir}, out_files)
+    w_files = freeze_instance(inst, {"bwl": arch_dir}, out_files, catalogue_dir=empty_catalogue)
     with psycopg.connect(database_url) as conn:
-        w_db = freeze_from_db(conn, inst, out_db)
+        w_db = freeze_from_db(conn, inst, out_db, catalogue_dir=empty_catalogue)
 
     assert [p.relative_to(out_db) for p in w_db] == [p.relative_to(out_files) for p in w_files]
     for p_db, p_f in zip(w_db, w_files, strict=True):
@@ -591,7 +596,5 @@ def test_db_roundtrip_preserves_structured_note_and_reference_note_fields(
         )
         assert res.action == "inserted"
         got = read_election_inputs_from_db(conn, ars=bundle.ars)
-    assert len(got) == 1
-    assert got[0].notes == inp.notes
-    assert len(got[0].references) == 1
-    assert got[0].references[0].notes == expected_ref_notes
+    assert len(got) == 1 and got[0].notes == inp.notes
+    assert len(got[0].references) == 1 and got[0].references[0].notes == expected_ref_notes

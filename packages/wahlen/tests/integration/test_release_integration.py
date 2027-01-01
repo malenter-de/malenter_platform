@@ -44,6 +44,7 @@ def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
 @pytest.mark.timeout(20)
 def test_release_from_real_zip_files_matches_freeze_instance_byte_for_byte(
     tmp_path: Path,
+    empty_catalogue: Path,
     build_invented_municipality: Any,
     sandbox_worker_if_no_bwrap: Any,
 ) -> None:
@@ -86,6 +87,7 @@ checked_on = 2026-12-25
             instance_dir=inst_dir,
             source_id="wahlen_test_office",
             fetched_at="2026-12-25",
+            catalogue_dir=empty_catalogue,
         )
         assert res_load.action == "inserted"
 
@@ -99,6 +101,7 @@ checked_on = 2026-12-25
         released_by="integration-test",
         out_dir=out_root,
         released_at=rel_at,
+        catalogue_dir=empty_catalogue,
     )
     assert rel.out_dir is not None
     release_dir = rel.out_dir
@@ -111,6 +114,7 @@ checked_on = 2026-12-25
         direct_api,
         release_label=rel.label,
         released_at=format_iso_utc(rel.released_at),
+        catalogue_dir=empty_catalogue,
     )
     rel_api_files = sorted(
         p.relative_to(release_dir / "api") for p in (release_dir / "api").rglob("*.json")

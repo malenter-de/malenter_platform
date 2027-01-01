@@ -28,6 +28,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.timeout(60)]
 
 def test_invented_municipality_end_to_end_freeze_determinism_and_sha_refusal(
     tmp_path: Path,
+    empty_catalogue: Path,
     wahlen_validator: ContractValidator,
     capsys: pytest.CaptureFixture[str],
     helpers: Any,
@@ -42,13 +43,33 @@ def test_invented_municipality_end_to_end_freeze_determinism_and_sha_refusal(
 
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                "--catalogue",
+                str(empty_catalogue),
+                "--archive",
+                str(archive),
+                "--out",
+                str(out1),
+            ]
         )
         == 0
     )
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out2)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                "--catalogue",
+                str(empty_catalogue),
+                "--archive",
+                str(archive),
+                "--out",
+                str(out2),
+            ]
         )
         == 0
     )
@@ -188,6 +209,8 @@ def test_invented_municipality_end_to_end_freeze_determinism_and_sha_refusal(
             "freeze",
             "--instance",
             str(inst),
+            "--catalogue",
+            str(empty_catalogue),
             "--archive",
             str(archive),
             "--out",

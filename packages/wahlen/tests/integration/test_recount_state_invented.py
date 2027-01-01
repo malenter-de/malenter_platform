@@ -33,6 +33,7 @@ recount = importlib.import_module("recount")
 
 def test_recount_catches_tampered_state_reference_in_workbook_and_csv(
     tmp_path: Path,
+    empty_catalogue: Path,
     monkeypatch: pytest.MonkeyPatch,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -274,9 +275,11 @@ option_prefix = "F"
     )
 
     out = tmp_path / "out"
-    freeze_instance(instance, archive, out)
+    freeze_instance(instance, archive, out, catalogue_dir=empty_catalogue)
 
-    clean = recount.recount(out, instance, {"default": archive}, districts=0)
+    clean = recount.recount(
+        out, instance, {"default": archive}, districts=0, catalogue_dir=empty_catalogue
+    )
     assert all(not t.differences for t in clean), [t.differences for t in clean]
 
     # Tamper with ONE statewide reference entitled figure on both elections (invisible to check_against)
@@ -286,7 +289,9 @@ option_prefix = "F"
         answer["references"][0]["result"][0]["turnout"]["entitled"] += 1
         ans_path.write_text(json.dumps(answer), encoding="utf-8")
 
-    red = recount.recount(out, instance, {"default": archive}, districts=0)
+    red = recount.recount(
+        out, instance, {"default": archive}, districts=0, catalogue_dir=empty_catalogue
+    )
     assert [t.slug for t in red if t.differences] == ["landtagswahl-2020", "landtagswahl-2022"]
     for t in red:
         assert any("ref 910000000000" in d for d in t.differences), t.differences

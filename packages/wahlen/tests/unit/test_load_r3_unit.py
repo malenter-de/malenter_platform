@@ -263,6 +263,7 @@ def test_r3_l7_convert_unit_reads_split_turnout_fields_directly() -> None:
 def test_r3_l8_invented_real_zip_file_to_db_freeze_equals_file_freeze(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     fake_wahlen_conn_factory: Any,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -347,6 +348,7 @@ role = "primary"
         source_id="wahlen_ni",
         file_path=zip_path,
         fetched_at="2026-12-25",
+        catalogue_dir=empty_catalogue,
     )
     assert res.action == "inserted"
 
@@ -358,9 +360,15 @@ role = "primary"
         out_files,
         release_label="2026-12-25.1",
         released_at="2026-12-25T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     d_paths = freeze_from_db(
-        conn, inst, out_db, release_label="2026-12-25.1", released_at="2026-12-25T00:00:00Z"
+        conn,
+        inst,
+        out_db,
+        release_label="2026-12-25.1",
+        released_at="2026-12-25T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
     assert [p.relative_to(out_files) for p in f_paths] == [p.relative_to(out_db) for p in d_paths]
     for fp, dp in zip(f_paths, d_paths, strict=True):

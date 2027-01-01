@@ -12,6 +12,7 @@ import pytest
 
 from malenter.freeze import format_iso_utc
 from malenter.instance import InstanceConfigError, load_instance
+from malenter.pipeline import compare_releases
 from wahlen.parties import PartyIdentity, build_party_registry, load_national_parties
 from wahlen.release import release
 
@@ -42,10 +43,27 @@ _MIG_0049_PATH = (
 )
 
 
+def _rel(conn: Any, inst: Any, out: Path, at: datetime, cat: Path) -> Any:
+    return release(conn, inst, released_by="op", out_dir=out, released_at=at, catalogue_dir=cat)
+
+
+def _assert_same(shared: Any, solo: Any) -> None:
+    assert shared.out_dir is not None and solo.out_dir is not None
+    _TWO.assert_releases_match_except_meta(
+        shared.out_dir,
+        solo.out_dir,
+        shared_label=shared.label,
+        solo_label=solo.label,
+        shared_released_at=format_iso_utc(shared.released_at),
+        solo_released_at=format_iso_utc(solo.released_at),
+    )
+
+
 def test_two_municipalities_load_release_and_reload_in_one_db_match_solo_releases(
     tmp_path: Path,
 ) -> None:
-    """Load A, load B, release A, release B, reload A, release B, release A match solo DBs."""
+    """Shared file + reference total, two councils, and changed-content reload match solo DBs."""
+    cat_dir = _TWO.build_shared_catalogue(tmp_path)
     muni_a = _TWO.build_municipality_fixture(
         tmp_path,
         tag="a",
@@ -58,6 +76,7 @@ def test_two_municipalities_load_release_and_reload_in_one_db_match_solo_release
         prev_local_name="Bürgerliste Musterhausen Alt",
         prev_local_short="BLMA",
         vote_offset=10,
+        catalogue_dir=cat_dir,
     )
     muni_b = _TWO.build_municipality_fixture(
         tmp_path,
@@ -71,87 +90,87 @@ def test_two_municipalities_load_release_and_reload_in_one_db_match_solo_release
         prev_local_name="Bürgerliste Anderstadt Alt",
         prev_local_short="BLAA",
         vote_offset=25,
+        catalogue_dir=cat_dir,
     )
-    inst_a = load_instance(muni_a.instance_dir)
-    inst_b = load_instance(muni_b.instance_dir)
+    inst_a, inst_b = load_instance(muni_a.instance_dir), load_instance(muni_b.instance_dir)
+    ts_solo = datetime(2026, 12, 26, 9, 0, 0, tzinfo=UTC)
 
-    # Solo baseline releases: each municipality in its own database.
     solo_a_conn = _FAKE.FakeWahlenReleaseConn()
     solo_a_conn.register_dataset("wahlen", "CC-BY-4.0")
     _TWO.load_municipality(solo_a_conn, muni_a)
-    ts_solo = datetime(2026, 12, 26, 9, 0, 0, tzinfo=UTC)
-    solo_a = release(
-        solo_a_conn, inst_a, released_by="op", out_dir=tmp_path / "solo_a", released_at=ts_solo
-    )
+    solo_a = _rel(solo_a_conn, inst_a, tmp_path / "solo_a", ts_solo, cat_dir)
 
     solo_b_conn = _FAKE.FakeWahlenReleaseConn()
     solo_b_conn.register_dataset("wahlen", "CC-BY-4.0")
     _TWO.load_municipality(solo_b_conn, muni_b)
-    solo_b = release(
-        solo_b_conn, inst_b, released_by="op", out_dir=tmp_path / "solo_b", released_at=ts_solo
-    )
+    solo_b = _rel(solo_b_conn, inst_b, tmp_path / "solo_b", ts_solo, cat_dir)
 
-    # Shared database sequence: load A, load B, release A, release B, reload A, release B, release A.
     shared = _FAKE.FakeWahlenReleaseConn()
     shared.register_dataset("wahlen", "CC-BY-4.0")
     _TWO.load_municipality(shared, muni_a)
     _TWO.load_municipality(shared, muni_b)
+    assert len(shared.reference_loads) == 1
 
-    rel_a1 = release(
-        shared,
+    rel_a1 = _rel(
+        shared, inst_a, tmp_path / "shared_a1", datetime(2026, 12, 26, 10, 0, tzinfo=UTC), cat_dir
+    )
+    rel_b1 = _rel(
+        shared, inst_b, tmp_path / "shared_b1", datetime(2026, 12, 26, 10, 5, tzinfo=UTC), cat_dir
+    )
+
+    r_fed_re, r_grw16_re, r_grw21_re = _TWO.load_municipality(shared, muni_a)
+    assert (r_fed_re.action, r_grw16_re.action, r_grw21_re.action) == (
+        "unchanged",
+        "unchanged",
+        "unchanged",
+    )
+    rel_b2 = _rel(
+        shared, inst_b, tmp_path / "shared_b2", datetime(2026, 12, 26, 10, 10, tzinfo=UTC), cat_dir
+    )
+    rel_a2 = _rel(
+        shared, inst_a, tmp_path / "shared_a2", datetime(2026, 12, 26, 10, 15, tzinfo=UTC), cat_dir
+    )
+
+    # Changed-content reload of A (2021 council votes + SHA changed) while B stays loaded.
+    muni_a_v2 = _TWO.update_municipality_council(muni_a, vote_delta=5)
+    r_fed_v2, r_grw16_v2, r_grw21_v2 = _TWO.load_municipality(shared, muni_a_v2)
+    assert (r_fed_v2.action, r_grw16_v2.action, r_grw21_v2.action) == (
+        "unchanged",
+        "unchanged",
+        "updated",
+    )
+    assert r_grw21_v2.version == 2
+    assert len(shared.reference_loads) == 1
+
+    _TWO.load_municipality(solo_a_conn, muni_a_v2)
+    solo_a_v2 = _rel(
+        solo_a_conn,
         inst_a,
-        released_by="op",
-        out_dir=tmp_path / "shared_a1",
-        released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        tmp_path / "solo_a_v2",
+        datetime(2026, 12, 26, 9, 30, tzinfo=UTC),
+        cat_dir,
     )
-    rel_b1 = release(
-        shared,
-        inst_b,
-        released_by="op",
-        out_dir=tmp_path / "shared_b1",
-        released_at=datetime(2026, 12, 26, 10, 5, 0, tzinfo=UTC),
+    solo_a_fresh_conn = _FAKE.FakeWahlenReleaseConn()
+    solo_a_fresh_conn.register_dataset("wahlen", "CC-BY-4.0")
+    _TWO.load_municipality(solo_a_fresh_conn, muni_a_v2)
+    solo_a_fresh = _rel(solo_a_fresh_conn, inst_a, tmp_path / "solo_a_fresh", ts_solo, cat_dir)
+    rel_b3 = _rel(
+        shared, inst_b, tmp_path / "shared_b3", datetime(2026, 12, 26, 10, 20, tzinfo=UTC), cat_dir
     )
-
-    # Reload A (unchanged idempotent reload), then release B again and A again.
-    r_fed_re, r_grw_re = _TWO.load_municipality(shared, muni_a)
-    assert r_fed_re.action == "unchanged"
-    assert r_grw_re.action == "unchanged"
-
-    rel_b2 = release(
-        shared,
-        inst_b,
-        released_by="op",
-        out_dir=tmp_path / "shared_b2",
-        released_at=datetime(2026, 12, 26, 10, 10, 0, tzinfo=UTC),
-    )
-    rel_a2 = release(
-        shared,
-        inst_a,
-        released_by="op",
-        out_dir=tmp_path / "shared_a2",
-        released_at=datetime(2026, 12, 26, 10, 15, 0, tzinfo=UTC),
+    rel_a3 = _rel(
+        shared, inst_a, tmp_path / "shared_a3", datetime(2026, 12, 26, 10, 25, tzinfo=UTC), cat_dir
     )
 
     for rel_a in (rel_a1, rel_a2):
-        assert rel_a.out_dir is not None and solo_a.out_dir is not None
-        _TWO.assert_releases_match_except_meta(
-            rel_a.out_dir,
-            solo_a.out_dir,
-            shared_label=rel_a.label,
-            solo_label=solo_a.label,
-            shared_released_at=format_iso_utc(rel_a.released_at),
-            solo_released_at=format_iso_utc(solo_a.released_at),
-        )
-    for rel_b in (rel_b1, rel_b2):
-        assert rel_b.out_dir is not None and solo_b.out_dir is not None
-        _TWO.assert_releases_match_except_meta(
-            rel_b.out_dir,
-            solo_b.out_dir,
-            shared_label=rel_b.label,
-            solo_label=solo_b.label,
-            shared_released_at=format_iso_utc(rel_b.released_at),
-            solo_released_at=format_iso_utc(solo_b.released_at),
-        )
+        _assert_same(rel_a, solo_a)
+    _assert_same(rel_a3, solo_a_v2)
+    assert rel_a3.out_dir is not None and solo_a_fresh.out_dir is not None
+    assert all(
+        c.identical
+        for c in compare_releases({"wahlen": rel_a3.out_dir}, {"wahlen": solo_a_fresh.out_dir})
+    )
+    for rel_b in (rel_b1, rel_b2, rel_b3):
+        _assert_same(rel_b, solo_b)
 
 
 def test_party_registry_refuses_national_continuing_local() -> None:
@@ -440,6 +459,7 @@ def test_two_municipalities_sharing_same_official_file_release_independently(
     from dataclasses import replace
     from datetime import date
 
+    from wahlen.instance import load_elections_instance
     from wahlen.load import load_election_input
 
     muni_a = _TWO.build_municipality_fixture(
@@ -468,8 +488,9 @@ def test_two_municipalities_sharing_same_official_file_release_independently(
         prev_local_short="BLAA",
         vote_offset=25,
     )
-    # Both instances declare the same federal ZIP sha256 + URL with different retrieved_on & title.
-    shared_sha = muni_a.cfg.elections[0].sources[0].meta.sha256
+    fed_a_orig = next(d for d in muni_a.cfg.elections if d.slug == "bundestagswahl-2025").sources[0]
+    fed_b_orig = next(d for d in muni_b.cfg.elections if d.slug == "bundestagswahl-2025").sources[0]
+    shared_sha = fed_a_orig.meta.sha256
     shared_url = "https://example.invalid/shared/btw25.zip"
     p_a = muni_a.instance_dir / "elections" / "sources.toml"
     p_a.write_text(
@@ -479,23 +500,18 @@ def test_two_municipalities_sharing_same_official_file_release_independently(
         "utf-8",
     )
     p_b = muni_b.instance_dir / "elections" / "sources.toml"
-    old_b_sha = muni_b.cfg.elections[0].sources[0].meta.sha256
     p_b.write_text(
         p_b.read_text("utf-8")
-        .replace(old_b_sha, shared_sha)
+        .replace(fed_b_orig.meta.sha256, shared_sha)
         .replace("https://example.invalid/b/btw25.zip", shared_url),
         "utf-8",
     )
 
-    from wahlen.instance import load_elections_instance
-
-    cfg_a, cfg_b = (
-        load_elections_instance(muni_a.instance_dir),
-        load_elections_instance(muni_b.instance_dir),
-    )
+    cfg_a = load_elections_instance(muni_a.instance_dir, catalogue_dir=muni_a.catalogue_dir)
+    cfg_b = load_elections_instance(muni_b.instance_dir, catalogue_dir=muni_b.catalogue_dir)
     inst_a, inst_b = load_instance(muni_a.instance_dir), load_instance(muni_b.instance_dir)
-    fed_a_decl, grw_a_decl = cfg_a.elections[0].sources[0], cfg_a.elections[1].sources[0]
-    fed_b_decl, grw_b_decl = cfg_b.elections[0].sources[0], cfg_b.elections[1].sources[0]
+    by_a = {d.slug: d.sources[0] for d in cfg_a.elections}
+    by_b = {d.slug: d.sources[0] for d in cfg_b.elections}
     fed_a_in = replace(
         muni_a.federal,
         sources=(
@@ -511,84 +527,71 @@ def test_two_municipalities_sharing_same_official_file_release_independently(
 
     shared = _FAKE.FakeWahlenReleaseConn()
     shared.register_dataset("wahlen", "CC-BY-4.0")
-    load_election_input(
-        shared,
-        fed_a_in,
-        cfg=cfg_a,
-        publisher_source=muni_a.publisher_source,
-        source_decl=fed_a_decl,
-        filename="btw25_shared.zip",
-        sha256=shared_sha,
-        file_bytes=2048,
-        fetched_at="2026-12-20",
-    )
-    load_election_input(
-        shared,
-        muni_a.council,
-        cfg=cfg_a,
-        publisher_source=muni_a.publisher_source,
-        source_decl=grw_a_decl,
-        filename="grw21_a.xlsx",
-        sha256=grw_a_decl.meta.sha256,
-        file_bytes=2048,
-        fetched_at="2026-12-25",
-    )
-    load_election_input(
-        shared,
-        fed_b_in,
-        cfg=cfg_b,
-        publisher_source=muni_b.publisher_source,
-        source_decl=fed_b_decl,
-        filename="btw25_shared.zip",
-        sha256=shared_sha,
-        file_bytes=2048,
-        fetched_at="2026-12-25",
-    )
-    load_election_input(
-        shared,
-        muni_b.council,
-        cfg=cfg_b,
-        publisher_source=muni_b.publisher_source,
-        source_decl=grw_b_decl,
-        filename="grw21_b.xlsx",
-        sha256=grw_b_decl.meta.sha256,
-        file_bytes=2048,
-        fetched_at="2026-12-25",
-    )
+    for cfg, pub, items in (
+        (
+            cfg_a,
+            muni_a.publisher_source,
+            [
+                (fed_a_in, by_a["bundestagswahl-2025"], "btw25_shared.zip", "2026-12-20"),
+                (muni_a.council_prev, by_a["gemeinderatswahl-2016"], "grw16_a.xlsx", "2026-12-25"),
+                (muni_a.council, by_a["gemeinderatswahl-2021"], "grw21_a.xlsx", "2026-12-25"),
+            ],
+        ),
+        (
+            cfg_b,
+            muni_b.publisher_source,
+            [
+                (fed_b_in, by_b["bundestagswahl-2025"], "btw25_shared.zip", "2026-12-25"),
+                (muni_b.council_prev, by_b["gemeinderatswahl-2016"], "grw16_b.xlsx", "2026-12-25"),
+                (muni_b.council, by_b["gemeinderatswahl-2021"], "grw21_b.xlsx", "2026-12-25"),
+            ],
+        ),
+    ):
+        for inp, decl, fname, fetched in items:
+            load_election_input(
+                shared,
+                inp,
+                cfg=cfg,
+                publisher_source=pub,
+                source_decl=decl,
+                filename=fname,
+                sha256=decl.meta.sha256,
+                file_bytes=2048,
+                fetched_at=fetched,
+            )
 
-    rel_a1 = release(
+    rel_a1 = _rel(
         shared,
         inst_a,
-        released_by="op",
-        out_dir=tmp_path / "sh_a1",
-        released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        tmp_path / "sh_a1",
+        datetime(2026, 12, 26, 10, 0, tzinfo=UTC),
+        muni_a.catalogue_dir,
     )
-    rel_b1 = release(
+    rel_b1 = _rel(
         shared,
         inst_b,
-        released_by="op",
-        out_dir=tmp_path / "sh_b1",
-        released_at=datetime(2026, 12, 26, 10, 5, 0, tzinfo=UTC),
+        tmp_path / "sh_b1",
+        datetime(2026, 12, 26, 10, 5, tzinfo=UTC),
+        muni_b.catalogue_dir,
     )
     assert rel_a1.out_dir is not None and rel_b1.out_dir is not None
-    # Reload A (unchanged) and verify B still releases cleanly afterwards!
     r_reload = load_election_input(
         shared,
         fed_a_in,
         cfg=cfg_a,
         publisher_source=muni_a.publisher_source,
-        source_decl=fed_a_decl,
+        source_decl=by_a["bundestagswahl-2025"],
         filename="btw25_shared.zip",
         sha256=shared_sha,
         file_bytes=2048,
         fetched_at="2026-12-20",
     )
     assert r_reload.action == "unchanged"
-    rel_b2 = release(
+    rel_b2 = _rel(
         shared,
         inst_b,
-        released_by="op",
-        out_dir=tmp_path / "sh_b2",
-        released_at=datetime(2026, 12, 26, 10, 10, 0, tzinfo=UTC),
+        tmp_path / "sh_b2",
+        datetime(2026, 12, 26, 10, 10, tzinfo=UTC),
+        muni_b.catalogue_dir,
     )
     assert rel_b2.out_dir is not None

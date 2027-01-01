@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,11 +38,8 @@ def _load_helper(name: str, filename: str) -> Any:
 _TWO = _load_helper("_db_two_municipalities_fixture", "two_municipalities_fixture.py")
 
 
-def _build_pair(tmp_path: Path) -> tuple[Any, Any]:
-    # Share the exact same federal results file sha256 + URL across both municipalities
-    # while keeping distinct retrieval dates, titles, publishers and local voter groups.
-    shared_fed_sha = "f" * 64
-    shared_fed_url = "https://example.invalid/shared/btw25.zip"
+def _build_pair(tmp_path: Path) -> tuple[Path, Any, Any]:
+    cat_dir = _TWO.build_shared_catalogue(tmp_path)
     muni_a = _TWO.build_municipality_fixture(
         tmp_path,
         tag="a",
@@ -55,9 +52,7 @@ def _build_pair(tmp_path: Path) -> tuple[Any, Any]:
         prev_local_name="Bürgerliste Musterhausen Alt",
         prev_local_short="BLMA",
         vote_offset=10,
-        federal_sha256=shared_fed_sha,
-        federal_retrieved_on=date(2026, 12, 20),
-        federal_url=shared_fed_url,
+        catalogue_dir=cat_dir,
     )
     muni_b = _TWO.build_municipality_fixture(
         tmp_path,
@@ -71,11 +66,9 @@ def _build_pair(tmp_path: Path) -> tuple[Any, Any]:
         prev_local_name="Bürgerliste Anderstadt Alt",
         prev_local_short="BLAA",
         vote_offset=25,
-        federal_sha256=shared_fed_sha,
-        federal_retrieved_on=date(2026, 12, 25),
-        federal_url=shared_fed_url,
+        catalogue_dir=cat_dir,
     )
-    return muni_a, muni_b
+    return cat_dir, muni_a, muni_b
 
 
 @pytest.mark.timeout(120)
@@ -85,19 +78,24 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
     third_database_url: str,
     tmp_path: Path,
 ) -> None:
-    """Load A, load B, release A, release B, reload A, release B, release A match solo DBs."""
-    muni_a, muni_b = _build_pair(tmp_path)
+    """Shared file + reference total, two councils, and changed-content reload match solo DBs."""
+    cat_dir, muni_a, muni_b = _build_pair(tmp_path)
     inst_a = load_instance(muni_a.instance_dir)
     inst_b = load_instance(muni_b.instance_dir)
     ts_solo = datetime(2026, 12, 26, 9, 0, 0, tzinfo=UTC)
 
-    # Solo database for municipality A.
+    # Solo database for municipality A (v1).
     db.upgrade(database_url, "head")
     with psycopg.connect(database_url) as conn_a:
         register_datasets(conn_a, inst_a)
         _TWO.load_municipality(conn_a, muni_a)
         solo_a = release(
-            conn_a, inst_a, released_by="op", out_dir=tmp_path / "solo_a", released_at=ts_solo
+            conn_a,
+            inst_a,
+            released_by="op",
+            out_dir=tmp_path / "solo_a",
+            released_at=ts_solo,
+            catalogue_dir=cat_dir,
         )
 
     # Solo database for municipality B.
@@ -106,7 +104,12 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
         register_datasets(conn_b, inst_b)
         _TWO.load_municipality(conn_b, muni_b)
         solo_b = release(
-            conn_b, inst_b, released_by="op", out_dir=tmp_path / "solo_b", released_at=ts_solo
+            conn_b,
+            inst_b,
+            released_by="op",
+            out_dir=tmp_path / "solo_b",
+            released_at=ts_solo,
+            catalogue_dir=cat_dir,
         )
 
     # Shared database for both municipalities.
@@ -117,7 +120,6 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
         register_datasets(shared, inst_b)
         _TWO.load_municipality(shared, muni_b)
 
-        # Verify scoped local party rows and shared nationwide party rows in wahlen.party.
         with shared.cursor() as cur:
             area_ids = dict(
                 cur.execute(
@@ -141,6 +143,10 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
                 "WHERE key IN ('cdu', 'spd') ORDER BY key"
             ).fetchall()
             assert nat_rows == [("cdu", None, False), ("spd", None, False)]
+            ref_count = cur.execute(
+                "SELECT COUNT(*) FROM wahlen.reference_load WHERE is_current"
+            ).fetchone()
+            assert ref_count == (1,)
         shared.commit()
 
         rel_a1 = release(
@@ -149,6 +155,7 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
             released_by="op",
             out_dir=tmp_path / "shared_a1",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=cat_dir,
         )
         rel_b1 = release(
             shared,
@@ -156,19 +163,23 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
             released_by="op",
             out_dir=tmp_path / "shared_b1",
             released_at=datetime(2026, 12, 26, 10, 5, 0, tzinfo=UTC),
+            catalogue_dir=cat_dir,
         )
 
-        # Reload A (idempotent unchanged reload), then release B again and A again.
-        r_fed_re, r_grw_re = _TWO.load_municipality(shared, muni_a)
-        assert r_fed_re.action == "unchanged"
-        assert r_grw_re.action == "unchanged"
-
+        # Idempotent unchanged reload of A, then release B and A again.
+        r_fed_re, r_grw16_re, r_grw21_re = _TWO.load_municipality(shared, muni_a)
+        assert (r_fed_re.action, r_grw16_re.action, r_grw21_re.action) == (
+            "unchanged",
+            "unchanged",
+            "unchanged",
+        )
         rel_b2 = release(
             shared,
             inst_b,
             released_by="op",
             out_dir=tmp_path / "shared_b2",
             released_at=datetime(2026, 12, 26, 10, 10, 0, tzinfo=UTC),
+            catalogue_dir=cat_dir,
         )
         rel_a2 = release(
             shared,
@@ -176,6 +187,45 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
             released_by="op",
             out_dir=tmp_path / "shared_a2",
             released_at=datetime(2026, 12, 26, 10, 15, 0, tzinfo=UTC),
+            catalogue_dir=cat_dir,
+        )
+
+        # Changed-content reload of A (2021 council votes + SHA changed) while B stays loaded.
+        muni_a_v2 = _TWO.update_municipality_council(muni_a, vote_delta=5)
+        r_fed_v2, r_grw16_v2, r_grw21_v2 = _TWO.load_municipality(shared, muni_a_v2)
+        assert (r_fed_v2.action, r_grw16_v2.action, r_grw21_v2.action) == (
+            "unchanged",
+            "unchanged",
+            "updated",
+        )
+        assert r_grw21_v2.version == 2
+
+        with psycopg.connect(database_url) as conn_a:
+            _TWO.load_municipality(conn_a, muni_a_v2)
+            solo_a_v2 = release(
+                conn_a,
+                inst_a,
+                released_by="op",
+                out_dir=tmp_path / "solo_a_v2",
+                released_at=datetime(2026, 12, 26, 9, 30, 0, tzinfo=UTC),
+                catalogue_dir=cat_dir,
+            )
+
+        rel_b3 = release(
+            shared,
+            inst_b,
+            released_by="op",
+            out_dir=tmp_path / "shared_b3",
+            released_at=datetime(2026, 12, 26, 10, 20, 0, tzinfo=UTC),
+            catalogue_dir=cat_dir,
+        )
+        rel_a3 = release(
+            shared,
+            inst_a,
+            released_by="op",
+            out_dir=tmp_path / "shared_a3",
+            released_at=datetime(2026, 12, 26, 10, 25, 0, tzinfo=UTC),
+            catalogue_dir=cat_dir,
         )
 
         for rel_a in (rel_a1, rel_a2):
@@ -188,7 +238,16 @@ def test_db_two_municipalities_load_release_and_reload_match_solo_releases(
                 shared_released_at=format_iso_utc(rel_a.released_at),
                 solo_released_at=format_iso_utc(solo_a.released_at),
             )
-        for rel_b in (rel_b1, rel_b2):
+        assert rel_a3.out_dir is not None and solo_a_v2.out_dir is not None
+        _TWO.assert_releases_match_except_meta(
+            rel_a3.out_dir,
+            solo_a_v2.out_dir,
+            shared_label=rel_a3.label,
+            solo_label=solo_a_v2.label,
+            shared_released_at=format_iso_utc(rel_a3.released_at),
+            solo_released_at=format_iso_utc(solo_a_v2.released_at),
+        )
+        for rel_b in (rel_b1, rel_b2, rel_b3):
             assert rel_b.out_dir is not None and solo_b.out_dir is not None
             _TWO.assert_releases_match_except_meta(
                 rel_b.out_dir,

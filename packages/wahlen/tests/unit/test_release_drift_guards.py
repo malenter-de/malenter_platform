@@ -44,7 +44,12 @@ def _loaded(bundle: Any) -> Any:
 
 def _release(conn: Any, bundle: Any, out: Path) -> Path:
     return release(
-        conn, load_instance(bundle.instance_dir), released_by="op", out_dir=out, released_at=_TS
+        conn,
+        load_instance(bundle.instance_dir),
+        released_by="op",
+        out_dir=out,
+        released_at=_TS,
+        catalogue_dir=bundle.catalogue_dir,
     ).out_dir
 
 

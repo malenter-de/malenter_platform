@@ -113,6 +113,7 @@ def test_db_release_invented_municipality_full_folder_and_api_equals_file_freeze
             out_dir=out_root,
             note="DB system release",
             released_at=rel_at,
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
         assert res.label == "2026-12-26.1"
         assert res.out_dir == out_root / "wahlen" / "2026-12-26.1"
@@ -207,14 +208,28 @@ def test_db_second_release_leaves_first_untouched(
         out_root = tmp_path / "releases"
         ts = datetime(2026, 12, 26, 11, 0, 0, tzinfo=UTC)
 
-        r1 = release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        r1 = release(
+            conn,
+            inst,
+            released_by="op",
+            out_dir=out_root,
+            released_at=ts,
+            catalogue_dir=invented_municipality.catalogue_dir,
+        )
         assert r1.out_dir is not None
         r1_files = {
             p.relative_to(r1.out_dir): p.read_bytes()
             for p in sorted(r1.out_dir.rglob("*"))
             if p.is_file()
         }
-        r2 = release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+        r2 = release(
+            conn,
+            inst,
+            released_by="op",
+            out_dir=out_root,
+            released_at=ts,
+            catalogue_dir=invented_municipality.catalogue_dir,
+        )
         assert r1.label == "2026-12-26.1" and r2.label == "2026-12-26.2"
         assert {
             p.relative_to(r1.out_dir): p.read_bytes()
@@ -263,7 +278,14 @@ def test_db_failed_release_rolls_back_and_leaves_nothing(
             encoding="utf-8",
         )
         with pytest.raises(ReleaseError):
-            release(conn, inst, released_by="op", out_dir=out_root, released_at=ts)
+            release(
+                conn,
+                inst,
+                released_by="op",
+                out_dir=out_root,
+                released_at=ts,
+                catalogue_dir=invented_municipality.catalogue_dir,
+            )
 
         with conn.cursor() as cur:
             assert cur.execute("SELECT count(*) FROM core.release").fetchone() == (0,)
@@ -297,6 +319,8 @@ def test_db_cli_wahlen_release_end_to_end(
             "release",
             "--instance",
             str(invented_municipality.instance_dir),
+            "--catalogue",
+            str(invented_municipality.catalogue_dir),
             "--out",
             str(out_root),
             "--released-by",
@@ -334,6 +358,7 @@ def test_db_release_preserves_printed_share_and_negative_note(
             released_by="db-m2",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert res.out_dir is not None
     _EXP.assert_share_and_negative_rows(res.out_dir, ars=invented_municipality.ars)
@@ -362,6 +387,7 @@ def test_db_release_populates_all_published_tables_and_matches_api(
             released_by="db-parity-test",
             out_dir=tmp_path / "out",
             released_at=datetime(2026, 12, 26, 13, 0, 0, tzinfo=UTC),
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
         assert res.out_dir is not None
         release_dir = res.out_dir

@@ -13,13 +13,13 @@ import pytest
 
 from malenter.freeze import format_iso_utc
 from malenter.instance import load_instance
+from wahlen.catalogue import list_applicable_publishers
 from wahlen.freeze import (
     freeze_instance,
     read_verified_election_source,
 )
 from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_input
-from wahlen.load_source import load_publisher_source
 from wahlen.release import release
 
 pytestmark = pytest.mark.system
@@ -74,11 +74,11 @@ def test_real_instance_release_gaps_direct_votes_and_notes_match_api(
     inst = load_instance(REAL_INSTANCE)
     cfg = load_elections_instance(REAL_INSTANCE)
 
-    pub_by_archive: dict[str, Any] = {}
-    for src_file in sorted((REAL_INSTANCE / "sources").glob("wahlen_*.toml")):
-        pub = load_publisher_source(REAL_INSTANCE, src_file.stem)
-        if pub.archive is not None:
-            pub_by_archive[pub.archive] = pub
+    pub_by_archive: dict[str, Any] = {
+        pub.archive: pub
+        for pub in list_applicable_publishers(cfg.area, instance_dir=REAL_INSTANCE)
+        if pub.archive is not None
+    }
 
     conn = FakeWahlenReleaseConn()
     conn.register_dataset("wahlen", cfg.licence)

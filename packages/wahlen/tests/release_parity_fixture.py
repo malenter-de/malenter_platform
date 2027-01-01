@@ -351,7 +351,7 @@ def prepare_and_load_rich_parity_instance(
     else:
         conn.register_dataset("wahlen", "CC-BY-4.0")
 
-    cfg = load_elections_instance(bundle.instance_dir)
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
     fed_decl = _decl_for(cfg, "ni-btw-2025")
 
     # State reference with basis="unknown" triggers a real reason_de/reason_en in reference_turnout.csv.

@@ -377,7 +377,7 @@ def test_intra_municipality_overflow_requires_voters_within_entitled_and_counts_
 def test_db_read_attaches_note_to_second_source(invented_municipality: Any) -> None:
     """Finding 7.5: read_election_inputs_from_db attaches source_notes to second_sources too."""
     bundle = invented_municipality
-    cfg = load_elections_instance(bundle.instance_dir)
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
     fed_decl = next(d for d in cfg.elections if d.slug == bundle.federal_primary.slug)
     prim_src_decl = next(s for s in fed_decl.sources if s.meta.role == "primary")
     sec_src_decl = next(s for s in fed_decl.sources if s.meta.role == "second_source")

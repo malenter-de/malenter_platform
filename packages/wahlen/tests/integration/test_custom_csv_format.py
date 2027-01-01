@@ -105,6 +105,7 @@ def read_invented_portal_csv(
 def test_invented_csv_format_loads_and_freezes_without_changing_other_modules(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     fake_wahlen_conn_factory: Any,
     sandbox_worker_without_bwrap: None,
 ) -> None:
@@ -196,6 +197,7 @@ role = "primary"
             out_files,
             release_label="2026-12-25.1",
             released_at="2026-12-25T00:00:00Z",
+            catalogue_dir=empty_catalogue,
         )
         assert written_files
 
@@ -207,6 +209,7 @@ role = "primary"
             source_id="wahlen_invented",
             file_path=csv_path,
             fetched_at="2026-12-25",
+            catalogue_dir=empty_catalogue,
         )
         assert res.action == "inserted"
         assert res.election_slug == "gemeindewahl-2026"
@@ -218,6 +221,7 @@ role = "primary"
             out_db,
             release_label="2026-12-25.1",
             released_at="2026-12-25T00:00:00Z",
+            catalogue_dir=empty_catalogue,
         )
         assert [p.relative_to(out_files) for p in written_files] == [
             p.relative_to(out_db) for p in written_db

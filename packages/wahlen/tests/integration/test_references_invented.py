@@ -455,6 +455,7 @@ def test_invented_two_state_country_basis_alliance_missing_figure_and_local_elec
 def test_two_municipalities_share_reference_load_in_db_and_release_exports_references(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Two municipalities loading the same federal archive share 1 reference_load row and export references.csv."""
@@ -521,7 +522,8 @@ def test_two_municipalities_share_reference_load_in_db_and_release_exports_refer
     from wahlen.freeze import read_verified_election_source
 
     for inst in (inst1, inst2):
-        cfg, pub = load_elections_instance(inst), load_publisher_source(inst, "wahlen_bwl")
+        cfg = load_elections_instance(inst, catalogue_dir=empty_catalogue)
+        pub = load_publisher_source(inst, "wahlen_bwl")
         decl = cfg.elections[0]
         sdecl = decl.sources[0]
         el_in, actual_sha, fbytes = read_verified_election_source(
@@ -551,27 +553,23 @@ def test_two_municipalities_share_reference_load_in_db_and_release_exports_refer
     assert conn.reference_loads[0]["area_key"] == "000000000000"
 
     # Both municipalities freeze from DB byte-for-byte equal to file freeze, each with its own source_id!
+    kw = {
+        "release_label": "2026-12-28.1",
+        "released_at": "2026-12-28T00:00:00Z",
+        "catalogue_dir": empty_catalogue,
+    }
     for inst, expected_sid in ((inst1, "nord-btw-2025"), (inst2, "sued-btw-2025")):
-        out_f = tmp_path / f"{inst.name}_files"
-        out_d = tmp_path / f"{inst.name}_db"
-        fp = freeze_instance(
-            inst, arch, out_f, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
-        )
-        dp = freeze_from_db(
-            conn, inst, out_d, release_label="2026-12-28.1", released_at="2026-12-28T00:00:00Z"
-        )
+        out_f, out_d = tmp_path / f"{inst.name}_files", tmp_path / f"{inst.name}_db"
+        fp = freeze_instance(inst, arch, out_f, **kw)
+        dp = freeze_from_db(conn, inst, out_d, **kw)
         assert [p.relative_to(out_f) for p in fp] == [p.relative_to(out_d) for p in dp]
         for f_file, d_file in zip(fp, dp, strict=True):
             assert f_file.read_bytes() == d_file.read_bytes()
+        ars = load_elections_instance(inst, catalogue_dir=empty_catalogue).area.ars
         el_json = json.loads(
-            (
-                out_d
-                / "v1"
-                / "elections"
-                / load_elections_instance(inst).area.ars
-                / "elections"
-                / "bundestagswahl-2025.json"
-            ).read_text("utf-8")
+            (out_d / "v1" / "elections" / ars / "elections" / "bundestagswahl-2025.json").read_text(
+                "utf-8"
+            )
         )
         assert el_json["references"][0]["source_id"] == expected_sid
         sec = next(c for c in el_json["references"][0]["result"] if c["kind"] == "second_vote")
@@ -586,6 +584,7 @@ def test_two_municipalities_share_reference_load_in_db_and_release_exports_refer
         released_by="test",
         out_dir=rel_out,
         released_at=datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
     assert res.out_dir is not None
     rt_rows = list(csv.DictReader((res.out_dir / "reference_turnout.csv").open(encoding="utf-8")))

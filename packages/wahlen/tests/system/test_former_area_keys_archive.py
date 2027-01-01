@@ -145,6 +145,7 @@ role = "primary"
 def test_real_federal_archive_municipality_across_november_2016_key_change(
     federal_archive: Path,
     tmp_path: Path,
+    empty_catalogue: Path,
     wahlen_validator: ContractValidator,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -152,14 +153,14 @@ def test_real_federal_archive_municipality_across_november_2016_key_change(
     _ = sandbox_worker_if_no_bwrap
     inst, _, _ = _write_archive_fixture(tmp_path, federal_archive, include_former_keys=True)
 
-    cfg = load_elections_instance(inst)
+    cfg = load_elections_instance(inst, catalogue_dir=empty_catalogue)
     inputs = load_election_inputs_from_archive(cfg, federal_archive)
     by_slug = {inp.slug: inp for inp in inputs}
     assert {u.area_key for u in by_slug["bundestagswahl-2013"].units} == {_FORMER_ARS}
     assert {u.area_key for u in by_slug["bundestagswahl-2017"].units} == {_CURRENT_ARS}
 
     out_dir = tmp_path / "frozen"
-    written = freeze_instance(inst, federal_archive, out_dir)
+    written = freeze_instance(inst, federal_archive, out_dir, catalogue_dir=empty_catalogue)
     assert written
 
     base = out_dir / "v1" / "elections" / _CURRENT_ARS
@@ -199,7 +200,12 @@ def test_real_federal_archive_municipality_across_november_2016_key_change(
         tmp_path, federal_archive, include_former_keys=False
     )
     with pytest.raises(AreaKeyNotFoundError) as exc_info:
-        freeze_instance(inst_missing, federal_archive, tmp_path / "frozen_missing")
+        freeze_instance(
+            inst_missing,
+            federal_archive,
+            tmp_path / "frozen_missing",
+            catalogue_dir=empty_catalogue,
+        )
     msg = str(exc_info.value)
     assert _CURRENT_ARS in msg
     assert "btw13_wbz.zip" in msg

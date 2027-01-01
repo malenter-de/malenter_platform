@@ -42,34 +42,6 @@ def _materialize_synthetic_malente(tmp_path: Path) -> tuple[Path, dict[str, Path
         folder.mkdir(parents=True, exist_ok=True)
         archives[key] = folder
 
-    for toml_path in sorted((inst_copy / "sources").glob("*.toml")):
-        raw = tomllib.loads(toml_path.read_text(encoding="utf-8"))
-        load_tbl = raw.get("load")
-        if not isinstance(load_tbl, dict):
-            continue
-        arch_key = load_tbl.get("archive")
-        if not isinstance(arch_key, str) or arch_key not in archives:
-            continue
-        arch_dir = archives[arch_key]
-        if load_tbl.get("from_state"):
-            state_path = toml_path.with_suffix(".state.json")
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            for doc in state.get("documents", []):
-                rel = doc.get("archive_path")
-                if rel:
-                    target = arch_dir / rel
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(b"stub\n")
-                    if "bytes" in doc and doc["bytes"] is not None:
-                        doc["bytes"] = 5
-            state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-        for doc in load_tbl.get("documents", []):
-            rel = doc.get("path")
-            if rel:
-                target = arch_dir / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(b"stub\n")
-
     lines: list[str] = []
     in_archives = False
     for line in (inst_copy / "instance.toml").read_text(encoding="utf-8").splitlines():
@@ -87,6 +59,27 @@ def _materialize_synthetic_malente(tmp_path: Path) -> tuple[Path, dict[str, Path
             continue
         lines.append(line)
     (inst_copy / "instance.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    specs, _ = pipeline.collect_pipeline_sources(inst_copy, archives)
+    for spec in specs:
+        if spec.state_path is not None and spec.state_path.is_file():
+            state = json.loads(spec.state_path.read_text(encoding="utf-8"))
+            for doc in state.get("documents", []):
+                rel = doc.get("archive_path")
+                if rel:
+                    target = archives[spec.archive_key] / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(b"stub\n")
+                    if "bytes" in doc and doc["bytes"] is not None:
+                        doc["bytes"] = 5
+            spec.state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        for doc in spec.documents:
+            doc.resolved_path.parent.mkdir(parents=True, exist_ok=True)
+            doc.resolved_path.write_bytes(b"stub\n")
+        for skip in spec.skipped:
+            if skip.resolved_path is not None:
+                skip.resolved_path.parent.mkdir(parents=True, exist_ok=True)
+                skip.resolved_path.write_bytes(b"stub\n")
     return inst_copy, archives
 
 
@@ -315,7 +308,7 @@ def test_r4_l3_read_back_for_configuration_omits_removed_election(
     start = text.rindex("[[election]]", 0, cut)
     sources_toml.write_text(text[:start], encoding="utf-8")
     out_dir = tmp_path / "out_trim"
-    written = freeze_from_db(conn, inst_trim, out_dir)
+    written = freeze_from_db(conn, inst_trim, out_dir, catalogue_dir=bundle.catalogue_dir)
     assert all(p.name != "gemeinderatswahl-2021.json" for p in written)
 
 

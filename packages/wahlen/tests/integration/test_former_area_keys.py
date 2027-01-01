@@ -52,6 +52,7 @@ def _read_csv_dicts(path: Path) -> list[dict[str, str]]:
 
 def test_former_key_load_freeze_release_and_comparisons_across_change(
     tmp_path: Path,
+    empty_catalogue: Path,
     wahlen_validator: ContractValidator,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
@@ -69,6 +70,7 @@ def test_former_key_load_freeze_release_and_comparisons_across_change(
             source_id="wahlen_musteramt",
             file_path=file_path,
             fetched_at="2026-12-25",
+            catalogue_dir=empty_catalogue,
         )
         assert loaded.action == "inserted"
 
@@ -97,6 +99,7 @@ def test_former_key_load_freeze_release_and_comparisons_across_change(
         released_by="integration-test",
         out_dir=tmp_path / "releases",
         released_at=rel_at,
+        catalogue_dir=empty_catalogue,
     )
     assert rel.out_dir is not None
     assert rel.ars == _FIX.CURRENT_ARS
@@ -108,6 +111,7 @@ def test_former_key_load_freeze_release_and_comparisons_across_change(
         direct_api,
         release_label=rel.label,
         released_at=format_iso_utc(rel.released_at),
+        catalogue_dir=empty_catalogue,
     )
     rel_api_dir = rel.out_dir / "api"
     rel_api_files = sorted(p.relative_to(rel_api_dir) for p in rel_api_dir.rglob("*.json"))
@@ -200,6 +204,7 @@ def test_former_key_load_freeze_release_and_comparisons_across_change(
 
 def test_former_key_of_another_state_keeps_that_states_parties_and_references(
     tmp_path: Path,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """``CDU/CSU`` is the CSU while the key is Bavarian, the CDU after the move to another state."""
@@ -226,9 +231,14 @@ def test_former_key_of_another_state_keeps_that_states_parties_and_references(
         released_by="integration-test",
         out_dir=tmp_path / "releases",
         released_at=datetime(2026, 12, 26, 9, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
     )
     assert rel.out_dir is not None
-    stamp = {"release_label": rel.label, "released_at": format_iso_utc(rel.released_at)}
+    stamp = {
+        "release_label": rel.label,
+        "released_at": format_iso_utc(rel.released_at),
+        "catalogue_dir": empty_catalogue,
+    }
     from_files = tmp_path / "from_files"
     from_db = tmp_path / "from_db"
     written = freeze_instance(bundle.instance_dir, bundle.archive_dir, from_files, **stamp)
@@ -253,7 +263,9 @@ def test_former_key_of_another_state_keeps_that_states_parties_and_references(
     }
 
 
-def test_election_before_the_first_declared_key_names_election_and_file(tmp_path: Path) -> None:
+def test_election_before_the_first_declared_key_names_election_and_file(
+    tmp_path: Path, empty_catalogue: Path
+) -> None:
     """A declared ``valid_from`` leaves earlier elections without a key; the instance says which."""
     bundle = _FIX.build_former_key_municipality(tmp_path)
     instance_toml = bundle.instance_dir / "instance.toml"
@@ -266,11 +278,12 @@ def test_election_before_the_first_declared_key_names_election_and_file(tmp_path
     with pytest.raises(
         InstanceConfigError, match=r"bundestagswahl-2015.*btw15\.zip.*2015-09-20.*former_keys"
     ):
-        load_elections_instance(bundle.instance_dir)
+        load_elections_instance(bundle.instance_dir, catalogue_dir=empty_catalogue)
 
 
 def test_omitting_former_keys_fails_load_with_named_area_key_error(
     tmp_path: Path,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Without ``[[area.former_keys]]``, loading the pre-change file raises AreaKeyNotFoundError."""
@@ -286,6 +299,7 @@ def test_omitting_former_keys_fails_load_with_named_area_key_error(
             source_id="wahlen_musteramt",
             file_path=bundle.files[0],
             fetched_at="2026-12-25",
+            catalogue_dir=empty_catalogue,
         )
     msg = str(exc_info.value)
     assert _FIX.CURRENT_ARS in msg

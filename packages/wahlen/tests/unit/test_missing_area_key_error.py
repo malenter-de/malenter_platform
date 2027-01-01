@@ -100,6 +100,7 @@ def test_missing_municipality_key_stops_load_and_freeze_with_named_error(
     helpers: Any,
     fake_wahlen_conn_factory: Any,
     sandbox_worker_without_bwrap: None,
+    empty_catalogue: Path,
 ) -> None:
     """A missing key stops load and freeze naming key, file, election, date and former_keys."""
     _ = sandbox_worker_without_bwrap
@@ -113,6 +114,7 @@ def test_missing_municipality_key_stops_load_and_freeze_with_named_error(
             source_id="wahlen_bund",
             file_path=zip_path,
             fetched_at="2026-12-25",
+            catalogue_dir=empty_catalogue,
         )
     load_msg = str(load_exc.value)
     assert CURRENT_ARS in load_msg
@@ -122,7 +124,7 @@ def test_missing_municipality_key_stops_load_and_freeze_with_named_error(
     assert "[[area.former_keys]]" in load_msg
 
     with pytest.raises(LoadError) as freeze_exc:
-        freeze_instance(inst, archive_dir, tmp_path / "frozen")
+        freeze_instance(inst, archive_dir, tmp_path / "frozen", catalogue_dir=empty_catalogue)
     freeze_msg = str(freeze_exc.value)
     assert CURRENT_ARS in freeze_msg
     assert "btw13.zip" in freeze_msg

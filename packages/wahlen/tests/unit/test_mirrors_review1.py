@@ -533,9 +533,9 @@ def test_malente_1994_1998_2003_gerda_sources_are_marked_transcribed_from_printe
     helpers: Any,
 ) -> None:
     """Finding 2: sh_1994/1998/2003 are 2024 transcriptions of printed reports, never office files."""
-    from wahlen.instance import _parse_sources_toml as parse_sources_toml
+    from wahlen.instance import load_elections_instance
 
-    decls = parse_sources_toml(helpers.repo_root / "instances/malente/elections/sources.toml")
+    decls = load_elections_instance(helpers.repo_root / "instances/malente").elections
     by_id = {src.meta.id: src.meta for decl in decls for src in decl.sources}
     for sid in ("gerda-kw-1994", "gerda-kw-1998", "gerda-kw-2003"):
         meta = by_id[sid]

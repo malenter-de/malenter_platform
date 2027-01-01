@@ -444,6 +444,7 @@ def test_sources_toml_validates_member_and_reference_role(tmp_path: Path) -> Non
 def test_fake_db_roundtrip_loads_reference_role_and_keeps_core_area_canonical(
     tmp_path: Path,
     sandbox_worker_without_bwrap: None,
+    empty_catalogue: Path,
 ) -> None:
     """Loading primary and role='reference' sources keeps core.area canonical and runs checks."""
     _ = sandbox_worker_without_bwrap
@@ -504,7 +505,7 @@ channel = "official"
 role = "reference"
 """,
     )
-    cfg = load_elections_instance(inst)
+    cfg = load_elections_instance(inst, catalogue_dir=empty_catalogue)
     inputs_from_archive = load_election_inputs_from_archive(cfg, arch)
     assert len(inputs_from_archive) == 1
     assert inputs_from_archive[0].references[0].area.name.de == "Bundesgebiet ohne Berlin"
@@ -523,22 +524,9 @@ role = "reference"
     )
     decl = cfg.elections[0]
     p_decl, r_decl = decl.sources[0], decl.sources[1]
-    p_in, p_sha, p_bytes = read_verified_election_source(
-        decl,
-        p_decl,
-        file_path=html_file,
-        companion_path=None,
-        ars=cfg.area.ars,
-        area_name=cfg.area.name,
-    )
-    r_in, r_sha, r_bytes = read_verified_election_source(
-        decl,
-        r_decl,
-        file_path=kerg_zip,
-        companion_path=None,
-        ars=cfg.area.ars,
-        area_name=cfg.area.name,
-    )
+    rkw = {"companion_path": None, "ars": cfg.area.ars, "area_name": cfg.area.name}
+    p_in, p_sha, p_bytes = read_verified_election_source(decl, p_decl, file_path=html_file, **rkw)
+    r_in, r_sha, r_bytes = read_verified_election_source(decl, r_decl, file_path=kerg_zip, **rkw)
 
     conn = FakeWahlenConn()
     res_r = load_election_input(

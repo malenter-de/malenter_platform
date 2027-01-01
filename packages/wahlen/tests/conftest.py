@@ -6,7 +6,6 @@ import hashlib
 import importlib.util
 import os
 import sys
-import tomllib
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -391,13 +390,18 @@ def helpers() -> WahlenTestHelpers:
     )
 
 
+@pytest.fixture(scope="session")
+def empty_catalogue(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return an empty catalogue directory for self-contained synthetic instance tests."""
+    return tmp_path_factory.mktemp("empty_catalogue")
+
+
 def _declared_wahlen_loads(instance_dir: Path) -> int:
-    documents = [
-        document
-        for file in sorted((instance_dir / "sources").glob("wahlen_*.toml"))
-        for document in tomllib.loads(file.read_text(encoding="utf-8"))["load"]["documents"]
-    ]
-    return sum("fetched_at" in document for document in documents)
+    from wahlen.instance import load_elections_instance
+
+    cfg = load_elections_instance(instance_dir)
+    unique_files = {(src.archive, src.file) for decl in cfg.elections for src in decl.sources}
+    return len(unique_files)
 
 
 @pytest.fixture

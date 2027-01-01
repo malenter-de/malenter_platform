@@ -90,7 +90,9 @@ def test_release_succeeds_when_second_source_seats_pool_voter_groups(
         encoding="utf-8",
     )
 
-    cfg = load_elections_instance(invented_municipality.instance_dir)
+    cfg = load_elections_instance(
+        invented_municipality.instance_dir, catalogue_dir=invented_municipality.catalogue_dir
+    )
     conn = FakeWahlenReleaseConn()
     conn.register_dataset("wahlen", "CC-BY-4.0")
 
@@ -203,6 +205,7 @@ def test_release_succeeds_when_second_source_seats_pool_voter_groups(
             released_by="second-source-seat-test",
             out_dir=tmp_path / "rel",
             released_at=_TS,
+            catalogue_dir=invented_municipality.catalogue_dir,
         )
     assert res.out_dir is not None
 

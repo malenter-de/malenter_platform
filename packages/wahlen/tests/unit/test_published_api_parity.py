@@ -55,6 +55,7 @@ def test_gaps_direct_votes_council_and_notes_match_api_for_invented_instance(
         released_by="parity-test",
         out_dir=tmp_path / "rel",
         released_at=_TS,
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     release_dir = res.out_dir
@@ -128,6 +129,7 @@ def test_instance_without_direct_votes_releases_empty_tables_and_header_only_csv
         released_by="parity-test",
         out_dir=tmp_path / "rel",
         released_at=_TS,
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     release_dir = res.out_dir
@@ -167,6 +169,7 @@ def test_parity_checks_fail_when_any_gap_direct_vote_note_or_seat_field_is_dropp
         released_by="parity-test",
         out_dir=tmp_path / "rel",
         released_at=_TS,
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     release_dir = res.out_dir
@@ -312,6 +315,7 @@ def test_parity_checks_catch_blanked_positions_keys_and_unexpected_earlier_keys(
         released_by="parity-test",
         out_dir=tmp_path / "rel",
         released_at=_TS,
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     release_dir = res.out_dir

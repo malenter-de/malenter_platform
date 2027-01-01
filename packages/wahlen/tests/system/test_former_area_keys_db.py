@@ -44,6 +44,7 @@ _FIX = _load_fixture()
 def test_db_municipality_with_former_key_loads_releases_and_matches_freeze(
     database_url: str,
     tmp_path: Path,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Load pre- and post-change files into PostgreSQL, check identity/links, and verify release."""
@@ -62,6 +63,7 @@ def test_db_municipality_with_former_key_loads_releases_and_matches_freeze(
                 source_id="wahlen_musteramt",
                 file_path=file_path,
                 fetched_at="2026-12-25",
+                catalogue_dir=empty_catalogue,
             )
             assert res.action == "inserted"
 
@@ -72,6 +74,7 @@ def test_db_municipality_with_former_key_loads_releases_and_matches_freeze(
             source_id="wahlen_musteramt",
             file_path=bundle.files[0],
             fetched_at="2026-12-25",
+            catalogue_dir=empty_catalogue,
         )
         assert reloaded.action == "unchanged"
 
@@ -122,6 +125,7 @@ def test_db_municipality_with_former_key_loads_releases_and_matches_freeze(
             released_by="system-test",
             out_dir=tmp_path / "releases",
             released_at=rel_at,
+            catalogue_dir=empty_catalogue,
         )
         assert rel.out_dir is not None
         assert rel.ars == _FIX.CURRENT_ARS
@@ -133,6 +137,7 @@ def test_db_municipality_with_former_key_loads_releases_and_matches_freeze(
         direct_api,
         release_label=rel.label,
         released_at=format_iso_utc(rel.released_at),
+        catalogue_dir=empty_catalogue,
     )
     rel_api_dir = rel.out_dir / "api"
     rel_files = sorted(p.relative_to(rel_api_dir) for p in rel_api_dir.rglob("*.json"))

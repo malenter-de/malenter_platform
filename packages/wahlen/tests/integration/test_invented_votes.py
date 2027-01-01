@@ -153,6 +153,7 @@ note = { de = "Bürgerentscheid 2016: kein amtliches Ergebnis veröffentlicht.",
 
 def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     tmp_path: Path,
+    empty_catalogue: Path,
     wahlen_validator: ContractValidator,
     capsys: pytest.CaptureFixture[str],
     helpers: Any,
@@ -162,12 +163,22 @@ def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     _ = sandbox_worker_if_no_bwrap
     ars = helpers.invented_ars
     inst, archive = build_invented_municipality(tmp_path)
+    cat_args = ["--catalogue", str(empty_catalogue)]
 
     # Without votes.toml: freezes 12 files, no direct-votes.json
     out_plain = tmp_path / "out_plain"
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out_plain)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out_plain),
+            ]
         )
         == 0
     )
@@ -179,7 +190,16 @@ def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     capsys.readouterr()
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out_plain)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out_plain),
+            ]
         )
         == 1
     )
@@ -196,13 +216,31 @@ def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     out2 = tmp_path / "out2"
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out1),
+            ]
         )
         == 0
     )
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out2)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out2),
+            ]
         )
         == 0
     )
@@ -265,7 +303,16 @@ def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     capsys.readouterr()
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out1),
+            ]
         )
         == 1
     )
@@ -278,7 +325,16 @@ def test_invented_municipality_direct_votes_freeze_records_and_pruning(
     (inst / "elections" / "votes.toml").unlink()
     assert (
         wahlen_main(
-            ["freeze", "--instance", str(inst), "--archive", str(archive), "--out", str(out1)]
+            [
+                "freeze",
+                "--instance",
+                str(inst),
+                *cat_args,
+                "--archive",
+                str(archive),
+                "--out",
+                str(out1),
+            ]
         )
         == 0
     )

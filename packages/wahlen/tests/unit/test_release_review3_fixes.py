@@ -77,7 +77,7 @@ def _load_single_council(
 ) -> ElectionsInstanceConfig:
     _keep_only_elections(bundle.instance_dir, {"gemeinderatswahl-2021"})
     conn.register_dataset("wahlen", "CC-BY-4.0")
-    cfg = load_elections_instance(bundle.instance_dir)
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
     pub = load_publisher_source(bundle.instance_dir, "wahlen_niedersachsen")
     decl = _decl_for(cfg, "ni-grw-2021")
     load_election_input(
@@ -144,6 +144,7 @@ def test_m1_refuses_when_sources_toml_metadata_drifts_without_reload(
             released_by="op",
             out_dir=tmp_path / "out",
             released_at=_TS,
+            catalogue_dir=b.catalogue_dir,
         )
     msg = str(exc_info.value)
     assert expected_hint in msg.lower()
@@ -181,6 +182,7 @@ def test_m1_refuses_when_publisher_terms_or_licence_drift_without_reload(
             released_by="op",
             out_dir=tmp_path / "out",
             released_at=_TS,
+            catalogue_dir=b.catalogue_dir,
         )
     msg = str(exc_info.value)
     assert "wahlen_niedersachsen" in msg
@@ -243,7 +245,7 @@ def test_m2_release_writes_municipality_part_unit_keys_and_empty_place_slug(
     conn = FakeWahlenReleaseConn()
     _keep_only_elections(b.instance_dir, {"gemeinderatswahl-2021"})
     conn.register_dataset("wahlen", "CC-BY-4.0")
-    cfg = load_elections_instance(b.instance_dir)
+    cfg = load_elections_instance(b.instance_dir, catalogue_dir=b.catalogue_dir)
     decl = _decl_for(cfg, "ni-grw-2021")
     part_election = ElectionInput(
         slug="gemeinderatswahl-2021",
@@ -326,6 +328,7 @@ def test_m2_release_writes_municipality_part_unit_keys_and_empty_place_slug(
         released_by="op",
         out_dir=tmp_path / "out",
         released_at=_TS,
+        catalogue_dir=b.catalogue_dir,
     )
     assert res.out_dir is not None
     units = _read_csv(res.out_dir / "units.csv")
@@ -367,7 +370,7 @@ file = "grw21_second.xlsx"
 """,
         encoding="utf-8",
     )
-    cfg = load_elections_instance(b.instance_dir)
+    cfg = load_elections_instance(b.instance_dir, catalogue_dir=b.catalogue_dir)
     prim_decl = _decl_for(cfg, "ni-grw-2021")
     sec_decl = _decl_for(cfg, "ni-grw-2021-second")
 
@@ -389,6 +392,7 @@ file = "grw21_second.xlsx"
         released_by="op",
         out_dir=tmp_path / "out",
         released_at=_TS,
+        catalogue_dir=b.catalogue_dir,
     )
     assert res.out_dir is not None
     elec_row = _read_csv(res.out_dir / "elections.csv")[0]
@@ -442,6 +446,7 @@ def test_l3_interrupt_on_second_rename_cannot_leave_published_folder_without_api
             released_by="op",
             out_dir=out_root,
             released_at=_TS,
+            catalogue_dir=b.catalogue_dir,
         )
 
     target = out_root / "wahlen" / "2026-12-26.1"

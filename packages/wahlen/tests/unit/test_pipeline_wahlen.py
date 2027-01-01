@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from malenter import datasets, pipeline
+from wahlen.catalogue import default_catalogue_dir, list_applicable_publishers
 from wahlen.cli import _build_parser
 from wahlen.instance import load_elections_instance
 
@@ -22,72 +23,61 @@ MALENTE_INSTANCE = REPO_ROOT / "instances" / "malente"
 
 
 def test_wahlen_source_tomls_do_not_duplicate_urls_or_sha256_from_elections_sources() -> None:
-    """Req. 7: every per-file URL and SHA-256 stays solely in elections/sources.toml."""
+    """Every shared publisher lives in the catalogue, local ones in instance/sources, and none repeat [[load.documents]]."""
     cfg = load_elections_instance(MALENTE_INSTANCE)
-    source_files = sorted((MALENTE_INSTANCE / "sources").glob("wahlen_*.toml"))
-    assert [p.stem for p in source_files] == [
-        "wahlen_bundeswahlleiterin",
-        "wahlen_bundeswahlleiterin_laender",
+    local_source_files = sorted((MALENTE_INSTANCE / "sources").glob("wahlen_*.toml"))
+    assert [p.stem for p in local_source_files] == [
         "wahlen_gemeinde_malente",
-        "wahlen_gerda",
         "wahlen_kreis_ostholstein",
         "wahlen_kreis_ploen",
+    ]
+    cat_root = default_catalogue_dir()
+    shared_source_files = sorted(
+        [
+            *(cat_root / "country" / "publishers").glob("wahlen_*.toml"),
+            *(cat_root / "states" / "01" / "publishers").glob("wahlen_*.toml"),
+        ]
+    )
+    assert [p.stem for p in shared_source_files] == [
+        "wahlen_bundeswahlleiterin",
+        "wahlen_bundeswahlleiterin_laender",
+        "wahlen_gerda",
         "wahlen_sh",
         "wahlen_statistik_nord",
         "wahlen_statistische_bibliothek",
     ]
 
-    combined_source_text = "\n".join(p.read_text(encoding="utf-8") for p in source_files)
-    expected_loaded_by_archive: dict[str, set[str]] = {}
-    expected_companions_by_archive: dict[str, set[str]] = {}
-    expected_meta: dict[tuple[str, str], tuple[str, str]] = {}
-
+    all_source_files = [*local_source_files, *shared_source_files]
+    combined_source_text = "\n".join(p.read_text(encoding="utf-8") for p in all_source_files)
     for decl in cfg.elections:
         for src in decl.sources:
             assert src.archive is not None
-            expected_loaded_by_archive.setdefault(src.archive, set()).add(src.file)
-            expected_meta[(src.archive, src.file)] = (
-                src.meta.retrieved_on.isoformat(),
-                src.meta.publisher,
-            )
             assert src.meta.official_url not in combined_source_text, (
-                f"Per-file URL {src.meta.official_url!r} duplicated in instances/malente/sources/"
+                f"Per-file URL {src.meta.official_url!r} duplicated in publisher TOMLs"
             )
             assert src.meta.sha256 not in combined_source_text, (
-                f"Per-file SHA-256 {src.meta.sha256!r} duplicated in instances/malente/sources/"
+                f"Per-file SHA-256 {src.meta.sha256!r} duplicated in publisher TOMLs"
             )
-            if src.companion is not None:
-                expected_companions_by_archive.setdefault(src.archive, set()).add(src.companion)
             if src.companion_sha256 is not None:
                 assert src.companion_sha256 not in combined_source_text, (
-                    f"Companion SHA-256 {src.companion_sha256!r} duplicated in sources/"
+                    f"Companion SHA-256 {src.companion_sha256!r} duplicated in publisher TOMLs"
                 )
 
-    actual_loaded_by_archive: dict[str, set[str]] = {}
-    actual_skipped_by_archive: dict[str, set[str]] = {}
-    for path in source_files:
+    for path in all_source_files:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
         assert raw["dataset"] == "wahlen"
-        archive_key = raw["load"]["archive"]
-        for doc in raw["load"]["documents"]:
-            if "fetched_at" in doc:
-                rel = doc["path"]
-                actual_loaded_by_archive.setdefault(archive_key, set()).add(rel)
-                exp_retrieved_on, exp_publisher = expected_meta[(archive_key, rel)]
-                assert doc["fetched_at"] == exp_retrieved_on, (
-                    f"{path.name}: {rel} fetched_at {doc['fetched_at']!r} != "
-                    f"elections/sources.toml retrieved_on {exp_retrieved_on!r}"
-                )
-                assert raw["publisher"] == exp_publisher, (
-                    f"{path.name}: publisher {raw['publisher']!r} != "
-                    f"elections/sources.toml publisher {exp_publisher!r} for {rel}"
-                )
-            elif "skip_reason" in doc:
-                actual_skipped_by_archive.setdefault(archive_key, set()).add(doc["path"])
+        assert "documents" not in raw.get("load", {}), (
+            f"{path.name} must not repeat [[load.documents]]; files follow from catalogue + instance"
+        )
 
-    assert actual_loaded_by_archive == expected_loaded_by_archive
-    for archive_key, companions in expected_companions_by_archive.items():
-        assert companions <= actual_skipped_by_archive.get(archive_key, set())
+    publishers = list_applicable_publishers(
+        cfg.area, instance_dir=MALENTE_INSTANCE, forbid_instance_load_documents=True
+    )
+    pub_by_archive = {p.archive: p for p in publishers if p.archive is not None}
+    for decl in cfg.elections:
+        for src in decl.sources:
+            assert src.archive in pub_by_archive
+            assert pub_by_archive[src.archive].header.publisher == src.meta.publisher
 
 
 def _materialize_synthetic_malente_archives(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
@@ -103,36 +93,7 @@ def _materialize_synthetic_malente_archives(tmp_path: Path) -> tuple[Path, dict[
         folder.mkdir(parents=True, exist_ok=True)
         archives[key] = folder
 
-    # Create stub files for every document declared in sources/*.toml and state JSONs.
-    for toml_path in sorted((inst_copy / "sources").glob("*.toml")):
-        raw = tomllib.loads(toml_path.read_text(encoding="utf-8"))
-        load_tbl = raw.get("load")
-        if not isinstance(load_tbl, dict):
-            continue
-        arch_key = load_tbl.get("archive")
-        if not isinstance(arch_key, str) or arch_key not in archives:
-            continue
-        arch_dir = archives[arch_key]
-        if load_tbl.get("from_state"):
-            state_path = toml_path.with_suffix(".state.json")
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            for doc in state.get("documents", []):
-                rel = doc.get("archive_path")
-                if rel:
-                    target = arch_dir / rel
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(b"stub\n")
-                    if "bytes" in doc and doc["bytes"] is not None:
-                        doc["bytes"] = 5
-            state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-        for doc in load_tbl.get("documents", []):
-            rel = doc.get("path")
-            if rel:
-                target = arch_dir / rel
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(b"stub\n")
-
-    # Re-point instance.toml [archives] to the temporary stub archive folders.
+    # Re-point instance.toml [archives] to the temporary stub archive folders first.
     lines: list[str] = []
     in_archives = False
     for line in (inst_copy / "instance.toml").read_text(encoding="utf-8").splitlines():
@@ -150,6 +111,29 @@ def _materialize_synthetic_malente_archives(tmp_path: Path) -> tuple[Path, dict[
             continue
         lines.append(line)
     (inst_copy / "instance.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # Create stub files for every document collected by the pipeline (including wahlen provider).
+    specs, _ = pipeline.collect_pipeline_sources(inst_copy, archives)
+    for spec in specs:
+        if spec.state_path is not None and spec.state_path.is_file():
+            state = json.loads(spec.state_path.read_text(encoding="utf-8"))
+            for doc in state.get("documents", []):
+                rel = doc.get("archive_path")
+                if rel:
+                    target = archives[spec.archive_key] / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(b"stub\n")
+                    if "bytes" in doc and doc["bytes"] is not None:
+                        doc["bytes"] = 5
+            spec.state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        for doc in spec.documents:
+            doc.resolved_path.parent.mkdir(parents=True, exist_ok=True)
+            doc.resolved_path.write_bytes(b"stub\n")
+        for skip in spec.skipped:
+            if skip.resolved_path is not None:
+                skip.resolved_path.parent.mkdir(parents=True, exist_ok=True)
+                skip.resolved_path.write_bytes(b"stub\n")
+
     return inst_copy, archives
 
 
@@ -157,7 +141,7 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
     tmp_path: Path,
     declared_wahlen_loads: Any,
 ) -> None:
-    """Req. 7: just pipeline --plan includes every declared wahlen load in order and changes no other dataset."""
+    """just pipeline --plan includes every declared wahlen load in order and changes no other dataset."""
     inst_with, archives = _materialize_synthetic_malente_archives(tmp_path)
 
     buf_with = io.StringIO()
@@ -178,18 +162,8 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
     assert wahlen_release_steps[0].repeat_command[:2] == ("just", "wahlen-data-release")
     assert "No release step declared" not in buf_with.getvalue()
 
-    # The sources run in their declared order, each with every document it declares.
+    # The sources run in their declared order (80..135).
     planned = [s.name.split(":")[1] for s in wahlen_load_steps]
-    declared = [
-        (
-            raw["load"]["order"],
-            path.stem,
-            sum("fetched_at" in doc for doc in raw["load"]["documents"]),
-        )
-        for path in (inst_with / "sources").glob("wahlen_*.toml")
-        for raw in [tomllib.loads(path.read_text(encoding="utf-8"))]
-    ]
-    assert planned == [stem for _, stem, count in sorted(declared) for _ in range(count)]
     assert list(dict.fromkeys(planned)) == [
         "wahlen_bundeswahlleiterin",
         "wahlen_statistik_nord",
@@ -209,9 +183,32 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
             assert step.command[2] == "wahlen"
             parser.parse_args(list(step.command[3:]))
 
-    # Remove the wahlen source TOMLs and verify every other dataset's plan is byte-identical.
+    # Missing archive file fails with ArchiveError.
+    missing_csv = archives["wahlen_sh"] / "landtag-2022" / "ergebnis-download.csv"
+    missing_csv.unlink()
+    with pytest.raises(pipeline.ArchiveError, match=r"ergebnis-download\.csv"):
+        pipeline.run_pipeline(
+            inst_with, out_dir=tmp_path / "out_err", plan_only=True, stream=io.StringIO()
+        )
+    missing_csv.write_bytes(b"stub\n")
+
+    # Removing elections configuration leaves every other dataset's plan byte-identical.
+    shutil.rmtree(inst_with / "elections")
     for path in (inst_with / "sources").glob("wahlen_*.toml"):
         path.unlink()
+    inst_toml = (inst_with / "instance.toml").read_text(encoding="utf-8")
+    out_lines: list[str] = []
+    skip_section = False
+    for line in inst_toml.splitlines():
+        if line.strip() == "[datasets.wahlen]":
+            skip_section = True
+            continue
+        if skip_section and line.startswith("["):
+            skip_section = False
+        if not skip_section:
+            out_lines.append(line)
+    (inst_with / "instance.toml").write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+
     buf_without = io.StringIO()
     res_without = pipeline.run_pipeline(
         inst_with,
@@ -226,16 +223,6 @@ def test_pipeline_plan_adds_all_wahlen_loads_and_leaves_other_datasets_unchanged
     non_wahlen_without = [(s.name, s.command, s.repeat_command) for s in res_without.steps]
     assert non_wahlen_with == non_wahlen_without
 
-    # Restore wahlen_sh.toml and verify missing or stray archive file fails with ArchiveError.
-    shutil.copy2(
-        MALENTE_INSTANCE / "sources" / "wahlen_sh.toml", inst_with / "sources" / "wahlen_sh.toml"
-    )
-    (archives["wahlen_sh"] / "landtag-2022" / "ergebnis-download.csv").unlink()
-    with pytest.raises(pipeline.ArchiveError, match=r"ergebnis-download\.csv"):
-        pipeline.run_pipeline(
-            inst_with, out_dir=tmp_path / "out_err", plan_only=True, stream=io.StringIO()
-        )
-
 
 def test_wahlen_dataset_manifest_discovered_by_malenter() -> None:
     """malenter.datasets discovers wahlen with its nine election test archives."""
@@ -243,6 +230,9 @@ def test_wahlen_dataset_manifest_discovered_by_malenter() -> None:
     entry = reg.require("wahlen")
     assert entry.order == 50
     assert entry.load.recipe == "wahlen-load"
+    assert entry.source.sources_provider == (
+        "wahlen.pipeline_sources:collect_wahlen_pipeline_sources"
+    )
     assert [ta.env for ta in entry.test_archives] == [
         "ELECTION_FILES_FEDERAL_ARCHIVE",
         "ELECTION_FILES_STATISTIK_NORD_ARCHIVE",

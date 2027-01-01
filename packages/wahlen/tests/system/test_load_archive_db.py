@@ -7,7 +7,6 @@ archive environment variables are unset. Automatically selected by
 
 from __future__ import annotations
 
-import tomllib
 from pathlib import Path
 
 import psycopg
@@ -15,9 +14,11 @@ import pytest
 
 from malenter import db
 from malenter.areas import build_local_key, find_area
+from malenter.datasets import discover_datasets
 from wahlen.db_read import freeze_from_db, read_checks_from_db
 from wahlen.freeze import freeze_instance
 from wahlen.load import load_election_files
+from wahlen.pipeline_sources import collect_wahlen_pipeline_sources
 
 pytestmark = pytest.mark.system
 
@@ -56,38 +57,27 @@ def test_db_malente_archive_roundtrip_equals_file_freeze_byte_for_byte(
         "gerda": gerda_archive,
         "statistische_bibliothek": statistische_bibliothek_archive,
     }
-    source_order = (
-        ("wahlen_bundeswahlleiterin", federal_archive),
-        ("wahlen_statistik_nord", statistik_nord_archive),
-        ("wahlen_sh", wahlen_sh_archive),
-        ("wahlen_kreis_ostholstein", kreis_oh_archive),
-        ("wahlen_kreis_ploen", kreis_ploen_archive),
-        ("wahlen_gemeinde_malente", malente_archive),
-        ("wahlen_gerda", gerda_archive),
-        ("wahlen_statistische_bibliothek", statistische_bibliothek_archive),
-        ("wahlen_bundeswahlleiterin_laender", bundeswahlleiterin_laender_archive),
-    )
+    wahlen_entry = discover_datasets().require("wahlen")
+    pipeline_sources = collect_wahlen_pipeline_sources(MALENTE_INSTANCE, archives, wahlen_entry)
 
     loaded: list[tuple[str, Path, str]] = []
     with psycopg.connect(database_url) as conn:
-        for source_id, arch_root in source_order:
-            raw = tomllib.loads(
-                (MALENTE_INSTANCE / "sources" / f"{source_id}.toml").read_text(encoding="utf-8")
-            )
-            for doc in raw["load"]["documents"]:
-                if "fetched_at" not in doc:
+        for src in pipeline_sources:
+            for doc in src.documents:
+                if doc.fetched_at is None:
                     continue
+                file_path = archives[src.archive_key] / doc.archive_path
                 results = load_election_files(
                     conn,
                     instance_dir=MALENTE_INSTANCE,
-                    source_id=source_id,
-                    files=(arch_root / doc["path"],),
-                    fetched_at=doc["fetched_at"],
+                    source_id=src.source_id,
+                    files=(file_path,),
+                    fetched_at=doc.fetched_at,
                 )
                 assert results and all(r.action == "inserted" for r in results), (
-                    f"{source_id}:{doc['path']}"
+                    f"{src.source_id}:{doc.archive_path}"
                 )
-                loaded.append((source_id, arch_root / doc["path"], doc["fetched_at"]))
+                loaded.append((src.source_id, file_path, doc.fetched_at))
 
         assert len(loaded) == 65
 

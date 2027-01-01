@@ -430,6 +430,7 @@ def test_l1_unlinked_postal_note_does_not_claim_other_municipalities(helpers: An
 def test_l4_declared_source_format_mismatch_stops_freeze(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_without_bwrap: None,
 ) -> None:
     _ = sandbox_worker_without_bwrap
@@ -478,7 +479,7 @@ role = "primary"
 """,
         encoding="utf-8",
     )
-    cfg = load_elections_instance(inst)
+    cfg = load_elections_instance(inst, catalogue_dir=empty_catalogue)
     with pytest.raises(ValueError, match="format"):
         load_election_inputs_from_archive(cfg, archive)
 

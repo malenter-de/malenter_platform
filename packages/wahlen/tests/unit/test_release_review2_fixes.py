@@ -76,7 +76,7 @@ def test_h1_foreign_zero_candidate_is_not_published_and_options_match_api(
     )
     c = FakeWahlenReleaseConn()
     c.register_dataset("wahlen", "CC-BY-4.0")
-    cfg = load_elections_instance(b.instance_dir)
+    cfg = load_elections_instance(b.instance_dir, catalogue_dir=b.catalogue_dir)
 
     # Add one foreign independent candidate (0 votes everywhere) and one local independent candidate (>0 votes).
     d_grw = _FIX._decl_for(cfg, "ni-grw-2021")
@@ -157,7 +157,12 @@ def test_h1_foreign_zero_candidate_is_not_published_and_options_match_api(
     )
 
     r = release(
-        c, load_instance(b.instance_dir), released_by="op", out_dir=tmp_path / "o", released_at=TS
+        c,
+        load_instance(b.instance_dir),
+        released_by="op",
+        out_dir=tmp_path / "o",
+        released_at=TS,
+        catalogue_dir=b.catalogue_dir,
     )
     assert r.out_dir is not None
 
@@ -213,6 +218,7 @@ def test_m1_declared_but_unloaded_election_is_refused(
             released_by="op",
             out_dir=tmp_path / "o",
             released_at=TS,
+            catalogue_dir=b.catalogue_dir,
         )
     msg = str(exc_info.value)
     assert "ni-btw-2025" in msg
@@ -241,6 +247,7 @@ def test_m1_changed_sha_in_sources_toml_is_refused(
             released_by="op",
             out_dir=tmp_path / "o",
             released_at=TS,
+            catalogue_dir=b.catalogue_dir,
         )
     msg = str(exc_info.value)
     assert "ni-grw-2021" in msg
@@ -257,13 +264,21 @@ def test_l1_rebuild_after_an_election_day_compares_identical(
     c = FakeWahlenReleaseConn()
     _UNIT._load_full_musterhausen(b, c)
     inst = load_instance(b.instance_dir)
-    r1 = release(c, inst, released_by="op", out_dir=tmp_path / "a", released_at=TS)
+    r1 = release(
+        c,
+        inst,
+        released_by="op",
+        out_dir=tmp_path / "a",
+        released_at=TS,
+        catalogue_dir=b.catalogue_dir,
+    )
     r2 = release(
         c,
         inst,
         released_by="op",
         out_dir=tmp_path / "b",
         released_at=datetime(2027, 11, 5, tzinfo=UTC),
+        catalogue_dir=b.catalogue_dir,
     )
     assert r1.out_dir is not None and r2.out_dir is not None
     diffs = [
@@ -297,7 +312,7 @@ def test_l3_license_has_no_doubled_full_stops_and_allows_other_closed_with_terms
         encoding="utf-8",
     )
     pub = load_publisher_source(b.instance_dir, "wahlen_niedersachsen")
-    cfg = load_elections_instance(b.instance_dir)
+    cfg = load_elections_instance(b.instance_dir, catalogue_dir=b.catalogue_dir)
     decl = _FIX._decl_for(cfg, "ni-grw-2021")
     c = FakeWahlenReleaseConn()
     c.register_dataset("wahlen", "CC-BY-4.0")
@@ -313,7 +328,12 @@ def test_l3_license_has_no_doubled_full_stops_and_allows_other_closed_with_terms
         fetched_at="2026-12-25",
     )
     res = release(
-        c, load_instance(b.instance_dir), released_by="op", out_dir=tmp_path / "o", released_at=TS
+        c,
+        load_instance(b.instance_dir),
+        released_by="op",
+        out_dir=tmp_path / "o",
+        released_at=TS,
+        catalogue_dir=b.catalogue_dir,
     )
     assert res.out_dir is not None
     lic = (res.out_dir / "LICENSE.txt").read_text(encoding="utf-8")
@@ -340,7 +360,7 @@ def test_l4_missing_db_terms_after_upgrade_advises_reload(
 
     # Load before terms were added to TOML (DB core.source.terms is NULL).
     pub_before = load_publisher_source(b.instance_dir, "wahlen_niedersachsen")
-    cfg = load_elections_instance(b.instance_dir)
+    cfg = load_elections_instance(b.instance_dir, catalogue_dir=b.catalogue_dir)
     decl = _FIX._decl_for(cfg, "ni-grw-2021")
     c = FakeWahlenReleaseConn()
     c.register_dataset("wahlen", "CC-BY-4.0")
@@ -368,4 +388,5 @@ def test_l4_missing_db_terms_after_upgrade_advises_reload(
             released_by="op",
             out_dir=tmp_path / "o",
             released_at=TS,
+            catalogue_dir=b.catalogue_dir,
         )

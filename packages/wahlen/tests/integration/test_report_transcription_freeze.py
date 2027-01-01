@@ -469,12 +469,13 @@ def _build_invented_instance(tmp_path: Path) -> tuple[Path, Path]:
 
 def test_freeze_report_transcription_state_europe_and_seats_only_council(
     tmp_path: Path,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Freeze validates contract, split European basis, seats-only council, and hash/proof guards."""
     inst, archive = _build_invented_instance(tmp_path)
     out_dir = tmp_path / "frozen"
-    written = freeze_instance(inst, archive, out_dir)
+    written = freeze_instance(inst, archive, out_dir, catalogue_dir=empty_catalogue)
     assert written
 
     # 1. European split-table produces both all (600) and ballot_box (500)
@@ -504,7 +505,7 @@ def test_freeze_report_transcription_state_europe_and_seats_only_council(
     assert earlier_1986["seats"]["total"] == 19
 
     # 3. Verify state election loaded cleanly via prepare_wahlen_data
-    cfg = load_elections_instance(inst)
+    cfg = load_elections_instance(inst, catalogue_dir=empty_catalogue)
     inputs = load_election_inputs_from_archive(cfg, archive)
     data = prepare_wahlen_data(
         release=default_release_meta(cfg),

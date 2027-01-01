@@ -305,6 +305,7 @@ def _write_invented_instance(tmp_path: Path, helpers: Any) -> tuple[Path, Path]:
 def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
     tmp_path: Path,
     helpers: Any,
+    empty_catalogue: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
     """Full end-to-end check: findings, series comparisons, councils, and file == DB freeze."""
@@ -318,6 +319,7 @@ def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
         out_files,
         release_label="2026-12-29.1",
         released_at="2026-12-29T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
 
     # Load into fake DB and freeze from DB; assert byte-for-byte parity across every JSON file!
@@ -337,6 +339,7 @@ def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
             file_path=arch_dir / fname,
             companion=None if comp is None else arch_dir / comp,
             fetched_at=fetched,
+            catalogue_dir=empty_catalogue,
         )
 
     out_db = tmp_path / "frozen_db"
@@ -346,6 +349,7 @@ def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
         out_db,
         release_label="2026-12-29.1",
         released_at="2026-12-29T00:00:00Z",
+        catalogue_dir=empty_catalogue,
     )
 
     f_files = {p.relative_to(out_files): p.read_bytes() for p in out_files.rglob("*.json")}

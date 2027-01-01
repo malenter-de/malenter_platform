@@ -295,6 +295,7 @@ def test_real_bwrap_election_file_parity_and_cli_subprocess(
 
 def test_l5_freeze_honours_instance_sha256_intake_exception(
     tmp_path: Path,
+    empty_catalogue: Path,
     capsys: pytest.CaptureFixture[str],
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
     sandbox_worker_if_no_bwrap: None,
@@ -327,7 +328,7 @@ def test_l5_freeze_honours_instance_sha256_intake_exception(
 
     out_fail = tmp_path / "out_fail"
     with pytest.raises(IntakeError, match="JavaScript"):
-        freeze_instance(inst, archive, out_fail)
+        freeze_instance(inst, archive, out_fail, catalogue_dir=empty_catalogue)
 
     instance_toml = inst / "instance.toml"
     instance_toml.write_text(
@@ -338,7 +339,7 @@ def test_l5_freeze_honours_instance_sha256_intake_exception(
         encoding="utf-8",
     )
     out_ok = tmp_path / "out_ok"
-    written = freeze_instance(inst, archive, out_ok)
+    written = freeze_instance(inst, archive, out_ok, catalogue_dir=empty_catalogue)
     assert len(written) == 12
     assert "Reviewed federal remarks PDF in freeze" in capsys.readouterr().err
 

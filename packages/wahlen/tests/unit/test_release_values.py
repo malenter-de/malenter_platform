@@ -51,6 +51,7 @@ def test_m2_all_twelve_files_match_complete_expected_rows(
         released_by="op",
         out_dir=tmp_path / "out",
         released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     _EXP.assert_m2_complete_release_rows(
@@ -78,6 +79,7 @@ def test_m2_share_only_reading_and_negative_vote_with_note_roundtrip(
         released_by="op",
         out_dir=tmp_path / "out",
         released_at=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+        catalogue_dir=invented_municipality.catalogue_dir,
     )
     assert res.out_dir is not None
     _EXP.assert_share_and_negative_rows(res.out_dir, ars=invented_municipality.ars)

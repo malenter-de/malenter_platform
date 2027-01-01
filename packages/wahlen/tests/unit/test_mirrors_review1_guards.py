@@ -333,7 +333,7 @@ def test_release_emits_declared_source_notes_in_frozen_api_answers(
     grw_block = grw_block.rstrip() + f'\nnote = {{ de = "{note_de}", en = "{note_en}" }}\n'
     sources_toml.write_text(grw_block, encoding="utf-8")
 
-    cfg = load_elections_instance(bundle.instance_dir)
+    cfg = load_elections_instance(bundle.instance_dir, catalogue_dir=bundle.catalogue_dir)
     src_decl = cfg.elections[0].sources[0]
     assert src_decl.meta.note == BilingualText(de=note_de, en=note_en)
 
@@ -361,6 +361,7 @@ def test_release_emits_declared_source_notes_in_frozen_api_answers(
         out_dir=out_dir,
         released_by="Test",
         released_at=datetime(2026, 12, 29, 12, 0, tzinfo=UTC),
+        catalogue_dir=bundle.catalogue_dir,
     )
     assert rel.out_dir is not None
     grw_json = (

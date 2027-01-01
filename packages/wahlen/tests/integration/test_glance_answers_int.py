@@ -23,6 +23,7 @@ pytestmark = pytest.mark.integration
 
 def test_invented_municipality_frozen_glance_answers(
     tmp_path: Path,
+    empty_catalogue: Path,
     build_invented_municipality: Callable[[Path], tuple[Path, Path]],
     helpers: Any,
     sandbox_worker_if_no_bwrap: None,
@@ -30,7 +31,7 @@ def test_invented_municipality_frozen_glance_answers(
     """Freeze Musterhausen end to end and verify every glance-view field against the contract."""
     inst, archive = build_invented_municipality(tmp_path / "src")
     out_dir = tmp_path / "frozen"
-    written = freeze_instance(inst, archive, out_dir)
+    written = freeze_instance(inst, archive, out_dir, catalogue_dir=empty_catalogue)
     assert written
 
     ars = helpers.invented_ars
