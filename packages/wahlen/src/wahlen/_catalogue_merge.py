@@ -4,15 +4,18 @@ Selects country entries and election-day state entries (resolving former
 regional keys via :func:`malenter.instance.ars_on_date`), applies instance
 ``[[addition]]``, ``[[source_addition]]`` and ``[[without]]`` entries, and
 enforces uniqueness, immutability of shared facts and single-primary rules.
-Knows no municipality, state, party or year.
+Records every excluded and dormant catalogue source so nothing disappears
+silently. Knows no municipality, state, party or year.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 from election_files import get_format
 from malenter.instance import AreaConfig, InstanceConfigError, ars_on_date, field_error
@@ -20,6 +23,7 @@ from wahlen._instance_sources_parse import (
     ElectionAddition,
     ParsedInstanceSources,
     SourceAddition,
+    SourceExclusion,
     parse_instance_sources_file,
 )
 from wahlen._sources_parse import (
@@ -31,6 +35,46 @@ from wahlen._sources_parse import (
 )
 from wahlen.catalogue import SourceCatalogue, load_catalogue
 from wahlen.checks import AcceptedCheck
+from wahlen.model import BilingualText
+
+_LOG = logging.getLogger("wahlen.catalogue")
+
+DormantReasonKind = Literal["transcription", "primary_source"]
+
+
+@dataclass(frozen=True)
+class ExcludedCatalogueSource:
+    """One catalogue file omitted by an instance ``[[without]]`` declaration."""
+
+    slug: str
+    source_id: str
+    archive: str | None
+    file: str
+    companion: str | None
+    reason: BilingualText
+
+
+@dataclass(frozen=True)
+class DormantCatalogueSource:
+    """One catalogue file left inactive because the instance has not activated it."""
+
+    slug: str
+    source_id: str
+    archive: str | None
+    file: str
+    companion: str | None
+    missing: DormantReasonKind
+    reason: str
+
+
+@dataclass(frozen=True)
+class ResolvedInstanceSources:
+    """Result of merging the shipped catalogue with an instance's elections config."""
+
+    elections: tuple[ElectionDecl, ...]
+    accepted_checks: tuple[AcceptedCheck, ...]
+    excluded_sources: tuple[ExcludedCatalogueSource, ...] = ()
+    dormant_sources: tuple[DormantCatalogueSource, ...] = ()
 
 
 def state_for_election_date(area: AreaConfig, on_date: date) -> str | None:
@@ -54,6 +98,36 @@ def candidate_state_keys(area: AreaConfig) -> tuple[str, ...]:
     return tuple(sorted(keys))
 
 
+def _check_state_country_compatibility(existing: ElectionDecl, state_decl: ElectionDecl) -> None:
+    path = state_decl.declared_in or Path("catalogue")
+    for field_name, exp, got in (
+        ("kind", existing.kind, state_decl.kind),
+        ("date", existing.election_date, state_decl.election_date),
+        ("round", existing.round, state_decl.round),
+        ("title", existing.title, state_decl.title),
+        ("votes_per_voter", existing.votes_per_voter, state_decl.votes_per_voter),
+        (
+            "votes_per_voter_source",
+            existing.votes_per_voter_source,
+            state_decl.votes_per_voter_source,
+        ),
+    ):
+        if got != exp:
+            raise field_error(
+                path,
+                f"election.{field_name}",
+                f"state catalogue entry for country election {state_decl.slug!r} "
+                f"cannot change or add {field_name!r} ({got!r} != {exp!r})",
+            )
+    if state_decl.note is not None and state_decl.note != existing.note:
+        raise field_error(
+            path,
+            "election.note",
+            f"state catalogue entry for country election {state_decl.slug!r} "
+            "cannot override country election 'note'",
+        )
+
+
 def _collect_applicable_catalogue_elections(
     catalogue: SourceCatalogue,
     area: AreaConfig,
@@ -69,15 +143,11 @@ def _collect_applicable_catalogue_elections(
                 continue
             if decl.slug in by_slug:
                 existing = by_slug[decl.slug]
+                _check_state_country_compatibility(existing, decl)
                 merged_sources = tuple(
                     sorted((*existing.sources, *decl.sources), key=source_sort_key)
                 )
-                merged_note = decl.note if decl.note is not None else existing.note
-                by_slug[decl.slug] = replace(
-                    existing,
-                    sources=merged_sources,
-                    note=merged_note,
-                )
+                by_slug[decl.slug] = replace(existing, sources=merged_sources)
             else:
                 by_slug[decl.slug] = decl
     return by_slug
@@ -146,12 +216,16 @@ def _merge_elections(
     cat_elections: Mapping[str, ElectionDecl],
     parsed: ParsedInstanceSources | None,
     sources_path: Path,
-) -> tuple[ElectionDecl, ...]:
+) -> tuple[
+    tuple[ElectionDecl, ...],
+    tuple[ExcludedCatalogueSource, ...],
+    tuple[DormantCatalogueSource, ...],
+]:
     cat_source_owner: dict[str, str] = {
         src.meta.id: slug for slug, decl in cat_elections.items() for src in decl.sources
     }
-    excluded_slugs: set[str] = set()
-    excluded_source_ids: set[str] = set()
+    excluded_slugs: dict[str, SourceExclusion] = {}
+    excluded_source_ids: dict[str, SourceExclusion] = {}
     amended_source_ids: set[str] = set()
     additions_by_slug: dict[str, ElectionAddition] = {}
     src_adds_by_id: dict[str, SourceAddition] = {}
@@ -166,7 +240,7 @@ def _merge_elections(
                         f"{excl.prefix}.slug",
                         f"election {excl.slug!r} is not in the catalogue for this area",
                     )
-                excluded_slugs.add(excl.slug)
+                excluded_slugs[excl.slug] = excl
             elif excl.source_id is not None:
                 if excl.source_id not in cat_source_owner:
                     raise field_error(
@@ -174,7 +248,7 @@ def _merge_elections(
                         f"{excl.prefix}.id",
                         f"source id {excl.source_id!r} is not in the catalogue for this area",
                     )
-                excluded_source_ids.add(excl.source_id)
+                excluded_source_ids[excl.source_id] = excl
 
         for add in parsed.additions:
             if add.slug not in cat_elections:
@@ -237,8 +311,23 @@ def _merge_elections(
             own_elections.append(own)
 
     merged: list[ElectionDecl] = []
+    excluded_records: list[ExcludedCatalogueSource] = []
+    dormant_records: list[DormantCatalogueSource] = []
+
     for slug, cat_decl in cat_elections.items():
         if slug in excluded_slugs:
+            excl = excluded_slugs[slug]
+            for src in cat_decl.sources:
+                excluded_records.append(
+                    ExcludedCatalogueSource(
+                        slug=slug,
+                        source_id=src.meta.id,
+                        archive=src.archive,
+                        file=src.file,
+                        companion=src.companion,
+                        reason=excl.reason,
+                    )
+                )
             continue
         add = additions_by_slug.get(slug)
         touched_sources = any(
@@ -250,6 +339,17 @@ def _merge_elections(
         active_sources: list[ElectionSourceDecl] = []
         for src in cat_decl.sources:
             if src.meta.id in excluded_source_ids:
+                excl = excluded_source_ids[src.meta.id]
+                excluded_records.append(
+                    ExcludedCatalogueSource(
+                        slug=slug,
+                        source_id=src.meta.id,
+                        archive=src.archive,
+                        file=src.file,
+                        companion=src.companion,
+                        reason=excl.reason,
+                    )
+                )
                 continue
             sa = src_adds_by_id.get(src.meta.id)
             updated = _apply_source_addition(src, sa, owner_slug=slug) if sa is not None else src
@@ -262,6 +362,20 @@ def _merge_elections(
                         f"is required for format {updated.format!r} "
                         f"(source {updated.meta.id!r}, election {slug!r})",
                     )
+                dormant_records.append(
+                    DormantCatalogueSource(
+                        slug=slug,
+                        source_id=updated.meta.id,
+                        archive=updated.archive,
+                        file=updated.file,
+                        companion=updated.companion,
+                        missing="transcription",
+                        reason=(
+                            f"{slug} ({updated.meta.id}): waiting for municipality transcription "
+                            "(add via [[source_addition]] in elections/sources.toml)"
+                        ),
+                    )
+                )
                 continue
             active_sources.append(updated)
 
@@ -271,7 +385,11 @@ def _merge_elections(
         primaries = [s.meta.id for s in active_sources if s.meta.role == "primary"]
         if len(primaries) > 1:
             ids = ", ".join(repr(sid) for sid in sorted(primaries))
-            err_path = add.path if add is not None else sources_path
+            err_path = (
+                add.path
+                if add is not None
+                else (sources_path if instance_touched else (cat_decl.declared_in or sources_path))
+            )
             raise field_error(
                 err_path,
                 "source",
@@ -285,6 +403,21 @@ def _merge_elections(
                     err_path,
                     "source",
                     f"election {slug!r} must declare exactly 1 primary source, got 0",
+                )
+            for src in active_sources:
+                dormant_records.append(
+                    DormantCatalogueSource(
+                        slug=slug,
+                        source_id=src.meta.id,
+                        archive=src.archive,
+                        file=src.file,
+                        companion=src.companion,
+                        missing="primary_source",
+                        reason=(
+                            f"{slug} ({src.meta.id}): catalogue election has no primary source "
+                            "for this instance (add via [[addition]] in elections/sources.toml)"
+                        ),
+                    )
                 )
             continue
 
@@ -307,6 +440,16 @@ def _merge_elections(
                     if add is not None and add.votes_per_voter_source is not None
                     else cat_decl.votes_per_voter_source
                 ),
+                declared_in=(
+                    add.path
+                    if add is not None
+                    and (
+                        add.title is not None
+                        or add.note is not None
+                        or add.votes_per_voter is not None
+                    )
+                    else cat_decl.declared_in
+                ),
             )
         )
 
@@ -314,7 +457,18 @@ def _merge_elections(
     if not merged:
         raise field_error(sources_path, "election", "must declare at least one active election")
     merged.sort(key=election_sort_key)
-    return tuple(merged)
+
+    if dormant_records:
+        slugs = sorted({d.slug for d in dormant_records})
+        _LOG.info(
+            "Dormant catalogue entries for %s: %d election(s), %d file(s) waiting for "
+            "transcription or primary source (%s)",
+            sources_path.parent.parent.name,
+            len(slugs),
+            len(dormant_records),
+            ", ".join(slugs),
+        )
+    return tuple(merged), tuple(excluded_records), tuple(dormant_records)
 
 
 def _merge_accepted_checks(
@@ -352,22 +506,45 @@ def _merge_accepted_checks(
             )
         excluded_pairs.add(pair)
 
-    merged: list[AcceptedCheck] = [
-        acc for pair, acc in cat_checks.items() if pair not in excluded_pairs
-    ]
-    merged_keys = {(acc.election, acc.check) for acc in merged}
+    merged_by_pair: dict[tuple[str, str], AcceptedCheck] = {
+        pair: acc for pair, acc in cat_checks.items() if pair not in excluded_pairs
+    }
     for idx, acc in enumerate(inst_accepted):
         pair = (acc.election, acc.check)
-        if pair in merged_keys:
+        existing = merged_by_pair.get(pair)
+        if existing is None:
+            merged_by_pair[pair] = acc
+            continue
+        if not existing.differences or not acc.differences:
             raise field_error(
                 checks_path,
                 f"accepted[{idx}].check",
                 f"duplicate acceptance for election {acc.election!r} check {acc.check!r} "
                 "(already declared in the catalogue)",
             )
-        merged_keys.add(pair)
-        merged.append(acc)
-    return tuple(merged)
+        existing_keys = {(d.unit, d.contest, d.field) for d in existing.differences}
+        overlap = [
+            (d.unit, d.contest, d.field)
+            for d in acc.differences
+            if (d.unit, d.contest, d.field) in existing_keys
+        ]
+        if overlap:
+            raise field_error(
+                checks_path,
+                f"accepted[{idx}].difference",
+                f"overlapping difference {overlap[0]!r} for election {acc.election!r} "
+                f"check {acc.check!r} (already accepted in the catalogue)",
+            )
+        merged_by_pair[pair] = AcceptedCheck(
+            election=existing.election,
+            check=existing.check,
+            reason=BilingualText(
+                de=f"{existing.reason.de} {acc.reason.de}",
+                en=f"{existing.reason.en} {acc.reason.en}",
+            ),
+            differences=(*existing.differences, *acc.differences),
+        )
+    return tuple(merged_by_pair.values())
 
 
 def resolve_instance_elections_and_checks(
@@ -375,7 +552,7 @@ def resolve_instance_elections_and_checks(
     *,
     instance_dir: Path,
     catalogue_dir: Path | None = None,
-) -> tuple[tuple[ElectionDecl, ...], tuple[AcceptedCheck, ...]]:
+) -> ResolvedInstanceSources:
     """Merge the applicable catalogue entries with ``<instance_dir>/elections/``."""
     catalogue = load_catalogue(catalogue_dir)
     elections_dir = instance_dir / "elections"
@@ -384,8 +561,15 @@ def resolve_instance_elections_and_checks(
     cat_elections = _collect_applicable_catalogue_elections(catalogue, area)
     if parsed is None and not cat_elections:
         raise InstanceConfigError(f"Configuration file not found: {sources_path}")
-    elections = _merge_elections(cat_elections, parsed, sources_path)
+    elections, excluded_sources, dormant_sources = _merge_elections(
+        cat_elections, parsed, sources_path
+    )
     accepted_checks = _merge_accepted_checks(
         catalogue, area, elections, elections_dir / "checks.toml"
     )
-    return elections, accepted_checks
+    return ResolvedInstanceSources(
+        elections=elections,
+        accepted_checks=accepted_checks,
+        excluded_sources=excluded_sources,
+        dormant_sources=dormant_sources,
+    )

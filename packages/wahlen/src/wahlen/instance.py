@@ -27,7 +27,15 @@ from malenter.instance import (
     require_non_empty_str,
 )
 from malenter.intake import IntakeException
-from wahlen._catalogue_merge import resolve_instance_elections_and_checks
+from wahlen._catalogue_merge import (
+    DormantCatalogueSource as DormantCatalogueSource,
+)
+from wahlen._catalogue_merge import (
+    ExcludedCatalogueSource as ExcludedCatalogueSource,
+)
+from wahlen._catalogue_merge import (
+    resolve_instance_elections_and_checks,
+)
 from wahlen._sources_parse import (
     ElectionDecl as ElectionDecl,
 )
@@ -74,6 +82,8 @@ class ElectionsInstanceConfig:
     council: CouncilConfig | None = None
     intake_exceptions: tuple[IntakeException, ...] = ()
     votes: DirectVotesConfig | None = None
+    excluded_sources: tuple[ExcludedCatalogueSource, ...] = ()
+    dormant_sources: tuple[DormantCatalogueSource, ...] = ()
 
 
 def _parse_sources_toml(path: Path) -> tuple[ElectionDecl, ...]:
@@ -184,12 +194,14 @@ def load_elections_instance(
     wahlen_ds = next((d for d in inst.datasets if d.id == "wahlen"), None)
     licence = wahlen_ds.licence if wahlen_ds is not None else DEFAULT_LICENCE
 
-    elections, accepted_checks = resolve_instance_elections_and_checks(
+    resolved = resolve_instance_elections_and_checks(
         inst.area,
         instance_dir=instance_dir,
         catalogue_dir=catalogue_dir,
     )
-    _require_key_on_every_election_day(inst.area, elections, elections_dir / "sources.toml")
+    _require_key_on_every_election_day(
+        inst.area, resolved.elections, elections_dir / "sources.toml"
+    )
     places = load_places_config(elections_dir / "places.toml")
     parties_path = elections_dir / "parties.toml"
     parties = load_party_registry(parties_path if parties_path.is_file() else None)
@@ -202,13 +214,15 @@ def load_elections_instance(
         root=instance_dir,
         area=inst.area,
         licence=licence,
-        elections=elections,
+        elections=resolved.elections,
         places=places,
         parties=parties,
         gaps=gaps,
-        accepted_checks=accepted_checks,
+        accepted_checks=resolved.accepted_checks,
         coming=coming,
         council=council,
         intake_exceptions=inst.intake_exceptions,
         votes=votes,
+        excluded_sources=resolved.excluded_sources,
+        dormant_sources=resolved.dormant_sources,
     )

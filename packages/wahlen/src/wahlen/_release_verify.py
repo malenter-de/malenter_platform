@@ -12,6 +12,7 @@ from malenter.instance import InstanceConfigError, ars_on_date
 from malenter.release import ReleaseError
 from wahlen._load_db import _place_comparability_for, accepted_reason_for
 from wahlen._release_rows import utc_date
+from wahlen._sources_parse import format_declaration_source
 from wahlen.aggregate import active_positions_map
 from wahlen.instance import ElectionsInstanceConfig
 from wahlen.load_source import load_publisher_source
@@ -166,7 +167,8 @@ def verify_declared_elections_loaded(
         if _opt_clean_str(row[12]) != exp_note_en:
             mismatches.append(f"note_en {_opt_clean_str(row[12])!r} != {exp_note_en!r}")
         if mismatches:
-            outdated.append(f"{decl.slug} (" + ", ".join(mismatches) + ")")
+            loc = format_declaration_source(decl.declared_in, cfg.root)
+            outdated.append(f"{decl.slug} ({loc}: " + ", ".join(mismatches) + ")")
 
     if not missing and not outdated:
         return
@@ -175,7 +177,7 @@ def verify_declared_elections_loaded(
     if missing:
         parts.append("not loaded in database: " + ", ".join(missing))
     if outdated:
-        parts.append("outdated against elections/sources.toml: " + ", ".join(outdated))
+        parts.append("outdated against declared configuration: " + ", ".join(outdated))
     raise ReleaseError(
         "Cannot release elections; declared election(s) "
         + "; ".join(parts)
@@ -193,17 +195,22 @@ def verify_declared_votes_per_voter(
 
     A stored value without a declaration is left alone: the file may have stated it.
     """
-    declared = {d.slug: d.votes_per_voter for d in cfg.elections if d.votes_per_voter is not None}
+    declared = {
+        d.slug: (d.votes_per_voter, format_declaration_source(d.declared_in, cfg.root))
+        for d in cfg.elections
+        if d.votes_per_voter is not None
+    }
     outdated = [
-        f"{inp.slug} (votes_per_voter {contest.votes_per_voter!r} != {declared[inp.slug]!r})"
+        f"{inp.slug} ({declared[inp.slug][1]}: votes_per_voter "
+        f"{contest.votes_per_voter!r} != {declared[inp.slug][0]!r})"
         for inp in inputs
         if inp.slug in declared
         for contest in inp.contests
-        if contest.votes_per_voter != declared[inp.slug]
+        if contest.votes_per_voter != declared[inp.slug][0]
     ]
     if outdated:
         raise ReleaseError(
-            "Cannot release elections; outdated against elections/sources.toml: "
+            "Cannot release elections; outdated against declared configuration: "
             + ", ".join(outdated)
             + ". "
             + _reload_hint(cfg.root)

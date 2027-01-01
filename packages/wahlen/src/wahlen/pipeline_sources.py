@@ -3,8 +3,8 @@
 Invoked generically by :mod:`malenter.pipeline` via ``[source].sources_provider``
 in ``packages/wahlen/src/wahlen/dataset.toml``. Neither the shared catalogue
 publishers nor an instance's local publisher files repeat ``[[load.documents]]``:
-every loaded file and companion workbook follows directly from the merged
-election declarations.
+every loaded file, companion workbook, ``[[without]]`` exclusion and dormant
+catalogue file follows directly from the merged election declarations.
 """
 
 from __future__ import annotations
@@ -38,6 +38,12 @@ def _instance_uses_wahlen(instance_dir: Path) -> bool:
     return (instance_dir / "elections").is_dir()
 
 
+def _format_exclusion_reason(slug: str, source_id: str, de: str, en: str) -> str:
+    if de == en:
+        return f"Excluded by [[without]] ({slug} / {source_id}): {en}"
+    return f"Excluded by [[without]] ({slug} / {source_id}): {en} ({de})"
+
+
 def collect_wahlen_pipeline_sources(
     instance_dir: Path,
     archives: Mapping[str, Path],
@@ -45,7 +51,7 @@ def collect_wahlen_pipeline_sources(
     *,
     catalogue_dir: Path | None = None,
 ) -> tuple[SourceLoadSpec, ...]:
-    """Build ordered :class:`SourceLoadSpec` items for every active election publisher."""
+    """Build ordered :class:`SourceLoadSpec` items for every election publisher."""
     if not _instance_uses_wahlen(instance_dir):
         return ()
 
@@ -94,8 +100,37 @@ def collect_wahlen_pipeline_sources(
                     f"Companion field-name workbook read automatically alongside {src.file}.",
                 )
 
+    # Collect excluded ([[without]]) and dormant catalogue files (+ companions) per archive.
+    inactive_by_archive: dict[str, dict[str, str]] = {}
+    for excl in cfg.excluded_sources:
+        if excl.archive is None:
+            continue
+        loaded = loaded_by_archive.get(excl.archive, {})
+        reason = _format_exclusion_reason(excl.slug, excl.source_id, excl.reason.de, excl.reason.en)
+        slot = inactive_by_archive.setdefault(excl.archive, {})
+        if excl.file not in loaded:
+            slot.setdefault(excl.file, reason)
+        if excl.companion is not None and excl.companion not in loaded:
+            slot.setdefault(excl.companion, f"Companion of excluded file {excl.file}: {reason}")
+    for dorm in cfg.dormant_sources:
+        if dorm.archive is None:
+            continue
+        loaded = loaded_by_archive.get(dorm.archive, {})
+        reason = f"Dormant catalogue file ({dorm.reason})"
+        slot = inactive_by_archive.setdefault(dorm.archive, {})
+        if dorm.file not in loaded:
+            slot.setdefault(dorm.file, reason)
+        if dorm.companion is not None and dorm.companion not in loaded:
+            slot.setdefault(dorm.companion, f"Companion of dormant file {dorm.file}: {reason}")
+
+    # Include every archive with active loads, plus any inactive-only archive configured in [archives].
+    archive_keys = set(loaded_by_archive) | {
+        ak for ak in inactive_by_archive if ak in archives and ak in pub_by_archive
+    }
+
     specs: list[SourceLoadSpec] = []
-    for archive_key, file_dates in loaded_by_archive.items():
+    for archive_key in sorted(archive_keys):
+        file_dates = loaded_by_archive.get(archive_key, {})
         pub = pub_by_archive.get(archive_key)
         if pub is None:
             raise InstanceConfigError(
@@ -127,9 +162,13 @@ def collect_wahlen_pipeline_sources(
                 )
             )
 
-        skipped_map: dict[str, str] = {}
+        # Track (rel_path -> (reason, require_on_disk)):
+        # - active companions and explicit [[load.skipped]] require the file on disk when active;
+        # - excluded/dormant catalogue entries account for the file if present on disk without
+        #   demanding that an omitted or untranscribed file be downloaded.
+        skipped_map: dict[str, tuple[str, bool]] = {}
         for comp_path, comp_reason in companions_by_archive.get(archive_key, {}).items():
-            skipped_map[comp_path] = comp_reason
+            skipped_map[comp_path] = (comp_reason, True)
         for skip_path, skip_reason in pub.skipped:
             if skip_path in file_dates:
                 raise field_error(
@@ -137,18 +176,24 @@ def collect_wahlen_pipeline_sources(
                     "load.skipped",
                     f"path {skip_path!r} is also loaded as an election source",
                 )
-            skipped_map.setdefault(skip_path, skip_reason)
+            skipped_map.setdefault(skip_path, (skip_reason, bool(file_dates)))
+        for inact_path, inact_reason in inactive_by_archive.get(archive_key, {}).items():
+            skipped_map.setdefault(inact_path, (inact_reason, False))
 
-        skipped_docs = tuple(
-            SkippedDocument(
-                source_stem=stem,
-                archive_key=archive_key,
-                archive_path=rel_path,
-                resolved_path=_resolve_rel(archive_dir, rel_path, pub.toml_path, "load.skipped"),
-                skip_reason=reason,
+        skipped_docs: list[SkippedDocument] = []
+        for rel_path, (reason, require_on_disk) in sorted(skipped_map.items()):
+            resolved = _resolve_rel(archive_dir, rel_path, pub.toml_path, "load.skipped")
+            resolved_or_none = resolved if (require_on_disk or resolved.exists()) else None
+            skipped_docs.append(
+                SkippedDocument(
+                    source_stem=stem,
+                    archive_key=archive_key,
+                    archive_path=rel_path,
+                    resolved_path=resolved_or_none,
+                    skip_reason=reason,
+                )
             )
-            for rel_path, reason in sorted(skipped_map.items())
-        )
+
         specs.append(
             SourceLoadSpec(
                 stem=stem,
@@ -159,7 +204,7 @@ def collect_wahlen_pipeline_sources(
                 toml_path=pub.toml_path,
                 state_path=None,
                 documents=tuple(documents),
-                skipped=skipped_docs,
+                skipped=tuple(skipped_docs),
             )
         )
 

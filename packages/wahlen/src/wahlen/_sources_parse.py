@@ -103,6 +103,7 @@ class ElectionSourceDecl:
     member: str | None = None
     area_key: str | None = None
     encoding: str | None = None
+    declared_in: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,26 @@ class ElectionDecl:
     note: BilingualText | None = None
     votes_per_voter: int | None = None
     votes_per_voter_source: str | None = None
+    declared_in: Path | None = None
+
+
+def format_declaration_source(
+    declared_in: Path | None,
+    instance_root: Path,
+    *,
+    fallback: str = "elections/sources.toml",
+) -> str:
+    """Format the file path that declared an election or source for error messages."""
+    if declared_in is None:
+        return fallback
+    try:
+        return declared_in.resolve().relative_to(instance_root.resolve()).as_posix()
+    except ValueError:
+        parts = declared_in.parts
+        if "catalogue" in parts:
+            idx = parts.index("catalogue")
+            return Path(*parts[idx:]).as_posix()
+        return str(declared_in)
 
 
 @dataclass(frozen=True)
@@ -325,6 +346,7 @@ def parse_source_table(
         member=member,
         area_key=area_key,
         encoding=encoding,
+        declared_in=path,
     )
 
 
@@ -408,6 +430,7 @@ def parse_election_table(
         note=note,
         votes_per_voter=votes_per_voter,
         votes_per_voter_source=vpv_source,
+        declared_in=path,
     )
 
 

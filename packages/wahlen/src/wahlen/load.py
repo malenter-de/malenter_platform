@@ -47,6 +47,7 @@ from wahlen._load_meta import (
     upsert_parties_to_db,
 )
 from wahlen._load_ref_db import same_reference_payload, write_references_to_db
+from wahlen._sources_parse import format_declaration_source
 from wahlen.aggregate import active_positions_map
 from wahlen.checks import CheckResult
 from wahlen.db_read import read_load_as_election_input
@@ -109,18 +110,19 @@ def load_election_input(
     role = source_decl.meta.role
     source_key = source_decl.meta.id
 
+    decl_loc = format_declaration_source(source_decl.declared_in, cfg.root)
     fetched_utc_date = fetched_dt.astimezone(UTC).date()
     if fetched_utc_date != source_decl.meta.retrieved_on:
         raise LoadError(
             f"{clean_name}: --fetched-at resolves to UTC date {fetched_utc_date.isoformat()}, "
             f"which does not match retrieved_on {source_decl.meta.retrieved_on.isoformat()} "
-            f"in elections/sources.toml for {source_key!r}"
+            f"in {decl_loc} for {source_key!r}"
         )
     if publisher_source.publisher != source_decl.meta.publisher:
         raise LoadError(
             f"{clean_name}: publisher {publisher_source.publisher!r} in source "
             f"{publisher_source.id!r} does not match {source_decl.meta.publisher!r} in "
-            f"elections/sources.toml for {source_key!r}"
+            f"{decl_loc} for {source_key!r}"
         )
 
     with connection.transaction(), connection.cursor() as cur:
