@@ -22,6 +22,7 @@ from malenter.freeze import format_iso_utc
 from malenter.instance import load_instance
 from malenter.load import LoadError
 from malenter.register import register_datasets
+from wahlen.db_read import freeze_from_db
 from wahlen.freeze import freeze_instance
 from wahlen.load import load_election_file
 from wahlen.parties import PartyMappingError
@@ -138,6 +139,16 @@ evidence = "Landeswahlgesetz Musterbeleg 1998."
         )
         assert rel_join.out_dir is not None
 
+        db_freeze_api = tmp_path / "db_freeze"
+        db_written = freeze_from_db(
+            conn,
+            break_bundle.instance_dir,
+            db_freeze_api,
+            release_label=rel_join.label,
+            released_at=format_iso_utc(rel_join.released_at),
+            catalogue_dir=empty_catalogue,
+        )
+
     # Verify break release answers
     break_base = rel_break.out_dir / "api" / "v1" / "elections" / _FIX.ARS
     break_hist = json.loads((break_base / "history" / "state.json").read_text("utf-8"))
@@ -162,6 +173,9 @@ evidence = "Landeswahlgesetz Musterbeleg 1998."
     )
     rel_files = sorted(p.relative_to(join_api) for p in join_api.rglob("*.json"))
     direct_files = sorted(p.relative_to(direct_api) for p in written)
-    assert rel_files == direct_files
+    db_files = sorted(p.relative_to(db_freeze_api) for p in db_written)
+    assert rel_files == direct_files == db_files
     for rel_path in rel_files:
-        assert (join_api / rel_path).read_bytes() == (direct_api / rel_path).read_bytes()
+        expected = (direct_api / rel_path).read_bytes()
+        assert (join_api / rel_path).read_bytes() == expected
+        assert (db_freeze_api / rel_path).read_bytes() == expected

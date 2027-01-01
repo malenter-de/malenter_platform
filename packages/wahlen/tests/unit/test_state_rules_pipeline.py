@@ -18,6 +18,7 @@ import pytest
 from malenter.freeze import format_iso_utc
 from malenter.instance import load_instance
 from malenter.load import LoadError
+from wahlen.db_read import freeze_from_db
 from wahlen.freeze import freeze_instance
 from wahlen.load import load_election_file
 from wahlen.parties import PartyMappingError
@@ -102,6 +103,20 @@ def _run_load_release_and_freeze(
     assert rel_files == direct_files
     for rel_path in rel_files:
         assert (rel_api / rel_path).read_bytes() == (direct_api / rel_path).read_bytes()
+
+    db_api = tmp_path / "db_freeze"
+    db_written = freeze_from_db(
+        conn,
+        bundle.instance_dir,
+        db_api,
+        release_label=rel.label,
+        released_at=format_iso_utc(rel.released_at),
+        catalogue_dir=empty_catalogue,
+    )
+    db_files = sorted(p.relative_to(db_api) for p in db_written)
+    assert db_files == direct_files
+    for rel_path in db_files:
+        assert (db_api / rel_path).read_bytes() == (direct_api / rel_path).read_bytes()
     return rel_api, direct_api
 
 
@@ -184,9 +199,23 @@ def test_other_state_own_party_rule_and_unjoined_ballot_break_through_load_freez
     assert sec98["findings"]["change_state"] == "not_compared"
     assert sec98["findings"]["change_reason"] == break_note
 
+    glh_sec_hist = next(
+        s
+        for s in hist["series"]
+        if s["party"]["key"] == _FIX.LOCAL_PARTY_KEY and s["contest"] == "second_vote"
+    )
+    assert glh_sec_hist["points"][0]["comparison"]["with"] is None
+    assert glh_sec_hist["points"][0]["comparison"]["reason"] == break_note
+
     st_place = next(k for k in place["kinds"] if k["kind"] == "state")
     assert {s["contest"] for s in st_place["series"]} == {"single", "second_vote", "first_vote"}
     assert break_note in st_place["notes"]
+    glh_sec_place = next(
+        s
+        for s in st_place["series"]
+        if s["party"]["key"] == _FIX.LOCAL_PARTY_KEY and s["contest"] == "second_vote"
+    )
+    assert glh_sec_place["points"][0]["comparison"]["reason"] == break_note
 
 
 def test_other_state_own_continuation_rule_joins_series_through_load_freeze_release(
@@ -379,24 +408,43 @@ def test_shipped_rules_with_single_state_evidence_carry_states() -> None:
     assert leaked == [], f"state-scoped alias_rules label(s) also in flat aliases: {leaked}"
 
 
-def test_shipped_rule_evidence_guard_rejects_unscoped_single_state_rule() -> None:
-    """A rule citing only one state's catalogue file without ``states`` is caught by the check."""
+def test_shipped_rule_evidence_guard_rejects_stripping_states_from_every_shipped_scoped_rule() -> (
+    None
+):
+    """Stripping ``states`` from any shipped scoped rule, or citing unknown files, must fail."""
     country_markers, state_markers = _catalogue_evidence_markers(_DATA_DIR)
     known_states = set(state_markers)
-    # Pick any file marker belonging exclusively to one state in the catalogue.
-    st_prefix, st_markers = next((p, sorted(m)) for p, m in sorted(state_markers.items()) if m)
-    sample_marker = next(m for m in st_markers if m not in country_markers)
-    violations = check_shipped_rule_evidence(
+
+    parties_raw = tomllib.loads((_DATA_DIR / "national_parties.toml").read_text("utf-8"))
+    kinds_raw = tomllib.loads((_DATA_DIR / "election_kinds.toml").read_text("utf-8"))
+    scoped_rules = [
+        r
+        for r in (*parties_raw.get("alias_rules", ()), *kinds_raw.get("contest_continuation", ()))
+        if r.get("states") is not None
+    ]
+    assert len(scoped_rules) >= 15
+
+    for rule in scoped_rules:
+        stripped = {k: v for k, v in rule.items() if k != "states"}
+        violations = check_shipped_rule_evidence(
+            [stripped],
+            known_states=known_states,
+            country_markers=country_markers,
+            state_markers=state_markers,
+        )
+        assert len(violations) == 1, f"expected violation when stripping states from {rule!r}"
+
+    # An unscoped rule whose evidence cites neither nationwide nor known state files must also fail.
+    unknown_ev = check_shipped_rule_evidence(
         [
             {
                 "label": "Musterliste",
                 "key": "musterliste",
-                "evidence": f"Printed in {sample_marker} state election.",
+                "evidence": "Printed in uncatalogued_local_report_1999.pdf.",
             }
         ],
         known_states=known_states,
         country_markers=country_markers,
         state_markers=state_markers,
     )
-    assert len(violations) == 1
-    assert st_prefix in violations[0]
+    assert len(unknown_ev) == 1
