@@ -1,14 +1,16 @@
-// Built-site verification for Requirement 3 (H1 + M1):
+// Built-site verification for Requirement 3 (H1 + M1 + L1):
 // Builds web/wahlen with a second set of words of another gender
 // ("die Stadt", "der Stadtrat", "das Ratsmitglied", "der Stadtteil"
 //  and English "city", "city council", "councillor", "district")
-// and checks every generated HTML page (visible text AND reader-facing HTML
-// attributes: meta description, aria-label, title, alt, placeholder, download),
-// AI brief, sitemap, .htaccess, and embedded CSV data URI:
+// and checks every generated HTML page (visible text, reader-facing HTML
+// attributes: meta description, aria-label, title, alt, placeholder, download,
+// and decoded `data:text/...` CSV download URIs), AI brief, `.ics` calendar,
+// non-API `.json` manifest, sitemap, and `.htaccess`:
 // - rewrites ONLY instance-authored fixture prose (never package-shipped
-//   sentences such as reference_areas.toml or line-break reasons);
+//   sentences and never official election titles such as "Gemeindewahl 2023"
+//   or "Municipal council election 2023");
 // - none of today's municipality/council/member/part words appear anywhere
-//   (while official DE election names from data like "Gemeindewahl 2023" stay);
+//   (while official election names from data stay);
 // - every determiner/article before any declared German noun matches its
 //   declared grammatical gender and case;
 // - routes, file names, redirects, sitemap, navigation, glossary anchors,
@@ -114,11 +116,6 @@ function rewriteInstanceAuthoredFixtureValue(val, key = "") {
 			.replaceAll("municipality of Erlenhagen", "city of Erlenhagen")
 			.replaceAll("Whether the municipality ", "Whether the city ")
 			.replaceAll("in the municipality.", "in the city.")
-			.replaceAll("Municipal council election", "City council election")
-			.replaceAll("municipal council election", "city council election")
-			.replaceAll("municipal election", "city election")
-			.replaceAll("Municipal referendum", "City referendum")
-			.replaceAll("municipal referendum", "city referendum")
 			.replaceAll("municipal supervisory authority", "city supervisory authority")
 			.replaceAll("municipal depot", "city depot")
 			.replaceAll("municipal street list", "city street list")
@@ -207,7 +204,47 @@ function decodeHtmlEntities(text) {
 		.replace(/&gt;/g, ">");
 }
 
-/** Extract visible text AND reader-facing HTML attributes (meta description, aria-label, title, alt, placeholder, download). */
+/** Decode embedded `href="data:text/..."` URIs (such as CSV downloads) into plain text. */
+function extractDataUriTexts(html) {
+	const decoded = [];
+	for (const m of html.matchAll(/\bhref=["'](data:text\/[^"']+)["']/gi)) {
+		const rawUri = decodeHtmlEntities(m[1]);
+		const comma = rawUri.indexOf(",");
+		if (comma < 0) continue;
+		const meta = rawUri.slice(0, comma);
+		const payload = rawUri.slice(comma + 1);
+		const text = /;base64$/i.test(meta) ? Buffer.from(payload, "base64").toString("utf8") : decodeURIComponent(payload);
+		decoded.push(text);
+	}
+	return decoded;
+}
+
+/** Unfold RFC 5545 line continuations in an `.ics` file for scanning. */
+function icsToReaderTexts(ics) {
+	return [ics.replace(/\r?\n[ \t]/g, "")];
+}
+
+/** Collect all string values from a JSON document (skipping schema enum keys like `kind`). */
+function jsonToReaderTexts(rawJson) {
+	const out = [];
+	const visit = (val, key = "") => {
+		if (typeof val === "string") {
+			if (key !== "kind" && key !== "topic") out.push(val);
+			return;
+		}
+		if (Array.isArray(val)) {
+			for (const item of val) visit(item, key);
+			return;
+		}
+		if (val && typeof val === "object") {
+			for (const [k, v] of Object.entries(val)) visit(v, k);
+		}
+	};
+	visit(JSON.parse(rawJson));
+	return out;
+}
+
+/** Extract visible text, reader-facing HTML attributes, and decoded `data:text/...` URIs. */
 function htmlToReaderTexts(html) {
 	const stripped = html.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<style\b[\s\S]*?<\/style>/gi, " ");
 
@@ -222,12 +259,17 @@ function htmlToReaderTexts(html) {
 	for (const m of stripped.matchAll(/\b(?:aria-label|title|alt|placeholder|download)=["']([^"']*)["']/gi)) {
 		chunks.push(decodeHtmlEntities(m[1]));
 	}
+	chunks.push(...extractDataUriTexts(stripped));
 	return chunks;
 }
 
-/** Strip official election titles ("Gemeindewahl ...") that come from data and intentionally stay. */
+/** Strip official election titles ("Gemeindewahl ...", "Municipal council election ...") from data that intentionally stay. */
 function stripAllowedDataWords(text) {
-	return text.replace(/\bGemeindewahlen?\b/g, " ");
+	return text
+		.replace(/\bGemeindewahlen?\b/g, " ")
+		.replace(/\bmunicipal council elections?\b/gi, " ")
+		.replace(/\bmunicipal elections?\b/gi, " ")
+		.replace(/\bmunicipal referendums?\b/gi, " ");
 }
 
 const DE_LEAKED_PATTERNS = [
@@ -617,6 +659,27 @@ test("M1: audit scanner catches planted attribute leaks, member leaks, and wrong
 		false,
 	);
 	assert.ok(c6.articleErrors.length > 0, "Expected 'Parlament die Stadt' wrong article to be caught");
+
+	// 7. L1: planted word inside an encoded data:text/csv URI
+	const csvUri = `data:text/csv;charset=utf-8,${encodeURIComponent("Spalte,Gemeindevertretung\nA,1\n")}`;
+	const c7 = scanReaderTexts(
+		"stadtrat/index.html",
+		htmlToReaderTexts(`<a href="${csvUri}" download="stadtrat-sitze.csv">CSV</a>`),
+		false,
+	);
+	assert.ok(c7.leaks.length > 0, "Expected planted word in data:text/csv URI to be caught");
+
+	// 8. L1: planted word inside an .ics calendar file (including folded lines)
+	const icsSample = "BEGIN:VCALENDAR\r\nSUMMARY:Wahl der Gemein\r\n devertretung\r\nEND:VCALENDAR\r\n";
+	const c8 = scanReaderTexts("termine/wahlen.ics", icsToReaderTexts(icsSample), false);
+	assert.ok(c8.leaks.length > 0, "Expected planted word in .ics file to be caught");
+
+	// 9. L1: planted word inside a JSON manifest file
+	const jsonSample = JSON.stringify({
+		briefs: { en: [{ topic: "council", path: "/en/elections-municipal-council.txt" }] },
+	});
+	const c9 = scanReaderTexts("aktuell.json", jsonToReaderTexts(jsonSample), true);
+	assert.ok(c9.leaks.length > 0, "Expected planted word in JSON manifest to be caught");
 });
 
 test("city instance with different grammatical genders builds cleanly with zero leaked default words and zero wrong articles", async () => {
@@ -695,30 +758,57 @@ test("city instance with different grammatical genders builds cleanly with zero 
 		assert.ok(enGlossaryHtml.includes('id="stadtrat"'), "EN glossary missing #stadtrat anchor");
 		assert.doesNotMatch(deGlossaryHtml, /id="gemeindevertretung"/);
 
-		// 6. Official election name ("Gemeindewahl 2023") from data stays on pages.
+		// 6. Official election names from data ("Gemeindewahl 2023" and "Municipal council election 2023") stay.
 		const deHomeHtml = await readFile(path.join(outDir, "index.html"), "utf8");
 		const deElectionsHtml = await readFile(path.join(outDir, "wahlen/index.html"), "utf8");
 		assert.ok(
 			deHomeHtml.includes("Gemeindewahl 2023") || deElectionsHtml.includes("Gemeindewahl 2023"),
 			"Official election title Gemeindewahl 2023 from data should stay",
 		);
-
-		// 7. Scan EVERY built HTML page (visible text + reader-facing attributes)
-		//    and EVERY text brief (.txt).
-		const textFiles = files.filter(
-			(f) => (f.endsWith(".html") || f.endsWith(".txt")) && !f.startsWith("daten/wahlen/") && f !== "openapi.yaml",
+		const enHomeHtml = await readFile(path.join(outDir, "en/index.html"), "utf8");
+		const enElectionsHtml = await readFile(path.join(outDir, "en/elections/index.html"), "utf8");
+		assert.ok(
+			enHomeHtml.includes("Municipal council election 2023") ||
+				enElectionsHtml.includes("Municipal council election 2023"),
+			"Official English election title Municipal council election 2023 from data should stay",
 		);
-		assert.ok(textFiles.length > 40, `Expected >40 HTML/TXT pages, got ${textFiles.length}`);
+
+		// 7. Scan EVERY built HTML page (visible text + reader-facing attributes + decoded data:text/... CSV URIs),
+		//    EVERY text brief (.txt), EVERY .ics calendar, and EVERY non-API .json manifest.
+		const scannedFiles = files.filter(
+			(f) =>
+				(f.endsWith(".html") || f.endsWith(".txt") || f.endsWith(".ics") || f.endsWith(".json")) &&
+				!f.startsWith("daten/wahlen/") &&
+				f !== "openapi.yaml",
+		);
+		assert.ok(scannedFiles.length > 40, `Expected >40 built reader files, got ${scannedFiles.length}`);
 
 		const leaks = [];
 		const articleErrors = [];
 		let allDeText = "";
 		let allEnText = "";
+		let decodedDataUriCount = 0;
+		let scannedIcsCount = 0;
+		let scannedJsonCount = 0;
 
-		for (const rel of textFiles) {
+		for (const rel of scannedFiles) {
 			const raw = await readFile(path.join(outDir, rel), "utf8");
-			const chunks = rel.endsWith(".html") ? htmlToReaderTexts(raw) : [raw];
-			const isEn = rel.startsWith("en/");
+			let chunks;
+			let isEn = rel.startsWith("en/");
+			if (rel.endsWith(".html")) {
+				decodedDataUriCount += extractDataUriTexts(raw).length;
+				chunks = htmlToReaderTexts(raw);
+			} else if (rel.endsWith(".ics")) {
+				scannedIcsCount += 1;
+				chunks = icsToReaderTexts(raw);
+			} else if (rel.endsWith(".json")) {
+				scannedJsonCount += 1;
+				chunks = jsonToReaderTexts(raw);
+				// EN_LEAKED_PATTERNS checks both German and English leaked words.
+				isEn = true;
+			} else {
+				chunks = [raw];
+			}
 			if (isEn) allEnText = `${allEnText}\n${chunks.join("\n")}`;
 			else allDeText = `${allDeText}\n${chunks.join("\n")}`;
 
@@ -726,6 +816,10 @@ test("city instance with different grammatical genders builds cleanly with zero 
 			leaks.push(...resScan.leaks);
 			articleErrors.push(...resScan.articleErrors);
 		}
+
+		assert.ok(decodedDataUriCount > 0, "Expected at least one decoded data:text/... CSV URI in built HTML");
+		assert.ok(scannedIcsCount >= 2, `Expected >=2 built .ics files scanned, got ${scannedIcsCount}`);
+		assert.ok(scannedJsonCount >= 1, `Expected >=1 built .json manifest scanned, got ${scannedJsonCount}`);
 
 		assert.deepEqual(leaks, [], `Leaked default words found in city build:\n${leaks.join("\n")}`);
 		assert.deepEqual(articleErrors, [], `Wrong German articles found in city build:\n${articleErrors.join("\n")}`);
