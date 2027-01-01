@@ -13,6 +13,7 @@ import {
 	type BriefFile,
 	type BriefLocaleCtx,
 	cleanBriefText,
+	referenceBasisCoversOwnWithoutPostal,
 	renderBriefTable,
 	resolveMatchingReferences,
 	type TopicMeta,
@@ -171,9 +172,9 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 				);
 			}
 		}
-		const refAlreadyExplainsNoPostal =
-			(to.basis === "without_postal" || to.basis === "ballot_box") &&
-			refNoteLines.some((line) => /ohne Briefwahl|without postal votes/i.test(line));
+		const refAlreadyExplainsNoPostal = Boolean(
+			detail && lead && referenceBasisCoversOwnWithoutPostal(lead, detail.references),
+		);
 		if (to.turnout_reason) {
 			notes.push(fill(b.turnoutReasonNote, { election: lbl, reason: cleanBriefText(to.turnout_reason[locale]) }));
 		} else if (withheldWhy && !refAlreadyExplainsNoPostal) {

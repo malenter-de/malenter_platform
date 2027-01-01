@@ -18,6 +18,7 @@ import {
 	formatContestTurnoutLine,
 	formatOptionChangeCell,
 	formatOptionReferenceCell,
+	referenceBasisCoversOwnWithoutPostal,
 	renderBriefTable,
 	resolveMatchingReferences,
 	type TopicMeta,
@@ -83,7 +84,7 @@ function renderContestLines(params: {
 	lines.push(formatContestTurnoutLine({ contest, detail, matchedRefs, locale }));
 	if (contest.turnout.turnout_reason) {
 		lines.push(cleanBriefText(contest.turnout.turnout_reason[locale]));
-	} else {
+	} else if (!referenceBasisCoversOwnWithoutPostal(contest, detail.references)) {
 		const withheldWhy = turnoutBasisWithheldReason(contest.turnout, locale);
 		if (withheldWhy) lines.push(withheldWhy);
 	}
@@ -383,7 +384,7 @@ function renderPlaceContestSection(params: {
 	}
 	if (placeContest.turnout.turnout_reason) {
 		lines.push(cleanBriefText(placeContest.turnout.turnout_reason[locale]));
-	} else {
+	} else if (!referenceBasisCoversOwnWithoutPostal(placeContest, detail.references)) {
 		const withheldWhy = turnoutBasisWithheldReason(placeContest.turnout, locale);
 		if (withheldWhy) lines.push(withheldWhy);
 	}

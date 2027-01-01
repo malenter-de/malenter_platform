@@ -361,6 +361,39 @@ export function formatOptionReferenceCell(
 	return aliasName && aliasName !== ownShort ? `${shareText} (${aliasName})` : shareText;
 }
 
+/**
+ * Return true when the answer's structured fields guarantee that a printed
+ * reference-area different-basis reason already states that this side counts
+ * without postal votes (never inspecting finished sentence text).
+ *
+ * Specifically: this contest has basis `without_postal` with no explicit
+ * `turnout_reason`, and at least one reference area carries an `all`-basis
+ * contest of the same kind beside an option `against` entry with a reference
+ * `share_percent`, `points === null`, and a non-null `reason`. When the fields
+ * cannot guarantee the reason covers this side (such as `ballot_box` or a
+ * reference-side mixed-postal refusal with `share_percent === null`), return
+ * `false` so the portal's own note stays printed.
+ */
+export function referenceBasisCoversOwnWithoutPostal(
+	contest: ContestResult,
+	references: readonly ElectionReference[],
+): boolean {
+	if (contest.turnout.basis !== "without_postal" || contest.turnout.turnout_reason) {
+		return false;
+	}
+	for (const ref of references) {
+		const refAll = ref.result.find((c) => c.kind === contest.kind && c.turnout.basis === "all");
+		if (!refAll) continue;
+		const hasDifferentBasisReason = contest.options.some((opt) =>
+			opt.against?.some(
+				(ag) => ag.area_key === ref.area.key && ag.share_percent !== null && ag.points === null && ag.reason !== null,
+			),
+		);
+		if (hasDifferentBasisReason) return true;
+	}
+	return false;
+}
+
 /** Return the page's sentence when turnout is withheld by its counting basis (and no figure or explicit reason is set). */
 export function turnoutBasisWithheldReason(to: Turnout, locale: Locale): string | null {
 	const hasFigure =
