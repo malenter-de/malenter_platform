@@ -29,7 +29,7 @@ services:
         condition: service_healthy
     environment:
       MALENTER_DATABASE_URL: "postgresql://${POSTGRES_USER:-malenter}:${POSTGRES_PASSWORD:?set it in deploy/.env}@db:5432/${POSTGRES_DB:-malenter}"
-      TERMINE_INSTANCE: ${TERMINE_INSTANCE:-instances/malente}
+      TERMINE_INSTANCE: ${TERMINE_INSTANCE:-}
       TERMINE_STATE_DIR: /var/lib/termine/state
       TERMINE_ORIGINALS_DIR: /var/lib/termine/originals
       TERMINE_FTPS_HOST: ${TERMINE_FTPS_HOST:-}
