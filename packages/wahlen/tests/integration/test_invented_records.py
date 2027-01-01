@@ -347,7 +347,9 @@ def test_invented_municipality_with_coming_and_council_records(
 
     # records CLI reports the past coming election with its official page and exits 1
     capsys.readouterr()
-    assert wahlen_main(["records", "--instance", str(inst), "--today", "2026-12-25"]) == 1
+    assert (
+        wahlen_main(["records", "--instance", str(inst), *cat_args, "--today", "2026-12-25"]) == 1
+    )
     rec_out = capsys.readouterr().out
     assert "past (due by 2025-05-11)" in rec_out
     assert "https://musterhausen.example.invalid/wahlen/bm2025" in rec_out

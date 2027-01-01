@@ -174,6 +174,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Instance directory path or bare instance name under instances/.",
     )
     records_p.add_argument(
+        "--catalogue",
+        type=Path,
+        default=None,
+        help="Optional shared source catalogue directory (defaults to the shipped catalogue).",
+    )
+    records_p.add_argument(
         "--today",
         type=date.fromisoformat,
         default=None,
@@ -377,7 +383,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "records":
             instance_dir = resolve_instance_dir(args.instance)
             today = args.today if args.today is not None else datetime.now(UTC).date()
-            findings = check_records_freshness(instance_dir, today=today)
+            findings = check_records_freshness(
+                instance_dir, today=today, catalogue_dir=args.catalogue
+            )
             if findings:
                 for finding in findings:
                     print(finding.format_line())
