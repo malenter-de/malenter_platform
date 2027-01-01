@@ -8,8 +8,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
-import { dataDe } from "../src/copy/data-de.ts";
-import { dataEn } from "../src/copy/data-en.ts";
+import { copy } from "../src/copy/index.ts";
 import { buildDataGuideModel, renderLlmsTxt } from "../src/lib/data-models.ts";
 import { extractElectionNotes, hasSummedValidVotes } from "../src/lib/election-notes.ts";
 import { formatBytes } from "../src/lib/format.ts";
@@ -437,8 +436,8 @@ test("every released CSV file has a plain-language DE and EN description and dat
 	}
 	assert.ok(csvFiles.size >= 23, `Expected at least 23 release CSVs, found ${csvFiles.size}`);
 	for (const [locale, copyObj] of [
-		["de", dataDe],
-		["en", dataEn],
+		["de", copy.de.data],
+		["en", copy.en.data],
 	]) {
 		for (const csvName of csvFiles) {
 			const desc = copyObj.fileDescriptions[csvName];

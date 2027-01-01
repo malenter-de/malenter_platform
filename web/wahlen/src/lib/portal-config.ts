@@ -16,14 +16,16 @@ import {
 	resolveInstanceLocationSync,
 } from "web-shared/portal-config";
 import { urlHost } from "web-shared/text";
+import { type InstanceWords, parseWordsConfig } from "./words.ts";
 
 export interface WahlenPortalConfig extends PortalConfig {
 	readonly budgetSite?: string;
 	readonly calendarSite?: string;
 	readonly seatsMunicipalNote?: Readonly<Record<Locale, string>>;
+	readonly words: InstanceWords;
 }
 
-export type { PortalConfig };
+export type { InstanceWords, PortalConfig };
 export { urlHost };
 
 /** Localised root URL of a sister portal (`/` for German, `/en/` for English). */
@@ -114,6 +116,7 @@ export function loadWahlenPortalConfigSync(): WahlenPortalConfig {
 		"portals.wahlen.seats_municipal_note",
 		filePath,
 	);
+	const words = parseWordsConfig(wahlen.doc.words, filePath);
 	const termine = wahlen.portals.termine;
 	const calendarSite =
 		typeof termine === "object" && termine !== null && !Array.isArray(termine)
@@ -127,5 +130,11 @@ export function loadWahlenPortalConfigSync(): WahlenPortalConfig {
 		calendarSite: calendarSite && calendarSite !== wahlen.site ? calendarSite : undefined,
 		feedback: wahlen.feedback,
 		seatsMunicipalNote,
+		words,
 	};
+}
+
+/** Load the active instance's `[words]` configuration (defaults when undeclared). */
+export function loadWahlenWordsSync(): InstanceWords {
+	return loadWahlenPortalConfigSync().words;
 }

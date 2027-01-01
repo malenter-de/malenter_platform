@@ -15,8 +15,8 @@ test("AI briefs show official reference shares without a difference when countin
 	assert.equal(c.turnout.basis, "without_postal");
 
 	const basisReason = {
-		de: "Unterschiedliche Zählgrundlage zwischen beiden Gebieten.",
-		en: "Different counting basis between the two areas.",
+		de: "In diesem Gebiet wird ohne Briefwahl gezählt, im Vergleichsgebiet mit Briefwahl.",
+		en: "This area counts without postal votes; the comparison area includes postal votes.",
 	};
 	const allianceReason = {
 		de: "CDU und CSU treten nie im selben Bundesland an; im übergeordneten Vergleich werden ihre Stimmen zusammen als CDU/CSU gezählt.",
@@ -91,6 +91,14 @@ test("AI briefs show official reference shares without a difference when countin
 		assert.equal(euText.includes("91,1") || euText.includes("91.1"), false, `${locale}: must not mix ref turnout`);
 		assert.ok(euText.includes(basisReason[locale]), `${locale}: different-basis reason missing from kind brief`);
 		assert.ok(euText.includes("CDU/CSU"), `${locale}: CDU/CSU note missing from kind brief`);
+		// The portal's column note beside the reason must not repeat the postal/counting-basis reason.
+		const colLine = euSec.lines.find((line) => /^(?:Spalte|Column) /.test(line));
+		assert.ok(colLine, `${locale}: expected reference column note line`);
+		assert.doesNotMatch(
+			colLine,
+			/Briefwahl|Zählgrundlage|postal|counting basis/i,
+			`${locale}: portal sentence beside different-basis reason must not repeat it: ${colLine}`,
+		);
 
 		const turnoutText = pair[locale].find((f) => f.topic === "turnout" && !f.isIndex).text;
 		assert.ok(

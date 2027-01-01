@@ -32,6 +32,7 @@ export interface PortalSectionOverrides {
 	readonly feedback: PortalLocalizedLinks;
 	readonly table: Record<string, unknown>;
 	readonly portals: Record<string, unknown>;
+	readonly doc: Record<string, unknown>;
 }
 
 export interface ResolvedInstance {
@@ -146,8 +147,9 @@ export function parsePortalConfig(raw: string, sourceLabel = "instance.toml"): P
 /**
  * Parse and strictly validate `[portals.<sectionKey>]` (`site` and
  * `feedback.{de,en}`) from an `instance.toml` document. Returns the parsed
- * section table and outer `[portals]` table so callers can read any additional
- * portal-specific keys without re-parsing TOML.
+ * section table, outer `[portals]` table, and root document so callers can
+ * read any additional portal-specific or instance-level tables without
+ * re-parsing TOML.
  */
 export function parsePortalSectionOverrides(
 	raw: string,
@@ -179,6 +181,7 @@ export function parsePortalSectionOverrides(
 		},
 		table: rec,
 		portals: portalsRec,
+		doc: doc as Record<string, unknown>,
 	};
 }
 

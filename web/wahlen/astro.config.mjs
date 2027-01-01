@@ -10,7 +10,7 @@ const portal = loadWahlenPortalConfigSync();
 
 export default defineConfig({
 	site: portal.site,
-	integrations: [svelte(), stripSvelteSsrComments(), wahlenLiveBuild()],
+	integrations: [svelte(), stripSvelteSsrComments(), wahlenLiveBuild({ words: portal.words })],
 	compressHTML: true,
 	vite: {
 		plugins: [tailwindcss()],

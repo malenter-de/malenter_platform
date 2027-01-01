@@ -27,7 +27,7 @@ import { formatCount, formatIsoDate, isoYear } from "./format.ts";
 import { computeHemicycleLayout, computeSeatStripLayouts, type SeatStripLayout } from "./hemicycle-geometry.ts";
 import { electionPath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
-import { urlHost } from "./portal-config.ts";
+import { loadWahlenWordsSync, urlHost } from "./portal-config.ts";
 import { formatSourceLinkLabel, isArchiveHost } from "./source-links.ts";
 import { type ReleasePublisherIndex, resolveSourcePublisher } from "./source-publishers.ts";
 import type { PageTermTracker } from "./terms.ts";
@@ -191,7 +191,8 @@ function buildCouncilSeatsCsv(council: Council, locale: Locale): { href: string;
 	const headers = hasDirect ? [t.colGroup, t.colSeats, t.colDirectSeats] : [t.colGroup, t.colSeats];
 	const rows = council.seats.groups.map((g) => (hasDirect ? [g.name, g.seats, g.direct_seats] : [g.name, g.seats]));
 	const csv = serializeCsv({ headers, rows });
-	const fileName = locale === "de" ? "gemeindevertretung-sitze.csv" : "municipal-council-seats.csv";
+	const words = loadWahlenWordsSync();
+	const fileName = locale === "de" ? `${words.de.council.slug}-sitze.csv` : `${words.en.council.slug}-seats.csv`;
 	return { href: csvDataHref(csv), fileName };
 }
 

@@ -10,6 +10,8 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import * as sharedLive from "web-shared/scripts/live-build";
+import { loadWahlenWordsSync } from "../src/lib/portal-config.ts";
+import { DEFAULT_WORDS } from "../src/lib/words.ts";
 
 export const SITEMAP_URL_LIMIT = sharedLive.MAX_SITEMAP_URLS;
 export const SITEMAP_BYTE_LIMIT = sharedLive.MAX_SITEMAP_BYTES;
@@ -28,15 +30,20 @@ const ROUTE_REDIRECTS_MARKER_RE = /# ROUTE_REDIRECTS_START[\s\S]*?# ROUTE_REDIRE
 const DATE_PREFIX_RE = /^(\d{4}-\d{2}-\d{2})/;
 const SAFE_DATA_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:csv|parquet|json|txt)$/;
 
-const ELECTION_KIND_REDIRECT_SLUGS = {
-	federal: { de: "bundestag", en: "federal" },
-	european: { de: "europa", en: "european" },
-	state: { de: "landtag", en: "state" },
-	district_council: { de: "kreistag", en: "district-council" },
-	municipal_council: { de: "gemeinde", en: "municipal-council" },
-	mayor: { de: "buergermeister", en: "mayor" },
-	district_administrator: { de: "landrat", en: "district-administrator" },
-};
+function buildElectionKindRedirectSlugs(words = DEFAULT_WORDS) {
+	return {
+		federal: { de: "bundestag", en: "federal" },
+		european: { de: "europa", en: "european" },
+		state: { de: "landtag", en: "state" },
+		district_council: { de: "kreistag", en: "district-council" },
+		municipal_council: {
+			de: words.de.municipality.slug,
+			en: words.en.council.slug,
+		},
+		mayor: { de: "buergermeister", en: "mayor" },
+		district_administrator: { de: "landrat", en: "district-administrator" },
+	};
+}
 
 /** Build the tight Content-Security-Policy value fitting what web/wahlen loads. */
 export function buildWahlenCsp(scriptHashes) {
@@ -44,10 +51,11 @@ export function buildWahlenCsp(scriptHashes) {
 }
 
 /** Build Apache RewriteRule lines for elections history and retired kind routes. */
-export function buildWahlenRouteRedirects({ publishedKinds, latestKind }) {
+export function buildWahlenRouteRedirects({ publishedKinds, latestKind, words = DEFAULT_WORDS }) {
+	const kindSlugs = buildElectionKindRedirectSlugs(words);
 	const publishedSet = new Set(publishedKinds);
 	const rules = [];
-	const latestSlugs = latestKind ? ELECTION_KIND_REDIRECT_SLUGS[latestKind] : null;
+	const latestSlugs = latestKind ? kindSlugs[latestKind] : null;
 	const deHistoryTarget = latestSlugs ? `/verlauf/${latestSlugs.de}/` : "/wahlen/";
 	const enHistoryTarget = latestSlugs ? `/en/history/${latestSlugs.en}/` : "/en/elections/";
 	rules.push(`RewriteRule ^verlauf/?$ ${deHistoryTarget} [R=302,L]`);
@@ -55,7 +63,7 @@ export function buildWahlenRouteRedirects({ publishedKinds, latestKind }) {
 	rules.push("RewriteRule ^wahlbeteiligung/?$ /verlauf/wahlbeteiligung/ [R=301,L]");
 	rules.push("RewriteRule ^en/turnout/?$ /en/history/turnout/ [R=301,L]");
 
-	for (const [kind, slugs] of Object.entries(ELECTION_KIND_REDIRECT_SLUGS)) {
+	for (const [kind, slugs] of Object.entries(kindSlugs)) {
 		const isPublished = publishedSet.has(kind);
 		const deTarget = isPublished ? `/verlauf/${slugs.de}/` : "/wahlen/";
 		const enTarget = isPublished ? `/en/history/${slugs.en}/` : "/en/elections/";
@@ -144,10 +152,11 @@ export async function resolveWahlenReleaseMeta(apiDir = process.env.WAHLEN_API_D
 	return { apiDir: resolvedApi, label, lastmod: dateMatch[1], ars };
 }
 
-async function resolveCatalogueRouteRedirects(apiDir, ars) {
-	if (!ars) return buildWahlenRouteRedirects({ publishedKinds: [], latestKind: null });
+async function resolveCatalogueRouteRedirects(apiDir, ars, words = DEFAULT_WORDS) {
+	const kindSlugs = buildElectionKindRedirectSlugs(words);
+	if (!ars) return buildWahlenRouteRedirects({ publishedKinds: [], latestKind: null, words });
 	const catFile = path.join(apiDir, "v1", "elections", `${ars}.json`);
-	if (!existsSync(catFile)) return buildWahlenRouteRedirects({ publishedKinds: [], latestKind: null });
+	if (!existsSync(catFile)) return buildWahlenRouteRedirects({ publishedKinds: [], latestKind: null, words });
 	const parsed = JSON.parse(await readFile(catFile, "utf8"));
 	const elections = Array.isArray(parsed?.elections) ? parsed.elections : [];
 	const publishedKinds = new Set();
@@ -155,7 +164,7 @@ async function resolveCatalogueRouteRedirects(apiDir, ars) {
 	let latestDate = "";
 	for (const el of elections) {
 		const kind = el?.kind;
-		if (typeof kind !== "string" || !(kind in ELECTION_KIND_REDIRECT_SLUGS)) continue;
+		if (typeof kind !== "string" || !(kind in kindSlugs)) continue;
 		publishedKinds.add(kind);
 		const date = typeof el?.date === "string" ? el.date : "";
 		if (latestKind === null || date > latestDate) {
@@ -163,7 +172,7 @@ async function resolveCatalogueRouteRedirects(apiDir, ars) {
 			latestDate = date;
 		}
 	}
-	return buildWahlenRouteRedirects({ publishedKinds: [...publishedKinds], latestKind });
+	return buildWahlenRouteRedirects({ publishedKinds: [...publishedKinds], latestKind, words });
 }
 
 /** Determine the release date (`YYYY-MM-DD`) from `WAHLEN_API_DIR/v1/elections.json`. */
@@ -206,7 +215,8 @@ async function stageReleaseAssetsIntoDist({ outDir, apiDir, label }) {
 }
 
 /** Write `dist/.htaccess`, `dist/sitemap.xml`, `dist/robots.txt`, and `dist/.portal-id`. */
-export async function emitWahlenDeployFiles({ outDir, site, apiDir }) {
+export async function emitWahlenDeployFiles({ outDir, site, apiDir, words }) {
+	const resolvedWords = words ?? loadWahlenWordsSync();
 	const { siteOrigin, host } = sharedLive.validateHttpsSite(site, "wahlen live-build");
 	const { scriptHashes, sitemapEntries } = await sharedLive.collectHtmlBuildInfo(outDir, siteOrigin, {
 		requireBilingualHreflang: true,
@@ -231,7 +241,7 @@ export async function emitWahlenDeployFiles({ outDir, site, apiDir }) {
 		throw new Error(`wahlen live-build: missing ${htaccessPath} copied from public/.htaccess.`);
 	}
 	const htaccessTemplate = await readFile(htaccessPath, "utf8");
-	const routeRedirects = await resolveCatalogueRouteRedirects(meta.apiDir, meta.ars);
+	const routeRedirects = await resolveCatalogueRouteRedirects(meta.apiDir, meta.ars, resolvedWords);
 	const renderedHtaccess = renderWahlenHtaccess({
 		template: htaccessTemplate,
 		host,
@@ -255,9 +265,10 @@ export async function emitWahlenDeployFiles({ outDir, site, apiDir }) {
 
 /**
  * Astro integration writing `.htaccess`, `sitemap.xml` and `robots.txt` after build.
+ * @param {{ words?: import("../src/lib/words.ts").InstanceWords }} [options]
  * @returns {import("astro").AstroIntegration}
  */
-export default function wahlenLiveBuild() {
+export default function wahlenLiveBuild(options = {}) {
 	let configuredSite = "";
 	return {
 		name: "wahlen-live-build",
@@ -267,7 +278,7 @@ export default function wahlenLiveBuild() {
 			},
 			"astro:build:done": async ({ dir, logger }) => {
 				const outDir = fileURLToPath(dir);
-				const summary = await emitWahlenDeployFiles({ outDir, site: configuredSite });
+				const summary = await emitWahlenDeployFiles({ outDir, site: configuredSite, words: options.words });
 				logger.info(
 					`wrote .htaccess (${summary.scriptHashes.length} script hash(es)), sitemap.xml (${summary.sitemapCount} URLs, lastmod ${summary.lastmod}) and robots.txt for ${summary.host}`,
 				);

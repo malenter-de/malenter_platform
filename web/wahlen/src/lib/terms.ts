@@ -6,7 +6,9 @@ import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import type { GlossaryTermId } from "../copy/glossary-de.ts";
 import { copy } from "../copy/index.ts";
+import { loadWahlenWordsSync } from "./portal-config.ts";
 import { glossaryAnchor } from "./routes.ts";
+import type { InstanceWords } from "./words.ts";
 
 export interface TermPopoverData {
 	readonly id: string;
@@ -32,102 +34,133 @@ interface TermPattern {
 }
 
 // Pre-ordered longest phrase first per locale so regex alternation prefers
-// longer matches without needing runtime sorting.
-export const TERM_PHRASES: Readonly<Record<Locale, readonly TermPattern[]>> = {
-	de: [
-		{ termId: "bruch-zeitreihe", phrase: "Brüche in der Zeitreihe" },
-		{ termId: "bruch-zeitreihe", phrase: "Bruch in der Zeitreihe" },
-		{ termId: "gueltige-stimmen", phrase: "ungültige Stimmzettel" },
-		{ termId: "gueltige-stimmen", phrase: "ungültigen Stimmzetteln" },
-		{ termId: "gueltige-stimmen", phrase: "ungültige Stimmen" },
-		{ termId: "gueltige-stimmen", phrase: "ungültigen Stimmen" },
-		{ termId: "gueltige-stimmen", phrase: "gültige Stimmen" },
-		{ termId: "gueltige-stimmen", phrase: "gültigen Stimmen" },
-		{ termId: "gemeindevertretung", phrase: "Gemeindevertretungen" },
-		{ termId: "gemeindevertretung", phrase: "Gemeindevertretung" },
-		{ termId: "briefwahlbezirk", phrase: "Briefwahlbezirken" },
-		{ termId: "briefwahlbezirk", phrase: "Briefwahlbezirke" },
-		{ termId: "briefwahlbezirk", phrase: "Briefwahlbezirk" },
-		{ termId: "wahlberechtigte", phrase: "Wahlberechtigten" },
-		{ termId: "wahlberechtigte", phrase: "Wahlberechtigte" },
-		{ termId: "wahlbeteiligung", phrase: "Wahlbeteiligung" },
-		{ termId: "buergerentscheid", phrase: "Bürgerentscheiden" },
-		{ termId: "buergerentscheid", phrase: "Bürgerentscheide" },
-		{ termId: "buergerentscheid", phrase: "Bürgerentscheid" },
-		{ termId: "buergerentscheid", phrase: "Bürgerbegehren" },
-		{ termId: "volksentscheid", phrase: "Volksentscheiden" },
-		{ termId: "volksentscheid", phrase: "Volksentscheide" },
-		{ termId: "volksentscheid", phrase: "Volksentscheid" },
-		{ termId: "vergleichswert", phrase: "Vergleichswert" },
-		{ termId: "zaehlgrundlage", phrase: "Zählgrundlage" },
-		{ termId: "urnenergebnis", phrase: "Urnenergebnisse" },
-		{ termId: "urnenergebnis", phrase: "Urnenergebnis" },
-		{ termId: "prozentpunkte", phrase: "Prozentpunkten" },
-		{ termId: "prozentpunkte", phrase: "Prozentpunkte" },
-		{ termId: "direktmandat", phrase: "Direktmandate" },
-		{ termId: "direktmandat", phrase: "Direktmandat" },
-		{ termId: "waehlergruppe", phrase: "Wählergruppen" },
-		{ termId: "waehlergruppe", phrase: "Wählergruppe" },
-		{ termId: "zweitstimme", phrase: "Zweitstimmen" },
-		{ termId: "zweitstimme", phrase: "Zweitstimme" },
-		{ termId: "erststimme", phrase: "Erststimmen" },
-		{ termId: "erststimme", phrase: "Erststimme" },
-		{ termId: "wahlbezirk", phrase: "Wahlbezirken" },
-		{ termId: "wahlbezirk", phrase: "Wahlbezirke" },
-		{ termId: "wahlbezirk", phrase: "Wahlbezirk" },
-		{ termId: "wahlschein", phrase: "Wahlscheinen" },
-		{ termId: "wahlschein", phrase: "Wahlscheine" },
-		{ termId: "wahlschein", phrase: "Wahlschein" },
-		{ termId: "briefwahl", phrase: "Briefwahlstimmen" },
-		{ termId: "briefwahl", phrase: "Briefwahl" },
-		{ termId: "stichwahl", phrase: "Stichwahlen" },
-		{ termId: "stichwahl", phrase: "Stichwahl" },
-		{ termId: "uebrige", phrase: "Übrige" },
-		{ termId: "quorum", phrase: "Quorum" },
-		{ termId: "prozentpunkte", phrase: "Pp.", caseSensitive: true },
-	],
-	en: [
-		{ termId: "buergerentscheid", phrase: "municipal referendums" },
-		{ termId: "buergerentscheid", phrase: "municipal referendum" },
-		{ termId: "buergerentscheid", phrase: "citizens' petitions" },
-		{ termId: "bruch-zeitreihe", phrase: "breaks in the series" },
-		{ termId: "bruch-zeitreihe", phrase: "break in the series" },
-		{ termId: "bruch-zeitreihe", phrase: "comparability break" },
-		{ termId: "prozentpunkte", phrase: "percentage points" },
-		{ termId: "gemeindevertretung", phrase: "municipal council" },
-		{ termId: "volksentscheid", phrase: "state referendums" },
-		{ termId: "volksentscheid", phrase: "state referendum" },
-		{ termId: "wahlbezirk", phrase: "polling districts" },
-		{ termId: "wahlbezirk", phrase: "polling district" },
-		{ termId: "urnenergebnis", phrase: "ballot-box result" },
-		{ termId: "wahlberechtigte", phrase: "entitled voters" },
-		{ termId: "briefwahlbezirk", phrase: "postal districts" },
-		{ termId: "briefwahlbezirk", phrase: "postal district" },
-		{ termId: "zaehlgrundlage", phrase: "counting basis" },
-		{ termId: "gueltige-stimmen", phrase: "invalid ballots" },
-		{ termId: "gueltige-stimmen", phrase: "invalid votes" },
-		{ termId: "gueltige-stimmen", phrase: "valid votes" },
-		{ termId: "briefwahl", phrase: "postal ballots" },
-		{ termId: "briefwahl", phrase: "postal voting" },
-		{ termId: "briefwahl", phrase: "postal votes" },
-		{ termId: "wahlschein", phrase: "polling cards" },
-		{ termId: "wahlschein", phrase: "polling card" },
-		{ termId: "waehlergruppe", phrase: "voter groups" },
-		{ termId: "waehlergruppe", phrase: "voter group" },
-		{ termId: "direktmandat", phrase: "direct seats" },
-		{ termId: "direktmandat", phrase: "direct seat" },
-		{ termId: "zweitstimme", phrase: "second votes" },
-		{ termId: "zweitstimme", phrase: "second vote" },
-		{ termId: "erststimme", phrase: "first votes" },
-		{ termId: "erststimme", phrase: "first vote" },
-		{ termId: "vergleichswert", phrase: "yardstick" },
-		{ termId: "wahlbeteiligung", phrase: "turnout" },
-		{ termId: "stichwahl", phrase: "run-off" },
-		{ termId: "quorum", phrase: "quorum" },
-		{ termId: "uebrige", phrase: "Other", caseSensitive: true },
-		{ termId: "prozentpunkte", phrase: "pp", caseSensitive: true },
-	],
-};
+// longer matches without needing runtime sorting. Dynamic instance words are
+// inserted into the pre-ordered list by length comparison (zero arithmetic).
+const BASE_TERM_PHRASES_DE: readonly TermPattern[] = [
+	{ termId: "bruch-zeitreihe", phrase: "Brüche in der Zeitreihe" },
+	{ termId: "bruch-zeitreihe", phrase: "Bruch in der Zeitreihe" },
+	{ termId: "gueltige-stimmen", phrase: "ungültige Stimmzettel" },
+	{ termId: "gueltige-stimmen", phrase: "ungültigen Stimmzetteln" },
+	{ termId: "gueltige-stimmen", phrase: "ungültige Stimmen" },
+	{ termId: "gueltige-stimmen", phrase: "ungültigen Stimmen" },
+	{ termId: "gueltige-stimmen", phrase: "gültige Stimmen" },
+	{ termId: "gueltige-stimmen", phrase: "gültigen Stimmen" },
+	{ termId: "briefwahlbezirk", phrase: "Briefwahlbezirken" },
+	{ termId: "briefwahlbezirk", phrase: "Briefwahlbezirke" },
+	{ termId: "briefwahlbezirk", phrase: "Briefwahlbezirk" },
+	{ termId: "wahlberechtigte", phrase: "Wahlberechtigten" },
+	{ termId: "wahlberechtigte", phrase: "Wahlberechtigte" },
+	{ termId: "wahlbeteiligung", phrase: "Wahlbeteiligung" },
+	{ termId: "buergerentscheid", phrase: "Bürgerentscheiden" },
+	{ termId: "buergerentscheid", phrase: "Bürgerentscheide" },
+	{ termId: "buergerentscheid", phrase: "Bürgerentscheid" },
+	{ termId: "buergerentscheid", phrase: "Bürgerbegehren" },
+	{ termId: "volksentscheid", phrase: "Volksentscheiden" },
+	{ termId: "volksentscheid", phrase: "Volksentscheide" },
+	{ termId: "volksentscheid", phrase: "Volksentscheid" },
+	{ termId: "vergleichswert", phrase: "Vergleichswert" },
+	{ termId: "zaehlgrundlage", phrase: "Zählgrundlage" },
+	{ termId: "urnenergebnis", phrase: "Urnenergebnisse" },
+	{ termId: "urnenergebnis", phrase: "Urnenergebnis" },
+	{ termId: "prozentpunkte", phrase: "Prozentpunkten" },
+	{ termId: "prozentpunkte", phrase: "Prozentpunkte" },
+	{ termId: "direktmandat", phrase: "Direktmandate" },
+	{ termId: "direktmandat", phrase: "Direktmandat" },
+	{ termId: "waehlergruppe", phrase: "Wählergruppen" },
+	{ termId: "waehlergruppe", phrase: "Wählergruppe" },
+	{ termId: "zweitstimme", phrase: "Zweitstimmen" },
+	{ termId: "zweitstimme", phrase: "Zweitstimme" },
+	{ termId: "erststimme", phrase: "Erststimmen" },
+	{ termId: "erststimme", phrase: "Erststimme" },
+	{ termId: "wahlbezirk", phrase: "Wahlbezirken" },
+	{ termId: "wahlbezirk", phrase: "Wahlbezirke" },
+	{ termId: "wahlbezirk", phrase: "Wahlbezirk" },
+	{ termId: "wahlschein", phrase: "Wahlscheinen" },
+	{ termId: "wahlschein", phrase: "Wahlscheine" },
+	{ termId: "wahlschein", phrase: "Wahlschein" },
+	{ termId: "briefwahl", phrase: "Briefwahlstimmen" },
+	{ termId: "briefwahl", phrase: "Briefwahl" },
+	{ termId: "stichwahl", phrase: "Stichwahlen" },
+	{ termId: "stichwahl", phrase: "Stichwahl" },
+	{ termId: "uebrige", phrase: "Übrige" },
+	{ termId: "quorum", phrase: "Quorum" },
+	{ termId: "prozentpunkte", phrase: "Pp.", caseSensitive: true },
+];
+
+const BASE_TERM_PHRASES_EN: readonly TermPattern[] = [
+	{ termId: "buergerentscheid", phrase: "citizens' petitions" },
+	{ termId: "bruch-zeitreihe", phrase: "breaks in the series" },
+	{ termId: "bruch-zeitreihe", phrase: "break in the series" },
+	{ termId: "bruch-zeitreihe", phrase: "comparability break" },
+	{ termId: "prozentpunkte", phrase: "percentage points" },
+	{ termId: "volksentscheid", phrase: "state referendums" },
+	{ termId: "volksentscheid", phrase: "state referendum" },
+	{ termId: "wahlbezirk", phrase: "polling districts" },
+	{ termId: "wahlbezirk", phrase: "polling district" },
+	{ termId: "urnenergebnis", phrase: "ballot-box result" },
+	{ termId: "wahlberechtigte", phrase: "entitled voters" },
+	{ termId: "briefwahlbezirk", phrase: "postal districts" },
+	{ termId: "briefwahlbezirk", phrase: "postal district" },
+	{ termId: "zaehlgrundlage", phrase: "counting basis" },
+	{ termId: "gueltige-stimmen", phrase: "invalid ballots" },
+	{ termId: "gueltige-stimmen", phrase: "invalid votes" },
+	{ termId: "gueltige-stimmen", phrase: "valid votes" },
+	{ termId: "briefwahl", phrase: "postal ballots" },
+	{ termId: "briefwahl", phrase: "postal voting" },
+	{ termId: "briefwahl", phrase: "postal votes" },
+	{ termId: "wahlschein", phrase: "polling cards" },
+	{ termId: "wahlschein", phrase: "polling card" },
+	{ termId: "waehlergruppe", phrase: "voter groups" },
+	{ termId: "waehlergruppe", phrase: "voter group" },
+	{ termId: "direktmandat", phrase: "direct seats" },
+	{ termId: "direktmandat", phrase: "direct seat" },
+	{ termId: "zweitstimme", phrase: "second votes" },
+	{ termId: "zweitstimme", phrase: "second vote" },
+	{ termId: "erststimme", phrase: "first votes" },
+	{ termId: "erststimme", phrase: "first vote" },
+	{ termId: "vergleichswert", phrase: "yardstick" },
+	{ termId: "wahlbeteiligung", phrase: "turnout" },
+	{ termId: "stichwahl", phrase: "run-off" },
+	{ termId: "quorum", phrase: "quorum" },
+	{ termId: "uebrige", phrase: "Other", caseSensitive: true },
+	{ termId: "prozentpunkte", phrase: "pp", caseSensitive: true },
+];
+
+function insertLongestFirst(list: TermPattern[], seen: Set<string>, entry: TermPattern): void {
+	const key = entry.phrase.toLowerCase();
+	if (!key || seen.has(key)) return;
+	seen.add(key);
+	const idx = list.findIndex((existing) => existing.phrase.length < entry.phrase.length);
+	if (idx < 0) list.push(entry);
+	else list.splice(idx, 0, entry);
+}
+
+function buildTermPhrases(words: InstanceWords): Readonly<Record<Locale, readonly TermPattern[]>> {
+	const deList: TermPattern[] = [...BASE_TERM_PHRASES_DE];
+	const deSeen = new Set(deList.map((e) => e.phrase.toLowerCase()));
+	const councilDe = words.de.council;
+	for (const phrase of [
+		councilDe.plural,
+		councilDe.genitive,
+		councilDe.dative,
+		councilDe.accusative,
+		councilDe.singular,
+	]) {
+		insertLongestFirst(deList, deSeen, { termId: councilDe.slug, phrase });
+	}
+
+	const enList: TermPattern[] = [...BASE_TERM_PHRASES_EN];
+	const enSeen = new Set(enList.map((e) => e.phrase.toLowerCase()));
+	const adjEn = words.en.municipality.adjective;
+	insertLongestFirst(enList, enSeen, { termId: "buergerentscheid", phrase: `${adjEn} referendums` });
+	insertLongestFirst(enList, enSeen, { termId: "buergerentscheid", phrase: `${adjEn} referendum` });
+	insertLongestFirst(enList, enSeen, { termId: councilDe.slug, phrase: words.en.council.plural });
+	insertLongestFirst(enList, enSeen, { termId: councilDe.slug, phrase: words.en.council.singular });
+
+	return { de: deList, en: enList };
+}
+
+export const TERM_PHRASES: Readonly<Record<Locale, readonly TermPattern[]>> = buildTermPhrases(loadWahlenWordsSync());
 
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

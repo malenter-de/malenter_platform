@@ -5,8 +5,11 @@ import type { Locale } from "web-shared/locales";
 import type { GlossaryTermId } from "../copy/glossary-de.ts";
 import { copy } from "../copy/index.ts";
 import type { Catalogue, ContestResult, ElectionKind, History, PartySeries } from "./api/client.ts";
+import { loadWahlenWordsSync } from "./portal-config.ts";
 
 export type { GlossaryTermId };
+
+const activeWords = loadWahlenWordsSync();
 
 export type ViewKind =
 	| "home"
@@ -39,11 +42,17 @@ export const KIND_SLUGS: Record<ElectionKind, Record<Locale, string>> = {
 	european: { de: "europa", en: "european" },
 	state: { de: "landtag", en: "state" },
 	district_council: { de: "kreistag", en: "district-council" },
-	municipal_council: { de: "gemeinde", en: "municipal-council" },
+	municipal_council: { de: activeWords.de.municipality.slug, en: activeWords.en.council.slug },
 	mayor: { de: "buergermeister", en: "mayor" },
 	district_administrator: { de: "landrat", en: "district-administrator" },
 	state_referendum: { de: "volksentscheid", en: "state-referendum" },
-	municipal_referendum: { de: "buergerentscheid", en: "municipal-referendum" },
+	municipal_referendum: {
+		de: "buergerentscheid",
+		en: `${activeWords.en.municipality.adjective
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, "-")}-referendum`,
+	},
 };
 
 export const CONTEST_SLUGS: Record<ContestResult["kind"], Record<Locale, string>> = {
@@ -63,7 +72,10 @@ const TURNOUT_ROUTES: Readonly<Record<Locale, string>> = {
 	de: "/verlauf/wahlbeteiligung/",
 	en: "/en/history/turnout/",
 };
-const COUNCIL_ROUTES: Readonly<Record<Locale, string>> = { de: "/gemeindevertretung/", en: "/en/municipal-council/" };
+const COUNCIL_ROUTES: Readonly<Record<Locale, string>> = {
+	de: `/${activeWords.de.council.slug}/`,
+	en: `/en/${activeWords.en.council.slug}/`,
+};
 const DATES_ROUTES: Readonly<Record<Locale, string>> = { de: "/termine/", en: "/en/dates/" };
 const DIRECT_VOTES_ROUTES: Readonly<Record<Locale, string>> = { de: "/abstimmungen/", en: "/en/direct-votes/" };
 const DATA_ROUTES: Readonly<Record<Locale, string>> = { de: "/daten/", en: "/en/data/" };
@@ -81,7 +93,7 @@ const BRIEF_FIXED_PARTS: Readonly<Record<BriefFixedTopic, Readonly<Record<Locale
 	overview: { de: "kompakt", en: "brief" },
 	places: { de: "orte", en: "places" },
 	turnout: { de: "wahlbeteiligung", en: "turnout" },
-	council: { de: "gemeindevertretung", en: "council" },
+	council: { de: activeWords.de.council.slug, en: activeWords.en.council.briefSlug },
 	terms: { de: "begriffe", en: "terms" },
 	gaps: { de: "luecken", en: "gaps" },
 };
