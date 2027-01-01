@@ -31,6 +31,7 @@ from wahlen.references import (
 
 pytestmark = pytest.mark.unit
 
+STATE_01_AREA = AreaConfig(ars="010990001001", name="Nordort", level="municipality")
 STATE_03_AREA = AreaConfig(ars="030990001001", name="Heidestadt", level="municipality")
 BORDER_TO_01_AREA = AreaConfig(
     ars="010990001001",
@@ -323,3 +324,144 @@ def test_repeated_ballot_changes_emit_one_true_sentence_per_change_without_inver
     assert sec94["options"][0]["comparison"]["reason"] == n1
     assert e98["result"][0]["options"][0]["comparison"]["reason"] == n2
     assert sec02["options"][0]["comparison"]["reason"] == n3
+
+
+def _assert_three_answers_agree_on_break(
+    data,
+    *,
+    area_ars: str,
+    break_slug: str,
+    election_contest: str,
+    series_contest: str,
+    expected_from_year: int,
+    expected_to_year: int,
+) -> None:
+    """Verify getElection, getHistory and getPlace all refuse joining/comparing across break_slug."""
+    el = get_election(data, area_ars, break_slug)
+    el_c = next(c for c in el["result"] if c["kind"] == election_contest)
+    el_cmp = el_c["options"][0]["comparison"]
+    assert el_cmp["with"] is None
+    assert el_cmp["points"] is None
+    assert el_cmp["votes"] is None
+    reason = el_cmp["reason"]
+    assert reason is not None
+    assert str(expected_from_year) in reason["de"] and str(expected_to_year) in reason["de"]
+    assert str(expected_from_year) in reason["en"] and str(expected_to_year) in reason["en"]
+    assert reason in el["notes"]
+
+    hist = get_history(data, area_ars, "state")
+    assert reason in hist["notes"]
+    h_series = next(
+        s for s in hist["series"] if s["party"]["key"] == "alp" and s["contest"] == series_contest
+    )
+    h_pt = next(p for p in h_series["points"] if p["election"] == break_slug)
+    assert h_pt["joined"] is False
+    assert h_pt["comparison"]["with"] is None
+    assert h_pt["comparison"]["points"] is None
+    assert h_pt["comparison"]["votes"] is None
+    assert h_pt["comparison"]["reason"] == reason
+
+    place = get_place(data, area_ars, "mitte")
+    st_kind = next(k for k in place["kinds"] if k["kind"] == "state")
+    assert reason in st_kind["notes"]
+    p_series = next(
+        s
+        for s in st_kind["series"]
+        if s["party"]["key"] == "alp" and s["contest"] == series_contest
+    )
+    p_pt = next(p for p in p_series["points"] if p["election"] == break_slug)
+    assert p_pt["joined"] is False
+    assert p_pt["comparison"]["with"] is None
+    assert p_pt["comparison"]["points"] is None
+    assert p_pt["comparison"]["votes"] is None
+    assert p_pt["comparison"]["reason"] == reason
+
+    m_series = next(
+        s
+        for s in st_kind["municipality_series"]
+        if s["party"]["key"] == "alp" and s["contest"] == series_contest
+    )
+    m_pt = next(p for p in m_series["points"] if p["election"] == break_slug)
+    assert m_pt["joined"] is False
+
+
+def test_recorded_ballot_break_wins_over_join_across_election_history_and_place() -> None:
+    """Election, history and place all refuse joining/comparing across any recorded ballot break."""
+    a01, a03 = STATE_01_AREA.ars, STATE_03_AREA.ars
+
+    # 1. two -> one -> two with state change (03 -> 01 -> 01): 1994 moves to second_vote, must NOT join 1990.
+    d_moved = _prepare(
+        [
+            _two_vote_el(1990, votes=(50, 50), area_key=a03),
+            _single_el(1994, votes=(60, 40), area_key=a01),
+            _two_vote_el(1998, votes=(55, 45), area_key=a01),
+        ],
+        area=BORDER_TO_01_AREA,
+    )
+    _assert_three_answers_agree_on_break(
+        d_moved,
+        area_ars=BORDER_TO_01_AREA.ars,
+        break_slug="landtagswahl-1994",
+        election_contest="single",
+        series_contest="second_vote",
+        expected_from_year=1990,
+        expected_to_year=1994,
+    )
+
+    # 2. two -> one -> two in same state with rule (01 -> 01 -> 01): 1994 must NOT join 1990.
+    d_same = _prepare(
+        [
+            _two_vote_el(1990, votes=(50, 50), area_key=a01),
+            _single_el(1994, votes=(60, 40), area_key=a01),
+            _two_vote_el(1998, votes=(55, 45), area_key=a01),
+        ],
+        area=STATE_01_AREA,
+    )
+    _assert_three_answers_agree_on_break(
+        d_same,
+        area_ars=a01,
+        break_slug="landtagswahl-1994",
+        election_contest="single",
+        series_contest="second_vote",
+        expected_from_year=1990,
+        expected_to_year=1994,
+    )
+
+    # 3. one -> two -> one in state with rule (01): 1990->1994 joins, 1994->1998 breaks consistently.
+    d_121 = _prepare(
+        [
+            _single_el(1990, votes=(50, 50), area_key=a01),
+            _two_vote_el(1994, votes=(60, 40), area_key=a01),
+            _single_el(1998, votes=(55, 45), area_key=a01),
+        ],
+        area=STATE_01_AREA,
+    )
+    _assert_three_answers_agree_on_break(
+        d_121,
+        area_ars=a01,
+        break_slug="landtagswahl-1998",
+        election_contest="single",
+        series_contest="single",
+        expected_from_year=1994,
+        expected_to_year=1998,
+    )
+
+    # 4. one -> two -> one -> two in state with rule (01): 1994->1998 breaks on second_vote too.
+    d_1212 = _prepare(
+        [
+            _single_el(1990, votes=(50, 50), area_key=a01),
+            _two_vote_el(1994, votes=(60, 40), area_key=a01),
+            _single_el(1998, votes=(55, 45), area_key=a01),
+            _two_vote_el(2002, votes=(45, 55), area_key=a01),
+        ],
+        area=STATE_01_AREA,
+    )
+    _assert_three_answers_agree_on_break(
+        d_1212,
+        area_ars=a01,
+        break_slug="landtagswahl-1998",
+        election_contest="single",
+        series_contest="second_vote",
+        expected_from_year=1994,
+        expected_to_year=1998,
+    )
