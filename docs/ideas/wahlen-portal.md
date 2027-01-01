@@ -87,7 +87,7 @@
 > compressed at 30 places, and coordinated `#<party>-<year>-<place>` hash
 > keeping old `#<party>-<year>` links working; `PlaceView.astro` split into
 > focused sub-components each well below 600 lines; and block-flow print
-> pagination). Still to come: shared web package extraction (`web-shared`). What is decided already stands in
+> pagination). The three portals share `web/_shared`. What is decided already stands in
 > [ARCHITECTURE.md](../../ARCHITECTURE.md); the nine questions below are
 > answered. The sources and how far they reach:
 > [elections-2026-12.md](../research/elections-2026-12.md). The order of
