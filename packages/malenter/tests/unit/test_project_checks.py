@@ -3741,19 +3741,37 @@ def test_component_imports_stage_refuses_wahlen_contract_type_imports(tmp_path: 
         finally:
             bad_path.unlink()
 
-    # Re-exporting generated contract types from src/lib/* also fails.
-    reexport_file = lib_dir / "bad-reexport.ts"
-    reexport_file.write_text(
-        'export type { ElectionDetail } from "./api/client.ts";\n',
-        encoding="utf-8",
-    )
-    try:
-        violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
-        assert any("bad-reexport.ts" in v and "./api/client.ts" in v for v in violations), (
-            violations
-        )
-    finally:
-        reexport_file.unlink()
+    # Re-exporting generated contract types from src/lib/* also fails (direct and two-step).
+    reexport_cases = [
+        (
+            lib_dir / "bad-reexport.ts",
+            'export type { ElectionDetail } from "./api/client.ts";\n',
+        ),
+        (
+            lib_dir / "bad-two-step-reexport.ts",
+            'import type { ElectionDetail } from "./api/client.ts";\n'
+            "export type { ElectionDetail };\n",
+        ),
+        (
+            lib_dir / "bad-two-step-alias.ts",
+            'import type { ElectionDetail as Detail } from "./api/client.ts";\n'
+            "export type { Detail };\n",
+        ),
+        (
+            lib_dir / "bad-type-alias-reexport.ts",
+            'import type { Catalogue } from "./api/client.ts";\n'
+            "export type PortalCatalogue = Catalogue;\n",
+        ),
+    ]
+    for reexport_file, content in reexport_cases:
+        reexport_file.write_text(content, encoding="utf-8")
+        try:
+            violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+            assert any(reexport_file.name in v for v in violations), (
+                f"expected contract re-export violation for {reexport_file.name}, got {violations}"
+            )
+        finally:
+            reexport_file.unlink()
 
     # STAGE_INPUTS tracks all wahlen consumer directories and lib.
     stage_inputs = set(mod.STAGE_INPUTS["Component Imports"])

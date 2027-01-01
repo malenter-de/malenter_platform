@@ -240,3 +240,18 @@ def test_different_area_basis_reason_names_which_side_omits_postal_votes() -> No
     agg_all = _make_agg_contest(basis="all", options=((1, "SPD", "spd", 400, 40.0),))
     ag = build_against_for_option(agg_all.options[0], agg_all, references=(ref_bb,))[0]
     assert ag["reason"] == REASON_OWN_ALL_REF_WITHOUT_POSTAL.to_dict()
+
+
+def test_different_area_basis_reason_names_known_side_when_other_contest_is_absent() -> None:
+    """L1: even when one side has no matching basis, name the known side's postal-vote status."""
+    all_only = different_area_basis_reason("all", None)
+    assert "In diesem Gebiet" in all_only.de and "mit Briefwahl" in all_only.de
+    assert "This area" in all_only.en and "includes postal votes" in all_only.en
+
+    postal_only = different_area_basis_reason("postal", None)
+    assert "In diesem Gebiet" in postal_only.de and "Briefwahl" in postal_only.de
+    assert "This area" in postal_only.en and "postal votes only" in postal_only.en
+
+    ref_no_postal = different_area_basis_reason("unknown", "without_postal")
+    assert "Vergleichsgebiet" in ref_no_postal.de and "ohne Briefwahl" in ref_no_postal.de
+    assert "comparison area" in ref_no_postal.en and "without postal votes" in ref_no_postal.en

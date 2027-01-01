@@ -105,6 +105,13 @@ test("AI briefs show official reference shares without a difference when countin
 			turnoutText.includes(basisReason[locale]),
 			`${locale}: different-basis reason missing from turnout brief`,
 		);
+		// L1: the turnout brief must not repeat "without postal votes" right beside the different-basis reason.
+		const repeatedWithheld = locale === "de" ? "enthält keine Briefwahlstimmen" : "does not include postal votes";
+		assert.equal(
+			turnoutText.includes(repeatedWithheld),
+			false,
+			`${locale}: turnout brief repeated "${repeatedWithheld}" beside "${basisReason[locale]}"`,
+		);
 	}
 });
 
