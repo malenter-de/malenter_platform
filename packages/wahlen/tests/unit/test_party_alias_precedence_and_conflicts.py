@@ -199,3 +199,41 @@ evidence = "Repeated shared rule"
     assert "already declared" in msg_cc
     assert "remove" in msg_cc
     assert "contradicts" not in msg_cc
+
+
+def test_instance_no_party_contradicting_shared_alias_and_rule_contradicting_shared_no_party_fail(
+    tmp_path: Path,
+) -> None:
+    """Instance no_party may not shadow a shared flat alias, nor may an instance rule shadow shared no_party."""
+    np_cdu = tmp_path / "np_cdu.toml"
+    np_cdu.write_text('no_party = ["CDU"]\n', encoding="utf-8")
+    with pytest.raises(InstanceConfigError) as exc_cdu:
+        load_party_registry(np_cdu, allowed_states=frozenset({"03"}))
+    msg_cdu = str(exc_cdu.value)
+    assert str(np_cdu) in msg_cdu
+    assert "CDU" in msg_cdu
+    assert "03" in msg_cdu
+
+    rule_ezb = tmp_path / "rule_ezb.toml"
+    rule_ezb.write_text(
+        """
+[[party]]
+key = "eigene-liste"
+short_name = "EL"
+name = "Eigene Liste"
+kind = "voter_group"
+aliases = ["Eigene Liste"]
+
+[[alias_rules]]
+label = "EzB"
+key = "eigene-liste"
+states = ["03"]
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError) as exc_ezb:
+        load_party_registry(rule_ezb, allowed_states=frozenset({"03"}))
+    msg_ezb = str(exc_ezb.value)
+    assert str(rule_ezb) in msg_ezb
+    assert "EzB" in msg_ezb
+    assert "03" in msg_ezb
