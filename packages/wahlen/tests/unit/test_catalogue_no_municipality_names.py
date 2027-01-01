@@ -77,10 +77,13 @@ def find_municipality_mentions(
     ordered = sorted({t for t in terms if t}, key=lambda s: (-len(s), s.casefold()))
     if not ordered:
         return []
+    term_patterns = [
+        re.escape(t)
+        + (r"s?" if t[-1].isalpha() and t[-1].casefold() not in ("s", "ß", "x", "z") else "")
+        for t in ordered
+    ]
     pattern = re.compile(
-        r"(?<![A-Za-zÄÖÜäöüß0-9_])("
-        + "|".join(re.escape(t) for t in ordered)
-        + r")(?![A-Za-zÄÖÜäöüß0-9_])",
+        r"(?<![A-Za-zÄÖÜäöüß0-9_])(" + "|".join(term_patterns) + r")(?![A-Za-zÄÖÜäöüß0-9_])",
         re.IGNORECASE,
     )
     violations: list[str] = []
