@@ -257,7 +257,9 @@ export function renderSitemapXml(entries, lastmod, limits = {}) {
 		throw new Error("Refused to write an empty sitemap.xml.");
 	}
 	if (entries.length > maxUrls) {
-		throw new Error(`Sitemap exceeds maximum URL count (${entries.length} > ${maxUrls}); split into a sitemap index.`);
+		throw new Error(
+			`Sitemap maximum URL count exceeds limit (${entries.length} > ${maxUrls}); split into a sitemap index.`,
+		);
 	}
 
 	const sorted = [...entries].sort((a, b) => codePointOrder(a.loc, b.loc));
@@ -281,7 +283,7 @@ export function renderSitemapXml(entries, lastmod, limits = {}) {
 
 	const byteLength = Buffer.byteLength(xml, "utf8");
 	if (byteLength > maxBytes) {
-		throw new Error(`Sitemap exceeds maximum size (${byteLength} bytes > ${maxBytes} bytes).`);
+		throw new Error(`Sitemap maximum size exceeds limit (${byteLength} bytes > ${maxBytes} bytes).`);
 	}
 	return xml;
 }
