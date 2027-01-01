@@ -12,6 +12,8 @@ import {
 	resolveRequiredApiDir,
 } from "web-shared/frozen";
 import { assertValidAnswer } from "../contract-validate.ts";
+import { adaptPackageTexts } from "../package-text-words.ts";
+import { loadOptionalWahlenWordsSync } from "../portal-config.ts";
 import type { components } from "./schema.d.ts";
 
 export type Area = components["schemas"]["Area"];
@@ -81,7 +83,8 @@ async function loadValidated<T>(operationPath: string, schemaName: string): Prom
 	const apiDir = resolveApiDir();
 	const raw = await readFrozenJsonAt<unknown>(apiDir, operationPath, JSON_OPTS);
 	const filePath = path.join(apiDir, `${operationPath.replace(/^\/+/, "")}.json`);
-	return { data: assertValidAnswer<T>(schemaName, raw, filePath), filePath };
+	const validated = assertValidAnswer<T>(schemaName, raw, filePath);
+	return { data: adaptPackageTexts(validated, loadOptionalWahlenWordsSync()), filePath };
 }
 
 function assertAreaAndRelease(
