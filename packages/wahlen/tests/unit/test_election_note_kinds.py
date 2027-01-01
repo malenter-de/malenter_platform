@@ -391,3 +391,62 @@ def test_election_note_requires_explicit_kind_and_all_note_constants_declare_exp
 
     assert isinstance(READER_NOTE_VALID_DERIVED_FROM_OPTIONS, ElectionNote)
     assert READER_NOTE_VALID_DERIVED_FROM_OPTIONS.kind == "valid_votes_summed"
+
+
+def test_read_load_as_election_input_preserves_declared_note_kind(
+    invented_municipality: object,
+) -> None:
+    """``read_load_as_election_input`` carries a caller's declared note ``kind`` onto ``reader_notes``."""
+    import importlib.util
+    import sys
+    from dataclasses import replace
+
+    from wahlen.db_read import read_load_as_election_input
+    from wahlen.instance import load_elections_instance
+    from wahlen.load import load_election_input
+    from wahlen.model import ElectionNote
+
+    bundle: object = invented_municipality
+    fake_path = Path(__file__).resolve().parents[1] / "fake_wahlen_release_db.py"
+    spec = importlib.util.spec_from_file_location("_wahlen_fake_db_read_load_kind", fake_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+
+    instance_dir: Path = getattr(bundle, "instance_dir")  # noqa: B009
+    catalogue_dir: Path = getattr(bundle, "catalogue_dir")  # noqa: B009
+    council: ElectionInput = getattr(bundle, "council")  # noqa: B009
+    publisher_source = getattr(bundle, "publisher_source")  # noqa: B009
+
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
+    decl = next(d for d in cfg.elections if d.slug == council.slug)
+    src_decl = decl.sources[0]
+    prov_note = ElectionNote(
+        de="Aus dem gedruckten Bericht gelesen.",
+        en="Read from the printed report.",
+        kind="provenance",
+    )
+
+    conn = mod.FakeWahlenReleaseConn()
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+    res = load_election_input(
+        conn,
+        replace(council, reader_notes=(prov_note,), sources=(src_decl.meta,)),
+        cfg=cfg,
+        publisher_source=publisher_source,
+        source_decl=src_decl,
+        filename="grw21.xlsx",
+        sha256=src_decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+    assert res.load_id is not None
+
+    with conn.cursor() as cur:
+        read_back = read_load_as_election_input(
+            cur,
+            load_id=res.load_id,
+            election_note_kind="provenance",
+        )
+    assert read_back.reader_notes == (prov_note,)
