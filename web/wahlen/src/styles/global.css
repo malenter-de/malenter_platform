@@ -42,14 +42,24 @@
 	min-width: 0;
 }
 
-/* Reflow safety at 320 px (with folds open) and 390 px at 200% text scaling. */
+/* Reflow safety at 320 px (with folds open) and 390 px at 200% text scaling. Hyphenation is a
+   bonus: a browser without a German dictionary does none. Only `anywhere` also lets a grid or
+   flex item become narrower than its longest word. A table column keeps its words. */
+main {
+	overflow-wrap: anywhere;
+}
+
+main table {
+	overflow-wrap: break-word;
+}
+
 main h1,
 main h2,
 main h3,
 .display-xl,
 .display-lg,
 .display-md {
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 	hyphens: auto;
 }
 
@@ -64,7 +74,7 @@ main p,
 main li,
 main dd,
 main dt {
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 	hyphens: auto;
 }
 
@@ -89,7 +99,7 @@ main pre {
 	font-size: 0.78rem;
 	font-weight: 580;
 	line-height: 1.3;
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 	background: var(--surface-2);
 	color: var(--ink);
 	border: 1px solid var(--arbo-hairline-strong);

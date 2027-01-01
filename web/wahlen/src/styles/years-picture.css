@@ -60,7 +60,7 @@
 	background: var(--surface);
 	color: var(--ink);
 	max-width: 100%;
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 	hyphens: auto;
 }
 

@@ -54,7 +54,7 @@
 	font-weight: 680;
 	line-height: 1.2;
 	color: var(--ink);
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 }
 
 .ft-parties {
@@ -93,7 +93,7 @@
 	font-size: 0.82rem;
 	line-height: 1.35;
 	color: var(--muted);
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 }
 
 @media print {

@@ -63,7 +63,7 @@
 	cursor: pointer;
 	user-select: none;
 	max-width: 100%;
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 }
 
 .pr-cmp-label:hover {
@@ -218,7 +218,7 @@
 	font-weight: 620;
 	line-height: 1.28;
 	color: var(--ink);
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 	min-width: 0;
 }
 
@@ -330,7 +330,7 @@
 	font-size: 0.8rem;
 	color: var(--muted);
 	max-width: 100%;
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 	hyphens: auto;
 }
 

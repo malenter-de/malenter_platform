@@ -102,6 +102,10 @@ test("H1: 390 px at 200% text size has zero horizontal overflow across DE & EN, 
 						}
 					}
 					document.documentElement.style.fontSize = "200%";
+					// Not every browser has a German hyphenation dictionary: reflow must hold without one.
+					const noHyphens = document.createElement("style");
+					noHyphens.textContent = "* { hyphens: manual !important; -webkit-hyphens: manual !important; }";
+					document.head.append(noHyphens);
 					await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 					return {
 						sw: document.documentElement.scrollWidth,

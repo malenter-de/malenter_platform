@@ -277,4 +277,11 @@ const showControls = Boolean(model.yearsPicture && !model.yearsPicture.isSingleE
 .turnout-ref-prefix {
 	margin-inline-end: 0.35rem;
 }
+
+/* Paper does not scroll: without hyphenation a long heading would push the last column off. */
+@media print {
+	.turnout-fold-body :global(table) {
+		overflow-wrap: anywhere;
+	}
+}
 </style>

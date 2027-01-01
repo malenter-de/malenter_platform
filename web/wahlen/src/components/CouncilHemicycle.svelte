@@ -177,7 +177,7 @@ function groupColour(name: string): string {
 }
 
 .legend-name {
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 	min-width: 0;
 }
 
