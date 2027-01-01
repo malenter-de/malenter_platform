@@ -22,6 +22,7 @@ import type {
 	Turnout,
 	TurnoutHistory,
 } from "./api/client.ts";
+import { withoutRepeatedSentences } from "./counting-basis.ts";
 import { hasSummedValidVotes } from "./election-notes.ts";
 import {
 	formatCount,
@@ -414,11 +415,7 @@ export function collectAgainstReasons(params: {
 				groupedMatched.set(groupKey, entry);
 			} else {
 				const printedRefReason = printedRefReasonByKey.get(ag.area_key) ?? "";
-				const kept = rawText
-					.split(/(?<=[.!?])\s+/u)
-					.map((s) => s.trim())
-					.filter((s) => s && !printedRefReason.includes(s));
-				const text = kept.length > 0 ? kept.join(" ") : rawText;
+				const text = withoutRepeatedSentences(rawText, printedRefReason);
 				const refAreaName = allRefNames.get(ag.area_key);
 				const dedupKey = `${ag.area_key}|${text}`;
 				if (!seenUnmatched.has(dedupKey)) {

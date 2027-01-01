@@ -348,12 +348,12 @@ export const de = {
 		methodUnresolvedPlacesNote:
 			"Für diese Wahl liegen amtliche Ergebnisse nach Wahlbezirken vor; eine Zuordnung der Wahlbezirke zu den Orten ist in dieser Veröffentlichung nicht möglich.",
 		methodUnresolvedWithoutPostalNote:
-			"Für diese Wahl liegen amtliche Ergebnisse nach Wahlbezirken ohne Briefwahlstimmen vor; eine Zuordnung zu den Orten ist in dieser Veröffentlichung nicht möglich, und ein Vergleich mit einer Gesamtzahl mit Briefwahl unterbleibt.",
+			"Für diese Wahl liegen amtliche Ergebnisse nach Wahlbezirken ohne Briefwahlstimmen vor; eine Zuordnung zu den Orten ist in dieser Veröffentlichung nicht möglich, und neben einem Ergebnis mit Briefwahl steht nur dessen Anteil, kein Unterschied.",
 		methodSeatsOnlyNote:
 			"Für diese Wahl liegt in dieser Veröffentlichung nur die amtliche Sitzverteilung vor – keine Stimmenzahlen nach Gemeinde, Wahlbezirken oder Orten.",
 		methodNoFiguresNote: "Für diese Wahl liegen in dieser Veröffentlichung keine amtlichen Ergebniszahlen vor.",
 		methodWithoutPostalNote:
-			"Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen. Ein Vergleich mit einer Gesamtzahl mit Briefwahl wäre irreführend und unterbleibt.",
+			"Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen. Neben einem Ergebnis mit Briefwahl steht daher nur dessen Anteil, kein Unterschied.",
 		methodComparisonNote:
 			"Veränderungen werden nur ausgewiesen, wenn beide Wahlen auf derselben Grundlage vergleichbar sind; andernfalls steht der amtliche Grund direkt unter dem Ergebnis.",
 		checksPassed: "Rechnerische Prüfungen: alle {count} Prüfungen bestanden.",

@@ -19,6 +19,7 @@ import {
 	turnoutBasisWithheldReason,
 } from "./brief-format.ts";
 import { buildBilingualSplittableFiles } from "./brief-split.ts";
+import { withoutRepeatedSentences } from "./counting-basis.ts";
 import { hasSummedValidVotes } from "./election-notes.ts";
 import { buildCouncilSentence } from "./finding-sentences.ts";
 import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, formatSignedCount, isoYear } from "./format.ts";
@@ -144,11 +145,7 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 				if (!ag.reason || ag.points !== null) continue;
 				const rawText = cleanBriefText(ag.reason[locale]);
 				const refReason = refReasonByKey.get(ag.area_key) ?? "";
-				const kept = rawText
-					.split(/(?<=[.!?])\s+/u)
-					.map((s) => s.trim())
-					.filter((s) => s && !refReason.includes(s));
-				addRefused(ag.area_key, kept.length > 0 ? kept.join(" ") : rawText);
+				addRefused(ag.area_key, withoutRepeatedSentences(rawText, refReason));
 			}
 		}
 		for (const ref of detail?.references ?? []) {

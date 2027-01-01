@@ -78,7 +78,7 @@ export const glossaryDe = {
 			term: "Zählgrundlage",
 			germanTerm: null,
 			definition:
-				"Die Angabe an jeder Zahl, ob sie an der Urne, per Brief, zusammen oder ohne Briefwahl gezählt wurde; bei verschiedener Grundlage zeigen wir amtliche Anteile ohne Unterschied.",
+				"Die Angabe an jeder Zahl, ob sie an der Urne, per Brief, zusammen oder ohne Briefwahl gezählt wurde; bei verschiedener Grundlage können amtliche Anteile nebeneinanderstehen, ein Unterschied steht dann nicht dabei.",
 		},
 		{
 			id: "gueltige-stimmen",

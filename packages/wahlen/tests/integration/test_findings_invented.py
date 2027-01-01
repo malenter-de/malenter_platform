@@ -283,6 +283,7 @@ def _write_invented_instance(tmp_path: Path, helpers: Any) -> tuple[Path, Path]:
         f'sha256 = "{h21}"\nretrieved_on = 2026-12-28\nlicence = "CC-BY-4.0"\nchannel = "official"\nrole = "primary"\n\n'
         '[[election]]\nslug = "bundestagswahl-2025"\nkind = "federal"\ndate = 2025-02-23\nround = 1\n'
         'title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }\n'
+        'note = { de = "Aus dem Beispielbericht.", en = "From the sample report.", kind = "provenance" }\n'
         '[[election.source]]\nid = "btw25"\nformat = "federal_zip"\nfile = "btw25.zip"\n'
         'publisher = "Test"\ntitle = "BTW 25"\nofficial_url = "https://example.invalid/25"\n'
         f'sha256 = "{h25}"\nretrieved_on = 2026-12-28\nlicence = "CC-BY-4.0"\nchannel = "official"\nrole = "primary"\n\n'
@@ -363,6 +364,10 @@ def test_invented_municipality_findings_councils_series_and_db_freeze_parity(
     btw25 = json.loads(
         (prefix / "elections" / "bundestagswahl-2025.json").read_text(encoding="utf-8")
     )
+    assert {"de": "Aus dem Beispielbericht.", "en": "From the sample report."}.items() <= (
+        btw25["notes"][0].items()
+    )
+    assert btw25["notes"][0]["kind"] == "provenance"
     sv = btw25["result"][0]
     assert sv["folded_rest"] == {"count": 1, "votes": 35, "share_percent": 3.5}
     assert sv["findings"]["most_votes"][0]["party_key"] == "cdu"

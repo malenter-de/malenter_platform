@@ -345,12 +345,12 @@ export const en: Copy = {
 		methodUnresolvedPlacesNote:
 			"Official polling-district figures are included in this release for this election, but the districts cannot be assigned to places.",
 		methodUnresolvedWithoutPostalNote:
-			"Official polling-district figures without postal votes are included in this release, but cannot be assigned to places; comparing against a full total with postal votes is omitted.",
+			"Official polling-district figures without postal votes are included in this release, but cannot be assigned to places; beside a result with postal votes, only the share of that result is shown, not a difference.",
 		methodSeatsOnlyNote:
 			"Only the official seat distribution is included in this release for this election – no vote counts by municipality, polling district or place.",
 		methodNoFiguresNote: "No official result figures are included in this release for this election.",
 		methodWithoutPostalNote:
-			"The official source for this election omits postal votes. Comparing it against a full total with postal votes would mislead and is omitted.",
+			"The official source for this election omits postal votes. Beside a result with postal votes, only the share of that result is shown, not a difference.",
 		methodComparisonNote:
 			"Changes are shown only where both elections share a comparable basis; otherwise the official reason stands directly below the result.",
 		checksPassed: "Arithmetic checks: all {count} checks passed.",

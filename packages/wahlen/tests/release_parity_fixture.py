@@ -14,6 +14,7 @@ from wahlen.model import (
     BilingualText,
     ContestRow,
     ElectionInput,
+    ElectionNote,
     OptionRow,
     OptionSeatRow,
     SeatAllocationRow,
@@ -291,7 +292,7 @@ url = "https://example.invalid/ni/state-parliament"
         raw.replace(
             'title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }\n',
             'title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }\n'
-            'note = { de = "Hinweis zur Bundestagswahl 2025.", en = "Reader note on 2025 federal election." }\n',
+            'note = { de = "Hinweis zur Bundestagswahl 2025.", en = "Reader note on 2025 federal election.", kind = "provenance" }\n',
             1,
         ).replace(
             'channel = "official"\n',
@@ -394,9 +395,10 @@ def prepare_and_load_rich_parity_instance(
         filename="btw25_wbz.zip",
     )
     fed_note = (
-        BilingualText(
+        ElectionNote(
             "Hinweis zur Bundestagswahl 2025.",
             "Reader note on 2025 federal election.",
+            "provenance",
         ),
     )
     fed_primary = replace(

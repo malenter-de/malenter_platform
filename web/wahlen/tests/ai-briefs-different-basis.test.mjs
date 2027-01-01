@@ -3,7 +3,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { copy } from "../src/copy/index.ts";
 import { renderCompactBriefsPair } from "../src/lib/compact-brief.ts";
+import { withoutRepeatedSentences } from "../src/lib/counting-basis.ts";
 import { loadFixtureInputs, parseFirstTable, splitH2Sections, splitH3Sections } from "./helpers/ai-briefs-fixture.mjs";
 
 test("AI briefs show official reference shares without a difference when counting bases differ", async () => {
@@ -96,4 +98,23 @@ test("AI briefs show official reference shares without a difference when countin
 			`${locale}: different-basis reason missing from turnout brief`,
 		);
 	}
+});
+
+test("The method notes name the share that stands beside a result without postal votes", () => {
+	for (const [locale, share, denied] of [
+		["de", /nur dessen Anteil, kein Unterschied/, /unterbleibt|irreführend/],
+		["en", /only the share of that result is shown/, /omitted|mislead/],
+	]) {
+		const { methodWithoutPostalNote, methodUnresolvedWithoutPostalNote } = copy[locale].election;
+		for (const note of [methodWithoutPostalNote, methodUnresolvedWithoutPostalNote]) {
+			assert.match(note, share);
+			assert.doesNotMatch(note, denied);
+		}
+	}
+});
+
+test("Sentences already printed are left out, a text printed in full stays whole", () => {
+	assert.equal(withoutRepeatedSentences("Eins gilt. Zwei gilt.", "Zwei gilt."), "Eins gilt.");
+	assert.equal(withoutRepeatedSentences("Eins gilt.", "Eins gilt. Zwei gilt."), "Eins gilt.");
+	assert.equal(withoutRepeatedSentences("Eins gilt. Zwei gilt.", ""), "Eins gilt. Zwei gilt.");
 });

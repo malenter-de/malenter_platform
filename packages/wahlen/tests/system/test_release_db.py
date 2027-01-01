@@ -431,6 +431,8 @@ def test_db_release_populates_all_published_tables_and_matches_api(
             assert note_kinds and all(
                 r[0] in ("reading", "valid_votes_summed", "provenance") for r in note_kinds
             )
+        # The API role may not look into the internal schema, so the comments are read without it.
+        with conn.transaction(), conn.cursor() as cur:
             title_comment = cur.execute(
                 "SELECT col_description('wahlen.load'::regclass, "
                 "(SELECT attnum FROM pg_attribute "

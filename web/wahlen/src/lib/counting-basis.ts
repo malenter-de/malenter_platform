@@ -94,16 +94,32 @@ export function buildHoistedContestBasis(params: {
 	});
 }
 
+/** Cut a printed reason into its sentences; the one place on this site that does. */
+function splitSentences(text: string): string[] {
+	return text
+		.split(/(?<=[.!?])\s+/u)
+		.map((s) => s.trim())
+		.filter((s) => s !== "");
+}
+
+/**
+ * Drop the sentences of `text` that `printed` already states; a text printed in full stays whole.
+ * This only removes repetition: no meaning is read out of a sentence.
+ */
+export function withoutRepeatedSentences(text: string, printed: string): string {
+	const kept = splitSentences(text).filter((s) => !printed.includes(s));
+	return kept.length > 0 ? kept.join(" ") : text;
+}
+
 /** Merge bilingual reason strings sentence by sentence without duplicating overlapping clauses. */
 export function mergeReasonTexts(texts: readonly string[]): string | null {
 	const seen = new Set<string>();
 	const parts: string[] = [];
 	for (const raw of texts) {
-		for (const sentence of raw.trim().split(/(?<=[.!?])\s+/u)) {
-			const clean = sentence.trim();
-			if (clean && !seen.has(clean)) {
-				seen.add(clean);
-				parts.push(clean);
+		for (const sentence of splitSentences(raw)) {
+			if (!seen.has(sentence)) {
+				seen.add(sentence);
+				parts.push(sentence);
 			}
 		}
 	}
