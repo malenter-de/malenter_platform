@@ -160,7 +160,9 @@ test("long word Stadtverordnetenversammlung stays on the page at 320 px and at 2
 	const cases = [
 		{ width: 320, fontPct: 100, label: "320px @ 100%" },
 		{ width: 320, fontPct: 200, label: "320px @ 200%" },
+		{ width: 768, fontPct: 200, label: "768px @ 200%" },
 		{ width: 1024, fontPct: 100, label: "1024px @ 100%" },
+		{ width: 1024, fontPct: 200, label: "1024px @ 200%" },
 		{ width: 1280, fontPct: 200, label: "1280px @ 200%" },
 	];
 
