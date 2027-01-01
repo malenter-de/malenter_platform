@@ -46,7 +46,7 @@ test("built site emits every DE/EN page, bundles Geist fonts, and satisfies stru
 	const distDir = ensureFixtureDist();
 	const files = await collectFiles(distDir);
 
-	// Fonts imported via src/shared/theme.css from web/haushalt must be bundled.
+	// Fonts imported via web-shared/styles/theme.css must be bundled.
 	assert.ok(
 		files.some((f) => f.includes("geist-latin") && f.endsWith(".woff2")),
 		"Expected bundled Geist woff2 font in dist/",

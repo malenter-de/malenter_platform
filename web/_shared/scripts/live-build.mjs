@@ -163,6 +163,9 @@ export async function collectHtmlBuildInfo(
 	const scriptHashSet = new Set();
 	const sitemapEntries = [];
 
+	// Stream HTML files one at a time to collect inline script hashes and
+	// sitemap entries in a single pass, avoiding loading thousands of pages
+	// into V8 heap simultaneously on large real-data builds.
 	for (const rel of htmlFiles) {
 		const html = await readFile(path.join(outDir, rel), "utf8");
 		if (typeof onPage === "function") {
@@ -201,6 +204,8 @@ export function buildCspHeader(scriptHashes, { imgSrc = "'self'", connectSrc = n
 	const directives = [
 		"default-src 'self'",
 		scriptDirective,
+		// Inline style attributes (tooltips, SVG sizing) and small Astro styles
+		// currently rely on 'unsafe-inline'.
 		"style-src 'self' 'unsafe-inline'",
 		`img-src ${imgSrc}`,
 		"font-src 'self'",

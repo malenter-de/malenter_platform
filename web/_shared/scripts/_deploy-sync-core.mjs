@@ -465,6 +465,9 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 	const lines = [];
 	const removeRemoteManifestLines = () => {
 		lines.push("# Remove remote file list before pages go up so an aborted run never lies");
+		// Tolerate a missing-file error only when no remote list was found;
+		// whenever a list is present (even if unreadable or forced full),
+		// remove it strictly with plain `rm` (without `-f`) under cmd:fail-exit true.
 		if (!plan.remoteManifestExists) {
 			lines.push("set cmd:fail-exit false");
 			lines.push(`rm -f ${remoteManifestArg}`);
@@ -481,6 +484,7 @@ export function renderLftpScript(plan, { distDir, stageDir, manifestPath }) {
 		const deleteSourceDir =
 			(plan.missingForeignAncestorDirs?.length ?? 0) > 0 ? `${normStage}/full-delete/` : `${normDist}/`;
 		lines.push(`# Full upload (reason: ${plan.reason})`);
+		// A full run overwrites every file, so the list goes before the first one.
 		removeRemoteManifestLines();
 		if (plan.releaseUploads.length > 0) {
 			lines.push(
