@@ -18,6 +18,7 @@ from wahlen.model import (
     BilingualText,
     ContestRow,
     ElectionInput,
+    ElectionNote,
     NoteRow,
     OptionRow,
     OptionSeatRow,
@@ -243,7 +244,7 @@ def reading_to_election_input(
     sources: tuple[SourceMeta, ...],
     second_sources: tuple[ElectionInput, ...] = (),
     votes_per_voter: int | None = None,
-    reader_notes: tuple[BilingualText, ...] = (),
+    reader_notes: tuple[ElectionNote, ...] = (),
 ) -> ElectionInput:
     """Convert an ``election_files.Reading`` (or compatible object) into ``ElectionInput``.
 

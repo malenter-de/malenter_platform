@@ -26,7 +26,15 @@ from malenter.instance import (
     validate_url,
 )
 from wahlen.checks import AcceptedCheck, AcceptedDifference
-from wahlen.model import BilingualText, SourceChannel, SourceMeta, SourceRole
+from wahlen.model import (
+    ELECTION_NOTE_KINDS,
+    BilingualText,
+    ElectionNote,
+    ElectionNoteKind,
+    SourceChannel,
+    SourceMeta,
+    SourceRole,
+)
 
 SourceFormat = str
 SOURCE_CHANNELS = frozenset({"official", "archived", "mirror", "transcribed"})
@@ -116,7 +124,7 @@ class ElectionDecl:
     round: int
     title: BilingualText
     sources: tuple[ElectionSourceDecl, ...]
-    note: BilingualText | None = None
+    note: ElectionNote | None = None
     votes_per_voter: int | None = None
     votes_per_voter_source: str | None = None
     declared_in: Path | None = None
@@ -186,12 +194,42 @@ def parse_bilingual_text(raw: Any, path: Path, field: str) -> BilingualText:
     )
 
 
+_NOTE_KEYS = frozenset({"de", "en", "kind"})
+
+
+def parse_election_note(
+    raw: Any,
+    path: Path,
+    field: str,
+    *,
+    default_kind: ElectionNoteKind = "reading",
+) -> ElectionNote:
+    """Parse ``{ de = '...', en = '...', kind = '...' }`` with optional ``kind`` and validation."""
+    if not isinstance(raw, Mapping):
+        raise field_error(path, field, "must be a table with 'de' and 'en'")
+    reject_unknown_keys(raw, _NOTE_KEYS, path, field)
+    de = require_non_empty_str(raw, "de", path, f"{field}.de")
+    en = require_non_empty_str(raw, "en", path, f"{field}.en")
+    kind_raw = raw.get("kind")
+    if kind_raw is None:
+        kind: ElectionNoteKind = default_kind
+    elif isinstance(kind_raw, str) and kind_raw in ELECTION_NOTE_KINDS:
+        kind = cast("ElectionNoteKind", kind_raw)
+    else:
+        raise field_error(
+            path,
+            f"{field}.kind",
+            f"must be one of {list(ELECTION_NOTE_KINDS)}, got {kind_raw!r}",
+        )
+    return ElectionNote(de=de, en=en, kind=kind)
+
+
 def parse_votes_per_voter(
     mapping: Mapping[str, Any],
     path: Path,
     prefix: str,
     *,
-    note: BilingualText | None,
+    note: ElectionNote | BilingualText | None,
 ) -> tuple[int | None, str | None]:
     """Validate optional ``votes_per_voter`` and ``votes_per_voter_source`` fields."""
     vpv_raw = mapping.get("votes_per_voter")
@@ -299,26 +337,19 @@ def parse_source_table(
     channel_raw = require_non_empty_str(s_raw, "channel", path, f"{sp}.channel")
     if channel_raw not in SOURCE_CHANNELS:
         raise field_error(
-            path,
-            f"{sp}.channel",
-            f"must be one of {sorted(SOURCE_CHANNELS)}, got {channel_raw!r}",
+            path, f"{sp}.channel", f"must be one of {sorted(SOURCE_CHANNELS)}, got {channel_raw!r}"
         )
     role_raw = require_non_empty_str(s_raw, "role", path, f"{sp}.role")
     if role_raw not in SOURCE_ROLES:
         raise field_error(
-            path,
-            f"{sp}.role",
-            f"must be one of {sorted(SOURCE_ROLES)}, got {role_raw!r}",
+            path, f"{sp}.role", f"must be one of {sorted(SOURCE_ROLES)}, got {role_raw!r}"
         )
     if role_raw == "reference" and not fmt_spec.can_total_area:
-        raise field_error(
-            path,
-            f"{sp}.role",
-            f"role 'reference' requires a format that produces area totals, got {fmt_raw!r}",
-        )
+        msg = f"role 'reference' requires a format that produces area totals, got {fmt_raw!r}"
+        raise field_error(path, f"{sp}.role", msg)
     s_note = (
-        parse_bilingual_text(s_raw["note"], path, f"{sp}.note")
-        if "note" in s_raw and s_raw["note"] is not None
+        parse_election_note(s_raw["note"], path, f"{sp}.note", default_kind="provenance")
+        if s_raw.get("note") is not None
         else None
     )
 
@@ -379,7 +410,7 @@ def parse_election_table(
         raise field_error(path, f"{prefix}.round", f"must be 1 or 2, got {round_raw!r}")
     title = parse_bilingual_text(e_raw.get("title"), path, f"{prefix}.title")
     note = (
-        parse_bilingual_text(e_raw["note"], path, f"{prefix}.note")
+        parse_election_note(e_raw["note"], path, f"{prefix}.note", default_kind="reading")
         if "note" in e_raw and e_raw["note"] is not None
         else None
     )

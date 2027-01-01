@@ -35,6 +35,7 @@ from wahlen.model import (
     BilingualText,
     ContestRow,
     ElectionInput,
+    ElectionNote,
     GapDef,
     ReleaseMeta,
     SeatsRow,
@@ -76,9 +77,10 @@ _DEFAULT_COUNTY_NOTE_TEMPLATE = (
     "County council seats are decided across the whole county and are not shown here.",
 )
 
-READER_NOTE_VALID_DERIVED_FROM_OPTIONS = BilingualText(
+READER_NOTE_VALID_DERIVED_FROM_OPTIONS = ElectionNote(
     de="Die amtliche Datei nennt keine eigene Zahl der gültigen Stimmen; die gültigen Stimmen sind die Summe der ausgezählten Wahlvorschläge.",
     en="The official file states no separate count of valid votes; the valid-vote figure is the sum of the reported options.",
+    kind="valid_votes_summed",
 )
 REASON_REFERENCE_NOT_LOADED = BilingualText(
     de="Für diese Wahl liegt kein Vergleichsergebnis eines größeren Gebiets vor.",
@@ -122,7 +124,7 @@ class PreparedElection:
     active_party_keys: frozenset[str]
     result_status: ResultStatus = "unstated"
     seats: SeatsRow | None = None
-    reader_notes: tuple[BilingualText, ...] = ()
+    reader_notes: tuple[ElectionNote, ...] = ()
     references: tuple[PreparedReference, ...] = ()
     references_reason: BilingualText | None = None
 
@@ -430,9 +432,10 @@ def prepare_wahlen_data(
         reader_notes = list(election.reader_notes)
         if election.kind == "district_council" and not reader_notes:
             reader_notes.append(
-                BilingualText(
+                ElectionNote(
                     de=_DEFAULT_COUNTY_NOTE_TEMPLATE[0].format(area=area.name),
                     en=_DEFAULT_COUNTY_NOTE_TEMPLATE[1].format(area=area.name),
+                    kind="reading",
                 )
             )
         for anom_note in anomalies.reader_notes():
@@ -528,10 +531,13 @@ def prepare_wahlen_data(
     )
     active_continuations, ballot_breaks = cont_reg.evaluate(prepared_list, area)
     for idx, pe in enumerate(prepared_list):
-        added = chronological_transition_notes(
-            active_continuations.get(pe.election.kind),
-            ballot_breaks.get(pe.election.kind, ()),
-            slug=pe.election.slug,
+        added = tuple(
+            ElectionNote(de=n.de, en=n.en, kind="reading")
+            for n in chronological_transition_notes(
+                active_continuations.get(pe.election.kind),
+                ballot_breaks.get(pe.election.kind, ()),
+                slug=pe.election.slug,
+            )
         )
         new_notes = tuple(n for n in added if n not in pe.reader_notes)
         if new_notes:

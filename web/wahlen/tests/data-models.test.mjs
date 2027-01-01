@@ -70,11 +70,15 @@ async function loadFixtureData() {
 
 async function readBackendValidDerivedNote() {
 	const preparePy = await readFile(path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/prepare.py"), "utf8");
-	const block = preparePy.match(/READER_NOTE_VALID_DERIVED_FROM_OPTIONS\s*=\s*BilingualText\(([\s\S]*?)\)/)?.[1] ?? "";
+	const block = preparePy.match(/READER_NOTE_VALID_DERIVED_FROM_OPTIONS\s*=\s*ElectionNote\(([\s\S]*?)\)/)?.[1] ?? "";
+	const kind = block.match(/kind="([^"]+)"/)?.[1] ?? "";
 	const de = block.match(/de="([^"]+)"/)?.[1] ?? "";
 	const en = block.match(/en="([^"]+)"/)?.[1] ?? "";
-	assert.ok(de.length > 0 && en.length > 0, "Could not extract READER_NOTE_VALID_DERIVED_FROM_OPTIONS from prepare.py");
-	return { de, en };
+	assert.ok(
+		de.length > 0 && en.length > 0 && kind === "valid_votes_summed",
+		"Could not extract READER_NOTE_VALID_DERIVED_FROM_OPTIONS from prepare.py",
+	);
+	return { kind, de, en };
 }
 
 test("formatBytes formats byte sizes in German and English without arithmetic", () => {
@@ -223,6 +227,7 @@ test("extractElectionNotes and hasSummedValidVotes match prepare.py READER_NOTE_
 		notes: [
 			realValidDerivedNote,
 			{
+				kind: "reading",
 				de: "Die Sitze gelten für den gesamten Kreistag, nicht nur für diese Gemeinde.",
 				en: "Seats are for the whole county council, not just this municipality.",
 			},

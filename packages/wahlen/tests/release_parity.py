@@ -513,7 +513,9 @@ def assert_council_and_notes_api_matches_csv(release_dir: Path, *, ars: str) -> 
 
     for slug, erow in elecs_by_slug.items():
         ed = json.loads((api_base / "elections" / f"{slug}.json").read_text(encoding="utf-8"))
-        assert ed.get("notes", []) == enotes_by_slug.get(slug, [])
+        assert [{"de": n["de"], "en": n["en"]} for n in ed.get("notes", [])] == enotes_by_slug.get(
+            slug, []
+        )
         assert ed["references_reason"] == _bilingual(
             erow["references_reason_de"], erow["references_reason_en"]
         )

@@ -296,8 +296,8 @@ def test_state_move_before_ballot_change_emits_consistent_break_across_election_
     assert s94["options"][0]["comparison"]["reason"] == split_reason
     assert s94["findings"]["change_state"] == "not_compared"
     assert s94["findings"]["change_reason"] == split_reason
-    assert split_reason in e94["notes"]
-    assert split_reason in e90["notes"]
+    assert {**split_reason, "kind": "reading"} in e94["notes"]
+    assert {**split_reason, "kind": "reading"} in e90["notes"]
 
     # getPlace must agree with getHistory and getElection.
     place = get_place(data, BORDER_TO_01_AREA.ars, "mitte")
@@ -330,8 +330,8 @@ def test_two_vote_to_single_vote_shift_without_rule_emits_true_break_sentence() 
 
     e94 = get_election(data, STATE_03_AREA.ars, "landtagswahl-1994")
     e98 = get_election(data, STATE_03_AREA.ars, "landtagswahl-1998")
-    assert note in e94["notes"]
-    assert note in e98["notes"]
+    assert {**note, "kind": "reading"} in e94["notes"]
+    assert {**note, "kind": "reading"} in e98["notes"]
     assert e98["result"][0]["options"][0]["comparison"]["with"] is None
     assert e98["result"][0]["options"][0]["comparison"]["reason"] == note
     assert e98["result"][0]["findings"]["change_reason"] == note
@@ -393,7 +393,7 @@ def _assert_three_answers_agree_on_break(
     assert reason is not None
     assert str(expected_from_year) in reason["de"] and str(expected_to_year) in reason["de"]
     assert str(expected_from_year) in reason["en"] and str(expected_to_year) in reason["en"]
-    assert reason in el["notes"]
+    assert {**reason, "kind": "reading"} in el["notes"]
 
     hist = get_history(data, area_ars, "state")
     assert reason in hist["notes"]
@@ -542,8 +542,8 @@ def test_repeated_joined_ballot_changes_emit_one_chronological_note_per_change()
 
     e90 = get_election(data, a01, "landtagswahl-1990")
     e02 = get_election(data, a01, "landtagswahl-2002")
-    assert e90["notes"] == [n1]
-    assert e02["notes"] == [n3]
+    assert e90["notes"] == [{**n1, "kind": "reading"}]
+    assert e02["notes"] == [{**n3, "kind": "reading"}]
     for slug in (
         "landtagswahl-1990",
         "landtagswahl-1994",

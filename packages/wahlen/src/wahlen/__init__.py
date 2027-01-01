@@ -64,7 +64,15 @@ from wahlen.load import (
     load_election_files,
     load_election_input,
 )
-from wahlen.model import AreaKeyNotFoundError, SeatGroupRow, SeatsRow, compute_majority
+from wahlen.model import (
+    ELECTION_NOTE_KINDS,
+    AreaKeyNotFoundError,
+    ElectionNote,
+    ElectionNoteKind,
+    SeatGroupRow,
+    SeatsRow,
+    compute_majority,
+)
 from wahlen.parties import (
     PartyAlliance,
     PartyIdentity,
@@ -134,6 +142,7 @@ from wahlen.votes import (
 
 __all__ = [
     "DEFAULT_SPEC_PATH",
+    "ELECTION_NOTE_KINDS",
     "ONE_VOTE_MATTERS_VALID_LIMIT",
     "AcceptedCheck",
     "AreaKeyNotFoundError",
@@ -152,6 +161,8 @@ __all__ = [
     "DirectVotesConfig",
     "EarlierCouncil",
     "ElectionLoadResult",
+    "ElectionNote",
+    "ElectionNoteKind",
     "ElectionPlaceResolution",
     "ElsewhereLink",
     "OfficialExpectedTotal",

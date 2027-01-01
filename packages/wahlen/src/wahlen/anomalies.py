@@ -30,7 +30,7 @@ from wahlen._anomaly_texts import (
     REASON_OTHER_MUNICIPALITY_POSTAL,
     REASON_POSTAL_IN_BALLOT_BOX,
 )
-from wahlen.model import BilingualText, NoteRow, UnitRow
+from wahlen.model import BilingualText, ElectionNote, NoteRow, UnitRow
 from wahlen.places import canonical_unit_number
 
 # Informational note codes emitted by packages/election_files that do not
@@ -252,9 +252,9 @@ class ElectionAnomalies:
             return REASON_INTRA_MUNICIPALITY_POSTAL_OVERFLOW
         return None
 
-    def reader_notes(self) -> tuple[BilingualText, ...]:
+    def reader_notes(self) -> tuple[ElectionNote, ...]:
         """Return bilingual reader-facing notes required by active anomalies."""
-        notes: list[BilingualText] = []
+        notes: list[ElectionNote] = []
         if self.has_postal_exceeds_cards:
             notes.append(READER_NOTE_POSTAL_EXCEEDS_CARDS)
         if self.has_unlinked_postal:

@@ -87,10 +87,12 @@ before(async () => {
 	eu24.units = [];
 	eu24.notes = [
 		{
+			kind: "provenance",
 			de: "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2024 liegen das Urnenergebnis (Tabelle 6) und Tabelle 7 vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.",
 			en: "Statistical report B VII 5/5 for the 2024 European election provides Table 6 and Table 7; per-district figures are not on file.",
 		},
 		{
+			kind: "reading",
 			de: "Bis 1996 hatte man eine Stimme, seit 2000 zwei. Verglichen wird mit der Zweitstimme.",
 			en: "Until 1996 voters had one vote, since 2000 two. Comparisons are made against the second vote.",
 		},

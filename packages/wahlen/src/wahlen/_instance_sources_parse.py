@@ -25,11 +25,12 @@ from wahlen._sources_parse import (
     ElectionDecl,
     ElectionSourceDecl,
     parse_bilingual_text,
+    parse_election_note,
     parse_election_table,
     parse_source_table,
     parse_votes_per_voter,
 )
-from wahlen.model import BilingualText, SourceRole
+from wahlen.model import BilingualText, ElectionNote, SourceRole
 
 _INSTANCE_TOP_KEYS = frozenset({"election", "addition", "source_addition", "without", "licence"})
 _ADDITION_ALLOWED_KEYS = frozenset(
@@ -51,7 +52,7 @@ class ElectionAddition:
     path: Path
     prefix: str
     title: BilingualText | None = None
-    note: BilingualText | None = None
+    note: ElectionNote | None = None
     votes_per_voter: int | None = None
     votes_per_voter_source: str | None = None
     sources: tuple[ElectionSourceDecl, ...] = ()
@@ -65,7 +66,7 @@ class SourceAddition:
     path: Path
     prefix: str
     transcription: str | None = None
-    note: BilingualText | None = None
+    note: ElectionNote | None = None
     role: SourceRole | None = None
     area_name: str | None = None
     area_key: str | None = None
@@ -156,7 +157,7 @@ def parse_instance_sources_file(path: Path) -> ParsedInstanceSources:
             else None
         )
         note = (
-            parse_bilingual_text(a_raw["note"], path, f"{prefix}.note")
+            parse_election_note(a_raw["note"], path, f"{prefix}.note", default_kind="reading")
             if "note" in a_raw and a_raw["note"] is not None
             else None
         )
@@ -241,7 +242,7 @@ def parse_instance_sources_file(path: Path) -> ParsedInstanceSources:
             sa_raw, "transcription", path, f"{prefix}.transcription"
         )
         note = (
-            parse_bilingual_text(sa_raw["note"], path, f"{prefix}.note")
+            parse_election_note(sa_raw["note"], path, f"{prefix}.note", default_kind="provenance")
             if "note" in sa_raw and sa_raw["note"] is not None
             else None
         )

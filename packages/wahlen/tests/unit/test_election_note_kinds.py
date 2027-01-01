@@ -80,15 +80,15 @@ note = {{ de = "Quellhinweis.", en = "Source note.", kind = "provenance" }}
     )
     decls = parse_catalogue_elections_file(cat_path)
     assert decls[0].note is not None
-    assert decls[0].note.kind == "reading"  # type: ignore[attr-defined]
+    assert decls[0].note.kind == "reading"
     assert decls[0].sources[0].meta.note is not None
-    assert decls[0].sources[0].meta.note.kind == "provenance"  # type: ignore[attr-defined]
+    assert decls[0].sources[0].meta.note.kind == "provenance"
     assert decls[0].sources[0].meta.to_dict()["note"] == {
         "de": "Quellhinweis.",
         "en": "Source note.",
     }
     assert decls[1].note is not None
-    assert decls[1].note.kind == "provenance"  # type: ignore[attr-defined]
+    assert decls[1].note.kind == "provenance"
 
     # 2. [[addition]] and [[source_addition]] accept optional kind with defaults.
     inst_path = tmp_path / "sources.toml"
@@ -110,11 +110,11 @@ note = { de = "Kopie geprüft.", en = "Copy checked." }
     )
     parsed = parse_instance_sources_file(inst_path)
     assert parsed.additions[0].note is not None
-    assert parsed.additions[0].note.kind == "provenance"  # type: ignore[attr-defined]
+    assert parsed.additions[0].note.kind == "provenance"
     assert parsed.additions[1].note is not None
-    assert parsed.additions[1].note.kind == "reading"  # type: ignore[attr-defined]
+    assert parsed.additions[1].note.kind == "reading"
     assert parsed.source_additions[0].note is not None
-    assert parsed.source_additions[0].note.kind == "provenance"  # type: ignore[attr-defined]
+    assert parsed.source_additions[0].note.kind == "provenance"
 
     # 3. Unknown kind is refused with file and field in every TOML note position.
     bad_cases = [
@@ -258,4 +258,98 @@ def test_code_written_election_notes_carry_expected_kinds() -> None:
     )
     mixed_notes = mixed.reader_notes()
     mixed_note = next(n for n in mixed_notes if "Wahlart" in n.de)
-    assert mixed_note.kind == "provenance"  # type: ignore[attr-defined]
+    assert mixed_note.kind == "provenance"
+
+
+def test_db_readback_preserves_declared_provenance_note_kind(
+    invented_municipality: object,
+    tmp_path: Path,
+) -> None:
+    """Release DB read-back preserves an election note's declared ``kind`` into frozen api/."""
+    import importlib.util
+    import json
+    import sys
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    from malenter.instance import load_instance
+    from wahlen.instance import load_elections_instance
+    from wahlen.load import load_election_input
+    from wahlen.release import release
+
+    bundle: object = invented_municipality
+    # Load FakeWahlenReleaseConn without polluting sys.path.
+    fake_path = Path(__file__).resolve().parents[1] / "fake_wahlen_release_db.py"
+    spec = importlib.util.spec_from_file_location("_wahlen_fake_release_db_note_kind", fake_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+
+    instance_dir: Path = getattr(bundle, "instance_dir")  # noqa: B009
+    catalogue_dir: Path = getattr(bundle, "catalogue_dir")  # noqa: B009
+    council: ElectionInput = getattr(bundle, "council")  # noqa: B009
+    publisher_source = getattr(bundle, "publisher_source")  # noqa: B009
+
+    sources_toml = instance_dir / "elections" / "sources.toml"
+    raw = sources_toml.read_text(encoding="utf-8")
+    marker = f'slug = "{council.slug}"'
+    idx = raw.index(marker)
+    block_start = raw.rindex("[[election]]", 0, idx)
+    grw_block = raw[block_start:]
+    note_line = (
+        'note = { de = "Aus dem gedruckten Bericht gelesen.", '
+        'en = "Read from the printed report.", kind = "provenance" }\n'
+    )
+    first_src = grw_block.index("[[election.source]]")
+    grw_block = grw_block[:first_src] + note_line + grw_block[first_src:]
+    sources_toml.write_text(grw_block, encoding="utf-8")
+
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
+    decl = cfg.elections[0]
+    assert decl.note is not None and decl.note.kind == "provenance"
+    src_decl = decl.sources[0]
+
+    conn = mod.FakeWahlenReleaseConn()
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+    grw_input = replace(council, reader_notes=(decl.note,), sources=(src_decl.meta,))
+    res = load_election_input(
+        conn,
+        grw_input,
+        cfg=cfg,
+        publisher_source=publisher_source,
+        source_decl=src_decl,
+        filename="grw21.xlsx",
+        sha256=src_decl.meta.sha256,
+        file_bytes=2048,
+        fetched_at="2026-12-25",
+    )
+    assert res.action == "inserted"
+
+    out_dir = tmp_path / "release_out"
+    rel = release(
+        conn,
+        load_instance(instance_dir),
+        out_dir=out_dir,
+        released_by="Test",
+        released_at=datetime(2026, 12, 25, 12, 0, tzinfo=UTC),
+        catalogue_dir=catalogue_dir,
+    )
+    assert rel.out_dir is not None
+    detail_path = (
+        rel.out_dir
+        / "api"
+        / "v1"
+        / "elections"
+        / cfg.area.ars
+        / "elections"
+        / f"{council.slug}.json"
+    )
+    detail = json.loads(detail_path.read_text(encoding="utf-8"))
+    assert detail["notes"] == [
+        {
+            "kind": "provenance",
+            "de": "Aus dem gedruckten Bericht gelesen.",
+            "en": "Read from the printed report.",
+        }
+    ]

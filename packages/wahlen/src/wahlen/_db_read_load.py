@@ -20,6 +20,7 @@ from wahlen.model import (
     BilingualText,
     ContestRow,
     ElectionInput,
+    ElectionNote,
     NoteRow,
     OptionRow,
     OptionSeatRow,
@@ -58,7 +59,7 @@ def read_single_load(
     election_date: Any,
     round_no: int,
     title: BilingualText,
-    reader_notes: tuple[BilingualText, ...],
+    reader_notes: tuple[ElectionNote, ...],
 ) -> tuple[ElectionInput, SourceMeta]:
     """Reconstruct one ``wahlen.load`` row and its full graph into ``(ElectionInput, SourceMeta)``."""
     load_row = cur.execute(
@@ -376,7 +377,7 @@ def read_load_as_election_input(cur: psycopg.Cursor[Any], *, load_id: int) -> El
         raise ValueError(f"wahlen.load id={load_id} not found")
     title = BilingualText(de=str(row[4]), en=str(row[5]))
     reader_notes = (
-        (BilingualText(de=str(row[6]), en=str(row[7])),)
+        (ElectionNote(de=str(row[6]), en=str(row[7]), kind="reading"),)
         if row[6] is not None and row[7] is not None
         else ()
     )

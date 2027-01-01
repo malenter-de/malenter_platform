@@ -272,6 +272,7 @@ export async function loadEnrichedFixtureInputs() {
 	const btw25 = structuredClone(rich.detailsBySlug.get("bundestagswahl-2025"));
 	btw25.notes = [
 		{
+			kind: "valid_votes_summed",
 			de: "Gültige Stimmen sind die Summe der ausgezählten Wahlvorschläge.",
 			en: "Valid votes are the sum of the reported options.",
 		},

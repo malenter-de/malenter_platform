@@ -217,7 +217,7 @@ def test_other_state_without_continuation_rule_breaks_instead_of_joining_silentl
     assert "not compared" in hist["notes"][0]["en"]
 
     a94 = get_election(data, OTHER_STATE_AREA.ars, "landtagswahl-1994")
-    assert hist["notes"][0] in a94["notes"]
+    assert {**hist["notes"][0], "kind": "reading"} in a94["notes"]
 
     a98 = get_election(data, OTHER_STATE_AREA.ars, "landtagswahl-1998")
     sec98 = next(c for c in a98["result"] if c["kind"] == "second_vote")
@@ -225,7 +225,7 @@ def test_other_state_without_continuation_rule_breaks_instead_of_joining_silentl
     assert sec98["options"][0]["comparison"]["reason"] == hist["notes"][0]
     assert sec98["findings"]["change_state"] == "not_compared"
     assert sec98["findings"]["change_reason"] == hist["notes"][0]
-    assert hist["notes"][0] in a98["notes"]
+    assert {**hist["notes"][0], "kind": "reading"} in a98["notes"]
 
     place = get_place(data, OTHER_STATE_AREA.ars, "mitte")
     st_kind = next(k for k in place["kinds"] if k["kind"] == "state")

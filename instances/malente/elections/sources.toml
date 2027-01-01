@@ -83,15 +83,15 @@ role = "primary"
 
 [[addition]]
 slug = "landtagswahl-1954"
-note = { de = "Aus dem gedruckten Sonderdienst zur Landtagswahl 1954 liegt nur das Gemeindeergebnis vor; der Bericht nennt weder Wahlbezirke noch eine Angabe zur Briefwahl.", en = "The printed 1954 state election report provides the municipality total only; it states neither polling districts nor whether postal votes were included." }
+note = { de = "Aus dem gedruckten Sonderdienst zur Landtagswahl 1954 liegt nur das Gemeindeergebnis vor; der Bericht nennt weder Wahlbezirke noch eine Angabe zur Briefwahl.", en = "The printed 1954 state election report provides the municipality total only; it states neither polling districts nor whether postal votes were included.", kind = "provenance" }
 
 [[addition]]
 slug = "bundestagswahl-1972"
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1972 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1972 federal election provides the municipality total without postal votes only; per-district figures are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1972 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1972 federal election provides the municipality total without postal votes only; per-district figures are not on file.", kind = "provenance" }
 
 [[addition]]
 slug = "gemeindewahl-1974"
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1974 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1974 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1974 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1974 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-1974"
@@ -100,11 +100,11 @@ note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl
 
 [[addition]]
 slug = "bundestagswahl-1976"
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1976 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1976 federal election provides the municipality total without postal votes only; per-district figures are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1976 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1976 federal election provides the municipality total without postal votes only; per-district figures are not on file.", kind = "provenance" }
 
 [[addition]]
 slug = "gemeindewahl-1978"
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1978 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1978 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1978 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1978 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-1978"
@@ -113,15 +113,15 @@ note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl
 
 [[addition]]
 slug = "landtagswahl-1979"
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1979 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1979 state election statistical report provides the municipality total without postal votes only; per-district figures are not published." }
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1979 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1979 state election statistical report provides the municipality total without postal votes only; per-district figures are not published.", kind = "provenance" }
 
 [[addition]]
 slug = "bundestagswahl-1980"
-note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1980 file of Die Bundeswahlleiterin provides the municipality total only (ballot box and postal votes reported separately); polling-district and place figures are not published. No second official file is available for cross-checking this election." }
+note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1980 file of Die Bundeswahlleiterin provides the municipality total only (ballot box and postal votes reported separately); polling-district and place figures are not published. No second official file is available for cross-checking this election.", kind = "provenance" }
 
 [[addition]]
 slug = "gemeindewahl-1982"
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1982 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1982 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1982 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1982 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-1982"
@@ -130,19 +130,19 @@ note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl
 
 [[addition]]
 slug = "bundestagswahl-1983"
-note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election.", kind = "provenance" }
 
 [[addition]]
 slug = "landtagswahl-1983"
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1983 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1983 state election statistical report provides the municipality total without postal votes only; per-district figures are not published." }
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1983 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1983 state election statistical report provides the municipality total without postal votes only; per-district figures are not published.", kind = "provenance" }
 
 [[addition]]
 slug = "europawahl-1984"
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1984 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1984 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1984 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1984 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file.", kind = "provenance" }
 
 [[addition]]
 slug = "gemeindewahl-1986"
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1986 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1986 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1986 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1986 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-1986"
@@ -151,23 +151,23 @@ note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl
 
 [[addition]]
 slug = "bundestagswahl-1987"
-note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1987 enthält nur Zweitstimmen; Erststimmen sind darin nicht enthalten. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1987 polling-district file of Die Bundeswahlleiterin contains second votes only; first votes are not included. No second official file is available for cross-checking this election." }
+note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1987 enthält nur Zweitstimmen; Erststimmen sind darin nicht enthalten. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1987 polling-district file of Die Bundeswahlleiterin contains second votes only; first votes are not included. No second official file is available for cross-checking this election.", kind = "provenance" }
 
 [[addition]]
 slug = "landtagswahl-1987"
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1987 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1987 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1987 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1987 state election statistical report provides the municipality total including postal votes only; per-district figures are not published.", kind = "provenance" }
 
 [[addition]]
 slug = "landtagswahl-1988"
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1988 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1988 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1988 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1988 state election statistical report provides the municipality total including postal votes only; per-district figures are not published.", kind = "provenance" }
 
 [[addition]]
 slug = "europawahl-1989"
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1989 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1989 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1989 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1989 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file.", kind = "provenance" }
 
 [[addition]]
 slug = "gemeindewahl-1990"
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1990 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1990 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1990 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1990 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-1990"
@@ -176,15 +176,15 @@ note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl
 
 [[addition]]
 slug = "bundestagswahl-1990"
-note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken. Die Wahlbezirksnummern der Zweitstimmen folgen einer abweichenden Reihenfolge und sind noch keinem Ort zugeordnet. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district. Second-vote polling districts use a different numbering order and are not yet mapped to places. No second official file is available for cross-checking this election." }
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken. Die Wahlbezirksnummern der Zweitstimmen folgen einer abweichenden Reihenfolge und sind noch keinem Ort zugeordnet. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district. Second-vote polling districts use a different numbering order and are not yet mapped to places. No second official file is available for cross-checking this election.", kind = "provenance" }
 
 [[addition]]
 slug = "landtagswahl-1992"
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1992 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1992 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1992 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1992 state election statistical report provides the municipality total including postal votes only; per-district figures are not published.", kind = "provenance" }
 
 [[addition]]
 slug = "gemeindewahl-1994"
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1994 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1994 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1994 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1994 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-1994"
@@ -193,15 +193,15 @@ note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl
 
 [[addition]]
 slug = "europawahl-1994"
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1994 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1994 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1994 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1994 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file.", kind = "provenance" }
 
 [[addition]]
 slug = "bundestagswahl-1994"
-note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election.", kind = "provenance" }
 
 [[addition]]
 slug = "gemeindewahl-1998"
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1998 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1998 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1998 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1998 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-1998"
@@ -210,11 +210,11 @@ note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl
 
 [[addition]]
 slug = "bundestagswahl-1998"
-note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election.", kind = "provenance" }
 
 [[addition]]
 slug = "europawahl-1999"
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1999 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1999 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1999 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1999 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-2003"
@@ -223,7 +223,7 @@ note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl
 
 [[addition]]
 slug = "europawahl-2004"
-note = { de = "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2004 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Statistical report B VII 5/5 for the 2004 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+note = { de = "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2004 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Statistical report B VII 5/5 for the 2004 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file.", kind = "provenance" }
 
 [[addition]]
 slug = "kreiswahl-2008"

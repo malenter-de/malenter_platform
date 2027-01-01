@@ -163,6 +163,7 @@ test("Findings 2 & 4 (round 3): place with basis='all' and withheld turnout rend
 		const grwPath = path.join(apiCopy, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
 		const grw = JSON.parse(await readFile(grwPath, "utf8"));
 		const overflowNote = {
+			kind: "reading",
 			de: "Mindestens ein Wahlbezirk weist mehr Briefwahlstimmen als eigene Wahlscheine aus, während die Wahlscheine der gesamten Gemeinde alle Briefwahlstimmen abdecken. Das Gemeindeergebnis und alle Orte umfassen die Briefwahlstimmen; für den betroffenen Ort wird die Wahlbeteiligung wegen der höheren Zahl an Briefwahlstimmen nicht berechnet, die Stimmenanteile und Vergleiche bleiben ausgewiesen.",
 			en: "At least one polling district records more postal votes than its own polling cards, while the municipality's total polling cards cover all postal votes. The municipality result and all places include postal votes; turnout is withheld for the affected place because postal votes exceed its own polling cards, while vote shares and comparisons remain shown.",
 		};

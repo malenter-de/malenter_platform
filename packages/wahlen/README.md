@@ -76,10 +76,11 @@ Every municipality instance declares only what is its own under
   - `[[election]]` — one table per election owned solely by the instance
     (slug must not collide with the catalogue):
     - `slug`, `kind`, `date` (`YYYY-MM-DD`), `round` (`1` or `2`, default `1`),
-      `title = { de = "...", en = "..." }`, optional `note`, `votes_per_voter`
+      `title = { de = "...", en = "..." }`, optional `note = { de = "...", en = "...", kind = "reading" | "valid_votes_summed" | "provenance" }`
+      (`kind` optional, defaults to `"reading"`; unknown values are refused with file and field), `votes_per_voter`
       and `votes_per_voter_source`, plus `[[election.source]]`.
   - `[[addition]]` — add instance-owned fields or local files to a catalogue
-    election by `slug`: optional `title`, `note`, `votes_per_voter`,
+    election by `slug`: optional `title`, `note` (same optional `kind`, default `"reading"`), `votes_per_voter`,
     `votes_per_voter_source`, and `[[addition.source]]`. Changing shared
     election identity (`kind`, `date`, `round`) is refused.
     A new source here or under `[[election]]` may name a file the catalogue
@@ -127,7 +128,8 @@ Every municipality instance declares only what is its own under
       `retrieved_on` (`YYYY-MM-DD`), optional `licence`, `channel`
       (`"official"`, `"archived"`, `"mirror"`, `"transcribed"`), `role`
       (`"primary"`, `"second_source"`, or `"reference"`), and optional bilingual
-      `note = { de = "...", en = "..." }` (provenance note serialized to
+      `note = { de = "...", en = "..." }` (optional `kind`, defaults to `"provenance"`,
+      unknown values refused with file and field; provenance note serialized to
       OpenAPI `Source.note`, e.g. why a kept copy or transcription is used and
       which official figure it agrees with). A `role = "reference"` source
       supplies the reference area when the primary carries none for that area,

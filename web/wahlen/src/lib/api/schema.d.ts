@@ -211,6 +211,17 @@ export interface components {
 			de: string;
 			en: string;
 		};
+		/**
+		 * @description What a reader-facing election note is about: `reading` (changes how the figures are read), `valid_votes_summed` (valid votes were added up from the reported options), or `provenance` (where the figures come from: printed report, second file, coverage).
+		 * @enum {string}
+		 */
+		ElectionNoteKind: "reading" | "valid_votes_summed" | "provenance";
+		/** @description One reader-facing election note in both languages with its machine-readable kind. */
+		ElectionNote: {
+			kind: components["schemas"]["ElectionNoteKind"];
+			de: string;
+			en: string;
+		};
 		Release: {
 			label: string;
 			/** Format: date-time */
@@ -811,8 +822,8 @@ export interface components {
 			/** @description Postal districts included. */
 			units: components["schemas"]["UnitResult"][];
 			seats: components["schemas"]["Seats"] | null;
-			/** @description Optional reader-facing notes in both languages explaining scope, statutory rules (such as votes per voter), ballot-structure changes (joined continuations or unjoined breaks) or source caveats that affect how figures are read. Omitted when empty. */
-			notes?: components["schemas"]["Text"][];
+			/** @description Optional reader-facing notes in both languages, each tagged with its `kind` (`reading`, `valid_votes_summed`, or `provenance`), explaining scope, statutory rules (such as votes per voter), ballot-structure changes, summed valid votes, or printed-report and source-file coverage. Omitted when empty. */
+			notes?: components["schemas"]["ElectionNote"][];
 			checks: {
 				name: string;
 				/** @description True when passed (including partial comparisons with status 'partial'), false when failed (accepted), or null when not compared (with status 'not_compared'). */

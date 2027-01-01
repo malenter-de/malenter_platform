@@ -258,17 +258,21 @@ test("populated release archive stages open files (top 3 unfolded, rest folded) 
 		// Inject reader-facing notes using the real prepare.py READER_NOTE_VALID_DERIVED_FROM_OPTIONS prose (L4).
 		const preparePy = await readFile(path.resolve(pkgRoot, "../../packages/wahlen/src/wahlen/prepare.py"), "utf8");
 		const noteBlock =
-			preparePy.match(/READER_NOTE_VALID_DERIVED_FROM_OPTIONS\s*=\s*BilingualText\(([\s\S]*?)\)/)?.[1] ?? "";
+			preparePy.match(/READER_NOTE_VALID_DERIVED_FROM_OPTIONS\s*=\s*ElectionNote\(([\s\S]*?)\)/)?.[1] ?? "";
 		const realValidNote = {
+			kind: noteBlock.match(/kind="([^"]+)"/)?.[1] ?? "",
 			de: noteBlock.match(/de="([^"]+)"/)?.[1] ?? "",
 			en: noteBlock.match(/en="([^"]+)"/)?.[1] ?? "",
 		};
-		assert.ok(realValidNote.de.length > 0 && realValidNote.en.length > 0);
+		assert.ok(
+			realValidNote.de.length > 0 && realValidNote.en.length > 0 && realValidNote.kind === "valid_votes_summed",
+		);
 		const electionJsonPath = path.join(apiDir, "v1/elections/039990001001/elections/gemeindewahl-2023.json");
 		const electionDetail = JSON.parse(await readFile(electionJsonPath, "utf8"));
 		electionDetail.notes = [
 			realValidNote,
 			{
+				kind: "reading",
 				de: "Die Sitze gelten für den gesamten Kreistag, nicht nur für Erlenhagen.",
 				en: "Seats are for the whole county council, not just Erlenhagen.",
 			},

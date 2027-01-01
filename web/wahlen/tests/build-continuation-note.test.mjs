@@ -58,9 +58,9 @@ test("Review 1 Finding 1: single-to-two-vote continuation note renders on histor
 				for (const pf of el.places_findings ?? []) {
 					pf.contest = "single";
 				}
-				el.notes = [CONTINUATION_NOTE];
+				el.notes = [{ ...CONTINUATION_NOTE, kind: "reading" }];
 			} else if (idx === 1) {
-				el.notes = [CONTINUATION_NOTE];
+				el.notes = [{ ...CONTINUATION_NOTE, kind: "reading" }];
 			}
 			await writeFile(path.join(baseDir, `elections/${newSlug}.json`), JSON.stringify(el), "utf8");
 			cat.elections.push(el.election);

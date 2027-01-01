@@ -324,14 +324,17 @@ test("partitionElectionNotes moves printed-report provenance into fold and keeps
 	const detail = {
 		notes: [
 			{
+				kind: "provenance",
 				de: "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2004 liegen das Urnenergebnis (Tabelle 6) sowie Tabelle 7 vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.",
 				en: "Statistical report B VII 5/5 for the 2004 European election provides Table 6 and Table 7; per-district figures are not on file.",
 			},
 			{
+				kind: "reading",
 				de: "Bis 1996 hatte man eine Stimme, seit 2000 zwei. Verglichen wird mit der Zweitstimme.",
 				en: "Until 1996 voters had one vote, since 2000 two. Comparisons are made against the second vote.",
 			},
 			{
+				kind: "reading",
 				de: "Dieses Ergebnis zeigt den Anteil der Gemeinde Erlenhagen an der Wahl zum Kreistag. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.",
 				en: "This result shows Erlenhagen's share of the county council election. County council seats are decided across the whole county and are not shown here.",
 			},
@@ -350,6 +353,7 @@ test("partitionElectionNotes (M1): DE and EN always place every note in the same
 			name: "1954 Sonderdienst / printed report",
 			expected: "provenance",
 			note: {
+				kind: "provenance",
 				de: "Aus dem gedruckten Sonderdienst zur Landtagswahl 1954 liegt nur das Gemeindeergebnis vor; der Bericht nennt weder Wahlbezirke noch eine Angabe zur Briefwahl.",
 				en: "The printed 1954 state election report provides the municipality total only; it states neither polling districts nor whether postal votes were included.",
 			},
@@ -358,6 +362,7 @@ test("partitionElectionNotes (M1): DE and EN always place every note in the same
 			name: "1996 postal votes inside polling districts",
 			expected: "reading",
 			note: {
+				kind: "reading",
 				de: "Die Briefwahlstimmen sind in den einzelnen Wahlbezirken mitgezählt.",
 				en: "Postal votes are included inside each polling district.",
 			},
@@ -366,6 +371,7 @@ test("partitionElectionNotes (M1): DE and EN always place every note in the same
 			name: "withheld turnout/comparisons caveat",
 			expected: "reading",
 			note: {
+				kind: "reading",
 				de: "Bei mindestens einem Wahlbezirk gibt die amtliche Quelldatei nicht an, ob Briefwahlstimmen enthalten sind. Wahlbeteiligung, ein gesondertes Urnenergebnis und Vergleiche mit anderen Wahlen werden daher nicht ausgewiesen.",
 				en: "For at least one polling district the official source file does not state whether postal votes are included. Overall turnout, a separate ballot-box result, and comparisons with other elections are therefore withheld.",
 			},
@@ -374,6 +380,7 @@ test("partitionElectionNotes (M1): DE and EN always place every note in the same
 			name: "Bundeswahlleiterin source file coverage",
 			expected: "provenance",
 			note: {
+				kind: "provenance",
 				de: "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.",
 				en: "The 1980 file of Die Bundeswahlleiterin provides the municipality total only; polling-district figures are not published. No second official file is available for cross-checking this election.",
 			},
@@ -382,6 +389,7 @@ test("partitionElectionNotes (M1): DE and EN always place every note in the same
 			name: "municipal seats-only printed report",
 			expected: "provenance",
 			note: {
+				kind: "provenance",
 				de: "Der gedruckte Statistische Bericht zur Kommunalwahl 1986 weist nur die Sitzverteilung aus; amtliche Stimmenzahlen sind in diesem Statistischen Bericht nicht ausgewiesen.",
 				en: "The printed 1986 municipal election statistical report publishes council seats only; vote counts are not printed in this statistical report.",
 			},
@@ -479,7 +487,7 @@ test("every findings copy key has a dot-access outside comments, and no dead bar
 });
 
 test("quietElectionNotes keeps one sentence in sight and folds the rest", () => {
-	const note = (de, en = de) => ({ de, en });
+	const note = (de, en = de, kind = "reading") => ({ kind, de, en });
 	const quiet = (notes, basisVisible = false) =>
 		quietElectionNotes(partitionElectionNotes({ notes }, "de"), basisVisible);
 
@@ -506,7 +514,7 @@ test("quietElectionNotes keeps one sentence in sight and folds the rest", () => 
 test("a missing publication that changes the reading is no provenance", () => {
 	const text =
 		"Die Briefwahlergebnisse dieser Wahl sind nicht veröffentlicht; alle Anteile gelten nur für das Wahllokal.";
-	const { readingNotes } = partitionElectionNotes({ notes: [{ de: text, en: text }] }, "de");
+	const { readingNotes } = partitionElectionNotes({ notes: [{ kind: "reading", de: text, en: text }] }, "de");
 	assert.equal(readingNotes.length, 1);
 });
 

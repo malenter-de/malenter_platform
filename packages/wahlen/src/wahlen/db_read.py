@@ -26,7 +26,14 @@ from wahlen.answers import prepare_wahlen_data
 from wahlen.checks import CheckStatus
 from wahlen.freeze import freeze_prepared_data
 from wahlen.instance import load_elections_instance
-from wahlen.model import BilingualText, ElectionInput, ReleaseMeta, SourceMeta
+from wahlen.model import (
+    BilingualText,
+    ElectionInput,
+    ElectionNote,
+    ElectionNoteKind,
+    ReleaseMeta,
+    SourceMeta,
+)
 
 
 @dataclass(frozen=True)
@@ -77,7 +84,8 @@ def read_election_inputs_from_db(
     election_slugs: Sequence[str] | None = None,
     source_order: Mapping[str, Sequence[str]] | None = None,
     source_filenames: Mapping[str, str] | None = None,
-    source_notes: Mapping[str, BilingualText] | None = None,
+    source_notes: Mapping[str, ElectionNote | BilingualText] | None = None,
+    election_note_kinds: Mapping[str, ElectionNoteKind] | None = None,
 ) -> tuple[ElectionInput, ...]:
     """Read every current primary election (with current second sources) for ``ars``."""
     with connection.cursor() as cur:
@@ -129,8 +137,13 @@ def read_election_inputs_from_db(
             el_date = erow[3]
             round_no = int(erow[4])
             title = BilingualText(de=str(erow[5]), en=str(erow[6]))
+            note_kind: ElectionNoteKind = (
+                election_note_kinds.get(slug, "reading")
+                if election_note_kinds is not None
+                else "reading"
+            )
             reader_notes = (
-                (BilingualText(de=str(erow[7]), en=str(erow[8])),)
+                (ElectionNote(de=str(erow[7]), en=str(erow[8]), kind=note_kind),)
                 if erow[7] is not None and erow[8] is not None
                 else ()
             )
@@ -299,6 +312,7 @@ def freeze_from_db(
     declared_notes = {
         s.meta.id: s.meta.note for d in cfg.elections for s in d.sources if s.meta.note is not None
     }
+    declared_note_kinds = {d.slug: d.note.kind for d in cfg.elections if d.note is not None}
     inputs = read_election_inputs_from_db(
         connection,
         ars=cfg.area.ars,
@@ -306,6 +320,7 @@ def freeze_from_db(
         source_order=declared_order,
         source_filenames=declared_filenames,
         source_notes=declared_notes,
+        election_note_kinds=declared_note_kinds,
     )
     if not inputs:
         raise ValueError(f"No loaded primary elections found in database for ARS {cfg.area.ars!r}")

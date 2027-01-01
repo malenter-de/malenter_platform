@@ -72,7 +72,7 @@ from wahlen.checks import CheckFailureError
 from wahlen.db_read import read_election_inputs_from_db
 from wahlen.freeze import DEFAULT_SPEC_PATH, build_frozen_answers
 from wahlen.instance import ElectionsInstanceConfig, load_elections_instance
-from wahlen.model import BilingualText, ReleaseMeta
+from wahlen.model import BilingualText, ElectionNote, ElectionNoteKind, ReleaseMeta
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError
 
@@ -158,7 +158,8 @@ class _WahlenPreState:
     declared_place_slugs: list[str]
     declared_source_keys: list[str]
     declared_order: dict[str, tuple[str, ...]]
-    source_notes: dict[str, BilingualText]
+    source_notes: dict[str, ElectionNote | BilingualText]
+    election_note_kinds: dict[str, ElectionNoteKind]
     validator: ContractValidator
     unit_keys: dict[int, str] = field(default_factory=dict)
     answers: tuple[tuple[str, str, Mapping[str, Any]], ...] = ()
@@ -190,6 +191,7 @@ def _build_release_spec(
             for s in d.sources
             if s.meta.note is not None
         }
+        election_note_kinds = {d.slug: d.note.kind for d in cfg.elections if d.note is not None}
         pre = _WahlenPreState(
             cfg=cfg,
             declared_slugs=slugs,
@@ -197,6 +199,7 @@ def _build_release_spec(
             declared_source_keys=source_keys,
             declared_order=order_map,
             source_notes=source_notes,
+            election_note_kinds=election_note_kinds,
             validator=validator,
         )
         state_box.clear()
@@ -273,6 +276,7 @@ def _build_release_spec(
             source_order=pre_state.declared_order,
             source_filenames=declared_filenames,
             source_notes=pre_state.source_notes,
+            election_note_kinds=pre_state.election_note_kinds,
         )
         if not inputs:
             raise ReleaseError(f"No loaded primary elections found in database for ARS {ars!r}.")

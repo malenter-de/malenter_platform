@@ -376,9 +376,9 @@ def test_single_vote_continues_into_second_vote_across_answers_history_places_an
     a02 = get_election(data, SAMPLE_AREA.ars, "landtagswahl-2002")
     assert a90["result"][0]["kind"] == "single"
     assert a94["result"][0]["kind"] == "single"
-    assert want_note in a90["notes"]
-    assert want_note in a94["notes"]
-    assert want_note in a98["notes"]
+    assert {**want_note, "kind": "reading"} in a90["notes"]
+    assert {**want_note, "kind": "reading"} in a94["notes"]
+    assert {**want_note, "kind": "reading"} in a98["notes"]
     assert "notes" not in a02
 
     # 1998 second_vote compares against 1994 single (municipality AND places), including gone + findings
@@ -500,8 +500,8 @@ def test_empty_continuation_registry_leaves_single_vote_separate() -> None:
     hist = get_history(data, SAMPLE_AREA.ars, "state")
     assert {s["contest"] for s in hist["series"]} == {"single", "second_vote", "first_vote"}
     assert "notes" in hist and len(hist["notes"]) == 1
-    assert hist["notes"][0] in a94["notes"]
-    assert hist["notes"][0] in a98["notes"]
+    assert {**hist["notes"][0], "kind": "reading"} in a94["notes"]
+    assert {**hist["notes"][0], "kind": "reading"} in a98["notes"]
 
     # Shipped registry declares state: single -> second_vote scoped to Schleswig-Holstein ("01")
     shipped = load_contest_continuations()

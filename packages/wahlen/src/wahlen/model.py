@@ -29,6 +29,12 @@ SourceChannel = Literal["official", "archived", "mirror", "transcribed"]
 SourceRole = Literal["primary", "second_source", "reference"]
 GapMissing = Literal["everything", "votes", "districts", "places"]
 PartyKind = Literal["party", "voter_group"]
+ElectionNoteKind = Literal["reading", "valid_votes_summed", "provenance"]
+ELECTION_NOTE_KINDS: tuple[ElectionNoteKind, ...] = (
+    "reading",
+    "valid_votes_summed",
+    "provenance",
+)
 
 
 @dataclass(frozen=True)
@@ -41,6 +47,23 @@ class BilingualText:
     def to_dict(self) -> dict[str, str]:
         """Serialise to the OpenAPI ``Text`` schema."""
         return {"de": self.de, "en": self.en}
+
+
+@dataclass(frozen=True)
+class ElectionNote:
+    """One reader-facing bilingual note with its machine-readable ``kind``."""
+
+    de: str
+    en: str
+    kind: ElectionNoteKind = "reading"
+
+    def to_dict(self) -> dict[str, str]:
+        """Serialise to the OpenAPI ``ElectionNote`` schema."""
+        return {"kind": self.kind, "de": self.de, "en": self.en}
+
+    def as_text(self) -> BilingualText:
+        """Return plain bilingual text without ``kind``."""
+        return BilingualText(de=self.de, en=self.en)
 
 
 @dataclass(frozen=True)
@@ -73,7 +96,7 @@ class SourceMeta:
     licence: str | None
     channel: SourceChannel
     role: SourceRole
-    note: BilingualText | None = None
+    note: ElectionNote | BilingualText | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Serialise to the OpenAPI ``Source`` schema."""
@@ -89,7 +112,7 @@ class SourceMeta:
             "role": self.role,
         }
         if self.note is not None:
-            out["note"] = self.note.to_dict()
+            out["note"] = {"de": self.note.de, "en": self.note.en}
         return out
 
 
@@ -296,7 +319,7 @@ class ElectionInput:
     sources: tuple[SourceMeta, ...]
     second_sources: tuple[ElectionInput, ...] = ()
     seats: SeatsRow | None = None
-    reader_notes: tuple[BilingualText, ...] = ()
+    reader_notes: tuple[ElectionNote, ...] = ()
     references: tuple[ReferenceTotalInput, ...] = ()
     official_reference_checks: tuple[ReferenceTotalInput, ...] = ()
     reference_error: str | None = None

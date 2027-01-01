@@ -192,8 +192,8 @@ def test_other_state_own_party_rule_and_unjoined_ballot_break_through_load_freez
     assert "nicht miteinander verglichen" in break_note["de"]
     assert "not compared" in break_note["en"]
 
-    assert break_note in e94["notes"]
-    assert break_note in e98["notes"]
+    assert {**break_note, "kind": "reading"} in e94["notes"]
+    assert {**break_note, "kind": "reading"} in e98["notes"]
     sec98 = next(c for c in e98["result"] if c["kind"] == "second_vote")
     assert sec98["options"][0]["comparison"]["with"] is None
     assert sec98["options"][0]["comparison"]["reason"] == break_note
