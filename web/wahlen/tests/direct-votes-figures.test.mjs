@@ -36,7 +36,7 @@ const WORDS = {
 		ofEntitled: (p) => `(${p} of eligible voters)`,
 		turnout: (p, v, e) => `Turnout: ${p} (${v} of ${e} eligible voters)`,
 		ballots: (v, i) => `Valid votes: ${v} · Invalid votes: ${i}`,
-		notMunicipal: (m) => `not a municipal result for ${m}`,
+		notMunicipal: (m) => `not the municipal result for ${m}`,
 	},
 };
 
