@@ -366,3 +366,105 @@ en = "https://musterstadt.example/en/#elections"
 		await rm(tmp, { recursive: true, force: true });
 	}
 });
+
+test("M3: refuses slugs colliding with fixed election kinds, portal routes, brief names, or glossary anchors", () => {
+	const src = "instances/city/instance.toml";
+	const makeMuni = (slug) => ({
+		municipality: {
+			de: {
+				article: "die",
+				singular: "Stadt",
+				genitive: "Stadt",
+				dative: "Stadt",
+				plural: "Städte",
+				slug,
+			},
+			en: { singular: "city", plural: "cities", adjective: "city" },
+		},
+	});
+	const makeCouncil = (deSlug, enSlug, enBriefSlug) => ({
+		council: {
+			de: {
+				article: "der",
+				singular: "Stadtrat",
+				genitive: "Stadtrats",
+				dative: "Stadtrat",
+				plural: "Stadträte",
+				slug: deSlug,
+			},
+			en: {
+				singular: "city council",
+				plural: "city councils",
+				slug: enSlug,
+				...(enBriefSlug ? { brief_slug: enBriefSlug } : {}),
+			},
+		},
+	});
+
+	for (const badDeMuniSlug of [
+		"bundestag",
+		"europa",
+		"landtag",
+		"kreistag",
+		"buergermeister",
+		"landrat",
+		"volksentscheid",
+		"buergerentscheid",
+		"termine",
+		"wahlen",
+		"wahlbeteiligung",
+	]) {
+		assert.throws(
+			() => parseWordsConfig(makeMuni(badDeMuniSlug), src),
+			(err) => err instanceof Error && err.message.includes(src) && err.message.includes("words.municipality.de.slug"),
+			`Expected words.municipality.de.slug=${badDeMuniSlug} to be refused`,
+		);
+	}
+
+	for (const badEnCouncilSlug of [
+		"federal",
+		"european",
+		"state",
+		"district-council",
+		"mayor",
+		"district-administrator",
+		"state-referendum",
+		"municipal-referendum",
+		"de",
+		"en",
+		"turnout",
+		"dates",
+	]) {
+		assert.throws(
+			() => parseWordsConfig(makeCouncil("stadtrat", badEnCouncilSlug), src),
+			(err) => err instanceof Error && err.message.includes(src) && err.message.includes("words.council.en.slug"),
+			`Expected words.council.en.slug=${badEnCouncilSlug} to be refused`,
+		);
+	}
+
+	for (const badDeCouncilSlug of [
+		"quorum",
+		"briefwahl",
+		"stichwahl",
+		"urnenergebnis",
+		"vergleichswert",
+		"bruch-zeitreihe",
+		"bundestag",
+		"kreistag",
+		"termine",
+	]) {
+		assert.throws(
+			() => parseWordsConfig(makeCouncil(badDeCouncilSlug, "city-council"), src),
+			(err) => err instanceof Error && err.message.includes(src) && err.message.includes("words.council.de.slug"),
+			`Expected words.council.de.slug=${badDeCouncilSlug} to be refused`,
+		);
+	}
+
+	for (const badEnBriefSlug of ["federal", "district-council", "state", "mayor", "brief", "places", "turnout"]) {
+		assert.throws(
+			() => parseWordsConfig(makeCouncil("stadtrat", "city-council", badEnBriefSlug), src),
+			(err) => err instanceof Error && err.message.includes(src) && err.message.includes("words.council.en.brief_slug"),
+			`Expected words.council.en.brief_slug=${badEnBriefSlug} to be refused`,
+		);
+	}
+});
