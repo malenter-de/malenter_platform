@@ -78,6 +78,12 @@ test("termine.yml enforces schedule+dispatch only, main-only, contents:read, con
 	const fetchIdx = steps.findIndex(
 		(s) => typeof s.run === "string" && s.run.includes("web/termine/scripts/fetch-api.mjs"),
 	);
+	const checkIdx = steps.findIndex(
+		(s) =>
+			typeof s.run === "string" &&
+			s.run.includes("pnpm --dir web/_shared run check") &&
+			s.run.includes("pnpm --dir web/termine run check"),
+	);
 	const buildIdx = steps.findIndex(
 		(s) => typeof s.run === "string" && s.run.includes("pnpm --dir web/termine run build"),
 	);
@@ -92,7 +98,10 @@ test("termine.yml enforces schedule+dispatch only, main-only, contents:read, con
 	);
 
 	assert.ok(secretIdx >= 0 && secretIdx < installIdx, "Secret check must run before pnpm install");
-	assert.ok(installIdx < fetchIdx && fetchIdx < buildIdx, "Live API fetch must run before build");
+	assert.ok(
+		installIdx < fetchIdx && fetchIdx < checkIdx && checkIdx < buildIdx,
+		"Live API fetch & package checks (including web/_shared) must run before build",
+	);
 	assert.ok(buildIdx < uploadIdx && uploadIdx < smokeIdx, "Upload must follow build and precede live check");
 
 	// Foreign feed protections & portal-id are passed to scripts/deploy-upload.sh.

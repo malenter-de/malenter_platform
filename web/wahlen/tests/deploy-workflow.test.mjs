@@ -83,6 +83,12 @@ test("wahlen.yml enforces workflow_dispatch-only, main-only, contents:read, conc
 	const unpackIdx = steps.findIndex(
 		(s) => typeof s.run === "string" && s.run.includes("web/wahlen/scripts/release-archive.mjs unpack"),
 	);
+	const checkIdx = steps.findIndex(
+		(s) =>
+			typeof s.run === "string" &&
+			s.run.includes("pnpm --dir web/_shared run check") &&
+			s.run.includes("pnpm --dir web/wahlen run check"),
+	);
 	const buildIdx = steps.findIndex(
 		(s) => typeof s.run === "string" && s.run.includes("pnpm --dir web/wahlen run build"),
 	);
@@ -97,7 +103,10 @@ test("wahlen.yml enforces workflow_dispatch-only, main-only, contents:read, conc
 	);
 
 	assert.ok(guardIdx >= 0 && guardIdx < installIdx, "Tag and FTP secret checks must run before pnpm install");
-	assert.ok(installIdx < unpackIdx && unpackIdx < buildIdx, "Archive unpack & contract check must run before build");
+	assert.ok(
+		installIdx < unpackIdx && unpackIdx < checkIdx && checkIdx < buildIdx,
+		"Archive unpack & package checks (including web/_shared) must run before build",
+	);
 	assert.ok(buildIdx < uploadIdx && uploadIdx < smokeIdx, "Upload must follow build and precede live check");
 
 	// M2: Build verifies .portal-id and upload enforces --portal-id wahlen.
