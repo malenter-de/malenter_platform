@@ -22,7 +22,7 @@ export interface FlexibleLicenceInfo {
 	readonly host: string | null;
 }
 
-const LICENCE_REGISTRY: Readonly<Record<string, LicenceInfo>> = {
+const STRICT_LICENCE_REGISTRY: Readonly<Record<string, LicenceInfo>> = {
 	"CC-BY-4.0": {
 		id: "CC-BY-4.0",
 		name: {
@@ -32,6 +32,45 @@ const LICENCE_REGISTRY: Readonly<Record<string, LicenceInfo>> = {
 		url: "https://creativecommons.org/licenses/by/4.0/",
 		host: "creativecommons.org",
 	},
+	"DL-DE-BY-2.0": {
+		id: "DL-DE-BY-2.0",
+		name: {
+			de: "Datenlizenz Deutschland – Namensnennung – Version 2.0",
+			en: "Data licence Germany – attribution – Version 2.0",
+		},
+		url: "https://www.govdata.de/dl-de/by-2-0",
+		host: "www.govdata.de",
+	},
+	"CC0-1.0": {
+		id: "CC0-1.0",
+		name: {
+			de: "CC0 1.0",
+			en: "CC0 1.0",
+		},
+		url: "https://creativecommons.org/publicdomain/zero/1.0/",
+		host: "creativecommons.org",
+	},
+	"CC-PDM-1.0": {
+		id: "CC-PDM-1.0",
+		name: {
+			de: "CC Public Domain Mark 1.0",
+			en: "CC Public Domain Mark 1.0",
+		},
+		url: "https://creativecommons.org/publicdomain/mark/1.0/",
+		host: "creativecommons.org",
+	},
+	MIT: {
+		id: "MIT",
+		name: {
+			de: "MIT-Lizenz",
+			en: "MIT License",
+		},
+		url: "https://opensource.org/license/mit",
+		host: "opensource.org",
+	},
+};
+
+const FLEXIBLE_EXTRA_LICENCES: Readonly<Record<string, LicenceInfo>> = {
 	"CC-BY-SA-4.0": {
 		id: "CC-BY-SA-4.0",
 		name: {
@@ -86,15 +125,6 @@ const LICENCE_REGISTRY: Readonly<Record<string, LicenceInfo>> = {
 		url: "https://opendatacommons.org/licenses/odbl/1-0/",
 		host: "opendatacommons.org",
 	},
-	"DL-DE-BY-2.0": {
-		id: "DL-DE-BY-2.0",
-		name: {
-			de: "Datenlizenz Deutschland – Namensnennung – Version 2.0",
-			en: "Data licence Germany – attribution – Version 2.0",
-		},
-		url: "https://www.govdata.de/dl-de/by-2-0",
-		host: "www.govdata.de",
-	},
 	"DL-DE-ZERO-2.0": {
 		id: "DL-DE-ZERO-2.0",
 		name: {
@@ -104,36 +134,14 @@ const LICENCE_REGISTRY: Readonly<Record<string, LicenceInfo>> = {
 		url: "https://www.govdata.de/dl-de/zero-2-0",
 		host: "www.govdata.de",
 	},
-	"CC0-1.0": {
-		id: "CC0-1.0",
-		name: {
-			de: "CC0 1.0",
-			en: "CC0 1.0",
-		},
-		url: "https://creativecommons.org/publicdomain/zero/1.0/",
-		host: "creativecommons.org",
-	},
-	"CC-PDM-1.0": {
-		id: "CC-PDM-1.0",
-		name: {
-			de: "CC Public Domain Mark 1.0",
-			en: "CC Public Domain Mark 1.0",
-		},
-		url: "https://creativecommons.org/publicdomain/mark/1.0/",
-		host: "creativecommons.org",
-	},
-	MIT: {
-		id: "MIT",
-		name: {
-			de: "MIT-Lizenz",
-			en: "MIT License",
-		},
-		url: "https://opensource.org/license/mit",
-		host: "opensource.org",
-	},
 };
 
-const NO_ATTRIBUTION_LICENCES: ReadonlySet<string> = new Set(["CC0-1.0", "CC-PDM-1.0", "DL-DE-ZERO-2.0"]);
+const FLEXIBLE_LICENCE_REGISTRY: Readonly<Record<string, LicenceInfo>> = {
+	...STRICT_LICENCE_REGISTRY,
+	...FLEXIBLE_EXTRA_LICENCES,
+};
+
+const NO_ATTRIBUTION_LICENCES: ReadonlySet<string> = new Set(["CC0-1.0", "CC-PDM-1.0"]);
 const VALID_CC_KINDS = new Set(["by", "by-sa", "by-nd", "by-nc", "by-nc-sa", "by-nc-nd"]);
 const CC_FAMILY_RE =
 	/^CC[\s-]+(BY(?:[\s-]+(?:NC|SA|ND))*)[\s-]+(\d+\.\d+)(?:[\s-]+([A-Za-z]{2}|International|Unported|Ported))?$/i;
@@ -151,9 +159,11 @@ export function isNoAttributionLicence(spdxId: string): boolean {
  * licence-text URL. Throws a clear build-time error for any unknown identifier.
  */
 export function resolveLicence(spdxId: string): LicenceInfo {
-	const entry = LICENCE_REGISTRY[spdxId];
+	const entry = STRICT_LICENCE_REGISTRY[spdxId];
 	if (!entry) {
-		throw new Error(`Unknown SPDX licence id "${spdxId}". Supported ids: ${Object.keys(LICENCE_REGISTRY).join(", ")}.`);
+		throw new Error(
+			`Unknown SPDX licence id "${spdxId}". Supported ids: ${Object.keys(STRICT_LICENCE_REGISTRY).join(", ")}.`,
+		);
 	}
 	return entry;
 }
@@ -164,14 +174,14 @@ export function resolveLicence(spdxId: string): LicenceInfo {
  */
 export function resolveFlexibleLicence(spdxId: string): FlexibleLicenceInfo {
 	const trimmed = spdxId.trim();
-	const known = LICENCE_REGISTRY[trimmed];
+	const known = FLEXIBLE_LICENCE_REGISTRY[trimmed];
 	if (known) return known;
 
-	if (/^CC[\s-]*0(?:[\s-]+1\.0)?$/i.test(trimmed)) return LICENCE_REGISTRY["CC0-1.0"];
-	if (/^CC[\s-]+PDM(?:[\s-]+1\.0)?$/i.test(trimmed)) return LICENCE_REGISTRY["CC-PDM-1.0"];
-	if (/^DL[\s-]+DE[\s-]+BY[\s-]+2[.-]0$/i.test(trimmed)) return LICENCE_REGISTRY["DL-DE-BY-2.0"];
-	if (/^DL[\s-]+DE[\s-]+ZERO[\s-]+2[.-]0$/i.test(trimmed)) return LICENCE_REGISTRY["DL-DE-ZERO-2.0"];
-	if (/^ODbL(?:[\s-]+1\.0)?$/i.test(trimmed)) return LICENCE_REGISTRY["ODbL-1.0"];
+	if (/^CC[\s-]*0(?:[\s-]+1\.0)?$/i.test(trimmed)) return FLEXIBLE_LICENCE_REGISTRY["CC0-1.0"];
+	if (/^CC[\s-]+PDM(?:[\s-]+1\.0)?$/i.test(trimmed)) return FLEXIBLE_LICENCE_REGISTRY["CC-PDM-1.0"];
+	if (/^DL[\s-]+DE[\s-]+BY[\s-]+2[.-]0$/i.test(trimmed)) return FLEXIBLE_LICENCE_REGISTRY["DL-DE-BY-2.0"];
+	if (/^DL[\s-]+DE[\s-]+ZERO[\s-]+2[.-]0$/i.test(trimmed)) return FLEXIBLE_LICENCE_REGISTRY["DL-DE-ZERO-2.0"];
+	if (/^ODbL(?:[\s-]+1\.0)?$/i.test(trimmed)) return FLEXIBLE_LICENCE_REGISTRY["ODbL-1.0"];
 
 	const ccMatch = CC_FAMILY_RE.exec(trimmed);
 	if (ccMatch) {
