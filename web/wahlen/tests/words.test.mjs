@@ -31,6 +31,7 @@ article = "der"
 singular = "Stadtrat"
 genitive = "Stadtrats"
 dative = "Stadtrat"
+accusative = "Stadtrat"
 plural = "Stadträte"
 slug = "stadtrat"
 
@@ -55,6 +56,7 @@ article = "der"
 singular = "Stadtteil"
 genitive = "Stadtteils"
 dative = "Stadtteil"
+accusative = "Stadtteil"
 plural = "Stadtteile"
 dative_plural = "Stadtteilen"
 
@@ -100,6 +102,7 @@ article = "der"
 singular = "Stadtrat"
 genitive = "Stadtrats"
 dative = "Stadtrat"
+accusative = "Stadtrat"
 plural = "Stadträte"
 slug = "stadtrat"
 
@@ -391,6 +394,7 @@ test("M3: refuses slugs colliding with fixed election kinds, portal routes, brie
 				singular: "Stadtrat",
 				genitive: "Stadtrats",
 				dative: "Stadtrat",
+				accusative: "Stadtrat",
 				plural: "Stadträte",
 				slug: deSlug,
 			},
@@ -612,6 +616,7 @@ test("L5: no English a/an before declared words and no article-less German adjec
 				singular: "Ortsbezirk",
 				genitive: "Ortsbezirks",
 				dative: "Ortsbezirk",
+				accusative: "Ortsbezirk",
 				plural: "Ortsbezirke",
 				dative_plural: "Ortsbezirken",
 			},

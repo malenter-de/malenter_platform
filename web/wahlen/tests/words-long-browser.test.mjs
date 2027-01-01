@@ -58,6 +58,7 @@ article = "der"
 singular = "Stadtbezirk"
 genitive = "Stadtbezirks"
 dative = "Stadtbezirk"
+accusative = "Stadtbezirk"
 plural = "Stadtbezirke"
 dative_plural = "Stadtbezirken"
 

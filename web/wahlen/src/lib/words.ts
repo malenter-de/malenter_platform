@@ -340,6 +340,25 @@ function requireConceptTables(
 	return { de: deRaw, en: enRaw };
 }
 
+/**
+ * Require explicit `accusative` for masculine (`article = "der"`) entries so
+ * weak/adjectival masculine nouns (e.g. "der Große Markt" -> "den Großen Markt")
+ * are never guessed from nominative `singular`. For `die` and `das`, accusative
+ * always matches nominative in German and may be omitted.
+ */
+function resolveDeAccusative(
+	table: Record<string, unknown>,
+	article: GermanArticle,
+	singular: string,
+	fieldPath: string,
+	sourceLabel: string,
+): string {
+	if (article === "der") {
+		return requireNonEmptyString(table, "accusative", fieldPath, sourceLabel);
+	}
+	return optionalNonEmptyString(table, "accusative", fieldPath, sourceLabel) ?? singular;
+}
+
 function deriveAsciiSlug(raw: string): string {
 	return raw
 		.trim()
@@ -376,6 +395,7 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 			"words.municipality.en",
 			sourceLabel,
 		);
+		const articleDe = requireArticle(muniTables.de, "words.municipality.de.article", sourceLabel);
 		const singularDe = requireNonEmptyString(muniTables.de, "singular", "words.municipality.de.singular", sourceLabel);
 		const slugDe = requireSlug(muniTables.de, "slug", "words.municipality.de.slug", sourceLabel);
 		if (RESERVED_DE_SLUGS.has(slugDe) || RESERVED_BRIEF_DE_PARTS.has(slugDe)) {
@@ -384,13 +404,17 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 			);
 		}
 		deMuni = {
-			article: requireArticle(muniTables.de, "words.municipality.de.article", sourceLabel),
+			article: articleDe,
 			singular: singularDe,
 			genitive: requireNonEmptyString(muniTables.de, "genitive", "words.municipality.de.genitive", sourceLabel),
 			dative: requireNonEmptyString(muniTables.de, "dative", "words.municipality.de.dative", sourceLabel),
-			accusative:
-				optionalNonEmptyString(muniTables.de, "accusative", "words.municipality.de.accusative", sourceLabel) ??
+			accusative: resolveDeAccusative(
+				muniTables.de,
+				articleDe,
 				singularDe,
+				"words.municipality.de.accusative",
+				sourceLabel,
+			),
 			plural: requireNonEmptyString(muniTables.de, "plural", "words.municipality.de.plural", sourceLabel),
 			slug: slugDe,
 		};
@@ -417,6 +441,7 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 			"words.council.en",
 			sourceLabel,
 		);
+		const articleDe = requireArticle(councilTables.de, "words.council.de.article", sourceLabel);
 		const singularDe = requireNonEmptyString(councilTables.de, "singular", "words.council.de.singular", sourceLabel);
 		const slugDe = requireSlug(councilTables.de, "slug", "words.council.de.slug", sourceLabel);
 		if (RESERVED_DE_SLUGS.has(slugDe) || RESERVED_BRIEF_DE_PARTS.has(slugDe) || RESERVED_GLOSSARY_IDS.has(slugDe)) {
@@ -425,13 +450,17 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 			);
 		}
 		deCouncil = {
-			article: requireArticle(councilTables.de, "words.council.de.article", sourceLabel),
+			article: articleDe,
 			singular: singularDe,
 			genitive: requireNonEmptyString(councilTables.de, "genitive", "words.council.de.genitive", sourceLabel),
 			dative: requireNonEmptyString(councilTables.de, "dative", "words.council.de.dative", sourceLabel),
-			accusative:
-				optionalNonEmptyString(councilTables.de, "accusative", "words.council.de.accusative", sourceLabel) ??
+			accusative: resolveDeAccusative(
+				councilTables.de,
+				articleDe,
 				singularDe,
+				"words.council.de.accusative",
+				sourceLabel,
+			),
 			plural: requireNonEmptyString(councilTables.de, "plural", "words.council.de.plural", sourceLabel),
 			slug: slugDe,
 			short: optionalNonEmptyString(councilTables.de, "short", "words.council.de.short", sourceLabel) ?? singularDe,
@@ -499,14 +528,20 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 			sourceLabel,
 		);
 		assertAllowedKeys(memberTables.en, new Set(["singular", "plural"]), "words.member.en", sourceLabel);
+		const articleDe = requireArticle(memberTables.de, "words.member.de.article", sourceLabel);
 		const singularDe = requireNonEmptyString(memberTables.de, "singular", "words.member.de.singular", sourceLabel);
 		deMember = {
-			article: requireArticle(memberTables.de, "words.member.de.article", sourceLabel),
+			article: articleDe,
 			singular: singularDe,
 			genitive: requireNonEmptyString(memberTables.de, "genitive", "words.member.de.genitive", sourceLabel),
 			dative: requireNonEmptyString(memberTables.de, "dative", "words.member.de.dative", sourceLabel),
-			accusative:
-				optionalNonEmptyString(memberTables.de, "accusative", "words.member.de.accusative", sourceLabel) ?? singularDe,
+			accusative: resolveDeAccusative(
+				memberTables.de,
+				articleDe,
+				singularDe,
+				"words.member.de.accusative",
+				sourceLabel,
+			),
 			plural: requireNonEmptyString(memberTables.de, "plural", "words.member.de.plural", sourceLabel),
 		};
 		enMember = {
@@ -526,14 +561,14 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 			sourceLabel,
 		);
 		assertAllowedKeys(partTables.en, new Set(["singular", "plural"]), "words.part.en", sourceLabel);
+		const articleDe = requireArticle(partTables.de, "words.part.de.article", sourceLabel);
 		const singularDe = requireNonEmptyString(partTables.de, "singular", "words.part.de.singular", sourceLabel);
 		dePart = {
-			article: requireArticle(partTables.de, "words.part.de.article", sourceLabel),
+			article: articleDe,
 			singular: singularDe,
 			genitive: requireNonEmptyString(partTables.de, "genitive", "words.part.de.genitive", sourceLabel),
 			dative: requireNonEmptyString(partTables.de, "dative", "words.part.de.dative", sourceLabel),
-			accusative:
-				optionalNonEmptyString(partTables.de, "accusative", "words.part.de.accusative", sourceLabel) ?? singularDe,
+			accusative: resolveDeAccusative(partTables.de, articleDe, singularDe, "words.part.de.accusative", sourceLabel),
 			plural: requireNonEmptyString(partTables.de, "plural", "words.part.de.plural", sourceLabel),
 			dativePlural: requireNonEmptyString(partTables.de, "dative_plural", "words.part.de.dative_plural", sourceLabel),
 		};

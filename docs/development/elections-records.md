@@ -135,10 +135,10 @@ naming the file and key.
 
 | Concept table | Required `de` keys | Optional `de` keys | Required `en` keys | Optional `en` keys |
 |---|---|---|---|---|
-| `[words.municipality]` | `article`, `singular`, `genitive`, `dative`, `plural`, `slug` | `accusative` (defaults to `singular`) | `singular`, `plural`, `adjective` | — |
-| `[words.council]` | `article`, `singular`, `genitive`, `dative`, `plural`, `slug` | `accusative` (`singular`), `short` (`singular`) | `singular`, `plural`, `slug` | `short` (`singular`), `short_plural` (`plural`), `brief_slug` (derived non-colliding slug) |
-| `[words.member]` | `article`, `singular`, `genitive`, `dative`, `plural` | `accusative` (`singular`) | `singular`, `plural` | — |
-| `[words.part]` | `article`, `singular`, `genitive`, `dative`, `plural`, `dative_plural` | `accusative` (`singular`) | `singular`, `plural` | — |
+| `[words.municipality]` | `article`, `singular`, `genitive`, `dative`, `plural`, `slug`; plus `accusative` when `article = "der"` | `accusative` (for `die`/`das`, defaults to `singular`) | `singular`, `plural`, `adjective` | — |
+| `[words.council]` | `article`, `singular`, `genitive`, `dative`, `plural`, `slug`; plus `accusative` when `article = "der"` | `accusative` (`die`/`das`: `singular`), `short` (`singular`) | `singular`, `plural`, `slug` | `short` (`singular`), `short_plural` (`plural`), `brief_slug` (derived non-colliding slug) |
+| `[words.member]` | `article`, `singular`, `genitive`, `dative`, `plural`; plus `accusative` when `article = "der"` | `accusative` (`die`/`das`: `singular`) | `singular`, `plural` | — |
+| `[words.part]` | `article`, `singular`, `genitive`, `dative`, `plural`, `dative_plural`; plus `accusative` when `article = "der"` | `accusative` (`die`/`das`: `singular`) | `singular`, `plural` | — |
 
 Example for a town with a `Stadtrat`:
 
@@ -161,6 +161,7 @@ article = "der"
 singular = "Stadtrat"
 genitive = "Stadtrats"
 dative = "Stadtrat"
+accusative = "Stadtrat"
 plural = "Stadträte"
 slug = "stadtrat"
 
@@ -187,6 +188,7 @@ article = "der"
 singular = "Stadtteil"
 genitive = "Stadtteils"
 dative = "Stadtteil"
+accusative = "Stadtteil"
 plural = "Stadtteile"
 dative_plural = "Stadtteilen"
 
