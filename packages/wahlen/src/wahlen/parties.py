@@ -269,15 +269,18 @@ class PartyRegistry:
             return (str(self.instance_parties_path), "data/national_parties.toml")
         return ("elections/parties.toml", "data/national_parties.toml")
 
-    def _other_state_rules(self, candidates: Sequence[str]) -> tuple[str, ...]:
-        states: set[str] = set()
+    def _other_state_rules(self, candidates: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        hints: dict[str, tuple[str, ...]] = {}
         for cand in candidates:
+            states: set[str] = set()
             for rule in self.alias_rules_by_label.get(cand, ()):
                 if rule.states is None or not rule.matches_period(self.election_date):
                     continue
                 if self.state_prefix is None or self.state_prefix not in rule.states:
                     states.update(rule.states)
-        return tuple(sorted(states))
+            if states:
+                hints[cand] = tuple(sorted(states))
+        return hints
 
     def lookup(self, option: OptionRow) -> str | None:
         """Resolve ``option`` to a ``party_key``, or ``None`` if explicitly party-less.
@@ -319,10 +322,10 @@ class PartyRegistry:
         if self.names_persons and option.kind == "candidate":
             return None
 
-        other_states = self._other_state_rules(candidates)
+        other_hints = self._other_state_rules(candidates)
         raise PartyMappingError(
             (option.printed_name,),
-            other_state_hints={option.printed_name: other_states} if other_states else None,
+            other_state_hints=other_hints or None,
             state_prefix=self.state_prefix,
             target_files=self._target_files(),
         )
