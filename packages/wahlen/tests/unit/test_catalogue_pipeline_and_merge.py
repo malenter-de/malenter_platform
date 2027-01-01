@@ -456,3 +456,91 @@ def test_catalogue_error_messages_name_catalogue_file_not_instance_sources_toml(
         verify_declared_votes_per_voter(cfg=cfg_vpv, inputs=(sample_in,))
     assert "elections_federal.toml" in str(exc_vpv.value)
     assert "elections/sources.toml" not in str(exc_vpv.value)
+
+
+def test_pipeline_plan_names_dormant_files_when_archive_not_configured_and_lists_all_shared_slugs(
+    tmp_path: Path,
+) -> None:
+    """Dormant files appear in --plan even when their archive is omitted, naming every election on a shared PDF."""
+    cat = _build_catalogue_with_exclusions_and_dormants(tmp_path)
+    # Add a second dormant election sharing the exact same PDF (ltw75.pdf) in archive 'hist91'.
+    (cat / "states" / "91" / "elections_municipal.toml").write_text(
+        '[[election]]\nslug = "gemeindewahl-1975"\nkind = "municipal_council"\n'
+        "date = 1975-04-13\nround = 1\n"
+        'title = { de = "Gemeindewahl 1975", en = "Municipal election 1975" }\n'
+        '[[election.source]]\nid = "hist91-gw-1975"\narchive = "hist91"\n'
+        'format = "report_transcription"\nfile = "ltw75.pdf"\n'
+        'publisher = "Landesarchiv 91"\ntitle = "GW 1975 Bericht"\n'
+        'official_url = "https://example.invalid/hist91/ltw75.pdf"\n'
+        f'sha256 = "{_sha("ltw75")}"\nretrieved_on = 2026-12-25\n'
+        'licence = "other-closed"\nchannel = "transcribed"\nrole = "primary"\n',
+        encoding="utf-8",
+    )
+    inst = _write_instance(tmp_path / "muni_no_hist", ars="910010001001")
+
+    arch_bund = tmp_path / "arch" / "bund"
+    arch_st91 = tmp_path / "arch" / "st91"
+    for d in (arch_bund, arch_st91):
+        d.mkdir(parents=True)
+    (arch_bund / "btw80.zip").write_bytes(b"zip80")
+    (arch_bund / "btw25.zip").write_bytes(b"zip25")
+    (arch_st91 / "btw25_st91.csv").write_bytes(b"csv")
+    (arch_st91 / "btw25_st91_comp.xlsx").write_bytes(b"xlsx")
+    (arch_st91 / "ew04.pdf").write_bytes(b"pdf04")
+
+    # Deliberately omit 'hist91' from archives: it must NOT become mandatory, yet --plan must name both slugs.
+    archives_without_hist = {"bund": arch_bund, "st91": arch_st91}
+    wahlen_entry = discover_datasets().require("wahlen")
+    specs = collect_wahlen_pipeline_sources(
+        inst, archives_without_hist, wahlen_entry, catalogue_dir=cat
+    )
+    validate_archives(specs, archives_without_hist)
+    steps = build_steps(
+        inst, specs, archives_without_hist, out_dir=tmp_path / "out", released_by="test"
+    )
+    plan = format_plan(steps, specs)
+
+    assert "ltw75.pdf" in plan
+    assert "landtagswahl-1975" in plan
+    assert "gemeindewahl-1975" in plan
+    assert "not configured" in plan.lower()
+
+    # Also with 'hist91' configured on disk, both elections sharing ltw75.pdf must be named.
+    arch_hist91 = tmp_path / "arch" / "hist91"
+    arch_hist91.mkdir(parents=True)
+    (arch_hist91 / "ltw75.pdf").write_bytes(b"pdf75")
+    archives_all = {**archives_without_hist, "hist91": arch_hist91}
+    specs_all = collect_wahlen_pipeline_sources(inst, archives_all, wahlen_entry, catalogue_dir=cat)
+    validate_archives(specs_all, archives_all)
+    steps_all = build_steps(
+        inst, specs_all, archives_all, out_dir=tmp_path / "out2", released_by="t"
+    )
+    plan_all = format_plan(steps_all, specs_all)
+
+    assert "ltw75.pdf" in plan_all
+    assert "landtagswahl-1975" in plan_all
+    assert "gemeindewahl-1975" in plan_all
+
+
+def test_addition_source_restating_shared_file_with_different_checksum_is_refused(
+    tmp_path: Path,
+) -> None:
+    """[[addition.source]] restating a catalogue (archive, file) with a different sha256 fails naming file, slug and field."""
+    cat = _build_catalogue_with_exclusions_and_dormants(tmp_path)
+    inst = _write_instance(
+        tmp_path / "muni_bad_sha",
+        ars="910010001001",
+        sources_toml=(
+            '[[addition]]\nslug = "bundestagswahl-2025"\n'
+            '[[addition.source]]\nid = "copy-btw-2025"\narchive = "bund"\nformat = "federal_zip"\n'
+            'file = "btw25.zip"\npublisher = "Bundesamt"\ntitle = "BTW 2025 copy"\n'
+            'official_url = "https://example.invalid/btw25.zip"\n'
+            f'sha256 = "{_sha("wrong-checksum")}"\nretrieved_on = 2026-12-25\n'
+            'licence = "DL-DE-BY-2.0"\nchannel = "official"\nrole = "second_source"\n'
+        ),
+    )
+    with pytest.raises(
+        InstanceConfigError,
+        match=r"sources\.toml.*bundestagswahl-2025.*btw25\.zip.*sha256|sources\.toml.*sha256.*bundestagswahl-2025.*btw25\.zip",
+    ):
+        load_elections_instance(inst, catalogue_dir=cat)
