@@ -103,8 +103,11 @@ test("deploy-sync classifies phases, builds ordered incremental plans, and count
 	assert.equal(formatLftpDeletionCount(counts), "1 file and 1 folder deleted");
 });
 
+// Match portal/domain stems at any word start or camelCase boundary (so
+// `budgetRows`, `loadBudget`, `electionDate`, `HAUSHALT_API_DIR` all match,
+// while unrelated English words like `selection` or `determine` do not).
 const FORBIDDEN_PORTAL_RE =
-	/\b(?:haushalt|wahlen|termine|bevoelkerung|finanzstatistik|budget|election|elections|calendar|malente|HAUSHALT_[A-Z0-9_]+|WAHLEN_[A-Z0-9_]+|TERMINE_[A-Z0-9_]+|BEVOELKERUNG_[A-Z0-9_]+|FINANZSTATISTIK_[A-Z0-9_]+)\b/i;
+	/(?:(?<![A-Za-z])(?:[Hh]aushalt|[Ww]ahlen|[Tt]ermine|[Bb]evoelkerung|[Ff]inanzstatistik|[Bb]udget|[Ee]lection|[Cc]alendar|[Mm]alente|HAUSHALT|WAHLEN|TERMINE|BEVOELKERUNG|FINANZSTATISTIK|BUDGET|ELECTION|CALENDAR|MALENTE)|(?<=[a-z])(?:Haushalt|Wahlen|Termine|Bevoelkerung|Finanzstatistik|Budget|Election|Calendar|Malente))/;
 
 test("Requirement 3: portal-word pattern catches camelCase and compound identifiers without flagging English words like selection", () => {
 	for (const sample of [
