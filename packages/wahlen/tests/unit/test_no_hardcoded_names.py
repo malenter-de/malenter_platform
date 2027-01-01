@@ -46,10 +46,13 @@ _NATURAL_WORD_COLLISIONS = frozenset(
 )
 # Official licence name contains "Deutschland" (not a reference-area check).
 _ALLOWED_LICENCE_SUBSTRINGS = ("Datenlizenz Deutschland",)
+# German cities not declared under instances/ or reference_areas.toml, kept from
+# the former municipality guard so removing it does not weaken coverage.
+_EXTRA_CITIES: tuple[str, ...] = ("kiel", "lübeck", "münchen")
 
 
 def _load_registry_names() -> set[str]:
-    names: set[str] = set()
+    names: set[str] = set(_EXTRA_CITIES)
     ref_raw = tomllib.loads((WAHLEN_SRC / "data" / "reference_areas.toml").read_text("utf-8"))
     country_name = ref_raw.get("country", {}).get("name", {})
     for lang in ("de", "en"):

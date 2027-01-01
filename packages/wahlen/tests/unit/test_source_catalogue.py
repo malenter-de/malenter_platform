@@ -206,11 +206,6 @@ def _validate_catalogue_dir(cat_root: Path) -> None:
             f"{pfile.name} ingest.file must point to the catalogue"
         )
 
-    # Every file shipped under data/catalogue stays at or below 600 lines.
-    for toml_file in sorted(cat_root.rglob("*.toml")):
-        line_count = len(toml_file.read_text(encoding="utf-8").splitlines())
-        assert line_count <= 600, f"{toml_file.name} has {line_count} lines (> 600)"
-
 
 def test_shipped_catalogue_entries_checksums_urls_formats_and_publishers_are_valid() -> None:
     """Req. 6: shipped catalogue parses cleanly with unique ids/slugs, 64-hex SHAs, https URLs and registered formats."""

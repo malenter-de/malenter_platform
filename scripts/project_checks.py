@@ -953,14 +953,14 @@ def _scan_web_form_row_violations(
 
 
 def _expected_row_meta_payload() -> dict[str, dict[str, dict[str, object]]]:
-    """Load canonical row-spec metadata from ``haushaltsrecht.SCHLESWIG_HOLSTEIN``."""
+    """Load canonical row-spec metadata from ``haushaltsrecht.get_state_profile('SH')``."""
     src_dir = str(PROJECT_ROOT / "packages/haushaltsrecht/src")
     added = src_dir not in sys.path
     if added:
         sys.path.insert(0, src_dir)
     try:
         mod = importlib.import_module("haushaltsrecht")
-        return mod.SCHLESWIG_HOLSTEIN.row_specs_payload()
+        return mod.get_state_profile("SH").row_specs_payload()
     finally:
         if added and src_dir in sys.path:
             sys.path.remove(src_dir)
@@ -2462,9 +2462,9 @@ ALLOWED_PACKAGE_IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {}
 ALLOWED_PACKAGE_IMPORT_EXCEPTION_SYMBOLS: dict[tuple[str, str], frozenset[str]] = {}
 
 # Pure types, errors, and state lookup that packages outside haushaltsrecht may
-# import from the top-level haushaltsrecht package. State-specific constants
-# (SCHLESWIG_HOLSTEIN, STATE_PROFILES) and internal law submodules (state_forms,
-# forms, account_chart, profiles) stay behind StateProfile.
+# import from the top-level haushaltsrecht package. Per-state profile constants
+# (STATE_PROFILES and state-named globals) and internal law submodules
+# (state_forms, forms, account_chart, profiles) stay behind StateProfile.
 ALLOWED_HAUSHALTSRECHT_PUBLIC_IMPORTS: frozenset[str] = frozenset(
     {
         "AccountChartInfo",
@@ -2869,8 +2869,8 @@ def find_package_import_violations(
        refused.
     4. Packages outside ``haushaltsrecht`` may import only pure types, errors,
        and ``get_state_profile`` from top-level ``haushaltsrecht`` — never
-       state-specific globals (``SCHLESWIG_HOLSTEIN``), wildcard imports, or
-       internal law submodules (``haushaltsrecht.state_forms``, ``.forms``,
+       state-named profile globals, wildcard imports, or internal law
+       submodules (``haushaltsrecht.state_forms``, ``.forms``,
        ``.account_chart``, ``.profiles``).
     5. Pure reader packages (``budget_pdf``, ``kslplus``) may import only
        ``malenter.reading`` and ``malenter.statement_checks`` from
@@ -4415,14 +4415,15 @@ STATE_SUBJECT_DATA_PATHS: dict[str, str] = {
 
 # Shrink-only exceptions for Area Names, keyed by (repo-relative path, kind) ->
 # reason, where kind is:
-# - "state": state names (wire words, report citations, official territory text);
+# - "state-wire-table": wire-table entries inside ``_FIXED_STATE_PREFIXES`` only;
+# - "state": state names in data files (dataset descriptions, report citations, territory text);
 # - "instance-path": an archive file path line (`path = "..."`) in a publisher TOML;
 # - "instance-archive-key": test-archive fixture wiring (`env`/`archive_keys`/`fixture`).
 # Every entry must still match a real hit in the repository or the gate fails.
 ALLOWED_AREA_NAME_EXCEPTIONS: dict[tuple[str, str], str] = {
     (
         "packages/election_files/src/election_files/state_keys.py",
-        "state",
+        "state-wire-table",
     ): "Wire state names mapped to 3-digit federal AGS prefixes in _FIXED_STATE_PREFIXES",
     (
         "packages/election_files/src/election_files/headerless_layouts.json",
@@ -4449,8 +4450,17 @@ ALLOWED_AREA_NAME_EXCEPTIONS: dict[tuple[str, str], str] = {
         "instance-archive-key",
     ): "Test-archive fixture keys and env var names in dataset.toml for real-archive system tests",
 }
+
+# Shrink-only wire tokens that happen to contain a state name as a technical
+# standard identifier (not a geographic reference). Stale tokens fail the gate.
+ALLOWED_AREA_NAME_WIRE_TOKENS: dict[str, str] = {
+    "Europe/Berlin": "IANA tzdb identifier (CET/CEST) for local time zones, not a state reference",
+}
+
 _TOML_PATH_LINE_RE = re.compile(r'^\s*path\s*=\s*"[^"]*"\s*$')
 _TOML_ARCHIVE_KEY_LINE_RE = re.compile(r"^\s*(?:env|archive_keys|fixture)\s*=")
+_FIXED_STATE_PREFIXES_START_RE = re.compile(r"^\s*_FIXED_STATE_PREFIXES\b.*\(\s*$")
+_STATE_WIRE_TABLE_LINE_RE = re.compile(r'^\s*\("[^"]+",\s*"\d{3}"\),\s*$')
 
 
 def _fold_umlauts(text: str) -> str:
@@ -4461,10 +4471,14 @@ def _add_name_with_ascii_variant(bucket: set[str], raw: str, *, min_len: int = 4
     cleaned = raw.strip()
     if len(cleaned) < min_len:
         return
-    bucket.add(cleaned)
-    folded = _fold_umlauts(cleaned)
-    if folded != cleaned.casefold() and len(folded) >= min_len:
-        bucket.add(folded)
+    variants = [cleaned]
+    if re.search(r"[-\s]", cleaned):
+        variants.append(re.sub(r"[-\s]+", "_", cleaned))
+    for variant in variants:
+        bucket.add(variant)
+        folded = _fold_umlauts(variant)
+        if folded != variant.casefold() and len(folded) >= min_len:
+            bucket.add(folded)
 
 
 def _add_place_name_tokens(bucket: set[str], raw_name: str, raw_slug: str | None = None) -> None:
@@ -4564,9 +4578,9 @@ def _collect_area_names(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
                                 pl_name,
                                 pl_slug if isinstance(pl_slug, str) else None,
                             )
-        for toml_path in sorted(instances_dir.rglob("*.toml")):
+        for data_path in sorted((*instances_dir.rglob("*.toml"), *instances_dir.rglob("*.json"))):
             try:
-                txt = toml_path.read_text(encoding="utf-8")
+                txt = data_path.read_text(encoding="utf-8")
             except OSError, UnicodeDecodeError:
                 continue
             for match in _COUNTY_NAME_RE.finditer(txt):
@@ -4599,17 +4613,31 @@ def _collect_area_names(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     )
 
 
-def _is_state_subject_data_file(
+def _matching_state_subject_entries(
     rel_path: str,
     state_subject_paths: Mapping[str, str],
-) -> bool:
+) -> list[str]:
+    matched: list[str] = []
     for entry in state_subject_paths:
         if entry.endswith("/"):
             if rel_path.startswith(entry):
-                return True
+                matched.append(entry)
         elif rel_path == entry:
-            return True
-    return False
+            matched.append(entry)
+    return matched
+
+
+def _mask_wire_tokens(
+    text: str,
+    allowed_wire_tokens: Mapping[str, str],
+    matched_wire_tokens: set[str],
+) -> str:
+    masked = text
+    for token in allowed_wire_tokens:
+        if token in masked:
+            matched_wire_tokens.add(token)
+            masked = masked.replace(token, " ")
+    return masked
 
 
 def _iter_catalogue_published_strings(obj: object, *, key_path: str = "") -> list[tuple[str, str]]:
@@ -4662,6 +4690,7 @@ def find_area_name_violations(
     *,
     allowed_exceptions: Mapping[tuple[str, str], str] = ALLOWED_AREA_NAME_EXCEPTIONS,
     state_subject_paths: Mapping[str, str] = STATE_SUBJECT_DATA_PATHS,
+    allowed_wire_tokens: Mapping[str, str] = ALLOWED_AREA_NAME_WIRE_TOKENS,
 ) -> list[str]:
     """Refuse municipality, place, county and state names in general code and published catalogue texts.
 
@@ -4680,19 +4709,25 @@ def find_area_name_violations(
     for path_key, reason in state_subject_paths.items():
         if not reason.strip():
             violations.append(f"STATE_SUBJECT_DATA_PATHS[{path_key!r}] has an empty reason")
+    for token, reason in allowed_wire_tokens.items():
+        if not reason.strip():
+            violations.append(f"ALLOWED_AREA_NAME_WIRE_TOKENS[{token!r}] has an empty reason")
 
     instance_names, state_names = _collect_area_names(root)
     inst_re = _compile_whole_word_pattern(instance_names) if instance_names else None
     state_re = _compile_whole_word_pattern(state_names) if state_names else None
 
     matched_exceptions: set[tuple[str, str]] = set()
+    matched_state_subject_paths: set[str] = set()
+    matched_wire_tokens: set[str] = set()
     for file_path in _iter_area_name_files(root):
         try:
             text = file_path.read_text(encoding="utf-8")
         except OSError, UnicodeDecodeError:
             continue
         rel_path = file_path.relative_to(root).as_posix()
-        is_state_data = _is_state_subject_data_file(rel_path, state_subject_paths)
+        state_subject_entries = _matching_state_subject_entries(rel_path, state_subject_paths)
+        is_state_data = bool(state_subject_entries)
         is_state_catalogue = rel_path.startswith(
             "packages/wahlen/src/wahlen/data/catalogue/states/"
         )
@@ -4709,7 +4744,7 @@ def find_area_name_violations(
                 parsed = None
             if parsed is not None:
                 for field_path, val in _iter_catalogue_published_strings(parsed):
-                    masked_val = val.replace("Europe/Berlin", "Europe/TZ")
+                    masked_val = _mask_wire_tokens(val, allowed_wire_tokens, matched_wire_tokens)
                     patterns: list[tuple[str, re.Pattern[str]]] = []
                     if inst_re is not None:
                         patterns.append(("instance area", inst_re))
@@ -4727,7 +4762,13 @@ def find_area_name_violations(
                                     f"{kind_label} {m.group(0)!r}"
                                 )
 
+        in_fixed_state_prefixes = False
         for lineno, line in enumerate(text.splitlines(), start=1):
+            if _FIXED_STATE_PREFIXES_START_RE.match(line) is not None:
+                in_fixed_state_prefixes = True
+            elif in_fixed_state_prefixes and line.strip() == ")":
+                in_fixed_state_prefixes = False
+
             if inst_re is not None:
                 for m in inst_re.finditer(line):
                     if (
@@ -4747,21 +4788,39 @@ def find_area_name_violations(
                             f"{rel_path}:{lineno}: names municipality/place/county "
                             f"{m.group(0)!r} in general code"
                         )
-            if not is_state_data and state_re is not None:
-                # IANA tzdb wire identifier "Europe/Berlin" (CET/CEST) is not a federal state reference.
-                masked_line = line.replace("Europe/Berlin", "Europe/TZ")
-                for m in state_re.finditer(masked_line):
-                    exc_key = (rel_path, "state")
-                    if exc_key in allowed_exceptions:
-                        matched_exceptions.add(exc_key)
-                    else:
-                        violations.append(
-                            f"{rel_path}:{lineno}: names state {m.group(0)!r} in general code"
-                        )
+            if state_re is not None:
+                masked_line = _mask_wire_tokens(line, allowed_wire_tokens, matched_wire_tokens)
+                if is_state_data:
+                    if state_re.search(masked_line) is not None:
+                        matched_state_subject_paths.update(state_subject_entries)
+                else:
+                    for m in state_re.finditer(masked_line):
+                        if (
+                            (rel_path, "state-wire-table") in allowed_exceptions
+                            and in_fixed_state_prefixes
+                            and _STATE_WIRE_TABLE_LINE_RE.match(line) is not None
+                        ):
+                            matched_exceptions.add((rel_path, "state-wire-table"))
+                        elif (rel_path, "state") in allowed_exceptions:
+                            matched_exceptions.add((rel_path, "state"))
+                        else:
+                            violations.append(
+                                f"{rel_path}:{lineno}: names state {m.group(0)!r} in general code"
+                            )
 
     for stale_key in sorted(set(allowed_exceptions) - matched_exceptions):
         violations.append(
             f"stale ALLOWED_AREA_NAME_EXCEPTIONS entry {stale_key[0]} ({stale_key[1]!r}) — "
+            "remove it so the list only shrinks"
+        )
+    for stale_path in sorted(set(state_subject_paths) - matched_state_subject_paths):
+        violations.append(
+            f"stale STATE_SUBJECT_DATA_PATHS entry {stale_path!r} — "
+            "remove it so the list only shrinks"
+        )
+    for stale_token in sorted(set(allowed_wire_tokens) - matched_wire_tokens):
+        violations.append(
+            f"stale ALLOWED_AREA_NAME_WIRE_TOKENS entry {stale_token!r} — "
             "remove it so the list only shrinks"
         )
     return violations
@@ -5087,9 +5146,10 @@ WAHLEN_MODULE_GROUPS: dict[str, str] = {
     "load_source": "sources",
     "reader": "sources",
     "verified_sources": "sources",
-    # database: PostgreSQL loading, read-back and transactional release
+    # database: PostgreSQL loading, read-back, output writer and transactional release
     "_db_read_load": "database",
     "_db_read_ref": "database",
+    "_freeze_output": "database",
     "_load_checks": "database",
     "_load_db": "database",
     "_load_files": "database",
@@ -5219,6 +5279,8 @@ TERMINE_CLOSED_EXTERNAL_MODULES: dict[str, frozenset[str]] = {
         {
             "psycopg",
             "httpx",
+            "urllib.request",
+            "http.client",
             "ftplib",
             "socket",
             "ssl",
@@ -5233,6 +5295,8 @@ TERMINE_CLOSED_EXTERNAL_MODULES: dict[str, frozenset[str]] = {
     "database": frozenset(
         {
             "httpx",
+            "urllib.request",
+            "http.client",
             "ftplib",
             "socket",
             "ssl",
@@ -5569,17 +5633,14 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "instances/*/instance.toml",
         "instances/*/elections/places.toml",
         "instances/*/**/*.toml",
+        "instances/*/**/*.json",
         "packages/wahlen/src/**",
         "packages/election_files/src/**",
         "packages/termine/src/**",
         "packages/event_feeds/src/**",
         "packages/malenter/src/**",
-        "web/wahlen/src/**",
-        "web/wahlen/scripts/**",
-        "web/wahlen/astro.config.mjs",
-        "web/termine/src/**",
-        "web/termine/scripts/**",
-        "web/termine/astro.config.mjs",
+        "web/wahlen/**",
+        "web/termine/**",
         ".github/workflows/**",
         "local.just",
     ],

@@ -3763,7 +3763,18 @@ def test_area_names_guard_passes_on_repository_and_refuses_municipality_place_co
     state_cat.parent.mkdir(parents=True)
     state_cat.write_text('title = "Landtagswahl Musterland"\n', encoding="utf-8")
 
-    assert mod.find_area_name_violations(tmp_path, allowed_exceptions={}) == []
+    synth_state_subject_paths = {
+        "packages/wahlen/src/wahlen/data/reference_areas.toml": "state registry",
+        "packages/wahlen/src/wahlen/data/catalogue/states/": "state catalogue",
+    }
+    assert (
+        mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths=synth_state_subject_paths,
+        )
+        == []
+    )
 
     # Strings, identifiers and comments across general code all fail.
     bad_cases = [
@@ -3794,7 +3805,11 @@ def test_area_names_guard_passes_on_repository_and_refuses_municipality_place_co
         prev = target.read_text(encoding="utf-8") if target.exists() else None
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
-        violations = mod.find_area_name_violations(tmp_path, allowed_exceptions={})
+        violations = mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths=synth_state_subject_paths,
+        )
         assert any(rel_path in v and expected in v for v in violations), (
             f"expected {expected!r} violation in {rel_path}, got {violations}"
         )
@@ -3807,6 +3822,7 @@ def test_area_names_guard_passes_on_repository_and_refuses_municipality_place_co
     stale_v = mod.find_area_name_violations(
         tmp_path,
         allowed_exceptions={("packages/wahlen/src/wahlen/gone.py", "state"): "stale"},
+        state_subject_paths=synth_state_subject_paths,
     )
     assert any("stale ALLOWED_AREA_NAME_EXCEPTIONS" in v and "gone.py" in v for v in stale_v)
 
@@ -3841,7 +3857,12 @@ def test_workflows_refuse_instance_names_and_resolve_instance_follows_one_rule(
         target = tmp_path / rel_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
-        violations = mod.find_area_name_violations(tmp_path, allowed_exceptions={})
+        violations = mod.find_area_name_violations(
+            tmp_path,
+            allowed_exceptions={},
+            state_subject_paths={},
+            allowed_wire_tokens={},
+        )
         assert any(rel_path in v and "wiesenbach" in v for v in violations), (
             f"expected instance-name violation in {rel_path}, got {violations}"
         )

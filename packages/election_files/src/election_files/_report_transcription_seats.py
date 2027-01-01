@@ -1,7 +1,7 @@
 """Seat-table validation and proven-zero direct-seat derivation for printed-report transcriptions.
 
-Kept separate from :mod:`election_files._report_transcription_checks` so both
-modules stay compact and well below the 600-line ceiling. Knows no
+Kept separate from :mod:`election_files._report_transcription_checks` so seat
+derivation stays isolated from generic report-field checks. Knows no
 municipality, state, year, or party.
 """
 

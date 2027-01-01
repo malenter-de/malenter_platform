@@ -1,7 +1,7 @@
 """Evidence-block validation and note emission for printed-report transcriptions.
 
-Kept separate from :mod:`election_files.report_transcription` so every module
-stays well below the 600-line ceiling. Knows no municipality, state, year, or
+Kept separate from :mod:`election_files.report_transcription` so evidence checks
+stay isolated from core row parsing. Knows no municipality, state, year, or
 party.
 """
 

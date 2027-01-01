@@ -11,7 +11,6 @@ instance.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -21,17 +20,8 @@ from malenter.freeze import (
 from malenter.freeze import (
     ContractValidator as ContractValidator,
 )
-from malenter.freeze import (
-    format_iso_utc,
-    load_contract_validator,
-    resolve_default_spec,
-    write_frozen_answers,
-)
-from wahlen.answers import (
-    _ELECTION_KIND_ORDER,
-    PreparedWahlenData,
-    prepare_wahlen_data,
-)
+from malenter.freeze import format_iso_utc
+from wahlen._freeze_output import freeze_prepared_data as freeze_prepared_data
 from wahlen.answers import (
     DEFAULT_SPEC_PATH as DEFAULT_SPEC_PATH,
 )
@@ -41,11 +31,7 @@ from wahlen.answers import (
 from wahlen.answers import (
     build_frozen_answers as build_frozen_answers,
 )
-from wahlen.answers_records import (
-    format_omitted_coming_notice,
-    release_date_from_meta,
-    split_coming_elections,
-)
+from wahlen.answers import prepare_wahlen_data
 from wahlen.instance import ElectionsInstanceConfig, load_elections_instance
 from wahlen.model import ReleaseMeta
 from wahlen.verified_sources import (
@@ -63,7 +49,6 @@ from wahlen.verified_sources import (
 from wahlen.verified_sources import (
     read_verified_election_source as read_verified_election_source,
 )
-from wahlen.votes import DirectVotesConfig
 
 
 def default_release_meta(
@@ -81,31 +66,6 @@ def default_release_meta(
         else f"{latest_date.isoformat()}T00:00:00Z"
     )
     return ReleaseMeta(label=label, released_at=timestamp, licence=cfg.licence)
-
-
-def freeze_prepared_data(
-    data: PreparedWahlenData,
-    out_dir: Path,
-    *,
-    spec_path: Path | None = None,
-    votes: DirectVotesConfig | None = None,
-) -> list[Path]:
-    """Validate and write all frozen JSON answers for ``data`` into ``out_dir``."""
-    effective_spec = resolve_default_spec(spec_path, DEFAULT_SPEC_PATH)
-    validator = load_contract_validator(effective_spec)
-    answers = build_frozen_answers(data, votes=votes)
-    written = write_frozen_answers(
-        answers,
-        out_dir,
-        validator=validator,
-        prune_subdir=PRUNE_SUBDIR,
-    )
-    if data.coming is not None:
-        as_of = release_date_from_meta(data.release)
-        _, omitted = split_coming_elections(data.coming, as_of, kind_order=_ELECTION_KIND_ORDER)
-        if omitted:
-            print(format_omitted_coming_notice(omitted, as_of), file=sys.stderr)
-    return written
 
 
 def freeze_instance(

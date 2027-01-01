@@ -8,7 +8,6 @@ JSON answers through the exact same answer layer as :mod:`wahlen.freeze`.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -18,27 +17,12 @@ import psycopg
 
 from election_files import ElectionKind
 from malenter.areas import find_area
-from malenter.freeze import (
-    format_iso_utc,
-    load_contract_validator,
-    resolve_default_spec,
-    write_frozen_answers,
-)
+from malenter.freeze import format_iso_utc
 from malenter.instance import AreaConfig, ars_on_date
 from wahlen._db_read_load import read_load_as_election_input, read_single_load
 from wahlen._db_read_ref import read_references_for_election
-from wahlen.answers import (
-    _ELECTION_KIND_ORDER,
-    DEFAULT_SPEC_PATH,
-    PRUNE_SUBDIR,
-    build_frozen_answers,
-    prepare_wahlen_data,
-)
-from wahlen.answers_records import (
-    format_omitted_coming_notice,
-    release_date_from_meta,
-    split_coming_elections,
-)
+from wahlen._freeze_output import freeze_prepared_data
+from wahlen.answers import prepare_wahlen_data
 from wahlen.checks import CheckStatus
 from wahlen.instance import load_elections_instance
 from wahlen.model import (
@@ -361,21 +345,7 @@ def freeze_from_db(
         council=cfg.council,
         contest_continuations=cfg.contest_continuations,
     )
-    effective_spec = resolve_default_spec(spec_path, DEFAULT_SPEC_PATH)
-    validator = load_contract_validator(effective_spec)
-    answers = build_frozen_answers(data, votes=cfg.votes)
-    written = write_frozen_answers(
-        answers,
-        out_dir,
-        validator=validator,
-        prune_subdir=PRUNE_SUBDIR,
-    )
-    if data.coming is not None:
-        as_of = release_date_from_meta(data.release)
-        _, omitted = split_coming_elections(data.coming, as_of, kind_order=_ELECTION_KIND_ORDER)
-        if omitted:
-            print(format_omitted_coming_notice(omitted, as_of), file=sys.stderr)
-    return written
+    return freeze_prepared_data(data, out_dir, spec_path=spec_path, votes=cfg.votes)
 
 
 __all__ = [
