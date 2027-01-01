@@ -224,6 +224,7 @@ def validate_alias_rules(
     parties_by_key: Mapping[str, PartyIdentity],
     national_alias_to_key: Mapping[str, str],
     instance_alias_to_key: Mapping[str, str] = {},
+    shared_unaligned_labels: AbstractSet[str] = frozenset(),
     instance_unaligned_labels: AbstractSet[str] = frozenset(),
     allowed_instance_states: AbstractSet[str] | None,
     default_path: Path,
@@ -252,6 +253,12 @@ def validate_alias_rules(
         tuple(sorted(allowed_instance_states)) if allowed_instance_states is not None else None
     )
     for label, inst_key in instance_alias_to_key.items():
+        if label in shared_unaligned_labels:
+            st_desc = format_states_label(inst_states_tuple)
+            raise InstanceConfigError(
+                f"{default_path}: party alias {label!r} ({st_desc}) contradicts shared "
+                "no_party label"
+            )
         for prev in shared_grouped.get(label, ()):
             overlap = contradicts_shared_states(prev.states, inst_states_tuple)
             if overlap is not None:
@@ -261,6 +268,12 @@ def validate_alias_rules(
                     f"alias rule ({prev.key!r} vs {inst_key!r})"
                 )
     for label in sorted(instance_unaligned_labels):
+        if label in national_alias_to_key:
+            st_desc = format_states_label(inst_states_tuple)
+            raise InstanceConfigError(
+                f"{default_path}: no_party label {label!r} ({st_desc}) contradicts shared "
+                f"alias mapping to {national_alias_to_key[label]!r}"
+            )
         for prev in shared_grouped.get(label, ()):
             overlap = contradicts_shared_states(prev.states, inst_states_tuple)
             if overlap is not None:
@@ -289,6 +302,12 @@ def validate_alias_rules(
                         f"{where}: alias rule for {rule.label!r} names state {st!r}, "
                         f"outside instance state(s) {sorted(allowed_instance_states)}"
                     )
+        if rule.label in shared_unaligned_labels:
+            st_desc = format_states_label(rule.states)
+            raise InstanceConfigError(
+                f"{where}: alias rule for {rule.label!r} ({st_desc}) contradicts shared "
+                "no_party label"
+            )
         if rule.label in national_alias_to_key:
             st_desc = format_states_label(rule.states)
             shared_key = national_alias_to_key[rule.label]

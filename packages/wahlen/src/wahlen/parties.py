@@ -415,6 +415,7 @@ def build_party_registry(
     alliances: Sequence[PartyAlliance] = (),
     alias_rules: Sequence[AliasRule] = (),
     instance_alias_rules: Sequence[AliasRule] = (),
+    shared_unaligned_labels: AbstractSet[str] | None = None,
     instance_unaligned_labels: AbstractSet[str] = frozenset(),
     allowed_instance_states: AbstractSet[str] | None = None,
     source_path: Path | None = None,
@@ -496,12 +497,20 @@ def build_party_registry(
                 )
         alliances_by_key[alliance.key] = alliance
 
+    resolved_shared_unaligned = (
+        unaligned_labels - set(instance_unaligned_labels)
+        if shared_unaligned_labels is None
+        else shared_unaligned_labels
+    )
     alias_rules_by_label = validate_alias_rules(
         alias_rules,
         instance_alias_rules,
         parties_by_key=parties_by_key,
         national_alias_to_key=national_alias_to_key,
         instance_alias_to_key=instance_alias_to_key,
+        shared_unaligned_labels=frozenset(
+            _normalize_label(lbl) for lbl in resolved_shared_unaligned
+        ),
         instance_unaligned_labels=frozenset(
             _normalize_label(lbl) for lbl in instance_unaligned_labels
         ),
@@ -533,7 +542,10 @@ def load_party_registry(
 ) -> PartyRegistry:
     """Load the national party list and merge optional instance ``parties.toml``."""
     nat_raw = tomllib.loads(_NATIONAL_PARTIES_PATH.read_text(encoding="utf-8"))
-    national, unaligned, alliances, rules = _parse_party_entries(nat_raw, _NATIONAL_PARTIES_PATH)
+    national, shared_unaligned, alliances, rules = _parse_party_entries(
+        nat_raw, _NATIONAL_PARTIES_PATH
+    )
+    unaligned = set(shared_unaligned)
     instance_parties: list[PartyIdentity] = []
     inst_rules: list[AliasRule] = []
     inst_unaligned: set[str] = set()
@@ -552,6 +564,7 @@ def load_party_registry(
         alliances=alliances,
         alias_rules=rules,
         instance_alias_rules=inst_rules,
+        shared_unaligned_labels=frozenset(shared_unaligned),
         instance_unaligned_labels=frozenset(inst_unaligned),
         allowed_instance_states=allowed_states,
         source_path=source_path,
