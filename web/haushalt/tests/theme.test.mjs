@@ -165,13 +165,13 @@ test("every CSS custom property used by components, layouts and pages is defined
 		}
 	}
 
-	const files = await collectFiles(srcDir);
+	const files = [...(await collectFiles(sharedSrcDir)), ...(await collectFiles(srcDir))];
 	let checkedRefs = 0;
 
 	for (const filePath of files) {
 		if (!/\.(css|astro|svelte)$/.test(filePath)) continue;
 		const content = await readFile(filePath, "utf8");
-		const rel = path.relative(pkgRoot, filePath);
+		const rel = path.relative(path.resolve(pkgRoot, ".."), filePath);
 		for (const prop of extractVarRefs(content)) {
 			assertDefinedIn(prop, lightDefs, "light", rel);
 			assertDefinedIn(prop, darkDefs, "dark", rel);
@@ -197,10 +197,13 @@ test("CSS custom property check catches an undefined var(--...) planted in web/_
 		const trailSrc = await readFile(trailPath, "utf8");
 		await writeFile(trailPath, `${trailSrc}\n<style>.probe { color: var(--not-defined-anywhere); }</style>\n`, "utf8");
 
+		const childEnv = { ...process.env };
+		delete childEnv.NODE_TEST_CONTEXT;
+		delete childEnv.NODE_OPTIONS;
 		const run = spawnSync(
 			process.execPath,
 			["--test", "--test-name-pattern=^every CSS custom property", path.join(tmpHaushalt, "tests/theme.test.mjs")],
-			{ cwd: tmpHaushalt, encoding: "utf8" },
+			{ cwd: tmpHaushalt, encoding: "utf8", env: childEnv },
 		);
 		const combined = `${run.stdout ?? ""}\n${run.stderr ?? ""}`;
 		assert.notEqual(

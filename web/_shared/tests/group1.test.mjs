@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -80,6 +80,102 @@ test("theme.css keeps relative base font size, no dark-block alias repeat, and n
 	assert.match(css, /--text\s*:\s*1rem\s*;/);
 	assert.match(css, /--sticky-bg\s*:/);
 	assert.doesNotMatch(css, /\[data-theme[^\]]*dark/);
+});
+
+test("every CSS custom property referenced in web/_shared/src resolves in light and dark themes", async () => {
+	function parseBlocks(css, media = null) {
+		const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+		const blocks = [];
+		let i = 0;
+		while (i < clean.length) {
+			const openIdx = clean.indexOf("{", i);
+			if (openIdx === -1) break;
+			const header = clean.slice(i, openIdx).trim();
+			let depth = 1;
+			let j = openIdx + 1;
+			while (j < clean.length && depth > 0) {
+				if (clean[j] === "{") depth += 1;
+				else if (clean[j] === "}") depth -= 1;
+				j += 1;
+			}
+			const body = clean.slice(openIdx + 1, j - 1);
+			i = j;
+			if (header.startsWith("@media")) {
+				blocks.push(...parseBlocks(body, header));
+				continue;
+			}
+			if (header.startsWith("@")) continue;
+			const declarations = new Map();
+			for (const match of body.matchAll(/(--[a-zA-Z0-9-]+)\s*:\s*([^;]+);/g)) {
+				declarations.set(match[1], match[2].trim());
+			}
+			if (declarations.size > 0) blocks.push({ media, selector: header, declarations });
+		}
+		return blocks;
+	}
+	function matchesMode(selector, media, mode) {
+		if (media !== null && /prefers-color-scheme\s*:\s*dark/.test(media)) return false;
+		const parts = selector.split(",").map((s) => s.trim());
+		if (mode === "dark" && parts.some((s) => s === '[data-theme$="light"]')) return false;
+		const wanted = mode === "light" ? '[data-theme$="light"]' : '[data-theme$="dark"]';
+		return parts.some(
+			(s) =>
+				s === ":root" ||
+				s === wanted ||
+				s === "[data-theme]" ||
+				s === '[data-area="arbosphere"]' ||
+				s === '[data-area="arbosphere"] [data-theme]',
+		);
+	}
+	async function walk(dir) {
+		const out = [];
+		for (const ent of await readdir(dir, { withFileTypes: true })) {
+			const full = path.join(dir, ent.name);
+			if (ent.isDirectory()) out.push(...(await walk(full)));
+			else if (ent.isFile()) out.push(full);
+		}
+		return out;
+	}
+
+	const lightDefs = new Map();
+	const darkDefs = new Map();
+	for (const rel of [
+		"src/styles/arbo/tokens.css",
+		"src/styles/arbo/site.css",
+		"src/styles/theme.css",
+		"src/styles/global.css",
+	]) {
+		for (const block of parseBlocks(await readFile(path.join(pkgRoot, rel), "utf8"))) {
+			if (matchesMode(block.selector, block.media, "light")) {
+				for (const [k, v] of block.declarations) lightDefs.set(k, v);
+			}
+			if (matchesMode(block.selector, block.media, "dark")) {
+				for (const [k, v] of block.declarations) darkDefs.set(k, v);
+			}
+		}
+	}
+
+	function assertDefined(prop, defs, mode, origin, seen = new Set()) {
+		assert.ok(defs.has(prop), `${origin}: custom property "${prop}" is not defined for ${mode} theme`);
+		if (seen.has(prop)) return;
+		seen.add(prop);
+		for (const m of defs.get(prop).matchAll(/var\(\s*(--[a-zA-Z0-9-]+)/g)) {
+			assertDefined(m[1], defs, mode, `${origin} -> ${prop}`, seen);
+		}
+	}
+
+	let checked = 0;
+	for (const filePath of await walk(path.join(pkgRoot, "src"))) {
+		if (!/\.(css|astro)$/.test(filePath)) continue;
+		const content = await readFile(filePath, "utf8");
+		const rel = path.relative(pkgRoot, filePath);
+		for (const m of content.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)/g)) {
+			assertDefined(m[1], lightDefs, "light", rel);
+			assertDefined(m[1], darkDefs, "dark", rel);
+			checked += 1;
+		}
+	}
+	assert.ok(checked > 0, "Expected to verify CSS custom property references in web/_shared/src");
 });
 
 test("buildThemeScript defaults to light, toggles and stores dark, and closes open header menus on Escape/outside click", () => {
