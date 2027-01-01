@@ -5,12 +5,12 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseInstanceArs } from "web-shared/portal-config";
 import { loadAxeCoreSource } from "web-shared/testing/axe";
 import { copy } from "../src/copy/index.ts";
 import { loadAreaEnglishNames, loadLevelConfig, loadPortalConfigSync } from "../src/lib/api/instance.ts";
 import {
 	parseInstanceAreaNamesEn,
-	parseInstanceArs,
 	parseLevelConfig,
 	parsePortalConfig,
 	resolveAreaEnglishName,
