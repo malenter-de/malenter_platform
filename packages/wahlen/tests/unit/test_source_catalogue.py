@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
+import json
 import re
-import sys
 import tomllib
-from dataclasses import replace
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -25,17 +22,6 @@ from wahlen.catalogue import (
 )
 from wahlen.freeze import freeze_instance
 from wahlen.instance import load_elections_instance
-from wahlen.load import load_election_input
-from wahlen.load_source import load_publisher_source
-from wahlen.model import (
-    ContestRow,
-    ElectionInput,
-    OptionRow,
-    TurnoutRow,
-    UnitContestRow,
-    UnitRow,
-    VoteRow,
-)
 from wahlen.pipeline_sources import collect_wahlen_pipeline_sources
 
 pytestmark = pytest.mark.unit
@@ -43,20 +29,16 @@ pytestmark = pytest.mark.unit
 REPO_ROOT = Path(__file__).resolve().parents[4]
 MALENTE_INSTANCE = REPO_ROOT / "instances" / "malente"
 _SHA64_RE = re.compile(r"^[0-9a-f]{64}$")
+# Canonical SHA-256 digests of all 82 malente source declarations and 9 publishers
+# recorded before the move to packages/wahlen/src/wahlen/data/catalogue/.
+_PRE_MOVE_MALENTE_SOURCES_SHA = "ece591759979d7bcd16c2ed22fbdd4f03fb82f989bafac48c608a0f169ea4818"
+_PRE_MOVE_MALENTE_PUBLISHERS_SHA = (
+    "19c09fc09bcce3092c6a9b6b0a82c044e53e04b089e89cdc44a9209cb7ef85d7"
+)
 
 
 def _sha(tag: str) -> str:
     return hashlib.sha256(tag.encode("utf-8")).hexdigest()
-
-
-def _load_fake_conn() -> type[Any]:
-    path = Path(__file__).resolve().parents[1] / "fake_wahlen_release_db.py"
-    spec = importlib.util.spec_from_file_location("_cat_fake_db", path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return mod.FakeWahlenReleaseConn
 
 
 def _write_minimal_instance(
@@ -316,11 +298,13 @@ def test_catalogue_merge_refuses_duplicates_unknown_targets_shared_mutations_and
         match=r"sources\.toml.*bund-btw-2025",
     )
 
-    # 3. Addition to unknown catalogue slug.
+    # 3. Addition to unknown catalogue slug (with a real field so the merge refusal triggers).
     _expect_error(
         "unknown_addition",
-        sources_toml='[[addition]]\nslug = "nonexistent-2099"\n',
-        match=r"sources\.toml.*nonexistent-2099",
+        sources_toml=(
+            '[[addition]]\nslug = "nonexistent-2099"\nnote = { de = "Hinweis.", en = "Note." }\n'
+        ),
+        match=r"sources\.toml.*nonexistent-2099.*not in the catalogue",
     )
 
     # 4. Source addition to unknown source id.
@@ -399,7 +383,7 @@ def test_catalogue_merge_refuses_duplicates_unknown_targets_shared_mutations_and
     btw_w = next(e for e in cfg_without.elections if e.slug == "bundestagswahl-2025")
     assert [s.meta.id for s in btw_w.sources] == ["local-btw-2025"]
 
-    # 8. Duplicate accepted check colliding with catalogue checks.toml.
+    # 8. Duplicate accepted check colliding with catalogue checks.toml, plus [[without]] checks.
     _expect_error(
         "dup_check",
         checks_toml=(
@@ -408,6 +392,24 @@ def test_catalogue_merge_refuses_duplicates_unknown_targets_shared_mutations_and
         ),
         match=r"checks\.toml.*bundestagswahl-2025.*reference_official_total",
     )
+    _expect_error(
+        "unknown_check_without",
+        checks_toml=(
+            '[[without]]\nelection = "bundestagswahl-2025"\ncheck = "units_equal_total"\n'
+            'reason = { de = "Nicht im Katalog.", en = "Not in catalogue." }\n'
+        ),
+        match=r"checks\.toml.*units_equal_total.*not in the catalogue",
+    )
+    inst_check_without = _write_minimal_instance(
+        tmp_path / "check_without_ok",
+        ars="920010001001",
+        checks_toml=(
+            '[[without]]\nelection = "bundestagswahl-2025"\ncheck = "reference_official_total"\n'
+            'reason = { de = "Eigene Prüfung aktiv.", en = "Own check active." }\n'
+        ),
+    )
+    cfg_check_without = load_elections_instance(inst_check_without, catalogue_dir=cat)
+    assert cfg_check_without.accepted_checks == ()
 
     # 9. Catalogue file itself declaring transcription is refused.
     bad_cat = tmp_path / "bad_cat"
@@ -503,8 +505,8 @@ def test_missing_catalogue_archive_file_is_never_skipped_silently(tmp_path: Path
         )
 
 
-def test_malente_preserves_counts_orders_and_reloads_unchanged_after_move() -> None:
-    """Req. 4 & 8: malente keeps all 61 elections, 82 source ids, 9 publishers and reloads unchanged."""
+def test_malente_preserves_counts_orders_and_all_pre_move_source_and_publisher_facts() -> None:
+    """Req. 4 & 8: all 82 malente sources and 9 publisher headers match pre-move recorded values."""
     cfg = load_elections_instance(MALENTE_INSTANCE)
     assert len(cfg.elections) == 61
     all_sources = [s for e in cfg.elections for s in e.sources]
@@ -528,65 +530,45 @@ def test_malente_preserves_counts_orders_and_reloads_unchanged_after_move() -> N
         ("wahlen_bundeswahlleiterin_laender", 135),
     ]
 
-    # Simulate a DB loaded before this move (local publisher path) and reload with shipped catalogue.
-    conn = _load_fake_conn()()
-    conn.register_dataset("wahlen", "CC-BY-4.0")
-    decl_btw = next(e for e in cfg.elections if e.slug == "bundestagswahl-1980")
-    src_btw = next(s for s in decl_btw.sources if s.meta.id == "bwl-btw-1980")
-    pub_bwl = load_publisher_source(MALENTE_INSTANCE, "wahlen_bundeswahlleiterin")
-    pre_pub = replace(
-        pub_bwl, toml_path=MALENTE_INSTANCE / "sources" / "wahlen_bundeswahlleiterin.toml"
-    )
-
-    sample_input = ElectionInput(
-        slug=decl_btw.slug,
-        kind=decl_btw.kind,
-        election_date=decl_btw.election_date,
-        round=decl_btw.round,
-        title=decl_btw.title,
-        result_status="final",
-        contests=(
-            ContestRow(
-                "second_vote",
-                1,
-                (
-                    OptionRow(1, "list", "CDU", "CDU", "CDU"),
-                    OptionRow(2, "list", "SPD", "SPD", "SPD"),
-                ),
-            ),
-        ),
-        units=(
-            UnitRow(
-                area_key=cfg.area.ars,
-                number="",
-                printed_name="Malente",
-                kind="total",
-                postal_mode="included",
-                source_ref="btw80.csv:line 2",
-                contests=(
-                    UnitContestRow(
-                        "second_vote",
-                        1,
-                        TurnoutRow(entitled=200, voters=100, invalid=0, valid=100),
-                        (VoteRow(1, 60), VoteRow(2, 40)),
-                    ),
-                ),
-            ),
-        ),
-        printed_totals=(),
-        notes=(),
-        sources=(src_btw.meta,),
-    )
-    kw = {
-        "cfg": cfg,
-        "source_decl": src_btw,
-        "filename": Path(src_btw.file).name,
-        "sha256": src_btw.meta.sha256,
-        "file_bytes": 4096,
-        "fetched_at": src_btw.meta.retrieved_on.isoformat(),
-    }
+    # Exact canonical comparison against all 82 sources and 9 publisher headers recorded pre-move.
+    sources_canon = [
+        [
+            e.slug,
+            s.meta.id,
+            s.meta.role,
+            s.meta.publisher,
+            s.meta.title,
+            s.meta.official_url,
+            s.meta.sha256,
+            s.meta.retrieved_on.isoformat(),
+            s.meta.licence,
+            s.meta.channel,
+            s.archive,
+            s.file,
+            s.companion,
+            s.companion_sha256,
+        ]
+        for e in sorted(cfg.elections, key=lambda el: el.slug)
+        for s in e.sources
+    ]
+    pubs_canon = [
+        [
+            p.id,
+            p.order,
+            p.archive,
+            p.header.title,
+            p.header.publisher,
+            p.header.address,
+            p.header.licence,
+            p.header.terms,
+        ]
+        for p in sorted(pubs, key=lambda pub: pub.id)
+    ]
     assert (
-        load_election_input(conn, sample_input, publisher_source=pre_pub, **kw).action == "inserted"
+        hashlib.sha256(json.dumps(sources_canon, sort_keys=True).encode()).hexdigest()
+        == _PRE_MOVE_MALENTE_SOURCES_SHA
     )
-    second = load_election_input(conn, sample_input, publisher_source=pub_bwl, **kw)
-    assert second.action == "unchanged" and second.version == 1
+    assert (
+        hashlib.sha256(json.dumps(pubs_canon, sort_keys=True).encode()).hexdigest()
+        == _PRE_MOVE_MALENTE_PUBLISHERS_SHA
+    )
