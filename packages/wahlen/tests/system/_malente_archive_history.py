@@ -149,8 +149,14 @@ def assert_historical_report_elections(base: Path) -> None:
         assert all(c["turnout"]["turnout_percent"] is not None for c in ref["result"]), slug
         for c in bw_h["result"]:
             for opt in c["options"]:
-                assert opt["against"][0]["points"] is None, slug
-                assert opt["against"][0]["reason"] is not None, slug
+                ag = opt["against"][0]
+                assert ag["points"] is None, slug
+                assert ag["reason"] is not None, slug
+            cdu = next(o for o in c["options"] if o["party_key"] == "cdu")
+            assert cdu["against"][0]["name"] == "CDU/CSU", slug
+            assert cdu["against"][0]["share_percent"] is not None, slug
+            assert "CDU/CSU" in cdu["against"][0]["reason"]["de"], slug
+            assert "CDU/CSU" in cdu["against"][0]["reason"]["en"], slug
         prim_src = next(s for s in bw_h["sources"] if s["role"] == "primary")
         ref_src = next(s for s in bw_h["sources"] if s["role"] == "reference")
         assert prim_src["channel"] == "transcribed", slug

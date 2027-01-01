@@ -547,9 +547,12 @@ def check_against(tally: Any, answer: dict[str, Any], alliances: AllianceMap) ->
         )
         for opt in contest["options"]:
             for ag in opt.get("against", ()):
-                if ag["points"] is None:
+                if ag["points"] is None and ag["share_percent"] is None:
                     continue
-                target = ref_lookup.get((ag["area_key"], kind, basis))
+                target_basis = (
+                    "all" if ag["points"] is None and basis == "without_postal" else basis
+                )
+                target = ref_lookup.get((ag["area_key"], kind, target_basis))
                 if target is None or not target["turnout"]["valid"] or not own_valid:
                     tally.differences.append(
                         f"{tally.slug} {where} {opt['printed_name']} against {ag['area_key']}: no matching basis"
@@ -576,19 +579,13 @@ def check_against(tally: Any, answer: dict[str, Any], alliances: AllianceMap) ->
                     )
                     continue
                 label = f"{where} {opt['printed_name']} against {ag['area_key']}"
-                tally.same(
-                    f"{label} share",
-                    ag["share_percent"],
-                    _percent(t_opt["votes"], target["turnout"]["valid"]),
-                )
-                tally.same(
-                    f"{label} points",
-                    ag["points"],
-                    _diff_percent(
-                        opt["votes"], own_valid, t_opt["votes"], target["turnout"]["valid"]
-                    ),
-                )
-                tally.shares += 2
+                t_valid = target["turnout"]["valid"]
+                tally.same(f"{label} share", ag["share_percent"], _percent(t_opt["votes"], t_valid))
+                tally.shares += 1
+                if ag["points"] is not None:
+                    diff = _diff_percent(opt["votes"], own_valid, t_opt["votes"], t_valid)
+                    tally.same(f"{label} points", ag["points"], diff)
+                    tally.shares += 1
 
     for c in answer["result"]:
         _check_contest_against(f"municipality {c['kind']}", c)

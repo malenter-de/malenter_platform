@@ -464,9 +464,16 @@ def test_malente_archive_freeze_matches_research_note_and_is_deterministic(
         if lead_st["turnout"]["basis"] == "all":
             assert cdu_st["against"][0]["name"] == "CDU", slug
             assert cdu_st["against"][0]["reason"] is None, slug
+        elif lead_st["turnout"]["basis"] == "without_postal":
+            # 1979/1983 (without_postal) carry SH's official share with points=None and reason
+            assert cdu_st["against"][0]["name"] == "CDU", slug
+            assert cdu_st["against"][0]["share_percent"] is not None, slug
+            assert cdu_st["against"][0]["points"] is None, slug
+            assert cdu_st["against"][0]["reason"] is not None, slug
         else:
-            # 1954 (unknown) and 1979/1983 (without_postal) refuse mismatched comparison against SH all-total
+            # 1954 (unknown) keeps null name, share and points against SH
             assert cdu_st["against"][0]["name"] is None, slug
+            assert cdu_st["against"][0]["share_percent"] is None, slug
             assert cdu_st["against"][0]["points"] is None, slug
             assert cdu_st["against"][0]["reason"] is not None, slug
     ltw96 = json.loads((base / "elections" / "landtagswahl-1996.json").read_text(encoding="utf-8"))
