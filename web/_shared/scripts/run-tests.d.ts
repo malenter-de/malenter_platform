@@ -1,3 +1,5 @@
+export function isMeasurement(file: string): boolean;
+
 export function needsBuiltSite(file: string, opts?: { extraSlowPattern?: RegExp | null; seen?: Set<string> }): boolean;
 
 export function splitTests(

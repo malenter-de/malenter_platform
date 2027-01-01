@@ -30,7 +30,8 @@ export function needsBuiltSite(file, { extraSlowPattern = null, seen = new Set()
 	);
 }
 
-function isMeasurement(file) {
+/** Whether a test file holds time limits for the page itself (`perf-*.test.mjs`). */
+export function isMeasurement(file) {
 	return path.basename(file).startsWith("perf-");
 }
 
