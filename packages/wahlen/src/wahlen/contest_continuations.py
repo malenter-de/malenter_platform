@@ -49,8 +49,17 @@ class ContestContinuation:
 
 
 @dataclass(frozen=True)
+class JoinedTransitionStep:
+    """One chronological joined ballot transition with its participating election slugs."""
+
+    from_year: int
+    to_year: int
+    note_slugs: frozenset[str]
+
+
+@dataclass(frozen=True)
 class ActiveContestTransition:
-    """Observed ballot-structure transition joined by agreeing continuation rules."""
+    """Observed ballot-structure transition(s) joined by agreeing continuation rules."""
 
     continuation: ContestContinuation
     last_from_year: int
@@ -58,6 +67,7 @@ class ActiveContestTransition:
     remapped_slugs: frozenset[str] = frozenset()
     joined_pairs: frozenset[tuple[str, str]] = frozenset()
     first_to_slugs: frozenset[str] = frozenset()
+    steps: tuple[JoinedTransitionStep, ...] = ()
 
     @property
     def contest_map(self) -> Mapping[ContestKind, ContestKind]:
@@ -70,32 +80,49 @@ class ActiveContestTransition:
             return self.contest_map
         return {}
 
-    def reader_note(self) -> BilingualText:
-        """Return the bilingual reader note naming both transition years from the data."""
+    def note_for_years(self, from_year: int, to_year: int) -> BilingualText:
+        """Return the bilingual continuation note for one ``(from_year, to_year)`` change."""
         if (
             self.continuation.from_contest == "single"
             and self.continuation.to_contest == "second_vote"
         ):
             return BilingualText(
                 de=(
-                    f"Bis {self.last_from_year} hatte man eine Stimme, seit "
-                    f"{self.first_to_year} zwei. Verglichen wird mit der Zweitstimme."
+                    f"Bis {from_year} hatte man eine Stimme, seit "
+                    f"{to_year} zwei. Verglichen wird mit der Zweitstimme."
                 ),
                 en=(
-                    f"Until {self.last_from_year} voters had one vote, since "
-                    f"{self.first_to_year} two. Comparisons are made against the second vote."
+                    f"Until {from_year} voters had one vote, since "
+                    f"{to_year} two. Comparisons are made against the second vote."
                 ),
             )
         return BilingualText(
             de=(
-                f"Bis {self.last_from_year} galt ein anderer Stimmtyp als ab "
-                f"{self.first_to_year}; die Reihe wird fortgeführt."
+                f"Bis {from_year} galt ein anderer Stimmtyp als ab "
+                f"{to_year}; die Reihe wird fortgeführt."
             ),
             en=(
-                f"Until {self.last_from_year} a different vote type applied than from "
-                f"{self.first_to_year}; the series continues across the change."
+                f"Until {from_year} a different vote type applied than from "
+                f"{to_year}; the series continues across the change."
             ),
         )
+
+    def resolved_steps(self) -> tuple[JoinedTransitionStep, ...]:
+        """Return per-change steps, falling back to a single step for legacy callers."""
+        if self.steps:
+            return self.steps
+        return (
+            JoinedTransitionStep(
+                from_year=self.last_from_year,
+                to_year=self.first_to_year,
+                note_slugs=self.remapped_slugs | self.first_to_slugs,
+            ),
+        )
+
+    def reader_note(self) -> BilingualText:
+        """Return the first bilingual reader note naming both transition years from the data."""
+        first = self.resolved_steps()[0]
+        return self.note_for_years(first.from_year, first.to_year)
 
 
 BreakKind = Literal["single_to_two", "two_to_single", "state_continuation_split"]
@@ -220,8 +247,7 @@ class ContestContinuationRegistry:
             remapped: set[str] = set()
             joined_pairs: set[tuple[str, str]] = set()
             first_to_slugs: set[str] = set()
-            last_joined_from_year: int | None = None
-            first_joined_to_year: int | None = None
+            join_steps: list[JoinedTransitionStep] = []
             kind_breaks: list[BallotStructureBreak] = []
             seen_breaks: set[tuple[str, str, BreakKind]] = set()
 
@@ -258,16 +284,7 @@ class ContestContinuationRegistry:
                     first_to_slugs.add(curr_slug)
                     prev_yr = prev_pe.election.election_date.year
                     curr_yr = curr_pe.election.election_date.year
-                    last_joined_from_year = (
-                        prev_yr
-                        if last_joined_from_year is None
-                        else max(last_joined_from_year, prev_yr)
-                    )
-                    first_joined_to_year = (
-                        curr_yr
-                        if first_joined_to_year is None
-                        else min(first_joined_to_year, curr_yr)
-                    )
+                    step_slugs: set[str] = {curr_slug}
                     # Walk back consecutive earlier from_c-only elections whose state agrees.
                     j = idx
                     while j >= 0:
@@ -294,7 +311,15 @@ class ContestContinuationRegistry:
                             )
                             break
                         remapped.add(e_slug)
+                        step_slugs.add(e_slug)
                         j -= 1
+                    join_steps.append(
+                        JoinedTransitionStep(
+                            from_year=prev_yr,
+                            to_year=curr_yr,
+                            note_slugs=frozenset(step_slugs),
+                        )
+                    )
                     break
 
                 if matched_join:
@@ -343,18 +368,16 @@ class ContestContinuationRegistry:
                         )
                     )
 
-            if (
-                joined_rule is not None
-                and last_joined_from_year is not None
-                and first_joined_to_year is not None
-            ):
+            if joined_rule is not None and join_steps:
+                join_steps.sort(key=lambda s: (s.from_year, s.to_year))
                 active[kind] = ActiveContestTransition(
                     continuation=joined_rule,
-                    last_from_year=last_joined_from_year,
-                    first_to_year=first_joined_to_year,
+                    last_from_year=join_steps[0].from_year,
+                    first_to_year=join_steps[0].to_year,
                     remapped_slugs=frozenset(remapped),
                     joined_pairs=frozenset(joined_pairs),
                     first_to_slugs=frozenset(first_to_slugs),
+                    steps=tuple(join_steps),
                 )
             if kind_breaks:
                 if joined_rule is not None and remapped:
@@ -382,17 +405,6 @@ class ContestContinuationRegistry:
         return self.evaluate(prepared_elections, area=area)[0]
 
 
-def _parse_rules(
-    raw: Mapping[str, Any],
-    path: Path,
-    *,
-    require_states: bool = False,
-) -> list[ContestContinuation]:
-    return parse_continuation_rules(
-        raw, path, rule_cls=ContestContinuation, require_states=require_states
-    )
-
-
 def build_contest_continuations(
     shared_rules: Sequence[ContestContinuation],
     instance_rules: Sequence[ContestContinuation] = (),
@@ -401,22 +413,19 @@ def build_contest_continuations(
     default_path: Path | None = None,
 ) -> ContestContinuationRegistry:
     """Validate and merge shared and optional instance ``contest_continuation`` rules."""
-    fallback = _ELECTION_KINDS_PATH if default_path is None else default_path
     combined = validate_contest_continuations(
         shared_rules,
         instance_rules,
         allowed_instance_states=allowed_instance_states,
-        fallback_path=fallback,
+        fallback_path=_ELECTION_KINDS_PATH if default_path is None else default_path,
     )
     return ContestContinuationRegistry(by_kind=combined)
 
 
-def parse_contest_continuations(
-    raw: Mapping[str, Any],
-    path: Path,
-) -> ContestContinuationRegistry:
+def parse_contest_continuations(raw: Mapping[str, Any], path: Path) -> ContestContinuationRegistry:
     """Parse ``election_kinds.toml`` into a :class:`ContestContinuationRegistry`."""
-    return build_contest_continuations(_parse_rules(raw, path), default_path=path)
+    rules = parse_continuation_rules(raw, path, rule_cls=ContestContinuation)
+    return build_contest_continuations(rules, default_path=path)
 
 
 @cache
@@ -424,7 +433,7 @@ def _load_shipped_contest_continuations() -> tuple[ContestContinuation, ...]:
     if not _ELECTION_KINDS_PATH.is_file():
         return ()
     raw = tomllib.loads(_ELECTION_KINDS_PATH.read_text(encoding="utf-8"))
-    return tuple(_parse_rules(raw, _ELECTION_KINDS_PATH))
+    return tuple(parse_continuation_rules(raw, _ELECTION_KINDS_PATH, rule_cls=ContestContinuation))
 
 
 def load_contest_continuations(
@@ -434,14 +443,18 @@ def load_contest_continuations(
 ) -> ContestContinuationRegistry:
     """Load package-level contest continuations merged with optional instance ``election_kinds.toml``."""
     shared = _load_shipped_contest_continuations()
-    inst_rules: list[ContestContinuation] = []
-    if instance_path is not None and instance_path.is_file():
-        inst_rules = _parse_rules(read_toml(instance_path), instance_path, require_states=True)
+    inst_rules = (
+        parse_continuation_rules(
+            read_toml(instance_path),
+            instance_path,
+            rule_cls=ContestContinuation,
+            require_states=True,
+        )
+        if instance_path is not None and instance_path.is_file()
+        else []
+    )
     return build_contest_continuations(
-        shared,
-        inst_rules,
-        allowed_instance_states=allowed_states,
-        default_path=instance_path,
+        shared, inst_rules, allowed_instance_states=allowed_states, default_path=instance_path
     )
 
 
@@ -530,14 +543,49 @@ def ballot_break_reason(
     )
 
 
+def chronological_transition_notes(
+    transition: ActiveContestTransition | None,
+    breaks: Sequence[BallotStructureBreak],
+    *,
+    slug: str | None = None,
+    allowed_slugs: AbstractSet[str] | None = None,
+) -> tuple[BilingualText, ...]:
+    """Return joined-continuation and ballot-break notes ordered chronologically by transition years."""
+    dated: list[tuple[int, int, int, BilingualText]] = []
+    if transition is not None:
+        for step in transition.resolved_steps():
+            if slug is not None and slug not in step.note_slugs:
+                continue
+            if allowed_slugs is not None and not (step.note_slugs & allowed_slugs):
+                continue
+            dated.append(
+                (
+                    step.from_year,
+                    step.to_year,
+                    0,
+                    transition.note_for_years(step.from_year, step.to_year),
+                )
+            )
+    for brk in breaks:
+        if slug is not None and slug not in brk.note_slugs:
+            continue
+        if allowed_slugs is not None and not (brk.note_slugs & allowed_slugs):
+            continue
+        dated.append((brk.from_year, brk.to_year, 1, brk.reader_note()))
+    dated.sort(key=lambda item: (item[0], item[1], item[2]))
+    return tuple(dict.fromkeys(note for _, _, _, note in dated))
+
+
 __all__ = [
     "ActiveContestTransition",
     "BallotStructureBreak",
     "ContestContinuation",
     "ContestContinuationRegistry",
+    "JoinedTransitionStep",
     "ballot_break_between",
     "ballot_break_reason",
     "build_contest_continuations",
+    "chronological_transition_notes",
     "contest_map_for_election",
     "contest_map_for_kind",
     "load_contest_continuations",

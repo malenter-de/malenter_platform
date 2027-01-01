@@ -20,7 +20,10 @@ from wahlen.answers_series import (
     build_series_contest_entries,
     build_turnout_series,
 )
-from wahlen.contest_continuations import contest_map_for_election
+from wahlen.contest_continuations import (
+    chronological_transition_notes,
+    contest_map_for_election,
+)
 from wahlen.findings import compute_series_findings
 from wahlen.math_rules import REASON_COUNTED_WITH_OTHER
 from wahlen.model import Basis, BilingualText
@@ -336,7 +339,11 @@ def build_get_place(
             sl.source_contest_by_contest for sl in place_slices
         )
         place_slug_set = {sl.slug for sl in place_slices}
-        matching_breaks = [b for b in brks if b.note_slugs & place_slug_set]
+        ordered_kind_notes = chronological_transition_notes(
+            tr if kind_has_continuation else None,
+            brks,
+            allowed_slugs=place_slug_set,
+        )
         kind_entry: dict[str, Any] = {
             "kind": kind,
             "series": place_series,
@@ -369,15 +376,8 @@ def build_get_place(
                 place_level=True,
             ),
         }
-        kind_notes: list[dict[str, str]] = []
-        if kind_has_continuation and tr is not None:
-            kind_notes.append(tr.reader_note().to_dict())
-        for b in matching_breaks:
-            note_d = b.reader_note().to_dict()
-            if note_d not in kind_notes:
-                kind_notes.append(note_d)
-        if kind_notes:
-            kind_entry["notes"] = kind_notes
+        if ordered_kind_notes:
+            kind_entry["notes"] = [n.to_dict() for n in ordered_kind_notes]
         kinds_out.append(kind_entry)
 
     return {

@@ -25,6 +25,7 @@ from wahlen.contest_continuations import (
     ActiveContestTransition,
     BallotStructureBreak,
     ContestContinuationRegistry,
+    chronological_transition_notes,
     load_contest_continuations,
 )
 from wahlen.council import CouncilConfig, validate_council_seats_against_elections
@@ -527,16 +528,12 @@ def prepare_wahlen_data(
     )
     active_continuations, ballot_breaks = cont_reg.evaluate(prepared_list, area)
     for idx, pe in enumerate(prepared_list):
-        added: list[BilingualText] = []
-        tr = active_continuations.get(pe.election.kind)
-        if tr is not None and (
-            pe.election.slug in tr.remapped_slugs or pe.election.slug in tr.first_to_slugs
-        ):
-            added.append(tr.reader_note())
-        for brk in ballot_breaks.get(pe.election.kind, ()):
-            if pe.election.slug in brk.note_slugs:
-                added.append(brk.reader_note())
-        new_notes = tuple(dict.fromkeys(n for n in added if n not in pe.reader_notes))
+        added = chronological_transition_notes(
+            active_continuations.get(pe.election.kind),
+            ballot_breaks.get(pe.election.kind, ()),
+            slug=pe.election.slug,
+        )
+        new_notes = tuple(n for n in added if n not in pe.reader_notes)
         if new_notes:
             prepared_list[idx] = replace(pe, reader_notes=(*new_notes, *pe.reader_notes))
 

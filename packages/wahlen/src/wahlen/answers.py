@@ -30,6 +30,7 @@ from wahlen.answers_series import (
 )
 from wahlen.contest_continuations import (
     ballot_break_reason,
+    chronological_transition_notes,
     contest_map_for_election,
     resolve_prev_contest,
 )
@@ -456,14 +457,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
     kind_gaps = [g for g in data.gaps if g.kind == kind]
     tr = data.active_continuations.get(kind)
     brks = data.ballot_breaks.get(kind, ())
-    hist_notes = tuple(
-        dict.fromkeys(
-            [
-                *(n for n in (tr.reader_note() if tr else None,) if n is not None),
-                *(b.reader_note() for b in brks),
-            ]
-        )
-    )
+    hist_notes = chronological_transition_notes(tr, brks)
     return build_history_payload(
         release_dict=data.release.to_dict(),
         area_dict_val=area_dict(area.ars, area.name),
