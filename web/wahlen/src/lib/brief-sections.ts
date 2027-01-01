@@ -113,11 +113,6 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 		if (pt.break_reason) {
 			notes.push(fill(b.turnoutBreakNote, { election: lbl, reason: cleanBriefText(pt.break_reason[locale]) }));
 		}
-		if (to.turnout_reason) {
-			notes.push(fill(b.turnoutReasonNote, { election: lbl, reason: cleanBriefText(to.turnout_reason[locale]) }));
-		} else if (withheldWhy) {
-			notes.push(fill(b.turnoutReasonNote, { election: lbl, reason: withheldWhy }));
-		}
 
 		const lead = detail ? detail.result[pickLeadingContestIndex(detail.result)] : undefined;
 		if (lead && lead.votes_per_voter !== null && lead.votes_per_voter > 1) {
@@ -151,11 +146,12 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 		for (const ref of detail?.references ?? []) {
 			if (ref.reason) addRefused(ref.area.key, cleanBriefText(ref.reason[locale]));
 		}
+		const refNoteLines: string[] = [];
 		for (const ref of detail?.references ?? []) {
 			const hit = matchedRefs.find((m) => m.ref.area.key === ref.area.key);
 			if (!hit) {
 				for (const reason of refusedByArea.get(ref.area.key) ?? []) {
-					notes.push(
+					refNoteLines.push(
 						fill(b.turnoutRefReasonNote, {
 							municipality: ctx.catalogue.area.name,
 							area: ref.area.name[locale],
@@ -165,7 +161,7 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 					);
 				}
 			} else if (hit.refContest.turnout.turnout_reason) {
-				notes.push(
+				refNoteLines.push(
 					fill(b.turnoutRefReasonNote, {
 						municipality: ctx.catalogue.area.name,
 						area: ref.area.name[locale],
@@ -175,6 +171,15 @@ function renderTurnoutKindBlock(ctx: BriefLocaleCtx, kind: ElectionKind): readon
 				);
 			}
 		}
+		const refAlreadyExplainsNoPostal =
+			(to.basis === "without_postal" || to.basis === "ballot_box") &&
+			refNoteLines.some((line) => /ohne Briefwahl|without postal votes/i.test(line));
+		if (to.turnout_reason) {
+			notes.push(fill(b.turnoutReasonNote, { election: lbl, reason: cleanBriefText(to.turnout_reason[locale]) }));
+		} else if (withheldWhy && !refAlreadyExplainsNoPostal) {
+			notes.push(fill(b.turnoutReasonNote, { election: lbl, reason: withheldWhy }));
+		}
+		notes.push(...refNoteLines);
 
 		const hasMissingRefsReason = refAreas.length > 0 && matchedRefs.length === 0 && Boolean(detail?.references_reason);
 		if (hasMissingRefsReason && detail?.references_reason) {

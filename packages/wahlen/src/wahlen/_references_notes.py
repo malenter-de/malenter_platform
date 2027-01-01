@@ -80,6 +80,18 @@ REASON_OWN_WITHOUT_POSTAL_OTHER_DIFFERENT = BilingualText(
     de="In diesem Gebiet wird ohne Briefwahl gezählt; für das Vergleichsgebiet liegt kein Ergebnis auf derselben Zählgrundlage vor.",
     en="This area counts without postal votes; no result on the same counting basis is available for the comparison area.",
 )
+REASON_OWN_ALL_OTHER_DIFFERENT = BilingualText(
+    de="In diesem Gebiet wird mit Briefwahl gezählt; für das Vergleichsgebiet liegt kein Ergebnis auf derselben Zählgrundlage vor.",
+    en="This area includes postal votes; no result on the same counting basis is available for the comparison area.",
+)
+REASON_OWN_POSTAL_OTHER_DIFFERENT = BilingualText(
+    de="In diesem Gebiet wird nur die Briefwahl gezählt; für das Vergleichsgebiet liegt kein Ergebnis auf derselben Zählgrundlage vor.",
+    en="This area counts postal votes only; no result on the same counting basis is available for the comparison area.",
+)
+REASON_OTHER_WITHOUT_POSTAL_OWN_DIFFERENT = BilingualText(
+    de="Im Vergleichsgebiet wird ohne Briefwahl gezählt; für dieses Gebiet liegt kein Ergebnis auf derselben Zählgrundlage vor.",
+    en="The comparison area counts without postal votes; no result on the same counting basis is available for this area.",
+)
 REASON_REFERENCE_AMBIGUOUS_PARTY = BilingualText(
     de="Im Vergleichsgebiet ordnen sich mehrere Spalten dieser Partei zu.",
     en="Multiple columns in the comparison area map to this party.",
@@ -107,6 +119,12 @@ def different_area_basis_reason(
         return REASON_OWN_ALL_REF_POSTAL
     if own_no_postal:
         return REASON_OWN_WITHOUT_POSTAL_OTHER_DIFFERENT
+    if other_no_postal:
+        return REASON_OTHER_WITHOUT_POSTAL_OWN_DIFFERENT
+    if own_basis == "all":
+        return REASON_OWN_ALL_OTHER_DIFFERENT
+    if own_basis == "postal":
+        return REASON_OWN_POSTAL_OTHER_DIFFERENT
     return REASON_DIFFERENT_AREA_BASIS
 
 

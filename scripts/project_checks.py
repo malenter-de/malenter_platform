@@ -4530,6 +4530,13 @@ _WAHLEN_API_DIR = "web/wahlen/src/lib/api"
 _WAHLEN_API_REEXPORT_RE = re.compile(
     r"""\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+[A-Za-z0-9_$]+)?|\{[^}]*\})\s+from\s+["']([^"']+)["']"""
 )
+_WAHLEN_API_NAMED_IMPORT_RE = re.compile(
+    r"""\bimport\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']([^"']+)["']"""
+)
+_WAHLEN_API_LOCAL_REEXPORT_RE = re.compile(r"""\bexport\s+(?:type\s+)?\{([^}]*)\}(?!\s*from\b)""")
+_WAHLEN_API_TYPE_ALIAS_REEXPORT_RE = re.compile(
+    r"""\bexport\s+type\s+[A-Za-z0-9_$]+\s*=\s*([A-Za-z0-9_$]+)\s*;"""
+)
 
 
 def _resolve_portal_import_rel(
@@ -4768,6 +4775,44 @@ def find_component_import_violations(
                         f"{rel_path}:{lineno}: forbidden contract re-export {spec!r} (resolves to {rel_target!r}); "
                         "define view-model types instead of re-exporting from src/lib/api/*"
                     )
+            # Also catch two-step re-exports (`import type { T } from "./api/client.ts"; export type { T };`
+            # or `export type Alias = T;`).
+            api_local_names: dict[str, str] = {}
+            for match in _WAHLEN_API_NAMED_IMPORT_RE.finditer(code_text):
+                spec = match.group(2)
+                rel_target = _resolve_portal_import_rel(root, file_path, spec, portal="wahlen")
+                if rel_target is None or not _is_wahlen_api_target(rel_target):
+                    continue
+                for raw_item in match.group(1).split(","):
+                    cleaned = re.sub(r"^\s*type\s+", "", raw_item).strip()
+                    if not cleaned:
+                        continue
+                    local = cleaned.split(" as ")[-1].strip()
+                    if local:
+                        api_local_names[local] = spec
+            if api_local_names:
+                for match in _WAHLEN_API_LOCAL_REEXPORT_RE.finditer(code_text):
+                    lineno = code_text.count("\n", 0, match.start()) + 1
+                    for raw_item in match.group(1).split(","):
+                        cleaned = re.sub(r"^\s*type\s+", "", raw_item).strip()
+                        if not cleaned:
+                            continue
+                        orig = cleaned.split(" as ")[0].strip()
+                        if orig in api_local_names:
+                            spec = api_local_names[orig]
+                            file_violations.append(
+                                f"{rel_path}:{lineno}: forbidden two-step contract re-export of {orig!r} "
+                                f"(imported from {spec!r}); define view-model types instead"
+                            )
+                for match in _WAHLEN_API_TYPE_ALIAS_REEXPORT_RE.finditer(code_text):
+                    target_name = match.group(1)
+                    if target_name in api_local_names:
+                        lineno = code_text.count("\n", 0, match.start()) + 1
+                        spec = api_local_names[target_name]
+                        file_violations.append(
+                            f"{rel_path}:{lineno}: forbidden contract type alias re-export of {target_name!r} "
+                            f"(imported from {spec!r}); define view-model types instead"
+                        )
             if file_violations:
                 if rel_path in allowed_exceptions:
                     matched_exceptions.add(rel_path)
