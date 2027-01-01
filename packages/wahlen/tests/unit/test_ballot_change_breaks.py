@@ -465,3 +465,44 @@ def test_recorded_ballot_break_wins_over_join_across_election_history_and_place(
         expected_from_year=1994,
         expected_to_year=1998,
     )
+
+
+def test_repeated_joined_ballot_changes_emit_one_chronological_note_per_change() -> None:
+    """One -> two -> one -> two in a state with a rule emits three ordered notes, never inverted years."""
+    a01 = STATE_01_AREA.ars
+    data = _prepare(
+        [
+            _single_el(1990, votes=(50, 50), area_key=a01),
+            _two_vote_el(1994, votes=(60, 40), area_key=a01),
+            _single_el(1998, votes=(55, 45), area_key=a01),
+            _two_vote_el(2002, votes=(45, 55), area_key=a01),
+        ],
+        area=STATE_01_AREA,
+    )
+
+    hist = get_history(data, a01, "state")
+    assert len(hist["notes"]) == 3
+    n1, n2, n3 = hist["notes"]
+    assert "Bis 1990" in n1["de"] and "seit 1994" in n1["de"]
+    assert "Bis 1994" in n2["de"] and "ab 1998" in n2["de"]
+    assert "Bis 1998" in n3["de"] and "seit 2002" in n3["de"]
+    assert "Until 1990" in n1["en"] and "since 1994" in n1["en"]
+    assert "Until 1994" in n2["en"] and "from 1998" in n2["en"]
+    assert "Until 1998" in n3["en"] and "since 2002" in n3["en"]
+
+    place = get_place(data, a01, "mitte")
+    st_kind = next(k for k in place["kinds"] if k["kind"] == "state")
+    assert st_kind["notes"] == hist["notes"]
+
+    e90 = get_election(data, a01, "landtagswahl-1990")
+    e02 = get_election(data, a01, "landtagswahl-2002")
+    assert e90["notes"] == [n1]
+    assert e02["notes"] == [n3]
+    for slug in (
+        "landtagswahl-1990",
+        "landtagswahl-1994",
+        "landtagswahl-1998",
+        "landtagswahl-2002",
+    ):
+        for note in get_election(data, a01, slug).get("notes", ()):
+            assert not ("Bis 1998" in note["de"] and "seit 1994" in note["de"])
