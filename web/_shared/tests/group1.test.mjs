@@ -44,16 +44,29 @@ test("text helpers fill placeholders, tokenize spans, and extract URL hosts", ()
 	assert.equal(urlHost("not-a-url"), "not-a-url");
 });
 
-test("licences resolve strict SPDX ids, flexible variants, no-attribution flags, and URL filenames", () => {
+test("licences resolve strict SPDX ids, refuse non-strict ids, and extract URL filenames", () => {
 	assert.equal(resolveLicence("CC-BY-4.0").url, "https://creativecommons.org/licenses/by/4.0/");
-	assert.equal(resolveLicence("CC-BY-SA-4.0").url, "https://creativecommons.org/licenses/by-sa/4.0/");
 	assert.equal(resolveLicence("DL-DE-BY-2.0").host, "www.govdata.de");
+	assert.equal(resolveLicence("CC0-1.0").url, "https://creativecommons.org/publicdomain/zero/1.0/");
+	assert.equal(resolveLicence("CC-PDM-1.0").url, "https://creativecommons.org/publicdomain/mark/1.0/");
 	assert.equal(resolveLicence("MIT").url, "https://opensource.org/license/mit");
 	assert.throws(() => resolveLicence("UNKNOWN-9.9"), /UNKNOWN-9\.9/);
 
+	for (const refused of [
+		"CC-BY-NC-4.0",
+		"CC-BY-ND-4.0",
+		"CC-BY-NC-ND-4.0",
+		"CC-BY-NC-SA-4.0",
+		"CC-BY-SA-4.0",
+		"ODbL-1.0",
+		"DL-DE-ZERO-2.0",
+	]) {
+		assert.throws(() => resolveLicence(refused), new RegExp(refused.replace(/\./g, "\\.")));
+	}
+
 	assert.equal(isNoAttributionLicence("CC0-1.0"), true);
 	assert.equal(isNoAttributionLicence("CC-PDM-1.0"), true);
-	assert.equal(isNoAttributionLicence("DL-DE-ZERO-2.0"), true);
+	assert.equal(isNoAttributionLicence("DL-DE-ZERO-2.0"), false);
 	assert.equal(isNoAttributionLicence("CC-BY-4.0"), false);
 
 	assert.equal(resolveFlexibleLicence("CC 0").id, "CC0-1.0");
