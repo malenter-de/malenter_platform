@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { copy } from "../src/copy/index.ts";
 
 const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
+const sharedSrcRoot = path.resolve(srcRoot, "../../_shared/src");
 
 function walkFiles(dir, exts) {
 	const out = [];
@@ -25,6 +26,9 @@ function walkFiles(dir, exts) {
 
 const allFiles = walkFiles(srcRoot, [".ts", ".astro", ".svelte", ".css", ".mjs", ".js"]);
 const sourceByRel = new Map(allFiles.map((f) => [path.relative(srcRoot, f), readFileSync(f, "utf8")]));
+const sharedNonCssSources = walkFiles(sharedSrcRoot, [".ts", ".astro", ".svelte", ".mjs", ".js"]).map((f) =>
+	readFileSync(f, "utf8").replace(/<style[^>]*>[\s\S]*?<\/style>/g, ""),
+);
 
 // Dynamic class prefixes constructed via template strings in markup/JS.
 const DYNAMIC_CLASS_PREFIXES = ["party-", "dv-pattern-"];
@@ -195,11 +199,13 @@ test("L1/L2 (parent-qualified): every non-dictionary copy key in copy.de and cop
 	assert.deepEqual(unused, [], `Unused copy keys in src/copy/: ${unused.join(", ")}`);
 });
 
-test("Review 2 L2: every [data-*] attribute selector in CSS and <style> blocks matches an element or script attribute in src/", () => {
-	const markupAndScripts = [...sourceByRel.entries()]
-		.filter(([rel]) => !rel.endsWith(".css"))
-		.map(([, txt]) => txt.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ""))
-		.join("\n");
+test("Review 2 L2: every [data-*] attribute selector in CSS and <style> blocks matches an element or script attribute in src/ or web/_shared/src/", () => {
+	const markupAndScripts = [
+		...[...sourceByRel.entries()]
+			.filter(([rel]) => !rel.endsWith(".css"))
+			.map(([, txt]) => txt.replace(/<style[^>]*>[\s\S]*?<\/style>/g, "")),
+		...sharedNonCssSources,
+	].join("\n");
 
 	const dead = [];
 	const seen = new Map();
@@ -227,10 +233,12 @@ test("Review 2 L2: every [data-*] attribute selector in CSS and <style> blocks m
 });
 
 test("L2: every CSS class in src/styles/ and component <style> blocks is referenced in markup", () => {
-	const markup = [...sourceByRel.entries()]
-		.filter(([rel]) => !rel.endsWith(".css"))
-		.map(([, txt]) => txt.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ""))
-		.join("\n");
+	const markup = [
+		...[...sourceByRel.entries()]
+			.filter(([rel]) => !rel.endsWith(".css"))
+			.map(([, txt]) => txt.replace(/<style[^>]*>[\s\S]*?<\/style>/g, "")),
+		...sharedNonCssSources,
+	].join("\n");
 
 	const unused = [];
 	const seen = new Map();
