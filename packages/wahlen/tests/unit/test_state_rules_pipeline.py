@@ -417,19 +417,19 @@ def check_shipped_party_aliases(
     full_state_names: set[str],
     upper_state_initials: set[str],
 ) -> list[str]:
-    """Return violations for plain party aliases backed by non-nationwide evidence without ``states``."""
+    """Return violations for plain party aliases lacking nationwide evidence without ``states``."""
     scoped_keys = {str(r["key"]) for r in alias_rules if r.get("states") is not None}
     errors: list[str] = []
     for party in parties:
         ev = str(party.get("evidence", "")).strip()
-        if not ev:
-            continue
         norm_ev = _norm_token(ev)
-        if any(m in norm_ev for m in country_markers):
+        if ev and any(m in norm_ev for m in country_markers):
             continue
         key = str(party["key"])
         full_name = str(party.get("name", ""))
-        for alias in party.get("aliases", ()):
+        raw_aliases = party.get("aliases")
+        aliases = [party["short_name"]] if raw_aliases is None else list(raw_aliases)
+        for alias in aliases:
             alias_str = str(alias)
             if alias_str == full_name and key in scoped_keys:
                 continue
@@ -438,8 +438,9 @@ def check_shipped_party_aliases(
                 continue
             if any(tok in alias_str for tok in upper_state_initials):
                 continue
+            reason = "evidence missing" if not ev else "evidence cites no nationwide file"
             errors.append(
-                f"parties[{key!r}] plain alias {alias_str!r}: evidence cites no nationwide file "
+                f"parties[{key!r}] plain alias {alias_str!r}: {reason} "
                 f"and label does not name a state; move to [[alias_rules]] with states or cite "
                 "a nationwide file"
             )
@@ -478,7 +479,7 @@ def validate_shipped_data_dir(data_dir: Path) -> list[str]:
     flat_aliases = {
         str(a).strip().casefold()
         for p in parties_raw.get("parties", ())
-        for a in p.get("aliases", ())
+        for a in ([p["short_name"]] if p.get("aliases") is None else list(p.get("aliases", ())))
     }
     leaked = [
         r["label"]
