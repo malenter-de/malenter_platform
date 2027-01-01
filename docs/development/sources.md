@@ -27,7 +27,11 @@ TOML (`packages/*/src/*/data/catalogue/{country,states/*}/publishers/*.toml`)
 and keeps one open issue per source,
 labelled `source-update`, that names the source, every new, changed,
 unseeded or withdrawn document or file (or a due manual check), and which
-entry of which file records it (`[ingest]`). `just sources` runs the same
+entry of which file records it (`[ingest]`). When an existing publisher moves
+from `instances/<instance>/sources/` into a package catalogue, its issue title
+changes from `Source changed: <instance>/<id>` to `Source changed: catalogue/<id>`;
+close any previously open `<instance>/<id>` issue once after the move so it is
+not left orphaned alongside the new `catalogue/<id>` issue. `just sources` runs the same
 comparison locally and writes nothing. It also asks for the election dates and
 council an instance keeps by hand and opens "Records due" when they need a look
 ([elections-records.md](elections-records.md)).

@@ -92,7 +92,13 @@ Every municipality instance declares only what is its own under
     `companion`, `state_prefix`) is refused.
   - `[[without]]` — omit a catalogue election (`slug = "..."`) or catalogue
     source (`id = "..."`) with a required bilingual `reason = { de = "...", en = "..." }`,
-    so nothing disappears silently.
+    so nothing disappears silently. Excluded files (and any companion workbook)
+    become skipped pipeline entries carrying that reason so shared archives stay
+    clean without downloading excluded files. Catalogue files that stay dormant
+    for an instance (untranscribed `report_transcription` PDFs and
+    reference-only files without an active primary) are exposed on
+    `ElectionsInstanceConfig.dormant_sources`, logged on `wahlen.catalogue`, and
+    shown as skipped entries in `just pipeline --plan`.
   - Within every active election, `sources` are ordered deterministically by
     `(role, id)` (`primary`, then `second_source`, then `reference`), and
     elections are ordered by `(date, round, slug)`. Two primary sources for one
@@ -164,10 +170,12 @@ Every municipality instance declares only what is its own under
   `data/catalogue/{country,states/<key>}/checks.toml`):
   - `[[accepted]]` — `election`, `check`, `reason = { de = "...", en = "..." }`.
     Nationwide/statewide check differences live in the catalogue; instance
-    `checks.toml` holds only acceptances about this municipality's own units
-    (duplicate `(election, check)` against the catalogue is refused; optional
-    `[[without]]` with `election`, `check` and bilingual `reason` omits a
-    catalogue acceptance explicitly).
+    `checks.toml` holds only acceptances about this municipality's own units.
+    An instance may declare an `[[accepted]]` for the same `(election, check)`
+    as the catalogue when both declare non-empty, disjoint
+    `[[accepted.difference]]` targets (overlapping targets or blanket
+    duplicates are refused); optional `[[without]]` with `election`, `check`
+    and bilingual `reason` omits a catalogue acceptance explicitly.
     The reason is a text for readers; the database and the released
     `checks.csv` hold both languages in one column, `German | English`.
   - For `check = "second_source"`, and for `check = "reference_official_total"`

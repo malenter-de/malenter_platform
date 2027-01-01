@@ -31,15 +31,15 @@ order = 95
 
 [[load.skipped]]
 path = "kommunal/sh_gemeindewahlen_1994.xlsx"
-skip_reason = "Duplicate copy of kommunal/sh_1994.xlsx; compared against sh_1994.xlsx (identical on Malente's row)."
+skip_reason = "Duplicate copy of kommunal/sh_1994.xlsx; already covered by sh_1994.xlsx."
 
 [[load.skipped]]
 path = "kommunal/sh_gemeindewahlen_1998.xlsx"
-skip_reason = "Duplicate copy of kommunal/sh_1998.xlsx with additional OCR corruption in other municipalities; compared against sh_1998.xlsx (identical on Malente's row)."
+skip_reason = "Duplicate copy of kommunal/sh_1998.xlsx with additional OCR corruption; already covered by sh_1998.xlsx."
 
 [[load.skipped]]
 path = "kommunal/sh_gemeindewahlen_2003.xlsx"
-skip_reason = "Duplicate copy of kommunal/sh_2003.xlsx; compared against sh_2003.xlsx (identical on Malente's row)."
+skip_reason = "Duplicate copy of kommunal/sh_2003.xlsx; already covered by sh_2003.xlsx."
 
 [[load.skipped]]
 path = "landtag/README SH LTW 1996- 2005.docx"
