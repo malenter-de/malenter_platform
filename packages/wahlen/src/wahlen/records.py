@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from election_files import ElectionKind
 from election_files.reading import ELECTION_KINDS
-from malenter.instance import InstanceConfigError, read_toml
+from malenter.instance import InstanceConfigError, load_instance, read_toml
 from wahlen.model import BilingualText
 from wahlen.parties import load_party_registry
 
@@ -540,10 +540,23 @@ def check_records_freshness(
     from wahlen.votes import load_votes_config
 
     elections_dir = instance_dir / "elections"
+    area = None
+    own_states: frozenset[str] | None = None
+    if (instance_dir / "instance.toml").is_file():
+        inst = load_instance(instance_dir)
+        area = inst.area
+        own_states = frozenset({inst.area.ars[:2], *(fk.ars[:2] for fk in inst.area.former_keys)})
     parties_path = elections_dir / "parties.toml"
-    party_registry = load_party_registry(parties_path if parties_path.is_file() else None)
+    party_registry = load_party_registry(
+        parties_path if parties_path.is_file() else None,
+        allowed_states=own_states,
+    )
     coming = load_coming_config(elections_dir / "coming.toml")
-    council = load_council_config(elections_dir / "council.toml", party_registry=party_registry)
+    council = load_council_config(
+        elections_dir / "council.toml",
+        party_registry=party_registry,
+        area=area,
+    )
     votes = load_votes_config(elections_dir / "votes.toml", check_future=False)
     return find_stale_or_past_records(
         coming, council, votes, today=today, max_age_days=max_age_days

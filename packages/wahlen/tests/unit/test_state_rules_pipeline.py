@@ -341,7 +341,7 @@ def check_shipped_rule_evidence(
     country_markers: set[str],
     state_markers: Mapping[str, set[str]],
 ) -> list[str]:
-    """Return violations for rules whose evidence names only one state without carrying ``states``."""
+    """Return violations for unscoped rules without nationwide evidence or mismatched single-state rules."""
     errors: list[str] = []
     for idx, rule in enumerate(rules):
         ev = str(rule.get("evidence", "")).strip()
@@ -355,15 +355,31 @@ def check_shipped_rule_evidence(
             continue
         norm_ev = _norm_token(ev)
         has_country = any(m in norm_ev for m in country_markers)
-        matched_states = sorted(
-            st for st, markers in state_markers.items() if any(m in norm_ev for m in markers)
-        )
+        # Match longer catalogue publisher/file markers first so a multi-state publisher name
+        # owned by one state catalogue (e.g. "Statistisches Amt für Hamburg und Schleswig-Holstein")
+        # does not double-count bare state names embedded inside it.
+        residual_ev = norm_ev
+        matched_set: set[str] = set()
+        for st, markers in state_markers.items():
+            long_hits = [m for m in markers if " " in m and m in norm_ev]
+            if long_hits:
+                matched_set.add(st)
+                for hit in long_hits:
+                    residual_ev = residual_ev.replace(hit, " ")
+        for st, markers in state_markers.items():
+            if any(m in residual_ev for m in markers if " " not in m):
+                matched_set.add(st)
+        matched_states = sorted(matched_set)
         declared = rule.get("states")
         if declared is not None:
             unknown = [s for s in declared if s not in known_states]
             if unknown:
                 errors.append(f"{desc}: unknown state key(s) {unknown}")
-        if not has_country and len(matched_states) == 1:
+        if not has_country and declared is None:
+            errors.append(
+                f"{desc}: unscoped rule has no nationwide evidence (matched_states={matched_states})"
+            )
+        elif not has_country and len(matched_states) == 1:
             only_state = matched_states[0]
             if not declared or only_state not in declared:
                 errors.append(

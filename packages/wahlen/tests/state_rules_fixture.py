@@ -1,6 +1,6 @@
 """Shared invented fixture for proving state-scoped alias and continuation rules.
 
-Builds an invented municipality ("Heidestadt", ARS ``039990001001``) in state
+Builds an invented municipality ("Heidestadt", ARS ``030990001001``) in state
 ``03`` with two real ``state_workbook`` XLSX files:
 - 1994 single-vote state election with ``CDU``, ``SPD`` and ``Grüne Liste``;
 - 1998 two-vote state election with ``CDU``, ``SPD`` and ``Grüne Liste``.
