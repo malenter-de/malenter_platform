@@ -82,6 +82,9 @@ Every municipality instance declares only what is its own under
     election by `slug`: optional `title`, `note`, `votes_per_voter`,
     `votes_per_voter_source`, and `[[addition.source]]`. Changing shared
     election identity (`kind`, `date`, `round`) is refused.
+    A new source here or under `[[election]]` may name a file the catalogue
+    already holds for another election, with the same `sha256` and
+    `official_url`; naming it again for the same election is refused.
   - `[[source_addition]]` — add instance-owned fields to a catalogue file by
     `id`: optional `transcription` (activates a shared `report_transcription`
     PDF with this municipality's rows), `note`, `role` (e.g. demoting a

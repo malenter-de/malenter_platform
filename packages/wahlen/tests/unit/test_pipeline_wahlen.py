@@ -134,6 +134,16 @@ def _materialize_synthetic_malente_archives(tmp_path: Path) -> tuple[Path, dict[
                 skip.resolved_path.parent.mkdir(parents=True, exist_ok=True)
                 skip.resolved_path.write_bytes(b"stub\n")
 
+    # Skipped files of every publisher come from its TOML, not from the pipeline's own answer:
+    # a skip entry the pipeline loses must leave an unlisted file behind and fail.
+    area = load_elections_instance(inst_copy).area
+    for pub in list_applicable_publishers(area, instance_dir=inst_copy):
+        raw_load = tomllib.loads(pub.toml_path.read_text(encoding="utf-8")).get("load", {})
+        for entry in raw_load.get("skipped", []):
+            target = archives[raw_load["archive"]] / entry["path"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"stub\n")
+
     return inst_copy, archives
 
 

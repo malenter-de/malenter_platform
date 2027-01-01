@@ -182,7 +182,7 @@ def load_election_input(
         )
         prev_election = prev_by_id.get(election_id)
 
-        # Retire current loads whose source_key was dropped from elections/sources.toml.
+        # Retire current loads whose source_key is no longer declared (catalogue or instance).
         elec_decl = next((e for e in cfg.elections if e.slug == election_input.slug), None)
         if elec_decl is not None:
             keep_keys = sorted({*(s.meta.id for s in elec_decl.sources), source_key})
