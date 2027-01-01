@@ -63,7 +63,7 @@ passed as command-line arguments and never printed to logs or error output.
 | `TERMINE_FTPS_PORT` | no | `21` | FTPS control port |
 | `TERMINE_FTPS_DIR` | no | `.` | Remote base directory on the FTPS target |
 | `TERMINE_FTPS_CA_FILE` | no | system trust store | Optional PEM CA bundle for FTPS certificate verification |
-| `TERMINE_INSTANCE` | no | `instances/malente` via `just termine-round` | Instance directory |
+| `TERMINE_INSTANCE` | no | resolved via `scripts/resolve-instance.sh` (`INSTANCE` or sole `instances/*/instance.toml`) | Instance directory |
 | `TERMINE_STATE_DIR` | yes (or `--state-dir`) | — | Persistent directory outside the repository and `_workspace/` holding lock and JSON state files |
 | `TERMINE_ORIGINALS_DIR` | yes (or `--originals-dir`) | — | Persistent directory outside the repository and `_workspace/` archiving fetched payloads and `.fetch.json` metadata |
 | `TERMINE_READINGS_DIR` | no | — | Optional directory of pre-built `event_feeds` JSON readings |

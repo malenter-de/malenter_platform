@@ -122,9 +122,9 @@ dynamic, aliased, `TYPE_CHECKING` and function-level):
 | `wahlen` | `sources` | `rules`, `declarations`, `sources` | `psycopg` |
 | `wahlen` | `database` | `rules`, `declarations`, `sources`, `database` | *(none)* |
 | `wahlen` | `commands` | all `wahlen` groups | *(none)* |
-| `termine` | `rules` | `rules` | `psycopg`, network (`httpx`, `ftplib`, `socket`, `ssl`), `subprocess`, `malenter.{db,load,sandbox,intake}` |
+| `termine` | `rules` | `rules` | `psycopg`, network (`httpx`, `urllib.request`, `http.client`, `ftplib`, `socket`, `ssl`), `subprocess`, `malenter.{db,load,sandbox,intake}` |
 | `termine` | `fetch` | `rules`, `fetch` | `psycopg`, `ftplib`, `malenter.db` |
-| `termine` | `database` | `rules`, `database` | network, `subprocess`, `malenter.{sandbox,intake}` (`answers` reads `published` via `psycopg`) |
+| `termine` | `database` | `rules`, `database` | network (`httpx`, `urllib.request`, `http.client`, `ftplib`, `socket`, `ssl`), `subprocess`, `malenter.{sandbox,intake}` (`answers` reads `published` via `psycopg`) |
 | `termine` | `publish` | `rules`, `database`, `publish` | `subprocess`, `malenter.{sandbox,intake}` |
 | `termine` | `commands` | all `termine` groups | *(none)* |
 

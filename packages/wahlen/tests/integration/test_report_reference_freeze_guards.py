@@ -1,8 +1,8 @@
-"""Integration guard tests for ``_freeze_refs.py`` report-transcription and CSV error branches.
+"""Integration guard tests for ``verified_sources.py`` report-transcription and CSV error branches.
 
-Covers the four surviving ``_freeze_refs.py`` mutants named in review_1 Finding 6:
-report prefix filtering, report reference_error, report SHA-256 verification, and
-coded-CSV reference_error handling.
+Covers report prefix filtering, report reference_error, report SHA-256
+verification, and coded-CSV reference_error handling in
+:mod:`wahlen.verified_sources`.
 """
 
 from __future__ import annotations
@@ -195,7 +195,7 @@ def test_freeze_refs_report_prefix_error_sha_and_csv_error_branches(
     tmp_path: Path,
     sandbox_worker_if_no_bwrap: None,
 ) -> None:
-    """Exercise all four _freeze_refs.py branches named in review_1 Finding 6."""
+    """Exercise report prefix, reference_error, SHA-256, and coded-CSV error branches in verified_sources.py."""
     _ = sandbox_worker_if_no_bwrap
     pdf = tmp_path / "muster_1984.pdf"
     pdf.write_bytes(b"%PDF-1.4\n%muster\n")
