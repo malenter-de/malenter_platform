@@ -73,6 +73,32 @@ def _state_on_date(
     return current_ars[:2] or None
 
 
+def _has_continuation_rule(
+    election_kind: str | None,
+    to_contest: str,
+    from_contest: str,
+    continuations: list[tuple[str, str, str, tuple[str, ...] | None]],
+    *,
+    state_prefix: str | None = None,
+) -> bool:
+    """Return True when ``continuations`` authorizes ``from_contest -> to_contest`` for ``state_prefix``."""
+    if election_kind is None:
+        return False
+    for require_states in (True, False):
+        matched_targets: list[str] = []
+        for ek, to_c, from_c, states in continuations:
+            if ek != election_kind or from_c != from_contest:
+                continue
+            if (states is not None) != require_states:
+                continue
+            if states is not None and (state_prefix is None or state_prefix not in states):
+                continue
+            matched_targets.append(to_c)
+        if matched_targets:
+            return to_contest in matched_targets
+    return False
+
+
 def _match_contest(
     contests: list[dict],
     contest_kind: str,
@@ -203,6 +229,46 @@ def _same(outcome: Sum, label: str, said: object, source: object) -> None:
         outcome.differences.append(f"{label}: says {said}, the election answer {source}")
 
 
+def _check_ballot_join(
+    outcome: Sum,
+    where: str,
+    *,
+    line_contest: str,
+    point: dict,
+    src_by_slug: dict[str, str],
+    election_kind: str | None,
+    continuations: list[tuple[str, str, str, tuple[str, ...] | None]],
+    state_of,
+) -> None:
+    """Flag any moved ``source_contest`` or cross-ballot comparison lacking state rules."""
+    st = None if state_of is None else state_of(point["election"])
+    src_contest = point.get("source_contest") or line_contest
+    if src_contest != line_contest and not _has_continuation_rule(
+        election_kind, line_contest, src_contest, continuations, state_prefix=st
+    ):
+        outcome.differences.append(
+            f"{where}: source_contest {src_contest!r} moved onto {line_contest!r} "
+            f"without continuation rule for state {st!r}"
+        )
+    cmp_with = (point.get("comparison") or {}).get("with")
+    if cmp_with is not None and cmp_with in src_by_slug:
+        prev_src = src_by_slug[cmp_with]
+        if prev_src != src_contest:
+            prev_st = None if state_of is None else state_of(cmp_with)
+            ok_prev = _has_continuation_rule(
+                election_kind, src_contest, prev_src, continuations, state_prefix=prev_st
+            )
+            ok_curr = _has_continuation_rule(
+                election_kind, src_contest, prev_src, continuations, state_prefix=st
+            )
+            if not (ok_prev and ok_curr):
+                outcome.differences.append(
+                    f"{where}: cross-ballot comparison {cmp_with} ({prev_src!r}) -> "
+                    f"{point['election']} ({src_contest!r}) without agreeing rules "
+                    f"for states ({prev_st!r}, {st!r})"
+                )
+
+
 def _series(
     outcome: Sum,
     label: str,
@@ -217,12 +283,25 @@ def _series(
     cont = [] if continuations is None else continuations
     for line in series:
         key = line["party"]["key"]
+        src_by_slug = {
+            pt["election"]: pt.get("source_contest") or line["contest"] for pt in line["points"]
+        }
         for point in line["points"]:
-            target_contest = point.get("source_contest") or line["contest"]
             st = None if state_of is None else state_of(point["election"])
+            where = f"{label} {point['election']} {line['contest']} {key}"
+            _check_ballot_join(
+                outcome,
+                where,
+                line_contest=line["contest"],
+                point=point,
+                src_by_slug=src_by_slug,
+                election_kind=election_kind,
+                continuations=cont,
+                state_of=state_of,
+            )
             matched = _match_contest(
                 contests_of(point["election"]),
-                target_contest,
+                line["contest"],
                 election_kind,
                 cont,
                 state_prefix=st,
@@ -232,7 +311,6 @@ def _series(
                 if matched is not None
                 else {}
             )
-            where = f"{label} {point['election']} {line['contest']} {key}"
             _same(outcome, f"{where} votes", point["votes"], option.get("votes"))
             _same(outcome, f"{where} share", point["share_percent"], option.get("share_percent"))
 
@@ -253,12 +331,25 @@ def _reference_series(
         area_key = entry["area"]["key"]
         for line in entry["series"]:
             key = line["party"]["key"]
+            src_by_slug = {
+                pt["election"]: pt.get("source_contest") or line["contest"] for pt in line["points"]
+            }
             for point in line["points"]:
                 contests = refs_of(point["election"], area_key, point["basis"])
-                target_contest = point.get("source_contest") or line["contest"]
                 st = None if state_of is None else state_of(point["election"])
+                where = f"{label} ref {area_key} {point['election']} {line['contest']} {key}"
+                _check_ballot_join(
+                    outcome,
+                    where,
+                    line_contest=line["contest"],
+                    point=point,
+                    src_by_slug=src_by_slug,
+                    election_kind=election_kind,
+                    continuations=cont,
+                    state_of=state_of,
+                )
                 matched = _match_contest(
-                    contests, target_contest, election_kind, cont, state_prefix=st
+                    contests, line["contest"], election_kind, cont, state_prefix=st
                 )
                 option = (
                     next(
