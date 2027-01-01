@@ -31,6 +31,11 @@ require_env_file() {
     fi
 }
 
+resolve_instance() {
+    TERMINE_INSTANCE="${TERMINE_INSTANCE:-$(bash scripts/resolve-instance.sh)}"
+    export TERMINE_INSTANCE
+}
+
 password() {
     if [ -n "${TERMINE_FTPS_PASSWORD_FILE:-}" ]; then
         head -n 1 -- "$TERMINE_FTPS_PASSWORD_FILE"
@@ -59,13 +64,14 @@ case "$step" in
         ;;
     setup)
         require_env_file
+        resolve_instance
         compose up -d --wait db
         compose run --rm -T calendar malenter db upgrade </dev/null
-        instance_dir="${TERMINE_INSTANCE:-$(bash scripts/resolve-instance.sh)}"
-        compose run --rm -T calendar malenter.register --instance "$instance_dir" </dev/null
+        compose run --rm -T calendar malenter.register --instance "$TERMINE_INSTANCE" </dev/null
         ;;
     round)
         require_env_file
+        resolve_instance
         dry_run=0
         for arg in "$@"; do
             [ "$arg" != "--dry-run" ] || dry_run=1
