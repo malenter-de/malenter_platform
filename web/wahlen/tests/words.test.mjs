@@ -659,3 +659,83 @@ test("L5: no English a/an before declared words and no article-less German adjec
 	}
 	assert.deepEqual(deViolations, [], `German article-less adjectival-noun mismatches:\n${deViolations.join("\n")}`);
 });
+
+test("L3: masculine (article = 'der') entries must declare accusative explicitly instead of guessing from singular", () => {
+	const missingAccusativeCases = [
+		{
+			key: "words.municipality.de.accusative",
+			raw: {
+				municipality: {
+					de: {
+						article: "der",
+						singular: "Große Markt",
+						genitive: "Großen Markts",
+						dative: "Großen Markt",
+						plural: "Große Märkte",
+						slug: "markt",
+					},
+					en: { singular: "market town", plural: "market towns", adjective: "market-town" },
+				},
+			},
+		},
+		{
+			key: "words.council.de.accusative",
+			raw: {
+				council: {
+					de: {
+						article: "der",
+						singular: "Stadtrat",
+						genitive: "Stadtrats",
+						dative: "Stadtrat",
+						plural: "Stadträte",
+						slug: "stadtrat",
+					},
+					en: { singular: "city council", plural: "city councils", slug: "city-council" },
+				},
+			},
+		},
+		{
+			key: "words.member.de.accusative",
+			raw: {
+				member: {
+					de: {
+						article: "der",
+						singular: "Stadtverordnete",
+						genitive: "Stadtverordneten",
+						dative: "Stadtverordneten",
+						plural: "Stadtverordnete",
+					},
+					en: { singular: "councillor", plural: "councillors" },
+				},
+			},
+		},
+		{
+			key: "words.part.de.accusative",
+			raw: {
+				part: {
+					de: {
+						article: "der",
+						singular: "Stadtteil",
+						genitive: "Stadtteils",
+						dative: "Stadtteil",
+						plural: "Stadtteile",
+						dative_plural: "Stadtteilen",
+					},
+					en: { singular: "district", plural: "districts" },
+				},
+			},
+		},
+	];
+
+	for (const { key, raw } of missingAccusativeCases) {
+		assert.throws(
+			() => parseWordsConfig(raw, "/tmp/test-markt/instance.toml"),
+			(err) => {
+				assert.match(err.message, /\/tmp\/test-markt\/instance\.toml/);
+				assert.ok(err.message.includes(key), `Expected "${key}" in error: ${err.message}`);
+				return true;
+			},
+			`Expected missing ${key} to be refused`,
+		);
+	}
+});
