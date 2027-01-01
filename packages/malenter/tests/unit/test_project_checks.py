@@ -3386,6 +3386,44 @@ def test_component_imports_stage_goes_red_on_dataset_and_api_imports(tmp_path: P
     assert any("stale ALLOWED_COMPONENT_IMPORT_EXCEPTIONS" in v for v in stale_violations)
 
 
+def test_component_imports_stage_refuses_non_neutral_web_shared_imports(tmp_path: Path) -> None:
+    """Finding 2: components may import only neutral web-shared helpers, never frozen/portal-config/scripts."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    comp_dir.mkdir(parents=True)
+
+    # Neutral web-shared exports stay allowed in components.
+    (comp_dir / "Good.astro").write_text(
+        "---\n"
+        'import BrandMark from "web-shared/components/BrandMark.astro";\n'
+        'import { fill } from "web-shared/text";\n'
+        'import { locales } from "web-shared/locales";\n'
+        'import "web-shared/styles/theme.css";\n'
+        "---\n",
+        encoding="utf-8",
+    )
+    assert mod.find_component_import_violations(tmp_path, allowed_exceptions={}) == []
+
+    # Non-neutral web-shared exports must be refused.
+    for bad_spec in ("web-shared/frozen", "web-shared/portal-config", "web-shared/scripts/live-build"):
+        bad_file = comp_dir / "BadShared.svelte"
+        bad_file.write_text(f'<script>import * as x from "{bad_spec}";</script>\n', encoding="utf-8")
+        try:
+            violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+            assert any("BadShared.svelte" in v and bad_spec in v for v in violations), (
+                f"expected Component Imports violation for {bad_spec}, got {violations}"
+            )
+        finally:
+            bad_file.unlink()
+
+    # Shared components under web/_shared/src/components/ must also refuse frozen/portal-config.
+    shared_comp = tmp_path / "web/_shared/src/components/BadSharedComp.astro"
+    shared_comp.parent.mkdir(parents=True, exist_ok=True)
+    shared_comp.write_text('---\nimport { assertArs } from "../lib/frozen.ts";\n---\n', encoding="utf-8")
+    violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("BadSharedComp.astro" in v for v in violations), violations
+
+
 def test_component_imports_stage_guards_neutral_helpers_extra_suffixes_and_jsdoc(
     tmp_path: Path,
 ) -> None:
