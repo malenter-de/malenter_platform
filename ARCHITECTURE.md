@@ -236,7 +236,7 @@ chain runs one way; nothing reaches back or around.
 | **Loader** (in the application package) | Dispatches the reader named in the source TOML (`[load].reader`) inside `malenter.sandbox` and writes any conforming reading into the internal schema as a new version | `spec/tables/<domain>.*.yaml` |
 | **Checks and links** (in the application package) | What one document cannot show: whether a plan's tables add up to its overall plan, which unit of one year is which of the next, whether every unit shared across `task` and `department` lenses carries identical result and financial figures (`published.haushalt_lens_unit_check`), per-document release checks of correction counts, withheld-table counts, root-total impacts and confirmed-complete columns (`published.haushalt_caveat_check`), per-document cash roll-forward and post-supplement original-plan basis checks (`published.haushalt_cash_check`), annual-accounts column population checks flagging unfilled all-zero result columns (`published.haushalt_accounts_column_check`), statutory schedule printed-sum, cross-document stock, financial-statement borrowing/redemption and third-party-money roll-forward checks (`published.haushalt_schedule_check`), and official finance-statistics primary-series and cross-source overlap checks (`published.finanzstatistik_history_check`) | The same tables, with the result of each check beside the data |
 | **Release** (core, with the application's export) | Copies what a person released into `published` and writes the data files | `spec/tables/published.*.yaml`, `spec/release/<dataset>/` |
-| **Read API** (in the application package) | Answers from `published` and nothing else | The application's OpenAPI document, committed and checked against the code |
+| **Read API** (in the application package) | Answers from `published` and nothing else; for `wahlen`, answers are built at release from the internal `wahlen` tables and the instance's files and frozen under `api/` (no API runs yet; a later API serves the frozen answers) | The application's OpenAPI document, committed and checked against the code |
 | **MCP server** | Serves agents | A client of the read API |
 | **Portal** (`web/<subdomain>/`) | Shows it to residents | A client of the read API |
 
@@ -253,11 +253,15 @@ What makes a component replaceable on its own:
   portal against types generated from that document.
 - **The read API is delivered twice, from one piece of code:** running,
   for agents and programs, and frozen, as one JSON file per address in
-  the release folder (`api/`). The portal is built from the frozen
-  answers today and may ask the running API tomorrow; one module of the
-  portal knows which, and no page or chart does. So every address a
-  page needs is a plain path without parameters: a finite list that can
-  be written out. Filtering and paging exist only in the running API.
+  the release folder (`api/`). No API server runs yet. The portal is built
+  from the frozen answers today and may ask the running API tomorrow; one
+  module of the portal knows which, and no page or chart does. For `wahlen`,
+  those answers are built at release from the internal `wahlen` tables and
+  the instance's files and then frozen under `api/` (checked against
+  `spec/api/wahlen.openapi.yaml` and `published.wahlen_*`); a later API
+  serves the frozen answers rather than querying internal schemas. So every
+  address a page needs is a plain path without parameters: a finite list
+  that can be written out. Filtering and paging exist only in a running API.
 - **The portal's own layers are separate too:** the data module (the
   generated client under `src/lib/api/`), the neutral statement shape
   (`src/lib/statement.ts`) and per-dataset adapters (`src/lib/*`, which
@@ -287,7 +291,7 @@ platform connects to it:
 | `core` | What every domain refers to: the areas, the sources, the dataset catalogue, the versions |
 | `haushalt`, `beteiligungen`, `bevoelkerung`, `finanzstatistik`, `rat`, `termine`, `wahlen`, `umwelt` | One domain each; a table refers to `core` for its area, organisation, source and time |
 | `intake` | Work in progress that is never published: proposals waiting for review (the calendar's), failed loads, scraper state |
-| `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema the API reads |
+| `published` | The released versions and their sources (`published.source`; a release written before that table existed has no rows in it), written by the release and nothing else; the one schema a database-backed API reads (`wahlen` builds its answers at release from internal `wahlen` tables and instance files and freezes them under `api/`, and a later API serves those frozen answers) |
 
 **One definition, for now in two places** (2026-12-25). Until one machine
 carries everything, the database stands on the workstation, with what is
@@ -799,7 +803,10 @@ size:
   JSON per area and year, not live queries; data of a faster cadence
   comes as small static JSON files from the reverse proxy, which costs
   next to nothing.
-- **The API reads `published` only**, never the internal schemas.
+- **The API reads `published` only**, never the internal schemas. No API
+  runs yet; for `wahlen`, answers are built at release from the internal
+  `wahlen` tables and the instance's files and then frozen under `api/`,
+  and a later API serves those frozen answers.
 - **Limits at the door:** rate limits per client at the reverse proxy,
   a page size cap per operation, and free API keys with a higher quota
   later if someone needs more. Every operation is explicit, so no
