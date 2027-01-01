@@ -76,6 +76,10 @@ REASON_OWN_ALL_REF_POSTAL = BilingualText(
     de="In diesem Gebiet wird Wahllokal und Briefwahl zusammen gezählt, im Vergleichsgebiet nur die Briefwahl.",
     en="This area counts polling-station and postal votes together; the comparison area counts postal votes only.",
 )
+REASON_BOTH_WITHOUT_POSTAL_DIFFERENT = BilingualText(
+    de="Sowohl in diesem Gebiet als auch im Vergleichsgebiet wird ohne Briefwahl gezählt, jedoch auf unterschiedlicher Zählgrundlage.",
+    en="Both this area and the comparison area count without postal votes, but on different counting bases.",
+)
 REASON_OWN_WITHOUT_POSTAL_OTHER_DIFFERENT = BilingualText(
     de="In diesem Gebiet wird ohne Briefwahl gezählt; für das Vergleichsgebiet liegt kein Ergebnis auf derselben Zählgrundlage vor.",
     en="This area counts without postal votes; no result on the same counting basis is available for the comparison area.",
@@ -105,6 +109,8 @@ def different_area_basis_reason(
     """Return a bilingual reason stating which side counts without postal votes."""
     own_no_postal = own_basis in ("without_postal", "ballot_box")
     other_no_postal = other_basis in ("without_postal", "ballot_box")
+    if own_no_postal and other_no_postal:
+        return REASON_BOTH_WITHOUT_POSTAL_DIFFERENT
     if own_no_postal and other_basis == "all":
         return REASON_OWN_WITHOUT_POSTAL_REF_ALL
     if own_basis == "all" and other_no_postal:
