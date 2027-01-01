@@ -4494,7 +4494,12 @@ def _add_name_with_ascii_variant(bucket: set[str], raw: str, *, min_len: int = 4
             bucket.add(folded)
 
 
-def _add_place_name_tokens(bucket: set[str], raw_name: str, raw_slug: str | None = None) -> None:
+def _add_place_name_tokens(bucket: set[str], raw_name: str) -> None:
+    """Add a declared place, and each place of a list such as ``A und B``.
+
+    A hyphenated name stays whole: its parts are often ordinary words (``Nord``,
+    ``Hafen``), and a guard that refuses those would stop a municipality from being added.
+    """
     cleaned = raw_name.strip()
     if len(cleaned) >= 4:
         _add_name_with_ascii_variant(bucket, cleaned)
@@ -4502,15 +4507,6 @@ def _add_place_name_tokens(bucket: set[str], raw_name: str, raw_slug: str | None
         part = part.strip()
         if len(part) >= 4:
             _add_name_with_ascii_variant(bucket, part)
-        for sub in part.split("-"):
-            sub = sub.strip()
-            if len(sub) >= 4 and sub.casefold() != "bad":
-                _add_name_with_ascii_variant(bucket, sub)
-    if raw_slug:
-        for sub in raw_slug.split("-"):
-            sub = sub.strip()
-            if len(sub) >= 4 and sub.casefold() != "bad":
-                bucket.add(sub)
 
 
 def _compile_area_name_pattern(names: Sequence[str]) -> re.Pattern[str]:
@@ -4610,13 +4606,8 @@ def _collect_area_names(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
                     for loc in localities:
                         if isinstance(loc, Mapping):
                             loc_name = loc.get("name")
-                            loc_slug = loc.get("slug")
                             if isinstance(loc_name, str):
-                                _add_place_name_tokens(
-                                    instance_names,
-                                    loc_name,
-                                    loc_slug if isinstance(loc_slug, str) else None,
-                                )
+                                _add_place_name_tokens(instance_names, loc_name)
         for places_toml in sorted(instances_dir.glob("*/elections/places.toml")):
             try:
                 raw = tomllib.loads(places_toml.read_text(encoding="utf-8"))
@@ -4627,13 +4618,8 @@ def _collect_area_names(root: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
                 for pl in places:
                     if isinstance(pl, Mapping):
                         pl_name = pl.get("name")
-                        pl_slug = pl.get("slug")
                         if isinstance(pl_name, str):
-                            _add_place_name_tokens(
-                                instance_names,
-                                pl_name,
-                                pl_slug if isinstance(pl_slug, str) else None,
-                            )
+                            _add_place_name_tokens(instance_names, pl_name)
         for data_path in sorted((*instances_dir.rglob("*.toml"), *instances_dir.rglob("*.json"))):
             try:
                 txt = data_path.read_text(encoding="utf-8")
@@ -5303,8 +5289,8 @@ WAHLEN_ALLOWED_WORKSPACE_MODULES: dict[str, frozenset[str]] = {
 
 WAHLEN_CLOSED_EXTERNAL_MODULES: dict[str, frozenset[str]] = {
     "rules": frozenset({"psycopg"}),
-    "declarations": frozenset({"psycopg"}),
-    "sources": frozenset({"psycopg"}),
+    "declarations": frozenset({"psycopg", "malenter.db"}),
+    "sources": frozenset({"psycopg", "malenter.db"}),
     "database": frozenset(),
     "commands": frozenset(),
 }

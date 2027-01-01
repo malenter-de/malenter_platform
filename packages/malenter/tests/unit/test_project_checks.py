@@ -3646,6 +3646,13 @@ def test_wahlen_internal_directions_pass_on_repository_and_refuse_wrong_way_impo
     assert any("reader.py" in v and "psycopg" in v for v in v_src), v_src
     (pkg_dir / "reader.py").write_text('"""Stub."""\n', encoding="utf-8")
 
+    # The module that opens the connection is as closed to them as the driver.
+    for name in ("instance.py", "reader.py"):
+        (pkg_dir / name).write_text("from malenter.db import connect\n", encoding="utf-8")
+        v_conn = mod.find_internal_direction_violations(tmp_path, specs=(spec,))
+        assert any(name in v and "malenter.db" in v for v in v_conn), v_conn
+        (pkg_dir / name).write_text('"""Stub."""\n', encoding="utf-8")
+
     (pkg_dir / "db_read.py").write_text(
         "from wahlen.freeze import freeze_instance\n", encoding="utf-8"
     )
@@ -4036,6 +4043,35 @@ def test_area_names_refuses_hyphenated_state_identifiers_and_json_counties(
     # Historical counties declared in real instance transcription JSONs are collected dynamically.
     repo_inst_names, _ = mod._collect_area_names(REPO_ROOT)
     assert any(name.casefold() == "eutin" for name in repo_inst_names), repo_inst_names
+
+
+def test_area_names_keep_a_hyphenated_place_whole(tmp_path: Path) -> None:
+    """A part of a hyphenated place is an ordinary word and bans nothing by itself."""
+    mod = _load_project_checks()
+    inst = tmp_path / "instances/wiesenbach"
+    (inst / "elections").mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "990770042042"\nname = "Wiesenbach"\nlevel = "municipality"\n'
+        '[[area.localities]]\nslug = "hafen-nord"\nname = "Hafen-Nord"\n',
+        encoding="utf-8",
+    )
+    (inst / "elections/places.toml").write_text(
+        '[[place]]\nslug = "markt-mitte-erlenhain"\nname = "Markt-Mitte und Erlenhain"\n',
+        encoding="utf-8",
+    )
+    probe = tmp_path / "packages/wahlen/src/wahlen/probe.py"
+    probe.parent.mkdir(parents=True)
+
+    def violations(text: str) -> list[str]:
+        probe.write_text(text, encoding="utf-8")
+        found = mod.find_area_name_violations(
+            tmp_path, allowed_exceptions={}, state_subject_paths={}, allowed_wire_tokens={}
+        )
+        return [v for v in found if "probe.py" in v]
+
+    assert violations('OFFICE = "Statistik Nord, Hafen und Markt in der Mitte"\n') == []
+    for name in ("Hafen-Nord", "hafen_nord", "HafenNord", "Markt-Mitte", "Erlenhain"):
+        assert violations(f"# {name}\n"), name
 
 
 def test_area_names_stale_state_subject_paths_wire_tokens_and_scoped_state_keys(

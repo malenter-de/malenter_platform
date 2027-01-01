@@ -1,7 +1,7 @@
 """Transactional database loader for official election files into ``wahlen.*``.
 
 Reads each file strictly through the shared sandboxed reading path in
-:mod:`wahlen.freeze`, runs every check in :mod:`wahlen.checks` (including
+:mod:`wahlen.verified_sources`, runs every check in :mod:`wahlen.checks` (including
 cross-checks against an existing primary or second source in the database),
 registers areas through :mod:`malenter.areas` and documents through
 :mod:`malenter.load`, and commits one transaction per file as
