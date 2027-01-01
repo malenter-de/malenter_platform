@@ -2318,7 +2318,7 @@ _WEB_IMPORT_META_GLOB_RE = re.compile(r"\bimport\.meta\.glob\s*\(([\s\S]*?)\)")
 _QUOTED_STRING_RE = re.compile(r"""["']([^"']+)["']""")
 _WEB_IMPORT_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist", ".cache"})
 _WEB_IMPORT_CODE_SUFFIXES = frozenset(
-    {".ts", ".mts", ".cts", ".js", ".mjs", ".cjs", ".astro", ".svelte", ".css"}
+    {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".astro", ".svelte", ".css"}
 )
 _WEB_SHARED_DIR_NAME = "_shared"
 _WEB_PKG_DEP_SECTIONS = (
@@ -2327,6 +2327,51 @@ _WEB_PKG_DEP_SECTIONS = (
     "peerDependencies",
     "optionalDependencies",
 )
+
+# Explicit exceptions for relative imports that intentionally leave a portal's
+# own folder (keyed by (repo-relative source path, repo-relative target path)).
+ALLOWED_WEB_PORTAL_IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {
+    (
+        "web/haushalt/tests/run-tests.test.mjs",
+        "web/ci-annotations.mjs",
+    ): "unit test exercising the shared workspace CI annotation formatter",
+}
+
+
+def _strip_jsonc_trailing_commas(text: str) -> str:
+    """Remove trailing commas before `}` or `]` outside double-quoted JSON strings."""
+    out: list[str] = []
+    in_string = False
+    escaped = False
+    length = len(text)
+    idx = 0
+    while idx < length:
+        ch = text[idx]
+        if in_string:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            idx += 1
+            continue
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            idx += 1
+            continue
+        if ch == ",":
+            look = idx + 1
+            while look < length and text[look] in " \t\r\n":
+                look += 1
+            if look < length and text[look] in "}]":
+                idx += 1
+                continue
+        out.append(ch)
+        idx += 1
+    return "".join(out)
 
 
 def _iter_web_import_specs(text: str, raw_text: str | None = None) -> list[tuple[int, str]]:
@@ -2385,17 +2430,23 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
     """Enforce the single web import rule across source, scripts, tests, manifests and tsconfigs.
 
     - A portal imports from itself and from ``web/_shared`` (``web-shared``),
-      never from another portal.
-    - ``web/_shared`` imports from no portal.
+      never from another portal or outside its package boundary (except entries
+      listed in ``ALLOWED_WEB_PORTAL_IMPORT_EXCEPTIONS``).
+    - ``web/_shared`` imports only from itself, never from any portal or outside
+      ``web/_shared``.
     - No ``web/<portal>/src/shared/`` re-export folder exists.
-    - No ``package.json`` lists another portal in dependency sections, ``imports``,
-      or ``scripts``, and no ``tsconfig.json`` points ``extends`` or ``paths`` at
-      another portal.
-    - Known static-analysis limit (intentional): dynamic template-literal ``import()``
-      with runtime interpolation and spawned child scripts inside ``tests/`` are
+    - No ``package.json`` lists another portal (or escaping ``link:``/``file:``/
+      ``workspace:`` target) in dependency sections, ``imports``, or ``scripts``,
+      and every ``tsconfig*.json`` must parse cleanly and never point ``extends``,
+      ``include``, or ``compilerOptions.paths`` outside the allowed boundary.
+    - Known static-analysis limits (intentional): dynamic template-literal
+      ``import()`` with runtime interpolation, spawned child scripts, aliased
+      ``createRequire`` helpers, ``<script type="module">`` tags in
+      ``public/*.html``, and absolute ``/web/<portal>/...`` string literals are
       not traced by this regex-based gate.
     """
     violations: list[str] = []
+    root_resolved = root.resolve()
     web_dir = root / "web"
     if not web_dir.is_dir():
         return violations
@@ -2427,7 +2478,7 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
             return
 
         rule_hint = (
-            "web/_shared must not import from any portal"
+            "web/_shared must import only from itself"
             if is_shared_pkg
             else f"web/{owner} must import only from itself or web/_shared"
         )
@@ -2445,20 +2496,42 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
             rf"""|["'`](?:web|\.\.)["'`]\s*,\s*["'`]({alt})["'`])"""
         )
 
-        # Refuse another portal in package.json dependencies, scripts, or subpath imports.
+        # Refuse another portal or escaping path in package.json and tsconfig*.json.
         forbidden_script_path_re = re.compile(rf"""(?:(?:\.\./)+|web/)(?:{alt})(?:/|\b)""")
+
+        def _is_within_allowed_boundary(resolved_target: Path) -> bool:
+            if resolved_target == pkg_root or pkg_root in resolved_target.parents:
+                return True
+            return not is_shared_pkg and (
+                resolved_target == shared_root or shared_root in resolved_target.parents
+            )
 
         def _is_forbidden_config_target(target: str) -> bool:
             if forbidden_pkg_re.match(target):
                 return True
             if target.startswith("."):
                 resolved_target = (pkg_root / target.split("*", 1)[0]).resolve()
-                return any(
-                    resolved_target == other_root or resolved_target.is_relative_to(other_root)
-                    for other_name, other_root in portal_roots.items()
-                    if other_name != owner
-                )
+                return not _is_within_allowed_boundary(resolved_target)
             return forbidden_script_path_re.search(target) is not None
+
+        def _is_forbidden_dep_spec(dep_spec: str) -> bool:
+            if dep_spec.startswith("workspace:"):
+                rest = dep_spec[len("workspace:") :].strip()
+                if rest and rest[0] not in {"*", "^", "~"}:
+                    pkg_part = rest.rsplit("@", 1)[0] if "@" in rest.lstrip("@") else rest
+                    if forbidden_pkg_re.match(pkg_part):
+                        return True
+                return False
+            for prefix in ("link:", "file:", "portal:"):
+                if dep_spec.startswith(prefix):
+                    target = dep_spec[len(prefix) :].strip()
+                    if not target:
+                        return False
+                    if _is_forbidden_config_target(target):
+                        return True
+                    resolved_target = (pkg_root / target).resolve()
+                    return not _is_within_allowed_boundary(resolved_target)
+            return False
 
         pkg_json = pkg_dir / "package.json"
         if pkg_json.is_file():
@@ -2473,9 +2546,13 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
                     if not isinstance(deps, dict):
                         continue
                     for dep_name in sorted(deps):
-                        if forbidden_pkg_re.match(dep_name):
+                        dep_spec = deps[dep_name]
+                        if forbidden_pkg_re.match(dep_name) or (
+                            isinstance(dep_spec, str) and _is_forbidden_dep_spec(dep_spec)
+                        ):
                             violations.append(
-                                f"{rel_manifest}: forbidden {section} entry {dep_name!r}; {rule_hint}"
+                                f"{rel_manifest}: forbidden {section} entry "
+                                f"{dep_name!r}: {dep_spec!r}; {rule_hint}"
                             )
                 scripts_map = manifest.get("scripts")
                 if isinstance(scripts_map, dict):
@@ -2494,35 +2571,46 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
                                     f"{rel_manifest}: forbidden imports[{alias!r}] target {target!r}; {rule_hint}"
                                 )
 
-        # Refuse another portal in tsconfig.json `extends` or `compilerOptions.paths`.
-        tsconfig_json = pkg_dir / "tsconfig.json"
-        if tsconfig_json.is_file():
+        # Refuse another portal or escaping path in tsconfig.json / tsconfig.*.json.
+        for tsconfig_json in sorted(pkg_dir.glob("tsconfig*.json")):
+            if not tsconfig_json.is_file():
+                continue
+            rel_tsconfig = tsconfig_json.relative_to(root).as_posix()
             try:
-                raw_ts = _strip_js_comments_preserving_lines(
-                    tsconfig_json.read_text(encoding="utf-8")
+                raw_ts = _strip_jsonc_trailing_commas(
+                    _strip_js_comments_preserving_lines(tsconfig_json.read_text(encoding="utf-8"))
                 )
                 tsconfig = json.loads(raw_ts)
-            except OSError, json.JSONDecodeError:
-                tsconfig = None
-            if isinstance(tsconfig, dict):
-                rel_tsconfig = tsconfig_json.relative_to(root).as_posix()
-                extends_val = tsconfig.get("extends")
-                for ext_target in _iter_json_string_values(extends_val):
-                    if _is_forbidden_config_target(ext_target):
-                        violations.append(
-                            f"{rel_tsconfig}: forbidden extends target {ext_target!r}; {rule_hint}"
-                        )
-                compiler_opts = tsconfig.get("compilerOptions")
-                if isinstance(compiler_opts, dict):
-                    paths_map = compiler_opts.get("paths")
-                    if isinstance(paths_map, dict):
-                        for alias in sorted(paths_map):
-                            for target in _iter_json_string_values(paths_map[alias]):
-                                if _is_forbidden_config_target(target):
-                                    violations.append(
-                                        f"{rel_tsconfig}: forbidden compilerOptions.paths[{alias!r}] "
-                                        f"target {target!r}; {rule_hint}"
-                                    )
+            except (OSError, json.JSONDecodeError) as exc:
+                violations.append(
+                    f"{rel_tsconfig}: unreadable or invalid tsconfig JSON ({exc}); {rule_hint}"
+                )
+                continue
+            if not isinstance(tsconfig, dict):
+                violations.append(f"{rel_tsconfig}: expected JSON object; {rule_hint}")
+                continue
+            extends_val = tsconfig.get("extends")
+            for ext_target in _iter_json_string_values(extends_val):
+                if _is_forbidden_config_target(ext_target):
+                    violations.append(
+                        f"{rel_tsconfig}: forbidden extends target {ext_target!r}; {rule_hint}"
+                    )
+            for inc_target in _iter_json_string_values(tsconfig.get("include")):
+                if _is_forbidden_config_target(inc_target):
+                    violations.append(
+                        f"{rel_tsconfig}: forbidden include target {inc_target!r}; {rule_hint}"
+                    )
+            compiler_opts = tsconfig.get("compilerOptions")
+            if isinstance(compiler_opts, dict):
+                paths_map = compiler_opts.get("paths")
+                if isinstance(paths_map, dict):
+                    for alias in sorted(paths_map):
+                        for target in _iter_json_string_values(paths_map[alias]):
+                            if _is_forbidden_config_target(target):
+                                violations.append(
+                                    f"{rel_tsconfig}: forbidden compilerOptions.paths[{alias!r}] "
+                                    f"target {target!r}; {rule_hint}"
+                                )
 
         for dirpath, dirnames, filenames in pkg_dir.walk():
             rel_dir = dirpath.relative_to(pkg_dir)
@@ -2544,46 +2632,45 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
                     raw_text = file_path.read_text(encoding="utf-8")
                 except UnicodeDecodeError:
                     continue
-                if not any(name in raw_text for name in forbidden_names):
-                    continue
                 text = _strip_js_comments_preserving_lines(raw_text)
 
                 specs = _iter_web_import_specs(text, raw_text)
                 found = set(specs)
 
-                if is_shared_pkg or not in_tests:
-                    for path_match in forbidden_rel_str_re.finditer(text):
-                        hit = (text.count("\n", 0, path_match.start()) + 1, path_match.group(1))
-                        if hit not in found:
+                if any(name in raw_text for name in forbidden_names):
+                    if is_shared_pkg or not in_tests:
+                        for path_match in forbidden_rel_str_re.finditer(text):
+                            hit = (text.count("\n", 0, path_match.start()) + 1, path_match.group(1))
+                            if hit not in found:
+                                violations.append(
+                                    f"{rel_path}:{hit[0]}: forbidden cross-portal path {hit[1]!r}; {rule_hint}"
+                                )
+
+                    # Direct computed imports (import / pathToFileURL / require) across ALL files.
+                    for dyn_match in forbidden_dyn_url_re.finditer(text):
+                        lineno = text.count("\n", 0, dyn_match.start()) + 1
+                        spec = dyn_match.group(1) or dyn_match.group(2)
+                        if (lineno, spec) not in found:
                             violations.append(
-                                f"{rel_path}:{hit[0]}: forbidden cross-portal path {hit[1]!r}; {rule_hint}"
+                                f"{rel_path}:{lineno}: forbidden cross-portal import {spec!r}; {rule_hint}"
                             )
 
-                # Direct computed imports (import / pathToFileURL / require) across ALL files.
-                for dyn_match in forbidden_dyn_url_re.finditer(text):
-                    lineno = text.count("\n", 0, dyn_match.start()) + 1
-                    spec = dyn_match.group(1) or dyn_match.group(2)
-                    if (lineno, spec) not in found:
-                        violations.append(
-                            f"{rel_path}:{lineno}: forbidden cross-portal import {spec!r}; {rule_hint}"
+                    # Two-step computed imports: `const p = path.join(..., "web/other/..." or "web", "other"); import(pathToFileURL(p).href)`.
+                    path_vars: dict[str, str] = {}
+                    for var_match in forbidden_path_var_re.finditer(text):
+                        path_vars[var_match.group(1)] = var_match.group(2) or var_match.group(3)
+                    if path_vars:
+                        var_alt = "|".join(re.escape(v) for v in sorted(path_vars))
+                        var_use_re = re.compile(
+                            rf"""\b(?:import|pathToFileURL|require)\s*\([^)\n]*\b({var_alt})\b"""
                         )
-
-                # Two-step computed imports: `const p = path.join(..., "web/other/..." or "web", "other"); import(pathToFileURL(p).href)`.
-                path_vars: dict[str, str] = {}
-                for var_match in forbidden_path_var_re.finditer(text):
-                    path_vars[var_match.group(1)] = var_match.group(2) or var_match.group(3)
-                if path_vars:
-                    var_alt = "|".join(re.escape(v) for v in sorted(path_vars))
-                    var_use_re = re.compile(
-                        rf"""\b(?:import|pathToFileURL|require)\s*\([^)\n]*\b({var_alt})\b"""
-                    )
-                    for use_match in var_use_re.finditer(text):
-                        lineno = text.count("\n", 0, use_match.start()) + 1
-                        var_name = use_match.group(1)
-                        violations.append(
-                            f"{rel_path}:{lineno}: forbidden cross-portal import via {var_name!r} "
-                            f"({path_vars[var_name]!r}); {rule_hint}"
-                        )
+                        for use_match in var_use_re.finditer(text):
+                            lineno = text.count("\n", 0, use_match.start()) + 1
+                            var_name = use_match.group(1)
+                            violations.append(
+                                f"{rel_path}:{lineno}: forbidden cross-portal import via {var_name!r} "
+                                f"({path_vars[var_name]!r}); {rule_hint}"
+                            )
 
                 for lineno, spec in specs:
                     if forbidden_pkg_re.match(spec):
@@ -2595,19 +2682,35 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
                         continue
                     probe = spec.split("*", 1)[0] or spec
                     resolved = (file_path.parent / probe).resolve()
-                    if resolved == pkg_root or pkg_root in resolved.parents:
+                    if _is_within_allowed_boundary(resolved):
                         continue
-                    if not is_shared_pkg and (
-                        resolved == shared_root or shared_root in resolved.parents
+                    target_rel = (
+                        resolved.relative_to(root_resolved).as_posix()
+                        if resolved.is_relative_to(root_resolved)
+                        else None
+                    )
+                    if (
+                        target_rel is not None
+                        and (rel_path, target_rel) in ALLOWED_WEB_PORTAL_IMPORT_EXCEPTIONS
                     ):
                         continue
-                    for other_name in forbidden_names:
-                        other_root = portal_roots[other_name]
-                        if resolved == other_root or other_root in resolved.parents:
-                            violations.append(
-                                f"{rel_path}:{lineno}: forbidden import {spec!r} into web/{other_name}/; {rule_hint}"
-                            )
-                            break
+                    other_hit = next(
+                        (
+                            other_name
+                            for other_name in forbidden_names
+                            if resolved == portal_roots[other_name]
+                            or portal_roots[other_name] in resolved.parents
+                        ),
+                        None,
+                    )
+                    if other_hit is not None:
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden import {spec!r} into web/{other_hit}/; {rule_hint}"
+                        )
+                    else:
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden import {spec!r} leaving package boundary; {rule_hint}"
+                        )
 
     _scan_package(_WEB_SHARED_DIR_NAME, web_dir / _WEB_SHARED_DIR_NAME)
     for portal in portals:
