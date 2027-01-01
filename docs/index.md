@@ -15,6 +15,7 @@
   [budget data model and presentation](research/budget-data-model-2026-12.md),
   [open sources for Malente and its villages](research/sources-2026-12.md),
   [election results: sources and coverage](research/elections-2026-12.md),
+  [voter transitions: a test of what can be estimated](research/voter-transitions-2027-01.md),
   [the calendar: sources, tools and hosting](research/calendar-2026-12.md),
   [how budget portals present their data](research/budget-portals-2026-12.md),
   [charting libraries](research/chart-libraries-2026-12.md),

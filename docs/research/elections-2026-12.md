@@ -454,7 +454,8 @@ There are three kinds of statement, and they are not equally good:
   Ostholstein or the constituency, not for Malente.
 - **A test exists:** the split of first and second votes is a transition
   whose true table the returning officers publish for the state. A method
-  that misses it is not fit for anything else.
+  that misses it is not fit for anything else. Made in January 2027, with a
+  clear no: [voter-transitions-2027-01.md](voter-transitions-2027-01.md).
 
 ## Coming elections
 
