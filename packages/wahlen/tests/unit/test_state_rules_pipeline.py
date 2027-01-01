@@ -1,0 +1,402 @@
+"""End-to-end unit proofs on fakes and shipped-file evidence guard for state-scoped rules."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import sys
+import tomllib
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import pytest
+
+from malenter.freeze import format_iso_utc
+from malenter.instance import load_instance
+from malenter.load import LoadError
+from wahlen.freeze import freeze_instance
+from wahlen.load import load_election_file
+from wahlen.parties import PartyMappingError
+from wahlen.release import release
+
+pytestmark = pytest.mark.unit
+
+_DATA_DIR = Path(__file__).resolve().parents[2] / "src" / "wahlen" / "data"
+
+
+def _load_mod(name: str, path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_FIX = _load_mod(
+    "_wahlen_state_rules_fixture", Path(__file__).resolve().parents[1] / "state_rules_fixture.py"
+)
+_FAKE_REL = _load_mod(
+    "_wahlen_state_rules_fake_rel",
+    Path(__file__).resolve().parents[1] / "fake_wahlen_release_db.py",
+)
+FakeWahlenReleaseConn = _FAKE_REL.FakeWahlenReleaseConn
+
+
+def _run_load_release_and_freeze(
+    bundle: Any,
+    tmp_path: Path,
+    empty_catalogue: Path,
+) -> tuple[Path, Path]:
+    """Load both workbooks into FakeWahlenReleaseConn, release, freeze, and assert byte identity."""
+    conn = FakeWahlenReleaseConn()
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+    for fpath in (bundle.file_1994, bundle.file_1998):
+        res = load_election_file(
+            conn,
+            instance_dir=bundle.instance_dir,
+            source_id="wahlen_landesamt",
+            file_path=fpath,
+            fetched_at="2026-12-25",
+            catalogue_dir=empty_catalogue,
+        )
+        assert res.action == "inserted"
+
+    reloaded = load_election_file(
+        conn,
+        instance_dir=bundle.instance_dir,
+        source_id="wahlen_landesamt",
+        file_path=bundle.file_1994,
+        fetched_at="2026-12-25",
+        catalogue_dir=empty_catalogue,
+    )
+    assert reloaded.action == "unchanged"
+
+    inst = load_instance(bundle.instance_dir)
+    rel = release(
+        conn,
+        inst,
+        released_by="unit-test",
+        out_dir=tmp_path / "releases",
+        released_at=datetime(2026, 12, 26, 9, 0, 0, tzinfo=UTC),
+        catalogue_dir=empty_catalogue,
+    )
+    assert rel.out_dir is not None
+    rel_api = rel.out_dir / "api"
+
+    direct_api = tmp_path / "direct_freeze"
+    written = freeze_instance(
+        bundle.instance_dir,
+        bundle.archive_dir,
+        direct_api,
+        release_label=rel.label,
+        released_at=format_iso_utc(rel.released_at),
+        catalogue_dir=empty_catalogue,
+    )
+    rel_files = sorted(p.relative_to(rel_api) for p in rel_api.rglob("*.json"))
+    direct_files = sorted(p.relative_to(direct_api) for p in written)
+    assert rel_files == direct_files
+    for rel_path in rel_files:
+        assert (rel_api / rel_path).read_bytes() == (direct_api / rel_path).read_bytes()
+    return rel_api, direct_api
+
+
+def test_other_state_gruene_liste_stops_without_rule_on_load_and_freeze(
+    tmp_path: Path,
+    empty_catalogue: Path,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """An invented state-03 municipality with 'Grüne Liste' fails with the state-scoped hint."""
+    _ = sandbox_worker_if_no_bwrap
+    bundle = _FIX.build_state_rules_municipality(tmp_path, include_party_rule=False)
+    conn = FakeWahlenReleaseConn()
+
+    with pytest.raises(LoadError) as load_exc:
+        load_election_file(
+            conn,
+            instance_dir=bundle.instance_dir,
+            source_id="wahlen_landesamt",
+            file_path=bundle.file_1994,
+            fetched_at="2026-12-25",
+            catalogue_dir=empty_catalogue,
+        )
+    assert isinstance(load_exc.value.__cause__, PartyMappingError)
+    msg = str(load_exc.value)
+    assert "Grüne Liste" in msg
+    assert "01" in msg
+    assert "03" in msg
+    assert "parties.toml" in msg
+
+    with pytest.raises(PartyMappingError) as freeze_exc:
+        freeze_instance(
+            bundle.instance_dir,
+            bundle.archive_dir,
+            tmp_path / "out",
+            release_label="test-1",
+            released_at="2026-12-26T09:00:00Z",
+            catalogue_dir=empty_catalogue,
+        )
+    assert "Grüne Liste" in str(freeze_exc.value)
+    assert "01" in str(freeze_exc.value)
+    assert "parties.toml" in str(freeze_exc.value)
+
+
+def test_other_state_own_party_rule_and_unjoined_ballot_break_through_load_freeze_release(
+    tmp_path: Path,
+    empty_catalogue: Path,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """With its own party rule and no continuation rule, 'Grüne Liste' maps locally and ballot breaks."""
+    _ = sandbox_worker_if_no_bwrap
+    bundle = _FIX.build_state_rules_municipality(
+        tmp_path, include_party_rule=True, include_continuation_rule=False
+    )
+    rel_api, _ = _run_load_release_and_freeze(bundle, tmp_path, empty_catalogue)
+
+    base = rel_api / "v1" / "elections" / _FIX.ARS
+    e94 = json.loads((base / "elections" / "landtagswahl-1994.json").read_text("utf-8"))
+    e98 = json.loads((base / "elections" / "landtagswahl-1998.json").read_text("utf-8"))
+    hist = json.loads((base / "history" / "state.json").read_text("utf-8"))
+    place = json.loads((base / "places" / "heidestadt-mitte.json").read_text("utf-8"))
+
+    # "Grüne Liste" mapped to the municipality's own party, never SH's grl.
+    keys_94 = {o["party_key"] for o in e94["result"][0]["options"]}
+    assert _FIX.LOCAL_PARTY_KEY in keys_94
+    assert "grl" not in keys_94
+
+    # Ballot change without continuation rule shows as an unjoined break with reader sentence.
+    assert {s["contest"] for s in hist["series"]} == {"single", "second_vote", "first_vote"}
+    assert "notes" in hist and len(hist["notes"]) == 1
+    break_note = hist["notes"][0]
+    assert "1994" in break_note["de"] and "1998" in break_note["de"]
+    assert "nicht miteinander verglichen" in break_note["de"]
+    assert "not compared" in break_note["en"]
+
+    assert break_note in e94["notes"]
+    assert break_note in e98["notes"]
+    sec98 = next(c for c in e98["result"] if c["kind"] == "second_vote")
+    assert sec98["options"][0]["comparison"]["with"] is None
+    assert sec98["options"][0]["comparison"]["reason"] == break_note
+    assert sec98["findings"]["change_state"] == "not_compared"
+    assert sec98["findings"]["change_reason"] == break_note
+
+    st_place = next(k for k in place["kinds"] if k["kind"] == "state")
+    assert {s["contest"] for s in st_place["series"]} == {"single", "second_vote", "first_vote"}
+    assert break_note in st_place["notes"]
+
+
+def test_other_state_own_continuation_rule_joins_series_through_load_freeze_release(
+    tmp_path: Path,
+    empty_catalogue: Path,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """With its own election_kinds.toml rule, load/freeze/release join single into second_vote."""
+    _ = sandbox_worker_if_no_bwrap
+    bundle = _FIX.build_state_rules_municipality(
+        tmp_path, include_party_rule=True, include_continuation_rule=True
+    )
+    rel_api, _ = _run_load_release_and_freeze(bundle, tmp_path, empty_catalogue)
+
+    base = rel_api / "v1" / "elections" / _FIX.ARS
+    e98 = json.loads((base / "elections" / "landtagswahl-1998.json").read_text("utf-8"))
+    hist = json.loads((base / "history" / "state.json").read_text("utf-8"))
+    place = json.loads((base / "places" / "heidestadt-mitte.json").read_text("utf-8"))
+
+    assert {s["contest"] for s in hist["series"]} == {"second_vote", "first_vote"}
+    glh_series = next(
+        s
+        for s in hist["series"]
+        if s["party"]["key"] == _FIX.LOCAL_PARTY_KEY and s["contest"] == "second_vote"
+    )
+    assert [p["election"] for p in glh_series["points"]] == [
+        "landtagswahl-1994",
+        "landtagswahl-1998",
+    ]
+    assert [p.get("source_contest") for p in glh_series["points"]] == ["single", None]
+    assert glh_series["points"][1]["joined"] is True
+    assert glh_series["points"][1]["comparison"]["with"] == "landtagswahl-1994"
+    assert glh_series["points"][1]["comparison"]["votes"] == 15  # 75 - 60
+    assert glh_series["points"][1]["comparison"]["points"] == 5.0  # 25.0% - 20.0%
+
+    sec98 = next(c for c in e98["result"] if c["kind"] == "second_vote")
+    glh98 = next(o for o in sec98["options"] if o["party_key"] == _FIX.LOCAL_PARTY_KEY)
+    assert glh98["comparison"]["with"] == "landtagswahl-1994"
+    assert glh98["comparison"]["votes"] == 15
+
+    st_place = next(k for k in place["kinds"] if k["kind"] == "state")
+    assert {s["contest"] for s in st_place["series"]} == {"second_vote", "first_vote"}
+
+
+def _norm_token(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def _catalogue_evidence_markers(
+    data_dir: Path,
+) -> tuple[set[str], dict[str, set[str]]]:
+    """Derive country vs per-state evidence markers dynamically from reference_areas & catalogue."""
+    ref_raw = tomllib.loads((data_dir / "reference_areas.toml").read_text("utf-8"))
+    state_markers: dict[str, set[str]] = {}
+    for st in ref_raw.get("states", ()):
+        prefix = str(st["prefix"])
+        names = st.get("name", {})
+        tokens = {_norm_token(str(v)) for v in names.values() if str(v).strip()}
+        state_markers[prefix] = {t for t in tokens if len(t) >= 4}
+
+    cat_dir = data_dir / "catalogue"
+    country_markers: set[str] = set()
+    for p in sorted((cat_dir / "country").glob("elections_*.toml")):
+        raw = tomllib.loads(p.read_text("utf-8"))
+        for el in raw.get("election", ()):
+            for src in el.get("source", ()):
+                for key in ("publisher",):
+                    val = src.get(key)
+                    if val:
+                        country_markers.add(_norm_token(str(val)))
+                        for word in _norm_token(str(val)).split():
+                            if len(word) >= 8:
+                                country_markers.add(word)
+                if src.get("official_url"):
+                    host = urlparse(str(src["official_url"])).netloc.removeprefix("www.")
+                    if host:
+                        country_markers.add(_norm_token(host))
+                for key in ("file", "member"):
+                    if src.get(key):
+                        name = Path(str(src[key])).name
+                        country_markers.add(_norm_token(name))
+                        country_markers.add(_norm_token(Path(name).stem))
+
+    raw_state_hosts: dict[str, set[str]] = {}
+    states_dir = cat_dir / "states"
+    if states_dir.is_dir():
+        for st_dir in sorted(states_dir.iterdir()):
+            if not st_dir.is_dir():
+                continue
+            prefix = st_dir.name
+            markers = state_markers.setdefault(prefix, set())
+            hosts: set[str] = set()
+            for p in sorted(st_dir.glob("elections_*.toml")):
+                raw = tomllib.loads(p.read_text("utf-8"))
+                for el in raw.get("election", ()):
+                    for src in el.get("source", ()):
+                        if src.get("publisher"):
+                            markers.add(_norm_token(str(src["publisher"])))
+                        if src.get("official_url"):
+                            host = urlparse(str(src["official_url"])).netloc.removeprefix("www.")
+                            if host:
+                                hosts.add(_norm_token(host))
+                        for key in ("file", "member"):
+                            if src.get(key):
+                                name = Path(str(src[key])).name
+                                markers.add(_norm_token(name))
+                                markers.add(_norm_token(Path(name).stem))
+            raw_state_hosts[prefix] = hosts
+
+    # Hosts used by a single state directory only belong to that state (exclude shared mirrors).
+    for prefix, hosts in raw_state_hosts.items():
+        for h in hosts:
+            if h not in country_markers and h not in {"github com", "statistischebibliothek de"}:
+                state_markers[prefix].add(h)
+
+    return country_markers, state_markers
+
+
+def check_shipped_rule_evidence(
+    rules: list[Mapping[str, Any]],
+    *,
+    known_states: set[str],
+    country_markers: set[str],
+    state_markers: Mapping[str, set[str]],
+) -> list[str]:
+    """Return violations for rules whose evidence names only one state without carrying ``states``."""
+    errors: list[str] = []
+    for idx, rule in enumerate(rules):
+        ev = str(rule.get("evidence", "")).strip()
+        desc = (
+            f"alias_rules[{idx}] ({rule.get('label')!r})"
+            if "label" in rule
+            else f"contest_continuation[{idx}] ({rule.get('election_kind')!r})"
+        )
+        if not ev:
+            errors.append(f"{desc}: missing evidence")
+            continue
+        norm_ev = _norm_token(ev)
+        has_country = any(m in norm_ev for m in country_markers)
+        matched_states = sorted(
+            st for st, markers in state_markers.items() if any(m in norm_ev for m in markers)
+        )
+        declared = rule.get("states")
+        if declared is not None:
+            unknown = [s for s in declared if s not in known_states]
+            if unknown:
+                errors.append(f"{desc}: unknown state key(s) {unknown}")
+        if not has_country and len(matched_states) == 1:
+            only_state = matched_states[0]
+            if not declared or only_state not in declared:
+                errors.append(
+                    f"{desc}: evidence cites only state {only_state!r} files/publishers "
+                    f"but states={declared!r}"
+                )
+    return errors
+
+
+def test_shipped_rules_with_single_state_evidence_carry_states() -> None:
+    """Every shipped rule whose evidence names files of one state only must carry ``states``."""
+    country_markers, state_markers = _catalogue_evidence_markers(_DATA_DIR)
+    known_states = set(state_markers)
+
+    parties_raw = tomllib.loads((_DATA_DIR / "national_parties.toml").read_text("utf-8"))
+    kinds_raw = tomllib.loads((_DATA_DIR / "election_kinds.toml").read_text("utf-8"))
+
+    alias_rules = list(parties_raw.get("alias_rules", ()))
+    cont_rules = list(kinds_raw.get("contest_continuation", ()))
+    assert alias_rules, "expected shipped [[alias_rules]]"
+    assert cont_rules, "expected shipped [[contest_continuation]]"
+
+    violations = check_shipped_rule_evidence(
+        alias_rules + cont_rules,
+        known_states=known_states,
+        country_markers=country_markers,
+        state_markers=state_markers,
+    )
+    assert violations == [], "\n".join(violations)
+
+    # No state-scoped alias_rule label may also leak in flat parties[].aliases.
+    flat_aliases = {
+        str(a).strip().casefold()
+        for p in parties_raw.get("parties", ())
+        for a in p.get("aliases", ())
+    }
+    leaked = [
+        r["label"]
+        for r in alias_rules
+        if r.get("states") is not None and str(r["label"]).strip().casefold() in flat_aliases
+    ]
+    assert leaked == [], f"state-scoped alias_rules label(s) also in flat aliases: {leaked}"
+
+
+def test_shipped_rule_evidence_guard_rejects_unscoped_single_state_rule() -> None:
+    """A rule citing only one state's catalogue file without ``states`` is caught by the check."""
+    country_markers, state_markers = _catalogue_evidence_markers(_DATA_DIR)
+    known_states = set(state_markers)
+    # Pick any file marker belonging exclusively to one state in the catalogue.
+    st_prefix, st_markers = next((p, sorted(m)) for p, m in sorted(state_markers.items()) if m)
+    sample_marker = next(m for m in st_markers if m not in country_markers)
+    violations = check_shipped_rule_evidence(
+        [
+            {
+                "label": "Musterliste",
+                "key": "musterliste",
+                "evidence": f"Printed in {sample_marker} state election.",
+            }
+        ],
+        known_states=known_states,
+        country_markers=country_markers,
+        state_markers=state_markers,
+    )
+    assert len(violations) == 1
+    assert st_prefix in violations[0]

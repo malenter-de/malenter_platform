@@ -393,10 +393,10 @@ evidence = "Printed as 'IPD' (Interim Partei Deutschland DAS REICHT!) in SH 2009
 label = "MUD"
 key = "mud"
 states = ["01"]
-evidence = "Printed as 'MUD' (Maritime Union Deutschland) in SH 2012 state election (Statistikamt Nord LTW 2012)."
+evidence = "Printed as 'MUD' (Maritime Union Deutschland) in SH 2012 state election (Schleswig-Holstein_2012_Landtag.xls)."
 
 [[alias_rules]]
 label = "VERBRAUCHERSCHUTZPARTEI"
 key = "verbraucherschutzpartei"
 states = ["01"]
-evidence = "Printed as 'VERBRAUCHERSCHUTZPARTEI' (Verbraucherschutzpartei – Landesverband Schleswig-Holstein) in SH 2008 and 2013 county elections (Statistikamt Nord)."
+evidence = "Printed as 'VERBRAUCHERSCHUTZPARTEI' (Verbraucherschutzpartei – Landesverband Schleswig-Holstein) in SH 2008 and 2013 county elections (DatenK2008Wb.xls, sh_gemeindewahlen_2013.xlsx)."
