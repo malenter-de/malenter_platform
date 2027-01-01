@@ -61,17 +61,17 @@ export function validateDatasetInputs({ population = "", financeStats = "", with
 	};
 }
 
-function isExecutedDirectly() {
-	if (!process.argv[1]) return false;
-	const selfPath = fileURLToPath(import.meta.url);
+function isCliEntrypoint(argvEntry) {
+	if (!argvEntry) return false;
+	const scriptFile = fileURLToPath(import.meta.url);
 	try {
-		return realpathSync(process.argv[1]) === realpathSync(selfPath);
+		return realpathSync(argvEntry) === realpathSync(scriptFile);
 	} catch {
-		return path.resolve(process.argv[1]) === selfPath;
+		return path.resolve(argvEntry) === scriptFile;
 	}
 }
 
-if (isExecutedDirectly()) {
+if (isCliEntrypoint(process.argv[1])) {
 	const result = validateDatasetInputs({
 		population: process.env.INPUT_POPULATION ?? "",
 		financeStats: process.env.INPUT_FINANCE_STATS ?? "",

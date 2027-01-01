@@ -899,15 +899,9 @@ export async function readReleaseManifest(): Promise<ReleaseManifest | null> {
 	if (cachedManifestKey === cacheKey) {
 		return cachedManifestValue;
 	}
-	let raw: string;
-	try {
-		raw = await readFile(manifestPath, "utf8");
-	} catch {
-		return null;
-	}
 	let parsed: unknown;
 	try {
-		parsed = JSON.parse(raw);
+		parsed = JSON.parse(await readFile(manifestPath, "utf8"));
 	} catch {
 		return null;
 	}
