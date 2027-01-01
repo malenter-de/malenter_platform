@@ -255,3 +255,15 @@ def test_different_area_basis_reason_names_known_side_when_other_contest_is_abse
     ref_no_postal = different_area_basis_reason("unknown", "without_postal")
     assert "Vergleichsgebiet" in ref_no_postal.de and "ohne Briefwahl" in ref_no_postal.de
     assert "comparison area" in ref_no_postal.en and "without postal votes" in ref_no_postal.en
+
+
+def test_different_area_basis_reason_states_both_sides_omit_postal_when_both_lack_postal() -> None:
+    """L4: ballot_box vs without_postal (either order) states both areas count without postal votes."""
+    for pair in (("ballot_box", "without_postal"), ("without_postal", "ballot_box")):
+        reason = different_area_basis_reason(*pair)
+        assert "diesem Gebiet" in reason.de and "Vergleichsgebiet" in reason.de
+        assert "ohne Briefwahl" in reason.de
+        assert "Sowohl" in reason.de or "beiden" in reason.de
+        assert "this area" in reason.en.lower() and "comparison area" in reason.en.lower()
+        assert "without postal votes" in reason.en
+        assert "both" in reason.en.lower()
