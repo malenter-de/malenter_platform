@@ -10,15 +10,6 @@ import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineSe
 import { FIXTURE_NOW, generateFixture } from "./helpers/fixture.mjs";
 import { waitFor, waitForSearch } from "./helpers/wait.mjs";
 
-const VIEWPORTS = Object.freeze({
-	narrowPhone: Object.freeze({ width: 320, height: 568 }),
-	phone: Object.freeze({ width: 375, height: 812 }),
-	tablet: Object.freeze({ width: 768, height: 1024 }),
-	laptop: Object.freeze({ width: 1024, height: 900 }),
-	desktop: Object.freeze({ width: 1280, height: 900 }),
-	wide: Object.freeze({ width: 1440, height: 900 }),
-});
-
 const astroTmp = path.join(pkgRoot, ".astro");
 
 async function pressKey(browser, key, code, windowsVirtualKeyCode, text = "") {
@@ -224,7 +215,7 @@ test("Browser E2E: filters, URL state, no cookies/storage, month grid, keyboard,
 
 			// Item 2: Small screens (< 640px) fold the 3 selects into a closed <details> "Filter",
 			// open it with active count when any select is set, and show first day heading + first date at 375x812.
-			await browser.setViewport(VIEWPORTS.phone.width, VIEWPORTS.phone.height);
+			await browser.setViewport(375, 812);
 			await browser.goto(`${liveSrv.origin}/`);
 			await waitFor(browser, `Boolean(document.querySelector('details[data-mobile-filters]'))`);
 			const mobileStart = await browser.eval(`(() => {

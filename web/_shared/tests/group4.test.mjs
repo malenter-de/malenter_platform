@@ -2,7 +2,8 @@
 // Requirement 3 self-audit ensuring web/_shared knows no portal or municipality.
 
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,7 @@ import {
 import {
 	buildCanonicalHttpsRedirect,
 	buildCspHeader,
+	collectHtmlBuildInfo,
 	extractInlineScriptHashes,
 	parseHtmlHeadInfo,
 	renderRobotsTxt,
@@ -52,9 +54,36 @@ test("live-build helpers hash inline scripts, parse head metadata, build CSP/red
 	);
 
 	const csp = buildCspHeader(hashes, { imgSrc: "'self'", connectSrc: "'none'", formAction: "'none'" });
-	assert.match(csp, /script-src 'self' 'sha256-/);
-	assert.match(csp, /connect-src 'none'/);
-	assert.match(csp, /form-action 'none'/);
+	assert.equal(
+		csp,
+		[
+			"default-src 'self'",
+			`script-src 'self' ${hashes[0]}`,
+			"style-src 'self' 'unsafe-inline'",
+			"img-src 'self'",
+			"font-src 'self'",
+			"connect-src 'none'",
+			"object-src 'none'",
+			"base-uri 'self'",
+			"form-action 'none'",
+			"frame-ancestors 'none'",
+		].join("; "),
+	);
+	const cspWithoutConnect = buildCspHeader([], { imgSrc: "'self' data:", formAction: "'self'" });
+	assert.equal(
+		cspWithoutConnect,
+		[
+			"default-src 'self'",
+			"script-src 'self'",
+			"style-src 'self' 'unsafe-inline'",
+			"img-src 'self' data:",
+			"font-src 'self'",
+			"object-src 'none'",
+			"base-uri 'self'",
+			"form-action 'self'",
+			"frame-ancestors 'none'",
+		].join("; "),
+	);
 
 	const redirect = buildCanonicalHttpsRedirect("portal.example.invalid", { indented: true, markers: true });
 	assert.match(redirect, /^# HTTPS_REDIRECT_START\n\tRewriteCond %\{SERVER_PORT\} !=443 \[OR\]/);
@@ -76,6 +105,35 @@ test("live-build helpers hash inline scripts, parse head metadata, build CSP/red
 	});
 	assert.throws(() => validateHttpsSite("http://example.invalid"), /https:\/\//);
 	assert.equal(stripSvelteSsrComments().name, "strip-svelte-ssr-comments");
+});
+
+test("collectHtmlBuildInfo enforces DE/EN hreflang counterparts when requireBilingualHreflang is set", async () => {
+	const dir = await mkdtemp(path.join(os.tmpdir(), "web-shared-hreflang-"));
+	try {
+		const missingEnHtml = `<!doctype html><html><head>
+			<link rel="canonical" href="https://example.invalid/" />
+			<link rel="alternate" hreflang="de" href="https://example.invalid/" />
+		</head><body></body></html>`;
+		await writeFile(path.join(dir, "index.html"), missingEnHtml, "utf8");
+
+		await assert.rejects(
+			() => collectHtmlBuildInfo(dir, "https://example.invalid", { requireBilingualHreflang: true }),
+			/missing DE\/EN hreflang counterparts/,
+		);
+		const relaxed = await collectHtmlBuildInfo(dir, "https://example.invalid", { requireBilingualHreflang: false });
+		assert.equal(relaxed.sitemapEntries.length, 1);
+
+		const bilingualHtml = `<!doctype html><html><head>
+			<link rel="canonical" href="https://example.invalid/" />
+			<link rel="alternate" hreflang="de" href="https://example.invalid/" />
+			<link rel="alternate" hreflang="en" href="https://example.invalid/en/" />
+		</head><body></body></html>`;
+		await writeFile(path.join(dir, "index.html"), bilingualHtml, "utf8");
+		const strictOk = await collectHtmlBuildInfo(dir, "https://example.invalid", { requireBilingualHreflang: true });
+		assert.equal(strictOk.sitemapEntries.length, 1);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });
 
 test("deploy-sync classifies phases, builds ordered incremental plans, and counts full deletions", () => {

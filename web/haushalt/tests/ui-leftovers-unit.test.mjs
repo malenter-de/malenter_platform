@@ -14,6 +14,7 @@ import {
 	evaluateHtaccessHeaders,
 	parseLatestRewritesFromHtaccess,
 	resolveLatestRewrite,
+	writeLiveBuildArtifacts,
 } from "../scripts/live-build.mjs";
 import { de } from "../src/copy/de.ts";
 import { briefTopicRoute } from "../src/i18n/routes.ts";
@@ -2681,4 +2682,21 @@ test("Review 4 F2 (unit): one account booked by two units shows the unit in the 
 		"Mieten (2)",
 	]);
 	assert.deepEqual(tellApartByUnit([part("Mieten", null, null), part("Mieten", null, null)]), ["Mieten", "Mieten"]);
+});
+
+test("writeLiveBuildArtifacts rejects built pages whose supplement notice prints equal before/after strings", async () => {
+	const outDir = await mkdtemp(path.join(os.tmpdir(), "haushalt-live-build-notice-"));
+	try {
+		await writeFile(
+			path.join(outDir, "index.html"),
+			`<!doctype html><html><head><link rel="canonical" href="https://example.invalid/" /></head><body><div data-supplement-notice><p>Stand 1. Nachtrag 2026: 2026 5,8&nbsp;Mio.&nbsp;€ statt 5,8&nbsp;Mio.&nbsp;€.</p></div></body></html>`,
+			"utf8",
+		);
+		await assert.rejects(
+			() => writeLiveBuildArtifacts({ outDir, site: "https://example.invalid" }),
+			/supplement notice\(s\) printed equal before\/after strings/,
+		);
+	} finally {
+		await rm(outDir, { recursive: true, force: true });
+	}
 });
