@@ -1,12 +1,16 @@
-// Built-site verification for Requirement 3:
+// Built-site verification for Requirement 3 (H1 + M1):
 // Builds web/wahlen with a second set of words of another gender
 // ("die Stadt", "der Stadtrat", "das Ratsmitglied", "der Stadtteil"
 //  and English "city", "city council", "councillor", "district")
-// and checks every generated HTML page, AI brief, sitemap, .htaccess,
-// and embedded CSV data URI:
-// - none of today's municipality/council/part/member words appear on any page
-//   (while official election names from data like "Gemeindewahl 2023" stay);
-// - no wrong German article appears beside the new words;
+// and checks every generated HTML page (visible text AND reader-facing HTML
+// attributes: meta description, aria-label, title, alt, placeholder, download),
+// AI brief, sitemap, .htaccess, and embedded CSV data URI:
+// - rewrites ONLY instance-authored fixture prose (never package-shipped
+//   sentences such as reference_areas.toml or line-break reasons);
+// - none of today's municipality/council/member/part words appear anywhere
+//   (while official DE election names from data like "Gemeindewahl 2023" stay);
+// - every determiner/article before any declared German noun matches its
+//   declared grammatical gender and case;
 // - routes, file names, redirects, sitemap, navigation, glossary anchors,
 //   and CSV download filenames follow [words].
 
@@ -70,8 +74,14 @@ singular = "district"
 plural = "districts"
 `;
 
-/** Rewrite fixture prose strings (never JSON keys, URLs, or official "Gemeindewahl" titles) to a city instance. */
-function rewriteCityFixtureValue(val, key = "") {
+/**
+ * Rewrite ONLY instance-authored fixture prose (source titles, member roles,
+ * direct-vote texts, gap notes, street-list notes) to a city instance.
+ * Deliberately leaves package-shipped sentences untouched (reference_areas.toml,
+ * line-break reasons, check reasons) and keeps DE official election title
+ * "Gemeindewahl 2023".
+ */
+function rewriteInstanceAuthoredFixtureValue(val, key = "") {
 	if (typeof val === "string") {
 		if (val === "https://rat.erlenhagen.example/gremien/gemeinderat") {
 			return "https://rat.erlenhagen.example/gremien/stadtrat";
@@ -92,19 +102,28 @@ function rewriteCityFixtureValue(val, key = "") {
 		) {
 			return val;
 		}
+		// Never touch package-shipped sentences.
+		if (
+			val.includes("Jede Gemeinde wählt") ||
+			val.includes("each municipality elects") ||
+			val.includes("Kein Eintrag im Gemeinde- oder Ortsergebnis") ||
+			val.includes("No entry in the municipality or place result")
+		) {
+			return val;
+		}
 		return val
 			.replaceAll("Vorsitz der Gemeindevertretung", "Vorsitz des Stadtrats")
 			.replaceAll("Gemeinde Erlenhagen", "Stadt Erlenhagen")
 			.replaceAll("Ob die Gemeinde ", "Ob die Stadt ")
 			.replaceAll("in der Gemeinde statt", "in der Stadt statt")
-			.replaceAll("Jede Gemeinde wählt ihre eigene Vertretung.", "Jede Stadt wählt ihren eigenen Rat.")
 			.replaceAll("späteren Ortsteil Seefeld", "späteren Stadtteil Seefeld")
-			.replaceAll("Gemeindeergebnis", "Stadtergebnis")
-			.replaceAll("Gemeinde- oder Ortsergebnis", "Stadt- oder Ortsergebnis")
+			.replaceAll("Zweitquelle Gemeindeergebnis", "Zweitquelle Stadtergebnis")
+			.replaceAll("Gemeindeergebnis Erlenhagen", "Stadtergebnis Erlenhagen")
+			.replaceAll("amtliches Gemeindeergebnis", "amtliches Stadtergebnis")
 			.replaceAll("Municipality of Erlenhagen", "City of Erlenhagen")
 			.replaceAll("municipality of Erlenhagen", "city of Erlenhagen")
-			.replaceAll("each municipality elects its own council.", "each city elects its own council.")
-			.replaceAll("the municipality", "the city")
+			.replaceAll("Whether the municipality ", "Whether the city ")
+			.replaceAll("in the municipality.", "in the city.")
 			.replaceAll("Municipal council election", "City council election")
 			.replaceAll("municipal council election", "city council election")
 			.replaceAll("municipal election", "city election")
@@ -117,11 +136,11 @@ function rewriteCityFixtureValue(val, key = "") {
 			.replaceAll("Municipal civic rights", "Local civic rights")
 			.replaceAll("official municipal result", "official city result");
 	}
-	if (Array.isArray(val)) return val.map((item) => rewriteCityFixtureValue(item, key));
+	if (Array.isArray(val)) return val.map((item) => rewriteInstanceAuthoredFixtureValue(item, key));
 	if (val && typeof val === "object") {
 		const out = {};
 		for (const [k, v] of Object.entries(val)) {
-			out[k] = rewriteCityFixtureValue(v, k);
+			out[k] = rewriteInstanceAuthoredFixtureValue(v, k);
 		}
 		return out;
 	}
@@ -136,7 +155,7 @@ async function rewriteJsonTree(dir) {
 			await rewriteJsonTree(full);
 		} else if (ent.isFile() && ent.name.endsWith(".json")) {
 			const parsed = JSON.parse(await readFile(full, "utf8"));
-			await writeFile(full, `${JSON.stringify(rewriteCityFixtureValue(parsed), null, 2)}\n`, "utf8");
+			await writeFile(full, `${JSON.stringify(rewriteInstanceAuthoredFixtureValue(parsed), null, 2)}\n`, "utf8");
 		}
 	}
 }
@@ -152,25 +171,427 @@ async function collectFiles(dir, baseDir = dir) {
 	return out.sort();
 }
 
-/** Extract visible text from an HTML page (dropping scripts, styles, and inline SVG). */
-function htmlToVisibleText(html) {
-	return html
-		.replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-		.replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-		.replace(/<[^>]+>/g, " ")
+function decodeHtmlEntities(text) {
+	return text
 		.replace(/&nbsp;/g, " ")
 		.replace(/&amp;/g, "&")
 		.replace(/&quot;/g, '"')
 		.replace(/&#39;/g, "'")
 		.replace(/&lt;/g, "<")
-		.replace(/&gt;/g, ">")
-		.replace(/\s+/g, " ");
+		.replace(/&gt;/g, ">");
+}
+
+/** Extract visible text AND reader-facing HTML attributes (meta description, aria-label, title, alt, placeholder, download). */
+function htmlToReaderTexts(html) {
+	const stripped = html.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<style\b[\s\S]*?<\/style>/gi, " ");
+
+	const chunks = [decodeHtmlEntities(stripped.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ")];
+
+	for (const m of stripped.matchAll(/<meta\b[^>]*\bname=["']description["'][^>]*\bcontent=["']([^"']*)["'][^>]*>/gi)) {
+		chunks.push(decodeHtmlEntities(m[1]));
+	}
+	for (const m of stripped.matchAll(/<meta\b[^>]*\bcontent=["']([^"']*)["'][^>]*\bname=["']description["'][^>]*>/gi)) {
+		chunks.push(decodeHtmlEntities(m[1]));
+	}
+	for (const m of stripped.matchAll(/\b(?:aria-label|title|alt|placeholder|download)=["']([^"']*)["']/gi)) {
+		chunks.push(decodeHtmlEntities(m[1]));
+	}
+	return chunks;
 }
 
 /** Strip official election titles ("Gemeindewahl ...") that come from data and intentionally stay. */
 function stripAllowedDataWords(text) {
 	return text.replace(/\bGemeindewahlen?\b/g, " ");
 }
+
+const DE_LEAKED_PATTERNS = [
+	{ name: "Gemeindevertretung", re: /Gemeindevertretung\w*/gi },
+	{ name: "Gemeinde (except Gemeindewahl)", re: /\bGemeinde(?!wahl\b|wahlen\b)\w*/gi },
+	{ name: "Ortsteil", re: /Ortsteil\w*/gi },
+	{ name: "Dorf / Dörfer", re: /\b(?:Dorf|Dorfes|Dorfs|Dörfer|Dörfern)\b/gi },
+	{ name: "Mitglied / Mitglieder", re: /\bMitglied(?:er|ern|s|es)?\b/gi },
+];
+
+const EN_LEAKED_PATTERNS = [
+	{ name: "Gemeindevertretung", re: /Gemeindevertretung\w*/gi },
+	{ name: "Gemeinde (except Gemeindewahl)", re: /\bGemeinde(?!wahl\b|wahlen\b)\w*/gi },
+	{ name: "Ortsteil", re: /Ortsteil\w*/gi },
+	{ name: "Dorf / Dörfer", re: /\b(?:Dorf|Dorfes|Dorfs|Dörfer|Dörfern)\b/gi },
+	{ name: "municipality / municipalities", re: /\bmunicipalit(?:y|ies)\b/gi },
+	{ name: "municipal", re: /\bmunicipal\b/gi },
+	{ name: "village / villages", re: /\bvillages?\b/gi },
+	{ name: "member / members", re: /\bmembers?\b/gi },
+];
+
+// All German determiners, possessives, preposition contractions, and inflected
+// adjectives that signal gender/case before a noun.
+const DETERMINER_WORDS = new Set([
+	"der",
+	"die",
+	"das",
+	"des",
+	"dem",
+	"den",
+	"ein",
+	"eine",
+	"einer",
+	"eines",
+	"einem",
+	"einen",
+	"kein",
+	"keine",
+	"keiner",
+	"keines",
+	"keinem",
+	"keinen",
+	"sein",
+	"seine",
+	"seiner",
+	"seines",
+	"seinem",
+	"seinen",
+	"ihr",
+	"ihre",
+	"ihrer",
+	"ihres",
+	"ihrem",
+	"ihren",
+	"dieser",
+	"diese",
+	"dieses",
+	"diesem",
+	"diesen",
+	"jeder",
+	"jede",
+	"jedes",
+	"jedem",
+	"jeden",
+	"im",
+	"am",
+	"zum",
+	"zur",
+	"vom",
+	"beim",
+	"aktueller",
+	"aktuelle",
+	"aktuelles",
+	"aktuellen",
+	"aktuellem",
+	"früherer",
+	"frühere",
+	"früheres",
+	"früheren",
+	"derzeitiger",
+	"derzeitige",
+	"derzeitiges",
+	"derzeitigen",
+	"ganzer",
+	"ganze",
+	"ganzes",
+	"ganzen",
+	"ganzem",
+	"kleiner",
+	"kleine",
+	"kleines",
+	"kleinen",
+	"kleinem",
+	"einzelner",
+	"einzelne",
+	"einzelnes",
+	"einzelnen",
+	"einzelnem",
+	"gesamter",
+	"gesamte",
+	"gesamtes",
+	"gesamten",
+	"gesamtem",
+	"eigener",
+	"eigene",
+	"eigenes",
+	"eigenen",
+	"eigenem",
+	"laufender",
+	"laufende",
+	"laufendes",
+	"laufenden",
+	"laufendem",
+]);
+
+// Allowed immediately preceding determiner/adjective per declared city noun form.
+const CITY_NOUN_RULES = [
+	{
+		// Masculine nom/dat/acc singular ("der Stadtrat", "im Stadtrat", "einen Stadtrat", "Aktueller Stadtrat")
+		re: /\b(?:Stadtrat|Stadtteil)\b/g,
+		allowedPrev1: new Set([
+			"der",
+			"dem",
+			"den",
+			"ein",
+			"einem",
+			"einen",
+			"kein",
+			"keinem",
+			"keinen",
+			"sein",
+			"seinem",
+			"seinen",
+			"ihr",
+			"ihrem",
+			"ihren",
+			"dieser",
+			"diesem",
+			"diesen",
+			"jeder",
+			"jedem",
+			"jeden",
+			"im",
+			"am",
+			"zum",
+			"vom",
+			"beim",
+			"aktueller",
+			"aktuellen",
+			"aktuellem",
+			"früherer",
+			"früheren",
+			"derzeitiger",
+			"derzeitigen",
+			"ganzer",
+			"ganzen",
+			"ganzem",
+			"kleiner",
+			"kleinen",
+			"kleinem",
+			"einzelner",
+			"einzelnen",
+			"einzelnem",
+			"gesamter",
+			"gesamten",
+			"gesamtem",
+			"eigener",
+			"eigenen",
+			"eigenem",
+			"laufender",
+			"laufenden",
+			"laufendem",
+		]),
+		forbiddenPrev2: new Set(["in der", "für die", "an die", "auf die", "von der", "aus der", "mit der"]),
+	},
+	{
+		// Masculine/neuter genitive singular ("des Stadtrats", "seines Stadtteils", "eines einzelnen Stadtteils")
+		re: /\b(?:Stadtrats|Stadtteils|Ratsmitglieds)\b/g,
+		allowedPrev1: new Set([
+			"des",
+			"eines",
+			"keines",
+			"seines",
+			"ihres",
+			"dieses",
+			"jedes",
+			"aktuellen",
+			"früheren",
+			"derzeitigen",
+			"ganzen",
+			"kleinen",
+			"einzelnen",
+			"gesamten",
+			"eigenen",
+			"laufenden",
+		]),
+		forbiddenPrev2: new Set(["der", "die", "das", "dem", "den", "in der", "für die", "einer einzelnen"]),
+	},
+	{
+		// Neuter nom/dat/acc singular ("das Ratsmitglied", "ein Ratsmitglied")
+		re: /\bRatsmitglied\b/g,
+		allowedPrev1: new Set([
+			"das",
+			"dem",
+			"ein",
+			"einem",
+			"kein",
+			"keinem",
+			"sein",
+			"seinem",
+			"ihr",
+			"ihrem",
+			"dieses",
+			"diesem",
+			"jedes",
+			"jedem",
+			"im",
+			"am",
+			"zum",
+			"vom",
+			"beim",
+			"aktuelles",
+			"aktuellen",
+			"aktuellem",
+			"früheres",
+			"früheren",
+			"derzeitiges",
+			"derzeitigen",
+			"ganzes",
+			"ganzen",
+			"ganzem",
+			"kleines",
+			"kleinen",
+			"kleinem",
+			"einzelnes",
+			"einzelnen",
+			"einzelnem",
+			"gesamtes",
+			"gesamten",
+			"gesamtem",
+			"eigenes",
+			"eigenen",
+			"eigenem",
+		]),
+		forbiddenPrev2: new Set(["in der", "für die", "an die", "auf die", "von der", "aus der", "mit der"]),
+	},
+	{
+		// Feminine singular ("die Stadt", "der Stadt", "in der Stadt", "die ganze Stadt", "der ganzen Stadt")
+		re: /\bStadt\b/g,
+		allowedPrev1: new Set([
+			"die",
+			"der",
+			"eine",
+			"einer",
+			"keine",
+			"keiner",
+			"seine",
+			"seiner",
+			"ihre",
+			"ihrer",
+			"diese",
+			"dieser",
+			"jede",
+			"jeder",
+			"zur",
+			"aktuelle",
+			"aktuellen",
+			"aktueller",
+			"frühere",
+			"früheren",
+			"früherer",
+			"derzeitige",
+			"derzeitigen",
+			"ganze",
+			"ganzen",
+			"ganzer",
+			"kleine",
+			"kleinen",
+			"kleiner",
+			"einzelne",
+			"einzelnen",
+			"einzelner",
+			"gesamte",
+			"gesamten",
+			"gesamter",
+			"eigene",
+			"eigenen",
+			"eigener",
+			"laufende",
+			"laufenden",
+		]),
+		forbiddenPrev2: new Set(["in dem", "in den", "für den", "für das", "von dem", "aus dem", "mit dem"]),
+	},
+];
+
+// Capitalized nouns that take a genitive attribute ("Parlament der Stadt", never "Parlament die Stadt").
+const GENITIVE_HEAD_NOUN_BEFORE_DIE_STADT =
+	/\b(?:Parlament|Vertretung|Zusammensetzung|Ergebnis|Ergebnisse|Ebene|Wählerverzeichnis|Sitzverteilung|Verwaltung|Aufgaben|Entscheidungen|Name|Gebiet|Mehrheit|Wahlen)\s+die\s+Stadt\b/g;
+
+function scanReaderTexts(rel, chunks, isEn) {
+	const leaks = [];
+	const articleErrors = [];
+	const patterns = isEn ? EN_LEAKED_PATTERNS : DE_LEAKED_PATTERNS;
+
+	for (const rawChunk of chunks) {
+		const text = stripAllowedDataWords(rawChunk);
+
+		for (const { name, re } of patterns) {
+			re.lastIndex = 0;
+			const match = re.exec(text);
+			if (match) {
+				const start = Math.max(0, match.index - 40);
+				const snippet = text.slice(start, match.index + match[0].length + 40).trim();
+				leaks.push(`${rel} [${name}]: "${match[0]}" in "...${snippet}..."`);
+			}
+		}
+
+		if (!isEn) {
+			for (const rule of CITY_NOUN_RULES) {
+				for (const m of text.matchAll(rule.re)) {
+					const before = text.slice(Math.max(0, m.index - 48), m.index);
+					// Skip across sentence/clause boundaries.
+					const clause = before.split(/[.,;:!?()[\]–—/]/).at(-1) ?? "";
+					const tokens = clause
+						.trim()
+						.split(/\s+/)
+						.filter(Boolean)
+						.map((w) => w.toLowerCase());
+					const prev1 = tokens.at(-1) ?? "";
+					const prev2 = tokens.length >= 2 ? `${tokens.at(-2)} ${prev1}` : "";
+					if (prev1 && DETERMINER_WORDS.has(prev1) && !rule.allowedPrev1.has(prev1)) {
+						articleErrors.push(
+							`${rel}: wrong determiner "${prev1}" before "${m[0]}" in "...${clause.trim()} ${m[0]}..."`,
+						);
+					} else if (prev2 && rule.forbiddenPrev2.has(prev2)) {
+						articleErrors.push(`${rel}: wrong phrase "${prev2}" before "${m[0]}" in "...${clause.trim()} ${m[0]}..."`);
+					}
+				}
+			}
+
+			GENITIVE_HEAD_NOUN_BEFORE_DIE_STADT.lastIndex = 0;
+			const genHit = GENITIVE_HEAD_NOUN_BEFORE_DIE_STADT.exec(text);
+			if (genHit) {
+				articleErrors.push(`${rel}: wrong nominative "die Stadt" in genitive position: "${genHit[0]}"`);
+			}
+		}
+	}
+
+	return { leaks, articleErrors };
+}
+
+test("M1: audit scanner catches planted attribute leaks, member leaks, and wrong German articles", () => {
+	// 1. Control: visible heading leak
+	const c1 = scanReaderTexts("stadtrat/index.html", htmlToReaderTexts("<h1>Gemeindevertretung</h1>"), false);
+	assert.ok(c1.leaks.length > 0, "Expected visible Gemeindevertretung leak to be caught");
+
+	// 2. Meta description attribute leak
+	const c2 = scanReaderTexts(
+		"stadtrat/index.html",
+		htmlToReaderTexts(
+			'<meta name="description" content="Aktuelle Zusammensetzung der Gemeindevertretung"><p>Stadtrat</p>',
+		),
+		false,
+	);
+	assert.ok(c2.leaks.length > 0, "Expected meta description leak to be caught");
+
+	// 3. DE member word leak ("Mitglieder")
+	const c3 = scanReaderTexts("stadtrat/index.html", htmlToReaderTexts("<h2>Mitglieder</h2>"), false);
+	assert.ok(c3.leaks.length > 0, "Expected DE Mitglieder leak to be caught");
+
+	// 4. EN member word leak ("members")
+	const c4 = scanReaderTexts("en/city-council/index.html", htmlToReaderTexts("<p>All members</p>"), true);
+	assert.ok(c4.leaks.length > 0, "Expected EN members leak to be caught");
+
+	// 5. Wrong possessive article ("seiner Stadtteil")
+	const c5 = scanReaderTexts(
+		"methode/index.html",
+		htmlToReaderTexts("<p>im Wählerverzeichnis seiner Stadtteil</p>"),
+		false,
+	);
+	assert.ok(c5.articleErrors.length > 0, "Expected 'seiner Stadtteil' wrong article to be caught");
+
+	// 6. Wrong nominative in genitive position ("Parlament die Stadt")
+	const c6 = scanReaderTexts(
+		"glossar/index.html",
+		htmlToReaderTexts("<p>das gewählte Parlament die Stadt.</p>"),
+		false,
+	);
+	assert.ok(c6.articleErrors.length > 0, "Expected 'Parlament die Stadt' wrong article to be caught");
+});
 
 test("city instance with different grammatical genders builds cleanly with zero leaked default words and zero wrong articles", async () => {
 	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "wahlen-city-words-"));
@@ -255,43 +676,8 @@ test("city instance with different grammatical genders builds cleanly with zero 
 			"Official election title Gemeindewahl 2023 from data should stay",
 		);
 
-		// 7. Scan EVERY built HTML page and EVERY text brief (.txt) for leaked default words
-		//    and for wrong German articles next to the new masculine/neuter/feminine words.
-		const leakedPatterns = [
-			{ name: "Gemeindevertretung", re: /Gemeindevertretung\w*/gi },
-			{ name: "Gemeinde (standalone/compound except Gemeindewahl)", re: /\bGemeinde(?!wahl\b|wahlen\b)\w*/gi },
-			{ name: "Ortsteil", re: /Ortsteil\w*/gi },
-			{ name: "Dorf / Dörfer", re: /\b(?:Dorf|Dorfes|Dorfs|Dörfer|Dörfern)\b/gi },
-			{ name: "municipality / municipalities", re: /\bmunicipalit(?:y|ies)\b/gi },
-			{ name: "municipal", re: /\bmunicipal\b/gi },
-			{ name: "village / villages", re: /\bvillages?\b/gi },
-		];
-
-		// Wrong German articles/inflections beside the new words:
-		// - "Stadtrat" is masculine ("der Stadtrat", "des Stadtrats", "im/dem Stadtrat", "Aktueller Stadtrat", "einen Stadtrat")
-		// - "Stadtteil" is masculine ("der Stadtteil", "des Stadtteils", "im/dem Stadtteil", "Jeder Stadtteil", "eines einzelnen Stadtteils")
-		// - "Stadt" is feminine ("die Stadt", "der Stadt", "in der Stadt", "die ganze Stadt")
-		// - "Ratsmitglied" is neuter ("das Ratsmitglied", "des Ratsmitglieds")
-		const wrongArticlePatterns = [
-			{
-				name: "die/eine/keine/aktuelle Stadtrat",
-				re: /\b(?:die|eine|keine|aktuelle|frühere|derzeitige)\s+Stadtrat\b/gi,
-			},
-			{
-				name: "in der / für die / der Stadtrat (wrong fem case)",
-				re: /\b(?:in\s+der|für\s+die|an\s+die|auf\s+die)\s+Stadtrat\b/gi,
-			},
-			{ name: "der Stadtrats (wrong genitive art)", re: /\bder\s+Stadtrats\b/gi },
-			{ name: "des Stadtrat (missing genitive -s)", re: /\bdes\s+Stadtrat\b(?!s)/gi },
-			{
-				name: "die/eine/keine/jeder Stadtteil wrong fem",
-				re: /\b(?:die|eine|keine|jede|einer\s+einzelnen)\s+Stadtteil\b/gi,
-			},
-			{ name: "der Stadtteils (wrong genitive art)", re: /\bder\s+Stadtteils\b/gi },
-			{ name: "im Stadt / des Stadt / dem Stadt / ein Stadt", re: /\b(?:im|des|dem|ein|einen|einem)\s+Stadt\b/gi },
-			{ name: "die/der Ratsmitglied", re: /\b(?:die|der|eine|keine)\s+Ratsmitglied\b/gi },
-		];
-
+		// 7. Scan EVERY built HTML page (visible text + reader-facing attributes)
+		//    and EVERY text brief (.txt).
 		const textFiles = files.filter(
 			(f) => (f.endsWith(".html") || f.endsWith(".txt")) && !f.startsWith("daten/wahlen/") && f !== "openapi.yaml",
 		);
@@ -304,32 +690,14 @@ test("city instance with different grammatical genders builds cleanly with zero 
 
 		for (const rel of textFiles) {
 			const raw = await readFile(path.join(outDir, rel), "utf8");
-			const text = stripAllowedDataWords(rel.endsWith(".html") ? htmlToVisibleText(raw) : raw);
+			const chunks = rel.endsWith(".html") ? htmlToReaderTexts(raw) : [raw];
 			const isEn = rel.startsWith("en/");
-			if (isEn) allEnText = `${allEnText}\n${text}`;
-			else allDeText = `${allDeText}\n${text}`;
+			if (isEn) allEnText = `${allEnText}\n${chunks.join("\n")}`;
+			else allDeText = `${allDeText}\n${chunks.join("\n")}`;
 
-			for (const { name, re } of leakedPatterns) {
-				re.lastIndex = 0;
-				const match = re.exec(text);
-				if (match) {
-					const start = Math.max(0, match.index - 40);
-					const snippet = text.slice(start, match.index + match[0].length + 40).trim();
-					leaks.push(`${rel} [${name}]: "${match[0]}" in "...${snippet}..."`);
-				}
-			}
-
-			if (!isEn) {
-				for (const { name, re } of wrongArticlePatterns) {
-					re.lastIndex = 0;
-					const match = re.exec(text);
-					if (match) {
-						const start = Math.max(0, match.index - 30);
-						const snippet = text.slice(start, match.index + match[0].length + 30).trim();
-						articleErrors.push(`${rel} [${name}]: "${match[0]}" in "...${snippet}..."`);
-					}
-				}
-			}
+			const resScan = scanReaderTexts(rel, chunks, isEn);
+			leaks.push(...resScan.leaks);
+			articleErrors.push(...resScan.articleErrors);
 		}
 
 		assert.deepEqual(leaks, [], `Leaked default words found in city build:\n${leaks.join("\n")}`);
