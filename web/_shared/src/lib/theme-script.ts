@@ -7,10 +7,10 @@
 
 export const DEFAULT_MENU_SELECTORS = "details.phone-menu[open]";
 
-/** Build the inline script source with the given open-menu CSS selector list. */
-export function buildThemeScript(menuSelectors: string = DEFAULT_MENU_SELECTORS): string {
+/** Build the inline script source with the given open-menu CSS selector list and optional portal extension. */
+export function buildThemeScript(menuSelectors: string = DEFAULT_MENU_SELECTORS, extraScript?: string): string {
 	const selectorJson = JSON.stringify(menuSelectors);
-	return `(() => {
+	const core = `(() => {
 	const STORAGE_KEY = "theme";
 	const MENU_SELECTOR = ${selectorJson};
 	const root = document.documentElement;
@@ -107,4 +107,5 @@ export function buildThemeScript(menuSelectors: string = DEFAULT_MENU_SELECTORS)
 		}
 	});
 })();`;
+	return extraScript ? `${core}\n${extraScript}` : core;
 }

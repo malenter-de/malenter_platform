@@ -341,7 +341,7 @@ test("Req 2: chart-colours.css is the sole file under src/ (outside styles/arbo/
 });
 
 test("Req 4, Req 8 & hh-web-colours-2 Req 1–4 (colour math): all slot pairs >= ΔE_OK 0.10, area 6 vs income >= 0.12 & distinct hue, light shade-1 >= 32% L, >= 8 L spacing, --hh-other >= 8 L from all shades, dark --hh-corrected separation", async () => {
-	const tokensCss = await readFile(path.join(srcDir, "styles/arbo/tokens.css"), "utf8");
+	const tokensCss = await readFile(path.resolve(srcDir, "../../_shared/src/styles/arbo/tokens.css"), "utf8");
 	const chartCss = await readFile(path.join(srcDir, "styles/chart-colours.css"), "utf8");
 
 	const lightIdx = tokensCss.indexOf('[data-theme$="light"]');
@@ -1287,7 +1287,7 @@ test("hh-web-polish Req 9 (CSS parser): every oklch(from …) rule in chart-colo
 });
 
 test("review_1 L1 (Req 8a): slot-unassigned uses a non-colour dot pattern over --surface so it clears >= 3:1 against every adjacent area slot, --hh-other, and --ground/--surface in both themes", async () => {
-	const tokensCss = await readFile(path.join(srcDir, "styles/arbo/tokens.css"), "utf8");
+	const tokensCss = await readFile(path.resolve(srcDir, "../../_shared/src/styles/arbo/tokens.css"), "utf8");
 	const chartCss = await readFile(path.join(srcDir, "styles/chart-colours.css"), "utf8");
 
 	// 1. Swatches (.bar-mark and .dir-swatch) for top-level unassigned must carry a dot pattern over var(--surface).

@@ -15,7 +15,6 @@ import { resolveLicence } from "web-shared/licences";
 import { defaultLocale, type Locale, localeInfo, locales } from "web-shared/locales";
 import { fill, tokenize } from "web-shared/text";
 import InlinePart from "../components/InlinePart.astro";
-import PictureScript from "../components/PictureScript.astro";
 import PlanYears from "../components/PlanYears.astro";
 import { copy } from "../copy/index.ts";
 import {
@@ -32,6 +31,7 @@ import {
 import { getBudget, getFinanceStats, getReleaseFileList, type Release, resolveMunicipality } from "../lib/api/index.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { registerIndexablePageMeta } from "../lib/page-meta.ts";
+import { PICTURE_SCRIPT } from "../lib/picture-script.ts";
 import { buildNeutralPlanHeader, type PlanHeaderData } from "../lib/plan-header.ts";
 
 export type NavKey = PageKey | "trend" | "directory" | "statistics" | "questions";
@@ -278,8 +278,7 @@ const footerGroups: FooterGroup[] = [
 		{extraJsonLd.map((entry) => (
 			<script type="application/ld+json" set:html={JSON.stringify(entry).replaceAll("<", "\\u003c")} />
 		))}
-		<ThemeScript menuSelectors="details.year-picker[open], details.phone-menu[open]" />
-		<PictureScript />
+		<ThemeScript menuSelectors="details.year-picker[open], details.phone-menu[open]" extraScript={PICTURE_SCRIPT} />
 	</head>
 	<body>
 		<a class="skip" href="#main">{t.ui.skip}</a>

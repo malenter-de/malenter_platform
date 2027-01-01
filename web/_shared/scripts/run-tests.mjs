@@ -82,6 +82,7 @@ export function runPortalTests({
 	if (mode === "built") {
 		const warmUp = spawnSync(path.join(pkgRoot, "node_modules/.bin/astro"), ["sync"], {
 			cwd: pkgRoot,
+			env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" },
 			stdio: "inherit",
 		});
 		if (warmUp.status !== 0) process.exit(warmUp.status ?? 1);

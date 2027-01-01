@@ -7,10 +7,12 @@ import { buildThemeScript, DEFAULT_MENU_SELECTORS } from "../lib/theme-script.ts
 interface Props {
 	/** Comma-separated selector list of open header <details> menus to dismiss on Escape / outside click. */
 	menuSelectors?: string;
+	/** Optional portal-specific inline script snippet appended inside the same <script> tag. */
+	extraScript?: string;
 }
 
-const { menuSelectors = DEFAULT_MENU_SELECTORS } = Astro.props;
-const script = buildThemeScript(menuSelectors);
+const { menuSelectors = DEFAULT_MENU_SELECTORS, extraScript } = Astro.props;
+const script = buildThemeScript(menuSelectors, extraScript);
 ---
 
 <script is:inline set:html={script} />

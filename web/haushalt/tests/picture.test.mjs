@@ -129,14 +129,20 @@ test("Requirements 1, 8, 10: BudgetRingList removed, @view-transition gated by p
 	assert.match(homeSrc, /LevelExplorer\.svelte/, "Home.astro must import LevelExplorer.svelte");
 	assert.doesNotMatch(homeSrc, /BudgetRingList/, "Home.astro must not reference BudgetRingList");
 
-	// Req 4 & 8: global.css defines #bild scroll-margin-top, @view-transition on, and off under prefers-reduced-motion: reduce.
+	// Req 4 & 8: shared global.css defines @view-transition on/off under prefers-reduced-motion: reduce,
+	// and haushalt's global.css defines #bild scroll-margin-top and view-transition-name on/off.
+	const sharedGlobalCss = await readFile(path.resolve(pkgRoot, "../_shared/src/styles/global.css"), "utf8");
 	const globalCss = await readFile(path.join(pkgRoot, "src/styles/global.css"), "utf8");
-	assert.match(globalCss, /@view-transition\s*\{[^}]*navigation\s*:\s*auto\s*;/s);
+	assert.match(sharedGlobalCss, /@view-transition\s*\{[^}]*navigation\s*:\s*auto\s*;/s);
 	assert.match(globalCss, /#bild\s*\{[^}]*scroll-margin-top\s*:/s);
 	assert.match(globalCss, /#bild\s*\{[^}]*view-transition-name\s*:\s*budget-picture\s*;/s);
+	const sharedReducedMatch = sharedGlobalCss.match(
+		/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{([\s\S]*?)\n\}/,
+	);
+	assert.ok(sharedReducedMatch, "shared global.css must have @media (prefers-reduced-motion: reduce)");
+	assert.match(sharedReducedMatch[1], /@view-transition\s*\{[^}]*navigation\s*:\s*none\s*;/s);
 	const reducedMatch = globalCss.match(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{([\s\S]*?)\n\}/);
 	assert.ok(reducedMatch, "global.css must have @media (prefers-reduced-motion: reduce)");
-	assert.match(reducedMatch[1], /@view-transition\s*\{[^}]*navigation\s*:\s*none\s*;/s);
 	assert.match(reducedMatch[1], /#bild\s*\{[^}]*view-transition-name\s*:\s*none\s*;/s);
 
 	// Req 10: Rule 3 in docs/ideas/haushalt-portal.md rewritten so bars are a selectable form of the same list.

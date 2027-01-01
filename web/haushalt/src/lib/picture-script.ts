@@ -1,13 +1,9 @@
----
-// Inline script placed in <head> for the budget portal's picture-view choice
-// (ring vs. bars) so the reader's stored preference applies before the first
-// paint and stays in sync across back/forward cache restores. Without
-// JavaScript, every page starts in ring mode and the radio group switches via
-// CSS :has().
----
+// Budget portal inline script snippet appended to ThemeScript in <head> so the
+// reader's picture-view choice (ring vs. bars) applies before the first paint
+// and stays in sync across back/forward cache restores while keeping one single
+// executable inline <script> tag in <head>.
 
-<script is:inline>
-(() => {
+export const PICTURE_SCRIPT = `(() => {
 	const PICTURE_KEY = "picture";
 	const root = document.documentElement;
 	const readStoredPicture = () => {
@@ -54,5 +50,4 @@
 		} catch {}
 		syncPicture(next);
 	});
-})();
-</script>
+})();`;
