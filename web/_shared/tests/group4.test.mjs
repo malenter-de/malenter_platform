@@ -103,10 +103,28 @@ test("deploy-sync classifies phases, builds ordered incremental plans, and count
 	assert.equal(formatLftpDeletionCount(counts), "1 file and 1 folder deleted");
 });
 
-test("Requirement 3: web/_shared source, scripts and testing helpers contain no portal names or portal env vars", async () => {
-	const forbidden =
-		/\b(?:haushalt|wahlen|termine|bevoelkerung|finanzstatistik|budget|election|elections|calendar|malente|HAUSHALT_[A-Z0-9_]+|WAHLEN_[A-Z0-9_]+|TERMINE_[A-Z0-9_]+|BEVOELKERUNG_[A-Z0-9_]+|FINANZSTATISTIK_[A-Z0-9_]+)\b/i;
+const FORBIDDEN_PORTAL_RE =
+	/\b(?:haushalt|wahlen|termine|bevoelkerung|finanzstatistik|budget|election|elections|calendar|malente|HAUSHALT_[A-Z0-9_]+|WAHLEN_[A-Z0-9_]+|TERMINE_[A-Z0-9_]+|BEVOELKERUNG_[A-Z0-9_]+|FINANZSTATISTIK_[A-Z0-9_]+)\b/i;
 
+test("Requirement 3: portal-word pattern catches camelCase and compound identifiers without flagging English words like selection", () => {
+	for (const sample of [
+		"budgetRows",
+		"loadBudget",
+		"electionDate",
+		"getElection",
+		"calendarFeed",
+		"haushaltPlan",
+		"wahlenMap",
+		"termineList",
+		"HAUSHALT_API_DIR",
+	]) {
+		assert.match(sample, FORBIDDEN_PORTAL_RE, `Expected forbidden portal pattern to match ${sample}`);
+	}
+	assert.doesNotMatch("selection", FORBIDDEN_PORTAL_RE);
+	assert.doesNotMatch("determine", FORBIDDEN_PORTAL_RE);
+});
+
+test("Requirement 3: web/_shared source, scripts and testing helpers contain no portal names or portal env vars", async () => {
 	const violations = [];
 	for (const subdir of ["src", "scripts", "testing"]) {
 		const base = path.join(sharedRoot, subdir);
@@ -117,7 +135,7 @@ test("Requirement 3: web/_shared source, scripts and testing helpers contain no 
 			const full = path.join(ent.parentPath, ent.name);
 			const rel = path.relative(sharedRoot, full);
 			const text = (await readFile(full, "utf8")).replaceAll("text/calendar; charset=utf-8", "");
-			const match = text.match(forbidden);
+			const match = text.match(FORBIDDEN_PORTAL_RE);
 			if (match) {
 				violations.push(`${rel}: matched forbidden portal word ${JSON.stringify(match[0])}`);
 			}
