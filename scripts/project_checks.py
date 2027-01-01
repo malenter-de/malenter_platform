@@ -2317,7 +2317,9 @@ _WEB_JSDOC_IMPORT_RE = re.compile(r"""\bimport\s*\(\s*["']([^"']+)["']\s*\)""")
 _WEB_IMPORT_META_GLOB_RE = re.compile(r"\bimport\.meta\.glob\s*\(([\s\S]*?)\)")
 _QUOTED_STRING_RE = re.compile(r"""["']([^"']+)["']""")
 _WEB_IMPORT_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist", ".cache"})
-_WEB_IMPORT_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".cjs", ".astro", ".svelte", ".css"})
+_WEB_IMPORT_CODE_SUFFIXES = frozenset(
+    {".ts", ".mts", ".cts", ".js", ".mjs", ".cjs", ".astro", ".svelte", ".css"}
+)
 _WEB_SHARED_DIR_NAME = "_shared"
 _WEB_PKG_DEP_SECTIONS = (
     "dependencies",
@@ -2362,14 +2364,36 @@ def _discover_web_portals(web_dir: Path) -> list[str]:
     )
 
 
+def _iter_json_string_values(node: object) -> list[str]:
+    """Recursively collect every string leaf in a JSON value (e.g. package.json `imports`)."""
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, list):
+        out: list[str] = []
+        for item in node:
+            out.extend(_iter_json_string_values(item))
+        return out
+    if isinstance(node, dict):
+        out = []
+        for value in node.values():
+            out.extend(_iter_json_string_values(value))
+        return out
+    return []
+
+
 def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
-    """Enforce the single web import rule across source, scripts, tests and package manifests.
+    """Enforce the single web import rule across source, scripts, tests, manifests and tsconfigs.
 
     - A portal imports from itself and from ``web/_shared`` (``web-shared``),
       never from another portal.
     - ``web/_shared`` imports from no portal.
     - No ``web/<portal>/src/shared/`` re-export folder exists.
-    - No ``package.json`` lists another portal (or any portal for ``web/_shared``) as a dependency.
+    - No ``package.json`` lists another portal in dependency sections, ``imports``,
+      or ``scripts``, and no ``tsconfig.json`` points ``extends`` or ``paths`` at
+      another portal.
+    - Known static-analysis limit (intentional): dynamic template-literal ``import()``
+      with runtime interpolation and spawned child scripts inside ``tests/`` are
+      not traced by this regex-based gate.
     """
     violations: list[str] = []
     web_dir = root / "web"
@@ -2421,7 +2445,21 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
             rf"""|["'`](?:web|\.\.)["'`]\s*,\s*["'`]({alt})["'`])"""
         )
 
-        # Refuse another portal declared as a workspace dependency in package.json.
+        # Refuse another portal in package.json dependencies, scripts, or subpath imports.
+        forbidden_script_path_re = re.compile(rf"""(?:(?:\.\./)+|web/)(?:{alt})(?:/|\b)""")
+
+        def _is_forbidden_config_target(target: str) -> bool:
+            if forbidden_pkg_re.match(target):
+                return True
+            if target.startswith("."):
+                resolved_target = (pkg_root / target.split("*", 1)[0]).resolve()
+                return any(
+                    resolved_target == other_root or resolved_target.is_relative_to(other_root)
+                    for other_name, other_root in portal_roots.items()
+                    if other_name != owner
+                )
+            return forbidden_script_path_re.search(target) is not None
+
         pkg_json = pkg_dir / "package.json"
         if pkg_json.is_file():
             try:
@@ -2439,6 +2477,52 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
                             violations.append(
                                 f"{rel_manifest}: forbidden {section} entry {dep_name!r}; {rule_hint}"
                             )
+                scripts_map = manifest.get("scripts")
+                if isinstance(scripts_map, dict):
+                    for script_name in sorted(scripts_map):
+                        cmd = scripts_map[script_name]
+                        if isinstance(cmd, str) and forbidden_script_path_re.search(cmd):
+                            violations.append(
+                                f"{rel_manifest}: forbidden scripts.{script_name} command {cmd!r}; {rule_hint}"
+                            )
+                imports_map = manifest.get("imports")
+                if isinstance(imports_map, dict):
+                    for alias in sorted(imports_map):
+                        for target in _iter_json_string_values(imports_map[alias]):
+                            if _is_forbidden_config_target(target):
+                                violations.append(
+                                    f"{rel_manifest}: forbidden imports[{alias!r}] target {target!r}; {rule_hint}"
+                                )
+
+        # Refuse another portal in tsconfig.json `extends` or `compilerOptions.paths`.
+        tsconfig_json = pkg_dir / "tsconfig.json"
+        if tsconfig_json.is_file():
+            try:
+                raw_ts = _strip_js_comments_preserving_lines(
+                    tsconfig_json.read_text(encoding="utf-8")
+                )
+                tsconfig = json.loads(raw_ts)
+            except OSError, json.JSONDecodeError:
+                tsconfig = None
+            if isinstance(tsconfig, dict):
+                rel_tsconfig = tsconfig_json.relative_to(root).as_posix()
+                extends_val = tsconfig.get("extends")
+                for ext_target in _iter_json_string_values(extends_val):
+                    if _is_forbidden_config_target(ext_target):
+                        violations.append(
+                            f"{rel_tsconfig}: forbidden extends target {ext_target!r}; {rule_hint}"
+                        )
+                compiler_opts = tsconfig.get("compilerOptions")
+                if isinstance(compiler_opts, dict):
+                    paths_map = compiler_opts.get("paths")
+                    if isinstance(paths_map, dict):
+                        for alias in sorted(paths_map):
+                            for target in _iter_json_string_values(paths_map[alias]):
+                                if _is_forbidden_config_target(target):
+                                    violations.append(
+                                        f"{rel_tsconfig}: forbidden compilerOptions.paths[{alias!r}] "
+                                        f"target {target!r}; {rule_hint}"
+                                    )
 
         for dirpath, dirnames, filenames in pkg_dir.walk():
             rel_dir = dirpath.relative_to(pkg_dir)
