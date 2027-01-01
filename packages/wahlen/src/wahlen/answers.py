@@ -159,6 +159,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
             data.active_continuations,
             prev_slug=prev_slug,
             curr_slug=pe.election.slug,
+            ballot_breaks=data.ballot_breaks,
         )
 
     def _prev_bb_for(ck: ContestKind) -> AggContest | None:
@@ -169,6 +170,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
             data.active_continuations,
             prev_slug=prev_slug,
             curr_slug=pe.election.slug,
+            ballot_breaks=data.ballot_breaks,
         )
 
     def _missing_prev_refusal(ck: ContestKind, *, place_level: bool) -> Any:
@@ -311,6 +313,7 @@ def get_election(data: PreparedWahlenData, ars: str, slug: str) -> dict[str, Any
                                 data.active_continuations,
                                 prev_slug=eff_prev_slug,
                                 curr_slug=pe.election.slug,
+                                ballot_breaks=data.ballot_breaks,
                             )
                         ),
                         refusal=(
@@ -452,11 +455,14 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
     ]
     kind_gaps = [g for g in data.gaps if g.kind == kind]
     tr = data.active_continuations.get(kind)
-    brk = data.ballot_breaks.get(kind)
+    brks = data.ballot_breaks.get(kind, ())
     hist_notes = tuple(
-        n
-        for n in (tr.reader_note() if tr else None, brk.reader_note() if brk else None)
-        if n is not None
+        dict.fromkeys(
+            [
+                *(n for n in (tr.reader_note() if tr else None,) if n is not None),
+                *(b.reader_note() for b in brks),
+            ]
+        )
     )
     return build_history_payload(
         release_dict=data.release.to_dict(),
@@ -474,7 +480,7 @@ def get_history(data: PreparedWahlenData, ars: str, kind: ElectionKind) -> dict[
         party_registry=data.party_registry,
         contest_map_by_slug=cmaps_by_slug,
         notes=hist_notes,
-        ballot_break=brk,
+        ballot_breaks=brks,
     )
 
 

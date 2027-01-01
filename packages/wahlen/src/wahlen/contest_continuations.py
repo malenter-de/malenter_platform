@@ -15,23 +15,13 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal
 
 from election_files import ContestKind, ElectionKind
-from election_files.reading import CONTEST_KINDS, ELECTION_KINDS
-from malenter.instance import (
-    AreaConfig,
-    InstanceConfigError,
-    ars_on_date,
-    field_error,
-    read_toml,
-    require_non_empty_str,
-)
-from wahlen._state_keys import (
-    contradicts_shared_states,
-    format_states_label,
-    parse_optional_states,
-    same_scope_state_overlap,
+from malenter.instance import AreaConfig, ars_on_date, read_toml
+from wahlen._contest_continuations_parse import (
+    parse_continuation_rules,
+    validate_contest_continuations,
 )
 from wahlen.model import BilingualText
 
@@ -108,40 +98,56 @@ class ActiveContestTransition:
         )
 
 
+BreakKind = Literal["single_to_two", "two_to_single", "state_continuation_split"]
+
+
 @dataclass(frozen=True)
 class BallotStructureBreak:
-    """Observed ballot-structure change without an agreeing continuation rule."""
+    """One observed ballot-structure or state-continuation break between adjacent elections."""
 
     election_kind: ElectionKind
-    from_contest: ContestKind
-    to_contests: tuple[ContestKind, ...]
-    last_from_year: int
-    first_to_year: int
-    before_slugs: frozenset[str]
-    first_after_slugs: frozenset[str]
-    break_pairs: frozenset[tuple[str, str]]
+    break_kind: BreakKind
+    from_year: int
+    to_year: int
+    prev_slug: str
+    curr_slug: str
+    affected_contests: tuple[ContestKind, ...]
+    note_slugs: frozenset[str]
 
     def reader_note(self) -> BilingualText:
         """Return the bilingual reader note naming what changed and why it is not compared."""
-        if self.from_contest == "single" and "second_vote" in self.to_contests:
+        if self.break_kind == "single_to_two":
             return BilingualText(
                 de=(
-                    f"Bis {self.last_from_year} hatte man eine Stimme, seit "
-                    f"{self.first_to_year} zwei. Beide Stimmtypen werden nicht miteinander verglichen."
+                    f"Bis {self.from_year} hatte man eine Stimme, seit "
+                    f"{self.to_year} zwei. Beide Stimmtypen werden nicht miteinander verglichen."
                 ),
                 en=(
-                    f"Until {self.last_from_year} voters had one vote, since "
-                    f"{self.first_to_year} two. The two vote types are not compared with each other."
+                    f"Until {self.from_year} voters had one vote, since "
+                    f"{self.to_year} two. The two vote types are not compared with each other."
+                ),
+            )
+        if self.break_kind == "two_to_single":
+            return BilingualText(
+                de=(
+                    f"Bis {self.from_year} hatte man zwei Stimmen, ab "
+                    f"{self.to_year} eine. Beide Stimmtypen werden nicht miteinander verglichen."
+                ),
+                en=(
+                    f"Until {self.from_year} voters had two votes, from "
+                    f"{self.to_year} one. The two vote types are not compared with each other."
                 ),
             )
         return BilingualText(
             de=(
-                f"Bis {self.last_from_year} galt ein anderer Stimmtyp als ab "
-                f"{self.first_to_year}. Beide Stimmtypen werden nicht miteinander verglichen."
+                f"Zwischen {self.from_year} und {self.to_year} wechselte das Bundesland; ab "
+                f"{self.to_year} wird die Einzelstimme fortgeführt, sodass {self.from_year} "
+                f"und {self.to_year} nicht miteinander verglichen werden."
             ),
             en=(
-                f"Until {self.last_from_year} a different vote type applied than from "
-                f"{self.first_to_year}. The two vote types are not compared with each other."
+                f"Between {self.from_year} and {self.to_year} the federal state changed; from "
+                f"{self.to_year} the single vote continues into the new ballot line, so "
+                f"{self.from_year} and {self.to_year} are not compared with each other."
             ),
         )
 
@@ -186,11 +192,11 @@ class ContestContinuationRegistry:
         area: AreaConfig | None = None,
     ) -> tuple[
         dict[ElectionKind, ActiveContestTransition],
-        dict[ElectionKind, BallotStructureBreak],
+        dict[ElectionKind, tuple[BallotStructureBreak, ...]],
     ]:
-        """Compute joined transitions and unjoined ballot-structure breaks per election kind."""
+        """Compute joined transitions and per-transition ballot-structure breaks per kind."""
         active: dict[ElectionKind, ActiveContestTransition] = {}
-        breaks: dict[ElectionKind, BallotStructureBreak] = {}
+        breaks: dict[ElectionKind, tuple[BallotStructureBreak, ...]] = {}
 
         kinds_present = tuple(dict.fromkeys(pe.election.kind for pe in prepared_elections))
         for kind in kinds_present:
@@ -210,21 +216,24 @@ class ContestContinuationRegistry:
             }
             state_of = {pe.election.slug: _election_state_prefix(pe, area) for pe in counted}
 
-            # Evaluate adjacent ballot-structure transitions in chronological order.
             joined_rule: ContestContinuation | None = None
             remapped: set[str] = set()
             joined_pairs: set[tuple[str, str]] = set()
             first_to_slugs: set[str] = set()
             last_joined_from_year: int | None = None
             first_joined_to_year: int | None = None
+            kind_breaks: list[BallotStructureBreak] = []
+            seen_breaks: set[tuple[str, str, BreakKind]] = set()
 
-            break_from: ContestKind | None = None
-            break_to: set[ContestKind] = set()
-            break_before: set[str] = set()
-            break_after: set[str] = set()
-            break_pairs: set[tuple[str, str]] = set()
-            last_break_from_year: int | None = None
-            first_break_to_year: int | None = None
+            def _add_break(
+                brk: BallotStructureBreak,
+                out: list[BallotStructureBreak] = kind_breaks,
+                seen: set[tuple[str, str, BreakKind]] = seen_breaks,
+            ) -> None:
+                key = (brk.prev_slug, brk.curr_slug, brk.break_kind)
+                if key not in seen:
+                    seen.add(key)
+                    out.append(brk)
 
             for idx in range(len(counted) - 1):
                 prev_pe, curr_pe = counted[idx], counted[idx + 1]
@@ -269,6 +278,20 @@ class ContestContinuationRegistry:
                             break
                         e_rule = self.rule_for(kind, from_c, state_of[e_slug])
                         if e_rule is None or e_rule.to_contest != left_rule.to_contest:
+                            # Same-ballot election in another state whose rule disagrees splits here.
+                            next_pe = counted[j + 1]
+                            _add_break(
+                                BallotStructureBreak(
+                                    election_kind=kind,
+                                    break_kind="state_continuation_split",
+                                    from_year=e_pe.election.election_date.year,
+                                    to_year=next_pe.election.election_date.year,
+                                    prev_slug=e_slug,
+                                    curr_slug=next_pe.election.slug,
+                                    affected_contests=(from_c, left_rule.to_contest),
+                                    note_slugs=frozenset({e_slug, next_pe.election.slug}),
+                                )
+                            )
                             break
                         remapped.add(e_slug)
                         j -= 1
@@ -277,38 +300,48 @@ class ContestContinuationRegistry:
                 if matched_join:
                     continue
 
-                # 2. Unjoined ballot-structure change (single -> two-vote without agreeing rule).
-                prev_single_only = "single" in prev_kinds and not (
-                    prev_kinds & set(_TWO_VOTE_CONTESTS)
-                )
-                curr_two_vote = (
-                    bool(curr_kinds & set(_TWO_VOTE_CONTESTS)) and "single" not in curr_kinds
-                )
-                if prev_single_only and curr_two_vote:
-                    break_from = "single"
-                    break_to.update(ck for ck in _TWO_VOTE_CONTESTS if ck in curr_kinds)
-                    break_pairs.add((prev_slug, curr_slug))
-                    break_after.add(curr_slug)
-                    prev_yr = prev_pe.election.election_date.year
-                    curr_yr = curr_pe.election.election_date.year
-                    last_break_from_year = (
-                        prev_yr
-                        if last_break_from_year is None
-                        else max(last_break_from_year, prev_yr)
-                    )
-                    first_break_to_year = (
-                        curr_yr
-                        if first_break_to_year is None
-                        else min(first_break_to_year, curr_yr)
-                    )
+                # 2. Unjoined ballot-structure changes (single -> two-vote or two-vote -> single).
+                prev_single = "single" in prev_kinds and not (prev_kinds & set(_TWO_VOTE_CONTESTS))
+                curr_single = "single" in curr_kinds and not (curr_kinds & set(_TWO_VOTE_CONTESTS))
+                prev_two = bool(prev_kinds & set(_TWO_VOTE_CONTESTS)) and "single" not in prev_kinds
+                curr_two = bool(curr_kinds & set(_TWO_VOTE_CONTESTS)) and "single" not in curr_kinds
+                if prev_single and curr_two:
+                    before_run: set[str] = {curr_slug}
                     j = idx
                     while j >= 0:
                         e_slug = counted[j].election.slug
                         e_kinds = kinds_of[e_slug]
                         if "single" not in e_kinds or (e_kinds & set(_TWO_VOTE_CONTESTS)):
                             break
-                        break_before.add(e_slug)
+                        before_run.add(e_slug)
                         j -= 1
+                    _add_break(
+                        BallotStructureBreak(
+                            election_kind=kind,
+                            break_kind="single_to_two",
+                            from_year=prev_pe.election.election_date.year,
+                            to_year=curr_pe.election.election_date.year,
+                            prev_slug=prev_slug,
+                            curr_slug=curr_slug,
+                            affected_contests=tuple(
+                                ck for ck in _TWO_VOTE_CONTESTS if ck in curr_kinds
+                            ),
+                            note_slugs=frozenset(before_run),
+                        )
+                    )
+                elif prev_two and curr_single:
+                    _add_break(
+                        BallotStructureBreak(
+                            election_kind=kind,
+                            break_kind="two_to_single",
+                            from_year=prev_pe.election.election_date.year,
+                            to_year=curr_pe.election.election_date.year,
+                            prev_slug=prev_slug,
+                            curr_slug=curr_slug,
+                            affected_contests=("single",),
+                            note_slugs=frozenset({prev_slug, curr_slug}),
+                        )
+                    )
 
             if (
                 joined_rule is not None
@@ -323,21 +356,9 @@ class ContestContinuationRegistry:
                     joined_pairs=frozenset(joined_pairs),
                     first_to_slugs=frozenset(first_to_slugs),
                 )
-            if (
-                break_from is not None
-                and last_break_from_year is not None
-                and first_break_to_year is not None
-            ):
-                breaks[kind] = BallotStructureBreak(
-                    election_kind=kind,
-                    from_contest=break_from,
-                    to_contests=tuple(ck for ck in _TWO_VOTE_CONTESTS if ck in break_to),
-                    last_from_year=last_break_from_year,
-                    first_to_year=first_break_to_year,
-                    before_slugs=frozenset(break_before),
-                    first_after_slugs=frozenset(break_after),
-                    break_pairs=frozenset(break_pairs),
-                )
+            if kind_breaks:
+                kind_breaks.sort(key=lambda b: (b.from_year, b.to_year, b.prev_slug, b.curr_slug))
+                breaks[kind] = tuple(kind_breaks)
 
         return active, breaks
 
@@ -356,44 +377,9 @@ def _parse_rules(
     *,
     require_states: bool = False,
 ) -> list[ContestContinuation]:
-    items = raw.get("contest_continuation", [])
-    if not isinstance(items, list):
-        raise field_error(path, "contest_continuation", "must be a list of tables")
-    rules: list[ContestContinuation] = []
-    for idx, item in enumerate(items):
-        p = f"contest_continuation[{idx}]"
-        if not isinstance(item, Mapping):
-            raise field_error(path, p, "must be a table")
-        ek_raw = require_non_empty_str(item, "election_kind", path, f"{p}.election_kind")
-        if ek_raw not in ELECTION_KINDS:
-            raise field_error(path, f"{p}.election_kind", f"unknown election kind {ek_raw!r}")
-        from_raw = require_non_empty_str(item, "from_contest", path, f"{p}.from_contest")
-        if from_raw not in CONTEST_KINDS:
-            raise field_error(path, f"{p}.from_contest", f"unknown contest kind {from_raw!r}")
-        to_raw = require_non_empty_str(item, "to_contest", path, f"{p}.to_contest")
-        if to_raw not in CONTEST_KINDS:
-            raise field_error(path, f"{p}.to_contest", f"unknown contest kind {to_raw!r}")
-        if from_raw == to_raw:
-            raise field_error(path, p, "from_contest and to_contest must differ")
-        states = parse_optional_states(item.get("states"), path, f"{p}.states")
-        if require_states and states is None:
-            raise field_error(
-                path,
-                f"{p}.states",
-                f"instance contest_continuation for {ek_raw!r} must declare 'states'",
-            )
-        evidence = require_non_empty_str(item, "evidence", path, f"{p}.evidence")
-        rules.append(
-            ContestContinuation(
-                election_kind=cast("ElectionKind", ek_raw),
-                from_contest=cast("ContestKind", from_raw),
-                to_contest=cast("ContestKind", to_raw),
-                evidence=evidence,
-                states=states,
-                source_path=path,
-            )
-        )
-    return rules
+    return parse_continuation_rules(
+        raw, path, rule_cls=ContestContinuation, require_states=require_states
+    )
 
 
 def build_contest_continuations(
@@ -405,64 +391,12 @@ def build_contest_continuations(
 ) -> ContestContinuationRegistry:
     """Validate and merge shared and optional instance ``contest_continuation`` rules."""
     fallback = _ELECTION_KINDS_PATH if default_path is None else default_path
-    shared_by_kind: dict[ElectionKind, list[ContestContinuation]] = {}
-    for rule in shared_rules:
-        where = rule.source_path if rule.source_path is not None else fallback
-        for prev in shared_by_kind.get(rule.election_kind, ()):
-            if prev.from_contest != rule.from_contest:
-                continue
-            overlap = same_scope_state_overlap(prev.states, rule.states)
-            if overlap is not None:
-                st_desc = format_states_label(overlap or None)
-                raise InstanceConfigError(
-                    f"{where}: overlapping contest_continuation for {rule.election_kind!r} "
-                    f"({st_desc}: {prev.from_contest!r} -> {prev.to_contest!r} and "
-                    f"{rule.from_contest!r} -> {rule.to_contest!r})"
-                )
-        shared_by_kind.setdefault(rule.election_kind, []).append(rule)
-
-    inst_by_kind: dict[ElectionKind, list[ContestContinuation]] = {}
-    for rule in instance_rules:
-        where = rule.source_path if rule.source_path is not None else fallback
-        if rule.states is None:
-            raise InstanceConfigError(
-                f"{where}: instance contest_continuation for {rule.election_kind!r} "
-                "must declare 'states' for its own state"
-            )
-        if allowed_instance_states is not None:
-            for st in rule.states:
-                if st not in allowed_instance_states:
-                    raise InstanceConfigError(
-                        f"{where}: contest_continuation for {rule.election_kind!r} names state "
-                        f"{st!r}, outside instance state(s) {sorted(allowed_instance_states)}"
-                    )
-        for prev in shared_by_kind.get(rule.election_kind, ()):
-            if prev.from_contest != rule.from_contest:
-                continue
-            overlap = contradicts_shared_states(prev.states, rule.states)
-            if overlap is not None:
-                st_desc = format_states_label(overlap or rule.states)
-                raise InstanceConfigError(
-                    f"{where}: contest_continuation for {rule.election_kind!r} ({st_desc}) "
-                    f"contradicts shared rule ({prev.from_contest!r} -> {prev.to_contest!r} "
-                    f"vs {rule.from_contest!r} -> {rule.to_contest!r})"
-                )
-        for prev in inst_by_kind.get(rule.election_kind, ()):
-            if prev.from_contest != rule.from_contest:
-                continue
-            overlap = same_scope_state_overlap(prev.states, rule.states)
-            if overlap is not None:
-                st_desc = format_states_label(overlap or None)
-                raise InstanceConfigError(
-                    f"{where}: overlapping contest_continuation for {rule.election_kind!r} "
-                    f"({st_desc}: {prev.from_contest!r} -> {prev.to_contest!r} and "
-                    f"{rule.from_contest!r} -> {rule.to_contest!r})"
-                )
-        inst_by_kind.setdefault(rule.election_kind, []).append(rule)
-
-    combined: dict[ElectionKind, tuple[ContestContinuation, ...]] = {}
-    for ek in dict.fromkeys((*shared_by_kind, *inst_by_kind)):
-        combined[ek] = (*shared_by_kind.get(ek, ()), *inst_by_kind.get(ek, ()))
+    combined = validate_contest_continuations(
+        shared_rules,
+        instance_rules,
+        allowed_instance_states=allowed_instance_states,
+        fallback_path=fallback,
+    )
     return ContestContinuationRegistry(by_kind=combined)
 
 
@@ -527,8 +461,19 @@ def resolve_prev_contest[T](
     *,
     prev_slug: str | None = None,
     curr_slug: str | None = None,
+    ballot_breaks: Mapping[ElectionKind, Sequence[BallotStructureBreak]] | None = None,
 ) -> T | None:
     """Return the matching previous-election contest, following an active continuation."""
+    if (
+        ballot_breaks is not None
+        and prev_slug is not None
+        and curr_slug is not None
+        and ballot_break_reason(
+            election_kind, prev_slug, curr_slug, curr_contest_kind, ballot_breaks
+        )
+        is not None
+    ):
+        return None
     direct = prev_map.get(curr_contest_kind)
     if direct is not None:
         return direct
@@ -550,14 +495,15 @@ def ballot_break_reason(
     prev_slug: str,
     curr_slug: str,
     curr_contest_kind: ContestKind,
-    ballot_breaks: Mapping[ElectionKind, BallotStructureBreak],
+    ballot_breaks: Mapping[ElectionKind, Sequence[BallotStructureBreak]],
 ) -> BilingualText | None:
-    """Return the bilingual ballot-change break sentence when ``(prev_slug, curr_slug)`` is an unjoined break."""
-    brk = ballot_breaks.get(election_kind)
-    if brk is None:
-        return None
-    if (prev_slug, curr_slug) in brk.break_pairs and curr_contest_kind in brk.to_contests:
-        return brk.reader_note()
+    """Return the bilingual break sentence when ``(prev_slug, curr_slug)`` is a recorded break."""
+    for brk in ballot_breaks.get(election_kind, ()):
+        if (prev_slug, curr_slug) == (
+            brk.prev_slug,
+            brk.curr_slug,
+        ) and curr_contest_kind in brk.affected_contests:
+            return brk.reader_note()
     return None
 
 

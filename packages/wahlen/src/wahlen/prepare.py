@@ -143,7 +143,9 @@ class PreparedWahlenData:
     active_continuations: Mapping[ElectionKind, ActiveContestTransition] = field(
         default_factory=dict
     )
-    ballot_breaks: Mapping[ElectionKind, BallotStructureBreak] = field(default_factory=dict)
+    ballot_breaks: Mapping[ElectionKind, tuple[BallotStructureBreak, ...]] = field(
+        default_factory=dict
+    )
 
     def require_area(self, ars: str) -> AreaConfig:
         """Return ``self.area`` if ``ars`` matches, else raise ``ProblemError``."""
@@ -531,12 +533,10 @@ def prepare_wahlen_data(
             pe.election.slug in tr.remapped_slugs or pe.election.slug in tr.first_to_slugs
         ):
             added.append(tr.reader_note())
-        brk = ballot_breaks.get(pe.election.kind)
-        if brk is not None and (
-            pe.election.slug in brk.before_slugs or pe.election.slug in brk.first_after_slugs
-        ):
-            added.append(brk.reader_note())
-        new_notes = tuple(n for n in added if n not in pe.reader_notes)
+        for brk in ballot_breaks.get(pe.election.kind, ()):
+            if pe.election.slug in brk.note_slugs:
+                added.append(brk.reader_note())
+        new_notes = tuple(dict.fromkeys(n for n in added if n not in pe.reader_notes))
         if new_notes:
             prepared_list[idx] = replace(pe, reader_notes=(*new_notes, *pe.reader_notes))
 

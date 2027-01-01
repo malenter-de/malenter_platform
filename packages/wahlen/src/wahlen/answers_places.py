@@ -177,7 +177,7 @@ def build_get_place(
             )
             for pe in of_kind
         }
-        brk = data.ballot_breaks.get(kind)
+        brks = data.ballot_breaks.get(kind, ())
 
         place_slices: list[SeriesElectionSlice] = []
         muni_slices: list[SeriesElectionSlice] = []
@@ -273,7 +273,7 @@ def build_get_place(
             include_comparison=True,
             latest_election_by_contest=latest_by_contest,
             latest_availability_by_contest=place_availability,
-            ballot_break=brk,
+            ballot_breaks=brks,
         )
         allowed_pairs = frozenset((s["party"]["key"], s["contest"]) for s in place_series)
         allowed_points = frozenset(
@@ -334,9 +334,8 @@ def build_get_place(
         kind_has_continuation = tr is not None and any(
             sl.source_contest_by_contest for sl in place_slices
         )
-        kind_has_break = brk is not None and any(
-            sl.slug in brk.before_slugs or sl.slug in brk.first_after_slugs for sl in place_slices
-        )
+        place_slug_set = {sl.slug for sl in place_slices}
+        matching_breaks = [b for b in brks if b.note_slugs & place_slug_set]
         kind_entry: dict[str, Any] = {
             "kind": kind,
             "series": place_series,
@@ -371,8 +370,10 @@ def build_get_place(
         kind_notes: list[dict[str, str]] = []
         if kind_has_continuation and tr is not None:
             kind_notes.append(tr.reader_note().to_dict())
-        if kind_has_break and brk is not None:
-            kind_notes.append(brk.reader_note().to_dict())
+        for b in matching_breaks:
+            note_d = b.reader_note().to_dict()
+            if note_d not in kind_notes:
+                kind_notes.append(note_d)
         if kind_notes:
             kind_entry["notes"] = kind_notes
         kinds_out.append(kind_entry)
