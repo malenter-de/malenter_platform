@@ -235,8 +235,9 @@ def test_upgrade_head_matches_every_table_declaration(
             fk_rows = conn.execute(
                 """
                 SELECT
-                    a.attname::text,
-                    fn.nspname || '.' || fc.relname || '.' || fa.attname
+                    array_agg(a.attname::text ORDER BY u.ord) AS cols,
+                    fn.nspname || '.' || fc.relname AS ref_table,
+                    array_agg(fa.attname::text ORDER BY u.ord) AS ref_cols
                 FROM pg_constraint con
                 JOIN pg_class c ON c.oid = con.conrelid
                 JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -247,12 +248,21 @@ def test_upgrade_head_matches_every_table_declaration(
                 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.attnum
                 JOIN pg_attribute fa ON fa.attrelid = fc.oid AND fa.attnum = fu.attnum
                 WHERE n.nspname = %s AND c.relname = %s AND con.contype = 'f'
+                GROUP BY con.oid, fn.nspname, fc.relname
                 """,
                 (schema, table),
             ).fetchall()
-            actual_fks = {r[0]: r[1] for r in fk_rows}
-            expected_fks = {c["name"]: c["references"] for c in expected_cols if "references" in c}
-            assert actual_fks == expected_fks, f"{spec['table']}: foreign key mismatch"
+            actual_fks = sorted((tuple(r[0]), str(r[1]), tuple(r[2])) for r in fk_rows)
+            expected_fks: list[tuple[tuple[str, ...], str, tuple[str, ...]]] = []
+            for c in expected_cols:
+                if "references" in c:
+                    ref_schema, ref_tbl, ref_col = c["references"].split(".")
+                    expected_fks.append(((c["name"],), f"{ref_schema}.{ref_tbl}", (ref_col,)))
+            for fk in spec.get("foreign_keys", []):
+                expected_fks.append(
+                    (tuple(fk["columns"]), fk["references"], tuple(fk["ref_columns"]))
+                )
+            assert actual_fks == sorted(expected_fks), f"{spec['table']}: foreign key mismatch"
 
 
 @pytest.mark.system
@@ -552,10 +562,12 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
         wahlen_load_id = conn.execute(
             """
             INSERT INTO wahlen.load (
-                election_id, municipality_id, document_id, source_key, version, reader,
+                election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                document_id, source_key, version, reader,
                 role, result_status, channel, is_current
             ) VALUES (
-                %s, %s, %s, 'probe-src', 1, 'federal_zip 0.1.0',
+                %s, %s, 'src', 'Probe', 'https://example.org/p', now(),
+                %s, 'probe-src', 1, 'federal_zip 0.1.0',
                 'primary', 'final', 'official', true
             )
             RETURNING id
@@ -2083,10 +2095,12 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.load (
-                        election_id, municipality_id, document_id, source_key, version, reader,
+                        election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                        document_id, source_key, version, reader,
                         role, result_status, channel, is_current
                     ) VALUES (
-                        %s, %s, %s, 'probe-role', 2, 'federal_zip 0.1.0',
+                        %s, %s, 'src', 'Probe', 'https://example.org/p', now(),
+                        %s, 'probe-role', 2, 'federal_zip 0.1.0',
                         %s, 'final', 'official', false
                     )
                     """,
@@ -2098,10 +2112,12 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.load (
-                        election_id, municipality_id, document_id, source_key, version, reader,
+                        election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                        document_id, source_key, version, reader,
                         role, result_status, channel, is_current
                     ) VALUES (
-                        %s, %s, %s, 'probe-status', 3, 'federal_zip 0.1.0',
+                        %s, %s, 'src', 'Probe', 'https://example.org/p', now(),
+                        %s, 'probe-status', 3, 'federal_zip 0.1.0',
                         'second_source', %s, 'official', false
                     )
                     """,
@@ -2113,10 +2129,12 @@ def test_codes_columns_accept_declared_values_and_refuse_invalid(
                 c.execute(
                     """
                     INSERT INTO wahlen.load (
-                        election_id, municipality_id, document_id, source_key, version, reader,
+                        election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                        document_id, source_key, version, reader,
                         role, result_status, channel, is_current
                     ) VALUES (
-                        %s, %s, %s, 'probe-channel', 4, 'federal_zip 0.1.0',
+                        %s, %s, 'src', 'Probe', 'https://example.org/p', now(),
+                        %s, 'probe-channel', 4, 'federal_zip 0.1.0',
                         'second_source', 'final', %s, false
                     )
                     """,
@@ -5087,9 +5105,11 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
         load_id = conn.execute(
             """
             INSERT INTO wahlen.load
-                (election_id, municipality_id, document_id, source_key, version, reader,
+                (election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                 document_id, source_key, version, reader,
                  role, result_status, channel, is_current)
-            VALUES (%s, %s, %s, 'src-1', 1, 'federal_zip 0.1.0', 'primary', 'final', 'official', true)
+            VALUES (%s, %s, 'w-c', 'E', 'https://example.invalid/wc', now(),
+                    %s, 'src-1', 1, 'federal_zip 0.1.0', 'primary', 'final', 'official', true)
             RETURNING id
             """,
             (elec_id[0], muni_id[0], doc_id[0]),
@@ -5101,9 +5121,11 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
             conn.execute(
                 """
                 INSERT INTO wahlen.load
-                    (election_id, municipality_id, document_id, source_key, version, reader,
+                    (election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                     document_id, source_key, version, reader,
                      role, result_status, channel, is_current)
-                VALUES (%s, %s, %s, 'src-2', 2, 'federal_zip 0.1.0',
+                VALUES (%s, %s, 'w-c', 'E', 'https://example.invalid/wc', now(),
+                        %s, 'src-2', 2, 'federal_zip 0.1.0',
                         'primary', 'final', 'official', true)
                 """,
                 (elec_id[0], muni_id[0], doc_id[0]),
@@ -5113,9 +5135,11 @@ def test_migration_0033_wahlen_constraints_enforced(database_url: str) -> None:
         second_load_id = conn.execute(
             """
             INSERT INTO wahlen.load
-                (election_id, municipality_id, document_id, source_key, version, reader,
+                (election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                 document_id, source_key, version, reader,
                  role, result_status, channel, is_current)
-            VALUES (%s, %s, %s, 'src-2', 2, 'wahlen_sh 0.1.0',
+            VALUES (%s, %s, 'w-c', 'E', 'https://example.invalid/wc', now(),
+                    %s, 'src-2', 2, 'wahlen_sh 0.1.0',
                     'second_source', 'final', 'official', true)
             RETURNING id
             """,

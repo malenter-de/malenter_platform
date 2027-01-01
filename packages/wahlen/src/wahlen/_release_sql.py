@@ -119,14 +119,14 @@ SELECT_LOADED_SEATS_SQL: LiteralString = """
     ORDER BY e.slug ASC, c.kind ASC, c.position ASC, o.position ASC
 """
 SELECT_LOADED_SOURCES_SQL: LiteralString = """
-    SELECT a.ars, e.slug, l.source_key, s.id, l.role, s.publisher, d.title, d.official_url,
-           d.sha256, d.fetched_at, l.licence, l.channel, l.result_status, l.reader, l.version,
+    SELECT a.ars, e.slug, l.source_key, s.id, l.role, s.publisher, l.source_title, l.official_url,
+           d.sha256, l.fetched_at, l.licence, l.channel, l.result_status, l.reader, l.version,
            s.title, s.address, s.licence, s.terms
     FROM wahlen.load l
     JOIN wahlen.election e ON e.id = l.election_id
     JOIN core.area a ON a.id = e.area_id
     JOIN core.document d ON d.id = l.document_id
-    JOIN core.source s ON s.id = d.source_id
+    JOIN core.source s ON s.id = l.source_id
     WHERE a.ars = %s
       AND l.is_current
       AND e.slug = ANY(%s)

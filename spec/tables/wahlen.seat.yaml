@@ -3,6 +3,13 @@ description: >-
   Seats an election gave, per option. Exists without votes where the old
   reports print only these.
 primary_key: [load_id, option_id]
+foreign_keys:
+  - columns: [option_id, load_id]
+    references: wahlen.option
+    ref_columns: [id, load_id]
+  - columns: [unit_id, load_id]
+    references: wahlen.unit
+    ref_columns: [id, load_id]
 columns:
   - name: load_id
     type: integer
@@ -11,14 +18,12 @@ columns:
   - name: option_id
     type: integer
     description: The list or group.
-    references: wahlen.option.id
   - name: unit_id
     type: integer
     nullable: true
     description: >-
       The unit whose contest carried the printed seat table; null for
       seats-only readings without units.
-    references: wahlen.unit.id
   - name: seats
     type: smallint
     nullable: true

@@ -248,17 +248,36 @@ class FakeWahlenConn:
                         row = (*row, ld["role"])
                     if "l.reference_error" in q:
                         row = (*row, ld.get("reference_error"))
+                    if "l.source_id" in q:
+                        row = (
+                            *row,
+                            ld["source_id"],
+                            ld["source_title"],
+                            ld["official_url"],
+                            ld["fetched_at"],
+                        )
                     out.append(row)
             return _FakeResult(out)
         if q.startswith(
-            "UPDATE wahlen.load SET channel = %s, licence = %s, reference_error = %s WHERE id = %s"
+            "UPDATE wahlen.load SET channel = %s, licence = %s, reference_error = %s, source_id = %s"
         ):
-            ld = next(x for x in self.loads if x["id"] == params[3])
-            ld["channel"], ld["licence"], ld["reference_error"] = params[0], params[1], params[2]
+            ld = next(x for x in self.loads if x["id"] == params[7])
+            keys = (
+                "channel",
+                "licence",
+                "reference_error",
+                "source_id",
+                "source_title",
+                "official_url",
+                "fetched_at",
+            )
+            ld.update(dict(zip(keys, params[:7], strict=True)))
             return _FakeResult([])
-        if q.startswith("UPDATE wahlen.load SET channel = %s, licence = %s WHERE id = %s"):
-            ld = next(x for x in self.loads if x["id"] == params[2])
+        if q.startswith("UPDATE wahlen.load SET channel = %s, licence = %s"):
+            ld = next(x for x in self.loads if x["id"] == params[-1])
             ld["channel"], ld["licence"] = params[0], params[1]
+            if len(params) == 4:
+                ld["reference_error"] = params[2]
             return _FakeResult([])
         if "SELECT COALESCE(MAX(version), 0) FROM wahlen.load" in q:
             vers = [
@@ -340,7 +359,7 @@ class FakeWahlenConn:
         if "SELECT l.source_key, l.role, l.result_status, l.channel, l.licence" in q:
             ld = next(x for x in self.loads if x["id"] == params[0])
             doc = next(d for d in self.documents if d["id"] == ld["document_id"])
-            src = self.sources[doc["source_id"]]
+            src = self.sources[ld.get("source_id", doc["source_id"])]
             row = (
                 ld["source_key"],
                 ld["role"],
@@ -348,10 +367,10 @@ class FakeWahlenConn:
                 ld["channel"],
                 ld["licence"],
                 src["publisher"],
-                doc["title"],
-                doc["official_url"],
+                ld.get("source_title", doc["title"]),
+                ld.get("official_url", doc["official_url"]),
                 doc["sha256"],
-                doc["fetched_at"],
+                ld.get("fetched_at", doc["fetched_at"]),
             )
             if "l.reference_error" in q:
                 row = (*row, ld.get("reference_error"))

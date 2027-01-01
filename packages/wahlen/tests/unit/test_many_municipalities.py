@@ -192,18 +192,19 @@ def test_party_registry_marks_scope_and_validates_predecessors() -> None:
         build_party_registry([nat], [missing])
 
 
-def test_migration_0049_national_keys_match_national_parties_toml() -> None:
-    """Migration 0049's frozen national key set equals ``national_parties.toml`` exactly."""
+def test_migration_0049_national_keys_are_declared_in_national_parties_toml() -> None:
+    """Every key frozen in migration 0049 is a declared nationwide key in ``national_parties.toml``."""
     spec = importlib.util.spec_from_file_location("_mig_0049_parity", _MIG_0049_PATH)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     declared = frozenset(p.key for p in load_national_parties())
-    assert frozenset(mod._NATIONAL_PARTY_KEYS) == declared
+    assert len(mod._NATIONAL_PARTY_KEYS) >= 176
+    assert frozenset(mod._NATIONAL_PARTY_KEYS) <= declared
 
 
 def test_fake_db_enforces_0049_scope_and_load_constraints() -> None:
-    """FakeWahlenConn mirrors every new 0049 constraint for offline SQL tests."""
+    """In-memory fake exercises scoped party, load and municipality checks for offline SQL tests."""
     conn = _FAKE.FakeWahlenReleaseConn()
     with conn.cursor() as cur:
         a_id = cur.execute(

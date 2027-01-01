@@ -3,6 +3,10 @@ description: >-
   One selectable ballot option of a contest in a released election, with its
   printed labels and mapped party or voter-group identity.
 primary_key: [release_id, ars, election_slug, contest_kind, contest_position, option_position]
+foreign_keys:
+  - columns: [release_id, ars, election_slug]
+    references: published.wahlen_election
+    ref_columns: [release_id, ars, slug]
 columns:
   - name: release_id
     type: integer

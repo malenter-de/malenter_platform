@@ -1,21 +1,22 @@
 table: wahlen.vote
 description: The votes for one option in one unit.
 primary_key: [unit_id, option_id]
+foreign_keys:
+  - columns: [option_id, load_id]
+    references: wahlen.option
+    ref_columns: [id, load_id]
+  - columns: [unit_id, load_id]
+    references: wahlen.unit
+    ref_columns: [id, load_id]
 columns:
-  - name: load_id
-    type: integer
-    description: The reading shared by `unit_id` and `option_id`.
-    references: wahlen.load.id
   - name: unit_id
     type: integer
     description: The unit.
-    references: wahlen.unit.id
   - name: option_id
     type: integer
     description: >-
       The option. One that did not stand in this unit has no row; one that
       stood and got nothing has 0.
-    references: wahlen.option.id
   - name: votes
     type: integer
     nullable: true
@@ -38,3 +39,6 @@ columns:
       The `negative_vote_count` note in `wahlen.note` explaining a negative
       printed vote count; null for every non-negative or null count.
     references: wahlen.note.id
+  - name: load_id
+    type: integer
+    description: The reading shared by `unit_id` and `option_id`.

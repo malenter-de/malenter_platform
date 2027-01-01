@@ -15,7 +15,9 @@ from alembic.script import ScriptDirectory
 
 from malenter import db
 
-TABLE_ALLOWED_KEYS = frozenset({"table", "description", "primary_key", "unique", "columns"})
+TABLE_ALLOWED_KEYS = frozenset(
+    {"table", "description", "primary_key", "unique", "foreign_keys", "columns"}
+)
 TABLE_REQUIRED_KEYS = frozenset({"table", "description", "columns"})
 COLUMN_ALLOWED_KEYS = frozenset(
     {"name", "type", "nullable", "description", "unit", "codes", "references"}
@@ -144,6 +146,30 @@ def test_keys_and_references_name_existing_columns_and_tables(spec_tables_dir: P
             assert ref_col in columns_by_table[target_table], (
                 f"{path.name}.{col['name']}: referenced column {ref!r} does not exist"
             )
+
+        for idx, fk in enumerate(spec.get("foreign_keys", [])):
+            assert isinstance(fk, dict), f"{path.name}: foreign_keys[{idx}] must be a mapping"
+            assert set(fk) == {"columns", "references", "ref_columns"}, (
+                f"{path.name}: foreign_keys[{idx}] must have keys columns, references, ref_columns"
+            )
+            lcols, target_table, rcols = fk["columns"], fk["references"], fk["ref_columns"]
+            assert isinstance(lcols, list) and len(lcols) >= 2, (
+                f"{path.name}: foreign_keys[{idx}].columns must list at least two columns"
+            )
+            assert isinstance(rcols, list) and len(rcols) == len(lcols), (
+                f"{path.name}: foreign_keys[{idx}].ref_columns length must match columns"
+            )
+            assert target_table in columns_by_table, (
+                f"{path.name}: foreign_keys[{idx}] references undeclared table {target_table!r}"
+            )
+            for col_name in lcols:
+                assert col_name in table_cols, (
+                    f"{path.name}: foreign_keys[{idx}] column {col_name!r} does not exist in {table}"
+                )
+            for col_name in rcols:
+                assert col_name in columns_by_table[target_table], (
+                    f"{path.name}: foreign_keys[{idx}] ref_column {col_name!r} does not exist in {target_table}"
+                )
 
 
 @pytest.mark.unit
@@ -742,16 +768,127 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             IF bad IS NOT NULL THEN
                 RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.reference_vote rows lack a matching wahlen.reference_turnout row: %.', bad;
             END IF;
-
-            SELECT string_agg(
-                format('(release_id=%s, ars=%L, election_slug=%L, unit_key=%L, contest_kind=%L, contest_position=%s, option_position=%s)',
-                       release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position),
-                ', ' ORDER BY release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position
-            ) INTO bad
-            FROM published.wahlen_vote
-            WHERE votes IS NULL AND printed_share IS NULL;
+        END
+        $$
+        """,
+        """
+        DO $$
+        DECLARE
+            bad text;
+        BEGIN
+            SELECT string_agg(format('(release_id=%s, ars=%L, slug=%L)', release_id, ars, slug), ', ' ORDER BY release_id, ars, slug)
+            INTO bad FROM published.wahlen_election WHERE runs_after_slug = slug;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_election violates ck_pub_wahlen_election_runs_after_not_self: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%L, election_slug=%L, unit_key=%L, contest_kind=%L, contest_position=%s, option_position=%s)',
+                   release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position), ', '
+                   ORDER BY release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position)
+            INTO bad FROM published.wahlen_vote WHERE votes IS NULL AND printed_share IS NULL;
             IF bad IS NOT NULL THEN
                 RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_vote rows have neither votes nor printed_share: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, runs_after_slug=%s)', c.release_id, c.ars, c.runs_after_slug), ', ' ORDER BY c.release_id, c.ars, c.runs_after_slug)
+            INTO bad FROM published.wahlen_election c LEFT JOIN published.wahlen_election p ON p.release_id = c.release_id AND p.ars = c.ars AND p.slug = c.runs_after_slug
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.runs_after_slug IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_election violates fk_pub_wahlen_election_runs_after: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s)', c.release_id, c.ars, c.election_slug), ', ' ORDER BY c.release_id, c.ars, c.election_slug)
+            INTO bad FROM published.wahlen_option c LEFT JOIN published.wahlen_election p ON p.release_id = c.release_id AND p.ars = c.ars AND p.slug = c.election_slug
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_option violates fk_pub_wahlen_option_election: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s)', c.release_id, c.ars, c.election_slug), ', ' ORDER BY c.release_id, c.ars, c.election_slug)
+            INTO bad FROM published.wahlen_election_note c LEFT JOIN published.wahlen_election p ON p.release_id = c.release_id AND p.ars = c.ars AND p.slug = c.election_slug
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_election_note violates fk_pub_wahlen_enote_election: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s)', c.release_id, c.ars, c.election_slug), ', ' ORDER BY c.release_id, c.ars, c.election_slug)
+            INTO bad FROM published.wahlen_unit c LEFT JOIN published.wahlen_election p ON p.release_id = c.release_id AND p.ars = c.ars AND p.slug = c.election_slug
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_unit violates fk_pub_wahlen_unit_election: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, place_slug=%s)', c.release_id, c.ars, c.place_slug), ', ' ORDER BY c.release_id, c.ars, c.place_slug)
+            INTO bad FROM published.wahlen_unit c LEFT JOIN published.wahlen_place p ON p.release_id = c.release_id AND p.ars = c.ars AND p.place_slug = c.place_slug
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.place_slug IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_unit violates fk_pub_wahlen_unit_place: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s, unit_key=%s)', c.release_id, c.ars, c.election_slug, c.unit_key), ', ' ORDER BY c.release_id, c.ars, c.election_slug, c.unit_key)
+            INTO bad FROM published.wahlen_turnout c LEFT JOIN published.wahlen_unit p ON p.release_id = c.release_id AND p.ars = c.ars AND p.election_slug = c.election_slug AND p.unit_key = c.unit_key
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND c.unit_key IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_turnout violates fk_pub_wahlen_turnout_unit: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s, unit_key=%s)', c.release_id, c.ars, c.election_slug, c.unit_key), ', ' ORDER BY c.release_id, c.ars, c.election_slug, c.unit_key)
+            INTO bad FROM published.wahlen_vote c LEFT JOIN published.wahlen_unit p ON p.release_id = c.release_id AND p.ars = c.ars AND p.election_slug = c.election_slug AND p.unit_key = c.unit_key
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND c.unit_key IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_vote violates fk_pub_wahlen_vote_unit: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s, contest_kind=%s, contest_position=%s, option_position=%s)', c.release_id, c.ars, c.election_slug, c.contest_kind, c.contest_position, c.option_position), ', ' ORDER BY c.release_id, c.ars, c.election_slug, c.contest_kind, c.contest_position, c.option_position)
+            INTO bad FROM published.wahlen_vote c LEFT JOIN published.wahlen_option p ON p.release_id = c.release_id AND p.ars = c.ars AND p.election_slug = c.election_slug AND p.contest_kind = c.contest_kind AND p.contest_position = c.contest_position AND p.option_position = c.option_position
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND c.contest_kind IS NOT NULL AND c.contest_position IS NOT NULL AND c.option_position IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_vote violates fk_pub_wahlen_vote_option: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s, contest_kind=%s, contest_position=%s, option_position=%s)', c.release_id, c.ars, c.election_slug, c.contest_kind, c.contest_position, c.option_position), ', ' ORDER BY c.release_id, c.ars, c.election_slug, c.contest_kind, c.contest_position, c.option_position)
+            INTO bad FROM published.wahlen_seat c LEFT JOIN published.wahlen_option p ON p.release_id = c.release_id AND p.ars = c.ars AND p.election_slug = c.election_slug AND p.contest_kind = c.contest_kind AND p.contest_position = c.contest_position AND p.option_position = c.option_position
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND c.contest_kind IS NOT NULL AND c.contest_position IS NOT NULL AND c.option_position IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_seat violates fk_pub_wahlen_seat_option: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s, unit_key=%s)', c.release_id, c.ars, c.election_slug, c.unit_key), ', ' ORDER BY c.release_id, c.ars, c.election_slug, c.unit_key)
+            INTO bad FROM published.wahlen_seat c LEFT JOIN published.wahlen_unit p ON p.release_id = c.release_id AND p.ars = c.ars AND p.election_slug = c.election_slug AND p.unit_key = c.unit_key
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND c.unit_key IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_seat violates fk_pub_wahlen_seat_unit: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s)', c.release_id, c.ars, c.election_slug), ', ' ORDER BY c.release_id, c.ars, c.election_slug)
+            INTO bad FROM published.wahlen_source c LEFT JOIN published.wahlen_election p ON p.release_id = c.release_id AND p.ars = c.ars AND p.slug = c.election_slug
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_source violates fk_pub_wahlen_source_election: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, election_slug=%s, source_id=%s)', c.release_id, c.ars, c.election_slug, c.source_id), ', ' ORDER BY c.release_id, c.ars, c.election_slug, c.source_id)
+            INTO bad FROM published.wahlen_check c LEFT JOIN published.wahlen_source p ON p.release_id = c.release_id AND p.ars = c.ars AND p.election_slug = c.election_slug AND p.source_id = c.source_id
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.election_slug IS NOT NULL AND c.source_id IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_check violates fk_pub_wahlen_check_source: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, area_key=%s, election_slug=%s, contest_kind=%s, contest_position=%s, basis=%s)', c.release_id, c.area_key, c.election_slug, c.contest_kind, c.contest_position, c.basis), ', ' ORDER BY c.release_id, c.area_key, c.election_slug, c.contest_kind, c.contest_position, c.basis)
+            INTO bad FROM published.wahlen_reference c LEFT JOIN published.wahlen_reference_turnout p ON p.release_id = c.release_id AND p.area_key = c.area_key AND p.election_slug = c.election_slug AND p.contest_kind = c.contest_kind AND p.contest_position = c.contest_position AND p.basis = c.basis
+            WHERE c.release_id IS NOT NULL AND c.area_key IS NOT NULL AND c.election_slug IS NOT NULL AND c.contest_kind IS NOT NULL AND c.contest_position IS NOT NULL AND c.basis IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_reference violates fk_pub_wahlen_ref_turnout: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, direct_vote_position=%s)', c.release_id, c.ars, c.direct_vote_position), ', ' ORDER BY c.release_id, c.ars, c.direct_vote_position)
+            INTO bad FROM published.wahlen_direct_vote_option c LEFT JOIN published.wahlen_direct_vote p ON p.release_id = c.release_id AND p.ars = c.ars AND p.position = c.direct_vote_position
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.direct_vote_position IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_direct_vote_option violates fk_pub_wahlen_dv_opt_vote: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, direct_vote_position=%s)', c.release_id, c.ars, c.direct_vote_position), ', ' ORDER BY c.release_id, c.ars, c.direct_vote_position)
+            INTO bad FROM published.wahlen_direct_vote_result c LEFT JOIN published.wahlen_direct_vote p ON p.release_id = c.release_id AND p.ars = c.ars AND p.position = c.direct_vote_position
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.direct_vote_position IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_direct_vote_result violates fk_pub_wahlen_dv_res_vote: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, direct_vote_position=%s, result_position=%s)', c.release_id, c.ars, c.direct_vote_position, c.result_position), ', ' ORDER BY c.release_id, c.ars, c.direct_vote_position, c.result_position)
+            INTO bad FROM published.wahlen_direct_vote_count c LEFT JOIN published.wahlen_direct_vote_result p ON p.release_id = c.release_id AND p.ars = c.ars AND p.direct_vote_position = c.direct_vote_position AND p.result_position = c.result_position
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.direct_vote_position IS NOT NULL AND c.result_position IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_direct_vote_count violates fk_pub_wahlen_dv_cnt_res: %.', bad;
+            END IF;
+            SELECT string_agg(format('(release_id=%s, ars=%s, direct_vote_position=%s, option_position=%s)', c.release_id, c.ars, c.direct_vote_position, c.option_position), ', ' ORDER BY c.release_id, c.ars, c.direct_vote_position, c.option_position)
+            INTO bad FROM published.wahlen_direct_vote_count c LEFT JOIN published.wahlen_direct_vote_option p ON p.release_id = c.release_id AND p.ars = c.ars AND p.direct_vote_position = c.direct_vote_position AND p.option_position = c.option_position
+            WHERE c.release_id IS NOT NULL AND c.ars IS NOT NULL AND c.direct_vote_position IS NOT NULL AND c.option_position IS NOT NULL AND p.release_id IS NULL;
+            IF bad IS NOT NULL THEN
+                RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_direct_vote_count violates fk_pub_wahlen_dv_cnt_opt: %.', bad;
             END IF;
         END
         $$
@@ -768,27 +905,6 @@ _ALLOWED_UPGRADE_DO_BLOCKS = frozenset(
             WHERE p.is_local IS FALSE AND pred.is_local IS NULL;
             IF bad IS NOT NULL THEN
                 RAISE EXCEPTION 'Cannot upgrade migration 0049: nationwide wahlen.party rows continue a local party: %.', bad;
-            END IF;
-
-            WITH RECURSIVE party_owners AS (
-                SELECT DISTINCT o.party_key AS key, o.municipality_id AS owner_area_id
-                FROM wahlen.option o
-                JOIN wahlen.party p ON p.key = o.party_key
-                WHERE p.is_local IS NULL
-                UNION
-                SELECT p.successor_of AS key, po.owner_area_id
-                FROM party_owners po
-                JOIN wahlen.party p ON p.key = po.key
-                JOIN wahlen.party pred ON pred.key = p.successor_of
-                WHERE pred.is_local IS NULL
-            )
-            SELECT string_agg(format('(key=%L, name=%L)', p.key, p.name), ', ' ORDER BY p.key)
-            INTO bad
-            FROM wahlen.party p
-            WHERE p.is_local IS NULL
-              AND NOT EXISTS (SELECT 1 FROM party_owners po WHERE po.key = p.key);
-            IF bad IS NOT NULL THEN
-                RAISE EXCEPTION 'Cannot upgrade migration 0049: local wahlen.party rows have no election to determine owner_area_id: %.', bad;
             END IF;
         END
         $$

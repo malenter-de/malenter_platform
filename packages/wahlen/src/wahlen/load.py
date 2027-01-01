@@ -137,15 +137,7 @@ def load_election_input(
             "file_bytes": file_bytes,
             "fetched_at": fetched_dt,
         }
-        document_id = ensure_document(
-            cur, **doc_kwargs, update_official_url=True, validate_sha256=True
-        )
-        # ensure_document checks update_official_url and update_title in separate branches.
-        ensure_document(cur, **doc_kwargs, update_title=True)
-        cur.execute(
-            "UPDATE core.document SET fetched_at = %s WHERE id = %s",
-            (fetched_dt, document_id),
-        )
+        document_id = ensure_document(cur, **doc_kwargs, validate_sha256=True)
 
         # Compute option party mapping & coverage before creating/updating election.
         state_prefix = cfg.area.ars.strip()[:2] or None
@@ -203,7 +195,8 @@ def load_election_input(
         current_same = cur.execute(
             """
             SELECT l.id, l.version, l.reader, l.document_id, d.sha256,
-                   l.channel, l.licence, l.role, l.reference_error
+                   l.channel, l.licence, l.role, l.reference_error,
+                   l.source_id, l.source_title, l.official_url, l.fetched_at
             FROM wahlen.load l
             JOIN core.document d ON d.id = l.document_id
             WHERE l.election_id = %s AND l.source_key = %s AND l.is_current
@@ -273,10 +266,28 @@ def load_election_input(
                 source_decl.meta.channel,
                 source_decl.meta.licence,
                 election_input.reference_error,
+                publisher_source.id,
+                source_decl.meta.title,
+                source_decl.meta.official_url,
+                fetched_dt,
             )
-            if (str(current_same[5]), current_same[6], current_same[8]) != new_meta:
+            stored_meta = (
+                str(current_same[5]),
+                current_same[6],
+                current_same[8],
+                str(current_same[9]),
+                str(current_same[10]),
+                str(current_same[11]),
+                current_same[12],
+            )
+            if stored_meta != new_meta:
                 cur.execute(
-                    "UPDATE wahlen.load SET channel = %s, licence = %s, reference_error = %s WHERE id = %s",
+                    """
+                    UPDATE wahlen.load
+                    SET channel = %s, licence = %s, reference_error = %s,
+                        source_id = %s, source_title = %s, official_url = %s, fetched_at = %s
+                    WHERE id = %s
+                    """,
                     (*new_meta, existing_load_id),
                 )
             if role != "reference":
@@ -362,14 +373,19 @@ def load_election_input(
         load_row = cur.execute(
             """
             INSERT INTO wahlen.load (
-                election_id, municipality_id, document_id, source_key, version, reader,
+                election_id, municipality_id, source_id, source_title, official_url, fetched_at,
+                document_id, source_key, version, reader,
                 role, result_status, channel, licence, reference_error, is_current
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true)
             RETURNING id
             """,
             (
                 election_id,
                 muni_id,
+                publisher_source.id,
+                source_decl.meta.title,
+                source_decl.meta.official_url,
+                fetched_dt,
                 document_id,
                 source_key,
                 next_version,

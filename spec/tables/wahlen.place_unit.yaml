@@ -4,19 +4,20 @@ description: >-
   compared with the election before.
 primary_key: [place_id, unit_id]
 unique: [[unit_id]]
+foreign_keys:
+  - columns: [place_id, municipality_id]
+    references: wahlen.place
+    ref_columns: [id, municipality_id]
+  - columns: [unit_id, municipality_id]
+    references: wahlen.unit
+    ref_columns: [id, municipality_id]
 columns:
-  - name: municipality_id
-    type: integer
-    description: The municipality shared by `place_id` and `unit_id`.
-    references: core.area.id
   - name: place_id
     type: integer
     description: The place.
-    references: wahlen.place.id
   - name: unit_id
     type: integer
     description: A polling district counted for it. Postal units have no place.
-    references: wahlen.unit.id
   - name: comparable
     type: boolean
     description: >-
@@ -38,3 +39,6 @@ columns:
   - name: evidence_en
     type: text
     description: What the assignment rests on in English.
+  - name: municipality_id
+    type: integer
+    description: The municipality shared by `place_id` and `unit_id`.

@@ -5,7 +5,31 @@ description: >-
   voter groups from the instance.
 primary_key: [id]
 unique: [[owner_area_id, key], [id, is_local], [id, owner_area_id]]
+foreign_keys:
+  - columns: [successor_of_id, successor_is_local]
+    references: wahlen.party
+    ref_columns: [id, is_local]
+  - columns: [successor_of_id, successor_owner_area_id]
+    references: wahlen.party
+    ref_columns: [id, owner_area_id]
 columns:
+  - name: key
+    type: text
+    description: "Stable key, `gruene`, `freie-waehler-malente`."
+  - name: name
+    type: text
+    description: The name in use today, or the last one.
+  - name: short_name
+    type: text
+    description: The short name in use today, or the last one.
+  - name: kind
+    type: text
+    description: What it is.
+    codes: [party, voter_group]
+  - name: evidence
+    type: text
+    description: >-
+      Why several printed names are one identity, or that there was only one.
   - name: id
     type: serial
     description: "Key of the row, written by the database."
@@ -21,19 +45,6 @@ columns:
     description: >-
       True for an instance-owned local identity (`owner_area_id` set); false
       for a nationwide identity (`owner_area_id` null).
-  - name: key
-    type: text
-    description: "Stable key, `gruene`, `freie-waehler-malente`."
-  - name: name
-    type: text
-    description: The name in use today, or the last one.
-  - name: short_name
-    type: text
-    description: The short name in use today, or the last one.
-  - name: kind
-    type: text
-    description: What it is.
-    codes: [party, voter_group]
   - name: successor_of_id
     type: integer
     nullable: true
@@ -42,7 +53,6 @@ columns:
       identity may continue a nationwide one or another local one of the same
       municipality, never a stranger, and a nationwide identity never continues
       a local one.
-    references: wahlen.party.id
   - name: successor_is_local
     type: boolean
     nullable: true
@@ -57,7 +67,3 @@ columns:
       `owner_area_id` for local predecessors, null for nationwide predecessors
       or when `successor_of_id` is null).
     references: core.area.id
-  - name: evidence
-    type: text
-    description: >-
-      Why several printed names are one identity, or that there was only one.

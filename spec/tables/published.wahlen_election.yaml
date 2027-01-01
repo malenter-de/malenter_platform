@@ -3,6 +3,10 @@ description: >-
   One released election or direct vote for a municipality, with coverage,
   result status, comparison predecessor and primary source reference.
 primary_key: [release_id, ars, slug]
+foreign_keys:
+  - columns: [release_id, ars, runs_after_slug]
+    references: published.wahlen_election
+    ref_columns: [release_id, ars, slug]
 columns:
   - name: release_id
     type: integer

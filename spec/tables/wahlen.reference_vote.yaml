@@ -3,6 +3,10 @@ description: >-
   Raw aggregated option votes per contest and counting basis for one loaded
   reference area (before alliance combining).
 primary_key: [reference_load_id, contest_kind, contest_position, basis, option_position]
+foreign_keys:
+  - columns: [reference_load_id, contest_kind, contest_position, basis]
+    references: wahlen.reference_turnout
+    ref_columns: [reference_load_id, contest_kind, contest_position, basis]
 columns:
   - name: reference_load_id
     type: integer

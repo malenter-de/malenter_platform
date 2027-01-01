@@ -140,17 +140,6 @@ BEGIN
     IF bad IS NOT NULL THEN
         RAISE EXCEPTION 'Cannot upgrade migration 0049: wahlen.reference_vote rows lack a matching wahlen.reference_turnout row: %.', bad;
     END IF;
-
-    SELECT string_agg(
-        format('(release_id=%s, ars=%L, election_slug=%L, unit_key=%L, contest_kind=%L, contest_position=%s, option_position=%s)',
-               release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position),
-        ', ' ORDER BY release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position
-    ) INTO bad
-    FROM published.wahlen_vote
-    WHERE votes IS NULL AND printed_share IS NULL;
-    IF bad IS NOT NULL THEN
-        RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_vote rows have neither votes nor printed_share: %.', bad;
-    END IF;
 END
 $$
 """
@@ -167,27 +156,6 @@ BEGIN
     WHERE p.is_local IS FALSE AND pred.is_local IS NULL;
     IF bad IS NOT NULL THEN
         RAISE EXCEPTION 'Cannot upgrade migration 0049: nationwide wahlen.party rows continue a local party: %.', bad;
-    END IF;
-
-    WITH RECURSIVE party_owners AS (
-        SELECT DISTINCT o.party_key AS key, o.municipality_id AS owner_area_id
-        FROM wahlen.option o
-        JOIN wahlen.party p ON p.key = o.party_key
-        WHERE p.is_local IS NULL
-        UNION
-        SELECT p.successor_of AS key, po.owner_area_id
-        FROM party_owners po
-        JOIN wahlen.party p ON p.key = po.key
-        JOIN wahlen.party pred ON pred.key = p.successor_of
-        WHERE pred.is_local IS NULL
-    )
-    SELECT string_agg(format('(key=%L, name=%L)', p.key, p.name), ', ' ORDER BY p.key)
-    INTO bad
-    FROM wahlen.party p
-    WHERE p.is_local IS NULL
-      AND NOT EXISTS (SELECT 1 FROM party_owners po WHERE po.key = p.key);
-    IF bad IS NOT NULL THEN
-        RAISE EXCEPTION 'Cannot upgrade migration 0049: local wahlen.party rows have no election to determine owner_area_id: %.', bad;
     END IF;
 END
 $$
@@ -246,17 +214,66 @@ _PUBLISHED_CONSTRAINTS: tuple[tuple[str, str, str], ...] = tuple(
     for tbl, name, defn in (line.split(" :: ", 2),)
 )
 
+
+def _build_preflight_published_do() -> str:
+    checks: list[str] = [
+        """    SELECT string_agg(format('(release_id=%s, ars=%L, slug=%L)', release_id, ars, slug), ', ' ORDER BY release_id, ars, slug)
+    INTO bad FROM published.wahlen_election WHERE runs_after_slug = slug;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_election violates ck_pub_wahlen_election_runs_after_not_self: %.', bad;
+    END IF;""",
+        """    SELECT string_agg(format('(release_id=%s, ars=%L, election_slug=%L, unit_key=%L, contest_kind=%L, contest_position=%s, option_position=%s)',
+           release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position), ', '
+           ORDER BY release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position)
+    INTO bad FROM published.wahlen_vote WHERE votes IS NULL AND printed_share IS NULL;
+    IF bad IS NOT NULL THEN
+        RAISE EXCEPTION 'Cannot upgrade migration 0049: published.wahlen_vote rows have neither votes nor printed_share: %.', bad;
+    END IF;""",
+    ]
+    for tbl, name, defn in _PUBLISHED_CONSTRAINTS:
+        if not defn.startswith("FOREIGN KEY"):
+            continue
+        lhs, rhs = defn.split(") REFERENCES ", 1)
+        lcols = [c.strip() for c in lhs.split("(", 1)[1].split(",")]
+        ptbl, ptail = rhs.split(" (", 1)
+        pcols = [c.strip() for c in ptail.split(")", 1)[0].split(",")]
+        fmt = ", ".join(f"{c}=%s" for c in lcols)
+        args = ", ".join(f"c.{c}" for c in lcols)
+        on_cond = " AND ".join(f"p.{pc} = c.{lc}" for lc, pc in zip(lcols, pcols, strict=True))
+        not_null = " AND ".join(f"c.{lc} IS NOT NULL" for lc in lcols)
+        checks.append(
+            f"    SELECT string_agg(format('({fmt})', {args}), ', ' ORDER BY {args})\n"
+            f"    INTO bad FROM {tbl} c LEFT JOIN {ptbl} p ON {on_cond}\n"
+            f"    WHERE {not_null} AND p.{pcols[0]} IS NULL;\n"
+            f"    IF bad IS NOT NULL THEN\n"
+            f"        RAISE EXCEPTION 'Cannot upgrade migration 0049: {tbl} violates {name}: %.', bad;\n"
+            f"    END IF;"
+        )
+    return "DO $$\nDECLARE\n    bad text;\nBEGIN\n" + "\n".join(checks) + "\nEND\n$$"
+
+
+_PREFLIGHT_PUBLISHED_DO = _build_preflight_published_do()
+
 _UPGRADE_DDL: tuple[str, ...] = (
     "SET LOCAL ROLE malenter_owner",
     _PREFLIGHT_INTEGRITY_DO,
+    _PREFLIGHT_PUBLISHED_DO,
     # 1. wahlen.election: same-municipality predecessor FK
     "ALTER TABLE wahlen.election ADD CONSTRAINT uq_wahlen_election_id_area UNIQUE (id, area_id)",
     "ALTER TABLE wahlen.election DROP CONSTRAINT IF EXISTS election_runs_after_id_fkey",
     "ALTER TABLE wahlen.election ADD CONSTRAINT fk_wahlen_election_runs_after_same_area FOREIGN KEY (runs_after_id, area_id) REFERENCES wahlen.election (id, area_id)",
-    # 2. wahlen.load: carry municipality_id tied to election
+    # 2. wahlen.load: carry municipality_id and per-load source metadata (shared core.document stays immutable)
     "ALTER TABLE wahlen.load ADD COLUMN municipality_id integer",
-    "UPDATE wahlen.load l SET municipality_id = e.area_id FROM wahlen.election e WHERE e.id = l.election_id",
+    "ALTER TABLE wahlen.load ADD COLUMN source_id text REFERENCES core.source (id)",
+    "ALTER TABLE wahlen.load ADD COLUMN source_title text",
+    "ALTER TABLE wahlen.load ADD COLUMN official_url text",
+    "ALTER TABLE wahlen.load ADD COLUMN fetched_at timestamptz",
+    "UPDATE wahlen.load l SET municipality_id = e.area_id, source_id = d.source_id, source_title = d.title, official_url = d.official_url, fetched_at = d.fetched_at FROM wahlen.election e, core.document d WHERE e.id = l.election_id AND d.id = l.document_id",
     "ALTER TABLE wahlen.load ALTER COLUMN municipality_id SET NOT NULL",
+    "ALTER TABLE wahlen.load ALTER COLUMN source_id SET NOT NULL",
+    "ALTER TABLE wahlen.load ALTER COLUMN source_title SET NOT NULL",
+    "ALTER TABLE wahlen.load ALTER COLUMN official_url SET NOT NULL",
+    "ALTER TABLE wahlen.load ALTER COLUMN fetched_at SET NOT NULL",
     "ALTER TABLE wahlen.load DROP CONSTRAINT IF EXISTS load_election_id_fkey",
     "ALTER TABLE wahlen.load ADD CONSTRAINT fk_wahlen_load_election_area FOREIGN KEY (election_id, municipality_id) REFERENCES wahlen.election (id, area_id)",
     "ALTER TABLE wahlen.load ADD CONSTRAINT uq_wahlen_load_id_municipality UNIQUE (id, municipality_id)",
@@ -343,6 +360,23 @@ _UPGRADE_DDL: tuple[str, ...] = (
         JOIN wahlen.party p ON p.key = po.key
         JOIN wahlen.party pred ON pred.key = p.successor_of
         WHERE pred.is_local IS NULL
+    )
+    DELETE FROM wahlen.party p
+    WHERE p.is_local IS NULL
+      AND NOT EXISTS (SELECT 1 FROM party_owners po WHERE po.key = p.key)
+    """,
+    """
+    WITH RECURSIVE party_owners AS (
+        SELECT DISTINCT o.party_key AS key, o.municipality_id AS owner_area_id
+        FROM wahlen.option o
+        JOIN wahlen.party p ON p.key = o.party_key
+        WHERE p.is_local IS NULL
+        UNION
+        SELECT p.successor_of AS key, po.owner_area_id
+        FROM party_owners po
+        JOIN wahlen.party p ON p.key = po.key
+        JOIN wahlen.party pred ON pred.key = p.successor_of
+        WHERE pred.is_local IS NULL
     ),
     first_owner AS (
         SELECT key, min(owner_area_id) AS owner_area_id FROM party_owners GROUP BY key
@@ -385,7 +419,7 @@ _UPGRADE_DDL: tuple[str, ...] = (
     "ALTER TABLE wahlen.party ADD CONSTRAINT uq_wahlen_party_id_owner UNIQUE (id, owner_area_id)",
     "ALTER TABLE wahlen.party ADD CONSTRAINT ck_wahlen_party_owner_local CHECK ((NOT is_local AND owner_area_id IS NULL) OR (is_local AND owner_area_id IS NOT NULL))",
     "ALTER TABLE wahlen.party ADD CONSTRAINT ck_wahlen_party_successor_not_self CHECK (successor_of_id IS NULL OR successor_of_id <> id)",
-    "ALTER TABLE wahlen.party ADD CONSTRAINT ck_wahlen_party_successor_scope CHECK ((successor_of_id IS NULL AND successor_is_local IS NULL AND successor_owner_area_id IS NULL) OR (successor_of_id IS NOT NULL AND successor_is_local IS NOT NULL AND ((NOT successor_is_local AND successor_owner_area_id IS NULL) OR (successor_is_local AND is_local AND successor_owner_area_id = owner_area_id))))",
+    "ALTER TABLE wahlen.party ADD CONSTRAINT ck_wahlen_party_successor_scope CHECK ((successor_of_id IS NULL AND successor_is_local IS NULL AND successor_owner_area_id IS NULL) OR (successor_of_id IS NOT NULL AND successor_is_local IS NOT NULL AND ((NOT successor_is_local AND successor_owner_area_id IS NULL) OR (successor_is_local AND is_local AND successor_owner_area_id IS NOT NULL AND successor_owner_area_id = owner_area_id))))",
     "ALTER TABLE wahlen.party ADD CONSTRAINT fk_wahlen_party_successor_local FOREIGN KEY (successor_of_id, successor_is_local) REFERENCES wahlen.party (id, is_local)",
     "ALTER TABLE wahlen.party ADD CONSTRAINT fk_wahlen_party_successor_owner FOREIGN KEY (successor_of_id, successor_owner_area_id) REFERENCES wahlen.party (id, owner_area_id)",
     # 12. wahlen.option: switch party_key to scoped (party_id, party_is_local, party_owner_area_id)
@@ -400,7 +434,7 @@ _UPGRADE_DDL: tuple[str, ...] = (
       AND (NOT pt.is_local OR pt.owner_area_id = o.municipality_id)
     """,
     "ALTER TABLE wahlen.option DROP COLUMN party_key",
-    "ALTER TABLE wahlen.option ADD CONSTRAINT ck_wahlen_option_party_scope CHECK ((party_id IS NULL AND party_is_local IS NULL AND party_owner_area_id IS NULL) OR (party_id IS NOT NULL AND party_is_local IS NOT NULL AND ((NOT party_is_local AND party_owner_area_id IS NULL) OR (party_is_local AND party_owner_area_id = municipality_id))))",
+    "ALTER TABLE wahlen.option ADD CONSTRAINT ck_wahlen_option_party_scope CHECK ((party_id IS NULL AND party_is_local IS NULL AND party_owner_area_id IS NULL) OR (party_id IS NOT NULL AND party_is_local IS NOT NULL AND ((NOT party_is_local AND party_owner_area_id IS NULL) OR (party_is_local AND party_owner_area_id IS NOT NULL AND party_owner_area_id = municipality_id))))",
     "ALTER TABLE wahlen.option ADD CONSTRAINT fk_wahlen_option_party_local FOREIGN KEY (party_id, party_is_local) REFERENCES wahlen.party (id, is_local)",
     "ALTER TABLE wahlen.option ADD CONSTRAINT fk_wahlen_option_party_owner FOREIGN KEY (party_id, party_owner_area_id) REFERENCES wahlen.party (id, owner_area_id)",
     # 13. published.wahlen_*: composite FKs and non-empty vote CHECK (zero column changes)
@@ -419,6 +453,10 @@ party.successor_of_id :: The identity it continues, where the predecessor is kep
 party.successor_is_local :: Scope flag mirroring the referenced predecessor's `is_local`; null when `successor_of_id` is null.
 party.successor_owner_area_id :: Owner area mirroring the referenced predecessor's `owner_area_id` (equals `owner_area_id` for local predecessors, null for nationwide predecessors or when `successor_of_id` is null).
 load.municipality_id :: The municipality (`wahlen.election.area_id`) the loaded election belongs to.
+load.source_id :: Publisher entry in `core.source` declared by this municipality for this load.
+load.source_title :: Document title declared by this municipality in `elections/sources.toml` for this load.
+load.official_url :: Official publisher URL declared by this municipality in `elections/sources.toml` for this load.
+load.fetched_at :: Retrieval timestamp declared by this municipality for this load (keeps shared `core.document` rows isolated across municipalities).
 contest.municipality_id :: The municipality (`wahlen.load.municipality_id`) this contest belongs to.
 option.load_id :: The reading (`wahlen.contest.load_id`) this option belongs to.
 option.municipality_id :: The municipality (`wahlen.contest.municipality_id`) this option belongs to.
@@ -524,6 +562,10 @@ DOWNGRADE_STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE wahlen.contest ADD CONSTRAINT contest_load_id_fkey FOREIGN KEY (load_id) REFERENCES wahlen.load (id)",
     "ALTER TABLE wahlen.load DROP CONSTRAINT IF EXISTS uq_wahlen_load_id_municipality",
     "ALTER TABLE wahlen.load DROP CONSTRAINT IF EXISTS fk_wahlen_load_election_area",
+    "ALTER TABLE wahlen.load DROP COLUMN fetched_at",
+    "ALTER TABLE wahlen.load DROP COLUMN official_url",
+    "ALTER TABLE wahlen.load DROP COLUMN source_title",
+    "ALTER TABLE wahlen.load DROP COLUMN source_id",
     "ALTER TABLE wahlen.load DROP COLUMN municipality_id",
     "ALTER TABLE wahlen.load ADD CONSTRAINT load_election_id_fkey FOREIGN KEY (election_id) REFERENCES wahlen.election (id)",
     "ALTER TABLE wahlen.election DROP CONSTRAINT IF EXISTS fk_wahlen_election_runs_after_same_area",

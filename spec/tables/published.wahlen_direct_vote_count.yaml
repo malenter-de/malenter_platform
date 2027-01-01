@@ -3,6 +3,13 @@ description: >-
   Printed vote count per ballot option inside one counted area result of a
   direct vote.
 primary_key: [release_id, ars, direct_vote_position, result_position, option_position]
+foreign_keys:
+  - columns: [release_id, ars, direct_vote_position, option_position]
+    references: published.wahlen_direct_vote_option
+    ref_columns: [release_id, ars, direct_vote_position, option_position]
+  - columns: [release_id, ars, direct_vote_position, result_position]
+    references: published.wahlen_direct_vote_result
+    ref_columns: [release_id, ars, direct_vote_position, result_position]
 columns:
   - name: release_id
     type: integer

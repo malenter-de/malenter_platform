@@ -3,19 +3,20 @@ description: >-
   Who was entitled and who voted, per unit and contest. What the source does
   not print is null, never 0 and never worked out.
 primary_key: [unit_id, contest_id]
+foreign_keys:
+  - columns: [contest_id, load_id]
+    references: wahlen.contest
+    ref_columns: [id, load_id]
+  - columns: [unit_id, load_id]
+    references: wahlen.unit
+    ref_columns: [id, load_id]
 columns:
-  - name: load_id
-    type: integer
-    description: The reading shared by `unit_id` and `contest_id`.
-    references: wahlen.load.id
   - name: unit_id
     type: integer
     description: The unit.
-    references: wahlen.unit.id
   - name: contest_id
     type: integer
     description: The contest; the invalid ballots differ between them.
-    references: wahlen.contest.id
   - name: entitled
     type: integer
     nullable: true
@@ -73,3 +74,6 @@ columns:
     nullable: true
     description: "Valid ballots or votes (D)."
     unit: vote
+  - name: load_id
+    type: integer
+    description: The reading shared by `unit_id` and `contest_id`.

@@ -68,6 +68,9 @@ def build_municipality_fixture(
     prev_local_name: str,
     prev_local_short: str,
     vote_offset: int,
+    federal_sha256: str | None = None,
+    federal_retrieved_on: date = RETRIEVED,
+    federal_url: str | None = None,
 ) -> MunicipalityFixture:
     """Write a minimal valid instance and matching federal + council inputs."""
     inst_dir = root / f"inst_{tag}"
@@ -77,7 +80,8 @@ def build_municipality_fixture(
     pub_id = f"wahlen_{tag}"
     fed_sid = f"{tag}-btw-2025"
     grw_sid = f"{tag}-grw-2021"
-    fed_sha = _sha(f"{tag}-btw-2025")
+    fed_sha = federal_sha256 or _sha(f"{tag}-btw-2025")
+    fed_url = federal_url or f"https://example.invalid/{tag}/btw25.zip"
     grw_sha = _sha(f"{tag}-grw-2021")
 
     (inst_dir / "instance.toml").write_text(
@@ -123,8 +127,8 @@ def build_municipality_fixture(
         f'[[election.source]]\nid = "{fed_sid}"\narchive = "{tag}"\nformat = "federal_zip"\n'
         f'file = "btw25_{tag}.zip"\npublisher = "Wahlamt {name}"\n'
         f'title = "Bundestagswahl 2025 {name}"\n'
-        f'official_url = "https://example.invalid/{tag}/btw25.zip"\n'
-        f'sha256 = "{fed_sha}"\nretrieved_on = 2026-12-25\n'
+        f'official_url = "{fed_url}"\n'
+        f'sha256 = "{fed_sha}"\nretrieved_on = {federal_retrieved_on.isoformat()}\n'
         'licence = "DL-DE-BY-2.0"\nchannel = "official"\nrole = "primary"\n\n'
         '[[election]]\nslug = "gemeinderatswahl-2021"\nkind = "municipal_council"\n'
         "date = 2021-09-12\nround = 1\n"
@@ -145,9 +149,9 @@ def build_municipality_fixture(
         id=fed_sid,
         publisher=f"Wahlamt {name}",
         title=f"Bundestagswahl 2025 {name}",
-        official_url=f"https://example.invalid/{tag}/btw25.zip",
+        official_url=fed_url,
         sha256=fed_sha,
-        retrieved_on=RETRIEVED,
+        retrieved_on=federal_retrieved_on,
         licence="DL-DE-BY-2.0",
         channel="official",
         role="primary",
@@ -305,7 +309,7 @@ def load_municipality(
         filename=f"btw25_{muni.ars}.zip",
         sha256=decl_by_id[muni.federal_source_id].meta.sha256,
         file_bytes=2048,
-        fetched_at="2026-12-25",
+        fetched_at=decl_by_id[muni.federal_source_id].meta.retrieved_on.isoformat(),
     )
     r_grw = load_election_input(
         conn,

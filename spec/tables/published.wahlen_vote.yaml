@@ -4,6 +4,13 @@ description: >-
   election. An option that did not stand in a unit has no row; one that stood
   and got nothing has 0.
 primary_key: [release_id, ars, election_slug, unit_key, contest_kind, contest_position, option_position]
+foreign_keys:
+  - columns: [release_id, ars, election_slug, contest_kind, contest_position, option_position]
+    references: published.wahlen_option
+    ref_columns: [release_id, ars, election_slug, contest_kind, contest_position, option_position]
+  - columns: [release_id, ars, election_slug, unit_key]
+    references: published.wahlen_unit
+    ref_columns: [release_id, ars, election_slug, unit_key]
 columns:
   - name: release_id
     type: integer

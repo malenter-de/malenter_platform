@@ -4,6 +4,10 @@ description: >-
   (`ElectionDetail.notes[]`), covering scope, statutory rules, contest
   continuations and source or comparability caveats.
 primary_key: [release_id, ars, election_slug, position]
+foreign_keys:
+  - columns: [release_id, ars, election_slug]
+    references: published.wahlen_election
+    ref_columns: [release_id, ars, slug]
 columns:
   - name: release_id
     type: integer

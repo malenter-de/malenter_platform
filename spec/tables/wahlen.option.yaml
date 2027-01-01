@@ -2,6 +2,16 @@ table: wahlen.option
 description: What could be marked in a contest - a list, a candidate, yes or no.
 primary_key: [id]
 unique: [[contest_id, position], [id, load_id]]
+foreign_keys:
+  - columns: [contest_id, load_id, municipality_id]
+    references: wahlen.contest
+    ref_columns: [id, load_id, municipality_id]
+  - columns: [party_id, party_is_local]
+    references: wahlen.party
+    ref_columns: [id, is_local]
+  - columns: [party_id, party_owner_area_id]
+    references: wahlen.party
+    ref_columns: [id, owner_area_id]
 columns:
   - name: id
     type: serial
@@ -9,15 +19,6 @@ columns:
   - name: contest_id
     type: integer
     description: The contest.
-    references: wahlen.contest.id
-  - name: load_id
-    type: integer
-    description: The reading (`wahlen.contest.load_id`) this option belongs to.
-    references: wahlen.load.id
-  - name: municipality_id
-    type: integer
-    description: The municipality (`wahlen.contest.municipality_id`) this option belongs to.
-    references: core.area.id
   - name: position
     type: smallint
     description: Its place on the ballot, or in the file where the ballot is unknown.
@@ -37,6 +38,12 @@ columns:
   - name: source_column
     type: text
     description: Exact column heading or label as printed in the source file.
+  - name: load_id
+    type: integer
+    description: The reading (`wahlen.contest.load_id`) this option belongs to.
+  - name: municipality_id
+    type: integer
+    description: The municipality (`wahlen.contest.municipality_id`) this option belongs to.
   - name: party_id
     type: integer
     nullable: true
@@ -44,7 +51,6 @@ columns:
       The party or local voter-group row in `wahlen.party`; null for an
       independent candidate, an answer and a group. Every null is named in the
       check `options_mapped`.
-    references: wahlen.party.id
   - name: party_is_local
     type: boolean
     nullable: true

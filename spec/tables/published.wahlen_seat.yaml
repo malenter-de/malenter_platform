@@ -16,6 +16,13 @@ description: >-
   Official seat allocation per election, contest and option in a released
   election. Exists without votes where sources print seats only.
 primary_key: [release_id, ars, election_slug, contest_kind, contest_position, option_position]
+foreign_keys:
+  - columns: [release_id, ars, election_slug, contest_kind, contest_position, option_position]
+    references: published.wahlen_option
+    ref_columns: [release_id, ars, election_slug, contest_kind, contest_position, option_position]
+  - columns: [release_id, ars, election_slug, unit_key]
+    references: published.wahlen_unit
+    ref_columns: [release_id, ars, election_slug, unit_key]
 columns:
   - name: release_id
     type: integer

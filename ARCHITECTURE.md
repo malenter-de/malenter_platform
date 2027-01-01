@@ -165,10 +165,12 @@ What makes both possible:
   application keeps instance-declared local identities beside shared ones
   (such as local voter groups in `wahlen.party`, alongside nationwide
   parties whose `owner_area_id` is null, following `core.organisation`),
-  `owner_area_id` scopes the local identity to its municipality and
-  composite foreign keys keep every load's elections, units, contests,
-  options, turnout, votes, seats and places bound to one load and one
-  municipality.
+  `owner_area_id` scopes the local identity to its municipality,
+  composite foreign keys and `CHECK` constraints keep every load's
+  elections, units, contests, options (including their party), turnout,
+  votes, seats and places bound to one load and one municipality, and
+  `wahlen.load` keeps each municipality's declared source reference,
+  title, URL and retrieval date beside the shared `core.document` row.
 - **Packages are named after what they do** (`budget_pdf`, `oparl`),
   not after the place, so that one that is useful elsewhere can later
   be published on its own.

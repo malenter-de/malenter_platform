@@ -137,7 +137,6 @@ def test_migration_0049_scopes_parties_and_enforces_composite_fks(
         "wahlen.place_unit holds a unit of another municipality",
         "wahlen.reference_vote rows lack a matching wahlen.reference_turnout row",
         "nationwide wahlen.party rows continue a local party",
-        "local wahlen.party rows have no election to determine owner_area_id",
     ):
         assert guard_text in up_sql, f"Missing pre-flight error message {guard_text!r}"
 
@@ -324,9 +323,7 @@ def _replay_wahlen_migrations_schema() -> dict[str, dict[str, Any]]:
                 fks: dict[str, tuple[tuple[str, ...], str, tuple[str, ...]]] = {}
                 for item in _split_top_level(m_create.group(2)):
                     up = item.upper()
-                    if up.startswith(
-                        ("PRIMARY KEY", "UNIQUE", "CHECK", "CONSTRAINT", "FOREIGN KEY")
-                    ):
+                    if re.match(r"^(PRIMARY KEY|UNIQUE|CHECK|CONSTRAINT|FOREIGN KEY)\b", up):
                         m_fk = re.search(
                             r"(?:CONSTRAINT\s+(\w+)\s+)?FOREIGN KEY\s*\(([^)]+)\)\s*REFERENCES\s+(\w+\.\w+)\s*\(([^)]+)\)",
                             item,

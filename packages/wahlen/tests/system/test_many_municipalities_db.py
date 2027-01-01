@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +39,10 @@ _TWO = _load_helper("_db_two_municipalities_fixture", "two_municipalities_fixtur
 
 
 def _build_pair(tmp_path: Path) -> tuple[Any, Any]:
+    # Share the exact same federal results file sha256 + URL across both municipalities
+    # while keeping distinct retrieval dates, titles, publishers and local voter groups.
+    shared_fed_sha = "f" * 64
+    shared_fed_url = "https://example.invalid/shared/btw25.zip"
     muni_a = _TWO.build_municipality_fixture(
         tmp_path,
         tag="a",
@@ -51,6 +55,9 @@ def _build_pair(tmp_path: Path) -> tuple[Any, Any]:
         prev_local_name="Bürgerliste Musterhausen Alt",
         prev_local_short="BLMA",
         vote_offset=10,
+        federal_sha256=shared_fed_sha,
+        federal_retrieved_on=date(2026, 12, 20),
+        federal_url=shared_fed_url,
     )
     muni_b = _TWO.build_municipality_fixture(
         tmp_path,
@@ -64,6 +71,9 @@ def _build_pair(tmp_path: Path) -> tuple[Any, Any]:
         prev_local_name="Bürgerliste Anderstadt Alt",
         prev_local_short="BLAA",
         vote_offset=25,
+        federal_sha256=shared_fed_sha,
+        federal_retrieved_on=date(2026, 12, 25),
+        federal_url=shared_fed_url,
     )
     return muni_a, muni_b
 

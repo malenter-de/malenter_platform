@@ -3,6 +3,10 @@ description: >-
   Outcome of one data, mapping or cross-source check recorded on a released
   election reading. Any accepted failed check carries its stated reason.
 primary_key: [release_id, ars, election_slug, source_id, name]
+foreign_keys:
+  - columns: [release_id, ars, election_slug, source_id]
+    references: published.wahlen_source
+    ref_columns: [release_id, ars, election_slug, source_id]
 columns:
   - name: release_id
     type: integer

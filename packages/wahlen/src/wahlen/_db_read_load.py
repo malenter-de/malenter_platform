@@ -64,11 +64,11 @@ def read_single_load(
     load_row = cur.execute(
         """
         SELECT l.source_key, l.role, l.result_status, l.channel, l.licence,
-               s.publisher, d.title, d.official_url, d.sha256, d.fetched_at,
+               s.publisher, l.source_title, l.official_url, d.sha256, l.fetched_at,
                l.reference_error
         FROM wahlen.load l
         JOIN core.document d ON d.id = l.document_id
-        JOIN core.source s ON s.id = d.source_id
+        JOIN core.source s ON s.id = l.source_id
         WHERE l.id = %s
         """,
         (load_id,),
