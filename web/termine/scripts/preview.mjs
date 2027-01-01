@@ -6,11 +6,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import http from "node:http";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { MIME_TYPES } from "web-shared/testing/chrome";
+import { startStaticServer } from "web-shared/scripts/static-server";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -53,79 +52,27 @@ export function buildPreviewSite(apiDir, outDir = path.join(pkgRoot, ".astro/pre
 
 /** Serve `distDir` and `/api/v1/*.json` from `apiDir` on loopback 127.0.0.1 only, falling back to a free port if busy. */
 export async function startPreviewServer(distDir, apiDir, port = DEFAULT_PREVIEW_PORT) {
-	const resolvedRoot = path.resolve(distDir);
 	const resolvedApi = path.resolve(apiDir);
-
-	const server = http.createServer(async (req, res) => {
-		try {
-			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-			const pathname = decodeURIComponent(urlObj.pathname);
-
+	const srv = await startStaticServer(distDir, {
+		port,
+		fallbackToEphemeralPort: port !== 0,
+		async onRequest(_req, res, { pathname }) {
 			const apiFile = API_FILES.get(pathname);
-			if (apiFile) {
-				const content = await readFile(path.join(resolvedApi, apiFile));
-				res.writeHead(200, {
-					"content-type": "application/json; charset=utf-8",
-					"cache-control": "no-cache",
-				});
-				res.end(content);
-				return;
-			}
-
-			const cleanRel = pathname.replace(/^\/+/, "");
-			const targetRel = !cleanRel || cleanRel.endsWith("/") ? `${cleanRel}index.html` : cleanRel;
-			const targetFile = path.resolve(resolvedRoot, targetRel);
-			if (targetFile !== resolvedRoot && !targetFile.startsWith(`${resolvedRoot}${path.sep}`)) {
-				res.writeHead(403).end();
-				return;
-			}
-			const body = await readFile(targetFile);
-			const contentType = MIME_TYPES[path.extname(targetFile).toLowerCase()] ?? "application/octet-stream";
-			res.writeHead(200, { "content-type": contentType });
-			res.end(body);
-		} catch {
-			try {
-				const fallback404 = await readFile(path.join(resolvedRoot, "404.html"));
-				res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
-				res.end(fallback404);
-			} catch {
-				res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }).end("Not found");
-			}
-		}
+			if (!apiFile) return false;
+			const content = await readFile(path.join(resolvedApi, apiFile));
+			res.writeHead(200, {
+				"content-type": "application/json; charset=utf-8",
+				"cache-control": "no-cache",
+			});
+			res.end(content);
+			return true;
+		},
 	});
-
-	const listenOn = (candidatePort) =>
-		new Promise((resolve, reject) => {
-			const onError = (err) => {
-				server.off("listening", onListening);
-				reject(err);
-			};
-			const onListening = () => {
-				server.off("error", onError);
-				resolve(undefined);
-			};
-			server.once("error", onError);
-			server.once("listening", onListening);
-			server.listen(candidatePort, "127.0.0.1");
-		});
-
-	try {
-		await listenOn(port);
-	} catch (err) {
-		if (port !== 0 && err && typeof err === "object" && "code" in err && err.code === "EADDRINUSE") {
-			await listenOn(0);
-		} else {
-			throw err;
-		}
-	}
-
-	const addr = server.address();
-	const actualPort = typeof addr === "object" && addr ? addr.port : port;
 	return {
-		host: "127.0.0.1",
-		port: actualPort,
-		url: `http://127.0.0.1:${actualPort}/`,
-		close: () => new Promise((resolve) => server.close(resolve)),
+		host: srv.host,
+		port: srv.port,
+		url: `${srv.origin}/`,
+		close: srv.close,
 	};
 }
 

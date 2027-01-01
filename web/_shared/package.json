@@ -39,6 +39,10 @@
 			"types": "./scripts/deploy-sync.d.ts",
 			"default": "./scripts/deploy-sync.mjs"
 		},
+		"./scripts/static-server": {
+			"types": "./scripts/static-server.d.ts",
+			"default": "./scripts/static-server.mjs"
+		},
 		"./testing/timeout": {
 			"types": "./testing/timeout.d.ts",
 			"default": "./testing/timeout.mjs"

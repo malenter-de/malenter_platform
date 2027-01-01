@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES, withoutScript } from "web-shared/testing/chrome";
+import { MIME_TYPES } from "web-shared/scripts/static-server";
+import { findHeadlessChrome, launchCdpBrowser, withoutScript } from "web-shared/testing/chrome";
 import {
 	evaluateHtaccessHeaders,
 	parseLatestRewritesFromHtaccess,

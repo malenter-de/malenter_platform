@@ -2,8 +2,9 @@
 // CDP Chromium helper re-exported from web-shared.
 
 import { readFile } from "node:fs/promises";
+import { MIME_TYPES, startStaticServer } from "web-shared/scripts/static-server";
 import { loadAxeCoreSource } from "web-shared/testing/axe";
-import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES, startStaticServer } from "web-shared/testing/chrome";
+import { findHeadlessChrome, launchCdpBrowser } from "web-shared/testing/chrome";
 
 export { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, MIME_TYPES };
 

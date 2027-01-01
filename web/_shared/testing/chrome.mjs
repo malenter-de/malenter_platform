@@ -1,32 +1,11 @@
-// Shared headless Chromium locator, static dist server, and lightweight CDP
-// driver for browser layout/interaction tests across portals.
+// Shared headless Chromium locator and lightweight CDP driver for browser
+// layout/interaction tests across portals.
 // Uses Node's built-in WebSocket (no Playwright dependency); returns null when
 // no Chromium binary is installed so callers can skip with a clear message.
 
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import http from "node:http";
-import path from "node:path";
 import { announceChromeOnce, resolveHeadlessChrome } from "./_chrome-internal.mjs";
 import { patience } from "./timeout.mjs";
-
-export const MIME_TYPES = {
-	".html": "text/html; charset=utf-8",
-	".css": "text/css; charset=utf-8",
-	".js": "text/javascript; charset=utf-8",
-	".mjs": "text/javascript; charset=utf-8",
-	".svg": "image/svg+xml",
-	".png": "image/png",
-	".json": "application/json; charset=utf-8",
-	".txt": "text/plain; charset=utf-8",
-	".csv": "text/csv; charset=utf-8",
-	".yaml": "application/yaml; charset=utf-8",
-	".yml": "application/yaml; charset=utf-8",
-	".xml": "application/xml; charset=utf-8",
-	".ics": "text/calendar; charset=utf-8",
-	".parquet": "application/vnd.apache.parquet",
-	".woff2": "font/woff2",
-};
 
 let cachedChromeBin;
 
@@ -39,57 +18,6 @@ export function findHeadlessChrome() {
 		announceChromeOnce(cachedChromeBin);
 	}
 	return cachedChromeBin;
-}
-
-/**
- * Serve a built static `distDir` on 127.0.0.1 with an ephemeral port.
- * Missing paths serve `404.html` with HTTP 404 when present.
- * Optional `onRequest(req, res, { pathname, urlObj })` may handle custom routes
- * and return `true` when it has ended the response.
- */
-export async function startStaticServer(distDir, { mimeTypes = MIME_TYPES, onRequest } = {}) {
-	const resolvedRoot = path.resolve(distDir);
-	const server = http.createServer(async (req, res) => {
-		try {
-			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-			const pathname = decodeURIComponent(urlObj.pathname);
-			if (typeof onRequest === "function") {
-				const handled = await onRequest(req, res, { pathname, urlObj });
-				if (handled) return;
-			}
-			let rel = pathname.replace(/^\/+/, "");
-			if (rel === "" || rel.endsWith("/")) rel += "index.html";
-			const filePath = path.resolve(resolvedRoot, rel);
-			if (!filePath.startsWith(resolvedRoot + path.sep) && filePath !== resolvedRoot) {
-				res.writeHead(403).end();
-				return;
-			}
-			const ext = path.extname(filePath).toLowerCase();
-			const content = await readFile(filePath);
-			res.writeHead(200, { "content-type": mimeTypes[ext] ?? "application/octet-stream" });
-			res.end(content);
-		} catch {
-			try {
-				const fallback = await readFile(path.join(resolvedRoot, "404.html"));
-				res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
-				res.end(fallback);
-			} catch {
-				res.writeHead(404).end();
-			}
-		}
-	});
-	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const addr = server.address();
-	const port = typeof addr === "object" && addr ? addr.port : 0;
-	return {
-		port,
-		origin: `http://127.0.0.1:${port}`,
-		close: () =>
-			new Promise((resolve) => {
-				server.closeAllConnections?.();
-				server.close(resolve);
-			}),
-	};
 }
 
 /**

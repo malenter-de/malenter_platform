@@ -1,11 +1,11 @@
 // Headless Chromium CDP driver, axe-core loader and lightweight static server
 // for web/wahlen browser tests (delegating to web-shared).
 
+import { startStaticServer } from "web-shared/scripts/static-server";
 import { loadAxeCoreSource } from "web-shared/testing/axe";
 import {
 	findHeadlessChrome,
 	launchCdpBrowser as launchSharedCdpBrowser,
-	startStaticServer,
 	withoutScript as withoutSharedScript,
 } from "web-shared/testing/chrome";
 

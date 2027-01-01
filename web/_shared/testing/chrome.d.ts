@@ -1,26 +1,4 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
-
-export const MIME_TYPES: Record<string, string>;
-
 export function findHeadlessChrome(): string | null;
-
-export interface StaticServer {
-	port: number;
-	origin: string;
-	close(): Promise<void>;
-}
-
-export function startStaticServer(
-	distDir: string,
-	opts?: {
-		mimeTypes?: Record<string, string>;
-		onRequest?: (
-			req: IncomingMessage,
-			res: ServerResponse,
-			ctx: { pathname: string; urlObj: URL },
-		) => boolean | Promise<boolean>;
-	},
-): Promise<StaticServer>;
 
 export interface CdpBrowser {
 	send(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;

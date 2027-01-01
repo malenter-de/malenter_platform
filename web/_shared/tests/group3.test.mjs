@@ -10,9 +10,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMeasurement, splitTests } from "../scripts/run-tests.mjs";
+import { MIME_TYPES } from "../scripts/static-server.mjs";
 import { announceChromeOnce, resolveHeadlessChrome } from "../testing/_chrome-internal.mjs";
 import { loadAxeCoreSource } from "../testing/axe.mjs";
-import { launchCdpBrowser, MIME_TYPES } from "../testing/chrome.mjs";
+import { launchCdpBrowser } from "../testing/chrome.mjs";
 import { patience } from "../testing/timeout.mjs";
 import { STANDARD_WIDTHS } from "../testing/widths.mjs";
 
