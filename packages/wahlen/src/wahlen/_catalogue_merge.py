@@ -250,6 +250,13 @@ def _merge_elections(
                     )
                 excluded_source_ids[excl.source_id] = excl
 
+        cat_files: dict[tuple[str | None, str], tuple[str, str, str]] = {}
+        for c_slug, c_decl in cat_elections.items():
+            for c_src in c_decl.sources:
+                cat_files.setdefault(
+                    (c_src.archive, c_src.file), (c_slug, c_src.meta.id, c_src.meta.sha256)
+                )
+
         for add in parsed.additions:
             if add.slug not in cat_elections:
                 raise field_error(
@@ -271,6 +278,15 @@ def _merge_elections(
                         f"{add.prefix}.source.id",
                         f"source id {s.meta.id!r} already exists in the catalogue "
                         f"(election {cat_source_owner[s.meta.id]!r}); use [[source_addition]]",
+                    )
+                existing_file = cat_files.get((s.archive, s.file))
+                if existing_file is not None and existing_file[2] != s.meta.sha256:
+                    raise field_error(
+                        add.path,
+                        f"{add.prefix}.source.sha256",
+                        f"election {add.slug!r}: source {s.meta.id!r} restates catalogue file "
+                        f"{s.file!r} (catalogue source {existing_file[1]!r}) with a different "
+                        "sha256; shared file checksums cannot be overridden",
                     )
             additions_by_slug[add.slug] = add
 

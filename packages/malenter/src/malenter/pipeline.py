@@ -826,6 +826,8 @@ def validate_archives(
     missing_dirs: list[str] = []
     checked_keys: set[str] = set()
     for spec in sources:
+        if not spec.documents and spec.archive_key not in archives:
+            continue
         if spec.archive_key in checked_keys:
             continue
         checked_keys.add(spec.archive_key)
@@ -842,6 +844,8 @@ def validate_archives(
     sources_by_dir: dict[Path, list[str]] = {}
 
     for spec in sources:
+        if not spec.documents and spec.archive_key not in archives:
+            continue
         archive_root = archives[spec.archive_key].resolve()
         accounted_by_dir.setdefault(archive_root, set())
         list_name = spec.state_path.name if spec.state_path is not None else spec.toml_path.name
@@ -948,7 +952,7 @@ def build_steps(
 
     for spec in sources:
         entry = reg.require(spec.dataset)
-        if spec.dataset not in dataset_archive_dirs:
+        if spec.archive_key in archives and spec.dataset not in dataset_archive_dirs:
             dataset_archive_dirs[spec.dataset] = archives[spec.archive_key]
         for doc in spec.documents:
             loaded_datasets.add(spec.dataset)

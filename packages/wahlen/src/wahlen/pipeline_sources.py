@@ -44,6 +44,28 @@ def _format_exclusion_reason(slug: str, source_id: str, de: str, en: str) -> str
     return f"Excluded by [[without]] ({slug} / {source_id}): {en} ({de})"
 
 
+def _append_reason(slot: dict[str, list[str]], path: str, reason: str) -> None:
+    reasons = slot.setdefault(path, [])
+    if reason not in reasons:
+        reasons.append(reason)
+
+
+def _format_inactive_reason(
+    kind_label: str,
+    reasons: list[str],
+    *,
+    archive_key: str,
+    archive_configured: bool,
+) -> str:
+    joined = "; ".join(reasons)
+    if not archive_configured:
+        return (
+            f"{kind_label} — archive {archive_key!r} is not configured in "
+            f"instance.toml [archives] ({joined})"
+        )
+    return f"{kind_label} ({joined})"
+
+
 def collect_wahlen_pipeline_sources(
     instance_dir: Path,
     archives: Mapping[str, Path],
@@ -101,32 +123,33 @@ def collect_wahlen_pipeline_sources(
                 )
 
     # Collect excluded ([[without]]) and dormant catalogue files (+ companions) per archive.
-    inactive_by_archive: dict[str, dict[str, str]] = {}
+    # Aggregate all elections sharing one file (e.g. multi-election printed reports).
+    excluded_by_archive: dict[str, dict[str, list[str]]] = {}
+    dormant_by_archive: dict[str, dict[str, list[str]]] = {}
     for excl in cfg.excluded_sources:
         if excl.archive is None:
             continue
-        loaded = loaded_by_archive.get(excl.archive, {})
         reason = _format_exclusion_reason(excl.slug, excl.source_id, excl.reason.de, excl.reason.en)
-        slot = inactive_by_archive.setdefault(excl.archive, {})
-        if excl.file not in loaded:
-            slot.setdefault(excl.file, reason)
-        if excl.companion is not None and excl.companion not in loaded:
-            slot.setdefault(excl.companion, f"Companion of excluded file {excl.file}: {reason}")
+        slot = excluded_by_archive.setdefault(excl.archive, {})
+        _append_reason(slot, excl.file, reason)
+        if excl.companion is not None:
+            _append_reason(
+                slot, excl.companion, f"Companion of excluded file {excl.file}: {reason}"
+            )
     for dorm in cfg.dormant_sources:
         if dorm.archive is None:
             continue
-        loaded = loaded_by_archive.get(dorm.archive, {})
-        reason = f"Dormant catalogue file ({dorm.reason})"
-        slot = inactive_by_archive.setdefault(dorm.archive, {})
-        if dorm.file not in loaded:
-            slot.setdefault(dorm.file, reason)
-        if dorm.companion is not None and dorm.companion not in loaded:
-            slot.setdefault(dorm.companion, f"Companion of dormant file {dorm.file}: {reason}")
+        slot = dormant_by_archive.setdefault(dorm.archive, {})
+        _append_reason(slot, dorm.file, dorm.reason)
+        if dorm.companion is not None:
+            _append_reason(
+                slot, dorm.companion, f"Companion of dormant file {dorm.file}: {dorm.reason}"
+            )
 
-    # Include every archive with active loads, plus any inactive-only archive configured in [archives].
-    archive_keys = set(loaded_by_archive) | {
-        ak for ak in inactive_by_archive if ak in archives and ak in pub_by_archive
-    }
+    # Include every archive with active loads plus every publisher archive that carries
+    # excluded or dormant catalogue files, even if the instance omitted that archive.
+    inactive_archives = set(excluded_by_archive) | set(dormant_by_archive)
+    archive_keys = set(loaded_by_archive) | {ak for ak in inactive_archives if ak in pub_by_archive}
 
     specs: list[SourceLoadSpec] = []
     for archive_key in sorted(archive_keys):
@@ -138,52 +161,81 @@ def collect_wahlen_pipeline_sources(
             )
         if pub.order is None:
             raise field_error(pub.toml_path, "load.order", "is required for pipeline loading")
-        if archive_key not in archives:
+        archive_dir = archives.get(archive_key)
+        if file_dates and archive_dir is None:
             raise InstanceConfigError(
                 f"{pub.toml_path}: load.archive {archive_key!r} is not declared in "
                 f"{instance_dir / 'instance.toml'} [archives] or --archive"
             )
-        archive_dir = archives[archive_key]
         stem = pub.toml_path.stem
 
         documents: list[LoadDocument] = []
-        for idx, (rel_path, fetched_at) in enumerate(file_dates.items(), start=1):
-            resolved = _resolve_rel(archive_dir, rel_path, pub.toml_path, "file")
-            documents.append(
-                LoadDocument(
-                    source_stem=stem,
-                    source_id=pub.id,
-                    dataset=dataset_entry.id,
-                    archive_key=archive_key,
-                    archive_path=rel_path,
-                    resolved_path=resolved,
-                    fetched_at=fetched_at,
-                    order=idx,
+        if archive_dir is not None:
+            for idx, (rel_path, fetched_at) in enumerate(file_dates.items(), start=1):
+                resolved = _resolve_rel(archive_dir, rel_path, pub.toml_path, "file")
+                documents.append(
+                    LoadDocument(
+                        source_stem=stem,
+                        source_id=pub.id,
+                        dataset=dataset_entry.id,
+                        archive_key=archive_key,
+                        archive_path=rel_path,
+                        resolved_path=resolved,
+                        fetched_at=fetched_at,
+                        order=idx,
+                    )
                 )
-            )
 
         # Track (rel_path -> (reason, require_on_disk)):
         # - active companions and explicit [[load.skipped]] require the file on disk when active;
         # - excluded/dormant catalogue entries account for the file if present on disk without
-        #   demanding that an omitted or untranscribed file be downloaded.
+        #   demanding that an omitted, untranscribed or unconfigured archive file be downloaded.
         skipped_map: dict[str, tuple[str, bool]] = {}
         for comp_path, comp_reason in companions_by_archive.get(archive_key, {}).items():
             skipped_map[comp_path] = (comp_reason, True)
-        for skip_path, skip_reason in pub.skipped:
-            if skip_path in file_dates:
-                raise field_error(
-                    pub.toml_path,
-                    "load.skipped",
-                    f"path {skip_path!r} is also loaded as an election source",
+        if archive_dir is not None:
+            for skip_path, skip_reason in pub.skipped:
+                if skip_path in file_dates:
+                    raise field_error(
+                        pub.toml_path,
+                        "load.skipped",
+                        f"path {skip_path!r} is also loaded as an election source",
+                    )
+                skipped_map.setdefault(skip_path, (skip_reason, bool(file_dates)))
+
+        for rel_path, reasons in excluded_by_archive.get(archive_key, {}).items():
+            reason = (
+                "; ".join(reasons)
+                if archive_dir is not None
+                else _format_inactive_reason(
+                    "Excluded catalogue file",
+                    reasons,
+                    archive_key=archive_key,
+                    archive_configured=False,
                 )
-            skipped_map.setdefault(skip_path, (skip_reason, bool(file_dates)))
-        for inact_path, inact_reason in inactive_by_archive.get(archive_key, {}).items():
-            skipped_map.setdefault(inact_path, (inact_reason, False))
+            )
+            skipped_map.setdefault(rel_path, (reason, False))
+
+        for rel_path, reasons in dormant_by_archive.get(archive_key, {}).items():
+            reason = _format_inactive_reason(
+                "Dormant catalogue file",
+                reasons,
+                archive_key=archive_key,
+                archive_configured=archive_dir is not None,
+            )
+            if rel_path in skipped_map:
+                existing_reason, req_disk = skipped_map[rel_path]
+                skipped_map[rel_path] = (f"{existing_reason}; {reason}", req_disk)
+            else:
+                skipped_map[rel_path] = (reason, False)
 
         skipped_docs: list[SkippedDocument] = []
         for rel_path, (reason, require_on_disk) in sorted(skipped_map.items()):
-            resolved = _resolve_rel(archive_dir, rel_path, pub.toml_path, "load.skipped")
-            resolved_or_none = resolved if (require_on_disk or resolved.exists()) else None
+            if archive_dir is None or rel_path in file_dates:
+                resolved_or_none = None
+            else:
+                resolved = _resolve_rel(archive_dir, rel_path, pub.toml_path, "load.skipped")
+                resolved_or_none = resolved if (require_on_disk or resolved.exists()) else None
             skipped_docs.append(
                 SkippedDocument(
                     source_stem=stem,
