@@ -141,3 +141,66 @@ test("portal-config parses [portal], [portals.<key>] and resolves instance.toml 
 		await rm(tmp, { recursive: true, force: true });
 	}
 });
+
+test("resolveInstanceLocationSync refuses any unreadable or unparsable instance.toml and names the broken file", async () => {
+	const tmp = await mkdtemp(path.join(os.tmpdir(), "web-shared-inst-broken-"));
+	try {
+		const validFile = path.join(tmp, "instances/alpha/instance.toml");
+		const brokenFile = path.join(tmp, "instances/beta/instance.toml");
+		await mkdir(path.dirname(validFile), { recursive: true });
+		await mkdir(path.dirname(brokenFile), { recursive: true });
+		await writeFile(validFile, SAMPLE_INSTANCE_TOML, "utf8");
+		await writeFile(brokenFile, "[area\nnot valid toml = = =\n", "utf8");
+
+		// One valid + one broken file: allowSoleWhenNoArs must throw and name the broken file (never pick alpha).
+		assert.throws(
+			() =>
+				resolveInstanceLocationSync({
+					envVar: "TEST_INSTANCE_FILE",
+					cwd: tmp,
+					searchModuleDir: false,
+					allowSoleWhenNoArs: true,
+				}),
+			(err) => err instanceof Error && err.message.includes(brokenFile),
+			"must throw naming the broken instance.toml when allowSoleWhenNoArs is true",
+		);
+
+		// Even when an ARS matches alpha, a broken neighbour in instances/ must still throw and name the broken file.
+		assert.throws(
+			() =>
+				resolveInstanceLocationSync({
+					envVar: "TEST_INSTANCE_FILE",
+					ars: "999990000001",
+					cwd: tmp,
+					searchModuleDir: false,
+				}),
+			(err) => err instanceof Error && err.message.includes(brokenFile),
+			"must throw naming the broken instance.toml even when another instance matches the ARS",
+		);
+
+		// Explicitly named valid instance reads only that file, so a broken neighbour does not matter.
+		const explicit = resolveInstanceLocationSync({
+			envVar: "TEST_INSTANCE_FILE",
+			instanceFile: validFile,
+			ars: "999990000001",
+			cwd: tmp,
+			searchModuleDir: false,
+		});
+		assert.equal(explicit?.filePath, validFile);
+
+		// Explicitly named broken instance throws and names the broken file even when ars is omitted.
+		assert.throws(
+			() =>
+				resolveInstanceLocationSync({
+					envVar: "TEST_INSTANCE_FILE",
+					instanceFile: brokenFile,
+					cwd: tmp,
+					searchModuleDir: false,
+				}),
+			(err) => err instanceof Error && err.message.includes(brokenFile),
+			"explicitly named broken instance.toml must throw and name the file",
+		);
+	} finally {
+		await rm(tmp, { recursive: true, force: true });
+	}
+});
