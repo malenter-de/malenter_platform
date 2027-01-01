@@ -169,6 +169,7 @@ class _WahlenPreState:
 def _build_release_spec(
     *,
     spec_path: Path | None,
+    catalogue_dir: Path | None = None,
 ) -> tuple[
     DatasetReleaseSpec[_WahlenPreState, tuple[PublisherLicenseSummary, ...], WahlenReleaseResult],
     list[_WahlenPreState],
@@ -176,7 +177,7 @@ def _build_release_spec(
     state_box: list[_WahlenPreState] = []
 
     def before_transaction(instance: InstanceConfig) -> _WahlenPreState:
-        cfg = load_elections_instance(instance.root)
+        cfg = load_elections_instance(instance.root, catalogue_dir=catalogue_dir)
         effective_spec = resolve_default_spec(spec_path, DEFAULT_SPEC_PATH)
         validator = load_contract_validator(effective_spec)
         slugs = [d.slug for d in cfg.elections]
@@ -210,6 +211,7 @@ def _build_release_spec(
         verify_declared_sources_loaded(
             cfg=pre_state.cfg,
             loaded_sources=loaded_by_table["sources"],
+            catalogue_dir=catalogue_dir,
         )
         verify_stored_checks_passed(loaded_by_table["checks"])
         verify_accepted_reasons_current(cfg=pre_state.cfg, check_rows=loaded_by_table["checks"])
@@ -548,9 +550,10 @@ def release(
     released_at: datetime | None = None,
     spec_path: Path | None = None,
     spec_tables_dir: Path | None = None,
+    catalogue_dir: Path | None = None,
 ) -> WahlenReleaseResult:
     """Run one transactional ``wahlen`` release via :mod:`malenter.release`."""
-    spec, state_box = _build_release_spec(spec_path=spec_path)
+    spec, state_box = _build_release_spec(spec_path=spec_path, catalogue_dir=catalogue_dir)
     result = spec.release(
         connection,
         instance,

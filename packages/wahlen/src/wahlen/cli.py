@@ -157,6 +157,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional UTC ISO-8601 timestamp (defaults deterministically from source dates).",
     )
+    freeze_p.add_argument(
+        "--catalogue",
+        type=Path,
+        default=None,
+        help="Optional shared source catalogue directory (defaults to the shipped catalogue).",
+    )
 
     records_p = sub.add_parser(
         "records",
@@ -208,6 +214,12 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     load_p.add_argument(
+        "--catalogue",
+        type=Path,
+        default=None,
+        help="Optional shared source catalogue directory (defaults to the shipped catalogue).",
+    )
+    load_p.add_argument(
         "files",
         nargs="+",
         type=Path,
@@ -244,6 +256,12 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Optional path to spec/api/wahlen.openapi.yaml.",
+    )
+    release_p.add_argument(
+        "--catalogue",
+        type=Path,
+        default=None,
+        help="Optional shared source catalogue directory (defaults to the shipped catalogue).",
     )
     return parser
 
@@ -316,6 +334,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 spec_path=args.spec,
                 release_label=args.release_label,
                 released_at=args.released_at,
+                catalogue_dir=args.catalogue,
             )
             print(f"Wrote {len(written)} frozen election answer(s) to {args.out}")
             return 0
@@ -331,6 +350,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     fetched_at=args.fetched_at,
                     companion=args.companion,
                     election_source_id=args.election_source,
+                    catalogue_dir=args.catalogue,
                 )
             for res in results:
                 print(
@@ -350,6 +370,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     out_dir=args.out,
                     note=args.note,
                     spec_path=args.spec,
+                    catalogue_dir=args.catalogue,
                 )
             print(format_wahlen_release_summary(rel_result))
             return 0

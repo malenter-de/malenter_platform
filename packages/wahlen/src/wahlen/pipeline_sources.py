@@ -1,0 +1,170 @@
+"""Pipeline source provider for ``wahlen`` deriving load specs from catalogue + instance.
+
+Invoked generically by :mod:`malenter.pipeline` via ``[source].sources_provider``
+in ``packages/wahlen/src/wahlen/dataset.toml``. Neither the shared catalogue
+publishers nor an instance's local publisher files repeat ``[[load.documents]]``:
+every loaded file and companion workbook follows directly from the merged
+election declarations.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+
+from malenter.datasets import DatasetEntry
+from malenter.instance import InstanceConfigError, field_error, load_instance
+from malenter.pipeline import LoadDocument, SkippedDocument, SourceLoadSpec
+from wahlen.catalogue import PublisherFileDecl, list_applicable_publishers
+from wahlen.instance import load_elections_instance
+
+
+def _resolve_rel(base: Path, raw_rel: str, toml_path: Path, field: str) -> Path:
+    rel = Path(raw_rel)
+    if rel.is_absolute() or ".." in rel.parts:
+        raise field_error(
+            toml_path, field, f"must be a relative path inside its archive, got {raw_rel!r}"
+        )
+    return base / rel
+
+
+def _instance_uses_wahlen(instance_dir: Path) -> bool:
+    inst_toml = instance_dir / "instance.toml"
+    if not inst_toml.is_file():
+        return False
+    inst = load_instance(instance_dir)
+    if any(ds.id == "wahlen" for ds in inst.datasets):
+        return True
+    return (instance_dir / "elections").is_dir()
+
+
+def collect_wahlen_pipeline_sources(
+    instance_dir: Path,
+    archives: Mapping[str, Path],
+    dataset_entry: DatasetEntry,
+    *,
+    catalogue_dir: Path | None = None,
+) -> tuple[SourceLoadSpec, ...]:
+    """Build ordered :class:`SourceLoadSpec` items for every active election publisher."""
+    if not _instance_uses_wahlen(instance_dir):
+        return ()
+
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
+    publishers = list_applicable_publishers(
+        cfg.area,
+        instance_dir=instance_dir,
+        catalogue_dir=catalogue_dir,
+        forbid_instance_load_documents=True,
+    )
+    pub_by_archive: dict[str, PublisherFileDecl] = {}
+    for pub in publishers:
+        if pub.archive is None:
+            continue
+        if pub.archive in pub_by_archive:
+            raise field_error(
+                pub.toml_path,
+                "load.archive",
+                f"duplicate archive {pub.archive!r} "
+                f"(already owned by {pub_by_archive[pub.archive].toml_path})",
+            )
+        pub_by_archive[pub.archive] = pub
+
+    # Derive unique loaded files and companion workbooks per archive in canonical order.
+    loaded_by_archive: dict[str, dict[str, str]] = {}
+    companions_by_archive: dict[str, dict[str, str]] = {}
+    for decl in cfg.elections:
+        for src in decl.sources:
+            if src.archive is None:
+                raise InstanceConfigError(
+                    f"{instance_dir / 'elections' / 'sources.toml'}: source {src.meta.id!r} "
+                    f"(election {decl.slug!r}) declares no 'archive' for pipeline loading"
+                )
+            file_map = loaded_by_archive.setdefault(src.archive, {})
+            fetched = src.meta.retrieved_on.isoformat()
+            if src.file in file_map and file_map[src.file] != fetched:
+                raise InstanceConfigError(
+                    f"Archive {src.archive!r} file {src.file!r} declares conflicting "
+                    f"retrieved_on dates ({file_map[src.file]} vs {fetched})"
+                )
+            file_map.setdefault(src.file, fetched)
+            if src.companion is not None:
+                comp_map = companions_by_archive.setdefault(src.archive, {})
+                comp_map.setdefault(
+                    src.companion,
+                    f"Companion field-name workbook read automatically alongside {src.file}.",
+                )
+
+    specs: list[SourceLoadSpec] = []
+    for archive_key, file_dates in loaded_by_archive.items():
+        pub = pub_by_archive.get(archive_key)
+        if pub is None:
+            raise InstanceConfigError(
+                f"{instance_dir}: no publisher source TOML declares load.archive = {archive_key!r}"
+            )
+        if pub.order is None:
+            raise field_error(pub.toml_path, "load.order", "is required for pipeline loading")
+        if archive_key not in archives:
+            raise InstanceConfigError(
+                f"{pub.toml_path}: load.archive {archive_key!r} is not declared in "
+                f"{instance_dir / 'instance.toml'} [archives] or --archive"
+            )
+        archive_dir = archives[archive_key]
+        stem = pub.toml_path.stem
+
+        documents: list[LoadDocument] = []
+        for idx, (rel_path, fetched_at) in enumerate(file_dates.items(), start=1):
+            resolved = _resolve_rel(archive_dir, rel_path, pub.toml_path, "file")
+            documents.append(
+                LoadDocument(
+                    source_stem=stem,
+                    source_id=pub.id,
+                    dataset=dataset_entry.id,
+                    archive_key=archive_key,
+                    archive_path=rel_path,
+                    resolved_path=resolved,
+                    fetched_at=fetched_at,
+                    order=idx,
+                )
+            )
+
+        skipped_map: dict[str, str] = {}
+        for comp_path, comp_reason in companions_by_archive.get(archive_key, {}).items():
+            skipped_map[comp_path] = comp_reason
+        for skip_path, skip_reason in pub.skipped:
+            if skip_path in file_dates:
+                raise field_error(
+                    pub.toml_path,
+                    "load.skipped",
+                    f"path {skip_path!r} is also loaded as an election source",
+                )
+            skipped_map.setdefault(skip_path, skip_reason)
+
+        skipped_docs = tuple(
+            SkippedDocument(
+                source_stem=stem,
+                archive_key=archive_key,
+                archive_path=rel_path,
+                resolved_path=_resolve_rel(archive_dir, rel_path, pub.toml_path, "load.skipped"),
+                skip_reason=reason,
+            )
+            for rel_path, reason in sorted(skipped_map.items())
+        )
+        specs.append(
+            SourceLoadSpec(
+                stem=stem,
+                source_id=pub.id,
+                dataset=dataset_entry.id,
+                archive_key=archive_key,
+                order=pub.order,
+                toml_path=pub.toml_path,
+                state_path=None,
+                documents=tuple(documents),
+                skipped=skipped_docs,
+            )
+        )
+
+    specs.sort(key=lambda spec: spec.order)
+    return tuple(specs)
+
+
+__all__ = ["collect_wahlen_pipeline_sources"]

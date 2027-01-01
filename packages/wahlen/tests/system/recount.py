@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import recount_catalogue as cat_recount
 import recount_kerg as kerg_recount
 import recount_references as ref_recount
 import recount_sources as src
@@ -388,16 +389,19 @@ def recount(
     *,
     seed: int = DEFAULT_SEED,
     districts: int = 5,
+    catalogue_dir: Path | None = None,
 ) -> list[Tally]:
     """Recount every election the instance declares; one ``Tally`` each."""
     area = tomllib.loads((instance / "instance.toml").read_text("utf-8"))["area"]
-    declared = tomllib.loads((instance / "elections" / "sources.toml").read_text("utf-8"))
+    declared_elections = cat_recount.load_declared_elections(
+        instance, area, catalogue_dir=catalogue_dir
+    )
     layouts = tomllib.loads((instance / "elections" / "recount.toml").read_text("utf-8"))
     by_slug = {entry["slug"]: entry for entry in layouts["election"]}
     aliases, alliances, alias_rules = ref_recount.load_party_tables(instance)
     base = answers / "v1" / "elections" / area["ars"] / "elections"
     tallies: list[Tally] = []
-    for election in declared["election"]:
+    for election in declared_elections:
         slug = election["slug"]
         answer = json.loads((base / f"{slug}.json").read_text("utf-8"))
         layout = by_slug.get(slug)
@@ -569,6 +573,7 @@ def main(argv: list[str] | None = None) -> int:
         metavar="NAME=FOLDER",
         help="folder of the originals (a bare folder for sources without an archive name)",
     )
+    parser.add_argument("--catalogue", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--districts", type=int, default=5, help="0 takes every district")
     args = parser.parse_args(argv)
@@ -577,7 +582,12 @@ def main(argv: list[str] | None = None) -> int:
         name, sep, folder = item.partition("=")
         archives[name if sep else "default"] = Path(folder if sep else name).expanduser()
     tallies = recount(
-        args.answers, args.instance, archives, seed=args.seed, districts=args.districts
+        args.answers,
+        args.instance,
+        archives,
+        seed=args.seed,
+        districts=args.districts,
+        catalogue_dir=args.catalogue,
     )
     sums = recount_sums.check_answers(args.answers)
     repeats = recount_sums.check_repeats(args.answers)

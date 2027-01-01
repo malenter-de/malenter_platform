@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from election_files import ElectionKind
@@ -38,6 +39,7 @@ def verify_declared_sources_loaded(
     *,
     cfg: ElectionsInstanceConfig,
     loaded_sources: Sequence[Sequence[Any]],
+    catalogue_dir: Path | None = None,
 ) -> None:
     """Refuse release when any declared source or publisher metadata is missing or outdated."""
     loaded_map: dict[tuple[str, str], Sequence[Any]] = {
@@ -91,9 +93,9 @@ def verify_declared_sources_loaded(
             continue
         checked_publishers.add(core_id)
         try:
-            pub = load_publisher_source(cfg.root, core_id)
+            pub = load_publisher_source(cfg.root, core_id, catalogue_dir=catalogue_dir)
         except InstanceConfigError as exc:
-            outdated.append(f"publisher {core_id} (cannot read sources/{core_id}.toml: {exc})")
+            outdated.append(f"publisher {core_id} ({exc})")
             continue
         stored_pub_mismatches: list[str] = []
         if str(row[15]).strip() != pub.title:

@@ -560,9 +560,10 @@ def freeze_instance(
     spec_path: Path | None = None,
     release_label: str | None = None,
     released_at: str | None = None,
+    catalogue_dir: Path | None = None,
 ) -> list[Path]:
     """Read, check, validate and freeze all election answers for an instance."""
-    cfg = load_elections_instance(instance_dir)
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
     inputs = load_election_inputs_from_archive(cfg, archive_dir)
     release = default_release_meta(
         cfg,

@@ -288,9 +288,10 @@ def freeze_from_db(
     spec_path: Path | None = None,
     release_label: str | None = None,
     released_at: str | None = None,
+    catalogue_dir: Path | None = None,
 ) -> list[Path]:
     """Read loaded elections from PostgreSQL and write validated frozen JSON answers."""
-    cfg = load_elections_instance(instance_dir)
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
     declared_order = {d.slug: tuple(s.meta.id for s in d.sources) for d in cfg.elections}
     declared_filenames = {
         s.meta.id: source_filename_label(s) for d in cfg.elections for s in d.sources

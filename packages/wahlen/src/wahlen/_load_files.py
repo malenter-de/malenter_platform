@@ -69,10 +69,11 @@ def load_election_file(
     election_source_id: str | None = None,
     reader: str | None = None,
     verify_sha256: bool = True,
+    catalogue_dir: Path | None = None,
 ) -> Any:
     """Read one archived election file via the shared sandbox path and load it into PostgreSQL."""
-    cfg = load_elections_instance(instance_dir)
-    publisher_source = load_publisher_source(instance_dir, source_id)
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
+    publisher_source = load_publisher_source(instance_dir, source_id, catalogue_dir=catalogue_dir)
     resolved = resolve_election_file(
         cfg, publisher_source, file_path, companion=companion, source_id=election_source_id
     )
@@ -98,6 +99,7 @@ def load_election_files(
     election_source_id: str | None = None,
     reader: str | None = None,
     verify_sha256: bool = True,
+    catalogue_dir: Path | None = None,
 ) -> tuple[Any, ...]:
     """Load one or more election files in order, each in its own transaction."""
     if not files:
@@ -106,8 +108,8 @@ def load_election_files(
         raise LoadError("--companion may only be passed when loading a single file")
     if election_source_id is not None and len(files) > 1:
         raise LoadError("--election-source may only be passed when loading a single file")
-    cfg = load_elections_instance(instance_dir)
-    publisher_source = load_publisher_source(instance_dir, source_id)
+    cfg = load_elections_instance(instance_dir, catalogue_dir=catalogue_dir)
+    publisher_source = load_publisher_source(instance_dir, source_id, catalogue_dir=catalogue_dir)
     results = [
         _load_resolved(
             connection,

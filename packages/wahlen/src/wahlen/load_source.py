@@ -16,11 +16,16 @@ from election_files.registry import get_format
 from malenter.instance import (
     InstanceConfigError,
     SourceHeader,
+    field_error,
+    load_instance,
     open_source_toml,
     optional_non_empty_str,
     parse_source_header,
+    read_toml,
+    resolve_source_toml,
 )
 from malenter.load import LoadError
+from wahlen.catalogue import PublisherFileDecl, load_catalogue
 from wahlen.instance import ElectionDecl, ElectionsInstanceConfig, ElectionSourceDecl
 
 
@@ -84,19 +89,75 @@ def default_reader_label(source_format: str) -> str:
     return f"{source_format} {version}"
 
 
-def load_publisher_source(instance_dir: Path, source_arg: str) -> PublisherSourceConfig:
-    """Load and validate a ``wahlen`` publisher source TOML under ``<instance_dir>/sources/``."""
-    toml_path, raw = open_source_toml(instance_dir, source_arg)
+def _find_catalogue_publisher(
+    instance_dir: Path,
+    source_key: str,
+    *,
+    catalogue_dir: Path | None,
+) -> PublisherFileDecl | None:
+    if not (instance_dir / "instance.toml").is_file():
+        return None
+    inst = load_instance(instance_dir)
+    catalogue = load_catalogue(catalogue_dir)
+    candidates: list[PublisherFileDecl] = list(catalogue.country.publishers)
+    state_keys = sorted({inst.area.ars[:2], *(fk.ars[:2] for fk in inst.area.former_keys)})
+    for state_key in state_keys:
+        sec = catalogue.states.get(state_key)
+        if sec is not None:
+            candidates.extend(sec.publishers)
+    for pub in candidates:
+        if pub.id == source_key or pub.toml_path.stem == source_key:
+            return pub
+    return None
+
+
+def load_publisher_source(
+    instance_dir: Path,
+    source_arg: str,
+    *,
+    catalogue_dir: Path | None = None,
+) -> PublisherSourceConfig:
+    """Load and validate a ``wahlen`` publisher TOML from the instance or shared catalogue."""
+    if not source_arg or not source_arg.strip():
+        msg = f"{instance_dir / 'sources'}: field 'source' must be a non-empty string"
+        raise InstanceConfigError(msg)
+    cleaned = source_arg.strip()
+    local_path = resolve_source_toml(instance_dir, cleaned)
+    cat_pub = _find_catalogue_publisher(instance_dir, cleaned, catalogue_dir=catalogue_dir)
+
+    if local_path.is_file():
+        raw = read_toml(local_path)
+        header = parse_source_header(raw, local_path, dataset_id="wahlen")
+        if cat_pub is not None and (
+            cat_pub.id == header.id or cat_pub.toml_path.stem == local_path.stem
+        ):
+            raise field_error(
+                local_path,
+                "id",
+                f"duplicate publisher id {header.id!r} "
+                f"(already declared in catalogue at {cat_pub.toml_path})",
+            )
+        load_tbl = raw.get("load")
+        archive_name: str | None = None
+        if isinstance(load_tbl, dict):
+            archive_name = optional_non_empty_str(load_tbl, "archive", local_path, "load.archive")
+        return PublisherSourceConfig(
+            toml_path=local_path,
+            header=header,
+            archive=archive_name,
+        )
+
+    if cat_pub is not None:
+        return PublisherSourceConfig(
+            toml_path=cat_pub.toml_path,
+            header=cat_pub.header,
+            archive=cat_pub.archive,
+        )
+
+    # Not in instance or catalogue: raise standard missing-file InstanceConfigError.
+    toml_path, raw = open_source_toml(instance_dir, cleaned)
     header = parse_source_header(raw, toml_path, dataset_id="wahlen")
-    load_tbl = raw.get("load")
-    archive_name: str | None = None
-    if isinstance(load_tbl, dict):
-        archive_name = optional_non_empty_str(load_tbl, "archive", toml_path, "load.archive")
-    return PublisherSourceConfig(
-        toml_path=toml_path,
-        header=header,
-        archive=archive_name,
-    )
+    return PublisherSourceConfig(toml_path=toml_path, header=header, archive=None)
 
 
 def _path_ends_with(path: Path, rel_posix: str) -> bool:

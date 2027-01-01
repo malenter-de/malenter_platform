@@ -5,6 +5,7 @@ order = 50
 
 [source]
 require_year = false
+sources_provider = "wahlen.pipeline_sources:collect_wahlen_pipeline_sources"
 
 [commands.load]
 module = "wahlen"
