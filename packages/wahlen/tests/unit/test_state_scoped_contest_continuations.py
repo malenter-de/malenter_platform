@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -16,6 +16,7 @@ from wahlen.contest_continuations import (
     build_contest_continuations,
     load_contest_continuations,
 )
+from wahlen.freeze import freeze_prepared_data
 from wahlen.model import (
     BilingualText,
     ContestRow,
@@ -188,7 +189,7 @@ def _prepare(
     cont_reg: ContestContinuationRegistry | None = None,
 ):
     return prepare_wahlen_data(
-        release=ReleaseMeta("test-1", datetime(2026, 1, 1, tzinfo=UTC), "CC BY 4.0"),
+        release=ReleaseMeta("2026-01-01.1", "2026-01-01T00:00:00Z", "CC BY 4.0"),
         area=area,
         elections=elections,
         places_config=_places_cfg(),
@@ -474,3 +475,70 @@ evidence = "Instance rule"
     fks = rs._load_former_keys(inst)
     assert rs._state_on_date("039990001001", "1994-03-20", fks) == "01"
     assert rs._state_on_date("039990001001", "1998-03-20", fks) == "03"
+
+
+def test_recount_sums_flags_unauthorized_join_when_state_continuation_rule_is_absent(
+    tmp_path: Path,
+) -> None:
+    """check_repeats flags a moved source_contest or cross-ballot comparison lacking a state rule."""
+    mod_path = Path(__file__).resolve().parents[1] / "system" / "recount_sums.py"
+    spec = importlib.util.spec_from_file_location("recount_sums_check_test", mod_path)
+    assert spec is not None and spec.loader is not None
+    rs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rs)
+
+    state03_rule = build_contest_continuations(
+        (
+            ContestContinuation(
+                election_kind="state",
+                from_contest="single",
+                to_contest="second_vote",
+                states=("03",),
+                evidence="State 03 rule",
+            ),
+        )
+    )
+    data = _prepare(
+        [
+            _single_election(1994, votes=(60, 40), area_key=OTHER_STATE_AREA.ars),
+            _two_vote_election(1998, votes=(70, 30), area_key=OTHER_STATE_AREA.ars),
+        ],
+        cont_reg=state03_rule,
+    )
+    out_dir = tmp_path / "frozen"
+    freeze_prepared_data(data, out_dir)
+
+    inst = tmp_path / "inst"
+    (inst / "elections").mkdir(parents=True)
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "039990001001"\nname = "Heidestadt"\nlevel = "municipality"\n',
+        encoding="utf-8",
+    )
+    ek_path = inst / "elections" / "election_kinds.toml"
+    ek_path.write_text(
+        '[[contest_continuation]]\nelection_kind = "state"\nfrom_contest = "single"\n'
+        'to_contest = "second_vote"\nstates = ["03"]\nevidence = "State 03 rule"\n',
+        encoding="utf-8",
+    )
+
+    with_rule = {o.slug: o.differences for o in rs.check_repeats(out_dir, instance=inst)}
+    assert all(not diffs for diffs in with_rule.values()), with_rule
+
+    # Remove the state-03 rule while keeping the joined answers: recount must flag the silent join.
+    ek_path.unlink()
+    without_rule = {o.slug: o.differences for o in rs.check_repeats(out_dir, instance=inst)}
+    assert without_rule["history/state"], "history/state must flag unauthorized ballot join"
+    assert without_rule["places/mitte"], "places/mitte must flag unauthorized ballot join"
+
+    # Also when 1994 was in state 01 (has shipped rule) and 1998 in state 03 (no rule):
+    # cross-ballot comparison across states without both sides agreeing must be flagged.
+    (inst / "instance.toml").write_text(
+        '[area]\nars = "039990001001"\nname = "Heidestadt"\nlevel = "municipality"\n\n'
+        '[[area.former_keys]]\nars = "019990001001"\nvalid_to = 1996-12-31\n'
+        'evidence = "Wechsel"\nevidence_en = "Change"\n',
+        encoding="utf-8",
+    )
+    border_no_03 = {o.slug: o.differences for o in rs.check_repeats(out_dir, instance=inst)}
+    assert border_no_03["history/state"], (
+        "history/state must flag cross-ballot comparison when right side lacks rule"
+    )
