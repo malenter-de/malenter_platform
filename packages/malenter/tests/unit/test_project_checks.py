@@ -3553,6 +3553,27 @@ def _seed_direction_package(root: Path, pkg: str, module_names: list[str]) -> Pa
         target = pkg_dir / (mod_name.replace(".", "/") + ".py")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text('"""Stub module."""\n', encoding="utf-8")
+    # Seed valid allowed workspace imports into a quiet rules module so strict
+    # stale-allowlist checks pass on synthetic stubs without touching probe files.
+    if pkg == "wahlen" and "votes_checks" in module_names:
+        (pkg_dir / "votes_checks.py").write_text(
+            "from election_files import ElectionKind\n"
+            "from election_files.reading import ELECTION_KINDS\n"
+            "from malenter.errors import LoadError\n"
+            "from malenter.freeze import area_dict\n"
+            "from malenter.instance import AreaConfig\n",
+            encoding="utf-8",
+        )
+    elif pkg == "termine" and "unfold" in module_names:
+        (pkg_dir / "unfold.py").write_text(
+            "from event_feeds import EventRecord\n"
+            "from malenter.areas import AreaError\n"
+            "from malenter.config import ConfigError\n"
+            "from malenter.freeze import ReleaseRow\n"
+            "from malenter.instance import InstanceConfig\n"
+            "from malenter.register import SPDX_LICENCE_PATTERN\n",
+            encoding="utf-8",
+        )
     return pkg_dir
 
 
@@ -4402,13 +4423,29 @@ def test_area_names_matches_camelcase_genitive_and_paths_while_keeping_longer_wo
 
     # File names and folder names outside instances/, tests and declared state data must fail.
     bad_path_cases = [
-        ("packages/wahlen/src/wahlen/wiesenbach.py", "wiesenbach"),
-        ("packages/wahlen/src/wahlen/wiesenbach_helpers/ok.py", "wiesenbach"),
-        ("web/termine/src/lib/berlin.ts", "berlin"),
-        ("packages/termine/src/termine/nordmark/ok.py", "nordmark"),
-        ("packages/wahlen/src/wahlen/data/catalogue/states/99/wiesenbach.toml", "wiesenbach"),
+        (
+            "packages/wahlen/src/wahlen/wiesenbach.py",
+            "packages/wahlen/src/wahlen/wiesenbach.py",
+            "wiesenbach",
+        ),
+        (
+            "packages/wahlen/src/wahlen/wiesenbach_helpers/ok.py",
+            "packages/wahlen/src/wahlen/wiesenbach_helpers",
+            "wiesenbach",
+        ),
+        ("web/termine/src/lib/berlin.ts", "web/termine/src/lib/berlin.ts", "berlin"),
+        (
+            "packages/termine/src/termine/nordmark/ok.py",
+            "packages/termine/src/termine/nordmark",
+            "nordmark",
+        ),
+        (
+            "packages/wahlen/src/wahlen/data/catalogue/states/99/wiesenbach.toml",
+            "packages/wahlen/src/wahlen/data/catalogue/states/99/wiesenbach.toml",
+            "wiesenbach",
+        ),
     ]
-    for rel_path, expected in bad_path_cases:
+    for rel_path, expected_path, expected in bad_path_cases:
         target = tmp_path / rel_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("X = 1\n", encoding="utf-8")
@@ -4417,8 +4454,8 @@ def test_area_names_matches_camelcase_genitive_and_paths_while_keeping_longer_wo
             allowed_exceptions={},
             state_subject_paths=state_subject,
         )
-        assert any(rel_path in v and expected in v for v in violations), (
-            f"expected path violation {expected!r} for {rel_path}, got {violations}"
+        assert any(expected_path in v and expected in v for v in violations), (
+            f"expected path violation {expected!r} for {expected_path}, got {violations}"
         )
         target.unlink()
         if target.parent != tmp_path and not any(target.parent.iterdir()):
@@ -4620,7 +4657,7 @@ def test_schedule_forms_keeps_base_word_boundary_and_declares_instance_toml_inpu
         'A = "x_malente"\nB = "malente_2024"\nC = "gruenau"\n',
         encoding="utf-8",
     )
-    assert mod.find_schedule_form_violations(tmp_path) == []
+    assert mod.find_schedule_form_violations(tmp_path, allowed_exceptions={}) == []
 
     # Exact whole-word municipality names from instance.toml are still refused.
     for bad_line, expected in (
@@ -4628,7 +4665,7 @@ def test_schedule_forms_keeps_base_word_boundary_and_declares_instance_toml_inpu
         ('BAD = "Grünau"\n', "Grünau"),
     ):
         sched.write_text(bad_line, encoding="utf-8")
-        v = mod.find_schedule_form_violations(tmp_path)
+        v = mod.find_schedule_form_violations(tmp_path, allowed_exceptions={})
         assert any("schedules.py" in item and expected in item for item in v), (
             f"expected {expected!r} schedule violation for {bad_line!r}, got {v}"
         )

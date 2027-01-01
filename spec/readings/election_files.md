@@ -11,7 +11,7 @@ validated against those types.
 Every supported publisher format is declared once in
 `election_files.registry` (`FormatSpec`). Downstream consumers — the instance
 schema (`wahlen.instance`), the sandboxed call (`wahlen.reader`), freeze and
-loader (`wahlen.freeze`, `wahlen.load`), reference totals (`wahlen._freeze_refs`)
+loader (`wahlen.freeze`, `wahlen.load`), reference totals (`wahlen.verified_sources`)
 and the safe-intake gate (`scripts/project_checks.py`) — read this table.
 Adding a publisher's format means writing one pure reader and one registry
 entry; when a file does not fit its declared format, the reader refuses it with

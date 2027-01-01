@@ -117,14 +117,14 @@ dynamic, aliased, `TYPE_CHECKING` and function-level):
 
 | Package | Group | May import | Closed outside |
 |---|---|---|---|
-| `wahlen` | `rules` | `rules` | `psycopg`, `malenter.{db,load,sandbox,intake}`, `election_files` readers (neutral types stay open) |
+| `wahlen` | `rules` | `rules` | `psycopg`, `election_files` readers, and every workspace module outside its allowlist (`election_files` neutral types, `election_files.reading`, `malenter.{errors,freeze,instance}`) |
 | `wahlen` | `declarations` | `rules`, `declarations` | `psycopg` |
 | `wahlen` | `sources` | `rules`, `declarations`, `sources` | `psycopg` |
 | `wahlen` | `database` | `rules`, `declarations`, `sources`, `database` | *(none)* |
 | `wahlen` | `commands` | all `wahlen` groups | *(none)* |
-| `termine` | `rules` | `rules` | `psycopg`, network (`httpx`, `urllib.request`, `http.client`, `ftplib`, `socket`, `ssl`), `subprocess`, `malenter.{db,load,sandbox,intake}` |
+| `termine` | `rules` | `rules` | `psycopg`, network (`httpx`, `requests`, `urllib3`, `urllib.request`, `http.client`, `ftplib`, `socket`, `ssl`), `subprocess`, and every workspace module outside its allowlist (`event_feeds`, `malenter.{areas,config,freeze,instance,register}`) |
 | `termine` | `fetch` | `rules`, `fetch` | `psycopg`, `ftplib`, `malenter.db` |
-| `termine` | `database` | `rules`, `database` | network (`httpx`, `urllib.request`, `http.client`, `ftplib`, `socket`, `ssl`), `subprocess`, `malenter.{sandbox,intake}` (`answers` reads `published` via `psycopg`) |
+| `termine` | `database` | `rules`, `database` | network (`httpx`, `requests`, `urllib3`, `urllib.request`, `http.client`, `ftplib`, `socket`, `ssl`), `subprocess`, `malenter.{sandbox,intake}` (`answers` reads `published` via `psycopg`) |
 | `termine` | `publish` | `rules`, `database`, `publish` | `subprocess`, `malenter.{sandbox,intake}` |
 | `termine` | `commands` | all `termine` groups | *(none)* |
 
