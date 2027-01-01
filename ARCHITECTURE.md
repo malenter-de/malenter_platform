@@ -108,6 +108,26 @@ Packages outside `haushaltsrecht` read state rules strictly through a handed
 `Package Imports`, and hardcoded model-form rows in `packages/budget_pdf/src`
 or `packages/haushalt/src` fail `Form Rows`).
 
+### Internal module directions
+
+Inside `wahlen` and `termine`, the `Internal Directions` gate stage in
+`scripts/project_checks.py` puts every module into one group and refuses
+wrong-way, undeclared, stale or closed-package imports (top-level, relative,
+dynamic, aliased, `TYPE_CHECKING` and function-level):
+
+| Package | Group | May import | Closed outside |
+|---|---|---|---|
+| `wahlen` | `rules` | `rules` | `psycopg`, `malenter.{db,load,sandbox,intake}`, `election_files` readers (neutral types stay open) |
+| `wahlen` | `declarations` | `rules`, `declarations` | `psycopg` |
+| `wahlen` | `sources` | `rules`, `declarations`, `sources` | `psycopg` |
+| `wahlen` | `database` | `rules`, `declarations`, `sources`, `database` | *(none)* |
+| `wahlen` | `commands` | all `wahlen` groups | *(none)* |
+| `termine` | `rules` | `rules` | `psycopg`, network (`httpx`, `ftplib`, `socket`, `ssl`), `subprocess`, `malenter.{db,load,sandbox,intake}` |
+| `termine` | `fetch` | `rules`, `fetch` | `psycopg`, `ftplib`, `malenter.db` |
+| `termine` | `database` | `rules`, `database` | network, `subprocess`, `malenter.{sandbox,intake}` (`answers` reads `published` via `psycopg`) |
+| `termine` | `publish` | `rules`, `database`, `publish` | `subprocess`, `malenter.{sandbox,intake}` |
+| `termine` | `commands` | all `termine` groups | *(none)* |
+
 - **An application depends on the core, never on another application.**
   **Why:** the applications are to stay separable: one can be retired
   when the municipality offers the same thing itself, without touching
@@ -159,9 +179,25 @@ What makes both possible:
 - **The code knows no municipality.** Malente is an instance: a
   configuration under `instances/malente/` names its areas, its
   sources, its domain, its names and its legal notice. Package code
-  never names Malente, a village or a key of its own. **Why:** a
+  never names Malente, a village or a key of its own — enforced across
+  general packages, portals, published shared-catalogue texts, scripts,
+  `local.just` and workflows by the `Area Names` gate stage in
+  `scripts/project_checks.py` (reading names dynamically from
+  `instances/*/` and `reference_areas.toml`). **Why:** a
   municipality in the code is a fork waiting to happen; in the
   configuration, a second instance is a second file.
+- **Choosing an instance without naming it in workflows or scripts.**
+  `scripts/resolve-instance.sh` and
+  `malenter.instance.resolve_instance_dir` (used by
+  `malenter.pipeline.discover_archive_instance`) share one rule: if the
+  environment variable `INSTANCE` is set, it must name one immediate
+  folder under `instances/` holding an `instance.toml` (absolute paths,
+  `..`, nested paths and escapes are refused); otherwise the sole folder
+  under `instances/` holding an `instance.toml` is used, and with none or
+  several it stops and says what to set. GitHub workflows pass the
+  repository variable `vars.INSTANCE` through `env:` (never interpolated
+  into `run:`), while existing overrides (`TERMINE_INSTANCE`,
+  `TERMINE_INSTANCE_FILE`, `WAHLEN_INSTANCE_FILE`) keep working.
 - **Every row names its area by a key of the shared area model**
   (below), never by a name or a key of its own; there is no separate
   tenant column, because the area already says whose the row is. Where an
