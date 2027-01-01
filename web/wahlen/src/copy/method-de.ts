@@ -2,11 +2,11 @@
 // Plain words for residents ("du"), short sentences, no jargon unexplained,
 // no party judged. Every section links to a live portal page where the rule shows.
 
-import { germanForms, type InstanceWords } from "../lib/words.ts";
+import { deMethodPartPhrases, germanForms, type InstanceWords } from "../lib/words.ts";
 
 export function buildMethodDe(words: InstanceWords["de"]) {
 	const muni = germanForms(words.municipality);
-	const part = germanForms(words.part);
+	const part = deMethodPartPhrases(words.part);
 	return {
 		heading: "Methode",
 		lead: "Von der amtlichen Datei bis zur Zahl auf der Seite: welche Quellen wir nutzen, wie wir prüfen und was wir bewusst nicht vergleichen.",
@@ -53,7 +53,7 @@ export function buildMethodDe(words: InstanceWords["de"]) {
 			id: "orte",
 			heading: "Wie aus Wahlbezirken ein Ort wird",
 			paragraphs: [
-				`Amtliche Dateien zählen nach Wahlbezirken, deren Nummern und Wahllokale sich über die Jahre ändern können. Einwohnerinnen und Einwohner denken aber in ${words.part.dativePlural}.`,
+				`Amtliche Dateien zählen nach Wahlbezirken, deren Nummern und Wahllokale sich über die Jahre ändern können. Einwohnerinnen und Einwohner denken aber ${part.inParts}.`,
 				"Deshalb ordnen wir jeden Wahlbezirk seinem Ort zu und nennen in der Beleg-Tabelle am Ort die jeweiligen amtlichen Unterlagen; wo für ältere Wahlen keine urkundliche Zuordnung vorliegt, kennzeichnet die Tabelle sie offen als plausibel. Besteht ein größerer Ort aus mehreren Wahlbezirken, zeigen wir ihn zunächst als Ganzes und lassen die einzelnen Bezirke darunter aufklappen.",
 				"Ändern sich Zuschnitt, Nummerierung oder Zählgrundlage, wird die Linie nicht geglättet, sondern als Bruch in der Zeitreihe mit Begründung markiert. Eine Karte der Wahlbezirke bietet das Portal bislang noch nicht; stattdessen zeigt jeder Ort seine zugeordneten Bezirke und Belege als Tabelle.",
 			],
@@ -65,7 +65,7 @@ export function buildMethodDe(words: InstanceWords["de"]) {
 			heading: "Was Briefwahl mit Orts-Zahlen macht – und warum die Beteiligung manchmal fehlt",
 			pooledMixedIntro: `Bei manchen Wahlen zählen die Wahlbezirke Briefwahlstimmen direkt mit; bei anderen werden alle Briefwahlstimmen in eigenen Briefwahlbezirken ${muni.defGen} gesammelt ausgezählt.`,
 			pooledOnlyIntro: `In dieser Veröffentlichung werden Briefwahlstimmen in eigenen Briefwahlbezirken ${muni.defGen} gesammelt ausgezählt.`,
-			pooledTurnout: `Wer per Brief wählt, steht im Wählerverzeichnis ${part.itsGen} (Wahlberechtigte), wird aber im Briefwahlbezirk als wählend gezählt. Für ${part.defAcc} lässt sich deshalb keine echte Gesamt-Wahlbeteiligung berechnen – sie wäre künstlich zu niedrig. Stattdessen nennen wir den Urnenanteil und den Anteil der Wahlberechtigten mit Wahlschein.`,
+			pooledTurnout: `Wer per Brief wählt, steht im Wählerverzeichnis ${part.itsPartGen} (Wahlberechtigte), wird aber im Briefwahlbezirk als wählend gezählt. ${part.forPartAcc} lässt sich deshalb keine echte Gesamt-Wahlbeteiligung berechnen – sie wäre künstlich zu niedrig. Stattdessen nennen wir den Urnenanteil und den Anteil der Wahlberechtigten mit Wahlschein.`,
 			pooledYardstick: `Da Briefwählerinnen und Briefwähler oft anders abstimmen als Menschen im Wahllokal, steht das Urnenergebnis eines Ortes immer neben dem Urnenergebnis ${muni.wholeGen} als Vergleichswert – niemals neben dem Gesamtergebnis mit Briefwahl. Zählt eine Seite alle Stimmen (Wahllokal und Briefwahl zusammen), nennt sie das nicht jedes Mal extra; ein Hinweis erscheint nur bei Abweichungen. Jede Vergleichslinie auf dem Portal vergleicht Gebiete auf derselben Zählgrundlage.`,
 			noPooledParagraph:
 				"In dieser Veröffentlichung werden Briefwahlstimmen in den Wahlbezirken mitgezählt oder zusammen mit dem Gesamtergebnis ausgewiesen. Zählt eine Seite alle Stimmen, nennt sie das nicht jedes Mal extra; ein Hinweis erscheint nur bei Abweichungen.",
@@ -96,7 +96,7 @@ export function buildMethodDe(words: InstanceWords["de"]) {
 			paragraphs: [
 				"Alle Anteile und Prozentpunkt-Veränderungen werden einmalig aus exakten Ganzzahlen in der Lese-Schnittstelle berechnet und kaufmännisch auf eine Nachkommastelle gerundet – niemals im Browser. Durch Rundung kann die Summe aller Anteile leicht von 100 % abweichen.",
 				"Null bedeutet null, und ein Strich (–) bedeutet: Die amtliche Datei nennt diese Zahl nicht. Erhält ein Wahlvorschlag mindestens eine Stimme, rundet sein Anteil aber auf 0,0 %, zeigt die Seite „< 0,1 %“; die CSV-Datei behält den genauen Wert aus der Antwort.",
-				`Nennt die amtliche Datei Stimmenzahlen, stehen sie in Balken und Tabellen neben dem Anteil – in ${part.smallIndefDat} machen schon wenige Stimmen einen ganzen Prozentpunkt aus. Verlaufslinien zeigen nur Anteile; die Stimmenzahlen dazu findest du in der Tabelle unter dem Diagramm.`,
+				`Nennt die amtliche Datei Stimmenzahlen, stehen sie in Balken und Tabellen neben dem Anteil – ${part.inSmallPartDat} machen schon wenige Stimmen einen ganzen Prozentpunkt aus. Verlaufslinien zeigen nur Anteile; die Stimmenzahlen dazu findest du in der Tabelle unter dem Diagramm.`,
 			],
 			linkElectionLabel: "Anteile, Stimmen und Übrige am Beispiel {title}",
 			linkDataLabel: "Exakte Ganzzahlen in den offenen Dateien auf „Daten und Quellen“",

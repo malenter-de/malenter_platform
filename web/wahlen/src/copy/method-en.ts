@@ -1,7 +1,7 @@
 // British English copy for /en/method/ in the elections portal.
 // Matches method-de.ts section for section.
 
-import type { InstanceWords } from "../lib/words.ts";
+import { enMethodPartPluralPhrase, type InstanceWords } from "../lib/words.ts";
 import type { MethodCopy } from "./method-de.ts";
 
 export function buildMethodEn(words: InstanceWords["en"]): MethodCopy {
@@ -53,7 +53,7 @@ export function buildMethodEn(words: InstanceWords["en"]): MethodCopy {
 			id: "places",
 			heading: "How polling districts form a place",
 			paragraphs: [
-				`Official files count by polling districts whose numbers and polling stations can change over the years. Residents, however, think in ${part.plural}.`,
+				`Official files count by polling districts whose numbers and polling stations can change over the years. Residents, however, think in ${enMethodPartPluralPhrase(part)}.`,
 				"We therefore group each polling district into its place and cite the underlying official records in the place's district-history table; for older elections without documentary proof, the table marks the assignment openly as plausible. Where a larger town centre spans several polling districts, we show it as one place first and let you unfold the single districts beneath it.",
 				"Whenever boundaries, numbering, or the counting basis change, the line is not smoothed over but drawn as a break in the series with its reason. The portal does not yet include a polling-district map; instead, each place page lists its assigned districts and evidence as a table.",
 			],

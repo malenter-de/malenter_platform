@@ -3,7 +3,7 @@
 // Visitor-facing German writes both forms out ("Wählerinnen und Wähler",
 // "Bürgerinnen und Bürger") and names no municipality, year, party or kind.
 
-import { germanForms, type InstanceWords } from "../lib/words.ts";
+import { deMemberListLabel, deMemberPagesPhrase, germanForms, type InstanceWords } from "../lib/words.ts";
 
 export function buildBriefsDe(words: InstanceWords["de"]) {
 	const muni = germanForms(words.municipality);
@@ -146,13 +146,13 @@ export function buildBriefsDe(words: InstanceWords["de"]) {
 		turnoutRefMissingNote: "Vergleich ({elections}): {reason}",
 		councilMetaLine: "Gewählt: {elected} · Zuletzt geprüft: {checked} · Seite: {path}",
 		councilCheckedOnlyLine: "Zuletzt geprüft: {checked} · Seite: {path}",
-		councilOfficialListLine: `Amtliche ${member.plural}liste: {url}`,
+		councilOfficialListLine: `${deMemberListLabel(words.member)}: {url}`,
 		councilColGroup: "Partei / Gruppe",
 		councilColSeats: "Sitze",
 		councilColDirect: "Direkt",
 		councilColChange: "Veränd.",
 		councilTotalRow: "Gesamt ({majority})",
-		councilMembersNote: `Namen und öffentliche Ämter wie auf der Seite (keine Kontaktdaten; amtliche ${member.genitive}seiten über {path}).`,
+		councilMembersNote: `Namen und öffentliche Ämter wie auf der Seite (keine Kontaktdaten; ${deMemberPagesPhrase(words.member)} über {path}).`,
 		councilEarlierNone: `Keine früheren ${council.plural} in dieser Veröffentlichung.`,
 		councilEarlierRow: "{year}: {total} Sitze (Mehrheit ab {majority}) – {groups}",
 		termsIntro: "Begriffe aus dem Glossar ({glossaryPath}) und der Methode ({methodPath}):",

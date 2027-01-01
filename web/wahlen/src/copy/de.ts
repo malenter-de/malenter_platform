@@ -3,7 +3,14 @@
 // both forms out ("Wählerinnen und Wähler", "Bürgerinnen und Bürger").
 
 import type { Basis, ElectionKind } from "../lib/api/client.ts";
-import { germanForms, type InstanceWords } from "../lib/words.ts";
+import {
+	deMemberListLabel,
+	deMemberPagePhrase,
+	deMunicipalityLevelLabel,
+	deNotOwnMunicipalityResult,
+	germanForms,
+	type InstanceWords,
+} from "../lib/words.ts";
 import { buildAskAiDe } from "./ask-ai-de.ts";
 import { buildBriefsDe } from "./briefs-de.ts";
 import { chartsDe } from "./charts-de.ts";
@@ -474,7 +481,7 @@ export function buildDe(words: InstanceWords) {
 			olderCouncilsFold: `Weitere frühere ${council.plural} ({count})`,
 			membersHeading: member.plural,
 			membersDefaultNote: `Ohne Angabe: ${member.singular} seit der Wahl am {date}. Der Name führt zur amtlichen Seite auf {host}.`,
-			membersContactNote: `Soweit vorhanden, verlinkt der Name auf die jeweilige amtliche ${member.genitive}seite auf {host}; dort stehen auch die Kontaktdaten.`,
+			membersContactNote: `Soweit vorhanden, verlinkt der Name auf die jeweilige ${deMemberPagePhrase(w.member)} auf {host}; dort stehen auch die Kontaktdaten.`,
 			memberSincePrefix: "seit {date}",
 			memberReplacedPrefix: "nachgerückt am {date}",
 			memberSinceUnknown: "Beginn nicht belegt",
@@ -498,7 +505,7 @@ export function buildDe(words: InstanceWords) {
 				federal: "Bund",
 				european: "Europa",
 			} as Record<"district" | "state" | "federal" | "european", string>,
-			sourceOpenLink: `Amtliche ${member.plural}liste auf {host} öffnen`,
+			sourceOpenLink: `${deMemberListLabel(w.member)} auf {host} öffnen`,
 		},
 		dates: {
 			heading: "Kommende Wahlen in {municipality}",
@@ -550,7 +557,7 @@ export function buildDe(words: InstanceWords) {
 				county: "Kreis",
 				state: "Land",
 			} as Record<"municipality" | "county" | "state", string>,
-			areaNotMunicipalityNote: `Zahlen für {area} ({level}) – kein eigenes ${muni.singular}ergebnis für {municipality}.`,
+			areaNotMunicipalityNote: `Zahlen für {area} ({level}) – ${deNotOwnMunicipalityResult(w.municipality)}.`,
 			ballotOptionsHeading: "Zur Wahl stehende Möglichkeiten",
 			unknownFallback: "Für diese Abstimmung liegt in dieser Veröffentlichung kein amtliches Ergebnis vor.",
 			turnoutLine: "Beteiligung: {percent} ({voters} von {entitled} Stimmberechtigten)",
@@ -568,7 +575,7 @@ export function buildDe(words: InstanceWords) {
 			rulesHeading: "Wie eine Abstimmung zustande kommt",
 			rulesLead: "Verfahrensschritte aus den amtlichen Informationsseiten, jeweils mit Stand und Quelle.",
 			rulesLevel: {
-				municipality: `${muni.singular}ebene`,
+				municipality: deMunicipalityLevelLabel(w.municipality),
 				state: "Landesebene",
 			} as Record<"municipality" | "state", string>,
 		},

@@ -662,3 +662,85 @@ export function germanForms(word: GermanWord): GermanForms {
 export function capitalize(text: string): string {
 	return text ? `${text.slice(0, 1).toUpperCase()}${text.slice(1)}` : text;
 }
+
+function sameDeWord(a: GermanWord, b: GermanWord): boolean {
+	return (
+		a.article === b.article &&
+		a.singular === b.singular &&
+		a.genitive === b.genitive &&
+		a.dative === b.dative &&
+		a.accusative === b.accusative &&
+		a.plural === b.plural
+	);
+}
+
+function sameDeMunicipality(a: GermanMunicipalityWord, b: GermanMunicipalityWord): boolean {
+	return sameDeWord(a, b) && a.slug === b.slug;
+}
+
+function sameDePart(a: GermanPartWord, b: GermanPartWord): boolean {
+	return sameDeWord(a, b) && a.dativePlural === b.dativePlural;
+}
+
+function sameEnWord(a: EnglishWord, b: EnglishWord): boolean {
+	return a.singular === b.singular && a.plural === b.plural;
+}
+
+// Default-word helpers below preserve today's exact German/English compounds and
+// rural-municipality phrasing when undeclared, and switch to compound-free
+// phrasings when an instance declares its own words (never gluing nouns).
+
+export function deMemberListLabel(member: GermanWord): string {
+	return sameDeWord(member, DEFAULT_WORDS.de.member) ? "Amtliche Mitgliederliste" : `Amtliche Liste (${member.plural})`;
+}
+
+export function deMemberPagePhrase(member: GermanWord): string {
+	return sameDeWord(member, DEFAULT_WORDS.de.member) ? "amtliche Mitgliedsseite" : "amtliche Seite";
+}
+
+export function deMemberPagesPhrase(member: GermanWord): string {
+	return sameDeWord(member, DEFAULT_WORDS.de.member) ? "amtliche Mitgliedsseiten" : "amtliche Seiten";
+}
+
+export function deNotOwnMunicipalityResult(muni: GermanMunicipalityWord): string {
+	return sameDeMunicipality(muni, DEFAULT_WORDS.de.municipality)
+		? "kein eigenes Gemeindeergebnis für {municipality}"
+		: `kein eigenes Ergebnis für ${germanForms(muni).defAcc} {municipality}`;
+}
+
+export function deMunicipalityLevelLabel(muni: GermanMunicipalityWord): string {
+	return sameDeMunicipality(muni, DEFAULT_WORDS.de.municipality)
+		? "Gemeindeebene"
+		: `Ebene ${germanForms(muni).defGen}`;
+}
+
+export function deMethodPartPhrases(part: GermanPartWord): {
+	readonly inParts: string;
+	readonly itsPartGen: string;
+	readonly forPartAcc: string;
+	readonly inSmallPartDat: string;
+} {
+	if (sameDePart(part, DEFAULT_WORDS.de.part)) {
+		return {
+			inParts: "in Dörfern und Ortsteilen",
+			itsPartGen: "seines Dorfes",
+			forPartAcc: "Für das Dorf",
+			inSmallPartDat: "in einem kleinen Dorf",
+		};
+	}
+	const f = germanForms(part);
+	return {
+		inParts: `in ${part.dativePlural}`,
+		itsPartGen: f.itsGen,
+		forPartAcc: `Für ${f.defAcc}`,
+		inSmallPartDat: `in ${f.smallIndefDat}`,
+	};
+}
+
+export function enMethodPartPluralPhrase(part: EnglishWord): string {
+	return sameEnWord(part, DEFAULT_WORDS.en.part) ? "villages and districts" : part.plural;
+}
+
+export function enPlacesLeadPartPhrase(part: EnglishWord): string {
+	return sameEnWord(part, DEFAULT_WORDS.en.part) ? "village and district" : part.singular;
+}

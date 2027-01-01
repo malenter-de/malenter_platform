@@ -1,7 +1,7 @@
 // British English interface text of the elections portal.
 // Must satisfy the exact shape of de.ts.
 
-import { capitalize, type InstanceWords } from "../lib/words.ts";
+import { capitalize, enPlacesLeadPartPhrase, type InstanceWords } from "../lib/words.ts";
 import { buildAskAiEn } from "./ask-ai-en.ts";
 import { buildBriefsEn } from "./briefs-en.ts";
 import { buildChartsEn } from "./charts-en.ts";
@@ -182,7 +182,7 @@ export function buildEn(words: InstanceWords): Copy {
 		},
 		places: {
 			heading: "Places in {municipality}",
-			lead: `Every ${part.singular} with the entitled voters of the latest election and its polling districts.`,
+			lead: `Every ${enPlacesLeadPartPhrase(part)} with the entitled voters of the latest election and its polling districts.`,
 			entitledIn: "{entitled} entitled voters ({election})",
 			districtSingular: "Polling district {numbers}",
 			districtPlural: "Polling districts {numbers}",
