@@ -1,7 +1,7 @@
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { formatEuroExact } from "./format.ts";
-import { fill } from "./text.ts";
 
 export interface SumSentenceOptions {
 	/**

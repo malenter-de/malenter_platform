@@ -22,11 +22,11 @@ import {
 	formatVillageLabel,
 	tagFilterRoute,
 } from "../lib/format.ts";
-import { resolveCalendarLicence } from "../lib/licences.ts";
+import { resolveFlexibleLicence as resolveCalendarLicence } from "web-shared/licences";
 import { findEventText, linkifyPlainText } from "../lib/text-format.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
-import Trail from "../shared/Trail.astro";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
+import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;

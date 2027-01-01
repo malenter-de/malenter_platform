@@ -6,14 +6,14 @@
 // files deployed beside the portal, and the six frozen API addresses.
 import CorrectionNotice from "../components/CorrectionNotice.astro";
 import InlinePart from "../components/InlinePart.astro";
-import LicenceLink from "../components/LicenceLink.astro";
+import LicenceLink from "web-shared/components/LicenceLink.astro";
 import PerCapitaNote from "../components/PerCapitaNote.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
 import TextWithLicence from "../components/TextWithLicence.astro";
-import Trail from "../components/Trail.astro";
+import Trail from "web-shared/components/Trail.astro";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	dataDocumentRoute,
 	datasetFileRoute,
@@ -79,7 +79,7 @@ import {
 	formatSignedCentsExact,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
-import { isNoAttributionLicence, resolveLicence } from "../lib/licences.ts";
+import { isNoAttributionLicence, resolveLicence } from "web-shared/licences";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import {
 	buildPerCapitaMultiYearNote,
@@ -90,7 +90,8 @@ import {
 	resolvePopulationDenominator,
 } from "../lib/population.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, INLINE_SEP, joinInlineParts } from "../lib/text.ts";
+import { fill } from "web-shared/text";
+import { INLINE_SEP, joinInlineParts } from "../lib/text.ts";
 import {
 	buildTermNotes,
 	collectRoleGlossaryIds,

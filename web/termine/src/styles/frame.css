@@ -4,7 +4,7 @@
 	position: sticky;
 	top: 0;
 	z-index: 40;
-	background: var(--hh-sticky-bg);
+	background: var(--sticky-bg);
 	border-bottom: 1px solid var(--arbo-hairline);
 }
 

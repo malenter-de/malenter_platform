@@ -1,8 +1,8 @@
 // Locale-aware number and date formatting using Intl.
 // Short scale unit words come from the language catalogues (src/copy/).
 
+import { type Locale, localeInfo } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
-import { type Locale, localeInfo } from "../i18n/locales.ts";
 
 const NBSP = "\u00A0";
 const MINUS = "\u2212";

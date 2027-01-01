@@ -5,8 +5,8 @@
 // environment.
 
 import { parse as parseToml } from "smol-toml";
+import type { Locale } from "web-shared/locales";
 import type { FigureMode } from "../copy/explain-de.ts";
-import type { Locale } from "../i18n/locales.ts";
 import type { NodeKind } from "./api/index.ts";
 
 export type AreaEnglishNames = Readonly<Record<string, string>>;

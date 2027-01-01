@@ -8,10 +8,10 @@ import Layout from "../layouts/Layout.astro";
 import type { CalendarDataBundle, CalendarPortalConfig } from "../lib/api/index.ts";
 import { safeHttpUrl, urlHost } from "../lib/calendar-logic.ts";
 import { formatLocalDateTime } from "../lib/format.ts";
-import { resolveCalendarLicence } from "../lib/licences.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
-import Trail from "../shared/Trail.astro";
+import { resolveFlexibleLicence as resolveCalendarLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
+import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;

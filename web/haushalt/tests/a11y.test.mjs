@@ -154,7 +154,7 @@ function checkPageLandmarksAndLinks(html, label) {
 }
 
 test("Requirement 7 (contrast): BarRow tracks and LevelExplorer .ring-rest meet >= 3:1 WCAG non-text contrast in light and dark themes", async () => {
-	const tokensCss = await readFile(path.join(pkgRoot, "src/styles/arbo/tokens.css"), "utf8");
+	const tokensCss = await readFile(path.join(pkgRoot, "../_shared/src/styles/arbo/tokens.css"), "utf8");
 	const lightIdx = tokensCss.indexOf('[data-theme$="light"]');
 	const mediaDarkIdx = tokensCss.indexOf("@media (prefers-color-scheme: dark)");
 	const darkIdx = tokensCss.indexOf('[data-theme$="dark"]');
@@ -202,7 +202,7 @@ test("Requirement 7 (contrast): BarRow tracks and LevelExplorer .ring-rest meet 
 });
 
 test("Requirement 7 & Review 1 L2 (text contrast): every text colour meets >= 4.5:1 against bg, surface and surface-2 in both themes", async () => {
-	const tokensCss = await readFile(path.join(pkgRoot, "src/styles/arbo/tokens.css"), "utf8");
+	const tokensCss = await readFile(path.join(pkgRoot, "../_shared/src/styles/arbo/tokens.css"), "utf8");
 	const lightIdx = tokensCss.indexOf('[data-theme$="light"]');
 	const mediaDarkIdx = tokensCss.indexOf("@media (prefers-color-scheme: dark)");
 	const darkIdx = tokensCss.indexOf('[data-theme$="dark"]');

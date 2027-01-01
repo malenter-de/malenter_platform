@@ -1,32 +1,24 @@
----
-// Inline script placed in <head> so the active theme is applied before the
-// first paint, the reader's picture choice (ring / bars) persists across pages
-// via localStorage, and an open header year menu or phone navigation menu
-// closes on Escape or on a click outside. The portal is light unless a reader
-// chose dark (Kyell, 2026-12-17): the page is rendered with the light theme,
-// this script turns it dark where that choice is stored, and clicking
-// .theme-toggle switches and remembers. It does not follow the device's colour
-// scheme. Without JavaScript, every page starts in light mode with the ring
-// view and the Form radio group switches via CSS :has().
----
+// Builds the inline <head> theme & disclosure-menu script rendered by ThemeScript.astro.
+// Light is the default regardless of the device's colour scheme; dark is stored
+// only when explicitly toggled. Open header <details> menus close on Escape
+// (restoring focus to <summary> when focus was inside) and on outside click.
+// When CSS ::details-content is unsupported, beforeprint/afterprint expand
+// disclosure blocks containing tables or carrying [data-print-expand].
 
-<script is:inline>
-(() => {
+export const DEFAULT_MENU_SELECTORS = "details.phone-menu[open]";
+
+/** Build the inline script source with the given open-menu CSS selector list. */
+export function buildThemeScript(menuSelectors: string = DEFAULT_MENU_SELECTORS): string {
+	const selectorJson = JSON.stringify(menuSelectors);
+	return `(() => {
 	const STORAGE_KEY = "theme";
-	const PICTURE_KEY = "picture";
+	const MENU_SELECTOR = ${selectorJson};
 	const root = document.documentElement;
 	const readStored = () => {
 		try {
 			return localStorage.getItem(STORAGE_KEY) === "dark" ? "dark" : "light";
 		} catch {
 			return "light";
-		}
-	};
-	const readStoredPicture = () => {
-		try {
-			return localStorage.getItem(PICTURE_KEY) === "bars" ? "bars" : "ring";
-		} catch {
-			return "ring";
 		}
 	};
 	const syncButtons = (theme) => {
@@ -36,25 +28,12 @@
 			if (nextLabel) button.setAttribute("aria-label", nextLabel);
 		}
 	};
-	const syncPicture = (mode) => {
-		if (mode === "bars") {
-			root.dataset.picture = "bars";
-		} else {
-			delete root.dataset.picture;
-		}
-		for (const input of document.querySelectorAll('input[type="radio"][data-picture-choice]')) {
-			input.checked = input.value === mode;
-		}
-	};
 	root.dataset.theme = readStored();
 	syncButtons(root.dataset.theme);
-	syncPicture(readStoredPicture());
 	document.addEventListener("DOMContentLoaded", () => {
 		syncButtons(root.dataset.theme);
-		syncPicture(readStoredPicture());
 	});
 	if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-		window.addEventListener("pageshow", () => syncPicture(readStoredPicture()));
 		const supportsPrintDetailsCss = () => {
 			try {
 				return (
@@ -84,30 +63,10 @@
 			printOpenedDetails = [];
 		});
 	}
-	document.addEventListener("change", (event) => {
-		const target = event.target;
-		if (
-			!target ||
-			typeof target.matches !== "function" ||
-			!target.matches('input[type="radio"][data-picture-choice]')
-		) {
-			return;
-		}
-		const next = target.value === "bars" ? "bars" : "ring";
-		try {
-			// Ring is the default and needs no memory; only bars is stored.
-			if (next === "ring") {
-				localStorage.removeItem(PICTURE_KEY);
-			} else {
-				localStorage.setItem(PICTURE_KEY, next);
-			}
-		} catch {}
-		syncPicture(next);
-	});
 	document.addEventListener("click", (event) => {
 		const rawTarget = event.target;
 		const element = rawTarget && rawTarget.nodeType === 3 ? rawTarget.parentElement : rawTarget;
-		for (const menu of document.querySelectorAll("details.year-picker[open], details.phone-menu[open]")) {
+		for (const menu of document.querySelectorAll(MENU_SELECTOR)) {
 			if (!element || typeof element.closest !== "function" || element.closest("details") !== menu) {
 				menu.open = false;
 			}
@@ -138,7 +97,7 @@
 	});
 	document.addEventListener("keydown", (event) => {
 		if (event.key !== "Escape") return;
-		for (const menu of document.querySelectorAll("details.year-picker[open], details.phone-menu[open]")) {
+		for (const menu of document.querySelectorAll(MENU_SELECTOR)) {
 			const hadFocus = typeof menu.contains === "function" && menu.contains(document.activeElement);
 			menu.open = false;
 			if (hadFocus && typeof menu.querySelector === "function") {
@@ -147,5 +106,5 @@
 			}
 		}
 	});
-})();
-</script>
+})();`;
+}

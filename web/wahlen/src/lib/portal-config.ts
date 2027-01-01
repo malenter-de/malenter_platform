@@ -8,9 +8,10 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
+import type { Locale } from "web-shared/locales";
+import { urlHost } from "web-shared/text";
 import { resolveOptionalApiDir } from "../shared/frozen.ts";
 import { type PortalConfig, parseInstanceArs, parsePortalConfig } from "../shared/instance-config.ts";
-import type { Locale } from "../shared/locales.ts";
 
 export interface WahlenPortalConfig extends PortalConfig {
 	readonly budgetSite?: string;
@@ -219,7 +220,4 @@ export function localizedPortalUrl(origin: string, locale: Locale): string {
 	return locale === "en" ? `${base}/en/` : `${base}/`;
 }
 
-/** Hostname of an external URL for visible host disclosure in link text. */
-export function urlHost(rawUrl: string): string {
-	return URL.canParse(rawUrl) ? new URL(rawUrl).hostname || rawUrl : rawUrl;
-}
+export { urlHost };

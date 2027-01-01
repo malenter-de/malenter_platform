@@ -9,7 +9,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
+import { buildThemeScript } from "web-shared/theme-script";
+
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const sharedSrcDir = path.resolve(pkgRoot, "../_shared/src");
 const srcDir = path.join(pkgRoot, "src");
 
 function stripComments(css) {
@@ -122,9 +125,10 @@ function extractVarRefs(text) {
 
 test("every CSS custom property used by components, layouts and pages is defined in light and dark themes", async () => {
 	const stylesheetPaths = [
-		path.join(srcDir, "styles/arbo/tokens.css"),
-		path.join(srcDir, "styles/arbo/site.css"),
-		path.join(srcDir, "styles/theme.css"),
+		path.join(sharedSrcDir, "styles/arbo/tokens.css"),
+		path.join(sharedSrcDir, "styles/arbo/site.css"),
+		path.join(sharedSrcDir, "styles/theme.css"),
+		path.join(sharedSrcDir, "styles/global.css"),
 		path.join(srcDir, "styles/chart-colours.css"),
 		path.join(srcDir, "styles/global.css"),
 	];
@@ -159,12 +163,10 @@ test("every CSS custom property used by components, layouts and pages is defined
 		}
 	}
 
-	const arboDir = path.join(srcDir, "styles/arbo");
 	const files = await collectFiles(srcDir);
 	let checkedRefs = 0;
 
 	for (const filePath of files) {
-		if (filePath.startsWith(`${arboDir}${path.sep}`)) continue;
 		if (!/\.(css|astro|svelte)$/.test(filePath)) continue;
 		const content = await readFile(filePath, "utf8");
 		const rel = path.relative(pkgRoot, filePath);
@@ -179,7 +181,7 @@ test("every CSS custom property used by components, layouts and pages is defined
 });
 
 test("theme.css does not repeat :root aliases in a dark block and makes no unchecked contrast claim", async () => {
-	const css = await readFile(path.join(srcDir, "styles/theme.css"), "utf8");
+	const css = await readFile(path.join(sharedSrcDir, "styles/theme.css"), "utf8");
 	assert.doesNotMatch(css, /\[data-theme[^\]]*dark/, "theme.css must not repeat :root in a dark block");
 	assert.doesNotMatch(
 		css,
@@ -189,10 +191,7 @@ test("theme.css does not repeat :root aliases in a dark block and makes no unche
 });
 
 test("ThemeScript is light by default whatever the device asks, toggles to dark and remembers only dark", async () => {
-	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
-	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
-	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
-	const scriptCode = scriptMatch[1];
+	const scriptCode = buildThemeScript("details.year-picker[open], details.phone-menu[open]");
 
 	function createEnv({ systemDark = false, stored = null, storageThrows = false } = {}) {
 		const storage = new Map(stored === null ? [] : [["theme", stored]]);
@@ -295,10 +294,7 @@ test("ThemeScript is light by default whatever the device asks, toggles to dark 
 });
 
 test("ThemeScript closes open .year-picker on Escape (restoring focus to summary when inside) and on click outside (M6)", async () => {
-	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
-	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
-	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
-	const scriptCode = scriptMatch[1];
+	const scriptCode = buildThemeScript("details.year-picker[open], details.phone-menu[open]");
 
 	const docListeners = new Map();
 	const root = { dataset: {} };
@@ -466,10 +462,10 @@ test("ThemeScript closes open .year-picker on Escape (restoring focus to summary
 	assert.equal(phoneSummaryFocusCount, 0, "Escape must not steal focus when focus was outside .phone-menu");
 });
 
-test("ThemeScript persists picture choice (ring/bars) in localStorage across page loads and tolerates blocked storage", async () => {
-	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
+test("PictureScript persists picture choice (ring/bars) in localStorage across page loads and tolerates blocked storage", async () => {
+	const astroSource = await readFile(path.join(srcDir, "components/PictureScript.astro"), "utf8");
 	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
-	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
+	assert.ok(scriptMatch, "PictureScript.astro must contain an inline <script>");
 	const scriptCode = scriptMatch[1];
 
 	function createPictureEnv({ stored = null, storageThrows = false } = {}) {
@@ -586,8 +582,10 @@ test("ThemeScript persists picture choice (ring/bars) in localStorage across pag
 });
 
 test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide tables; base font size is relative (no fixed px)", async () => {
-	const themeCss = await readFile(path.join(srcDir, "styles/theme.css"), "utf8");
-	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+	const themeCss = await readFile(path.join(sharedSrcDir, "styles/theme.css"), "utf8");
+	const sharedGlobalCss = await readFile(path.join(sharedSrcDir, "styles/global.css"), "utf8");
+	const localGlobalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+	const globalCss = `${sharedGlobalCss}\n${localGlobalCss}`;
 
 	// Requirement 10: --text is relative (rem/em/%), never a fixed px value; neither html nor body sets px font-size.
 	assert.match(themeCss, /--text\s*:\s*1rem\s*;/, "Req 10: --text must be relative (1rem)");
@@ -599,9 +597,13 @@ test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide 
 	);
 
 	// Requirement 9: @media print rule hides nav/tools, sets landscape @page, unclips tables, and shows .print-meta.
-	const printMatch = globalCss.match(/@media\s+print\s*\{([\s\S]*)\}\s*$/);
-	assert.ok(printMatch, "Req 9: global.css must contain @media print block");
-	const printCss = printMatch[1];
+	const sharedPrintMatch = sharedGlobalCss.match(/@media\s+print\s*\{([\s\S]*)\}\s*$/);
+	const localPrintMatch = localGlobalCss.match(/@media\s+print\s*\{([\s\S]*)\}\s*$/);
+	assert.ok(
+		sharedPrintMatch && localPrintMatch,
+		"Req 9: shared and portal global.css must contain @media print blocks",
+	);
+	const printCss = `${sharedPrintMatch[1]}\n${localPrintMatch[1]}`;
 	assert.match(printCss, /@page\s*\{[^}]*size\s*:\s*landscape/i, "Req 9: print @page must use landscape");
 	assert.match(printCss, /\.site-nav[\s\S]*display\s*:\s*none/i, "Req 9: print must hide site navigation");
 	assert.match(
@@ -630,7 +632,7 @@ test("Requirement 11: unused layercake, trailsHeading and dead prefers-color-sch
 		false,
 		"Req 11: layercake must not be in devDependencies",
 	);
-	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+	const globalCss = `${await readFile(path.join(sharedSrcDir, "styles/global.css"), "utf8")}\n${await readFile(path.join(srcDir, "styles/global.css"), "utf8")}`;
 	assert.doesNotMatch(
 		globalCss,
 		/prefers-color-scheme\s*:\s*dark/i,

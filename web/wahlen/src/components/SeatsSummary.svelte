@@ -4,6 +4,7 @@
 // from trend-marker-shapes.ts so neutral (grey) voter groups are told apart
 // inside the seat bar by shape as well as text. Zero arithmetic.
 
+import type { Locale } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
 import type { History, Party, Seats } from "../lib/api/client.ts";
 import type { MarkerShape } from "../lib/chart-types.ts";
@@ -11,7 +12,6 @@ import { formatSeatGroupWords, resolveSeatGroupMarkers } from "../lib/council-mo
 import { computeSeatStripLayouts } from "../lib/hemicycle-geometry.ts";
 import { indexParties, resolvePartyColourClass } from "../lib/party-colours.ts";
 import type { TermTextSegment } from "../lib/terms.ts";
-import type { Locale } from "../shared/locales.ts";
 import PartyShapeMark from "./PartyShapeMark.svelte";
 import TermText from "./TermText.svelte";
 

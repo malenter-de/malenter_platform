@@ -1,8 +1,8 @@
 <script lang="ts">
+import type { Locale } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
 import type { TimeFilter, ViewMode } from "../lib/calendar-logic.ts";
 import type { HitCountParts } from "../lib/regular-events.ts";
-import type { Locale } from "../shared/locales.ts";
 
 interface SlugOption {
 	readonly slug: string;

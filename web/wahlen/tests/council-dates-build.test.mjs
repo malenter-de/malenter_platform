@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
+import { fill } from "web-shared/text";
 import { copy } from "../src/copy/index.ts";
 import { formatIsoDate, isoYear } from "../src/lib/format.ts";
 import { urlHost } from "../src/lib/portal-config.ts";
-import { fill } from "../src/shared/text.ts";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import {
 	parseComingEntries,

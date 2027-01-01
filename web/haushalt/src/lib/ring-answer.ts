@@ -4,13 +4,13 @@
 // tied top parts, negative total, zero total, and no figure at all cleanly.
 // Uses structured runs so German unit names keep lang="de" on English pages.
 
+import type { Locale } from "web-shared/locales";
+import { fill, tokenize } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import type { GlossaryTermId } from "../i18n/routes.ts";
 import { formatEuroShort, formatPartShare } from "./format.ts";
 import type { RingAnswerRun, RingAnswerSentence } from "./statement.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "./terms.ts";
-import { fill, tokenize } from "./text.ts";
 
 export type RingAnswerMeasure = "expenses" | "income" | "interest";
 export type RingAnswerMode = "planned" | "actual" | "provisional";

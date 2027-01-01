@@ -3,9 +3,9 @@
 // example a national territory before a reunification). These helpers name the
 // line after its latest election and say up to which year another area is meant.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { ElectionDetail } from "./api/client.ts";
 import { isoYear } from "./format.ts";
 

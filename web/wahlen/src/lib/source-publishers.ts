@@ -3,9 +3,9 @@
 // DirectVotes). Never returns a raw hostname; formats archived pages with their
 // publisher (decisions.md L6). Zero arithmetic, zero hardcoded municipalities.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { DirectVotes, ElectionKind, Source } from "./api/client.ts";
 import { urlHost } from "./portal-config.ts";
 import { isArchiveHost } from "./source-links.ts";

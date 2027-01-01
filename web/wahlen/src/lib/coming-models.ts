@@ -2,8 +2,8 @@
 // Preserves the exact order of the read API and never computes dates or turns
 // a span into a single day.
 
+import type { Locale } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
 import type { ComingList } from "./api/client.ts";
 import { formatIsoDate } from "./format.ts";
 import { icsPath } from "./pages.ts";

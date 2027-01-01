@@ -3,8 +3,9 @@
 // the on-page basis control (switch group or explanatory note) for year pages.
 // Reads frozen answers solely through src/lib/api/.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	directoryRoute,
 	expenseKindRoute,
@@ -65,7 +66,7 @@ import type {
 	YearNeighborLink,
 	YearPlanningMenuItem,
 } from "./statement.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import { findTopicYear } from "./topics.ts";
 
 /** Threshold above which the year list groups entries under one heading per decade. */

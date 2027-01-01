@@ -2,9 +2,9 @@
 // Performs zero arithmetic: every vote count, share, turnout figure, gap note,
 // petition and procedural rule comes straight from the validated read API.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { Catalogue, DirectVote, DirectVotes, Gap } from "./api/client.ts";
 import { formatCount, formatIsoDate, formatPercent, formatSharePercent, isoYear } from "./format.ts";
 import { urlHost } from "./portal-config.ts";

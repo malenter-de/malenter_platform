@@ -1,6 +1,6 @@
-// Small helpers for filling catalogue templates either into plain strings
-// (for <title> and <meta>) or into tokens so official German strings can be
-// wrapped in <span lang="de"> on English pages.
+// Budget-portal text helpers: inline middot joining and normalization of
+// printed municipal product-framework and account labels. Shared template
+// helpers (`fill`, `tokenize`, `TextToken`) live in `web-shared/text`.
 
 /** Non-breaking space + middot glued directly to the end of an inline part so "·" never starts or stands alone on a line. */
 export const INLINE_SEP_GLUE = "\u00A0·";
@@ -19,29 +19,6 @@ export function joinInlineParts(parts: readonly (string | null | undefined | fal
 /** Replace any breakable space before a middot with a non-breaking space (`\u00A0· `). */
 export function glueInlineMiddots(text: string): string {
 	return text.replace(/[ \t\r\n]+·[ \t\r\n]+/g, INLINE_SEP);
-}
-
-export function fill(text: string, values: Record<string, string | number>): string {
-	return text.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
-}
-
-export type TextToken = { kind: "text"; value: string } | { kind: "slot"; key: string };
-
-export function tokenize(text: string): TextToken[] {
-	const tokens: TextToken[] = [];
-	let lastIndex = 0;
-	for (const match of text.matchAll(/\{(\w+)\}/g)) {
-		const index = match.index ?? 0;
-		if (index > lastIndex) {
-			tokens.push({ kind: "text", value: text.slice(lastIndex, index) });
-		}
-		tokens.push({ kind: "slot", key: match[1] });
-		lastIndex = index + match[0].length;
-	}
-	if (lastIndex < text.length) {
-		tokens.push({ kind: "text", value: text.slice(lastIndex) });
-	}
-	return tokens;
 }
 
 /**

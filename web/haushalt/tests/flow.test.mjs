@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { compile } from "svelte/compiler";
 import { render } from "svelte/server";
+import { fill } from "web-shared/text";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
@@ -28,7 +29,6 @@ import { indexLensTree, resolveYearContext } from "../src/lib/budget.ts";
 import { prepareFlowModel, selectFlowView } from "../src/lib/flow.ts";
 import { formatEuroExact, formatEuroShort, formatShare } from "../src/lib/format.ts";
 import { rowPlainName } from "../src/lib/row-blocks.ts";
-import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir, enrichKind } from "./helpers/row-meta.mjs";
 import { buildSyntheticFlow } from "./helpers/series.mjs";
@@ -618,7 +618,7 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 	);
 
 	// Rule 8 & Review 1 L4: verify solid band tokens, text tokens, AND effective hatched fill contrast (>= 3:1) in both themes.
-	const tokensCss = await readFile(path.join(pkgRoot, "src/styles/arbo/tokens.css"), "utf8");
+	const tokensCss = await readFile(path.join(pkgRoot, "../_shared/src/styles/arbo/tokens.css"), "utf8");
 	const chartColoursCss = await readFile(path.join(pkgRoot, "src/styles/chart-colours.css"), "utf8");
 	const chartDarkIdx = chartColoursCss.indexOf('[data-theme$="dark"]');
 	const chartLightTok = parseOklchTokens(chartColoursCss.slice(0, chartDarkIdx));
@@ -728,7 +728,7 @@ test("BudgetFlow SSR (Rules 1, 2, 3, 4, 5, 7, 8 & Review 1 M3, L2, L4, L5, L6): 
 		"Rule 2 / L3: active band opacity must be 1",
 	);
 
-	const themeCss = await readFile(path.join(pkgRoot, "src/styles/theme.css"), "utf8");
+	const themeCss = await readFile(path.join(pkgRoot, "../_shared/src/styles/theme.css"), "utf8");
 	const focusWidthPx = Number.parseFloat(tokensCss.match(/--arbo-focus-width\s*:\s*([\d.]+)px/)?.[1] ?? "0");
 	assert.ok(focusWidthPx >= 2, `Rule 3 / L3: --arbo-focus-width must be >= 2px, got ${focusWidthPx}`);
 	assert.match(themeCss, /--focus\s*:\s*var\(--arbo-focus\)/, "Rule 3 / L3: --focus must alias --arbo-focus");

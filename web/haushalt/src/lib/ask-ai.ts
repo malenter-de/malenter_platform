@@ -2,10 +2,10 @@
 // builds the prepared main prompt and focused per-question prompts from
 // `src/copy/` and enforces the 1,500-character limit.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import type { BriefTopicId } from "../i18n/routes.ts";
-import { fill } from "./text.ts";
 
 /** Hard character limit for the prepared resident prompt in every language. */
 export const MAX_ASK_AI_PROMPT_CHARS = 1_500;

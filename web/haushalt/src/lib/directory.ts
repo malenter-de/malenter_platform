@@ -8,8 +8,9 @@
 // search text (name, code, key, synonyms), sorts alphabetically in German
 // locale order, and groups under A–Z jump marks.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	incomeKindRoute,
 	incomeRoute,
@@ -50,7 +51,7 @@ import { selectInvestmentsView } from "./investments.ts";
 import type { DirectoryQuestionShortcut } from "./questions.ts";
 import { KIND_SLUG_TAXES } from "./row-blocks.ts";
 import { buildSearchHaystack } from "./search.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import {
 	buildTopicSearchText,
 	findTopicYear,

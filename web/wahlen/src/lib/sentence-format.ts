@@ -1,8 +1,8 @@
 // Template rendering and list-joining primitives for headline finding sentences.
 
+import type { Locale } from "web-shared/locales";
+import { tokenize } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { tokenize } from "../shared/text.ts";
 import type { ElectionRef, Seats } from "./api/client.ts";
 import { formatCount, isoYear } from "./format.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";

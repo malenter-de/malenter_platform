@@ -5,8 +5,9 @@
 // rounding checks live in Python (`haushalt.supplements_api`).
 // Touches no filesystem or network.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
 	supplementRoute,
@@ -53,7 +54,7 @@ import type {
 	TermTextSegment,
 } from "./statement.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "./terms.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 export const MAX_INLINE_SUPPLEMENT_CHANGES = 3;

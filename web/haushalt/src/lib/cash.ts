@@ -5,8 +5,9 @@
 // `basis`, `breaks`) and column `unfilled` flags: never invents figures or
 // connects across breaks or across `original_plan` stretches.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { cashHistoryCsvFileName, dataDocumentRoute, tableCsvDataHref } from "../i18n/routes.ts";
 import {
 	type AnnualAccounts,
@@ -45,7 +46,6 @@ import type {
 	ChartYTick,
 } from "./statement.ts";
 import { getLatestSupplement } from "./supplements.ts";
-import { fill } from "./text.ts";
 
 export interface CashHistoryInputs {
 	budget: Budget;

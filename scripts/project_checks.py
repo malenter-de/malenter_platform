@@ -331,6 +331,8 @@ _PORTAL_DOMAIN_RE = re.compile(r"malenter\.de", re.IGNORECASE)
 # Directories and individual files that must hold no literal portal domain;
 # portal addresses belong in instances/<name>/instance.toml under [portal].
 _PORTAL_DOMAIN_SCAN_DIRS: tuple[str, ...] = (
+    "web/_shared/src",
+    "web/_shared/scripts",
     "web/haushalt/src",
     "web/haushalt/scripts",
     "web/wahlen/src",
@@ -4171,13 +4173,17 @@ _COMPONENT_JSDOC_IMPORT_RE = re.compile(
 # module can slip through a helper.
 _COMPONENT_NEUTRAL_HELPER_PATHS: frozenset[str] = frozenset(
     {
+        "web/_shared/src/i18n/locales.ts",
+        "web/_shared/src/lib/csv.ts",
+        "web/_shared/src/lib/licences.ts",
+        "web/_shared/src/lib/text.ts",
+        "web/_shared/src/lib/theme-script.ts",
+        "web/_shared/src/lib/trail.ts",
         "web/haushalt/src/lib/text.ts",
         "web/haushalt/src/lib/label-rows.ts",
         "web/haushalt/src/lib/colours.ts",
-        "web/haushalt/src/lib/licences.ts",
         "web/haushalt/src/lib/search-core.js",
         "web/haushalt/src/lib/search-core.d.ts",
-        "web/haushalt/src/i18n/locales.ts",
     }
 )
 _STATEMENT_SHAPE_PATH = "web/haushalt/src/lib/statement.ts"
@@ -4389,6 +4395,7 @@ _AREA_NAME_GENERAL_DIRS: tuple[str, ...] = (
     "packages/termine/src",
     "packages/event_feeds/src",
     "packages/malenter/src",
+    "web/_shared",
     "web/wahlen",
     "web/termine",
     "scripts",
@@ -5746,6 +5753,8 @@ STAGE_INPUTS: dict[str, list[str]] = {
     ],
     "Portal Domain": [
         "scripts/project_checks.py",
+        "web/_shared/src/**",
+        "web/_shared/scripts/**",
         "web/haushalt/src/**",
         "web/haushalt/scripts/**",
         "web/haushalt/astro.config.mjs",
@@ -5821,6 +5830,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "packages/termine/src/**",
         "packages/event_feeds/src/**",
         "packages/malenter/src/**",
+        "web/_shared/**",
         "web/wahlen/**",
         "web/termine/**",
         "deploy/**",

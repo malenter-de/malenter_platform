@@ -2,7 +2,7 @@
 // Performs zero arithmetic: every percentage, share, point change and vote count
 // is formatted directly as delivered by the API.
 
-import { type Locale, localeInfo } from "../shared/locales.ts";
+import { type Locale, localeInfo } from "web-shared/locales";
 
 const NBSP = "\u00A0";
 const MINUS = "\u2212";

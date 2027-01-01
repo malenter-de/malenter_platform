@@ -8,7 +8,7 @@
 // characters, they move to /wahlen-luecken.txt (/en/elections-gaps.txt) so
 // /wahlen-kompakt.txt remains a single file with every latest election.
 
-import type { Locale } from "../shared/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	getElection,
 	getElections,

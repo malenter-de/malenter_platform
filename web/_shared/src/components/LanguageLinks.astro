@@ -1,12 +1,13 @@
 ---
-// Minimal language switch (DE | EN) written anew for the calendar portal because
-// web/haushalt/src/components/LanguageLinks.astro imports haushalt's budget routes.ts.
-// Reuses shared locale metadata from web/haushalt/src/i18n/locales.ts via src/shared/.
-import { type Locale, localeInfo, locales } from "../shared/locales.ts";
+// Plain links to the same page in each supported language (DE | EN).
+// No browser-language detection, no redirect, no script; aria-current marks the active language.
+import { type Locale, localeInfo, locales } from "../i18n/locales.ts";
 
 interface Props {
 	locale: Locale;
-	alternates: Record<Locale, string>;
+	/** Explicit per-locale addresses for this page. */
+	alternates: Readonly<Record<Locale, string>>;
+	/** Accessible name of this language navigation. */
 	label: string;
 }
 

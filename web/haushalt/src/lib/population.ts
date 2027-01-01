@@ -2,8 +2,10 @@
 // `bevoelkerung` population dataset by fiscal year and official reference date.
 // Touches no filesystem or network; reads wording from src/copy/ only.
 
+import { fileNameFromUrl, resolveLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill, tokenize } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { urlHost } from "../i18n/routes.ts";
 import type { FiscalYear, Population, PopulationFigure } from "./api/index.ts";
 import {
@@ -14,9 +16,7 @@ import {
 	formatSignedChangeExact,
 	formatSignedEuroCents,
 } from "./format.ts";
-import { fileNameFromUrl, resolveLicence } from "./licences.ts";
 import type { PerCapitaCensusBreakProps, SourceFileLink } from "./statement.ts";
-import { fill, tokenize } from "./text.ts";
 
 /**
  * Minimum absolute amount per resident (in euros) required to display a

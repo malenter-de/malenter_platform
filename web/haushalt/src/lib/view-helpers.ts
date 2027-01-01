@@ -2,9 +2,10 @@
 // for LevelExplorer, format page ranges, build column headers and breadcrumb
 // trails. Pure transformation only; touches no filesystem or network.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
 	type GlossaryTermId,
@@ -107,7 +108,7 @@ import type {
 } from "./statement.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
-import { fill, INLINE_SEP, normalizePrintedLabel } from "./text.ts";
+import { INLINE_SEP, normalizePrintedLabel } from "./text.ts";
 
 export interface TotalsStripModel {
 	ariaLabel: string;

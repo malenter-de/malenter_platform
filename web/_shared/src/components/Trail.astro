@@ -1,8 +1,8 @@
 ---
 // Accessible breadcrumb trail: every ancestor step is a link, and the final
 // step (current page) is plain text with aria-current="page" rather than a
-// self-link (N2). Imports no catalogue.
-import type { TrailStep } from "../lib/statement.ts";
+// self-link.
+import type { TrailStep } from "../lib/trail.ts";
 
 interface Props {
 	items: TrailStep[];

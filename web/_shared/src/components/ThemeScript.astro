@@ -1,0 +1,16 @@
+---
+// Inline script placed in <head> so the active theme is applied before the
+// first paint, open header menus close on Escape or outside click, and
+// disclosure blocks expand on print when CSS ::details-content is unavailable.
+import { buildThemeScript, DEFAULT_MENU_SELECTORS } from "../lib/theme-script.ts";
+
+interface Props {
+	/** Comma-separated selector list of open header <details> menus to dismiss on Escape / outside click. */
+	menuSelectors?: string;
+}
+
+const { menuSelectors = DEFAULT_MENU_SELECTORS } = Astro.props;
+const script = buildThemeScript(menuSelectors);
+---
+
+<script is:inline set:html={script} />

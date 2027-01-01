@@ -7,8 +7,10 @@
 // Lists too long for one file divide automatically by main area; any file still
 // above the limit fails the build loudly naming the file and its exact size.
 
+import { resolveLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { type Copy, copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	type BriefTopicId,
 	briefPartRoute,
@@ -89,7 +91,6 @@ import {
 import { findDocumentHeldBack, heldBackBreakdownFromSummary } from "./held-back.ts";
 import { findIncomeKindBySlug, loadIncomeByYear, positiveIncomeKinds } from "./income.ts";
 import { prepareInvestmentUnits } from "./investments.ts";
-import { resolveLicence } from "./licences.ts";
 import { computePerCapitaAmount, resolvePopulationDenominator } from "./population.ts";
 import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS } from "./row-blocks.ts";
 import {
@@ -103,7 +104,7 @@ import {
 } from "./schedules.ts";
 import type { CashHistoryModel } from "./statement.ts";
 import { formatSupplementAwareDocLabel, formatSupplementPageModel, getLatestSupplement } from "./supplements.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import { findTopicYear, isTopicItemsMode, prepareTopicYears, topicDisplayName } from "./topics.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 

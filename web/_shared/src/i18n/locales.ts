@@ -1,5 +1,5 @@
-// Supported languages of the budget portal. German is the default: its
-// addresses carry no prefix, and x-default points to German.
+// Supported portal languages. German is the default: its addresses carry no
+// prefix, and x-default points to German.
 
 export const locales = ["de", "en"] as const;
 export type Locale = (typeof locales)[number];

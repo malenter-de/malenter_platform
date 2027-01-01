@@ -127,13 +127,9 @@ export function outlookCalendarUrl(icsUrl: string, title: string): string | null
 }
 
 /** Extract hostname from a URL for visible host disclosure, never throwing. */
-export function urlHost(url: string): string {
-	try {
-		return new URL(url).hostname || url;
-	} catch {
-		return url;
-	}
-}
+import { urlHost } from "web-shared/text";
+
+export { urlHost };
 
 /** Parse filter and view parameters from a URL query string. */
 export function parseFilterStateFromUrl(search: string, defaultMonth: string): UrlViewState {

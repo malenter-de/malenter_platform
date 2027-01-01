@@ -4,10 +4,10 @@
 // small or summary + link to /wahlen-luecken.txt when large), file list, and
 // sources. Zero arithmetic.
 
+import { resolveLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import { resolveLicence } from "../shared/licences.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import {
 	type BilingualBlock,
 	type BriefFile,

@@ -2,19 +2,19 @@
 // Shared frame of the calendar portal matching web/haushalt/src/layouts/Layout.astro
 // in spacing, typography, header, footer and light/dark theme, distinguished by its
 // own Arbo area accent (data-area="arbobase" -> teal).
-import "../shared/styles.css";
+import "web-shared/styles/theme.css";
+import "web-shared/styles/global.css";
 import "../styles/calendar.css";
-import LanguageLinks from "../components/LanguageLinks.astro";
+import BrandMark from "web-shared/components/BrandMark.astro";
+import LanguageLinks from "web-shared/components/LanguageLinks.astro";
+import ThemeScript from "web-shared/components/ThemeScript.astro";
+import ThemeToggle from "web-shared/components/ThemeToggle.astro";
+import { resolveFlexibleLicence } from "web-shared/licences";
+import { defaultLocale, type Locale, localeInfo, locales } from "web-shared/locales";
+import { fill, tokenize, urlHost } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { PAGE_BY_KEY, PAGES, type StaticPageKey } from "../i18n/pages.ts";
 import type { CalendarPortalConfig } from "../lib/api/index.ts";
-import { urlHost } from "../lib/calendar-logic.ts";
-import { resolveCalendarLicence } from "../lib/licences.ts";
-import BrandMark from "../shared/BrandMark.astro";
-import { defaultLocale, type Locale, localeInfo, locales } from "../shared/locales.ts";
-import { fill, tokenize } from "../shared/text.ts";
-import ThemeScript from "../shared/ThemeScript.astro";
-import ThemeToggle from "../shared/ThemeToggle.astro";
 
 interface Props {
 	locale: Locale;
@@ -70,7 +70,7 @@ const siteOrigin = Astro.site ?? new URL(portal.site);
 const absolute = (pathname: string) => new URL(pathname || "/", siteOrigin).href;
 const homeHref = PAGE_BY_KEY.home.paths[locale];
 const otherLocales = locales.filter((code) => code !== locale);
-const licence = resolveCalendarLicence(licenceId);
+const licence = resolveFlexibleLicence(licenceId);
 
 const navItems = PAGES.map((entry) => ({
 	key: entry.key,

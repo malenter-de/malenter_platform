@@ -2,10 +2,11 @@
 import HistoryChart from "../../components/HistoryChart.svelte";
 import InlinePart from "../../components/InlinePart.astro";
 import StepSeriesChart from "../../components/StepSeriesChart.svelte";
-import type { Locale } from "../../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import type { TaxHistorySection, TaxRatesHistorySection } from "../../lib/development.ts";
 import type { SourceCard } from "../../lib/statement.ts";
-import { fill, joinInlineParts } from "../../lib/text.ts";
+import { fill } from "web-shared/text";
+import { joinInlineParts } from "../../lib/text.ts";
 import type { YearsCopy } from "../../lib/years-overview.ts";
 
 interface Props {

@@ -4,8 +4,9 @@
 // `getFlow` (`/v1/budget/{ars}/flow/{fiscal_year}`) and formats bands, tables,
 // rounding notes and footnotes. Never sums kinds or areas on the client.
 
+import type { Locale } from "web-shared/locales";
+import { fill, tokenize } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import type { YearViewMode } from "../i18n/routes.ts";
 import { prepareAccountsKindsModel, preparePlanKindsModel } from "./accounts-kinds.ts";
 import type {
@@ -30,7 +31,6 @@ import type {
 	FlowUnreportedRowView,
 	FlowZeroRowView,
 } from "./statement.ts";
-import { fill, tokenize } from "./text.ts";
 import { displayNodeLabel, formatHeldBackDetail } from "./view-helpers.ts";
 
 function flowKindDisplay(

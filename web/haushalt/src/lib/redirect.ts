@@ -3,10 +3,11 @@
 // attaching the full-page CSS of sibling views (LensNode, Unit, Income, etc.),
 // keeping every redirect stub well below 3 KB with only a few inline CSS rules.
 
+import { type Locale, localeInfo } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import { type Locale, localeInfo } from "../i18n/locales.ts";
 import { type YearViewMode, yearRoute } from "../i18n/routes.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 
 export interface RedirectStubOptions {
 	locale: Locale;

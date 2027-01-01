@@ -21,7 +21,7 @@ import SupplementNotice from "../components/SupplementNotice.astro";
 import TermNotes from "../components/TermNotes.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	dataDocumentRoute,
 	directoryRoute,
@@ -83,7 +83,7 @@ import {
 	formatSupplementShortTag,
 	formatTopicPartsSupplementNotice,
 } from "../lib/supplements.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, tokenize } from "web-shared/text";
 import { buildTermNotes, formatPages } from "../lib/view-helpers.ts";
 
 interface Props {

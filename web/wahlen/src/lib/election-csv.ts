@@ -1,7 +1,7 @@
 // CSV builders for overall election results and council seat distributions.
 
+import type { Locale } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
 import type { ContestResult, ElectionDetail } from "./api/client.ts";
 import { csvDataHref, electionCsvFileName, serializeCsv } from "./csv.ts";
 import { contestOrdinalInKind } from "./pages.ts";

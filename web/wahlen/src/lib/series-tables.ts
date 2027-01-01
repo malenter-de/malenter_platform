@@ -3,8 +3,8 @@
 // Zero arithmetic: every figure, basis label, and ordering comes directly from
 // validated read-API answers.
 
+import type { Locale } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
 import type { Basis, PartySeries, Text } from "./api/client.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
 

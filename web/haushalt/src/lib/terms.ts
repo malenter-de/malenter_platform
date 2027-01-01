@@ -2,11 +2,12 @@
 // annotation for inline Term popovers (hh-web-terms Requirement 1 & 8).
 // Keeps all catalogue lookups and regex matching out of components.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { type GlossaryTermId, glossaryAnchor } from "../i18n/routes.ts";
 import type { TermPopoverData, TermTextSegment } from "./statement.ts";
-import { fill, glueInlineMiddots } from "./text.ts";
+import { glueInlineMiddots } from "./text.ts";
 
 interface TermPattern {
 	termId: GlossaryTermId;

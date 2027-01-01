@@ -1,7 +1,7 @@
 // Pure formatting helpers for Europe/Berlin dates, labels, changes and schema.org/Event JSON-LD.
 
-import type { Locale } from "../shared/locales.ts";
-import { localeInfo } from "../shared/locales.ts";
+import type { Locale } from "web-shared/locales";
+import { localeInfo } from "web-shared/locales";
 import type { CalendarDate, Change, EventText, Feed, Source, Tag } from "./api/types.ts";
 import {
 	addDaysToDateKey,

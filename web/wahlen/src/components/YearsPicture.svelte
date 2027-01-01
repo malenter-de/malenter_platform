@@ -5,11 +5,11 @@
 // year zone, gap band, and reading table; native radios + CSS :has() work
 // without JavaScript, while chart-controls.ts adds drag, ‹ ›, and URL hash state.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { buildYearsPictureStateCss, computeYearsPictureLayout } from "../lib/years-picture-layout.ts";
 import type { YearsPictureModel, YearsReadingModel, YearsReadingRow } from "../lib/years-picture-types.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import PartyShapeMark from "./PartyShapeMark.svelte";
 import TermText from "./TermText.svelte";
 

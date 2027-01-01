@@ -509,7 +509,7 @@ test("Req 2 (unit): resolveUnitShareSentenceKind omits tautological 100 % and sa
 });
 
 test("Req 5 (unit): --hh-shortfall is distinct from area 4 and all slots (Delta E_OK >= 0.10) with >= 3:1 hatched contrast in light and dark themes", async () => {
-	const tokensCss = await readFile(path.join(pkgRoot, "src/styles/arbo/tokens.css"), "utf8");
+	const tokensCss = await readFile(path.join(pkgRoot, "../_shared/src/styles/arbo/tokens.css"), "utf8");
 	const chartCss = await readFile(path.join(pkgRoot, "src/styles/chart-colours.css"), "utf8");
 	const flowSrc = await readFile(path.join(pkgRoot, "src/components/BudgetFlow.svelte"), "utf8");
 	const ideaDoc = await readFile(path.join(repoRoot, "docs/ideas/haushalt-portal.md"), "utf8");

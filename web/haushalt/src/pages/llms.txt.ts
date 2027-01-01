@@ -4,6 +4,7 @@
 // prose from `src/copy/en.ts`.
 
 import type { APIRoute } from "astro";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import {
 	datasetFileRoute,
@@ -61,7 +62,6 @@ import { groupDocumentedSeriesBreaks } from "../lib/finance-stats.ts";
 import { formatOrdinal } from "../lib/format.ts";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import { getLatestSupplement } from "../lib/supplements.ts";
-import { fill } from "../lib/text.ts";
 
 function joinPath(...segments: (string | number)[]): string {
 	return `/${segments.map(String).join("/")}`;

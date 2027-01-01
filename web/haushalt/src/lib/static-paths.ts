@@ -2,7 +2,7 @@
 // routes in both the default (`best`) and explicit `/plan/` views. Reads frozen
 // answers solely through src/lib/api/ and Budget.years.
 
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	expenseKindSlug,
 	incomeKindSlug,

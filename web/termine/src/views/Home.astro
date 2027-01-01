@@ -8,8 +8,8 @@ import { PAGE_BY_KEY } from "../i18n/pages.ts";
 import Layout from "../layouts/Layout.astro";
 import type { CalendarDataBundle, CalendarPortalConfig } from "../lib/api/index.ts";
 import { getLocalDateKey, selectInitialSsrWindow } from "../lib/calendar-logic.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 
 interface Props {
 	locale: Locale;

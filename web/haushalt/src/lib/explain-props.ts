@@ -2,9 +2,10 @@
 // into pre-formatted ExplainProps for Explain.svelte using the language catalogues
 // and Intl formatters. Pure transformation only; touches no filesystem or network.
 
+import type { Locale } from "web-shared/locales";
+import { fill, tokenize } from "web-shared/text";
 import type { ExplainFigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import type { YearViewMode } from "../i18n/routes.ts";
 import type { AccountsSummary, AnnualAccounts, KindFigures, LensId, Node, ResultFigures } from "./api/index.ts";
 import { type ColumnRef, getChildTargetHref, type LensIndex } from "./budget.ts";
@@ -35,7 +36,7 @@ import type {
 	InlineSegment,
 } from "./statement.ts";
 import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
-import { fill, normalizePrintedLabel, tokenize } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import { displayNodeLabel } from "./view-helpers.ts";
 
 function unsignedAmount(amount: number, locale: Locale): ExplainAmount {

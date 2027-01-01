@@ -5,7 +5,7 @@
 import "../styles/global.css";
 import "../styles/chrome.css";
 import "../styles/terms.css";
-import LanguageLinks from "../components/LanguageLinks.astro";
+import LanguageLinks from "web-shared/components/LanguageLinks.astro";
 import { copy } from "../copy/index.ts";
 import type { ElectionKind, Release } from "../lib/api/client.ts";
 import {
@@ -20,12 +20,12 @@ import {
 	type NavKey,
 } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync, localizedPortalUrl } from "../lib/portal-config.ts";
-import BrandMark from "../shared/BrandMark.astro";
-import { defaultLocale, type Locale, localeInfo, locales } from "../shared/locales.ts";
-import { fill, tokenize } from "../shared/text.ts";
-import { resolveLicence } from "../shared/licences.ts";
-import ThemeScript from "../shared/ThemeScript.astro";
-import ThemeToggle from "../shared/ThemeToggle.astro";
+import BrandMark from "web-shared/components/BrandMark.astro";
+import { defaultLocale, type Locale, localeInfo, locales } from "web-shared/locales";
+import { fill, tokenize } from "web-shared/text";
+import { resolveLicence } from "web-shared/licences";
+import ThemeScript from "web-shared/components/ThemeScript.astro";
+import ThemeToggle from "web-shared/components/ThemeToggle.astro";
 
 interface Props {
 	locale: Locale;

@@ -2,13 +2,13 @@
 // Shared glossary page view rendered for every supported locale (requirement 10).
 // Every term has a stable anchor id; English entries keep the official German
 // term in brackets with lang="de".
-import Trail from "../components/Trail.astro";
+import Trail from "web-shared/components/Trail.astro";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import { routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { resolveMunicipality } from "../lib/api/index.ts";
-import { fill } from "../lib/text.ts";
+import { fill } from "web-shared/text";
 
 interface Props {
 	locale: Locale;

@@ -2,7 +2,7 @@
 // promoting 14-day exceptions, compacting Heute/Wochenende lines, ordering
 // month views, and formatting singular/plural hit counts.
 
-import type { Locale } from "../shared/locales.ts";
+import type { Locale } from "web-shared/locales";
 import type { CalendarDate } from "./api/types.ts";
 import { addDaysToDateKey, compareDatesWithinDay, deCollator, getEffectiveEndOn } from "./date-keys.ts";
 import { formatRegularRhythm } from "./regular-rhythm.ts";

@@ -4,9 +4,9 @@
 // date and link comes straight from the read API, and every party keeps its
 // deterministic MarkerShape from trend-marker-shapes.ts.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { Catalogue, Council, History, Party, Seats } from "./api/client.ts";
 import type { MarkerShape } from "./chart-types.ts";
 import type {

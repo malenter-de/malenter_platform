@@ -3,7 +3,7 @@
 // an enterprise's statement strictly from `src/lib/statement.ts` and neutral
 // helpers — never an API type and never a budget/dataset module.
 
-import type { Locale } from "../../src/i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import { CHART_SLOTS } from "../../src/lib/colours.ts";
 import {
 	formatEuroExact,

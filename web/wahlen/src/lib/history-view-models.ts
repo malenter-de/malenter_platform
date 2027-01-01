@@ -3,9 +3,9 @@
 // Zero arithmetic: every figure, basis, break reason, and ordering comes
 // straight from the validated read-API answers.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { Basis, Catalogue, ElectionDetail, ElectionKind, TurnoutHistory, TurnoutSeries } from "./api/client.ts";
 import type { MarkerShape } from "./chart-types.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";

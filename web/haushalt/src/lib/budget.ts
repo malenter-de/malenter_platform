@@ -4,7 +4,7 @@
 // arcs, resolving lens/year/view switch targets, and serializing unit tables to
 // UTF-8 CSV. Imports no catalogue and touches no filesystem.
 
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	directoryRoute,
 	expensesPathSegment,

@@ -4,8 +4,8 @@
 // The portal never knows model-form row numbers; missing block metadata aborts
 // the build telling the operator to release and freeze again.
 
+import type { Locale } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import type {
 	AccountsChecks,
 	AccountsKindFigures,

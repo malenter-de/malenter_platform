@@ -7,8 +7,8 @@
 // `cash`, `development`, `compare`, `finance-stats`, `years-overview`, …).
 // Each dataset adapter turns its read-API answers into these shapes.
 
+import type { LicenceInfo } from "web-shared/licences";
 import type { ChartSlot, ShadeStep } from "./colours.ts";
-import type { LicenceInfo } from "./licences.ts";
 
 // ---------------------------------------------------------------------------
 // Terms, inline text runs, and navigation primitives
@@ -72,14 +72,7 @@ export interface RingAnswerSentence {
 	runs: readonly RingAnswerRun[];
 }
 
-export interface TrailStep {
-	label: string;
-	labelLang?: string;
-	printedLabel?: string;
-	printedLabelLang?: string;
-	ariaLabel?: string;
-	href: string;
-}
+export type { TrailStep } from "web-shared/trail";
 
 export interface FallbackParts {
 	before: string;

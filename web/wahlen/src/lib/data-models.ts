@@ -2,10 +2,10 @@
 // Every URL, file listing, worked example, version, and citation comes from one
 // builder so human pages and machine-readable guides stay strictly in sync.
 
+import { resolveLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import { resolveLicence } from "../shared/licences.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { Catalogue, ComingList, Council, DirectVotes, ElectionKind, PlaceList } from "./api/client.ts";
 import type { BriefFile } from "./brief-format.ts";
 import { formatBytes, formatCount, formatIsoDate, isoYear } from "./format.ts";

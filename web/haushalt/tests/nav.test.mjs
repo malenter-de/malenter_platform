@@ -8,6 +8,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { fill } from "web-shared/text";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import {
@@ -18,7 +19,6 @@ import {
 	routes,
 	trendRoute,
 } from "../src/i18n/routes.ts";
-import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

@@ -15,9 +15,9 @@ import {
 	formatMultiDayUntil,
 	formatVillageLabel,
 } from "../lib/format.ts";
-import { resolveCalendarLicence } from "../lib/licences.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
+import { resolveFlexibleLicence as resolveCalendarLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 
 interface Props {
 	occ: CalendarDate;

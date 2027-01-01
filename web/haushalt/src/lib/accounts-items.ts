@@ -3,8 +3,9 @@
 // reused by `income.ts` for the printed table and CSV download). Keeps all
 // catalogue/formatter/chart-of-accounts logic out of Svelte components.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	accountsKindItemsCsvFileName,
 	expenseKindRoute,
@@ -35,7 +36,7 @@ import type {
 	PreparedItemsCourse,
 } from "./statement.ts";
 import { sumSentence } from "./sum-sentence.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import { assignRingShortLabels, type PreparedLevelExplorer } from "./view-helpers.ts";
 
 export type AccountsKindSide = "income" | "expenses";

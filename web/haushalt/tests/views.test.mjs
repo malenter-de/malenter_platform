@@ -9,9 +9,9 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { defaultLocale, localeInfo, locales } from "web-shared/locales";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import {
 	directoryRoute,
 	glossaryAnchor,

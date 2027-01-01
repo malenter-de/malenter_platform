@@ -1,0 +1,36 @@
+{
+	"name": "web-shared",
+	"private": true,
+	"type": "module",
+	"version": "0.0.1",
+	"license": "MIT",
+	"exports": {
+		"./styles/arbo/tokens.css": "./src/styles/arbo/tokens.css",
+		"./styles/arbo/site.css": "./src/styles/arbo/site.css",
+		"./styles/theme.css": "./src/styles/theme.css",
+		"./styles/global.css": "./src/styles/global.css",
+		"./components/BrandMark.astro": "./src/components/BrandMark.astro",
+		"./components/LanguageLinks.astro": "./src/components/LanguageLinks.astro",
+		"./components/LicenceLink.astro": "./src/components/LicenceLink.astro",
+		"./components/ThemeScript.astro": "./src/components/ThemeScript.astro",
+		"./components/ThemeToggle.astro": "./src/components/ThemeToggle.astro",
+		"./components/Trail.astro": "./src/components/Trail.astro",
+		"./locales": "./src/i18n/locales.ts",
+		"./text": "./src/lib/text.ts",
+		"./licences": "./src/lib/licences.ts",
+		"./trail": "./src/lib/trail.ts",
+		"./csv": "./src/lib/csv.ts",
+		"./theme-script": "./src/lib/theme-script.ts"
+	},
+	"scripts": {
+		"check": "biome check",
+		"fix": "biome check --write",
+		"test:unit": "node --test tests/*.test.mjs"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.10",
+		"astro": "^7.4.2",
+		"tailwindcss": "^4.3.5",
+		"typescript": "~6.0.3"
+	}
+}

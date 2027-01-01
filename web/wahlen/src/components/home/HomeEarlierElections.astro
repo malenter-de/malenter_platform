@@ -7,8 +7,8 @@ import type { Catalogue, ElectionDetail, ElectionRef } from "../../lib/api/clien
 import { electionPath, electionsPath } from "../../lib/pages.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "../../lib/terms.ts";
 import { buildStrongestThree, pickLeadingContest } from "../../lib/view-models.ts";
-import type { Locale } from "../../shared/locales.ts";
-import { fill } from "../../shared/text.ts";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import TermText from "../TermText.astro";
 
 interface Props {
