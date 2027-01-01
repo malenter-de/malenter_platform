@@ -2149,6 +2149,66 @@ def test_web_portal_imports_stage_passes_on_repository_and_replaces_old_stages(
             "web/wahlen/src/lib/bad.mts",
             'import { x } from "../../../haushalt/src/lib/x.ts";\n',
         ),
+        (
+            "portal_escape_outside_web",
+            "web/wahlen/src/lib/escape.ts",
+            'import x from "../../../../packages/haushalt/x.json";\n',
+        ),
+        (
+            "portal_escape_web_root_helper",
+            "web/termine/src/lib/escape.ts",
+            'import annotations from "../../../ci-annotations.mjs";\n',
+        ),
+        (
+            "shared_escape_outside_web",
+            "web/_shared/src/lib/escape.ts",
+            'import x from "../../../../instances/malente/x.json";\n',
+        ),
+        (
+            "tsx_file_import",
+            "web/wahlen/src/lib/bad.tsx",
+            'import { x } from "../../../haushalt/src/lib/x.ts";\n',
+        ),
+        (
+            "jsx_file_import",
+            "web/termine/src/lib/bad.jsx",
+            'import { x } from "../../../haushalt/src/lib/x.ts";\n',
+        ),
+        (
+            "package_json_aliased_workspace_dep",
+            "web/wahlen/package.json",
+            '{"name":"wahlen","dependencies":{"budget":"workspace:haushalt@*"}}\n',
+        ),
+        (
+            "package_json_aliased_link_dep",
+            "web/termine/package.json",
+            '{"name":"termine","dependencies":{"budget":"link:../haushalt"}}\n',
+        ),
+        (
+            "package_json_aliased_file_escape_dep",
+            "web/wahlen/package.json",
+            '{"name":"wahlen","dependencies":{"ext":"file:../../packages/malenter"}}\n',
+        ),
+        (
+            "tsconfig_trailing_comma_other_portal",
+            "web/wahlen/tsconfig.json",
+            '{\n  "compilerOptions": {\n    "paths": {\n      "@x/*": ["../haushalt/src/*",],\n    },\n  },\n}\n',
+        ),
+        (
+            "tsconfig_unparsable_json",
+            "web/wahlen/tsconfig.json",
+            '{"extends": "astro/tsconfigs/strict", "broken": }\n',
+        ),
+        (
+            "tsconfig_build_extends_other_portal",
+            "web/termine/tsconfig.build.json",
+            '{"extends": "../haushalt/tsconfig.json"}\n',
+        ),
+        (
+            "tsconfig_include_other_portal",
+            "web/wahlen/tsconfig.json",
+            '{"include": ["src/**/*", "../haushalt/src/**/*"]}\n',
+        ),
     ],
 )
 def test_web_portal_imports_refuses_all_planted_violations(
