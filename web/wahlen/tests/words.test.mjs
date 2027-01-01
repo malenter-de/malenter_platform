@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { parse as parseToml } from "smol-toml";
+import { buildCopy } from "../src/copy/index.ts";
 import { loadWahlenPortalConfigSync } from "../src/lib/portal-config.ts";
 import { capitalize, DEFAULT_WORDS, germanForms, parseWordsConfig } from "../src/lib/words.ts";
 
@@ -467,4 +468,76 @@ test("M3: refuses slugs colliding with fixed election kinds, portal routes, brie
 			`Expected words.council.en.brief_slug=${badEnBriefSlug} to be refused`,
 		);
 	}
+});
+
+test("M2: default words preserve today's exact method and places fallback sentences", () => {
+	const def = buildCopy(DEFAULT_WORDS);
+	const deMethodJson = JSON.stringify(def.de.method);
+	for (const expected of ["in Dörfern und Ortsteilen", "seines Dorfes", "Für das Dorf", "in einem kleinen Dorf"]) {
+		assert.ok(deMethodJson.includes(expected), `DE default method copy missing baseline wording: "${expected}"`);
+	}
+	const enMethodJson = JSON.stringify(def.en.method);
+	assert.ok(enMethodJson.includes("in villages and districts."), "EN default method copy missing baseline wording");
+	assert.ok(
+		def.en.places.lead.includes("Every village and district"),
+		"EN default places.lead missing baseline wording",
+	);
+});
+
+test("M4: custom adjectival member and multi-word municipality never produce guessed German compounds", () => {
+	const words = parseWordsConfig({
+		municipality: {
+			de: {
+				article: "die",
+				singular: "Große Kreisstadt",
+				genitive: "Großen Kreisstadt",
+				dative: "Großen Kreisstadt",
+				accusative: "Große Kreisstadt",
+				plural: "Große Kreisstädte",
+				slug: "kreisstadt",
+			},
+			en: { singular: "district town", plural: "district towns", adjective: "district-town" },
+		},
+		council: {
+			de: {
+				article: "die",
+				singular: "Stadtverordnetenversammlung",
+				genitive: "Stadtverordnetenversammlung",
+				dative: "Stadtverordnetenversammlung",
+				plural: "Stadtverordnetenversammlungen",
+				slug: "stadtverordnetenversammlung",
+			},
+			en: {
+				singular: "city assembly",
+				plural: "city assemblies",
+				slug: "city-assembly",
+				brief_slug: "city-assembly-seats",
+			},
+		},
+		member: {
+			de: {
+				article: "der",
+				singular: "Stadtverordnete",
+				genitive: "Stadtverordneten",
+				dative: "Stadtverordneten",
+				accusative: "Stadtverordneten",
+				plural: "Stadtverordnete",
+			},
+			en: { singular: "assembly member", plural: "assembly members" },
+		},
+	});
+	const built = buildCopy(words);
+	const deAll = JSON.stringify(built.de);
+	for (const badCompound of [
+		"Stadtverordneteliste",
+		"Stadtverordnetenseite",
+		"Stadtverordneteseite",
+		"Kreisstadtergebnis",
+		"Kreisstadtebene",
+	]) {
+		assert.equal(deAll.includes(badCompound), false, `Found guessed compound "${badCompound}" in DE copy`);
+	}
+	assert.ok(built.de.council.sourceOpenLink.includes("Stadtverordnete"));
+	assert.ok(built.de.directVotes.areaNotMunicipalityNote.includes("für die Große Kreisstadt"));
+	assert.ok(built.de.directVotes.rulesLevel.municipality.includes("der Großen Kreisstadt"));
 });
