@@ -52,3 +52,10 @@ test("run-tests.mjs sorts unit and built test files cleanly", () => {
 		["perf-2000.test.mjs"],
 	);
 });
+
+test("preview.mjs delegates static serving to web-shared/scripts/static-server without duplicating http.createServer", async () => {
+	const previewSrc = await readFile(path.join(pkgRoot, "scripts", "preview.mjs"), "utf8");
+	assert.match(previewSrc, /from\s+["']web-shared\/scripts\/static-server["']/);
+	assert.doesNotMatch(previewSrc, /\bhttp\.createServer\b/);
+	assert.doesNotMatch(previewSrc, /web-shared\/testing\b/);
+});

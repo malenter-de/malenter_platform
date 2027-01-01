@@ -146,3 +146,33 @@ test("Requirement 3: web/_shared source, scripts and testing helpers contain no 
 	}
 	assert.deepEqual(violations, [], `web/_shared must stay portal-agnostic:\n${violations.join("\n")}`);
 });
+
+test("no production portal script imports from web-shared/testing/*", async () => {
+	const webRoot = path.resolve(sharedRoot, "..");
+	const violations = [];
+	for (const ent of await readdir(webRoot, { withFileTypes: true })) {
+		if (!ent.isDirectory() || ent.name === "_shared" || ent.name === "node_modules" || ent.name.startsWith(".")) {
+			continue;
+		}
+		const scriptsDir = path.join(webRoot, ent.name, "scripts");
+		let entries;
+		try {
+			entries = await readdir(scriptsDir, { withFileTypes: true });
+		} catch {
+			continue;
+		}
+		for (const file of entries) {
+			if (!file.isFile() || !/\.(?:mjs|js|ts)$/.test(file.name) || file.name === "run-tests.mjs") continue;
+			const full = path.join(scriptsDir, file.name);
+			const text = await readFile(full, "utf8");
+			if (/web-shared\/testing\b/.test(text)) {
+				violations.push(`${path.relative(webRoot, full)}: imports from web-shared/testing/*`);
+			}
+		}
+	}
+	assert.deepEqual(
+		violations,
+		[],
+		`Production scripts must not depend on web-shared/testing:\n${violations.join("\n")}`,
+	);
+});
