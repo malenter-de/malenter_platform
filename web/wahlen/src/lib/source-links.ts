@@ -2,10 +2,10 @@
 // hosted by a web archive (such as web.archive.org) rather than the publisher's
 // official address, and formatting its link label accordingly.
 
+import { fileNameFromUrl, resolveLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import { fileNameFromUrl, resolveLicence } from "../shared/licences.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import { urlHost } from "./portal-config.ts";
 
 const ARCHIVE_HOSTS: ReadonlySet<string> = new Set(["web.archive.org", "archive.is", "archive.ph", "archive.today"]);

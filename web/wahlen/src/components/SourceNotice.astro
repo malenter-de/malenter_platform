@@ -5,10 +5,10 @@ import { copy } from "../copy/index.ts";
 import type { Source } from "../lib/api/client.ts";
 import { urlHost } from "../lib/portal-config.ts";
 import { formatSourceLinkLabel, isArchiveHost, licenceSummary } from "../lib/source-links.ts";
-import LicenceLink from "../shared/LicenceLink.astro";
-import { fileNameFromUrl } from "../shared/licences.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
+import LicenceLink from "web-shared/components/LicenceLink.astro";
+import { fileNameFromUrl } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import SourceNoticeList, { type RenderedSourceItem } from "./SourceNoticeList.astro";
 
 interface Props {

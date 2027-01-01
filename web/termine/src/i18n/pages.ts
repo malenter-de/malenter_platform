@@ -3,7 +3,7 @@
 // src/pages/[...slug].astro renders every locale from this list so no page
 // file exists twice.
 
-import type { Locale } from "../shared/locales.ts";
+import type { Locale } from "web-shared/locales";
 
 export type StaticPageKey = "home" | "subscribe" | "sources";
 export type PageView = "home" | "subscribe" | "sources" | "event" | "month" | "redirect";

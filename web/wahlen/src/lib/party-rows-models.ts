@@ -5,9 +5,9 @@
 // - Where counting bases differ, official reference shares show with reason and no difference.
 // - One tick on the bar, one comparison figure beside it.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type {
 	ContestResult,
 	ElectionDetail,

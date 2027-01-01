@@ -145,7 +145,7 @@ test("Req 2: footer group Projekt und Rechtliches links imprint, privacy and acc
 });
 
 test("Req 1: SPDX licence map resolves CC-BY-4.0, DL-DE-BY-2.0, CC0-1.0 and MIT and throws on unknown ids", async () => {
-	const modPath = "../src/lib/licences.ts";
+	const modPath = "web-shared/licences";
 	const { resolveLicence } = await import(modPath);
 	assert.equal(resolveLicence("CC-BY-4.0").url, "https://creativecommons.org/licenses/by/4.0/");
 	assert.equal(resolveLicence("DL-DE-BY-2.0").url, "https://www.govdata.de/dl-de/by-2-0");
@@ -153,10 +153,15 @@ test("Req 1: SPDX licence map resolves CC-BY-4.0, DL-DE-BY-2.0, CC0-1.0 and MIT 
 	assert.equal(resolveLicence("CC0-1.0").url, "https://creativecommons.org/publicdomain/zero/1.0/");
 	assert.equal(resolveLicence("MIT").url, "https://opensource.org/license/mit");
 	assert.throws(() => resolveLicence("UNKNOWN-9.9"), /UNKNOWN-9\.9/);
+	const { isNoAttributionLicence } = await import("../src/lib/licences.ts");
+	assert.equal(isNoAttributionLicence("CC0-1.0"), true);
+	assert.equal(isNoAttributionLicence("CC-PDM-1.0"), true);
+	assert.equal(isNoAttributionLicence("DL-DE-ZERO-2.0"), false);
+	assert.equal(isNoAttributionLicence("CC-BY-4.0"), false);
 });
 
 test("H1: every instance source licence resolves and a CC-PDM-1.0 finance-stats source builds with a no-attribution note", async () => {
-	const modPath = "../src/lib/licences.ts";
+	const modPath = "web-shared/licences";
 	const { resolveLicence } = await import(modPath);
 
 	// Every licence declared in instances/*/sources/*.toml must be registered in licences.ts.

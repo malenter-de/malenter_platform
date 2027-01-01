@@ -8,9 +8,9 @@ import { PAGE_BY_KEY } from "../i18n/pages.ts";
 import Layout from "../layouts/Layout.astro";
 import type { CalendarDataBundle, CalendarPortalConfig, FeedGroup } from "../lib/api/index.ts";
 import { googleCalendarUrl, outlookCalendarUrl, safeHttpUrl, toWebcalUrl } from "../lib/calendar-logic.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
-import Trail from "../shared/Trail.astro";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
+import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;

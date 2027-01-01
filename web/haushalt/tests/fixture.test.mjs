@@ -396,7 +396,10 @@ test("finance-statistics fixture validates against finanzstatistik.openapi.yaml,
 		(s) => typeof s.run === "string" && s.run.includes("finanzstatistik-release.tar.gz"),
 	);
 	const checkIdx = steps.findIndex(
-		(s) => typeof s.run === "string" && s.run.includes("pnpm --dir web/haushalt run check"),
+		(s) =>
+			typeof s.run === "string" &&
+			s.run.includes("pnpm --dir web/_shared run check") &&
+			s.run.includes("pnpm --dir web/haushalt run check"),
 	);
 	const buildIdx = steps.findIndex((s) => s.name === "Build from the release");
 	const uploadIdx = steps.findIndex((s) => s.name === "Upload dist/");

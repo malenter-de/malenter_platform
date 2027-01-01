@@ -4,9 +4,9 @@
 // 3. Biggest gain since the compared election, 4. Biggest loss.
 // A tile without a figure is absent; with one election only two remain.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { ContestResult, ElectionRef, FindingOption, Party } from "./api/client.ts";
 import { resolveComparisonRefLabel } from "./finding-sentences.ts";
 import { formatCount, formatPercent, formatSharePercent, formatSignedDecimal } from "./format.ts";

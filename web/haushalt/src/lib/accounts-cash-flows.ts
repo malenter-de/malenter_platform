@@ -4,8 +4,9 @@
 // Never sums carryover rows to invent a total when the accounts print none,
 // never prints zero for carryover, and never prints unfilled columns.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	accountsWholeStatementCsvFileName,
 	carryoverCsvFileName,
@@ -35,7 +36,7 @@ import {
 } from "./format.ts";
 import { requireRowBlock } from "./row-blocks.ts";
 import type { StatementTableView, TableColumnHeader, TableRowData } from "./statement.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 
 function escapeCsvCell(value: string): string {
 	return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;

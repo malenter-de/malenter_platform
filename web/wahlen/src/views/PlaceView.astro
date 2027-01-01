@@ -34,9 +34,9 @@ import { pickLatestPlaceResultForKind } from "../lib/place-latest-result.ts";
 import { buildPlaceElectionRows, buildPlaceMembershipRows, formatDistrictNumbers } from "../lib/places-view-models.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
 import { buildPlaceYearsModel } from "../lib/years-picture-models.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
-import Trail from "../shared/Trail.astro";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
+import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;

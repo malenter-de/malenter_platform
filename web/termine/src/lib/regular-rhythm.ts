@@ -1,7 +1,7 @@
 // Pure bilingual rhythm formatting for regular calendar events (Requirement 5).
 // Derives human-readable rhythm phrases strictly from coming dates in Europe/Berlin.
 
-import type { Locale } from "../shared/locales.ts";
+import type { Locale } from "web-shared/locales";
 import type { CalendarDate } from "./api/types.ts";
 import { addDaysToDateKey, getIsoWeekday, getLocalDateKey, getLocalTimeHHMM } from "./date-keys.ts";
 

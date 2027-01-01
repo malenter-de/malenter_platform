@@ -7,7 +7,8 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isMeasurement, splitTests } from "../scripts/run-tests.mjs";
+import { isMeasurement } from "web-shared/scripts/run-tests";
+import { splitTests } from "../scripts/run-tests.mjs";
 import { PAGES } from "../src/i18n/pages.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -50,4 +51,11 @@ test("run-tests.mjs sorts unit and built test files cleanly", () => {
 		halves.built.filter(isMeasurement).map((f) => path.basename(f)),
 		["perf-2000.test.mjs"],
 	);
+});
+
+test("preview.mjs delegates static serving to web-shared/scripts/static-server without duplicating http.createServer", async () => {
+	const previewSrc = await readFile(path.join(pkgRoot, "scripts", "preview.mjs"), "utf8");
+	assert.match(previewSrc, /from\s+["']web-shared\/scripts\/static-server["']/);
+	assert.doesNotMatch(previewSrc, /\bhttp\.createServer\b/);
+	assert.doesNotMatch(previewSrc, /web-shared\/testing\b/);
 });

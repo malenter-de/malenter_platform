@@ -1,5 +1,7 @@
 <script lang="ts">
 import { onMount, tick } from "svelte";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { monthArchiveRoute } from "../i18n/pages.ts";
 import type { CalendarDate, EventText, Feed, Source, Tag } from "../lib/api/types.ts";
@@ -27,8 +29,6 @@ import {
 	regularHitCountParts,
 } from "../lib/regular-events.ts";
 import { buildEventTextMap } from "../lib/text-format.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import CalendarControls from "./CalendarControls.svelte";
 import CalendarDayList from "./CalendarDayList.svelte";
 import MonthGrid from "./MonthGrid.svelte";

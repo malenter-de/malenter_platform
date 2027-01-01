@@ -14,8 +14,9 @@
 // - Row names come from portal copy keyed by `row_key`; municipality-named
 //   rows fall back to `printed_label`. No raw `row_key` is ever visible.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
 	dataDocumentsRoute,
@@ -63,7 +64,7 @@ import type {
 	ReservesTableColumn,
 	ReservesTableRow,
 } from "./statement.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 
 /**
  * The single allowed sum in the portal: core-budget investment loans plus

@@ -17,6 +17,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fill } from "web-shared/text";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { directoryAlternates, directoryRoute } from "../src/i18n/routes.ts";
@@ -25,7 +26,6 @@ import { getChildTargetHref, getSingleUnassignedChild, indexLensTree } from "../
 import { findNodeSeries, prepareTrendPage } from "../src/lib/compare.ts";
 import { ALPHABET, directoryLetterAnchorId, directoryLetterFor, prepareDirectory } from "../src/lib/directory.ts";
 import { prepareExplainProps } from "../src/lib/explain-props.ts";
-import { fill } from "../src/lib/text.ts";
 import { buildUnitTrail, displayNodeLabel } from "../src/lib/view-helpers.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";

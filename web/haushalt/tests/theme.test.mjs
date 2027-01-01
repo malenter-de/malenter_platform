@@ -3,13 +3,16 @@
 // removing stored choice when returning to the device's theme).
 
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const sharedSrcDir = path.resolve(pkgRoot, "../_shared/src");
 const srcDir = path.join(pkgRoot, "src");
 
 function stripComments(css) {
@@ -122,9 +125,10 @@ function extractVarRefs(text) {
 
 test("every CSS custom property used by components, layouts and pages is defined in light and dark themes", async () => {
 	const stylesheetPaths = [
-		path.join(srcDir, "styles/arbo/tokens.css"),
-		path.join(srcDir, "styles/arbo/site.css"),
-		path.join(srcDir, "styles/theme.css"),
+		path.join(sharedSrcDir, "styles/arbo/tokens.css"),
+		path.join(sharedSrcDir, "styles/arbo/site.css"),
+		path.join(sharedSrcDir, "styles/theme.css"),
+		path.join(sharedSrcDir, "styles/global.css"),
 		path.join(srcDir, "styles/chart-colours.css"),
 		path.join(srcDir, "styles/global.css"),
 	];
@@ -159,15 +163,13 @@ test("every CSS custom property used by components, layouts and pages is defined
 		}
 	}
 
-	const arboDir = path.join(srcDir, "styles/arbo");
-	const files = await collectFiles(srcDir);
+	const files = [...(await collectFiles(sharedSrcDir)), ...(await collectFiles(srcDir))];
 	let checkedRefs = 0;
 
 	for (const filePath of files) {
-		if (filePath.startsWith(`${arboDir}${path.sep}`)) continue;
 		if (!/\.(css|astro|svelte)$/.test(filePath)) continue;
 		const content = await readFile(filePath, "utf8");
-		const rel = path.relative(pkgRoot, filePath);
+		const rel = path.relative(path.resolve(pkgRoot, ".."), filePath);
 		for (const prop of extractVarRefs(content)) {
 			assertDefinedIn(prop, lightDefs, "light", rel);
 			assertDefinedIn(prop, darkDefs, "dark", rel);
@@ -178,8 +180,43 @@ test("every CSS custom property used by components, layouts and pages is defined
 	assert.ok(checkedRefs > 0, "Expected to verify at least one CSS custom property reference");
 });
 
+test("CSS custom property check catches an undefined var(--...) planted in web/_shared/src", async () => {
+	const tmpDir = await mkdtemp(path.join(os.tmpdir(), "haushalt-theme-shared-"));
+	try {
+		const tmpSharedSrc = path.join(tmpDir, "_shared/src");
+		const tmpHaushalt = path.join(tmpDir, "haushalt");
+		await cp(sharedSrcDir, tmpSharedSrc, { recursive: true });
+		await mkdir(path.join(tmpHaushalt, "tests"), { recursive: true });
+		await symlink(srcDir, path.join(tmpHaushalt, "src"));
+		await symlink(path.join(pkgRoot, "node_modules"), path.join(tmpHaushalt, "node_modules"));
+		await cp(fileURLToPath(import.meta.url), path.join(tmpHaushalt, "tests/theme.test.mjs"));
+
+		const trailPath = path.join(tmpSharedSrc, "components/Trail.astro");
+		const trailSrc = await readFile(trailPath, "utf8");
+		await writeFile(trailPath, `${trailSrc}\n<style>.probe { color: var(--not-defined-anywhere); }</style>\n`, "utf8");
+
+		const childEnv = { ...process.env };
+		delete childEnv.NODE_TEST_CONTEXT;
+		delete childEnv.NODE_OPTIONS;
+		const run = spawnSync(
+			process.execPath,
+			["--test", "--test-name-pattern=^every CSS custom property", path.join(tmpHaushalt, "tests/theme.test.mjs")],
+			{ cwd: tmpHaushalt, encoding: "utf8", env: childEnv },
+		);
+		const combined = `${run.stdout ?? ""}\n${run.stderr ?? ""}`;
+		assert.notEqual(
+			run.status,
+			0,
+			`Expected theme custom-property check to fail when var(--not-defined-anywhere) is planted in web/_shared/src/components/Trail.astro`,
+		);
+		assert.match(combined, /--not-defined-anywhere/, `Expected undefined variable name in output:\n${combined}`);
+	} finally {
+		await rm(tmpDir, { recursive: true, force: true });
+	}
+});
+
 test("theme.css does not repeat :root aliases in a dark block and makes no unchecked contrast claim", async () => {
-	const css = await readFile(path.join(srcDir, "styles/theme.css"), "utf8");
+	const css = await readFile(path.join(sharedSrcDir, "styles/theme.css"), "utf8");
 	assert.doesNotMatch(css, /\[data-theme[^\]]*dark/, "theme.css must not repeat :root in a dark block");
 	assert.doesNotMatch(
 		css,
@@ -188,289 +225,9 @@ test("theme.css does not repeat :root aliases in a dark block and makes no unche
 	);
 });
 
-test("ThemeScript is light by default whatever the device asks, toggles to dark and remembers only dark", async () => {
-	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
-	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
-	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
-	const scriptCode = scriptMatch[1];
-
-	function createEnv({ systemDark = false, stored = null, storageThrows = false } = {}) {
-		const storage = new Map(stored === null ? [] : [["theme", stored]]);
-		const docListeners = new Map();
-		const mediaListeners = [];
-		const root = { dataset: {} };
-		const button = {
-			dataset: { labelDark: "Switch to dark view", labelLight: "Switch to light view" },
-			attributes: { "aria-label": "Switch between light and dark view" },
-			setAttribute(name, value) {
-				this.attributes[name] = value;
-			},
-			closest(selector) {
-				return selector === ".theme-toggle" ? this : null;
-			},
-		};
-		const media = {
-			matches: systemDark,
-			addEventListener(type, fn) {
-				if (type === "change") mediaListeners.push(fn);
-			},
-		};
-		const localStorage = {
-			getItem(key) {
-				if (storageThrows) throw new Error("storage blocked");
-				return storage.has(key) ? storage.get(key) : null;
-			},
-			setItem(key, value) {
-				if (storageThrows) throw new Error("storage blocked");
-				storage.set(key, value);
-			},
-			removeItem(key) {
-				if (storageThrows) throw new Error("storage blocked");
-				storage.delete(key);
-			},
-		};
-		const document = {
-			documentElement: root,
-			querySelectorAll(selector) {
-				return selector === ".theme-toggle" ? [button] : [];
-			},
-			addEventListener(type, fn) {
-				const list = docListeners.get(type) ?? [];
-				list.push(fn);
-				docListeners.set(type, list);
-			},
-		};
-		const windowObj = {
-			matchMedia: () => media,
-			localStorage,
-			document,
-		};
-		vm.runInNewContext(scriptCode, { window: windowObj, document, localStorage });
-		for (const fn of docListeners.get("DOMContentLoaded") ?? []) fn();
-		return {
-			root,
-			button,
-			storage,
-			clickToggle() {
-				for (const fn of docListeners.get("click") ?? []) fn({ target: button });
-			},
-			setSystemDark(nextDark) {
-				media.matches = nextDark;
-				for (const fn of mediaListeners) fn({ matches: nextDark });
-			},
-		};
-	}
-
-	// Light by default, on a light device and on a dark one: nothing stored.
-	for (const systemDark of [false, true]) {
-		const fresh = createEnv({ systemDark });
-		assert.equal(fresh.root.dataset.theme, "light");
-		assert.equal(fresh.storage.size, 0);
-		assert.equal(fresh.button.attributes["aria-label"], "Switch to dark view");
-	}
-
-	// The device changing its scheme changes nothing.
-	const steady = createEnv({ systemDark: false });
-	steady.setSystemDark(true);
-	assert.equal(steady.root.dataset.theme, "light");
-
-	// A click switches to dark and stores it; the next click returns to light and forgets.
-	steady.clickToggle();
-	assert.equal(steady.root.dataset.theme, "dark");
-	assert.equal(steady.storage.get("theme"), "dark");
-	assert.equal(steady.button.attributes["aria-label"], "Switch to light view");
-	steady.clickToggle();
-	assert.equal(steady.root.dataset.theme, "light");
-	assert.equal(steady.storage.has("theme"), false);
-
-	// A stored choice of dark is applied on the next page; an old stored "light" means light.
-	assert.equal(createEnv({ stored: "dark" }).root.dataset.theme, "dark");
-	assert.equal(createEnv({ systemDark: true, stored: "light" }).root.dataset.theme, "light");
-
-	// Blocked storage (strict privacy mode) does not throw, and the click still switches.
-	const blocked = createEnv({ systemDark: true, storageThrows: true });
-	assert.equal(blocked.root.dataset.theme, "light");
-	blocked.clickToggle();
-	assert.equal(blocked.root.dataset.theme, "dark");
-});
-
-test("ThemeScript closes open .year-picker on Escape (restoring focus to summary when inside) and on click outside (M6)", async () => {
-	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
-	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
-	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
-	const scriptCode = scriptMatch[1];
-
-	const docListeners = new Map();
-	const root = { dataset: {} };
-	let summaryFocusCount = 0;
-
-	const summary = {
-		focus() {
-			summaryFocusCount += 1;
-		},
-		closest(selector) {
-			return selector === "details.year-picker" || selector === "details" ? picker : null;
-		},
-	};
-	const menuLink = {
-		closest(selector) {
-			return selector === "details.year-picker" || selector === "details" ? picker : null;
-		},
-	};
-	const menuTextNode = {
-		nodeType: 3,
-		parentElement: menuLink,
-	};
-	let phoneSummaryFocusCount = 0;
-	const phoneSummary = {
-		focus() {
-			phoneSummaryFocusCount += 1;
-		},
-		closest(selector) {
-			return selector === "details.phone-menu" || selector === "details" ? phoneMenu : null;
-		},
-	};
-	const phoneLink = {
-		closest(selector) {
-			return selector === "details.phone-menu" || selector === "details" ? phoneMenu : null;
-		},
-	};
-	const phoneMenu = {
-		open: false,
-		querySelector(selector) {
-			return selector === "summary" ? phoneSummary : null;
-		},
-		contains(el) {
-			return el === phoneMenu || el === phoneSummary || el === phoneLink;
-		},
-	};
-	const outsideEl = {
-		closest() {
-			return null;
-		},
-	};
-	const themeButton = {
-		dataset: { labelDark: "Switch to dark view", labelLight: "Switch to light view" },
-		attributes: {},
-		setAttribute(name, value) {
-			this.attributes[name] = value;
-		},
-		closest(selector) {
-			return selector === ".theme-toggle" ? this : null;
-		},
-	};
-	const picker = {
-		open: true,
-		querySelector(selector) {
-			return selector === "summary" ? summary : null;
-		},
-		contains(el) {
-			return el === picker || el === summary || el === menuLink;
-		},
-	};
-
-	const document = {
-		documentElement: root,
-		activeElement: menuLink,
-		querySelectorAll(selector) {
-			if (selector === ".theme-toggle") return [themeButton];
-			if (selector.includes("details.year-picker[open]") || selector.includes("details.phone-menu[open]")) {
-				const openMenus = [];
-				if (selector.includes("details.year-picker[open]") && picker.open) openMenus.push(picker);
-				if (selector.includes("details.phone-menu[open]") && phoneMenu.open) openMenus.push(phoneMenu);
-				return openMenus;
-			}
-			return [];
-		},
-		addEventListener(type, fn) {
-			const list = docListeners.get(type) ?? [];
-			list.push(fn);
-			docListeners.set(type, list);
-		},
-	};
-	const localStorage = {
-		getItem: () => null,
-		setItem() {},
-		removeItem() {},
-	};
-
-	vm.runInNewContext(scriptCode, { window: { document, localStorage }, document, localStorage });
-
-	const click = (target) => {
-		for (const fn of docListeners.get("click") ?? []) fn({ target });
-	};
-	const keydown = (key) => {
-		for (const fn of docListeners.get("keydown") ?? []) fn({ key });
-	};
-
-	// Click inside the picker (summary, menu link, or text node inside menu link) keeps it open.
-	picker.open = true;
-	click(summary);
-	assert.equal(picker.open, true, "click on summary must not be intercepted");
-	click(menuLink);
-	assert.equal(picker.open, true, "click on menu link must not prematurely close picker");
-	click(menuTextNode);
-	assert.equal(picker.open, true, "click on text node inside menu must not close picker");
-
-	// Click outside closes the picker.
-	click(outsideEl);
-	assert.equal(picker.open, false, "click outside must close open .year-picker");
-
-	// Click on .theme-toggle closes an open picker AND still toggles the theme.
-	picker.open = true;
-	click(themeButton);
-	assert.equal(picker.open, false, "click on theme toggle must close open .year-picker");
-	assert.equal(root.dataset.theme, "dark", "click on theme toggle must still toggle theme");
-
-	// Non-Escape key does not close the picker.
-	picker.open = true;
-	keydown("ArrowDown");
-	assert.equal(picker.open, true, "non-Escape key must not close .year-picker");
-
-	// Escape closes the picker and returns focus to <summary> when focus was inside.
-	document.activeElement = menuLink;
-	summaryFocusCount = 0;
-	keydown("Escape");
-	assert.equal(picker.open, false, "Escape must close open .year-picker");
-	assert.equal(summaryFocusCount, 1, "Escape must return focus to <summary> when focus was inside");
-
-	// Escape closes the picker without stealing focus when focus was outside.
-	picker.open = true;
-	document.activeElement = outsideEl;
-	summaryFocusCount = 0;
-	keydown("Escape");
-	assert.equal(picker.open, false, "Escape must close open .year-picker even when focus is outside");
-	assert.equal(summaryFocusCount, 0, "Escape must not steal focus when focus was outside the picker");
-
-	// Phone menu (.phone-menu) shares the same Escape and click-outside dismissal (hh-web-yearnav Req 8).
-	phoneMenu.open = true;
-	click(phoneSummary);
-	assert.equal(phoneMenu.open, true, "click on phone-menu summary must not be intercepted");
-	click(phoneLink);
-	assert.equal(phoneMenu.open, true, "click on phone-menu link must not prematurely close menu");
-	click(outsideEl);
-	assert.equal(phoneMenu.open, false, "click outside must close open .phone-menu");
-
-	phoneMenu.open = true;
-	document.activeElement = phoneLink;
-	phoneSummaryFocusCount = 0;
-	keydown("Escape");
-	assert.equal(phoneMenu.open, false, "Escape must close open .phone-menu");
-	assert.equal(phoneSummaryFocusCount, 1, "Escape must return focus to phone-menu <summary> when focus was inside");
-
-	phoneMenu.open = true;
-	document.activeElement = outsideEl;
-	phoneSummaryFocusCount = 0;
-	keydown("Escape");
-	assert.equal(phoneMenu.open, false, "Escape must close open .phone-menu even when focus is outside");
-	assert.equal(phoneSummaryFocusCount, 0, "Escape must not steal focus when focus was outside .phone-menu");
-});
-
-test("ThemeScript persists picture choice (ring/bars) in localStorage across page loads and tolerates blocked storage", async () => {
-	const astroSource = await readFile(path.join(srcDir, "components/ThemeScript.astro"), "utf8");
-	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
-	assert.ok(scriptMatch, "ThemeScript.astro must contain an inline <script>");
-	const scriptCode = scriptMatch[1];
+test("PictureScript persists picture choice (ring/bars) in localStorage across page loads and tolerates blocked storage", async () => {
+	const { PICTURE_SCRIPT: scriptCode } = await import("../src/lib/picture-script.ts");
+	assert.ok(scriptCode.length > 0, "picture-script.ts must export PICTURE_SCRIPT");
 
 	function createPictureEnv({ stored = null, storageThrows = false } = {}) {
 		const storage = new Map(stored === null ? [] : [["picture", stored]]);
@@ -586,8 +343,10 @@ test("ThemeScript persists picture choice (ring/bars) in localStorage across pag
 });
 
 test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide tables; base font size is relative (no fixed px)", async () => {
-	const themeCss = await readFile(path.join(srcDir, "styles/theme.css"), "utf8");
-	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+	const themeCss = await readFile(path.join(sharedSrcDir, "styles/theme.css"), "utf8");
+	const sharedGlobalCss = await readFile(path.join(sharedSrcDir, "styles/global.css"), "utf8");
+	const localGlobalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+	const globalCss = `${sharedGlobalCss}\n${localGlobalCss}`;
 
 	// Requirement 10: --text is relative (rem/em/%), never a fixed px value; neither html nor body sets px font-size.
 	assert.match(themeCss, /--text\s*:\s*1rem\s*;/, "Req 10: --text must be relative (1rem)");
@@ -599,9 +358,13 @@ test("Requirements 9 & 10: print stylesheet hides navigation and preserves wide 
 	);
 
 	// Requirement 9: @media print rule hides nav/tools, sets landscape @page, unclips tables, and shows .print-meta.
-	const printMatch = globalCss.match(/@media\s+print\s*\{([\s\S]*)\}\s*$/);
-	assert.ok(printMatch, "Req 9: global.css must contain @media print block");
-	const printCss = printMatch[1];
+	const sharedPrintMatch = sharedGlobalCss.match(/@media\s+print\s*\{([\s\S]*)\}\s*$/);
+	const localPrintMatch = localGlobalCss.match(/@media\s+print\s*\{([\s\S]*)\}\s*$/);
+	assert.ok(
+		sharedPrintMatch && localPrintMatch,
+		"Req 9: shared and portal global.css must contain @media print blocks",
+	);
+	const printCss = `${sharedPrintMatch[1]}\n${localPrintMatch[1]}`;
 	assert.match(printCss, /@page\s*\{[^}]*size\s*:\s*landscape/i, "Req 9: print @page must use landscape");
 	assert.match(printCss, /\.site-nav[\s\S]*display\s*:\s*none/i, "Req 9: print must hide site navigation");
 	assert.match(
@@ -630,7 +393,7 @@ test("Requirement 11: unused layercake, trailsHeading and dead prefers-color-sch
 		false,
 		"Req 11: layercake must not be in devDependencies",
 	);
-	const globalCss = await readFile(path.join(srcDir, "styles/global.css"), "utf8");
+	const globalCss = `${await readFile(path.join(sharedSrcDir, "styles/global.css"), "utf8")}\n${await readFile(path.join(srcDir, "styles/global.css"), "utf8")}`;
 	assert.doesNotMatch(
 		globalCss,
 		/prefers-color-scheme\s*:\s*dark/i,

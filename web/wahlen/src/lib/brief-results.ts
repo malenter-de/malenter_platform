@@ -5,9 +5,9 @@
 // areas clearly, prints references_reason when absent, and performs zero
 // arithmetic or sorting.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { ContestResult, ElectionDetail, ElectionKind, ElectionRef, History, PlaceResult } from "./api/client.ts";
 import {
 	type BilingualBlock,

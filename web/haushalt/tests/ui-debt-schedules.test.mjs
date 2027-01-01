@@ -35,9 +35,9 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile as svelteCompile } from "svelte/compiler";
 import { render as svelteRender } from "svelte/server";
+import { resolveLicence } from "web-shared/licences";
 import { renderCompactBriefs } from "../src/lib/compact-brief.ts";
 import { prepareDevelopmentPageModel } from "../src/lib/development.ts";
-import { resolveLicence } from "../src/lib/licences.ts";
 import { prepareQuestionsPageModel } from "../src/lib/questions.ts";
 import {
 	buildCoreDebtSummary,

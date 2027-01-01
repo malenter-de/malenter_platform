@@ -9,11 +9,11 @@
 // - Folded smaller parties share the exact same scale and active comparison.
 // Zero arithmetic.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { buildPartyRowsOtherPlaceCss } from "../lib/party-rows-layout.ts";
 import type { PartyRowItem, PartyRowsModel } from "../lib/party-rows-models.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import CountingBasis from "./CountingBasis.svelte";
 import SentenceText from "./SentenceText.svelte";
 import TermText from "./TermText.svelte";

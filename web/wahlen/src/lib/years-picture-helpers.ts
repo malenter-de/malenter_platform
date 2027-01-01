@@ -2,9 +2,9 @@
 // series-point projection, comparability-break collection, and reading subtitle
 // formatting directly from validated read-API answers.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { CodeTexts, OptionResult, Party, PartySeries, SeriesPoint, TurnoutSeries } from "./api/client.ts";
 import { formatIsoDate, formatPercent, formatSharePercent, formatSignedDecimal, isoYear } from "./format.ts";
 import { resolvePartyColourClass } from "./party-colours.ts";

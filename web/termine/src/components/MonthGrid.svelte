@@ -1,4 +1,6 @@
 <script lang="ts">
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import type { CalendarDate, EventText, Feed, Source, Tag } from "../lib/api/types.ts";
 import {
@@ -10,8 +12,6 @@ import {
 	monthHasDates,
 } from "../lib/calendar-logic.ts";
 import { formatDayHeading, formatMonthHeading, getWeekdayHeaders } from "../lib/format.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import DateCard from "./DateCard.svelte";
 
 const MAX_CELL_ITEMS = 3;

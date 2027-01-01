@@ -23,7 +23,7 @@ import TermText from "../components/TermText.astro";
 import TotalsStrip from "../components/TotalsStrip.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	dataDocumentRoute,
 	dataDocumentsRoute,
@@ -134,7 +134,7 @@ import {
 	splitChangeGroupByBlock,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, tokenize } from "web-shared/text";
 import { findTopicBacklinks } from "../lib/topics.ts";
 import {
 	buildLensTrail,

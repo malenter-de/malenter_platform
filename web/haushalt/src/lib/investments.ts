@@ -6,8 +6,9 @@
 // trend page's multi-year investments chart and table. Never sums units on the
 // client or resolves root financial precedence in JavaScript.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	dataDocumentRoute,
 	glossaryAnchor,
@@ -51,7 +52,7 @@ import type {
 	TrendInvestmentsRow,
 } from "./statement.ts";
 import { formatPlanWithSupplementLabel } from "./supplements.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 
 const MINUS = "\u2212";
 

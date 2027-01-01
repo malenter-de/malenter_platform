@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared FTPS upload runner for static portals built under web/*/dist/.
-# Plans incremental or full transfers via web/haushalt/scripts/deploy-sync.mjs
+# Plans incremental or full transfers via web/_shared/scripts/deploy-sync.mjs
 # (used as-is without copying it) and runs lftp with mandatory verified TLS,
 # target-folder guards, and the password passed strictly via LFTP_PASSWORD.
 #
@@ -24,7 +24,7 @@ LOCAL_MANIFEST=""
 EXPLICIT_LOCAL_MANIFEST=0
 STAGE_DIR=""
 WORK_DIR=""
-PLANNER="web/haushalt/scripts/deploy-sync.mjs"
+PLANNER="web/_shared/scripts/deploy-sync.mjs"
 GITHUB_OUT=""
 SECRET_PREFIX="FTP"
 TARGET_MARKER='_astro/\?'

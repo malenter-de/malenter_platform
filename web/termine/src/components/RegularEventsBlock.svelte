@@ -1,12 +1,12 @@
 <script lang="ts">
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { eventRoute } from "../i18n/pages.ts";
 import type { Tag } from "../lib/api/types.ts";
 import { formatShortDay, formatTagLabel, formatVillageLabel, tagFilterRoute } from "../lib/format.ts";
 import type { RegularEventSummary } from "../lib/regular-events.ts";
 import { formatNextShortDate } from "../lib/regular-rhythm.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 
 interface Props {
 	locale: Locale;

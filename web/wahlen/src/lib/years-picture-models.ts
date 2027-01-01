@@ -3,9 +3,9 @@
 // latest_presence, break reason, and reference alias comes directly from the
 // validated read-API answers (spec 0.3.5).
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type {
 	Catalogue,
 	CodeTexts,

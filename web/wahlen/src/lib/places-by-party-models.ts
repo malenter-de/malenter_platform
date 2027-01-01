@@ -3,9 +3,9 @@
 // read API — zero sorting, zero arithmetic, zero hardcoded municipality or
 // reference-area names.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { Basis, Catalogue, ContestResult, ElectionDetail, OptionResult, PlacesPartySpread } from "./api/client.ts";
 import { countedPlaceBases, findMatchingContest, findMatchingPlacesFindings } from "./contest-match.ts";
 import { buildCountingBasisModel, type CountingBasisModel, extractBallotBoxExamplePair } from "./counting-basis.ts";

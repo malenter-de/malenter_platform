@@ -32,8 +32,8 @@ import type { MarkerShape } from "../lib/chart-types.ts";
 import { buildHomeTurnoutSummary } from "../lib/history-view-models.ts";
 import { pickLeadingContestIndex } from "../lib/pages.ts";
 import { createPageTermTracker } from "../lib/terms.ts";
-import type { Locale } from "../shared/locales.ts";
-import { tokenize } from "../shared/text.ts";
+import type { Locale } from "web-shared/locales";
+import { tokenize } from "web-shared/text";
 
 interface Props {
 	locale: Locale;

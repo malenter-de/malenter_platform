@@ -1,10 +1,10 @@
 ---
 // Shared method page view rendered for every supported locale (requirement 5).
-import LicenceLink from "../components/LicenceLink.astro";
+import LicenceLink from "web-shared/components/LicenceLink.astro";
 import TermNotes from "../components/TermNotes.astro";
-import Trail from "../components/Trail.astro";
+import Trail from "web-shared/components/Trail.astro";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import { externalLinks, routes, supplementRoute } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import {
@@ -23,7 +23,7 @@ import { formatEuroExact, formatOrdinal } from "../lib/format.ts";
 import { findDocumentHeldBack } from "../lib/held-back.ts";
 import { buildPerCapitaMethodBody } from "../lib/population.ts";
 import { prepareReservesSectionModel } from "../lib/schedules.ts";
-import { fill } from "../lib/text.ts";
+import { fill } from "web-shared/text";
 import {
 	buildTermNotes,
 	formatDocumentKindYear,

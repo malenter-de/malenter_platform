@@ -6,9 +6,9 @@
 // ordered questions with live build-time figures, 1–2 plain sentences and a link to every page its figures stand on.
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
-import Trail from "../components/Trail.astro";
+import Trail from "web-shared/components/Trail.astro";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import { type GlossaryTermId, routes } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import {
@@ -36,7 +36,7 @@ import { loadCashHistoryInputs, prepareCashHistoryModel } from "../lib/cash.ts";
 import { prepareQuestionsPageModel, validateQuestionsConfig } from "../lib/questions.ts";
 import type { TermTextSegment } from "../lib/statement.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill } from "../lib/text.ts";
+import { fill } from "web-shared/text";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
 interface Props {

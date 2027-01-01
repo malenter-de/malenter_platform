@@ -1,13 +1,20 @@
-// Shared frozen read-API mechanics for dataset clients under src/lib/api/.
-// Centralises ARS validation, environment-directory resolution, JSON reading,
-// release manifest parsing and optional per-area dataset client construction.
+// Budget-portal optional per-area dataset client, release manifest helpers,
+// and synchronous area-list reader (used by client.ts, instance.ts,
+// population.ts, and finance-stats.ts).
+// Delegates core ARS validation, env lookup, and JSON reading to web-shared/frozen.
 
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import process from "node:process";
-
-const ARS_PATTERN = /^[0-9]{12}$/;
+import {
+	type AreaListEntry,
+	type AreaListResponse,
+	assertArs,
+	formatAreaLabel,
+	formatAvailableAreas,
+	readFrozenJsonAt,
+	resolveOptionalApiDir,
+} from "web-shared/frozen";
 
 export interface ReleaseManifestFile {
 	path: string;
@@ -17,75 +24,6 @@ export interface ReleaseManifestFile {
 
 export interface BasicReleaseManifest {
 	files: ReleaseManifestFile[];
-}
-
-export interface AreaListEntry {
-	ars: string;
-	name: string;
-}
-
-export interface AreaListResponse {
-	areas: readonly AreaListEntry[];
-}
-
-/** Validate that `ars` is a 12-digit German regional key (Amtlicher Regionalschlüssel). */
-export function assertArs(ars: string): void {
-	if (!ARS_PATTERN.test(ars)) {
-		throw new Error(`Invalid ARS "${ars}": expected a 12-digit regional key.`);
-	}
-}
-
-/** Format an ARS with an optional human-readable area name for error messages. */
-export function formatAreaLabel(ars: string, areaName?: string): string {
-	return areaName ? `${ars} (${areaName})` : ars;
-}
-
-/** Format a list of available areas for error messages. */
-export function formatAvailableAreas(areas: readonly AreaListEntry[]): string {
-	if (areas.length === 0) return "(none)";
-	return areas.map((entry) => `${entry.ars} (${entry.name})`).join(", ");
-}
-
-/** Resolve a required frozen-API directory from `envVar`, throwing when unset or blank. */
-export function resolveRequiredApiDir(envVar: string): string {
-	const raw = process.env[envVar];
-	if (!raw || raw.trim() === "") {
-		throw new Error(`Environment variable ${envVar} is not set; point it at the directory of frozen API answers.`);
-	}
-	return path.resolve(raw.trim());
-}
-
-/** Resolve an optional frozen-API directory from `envVar`, or null when unset or blank. */
-export function resolveOptionalApiDir(envVar: string): string | null {
-	const raw = process.env[envVar];
-	if (!raw || raw.trim() === "") {
-		return null;
-	}
-	return path.resolve(raw.trim());
-}
-
-/** Read and parse `<apiDir>/<operationPath>.json` with descriptive read and JSON errors. */
-export async function readFrozenJsonAt<T>(
-	apiDir: string,
-	operationPath: string,
-	options: { envVar: string; label?: string },
-): Promise<T> {
-	const relativeFile = `${operationPath.replace(/^\/+/, "")}.json`;
-	const filePath = path.join(apiDir, relativeFile);
-	const kind = options.label ? `frozen ${options.label} API answer` : "frozen API answer";
-	let content: string;
-	try {
-		content = await readFile(filePath, "utf8");
-	} catch (error) {
-		throw new Error(`Failed to read ${kind} at "${filePath}" (${options.envVar}="${apiDir}").`, {
-			cause: error,
-		});
-	}
-	try {
-		return JSON.parse(content) as T;
-	} catch (error) {
-		throw new Error(`Invalid JSON in ${kind} at "${filePath}".`, { cause: error });
-	}
 }
 
 /** Extract validated `files` entries from a parsed `manifest.json`, or null when malformed. */
@@ -110,15 +48,9 @@ export function parseReleaseManifestFiles(parsed: unknown): ReleaseManifestFile[
 /** Read `manifest.json` beside `apiDir` when present, returning null when absent or invalid. */
 export async function readOptionalReleaseManifest(apiDir: string): Promise<BasicReleaseManifest | null> {
 	const manifestPath = path.join(path.dirname(apiDir), "manifest.json");
-	let raw: string;
-	try {
-		raw = await readFile(manifestPath, "utf8");
-	} catch {
-		return null;
-	}
 	let parsed: unknown;
 	try {
-		parsed = JSON.parse(raw);
+		parsed = JSON.parse(await readFile(manifestPath, "utf8"));
 	} catch {
 		return null;
 	}
@@ -142,6 +74,23 @@ export function orderReleaseFileList(
 			return a.localeCompare(b);
 		},
 	);
+}
+
+/** Synchronously extract validated 12-digit ARS area entries from a frozen JSON file, or null on error. */
+export function readOptionalAreasFromJsonSync(
+	apiDir: string,
+	relativePath: string,
+	extract: (parsed: unknown) => Array<{ ars?: unknown; name?: unknown }> | null,
+): AreaListEntry[] | null {
+	try {
+		const rows = extract(JSON.parse(readFileSync(path.join(apiDir, relativePath), "utf8")));
+		if (!Array.isArray(rows)) return null;
+		return rows
+			.filter((r): r is { ars: string; name?: unknown } => typeof r?.ars === "string" && /^\d{12}$/.test(r.ars.trim()))
+			.map((r) => ({ ars: r.ars.trim(), name: typeof r.name === "string" ? r.name : "" }));
+	} catch {
+		return null;
+	}
 }
 
 export interface OptionalAreaClientConfig {
@@ -216,37 +165,4 @@ export function createOptionalAreaClient<TList extends AreaListResponse, TArea>(
 		readReleaseManifest,
 		getReleaseFileList,
 	};
-}
-
-/**
- * Synchronously read `<apiDir>/v1/budget.json` and return its listed areas
- * when readable; otherwise null.
- */
-export function readOptionalBudgetAreasSync(apiDir: string): AreaListEntry[] | null {
-	try {
-		const raw = readFileSync(path.join(apiDir, "v1/budget.json"), "utf8");
-		const parsed = JSON.parse(raw) as { budgets?: Array<{ area?: { ars?: unknown; name?: unknown } }> };
-		if (!Array.isArray(parsed.budgets)) return null;
-		const areas: AreaListEntry[] = [];
-		for (const entry of parsed.budgets) {
-			const ars = entry?.area?.ars;
-			const name = entry?.area?.name;
-			if (typeof ars === "string" && ARS_PATTERN.test(ars.trim())) {
-				areas.push({ ars: ars.trim(), name: typeof name === "string" ? name : "" });
-			}
-		}
-		return areas;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Synchronously read `<apiDir>/v1/budget.json` and return its sole municipality's
- * 12-digit ARS when the release holds exactly one municipality; otherwise null.
- */
-export function readOptionalSingleBudgetArsSync(apiDir: string): string | null {
-	const areas = readOptionalBudgetAreasSync(apiDir);
-	if (areas?.length !== 1) return null;
-	return areas[0].ars;
 }

@@ -2,10 +2,10 @@
 // values and a build-time uniqueness guard that fails the build naming both
 // routes if any two indexable pages of the same language collide.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import type { LensId, Node, NodeKind, UnitRef } from "./api/index.ts";
-import { fill } from "./text.ts";
 
 const TRAILING_STOPWORDS = new Set([
 	"und",

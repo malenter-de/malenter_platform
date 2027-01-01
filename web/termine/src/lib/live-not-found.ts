@@ -5,10 +5,10 @@
 // /api/v1/dates.json and renders the date with its source strictly via safe DOM
 // APIs (never innerHTML). For any other unknown path, makes zero requests.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { eventIcsRoute, eventRoute, PAGE_BY_KEY } from "../i18n/pages.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { CalendarDate, DateList, EventText, Tag } from "./api/types.ts";
 import {
 	compareDatesWithinDay,

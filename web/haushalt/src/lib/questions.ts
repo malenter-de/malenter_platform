@@ -7,8 +7,9 @@
 // question or sub-part lacking backing data in the active instance is omitted
 // rather than answered empty or half-answered.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	directoryRoute,
 	externalLinks,
@@ -88,7 +89,7 @@ import { buildCoreDebtSummary, prepareReservesSectionModel } from "./schedules.t
 import { buildSearchHaystack } from "./search.ts";
 import type { CashHistoryModel } from "./statement.ts";
 import { getLatestSupplement } from "./supplements.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import { findTopicYear, topicDisplayName } from "./topics.ts";
 import { displayNodeLabel, prepareLevelExplorer } from "./view-helpers.ts";
 

@@ -1,9 +1,9 @@
 // Canonical URL paths, slugs and navigation helpers for the elections portal.
 // Re-exported by src/lib/pages.ts so every caller has one single source of truth.
 
+import type { Locale } from "web-shared/locales";
 import type { GlossaryTermId } from "../copy/glossary-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
 import type { Catalogue, ContestResult, ElectionKind, History, PartySeries } from "./api/client.ts";
 
 export type { GlossaryTermId };

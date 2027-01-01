@@ -4,11 +4,11 @@
 // (`/en/questions/`) and `/methode/` (`/en/method/`, under "Was noch fehlt").
 // Pure transformation only; touches no filesystem or network.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { dataDocumentsRoute, urlHost } from "../i18n/routes.ts";
 import type { Document, FinanceStats } from "./api/index.ts";
-import { fill } from "./text.ts";
 
 export const DATA_GAP_IDS = [
 	"reserves",

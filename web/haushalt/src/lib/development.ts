@@ -10,8 +10,10 @@
 // datasets here solely by regional key, canonical subject and fiscal year.
 // Touches no filesystem or network.
 
+import { resolveLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	developmentCsvFileName,
 	incomeKindRoute,
@@ -52,7 +54,7 @@ import {
 	type TaxRatesChartModel,
 } from "./finance-stats.ts";
 import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
-import { isNoAttributionLicence, resolveLicence } from "./licences.ts";
+import { isNoAttributionLicence } from "./licences.ts";
 import { extractScheduleDebtData, prepareScheduleDebtSection } from "./schedules.ts";
 import type {
 	ChartBreakMarker,
@@ -68,7 +70,6 @@ import type {
 	HistorySeries,
 	SourceCard,
 } from "./statement.ts";
-import { fill } from "./text.ts";
 
 /** Shared SVG geometry constants so every long-series chart on `/verlauf/` aligns every year directly below itself. */
 export const SHARED_CHART_WIDTH = 620;

@@ -3,8 +3,8 @@
 // `findings.basis` so a basis is named only when every election shares it).
 // Zero arithmetic, zero sorting, and zero hardcoded names.
 
+import type { Locale } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
 import type { ElectionKind, ReferenceSeries, SeriesBasis, SeriesContestFindings, SeriesLeader } from "./api/client.ts";
 import { formatCount } from "./format.ts";
 import { joinList, joinSentences, renderTemplate, type SentenceModel, withFindingKey } from "./sentence-format.ts";

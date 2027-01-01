@@ -3,9 +3,9 @@
 // example questions answered by at most 1–2 focused brief files each, with
 // zero arithmetic and zero hardcoded municipality, year, party or kind.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { Catalogue, Council, PlaceList } from "./api/client.ts";
 import type { BriefFile } from "./brief-format.ts";
 import { type BriefTopicId, publishedElectionKinds } from "./routes.ts";

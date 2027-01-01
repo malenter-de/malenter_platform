@@ -5,8 +5,9 @@
 // sparkline geometry, and per-resident figures (joining `Population`).
 // Never matches nodes across plans on the client.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	comparePartsCsvFileName,
 	dataDocumentRoute,
@@ -105,7 +106,7 @@ import type {
 	TrendPartItem,
 } from "./statement.ts";
 import { formatPlanWithSupplementLabel, getLatestSupplement } from "./supplements.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import {
 	displayNodeLabel,
 	formatHeldBackDetail,

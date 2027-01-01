@@ -15,12 +15,12 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:f
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fill } from "web-shared/text";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { resolvePageBasisForHref } from "../src/lib/budget.ts";
 import { basisStatusWord } from "../src/lib/plan-header.ts";
-import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";
 

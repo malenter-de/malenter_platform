@@ -19,9 +19,9 @@ import { formatCount } from "../lib/format.ts";
 import { councilPath, homePath } from "../lib/pages.ts";
 import type { ReleasePublisherIndex } from "../lib/source-publishers.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
-import Trail from "../shared/Trail.astro";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
+import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;

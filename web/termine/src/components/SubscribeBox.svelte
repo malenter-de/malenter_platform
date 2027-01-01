@@ -1,4 +1,6 @@
 <script lang="ts">
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { PAGE_BY_KEY } from "../i18n/pages.ts";
 import type { CalendarDate, Feed } from "../lib/api/types.ts";
@@ -9,8 +11,6 @@ import {
 	safeHttpUrl,
 	toWebcalUrl,
 } from "../lib/calendar-logic.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 
 interface Props {
 	selectedDates: readonly CalendarDate[];

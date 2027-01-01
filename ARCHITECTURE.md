@@ -147,7 +147,16 @@ one loader and one server; a shared schema over several repositories
 has no single owner for its migrations.
 
 **The public frontends live in `web/`** (decided 2026-12-16, Kyell):
-one pnpm workspace with a package per subdomain. Where they run depends
+one pnpm workspace with a package per subdomain plus the shared
+package `web/_shared` (`web-shared`). `web/_shared` holds only what at
+least two portals use today — tokens, theme, shared chrome components,
+frozen-API and instance-config mechanics, test helpers, live-build
+helpers and the differential upload planner — never something one
+portal might need later, and never a portal name, domain word or
+portal environment variable. The gate stage `Web Portal Imports`
+enforces the single import rule across source, scripts and tests: a
+portal imports from itself and from `web/_shared`, never from another
+portal; `web/_shared` imports from no portal. Where they run depends
 on how often their data changes (see "Cadence"):
 
 - **Reading portals are static** (the budget, the elections, the

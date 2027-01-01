@@ -1,6 +1,10 @@
-// SPDX licence resolver for the calendar portal (covers CC-BY-SA-4.0 and common open-data licences).
+// SPDX and free-form licence resolver for the calendar portal.
+// Delegates strict core SPDX entries to web-shared/licences and adds calendar
+// upstream source licences (CC-BY-SA, NC/ND, ODbL, DL-DE-ZERO) plus flexible
+// Creative Commons / German open-data string normalization.
 
-import type { Locale } from "../shared/locales.ts";
+import { resolveLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
 
 export interface CalendarLicenceInfo {
 	readonly id: string;
@@ -8,12 +12,7 @@ export interface CalendarLicenceInfo {
 	readonly url: string | null;
 }
 
-const REGISTRY: Readonly<Record<string, CalendarLicenceInfo>> = {
-	"CC-BY-4.0": {
-		id: "CC-BY-4.0",
-		name: { de: "CC BY 4.0", en: "CC BY 4.0" },
-		url: "https://creativecommons.org/licenses/by/4.0/",
-	},
+const CALENDAR_EXTRA_LICENCES: Readonly<Record<string, CalendarLicenceInfo>> = {
 	"CC-BY-SA-4.0": {
 		id: "CC-BY-SA-4.0",
 		name: { de: "CC BY-SA 4.0", en: "CC BY-SA 4.0" },
@@ -44,24 +43,6 @@ const REGISTRY: Readonly<Record<string, CalendarLicenceInfo>> = {
 		name: { de: "ODbL 1.0", en: "ODbL 1.0" },
 		url: "https://opendatacommons.org/licenses/odbl/1-0/",
 	},
-	"CC0-1.0": {
-		id: "CC0-1.0",
-		name: { de: "CC0 1.0", en: "CC0 1.0" },
-		url: "https://creativecommons.org/publicdomain/zero/1.0/",
-	},
-	"CC-PDM-1.0": {
-		id: "CC-PDM-1.0",
-		name: { de: "CC Public Domain Mark 1.0", en: "CC Public Domain Mark 1.0" },
-		url: "https://creativecommons.org/publicdomain/mark/1.0/",
-	},
-	"DL-DE-BY-2.0": {
-		id: "DL-DE-BY-2.0",
-		name: {
-			de: "Datenlizenz Deutschland – Namensnennung – Version 2.0",
-			en: "Data licence Germany – attribution – Version 2.0",
-		},
-		url: "https://www.govdata.de/dl-de/by-2-0",
-	},
 	"DL-DE-ZERO-2.0": {
 		id: "DL-DE-ZERO-2.0",
 		name: {
@@ -70,28 +51,33 @@ const REGISTRY: Readonly<Record<string, CalendarLicenceInfo>> = {
 		},
 		url: "https://www.govdata.de/dl-de/zero-2-0",
 	},
-	MIT: {
-		id: "MIT",
-		name: { de: "MIT-Lizenz", en: "MIT License" },
-		url: "https://opensource.org/license/mit",
-	},
 };
 
 const VALID_CC_KINDS = new Set(["by", "by-sa", "by-nd", "by-nc", "by-nc-sa", "by-nc-nd"]);
 const CC_FAMILY_RE =
 	/^CC[\s-]+(BY(?:[\s-]+(?:NC|SA|ND))*)[\s-]+(\d+\.\d+)(?:[\s-]+([A-Za-z]{2}|International|Unported|Ported))?$/i;
 
-/** Resolve an SPDX licence identifier to a display name and optional official URL. */
+function lookupKnown(id: string): CalendarLicenceInfo | null {
+	const extra = CALENDAR_EXTRA_LICENCES[id];
+	if (extra) return extra;
+	try {
+		return resolveLicence(id);
+	} catch {
+		return null;
+	}
+}
+
+/** Resolve an SPDX or free-form licence identifier to a display name and optional official URL. */
 export function resolveCalendarLicence(spdxId: string): CalendarLicenceInfo {
 	const trimmed = spdxId.trim();
-	const known = REGISTRY[trimmed];
+	const known = lookupKnown(trimmed);
 	if (known) return known;
 
-	if (/^CC[\s-]*0(?:[\s-]+1\.0)?$/i.test(trimmed)) return REGISTRY["CC0-1.0"];
-	if (/^CC[\s-]+PDM(?:[\s-]+1\.0)?$/i.test(trimmed)) return REGISTRY["CC-PDM-1.0"];
-	if (/^DL[\s-]+DE[\s-]+BY[\s-]+2[.-]0$/i.test(trimmed)) return REGISTRY["DL-DE-BY-2.0"];
-	if (/^DL[\s-]+DE[\s-]+ZERO[\s-]+2[.-]0$/i.test(trimmed)) return REGISTRY["DL-DE-ZERO-2.0"];
-	if (/^ODbL(?:[\s-]+1\.0)?$/i.test(trimmed)) return REGISTRY["ODbL-1.0"];
+	if (/^CC[\s-]*0(?:[\s-]+1\.0)?$/i.test(trimmed)) return resolveLicence("CC0-1.0");
+	if (/^CC[\s-]+PDM(?:[\s-]+1\.0)?$/i.test(trimmed)) return resolveLicence("CC-PDM-1.0");
+	if (/^DL[\s-]+DE[\s-]+BY[\s-]+2[.-]0$/i.test(trimmed)) return resolveLicence("DL-DE-BY-2.0");
+	if (/^DL[\s-]+DE[\s-]+ZERO[\s-]+2[.-]0$/i.test(trimmed)) return CALENDAR_EXTRA_LICENCES["DL-DE-ZERO-2.0"];
+	if (/^ODbL(?:[\s-]+1\.0)?$/i.test(trimmed)) return CALENDAR_EXTRA_LICENCES["ODbL-1.0"];
 
 	const ccMatch = CC_FAMILY_RE.exec(trimmed);
 	if (ccMatch) {

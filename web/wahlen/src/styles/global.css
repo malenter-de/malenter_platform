@@ -1,7 +1,7 @@
 /* Elections portal stylesheet: imports shared theme & base editorial layer
-   through src/shared/ and adds only elections-specific tokens and primitives. */
-@import "../shared/theme.css";
-@import "../shared/global.css";
+   from web-shared and adds only elections-specific tokens and primitives. */
+@import "web-shared/styles/theme.css";
+@import "web-shared/styles/global.css";
 @import "./party-colours.css";
 @import "./party-rows.css";
 @import "./fact-tiles.css";

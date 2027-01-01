@@ -2,9 +2,9 @@
 // (/wahlen-kompakt.txt, /wahlen-<part>.txt and English twins). Performs zero
 // arithmetic, zero sorting and zero mutation of API figures.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type {
 	Catalogue,
 	ComingList,

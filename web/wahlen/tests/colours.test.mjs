@@ -16,7 +16,7 @@ import {
 } from "../src/lib/party-colours.ts";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const tokensPath = path.resolve(pkgRoot, "../haushalt/src/styles/arbo/tokens.css");
+const tokensPath = path.resolve(pkgRoot, "../_shared/src/styles/arbo/tokens.css");
 const partyCssPath = path.join(pkgRoot, "src/styles/party-colours.css");
 
 function oklchToLinearRgb(L, C, hDeg) {

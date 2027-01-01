@@ -7,8 +7,10 @@
 // (`INCOME_SLOT` / `incomeColour`) for revenue and tax rates.
 // Touches no filesystem or network.
 
+import { fileNameFromUrl, resolveLicence } from "web-shared/licences";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { financeStatsCsvFileName, tableCsvDataHref, urlHost } from "../i18n/routes.ts";
 import {
 	FINANCE_STATS_REFREEZE_HINT,
@@ -30,7 +32,7 @@ import {
 	formatSignedPercentExact,
 	formatSignedPercentValue,
 } from "./format.ts";
-import { fileNameFromUrl, isNoAttributionLicence, resolveLicence } from "./licences.ts";
+import { isNoAttributionLicence } from "./licences.ts";
 import type {
 	ChartBreakMarker,
 	ChartBreakNote,
@@ -44,7 +46,6 @@ import type {
 	StepSeriesPoint,
 	StepSourceTransition,
 } from "./statement.ts";
-import { fill } from "./text.ts";
 
 /** Single-year debt-per-resident highlight for the start page card and year root line. */
 export interface DebtHighlight {

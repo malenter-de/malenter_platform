@@ -4,8 +4,9 @@
 // and income-kind drill-down pages (`/{year}/einnahmen/steuern/`).
 // Touches no filesystem or environment.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { tableCsvDataHref } from "../i18n/routes.ts";
 import type { ChartSlot, ShadeStep } from "./colours.ts";
 import { formatEuroExact, formatEuroShort, formatOrdinal } from "./format.ts";
@@ -18,7 +19,6 @@ import type {
 	ItemsCourseYearView,
 	PreparedItemsCourse,
 } from "./statement.ts";
-import { fill } from "./text.ts";
 
 export interface RawItemCourseYear {
 	year: number;

@@ -10,7 +10,7 @@ import {
 	formatAvailableAreas,
 	readFrozenJsonAt,
 	resolveRequiredApiDir,
-} from "../../shared/frozen.ts";
+} from "web-shared/frozen";
 import { assertValidAnswer } from "../contract-validate.ts";
 import type { components } from "./schema.d.ts";
 

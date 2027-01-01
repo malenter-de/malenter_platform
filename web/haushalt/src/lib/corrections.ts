@@ -3,8 +3,9 @@
 // and correction grouping happen in the backend (`packages/haushalt/src/haushalt/caveats.py`).
 // Touches no filesystem or network.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { dataDocumentRoute, type GlossaryTermId, unitRoute, urlHost, type YearViewMode } from "../i18n/routes.ts";
 import type {
 	CaveatAccounts,
@@ -40,7 +41,7 @@ import type {
 	MovedRefileLine,
 	SummaryUnitLink,
 } from "./statement.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 
 function formatDocKindYear(kind: string, planYear: number, locale: Locale): string {
 	const label = copy[locale].documentKinds[kind] ?? kind;

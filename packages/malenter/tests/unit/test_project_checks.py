@@ -1925,116 +1925,309 @@ def test_unit_heuristics_stage_goes_red_on_reimplemented_patterns(
     )
 
 
-def test_wahlen_shared_imports_stage_passes_on_repository_and_catches_escape(
+def test_web_portal_imports_stage_passes_on_repository_and_replaces_old_stages(
     tmp_path: Path,
 ) -> None:
     mod = _load_project_checks()
-    assert mod.find_wahlen_shared_import_violations(REPO_ROOT) == []
+    assert mod.find_web_portal_import_violations(REPO_ROOT) == []
+    assert not hasattr(mod, "find_portal_shared_import_violations")
+    assert not hasattr(mod, "find_wahlen_shared_import_violations")
+    assert not hasattr(mod, "check_wahlen_shared_imports")
+    assert not hasattr(mod, "check_termine_shared_boundary")
+
     stage_names = [name for name, _fn in mod.STAGES]
-    assert "Wahlen Shared Imports" in stage_names
-    assert "Wahlen Shared Imports" in mod.STAGE_INPUTS
+    assert "Web Portal Imports" in stage_names
+    assert "Wahlen Shared Imports" not in stage_names
+    assert "Termine Shared Boundary" not in stage_names
+    assert "Web Portal Imports" in mod.STAGE_INPUTS
+    for folder in ("web/_shared/**", "web/haushalt/**", "web/wahlen/**", "web/termine/**"):
+        assert folder in mod.STAGE_INPUTS["Web Portal Imports"]
+    assert "web/_shared/**" in mod.STAGE_INPUTS["Area Names"]
 
-    # An import inside web/wahlen/src/shared/ pointing into web/haushalt/src/ is allowed.
-    shared_file = tmp_path / "web/wahlen/src/shared/locales.ts"
-    shared_file.parent.mkdir(parents=True)
-    (tmp_path / "web/haushalt/src/i18n").mkdir(parents=True)
-    shared_file.write_text(
-        'export { locales } from "../../../haushalt/src/i18n/locales.ts";\n',
-        encoding="utf-8",
-    )
-    assert mod.find_wahlen_shared_import_violations(tmp_path) == []
+    # Valid layout: portals import from themselves and from web-shared; web/_shared imports only itself.
+    for rel, content in [
+        ("web/_shared/src/lib/text.ts", "export const fill = (s: string) => s;\n"),
+        (
+            "web/haushalt/src/lib/a.ts",
+            'import { fill } from "web-shared/text";\nexport { fill };\n',
+        ),
+        ("web/wahlen/src/lib/b.ts", 'import { fill } from "web-shared/text";\nexport { fill };\n'),
+        ("web/termine/src/lib/c.ts", 'import { fill } from "web-shared/text";\nexport { fill };\n'),
+        (
+            "web/wahlen/tests/helpers/chrome.mjs",
+            'export { findHeadlessChrome } from "web-shared/testing/chrome";\n',
+        ),
+    ]:
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    assert mod.find_web_portal_import_violations(tmp_path) == []
 
-    # A direct import into web/haushalt/src/ outside shared/ must fail.
-    view_file = tmp_path / "web/wahlen/src/views/Bad.astro"
-    view_file.parent.mkdir(parents=True)
-    view_file.write_text(
-        '---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
-        encoding="utf-8",
-    )
-    violations = mod.find_wahlen_shared_import_violations(tmp_path)
-    assert any("web/wahlen/src/views/Bad.astro" in v for v in violations)
+    # Planted legacy src/shared/ re-export directory must fail.
+    legacy = tmp_path / "web/wahlen/src/shared/locales.ts"
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    legacy.write_text('export { locales } from "web-shared/locales";\n', encoding="utf-8")
+    violations = mod.find_web_portal_import_violations(tmp_path)
+    assert any("web/wahlen/src/shared" in v for v in violations), violations
 
 
 @pytest.mark.parametrize(
     ("name", "rel_path", "snippet"),
     [
         (
-            "dynamic_import",
+            "portal_to_portal_static",
+            "web/wahlen/src/views/Bad.astro",
+            '---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
+        ),
+        (
+            "portal_to_portal_dynamic",
             "web/wahlen/src/lib/lazy.ts",
             'export const load = () => import("../../../haushalt/src/lib/text.ts");\n',
         ),
         (
-            "import_meta_glob",
+            "portal_to_portal_glob",
             "web/wahlen/src/lib/glob.ts",
             'export const mods = import.meta.glob("../../../haushalt/src/lib/*.ts");\n',
         ),
         (
-            "new_url_import_meta",
+            "portal_to_portal_new_url",
             "web/wahlen/src/lib/url.ts",
             'export const target = new URL("../../../haushalt/src/lib/text.ts", import.meta.url);\n',
         ),
         (
-            "css_url",
+            "portal_to_portal_css_url",
             "web/wahlen/src/styles/bad.css",
             'body { background-image: url("../../../haushalt/src/assets/bg.svg"); }\n',
         ),
         (
-            "css_at_import_url",
+            "portal_to_portal_css_import",
             "web/wahlen/src/styles/bad-import.css",
             '@import url("../../../haushalt/src/styles/global.css");\n',
         ),
         (
-            "multiline_from",
+            "portal_to_portal_multiline_from",
             "web/wahlen/src/lib/multiline.ts",
             'export { fill } from\n\t"../../../haushalt/src/lib/text.ts";\n',
         ),
         (
-            "astro_config_import",
+            "portal_to_portal_astro_config",
             "web/wahlen/astro.config.mjs",
             'import { fill } from "../haushalt/src/lib/text.ts";\n',
         ),
         (
-            "scripts_import",
+            "portal_to_portal_scripts",
             "web/wahlen/scripts/helper.mjs",
             'import { fill } from "../../haushalt/src/lib/text.ts";\n',
         ),
         (
-            "package_name_import",
+            "portal_to_portal_package_name",
             "web/wahlen/src/lib/pkg.ts",
             'import { fill } from "haushalt/src/lib/text.ts";\n',
         ),
         (
-            "backtick_dynamic_import",
+            "portal_to_portal_backtick_dynamic",
             "web/wahlen/src/lib/tick.ts",
             "export const load = () => import(`../../../haushalt/src/lib/text.ts`);\n",
         ),
         (
-            "bundler_alias",
+            "portal_to_portal_bundler_alias",
             "web/wahlen/astro.config.mjs",
             'export default { alias: { "@budget": path.resolve("../haushalt/src") } };\n',
         ),
         (
-            "test_import",
+            "portal_to_portal_test_import",
             "web/wahlen/tests/other.test.mjs",
             'import { fill } from "../../haushalt/src/lib/text.ts";\n',
         ),
+        (
+            "chrome_helper_no_longer_exempt",
+            "web/termine/tests/helpers/chrome.mjs",
+            'export { findHeadlessChrome } from "../../../haushalt/tests/helpers/chrome.mjs";\n',
+        ),
+        (
+            "test_path_to_file_url_import",
+            "web/termine/tests/deploy.test.mjs",
+            'const m = await import(pathToFileURL(path.join(repoRoot, "web/wahlen/tests/helpers/fake-lftp.mjs")).href);\n',
+        ),
+        (
+            "haushalt_importing_termine",
+            "web/haushalt/src/lib/bad.ts",
+            'import { x } from "../../../termine/src/lib/x.ts";\n',
+        ),
+        (
+            "shared_importing_portal_relative",
+            "web/_shared/src/lib/bad.ts",
+            'import { x } from "../../../haushalt/src/lib/budget.ts";\n',
+        ),
+        (
+            "shared_importing_portal_package",
+            "web/_shared/scripts/bad.mjs",
+            'import { x } from "wahlen/src/lib/x.ts";\n',
+        ),
+        (
+            "shared_testing_importing_portal",
+            "web/_shared/testing/bad.mjs",
+            'import { x } from "../../termine/tests/helpers/wait.mjs";\n',
+        ),
+        (
+            "portal_source_path_to_file_url",
+            "web/termine/src/lib/bad.ts",
+            'const m = await import(pathToFileURL(path.join(repoRoot, "web/haushalt/scripts/x.mjs")).href);\n',
+        ),
+        (
+            "portal_script_path_to_file_url",
+            "web/termine/scripts/live-build.mjs",
+            'const m = await import(pathToFileURL(path.join(repoRoot, "web/haushalt/scripts/x.mjs")).href);\n',
+        ),
+        (
+            "shared_path_to_file_url",
+            "web/_shared/scripts/bad.mjs",
+            'const m = await import(pathToFileURL(path.join(repoRoot, "web/haushalt/scripts/x.mjs")).href);\n',
+        ),
+        (
+            "test_two_step_path_to_file_url",
+            "web/termine/tests/deploy.test.mjs",
+            'const p = path.join(repoRoot, "web/haushalt/scripts/x.mjs");\nconst m = await import(pathToFileURL(p).href);\n',
+        ),
+        (
+            "test_split_segments_path_to_file_url",
+            "web/termine/tests/deploy-split.test.mjs",
+            'const p = path.join(repoRoot, "web", "haushalt", "scripts", "x.mjs");\nconst m = await import(pathToFileURL(p).href);\n',
+        ),
+        (
+            "test_require_call",
+            "web/wahlen/tests/req.test.mjs",
+            'const x = require("../../haushalt/scripts/x.cjs");\n',
+        ),
+        (
+            "cjs_file_require",
+            "web/wahlen/scripts/bad.cjs",
+            'const x = require("../../haushalt/scripts/x.cjs");\n',
+        ),
+        (
+            "jsdoc_type_import_in_test",
+            "web/wahlen/tests/jsdoc.test.mjs",
+            '/** @type {import("../../haushalt/src/lib/text.ts").TextToken} */\nexport const tok = null;\n',
+        ),
+        (
+            "package_json_portal_dependency",
+            "web/wahlen/package.json",
+            '{"name":"wahlen","dependencies":{"haushalt":"workspace:*"}}\n',
+        ),
+        (
+            "shared_package_json_portal_dependency",
+            "web/_shared/package.json",
+            '{"name":"web-shared","devDependencies":{"termine":"workspace:*"}}\n',
+        ),
+        (
+            "package_json_scripts_other_portal",
+            "web/termine/package.json",
+            '{"name":"termine","scripts":{"gen":"node ../haushalt/scripts/gen-api.mjs"}}\n',
+        ),
+        (
+            "package_json_imports_other_portal",
+            "web/wahlen/package.json",
+            '{"name":"wahlen","imports":{"#x":"../haushalt/src/lib/x.ts"}}\n',
+        ),
+        (
+            "package_json_imports_nested_condition",
+            "web/termine/package.json",
+            '{"name":"termine","imports":{"#y":{"default":"haushalt/src/y.ts"}}}\n',
+        ),
+        (
+            "tsconfig_paths_other_portal",
+            "web/wahlen/tsconfig.json",
+            '{"compilerOptions":{"paths":{"@x/*":["../haushalt/src/*"]}}}\n',
+        ),
+        (
+            "tsconfig_extends_other_portal",
+            "web/termine/tsconfig.json",
+            '{"extends":"../haushalt/tsconfig.json"}\n',
+        ),
+        (
+            "mts_file_import",
+            "web/wahlen/src/lib/bad.mts",
+            'import { x } from "../../../haushalt/src/lib/x.ts";\n',
+        ),
+        (
+            "portal_escape_outside_web",
+            "web/wahlen/src/lib/escape.ts",
+            'import x from "../../../../packages/haushalt/x.json";\n',
+        ),
+        (
+            "portal_escape_web_root_helper",
+            "web/termine/src/lib/escape.ts",
+            'import annotations from "../../../ci-annotations.mjs";\n',
+        ),
+        (
+            "shared_escape_outside_web",
+            "web/_shared/src/lib/escape.ts",
+            'import x from "../../../../instances/malente/x.json";\n',
+        ),
+        (
+            "tsx_file_import",
+            "web/wahlen/src/lib/bad.tsx",
+            'import { x } from "../../../haushalt/src/lib/x.ts";\n',
+        ),
+        (
+            "jsx_file_import",
+            "web/termine/src/lib/bad.jsx",
+            'import { x } from "../../../haushalt/src/lib/x.ts";\n',
+        ),
+        (
+            "package_json_aliased_workspace_dep",
+            "web/wahlen/package.json",
+            '{"name":"wahlen","dependencies":{"budget":"workspace:haushalt@*"}}\n',
+        ),
+        (
+            "package_json_aliased_link_dep",
+            "web/termine/package.json",
+            '{"name":"termine","dependencies":{"budget":"link:../haushalt"}}\n',
+        ),
+        (
+            "package_json_aliased_file_escape_dep",
+            "web/wahlen/package.json",
+            '{"name":"wahlen","dependencies":{"ext":"file:../../packages/malenter"}}\n',
+        ),
+        (
+            "tsconfig_trailing_comma_other_portal",
+            "web/wahlen/tsconfig.json",
+            '{\n  "compilerOptions": {\n    "paths": {\n      "@x/*": ["../haushalt/src/*",],\n    },\n  },\n}\n',
+        ),
+        (
+            "tsconfig_unparsable_json",
+            "web/wahlen/tsconfig.json",
+            '{"extends": "astro/tsconfigs/strict", "broken": }\n',
+        ),
+        (
+            "tsconfig_build_extends_other_portal",
+            "web/termine/tsconfig.build.json",
+            '{"extends": "../haushalt/tsconfig.json"}\n',
+        ),
+        (
+            "tsconfig_include_other_portal",
+            "web/wahlen/tsconfig.json",
+            '{"include": ["src/**/*", "../haushalt/src/**/*"]}\n',
+        ),
     ],
 )
-def test_wahlen_shared_imports_refuses_all_import_forms(
+def test_web_portal_imports_refuses_all_planted_violations(
     tmp_path: Path,
     name: str,
     rel_path: str,
     snippet: str,
 ) -> None:
-    """Review 1 M4 & Review 2 L3: shared-import gate covers all web/wahlen files and package imports."""
+    """Requirement 4: every forbidden import form across portals and web/_shared fails the gate."""
     mod = _load_project_checks()
+    for pkg in ("_shared", "haushalt", "wahlen", "termine"):
+        (tmp_path / "web" / pkg).mkdir(parents=True, exist_ok=True)
     target = tmp_path / rel_path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(snippet, encoding="utf-8")
 
-    violations = mod.find_wahlen_shared_import_violations(tmp_path)
+    violations = mod.find_web_portal_import_violations(tmp_path)
     assert any(rel_path in v for v in violations), (
-        f"expected Wahlen Shared Imports violation for {name} in {rel_path}, got {violations}"
+        f"expected Web Portal Imports violation for {name} in {rel_path}, got {violations}"
     )
 
 
@@ -2937,64 +3130,27 @@ def test_core_dataset_names_stage_goes_red_on_dataset_name_outside_migrations(
     assert not any("migrations" in v for v in violations)
 
 
-def test_termine_shared_boundary_stage_passes_on_repository_and_refuses_bypass(
+def test_web_portal_imports_refuses_termine_src_shared_and_cross_portal_bypass(
     tmp_path: Path,
 ) -> None:
-    """web/termine uses the strict parameterized shared-import finder (Item 4)."""
+    """Requirement 4: web/termine is governed by the single Web Portal Imports stage with no src/shared/."""
     mod = _load_project_checks()
     assert not hasattr(mod, "find_termine_shared_boundary_violations")
-    assert mod.find_portal_shared_import_violations("termine", REPO_ROOT) == []
-    assert mod.find_wahlen_shared_import_violations(REPO_ROOT) == []
-    stage_names = [name for name, _fn in mod.STAGES]
-    assert "Termine Shared Boundary" in stage_names
-    assert "Termine Shared Boundary" in mod.STAGE_INPUTS
-    assert "web/termine/**" in mod.STAGE_INPUTS["Termine Shared Boundary"]
+    assert mod.find_web_portal_import_violations(REPO_ROOT) == []
 
-    shared_ok = tmp_path / "web/termine/src/shared/ok.ts"
-    shared_ok.parent.mkdir(parents=True)
-    (tmp_path / "web/haushalt/src/i18n").mkdir(parents=True)
-    shared_ok.write_text(
-        'export { locales } from "../../../haushalt/src/i18n/locales.ts";\n',
-        encoding="utf-8",
-    )
-    browser_helper = tmp_path / "web/termine/tests/helpers/chrome.mjs"
-    browser_helper.parent.mkdir(parents=True)
-    browser_helper.write_text(
-        'export { findHeadlessChrome } from "../../../haushalt/tests/helpers/chrome.mjs";\n',
-        encoding="utf-8",
-    )
-    assert mod.find_portal_shared_import_violations("termine", tmp_path) == []
+    for pkg in ("_shared", "haushalt", "wahlen", "termine"):
+        (tmp_path / "web" / pkg).mkdir(parents=True, exist_ok=True)
+    shared_ok = tmp_path / "web/termine/src/lib/ok.ts"
+    shared_ok.parent.mkdir(parents=True, exist_ok=True)
+    shared_ok.write_text('export { locales } from "web-shared/locales";\n', encoding="utf-8")
+    assert mod.find_web_portal_import_violations(tmp_path) == []
 
-    for rel_path, snippet in [
-        (
-            "web/termine/src/views/bad.astro",
-            '---\nimport BrandMark from "../../../haushalt/src/components/BrandMark.astro";\n---\n',
-        ),
-        (
-            "web/termine/astro.config.mjs",
-            'export default { alias: { "@budget": "../haushalt/src" } };\n',
-        ),
-        (
-            "web/termine/scripts/helper.mjs",
-            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
-        ),
-        (
-            "web/termine/src/lib/pkg.ts",
-            'import { fill } from "haushalt/src/lib/text.ts";\n',
-        ),
-        (
-            "web/termine/tests/other.test.mjs",
-            'import { fill } from "../../haushalt/src/lib/text.ts";\n',
-        ),
-    ]:
-        bad_root = tmp_path / rel_path.replace("/", "_")
-        target = bad_root / rel_path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(snippet, encoding="utf-8")
-        violations = mod.find_portal_shared_import_violations("termine", bad_root)
-        assert any(rel_path in v for v in violations), (
-            f"expected shared-import violation for {rel_path}, got {violations}"
-        )
+    legacy_shared = tmp_path / "web/termine/src/shared/ok.ts"
+    legacy_shared.parent.mkdir(parents=True, exist_ok=True)
+    legacy_shared.write_text('export { locales } from "web-shared/locales";\n', encoding="utf-8")
+    assert any(
+        "web/termine/src/shared" in v for v in mod.find_web_portal_import_violations(tmp_path)
+    )
 
 
 def test_form_rows_and_unit_heuristics_do_not_skip_web_termine(tmp_path: Path) -> None:
@@ -3318,6 +3474,52 @@ def test_component_imports_stage_goes_red_on_dataset_and_api_imports(tmp_path: P
         allowed_exceptions={"web/haushalt/src/components/Gone.svelte": "old reason"},
     )
     assert any("stale ALLOWED_COMPONENT_IMPORT_EXCEPTIONS" in v for v in stale_violations)
+
+
+def test_component_imports_stage_refuses_non_neutral_web_shared_imports(tmp_path: Path) -> None:
+    """Finding 2: components may import only neutral web-shared helpers, never frozen/portal-config/scripts."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/haushalt/src/components"
+    comp_dir.mkdir(parents=True)
+
+    # Neutral web-shared exports stay allowed in components.
+    (comp_dir / "Good.astro").write_text(
+        "---\n"
+        'import BrandMark from "web-shared/components/BrandMark.astro";\n'
+        'import { fill } from "web-shared/text";\n'
+        'import { locales } from "web-shared/locales";\n'
+        'import "web-shared/styles/theme.css";\n'
+        "---\n",
+        encoding="utf-8",
+    )
+    assert mod.find_component_import_violations(tmp_path, allowed_exceptions={}) == []
+
+    # Non-neutral web-shared exports must be refused.
+    for bad_spec in (
+        "web-shared/frozen",
+        "web-shared/portal-config",
+        "web-shared/scripts/live-build",
+    ):
+        bad_file = comp_dir / "BadShared.svelte"
+        bad_file.write_text(
+            f'<script>import * as x from "{bad_spec}";</script>\n', encoding="utf-8"
+        )
+        try:
+            violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+            assert any("BadShared.svelte" in v and bad_spec in v for v in violations), (
+                f"expected Component Imports violation for {bad_spec}, got {violations}"
+            )
+        finally:
+            bad_file.unlink()
+
+    # Shared components under web/_shared/src/components/ must also refuse frozen/portal-config.
+    shared_comp = tmp_path / "web/_shared/src/components/BadSharedComp.astro"
+    shared_comp.parent.mkdir(parents=True, exist_ok=True)
+    shared_comp.write_text(
+        '---\nimport { assertArs } from "../lib/frozen.ts";\n---\n', encoding="utf-8"
+    )
+    violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+    assert any("BadSharedComp.astro" in v for v in violations), violations
 
 
 def test_component_imports_stage_guards_neutral_helpers_extra_suffixes_and_jsdoc(

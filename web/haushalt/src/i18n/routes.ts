@@ -3,9 +3,11 @@
 // navigation, language switch and hreflang tags read this module; files in
 // src/pages/ must sit where it says.
 
+import { csvDataHref } from "web-shared/csv";
+import type { Locale } from "web-shared/locales";
+import { urlHost } from "web-shared/text";
 import { type LensId, loadPortalConfigSync, type Statement } from "../lib/api/index.ts";
 import { KIND_SLUG_TAXES, KIND_SLUG_TRANSFERS, type RowMetaLike, rowSlug } from "../lib/row-blocks.ts";
-import type { Locale } from "./locales.ts";
 
 export const routes = {
 	home: { de: "/", en: "/en/" },
@@ -638,15 +640,12 @@ export function financeStatsCsvFileName(locale: Locale, kind: "debt" | "all"): s
 /**
  * A table's CSV as the address of a download link. The text travels inside
  * the page, so a table needs no file of its own on the server and the link
- * works without JavaScript. Keeps RFC 2397 safe delimiters (`,`, `;`, `:`,
- * `/`, `(`, `)`, `+`) unencoded to avoid 3x percent-encoding bloat while
- * staying 100% decodeURIComponent()-compatible. The elections portal keeps a
- * copy (`csvDataHref` in web/wahlen/src/lib/csv.ts): a fix belongs in both.
+ * works without JavaScript. Delegates to `csvDataHref` in `web-shared/csv`,
+ * which keeps RFC 2397 safe delimiters unencoded while staying
+ * `decodeURIComponent()`-compatible.
  */
 export function tableCsvDataHref(csv: string): string {
-	return `data:text/csv;charset=utf-8,${encodeURIComponent(csv).replace(/%(?:2C|3B|3A|2F|28|29|2B)/g, (m) =>
-		String.fromCharCode(Number.parseInt(m.slice(1), 16)),
-	)}`;
+	return csvDataHref(csv);
 }
 
 /** Address of the glossary page or a specific term anchor on it. */
@@ -878,13 +877,7 @@ export function dataDocumentRoute(locale: Locale, sha256: string): string {
 }
 
 /** Hostname of an external URL, for visible host disclosure in link text. */
-export function urlHost(url: string): string {
-	try {
-		return new URL(url).hostname || url;
-	} catch {
-		return url;
-	}
-}
+export { urlHost };
 
 /** Schema.org JSON-LD context IRI used by structured Dataset metadata on the data page. */
 export const schemaOrgContext = "https://schema.org";

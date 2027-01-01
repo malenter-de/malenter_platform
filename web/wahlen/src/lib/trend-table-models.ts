@@ -3,9 +3,9 @@
 // Includes municipality (on Place) and every reference_series area named as the
 // answer names it (e.g. CDU/CSU in Germany), with its counting basis.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type {
 	Basis,
 	Catalogue,

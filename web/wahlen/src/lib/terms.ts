@@ -2,10 +2,10 @@
 // inline Term popovers. Contains zero arithmetic operators and zero .sort() calls;
 // surface phrases are pre-ordered longest-first so longer phrases always win.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import type { GlossaryTermId } from "../copy/glossary-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import { glossaryAnchor } from "./routes.ts";
 
 export interface TermPopoverData {

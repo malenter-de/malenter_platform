@@ -1,5 +1,5 @@
 // Data client for the population read API's frozen answers (`bevoelkerung`).
-// Delegates frozen JSON loading, ARS checks and manifest reading to ./frozen.ts.
+// Delegates frozen JSON loading, ARS checks and manifest reading to web-shared/frozen.
 
 import type { ReleaseManifest } from "./client.ts";
 import { createOptionalAreaClient } from "./frozen.ts";

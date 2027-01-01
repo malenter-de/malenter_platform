@@ -17,8 +17,9 @@
 // this module as the template: one pure adapter per dataset producing
 // `StatementView`, while Astro views only fetch data and render.
 
+import type { Locale } from "web-shared/locales";
+import { fill, tokenize } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { glossaryAnchor, tableCsvDataHref, tableCsvFileName } from "../i18n/routes.ts";
 import { formatApiAccountLabel } from "./accounts-chart.ts";
 import type { Budget, LensId, SupplementPlanSummary, SupplementUnitDetail, UnitDetail } from "./api/index.ts";
@@ -48,7 +49,6 @@ import {
 	formatUnitTableSupplementNotice,
 } from "./supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker, type SectionTermTracker } from "./terms.ts";
-import { fill, tokenize } from "./text.ts";
 import { buildCsvHeaders, formatPages, type PreparedLevelExplorer } from "./view-helpers.ts";
 import { annotateTrendSupplementOnly, splitSourceSupplementLabel } from "./years-overview.ts";
 

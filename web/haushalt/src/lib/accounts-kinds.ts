@@ -2,8 +2,9 @@
 // table shown on a year's root page when annual accounts exist (Requirement 4).
 // Imports catalogues and formatters here so AccountsKinds.svelte stays pure.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	accountsKindsCsvFileName,
 	dataDocumentRoute,
@@ -17,7 +18,7 @@ import { type ColumnRef, getColumnFigureIndex, PICTURE_ANCHOR } from "./budget.t
 import { formatEuroExact, formatEuroPlain, formatSignedChangeExact } from "./format.ts";
 import { requireRowBlock } from "./row-blocks.ts";
 import type { AccountsKindGroupView, AccountsKindRowView, PreparedAccountsKinds } from "./statement.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 
 function escapeCsvCell(value: string): string {
 	if (/[",\r\n]/.test(value)) {

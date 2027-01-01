@@ -65,7 +65,7 @@ The workflow:
    generates `dist/.htaccess`, `dist/sitemap.xml`, and `dist/robots.txt`.
 3. Copies each dataset's files and frozen `api/` directory into `dist/daten/...`
    and runs
-   [web/haushalt/scripts/deploy-sync.mjs](../../web/haushalt/scripts/deploy-sync.mjs)
+   [web/_shared/scripts/deploy-sync.mjs](../../web/_shared/scripts/deploy-sync.mjs)
    to write a SHA-256 list of every file in `dist/` (`.deploy-manifest.json`,
    stored outside `dist/`).
 4. Verifies the FTP target folder is empty (or holds only `index.htm`) or already
@@ -367,7 +367,7 @@ The workflow:
    Content-Security-Policy).
 4. Uploads `dist/` via
    [scripts/deploy-upload.sh](../../scripts/deploy-upload.sh), which invokes
-   [web/haushalt/scripts/deploy-sync.mjs](../../web/haushalt/scripts/deploy-sync.mjs)
+   [web/_shared/scripts/deploy-sync.mjs](../../web/_shared/scripts/deploy-sync.mjs)
    directly, requires verified TLS, passes the password only via `LFTP_PASSWORD`,
    refuses any non-empty target folder that does not carry both `_astro/` and
    `.portal-id` matching `wahlen` (preventing a cross-portal overwrite), and on

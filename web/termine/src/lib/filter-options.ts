@@ -1,6 +1,6 @@
 // Pure filter-option derivation for village, category, source and topic controls.
 
-import type { Locale } from "../shared/locales.ts";
+import type { Locale } from "web-shared/locales";
 import type { CalendarDate, Feed, Source, Tag } from "./api/types.ts";
 import { formatCategoryLabel, formatVillageLabel } from "./format.ts";
 import type { RegularEventSummary } from "./regular-events.ts";

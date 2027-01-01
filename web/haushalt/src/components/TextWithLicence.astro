@@ -1,9 +1,9 @@
 ---
 // Renders a copy template containing `{licence}` so the licence name is always
 // linked to its official licence text.
-import type { LicenceLocale } from "../lib/licences.ts";
-import { tokenize } from "../lib/text.ts";
-import LicenceLink from "./LicenceLink.astro";
+import type { LicenceLocale } from "web-shared/licences";
+import { tokenize } from "web-shared/text";
+import LicenceLink from "web-shared/components/LicenceLink.astro";
 
 interface Props {
 	template: string;

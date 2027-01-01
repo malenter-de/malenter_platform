@@ -2,7 +2,7 @@
 // Reads `ElectionDetail.notes[].kind` directly from the frozen answer without
 // inspecting note sentences.
 
-import type { Locale } from "../shared/locales.ts";
+import type { Locale } from "web-shared/locales";
 import type { ElectionDetail, ElectionNoteKind } from "./api/client.ts";
 
 export interface RenderedElectionNote {

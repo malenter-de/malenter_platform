@@ -2,11 +2,11 @@
 // Emits nothing when the active instance has no coming.json answer.
 
 import type { APIRoute, GetStaticPaths } from "astro";
+import { type Locale, locales } from "web-shared/locales";
 import { type ComingList, getOptionalComingElections, resolveMunicipality } from "../lib/api/client.ts";
 import { buildComingIcs } from "../lib/ics.ts";
 import { datesPath, icsRouteParam } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
-import { type Locale, locales } from "../shared/locales.ts";
 
 interface Props {
 	locale: Locale;

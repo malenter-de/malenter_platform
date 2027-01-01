@@ -2,8 +2,9 @@
 // page (`src/views/YearsOverview.astro`).
 // Touches no filesystem or network.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import { type GlossaryTermId, tableCsvDataHref } from "../i18n/routes.ts";
 import type { PreparedTrendPage } from "./compare.ts";
 import type {
@@ -15,7 +16,6 @@ import type {
 	TrendPartItem,
 } from "./statement.ts";
 import { annotateTextWithTerms, type SectionTermTracker } from "./terms.ts";
-import { fill } from "./text.ts";
 
 export type YearsCopy = (typeof copy)[Locale];
 

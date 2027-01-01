@@ -1,0 +1,261 @@
+// Shared headless Chromium locator and lightweight CDP driver for browser
+// layout/interaction tests across portals.
+// Uses Node's built-in WebSocket (no Playwright dependency); returns null when
+// no Chromium binary is installed so callers can skip with a clear message.
+
+import { spawn } from "node:child_process";
+import { announceChromeOnce, resolveHeadlessChrome } from "./_chrome-internal.mjs";
+import { patience } from "./timeout.mjs";
+
+let cachedChromeBin;
+
+/** Locate a headless Chromium binary (CHROME_PATH, Playwright shell, or PATH) and announce it once. */
+export function findHeadlessChrome() {
+	if (cachedChromeBin === undefined) {
+		cachedChromeBin = resolveHeadlessChrome();
+	}
+	if (cachedChromeBin) {
+		announceChromeOnce(cachedChromeBin);
+	}
+	return cachedChromeBin;
+}
+
+/**
+ * Launch one headless Chromium instance speaking Chrome DevTools Protocol over
+ * WebSocket so tests can navigate, resize viewports, scroll, click, press keys,
+ * and evaluate expressions in a single fast browser process.
+ *
+ * `readyTimeoutMs` only bounds the wait: the first start on a fresh CI machine
+ * can take longer than 15 s. A browser that fails to come up is ended before the
+ * error is passed on, because its open pipes would keep the test run alive.
+ * Pass `failOnNotFound: true` to throw from `goto` on HTTP 404 unless the call
+ * opts in with `{ allowNotFound: true }`.
+ */
+export async function launchCdpBrowser(chromeBin, { readyTimeoutMs = patience(60_000), failOnNotFound = false } = {}) {
+	const proc = spawn(
+		chromeBin,
+		[
+			"--headless",
+			"--no-sandbox",
+			"--disable-gpu",
+			"--disable-dev-shm-usage",
+			"--no-first-run",
+			"--no-default-browser-check",
+			"--hide-scrollbars",
+			"--remote-debugging-port=0",
+			"about:blank",
+		],
+		{ stdio: ["ignore", "pipe", "pipe"] },
+	);
+	try {
+		return await connectCdp(proc, readyTimeoutMs, { failOnNotFound });
+	} catch (err) {
+		await endProcess(proc);
+		throw err;
+	}
+}
+
+/**
+ * Run `body` with JavaScript switched off in the page itself, so `<noscript>`
+ * applies as in a real browser. Promises never settle there: the driver's own
+ * `goto`, `setViewport` and `eval` would wait for ever, these do not.
+ */
+export async function withoutScript(browser, body, { failOnNotFound = false } = {}) {
+	const page = {
+		async setViewport(width, height) {
+			await browser.send("Emulation.setDeviceMetricsOverride", {
+				width,
+				height,
+				deviceScaleFactor: 1,
+				mobile: width < 768,
+			});
+		},
+		async goto(url, { allowNotFound = false } = {}) {
+			const loaded = browser.nextEvent("Page.loadEventFired");
+			await browser.send("Page.navigate", { url });
+			await loaded;
+			if (failOnNotFound && !allowNotFound) {
+				const status = await page.eval(`performance.getEntriesByType("navigation")[0]?.responseStatus ?? 200`);
+				if (status === 404) {
+					throw new Error(`Unexpected HTTP 404 navigating to ${url}`);
+				}
+			}
+		},
+		async eval(expression) {
+			const res = await browser.send("Runtime.evaluate", { expression, returnByValue: true });
+			if (res.exceptionDetails) {
+				throw new Error(`eval error: ${res.exceptionDetails.exception?.description ?? res.exceptionDetails.text}`);
+			}
+			return res.result?.value;
+		},
+	};
+	await browser.send("Emulation.setScriptExecutionDisabled", { value: true });
+	try {
+		await body(page);
+	} finally {
+		await browser.send("Emulation.setScriptExecutionDisabled", { value: false });
+	}
+}
+
+async function endProcess(proc) {
+	if (proc.exitCode !== null || proc.signalCode !== null || proc.pid === undefined) return;
+	const gone = new Promise((resolve) => proc.once("exit", resolve));
+	proc.kill("SIGKILL");
+	await gone;
+}
+
+async function connectCdp(proc, readyTimeoutMs, { failOnNotFound }) {
+	const wsUrl = await new Promise((resolve, reject) => {
+		let stderrBuf = "";
+		const timer = setTimeout(() => {
+			reject(new Error(`Timed out waiting for Chromium CDP endpoint. stderr:\n${stderrBuf}`));
+		}, readyTimeoutMs);
+		proc.stderr.on("data", (chunk) => {
+			stderrBuf += chunk.toString("utf8");
+			const m = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+			if (m) {
+				clearTimeout(timer);
+				resolve(m[1]);
+			}
+		});
+		proc.once("error", (err) => {
+			clearTimeout(timer);
+			reject(err);
+		});
+		proc.once("exit", (code) => {
+			clearTimeout(timer);
+			reject(new Error(`Chromium exited (${code}) before CDP ready. stderr:\n${stderrBuf}`));
+		});
+	});
+
+	// Fetch the first page target WebSocket URL.
+	const browserUrl = new URL(wsUrl);
+	const targetsRes = await fetch(`http://${browserUrl.host}/json/list`);
+	const targets = await targetsRes.json();
+	let pageTarget = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+	if (!pageTarget) {
+		const created = await fetch(`http://${browserUrl.host}/json/new?about:blank`, { method: "PUT" });
+		pageTarget = await created.json();
+	}
+
+	const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+	await new Promise((resolve, reject) => {
+		ws.addEventListener("open", () => resolve(), { once: true });
+		ws.addEventListener("error", (err) => reject(err), { once: true });
+	});
+
+	let nextId = 1;
+	const pending = new Map();
+	const eventListeners = new Map();
+
+	ws.addEventListener("message", (evt) => {
+		const msg = JSON.parse(String(evt.data));
+		if (msg.id !== undefined) {
+			const entry = pending.get(msg.id);
+			if (entry) {
+				pending.delete(msg.id);
+				if (msg.error) entry.reject(new Error(`CDP ${entry.method}: ${msg.error.message}`));
+				else entry.resolve(msg.result);
+			}
+		} else if (msg.method) {
+			const list = eventListeners.get(msg.method);
+			if (list) {
+				for (const fn of [...list]) fn(msg.params);
+			}
+		}
+	});
+
+	function send(method, params = {}) {
+		const id = nextId++;
+		return new Promise((resolve, reject) => {
+			pending.set(id, { method, resolve, reject });
+			ws.send(JSON.stringify({ id, method, params }));
+		});
+	}
+
+	function onceEvent(method, timeoutMs = patience(15_000)) {
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				remove();
+				reject(new Error(`Timed out waiting for CDP event ${method}`));
+			}, timeoutMs);
+			const handler = (params) => {
+				clearTimeout(timer);
+				remove();
+				resolve(params);
+			};
+			const remove = () => {
+				const list = eventListeners.get(method);
+				if (list) list.delete(handler);
+			};
+			if (!eventListeners.has(method)) eventListeners.set(method, new Set());
+			eventListeners.get(method).add(handler);
+		});
+	}
+
+	await send("Page.enable");
+	await send("Runtime.enable");
+	// A page without focus may not read the clipboard; full Chromium starts without it.
+	await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+
+	const driver = {
+		send,
+		/** The parameters of the next CDP event of that name; subscribe before causing it. */
+		nextEvent: onceEvent,
+		async setViewport(width, height) {
+			await send("Emulation.setDeviceMetricsOverride", {
+				width,
+				height,
+				deviceScaleFactor: 1,
+				mobile: width < 768,
+			});
+			await send("Runtime.evaluate", {
+				expression: "new Promise(r => requestAnimationFrame(() => r()))",
+				awaitPromise: true,
+			});
+		},
+		async waitForFonts() {
+			await send("Runtime.evaluate", {
+				expression:
+					"(async () => { if (document.fonts && document.fonts.ready) await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); })()",
+				awaitPromise: true,
+			});
+		},
+		async goto(url, { allowNotFound = false } = {}) {
+			const loaded = onceEvent("Page.loadEventFired");
+			await send("Page.navigate", { url });
+			await loaded;
+			// Wait for web fonts and two layout frames before any measurement.
+			await send("Runtime.evaluate", {
+				expression:
+					"(async () => { if (document.fonts && document.fonts.ready) await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); })()",
+				awaitPromise: true,
+			});
+			if (failOnNotFound && !allowNotFound) {
+				const status = await driver.eval(`performance.getEntriesByType("navigation")[0]?.responseStatus ?? 200`);
+				if (status === 404) {
+					throw new Error(`Unexpected HTTP 404 navigating to ${url}`);
+				}
+			}
+		},
+		async eval(expression) {
+			const res = await send("Runtime.evaluate", {
+				expression,
+				returnByValue: true,
+				awaitPromise: true,
+			});
+			if (res.exceptionDetails) {
+				const { text, exception } = res.exceptionDetails;
+				throw new Error(`CDP eval error: ${text} ${exception?.description ?? exception?.value ?? ""}`.trim());
+			}
+			return res.result?.value;
+		},
+		async close() {
+			try {
+				ws.close();
+			} catch {}
+			await endProcess(proc);
+		},
+	};
+	return driver;
+}

@@ -8,16 +8,16 @@
 import CopyPromptScript from "../components/CopyPromptScript.astro";
 import TermNotes from "../components/TermNotes.astro";
 import TermText from "../components/TermText.astro";
-import Trail from "../components/Trail.astro";
+import Trail from "web-shared/components/Trail.astro";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import { aiAppLinks, type GlossaryTermId, routes, urlHost } from "../i18n/routes.ts";
 import Layout from "../layouts/Layout.astro";
 import { resolveMunicipality } from "../lib/api/index.ts";
 import { buildAskAiPrompt, buildExampleQuestionPrompt } from "../lib/ask-ai.ts";
 import { loadAndRenderCompactBriefs } from "../lib/compact-brief.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill } from "../lib/text.ts";
+import { fill } from "web-shared/text";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 
 interface Props {

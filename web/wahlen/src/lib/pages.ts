@@ -3,9 +3,9 @@
 // from one entry; src/pages/[...route].astro renders all of them so no page
 // file ever exists twice.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type {
 	Catalogue,
 	ContestResult,

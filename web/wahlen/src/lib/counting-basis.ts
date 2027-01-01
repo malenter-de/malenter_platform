@@ -3,9 +3,9 @@
 // an exception at most once per page with the municipality's strongest party
 // pair from the API answers (polling-station vs. total share) when available.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { Basis, ContestResult, ElectionDetail, ElectionReference, OptionResult } from "./api/client.ts";
 import { joinList } from "./finding-sentences.ts";
 import { formatSharePercent } from "./format.ts";

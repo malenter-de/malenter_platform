@@ -8,10 +8,10 @@ import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { defaultLocale, localeInfo, locales } from "web-shared/locales";
 import { computeFiscalYears } from "../scripts/gen-fixture-years.mjs";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
-import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import { externalLinks, routes } from "../src/i18n/routes.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 

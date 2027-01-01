@@ -11,10 +11,10 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises"
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fill } from "web-shared/text";
 import { copy } from "../src/copy/index.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
 import { findCaveatUnitEntry, findDocumentHeldBack, unitHeldBackCountFromCaveats } from "../src/lib/held-back.ts";
-import { fill } from "../src/lib/text.ts";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { buildSyntheticComparisons, buildSyntheticFlow } from "./helpers/series.mjs";
 

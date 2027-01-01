@@ -4,6 +4,8 @@
 import type { DateList } from "./api/types.ts";
 import type { TimeFilter, UrlViewState, ViewMode } from "./calendar-logic.ts";
 
+export { urlHost } from "web-shared/text";
+
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_KEY_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const VALID_STATUSES = new Set(["confirmed", "tentative", "cancelled", "withdrawn"]);
@@ -124,15 +126,6 @@ export function outlookCalendarUrl(icsUrl: string, title: string): string | null
 	const safe = safeHttpUrl(icsUrl);
 	if (!safe) return null;
 	return `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(safe)}&name=${encodeURIComponent(title)}`;
-}
-
-/** Extract hostname from a URL for visible host disclosure, never throwing. */
-export function urlHost(url: string): string {
-	try {
-		return new URL(url).hostname || url;
-	} catch {
-		return url;
-	}
 }
 
 /** Parse filter and view parameters from a URL query string. */

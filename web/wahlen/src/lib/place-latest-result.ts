@@ -2,7 +2,7 @@
 // within its active election kind and contest, paired with the municipality's
 // contest and other places counted on the exact same known basis.
 
-import type { Locale } from "../shared/locales.ts";
+import type { Locale } from "web-shared/locales";
 import type {
 	Catalogue,
 	ContestResult,

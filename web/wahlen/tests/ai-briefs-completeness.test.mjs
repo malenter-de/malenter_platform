@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fill } from "web-shared/text";
 import { copy } from "../src/copy/index.ts";
 import { buildAskAiExampleQuestions, buildAskAiPrompt } from "../src/lib/ask-ai.ts";
 import { MAX_BRIEF_FILE_CHARS, MAX_BRIEF_HEAD_CHARS, renderCompactBriefsPair } from "../src/lib/compact-brief.ts";
@@ -23,7 +24,6 @@ import {
 } from "../src/lib/format.ts";
 import { councilPath, directVotesPath, publishedElectionKinds } from "../src/lib/routes.ts";
 import { gapMissingLabel } from "../src/lib/view-models.ts";
-import { fill } from "../src/shared/text.ts";
 import {
 	buildSynthetic60WithGaps,
 	cleanBrief,

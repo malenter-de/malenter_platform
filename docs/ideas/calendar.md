@@ -139,8 +139,8 @@ carries the portal's own name and never that of a machine.
 ## The page
 
 Astro and Svelte like the other portals, importing shared tokens, fonts and
-frame components from `web/haushalt/src/` through `web/termine/src/shared/`
-(like `web/wahlen`).
+frame components from `web/_shared/`
+(like `web/haushalt` and `web/wahlen`).
 A list by day is the main view, because most people come with a phone and
 the question "what is on?"; the month is the second one.
 

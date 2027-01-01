@@ -1,8 +1,8 @@
 // Astro build runner helper for web/termine built/browser tests.
-import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runAstroBuildIsolated } from "web-shared/testing/build";
 import { FIXTURE_NOW } from "./fixture.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -14,7 +14,6 @@ const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 /** Run `astro build` for `web/termine` with the given TERMINE_API_DIR and outDir. */
 export function runTermineBuild(apiDir, outDir, extraEnv = {}) {
 	const resolvedOut = path.resolve(outDir);
-	mkdirSync(path.dirname(resolvedOut), { recursive: true });
 	const env = {
 		...process.env,
 		ASTRO_TELEMETRY_DISABLED: "1",
@@ -29,14 +28,10 @@ export function runTermineBuild(apiDir, outDir, extraEnv = {}) {
 		if (v === undefined || v === null) delete env[k];
 		else env[k] = String(v);
 	}
-	const res = spawnSync(astroBin, ["build", "--outDir", resolvedOut], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
+	const res = runAstroBuildIsolated({ pkgRoot, astroBin, env, outDir: resolvedOut });
 	return {
-		status: res.status ?? 1,
-		stdout: res.stdout ?? "",
-		stderr: res.stderr ?? "",
+		status: res.status,
+		stdout: res.stdout,
+		stderr: res.stderr,
 	};
 }

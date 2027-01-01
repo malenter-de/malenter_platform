@@ -3,9 +3,9 @@
 // (DTSTAMP comes from release.released_at), CRLF line endings, RFC 5545 text
 // escaping, and UTF-8 75-octet line folding without splitting code points.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import type { ComingList } from "./api/client.ts";
 import { urlHost } from "./portal-config.ts";
 import { isArchiveHost } from "./source-links.ts";

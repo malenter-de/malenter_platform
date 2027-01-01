@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { STANDARD_WIDTHS } from "web-shared/testing/widths";
 import { ensureFixtureDist, fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
 import {
 	findHeadlessChrome,
@@ -74,7 +75,7 @@ test("320 px, 375 px and 1280 px have zero horizontal overflow and zero axe viol
 	}
 
 	for (const theme of ["light", "dark"]) {
-		for (const width of [320, 375, 1280]) {
+		for (const width of STANDARD_WIDTHS) {
 			await browser.setViewport(width, 900);
 			const pages = width === 375 ? ["/", "/wahlen/", "/wahl/bundestagswahl-2025/"] : PAGES_TO_AUDIT;
 			for (const route of pages) {

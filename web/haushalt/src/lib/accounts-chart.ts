@@ -10,11 +10,12 @@
 // `cash_effect_dominance` values to localized prose in `src/copy/de.ts` and
 // `src/copy/en.ts`, and formats unnamed account fallbacks.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import type { AccountCashEffect, CashEffectDominance } from "./api/index.ts";
 import { formatEuroShort } from "./format.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 
 export type { AccountCashEffect };
 

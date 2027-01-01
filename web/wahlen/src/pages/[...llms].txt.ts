@@ -2,6 +2,7 @@
 // built from the exact same DataGuideModel as `/daten/` and `/en/data/`.
 
 import type { APIRoute, GetStaticPaths } from "astro";
+import { type Locale, locales } from "web-shared/locales";
 import {
 	type Catalogue,
 	type ComingList,
@@ -20,7 +21,6 @@ import { buildDataGuideModel, renderLlmsTxt } from "../lib/data-models.ts";
 import { llmsRouteParam } from "../lib/pages.ts";
 import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
 import { listReleaseDataFiles, type ReleaseDataFile } from "../lib/release-files.ts";
-import { type Locale, locales } from "../shared/locales.ts";
 
 interface Props {
 	locale: Locale;

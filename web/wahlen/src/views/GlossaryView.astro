@@ -4,8 +4,8 @@
 // with a stable anchor id per entry and official German terms in brackets in EN.
 import { copy } from "../copy/index.ts";
 import { glossaryPath, homePath } from "../lib/pages.ts";
-import type { Locale } from "../shared/locales.ts";
-import Trail from "../shared/Trail.astro";
+import type { Locale } from "web-shared/locales";
+import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;

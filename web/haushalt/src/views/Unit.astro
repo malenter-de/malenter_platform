@@ -23,7 +23,7 @@ import TotalsStrip from "../components/TotalsStrip.astro";
 import UnitColumnsChart from "../components/UnitColumnsChart.svelte";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	dataDocumentRoute,
 	dataDocumentsRoute,
@@ -126,7 +126,8 @@ import {
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, normalizePrintedLabel, tokenize } from "../lib/text.ts";
+import { fill, tokenize } from "web-shared/text";
+import { normalizePrintedLabel } from "../lib/text.ts";
 import { findTopicBacklinks } from "../lib/topics.ts";
 import {
 	buildResultBridgeLine,

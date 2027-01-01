@@ -3,9 +3,9 @@
 // places-led headline, and re-exported council/spread helpers).
 // Zero arithmetic, zero sorting, and zero hardcoded names.
 
+import type { Locale } from "web-shared/locales";
+import { tokenize } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../shared/locales.ts";
-import { tokenize } from "../shared/text.ts";
 import type { Basis, FindingOption, PlacesContestFindings } from "./api/client.ts";
 import { formatCount, formatSharePercent } from "./format.ts";
 import {

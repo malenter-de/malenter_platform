@@ -1,0 +1,39 @@
+---
+// Plain links to the same page in each supported language (DE | EN).
+// No browser-language detection, no redirect, no script; aria-current marks the active language.
+import { type Locale, localeInfo, locales } from "../i18n/locales.ts";
+
+interface Props {
+	locale: Locale;
+	/** Explicit per-locale addresses for this page. */
+	alternates: Readonly<Record<Locale, string>>;
+	/** Accessible name of this language navigation. */
+	label: string;
+}
+
+const { locale, alternates, label } = Astro.props;
+---
+
+{locales.length > 1 && (
+	<nav class="lang" aria-label={label}>
+		{locales.map((code) =>
+			code === locale ? (
+				<span class="lang-current" lang={localeInfo[code].htmlLang} aria-current="true" title={localeInfo[code].name}>
+					<span aria-hidden="true">{localeInfo[code].label}</span>
+					<span class="sr-only">
+						{localeInfo[code].label} ({localeInfo[code].name})
+					</span>
+				</span>
+			) : (
+				<a
+					href={alternates[code]}
+					hreflang={code}
+					lang={localeInfo[code].htmlLang}
+					aria-label={`${localeInfo[code].label} (${localeInfo[code].name})`}
+				>
+					{localeInfo[code].label}
+				</a>
+			),
+		)}
+	</nav>
+)}

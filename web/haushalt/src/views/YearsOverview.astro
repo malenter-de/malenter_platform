@@ -14,7 +14,7 @@
 // `#investments`), `#quelle`, and one closed glossary fold.
 import "../styles/notices.css";
 import "../styles/years-overview.css";
-import Trail from "../components/Trail.astro";
+import Trail from "web-shared/components/Trail.astro";
 import YearsCashSection from "../components/years/YearsCashSection.astro";
 import YearsDebtSection from "../components/years/YearsDebtSection.astro";
 import YearsInvestmentsSection from "../components/years/YearsInvestmentsSection.astro";
@@ -23,7 +23,7 @@ import YearsResultSection from "../components/years/YearsResultSection.astro";
 import YearsSourceBox from "../components/years/YearsSourceBox.astro";
 import YearsTasksSection from "../components/years/YearsTasksSection.astro";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	directoryRoute,
 	financeStatsLatestFrozenApiUrl,
@@ -71,7 +71,7 @@ import {
 	formatSupplementShortTag,
 } from "../lib/supplements.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, tokenize } from "web-shared/text";
 import { buildTermNotes } from "../lib/view-helpers.ts";
 import {
 	annotateTrendSupplementOnly,

@@ -11,9 +11,9 @@ import type { BriefFile } from "../lib/brief-format.ts";
 import { AI_APP_LINKS, askAiPath, dataPath, homePath } from "../lib/pages.ts";
 import { urlHost } from "../lib/portal-config.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
-import Trail from "../shared/Trail.astro";
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
+import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;

@@ -1,14 +1,6 @@
 // Content-addressed, multi-process-safe, crash-safe cache for Astro site builds
-// under web/haushalt/tests/.
-//
-// Each cache entry lives under `.astro/test-build-cache/<sha256>/`:
-//   - `dist/`      pure untouched `astro build` output (never mutated by callers)
-//   - `ready.json` written only after `astro build` exits 0, right before atomic rename
-//
-// Concurrent test files requesting the same cold key coordinate through an atomic
-// `<sha256>.lock` directory. If a builder crashes mid-build, the lock holder PID is
-// gone (ESRCH) and any `.tmp-<pid>-*` staging directory is never visible at the final
-// key path; the next caller cleans up the stale lock/staging dir and builds cleanly.
+// under web/haushalt/tests/, delegating isolated `astro build` execution to
+// web-shared/testing/build.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -30,6 +22,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { copyTreeReflink, isPidAlive, runAstroBuildIsolated } from "web-shared/testing/build";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const pkgRoot = path.resolve(__dirname, "../..");
@@ -55,6 +48,18 @@ const CONTROLLED_ENV_KEYS = [
 ];
 
 const DIR_ENV_KEYS = ["HAUSHALT_API_DIR", "BEVOELKERUNG_API_DIR", "FINANZSTATISTIK_API_DIR"];
+const FILE_ENV_KEYS = ["HAUSHALT_TOPICS_FILE", "HAUSHALT_INSTANCE_FILE"];
+const SIBLING_FILES_BY_DIR_KEY = {
+	HAUSHALT_API_DIR: ["manifest.json", "topics.toml", "instance.toml"],
+	BEVOELKERUNG_API_DIR: ["manifest.json"],
+	FINANZSTATISTIK_API_DIR: ["manifest.json"],
+};
+
+const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
+
+function sleepMs(ms) {
+	Atomics.wait(sleepBuf, 0, 0, ms);
+}
 
 function getDefaultSourcePaths(targetPkgRoot, targetRepoRoot) {
 	return [
@@ -65,7 +70,10 @@ function getDefaultSourcePaths(targetPkgRoot, targetRepoRoot) {
 		path.join(targetPkgRoot, "tsconfig.json"),
 		path.join(targetPkgRoot, "scripts/live-build.mjs"),
 		path.join(targetPkgRoot, "scripts/gen-fixture-income.py"),
-		path.join(targetPkgRoot, "../pnpm-lock.yaml"),
+		path.join(targetRepoRoot, "web/_shared/src"),
+		path.join(targetRepoRoot, "web/_shared/scripts"),
+		path.join(targetRepoRoot, "web/_shared/package.json"),
+		path.join(targetRepoRoot, "web/pnpm-lock.yaml"),
 		path.join(targetRepoRoot, "instances"),
 		path.join(targetRepoRoot, "spec/api"),
 		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/topics.py"),
@@ -73,89 +81,6 @@ function getDefaultSourcePaths(targetPkgRoot, targetRepoRoot) {
 		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/series.py"),
 		path.join(targetRepoRoot, "packages/haushalt/src/haushalt/instance.py"),
 	];
-}
-
-const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
-
-function sleepMs(ms) {
-	Atomics.wait(sleepBuf, 0, 0, ms);
-}
-
-function isPidAlive(pid) {
-	if (!Number.isInteger(pid) || pid <= 0) return false;
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (err) {
-		if (err && typeof err === "object" && "code" in err && err.code === "EPERM") {
-			return true;
-		}
-		return false;
-	}
-}
-
-function hashFileOrDir(hash, targetPath, label) {
-	hash.update(`PATH:${label}\0`);
-	if (!existsSync(targetPath)) {
-		hash.update("MISSING\0");
-		return;
-	}
-	const st = statSync(targetPath);
-	if (st.isFile()) {
-		hash.update("FILE\0");
-		hash.update(readFileSync(targetPath));
-		hash.update("\0");
-		return;
-	}
-	if (!st.isDirectory()) {
-		hash.update("OTHER\0");
-		return;
-	}
-	hash.update("DIR\0");
-	const stack = [""];
-	while (stack.length > 0) {
-		const relDir = stack.pop();
-		const fullDir = relDir ? path.join(targetPath, relDir) : targetPath;
-		const entries = readdirSync(fullDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
-		const subdirs = [];
-		for (const ent of entries) {
-			const rel = relDir ? `${relDir}/${ent.name}` : ent.name;
-			const full = path.join(fullDir, ent.name);
-			if (ent.isDirectory()) {
-				subdirs.push(rel);
-			} else if (ent.isFile()) {
-				hash.update(`F:${rel}\0`);
-				hash.update(readFileSync(full));
-				hash.update("\0");
-			}
-		}
-		for (let i = subdirs.length - 1; i >= 0; i -= 1) {
-			stack.push(subdirs[i]);
-		}
-	}
-}
-
-let cachedDefaultSourcesHash = null;
-
-function hashSourcePaths(sourcePaths, targetPkgRoot = pkgRoot, targetRepoRoot = repoRoot) {
-	if (!sourcePaths) {
-		const isDefaultRoot = targetPkgRoot === pkgRoot && targetRepoRoot === repoRoot;
-		if (isDefaultRoot && cachedDefaultSourcesHash !== null) {
-			return cachedDefaultSourcesHash;
-		}
-		const h = createHash("sha256");
-		for (const p of getDefaultSourcePaths(targetPkgRoot, targetRepoRoot)) {
-			hashFileOrDir(h, p, path.relative(targetRepoRoot, p));
-		}
-		const digest = h.digest("hex");
-		if (isDefaultRoot) cachedDefaultSourcesHash = digest;
-		return digest;
-	}
-	const h = createHash("sha256");
-	for (const p of [...sourcePaths].sort()) {
-		hashFileOrDir(h, p, path.basename(p));
-	}
-	return h.digest("hex");
 }
 
 let cachedFixtureInstanceSections = null;
@@ -212,97 +137,6 @@ function attachSyntheticFixtureInstance(env) {
 		writeFileSync(instPath, content, "utf8");
 	}
 	env.HAUSHALT_INSTANCE_FILE = instPath;
-}
-
-function normalizeBuildEnv(apiDir, extraEnv = {}) {
-	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" };
-	for (const key of CONTROLLED_ENV_KEYS) {
-		delete env[key];
-	}
-	if (apiDir !== undefined && apiDir !== null) {
-		env.HAUSHALT_API_DIR = apiDir;
-	}
-	for (const [key, val] of Object.entries(extraEnv)) {
-		if (val === undefined || val === null) {
-			delete env[key];
-		} else {
-			env[key] = String(val);
-		}
-	}
-	attachSyntheticFixtureInstance(env);
-	return env;
-}
-
-/**
- * Compute the content-addressed SHA-256 build key for a given API dir, extra
- * build env, and source tree.
- */
-export function computeBuildCacheKey(
-	apiDir,
-	extraEnv = {},
-	{ sourcePaths, pkgRoot: customPkgRoot = pkgRoot, repoRoot: customRepoRoot = repoRoot } = {},
-) {
-	const env = normalizeBuildEnv(apiDir, extraEnv);
-	const hash = createHash("sha256");
-	hash.update(`SCHEMA:${CACHE_SCHEMA_VERSION}\0`);
-	hash.update(`SRC:${hashSourcePaths(sourcePaths, customPkgRoot, customRepoRoot)}\0`);
-
-	for (const key of CONTROLLED_ENV_KEYS) {
-		const val = env[key];
-		hash.update(`ENV:${key}=${val === undefined ? "<unset>" : "set"}\0`);
-		if (val === undefined) continue;
-		if (DIR_ENV_KEYS.includes(key)) {
-			hashFileOrDir(hash, val, `${key}:dir`);
-			// Sibling manifest.json beside each API directory is read by src/lib/api/*.ts.
-			const siblingManifest = path.join(path.dirname(val), "manifest.json");
-			hashFileOrDir(hash, siblingManifest, `${key}:sibling-manifest`);
-			if (key === "HAUSHALT_API_DIR") {
-				// Sibling topics.toml and instance.toml beside HAUSHALT_API_DIR are read by src/lib/api/*.ts.
-				const siblingTopics = path.join(path.dirname(val), "topics.toml");
-				hashFileOrDir(hash, siblingTopics, `${key}:sibling-topics`);
-				const siblingInstance = path.join(path.dirname(val), "instance.toml");
-				hashFileOrDir(hash, siblingInstance, `${key}:sibling-instance`);
-			}
-		} else if (key === "HAUSHALT_TOPICS_FILE" || key === "HAUSHALT_INSTANCE_FILE") {
-			hashFileOrDir(hash, val, `${key}:file`);
-		} else {
-			hash.update(`VAL:${val}\0`);
-		}
-	}
-
-	// Include any non-standard extra env keys explicitly passed by the caller.
-	for (const key of Object.keys(extraEnv).sort()) {
-		if (CONTROLLED_ENV_KEYS.includes(key)) continue;
-		const val = extraEnv[key];
-		hash.update(`EXTRA:${key}=${val === undefined || val === null ? "<unset>" : String(val)}\0`);
-	}
-
-	return hash.digest("hex").slice(0, 32);
-}
-
-function resolvePathWithRealAncestor(targetPath) {
-	const abs = path.resolve(targetPath);
-	const tail = [];
-	let cur = abs;
-	while (!existsSync(cur)) {
-		const parent = path.dirname(cur);
-		if (parent === cur) break;
-		tail.unshift(path.basename(cur));
-		cur = parent;
-	}
-	const realBase = existsSync(cur) ? realpathSync(cur) : cur;
-	return tail.length > 0 ? path.join(realBase, ...tail) : realBase;
-}
-
-function sweepDeadWorkDirs(workRoot) {
-	try {
-		for (const name of readdirSync(workRoot)) {
-			const pid = Number.parseInt(name.split("-")[0], 10);
-			if (!isPidAlive(pid)) {
-				rmSync(path.join(workRoot, name), { recursive: true, force: true });
-			}
-		}
-	} catch {}
 }
 
 const GEN_FIXTURE_SCRIPT = path.join(realPkgRoot, "scripts/gen-fixture-income.py");
@@ -369,70 +203,45 @@ function prepareTopicsStagedEnv(env) {
 	};
 }
 
-/**
- * Run `astro build` with an `--outDir` guaranteed to lie strictly inside
- * `realPkgRoot`. Astro's `getOutDirWithinCwd` places `.prerender/` inside
- * `outDir` only when `outDir` starts with `process.cwd()`; otherwise it falls
- * back to `<cwd>/.astro/.prerender/`, where concurrent builds corrupt each
- * other (and cross-device renames fail with EXDEV).
- */
-function runAstroBuildIsolated(rawEnv, targetOutDir) {
-	const staged = prepareTopicsStagedEnv(rawEnv);
-	if (staged.error) return staged.error;
-	const env = staged.env;
-	try {
-		if (targetOutDir) {
-			const resolvedTarget = resolvePathWithRealAncestor(targetOutDir);
-			if (resolvedTarget.startsWith(realPkgRoot + path.sep)) {
-				mkdirSync(path.dirname(resolvedTarget), { recursive: true });
-				const relOut = path.relative(realPkgRoot, resolvedTarget);
-				const res = spawnSync(astroBin, ["build", "--outDir", relOut], {
-					cwd: realPkgRoot,
-					env,
-					encoding: "utf8",
-				});
-				return {
-					status: res.status ?? 1,
-					stdout: res.stdout ?? "",
-					stderr: res.stderr ?? "",
-				};
-			}
-		}
-
-		const workRoot = path.join(realPkgRoot, ".astro/.build-work");
-		mkdirSync(workRoot, { recursive: true });
-		sweepDeadWorkDirs(workRoot);
-		const workDir = path.join(workRoot, `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-		mkdirSync(workDir, { recursive: true });
-		try {
-			const relWork = path.relative(realPkgRoot, workDir);
-			const res = spawnSync(astroBin, ["build", "--outDir", relWork], {
-				cwd: realPkgRoot,
-				env,
-				encoding: "utf8",
-			});
-			const result = {
-				status: res.status ?? 1,
-				stdout: res.stdout ?? "",
-				stderr: res.stderr ?? "",
-			};
-			if (result.status === 0 && targetOutDir) {
-				rmSync(targetOutDir, { recursive: true, force: true });
-				copyTreeReflink(workDir, targetOutDir);
-			}
-			return result;
-		} finally {
-			rmSync(workDir, { recursive: true, force: true });
-		}
-	} finally {
-		staged.cleanup?.();
+function hashFileOrDir(hash, targetPath, label) {
+	hash.update(`PATH:${label}\0`);
+	if (!existsSync(targetPath)) {
+		hash.update("MISSING\0");
+		return;
 	}
-}
-
-/** Run an uncached Astro build directly (for expected-failure tests). */
-export function runAstroBuildRaw(apiDir, outDir, extraEnv = {}) {
-	const env = normalizeBuildEnv(apiDir, extraEnv);
-	return runAstroBuildIsolated(env, outDir);
+	const st = statSync(targetPath);
+	if (st.isFile()) {
+		hash.update("FILE\0");
+		hash.update(readFileSync(targetPath));
+		hash.update("\0");
+		return;
+	}
+	if (!st.isDirectory()) {
+		hash.update("OTHER\0");
+		return;
+	}
+	hash.update("DIR\0");
+	const stack = [""];
+	while (stack.length > 0) {
+		const relDir = stack.pop();
+		const fullDir = relDir ? path.join(targetPath, relDir) : targetPath;
+		const entries = readdirSync(fullDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+		const subdirs = [];
+		for (const ent of entries) {
+			const rel = relDir ? `${relDir}/${ent.name}` : ent.name;
+			const full = path.join(fullDir, ent.name);
+			if (ent.isDirectory()) {
+				subdirs.push(rel);
+			} else if (ent.isFile()) {
+				hash.update(`F:${rel}\0`);
+				hash.update(readFileSync(full));
+				hash.update("\0");
+			}
+		}
+		for (let i = subdirs.length - 1; i >= 0; i -= 1) {
+			stack.push(subdirs[i]);
+		}
+	}
 }
 
 function readReadyEntry(entryRoot) {
@@ -467,7 +276,7 @@ function isLockStale(lockDir) {
 		try {
 			return Date.now() - statSync(lockDir).mtimeMs > LOCK_NO_OWNER_STALE_MS;
 		} catch {
-			return false; // released meanwhile
+			return false;
 		}
 	}
 }
@@ -485,11 +294,10 @@ function trySweepStaleLock(lockDir) {
 	} catch {
 		// Another process sweeps; a guard this old was left by one that crashed.
 		try {
-			if (Date.now() - statSync(guard).mtimeMs > LOCK_NO_OWNER_STALE_MS)
+			if (Date.now() - statSync(guard).mtimeMs > LOCK_NO_OWNER_STALE_MS) {
 				rmSync(guard, { recursive: true, force: true });
-		} catch {
-			// Released meanwhile.
-		}
+			}
+		} catch {}
 		return;
 	}
 	try {
@@ -538,6 +346,91 @@ function sweepUnusedEntries(cacheDir) {
 	}
 }
 
+let cachedDefaultSourcesHash = null;
+
+function hashSourcePaths(sourcePaths, targetPkgRoot = pkgRoot, targetRepoRoot = repoRoot) {
+	if (!sourcePaths) {
+		const isDefaultRoot = targetPkgRoot === pkgRoot && targetRepoRoot === repoRoot;
+		if (isDefaultRoot && cachedDefaultSourcesHash !== null) {
+			return cachedDefaultSourcesHash;
+		}
+		const h = createHash("sha256");
+		const unique = [...new Set(getDefaultSourcePaths(targetPkgRoot, targetRepoRoot))];
+		for (const p of unique) {
+			hashFileOrDir(h, p, path.relative(targetRepoRoot, p));
+		}
+		const digest = h.digest("hex");
+		if (isDefaultRoot) cachedDefaultSourcesHash = digest;
+		return digest;
+	}
+	const h = createHash("sha256");
+	for (const p of [...sourcePaths].sort()) {
+		hashFileOrDir(h, p, path.basename(p));
+	}
+	return h.digest("hex");
+}
+
+function normalizeBuildEnv(apiDir, extraEnv = {}) {
+	const env = { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" };
+	for (const key of CONTROLLED_ENV_KEYS) {
+		delete env[key];
+	}
+	if (apiDir !== undefined && apiDir !== null) {
+		env.HAUSHALT_API_DIR = apiDir;
+	}
+	for (const [key, val] of Object.entries(extraEnv)) {
+		if (val === undefined || val === null) {
+			delete env[key];
+		} else {
+			env[key] = String(val);
+		}
+	}
+	attachSyntheticFixtureInstance(env);
+	return env;
+}
+
+/**
+ * Compute the content-addressed SHA-256 build key for a given API dir, extra
+ * build env, and source tree.
+ */
+export function computeBuildCacheKey(
+	apiDir,
+	extraEnv = {},
+	{ sourcePaths, pkgRoot: customPkgRoot = pkgRoot, repoRoot: customRepoRoot = repoRoot } = {},
+) {
+	const env = normalizeBuildEnv(apiDir, extraEnv);
+	const hash = createHash("sha256");
+	hash.update(`SCHEMA:${CACHE_SCHEMA_VERSION}\0`);
+	hash.update(`SRC:${hashSourcePaths(sourcePaths, customPkgRoot, customRepoRoot)}\0`);
+
+	for (const key of CONTROLLED_ENV_KEYS) {
+		const val = env[key];
+		hash.update(`ENV:${key}=${val === undefined ? "<unset>" : "set"}\0`);
+		if (val === undefined) continue;
+		if (DIR_ENV_KEYS.includes(key)) {
+			hashFileOrDir(hash, val, `${key}:dir`);
+			// Sibling manifest.json (and topics.toml / instance.toml beside HAUSHALT_API_DIR) are read by src/lib/api/*.ts.
+			const siblings = SIBLING_FILES_BY_DIR_KEY[key] ?? ["manifest.json"];
+			for (const sibling of siblings) {
+				hashFileOrDir(hash, path.join(path.dirname(val), sibling), `${key}:sibling-${sibling}`);
+			}
+		} else if (FILE_ENV_KEYS.includes(key)) {
+			hashFileOrDir(hash, val, `${key}:file`);
+		} else {
+			hash.update(`VAL:${val}\0`);
+		}
+	}
+
+	// Include any non-standard extra env keys explicitly passed by the caller.
+	for (const key of Object.keys(extraEnv).sort()) {
+		if (CONTROLLED_ENV_KEYS.includes(key)) continue;
+		const val = extraEnv[key];
+		hash.update(`EXTRA:${key}=${val === undefined || val === null ? "<unset>" : String(val)}\0`);
+	}
+
+	return hash.digest("hex").slice(0, 32);
+}
+
 function recordBuildEvent(kind, key) {
 	const logPath = process.env.HAUSHALT_TEST_BUILD_LOG;
 	if (!logPath) return;
@@ -546,8 +439,20 @@ function recordBuildEvent(kind, key) {
 	} catch {}
 }
 
-function defaultBuildRunner(env, outDir) {
-	return runAstroBuildIsolated(env, outDir);
+function defaultBuildRunner(rawEnv, outDir) {
+	const staged = prepareTopicsStagedEnv(rawEnv);
+	if (staged.error) return staged.error;
+	try {
+		return runAstroBuildIsolated({ pkgRoot, astroBin, env: staged.env, outDir });
+	} finally {
+		staged.cleanup?.();
+	}
+}
+
+/** Run an uncached Astro build directly (for expected-failure tests). */
+export function runAstroBuildRaw(apiDir, outDir, extraEnv = {}) {
+	const env = normalizeBuildEnv(apiDir, extraEnv);
+	return defaultBuildRunner(env, outDir);
 }
 
 /**
@@ -682,19 +587,6 @@ export function buildSiteCached(
 		};
 	} finally {
 		rmSync(lockDir, { recursive: true, force: true });
-	}
-}
-
-function copyTreeReflink(srcDir, dstDir) {
-	mkdirSync(dstDir, { recursive: true });
-	for (const ent of readdirSync(srcDir, { withFileTypes: true })) {
-		const src = path.join(srcDir, ent.name);
-		const dst = path.join(dstDir, ent.name);
-		if (ent.isDirectory()) {
-			copyTreeReflink(src, dst);
-		} else if (ent.isFile()) {
-			copyFileSync(src, dst, fsConstants.COPYFILE_FICLONE);
-		}
 	}
 }
 

@@ -9,9 +9,10 @@
 // backend (`packages/haushalt/src/haushalt/income.py`, `getIncome`).
 // This module only formats and prepares view models from `Income` API answers.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	incomeKindAnchorId,
 	incomeKindOriginalItemsCsvFileName,
@@ -68,7 +69,7 @@ import type {
 } from "./statement.ts";
 import { sumSentence, unitGapSentence } from "./sum-sentence.ts";
 import { formatPagesOrDerived } from "./supplements.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import { assignRingShortLabels, formatPages, type PreparedLevelExplorer, tellApartByUnit } from "./view-helpers.ts";
 
 const TYPO_MINUS = "\u2212";

@@ -1,4 +1,6 @@
 <script lang="ts">
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { eventRoute } from "../i18n/pages.ts";
 import type { EventText, Feed, Source, Tag } from "../lib/api/types.ts";
@@ -11,8 +13,6 @@ import {
 	tagFilterRoute,
 } from "../lib/format.ts";
 import { splitDayForCompactView } from "../lib/regular-events.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import DateCard from "./DateCard.svelte";
 
 interface Props {

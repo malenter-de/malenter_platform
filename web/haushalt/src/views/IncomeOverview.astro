@@ -18,7 +18,7 @@ import TermNotes from "../components/TermNotes.astro";
 import TotalsStrip from "../components/TotalsStrip.astro";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
+import type { Locale } from "web-shared/locales";
 import {
 	dataDocumentRoute,
 	directoryRoute,
@@ -90,7 +90,7 @@ import {
 	getLatestSupplement,
 } from "../lib/supplements.ts";
 import { createSectionTermTracker } from "../lib/terms.ts";
-import { fill, tokenize } from "../lib/text.ts";
+import { fill, tokenize } from "web-shared/text";
 import { buildTermNotes, buildTotalsStripItems } from "../lib/view-helpers.ts";
 import DistrictStateLevies from "./DistrictStateLevies.svelte";
 

@@ -7,9 +7,9 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadAxeCoreSource } from "web-shared/testing/axe";
 import { compactBriefRoutes, routes } from "../src/i18n/routes.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
-import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -962,19 +962,19 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 });
 
 test("Review 1 Finding 3 (unit): axe-core resolver fails loudly on explicit missing AXE_CORE_PATH or REQUIRE_AXE=1", async () => {
-	const { resolveAxeCorePath } = await import("./helpers/axe.mjs");
-	assert.throws(
-		() => resolveAxeCorePath({ env: { AXE_CORE_PATH: "/nonexistent/axe.min.js" }, fallbackPaths: [] }),
+	const { loadAxeCoreSource } = await import("web-shared/testing/axe");
+	await assert.rejects(
+		() => loadAxeCoreSource({ env: { AXE_CORE_PATH: "/nonexistent/axe.min.js" }, fallbackPaths: [] }),
 		/AXE_CORE_PATH/,
 		"explicit missing AXE_CORE_PATH must throw instead of silently skipping",
 	);
-	assert.throws(
-		() => resolveAxeCorePath({ env: { REQUIRE_AXE: "1" }, fallbackPaths: [] }),
+	await assert.rejects(
+		() => loadAxeCoreSource({ env: { REQUIRE_AXE: "1" }, fallbackPaths: [] }),
 		/REQUIRE_AXE/,
 		"REQUIRE_AXE=1 with no axe-core bundle must throw instead of silently skipping",
 	);
 	assert.equal(
-		resolveAxeCorePath({ env: {}, fallbackPaths: [] }),
+		await loadAxeCoreSource({ env: {}, fallbackPaths: [] }),
 		null,
 		"without axe-core and without REQUIRE_AXE/AXE_CORE_PATH, resolver returns null so caller skips explicitly",
 	);

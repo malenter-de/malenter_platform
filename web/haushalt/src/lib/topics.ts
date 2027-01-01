@@ -8,9 +8,10 @@
 // formats those backend answers into UI view models, CSV downloads, chart ticks
 // and localized labels. Touches no filesystem or network.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import type { FigureMode } from "../copy/explain-de.ts";
 import { copy } from "../copy/index.ts";
-import type { Locale } from "../i18n/locales.ts";
 import {
 	tableCsvDataHref,
 	topicItemsCsvFileName,
@@ -61,7 +62,7 @@ import type {
 } from "./statement.ts";
 import { sumSentence } from "./sum-sentence.ts";
 import { formatTopicPartsSupplementNotice, type MultiYearSupplementEntry } from "./supplements.ts";
-import { fill, normalizePrintedLabel } from "./text.ts";
+import { normalizePrintedLabel } from "./text.ts";
 import { assignRingShortLabels, displayNodeLabel, tellApartByUnit } from "./view-helpers.ts";
 
 function csvCell(value: string | number | null | undefined): string {

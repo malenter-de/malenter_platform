@@ -5,13 +5,13 @@
 // strongest down with wrapped linked names and pure CSS bars. Works without
 // JavaScript via CSS :has(:checked); full PlacesTable stays folded inside.
 
+import type { Locale } from "web-shared/locales";
+import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
 import { buildPlacesByPartyStateCss } from "../lib/places-by-party-layout.ts";
 import type { PlacesByPartyModel } from "../lib/places-by-party-models.ts";
 import type { TermTextSegment } from "../lib/terms.ts";
 import type { PlacesTableModel } from "../lib/view-models.ts";
-import type { Locale } from "../shared/locales.ts";
-import { fill } from "../shared/text.ts";
 import CountingBasis from "./CountingBasis.svelte";
 import PlacesTable from "./PlacesTable.svelte";
 import SentenceText from "./SentenceText.svelte";

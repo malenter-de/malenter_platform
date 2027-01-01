@@ -89,7 +89,7 @@ jobs:
           INPUT_POPULATION: ${{ inputs.population }}
           INPUT_FINANCE_STATS: ${{ inputs.finance_stats }}
           INPUT_WITHOUT: ${{ inputs.without }}
-        run: node web/haushalt/scripts/deploy-sync.mjs check-inputs
+        run: node web/haushalt/scripts/check-deploy-inputs.mjs
       - run: pnpm --dir web install --frozen-lockfile
       - name: Fetch the data release
         env:
@@ -157,7 +157,7 @@ jobs:
           echo "FINANZSTATISTIK_API_DIR=$RUNNER_TEMP/finanzstatistik/api" >> "$GITHUB_ENV"
       # The gate of the package: nothing is uploaded that does not pass it.
       # Its own build runs on the fixture; the build that goes out follows.
-      - run: pnpm --dir web/haushalt run check
+      - run: pnpm --dir web/_shared run check && pnpm --dir web/haushalt run check
       - name: Build from the release
         run: |
           set -euo pipefail
@@ -191,7 +191,7 @@ jobs:
           # lftp mirror uploads dotfiles from dist/ and the smoke test below verifies HTTP 404.
           test -f web/haushalt/dist/.htaccess
       - name: Write dist/ manifest
-        run: node web/haushalt/scripts/deploy-sync.mjs manifest web/haushalt/dist "$RUNNER_TEMP/deploy-manifest.json"
+        run: node web/_shared/scripts/deploy-sync.mjs manifest web/haushalt/dist "$RUNNER_TEMP/deploy-manifest.json"
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
       - name: Upload dist/
         id: upload
@@ -240,7 +240,7 @@ jobs:
           fi
           # Fetch the remote SHA-256 list from the last complete upload (`full`
           # only asks whether there is one), plan the ordered upload and deletions via
-          # web/haushalt/scripts/deploy-sync.mjs, and execute the generated lftp
+          # web/_shared/scripts/deploy-sync.mjs, and execute the generated lftp
           # script: release folders -> _astro/ -> remove remote list -> pages ->
           # .htaccess -> deletions (keeping earlier daten/*/ folders) -> write remote list.
           # A full upload removes the remote list before anything else.
@@ -277,7 +277,7 @@ jobs:
               echo "Note: ./.deploy-manifest.json could not be downloaded and was not listed by cls -1a (ftp:list-options -a); treating as no remote list and running full upload." >&2
             fi
           fi
-          node web/haushalt/scripts/deploy-sync.mjs "${plan_args[@]}"
+          node web/_shared/scripts/deploy-sync.mjs "${plan_args[@]}"
           # shellcheck source=/dev/null
           source "$plan_env"
           if [ "$PLAN_NO_OP" = "true" ]; then
@@ -287,7 +287,7 @@ jobs:
           echo "started=true" >> "$GITHUB_OUTPUT"
           ftp "source '$RUNNER_TEMP/haushalt-upload.lftp'" 2>&1 | tee "$lftp_log"
           if [ "$PLAN_MODE" = "full" ]; then
-            node web/haushalt/scripts/deploy-sync.mjs finish-full \
+            node web/_shared/scripts/deploy-sync.mjs finish-full \
               --sent "$PLAN_SENT" \
               --lftp-log "$lftp_log" \
               --github-output "$GITHUB_OUTPUT"

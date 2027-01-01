@@ -19,10 +19,11 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadAxeCoreSource } from "web-shared/testing/axe";
+import { STANDARD_WIDTHS } from "web-shared/testing/widths";
 import { copy } from "../src/copy/index.ts";
 import { indexLensTree } from "../src/lib/budget.ts";
 import { findTopicBacklinks } from "../src/lib/topics.ts";
-import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteCached } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -629,11 +630,8 @@ codes = ["1.1", "1.2.1"]
 		try {
 			// 1. Light & dark across 320, 375, 1280 px: zero horizontal overflow, >= 44 px backlink targets, axe clean at 1280 px.
 			for (const theme of ["light", "dark"]) {
-				for (const vp of [
-					{ width: 320, height: 812 },
-					{ width: 375, height: 812 },
-					{ width: 1280, height: 900 },
-				]) {
+				for (const width of STANDARD_WIDTHS) {
+					const vp = { width, height: width >= 1280 ? 900 : 812 };
 					await browser.setViewport(vp.width, vp.height);
 					for (const route of routesToInspect) {
 						await browser.goto(`${srv.origin}${route}`);

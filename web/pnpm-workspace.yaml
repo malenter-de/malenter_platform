@@ -1,5 +1,6 @@
-# One package per subdomain (ARCHITECTURE.md, "Repository layout").
+# Shared package plus one package per subdomain (ARCHITECTURE.md, "Repository layout").
 packages:
+  - _shared
   - haushalt
   - wahlen
   - termine
