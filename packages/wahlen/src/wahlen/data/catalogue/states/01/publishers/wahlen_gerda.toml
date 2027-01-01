@@ -3,15 +3,14 @@
 # county reports B VII 3/5 (1994, 1998, 2003) held in the GERDA research archive
 # (awiedem/german_election_data, commit 5d042a48) because Statistisches Amt für
 # Hamburg und Schleswig-Holstein does not serve these older tables online.
-# GERDA's own harmonized/compiled analysis tables are never used; every loaded
-# file is verified on Malente's rows against the official printed reports or
-# county result pages.
+# Shared across every municipality whose election-day regional key starts with 01.
+# GERDA's own harmonized/compiled analysis tables are never used; per-file facts
+# live in packages/wahlen/src/wahlen/data/catalogue/states/01/elections_*.toml.
 # Archived in the dataset catalogue as GERDA/WAHLDATEIEN_SH (~/code/infra/datasets).
 id = "wahlen_gerda"
 dataset = "wahlen"
 # What the loader records about the source in core.source. German, as the
-# publisher names itself (Statistisches Landesamt Schleswig-Holstein merged into
-# Statistisches Amt für Hamburg und Schleswig-Holstein in 2004).
+# publisher names itself.
 title = "Wahlen in Schleswig-Holstein – aufbewahrte Dateien und Berichtsübertragungen (GERDA, Commit 5d042a48)"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://github.com/awiedem/german_election_data/tree/5d042a48"
@@ -19,65 +18,37 @@ terms = "Kept copies of older raw files of Statistisches Amt für Hamburg und Sc
 
 [manual_check]
 month = 10
-reason = "Pinned snapshot of older statistical-office files kept by GERDA (commit 5d042a48); replace a kept copy with an official primary release whenever Statistikamt Nord republishes it."
+reason = "Pinned snapshot of older statistical-office files kept by GERDA (commit 5d042a48); replace a kept copy in packages/wahlen/src/wahlen/data/catalogue/states/01/elections_*.toml with an official primary release whenever Statistikamt Nord republishes it."
 
 [ingest]
-file = "instances/malente/elections/sources.toml"
-entry = "[[election]] / [[election.source]] and [[load.documents]] in instances/malente/sources/wahlen_gerda.toml"
+file = "packages/wahlen/src/wahlen/data/catalogue/states/01/elections_state.toml"
+entry = "[[election]] / [[election.source]] (in the matching elections_<kind>.toml under catalogue/states/01/)"
 catalogue = "GERDA/WAHLDATEIEN_SH"
 
 [load]
 archive = "gerda"
 order = 95
 
-[[load.documents]]
-path = "kommunal/sh_1994.xlsx"
-fetched_at = "2026-12-29"
-
-[[load.documents]]
-path = "kommunal/sh_1998.xlsx"
-fetched_at = "2026-12-29"
-
-[[load.documents]]
-path = "kommunal/sh_2003.xlsx"
-fetched_at = "2026-12-29"
-
-[[load.documents]]
+[[load.skipped]]
 path = "kommunal/sh_gemeindewahlen_1994.xlsx"
 skip_reason = "Duplicate copy of kommunal/sh_1994.xlsx; compared against sh_1994.xlsx (identical on Malente's row)."
 
-[[load.documents]]
+[[load.skipped]]
 path = "kommunal/sh_gemeindewahlen_1998.xlsx"
 skip_reason = "Duplicate copy of kommunal/sh_1998.xlsx with additional OCR corruption in other municipalities; compared against sh_1998.xlsx (identical on Malente's row)."
 
-[[load.documents]]
+[[load.skipped]]
 path = "kommunal/sh_gemeindewahlen_2003.xlsx"
 skip_reason = "Duplicate copy of kommunal/sh_2003.xlsx; compared against sh_2003.xlsx (identical on Malente's row)."
 
-[[load.documents]]
-path = "kommunal/sh_gemeindewahlen_2013.xlsx"
-fetched_at = "2026-12-29"
-
-[[load.documents]]
+[[load.skipped]]
 path = "landtag/README SH LTW 1996- 2005.docx"
 skip_reason = "Companion notes of the archive on state election files 1996 to 2005, not a tabular data file."
 
-[[load.documents]]
+[[load.skipped]]
 path = "landtag/README SH LTW 2012 - 22.docx"
 skip_reason = "Companion notes of the archive on state election files 2012 to 2022, not a tabular data file."
 
-[[load.documents]]
+[[load.skipped]]
 path = "landtag/Schleswig-Holstein_1996_Landtagswahl_Infodat.doc"
 skip_reason = "Companion field-description document (Datensatzbeschreibung) for the 1996 state election file."
-
-[[load.documents]]
-path = "landtag/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx"
-fetched_at = "2026-12-29"
-
-[[load.documents]]
-path = "landtag/Schleswig-Holstein_2000_Landtagswahl.xls"
-fetched_at = "2026-12-29"
-
-[[load.documents]]
-path = "landtag/Schleswig-Holstein_2012_Landtag.xls"
-fetched_at = "2026-12-29"

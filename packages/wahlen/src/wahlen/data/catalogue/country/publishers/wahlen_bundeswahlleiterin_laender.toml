@@ -1,6 +1,8 @@
 # Official final-result tables for Germany, Länder and constituencies/districts
-# published by Die Bundeswahlleiterin. Per-election member declarations, SHA-256
-# digests and provenance live solely in instances/malente/elections/sources.toml.
+# published by Die Bundeswahlleiterin. Shared across every municipality instance.
+# Per-election member declarations, SHA-256 digests and provenance live solely in
+# packages/wahlen/src/wahlen/data/catalogue/country/elections_{federal,european}.toml;
+# the pipeline derives loaded documents directly from those declarations.
 # The originals are archived in the dataset catalogue as
 # BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER (~/code/infra/datasets).
 id = "wahlen_bundeswahlleiterin_laender"
@@ -14,11 +16,11 @@ licence = "DL-DE-BY-2.0"
 
 [manual_check]
 month = 10
-reason = "The Bundeswahlleiterin updates btw_kerg.zip and ew_kerg.zip in place after each federal or European election; archive a new dated copy under BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER and update instances/malente/elections/sources.toml and this [load] list."
+reason = "The Bundeswahlleiterin updates btw_kerg.zip and ew_kerg.zip in place after each federal or European election; archive a new dated copy under BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER and update packages/wahlen/src/wahlen/data/catalogue/country/elections_{federal,european}.toml."
 
 [ingest]
-file = "instances/malente/elections/sources.toml"
-entry = "[[election.source]] (role = 'reference') and [[load.documents]] in instances/malente/sources/wahlen_bundeswahlleiterin_laender.toml"
+file = "packages/wahlen/src/wahlen/data/catalogue/country/elections_federal.toml"
+entry = "[[election.source]] (role = 'reference'; or elections_european.toml for European elections)"
 catalogue = "BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER"
 
 [load]
@@ -27,14 +29,6 @@ catalogue = "BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER"
 archive = "bundeswahlleiterin_laender"
 order = 135
 
-[[load.documents]]
-path = "2026-12-30/btw_kerg.zip"
-fetched_at = "2026-12-30"
-
-[[load.documents]]
-path = "2026-12-30/ew_kerg.zip"
-fetched_at = "2026-12-30"
-
-[[load.documents]]
+[[load.skipped]]
 path = "2026-12-30/ew_ab79_datenbank_ergebnisse.csv"
 skip_reason = "European elections 1979–2024 database table by Land with shares and seats; out of scope while national totals are read from ew_kerg.zip."

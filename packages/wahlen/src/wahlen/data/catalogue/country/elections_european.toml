@@ -1,0 +1,210 @@
+# Nationwide official European election files for Germany (Die Bundeswahlleiterin).
+# Shared across every municipality instance automatically without instance declaration.
+# Archives:
+# - archive = "bundeswahlleiterin":         BUNDESWAHLLEITERIN/WAHLBEZIRKE
+# - archive = "bundeswahlleiterin_laender": BUNDESWAHLLEITERIN/WAHLERGEBNISSE_LAENDER
+
+[[election]]
+slug = "europawahl-1984"
+kind = "european"
+date = 1984-06-17
+round = 1
+title = { de = "Europawahl 1984", en = "European election 1984" }
+
+[[election.source]]
+id = "bwl-kerg-ew-1984"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew1984_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "europawahl-1989"
+kind = "european"
+date = 1989-06-18
+round = 1
+title = { de = "Europawahl 1989", en = "European election 1989" }
+
+[[election.source]]
+id = "bwl-kerg-ew-1989"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew1989_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "europawahl-1994"
+kind = "european"
+date = 1994-06-12
+round = 1
+title = { de = "Europawahl 1994", en = "European election 1994" }
+
+[[election.source]]
+id = "bwl-kerg-ew-1994"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew1994_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "europawahl-1999"
+kind = "european"
+date = 1999-06-13
+round = 1
+title = { de = "Europawahl 1999", en = "European election 1999" }
+
+[[election.source]]
+id = "bwl-kerg-ew-1999"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew1999_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "europawahl-2004"
+kind = "european"
+date = 2004-06-13
+round = 1
+title = { de = "Europawahl 2004", en = "European election 2004" }
+
+[[election.source]]
+id = "bwl-kerg-ew-2004"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew2004_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "europawahl-2009"
+kind = "european"
+date = 2009-06-07
+round = 1
+title = { de = "Europawahl 2009", en = "European election 2009" }
+
+[[election.source]]
+id = "bwl-ew-2009"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "europa-2009/ew09_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahl 2009 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e35c7261-c670-4e74-a672-d5dbeafb8946/ew09_wbz.zip"
+sha256 = "ba4f08090b94bafd179710099fdccc4aedc9bc4345d75390279c9f37c35d2d4f"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election.source]]
+id = "bwl-kerg-ew-2009"
+archive = "bundeswahlleiterin_laender"
+format = "federal_kerg_zip"
+file = "2026-12-30/ew_kerg.zip"
+member = "ew2009_kerg.csv"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
+sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
+retrieved_on = 2026-12-30
+licence = "DL-DE-BY-2.0"
+channel = "official"
+role = "reference"
+
+[[election]]
+slug = "europawahl-2014"
+kind = "european"
+date = 2014-05-25
+round = 1
+title = { de = "Europawahl 2014", en = "European election 2014" }
+
+[[election.source]]
+id = "bwl-ew-2014"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "europa-2014/ew14_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahl 2014 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/82fe3e9b-79f4-4086-8a8f-5b47e71ed058/ew14_wbz.zip"
+sha256 = "5455cf1ede25e12b971ec90d92a3f74b225dffb28a3e88492eb0a7093961e8a8"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "europawahl-2019"
+kind = "european"
+date = 2019-05-26
+round = 1
+title = { de = "Europawahl 2019", en = "European election 2019" }
+
+[[election.source]]
+id = "bwl-ew-2019"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "europa-2019/ew19_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahl 2019 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/3e04812d-44aa-4de0-a64a-ad474b13f9c9/ew19_wbz.zip"
+sha256 = "69e6757db396f7abfba88bed72db525e4fe951a1a0299570181ea00d97e2dd1b"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "europawahl-2024"
+kind = "european"
+date = 2024-06-09
+round = 1
+title = { de = "Europawahl 2024", en = "European election 2024" }
+
+[[election.source]]
+id = "bwl-ew-2024"
+archive = "bundeswahlleiterin"
+format = "federal_zip"
+file = "europa-2024/ew24_wbz.zip"
+publisher = "Die Bundeswahlleiterin"
+title = "Europawahl 2024 – Ergebnisse nach Wahlbezirken"
+official_url = "https://www.bundeswahlleiterin.de/dam/jcr/8d0e36e7-d9d2-400b-80f8-1e2005983971/ew24_wbz.zip"
+sha256 = "ac926f430b586ef097aaae12221edb74df9a98110e96d7c0a8a2a2e78bf57608"
+retrieved_on = 2026-12-25
+channel = "official"
+role = "primary"

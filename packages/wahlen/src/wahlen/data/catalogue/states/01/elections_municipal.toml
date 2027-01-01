@@ -1,0 +1,195 @@
+# Statewide official files for municipal council elections in Schleswig-Holstein (state key 01).
+# Shared across every municipality whose election-day regional key starts with 01.
+# Votes per voter depend on municipality size under GKWG SH and are declared by
+# each instance under [[addition]] in elections/sources.toml.
+
+[[election]]
+slug = "gemeindewahl-1974"
+kind = "municipal_council"
+date = 1974-03-24
+round = 1
+title = { de = "Gemeindewahl 1974", en = "Municipal council election 1974" }
+
+[[election.source]]
+id = "sb-gw-1974"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "kommunal-1974-1998/B_VII_3_5_1974.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Kreis- und Gemeindewahl am 24. März 1974 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008820/B_VII_3_5_1974.pdf"
+sha256 = "2671a9d9fe80f3ea53e58f144bd8be8e4c5ce34e44870b5c909e322ea2e1da95"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-1978"
+kind = "municipal_council"
+date = 1978-03-05
+round = 1
+title = { de = "Gemeindewahl 1978", en = "Municipal council election 1978" }
+
+[[election.source]]
+id = "sb-gw-1978"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "kommunal-1974-1998/B_VII_3_5_1978.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Kreis- und Gemeindewahl am 5. März 1978 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008821/B_VII_3_5_1978.pdf"
+sha256 = "0212e0a6f1c173cd1a9fe17410bd27c8dd1f8ca3b3c84b2f453a6079d7faf5a7"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-1982"
+kind = "municipal_council"
+date = 1982-03-07
+round = 1
+title = { de = "Gemeindewahl 1982", en = "Municipal council election 1982" }
+
+[[election.source]]
+id = "sb-gw-1982"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "kommunal-1974-1998/B_VII_3_5_1982.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Kreis- und Gemeindewahl am 7. März 1982 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008819/B_VII_3_5_1982.pdf"
+sha256 = "7567036eb22b75cebc4a6cc601170a227074984cbe2ff3dd1e6e24b318aeead7"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-1986"
+kind = "municipal_council"
+date = 1986-03-02
+round = 1
+title = { de = "Gemeindewahl 1986", en = "Municipal council election 1986" }
+
+[[election.source]]
+id = "sb-gw-1986"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "kommunal-1974-1998/B_VII_3_5_1986.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Kreis- und Gemeindewahl am 2. März 1986 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008818/B_VII_3_5_1986.pdf"
+sha256 = "11bc28ebb6685fca1923f85defb7907cc5ac2466191ad731eb257064c0d973d5"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-1990"
+kind = "municipal_council"
+date = 1990-03-25
+round = 1
+title = { de = "Gemeindewahl 1990", en = "Municipal council election 1990" }
+
+[[election.source]]
+id = "sb-gw-1990"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "kommunal-1974-1998/B_VII_3_5_1990.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Kommunalwahl am 25. März 1990 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008817/B_VII_3_5_1990.pdf"
+sha256 = "4e2f96e9c99cdd3adcc03581ef0d77555945d7fe746b2307fd3a3945016bfcad"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-1994"
+kind = "municipal_council"
+date = 1994-03-20
+round = 1
+title = { de = "Gemeindewahl 1994", en = "Municipal council election 1994" }
+
+[[election.source]]
+id = "sb-gw-1994"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "kommunal-1974-1998/B_VII_3_5_1994.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Kommunalwahl in Schleswig-Holstein am 20. März 1994 – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008816/B_VII_3_5_1994.pdf"
+sha256 = "d9a9c61473d98ca674d456413d085b100c766cf26beadf24787566894ec2dc30"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-1998"
+kind = "municipal_council"
+date = 1998-03-22
+round = 1
+title = { de = "Gemeindewahl 1998", en = "Municipal council election 1998" }
+
+[[election.source]]
+id = "sb-gw-1998"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "kommunal-1974-1998/B_VII_3_5_1998_T2.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Gemeindewahl in den kreisfreien Städten und kreisangehörigen Gemeinden in Schleswig-Holstein am 22. März 1998 – Endgültiges Ergebnis (Teil 2)"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008815/B_VII_3_5_1998_T2.pdf"
+sha256 = "221781f553cdd68ce70ab9221212934cfb66fd028dc0375270bb7c0a0e101c5c"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-2018"
+kind = "municipal_council"
+date = 2018-05-06
+round = 1
+title = { de = "Gemeindewahl 2018", en = "Municipal council election 2018" }
+
+[[election.source]]
+id = "sn-gw-2018"
+archive = "statistik_nord"
+format = "municipal_table"
+file = "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Kommunalwahlen 2018 in Schleswig-Holstein – Endgültige Ergebnisse der Gemeindewahlen"
+official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Kommunalwahlen/2018/Endg%C3%BCltige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx"
+sha256 = "b83c4df1cb0e4af546b7bacfafb52600e4c11abdcda9f2b1104f305be3201d5e"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "official"
+role = "primary"
+
+[[election]]
+slug = "gemeindewahl-2023"
+kind = "municipal_council"
+date = 2023-05-14
+round = 1
+title = { de = "Gemeindewahl 2023", en = "Municipal council election 2023" }
+
+[[election.source]]
+id = "wsh-gw-2023"
+archive = "wahlen_sh"
+format = "wahlen_sh_csv"
+file = "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv"
+companion = "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx"
+companion_sha256 = "51ebc7e9f6132dfe1ae4ad13f624f28f4fa3f302841ee10d7281433c43732aae"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
+title = "Gemeindewahlen 2023 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
+official_url = "https://www.wahlen-sh.de/grw/ergebnis-download-gemeindewahl.csv"
+sha256 = "a3f68d2b1ddd7989125ceecd54a3395ca98a189274f66f9cc16ebbe4a5c26a3a"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "official"
+role = "primary"

@@ -246,6 +246,13 @@ differing lines and exits `1`.
 
 ### Adding a new document (one entry in one file)
 
+For a new official country-wide or statewide election file, archive the file
+in `~/code/infra/datasets` and add **one entry in one file** under
+`packages/wahlen/src/wahlen/data/catalogue/{country,states/<two-digit-key>}/elections_<kind>.toml`
+(or under `instances/<name>/elections/sources.toml` for a municipality- or
+county-only file); `just pipeline` derives every election load step and
+companion workbook automatically without repeating `[[load.documents]]`.
+
 For a budget plan, supplementary budget or annual accounts document of a
 further year (for example `2027`), archive the new version folder in the
 budget dataset catalogue (for example

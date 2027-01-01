@@ -1,1112 +1,18 @@
-# Official election result files for Malente from 1954 onward across all
-# official archives currently readable by packages/election_files:
-# - archive = "bundeswahlleiterin": BUNDESWAHLLEITERIN/WAHLBEZIRKE (2026-12-25)
-# - archive = "statistik_nord":     STATISTIK_NORD/WAHLEN_SH (2026-12-25)
-# - archive = "wahlen_sh":          WAHLEN_SH/WAHLBEZIRKE (2026-12-25)
-# - archive = "kreis_oh":           KREIS_OH/WAHLEN (2026-12-25)
-# - archive = "kreis_ploen":        KREIS_PLOEN/LANDTAGSWAHL (2026-12-25)
-# - archive = "malente_de":         MALENTE_DE/WAHLEN (2026-12-25)
-# - archive = "gerda":              GERDA/WAHLDATEIEN_SH (2026-12-29, commit 5d042a48)
-# - archive = "statistische_bibliothek": STATISTISCHE_BIBLIOTHEK/WAHLBERICHTE_SH (2026-12-27)
-
-[[election]]
-slug = "landtagswahl-1954"
-kind = "state"
-date = 1954-09-12
-round = 1
-title = { de = "Landtagswahl 1954", en = "State election 1954" }
-note = { de = "Aus dem gedruckten Sonderdienst zur Landtagswahl 1954 liegt nur das Gemeindeergebnis vor; der Bericht nennt weder Wahlbezirke noch eine Angabe zur Briefwahl.", en = "The printed 1954 state election report provides the municipality total only; it states neither polling districts nor whether postal votes were included." }
-
-[[election.source]]
-id = "sb-ltw-1954"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "landtag-1954-1996/1226-1-7-80-9-54.pdf"
-transcription = "transcriptions/landtagswahl-1954.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Sonderdienst des Statistischen Landesamts Schleswig-Holstein – Die Landtagswahlen am 12. September 1954"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00009938/1226-1-7-80-9-54.pdf"
-sha256 = "559adc9bc0f78babb181fa43bbc4fd398e0949ba1df55637376fccc0509f6908"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts 1226-1-7-80-9-54.pdf (PDF-S. 20 (gedruckt S. 60)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report 1226-1-7-80-9-54.pdf (PDF p. 20 (printed p. 60))." }
-
-[[election]]
-slug = "bundestagswahl-1972"
-kind = "federal"
-date = 1972-11-19
-round = 1
-title = { de = "Bundestagswahl 1972", en = "Federal election 1972" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1972 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1972 federal election provides the municipality total without postal votes only; per-district figures are not on file." }
-
-[[election.source]]
-id = "sb-btw-1972"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "bundestag-1972-1976/B_VII_1_5_1972.pdf"
-transcription = "transcriptions/bundestagswahl-1972.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Bundestagswahl am 19. November 1972 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00007643/B_VII_1_5_1972.pdf"
-sha256 = "4d7bae21b0ef954040ca56dbef8ca01fb52635c5257ffdce133247e0c398bf41"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_1_5_1972.pdf (S. 50) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_1_5_1972.pdf (p. 50)." }
-
-[[election.source]]
-id = "bwl-kerg-btw-1972"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/btw_kerg.zip"
-member = "btw1972_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
-sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "gemeindewahl-1974"
-kind = "municipal_council"
-date = 1974-03-24
-round = 1
-title = { de = "Gemeindewahl 1974", en = "Municipal council election 1974" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1974 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1974 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
-
-[[election.source]]
-id = "sb-gw-1974"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1974.pdf"
-transcription = "transcriptions/gemeindewahl-1974.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Kreis- und Gemeindewahl am 24. März 1974 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008820/B_VII_3_5_1974.pdf"
-sha256 = "2671a9d9fe80f3ea53e58f144bd8be8e4c5ce34e44870b5c909e322ea2e1da95"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1974.pdf (S. 44) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1974.pdf (p. 44)." }
-
-[[election]]
-slug = "kreiswahl-1974"
-kind = "district_council"
-date = 1974-03-24
-round = 1
-title = { de = "Kreistagswahl 1974 (Anteil Malente)", en = "County council election 1974 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis, ohne Angabe zur Briefwahl im Bericht; keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total only, postal-vote handling unstated in the report; no polling districts). County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "sb-kw-1974"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1974.pdf"
-transcription = "transcriptions/kreiswahl-1974.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Kreis- und Gemeindewahl am 24. März 1974 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008820/B_VII_3_5_1974.pdf"
-sha256 = "2671a9d9fe80f3ea53e58f144bd8be8e4c5ce34e44870b5c909e322ea2e1da95"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1974.pdf (S. 44) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1974.pdf (p. 44)." }
-
-[[election]]
-slug = "bundestagswahl-1976"
-kind = "federal"
-date = 1976-10-03
-round = 1
-title = { de = "Bundestagswahl 1976", en = "Federal election 1976" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1976 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1976 federal election provides the municipality total without postal votes only; per-district figures are not on file." }
-
-[[election.source]]
-id = "sb-btw-1976"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "bundestag-1972-1976/B_VII_1_5_1976.pdf"
-transcription = "transcriptions/bundestagswahl-1976.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Bundestagswahl am 3. Oktober 1976 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00007644/B_VII_1_5_1976.pdf"
-sha256 = "ea967507e52438e20d83b276f2b4f3bcf306b6edf48c3f2dcd9492cff50c7968"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_1_5_1976.pdf (PDF-S. 82–83 (gedruckt S. 78–79)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_1_5_1976.pdf (PDF pp. 82–83 (printed pp. 78–79))." }
-
-[[election.source]]
-id = "bwl-kerg-btw-1976"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/btw_kerg.zip"
-member = "btw1976_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
-sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "gemeindewahl-1978"
-kind = "municipal_council"
-date = 1978-03-05
-round = 1
-title = { de = "Gemeindewahl 1978", en = "Municipal council election 1978" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1978 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1978 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
-
-[[election.source]]
-id = "sb-gw-1978"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1978.pdf"
-transcription = "transcriptions/gemeindewahl-1978.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Kreis- und Gemeindewahl am 5. März 1978 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008821/B_VII_3_5_1978.pdf"
-sha256 = "0212e0a6f1c173cd1a9fe17410bd27c8dd1f8ca3b3c84b2f453a6079d7faf5a7"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1978.pdf (S. 73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1978.pdf (p. 73)." }
-
-[[election]]
-slug = "kreiswahl-1978"
-kind = "district_council"
-date = 1978-03-05
-round = 1
-title = { de = "Kreistagswahl 1978 (Anteil Malente)", en = "County council election 1978 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "sb-kw-1978"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1978.pdf"
-transcription = "transcriptions/kreiswahl-1978.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Kreis- und Gemeindewahl am 5. März 1978 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008821/B_VII_3_5_1978.pdf"
-sha256 = "0212e0a6f1c173cd1a9fe17410bd27c8dd1f8ca3b3c84b2f453a6079d7faf5a7"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1978.pdf (S. 72–73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1978.pdf (pp. 72–73)." }
-
-[[election]]
-slug = "landtagswahl-1979"
-kind = "state"
-date = 1979-04-29
-round = 1
-title = { de = "Landtagswahl 1979", en = "State election 1979" }
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1979 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1979 state election statistical report provides the municipality total without postal votes only; per-district figures are not published." }
-
-[[election.source]]
-id = "sb-ltw-1979"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "landtag-1954-1996/B_VII_2_5_1979.pdf"
-transcription = "transcriptions/landtagswahl-1979.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Landtagswahl am 29. April 1979 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008893/B_VII_2_5_1979.pdf"
-sha256 = "f38cf68b9a6a168a82177962c777a363ab98967d7b8d06aa21051844f762f507"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1979.pdf (PDF-S. 53–54 (gedruckt S. 52–53)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1979.pdf (PDF pp. 53–54 (printed pp. 52–53))." }
-
-[[election]]
-slug = "gemeindewahl-1982"
-kind = "municipal_council"
-date = 1982-03-07
-round = 1
-title = { de = "Gemeindewahl 1982", en = "Municipal council election 1982" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1982 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1982 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
-
-[[election.source]]
-id = "sb-gw-1982"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1982.pdf"
-transcription = "transcriptions/gemeindewahl-1982.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Kreis- und Gemeindewahl am 7. März 1982 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008819/B_VII_3_5_1982.pdf"
-sha256 = "7567036eb22b75cebc4a6cc601170a227074984cbe2ff3dd1e6e24b318aeead7"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1982.pdf (S. 73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1982.pdf (p. 73)." }
-
-[[election]]
-slug = "kreiswahl-1982"
-kind = "district_council"
-date = 1982-03-07
-round = 1
-title = { de = "Kreistagswahl 1982 (Anteil Malente)", en = "County council election 1982 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "sb-kw-1982"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1982.pdf"
-transcription = "transcriptions/kreiswahl-1982.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Kreis- und Gemeindewahl am 7. März 1982 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008819/B_VII_3_5_1982.pdf"
-sha256 = "7567036eb22b75cebc4a6cc601170a227074984cbe2ff3dd1e6e24b318aeead7"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1982.pdf (S. 72–73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1982.pdf (pp. 72–73)." }
-
-[[election]]
-slug = "landtagswahl-1983"
-kind = "state"
-date = 1983-03-13
-round = 1
-title = { de = "Landtagswahl 1983", en = "State election 1983" }
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1983 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1983 state election statistical report provides the municipality total without postal votes only; per-district figures are not published." }
-
-[[election.source]]
-id = "sb-ltw-1983"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "landtag-1954-1996/B_VII_2_5_1983.pdf"
-transcription = "transcriptions/landtagswahl-1983.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Landtagswahl am 13. März 1983 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008895/B_VII_2_5_1983.pdf"
-sha256 = "c8bcb1d7a0b1090048a0f321a4d23c96e5036f29ba36f9fb453f8331dce140ed"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1983.pdf (S. 52–53) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1983.pdf (pp. 52–53)." }
-
-[[election]]
-slug = "europawahl-1984"
-kind = "european"
-date = 1984-06-17
-round = 1
-title = { de = "Europawahl 1984", en = "European election 1984" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1984 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1984 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
-
-[[election.source]]
-id = "sb-ew-1984"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "europa-1984-1999/B_VII_5_5_1984.pdf"
-transcription = "transcriptions/europawahl-1984.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Europawahl am 17. Juni 1984 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008010/B_VII_5_5_1984.pdf"
-sha256 = "59eed43939fdcb3df73b80ee40139582ca71dfd7766b0f925d46850b1dbfad27"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1984.pdf (S. 52–53 und 134–135) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1984.pdf (pp. 52–53 and 134–135)." }
-
-[[election.source]]
-id = "bwl-kerg-ew-1984"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/ew_kerg.zip"
-member = "ew1984_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
-sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "gemeindewahl-1986"
-kind = "municipal_council"
-date = 1986-03-02
-round = 1
-title = { de = "Gemeindewahl 1986", en = "Municipal council election 1986" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1986 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1986 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
-
-[[election.source]]
-id = "sb-gw-1986"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1986.pdf"
-transcription = "transcriptions/gemeindewahl-1986.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Kreis- und Gemeindewahl am 2. März 1986 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008818/B_VII_3_5_1986.pdf"
-sha256 = "11bc28ebb6685fca1923f85defb7907cc5ac2466191ad731eb257064c0d973d5"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1986.pdf (S. 73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1986.pdf (p. 73)." }
-
-[[election]]
-slug = "kreiswahl-1986"
-kind = "district_council"
-date = 1986-03-02
-round = 1
-title = { de = "Kreistagswahl 1986 (Anteil Malente)", en = "County council election 1986 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "sb-kw-1986"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1986.pdf"
-transcription = "transcriptions/kreiswahl-1986.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Kreis- und Gemeindewahl am 2. März 1986 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008818/B_VII_3_5_1986.pdf"
-sha256 = "11bc28ebb6685fca1923f85defb7907cc5ac2466191ad731eb257064c0d973d5"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1986.pdf (S. 72–73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1986.pdf (pp. 72–73)." }
-
-[[election]]
-slug = "landtagswahl-1987"
-kind = "state"
-date = 1987-09-13
-round = 1
-title = { de = "Landtagswahl 1987", en = "State election 1987" }
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1987 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1987 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
-
-[[election.source]]
-id = "sb-ltw-1987"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "landtag-1954-1996/B_VII_2_5_1987.pdf"
-transcription = "transcriptions/landtagswahl-1987.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Landtagswahl am 13. September 1987 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008894/B_VII_2_5_1987.pdf"
-sha256 = "89f539cbab96f13abcf91210b1c998ecc28e7478f657e82eb70c4bc0caf9e874"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1987.pdf (PDF-S. 54–55 (gedruckt S. 52–53)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1987.pdf (PDF pp. 54–55 (printed pp. 52–53))." }
-
-[[election]]
-slug = "landtagswahl-1988"
-kind = "state"
-date = 1988-05-08
-round = 1
-title = { de = "Landtagswahl 1988", en = "State election 1988" }
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1988 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1988 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
-
-[[election.source]]
-id = "sb-ltw-1988"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "landtag-1954-1996/B_VII_2_5_1988.pdf"
-transcription = "transcriptions/landtagswahl-1988.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Landtagswahl am 8. Mai 1988 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008896/B_VII_2_5_1988.pdf"
-sha256 = "e224ad7dad69fc4dbfbaeb5b5618e47564fad5e294860a94cddafda89490d571"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1988.pdf (S. 52–53) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1988.pdf (pp. 52–53)." }
-
-[[election]]
-slug = "europawahl-1989"
-kind = "european"
-date = 1989-06-18
-round = 1
-title = { de = "Europawahl 1989", en = "European election 1989" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1989 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1989 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
-
-[[election.source]]
-id = "sb-ew-1989"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "europa-1984-1999/B_VII_5_5_1989.pdf"
-transcription = "transcriptions/europawahl-1989.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Die Europawahl am 18. Juni 1989 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008009/B_VII_5_5_1989.pdf"
-sha256 = "efe68b8847b831f788c913e45be1456ab9060c0eea0ede9b5f6650f9808e597e"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1989.pdf (S. 52–53 und 134–135) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1989.pdf (pp. 52–53 and 134–135)." }
-
-[[election.source]]
-id = "bwl-kerg-ew-1989"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/ew_kerg.zip"
-member = "ew1989_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
-sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "gemeindewahl-1990"
-kind = "municipal_council"
-date = 1990-03-25
-round = 1
-title = { de = "Gemeindewahl 1990", en = "Municipal council election 1990" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1990 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1990 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
-
-[[election.source]]
-id = "sb-gw-1990"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1990.pdf"
-transcription = "transcriptions/gemeindewahl-1990.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Kommunalwahl am 25. März 1990 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008817/B_VII_3_5_1990.pdf"
-sha256 = "4e2f96e9c99cdd3adcc03581ef0d77555945d7fe746b2307fd3a3945016bfcad"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1990.pdf (PDF-S. 89 (gedruckt S. 85)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1990.pdf (PDF p. 89 (printed p. 85))." }
-
-[[election]]
-slug = "kreiswahl-1990"
-kind = "district_council"
-date = 1990-03-25
-round = 1
-title = { de = "Kreistagswahl 1990 (Anteil Malente)", en = "County council election 1990 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "sb-kw-1990"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1990.pdf"
-transcription = "transcriptions/kreiswahl-1990.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Kommunalwahl am 25. März 1990 in Schleswig-Holstein – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008817/B_VII_3_5_1990.pdf"
-sha256 = "4e2f96e9c99cdd3adcc03581ef0d77555945d7fe746b2307fd3a3945016bfcad"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1990.pdf (PDF-S. 88–89 (gedruckt S. 84–85)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1990.pdf (PDF pp. 88–89 (printed pp. 84–85))." }
-
-[[election]]
-slug = "landtagswahl-1992"
-kind = "state"
-date = 1992-04-05
-round = 1
-title = { de = "Landtagswahl 1992", en = "State election 1992" }
-note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1992 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1992 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
-
-[[election.source]]
-id = "sb-ltw-1992"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "landtag-1954-1996/B_VII_2_5_1992.pdf"
-transcription = "transcriptions/landtagswahl-1992.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Landtagswahl in Schleswig-Holstein am 5. April 1992 – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008897/B_VII_2_5_1992.pdf"
-sha256 = "0f8ede7d28a4563c3219c1ed30eb8a3da90de5f0f20a2cf0b1b0d891bcf39e7c"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1992.pdf (S. 54–55) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1992.pdf (pp. 54–55)." }
-
-[[election]]
-slug = "gemeindewahl-1994"
-kind = "municipal_council"
-date = 1994-03-20
-round = 1
-title = { de = "Gemeindewahl 1994", en = "Municipal council election 1994" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1994 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1994 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
-
-[[election.source]]
-id = "sb-gw-1994"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1994.pdf"
-transcription = "transcriptions/gemeindewahl-1994.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Kommunalwahl in Schleswig-Holstein am 20. März 1994 – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008816/B_VII_3_5_1994.pdf"
-sha256 = "d9a9c61473d98ca674d456413d085b100c766cf26beadf24787566894ec2dc30"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1994.pdf (PDF-S. 89 (gedruckt S. 85)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1994.pdf (PDF p. 89 (printed p. 85))." }
-
-[[election]]
-slug = "europawahl-1994"
-kind = "european"
-date = 1994-06-12
-round = 1
-title = { de = "Europawahl 1994", en = "European election 1994" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1994 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1994 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
-
-[[election.source]]
-id = "sb-ew-1994"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "europa-1984-1999/B_VII_5_5_1994.pdf"
-transcription = "transcriptions/europawahl-1994.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Europawahl in Schleswig-Holstein am 12. Juni 1994 – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008008/B_VII_5_5_1994.pdf"
-sha256 = "e9c564bc9916e5aa1f209abca5d38c7ebf70caf90d574615e0d4ae803678ddb7"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1994.pdf (PDF-S. 57–58 und 141–142 (gedruckt S. 52–53 und 136–137)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1994.pdf (PDF pp. 57–58 and 141–142 (printed pp. 52–53 and 136–137))." }
-
-[[election.source]]
-id = "bwl-kerg-ew-1994"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/ew_kerg.zip"
-member = "ew1994_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
-sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "gemeindewahl-1998"
-kind = "municipal_council"
-date = 1998-03-22
-round = 1
-title = { de = "Gemeindewahl 1998", en = "Municipal council election 1998" }
-note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1998 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1998 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
-
-[[election.source]]
-id = "sb-gw-1998"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "kommunal-1974-1998/B_VII_3_5_1998_T2.pdf"
-transcription = "transcriptions/gemeindewahl-1998.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Gemeindewahl in den kreisfreien Städten und kreisangehörigen Gemeinden in Schleswig-Holstein am 22. März 1998 – Endgültiges Ergebnis (Teil 2)"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008815/B_VII_3_5_1998_T2.pdf"
-sha256 = "221781f553cdd68ce70ab9221212934cfb66fd028dc0375270bb7c0a0e101c5c"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1998_T2.pdf (PDF-S. 71–74 (gedruckt S. 58–61)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1998_T2.pdf (PDF pp. 71–74 (printed pp. 58–61))." }
-
-[[election]]
-slug = "europawahl-1999"
-kind = "european"
-date = 1999-06-13
-round = 1
-title = { de = "Europawahl 1999", en = "European election 1999" }
-note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1999 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1999 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
-
-[[election.source]]
-id = "sb-ew-1999"
-archive = "statistische_bibliothek"
-format = "report_transcription"
-file = "europa-1984-1999/B_VII_5_5_1999.pdf"
-transcription = "transcriptions/europawahl-1999.json"
-publisher = "Statistisches Landesamt Schleswig-Holstein"
-title = "Europawahl in Schleswig-Holstein am 13. Juni 1999 – Endgültiges Ergebnis"
-official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008007/B_VII_5_5_1999.pdf"
-sha256 = "9b33188652ee250e5b4904d004975353277358c0bb10ba70c4801a7070d9b690"
-retrieved_on = 2026-12-27
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1999.pdf (S. 60–61 und 154–155) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1999.pdf (pp. 60–61 and 154–155)." }
-
-[[election.source]]
-id = "bwl-kerg-ew-1999"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/ew_kerg.zip"
-member = "ew1999_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
-sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "bundestagswahl-1980"
-kind = "federal"
-date = 1980-10-05
-round = 1
-title = { de = "Bundestagswahl 1980", en = "Federal election 1980" }
-note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1980 file of Die Bundeswahlleiterin provides the municipality total only (ballot box and postal votes reported separately); polling-district and place figures are not published. No second official file is available for cross-checking this election." }
-
-[[election.source]]
-id = "bwl-btw-1980"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-1980/btw80_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 1980 – Ergebnisse nach Gemeinden"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/bd5c49db-8d83-463b-bab4-630b418b99cf/btw80_wbz.zip"
-sha256 = "314dee0bf47ee82fe4375e42d146bc0f21f7471ffdf3f17b446779117d163988"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "bwl-kerg-btw-1980"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/btw_kerg.zip"
-member = "btw1980_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
-sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "bundestagswahl-1983"
-kind = "federal"
-date = 1983-03-06
-round = 1
-title = { de = "Bundestagswahl 1983", en = "Federal election 1983" }
-note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
-
-[[election.source]]
-id = "bwl-btw-1983"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-1983/btw83_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 1983 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/8b384f87-bad0-4b99-a7a9-88af7f5f01d3/btw83_wbz.zip"
-sha256 = "8e1e36e91f9923dc2fb3bdd648f07f901762aad25f93636b93874e8e5bfb4b61"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "bwl-kerg-btw-1983"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/btw_kerg.zip"
-member = "btw1983_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
-sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "bundestagswahl-1987"
-kind = "federal"
-date = 1987-01-25
-round = 1
-title = { de = "Bundestagswahl 1987", en = "Federal election 1987" }
-note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1987 enthält nur Zweitstimmen; Erststimmen sind darin nicht enthalten. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1987 polling-district file of Die Bundeswahlleiterin contains second votes only; first votes are not included. No second official file is available for cross-checking this election." }
-
-[[election.source]]
-id = "bwl-btw-1987"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-1987/btw87_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 1987 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/7590fb53-3965-438b-a339-d63878bf0e64/btw87_wbz.zip"
-sha256 = "21bc1613b728fa1d1aef0ed9b2043cc81f0a6157ec4152c198ebcfde2bb59f82"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "bwl-kerg-btw-1987"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/btw_kerg.zip"
-member = "btw1987_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
-sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "bundestagswahl-1990"
-kind = "federal"
-date = 1990-12-02
-round = 1
-title = { de = "Bundestagswahl 1990", en = "Federal election 1990" }
-note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken. Die Wahlbezirksnummern der Zweitstimmen folgen einer abweichenden Reihenfolge und sind noch keinem Ort zugeordnet. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district. Second-vote polling districts use a different numbering order and are not yet mapped to places. No second official file is available for cross-checking this election." }
-
-[[election.source]]
-id = "bwl-btw-1990"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-1990/btw90_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 1990 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/f57480e9-f383-4782-9488-fae3d206a84c/btw90_wbz.zip"
-sha256 = "9e5129543682e0dffec59218d8c4387d605cd34477420154b765d5cf556176ca"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "bwl-kerg-btw-1990"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/btw_kerg.zip"
-member = "btw1990_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
-sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "kreiswahl-1994"
-kind = "district_council"
-date = 1994-03-20
-round = 1
-title = { de = "Kreistagswahl 1994 (Anteil Malente)", en = "County council election 1994 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "gerda-kw-1994"
-archive = "gerda"
-format = "municipal_table"
-file = "kommunal/sh_1994.xlsx"
-state_prefix = "010"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 1994 in Schleswig-Holstein – Kreiswahl nach Gemeinden (Übertragung des Berichts)"
-official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_1994.xlsx"
-sha256 = "28358d30944daf882d55a713ebe7eafd0c11de12b787bb66a4106caa9f46f00d"
-retrieved_on = 2026-12-29
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 1994, weil keine maschinenlesbare Datei des Amtes online vorliegt; alle Zahlen der Zeile Malente (8.376 Wahlberechtigte, 5.969 Wählerinnen und Wähler, 5.861 gültige Stimmen) wurden am Scan von B VII 3/5 1994 (S. 84–85) geprüft und stimmen überein, und der Tippfehler in der Spaltenüberschrift (»WAELERGRUPPEN« statt gedruckt »WAEHLER-GRUPPEN«) wurde am selben Scan berichtigt.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 1994 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; every figure on Malente's row (8,376 entitled, 5,969 voters, 5,861 valid votes) was verified against the scan of B VII 3/5 1994 (pp. 84–85) and agrees, and the column-heading typo ('WAELERGRUPPEN' instead of the printed 'WAEHLER-GRUPPEN') was corrected from the same scan." }
-
-[[election]]
-slug = "bundestagswahl-1994"
-kind = "federal"
-date = 1994-10-16
-round = 1
-title = { de = "Bundestagswahl 1994", en = "Federal election 1994" }
-note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
-
-[[election.source]]
-id = "bwl-btw-1994"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-1994/btw94_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 1994 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/538a1f46-4407-49b4-995b-02bd9e3a8399/btw94_wbz.zip"
-sha256 = "c62c56414bab5a569dc1449fe88193402d7ff90baa822d82eb7832e82d7d83d8"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "bwl-kerg-btw-1994"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/btw_kerg.zip"
-member = "btw1994_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
-sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "landtagswahl-1996"
-kind = "state"
-date = 1996-03-24
-round = 1
-title = { de = "Landtagswahl 1996", en = "State election 1996" }
-note = { de = "Die Briefwahlstimmen sind in den einzelnen Wahlbezirken mitgezählt.", en = "Postal votes are included inside each polling district." }
-
-[[election.source]]
-id = "gerda-ltw-1996"
-archive = "gerda"
-format = "state_workbook"
-file = "landtag/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Landtagswahl 1996 in Schleswig-Holstein – Ergebnisse der Wahlbezirke (aufbewahrte Kopie)"
-official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_1996_Landtagswahl_Infodat.xlsx"
-sha256 = "6db90106e50720a58bcef4cd1557a97a9d801b42bac7aceed633ec3724891ea7"
-retrieved_on = 2026-12-29
-licence = "other-closed"
-channel = "mirror"
-role = "primary"
-note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; jede Landes-Parteiensumme stimmt exakt mit dem Statistischen Bericht B VII 2/5 05 (Tab. 1.2, S. 7: 2.112.522 Wahlberechtigte, 1.516.309 Wählerinnen und Wähler, SPD 597.751, CDU 559.107) und Malente mit B VII 2/5 1996 (8.448 / 6.309 / 667 Briefwahl) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; every statewide party total agrees to the vote with printed statistical report B VII 2/5 05 (table 1.2, p. 7: 2,112,522 entitled, 1,516,309 voters, SPD 597,751, CDU 559,107) and Malente with B VII 2/5 1996 (8,448 / 6,309 / 667 postal)." }
-
-[[election]]
-slug = "kreiswahl-1998"
-kind = "district_council"
-date = 1998-03-22
-round = 1
-title = { de = "Kreistagswahl 1998 (Anteil Malente)", en = "County council election 1998 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "gerda-kw-1998"
-archive = "gerda"
-format = "municipal_table"
-file = "kommunal/sh_1998.xlsx"
-state_prefix = "010"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 1998 in Schleswig-Holstein – Kreiswahl nach Gemeinden (Übertragung des Berichts)"
-official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_1998.xlsx"
-sha256 = "7efa7c5cbe318aae55fb4191ed5e36788428426cfc3290b680bfc2415a8bd98f"
-retrieved_on = 2026-12-29
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 1998 T1, weil keine maschinenlesbare Datei des Amtes online vorliegt; die aus 2003 übernommenen Spaltenköpfe FDP/GRÜNE/PDS wurden anhand des Scans von B VII 3/5 1998 T1 (S. 66–67) auf GRÜNE/F.D.P./STATT berichtigt, womit alle Zahlen der Zeile Malente (8.700 / 5.530 / 5.416; SPD 2.263, CDU 2.167, F.D.P. 396, GRÜNE 248, Wählergruppen 342) übereinstimmen.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 1998 T1 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; the 2003 FDP/GRÜNE/PDS column headings in the transcription were restored to GRÜNE/F.D.P./STATT from the scan of B VII 3/5 1998 T1 (pp. 66–67), matching every figure on Malente's row (8,700 / 5,530 / 5,416; SPD 2,263, CDU 2,167, F.D.P. 396, GRÜNE 248, Wählergruppen 342)." }
-
-[[election]]
-slug = "bundestagswahl-1998"
-kind = "federal"
-date = 1998-09-27
-round = 1
-title = { de = "Bundestagswahl 1998", en = "Federal election 1998" }
-note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
-
-[[election.source]]
-id = "bwl-btw-1998"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-1998/btw98_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 1998 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e2063bc8-4827-4826-a2db-a6cae5d9cf15/btw98_wbz.zip"
-sha256 = "ff9eeb6054e42e243b5c54ec30c4749456fda282313a3d2dfe465754ad2e906c"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "bwl-kerg-btw-1998"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/btw_kerg.zip"
-member = "btw1998_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahlen 1949–2025 – Endgültige Ergebnisse (Bund, Länder und Wahlkreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/ce2d2b6a-f211-4355-8eea-355c98cd4e47/btw_kerg.zip"
-sha256 = "02e7077f9358c9ef408741ee5d17123a43c28ea766b26a7ab338c08fcaeb7512"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "landtagswahl-2000"
-kind = "state"
-date = 2000-02-27
-round = 1
-title = { de = "Landtagswahl 2000", en = "State election 2000" }
-
-[[election.source]]
-id = "gerda-ltw-2000"
-archive = "gerda"
-format = "state_workbook"
-file = "landtag/Schleswig-Holstein_2000_Landtagswahl.xls"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Landtagswahl 2000 in Schleswig-Holstein – Ergebnisse der Wahlbezirke (aufbewahrte Kopie)"
-official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_2000_Landtagswahl.xls"
-sha256 = "c09e4f35950b83623242d31aba80bb817fad032b27548446e5915385b1c47896"
-retrieved_on = 2026-12-29
-licence = "other-closed"
-channel = "mirror"
-role = "primary"
-note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; jede Landes-Parteiensumme der Erst- und Zweitstimmen stimmt exakt mit dem gedruckten Statistischen Bericht B VII 2/5 05 (Tab. 1.2, S. 7: Zweitstimmen SPD 630.728, CDU 515.421) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; every statewide first-vote and second-vote party total agrees to the vote with printed statistical report B VII 2/5 05 (table 1.2, p. 7: second votes SPD 630,728, CDU 515,421)." }
-
-[[election]]
-slug = "bundestagswahl-2002"
-kind = "federal"
-date = 2002-09-22
-round = 1
-title = { de = "Bundestagswahl 2002", en = "Federal election 2002" }
-
-[[election.source]]
-id = "bwl-btw-2002"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-2002/btw02_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 2002 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/16a4f1b0-fbd6-4c79-b5a6-b2792ba6df72/btw02_wbz.zip"
-sha256 = "dcefcc7d43a38cd0f3bac3ffdc80af7f2ec752e2bf94123e939fb7b024234555"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "kreiswahl-2003"
-kind = "district_council"
-date = 2003-03-02
-round = 1
-title = { de = "Kreistagswahl 2003 (Anteil Malente)", en = "County council election 2003 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "gerda-kw-2003"
-archive = "gerda"
-format = "municipal_table"
-file = "kommunal/sh_2003.xlsx"
-state_prefix = "010"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 2003 in Schleswig-Holstein – Kreiswahl nach Gemeinden (Übertragung des Berichts)"
-official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_2003.xlsx"
-sha256 = "c5c749310a55d0cf5e6387a1a01d3c52ade7a9a842f1900f5da9b9081156e607"
-retrieved_on = 2026-12-29
-licence = "other-closed"
-channel = "transcribed"
-role = "primary"
-note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 2003 T1, weil keine maschinenlesbare Datei des Amtes online vorliegt; alle Zahlen der Zeile Malente (8.757 Wahlberechtigte, 4.779 Wählerinnen und Wähler, 4.721 gültige Stimmen) sowie alle Landessummen wurden an B VII 3/5 2003 T1 (Tab. 1.1 S. 5 und S. 66–67) geprüft und stimmen exakt überein.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 2003 T1 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; every figure on Malente's row (8,757 entitled, 4,779 voters, 4,721 valid votes) and every statewide total were verified against B VII 3/5 2003 T1 (table 1.1 p. 5 and pp. 66–67) and agree to the vote." }
-
-[[election]]
-slug = "europawahl-2004"
-kind = "european"
-date = 2004-06-13
-round = 1
-title = { de = "Europawahl 2004", en = "European election 2004" }
-note = { de = "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2004 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Statistical report B VII 5/5 for the 2004 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
-
-[[election.source]]
-id = "sn-ew-2004"
-archive = "statistik_nord"
-format = "report_transcription"
-file = "europa-2004/B_VII_5_5_04_S.pdf"
-transcription = "transcriptions/europawahl-2004.json"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Europawahl in Schleswig-Holstein am 13. Juni 2004 – Endgültiges Ergebnis"
-official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Statistische_Berichte/B_VII_5/B_VII_5_5_04_S.pdf"
-sha256 = "76a43298ecbeb0441b78650d8c89c273e2a0b7d49eb30a419017da8c9addb9d0"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "transcribed"
-role = "primary"
-note = { de = "Diese Zahlen wurden von diesem Projekt aus dem amtlichen Bericht B_VII_5_5_04_S.pdf (S. 60–61 und 154–155) übertragen und einzeln mit dem Text der Datei verglichen.", en = "These figures were transcribed by this project from the official report B_VII_5_5_04_S.pdf (pp. 60–61 and 154–155) and compared one by one with the text of the file." }
-
-[[election.source]]
-id = "bwl-kerg-ew-2004"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/ew_kerg.zip"
-member = "ew2004_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
-sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "landtagswahl-2005"
-kind = "state"
-date = 2005-02-20
-round = 1
-title = { de = "Landtagswahl 2005", en = "State election 2005" }
-
-[[election.source]]
-id = "sn-ltw-2005"
-archive = "statistik_nord"
-format = "state_workbook"
-file = "landtag-2005/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Landtagswahl 2005 in Schleswig-Holstein – Ergebnisse der Wahlbezirke"
-official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Landtagswahl_2005_in_Schleswig-Holstein_Ergebnisse_der_Wahlbezirke.xlsx"
-sha256 = "7d67b6fba92220936c510887a1a91e803c244d60ac21db83499d7709662a046e"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "bundestagswahl-2005"
-kind = "federal"
-date = 2005-09-18
-round = 1
-title = { de = "Bundestagswahl 2005", en = "Federal election 2005" }
-
-[[election.source]]
-id = "bwl-btw-2005"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-2005/btw05_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 2005 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/3a8aa53f-53a1-4ad9-938f-0aa52c18863d/btw05_wbz.zip"
-sha256 = "c088763e9e7c0038702c81e5a4efb34e64dbc1d8a6686b7294f0bd738c43b428"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
+# Malente-specific election declarations, instance-owned files and overlays on
+# the shared country and Schleswig-Holstein (01) catalogue in
+# packages/wahlen/src/wahlen/data/catalogue/.
+#
+# Country-wide (Die Bundeswahlleiterin) and statewide Schleswig-Holstein files
+# (Statistikamt Nord, wahlen-sh.de, GERDA kept copies, Statistische Bibliothek)
+# are inherited automatically without repeating URLs or SHA-256 digests here.
+# This file declares only:
+# - [[election]]:        municipality/county elections absent from the catalogue;
+# - [[addition]]:        Malente-specific titles, notes, votes_per_voter and
+#                        municipality/county files attached to catalogue elections;
+# - [[source_addition]]: Malente's per-municipality transcriptions, verification
+#                        notes and role decisions on catalogue files.
+
+# --- Elections owned by this municipality / county ---
 
 [[election]]
 slug = "gemeindewahl-2008"
@@ -1132,218 +38,6 @@ channel = "official"
 role = "primary"
 
 [[election]]
-slug = "kreiswahl-2008"
-kind = "district_council"
-date = 2008-05-25
-round = 1
-title = { de = "Kreistagswahl 2008 (Anteil Malente)", en = "County council election 2008 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "sn-kw-2008"
-archive = "statistik_nord"
-format = "state_workbook"
-file = "kommunal-2008/DatenK2008Wb.xls"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 2008 in Schleswig-Holstein – Kreistagswahlen nach Wahlbezirken"
-official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Kommunalwahlen/2008/DatenK2008Wb.xls"
-sha256 = "aba44c5ce410f3bf12eed24b4bf2f7668050cab4a42c55d9b84f39d45d22bd49"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "europawahl-2009"
-kind = "european"
-date = 2009-06-07
-round = 1
-title = { de = "Europawahl 2009", en = "European election 2009" }
-
-[[election.source]]
-id = "bwl-ew-2009"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "europa-2009/ew09_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahl 2009 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e35c7261-c670-4e74-a672-d5dbeafb8946/ew09_wbz.zip"
-sha256 = "ba4f08090b94bafd179710099fdccc4aedc9bc4345d75390279c9f37c35d2d4f"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "bwl-kerg-ew-2009"
-archive = "bundeswahlleiterin_laender"
-format = "federal_kerg_zip"
-file = "2026-12-30/ew_kerg.zip"
-member = "ew2009_kerg.csv"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahlen 1979–2024 – Endgültige Ergebnisse (Bund, Länder und Kreise)"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/41fa4c86-f716-46b9-9e6e-8f9402110557/ew_kerg.zip"
-sha256 = "ed2757757250c349a815ec0f573939a31748f95936879c67ab6aae98cd90a383"
-retrieved_on = 2026-12-30
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "reference"
-
-[[election]]
-slug = "landtagswahl-2009"
-kind = "state"
-date = 2009-09-27
-round = 1
-title = { de = "Landtagswahl 2009", en = "State election 2009" }
-
-[[election.source]]
-id = "sn-ltw-2009"
-archive = "statistik_nord"
-format = "state_workbook"
-file = "landtag-2009/DatenL2009Wb.xls"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Landtagswahl 2009 in Schleswig-Holstein – Ergebnisse der Wahlbezirke"
-official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Landtagswahlen/2009/DatenL2009Wb.xls"
-sha256 = "633e3d8aad2faf011622b3ebd7ff0505b80648f77a796243c725e189a6cfd5c4"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "bundestagswahl-2009"
-kind = "federal"
-date = 2009-09-27
-round = 1
-title = { de = "Bundestagswahl 2009", en = "Federal election 2009" }
-
-[[election.source]]
-id = "bwl-btw-2009"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-2009/btw09_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 2009 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/159344fc-d466-4d34-b432-25d7891ab09f/btw09_wbz.zip"
-sha256 = "6573072519ef02a02b85a57a325e9cdaa9efd5d12264ac0697a1ba1062fe2397"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "landtagswahl-2012"
-kind = "state"
-date = 2012-05-06
-round = 1
-title = { de = "Landtagswahl 2012", en = "State election 2012" }
-
-[[election.source]]
-id = "gerda-ltw-2012"
-archive = "gerda"
-format = "state_workbook"
-file = "landtag/Schleswig-Holstein_2012_Landtag.xls"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Landtagswahl 2012 in Schleswig-Holstein – Ergebnisse in den Wahlbezirken (aufbewahrte Kopie)"
-official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/state_elections/raw/Landtagswahlen/Schleswig-Holstein/Schleswig-Holstein_2012_Landtag.xls"
-sha256 = "b8ce1b1f14b9f7726a7a9d6384f250f476b0fdfdc355ffe90038ee322d264367"
-retrieved_on = 2026-12-29
-licence = "other-closed"
-channel = "mirror"
-role = "primary"
-note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei von Statistikamt Nord, weil das Amt die Datei nicht mehr online bereitstellt (404); Wahlberechtigte (8.885), Wählerinnen und Wähler (5.443) sowie alle Stimmen der Wahlvorschläge (zusammen 5.354 Zweitstimmen) stimmen in allen 16 Wahlbezirken exakt mit der amtlichen Seite des Kreises Plön (ltw2012.js) überein.", en = "Read from a copy of Statistikamt Nord's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves the file online (404); entitled voters (8,885), voters (5,443), and all party/option votes (summing to 5,354 second votes) agree to the vote across all 16 polling districts with the official page of Kreis Plön (ltw2012.js)." }
-
-[[election.source]]
-id = "kp-ltw-2012"
-archive = "kreis_ploen"
-format = "pcwahl_js"
-file = "2026-12-25/ltw2012.js"
-publisher = "Kreis Plön, Kreiswahlleitung"
-title = "Landtagswahl 2012 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Nord/Malente)"
-official_url = "http://wahlen.kreis-ploen.de/ltw2012.js"
-sha256 = "94265f1459e88aa9416447380684ef31c865b2659e94c4b4a93082856de42776"
-retrieved_on = 2026-12-25
-licence = "other-closed"
-channel = "official"
-role = "second_source"
-
-[[election]]
-slug = "kreiswahl-2013"
-kind = "district_council"
-date = 2013-05-26
-round = 1
-title = { de = "Kreistagswahl 2013 (Anteil Malente)", en = "County council election 2013 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "gerda-kw-2013"
-archive = "gerda"
-format = "state_workbook"
-file = "kommunal/sh_gemeindewahlen_2013.xlsx"
-state_prefix = "010"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 2013 in Schleswig-Holstein – Kreistagswahlen nach Wahlbezirken (aufbewahrte Kopie)"
-official_url = "https://github.com/awiedem/german_election_data/blob/5d042a48/data/municipal_elections/raw/schleswig_holstein/Originals/sh_gemeindewahlen_2013.xlsx"
-sha256 = "743cc048e6ee41b7202b85e1d9be81688fe2f3dc66a924c389cf223599e405e1"
-retrieved_on = 2026-12-29
-licence = "other-closed"
-channel = "mirror"
-role = "primary"
-note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei von Statistikamt Nord, weil das Amt die Wahlbezirksdatei nicht online bereitstellt; die Summe aller 16 Wahlbezirke für Malente stimmt bei Wahlberechtigten (9.163), Wählerinnen und Wählern (4.285) sowie allen Stimmen der Wahlvorschläge (zusammen 4.198) exakt mit der amtlichen Seite des Kreises Ostholstein (KW2013/wahl.html) überein.", en = "Read from a copy of Statistikamt Nord's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office does not serve the polling-district file online; the sum of all 16 districts for Malente agrees to the vote on entitled voters (9,163), voters (4,285), and all party/option votes (summing to 4,198) with the official page of Kreis Ostholstein (KW2013/wahl.html)." }
-
-[[election.source]]
-id = "koh-kw-2013"
-archive = "kreis_oh"
-format = "pcwahl_html"
-file = "2026-12-25/KW2013/wahl.html"
-publisher = "Kreis Ostholstein, Kreiswahlleitung"
-title = "Kreistagswahl 2013 – Ergebnisse nach Wahlkreisen (Anteil Malente)"
-official_url = "http://wahlen.kreis-oh.de/wahl/KW2013/wahl.html"
-sha256 = "bcb32cce7000491623b6425d770af06e5171cfb5e8b609c45ceb57337a2f1814"
-retrieved_on = 2026-12-25
-licence = "other-closed"
-channel = "official"
-role = "second_source"
-
-[[election]]
-slug = "bundestagswahl-2013"
-kind = "federal"
-date = 2013-09-22
-round = 1
-title = { de = "Bundestagswahl 2013", en = "Federal election 2013" }
-
-[[election.source]]
-id = "bwl-btw-2013"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-2013/btw13_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 2013 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/0ad35576-0c4b-4fa5-85f5-284618b8fa25/btw13_wbz.zip"
-sha256 = "ad7a87caa8bddc8d38cb53c5ec5334eaf66541a59b2217bca1d19973654850e8"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "europawahl-2014"
-kind = "european"
-date = 2014-05-25
-round = 1
-title = { de = "Europawahl 2014", en = "European election 2014" }
-
-[[election.source]]
-id = "bwl-ew-2014"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "europa-2014/ew14_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahl 2014 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/82fe3e9b-79f4-4086-8a8f-5b47e71ed058/ew14_wbz.zip"
-sha256 = "5455cf1ede25e12b971ec90d92a3f74b225dffb28a3e88492eb0a7093961e8a8"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election]]
 slug = "buergermeisterwahl-2016"
 kind = "mayor"
 date = 2016-05-29
@@ -1363,176 +57,6 @@ retrieved_on = 2026-12-25
 licence = "other-open"
 channel = "archived"
 role = "primary"
-
-[[election]]
-slug = "landtagswahl-2017"
-kind = "state"
-date = 2017-05-07
-round = 1
-title = { de = "Landtagswahl 2017", en = "State election 2017" }
-
-[[election.source]]
-id = "sn-ltw-2017"
-archive = "statistik_nord"
-format = "state_workbook"
-file = "landtag-2017/LTW2017_e_Inter_Down_5.xlsx"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Landtagswahl 2017 in Schleswig-Holstein – Endgültige Ergebnisse nach Wahlbezirken"
-official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Landtagswahlen/2017/endg%C3%BCltig/LTW2017_e_Inter_Down_5.xlsx"
-sha256 = "01c9114ac3ba375e87d8e207c39110720371d436fe3b9e61a33de43dbd5963eb"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "kp-ltw-2017"
-archive = "kreis_ploen"
-format = "pcwahl_js"
-file = "2026-12-25/ltw2017.js"
-publisher = "Kreis Plön, Kreiswahlleitung"
-title = "Landtagswahl 2017 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Ostholstein)"
-official_url = "http://wahlen.kreis-ploen.de/ltw2017.js"
-sha256 = "65a968d4189f08ea86dc1d19c2f05148b26d353ae488f91a2df52aa13676f7b7"
-retrieved_on = 2026-12-25
-licence = "other-closed"
-channel = "official"
-role = "second_source"
-
-[[election]]
-slug = "bundestagswahl-2017"
-kind = "federal"
-date = 2017-09-24
-round = 1
-title = { de = "Bundestagswahl 2017", en = "Federal election 2017" }
-
-[[election.source]]
-id = "bwl-btw-2017"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-2017/btw17_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 2017 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/a2eef6bd-0225-447c-9943-7af0f46c94d1/btw17_wbz.zip"
-sha256 = "8c629884825f08b5ab6da4e720d432e6fc0cb2498a71756425f355d98c31c244"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "kreiswahl-2018"
-kind = "district_council"
-date = 2018-05-06
-round = 1
-title = { de = "Kreistagswahl 2018 (Anteil Malente)", en = "County council election 2018 (Malente share)" }
-note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
-
-[[election.source]]
-id = "sn-kw-2018"
-archive = "statistik_nord"
-format = "state_workbook"
-file = "kommunal-2018/SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_ergänzt.xlsx"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 2018 in Schleswig-Holstein – Kreistagswahlen nach Wahlbezirken (ergänzt)"
-official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Kommunalwahlen/2018/SH-WB-Kommunalwahl-2018-endgueltige-Ergebnisse_erg%C3%A4nzt.xlsx"
-sha256 = "240fb3cf97444ec953cd3d5534327cb6a13acbbf1fad8189f975f124de0fd1bd"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "gemeindewahl-2018"
-kind = "municipal_council"
-date = 2018-05-06
-round = 1
-title = { de = "Gemeindewahl 2018", en = "Municipal council election 2018" }
-votes_per_voter = 1
-votes_per_voter_source = "§ 8 Abs. 1, § 9 Abs. 1 GKWG SH (Gemeinde mit 10.001 bis 15.000 Einwohnerinnen und Einwohnern: 23 reguläre Sitze, 12 Einerwahlkreise, eine Stimme je wahlberechtigter Person)"
-
-[[election.source]]
-id = "malente-gw-2018"
-archive = "malente_de"
-format = "pdf_table"
-file = "2026-12-25/archiv/ergebniszusammenstellung_gemeindewahl_2018_001.pdf"
-publisher = "Gemeinde Malente"
-title = "Gemeindewahl 2018 – Ergebniszusammenstellung nach Wahlbezirken"
-official_url = "https://web.archive.org/web/20220302054630/https://www.malente.de/docs/ergebniszusammenstellung_gemeindewahl_2018_001.pdf"
-sha256 = "9b052624e76658926b97abf7a8578b8d4979b58b3d0aafcb20673c10e9a82eb3"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "archived"
-role = "primary"
-
-[[election.source]]
-id = "sn-gw-2018"
-archive = "statistik_nord"
-format = "municipal_table"
-file = "kommunal-2018/Endgültige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
-title = "Kommunalwahlen 2018 in Schleswig-Holstein – Endgültige Ergebnisse der Gemeindewahlen"
-official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Kommunalwahlen/2018/Endg%C3%BCltige_Ergebnisse_Gemeindewahlen_SH_2018.xlsx"
-sha256 = "b83c4df1cb0e4af546b7bacfafb52600e4c11abdcda9f2b1104f305be3201d5e"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "second_source"
-
-[[election]]
-slug = "europawahl-2019"
-kind = "european"
-date = 2019-05-26
-round = 1
-title = { de = "Europawahl 2019", en = "European election 2019" }
-
-[[election.source]]
-id = "bwl-ew-2019"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "europa-2019/ew19_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahl 2019 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/3e04812d-44aa-4de0-a64a-ad474b13f9c9/ew19_wbz.zip"
-sha256 = "69e6757db396f7abfba88bed72db525e4fe951a1a0299570181ea00d97e2dd1b"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "bundestagswahl-2021"
-kind = "federal"
-date = 2021-09-26
-round = 1
-title = { de = "Bundestagswahl 2021", en = "Federal election 2021" }
-
-[[election.source]]
-id = "bwl-btw-2021"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-2021/btw21_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 2021 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/c2cd99e6-064e-4ebc-b634-f86b5c0e14b3/btw21_wbz.zip"
-sha256 = "ccdceeb7d210c35eebdd4e297399f36e6e5afa8569eaaf45e90b489faa068726"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "wsh-btw-2021"
-archive = "wahlen_sh"
-format = "wahlen_sh_csv"
-file = "bundestag-2021/ergebnis-download-bundestagswahl_2021_sh.csv"
-companion = "bundestag-2021/feldbezeichner_btw21-sh.xlsx"
-companion_sha256 = "7cf9e7ad56004a965640a5ea41d396fd13424df8e4ec1a0efeef20f3dc32e4d7"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
-title = "Bundestagswahl 2021 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
-official_url = "https://www.wahlen-sh.de/btw21/ergebnis-download-bundestagswahl_2021_sh.csv"
-sha256 = "126ccddd7a79c11e549ac30cc30b71e94f7fecd9e163f6677065e2cc52d24de9"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "second_source"
 
 [[election]]
 slug = "buergermeisterwahl-2022"
@@ -1555,146 +79,395 @@ licence = "other-open"
 channel = "official"
 role = "primary"
 
-[[election]]
-slug = "landtagswahl-2022"
-kind = "state"
-date = 2022-05-08
-round = 1
-title = { de = "Landtagswahl 2022", en = "State election 2022" }
+# --- Instance additions to shared catalogue elections ---
 
-[[election.source]]
-id = "wsh-ltw-2022"
-archive = "wahlen_sh"
-format = "wahlen_sh_csv"
-file = "landtag-2022/ergebnis-download.csv"
-companion = "landtag-2022/Feldbezeichnungen_Ltw_SH_2022.xlsx"
-companion_sha256 = "5f98aa222ffeddbfc978e41c88c9bda139c56a838c2758f0d15e21572dfc5ecf"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
-title = "Landtagswahl 2022 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
-official_url = "https://www.wahlen-sh.de/ltw_2022/ergebnis-download.csv"
-sha256 = "b3b7bbf2780493a0788ce0abf845cb8179c2034fddc80069c1b9e79ba4aa902c"
-retrieved_on = 2026-12-25
-licence = "DL-DE-BY-2.0"
-channel = "official"
-role = "primary"
+[[addition]]
+slug = "landtagswahl-1954"
+note = { de = "Aus dem gedruckten Sonderdienst zur Landtagswahl 1954 liegt nur das Gemeindeergebnis vor; der Bericht nennt weder Wahlbezirke noch eine Angabe zur Briefwahl.", en = "The printed 1954 state election report provides the municipality total only; it states neither polling districts nor whether postal votes were included." }
 
-[[election]]
-slug = "kreiswahl-2023"
-kind = "district_council"
-date = 2023-05-14
-round = 1
-title = { de = "Kreistagswahl 2023 (Anteil Malente)", en = "County council election 2023 (Malente share)" }
+[[addition]]
+slug = "bundestagswahl-1972"
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1972 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1972 federal election provides the municipality total without postal votes only; per-district figures are not on file." }
+
+[[addition]]
+slug = "gemeindewahl-1974"
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1974 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1974 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+
+[[addition]]
+slug = "kreiswahl-1974"
+title = { de = "Kreistagswahl 1974 (Anteil Malente)", en = "County council election 1974 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis, ohne Angabe zur Briefwahl im Bericht; keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total only, postal-vote handling unstated in the report; no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "bundestagswahl-1976"
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 1/5 zur Bundestagswahl 1976 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 1/5 for the 1976 federal election provides the municipality total without postal votes only; per-district figures are not on file." }
+
+[[addition]]
+slug = "gemeindewahl-1978"
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1978 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1978 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+
+[[addition]]
+slug = "kreiswahl-1978"
+title = { de = "Kreistagswahl 1978 (Anteil Malente)", en = "County council election 1978 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "landtagswahl-1979"
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1979 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1979 state election statistical report provides the municipality total without postal votes only; per-district figures are not published." }
+
+[[addition]]
+slug = "bundestagswahl-1980"
+note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1980 enthält nur das Gemeindeergebnis (Urne und Briefwahl getrennt); Ergebnisse nach Wahlbezirken und damit nach Orten sind nicht veröffentlicht. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1980 file of Die Bundeswahlleiterin provides the municipality total only (ballot box and postal votes reported separately); polling-district and place figures are not published. No second official file is available for cross-checking this election." }
+
+[[addition]]
+slug = "gemeindewahl-1982"
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1982 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1982 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+
+[[addition]]
+slug = "kreiswahl-1982"
+title = { de = "Kreistagswahl 1982 (Anteil Malente)", en = "County council election 1982 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "bundestagswahl-1983"
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
+
+[[addition]]
+slug = "landtagswahl-1983"
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1983 liegt nur das Gemeindeergebnis ohne Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1983 state election statistical report provides the municipality total without postal votes only; per-district figures are not published." }
+
+[[addition]]
+slug = "europawahl-1984"
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1984 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1984 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+
+[[addition]]
+slug = "gemeindewahl-1986"
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1986 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1986 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+
+[[addition]]
+slug = "kreiswahl-1986"
+title = { de = "Kreistagswahl 1986 (Anteil Malente)", en = "County council election 1986 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "bundestagswahl-1987"
+note = { de = "Die Datei der Bundeswahlleiterin zur Bundestagswahl 1987 enthält nur Zweitstimmen; Erststimmen sind darin nicht enthalten. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "The 1987 polling-district file of Die Bundeswahlleiterin contains second votes only; first votes are not included. No second official file is available for cross-checking this election." }
+
+[[addition]]
+slug = "landtagswahl-1987"
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1987 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1987 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
+
+[[addition]]
+slug = "landtagswahl-1988"
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1988 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1988 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
+
+[[addition]]
+slug = "europawahl-1989"
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1989 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1989 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+
+[[addition]]
+slug = "gemeindewahl-1990"
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1990 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1990 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+
+[[addition]]
+slug = "kreiswahl-1990"
+title = { de = "Kreistagswahl 1990 (Anteil Malente)", en = "County council election 1990 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "bundestagswahl-1990"
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken. Die Wahlbezirksnummern der Zweitstimmen folgen einer abweichenden Reihenfolge und sind noch keinem Ort zugeordnet. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district. Second-vote polling districts use a different numbering order and are not yet mapped to places. No second official file is available for cross-checking this election." }
+
+[[addition]]
+slug = "landtagswahl-1992"
+note = { de = "Aus dem gedruckten Statistischen Bericht zur Landtagswahl 1992 liegt nur das Gemeindeergebnis einschließlich Briefwahl vor; Ergebnisse nach Wahlbezirken sind nicht veröffentlicht.", en = "The printed 1992 state election statistical report provides the municipality total including postal votes only; per-district figures are not published." }
+
+[[addition]]
+slug = "gemeindewahl-1994"
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1994 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1994 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+
+[[addition]]
+slug = "kreiswahl-1994"
+title = { de = "Kreistagswahl 1994 (Anteil Malente)", en = "County council election 1994 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "europawahl-1994"
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1994 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1994 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+
+[[addition]]
+slug = "bundestagswahl-1994"
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
+
+[[addition]]
+slug = "gemeindewahl-1998"
+note = { de = "Der gedruckte Statistische Bericht zur Kommunalwahl 1998 weist für kreisangehörige Gemeinden bei der Gemeindewahl nur die Sitzverteilung aus; amtliche Stimmenzahlen der Gemeindewahl sind in diesem Statistischen Bericht nicht ausgewiesen.", en = "The printed 1998 municipal election statistical report publishes council seats only for county municipalities; municipal-council vote counts are not printed in this statistical report." }
+
+[[addition]]
+slug = "kreiswahl-1998"
+title = { de = "Kreistagswahl 1998 (Anteil Malente)", en = "County council election 1998 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "bundestagswahl-1998"
+note = { de = "Erststimmen sind in der Datei der Bundeswahlleiterin nur für die gesamte Gemeinde ausgewiesen, nicht nach Wahlbezirken; die Ortsansichten zeigen daher nur Zweitstimmen. Eine zweite amtliche Datei zum Abgleich liegt für diese Wahl nicht vor.", en = "First votes are published in the file of Die Bundeswahlleiterin for the municipality total only, not by polling district; place views therefore show second votes only. No second official file is available for cross-checking this election." }
+
+[[addition]]
+slug = "europawahl-1999"
+note = { de = "Aus dem gedruckten Statistischen Bericht B VII 5/5 zur Europawahl 1999 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Printed statistical report B VII 5/5 for the 1999 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+
+[[addition]]
+slug = "kreiswahl-2003"
+title = { de = "Kreistagswahl 2003 (Anteil Malente)", en = "County council election 2003 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein (nur Gemeindeergebnis einschließlich Briefwahl, keine Wahlbezirke). Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election (municipality total including postal votes only, no polling districts). County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "europawahl-2004"
+note = { de = "Aus dem Statistischen Bericht B VII 5/5 zur Europawahl 2004 liegen das Urnenergebnis der Gemeinde (Tabelle 6) sowie das Gesamtergebnis mit Briefwahl über die Zeile der amtsfreien Gemeinde in der Ämtertabelle (Tabelle 7) vor; Ergebnisse nach Wahlbezirken sind nicht hinterlegt.", en = "Statistical report B VII 5/5 for the 2004 European election provides the municipality's ballot-box result (Table 6) and its full result with postal votes via the Amt-free municipality row in the Ämter table (Table 7); per-district figures are not on file." }
+
+[[addition]]
+slug = "kreiswahl-2008"
+title = { de = "Kreistagswahl 2008 (Anteil Malente)", en = "County council election 2008 (Malente share)" }
 note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
 
-[[election.source]]
-id = "wsh-kw-2023"
-archive = "wahlen_sh"
-format = "wahlen_sh_csv"
-file = "kreiswahl-2023/ergebnis-download-kreiswahl.csv"
-companion = "kreiswahl-2023/kreiswahlen_wahlvorschlaege_feldbezeichner.xlsx"
-companion_sha256 = "71684b49e475e1f73f88f55ca3dc36b8c8f302f98fb42f83c099ee2f76496341"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
-title = "Kreiswahlen 2023 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
-official_url = "https://www.wahlen-sh.de/ergebnis-download-kreiswahl.csv"
-sha256 = "4b6ab4b30cbc43580f7769260ba4e8a4bbcd74a09d006c4b0fedad02a100602c"
+[[addition]]
+slug = "landtagswahl-2012"
+
+[[addition.source]]
+id = "kp-ltw-2012"
+archive = "kreis_ploen"
+format = "pcwahl_js"
+file = "2026-12-25/ltw2012.js"
+publisher = "Kreis Plön, Kreiswahlleitung"
+title = "Landtagswahl 2012 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Nord/Malente)"
+official_url = "http://wahlen.kreis-ploen.de/ltw2012.js"
+sha256 = "94265f1459e88aa9416447380684ef31c865b2659e94c4b4a93082856de42776"
 retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "gemeindewahl-2023"
-kind = "municipal_council"
-date = 2023-05-14
-round = 1
-title = { de = "Gemeindewahl 2023", en = "Municipal council election 2023" }
-votes_per_voter = 1
-votes_per_voter_source = "§ 8 Abs. 1, § 9 Abs. 1 GKWG SH (Gemeinde mit 10.001 bis 15.000 Einwohnerinnen und Einwohnern: 23 reguläre Sitze, 12 Einerwahlkreise, eine Stimme je wahlberechtigter Person)"
-
-[[election.source]]
-id = "wsh-gw-2023"
-archive = "wahlen_sh"
-format = "wahlen_sh_csv"
-file = "gemeindewahl-2023/ergebnis-download-gemeindewahl.csv"
-companion = "gemeindewahl-2023/gemeindewahlen_wahlvorschlaege_feldbezeichner.xlsx"
-companion_sha256 = "51ebc7e9f6132dfe1ae4ad13f624f28f4fa3f302841ee10d7281433c43732aae"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
-title = "Gemeindewahlen 2023 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
-official_url = "https://www.wahlen-sh.de/grw/ergebnis-download-gemeindewahl.csv"
-sha256 = "a3f68d2b1ddd7989125ceecd54a3395ca98a189274f66f9cc16ebbe4a5c26a3a"
-retrieved_on = 2026-12-25
-licence = "other-open"
-channel = "official"
-role = "primary"
-
-[[election]]
-slug = "europawahl-2024"
-kind = "european"
-date = 2024-06-09
-round = 1
-title = { de = "Europawahl 2024", en = "European election 2024" }
-
-[[election.source]]
-id = "bwl-ew-2024"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "europa-2024/ew24_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Europawahl 2024 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/8d0e36e7-d9d2-400b-80f8-1e2005983971/ew24_wbz.zip"
-sha256 = "ac926f430b586ef097aaae12221edb74df9a98110e96d7c0a8a2a2e78bf57608"
-retrieved_on = 2026-12-25
-channel = "official"
-role = "primary"
-
-[[election.source]]
-id = "wsh-ew-2024"
-archive = "wahlen_sh"
-format = "wahlen_sh_csv"
-file = "europa-2024/ergebnis-download-europawahl_2024_sh.csv"
-companion = "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx"
-companion_sha256 = "e23a9d1c8c36cafd647a7d3d82dc3ddfd3646137642447b1d73e64fcb13368c4"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
-title = "Europawahl 2024 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
-official_url = "https://www.wahlen-sh.de/ew24_sh/ergebnis-download-europawahl_2024_sh.csv"
-sha256 = "2b20f8255a003249865a319942156bee2a07d0d7af05969e22d145256b2c82c0"
-retrieved_on = 2026-12-25
-licence = "other-open"
+licence = "other-closed"
 channel = "official"
 role = "second_source"
 
-[[election]]
-slug = "bundestagswahl-2025"
-kind = "federal"
-date = 2025-02-23
-round = 1
-title = { de = "Bundestagswahl 2025", en = "Federal election 2025" }
+[[addition]]
+slug = "kreiswahl-2013"
+title = { de = "Kreistagswahl 2013 (Anteil Malente)", en = "County council election 2013 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
 
-[[election.source]]
-id = "bwl-btw-2025"
-archive = "bundeswahlleiterin"
-format = "federal_zip"
-file = "bundestag-2025/btw25_wbz.zip"
-publisher = "Die Bundeswahlleiterin"
-title = "Bundestagswahl 2025 – Ergebnisse nach Wahlbezirken"
-official_url = "https://www.bundeswahlleiterin.de/dam/jcr/e79a7bd3-0607-4e87-9752-8e601e299e00/btw25_wbz.zip"
-sha256 = "faedc8af49617131af59af9edeb38c17a166bea5c3badfc7ed566e4d49c7e516"
+[[addition.source]]
+id = "koh-kw-2013"
+archive = "kreis_oh"
+format = "pcwahl_html"
+file = "2026-12-25/KW2013/wahl.html"
+publisher = "Kreis Ostholstein, Kreiswahlleitung"
+title = "Kreistagswahl 2013 – Ergebnisse nach Wahlkreisen (Anteil Malente)"
+official_url = "http://wahlen.kreis-oh.de/wahl/KW2013/wahl.html"
+sha256 = "bcb32cce7000491623b6425d770af06e5171cfb5e8b609c45ceb57337a2f1814"
 retrieved_on = 2026-12-25
+licence = "other-closed"
 channel = "official"
+role = "second_source"
+
+[[addition]]
+slug = "landtagswahl-2017"
+
+[[addition.source]]
+id = "kp-ltw-2017"
+archive = "kreis_ploen"
+format = "pcwahl_js"
+file = "2026-12-25/ltw2017.js"
+publisher = "Kreis Plön, Kreiswahlleitung"
+title = "Landtagswahl 2017 – Ergebnisse nach Wahlbezirken (Wahlkreis Plön-Ostholstein)"
+official_url = "http://wahlen.kreis-ploen.de/ltw2017.js"
+sha256 = "65a968d4189f08ea86dc1d19c2f05148b26d353ae488f91a2df52aa13676f7b7"
+retrieved_on = 2026-12-25
+licence = "other-closed"
+channel = "official"
+role = "second_source"
+
+[[addition]]
+slug = "gemeindewahl-2018"
+votes_per_voter = 1
+votes_per_voter_source = "§ 8 Abs. 1, § 9 Abs. 1 GKWG SH (Gemeinde mit 10.001 bis 15.000 Einwohnerinnen und Einwohnern: 23 reguläre Sitze, 12 Einerwahlkreise, eine Stimme je wahlberechtigter Person)"
+
+[[addition.source]]
+id = "malente-gw-2018"
+archive = "malente_de"
+format = "pdf_table"
+file = "2026-12-25/archiv/ergebniszusammenstellung_gemeindewahl_2018_001.pdf"
+publisher = "Gemeinde Malente"
+title = "Gemeindewahl 2018 – Ergebniszusammenstellung nach Wahlbezirken"
+official_url = "https://web.archive.org/web/20220302054630/https://www.malente.de/docs/ergebniszusammenstellung_gemeindewahl_2018_001.pdf"
+sha256 = "9b052624e76658926b97abf7a8578b8d4979b58b3d0aafcb20673c10e9a82eb3"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "archived"
 role = "primary"
 
-[[election.source]]
-id = "wsh-btw-2025"
-archive = "wahlen_sh"
-format = "wahlen_sh_csv"
-file = "bundestag-2025/ergebnis-download-bundestagswahl_2025_sh.csv"
-companion = "bundestag-2025/feldbezeichner_btw25-sh.xlsx"
-companion_sha256 = "121e927b99532fd8ecf4d81e4c708e761a29c461bb9c138d7b724c316746e5ee"
-publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
-title = "Bundestagswahl 2025 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
-official_url = "https://www.wahlen-sh.de/btw25/ergebnis-download-bundestagswahl_2025_sh.csv"
-sha256 = "b5c89d78c740a322dd599fdab8c3d3ea8496862a6efa84953d0e6450afb405c1"
-retrieved_on = 2026-12-25
-licence = "DL-DE-BY-2.0"
-channel = "official"
+[[addition]]
+slug = "kreiswahl-2018"
+title = { de = "Kreistagswahl 2018 (Anteil Malente)", en = "County council election 2018 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
+
+[[addition]]
+slug = "gemeindewahl-2023"
+votes_per_voter = 1
+votes_per_voter_source = "§ 8 Abs. 1, § 9 Abs. 1 GKWG SH (Gemeinde mit 10.001 bis 15.000 Einwohnerinnen und Einwohnern: 23 reguläre Sitze, 12 Einerwahlkreise, eine Stimme je wahlberechtigter Person)"
+
+[[addition]]
+slug = "kreiswahl-2023"
+title = { de = "Kreistagswahl 2023 (Anteil Malente)", en = "County council election 2023 (Malente share)" }
+note = { de = "Dieses Ergebnis zeigt den Anteil der Gemeinde Malente an der Wahl zum Kreistag Ostholstein. Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.", en = "This result shows Malente's share of the Ostholstein county council election. County council seats are decided across the whole county and are not shown here." }
+
+# --- Instance additions to shared catalogue files ---
+
+[[source_addition]]
+id = "sb-ltw-1954"
+transcription = "transcriptions/landtagswahl-1954.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts 1226-1-7-80-9-54.pdf (PDF-S. 20 (gedruckt S. 60)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report 1226-1-7-80-9-54.pdf (PDF p. 20 (printed p. 60))." }
+
+[[source_addition]]
+id = "sb-btw-1972"
+transcription = "transcriptions/bundestagswahl-1972.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_1_5_1972.pdf (S. 50) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_1_5_1972.pdf (p. 50)." }
+
+[[source_addition]]
+id = "sb-gw-1974"
+transcription = "transcriptions/gemeindewahl-1974.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1974.pdf (S. 44) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1974.pdf (p. 44)." }
+
+[[source_addition]]
+id = "sb-kw-1974"
+transcription = "transcriptions/kreiswahl-1974.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1974.pdf (S. 44) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1974.pdf (p. 44)." }
+
+[[source_addition]]
+id = "sb-btw-1976"
+transcription = "transcriptions/bundestagswahl-1976.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_1_5_1976.pdf (PDF-S. 82–83 (gedruckt S. 78–79)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_1_5_1976.pdf (PDF pp. 82–83 (printed pp. 78–79))." }
+
+[[source_addition]]
+id = "sb-gw-1978"
+transcription = "transcriptions/gemeindewahl-1978.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1978.pdf (S. 73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1978.pdf (p. 73)." }
+
+[[source_addition]]
+id = "sb-kw-1978"
+transcription = "transcriptions/kreiswahl-1978.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1978.pdf (S. 72–73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1978.pdf (pp. 72–73)." }
+
+[[source_addition]]
+id = "sb-ltw-1979"
+transcription = "transcriptions/landtagswahl-1979.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1979.pdf (PDF-S. 53–54 (gedruckt S. 52–53)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1979.pdf (PDF pp. 53–54 (printed pp. 52–53))." }
+
+[[source_addition]]
+id = "sb-gw-1982"
+transcription = "transcriptions/gemeindewahl-1982.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1982.pdf (S. 73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1982.pdf (p. 73)." }
+
+[[source_addition]]
+id = "sb-kw-1982"
+transcription = "transcriptions/kreiswahl-1982.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1982.pdf (S. 72–73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1982.pdf (pp. 72–73)." }
+
+[[source_addition]]
+id = "sb-ltw-1983"
+transcription = "transcriptions/landtagswahl-1983.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1983.pdf (S. 52–53) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1983.pdf (pp. 52–53)." }
+
+[[source_addition]]
+id = "sb-ew-1984"
+transcription = "transcriptions/europawahl-1984.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1984.pdf (S. 52–53 und 134–135) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1984.pdf (pp. 52–53 and 134–135)." }
+
+[[source_addition]]
+id = "sb-gw-1986"
+transcription = "transcriptions/gemeindewahl-1986.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1986.pdf (S. 73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1986.pdf (p. 73)." }
+
+[[source_addition]]
+id = "sb-kw-1986"
+transcription = "transcriptions/kreiswahl-1986.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1986.pdf (S. 72–73) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1986.pdf (pp. 72–73)." }
+
+[[source_addition]]
+id = "sb-ltw-1987"
+transcription = "transcriptions/landtagswahl-1987.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1987.pdf (PDF-S. 54–55 (gedruckt S. 52–53)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1987.pdf (PDF pp. 54–55 (printed pp. 52–53))." }
+
+[[source_addition]]
+id = "sb-ltw-1988"
+transcription = "transcriptions/landtagswahl-1988.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1988.pdf (S. 52–53) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1988.pdf (pp. 52–53)." }
+
+[[source_addition]]
+id = "sb-ew-1989"
+transcription = "transcriptions/europawahl-1989.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1989.pdf (S. 52–53 und 134–135) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1989.pdf (pp. 52–53 and 134–135)." }
+
+[[source_addition]]
+id = "sb-gw-1990"
+transcription = "transcriptions/gemeindewahl-1990.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1990.pdf (PDF-S. 89 (gedruckt S. 85)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1990.pdf (PDF p. 89 (printed p. 85))." }
+
+[[source_addition]]
+id = "sb-kw-1990"
+transcription = "transcriptions/kreiswahl-1990.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1990.pdf (PDF-S. 88–89 (gedruckt S. 84–85)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1990.pdf (PDF pp. 88–89 (printed pp. 84–85))." }
+
+[[source_addition]]
+id = "sb-ltw-1992"
+transcription = "transcriptions/landtagswahl-1992.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_2_5_1992.pdf (S. 54–55) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_2_5_1992.pdf (pp. 54–55)." }
+
+[[source_addition]]
+id = "sb-gw-1994"
+transcription = "transcriptions/gemeindewahl-1994.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1994.pdf (PDF-S. 89 (gedruckt S. 85)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1994.pdf (PDF p. 89 (printed p. 85))." }
+
+[[source_addition]]
+id = "gerda-kw-1994"
+note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 1994, weil keine maschinenlesbare Datei des Amtes online vorliegt; alle Zahlen der Zeile Malente (8.376 Wahlberechtigte, 5.969 Wählerinnen und Wähler, 5.861 gültige Stimmen) wurden am Scan von B VII 3/5 1994 (S. 84–85) geprüft und stimmen überein, und der Tippfehler in der Spaltenüberschrift (»WAELERGRUPPEN« statt gedruckt »WAEHLER-GRUPPEN«) wurde am selben Scan berichtigt.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 1994 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; every figure on Malente's row (8,376 entitled, 5,969 voters, 5,861 valid votes) was verified against the scan of B VII 3/5 1994 (pp. 84–85) and agrees, and the column-heading typo ('WAELERGRUPPEN' instead of the printed 'WAEHLER-GRUPPEN') was corrected from the same scan." }
+
+[[source_addition]]
+id = "sb-ew-1994"
+transcription = "transcriptions/europawahl-1994.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1994.pdf (PDF-S. 57–58 und 141–142 (gedruckt S. 52–53 und 136–137)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1994.pdf (PDF pp. 57–58 and 141–142 (printed pp. 52–53 and 136–137))." }
+
+[[source_addition]]
+id = "gerda-ltw-1996"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei des Statistischen Landesamtes, weil das Amt sie nicht mehr online bereitstellt; jede Landes-Parteiensumme stimmt exakt mit dem Statistischen Bericht B VII 2/5 05 (Tab. 1.2, S. 7: 2.112.522 Wahlberechtigte, 1.516.309 Wählerinnen und Wähler, SPD 597.751, CDU 559.107) und Malente mit B VII 2/5 1996 (8.448 / 6.309 / 667 Briefwahl) überein.", en = "Read from a copy of the statistical office's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves it online; every statewide party total agrees to the vote with printed statistical report B VII 2/5 05 (table 1.2, p. 7: 2,112,522 entitled, 1,516,309 voters, SPD 597,751, CDU 559,107) and Malente with B VII 2/5 1996 (8,448 / 6,309 / 667 postal)." }
+
+[[source_addition]]
+id = "sb-gw-1998"
+transcription = "transcriptions/gemeindewahl-1998.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_3_5_1998_T2.pdf (PDF-S. 71–74 (gedruckt S. 58–61)) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_3_5_1998_T2.pdf (PDF pp. 71–74 (printed pp. 58–61))." }
+
+[[source_addition]]
+id = "gerda-kw-1998"
+note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 1998 T1, weil keine maschinenlesbare Datei des Amtes online vorliegt; die aus 2003 übernommenen Spaltenköpfe FDP/GRÜNE/PDS wurden anhand des Scans von B VII 3/5 1998 T1 (S. 66–67) auf GRÜNE/F.D.P./STATT berichtigt, womit alle Zahlen der Zeile Malente (8.700 / 5.530 / 5.416; SPD 2.263, CDU 2.167, F.D.P. 396, GRÜNE 248, Wählergruppen 342) übereinstimmen.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 1998 T1 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; the 2003 FDP/GRÜNE/PDS column headings in the transcription were restored to GRÜNE/F.D.P./STATT from the scan of B VII 3/5 1998 T1 (pp. 66–67), matching every figure on Malente's row (8,700 / 5,530 / 5,416; SPD 2,263, CDU 2,167, F.D.P. 396, GRÜNE 248, Wählergruppen 342)." }
+
+[[source_addition]]
+id = "sb-ew-1999"
+transcription = "transcriptions/europawahl-1999.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt zweimal aus dem Scan des gedruckten amtlichen Berichts B_VII_5_5_1999.pdf (S. 60–61 und 154–155) gelesen.", en = "These figures were read twice by this project from the scan of the printed official report B_VII_5_5_1999.pdf (pp. 60–61 and 154–155)." }
+
+[[source_addition]]
+id = "gerda-kw-2003"
+note = { de = "Gelesen aus einer 2024 erstellten und im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Excel-Übertragung des gedruckten Statistischen Berichts B VII 3/5 2003 T1, weil keine maschinenlesbare Datei des Amtes online vorliegt; alle Zahlen der Zeile Malente (8.757 Wahlberechtigte, 4.779 Wählerinnen und Wähler, 4.721 gültige Stimmen) sowie alle Landessummen wurden an B VII 3/5 2003 T1 (Tab. 1.1 S. 5 und S. 66–67) geprüft und stimmen exakt überein.", en = "Read from a 2024 Excel transcription of printed statistical report B VII 3/5 2003 T1 kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because no machine-readable file from the office is available online; every figure on Malente's row (8,757 entitled, 4,779 voters, 4,721 valid votes) and every statewide total were verified against B VII 3/5 2003 T1 (table 1.1 p. 5 and pp. 66–67) and agree to the vote." }
+
+[[source_addition]]
+id = "sn-ew-2004"
+transcription = "transcriptions/europawahl-2004.json"
+note = { de = "Diese Zahlen wurden von diesem Projekt aus dem amtlichen Bericht B_VII_5_5_04_S.pdf (S. 60–61 und 154–155) übertragen und einzeln mit dem Text der Datei verglichen.", en = "These figures were transcribed by this project from the official report B_VII_5_5_04_S.pdf (pp. 60–61 and 154–155) and compared one by one with the text of the file." }
+
+[[source_addition]]
+id = "gerda-ltw-2012"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei von Statistikamt Nord, weil das Amt die Datei nicht mehr online bereitstellt (404); Wahlberechtigte (8.885), Wählerinnen und Wähler (5.443) sowie alle Stimmen der Wahlvorschläge (zusammen 5.354 Zweitstimmen) stimmen in allen 16 Wahlbezirken exakt mit der amtlichen Seite des Kreises Plön (ltw2012.js) überein.", en = "Read from a copy of Statistikamt Nord's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office no longer serves the file online (404); entitled voters (8,885), voters (5,443), and all party/option votes (summing to 5,354 second votes) agree to the vote across all 16 polling districts with the official page of Kreis Plön (ltw2012.js)." }
+
+[[source_addition]]
+id = "gerda-kw-2013"
+note = { de = "Gelesen aus einer im Forschungsprojekt GERDA (https://github.com/awiedem/german_election_data, Commit 5d042a48) aufbewahrten Kopie der Datei von Statistikamt Nord, weil das Amt die Wahlbezirksdatei nicht online bereitstellt; die Summe aller 16 Wahlbezirke für Malente stimmt bei Wahlberechtigten (9.163), Wählerinnen und Wählern (4.285) sowie allen Stimmen der Wahlvorschläge (zusammen 4.198) exakt mit der amtlichen Seite des Kreises Ostholstein (KW2013/wahl.html) überein.", en = "Read from a copy of Statistikamt Nord's file kept by the GERDA research project (https://github.com/awiedem/german_election_data, commit 5d042a48), because the office does not serve the polling-district file online; the sum of all 16 districts for Malente agrees to the vote on entitled voters (9,163), voters (4,285), and all party/option votes (summing to 4,198) with the official page of Kreis Ostholstein (KW2013/wahl.html)." }
+
+[[source_addition]]
+id = "sn-gw-2018"
 role = "second_source"

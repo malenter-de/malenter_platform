@@ -1,0 +1,133 @@
+# Statewide official files for European elections in Schleswig-Holstein (state key 01).
+# Shared across every municipality whose election-day regional key starts with 01.
+# Report transcriptions omit per-municipality transcription paths and page notes;
+# an instance activates a historical report by adding its transcription under
+# [[source_addition]] in instances/<name>/elections/sources.toml.
+
+[[election]]
+slug = "europawahl-1984"
+kind = "european"
+date = 1984-06-17
+round = 1
+title = { de = "Europawahl 1984", en = "European election 1984" }
+
+[[election.source]]
+id = "sb-ew-1984"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "europa-1984-1999/B_VII_5_5_1984.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Europawahl am 17. Juni 1984 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008010/B_VII_5_5_1984.pdf"
+sha256 = "59eed43939fdcb3df73b80ee40139582ca71dfd7766b0f925d46850b1dbfad27"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "europawahl-1989"
+kind = "european"
+date = 1989-06-18
+round = 1
+title = { de = "Europawahl 1989", en = "European election 1989" }
+
+[[election.source]]
+id = "sb-ew-1989"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "europa-1984-1999/B_VII_5_5_1989.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Die Europawahl am 18. Juni 1989 in Schleswig-Holstein – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008009/B_VII_5_5_1989.pdf"
+sha256 = "efe68b8847b831f788c913e45be1456ab9060c0eea0ede9b5f6650f9808e597e"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "europawahl-1994"
+kind = "european"
+date = 1994-06-12
+round = 1
+title = { de = "Europawahl 1994", en = "European election 1994" }
+
+[[election.source]]
+id = "sb-ew-1994"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "europa-1984-1999/B_VII_5_5_1994.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Europawahl in Schleswig-Holstein am 12. Juni 1994 – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008008/B_VII_5_5_1994.pdf"
+sha256 = "e9c564bc9916e5aa1f209abca5d38c7ebf70caf90d574615e0d4ae803678ddb7"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "europawahl-1999"
+kind = "european"
+date = 1999-06-13
+round = 1
+title = { de = "Europawahl 1999", en = "European election 1999" }
+
+[[election.source]]
+id = "sb-ew-1999"
+archive = "statistische_bibliothek"
+format = "report_transcription"
+file = "europa-1984-1999/B_VII_5_5_1999.pdf"
+publisher = "Statistisches Landesamt Schleswig-Holstein"
+title = "Europawahl in Schleswig-Holstein am 13. Juni 1999 – Endgültiges Ergebnis"
+official_url = "https://www.statistischebibliothek.de/mir/servlets/MCRFileNodeServlet/SHHeft_derivate_00008007/B_VII_5_5_1999.pdf"
+sha256 = "9b33188652ee250e5b4904d004975353277358c0bb10ba70c4801a7070d9b690"
+retrieved_on = 2026-12-27
+licence = "other-closed"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "europawahl-2004"
+kind = "european"
+date = 2004-06-13
+round = 1
+title = { de = "Europawahl 2004", en = "European election 2004" }
+
+[[election.source]]
+id = "sn-ew-2004"
+archive = "statistik_nord"
+format = "report_transcription"
+file = "europa-2004/B_VII_5_5_04_S.pdf"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
+title = "Europawahl in Schleswig-Holstein am 13. Juni 2004 – Endgültiges Ergebnis"
+official_url = "https://www.statistik-nord.de/fileadmin/Dokumente/Wahlen/Schleswig-Holstein/Statistische_Berichte/B_VII_5/B_VII_5_5_04_S.pdf"
+sha256 = "76a43298ecbeb0441b78650d8c89c273e2a0b7d49eb30a419017da8c9addb9d0"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "transcribed"
+role = "primary"
+
+[[election]]
+slug = "europawahl-2024"
+kind = "european"
+date = 2024-06-09
+round = 1
+title = { de = "Europawahl 2024", en = "European election 2024" }
+
+[[election.source]]
+id = "wsh-ew-2024"
+archive = "wahlen_sh"
+format = "wahlen_sh_csv"
+file = "europa-2024/ergebnis-download-europawahl_2024_sh.csv"
+companion = "europa-2024/feldbezeichnungen_export_ew24_sh_gebiet_stand_14052024.xlsx"
+companion_sha256 = "e23a9d1c8c36cafd647a7d3d82dc3ddfd3646137642447b1d73e64fcb13368c4"
+publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein (wahlen-sh.de)"
+title = "Europawahl 2024 in Schleswig-Holstein – Ergebnisdownload nach Wahlbezirken"
+official_url = "https://www.wahlen-sh.de/ew24_sh/ergebnis-download-europawahl_2024_sh.csv"
+sha256 = "2b20f8255a003249865a319942156bee2a07d0d7af05969e22d145256b2c82c0"
+retrieved_on = 2026-12-25
+licence = "other-open"
+channel = "official"
+role = "second_source"
