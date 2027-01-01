@@ -10,7 +10,7 @@ import pytest
 
 from malenter.instance import InstanceConfigError
 from wahlen.model import OptionRow
-from wahlen.parties import load_party_registry
+from wahlen.parties import PartyMappingError, load_party_registry
 
 pytestmark = pytest.mark.unit
 
@@ -121,3 +121,16 @@ from = 1980-01-01
     assert "Grüne Liste" in msg
     assert "states" in msg
     assert "03" in msg
+
+
+def test_other_state_hint_names_the_candidate_label_that_has_the_rule() -> None:
+    """When only printed_short matches another state's rule, the hint names printed_short."""
+    reg = load_party_registry().for_election(
+        "state", state_prefix="03", election_date=date(1982, 3, 20)
+    )
+    opt = OptionRow(1, "list", "Grüne Liste Niedersachsen", "GRL", "D1")
+    with pytest.raises(PartyMappingError) as exc:
+        reg.lookup(opt)
+    msg = str(exc.value)
+    assert "'GRL' has alias rule(s) for state(s) '01' only" in msg
+    assert "'Grüne Liste Niedersachsen' has alias rule(s)" not in msg
