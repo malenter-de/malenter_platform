@@ -509,7 +509,7 @@ def test_party_printed_with_zero_votes_and_multi_election_gap_wording(
 
     ref_del = next(s for s in hist["reference_series"][0]["series"] if s["party"]["key"] == "delta")
     assert ref_del["points"][1]["break_code"] == "omitted_to_match_area"
-    assert "municipality or place" in line_texts["omitted_to_match_area"]["en"]
+    assert "overall or place" in line_texts["omitted_to_match_area"]["en"]
 
     pl_del = next(s for s in pl["kinds"][0]["series"] if s["party"]["key"] == "delta")
     assert pl_del["points"][1]["break_code"] == "no_votes_or_absent"

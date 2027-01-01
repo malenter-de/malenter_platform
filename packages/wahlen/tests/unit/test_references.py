@@ -117,7 +117,7 @@ def test_reference_registry_rules_and_second_municipality_without_config() -> No
     assert local_reason is not None
     assert (
         local_reason.de
-        == "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung."
+        == "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung."
     )
 
 

@@ -59,8 +59,8 @@ def assert_m2_complete_release_rows(
         "note_en": "",
         "places_unresolved_reason_de": "",
         "places_unresolved_reason_en": "",
-        "references_reason_de": "Für eine Bürgermeisterwahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihr eigenes Gemeindeoberhaupt.",
-        "references_reason_en": "There is no nationwide result for a mayoral election: each municipality elects its own mayor.",
+        "references_reason_de": "Für eine Bürgermeisterwahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihr eigenes Oberhaupt.",
+        "references_reason_en": "There is no nationwide result for a mayoral election: each local authority elects its own mayor.",
     }
 
     # 2. options.csv (all 17 columns) + parity with api/

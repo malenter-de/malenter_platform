@@ -45,8 +45,8 @@ REASON_REFERENCE_CONTEST_ABSENT = BilingualText(
     en="This vote type is not available for the comparison area.",
 )
 REASON_REFERENCE_OMITTED_TO_MATCH_AREA = BilingualText(
-    de="Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
-    en="No entry in the municipality or place result for the election in between.",
+    de="Kein Eintrag im Gesamt- oder Ortsergebnis für die Wahl dazwischen.",
+    en="No entry in the overall or place result for the election in between.",
 )
 REASON_DIFFERENT_AREA_BASIS = BilingualText(
     de="Unterschiedliche Zählgrundlage zwischen beiden Gebieten.",

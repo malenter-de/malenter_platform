@@ -103,11 +103,11 @@ reason = { de = "Für eine Kreistagswahl gibt es kein Ergebnis für ganz Deutsch
 
 [election_kind_reference.municipal_council]
 level = "none"
-reason = { de = "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.", en = "There is no nationwide result for a municipal election: each municipality elects its own council." }
+reason = { de = "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung.", en = "There is no nationwide result for a municipal election: each local authority elects its own council." }
 
 [election_kind_reference.mayor]
 level = "none"
-reason = { de = "Für eine Bürgermeisterwahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihr eigenes Gemeindeoberhaupt.", en = "There is no nationwide result for a mayoral election: each municipality elects its own mayor." }
+reason = { de = "Für eine Bürgermeisterwahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihr eigenes Oberhaupt.", en = "There is no nationwide result for a mayoral election: each local authority elects its own mayor." }
 
 [election_kind_reference.district_administrator]
 level = "none"
@@ -119,7 +119,7 @@ reason = { de = "Für einen Volksentscheid gibt es kein bundesweites Vergleichse
 
 [election_kind_reference.municipal_referendum]
 level = "none"
-reason = { de = "Für einen Bürgerentscheid gibt es kein übergeordnetes Vergleichsergebnis: Jede Gemeinde stimmt über ihre eigene Frage ab.", en = "There is no higher-level comparison for a municipal referendum: each municipality votes on its own question." }
+reason = { de = "Für einen Bürgerentscheid gibt es kein übergeordnetes Vergleichsergebnis: Jede Kommune stimmt über ihre eigene Frage ab.", en = "There is no higher-level comparison for a municipal referendum: each local authority votes on its own question." }
 
 # Historical scope notes for reference areas when territorial coverage or
 # electoral rules differed from today (attached to ElectionReference.reason;

@@ -9,7 +9,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
 import { buildCopy } from "../src/copy/index.ts";
-import { adaptPackageTexts } from "../src/lib/package-text-words.ts";
 import { loadWahlenPortalConfigSync } from "../src/lib/portal-config.ts";
 import { capitalize, DEFAULT_WORDS, germanForms, parseWordsConfig } from "../src/lib/words.ts";
 
@@ -542,69 +541,6 @@ test("M4: custom adjectival member and multi-word municipality never produce gue
 	assert.ok(built.de.council.sourceOpenLink.includes("Stadtverordnete"));
 	assert.ok(built.de.directVotes.areaNotMunicipalityNote.includes("für die Große Kreisstadt"));
 	assert.ok(built.de.directVotes.rulesLevel.municipality.includes("der Großen Kreisstadt"));
-});
-
-test("H1: adaptPackageTexts adapts every package-shipped sentence and is a no-op for DEFAULT_WORDS", () => {
-	const cityWords = parseWordsConfig(parseToml(CITY_WORDS_TOML).words, "city.toml");
-	const samplePayload = {
-		refCouncil: {
-			de: "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
-			en: "There is no nationwide result for a municipal election: each municipality elects its own council.",
-		},
-		refMayor: {
-			de: "Für eine Bürgermeisterwahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihr eigenes Gemeindeoberhaupt.",
-			en: "There is no nationwide result for a mayoral election: each municipality elects its own mayor.",
-		},
-		refReferendum: {
-			de: "Für einen Bürgerentscheid gibt es kein übergeordnetes Vergleichsergebnis: Jede Gemeinde stimmt über ihre eigene Frage ab.",
-			en: "There is no higher-level comparison for a municipal referendum: each municipality votes on its own question.",
-		},
-		omitted: {
-			de: "Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
-			en: "No entry in the municipality or place result for the election in between.",
-		},
-		glanceBasis: {
-			de: "Für die Gemeinde liegt kein Ergebnis auf derselben Zählgrundlage wie für die Orte vor.",
-			en: "No municipality result is available on the same counting basis as the places.",
-		},
-		glanceOption: {
-			de: "Für diesen Wahlvorschlag liegt im Gemeindeergebnis dieser Zählgrundlage kein Wert vor.",
-			en: "No figure is reported for this option in the municipality result on this basis.",
-		},
-		anomalyExceeds: {
-			de: "Der Briefwahlbezirk in der Quelldatei enthält Briefwahlstimmen weiterer Gemeinden. Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden nicht berechnet.",
-			en: "The postal district in the source file contains postal votes from other municipalities. The municipality result therefore shows ballot-box votes only (without postal votes); overall turnout and vote shares are not calculated.",
-		},
-		anomalyUnlinked: {
-			de: "Der Briefwahlbezirk in der Quelldatei ist keiner Gemeinde eindeutig zugeordnet. Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden nicht berechnet.",
-			en: "The postal district in the source file is not linked unambiguously to a municipality. The municipality result therefore shows ballot-box votes only (without postal votes); overall turnout and vote shares are not calculated.",
-		},
-		anomalyOther: {
-			de: "Mindestens ein Wahlbezirk in der Quelldatei enthält Briefwahlstimmen anderer Gemeinden. Wahlbeteiligung und Stimmenanteile werden für die betroffenen Ergebnisse nicht berechnet.",
-			en: "At least one polling district in the source file contains postal votes from other municipalities. Turnout and vote shares are not calculated for the affected results.",
-		},
-		anomalyIntra: {
-			de: "Mindestens ein Wahlbezirk weist mehr Briefwahlstimmen als eigene Wahlscheine aus, während die Wahlscheine der gesamten Gemeinde alle Briefwahlstimmen abdecken. Das Gemeindeergebnis und alle Orte umfassen die Briefwahlstimmen; für den betroffenen Ort wird die Wahlbeteiligung wegen der höheren Zahl an Briefwahlstimmen nicht berechnet, die Stimmenanteile und Vergleiche bleiben ausgewiesen.",
-			en: "At least one polling district records more postal votes than its own polling cards, while the municipality's total polling cards cover all postal votes. The municipality result and all places include postal votes; turnout is withheld for the affected place because postal votes exceed its own polling cards, while vote shares and comparisons remain shown.",
-		},
-		checkReason: {
-			de: "Zweitstimmen: Abgleich nur auf Gemeindeebene (Wahlbezirke nicht verglichen).",
-			en: "Second votes: compared at municipality total only (polling districts not compared).",
-		},
-	};
-
-	// Default words -> exact same reference (strict no-op).
-	assert.equal(adaptPackageTexts(samplePayload, DEFAULT_WORDS), samplePayload);
-
-	// City words -> zero leaked Gemeinde (outside Gemeindewahl) or municipality/municipal.
-	const adapted = adaptPackageTexts(samplePayload, cityWords);
-	const serialized = JSON.stringify(adapted);
-	assert.doesNotMatch(serialized, /\bGemeinde(?!wahl\b)\w*/i);
-	assert.doesNotMatch(serialized, /\bmunicipal(?:it(?:y|ies))?\b/i);
-	assert.ok(adapted.refCouncil.de.includes("Jede Stadt wählt eine eigene Vertretung."));
-	assert.ok(adapted.omitted.de.includes("im Ergebnis der Stadt oder eines Ortes"));
-	assert.ok(adapted.checkReason.de.includes("auf Ebene der Stadt"));
-	assert.ok(adapted.checkReason.en.includes("at city total only"));
 });
 
 test("L4: documented [words] TOML example in docs/development/elections-records.md validates", async () => {

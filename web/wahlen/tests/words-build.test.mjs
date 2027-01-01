@@ -77,9 +77,8 @@ plural = "districts"
 /**
  * Rewrite ONLY instance-authored fixture prose (source titles, member roles,
  * direct-vote texts, gap notes, street-list notes) to a city instance.
- * Deliberately leaves package-shipped sentences untouched (reference_areas.toml,
- * line-break reasons, check reasons) and keeps DE official election title
- * "Gemeindewahl 2023".
+ * Package-shipped sentences (reference_areas.toml, line-break reasons,
+ * anomaly/check reasons) are already area-neutral and stay untouched.
  */
 function rewriteInstanceAuthoredFixtureValue(val, key = "") {
 	if (typeof val === "string") {
@@ -99,15 +98,6 @@ function rewriteInstanceAuthoredFixtureValue(val, key = "") {
 			key === "file" ||
 			val.startsWith("http://") ||
 			val.startsWith("https://")
-		) {
-			return val;
-		}
-		// Never touch package-shipped sentences.
-		if (
-			val.includes("Jede Gemeinde wählt") ||
-			val.includes("each municipality elects") ||
-			val.includes("Kein Eintrag im Gemeinde- oder Ortsergebnis") ||
-			val.includes("No entry in the municipality or place result")
 		) {
 			return val;
 		}
@@ -158,6 +148,42 @@ async function rewriteJsonTree(dir) {
 			await writeFile(full, `${JSON.stringify(rewriteInstanceAuthoredFixtureValue(parsed), null, 2)}\n`, "utf8");
 		}
 	}
+}
+
+/**
+ * Inject the two M1 package-shipped reasons (other-authority postal votes on
+ * an option comparison, and joint/cross-authority postal district on
+ * second_source check) into the city fixture's bundestagswahl-2025 answer so
+ * the city build proves they render neutrally on pages and AI briefs.
+ */
+async function injectNeutralPackageReasons(apiDir) {
+	const btwPath = path.join(apiDir, "v1/elections/039990001001/elections/bundestagswahl-2025.json");
+	const btw = JSON.parse(await readFile(btwPath, "utf8"));
+	const secondVote = btw.result.find((c) => c.kind === "second_vote");
+	const lastOpt = secondVote?.options?.at(-1);
+	if (lastOpt) {
+		lastOpt.comparison = {
+			with: null,
+			points: null,
+			previous_share_percent: null,
+			votes: null,
+			reason: {
+				de: "Briefwahlstimmen anderer Kommunen sind enthalten; Anteile und Wahlbeteiligung werden nicht berechnet.",
+				en: "Postal votes from other local authorities are included; shares and turnout are not calculated.",
+			},
+		};
+	}
+	const secondSource = btw.checks.find((c) => c.name === "second_source");
+	if (secondSource) {
+		secondSource.passed = null;
+		secondSource.status = "not_compared";
+		secondSource.note = "not compared: lsn-btw25 second_vote: joint postal district or shared across local authorities";
+		secondSource.reason = {
+			de: "Zweitstimme: gemeinsamer oder kommunenübergreifender Briefwahlbezirk.",
+			en: "Second vote: joint postal district or shared across local authorities.",
+		};
+	}
+	await writeFile(btwPath, `${JSON.stringify(btw, null, 2)}\n`, "utf8");
 }
 
 async function collectFiles(dir, baseDir = dir) {
@@ -599,6 +625,7 @@ test("city instance with different grammatical genders builds cleanly with zero 
 		const cityApiDir = path.join(tmpRoot, "api");
 		await cp(fixtureApiDir, cityApiDir, { recursive: true });
 		await rewriteJsonTree(cityApiDir);
+		await injectNeutralPackageReasons(cityApiDir);
 
 		const baseToml = await readFile(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8");
 		const cityTomlPath = path.join(tmpRoot, "instance.toml");
@@ -714,10 +741,19 @@ test("city instance with different grammatical genders builds cleanly with zero 
 			"in Stadtteilen",
 			"eines einzelnen Stadtteils",
 			"der ganzen Stadt",
+			"Briefwahlstimmen anderer Kommunen sind enthalten",
+			"kommunenübergreifender Briefwahlbezirk",
 		]) {
 			assert.ok(allDeText.includes(expectedDe), `Expected DE form not found in city build: "${expectedDe}"`);
 		}
-		for (const expectedEn of ["city council", "councillors", "districts", "whole city"]) {
+		for (const expectedEn of [
+			"city council",
+			"councillors",
+			"districts",
+			"whole city",
+			"Postal votes from other local authorities are included",
+			"shared across local authorities",
+		]) {
 			assert.ok(
 				allEnText.toLowerCase().includes(expectedEn.toLowerCase()),
 				`Expected EN form not found in city build: "${expectedEn}"`,

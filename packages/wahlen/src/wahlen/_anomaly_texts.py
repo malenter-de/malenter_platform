@@ -50,11 +50,11 @@ REASON_PREV_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = BilingualText(
 
 REASON_OTHER_MUNICIPALITY_POSTAL = BilingualText(
     de=(
-        "Briefwahlstimmen anderer Gemeinden sind enthalten; "
+        "Briefwahlstimmen anderer Kommunen sind enthalten; "
         "Anteile und Wahlbeteiligung werden nicht berechnet."
     ),
     en=(
-        "Postal votes from other municipalities are included; "
+        "Postal votes from other local authorities are included; "
         "shares and turnout are not calculated."
     ),
 )
@@ -102,26 +102,26 @@ REASON_MIXED_POSTAL_WITHOUT_POSTAL = BilingualText(
 
 READER_NOTE_POSTAL_EXCEEDS_CARDS = ElectionNote(
     de=(
-        "Der Briefwahlbezirk in der Quelldatei enthält Briefwahlstimmen weiterer Gemeinden. "
-        "Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
-        "Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden nicht berechnet."
+        "Der Briefwahlbezirk in der Quelldatei enthält Briefwahlstimmen weiterer Kommunen. "
+        "Das Gesamtergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
+        "Wahlbeteiligung und Stimmenanteile für das ganze Gebiet werden nicht berechnet."
     ),
     en=(
-        "The postal district in the source file contains postal votes from other municipalities. "
-        "The municipality result therefore shows ballot-box votes only (without postal votes); "
+        "The postal district in the source file contains postal votes from other local authorities. "
+        "The overall result therefore shows ballot-box votes only (without postal votes); "
         "overall turnout and vote shares are not calculated."
     ),
     kind="reading",
 )
 READER_NOTE_UNLINKED_POSTAL = ElectionNote(
     de=(
-        "Der Briefwahlbezirk in der Quelldatei ist keiner Gemeinde eindeutig zugeordnet. "
-        "Das Gemeindeergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
-        "Wahlbeteiligung und Stimmenanteile für die Gesamtgemeinde werden nicht berechnet."
+        "Der Briefwahlbezirk in der Quelldatei ist keiner Kommune eindeutig zugeordnet. "
+        "Das Gesamtergebnis weist daher nur die Urnenstimmen (ohne Briefwahl) aus; "
+        "Wahlbeteiligung und Stimmenanteile für das ganze Gebiet werden nicht berechnet."
     ),
     en=(
-        "The postal district in the source file is not linked unambiguously to a municipality. "
-        "The municipality result therefore shows ballot-box votes only (without postal votes); "
+        "The postal district in the source file is not linked unambiguously to a local authority. "
+        "The overall result therefore shows ballot-box votes only (without postal votes); "
         "overall turnout and vote shares are not calculated."
     ),
     kind="reading",
@@ -129,26 +129,26 @@ READER_NOTE_UNLINKED_POSTAL = ElectionNote(
 READER_NOTE_OTHER_MUNICIPALITY_POSTAL = READER_NOTE_POSTAL_EXCEEDS_CARDS
 READER_NOTE_COLLECTS_OTHER_POSTAL = ElectionNote(
     de=(
-        "Mindestens ein Wahlbezirk in der Quelldatei enthält Briefwahlstimmen anderer Gemeinden. "
+        "Mindestens ein Wahlbezirk in der Quelldatei enthält Briefwahlstimmen anderer Kommunen. "
         "Wahlbeteiligung und Stimmenanteile werden für die betroffenen Ergebnisse nicht berechnet."
     ),
     en=(
         "At least one polling district in the source file contains postal votes from other "
-        "municipalities. Turnout and vote shares are not calculated for the affected results."
+        "local authorities. Turnout and vote shares are not calculated for the affected results."
     ),
     kind="reading",
 )
 READER_NOTE_INTRA_MUNICIPALITY_POSTAL_OVERFLOW = ElectionNote(
     de=(
         "Mindestens ein Wahlbezirk weist mehr Briefwahlstimmen als eigene Wahlscheine aus, "
-        "während die Wahlscheine der gesamten Gemeinde alle Briefwahlstimmen abdecken. "
-        "Das Gemeindeergebnis und alle Orte umfassen die Briefwahlstimmen; für den betroffenen "
+        "während die Wahlscheine des ganzen Gebiets alle Briefwahlstimmen abdecken. "
+        "Das Gesamtergebnis und alle Orte umfassen die Briefwahlstimmen; für den betroffenen "
         "Ort wird die Wahlbeteiligung wegen der höheren Zahl an Briefwahlstimmen nicht "
         "berechnet, die Stimmenanteile und Vergleiche bleiben ausgewiesen."
     ),
     en=(
         "At least one polling district records more postal votes than its own polling cards, "
-        "while the municipality's total polling cards cover all postal votes. The municipality "
+        "while the total polling cards for the whole area cover all postal votes. The overall "
         "result and all places include postal votes; turnout is withheld for the affected "
         "place because postal votes exceed its own polling cards, while vote shares and "
         "comparisons remain shown."

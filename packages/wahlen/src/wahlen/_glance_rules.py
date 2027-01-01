@@ -78,12 +78,12 @@ REASON_PLACE_MISSING_FIGURE = BilingualText(
     en="A figure needed to calculate the share is missing in this place.",
 )
 REASON_MUNICIPALITY_DIFFERENT_BASIS = BilingualText(
-    de="Für die Gemeinde liegt kein Ergebnis auf derselben Zählgrundlage wie für die Orte vor.",
-    en="No municipality result is available on the same counting basis as the places.",
+    de="Für das ganze Gebiet liegt kein Ergebnis auf derselben Zählgrundlage wie für die Orte vor.",
+    en="No overall result is available on the same counting basis as the places.",
 )
 REASON_OPTION_NOT_IN_MUNICIPALITY = BilingualText(
-    de="Für diesen Wahlvorschlag liegt im Gemeindeergebnis dieser Zählgrundlage kein Wert vor.",
-    en="No figure is reported for this option in the municipality result on this basis.",
+    de="Für diesen Wahlvorschlag liegt im Gesamtergebnis dieser Zählgrundlage kein Wert vor.",
+    en="No figure is reported for this option in the overall result on this basis.",
 )
 REASON_NO_REFERENCE_AREA = BilingualText(
     de="Für diese Wahl liegt kein übergeordnetes Vergleichsgebiet vor.",
@@ -116,8 +116,8 @@ CODE_TEXTS_LINE_BREAKS: Mapping[LineBreakCode, BilingualText] = {
         en="No votes in this area in at least one intervening election, or did not stand.",
     ),
     "omitted_to_match_area": BilingualText(
-        de="Kein Eintrag im Gemeinde- oder Ortsergebnis für die Wahl dazwischen.",
-        en="No entry in the municipality or place result for the election in between.",
+        de="Kein Eintrag im Gesamt- oder Ortsergebnis für die Wahl dazwischen.",
+        en="No entry in the overall or place result for the election in between.",
     ),
     "party_did_not_stand": BilingualText(
         de="Trat in mindestens einer Wahl dazwischen nicht an.",

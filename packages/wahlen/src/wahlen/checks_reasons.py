@@ -85,11 +85,11 @@ def reason_absent_in_primary(kind: str) -> BilingualText:
 
 
 def reason_joint_postal(kind: str) -> BilingualText:
-    """Bilingual reason when a joint or cross-municipality postal district blocks comparison."""
+    """Bilingual reason when a joint or cross-authority postal district blocks comparison."""
     c_de, c_en = _contest_labels(kind)
     return BilingualText(
-        de=f"{c_de}: gemeinsamer oder gemeindeübergreifender Briefwahlbezirk.",
-        en=f"{c_en}: joint or cross-municipality postal district.",
+        de=f"{c_de}: gemeinsamer oder kommunenübergreifender Briefwahlbezirk.",
+        en=f"{c_en}: joint postal district or shared across local authorities.",
     )
 
 
@@ -123,11 +123,11 @@ def reason_no_comparable_figures(kind: str) -> BilingualText:
 
 
 def reason_municipality_total_only(kind: str) -> BilingualText:
-    """Bilingual reason when comparison ran on municipality totals without polling districts."""
+    """Bilingual reason when comparison ran on the overall result without polling districts."""
     c_de, c_en = _contest_labels(kind)
     return BilingualText(
-        de=f"{c_de}: Abgleich nur auf Gemeindeebene (Wahlbezirke nicht verglichen).",
-        en=f"{c_en}: compared at municipality total only (polling districts not compared).",
+        de=f"{c_de}: Abgleich nur für das Gesamtergebnis (Wahlbezirke nicht verglichen).",
+        en=f"{c_en}: compared at overall result only (polling districts not compared).",
     )
 
 

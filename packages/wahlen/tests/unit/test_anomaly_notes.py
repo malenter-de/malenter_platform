@@ -152,10 +152,10 @@ def test_req15_postal_exceeds_cards_and_unlinked_postal_withhold_municipality_ra
     assert res["options"][0]["comparison"]["reason"] == REASON_OTHER_MUNICIPALITY_POSTAL.to_dict()
     assert any("ohne Briefwahl" in n["de"] for n in det["notes"])
     if code == "postal_district_exceeds_cards":
-        assert any("weiterer Gemeinden" in n["de"] for n in det["notes"])
-        assert any("other municipalities" in n["en"] for n in det["notes"])
+        assert any("weiterer Kommunen" in n["de"] for n in det["notes"])
+        assert any("other local authorities" in n["en"] for n in det["notes"])
     else:
-        assert any("keiner Gemeinde" in n["de"] for n in det["notes"])
+        assert any("keiner Kommune" in n["de"] for n in det["notes"])
         assert any("not linked unambiguously" in n["en"] for n in det["notes"])
 
 
@@ -211,7 +211,7 @@ def test_req15_collects_other_postal_votes_withholds_rates_and_allows_voters_abo
     assert all(o["share_percent"] is None for o in pa["contests"][0]["options"])
     assert pb["basis"] == "all"
     assert pb["contests"][0]["turnout"]["turnout_percent"] == 60.0
-    assert any("Briefwahlstimmen anderer Gemeinden" in n["de"] for n in det["notes"])
+    assert any("Briefwahlstimmen anderer Kommunen" in n["de"] for n in det["notes"])
 
 
 def test_req15_mixed_election_kinds_filters_units_and_refuses_mismatched_unit(

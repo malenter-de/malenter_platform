@@ -109,8 +109,8 @@ def _invented_registry() -> tuple[ReferenceRegistry, Any]:
             "municipal_council": ElectionKindReferenceRule(
                 level="none",
                 reason=BilingualText(
-                    de="Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
-                    en="There is no nationwide result for a municipal council election: each municipality elects its own council.",
+                    de="Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung.",
+                    en="There is no nationwide result for a municipal council election: each local authority elects its own council.",
                 ),
             ),
         },

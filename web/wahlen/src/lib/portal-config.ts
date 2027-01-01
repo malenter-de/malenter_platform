@@ -16,7 +16,7 @@ import {
 	resolveInstanceLocationSync,
 } from "web-shared/portal-config";
 import { urlHost } from "web-shared/text";
-import { DEFAULT_WORDS, type InstanceWords, parseWordsConfig } from "./words.ts";
+import { type InstanceWords, parseWordsConfig } from "./words.ts";
 
 export interface WahlenPortalConfig extends PortalConfig {
 	readonly budgetSite?: string;
@@ -132,30 +132,6 @@ export function loadWahlenPortalConfigSync(): WahlenPortalConfig {
 		seatsMunicipalNote,
 		words,
 	};
-}
-
-/**
- * Load `[words]` from the active instance's `instance.toml` when one exists,
- * falling back to `DEFAULT_WORDS` when no `instance.toml` is resolvable
- * (for example in isolated API-client unit tests). Invalid `[words]` inside
- * an existing `instance.toml` still throws.
- */
-export function loadOptionalWahlenWordsSync(): InstanceWords {
-	const apiDir = resolveOptionalApiDir("WAHLEN_API_DIR");
-	const activeArs =
-		process.env.WAHLEN_ARS?.trim() ||
-		(apiDir ? readOptionalSingleArsSync(apiDir, "v1/elections.json", extractElectionAreas) : null);
-	const resolved = resolveInstanceLocationSync({
-		envVar: "WAHLEN_INSTANCE_FILE",
-		apiDirEnvVar: "WAHLEN_API_DIR",
-		ars: activeArs,
-		moduleDir,
-		allowSoleWhenNoArs: true,
-	});
-	if (!resolved) return DEFAULT_WORDS;
-	const raw = readFileSync(resolved.filePath, "utf8");
-	const wahlen = parsePortalSectionOverrides(raw, "wahlen", resolved.filePath);
-	return parseWordsConfig(wahlen.doc.words, resolved.filePath);
 }
 
 /** Load the active instance's `[words]` configuration (defaults when undeclared). */

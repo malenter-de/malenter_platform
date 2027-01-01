@@ -188,7 +188,7 @@ def evaluate_second_sources(
             )
             if p_blocked or s_blocked:
                 uncompared_reasons.append(
-                    f"{label} {c_label}: joint or cross-municipality postal district"
+                    f"{label} {c_label}: joint postal district or shared across local authorities"
                 )
                 uncompared_bilingual.append(reason_joint_postal(c_kind))
                 continue
@@ -307,7 +307,7 @@ def evaluate_second_sources(
             else:
                 if p_bb or s_bb:
                     level_notes.append(
-                        f"{label} {c_label}: compared at municipality total only "
+                        f"{label} {c_label}: compared at overall result only "
                         "(polling districts not compared)"
                     )
                     level_bilingual.append(reason_municipality_total_only(c_kind))

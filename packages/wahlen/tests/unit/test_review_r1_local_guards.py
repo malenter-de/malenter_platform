@@ -107,7 +107,7 @@ def test_l2_not_compared_and_partial_reasons_are_distinct_and_bilingual(helpers:
     assert sec_joint.status == "not_compared"
     assert sec_joint.reason is not None
     assert "Briefwahlbezirk" in sec_joint.reason.de
-    assert "joint or cross-municipality postal district" in sec_joint.reason.en.lower()
+    assert "joint postal district or shared across local authorities" in sec_joint.reason.en.lower()
 
     # 3. Absent contest in second source + omitted figures (invalid & valid) -> German labels in DE, English in EN
     c_both = (

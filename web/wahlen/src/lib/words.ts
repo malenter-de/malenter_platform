@@ -686,30 +686,6 @@ function sameEnWord(a: EnglishWord, b: EnglishWord): boolean {
 	return a.singular === b.singular && a.plural === b.plural;
 }
 
-/** True when all four concepts match DEFAULT_WORDS (today's words). */
-export function isDefaultWords(words: InstanceWords): boolean {
-	const d = DEFAULT_WORDS;
-	return (
-		sameDeMunicipality(words.de.municipality, d.de.municipality) &&
-		sameDeWord(words.de.council, d.de.council) &&
-		words.de.council.slug === d.de.council.slug &&
-		words.de.council.short === d.de.council.short &&
-		sameDeWord(words.de.member, d.de.member) &&
-		sameDePart(words.de.part, d.de.part) &&
-		words.en.municipality.singular === d.en.municipality.singular &&
-		words.en.municipality.plural === d.en.municipality.plural &&
-		words.en.municipality.adjective === d.en.municipality.adjective &&
-		words.en.council.singular === d.en.council.singular &&
-		words.en.council.plural === d.en.council.plural &&
-		words.en.council.short === d.en.council.short &&
-		words.en.council.shortPlural === d.en.council.shortPlural &&
-		words.en.council.slug === d.en.council.slug &&
-		words.en.council.briefSlug === d.en.council.briefSlug &&
-		sameEnWord(words.en.member, d.en.member) &&
-		sameEnWord(words.en.part, d.en.part)
-	);
-}
-
 // Default-word helpers below preserve today's exact German/English compounds and
 // rural-municipality phrasing when undeclared, and switch to compound-free
 // phrasings when an instance declares its own words (never gluing nouns).

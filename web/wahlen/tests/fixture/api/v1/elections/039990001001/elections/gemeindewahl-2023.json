@@ -190,8 +190,8 @@
 	"ballot_box_result": [],
 	"references": [],
 	"references_reason": {
-		"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
-		"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+		"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung.",
+		"en": "There is no nationwide result for a municipal election: each local authority elects its own council."
 	},
 	"places": [
 		{
@@ -1118,8 +1118,8 @@
 					"ranking_municipality_reason": null,
 					"ranking_references": [],
 					"ranking_references_reason": {
-						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
-						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal election: each local authority elects its own council."
 					},
 					"lowest": [
 						{
@@ -1175,8 +1175,8 @@
 					"ranking_municipality_reason": null,
 					"ranking_references": [],
 					"ranking_references_reason": {
-						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
-						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal election: each local authority elects its own council."
 					},
 					"lowest": [
 						{
@@ -1232,8 +1232,8 @@
 					"ranking_municipality_reason": null,
 					"ranking_references": [],
 					"ranking_references_reason": {
-						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
-						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal election: each local authority elects its own council."
 					},
 					"lowest": [
 						{
@@ -1289,8 +1289,8 @@
 					"ranking_municipality_reason": null,
 					"ranking_references": [],
 					"ranking_references_reason": {
-						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
-						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal election: each local authority elects its own council."
 					},
 					"lowest": [
 						{
@@ -1346,8 +1346,8 @@
 					"ranking_municipality_reason": null,
 					"ranking_references": [],
 					"ranking_references_reason": {
-						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Gemeinde wählt ihre eigene Vertretung.",
-						"en": "There is no nationwide result for a municipal council election: each municipality elects its own council."
+						"de": "Für eine Gemeindewahl gibt es kein Ergebnis für ganz Deutschland: Jede Kommune wählt ihre eigene Vertretung.",
+						"en": "There is no nationwide result for a municipal election: each local authority elects its own council."
 					},
 					"lowest": [
 						{

@@ -71,7 +71,7 @@ CONTEST_SORT: Mapping[str, int] = {
 }
 
 _DEFAULT_COUNTY_NOTE_TEMPLATE = (
-    "Dieses Ergebnis zeigt den Anteil der Gemeinde {area} an der Kreistagswahl. "
+    "Dieses Ergebnis zeigt den Anteil von {area} an der Kreistagswahl. "
     "Die Sitze im Kreistag werden im gesamten Kreis vergeben und hier nicht ausgewiesen.",
     "This result shows {area}'s share of the county council election. "
     "County council seats are decided across the whole county and are not shown here.",

@@ -419,9 +419,9 @@ def test_l1_unlinked_postal_note_does_not_claim_other_municipalities(helpers: An
     det = get_election(data, h.invented_ars, "landtagswahl-2022")
     assert det["result"][0]["turnout"]["basis"] == "without_postal"
     assert len(det["ballot_box_result"]) == 1
-    assert not any("weiterer Gemeinden" in n["de"] for n in det["notes"])
-    assert not any("other municipalities" in n["en"].lower() for n in det["notes"])
-    assert any("nicht eindeutig" in n["de"] or "keiner Gemeinde" in n["de"] for n in det["notes"])
+    assert not any("weiterer Kommunen" in n["de"] for n in det["notes"])
+    assert not any("other local authorities" in n["en"].lower() for n in det["notes"])
+    assert any("nicht eindeutig" in n["de"] or "keiner Kommune" in n["de"] for n in det["notes"])
 
 
 # --- L4: Declared source format must be enforced ---

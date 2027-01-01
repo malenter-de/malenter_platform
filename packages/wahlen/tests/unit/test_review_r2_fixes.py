@@ -210,7 +210,7 @@ def test_m2_second_source_turnout_only_names_uncompared_parties_and_level(helper
     assert sec.passed is True
     assert sec.note is not None
     assert "cdu" in sec.note and "spd" in sec.note
-    assert "total" in sec.note.lower() and "district" in sec.note.lower()
+    assert "overall result" in sec.note.lower() and "district" in sec.note.lower()
 
 
 def test_m2_second_source_missing_one_party_names_it(helpers: Any) -> None:
@@ -281,7 +281,7 @@ def test_m2_second_source_total_only_vs_districts_names_level(helpers: Any) -> N
     sec = next(c for c in checks if c.name == "second_source")
     assert sec.passed is True
     assert sec.note is not None
-    assert "total" in sec.note.lower()
+    assert "overall result" in sec.note.lower()
     assert "district" in sec.note.lower()
 
 
