@@ -1,6 +1,7 @@
 // Copy guard across every sibling portal package under web/:
 // refuses any block of >= 8 consecutive normalized non-blank lines copied
-// verbatim from web/_shared/{src,scripts} into any portal's {src,scripts}.
+// verbatim from web/_shared/{src,scripts,testing} into any portal's
+// {src,scripts,tests/helpers}.
 // Portals are discovered dynamically from web/*/package.json so this package
 // names no portal.
 
@@ -62,13 +63,14 @@ async function discoverSiblingPortals() {
 	return portals.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-test("no sibling portal copies >= 8-line verbatim blocks from web/_shared/{src,scripts}", async () => {
+test("no sibling portal copies >= 8-line verbatim blocks from web/_shared/{src,scripts,testing}", async () => {
 	const portals = await discoverSiblingPortals();
 	assert.ok(portals.length >= 2, `Expected at least two sibling portals under web/, found ${portals.length}`);
 
 	const sharedFiles = [
 		...(await listFiles(path.join(pkgRoot, "src"))),
 		...(await listFiles(path.join(pkgRoot, "scripts"))),
+		...(await listFiles(path.join(pkgRoot, "testing"))),
 	];
 	const sharedBlocks = new Map();
 	for (const sf of sharedFiles) {
@@ -85,6 +87,7 @@ test("no sibling portal copies >= 8-line verbatim blocks from web/_shared/{src,s
 		const portalFiles = [
 			...(await listFiles(path.join(portal.root, "src"))),
 			...(await listFiles(path.join(portal.root, "scripts"))),
+			...(await listFiles(path.join(portal.root, "tests", "helpers"))),
 		].filter((f) => !f.startsWith(path.join(portal.root, "src", "copy") + path.sep));
 
 		for (const pf of portalFiles) {
