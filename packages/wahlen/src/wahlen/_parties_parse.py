@@ -223,6 +223,8 @@ def validate_alias_rules(
     *,
     parties_by_key: Mapping[str, PartyIdentity],
     national_alias_to_key: Mapping[str, str],
+    instance_alias_to_key: Mapping[str, str] = {},
+    instance_unaligned_labels: AbstractSet[str] = frozenset(),
     allowed_instance_states: AbstractSet[str] | None,
     default_path: Path,
 ) -> dict[str, tuple[AliasRule, ...]]:
@@ -246,12 +248,39 @@ def validate_alias_rules(
                 )
         shared_grouped.setdefault(rule.label, []).append(rule)
 
+    inst_states_tuple = (
+        tuple(sorted(allowed_instance_states)) if allowed_instance_states is not None else None
+    )
+    for label, inst_key in instance_alias_to_key.items():
+        for prev in shared_grouped.get(label, ()):
+            overlap = contradicts_shared_states(prev.states, inst_states_tuple)
+            if overlap is not None:
+                st_desc = format_states_label(overlap or prev.states or inst_states_tuple)
+                raise InstanceConfigError(
+                    f"{default_path}: party alias {label!r} ({st_desc}) contradicts shared "
+                    f"alias rule ({prev.key!r} vs {inst_key!r})"
+                )
+    for label in sorted(instance_unaligned_labels):
+        for prev in shared_grouped.get(label, ()):
+            overlap = contradicts_shared_states(prev.states, inst_states_tuple)
+            if overlap is not None:
+                st_desc = format_states_label(overlap or prev.states or inst_states_tuple)
+                raise InstanceConfigError(
+                    f"{default_path}: no_party label {label!r} ({st_desc}) contradicts shared "
+                    f"alias rule mapping to {prev.key!r}"
+                )
+
     inst_grouped: dict[str, list[AliasRule]] = {}
     for rule in instance_rules:
         where = rule.source_path if rule.source_path is not None else default_path
         if rule.key not in parties_by_key:
             raise InstanceConfigError(
                 f"{where}: alias rule for {rule.label!r} references unknown party {rule.key!r}"
+            )
+        if allowed_instance_states is not None and rule.states is None:
+            raise InstanceConfigError(
+                f"{where}: instance alias rule for {rule.label!r} must declare 'states' "
+                f"for its own state(s) {sorted(allowed_instance_states)}"
             )
         if allowed_instance_states is not None and rule.states is not None:
             for st in rule.states:

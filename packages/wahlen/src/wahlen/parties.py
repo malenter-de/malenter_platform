@@ -301,16 +301,16 @@ class PartyRegistry:
             if short_norm not in candidates:
                 candidates.append(short_norm)
 
-        # Precedence: a rule naming states goes before one without states when both match.
-        for require_states in (True, False):
-            for cand in candidates:
+        # Candidate order: full printed name before short label. Within one
+        # candidate, state-scoped alias rules precede unscoped rules, which
+        # precede flat aliases and explicit party-less labels.
+        for cand in candidates:
+            for require_states in (True, False):
                 for rule in self.alias_rules_by_label.get(cand, ()):
                     if (rule.states is not None) != require_states:
                         continue
                     if rule.matches(self.election_date, state_prefix=self.state_prefix):
                         return self._resolve_state_alliance(rule.key)
-
-        for cand in candidates:
             if cand in self.alias_to_key:
                 return self._resolve_state_alliance(self.alias_to_key[cand])
             if cand in self.unaligned_labels:
@@ -412,6 +412,7 @@ def build_party_registry(
     alliances: Sequence[PartyAlliance] = (),
     alias_rules: Sequence[AliasRule] = (),
     instance_alias_rules: Sequence[AliasRule] = (),
+    instance_unaligned_labels: AbstractSet[str] = frozenset(),
     allowed_instance_states: AbstractSet[str] | None = None,
     source_path: Path | None = None,
     instance_parties_path: Path | None = None,
@@ -420,6 +421,7 @@ def build_party_registry(
     parties_by_key: dict[str, PartyIdentity] = {}
     alias_to_key: dict[str, str] = {}
     national_alias_to_key: dict[str, str] = {}
+    instance_alias_to_key: dict[str, str] = {}
     where = source_path if source_path is not None else _NATIONAL_PARTIES_PATH
 
     for is_local, group in ((False, national_parties), (True, instance_parties)):
@@ -435,7 +437,9 @@ def build_party_registry(
                         f"{where}: party alias {alias!r} maps to both {existing!r} and {identity.key!r}"
                     )
                 alias_to_key[alias] = identity.key
-                if not is_local:
+                if is_local:
+                    instance_alias_to_key[alias] = identity.key
+                else:
                     national_alias_to_key[alias] = identity.key
 
     for identity in parties_by_key.values():
@@ -494,6 +498,10 @@ def build_party_registry(
         instance_alias_rules,
         parties_by_key=parties_by_key,
         national_alias_to_key=national_alias_to_key,
+        instance_alias_to_key=instance_alias_to_key,
+        instance_unaligned_labels=frozenset(
+            _normalize_label(lbl) for lbl in instance_unaligned_labels
+        ),
         allowed_instance_states=allowed_instance_states,
         default_path=where,
     )
@@ -525,6 +533,7 @@ def load_party_registry(
     national, unaligned, alliances, rules = _parse_party_entries(nat_raw, _NATIONAL_PARTIES_PATH)
     instance_parties: list[PartyIdentity] = []
     inst_rules: list[AliasRule] = []
+    inst_unaligned: set[str] = set()
     source_path: Path | None = None
     if instance_parties_path is not None and instance_parties_path.is_file():
         instance_parties, inst_unaligned, inst_alliances, inst_rules = _parse_party_entries(
@@ -540,6 +549,7 @@ def load_party_registry(
         alliances=alliances,
         alias_rules=rules,
         instance_alias_rules=inst_rules,
+        instance_unaligned_labels=frozenset(inst_unaligned),
         allowed_instance_states=allowed_states,
         source_path=source_path,
         instance_parties_path=instance_parties_path,
