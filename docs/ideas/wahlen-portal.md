@@ -199,6 +199,11 @@ usable without script and at 320 px. What elections add:
     Schleswig-Holstein 2017 and 2022) or counts postal votes inside all
     polling districts (1996–2012), only the statewide `all` total is emitted
     and any `ballot_box` comparison is refused with the stated reason.
+    Where a municipality's official source omits postal votes
+    (`without_postal`) beside a larger area's `all`-votes total, the
+    larger area's official party or alliance share is shown beside the
+    reason so the reader still sees how the larger area voted, while no
+    percentage-point difference is calculated (`points: null`).
     Because CDU and CSU never stand in the same federal state (2025
     nationwide: CDU alone 22.6 %, CDU/CSU together 28.5 %), voters outside
     Bavaria can vote for CDU only; the `country`-level alliance rule sums

@@ -14,7 +14,7 @@ dataset = "wahlen"
 title = "Wahlen in Schleswig-Holstein – aufbewahrte Dateien und Berichtsübertragungen (GERDA, Commit 5d042a48)"
 publisher = "Statistisches Amt für Hamburg und Schleswig-Holstein"
 address = "https://github.com/awiedem/german_election_data/tree/5d042a48"
-terms = "Kept copies of older raw files of Statistisches Amt für Hamburg und Schleswig-Holstein (state 1996, 2000, 2012; county 2013) and 2024 Excel transcriptions of printed reports B VII 3/5 (county 1994, 1998, 2003) from GERDA (commit 5d042a48), used where the statistical office does not serve the originals online; per-municipality verification against printed official reports or county pages is recorded on each municipality's source entries."
+terms = "Kept copies of older raw files of Statistisches Amt für Hamburg und Schleswig-Holstein (state 1996, 2000, 2012; county 2013) and 2024 Excel transcriptions of printed reports B VII 3/5 (county 1994, 1998, 2003) from GERDA (commit 5d042a48), used where the statistical office does not serve the originals online; where a municipality's rows were checked against official printed reports or county pages, its source entries say so."
 
 [manual_check]
 month = 10

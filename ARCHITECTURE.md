@@ -216,7 +216,8 @@ Postgres + PostGIS        internal only: one schema per domain + `core`
 `published` schema       the released versions, in the same Postgres
   ├─ files                Parquet, CSV, GeoJSON, precomputed JSON, built into
   │                       the static portals at All-Inkl
-  ├─ REST + OpenAPI       reads `published`, never the internal schemas
+  ├─ REST + OpenAPI       planned (no API runs yet): reads `published`, never
+  │                       the internal schemas; for `wahlen`, serves frozen `api/`
   ├─ standards            OParl, OGC API Features, DCAT-AP.de, iCalendar
   └─ MCP server           calls the REST API
   ▼
