@@ -114,7 +114,7 @@ const rhythmCache = new WeakMap<readonly CalendarDate[], { readonly todayKey: st
 
 /**
  * The rhythm of an event in both languages, worked out once per list of its dates: it does
- * not depend on search or filters, and reading Berlin times for every date at every typed
+ * not depend on search or filters, and reading Europe/Berlin times for every date at every typed
  * letter is what a slow device feels.
  */
 function rhythmTexts(eventDates: readonly CalendarDate[], todayKey: string): RhythmTexts {

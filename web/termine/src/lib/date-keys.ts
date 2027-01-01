@@ -3,7 +3,7 @@
 
 import type { CalendarDate } from "./api/types.ts";
 
-export const BERLIN_TIME_ZONE = "Europe/Berlin";
+export const LOCAL_TIME_ZONE = "Europe/Berlin";
 
 export interface MonthCell {
 	readonly dateKey: string;
@@ -15,14 +15,14 @@ const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_KEY_RE = /^(\d{4})-(\d{2})$/;
 
 const berlinDateFmt = new Intl.DateTimeFormat("en-CA", {
-	timeZone: BERLIN_TIME_ZONE,
+	timeZone: LOCAL_TIME_ZONE,
 	year: "numeric",
 	month: "2-digit",
 	day: "2-digit",
 });
 
 const berlinTimeFmt = new Intl.DateTimeFormat("de-DE", {
-	timeZone: BERLIN_TIME_ZONE,
+	timeZone: LOCAL_TIME_ZONE,
 	hour: "2-digit",
 	minute: "2-digit",
 	hourCycle: "h23",

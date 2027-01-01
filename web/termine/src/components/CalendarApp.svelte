@@ -128,7 +128,7 @@ const referenceYear = $derived(Number.parseInt(todayKey.slice(0, 4), 10));
 const textMap = $derived(buildEventTextMap(allTexts));
 const tagMap = $derived(buildTagMap(allTags));
 
-// Precompute search haystacks, Berlin end-dates and canonical sort order once per dataset load.
+// Precompute search haystacks, Europe/Berlin end-dates and canonical sort order once per dataset load.
 const preparedIndex = $derived(prepareDateIndex(allDates, todayKey, villageLabels, allTexts, allTags));
 
 const allUpcomingDates = $derived(preparedIndex.filter((e) => e.displayDay !== null).map((e) => e.date));

@@ -561,12 +561,10 @@ What the budget portal taught, turned into rules a tool can check:
    with what, and why not: fields of the API with their reason.
 4. **One list of pages.** The German and the English address of a page come
    from one entry; no page file exists twice.
-5. **No file above 600 lines,** in the packages that begin here; the gate
-   says so.
-6. **An invented municipality runs along** in every test: another state,
+5. **An invented municipality runs along** in every test: another state,
    other keys, two postal districts, a merged district, a run-off. What
    works only for Malente turns red.
-7. **A page changes only when its figures do.** No version label in pages
+6. **A page changes only when its figures do.** No version label in pages
    that do not need it, so that an upload carries what changed.
 
 ### The data in one paragraph

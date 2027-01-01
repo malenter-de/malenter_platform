@@ -202,13 +202,15 @@ test("copy claims no completeness the page does not show", () => {
 	assert.doesNotMatch(JSON.stringify(copy.en.method.rounding.paragraphs), /No percentage share ever/);
 });
 
-test("L6: package copy names no municipality, county, state, or regional statistical office", async () => {
-	const forbidden = /\b(?:Malente|Ostholstein|Schleswig-Holstein|Statistikamt Nord|wahlen-sh\.de)\b/i;
+test("package copy names no regional statistical office or state election portal", async () => {
+	// Municipality, place, county and state names are enforced across all general code
+	// by the gate's Area Names stage in scripts/project_checks.py.
+	const forbidden = /\b(?:Statistikamt Nord|wahlen-sh\.de)\b/i;
 	const entries = (await readdir(copyDir)).filter((f) => f.endsWith(".ts")).sort();
 	assert.ok(entries.length >= 6);
 	for (const file of entries) {
 		const raw = await readFile(path.join(copyDir, file), "utf8");
 		const match = raw.match(forbidden);
-		assert.equal(match, null, `src/copy/${file}: forbidden instance/regional name "${match?.[0]}"`);
+		assert.equal(match, null, `src/copy/${file}: forbidden regional publisher name "${match?.[0]}"`);
 	}
 });

@@ -5,11 +5,11 @@ import { localeInfo } from "../shared/locales.ts";
 import type { CalendarDate, Change, EventText, Feed, Source, Tag } from "./api/types.ts";
 import {
 	addDaysToDateKey,
-	BERLIN_TIME_ZONE,
 	getBerlinDateKey,
 	getBerlinTimeHHMM,
 	getEffectiveEndOn,
 	isMultiDayDate,
+	LOCAL_TIME_ZONE,
 	safeHttpUrl,
 } from "./calendar-logic.ts";
 
@@ -309,11 +309,11 @@ export function buildEventJsonLd(
 export function getWeekdayHeaders(locale: Locale): { short: string; full: string }[] {
 	// 2026-05-11 is a Monday.
 	const shortFmt = new Intl.DateTimeFormat(localeInfo[locale].intlLocale, {
-		timeZone: BERLIN_TIME_ZONE,
+		timeZone: LOCAL_TIME_ZONE,
 		weekday: "short",
 	});
 	const longFmt = new Intl.DateTimeFormat(localeInfo[locale].intlLocale, {
-		timeZone: BERLIN_TIME_ZONE,
+		timeZone: LOCAL_TIME_ZONE,
 		weekday: "long",
 	});
 	const out: { short: string; full: string }[] = [];

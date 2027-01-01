@@ -1,8 +1,10 @@
-"""Guard test (Req. 14): no package code names a municipality, state, year, or party.
+"""Guard test: no package code names a country, year, 12-digit ARS, or party.
 
-All reference areas, federal states, parties, alliances and official totals
-live in ``packages/wahlen/src/wahlen/data/*.toml`` (or an instance directory),
-never in Python source code.
+Municipality, place, county and state names are enforced across all general code
+by the gate's ``Area Names`` stage in ``scripts/project_checks.py``. This test
+keeps the elections-specific guards that the gate does not cover: country names,
+hardcoded years, 12-digit ARS keys, and party/alliance names from
+``national_parties.toml``.
 """
 
 from __future__ import annotations
@@ -32,16 +34,6 @@ ELECTION_FILES_TOTALS = (
     REPO_ROOT / "packages" / "election_files" / "src" / "election_files" / "wahlen_sh_totals.py",
 )
 
-_MUNICIPALITIES = (
-    "malente",
-    "timmdorf",
-    "eutin",
-    "plön",
-    "ostholstein",
-    "lübeck",
-    "kiel",
-    "münchen",
-)
 # Party abbreviations that collide with ordinary English/German words,
 # file extensions or single-letter SQL table aliases in source code.
 _NATURAL_WORD_COLLISIONS = frozenset(
@@ -57,15 +49,12 @@ _ALLOWED_LICENCE_SUBSTRINGS = ("Datenlizenz Deutschland",)
 
 
 def _load_registry_names() -> set[str]:
-    names: set[str] = set(_MUNICIPALITIES)
+    names: set[str] = set()
     ref_raw = tomllib.loads((WAHLEN_SRC / "data" / "reference_areas.toml").read_text("utf-8"))
     country_name = ref_raw.get("country", {}).get("name", {})
     for lang in ("de", "en"):
         if isinstance(country_name.get(lang), str):
             names.add(country_name[lang].casefold())
-    for st in ref_raw.get("states", ()):
-        names.add(st["name"]["de"].casefold())
-        names.add(st["name"]["en"].casefold())
 
     parties_raw = tomllib.loads((WAHLEN_SRC / "data" / "national_parties.toml").read_text("utf-8"))
     for section in ("parties", "alliances"):
