@@ -11,6 +11,7 @@ import {
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXTRA_SLOW = /scripts\/preview\.mjs/;
 
+/** Whether a test file holds time limits for the page itself (`perf-*.test.mjs`). */
 export function isMeasurement(file) {
 	return path.basename(file).startsWith("perf-");
 }

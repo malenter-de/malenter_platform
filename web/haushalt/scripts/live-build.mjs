@@ -188,11 +188,18 @@ export function parseLatestRewritesFromHtaccess(htaccess) {
 	return rules;
 }
 
+/**
+ * Normalize a decoded URL pathname the way Apache merges consecutive slashes
+ * before matching per-directory `RewriteRule` patterns.
+ */
 function collapseApacheSlashes(pathname) {
 	return pathname.replace(/\/{2,}/g, "/");
 }
 
-/** Resolve a request pathname against parsed `/daten/.../aktuell/` internal rewrite rules. */
+/**
+ * Resolve a request pathname against parsed `/daten/.../aktuell/` internal rewrite rules.
+ * Returns the rewritten target pathname (without redirect) or `null` when no rule matches.
+ */
 export function resolveLatestRewrite(pathname, rules) {
 	const normalized = collapseApacheSlashes(pathname);
 	for (const rule of rules) {
@@ -203,7 +210,12 @@ export function resolveLatestRewrite(pathname, rules) {
 	return null;
 }
 
-/** Evaluate a single Apache `<If "...">` expression composed of `&&`-joined regex and reqenv clauses. */
+/**
+ * Evaluate a single Apache `<If "...">` expression composed of `&&`-joined
+ * `%{REQUEST_URI}` / `%{THE_REQUEST}` regex clauses (`=~` or `!~`, `m#...#`)
+ * and `reqenv('NAME') == 'VAL'` / `!=` clauses.
+ * Throws on unsupported syntax so broken rules never silently match or pass.
+ */
 export function evaluateApacheIfExpression(expr, { requestUri, theRequest, env = {} }) {
 	const parts = expr.split(/\s*&&\s*/);
 	return parts.every((part) => {
@@ -234,6 +246,10 @@ function parseErrorDocuments(htaccess) {
 	return map;
 }
 
+/**
+ * Derive Apache `REDIRECT_<var>` environment variables produced by matching
+ * `[E=name:val,L]` per-directory internal rewrites on `requestTarget`.
+ */
 function deriveRewriteEnv(htaccess, requestTarget) {
 	const env = {};
 	const rawPath = requestTarget.split("?")[0] || "/";
@@ -247,6 +263,7 @@ function deriveRewriteEnv(htaccess, requestTarget) {
 	for (const rule of parseLatestRewritesFromHtaccess(htaccess)) {
 		if (normalized.startsWith(rule.prefix) && normalized.length > rule.prefix.length) {
 			if (rule.envName) {
+				// Per-directory internal redirect in Apache prefixes rewrite E= variables with REDIRECT_.
 				env[`REDIRECT_${rule.envName}`] = rule.envValue ?? "";
 			}
 			break;
@@ -255,7 +272,20 @@ function deriveRewriteEnv(htaccess, requestTarget) {
 	return env;
 }
 
-/** Evaluate `<IfModule mod_headers.c>` blocks in a generated `.htaccess` file. */
+/**
+ * Evaluate `<IfModule mod_headers.c>` blocks in a generated `.htaccess` file
+ * following Apache's section-merging rules and return the resulting lowercased
+ * HTTP response headers for a given request.
+ *
+ * Models Apache's per-directory rewrite and `mod_headers` behaviour:
+ * - `%{REQUEST_URI}` is the post-rewrite internal URI (`requestUri`).
+ * - `%{THE_REQUEST}` is the original HTTP request line (`"${method} ${requestTarget} HTTP/1.1"`).
+ * - `reqenv('REDIRECT_<var>')` reads variables set by `[E=<var>:<val>,L]` internal rewrites.
+ * - Apache merges top-level directives, then `<FilesMatch>` blocks (file order), then `<If>` blocks (file order).
+ * - `Header set` (onsuccess) applies on 2xx responses and on local `ErrorDocument` internal subrequests
+ *   (e.g. `ErrorDocument 404 /404.html`); `Header always set` applies on all statuses.
+ * - Later matching rules overwrite earlier ones for the same header name.
+ */
 export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarget, requestUri, status = 200, env }) {
 	const headers = {};
 	const theRequest = `${method} ${requestTarget} HTTP/1.1`;
@@ -338,6 +368,7 @@ export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarge
 	return headers;
 }
 
+/** Validate a release label before interpolating it into Apache rewrite rules. */
 function assertReleaseLabel(label, dataset) {
 	if (!RELEASE_LABEL_RE.test(label)) {
 		throw new Error(`live-build: invalid ${dataset} release label "${label}".`);

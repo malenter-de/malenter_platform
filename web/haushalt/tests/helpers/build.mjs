@@ -292,6 +292,7 @@ function readReadyEntry(entryRoot) {
 	return null;
 }
 
+/** Whether the lock's owner is gone. An owner file half written counts by its age, not as abandoned. */
 function isLockStale(lockDir) {
 	const ownerPath = path.join(lockDir, "owner.json");
 	try {
@@ -306,12 +307,18 @@ function isLockStale(lockDir) {
 	}
 }
 
+/**
+ * Remove a lock whose owner is gone. Only the holder of the sweep guard may do
+ * so, and it judges the lock again: of two processes that saw the same stale
+ * lock, the later one would otherwise remove the lock the first has just taken.
+ */
 function trySweepStaleLock(lockDir) {
 	if (!isLockStale(lockDir)) return;
 	const guard = `${lockDir}.sweep`;
 	try {
 		mkdirSync(guard);
 	} catch {
+		// Another process sweeps; a guard this old was left by one that crashed.
 		try {
 			if (Date.now() - statSync(guard).mtimeMs > LOCK_NO_OWNER_STALE_MS) {
 				rmSync(guard, { recursive: true, force: true });
@@ -340,6 +347,7 @@ function sweepDeadStagingDirs(cacheDir, key) {
 	} catch {}
 }
 
+/** Mark an entry as used now, so that the sweep keeps it. */
 function touchEntry(entryRoot) {
 	const now = new Date();
 	try {
@@ -347,6 +355,10 @@ function touchEntry(entryRoot) {
 	} catch {}
 }
 
+/**
+ * Delete entries unused for ENTRY_UNUSED_MS. Every source edit changes every
+ * key, so without this the cache grows by a gigabyte per edited run.
+ */
 function sweepUnusedEntries(cacheDir) {
 	const oldest = Date.now() - ENTRY_UNUSED_MS;
 	for (const name of readdirSync(cacheDir)) {
@@ -403,6 +415,10 @@ function normalizeBuildEnv(apiDir, extraEnv = {}) {
 	return env;
 }
 
+/**
+ * Compute the content-addressed SHA-256 build key for a given API dir, extra
+ * build env, and source tree.
+ */
 export function computeBuildCacheKey(
 	apiDir,
 	extraEnv = {},
@@ -419,6 +435,7 @@ export function computeBuildCacheKey(
 		if (val === undefined) continue;
 		if (DIR_ENV_KEYS.includes(key)) {
 			hashFileOrDir(hash, val, `${key}:dir`);
+			// Sibling manifest.json (and topics.toml / instance.toml beside HAUSHALT_API_DIR) are read by src/lib/api/*.ts.
 			const siblings = SIBLING_FILES_BY_DIR_KEY[key] ?? ["manifest.json"];
 			for (const sibling of siblings) {
 				hashFileOrDir(hash, path.join(path.dirname(val), sibling), `${key}:sibling-${sibling}`);
@@ -430,6 +447,7 @@ export function computeBuildCacheKey(
 		}
 	}
 
+	// Include any non-standard extra env keys explicitly passed by the caller.
 	for (const key of Object.keys(extraEnv).sort()) {
 		if (CONTROLLED_ENV_KEYS.includes(key)) continue;
 		const val = extraEnv[key];
@@ -457,11 +475,18 @@ function defaultBuildRunner(rawEnv, outDir) {
 	}
 }
 
+/** Run an uncached Astro build directly (for expected-failure tests). */
 export function runAstroBuildRaw(apiDir, outDir, extraEnv = {}) {
 	const env = normalizeBuildEnv(apiDir, extraEnv);
 	return defaultBuildRunner(env, outDir);
 }
 
+/**
+ * Build the Astro site for `(apiDir, extraEnv)` or return the shared cached
+ * `distDir` when an identical build already exists.
+ *
+ * Callers must treat the returned `distDir` as read-only and must not delete it.
+ */
 export function buildSiteCached(
 	apiDir,
 	extraEnv = {},
@@ -476,6 +501,7 @@ export function buildSiteCached(
 	const key = computeBuildCacheKey(apiDir, extraEnv, { sourcePaths });
 	const entryRoot = path.join(resolvedCacheDir, key);
 
+	// Fast path: already published and valid.
 	const existing = readReadyEntry(entryRoot);
 	if (existing) {
 		touchEntry(entryRoot);
@@ -522,6 +548,7 @@ export function buildSiteCached(
 	const stagingDist = path.join(stagingDir, "dist");
 
 	try {
+		// Re-check after acquiring lock in case the previous holder just published.
 		const hitAfterLock = readReadyEntry(entryRoot);
 		if (hitAfterLock) {
 			recordBuildEvent("hit", key);
@@ -565,6 +592,7 @@ export function buildSiteCached(
 		try {
 			renameSync(stagingDir, entryRoot);
 		} catch (err) {
+			// If another process raced and published first, reuse the valid published entry.
 			const raced = readReadyEntry(entryRoot);
 			rmSync(stagingDir, { recursive: true, force: true });
 			if (raced) {
@@ -588,6 +616,11 @@ export function buildSiteCached(
 	}
 }
 
+/**
+ * Populate `outDir` from the shared build cache (building once on miss and
+ * copying into `outDir` via reflink copy-on-write so callers can freely mutate
+ * or delete `outDir` without affecting other tests).
+ */
 export function buildSiteToOutDir(apiDir, outDir, extraEnv = {}, options = {}) {
 	if (apiDir === undefined || apiDir === null) {
 		return runAstroBuildRaw(apiDir, outDir, extraEnv);
