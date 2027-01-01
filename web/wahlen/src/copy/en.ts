@@ -338,7 +338,7 @@ export function buildEn(words: InstanceWords): Copy {
 			colSeats: "Seats",
 			colDirectSeats: "Direct seats",
 			methodBallotBoxNote: `Postal votes were counted in separate postal districts instead of inside each polling district. Each place therefore shows its polling-station result alongside the ${muni.singular}'s polling-station yardstick – never against the ${muni.singular} total including post.`,
-			methodBallotBoxNoYardstickNote: `Postal votes were counted in separate postal districts instead of inside each polling district. Each place therefore shows its polling-station result; a ${muni.singular}-wide polling-station yardstick is not available for this vote.`,
+			methodBallotBoxNoYardstickNote: `Postal votes were counted in separate postal districts instead of inside each polling district. Each place therefore shows its polling-station result; no ${muni.singular}-wide polling-station yardstick is available for this vote.`,
 			methodAllNote: `Postal votes were counted inside the polling districts. Each place therefore stands alongside the ${muni.singular} total.`,
 			methodUnknownPlacesNote: `The official source does not state whether postal votes are included in the polling districts. Each place stands alongside the ${muni.singular} total from the same source.`,
 			methodMixedPlacesNote:
@@ -549,7 +549,7 @@ export function buildEn(words: InstanceWords): Copy {
 				county: "County",
 				state: "State",
 			},
-			areaNotMunicipalityNote: `Figures for {area} ({level}) – not a ${adj} result for {municipality}.`,
+			areaNotMunicipalityNote: `Figures for {area} ({level}) – not the ${adj} result for {municipality}.`,
 			ballotOptionsHeading: "Options on the ballot",
 			unknownFallback: "No official result is recorded for this vote in this release.",
 			turnoutLine: "Turnout: {percent} ({voters} of {entitled} eligible voters)",

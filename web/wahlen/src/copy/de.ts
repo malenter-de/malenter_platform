@@ -356,7 +356,7 @@ export function buildDe(words: InstanceWords) {
 				"Für diese Wahl liegen amtliche Ergebnisse nach Wahlbezirken vor; eine Zuordnung der Wahlbezirke zu den Orten ist in dieser Veröffentlichung nicht möglich.",
 			methodUnresolvedWithoutPostalNote:
 				"Für diese Wahl liegen amtliche Ergebnisse nach Wahlbezirken ohne Briefwahlstimmen vor; eine Zuordnung zu den Orten ist in dieser Veröffentlichung nicht möglich, und neben einem Ergebnis mit Briefwahl steht nur dessen Anteil, kein Unterschied.",
-			methodSeatsOnlyNote: `Für diese Wahl liegt in dieser Veröffentlichung nur die amtliche Sitzverteilung vor – keine Stimmenzahlen nach ${muni.singular}, Wahlbezirken oder Orten.`,
+			methodSeatsOnlyNote: `Für diese Wahl liegt in dieser Veröffentlichung nur die amtliche Sitzverteilung vor – keine Stimmenzahlen für ${muni.defAcc}, Wahlbezirke oder Orte.`,
 			methodNoFiguresNote: "Für diese Wahl liegen in dieser Veröffentlichung keine amtlichen Ergebniszahlen vor.",
 			methodWithoutPostalNote:
 				"Die amtliche Quelle dieser Wahl enthält keine Briefwahlstimmen. Neben einem Ergebnis mit Briefwahl steht daher nur dessen Anteil, kein Unterschied.",
@@ -480,7 +480,7 @@ export function buildDe(words: InstanceWords) {
 			stripRowMeta: "{total} Sitze, Mehrheit ab {majority}",
 			olderCouncilsFold: `Weitere frühere ${council.plural} ({count})`,
 			membersHeading: member.plural,
-			membersDefaultNote: `Ohne Angabe: ${member.singular} seit der Wahl am {date}. Der Name führt zur amtlichen Seite auf {host}.`,
+			membersDefaultNote: `Ohne Angabe: seit der Wahl am {date} ${council.inDat}. Der Name führt zur amtlichen Seite auf {host}.`,
 			membersContactNote: `Soweit vorhanden, verlinkt der Name auf die jeweilige ${deMemberPagePhrase(w.member)} auf {host}; dort stehen auch die Kontaktdaten.`,
 			memberSincePrefix: "seit {date}",
 			memberReplacedPrefix: "nachgerückt am {date}",

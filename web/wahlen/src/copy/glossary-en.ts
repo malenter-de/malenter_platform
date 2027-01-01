@@ -131,7 +131,7 @@ export function buildGlossaryEn(words: InstanceWords): GlossaryCopy {
 				id: "waehlergruppe",
 				term: "Voter group",
 				germanTerm: "Wählergruppe",
-				definition: `A local association of residents that stands in a ${adj} election without being a political party.`,
+				definition: `A local association of residents that stands in ${adj} elections without being a political party.`,
 			},
 			{
 				id: "direktmandat",

@@ -6,7 +6,6 @@ import { germanForms, type InstanceWords } from "../lib/words.ts";
 export function buildDataDe(words: InstanceWords["de"]) {
 	const muni = germanForms(words.municipality);
 	const council = germanForms(words.council);
-	const member = words.member;
 	const part = germanForms(words.part);
 	return {
 		heading: "Daten und Quellen",
@@ -64,7 +63,7 @@ export function buildDataDe(words: InstanceWords["de"]) {
 			"direct_vote_rules.csv":
 				"Verfahrensschritte und Rechtsgrundlagen für Bürger- und Volksentscheide mit amtlichen Quellen.",
 			"council_earlier.csv": `Sitzverteilungen früherer ${council.plural} aus früheren Wahlen und geprüften Bekanntmachungen.`,
-			"council_changes.csv": `Sitzwechsel ${council.inCurrentDat} seit dem Wahltag ohne Namen früherer ${member.plural}.`,
+			"council_changes.csv": `Sitzwechsel ${council.inCurrentDat} seit dem Wahltag ohne Namen ausgeschiedener Personen.`,
 			"council_elsewhere.csv": "Amtliche Links zu den Sitzverteilungen auf Kreis-, Landes-, Bundes- und Europaebene.",
 			"election_notes.csv": "Redaktionelle und methodische Hinweise zu einzelnen Wahlen auf Deutsch und Englisch.",
 			"datapackage.json":
@@ -103,7 +102,7 @@ export function buildDataDe(words: InstanceWords["de"]) {
 		workedFieldsNote: `Die JSON-Antwort enthält die Eckdaten der Wahl (Feld „election“), das Gesamtergebnis („result“), die ${part.plural} („places“), die einzelnen Wahl- und Briefwahlbezirke („units“), die automatischen Prüfungen („checks“), redaktionelle Hinweise („notes“) und die amtlichen Quellen („sources“).`,
 		apiEndpointsHeading: "Diese JSON-Adressen gibt es – je Art ein Beispiel",
 		apiEndpoints: {
-			areas: `Alle ${muni.plural}, für die diese Veröffentlichung Ergebnisse enthält.`,
+			areas: "Alle Gebiete, für die diese Veröffentlichung Ergebnisse enthält.",
 			catalogue: `Alle Wahlen ${muni.thisGen} (neueste zuerst), Parteien und bekannte Lücken.`,
 			election: "Vollständiges Ergebnis einer Wahl – Beispiel: {title}.",
 			places: `Alle ${part.plural} ${muni.defGen} und welche Wahlbezirke wann zu ihnen gehörten.`,
