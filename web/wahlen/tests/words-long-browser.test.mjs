@@ -196,3 +196,45 @@ test("long word Stadtverordnetenversammlung stays on the page at 320 px and at 2
 		await checkOverflow(`${route} open drawer & details (320px @ 200%)`);
 	}
 });
+
+test("L2: party rows stay stacked at 700 px and switch to 4-column grid at 704 px (100% text)", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+
+	for (const route of ["/", "/wahl/bundestagswahl-2025/", "/en/election/bundestagswahl-2025/"]) {
+		await browser.setViewport(700, 900);
+		await browser.goto(`${server.origin}${route}`);
+		await injectNoHyphensAndScale(100);
+		const at700 = await browser.eval(`(() => {
+			const head = document.querySelector(".pr-has-cmp .pr-head");
+			const res = document.querySelector(".pr-res");
+			return {
+				display: head ? getComputedStyle(head).display : null,
+				resWidth: res ? res.getBoundingClientRect().width : null,
+			};
+		})()`);
+		assert.equal(
+			at700.display,
+			"none",
+			`${route} @ 700px (pr-res width ${at700.resWidth}px): expected stacked rows (pr-head display: none), got "${at700.display}"`,
+		);
+
+		await browser.setViewport(704, 900);
+		await injectNoHyphensAndScale(100);
+		const at704 = await browser.eval(`(() => {
+			const head = document.querySelector(".pr-has-cmp .pr-head");
+			const res = document.querySelector(".pr-res");
+			return {
+				display: head ? getComputedStyle(head).display : null,
+				resWidth: res ? res.getBoundingClientRect().width : null,
+			};
+		})()`);
+		assert.equal(
+			at704.display,
+			"grid",
+			`${route} @ 704px (pr-res width ${at704.resWidth}px): expected 4-column grid (pr-head display: grid), got "${at704.display}"`,
+		);
+	}
+});
