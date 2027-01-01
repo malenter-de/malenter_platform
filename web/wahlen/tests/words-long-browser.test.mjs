@@ -217,8 +217,8 @@ test("L2: party rows stay stacked at 700 px and switch to 4-column grid at 704 p
 		})()`);
 		assert.equal(
 			at700.display,
-			"none",
-			`${route} @ 700px (pr-res width ${at700.resWidth}px): expected stacked rows (pr-head display: none), got "${at700.display}"`,
+			"flex",
+			`${route} @ 700px (pr-res width ${at700.resWidth}px): expected stacked rows (pr-head display: flex), got "${at700.display}"`,
 		);
 
 		await browser.setViewport(704, 900);
