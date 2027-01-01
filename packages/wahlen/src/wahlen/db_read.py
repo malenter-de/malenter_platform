@@ -18,6 +18,7 @@ import psycopg
 from election_files import ElectionKind
 from malenter.areas import find_area
 from malenter.freeze import format_iso_utc
+from malenter.instance import AreaConfig, ars_on_date
 from wahlen._db_read_load import read_load_as_election_input, read_single_load
 from wahlen._db_read_ref import read_references_for_election
 from wahlen._freeze_refs import merge_election_references, source_filename_label
@@ -72,6 +73,7 @@ def read_election_inputs_from_db(
     connection: psycopg.Connection[Any],
     *,
     ars: str,
+    area: AreaConfig | None = None,
     election_slugs: Sequence[str] | None = None,
     source_order: Mapping[str, Sequence[str]] | None = None,
     source_filenames: Mapping[str, str] | None = None,
@@ -79,8 +81,8 @@ def read_election_inputs_from_db(
 ) -> tuple[ElectionInput, ...]:
     """Read every current primary election (with current second sources) for ``ars``."""
     with connection.cursor() as cur:
-        area = find_area(cur, key_scheme="ars", key=ars)
-        if area is None:
+        area_row = find_area(cur, key_scheme="ars", key=ars)
+        if area_row is None:
             return ()
 
         effective_slugs: tuple[str, ...] | None = (
@@ -105,7 +107,7 @@ def read_election_inputs_from_db(
                 WHERE area_id = %s AND slug = ANY(%s)
                 ORDER BY election_date ASC, round ASC, slug ASC
                 """,
-                (area.id, list(effective_slugs)),
+                (area_row.id, list(effective_slugs)),
             ).fetchall()
         else:
             elec_rows = cur.execute(
@@ -116,7 +118,7 @@ def read_election_inputs_from_db(
                 WHERE area_id = %s
                 ORDER BY election_date ASC, round ASC, slug ASC
                 """,
-                (area.id,),
+                (area_row.id,),
             ).fetchall()
 
         results: list[ElectionInput] = []
@@ -203,12 +205,13 @@ def read_election_inputs_from_db(
             ) -> tuple[tuple[Any, ...], str | None]:
                 if err is not None:
                     return (), err
+                ref_ars = ars_on_date(area, _el_date) if area is not None else ars
                 raw_refs = read_references_for_election(
                     cur,
                     election_kind=_kind,
                     election_date=_el_date,
                     round_no=_round_no,
-                    ars=ars,
+                    ars=ref_ars,
                     source_sha256=meta.sha256,
                 )
                 declared_filename = (
@@ -298,6 +301,7 @@ def freeze_from_db(
     inputs = read_election_inputs_from_db(
         connection,
         ars=cfg.area.ars,
+        area=cfg.area,
         source_order=declared_order,
         source_filenames=declared_filenames,
         source_notes=declared_notes,

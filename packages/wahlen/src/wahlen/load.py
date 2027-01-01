@@ -16,6 +16,7 @@ from typing import Any
 
 import psycopg
 
+from malenter.instance import ars_on_date
 from malenter.load import (
     LoadError,
     ensure_area,
@@ -140,7 +141,8 @@ def load_election_input(
         document_id = ensure_document(cur, **doc_kwargs, validate_sha256=True)
 
         # Compute option party mapping & coverage before creating/updating election.
-        state_prefix = cfg.area.ars.strip()[:2] or None
+        election_ars = ars_on_date(cfg.area, election_input.election_date)
+        state_prefix = election_ars.strip()[:2] or None
         try:
             active_by_contest = active_positions_map(election_input)
             scoped_parties = cfg.parties.for_election(
@@ -217,7 +219,7 @@ def load_election_input(
                     election_kind=election_input.kind,
                     election_date=election_input.election_date,
                     round_no=election_input.round,
-                    ars=cfg.area.ars,
+                    ars=election_ars,
                     source_sha256=sha256,
                 )
                 same_payload = len(stored_refs) == len(election_input.references) and all(

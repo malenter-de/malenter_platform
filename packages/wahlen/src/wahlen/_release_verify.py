@@ -7,7 +7,7 @@ from datetime import date
 from typing import Any
 
 from election_files import ElectionKind
-from malenter.instance import InstanceConfigError
+from malenter.instance import InstanceConfigError, ars_on_date
 from malenter.release import ReleaseError
 from wahlen._load_db import _place_comparability_for, accepted_reason_for
 from wahlen._release_rows import utc_date
@@ -390,8 +390,8 @@ def verify_loaded_matches_instance(
             None if row[16] is None else str(row[16]),
         )
 
-    state_prefix = cfg.area.ars.strip()[:2] or None
     for inp in inputs:
+        state_prefix = ars_on_date(cfg.area, inp.election_date).strip()[:2] or None
         active_for_inp = active_by_slug.get(inp.slug)
         try:
             mapped = cfg.parties.for_election(

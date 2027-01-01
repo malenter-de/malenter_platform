@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from election_files import ElectionKind
+from wahlen import model as _wahlen_model
 from wahlen.aggregate import active_positions_map
 from wahlen.checks_reasons import reason_accepted_failure
 from wahlen.checks_reference import (
@@ -457,6 +458,8 @@ def run_election_checks(
     accepted_checks: Sequence[AcceptedCheck] = (),
     official_totals: Mapping[tuple[str, ElectionKind, int], OfficialExpectedTotal] | None = None,
     state_prefix: str | None = None,
+    area_key_tried: str | None = None,
+    filename: str | None = None,
 ) -> tuple[CheckResult, ...]:
     """Run every applicable check on ``election`` and enforce acceptance rules.
 
@@ -469,6 +472,7 @@ def run_election_checks(
     that could not be compared are emitted with ``passed=None`` and
     ``status='not_compared'``.
     """
+    _wahlen_model.raise_if_election_key_not_found(election, key=area_key_tried, filename=filename)
     anomalies = inspect_anomalies(election.notes, election.units)
     eff_state = state_prefix if state_prefix is not None else _derive_state_prefix(election)
     scoped_registry = party_registry.for_election(

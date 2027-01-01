@@ -28,6 +28,7 @@ from malenter.freeze import (
     resolve_default_spec,
     write_frozen_answers,
 )
+from malenter.instance import ars_on_date
 from malenter.intake import IntakeError, IntakeException
 from malenter.load import sha256_file
 from malenter.sandbox import SandboxError
@@ -38,6 +39,7 @@ from wahlen._freeze_refs import (
     merge_election_references,
     read_reference_source_input,
     read_reference_totals_for_source,
+    source_filename_label,
 )
 from wahlen._freeze_refs import (
     wrap_declared_source_error as _wrap_declared_source_error,
@@ -68,7 +70,12 @@ from wahlen.instance import (
     ElectionSourceDecl,
     load_elections_instance,
 )
-from wahlen.model import ElectionInput, ReleaseMeta, reading_to_election_input
+from wahlen.model import (
+    ElectionInput,
+    ReleaseMeta,
+    raise_if_key_not_found,
+    reading_to_election_input,
+)
 from wahlen.parties import PartyRegistry
 from wahlen.reader import (
     read_election_file_sandboxed,
@@ -274,6 +281,16 @@ def read_verified_election_source(
             raise
         raise wrapped from exc
 
+    raise_if_key_not_found(
+        reading.notes,
+        election=decl.slug,
+        election_date=decl.election_date,
+        key=ars,
+        filename=source_filename_label(source_decl),
+        source_id=sid,
+        format_name=spec.name,
+    )
+
     references, reference_error = read_reference_totals_for_source(
         decl,
         source_decl,
@@ -356,7 +373,7 @@ def load_election_inputs_from_archive(
             decl,
             source_decl,
             archive_dir=archive_dir,
-            ars=cfg.area.ars,
+            ars=ars_on_date(cfg.area, decl.election_date),
             area_name=cfg.area.name,
             instance_root=cfg.root,
             intake_exceptions=cfg.intake_exceptions,

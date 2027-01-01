@@ -7,6 +7,7 @@ from typing import Any
 
 import psycopg
 
+from malenter.instance import ars_on_date
 from malenter.load import LoadError
 from wahlen._db_read_ref import read_references_for_election
 from wahlen._freeze_refs import merge_election_references, source_filename_label
@@ -25,13 +26,16 @@ def run_checked(
     cfg: ElectionsInstanceConfig,
 ) -> tuple[CheckResult, ...]:
     """Run every check on ``election_input`` and translate check failures into ``LoadError``."""
+    election_ars = ars_on_date(cfg.area, election_input.election_date)
     try:
         return run_election_checks(
             election_input,
             places_config=cfg.places,
             party_registry=cfg.parties,
             accepted_checks=cfg.accepted_checks,
-            state_prefix=cfg.area.ars.strip()[:2] or None,
+            state_prefix=election_ars.strip()[:2] or None,
+            area_key_tried=election_ars,
+            filename=filename,
         )
     except (CheckFailureError, PlaceAssignmentError, PartyMappingError) as exc:
         raise LoadError(f"{filename}: {exc}") from exc
@@ -53,7 +57,7 @@ def _stored_refs_for_load(
         election_kind=election_input.kind,
         election_date=election_input.election_date,
         round_no=election_input.round,
-        ars=cfg.area.ars,
+        ars=ars_on_date(cfg.area, election_input.election_date),
         source_sha256=source_sha256,
     )
     decl_fn = next(

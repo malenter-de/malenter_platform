@@ -267,6 +267,7 @@ def _build_release_spec(
         inputs = read_election_inputs_from_db(
             cur.connection,
             ars=ars,
+            area=cfg.area,
             source_order=pre_state.declared_order,
             source_filenames=declared_filenames,
             source_notes=pre_state.source_notes,

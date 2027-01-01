@@ -6,9 +6,10 @@ plain frozen dataclasses so loaders and release pipelines share the exact same s
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from election_files import (
     ContestKind,
@@ -18,6 +19,7 @@ from election_files import (
     ResultStatus,
     UnitKind,
 )
+from malenter.load import LoadError
 
 if TYPE_CHECKING:
     from wahlen.references import ReferenceTotalInput
@@ -298,6 +300,102 @@ class ElectionInput:
     references: tuple[ReferenceTotalInput, ...] = ()
     official_reference_checks: tuple[ReferenceTotalInput, ...] = ()
     reference_error: str | None = None
+
+
+class AreaKeyNotFoundError(LoadError):
+    """Raised when an election file holds no rows for the key valid on election day."""
+
+    def __init__(
+        self,
+        *,
+        election: str,
+        election_date: date,
+        key: str | None = None,
+        filename: str | None = None,
+        source_id: str | None = None,
+        format_name: str | None = None,
+        reader_message: str | None = None,
+    ) -> None:
+        self.election = election
+        self.election_date = election_date
+        self.key = key
+        self.filename = filename
+        self.source_id = source_id
+        self.format_name = format_name
+        prefix_parts: list[str] = []
+        if source_id is not None:
+            prefix_parts.append(f"Source {source_id!r}")
+        if format_name is not None:
+            prefix_parts.append(f"format {format_name!r}")
+        if filename is not None:
+            prefix_parts.append(f"file {filename!r}")
+        prefix = f"{', '.join(prefix_parts)}: " if prefix_parts else ""
+        if key is not None and filename is None and reader_message:
+            detail = (
+                reader_message
+                if key in reader_message
+                else f"official key {key!r} ({reader_message})"
+            )
+        elif key is not None:
+            detail = f"official key {key!r} matched no rows"
+        elif reader_message:
+            detail = reader_message
+        else:
+            detail = "official key matched no rows"
+        msg = (
+            f"{prefix}{detail} for election {election!r} on {election_date.isoformat()}. "
+            "If the municipality carried another regional key on that date, declare it "
+            "under [[area.former_keys]] in instance.toml."
+        )
+        super().__init__(msg)
+
+
+def raise_if_key_not_found(
+    notes: Sequence[Any],
+    *,
+    election: str,
+    election_date: date,
+    key: str | None = None,
+    filename: str | None = None,
+    source_id: str | None = None,
+    format_name: str | None = None,
+) -> None:
+    """Raise :class:`AreaKeyNotFoundError` when ``notes`` carries ``key_not_found``."""
+    for note in notes:
+        if str(note.code).strip() == "key_not_found":
+            raise AreaKeyNotFoundError(
+                election=election,
+                election_date=election_date,
+                key=key,
+                filename=filename,
+                source_id=source_id,
+                format_name=format_name,
+                reader_message=str(note.message),
+            )
+
+
+def raise_if_election_key_not_found(
+    election: ElectionInput,
+    *,
+    key: str | None = None,
+    filename: str | None = None,
+) -> None:
+    """Raise :class:`AreaKeyNotFoundError` if ``election`` or a second source has ``key_not_found``."""
+    raise_if_key_not_found(
+        election.notes,
+        election=election.slug,
+        election_date=election.election_date,
+        key=key,
+        filename=filename,
+    )
+    for sec in election.second_sources:
+        raise_if_key_not_found(
+            sec.notes,
+            election=election.slug,
+            election_date=election.election_date,
+            key=key,
+            source_id=sec.sources[0].id if sec.sources else None,
+        )
 
 
 from wahlen._model_convert import (  # noqa: E402

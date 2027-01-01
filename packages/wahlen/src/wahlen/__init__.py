@@ -64,7 +64,7 @@ from wahlen.load import (
     load_election_files,
     load_election_input,
 )
-from wahlen.model import SeatGroupRow, SeatsRow, compute_majority
+from wahlen.model import AreaKeyNotFoundError, SeatGroupRow, SeatsRow, compute_majority
 from wahlen.parties import (
     PartyAlliance,
     PartyIdentity,
@@ -136,6 +136,7 @@ __all__ = [
     "DEFAULT_SPEC_PATH",
     "ONE_VOTE_MATTERS_VALID_LIMIT",
     "AcceptedCheck",
+    "AreaKeyNotFoundError",
     "CheckFailureError",
     "CheckResult",
     "ComingConfig",

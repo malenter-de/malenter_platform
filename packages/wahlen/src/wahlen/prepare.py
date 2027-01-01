@@ -12,7 +12,7 @@ from typing import Literal
 
 from election_files import ElectionKind, ResultStatus
 from malenter.freeze import ProblemError
-from malenter.instance import AreaConfig
+from malenter.instance import AreaConfig, ars_on_date
 from wahlen.aggregate import (
     AggContest,
     AggOption,
@@ -295,9 +295,9 @@ def prepare_wahlen_data(
     used_party_keys: set[str] = set()
     elections_with_seats: list[ElectionInput] = []
 
-    state_prefix = area.ars.strip()[:2] or None
-
     for election in ordered_inputs:
+        election_ars = ars_on_date(area, election.election_date)
+        state_prefix = election_ars.strip()[:2] or None
         checks = run_election_checks(
             election,
             places_config=places_config,
@@ -305,6 +305,7 @@ def prepare_wahlen_data(
             accepted_checks=accepted_checks,
             official_totals=official_totals,
             state_prefix=state_prefix,
+            area_key_tried=election_ars,
         )
         active_by_contest = active_positions_map(election)
         option_party_map = party_registry.for_election(
@@ -463,7 +464,7 @@ def prepare_wahlen_data(
         elif election.reference_error is not None:
             refs_reason = REASON_REFERENCE_READ_ERROR
         else:
-            _, absent_reason = ref_reg.expected_for(election.kind, area.ars)
+            _, absent_reason = ref_reg.expected_for(election.kind, election_ars)
             refs_reason = absent_reason or REASON_REFERENCE_NOT_LOADED
 
         effective_status = _resolve_effective_result_status(election, checks)

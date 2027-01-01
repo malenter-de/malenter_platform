@@ -9,6 +9,7 @@ from typing import Any
 
 import psycopg
 
+from malenter.instance import ars_on_date
 from malenter.load import LoadError
 from wahlen.freeze import read_verified_election_source
 from wahlen.instance import ElectionsInstanceConfig, load_elections_instance
@@ -37,7 +38,7 @@ def _load_resolved(
         file_path=resolved.file_path,
         companion_path=resolved.companion_path,
         transcription_path=resolved.transcription_path,
-        ars=cfg.area.ars,
+        ars=ars_on_date(cfg.area, resolved.election_decl.election_date),
         area_name=cfg.area.name,
         intake_exceptions=cfg.intake_exceptions,
         verify_sha256=verify_sha256,
