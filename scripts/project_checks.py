@@ -2442,8 +2442,10 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
     - Known static-analysis limits (intentional): dynamic template-literal
       ``import()`` with runtime interpolation, spawned child scripts, aliased
       ``createRequire`` helpers, ``<script type="module">`` tags in
-      ``public/*.html``, and absolute ``/web/<portal>/...`` string literals are
-      not traced by this regex-based gate.
+      ``public/*.html``, absolute ``/web/<portal>/...`` string literals, code below
+      ``tests/fixture*/``, ``/// <reference path>``, tsconfig ``files``,
+      ``references`` and ``baseUrl``, and ``main`` or a ``pnpm --filter <portal>``
+      script in ``package.json`` are not traced by this regex-based gate.
     """
     violations: list[str] = []
     root_resolved = root.resolve()
@@ -2486,12 +2488,12 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
         forbidden_pkg_re = re.compile(rf"^(?:@[^/]+/)?(?:{alt})(?:/|$)")
         forbidden_rel_str_re = re.compile(rf"""["'`]((?:\.{{1,2}}/)+(?:{alt})(?:/[^"'`]*)?)["'`]""")
         forbidden_dyn_url_re = re.compile(
-            rf"""\b(?:import|pathToFileURL|require)\s*\([^)\n]*"""
+            rf"""\b(?:import|pathToFileURL|require)\s*\([^)]*"""
             rf"""(?:["'`]([^"'`]*(?:^|/)(?:{alt})(?:/[^"'`]*)?|(?:\.\./|web/)(?:{alt})(?:/[^"'`]*)?)["'`]"""
             rf"""|["'`](?:web|\.\.)["'`]\s*,\s*["'`]({alt})["'`])"""
         )
         forbidden_path_var_re = re.compile(
-            rf"""\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*[^;\n]*"""
+            rf"""\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*[^;]*"""
             rf"""(?:["'`]([^"'`]*(?:web|\.\.)/(?:{alt})(?:/[^"'`]*)?)["'`]"""
             rf"""|["'`](?:web|\.\.)["'`]\s*,\s*["'`]({alt})["'`])"""
         )
@@ -2662,7 +2664,7 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
                     if path_vars:
                         var_alt = "|".join(re.escape(v) for v in sorted(path_vars))
                         var_use_re = re.compile(
-                            rf"""\b(?:import|pathToFileURL|require)\s*\([^)\n]*\b({var_alt})\b"""
+                            rf"""\b(?:import|pathToFileURL|require)\s*\([^)]*\b({var_alt})\b"""
                         )
                         for use_match in var_use_re.finditer(text):
                             lineno = text.count("\n", 0, use_match.start()) + 1
@@ -4484,7 +4486,6 @@ _COMPONENT_NEUTRAL_HELPER_PATHS: frozenset[str] = frozenset(
         "web/_shared/src/lib/licences.ts",
         "web/_shared/src/lib/text.ts",
         "web/_shared/src/lib/theme-script.ts",
-        "web/_shared/src/lib/trail.ts",
         "web/haushalt/src/lib/text.ts",
         "web/haushalt/src/lib/label-rows.ts",
         "web/haushalt/src/lib/colours.ts",

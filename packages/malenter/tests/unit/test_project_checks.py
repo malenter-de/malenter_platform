@@ -2090,6 +2090,18 @@ def test_web_portal_imports_stage_passes_on_repository_and_replaces_old_stages(
             'const p = path.join(repoRoot, "web/haushalt/scripts/x.mjs");\nconst m = await import(pathToFileURL(p).href);\n',
         ),
         (
+            "path_joined_over_several_lines",
+            "web/termine/tests/deploy-lines.test.mjs",
+            'const p = path.join(\n\trepoRoot,\n\t"web/haushalt/scripts/x.mjs",\n);\n'
+            "const m = await import(pathToFileURL(p).href);\n",
+        ),
+        (
+            "import_written_over_several_lines",
+            "web/termine/tests/deploy-lines.test.mjs",
+            "const m = await import(\n\tpathToFileURL(\n"
+            '\t\tpath.join(repoRoot, "web/haushalt/scripts/x.mjs"),\n\t).href\n);\n',
+        ),
+        (
             "test_split_segments_path_to_file_url",
             "web/termine/tests/deploy-split.test.mjs",
             'const p = path.join(repoRoot, "web", "haushalt", "scripts", "x.mjs");\nconst m = await import(pathToFileURL(p).href);\n',
@@ -2229,6 +2241,13 @@ def test_web_portal_imports_refuses_all_planted_violations(
     assert any(rel_path in v for v in violations), (
         f"expected Web Portal Imports violation for {name} in {rel_path}, got {violations}"
     )
+
+
+def test_every_neutral_component_helper_exists() -> None:
+    """An entry without a file would let a later file of that name in unreviewed."""
+    mod = _load_project_checks()
+    missing = [p for p in mod._COMPONENT_NEUTRAL_HELPER_PATHS if not (REPO_ROOT / p).is_file()]
+    assert missing == []
 
 
 def _seed_workspace_packages(root: Path, names: tuple[str, ...]) -> None:

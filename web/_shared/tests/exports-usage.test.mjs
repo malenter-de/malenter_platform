@@ -69,6 +69,39 @@ function extractRuntimeExports(code) {
 	return [...names].sort();
 }
 
+// Used by the shared module itself for every portal, and imported by one portal alone:
+// the first two for a build of its own (without the export it would keep a second copy),
+// the others by a portal's test that checks what the module does with them.
+const ONE_PORTAL_EXPORTS = new Set(["copyTreeReflink", "isPidAlive", "parseInstanceArs", "isMeasurement"]);
+
+// True when `text` names `sym` in the braces of an import, a re-export or an awaited
+// import() of one of the `targets`, or reads it from a namespace imported from there;
+// a mention in a comment or in other code is no use.
+function importsSymbol(text, sym, targets) {
+	const inBraces = new RegExp(`\\b${sym}\\b`);
+	for (const m of text.matchAll(/\{([^{}]*)\}\s*(?:from\s*|=\s*await\s+import\()([^;]*)/g)) {
+		if (inBraces.test(m[1]) && targets.some((target) => m[2].includes(target))) return true;
+	}
+	for (const m of text.matchAll(/(?:\*\s+as\s+(\w+)\s+from\s*|const\s+(\w+)\s*=\s*await\s+import\()([^;]*)/g)) {
+		const used = new RegExp(`\\b${m[1] ?? m[2]}\\.${sym}\\b`);
+		if (used.test(text) && targets.some((target) => m[3].includes(target))) return true;
+	}
+	return false;
+}
+
+test("a symbol counts as used only where it is imported", () => {
+	const targets = ["web-shared/csv"];
+	assert.ok(importsSymbol('import { csvHref, other } from "web-shared/csv";', "csvHref", targets));
+	assert.ok(importsSymbol('export { csvHref } from "web-shared/csv";', "csvHref", targets));
+	assert.ok(importsSymbol('const { csvHref } = await import("web-shared/csv");', "csvHref", targets));
+	assert.ok(importsSymbol('import * as csv from "web-shared/csv";\ncsv.csvHref();', "csvHref", targets));
+	assert.ok(!importsSymbol('import * as csv from "web-shared/csv";\ncsvHref();', "csvHref", targets));
+	assert.ok(!importsSymbol('import { other } from "web-shared/csv";\n// csvHref', "csvHref", targets));
+	assert.ok(
+		!importsSymbol('import { csvHref } from "./mine.ts";\nimport { x } from "web-shared/csv";', "csvHref", targets),
+	);
+});
+
 test("every public export subpath and exported runtime symbol in web/_shared is used by at least two portals", async () => {
 	const pkg = JSON.parse(await readFile(path.join(pkgRoot, "package.json"), "utf8"));
 	const portals = await discoverSiblingPortals();
@@ -103,32 +136,11 @@ test("every public export subpath and exported runtime symbol in web/_shared is 
 
 		if (/\.(ts|mjs|js)$/.test(relTarget) && !relTarget.endsWith(".d.ts")) {
 			const code = await readFile(path.join(pkgRoot, relTarget), "utf8");
-			const runtimeExports = extractRuntimeExports(code);
-			const symPortalsMap = new Map(
-				runtimeExports.map((sym) => {
-					const symRe = new RegExp(`\\b${sym}\\b`);
-					return [
-						sym,
-						portals.filter((p) =>
-							portalFiles
-								.get(p.name)
-								.some((f) => (f.text.includes(spec) || f.text.includes(repoTarget)) && symRe.test(f.text)),
-						),
-					];
-				}),
-			);
-			const hasMultiPortalExport = [...symPortalsMap.values()].some((list) => list.length >= 2);
-			for (const [sym, symPortals] of symPortalsMap.entries()) {
-				if (symPortals.length >= 2) continue;
-				// A helper called internally inside a >=2-portal module (e.g. copyTreeReflink /
-				// isPidAlive used by runAstroBuildIsolated for all portals) is shared across
-				// portals once at least one portal also imports it directly to avoid duplication.
-				const calledInternally =
-					hasMultiPortalExport &&
-					code
-						.split(/\r?\n/)
-						.some((line) => !line.trim().startsWith("export ") && new RegExp(`\\b${sym}\\s*\\(`).test(line));
-				if (symPortals.length >= 1 && calledInternally) continue;
+			for (const sym of extractRuntimeExports(code)) {
+				const symPortals = portals.filter((p) =>
+					portalFiles.get(p.name).some((f) => importsSymbol(f.text, sym, [spec, repoTarget])),
+				);
+				if (symPortals.length >= 2 || (symPortals.length === 1 && ONE_PORTAL_EXPORTS.has(sym))) continue;
 				violations.push(
 					`symbol "${sym}" from "${spec}" used by ${symPortals.length} portal(s): [${symPortals.map((p) => p.name).join(", ")}]`,
 				);
