@@ -157,7 +157,7 @@ jobs:
           echo "FINANZSTATISTIK_API_DIR=$RUNNER_TEMP/finanzstatistik/api" >> "$GITHUB_ENV"
       # The gate of the package: nothing is uploaded that does not pass it.
       # Its own build runs on the fixture; the build that goes out follows.
-      - run: pnpm --dir web/haushalt run check
+      - run: pnpm --dir web/_shared run check && pnpm --dir web/haushalt run check
       - name: Build from the release
         run: |
           set -euo pipefail

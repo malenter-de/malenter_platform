@@ -134,7 +134,7 @@ jobs:
       # Package gate: nothing is built for release or uploaded that fails it.
       - name: Check calendar web package
         if: steps.secrets.outputs.ready == 'true'
-        run: pnpm --dir web/termine run check
+        run: pnpm --dir web/_shared run check && pnpm --dir web/termine run check
 
       - name: Build from live calendar API
         if: steps.secrets.outputs.ready == 'true'

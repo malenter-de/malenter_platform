@@ -101,7 +101,7 @@ jobs:
 
       # Package gate: nothing is built for release or uploaded that fails it.
       - name: Check elections web package
-        run: pnpm --dir web/wahlen run check
+        run: pnpm --dir web/_shared run check && pnpm --dir web/wahlen run check
 
       - name: Build from the release
         env:
