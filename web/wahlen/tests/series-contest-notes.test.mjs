@@ -43,3 +43,19 @@ test("seriesContestNotes keeps continuation notes on second_vote and hides them 
 	assert.deepEqual(seriesContestNotes([NOTE], series, "second_vote"), [NOTE]);
 	assert.deepEqual(seriesContestNotes([NOTE], series, "first_vote"), []);
 });
+
+test("seriesContestNotes shows the notes on first_vote when a one-vote election lies between its figures", () => {
+	const series = [
+		makeSeries("second_vote", [
+			{ election: "landtagswahl-1990", date: "1990-03-20", share_percent: 50.0, source_contest: "single" },
+			{ election: "landtagswahl-1994", date: "1994-03-20", share_percent: 60.0 },
+			{ election: "landtagswahl-1998", date: "1998-03-20", share_percent: 55.0, source_contest: "single" },
+			{ election: "landtagswahl-2002", date: "2002-03-20", share_percent: 45.0 },
+		]),
+		makeSeries("first_vote", [
+			{ election: "landtagswahl-1994", date: "1994-03-20", share_percent: 60.0 },
+			{ election: "landtagswahl-2002", date: "2002-03-20", share_percent: 45.0 },
+		]),
+	];
+	assert.deepEqual(seriesContestNotes([NOTE], series, "first_vote"), [NOTE]);
+});

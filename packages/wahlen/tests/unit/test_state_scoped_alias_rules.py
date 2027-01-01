@@ -55,6 +55,9 @@ def _load_recount_references() -> Any:
         ("VERBRAUCHERSCHUTZPARTEI", date(2008, 5, 25), "verbraucherschutzpartei"),
         ("DLVH", date(1996, 3, 24), "dlvh"),
         ("F.D.P", date(1994, 3, 20), "fdp"),
+        ("MUENDIGE BUERGER", date(1984, 6, 17), "muendige-buerger"),
+        ("OEKO-UNION", date(1989, 6, 18), "oeko-union"),
+        ("SHB", date(1954, 9, 12), "shb"),
     ],
 )
 def test_single_state_generic_alias_resolves_in_its_state_and_is_refused_elsewhere(

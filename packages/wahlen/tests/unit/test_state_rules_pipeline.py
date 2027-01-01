@@ -436,7 +436,9 @@ def check_shipped_party_aliases(
             norm_alias = _norm_token(alias_str)
             if any(name in norm_alias for name in full_state_names):
                 continue
-            if any(tok in alias_str for tok in upper_state_initials):
+            if any(
+                re.search(rf"{re.escape(t)}(?![^\W_])", alias_str) for t in upper_state_initials
+            ):
                 continue
             reason = "evidence missing" if not ev else "evidence cites no nationwide file"
             errors.append(
@@ -533,6 +535,13 @@ def test_shipped_file_check_rejects_party_without_evidence_or_without_aliases(
             "bunte-implicit-alias",
             '  { key = "bunte-implicit-alias", short_name = "Bunte", name = "Bunte SH", '
             'kind = "party", evidence = "Printed in SH 1983 (B_VII_2_5_1983.pdf, p. 4)." },\n',
+        ),
+        (
+            # Starts with the initials of a state without naming it.
+            "sap-initials",
+            '  { key = "sap-initials", short_name = "SAP", name = "Soziale Arbeiterpartei", '
+            'kind = "party", aliases = ["SAP"], '
+            'evidence = "Printed in SH 1983 (B_VII_2_5_1983.pdf, p. 4)." },\n',
         ),
     ]
     for expected_key, line in cases:

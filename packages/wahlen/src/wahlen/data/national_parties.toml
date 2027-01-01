@@ -61,7 +61,7 @@ parties = [
   { key = "csu", short_name = "CSU", name = "Christlich-Soziale Union in Bayern", kind = "party", aliases = ["CSU", "C S U"], evidence = "Printed as 'C S U' in Bundeswahlleiterin btw1976_kerg.csv–btw1987_kerg.csv (btw_kerg.zip) and 'CSU' in btw1972_kerg.csv and later files." },
   { key = "cdu-csu", short_name = "CDU/CSU", name = "Christlich Demokratische Union / Christlich-Soziale Union", kind = "party", aliases = ["CDU/CSU"] , evidence = "Printed as 'CDU/CSU' in btw80_wbz.zip (Bundeswahlleiterin)."},
   { key = "spd", short_name = "SPD", name = "Sozialdemokratische Partei Deutschlands", kind = "party", aliases = ["SPD", "S P D"], evidence = "Printed as 'S P D' in Bundeswahlleiterin btw1976_kerg.csv–btw1987_kerg.csv (btw_kerg.zip) and 'SPD' in btw1972_kerg.csv and later files." },
-  { key = "gruene", short_name = "GRÜNE", name = "BÜNDNIS 90/DIE GRÜNEN", kind = "party", aliases = ["GRÜNE", "GRUENE", "BÜNDNIS 90/DIE GRÜNEN", "GRÜNE/B 90"], evidence = "DIE GRÜNEN (Bundestag 1980–1990) merged with Bündnis 90 on 14 May 1993 to form BÜNDNIS 90/DIE GRÜNEN (Bundestag from 1994 onward); both appear under 'GRÜNE' (or ASCII 'GRUENE' in btw1980_kerg.csv–btw1987_kerg.csv and SH tables). Short label 'GR' is mapped for Schleswig-Holstein via [[alias_rules]]. The separate 1979/1982 Schleswig-Holstein list 'GRL' ('grl'), 1983 'DGL' ('dgl'), and 1990 East German 'B90/Gr' ('b90-gr') each keep their own key." },
+  { key = "gruene", short_name = "GRÜNE", name = "BÜNDNIS 90/DIE GRÜNEN", kind = "party", aliases = ["GRÜNE", "GRUENE", "BÜNDNIS 90/DIE GRÜNEN"], evidence = "DIE GRÜNEN (Bundestag 1980–1990) merged with Bündnis 90 on 14 May 1993 to form BÜNDNIS 90/DIE GRÜNEN (Bundestag from 1994 onward); both appear under 'GRÜNE' (or ASCII 'GRUENE' in btw1980_kerg.csv–btw1987_kerg.csv and SH tables). Short label 'GR' is mapped for Schleswig-Holstein via [[alias_rules]]. The separate 1979/1982 Schleswig-Holstein list 'GRL' ('grl'), 1983 'DGL' ('dgl'), and 1990 East German 'B90/Gr' ('b90-gr') each keep their own key." },
   { key = "b90-gr", short_name = "B90/Gr", name = "Bündnis 90/Grüne – BürgerInnenbewegungen", kind = "party", aliases = ["B90/Gr"], evidence = "Separate East German joint list in the 1990 Bundestag election alongside the West German 'GRÜNE' column (Bundeswahlleiterin, btw90_wbz.zip)." },
   { key = "fdp", short_name = "FDP", name = "Freie Demokratische Partei", kind = "party", aliases = ["FDP", "F.D.P."], evidence = "Official spelling variants of Freie Demokratische Partei ('F.D.P.' in Bundeswahlleiterin btw1972_kerg.csv–btw1987_kerg.csv and SH 1996/1998 files; 'FDP' in btw80_wbz.zip onward; 'F.D.P' without trailing dot is mapped for Schleswig-Holstein via [[alias_rules]])." },
   { key = "afd", short_name = "AfD", name = "Alternative für Deutschland", kind = "party", aliases = ["AfD"] , evidence = "Printed as 'AfD' in btw13_wbz.zip (Bundeswahlleiterin)."},
@@ -169,7 +169,7 @@ parties = [
   { key = "pro-deutschland", short_name = "pro Deutschland", name = "Bürgerbewegung pro Deutschland", kind = "party", aliases = ["pro Deutschland"] , evidence = "Printed as 'pro Deutschland' in btw13_wbz.zip (Bundeswahlleiterin)."},
   { key = "pro-dm", short_name = "Pro DM", name = "Pro Deutsche Mitte – Initiative Pro D-Mark", kind = "party", aliases = ["Pro DM"] , evidence = "Printed as 'Pro DM' in btw05_wbz.zip (Bundeswahlleiterin)."},
   { key = "pro-nrw", short_name = "PRO NRW", name = "Bürgerbewegung pro NRW", kind = "party", aliases = ["PRO NRW"] , evidence = "Printed as 'PRO NRW' in ew14_wbz.zip (Bundeswahlleiterin)."},
-  { key = "statt-partei", short_name = "STATT Partei", name = "STATT Partei DIE UNABHÄNGIGEN", kind = "party", aliases = ["STATT Partei", "STATT PARTEI"], evidence = "Printed as 'STATT Partei' in federal files (Bundeswahlleiterin, btw94_wbz.zip, btw98_wbz.zip, btw1994_kerg.csv, ew1994_kerg.csv) and SH 2000 state election, and uppercase 'STATT PARTEI' in SH 1994 European report (B_VII_5_5_1994.pdf). Short label 'STATT' is mapped for Schleswig-Holstein via [[alias_rules]]." },
+  { key = "statt-partei", short_name = "STATT Partei", name = "STATT Partei DIE UNABHÄNGIGEN", kind = "party", aliases = ["STATT Partei", "STATT PARTEI"], evidence = "Printed as 'STATT Partei' in federal files (Bundeswahlleiterin, btw94_wbz.zip, btw98_wbz.zip, btw1994_kerg.csv, ew1994_kerg.csv) and SH 2000 state election. 'STATT PARTEI' in the SH 1994 European report (B_VII_5_5_1994.pdf) is the same name in capitals and holds everywhere. Short label 'STATT' is mapped for Schleswig-Holstein via [[alias_rules]]." },
   # Regional / state-level parties verified from official Statistikamt Nord election reports
   { key = "dlvh", short_name = "DLVH", name = "Deutsche Liga für Volk und Heimat", kind = "party", aliases = ["Deutsche Liga für Volk und Heimat"], evidence = "Mapped from 'DLVH' for Schleswig-Holstein via [[alias_rules]] (B_VII_2_5_05_S.pdf, table 1.2, p. 7; Schleswig-Holstein_1996_Landtagswahl_Infodat.doc, p. 3)." },
   { key = "wsh", short_name = "WSH", name = "Wählergemeinschaft Schleswig-Holstein", kind = "voter_group", aliases = ["WSH"], evidence = "Stood in SH 1996 state election (B_VII_2_5_05_S.pdf, table 1.2, p. 7; Schleswig-Holstein_1996_Landtagswahl_Infodat.doc, p. 3)." },
@@ -203,9 +203,9 @@ parties = [
   { key = "kbw", short_name = "KBW", name = "Kommunistischer Bund Westdeutschland", kind = "party", aliases = ["KBW", "K B W"], evidence = "Printed as 'K B W' in btw1976_kerg.csv–btw1980_kerg.csv (btw_kerg.zip) and 'KBW' in btw80_wbz.zip (Bundeswahlleiterin)." },
   { key = "ld", short_name = "LD", name = "Liberale Demokraten", kind = "party", aliases = ["LD"] , evidence = "Printed as 'LD' in btw94_wbz.zip (Bundeswahlleiterin)."},
   { key = "liga", short_name = "LIGA", name = "Christliche Liga", kind = "party", aliases = ["LIGA"] , evidence = "Printed as 'LIGA' in btw90_wbz.zip (Bundeswahlleiterin)."},
-  { key = "muendige-buerger", short_name = "Mündige Bürger", name = "Wählergemeinschaft mündiger Bürger", kind = "party", aliases = ["Mündige Bürger", "MUENDIGE BUERGER", "Mündige", "MUENDIGE"], evidence = "Printed as 'MUENDIGE BUERGER' in SH 1984 European report (B_VII_5_5_1984.pdf p. 4: Wählergemeinschaft mündiger Bürger), 'MUENDIGE' in btw1987_kerg.csv, 'Mündige Bürger' in BTW 1987/1990 first votes and 'Mündige' in BTW 1990 second votes (Bundeswahlleiterin)." },
+  { key = "muendige-buerger", short_name = "Mündige Bürger", name = "Wählergemeinschaft mündiger Bürger", kind = "party", aliases = ["Mündige Bürger", "Mündige", "MUENDIGE"], evidence = "Printed as 'MUENDIGE' in btw1987_kerg.csv, 'Mündige Bürger' in BTW 1987/1990 first votes and 'Mündige' in BTW 1990 second votes (Bundeswahlleiterin). 'MUENDIGE BUERGER' is mapped for Schleswig-Holstein via [[alias_rules]]." },
   { key = "naturgesetz", short_name = "NATURGESETZ", name = "Naturgesetz Partei", kind = "party", aliases = ["NATURGESETZ"] , evidence = "Printed as 'NATURGESETZ' in btw94_wbz.zip (Bundeswahlleiterin)."},
-  { key = "oeko-union", short_name = "ÖKO-UNION", name = "Ökologische Union – Deutsche Solidarität, Union für Umwelt- und Lebensschutz", kind = "party", aliases = ["ÖKO-UNION", "ÖKO-Union", "OEKO-UNION", "SOLIDARITAET"], evidence = "Case and ASCII spelling variants of one short name ('SOLIDARITAET' in btw1987_kerg.csv Göttingen first votes, 754 votes; 'OEKO-UNION' in SH 1989 European report B_VII_5_5_1989.pdf, whose p. 3/4 prints 'ÖKO-UNION – DEUTSCHE SOLIDARITÄT, Union für Umwelt- und Lebensschutz'; 'ÖKO-UNION'/'ÖKO-Union' in BTW 1990; distinct from BüSo founded in 1992; Bundeswahlleiterin)." },
+  { key = "oeko-union", short_name = "ÖKO-UNION", name = "Ökologische Union – Deutsche Solidarität, Union für Umwelt- und Lebensschutz", kind = "party", aliases = ["ÖKO-UNION", "ÖKO-Union", "SOLIDARITAET"], evidence = "Case and ASCII spelling variants of one short name ('SOLIDARITAET' in btw1987_kerg.csv Göttingen first votes, 754 votes; 'OEKO-UNION' is mapped for Schleswig-Holstein via [[alias_rules]]; 'ÖKO-UNION'/'ÖKO-Union' in BTW 1990; distinct from BüSo founded in 1992; Bundeswahlleiterin)." },
   { key = "pass", short_name = "PASS", name = "Partei der Arbeitslosen und Sozial Schwachen", kind = "party", aliases = ["PASS"] , evidence = "Printed as 'PASS' in btw94_wbz.zip (Bundeswahlleiterin)."},
   { key = "patrioten", short_name = "Patrioten", name = "Patrioten für Deutschland", kind = "party", aliases = ["Patrioten", "PATRIOTEN"], evidence = "Case variants of Patrioten für Deutschland ('PATRIOTEN' in btw1987_kerg.csv; 'Patrioten' in btw87_wbz.zip/btw90_wbz.zip; Bundeswahlleiterin)." },
   { key = "spad", short_name = "SpAD", name = "Spartakist-Arbeiterpartei Deutschlands", kind = "party", aliases = ["SpAD"] , evidence = "Printed as 'SpAD' in btw90_wbz.zip (Bundeswahlleiterin)."},
@@ -217,7 +217,7 @@ parties = [
   { key = "gb-bhe", short_name = "GB/BHE", name = "Gesamtdeutscher Block / BHE", kind = "party", aliases = ["GB/BHE"], evidence = "Stood in BTW 1953/1957 (Bundeswahlleiterin, btw_kerg.zip) and SH 1954 state election (1226-1-7-80-9-54.pdf, Tables A and C)." },
   { key = "drp", short_name = "DRP", name = "Deutsche Reichspartei", kind = "party", aliases = ["DRP"], evidence = "Stood in BTW 1953/1957/1961 (Bundeswahlleiterin, btw_kerg.zip) and SH 1954 state election (1226-1-7-80-9-54.pdf, Tables A and C)." },
   { key = "bdd", short_name = "BdD", name = "Bund der Deutschen", kind = "party", aliases = ["BdD"], evidence = "Stood in BTW 1957 (Bundeswahlleiterin, btw_kerg.zip) and SH 1954 state election (1226-1-7-80-9-54.pdf, Tables A and C)." },
-  { key = "shb", short_name = "SHB", name = "Schleswig-Holstein-Block", kind = "party", aliases = ["SHB"], evidence = "Stood in SH 1954 state election (1226-1-7-80-9-54.pdf, Tables A and C)." },
+  { key = "shb", short_name = "SHB", name = "Schleswig-Holstein-Block", kind = "party", aliases = ["Schleswig-Holstein-Block"], evidence = "Mapped from 'SHB' for Schleswig-Holstein via [[alias_rules]] (1226-1-7-80-9-54.pdf, Tables A and C)." },
   { key = "shlp", short_name = "SHLP", name = "Schleswig-Holsteinische Landespartei", kind = "party", aliases = ["SHLP"], evidence = "Stood in BTW 1953 (Bundeswahlleiterin, btw_kerg.zip) and SH 1954 state election (1226-1-7-80-9-54.pdf, Table A)." },
   { key = "aud", short_name = "AUD", name = "Aktionsgemeinschaft Unabhängiger Deutscher", kind = "party", aliases = ["AUD"], evidence = "Printed as 'AUD' in Bundeswahlleiterin btw1976_kerg.csv (btw_kerg.zip; also BTW 1965) and SH BTW 1976 report (B_VII_1_5_1976.pdf, p. 4)." },
   { key = "avp", short_name = "AVP", name = "Aktionsgemeinschaft Vierte Partei", kind = "party", aliases = ["AVP"], evidence = "Printed as 'AVP' in Bundeswahlleiterin btw1976_kerg.csv (btw_kerg.zip) and SH BTW 1976 report (B_VII_1_5_1976.pdf, p. 4)." },
@@ -412,3 +412,21 @@ label = "F.D.P"
 key = "fdp"
 states = ["01"]
 evidence = "Printed as 'F.D.P' without trailing dot in SH 1994 county table (Statistikamt Nord / Schleswig-Holstein 1994 county election)."
+
+[[alias_rules]]
+label = "MUENDIGE BUERGER"
+key = "muendige-buerger"
+states = ["01"]
+evidence = "Printed as 'MUENDIGE BUERGER' (Wählergemeinschaft mündiger Bürger) in SH 1984 European report (B_VII_5_5_1984.pdf, p. 4)."
+
+[[alias_rules]]
+label = "OEKO-UNION"
+key = "oeko-union"
+states = ["01"]
+evidence = "Printed as 'OEKO-UNION' (ÖKO-UNION – DEUTSCHE SOLIDARITÄT, Union für Umwelt- und Lebensschutz) in SH 1989 European report (B_VII_5_5_1989.pdf, p. 3/4)."
+
+[[alias_rules]]
+label = "SHB"
+key = "shb"
+states = ["01"]
+evidence = "Printed as 'SHB' (Schleswig-Holstein-Block) in SH 1954 state election (1226-1-7-80-9-54.pdf, Tables A and C)."

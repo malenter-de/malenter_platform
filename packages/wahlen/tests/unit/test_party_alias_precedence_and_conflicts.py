@@ -204,7 +204,22 @@ evidence = "Repeated shared rule"
 def test_instance_no_party_contradicting_shared_alias_and_rule_contradicting_shared_no_party_fail(
     tmp_path: Path,
 ) -> None:
-    """Instance no_party may not shadow a shared flat alias, nor may an instance rule shadow shared no_party."""
+    """Instance no_party may not shadow a shared alias, nor an instance alias or rule a shared no_party."""
+    plain_ezb = tmp_path / "plain_ezb.toml"
+    plain_ezb.write_text(
+        """
+[[party]]
+key = "eigene-liste"
+short_name = "EL"
+name = "Eigene Liste"
+kind = "voter_group"
+aliases = ["EzB"]
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError, match=r"'EzB'.*contradicts shared no_party label"):
+        load_party_registry(plain_ezb, allowed_states=frozenset({"03"}))
+
     np_cdu = tmp_path / "np_cdu.toml"
     np_cdu.write_text('no_party = ["CDU"]\n', encoding="utf-8")
     with pytest.raises(InstanceConfigError) as exc_cdu:

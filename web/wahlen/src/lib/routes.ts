@@ -294,7 +294,8 @@ export function pointsWithContest<P extends { readonly election: string }>(
  * onto one line (marked by ``source_contest``), only that continued contest
  * shows the note so sibling contests (such as first votes) stay clean; when no
  * continuation remapped any line (an unjoined ballot-structure break), every
- * contest carries the break note.
+ * contest carries the break note. A contest with figures both before and after a
+ * remapped election has such a break inside its own line, so it shows the notes too.
  */
 export function seriesContestNotes<N>(
 	notes: readonly N[] | undefined,
@@ -306,6 +307,11 @@ export function seriesContestNotes<N>(
 	const continued = series.some((s) => s.contest === contest && s.points.some((p) => p.source_contest !== undefined));
 	if (continued) return notes ?? [];
 	if (contest === "single" && series.some((s) => s.contest === "single")) return notes ?? [];
+	const remapped = series.flatMap((s) => s.points.filter((p) => p.source_contest !== undefined).map((p) => p.date));
+	const own = series
+		.filter((s) => s.contest === contest)
+		.flatMap((s) => s.points.filter((p) => p.share_percent !== null || p.votes !== null).map((p) => p.date));
+	if (remapped.some((day) => own.some((d) => d < day) && own.some((d) => d > day))) return notes ?? [];
 	return [];
 }
 

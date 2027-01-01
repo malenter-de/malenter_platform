@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -26,7 +27,11 @@ from wahlen.places import PlaceDef, PlacePeriod, PlacesConfig
 from wahlen.references import (
     ElectionKindReferenceRule,
     ReferenceAreaDef,
+    ReferenceBasisInput,
+    ReferenceContestInput,
+    ReferenceOptionInput,
     ReferenceRegistry,
+    ReferenceTotalInput,
 )
 
 pytestmark = pytest.mark.unit
@@ -193,6 +198,47 @@ def _two_vote_el(year: int, *, votes: tuple[int, int], area_key: str) -> Electio
         notes=(),
         sources=(_src(year),),
     )
+
+
+def _with_state_total(election: ElectionInput) -> ElectionInput:
+    """Attach a state total on every basis the election's own votes are counted on."""
+    prefix = election.units[0].area_key[:2]
+    contests = tuple(
+        ReferenceContestInput(
+            contest.kind,
+            contest.position,
+            (
+                ReferenceBasisInput(
+                    "all",
+                    10,
+                    1000,
+                    100,
+                    1000,
+                    1000,
+                    0,
+                    1000,
+                    tuple(
+                        ReferenceOptionInput(
+                            o.position, o.printed_name, o.printed_short, o.kind, 500
+                        )
+                        for o in contest.options
+                    ),
+                ),
+            ),
+        )
+        for contest in election.contests
+    )
+    total = ReferenceTotalInput(
+        area=_ref_reg().states_by_prefix[prefix],
+        election_kind=election.kind,
+        election_date=election.election_date,
+        round=1,
+        source_key=f"ref-{election.slug}",
+        sha256="d" * 64,
+        result_status="final",
+        contests=contests,
+    )
+    return replace(election, references=(total,))
 
 
 def _prepare(elections: list[ElectionInput], *, area: AreaConfig):
@@ -506,3 +552,28 @@ def test_repeated_joined_ballot_changes_emit_one_chronological_note_per_change()
     ):
         for note in get_election(data, a01, slug).get("notes", ()):
             assert not ("Bis 1998" in note["de"] and "seit 1994" in note["de"])
+
+
+def test_ballot_break_splits_the_state_line_beside_the_municipality_line() -> None:
+    """The line of the state breaks where the municipality's line does, in history and place."""
+    key = STATE_01_AREA.ars
+    data = _prepare(
+        [
+            _with_state_total(_two_vote_el(1990, votes=(50, 50), area_key=key)),
+            _with_state_total(_single_el(1994, votes=(60, 40), area_key=key)),
+            _with_state_total(_two_vote_el(1998, votes=(55, 45), area_key=key)),
+        ],
+        area=STATE_01_AREA,
+    )
+    history = get_history(data, key, "state")
+    place_kind = next(k for k in get_place(data, key, "mitte")["kinds"] if k["kind"] == "state")
+    for answer in (history, place_kind):
+        assert len(answer["reference_series"]) == 1
+        line = next(
+            s
+            for s in answer["reference_series"][0]["series"]
+            if s["party"]["key"] == "alp" and s["contest"] == "second_vote"
+        )
+        joined = {p["election"]: p["joined"] for p in line["points"]}
+        assert joined["landtagswahl-1994"] is False
+        assert joined["landtagswahl-1998"] is True
