@@ -46,7 +46,8 @@ interface InstanceCandidate {
 	readonly ars: string | null;
 }
 
-function parseInstanceArs(raw: string): string | null {
+/** Extract `[area].ars` from an `instance.toml` document. */
+export function parseInstanceArs(raw: string): string | null {
 	const doc = parseToml(raw);
 	const area = doc.area;
 	if (typeof area !== "object" || area === null || Array.isArray(area)) {
