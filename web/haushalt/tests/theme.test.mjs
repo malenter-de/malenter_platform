@@ -463,10 +463,8 @@ test("ThemeScript closes open .year-picker on Escape (restoring focus to summary
 });
 
 test("PictureScript persists picture choice (ring/bars) in localStorage across page loads and tolerates blocked storage", async () => {
-	const astroSource = await readFile(path.join(srcDir, "components/PictureScript.astro"), "utf8");
-	const scriptMatch = astroSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
-	assert.ok(scriptMatch, "PictureScript.astro must contain an inline <script>");
-	const scriptCode = scriptMatch[1];
+	const { PICTURE_SCRIPT: scriptCode } = await import("../src/lib/picture-script.ts");
+	assert.ok(scriptCode.length > 0, "picture-script.ts must export PICTURE_SCRIPT");
 
 	function createPictureEnv({ stored = null, storageThrows = false } = {}) {
 		const storage = new Map(stored === null ? [] : [["picture", stored]]);
