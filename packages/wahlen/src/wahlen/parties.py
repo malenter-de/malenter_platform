@@ -360,6 +360,15 @@ def build_party_registry(
             raise InstanceConfigError(
                 f"{where}: nationwide party {identity.key!r} cannot continue local party {pred.key!r}"
             )
+        chain = [identity.key]
+        while pred is not None:
+            if pred.key in chain:
+                raise InstanceConfigError(
+                    f"{where}: parties continue each other in a circle: "
+                    f"{' -> '.join([*chain, pred.key])}"
+                )
+            chain.append(pred.key)
+            pred = parties_by_key.get(pred.successor_of) if pred.successor_of else None
 
     alliances_by_key: dict[str, PartyAlliance] = {}
     member_to_alliance: dict[str, PartyAlliance] = {}

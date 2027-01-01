@@ -100,3 +100,18 @@ def test_duplicate_local_key_or_conflicting_alias_raises() -> None:
     )
     with pytest.raises(InstanceConfigError):
         build_party_registry(national, (dup_alias,))
+
+
+def test_registry_names_local_parties_that_continue_each_other_in_a_circle() -> None:
+    def party(key: str, successor_of: str) -> PartyIdentity:
+        return PartyIdentity(
+            key=key,
+            name=key,
+            short_name=key,
+            kind="voter_group",
+            aliases=(key,),
+            successor_of=successor_of,
+        )
+
+    with pytest.raises(InstanceConfigError, match=r"circle: x -> y -> x"):
+        build_party_registry([], [party("x", "y"), party("y", "x")])
