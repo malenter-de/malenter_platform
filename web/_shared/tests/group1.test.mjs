@@ -318,10 +318,18 @@ test("buildThemeScript tolerates blocked storage, ignores device scheme changes,
 		const fresh = createEnv({ systemDark });
 		assert.equal(fresh.root.dataset.theme, "light");
 		assert.equal(fresh.storage.size, 0);
+		assert.equal(fresh.button.attributes["aria-label"], "Switch to dark view");
 	}
 	const steady = createEnv({ systemDark: false });
 	steady.setSystemDark(true);
 	assert.equal(steady.root.dataset.theme, "light");
+	steady.clickToggle();
+	assert.equal(steady.root.dataset.theme, "dark");
+	assert.equal(steady.storage.get("theme"), "dark");
+	assert.equal(steady.button.attributes["aria-label"], "Switch to light view");
+	steady.clickToggle();
+	assert.equal(steady.root.dataset.theme, "light");
+	assert.equal(steady.storage.has("theme"), false);
 	assert.equal(createEnv({ stored: "dark" }).root.dataset.theme, "dark");
 	assert.equal(createEnv({ systemDark: true, stored: "light" }).root.dataset.theme, "light");
 	const blocked = createEnv({ systemDark: true, storageThrows: true });
@@ -346,7 +354,40 @@ test("buildThemeScript tolerates blocked storage, ignores device scheme changes,
 		},
 	};
 	const menuTextNode = { nodeType: 3, parentElement: menuLink };
+	let phoneSummaryFocusCount = 0;
+	const phoneSummary = {
+		focus() {
+			phoneSummaryFocusCount += 1;
+		},
+		closest(selector) {
+			return selector === "details.phone-menu" || selector === "details" ? phoneMenu : null;
+		},
+	};
+	const phoneLink = {
+		closest(selector) {
+			return selector === "details.phone-menu" || selector === "details" ? phoneMenu : null;
+		},
+	};
+	const phoneMenu = {
+		open: false,
+		querySelector(selector) {
+			return selector === "summary" ? phoneSummary : null;
+		},
+		contains(el) {
+			return el === phoneMenu || el === phoneSummary || el === phoneLink;
+		},
+	};
 	const outsideEl = { closest: () => null };
+	const themeButton = {
+		dataset: { labelDark: "Switch to dark view", labelLight: "Switch to light view" },
+		attributes: {},
+		setAttribute(name, value) {
+			this.attributes[name] = value;
+		},
+		closest(selector) {
+			return selector === ".theme-toggle" ? this : null;
+		},
+	};
 	const picker = {
 		open: true,
 		querySelector(selector) {
@@ -360,7 +401,14 @@ test("buildThemeScript tolerates blocked storage, ignores device scheme changes,
 		documentElement: root,
 		activeElement: menuLink,
 		querySelectorAll(selector) {
-			return selector.includes("details.custom-picker[open]") && picker.open ? [picker] : [];
+			if (selector === ".theme-toggle") return [themeButton];
+			if (selector.includes("details.custom-picker[open]") || selector.includes("details.phone-menu[open]")) {
+				const openMenus = [];
+				if (selector.includes("details.custom-picker[open]") && picker.open) openMenus.push(picker);
+				if (selector.includes("details.phone-menu[open]") && phoneMenu.open) openMenus.push(phoneMenu);
+				return openMenus;
+			}
+			return [];
 		},
 		addEventListener(type, fn) {
 			const list = docListeners.get(type) ?? [];
@@ -377,26 +425,57 @@ test("buildThemeScript tolerates blocked storage, ignores device scheme changes,
 		for (const fn of docListeners.get("keydown") ?? []) fn({ key });
 	};
 	click(summary);
-	assert.equal(picker.open, true);
+	assert.equal(picker.open, true, "click on summary must not be intercepted");
 	click(menuLink);
-	assert.equal(picker.open, true);
+	assert.equal(picker.open, true, "click on menu link must not prematurely close picker");
 	click(menuTextNode);
-	assert.equal(picker.open, true);
+	assert.equal(picker.open, true, "click on text node inside menu must not close picker");
 	click(outsideEl);
-	assert.equal(picker.open, false);
+	assert.equal(picker.open, false, "click outside must close open custom-picker");
+
+	// Click on .theme-toggle closes an open picker AND still toggles the theme.
+	picker.open = true;
+	click(themeButton);
+	assert.equal(picker.open, false, "click on theme toggle must close open custom-picker");
+	assert.equal(root.dataset.theme, "dark", "click on theme toggle must still toggle theme");
+
 	picker.open = true;
 	keydown("ArrowDown");
-	assert.equal(picker.open, true);
+	assert.equal(picker.open, true, "non-Escape key must not close custom-picker");
 	document.activeElement = menuLink;
+	summaryFocusCount = 0;
 	keydown("Escape");
-	assert.equal(picker.open, false);
-	assert.equal(summaryFocusCount, 1);
+	assert.equal(picker.open, false, "Escape must close open custom-picker");
+	assert.equal(summaryFocusCount, 1, "Escape must return focus to <summary> when focus was inside");
 	picker.open = true;
 	document.activeElement = outsideEl;
 	summaryFocusCount = 0;
 	keydown("Escape");
-	assert.equal(picker.open, false);
-	assert.equal(summaryFocusCount, 0);
+	assert.equal(picker.open, false, "Escape must close open custom-picker even when focus is outside");
+	assert.equal(summaryFocusCount, 0, "Escape must not steal focus when focus was outside the picker");
+
+	// Phone menu (.phone-menu) shares the same Escape and click-outside dismissal.
+	phoneMenu.open = true;
+	click(phoneSummary);
+	assert.equal(phoneMenu.open, true, "click on phone-menu summary must not be intercepted");
+	click(phoneLink);
+	assert.equal(phoneMenu.open, true, "click on phone-menu link must not prematurely close menu");
+	click(outsideEl);
+	assert.equal(phoneMenu.open, false, "click outside must close open .phone-menu");
+
+	phoneMenu.open = true;
+	document.activeElement = phoneLink;
+	phoneSummaryFocusCount = 0;
+	keydown("Escape");
+	assert.equal(phoneMenu.open, false, "Escape must close open .phone-menu");
+	assert.equal(phoneSummaryFocusCount, 1, "Escape must return focus to phone-menu <summary> when focus was inside");
+
+	phoneMenu.open = true;
+	document.activeElement = outsideEl;
+	phoneSummaryFocusCount = 0;
+	keydown("Escape");
+	assert.equal(phoneMenu.open, false, "Escape must close open .phone-menu even when focus is outside");
+	assert.equal(phoneSummaryFocusCount, 0, "Escape must not steal focus when focus was outside .phone-menu");
 });
 
 test("web/_shared check script runs astro check and catches type errors in shared .astro components", async () => {
