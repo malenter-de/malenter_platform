@@ -4074,6 +4074,23 @@ def test_area_names_keep_a_hyphenated_place_whole(tmp_path: Path) -> None:
         assert violations(f"# {name}\n"), name
 
 
+def test_area_names_never_read_a_local_env_file(tmp_path: Path) -> None:
+    """A machine's `.env` holds passwords and may name its instance; its example is guarded."""
+    mod = _load_project_checks()
+    inst = tmp_path / "instances/wiesenbach"
+    inst.mkdir(parents=True)
+    (inst / "instance.toml").write_text('[area]\nname = "Wiesenbach"\n', encoding="utf-8")
+    deploy = tmp_path / "deploy/calendar"
+    deploy.mkdir(parents=True)
+    for name in (".env", ".env.example"):
+        (deploy / name).write_text("TERMINE_INSTANCE=instances/wiesenbach\n", encoding="utf-8")
+    found = mod.find_area_name_violations(
+        tmp_path, allowed_exceptions={}, state_subject_paths={}, allowed_wire_tokens={}
+    )
+    assert any("deploy/calendar/.env.example" in v for v in found), found
+    assert not any("deploy/calendar/.env:" in v for v in found), found
+
+
 def test_area_names_stale_state_subject_paths_wire_tokens_and_scoped_state_keys(
     tmp_path: Path,
 ) -> None:

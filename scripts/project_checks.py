@@ -4714,6 +4714,9 @@ def _iter_area_name_files(root: Path) -> list[Path]:
                 continue
             if candidate.suffix.lower() in _AREA_NAME_BINARY_SUFFIXES:
                 continue
+            # A machine's own settings: outside Git, they hold passwords and may name an instance.
+            if candidate.name == ".env":
+                continue
             rel = candidate.relative_to(root)
             if any(part in _AREA_NAME_SKIP_DIR_NAMES for part in rel.parts):
                 continue
