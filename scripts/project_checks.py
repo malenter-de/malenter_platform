@@ -4311,9 +4311,7 @@ _COMPONENT_ALLOWED_WEB_SHARED_NEUTRAL: frozenset[str] = frozenset(
         "web-shared/locales",
         "web-shared/text",
         "web-shared/licences",
-        "web-shared/trail",
         "web-shared/csv",
-        "web-shared/theme-script",
     }
 )
 

@@ -10,7 +10,7 @@
 // datasets here solely by regional key, canonical subject and fiscal year.
 // Touches no filesystem or network.
 
-import { isNoAttributionLicence, resolveLicence } from "web-shared/licences";
+import { resolveLicence } from "web-shared/licences";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
@@ -54,6 +54,7 @@ import {
 	type TaxRatesChartModel,
 } from "./finance-stats.ts";
 import { formatDate, formatEuroExact, formatEuroShort } from "./format.ts";
+import { isNoAttributionLicence } from "./licences.ts";
 import { extractScheduleDebtData, prepareScheduleDebtSection } from "./schedules.ts";
 import type {
 	ChartBreakMarker,

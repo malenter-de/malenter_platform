@@ -6,8 +6,6 @@
 	"license": "MIT",
 	"types": "./src/types/node.d.ts",
 	"exports": {
-		"./styles/arbo/tokens.css": "./src/styles/arbo/tokens.css",
-		"./styles/arbo/site.css": "./src/styles/arbo/site.css",
 		"./styles/theme.css": "./src/styles/theme.css",
 		"./styles/global.css": "./src/styles/global.css",
 		"./components/BrandMark.astro": "./src/components/BrandMark.astro",
@@ -19,9 +17,7 @@
 		"./locales": "./src/i18n/locales.ts",
 		"./text": "./src/lib/text.ts",
 		"./licences": "./src/lib/licences.ts",
-		"./trail": "./src/lib/trail.ts",
 		"./csv": "./src/lib/csv.ts",
-		"./theme-script": "./src/lib/theme-script.ts",
 		"./frozen": "./src/lib/frozen.ts",
 		"./portal-config": "./src/lib/portal-config.ts",
 		"./node": {

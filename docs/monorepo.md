@@ -104,7 +104,7 @@ clients outside `frozen.ts`.
 | Transactional release & file export | [`malenter.release`](../packages/malenter/src/malenter/release.py) and [`malenter.export`](../packages/malenter/src/malenter/export.py) | `TableReference`, `ReleaseTableExport`, `ReleaseTableSpec`, `PreparedDatasetRelease`, `DatasetReleaseSpec` (`.release()`), `write_dataset_release_files`, `validate_source_row`, `format_dataset_release_summary` — handles `SET LOCAL ROLE malenter_release`, label numbering, `core.release` / `published.release` / `published.source`, ordered multi-table insert, total row order, intra-release reference checks, CSV + optional Parquet + `datapackage.json` + `LICENSE.txt` + `manifest.json`, undeclared-file guards, and atomic staging |
 | Published answers & OpenAPI freeze | [`malenter.freeze`](../packages/malenter/src/malenter/freeze.py) | `ProblemError`, `FreezeError`, `ReleaseRow`, `load_published_release_row`, `load_validated_published_sources`, `resolve_published_release`, `group_rows_by_area`, `FrozenOperation`, `FreezeSpec` (`.load_contract_validator()`, `.resolve_spec_path()`, `.build_frozen_answers()`, `.freeze_release()`) — derives addresses from the OpenAPI paths, enforces safe `[a-z0-9_-]+` + contract-pattern parameter values, rejects missing/extra handlers or duplicate addresses, and prunes strictly inside the dataset folder after validation and write |
 | Command line | [`malenter.cli`](../packages/malenter/src/malenter/cli.py) | `DatasetCliSpec` (`.main()`) wires `load`, `release`, `freeze`, optional `extra_commands`, `MALENTER_DATABASE_URL`, error handling and exit codes |
-| Web frozen-API client | [`web/_shared/src/lib/frozen.ts`](../web/_shared/src/lib/frozen.ts) | `createOptionalAreaClient`, `assertArs`, `readFrozenJsonAt`, `readOptionalReleaseManifest`, `orderReleaseFileList` |
+| Web frozen-API client | [`web/_shared/src/lib/frozen.ts`](../web/_shared/src/lib/frozen.ts) | `assertArs`, `formatAreaLabel`, `formatAvailableAreas`, `readFrozenJsonAt`, `readOptionalSingleArsSync`, `resolveOptionalApiDir`, `resolveRequiredApiDir` |
 
 ### What a new dataset has to bring
 
@@ -166,5 +166,5 @@ clients outside `frozen.ts`.
    an entry in `CONTRACTS` of
    [`web/haushalt/scripts/gen-api.mjs`](../web/haushalt/scripts/gen-api.mjs)
    to generate the TypeScript schema types plus a thin client module wired with
-   `createOptionalAreaClient`, and unit / integration / system tests.
+   `web/haushalt/src/lib/api/frozen.ts`, and unit / integration / system tests.
 

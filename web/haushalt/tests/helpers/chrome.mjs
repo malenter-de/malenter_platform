@@ -5,32 +5,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import {
-	announceChromeOnce,
-	computeAnnounceRunId,
-	findHeadlessChrome,
-	getChromeVersion,
-	launchCdpBrowser,
-	MIME_TYPES,
-	resolveHeadlessChrome,
-	withoutScript,
-} from "web-shared/testing/chrome";
+import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES, withoutScript } from "web-shared/testing/chrome";
 import {
 	evaluateHtaccessHeaders,
 	parseLatestRewritesFromHtaccess,
 	resolveLatestRewrite,
 } from "../../scripts/live-build.mjs";
 
-export {
-	announceChromeOnce,
-	computeAnnounceRunId,
-	findHeadlessChrome,
-	getChromeVersion,
-	launchCdpBrowser,
-	MIME_TYPES,
-	resolveHeadlessChrome,
-	withoutScript,
-};
+export { findHeadlessChrome, launchCdpBrowser, MIME_TYPES, withoutScript };
 
 /**
  * Serve a built `distDir` on 127.0.0.1 with an ephemeral port.

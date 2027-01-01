@@ -7,7 +7,7 @@
 // (`INCOME_SLOT` / `incomeColour`) for revenue and tax rates.
 // Touches no filesystem or network.
 
-import { fileNameFromUrl, isNoAttributionLicence, resolveLicence } from "web-shared/licences";
+import { fileNameFromUrl, resolveLicence } from "web-shared/licences";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
@@ -32,6 +32,7 @@ import {
 	formatSignedPercentExact,
 	formatSignedPercentValue,
 } from "./format.ts";
+import { isNoAttributionLicence } from "./licences.ts";
 import type {
 	ChartBreakMarker,
 	ChartBreakNote,

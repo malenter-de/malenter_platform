@@ -11,12 +11,7 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import {
-	formatAvailableAreas,
-	readOptionalAreasFromJsonSync,
-	readOptionalSingleArsSync,
-	resolveOptionalApiDir,
-} from "web-shared/frozen";
+import { formatAvailableAreas, readOptionalSingleArsSync, resolveOptionalApiDir } from "web-shared/frozen";
 import {
 	type PortalConfig,
 	type PortalLocalizedLinks,
@@ -44,6 +39,7 @@ import {
 	type SearchHintConfig,
 	type UnitSynonymConfig,
 } from "../instance-config.ts";
+import { readOptionalAreasFromJsonSync } from "./frozen.ts";
 
 export type {
 	AccountingSwitchConfig,

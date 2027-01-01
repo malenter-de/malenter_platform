@@ -6,7 +6,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { parse as parseToml } from "smol-toml";
-import type { Locale } from "../i18n/locales.ts";
 import { resolveOptionalApiDir } from "./frozen.ts";
 
 export interface PortalLocalizedLinks {
@@ -41,14 +40,13 @@ export interface ResolvedInstance {
 	readonly explicit: boolean;
 }
 
-export interface InstanceCandidate {
+interface InstanceCandidate {
 	readonly dir: string;
 	readonly filePath: string;
 	readonly ars: string | null;
 }
 
-/** Extract `[area].ars` from an `instance.toml` document. */
-export function parseInstanceArs(raw: string): string | null {
+function parseInstanceArs(raw: string): string | null {
 	const doc = parseToml(raw);
 	const area = doc.area;
 	if (typeof area !== "object" || area === null || Array.isArray(area)) {
@@ -56,17 +54,6 @@ export function parseInstanceArs(raw: string): string | null {
 	}
 	const ars = (area as Record<string, unknown>).ars;
 	return typeof ars === "string" && ars.trim() ? ars.trim() : null;
-}
-
-/** Extract `[area].name` from an `instance.toml` document. */
-export function parseInstanceAreaName(raw: string): string | null {
-	const doc = parseToml(raw);
-	const area = doc.area;
-	if (typeof area !== "object" || area === null || Array.isArray(area)) {
-		return null;
-	}
-	const name = (area as Record<string, unknown>).name;
-	return typeof name === "string" && name.trim() ? name.trim() : null;
 }
 
 function requirePortalString(
@@ -82,13 +69,7 @@ function requirePortalString(
 	return value.trim();
 }
 
-/** Validate a required http(s) URL field in a TOML table. */
-export function requireHttpUrl(
-	table: Record<string, unknown>,
-	key: string,
-	fieldPath: string,
-	sourceLabel: string,
-): string {
+function requireHttpUrl(table: Record<string, unknown>, key: string, fieldPath: string, sourceLabel: string): string {
 	const value = table[key];
 	if (typeof value !== "string" || !value.trim()) {
 		throw new Error(`${sourceLabel}: missing required entry "${fieldPath}".`);
@@ -104,38 +85,6 @@ export function requireHttpUrl(
 		throw new Error(`${sourceLabel}: "${fieldPath}" must use http:// or https://.`);
 	}
 	return trimmed;
-}
-
-/** Validate an optional http(s) URL field in a TOML table, stripping trailing slashes. */
-export function parseOptionalHttpUrl(
-	table: Record<string, unknown>,
-	key: string,
-	fieldPath: string,
-	sourceLabel: string,
-): string | undefined {
-	if (table[key] === undefined) return undefined;
-	return requireHttpUrl(table, key, fieldPath, sourceLabel).replace(/\/+$/, "");
-}
-
-/** Validate an optional `{ de, en }` localized string table. */
-export function parseOptionalLocalizedText(
-	table: Record<string, unknown>,
-	key: string,
-	fieldPath: string,
-	sourceLabel: string,
-): Readonly<Record<Locale, string>> | undefined {
-	const raw = table[key];
-	if (raw === undefined) return undefined;
-	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-		throw new Error(`${sourceLabel}: "${fieldPath}" must be a table with "de" and "en" entries.`);
-	}
-	const rec = raw as Record<string, unknown>;
-	const de = typeof rec.de === "string" ? rec.de.trim() : "";
-	const en = typeof rec.en === "string" ? rec.en.trim() : "";
-	if (!de || !en) {
-		throw new Error(`${sourceLabel}: "${fieldPath}" must set non-empty "de" and "en" strings.`);
-	}
-	return { de, en };
 }
 
 function requirePortalUrl(table: Record<string, unknown>, key: string, fieldPath: string, sourceLabel: string): string {
@@ -232,12 +181,6 @@ export function parsePortalSectionOverrides(
 	};
 }
 
-/** Localised root URL of a sister portal (`/` for German, `/en/` for English). */
-export function localizedPortalUrl(origin: string, locale: Locale): string {
-	const base = origin.replace(/\/+$/, "");
-	return locale === "en" ? `${base}/en/` : `${base}/`;
-}
-
 function isFileSync(filePath: string): boolean {
 	try {
 		return statSync(filePath).isFile();
@@ -254,8 +197,7 @@ function isDirSync(dirPath: string): boolean {
 	}
 }
 
-/** Walk upwards from `startDir` looking for an `instances/` directory. */
-export function findInstancesDirUpwards(startDir: string): string | null {
+function findInstancesDirUpwards(startDir: string): string | null {
 	let dir = path.resolve(startDir);
 	while (true) {
 		const candidate = path.join(dir, "instances");
@@ -267,8 +209,7 @@ export function findInstancesDirUpwards(startDir: string): string | null {
 	return null;
 }
 
-/** Locate `instances/` upwards from `cwd` and optionally from `moduleDir`. */
-export function findInstancesDirSync(
+function findInstancesDirSync(
 	opts: { cwd?: string; moduleDir?: string; searchModuleDir?: boolean } = {},
 ): string | null {
 	const fromCwd = findInstancesDirUpwards(opts.cwd ?? process.cwd());
@@ -279,8 +220,7 @@ export function findInstancesDirSync(
 	return null;
 }
 
-/** List every `instances/<dir>/instance.toml` candidate with its parsed `[area].ars`. */
-export function listInstanceCandidatesSync(instancesDir: string): InstanceCandidate[] {
+function listInstanceCandidatesSync(instancesDir: string): InstanceCandidate[] {
 	let entries: { name: string; isDirectory(): boolean }[];
 	try {
 		entries = readdirSync(instancesDir, { withFileTypes: true });

@@ -12,9 +12,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import Ajv, { type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
+import { parse as parseToml } from "smol-toml";
 import {
 	type PortalConfig,
-	parseInstanceAreaName,
 	parsePortalConfig,
 	parsePortalSectionOverrides,
 	resolveInstanceLocationSync,
@@ -249,7 +249,12 @@ export function loadCalendarPortalConfigSync(
 	}
 	const raw = readFileSync(filePath, "utf8");
 	const portal = parsePortalConfig(raw, filePath);
-	const municipality = parseInstanceAreaName(raw) ?? "";
+	const areaDoc = parseToml(raw).area;
+	const rawName =
+		areaDoc && typeof areaDoc === "object" && !Array.isArray(areaDoc)
+			? (areaDoc as Record<string, unknown>).name
+			: null;
+	const municipality = typeof rawName === "string" ? rawName.trim() : "";
 	if (!municipality) {
 		throw new Error(`${filePath}: missing required [area].name for calendar portal.`);
 	}

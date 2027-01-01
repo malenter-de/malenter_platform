@@ -962,19 +962,19 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 });
 
 test("Review 1 Finding 3 (unit): axe-core resolver fails loudly on explicit missing AXE_CORE_PATH or REQUIRE_AXE=1", async () => {
-	const { resolveAxeCorePath } = await import("web-shared/testing/axe");
-	assert.throws(
-		() => resolveAxeCorePath({ env: { AXE_CORE_PATH: "/nonexistent/axe.min.js" }, fallbackPaths: [] }),
+	const { loadAxeCoreSource } = await import("web-shared/testing/axe");
+	await assert.rejects(
+		() => loadAxeCoreSource({ env: { AXE_CORE_PATH: "/nonexistent/axe.min.js" }, fallbackPaths: [] }),
 		/AXE_CORE_PATH/,
 		"explicit missing AXE_CORE_PATH must throw instead of silently skipping",
 	);
-	assert.throws(
-		() => resolveAxeCorePath({ env: { REQUIRE_AXE: "1" }, fallbackPaths: [] }),
+	await assert.rejects(
+		() => loadAxeCoreSource({ env: { REQUIRE_AXE: "1" }, fallbackPaths: [] }),
 		/REQUIRE_AXE/,
 		"REQUIRE_AXE=1 with no axe-core bundle must throw instead of silently skipping",
 	);
 	assert.equal(
-		resolveAxeCorePath({ env: {}, fallbackPaths: [] }),
+		await loadAxeCoreSource({ env: {}, fallbackPaths: [] }),
 		null,
 		"without axe-core and without REQUIRE_AXE/AXE_CORE_PATH, resolver returns null so caller skips explicitly",
 	);

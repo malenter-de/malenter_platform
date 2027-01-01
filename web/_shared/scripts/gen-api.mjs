@@ -8,20 +8,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024;
+const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024;
 
-/**
- * Generate or check OpenAPI TypeScript declaration files for one portal package.
- *
- * @param {{
- *   pkgRoot: string;
- *   contracts: ReadonlyArray<{ specPath: string; outPath: string }>;
- *   checkOnly?: boolean;
- *   maxBuffer?: number;
- * }} options
- * @returns {boolean} `true` when all contracts succeeded or matched, `false` on `--check` mismatch.
- */
-export function runGenApi({
+function runGenApi({
 	pkgRoot,
 	contracts,
 	checkOnly = process.argv.includes("--check"),

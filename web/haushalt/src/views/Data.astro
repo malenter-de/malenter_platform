@@ -79,7 +79,8 @@ import {
 	formatSignedCentsExact,
 	formatSignedChangeExact,
 } from "../lib/format.ts";
-import { isNoAttributionLicence, resolveLicence } from "web-shared/licences";
+import { resolveLicence } from "web-shared/licences";
+import { isNoAttributionLicence } from "../lib/licences.ts";
 import { resolveSupplementedFrozenPaths } from "../lib/openapi.ts";
 import {
 	buildPerCapitaMultiYearNote,

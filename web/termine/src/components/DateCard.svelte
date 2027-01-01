@@ -1,5 +1,4 @@
 <script lang="ts">
-import { resolveFlexibleLicence as resolveCalendarLicence } from "web-shared/licences";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
@@ -16,6 +15,7 @@ import {
 	formatVillageLabel,
 	tagFilterRoute,
 } from "../lib/format.ts";
+import { resolveCalendarLicence } from "../lib/licences.ts";
 import { buildTextPreview, mayExcerptEventText } from "../lib/text-format.ts";
 
 interface Props {

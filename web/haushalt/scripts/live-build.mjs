@@ -15,10 +15,8 @@ import { fileURLToPath } from "node:url";
 import {
 	buildCanonicalHttpsRedirect,
 	buildCspHeader,
-	codePointOrder,
 	collectHtmlBuildInfo,
-	collectInlineScriptHashes,
-	escapeRegex,
+	extractInlineScriptHashes,
 	MAX_SITEMAP_BYTES,
 	MAX_SITEMAP_URLS,
 	parseHtmlHeadInfo,
@@ -28,14 +26,24 @@ import {
 	validateHttpsSite,
 } from "web-shared/scripts/live-build";
 
-export {
-	collectInlineScriptHashes,
-	MAX_SITEMAP_BYTES,
-	MAX_SITEMAP_URLS,
-	parseHtmlHeadInfo,
-	renderRobotsTxt,
-	renderSitemapXml,
-};
+export { MAX_SITEMAP_BYTES, MAX_SITEMAP_URLS, parseHtmlHeadInfo, renderRobotsTxt, renderSitemapXml };
+
+function codePointOrder(a, b) {
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function escapeRegex(value) {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Compute sorted CSP `'sha256-...'` tokens across an iterable of HTML strings. */
+export function collectInlineScriptHashes(htmlSources) {
+	const tokens = new Set();
+	for (const html of htmlSources) {
+		for (const hash of extractInlineScriptHashes(html)) tokens.add(hash);
+	}
+	return [...tokens].sort(codePointOrder);
+}
 
 export const HTACCESS_MARKER = "# ── generated at build by scripts/live-build.mjs ──";
 export const LATEST_CACHE_CONTROL = "public, max-age=300";

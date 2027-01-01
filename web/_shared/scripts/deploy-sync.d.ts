@@ -1,42 +1,27 @@
-export const MANIFEST_FILENAME: string;
-export const HTACCESS_FILENAME: string;
-export const MANIFEST_VERSION: number;
-export const DELETION_MARKER: string;
-
 export interface DeployManifest {
 	version: number;
 	files: Record<string, string>;
 }
 
-export interface CompiledForeignPattern {
-	raw: string;
-	regex: RegExp;
-	ancestorDirs: string[];
+export interface DeployPlanCounts {
+	sent: number;
+	releaseSent: number;
+	assetSent: number;
+	pageSent: number;
+	htaccessSent: number;
+	kept: number;
+	deleted: number;
+	preservedReleases: number;
 }
 
-export function compileForeignPatterns(rawPatterns?: readonly string[]): CompiledForeignPattern[];
-export function isForeignPath(relPath: string, foreign: ReadonlyArray<{ regex: RegExp }>): boolean;
-export function isSafeRelPath(relPath: unknown): relPath is string;
-export function isProtectedReleasePath(relPath: string): boolean;
-export function classifyPath(relPath: string): "release" | "asset" | "page" | "htaccess";
-export function parseManifest(
-	rawText: string | null | undefined,
-):
-	| { ok: true; manifest: DeployManifest }
-	| { ok: false; reason: "missing" | "unreadable" | "version_mismatch"; foundVersion?: number };
-
-export function selectDeployPlan(
-	localManifest: DeployManifest,
-	remoteInput: string | DeployManifest | null | undefined,
-	options?: { forceFull?: boolean; remoteManifestExists?: boolean; foreignPatterns?: readonly string[] },
-): {
+export interface DeployPlan {
 	mode: "full" | "incremental";
-	reason: "manifest" | "forced" | "missing" | "unreadable" | "version_mismatch";
+	reason: string;
 	remoteManifestExists: boolean;
 	overwritesExistingReleaseOrAsset: boolean;
 	noOp: boolean;
-	foreignPatterns?: string[];
-	missingForeignAncestorDirs?: string[];
+	foreignPatterns: string[];
+	missingForeignAncestorDirs: string[];
 	releaseUploads: string[];
 	assetUploads: string[];
 	pageUploads: string[];
@@ -45,32 +30,18 @@ export function selectDeployPlan(
 	deletions: string[];
 	emptyDirs: string[];
 	preservedReleases: string[];
-	counts: {
-		sent: number;
-		releaseSent: number;
-		assetSent: number;
-		pageSent: number;
-		htaccessSent: number;
-		kept: number;
-		deleted: number | null;
-		preservedReleases: number;
-	};
-};
+	counts: DeployPlanCounts;
+}
 
-export function quoteLftpArg(value: string): string;
+export function buildManifest(distDir: string, opts?: { foreign?: readonly string[] }): Promise<DeployManifest>;
+
+export function selectDeployPlan(
+	localManifest: DeployManifest,
+	remoteManifest: DeployManifest | null,
+	opts?: { forceFull?: boolean; remoteManifestExists?: boolean; foreign?: readonly string[] },
+): DeployPlan;
+
 export function renderLftpScript(
-	plan: ReturnType<typeof selectDeployPlan>,
+	plan: DeployPlan,
 	paths: { distDir: string; stageDir: string; manifestPath: string },
 ): string;
-export function formatDeploySummary(plan: ReturnType<typeof selectDeployPlan>): string;
-export function countLftpDeletions(lftpLog: string): { files: number; directories: number };
-export function formatLftpDeletionCount(counts: { files: number; directories: number }): string;
-export function buildManifest(
-	distDir: string,
-	options?: { foreignPatterns?: readonly string[] },
-): Promise<DeployManifest>;
-export function stageUploads(
-	plan: ReturnType<typeof selectDeployPlan>,
-	distDir: string,
-	stageDir: string,
-): Promise<void>;

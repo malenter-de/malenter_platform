@@ -14,9 +14,17 @@ export type AreaEnglishNames = Readonly<Record<string, string>>;
 export {
 	type PortalConfig,
 	type PortalLocalizedLinks,
-	parseInstanceArs,
 	parsePortalConfig,
 } from "web-shared/portal-config";
+
+/** Extract `[area].ars` from an `instance.toml` document. */
+export function parseInstanceArs(raw: string): string | null {
+	const parsed = parseToml(raw);
+	const areaTable = parsed.area;
+	if (!areaTable || typeof areaTable !== "object" || Array.isArray(areaTable)) return null;
+	const arsValue = (areaTable as Record<string, unknown>).ars;
+	return typeof arsValue === "string" && arsValue.trim().length > 0 ? arsValue.trim() : null;
+}
 
 const AREA_CODE_RE = /^[1-9][0-9]*$/;
 const AREA_ID_RE = /^area-([1-9][0-9]*)$/;

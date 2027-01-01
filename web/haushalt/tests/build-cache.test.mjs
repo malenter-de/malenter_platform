@@ -400,6 +400,15 @@ test("Requirement 4 (M1 default inputs): cache key invalidates when spec/api/*.o
 		await writeFile(genScript, "# gen v2\n", "utf8");
 		const kGen2 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
 		assert.notEqual(kGen2, kPy2, "L6: editing web/haushalt/scripts/gen-fixture-income.py must change the cache key");
+
+		// 4. Editing a file in web/_shared/src must also invalidate the default cache key.
+		const sharedToken = path.join(fakeRepo, "web/_shared/src/styles/theme.css");
+		await mkdir(path.dirname(sharedToken), { recursive: true });
+		await writeFile(sharedToken, ":root { --a: 1; }\n", "utf8");
+		const kShared1 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		await writeFile(sharedToken, ":root { --a: 2; }\n", "utf8");
+		const kShared2 = computeBuildCacheKey(apiDir, {}, { pkgRoot: fakePkg, repoRoot: fakeRepo });
+		assert.notEqual(kShared2, kShared1, "editing web/_shared/src must invalidate the build cache key");
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}

@@ -18,17 +18,17 @@ const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "appli
 const SVELTE_SSR_COMMENT_RE = /<!--(?:\[-?\d*|\])?-->/g;
 
 /** Deterministic Unicode code-point string comparator. */
-export function codePointOrder(a, b) {
+function codePointOrder(a, b) {
 	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Escape regex metacharacters for Apache RewriteCond/If patterns. */
-export function escapeRegex(value) {
+function escapeRegex(value) {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** Escape XML special characters for sitemap output. */
-export function escapeXml(value) {
+function escapeXml(value) {
 	return value
 		.replaceAll("&", "&amp;")
 		.replaceAll("<", "&lt;")
@@ -38,7 +38,7 @@ export function escapeXml(value) {
 }
 
 /** Parse HTML tag attributes into a lowercased key-value map. */
-export function parseAttributes(attrSource) {
+function parseAttributes(attrSource) {
 	const attrs = Object.create(null);
 	for (const m of attrSource.matchAll(
 		/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g,
@@ -49,7 +49,7 @@ export function parseAttributes(attrSource) {
 }
 
 /** Recursively list every file under `dir` as POSIX paths relative to `dir`, sorted by code point. */
-export async function walkFiles(dir, prefix = "") {
+async function walkFiles(dir, prefix = "") {
 	const entries = await readdir(dir, { withFileTypes: true });
 	const files = [];
 	for (const entry of entries) {
@@ -65,7 +65,7 @@ export async function walkFiles(dir, prefix = "") {
 }
 
 /** Map a POSIX relative HTML file path inside `dist/` to its canonical absolute URL. */
-export function relHtmlToUrl(relPath, siteOrigin) {
+function relHtmlToUrl(relPath, siteOrigin) {
 	if (relPath === "index.html") return `${siteOrigin}/`;
 	if (relPath.endsWith("/index.html")) return `${siteOrigin}/${relPath.slice(0, -"index.html".length)}`;
 	return `${siteOrigin}/${relPath}`;
@@ -97,19 +97,6 @@ export function extractInlineScriptHashes(html) {
 		if ("src" in attrs || !EXECUTABLE_SCRIPT_TYPES.has(type) || !body) continue;
 		const normalized = body.replaceAll("\r\n", "\n");
 		hashes.add(`'sha256-${createHash("sha256").update(normalized).digest("base64")}'`);
-	}
-	return [...hashes].sort(codePointOrder);
-}
-
-/**
- * Compute sorted CSP `'sha256-...'` tokens across an iterable of HTML strings.
- */
-export function collectInlineScriptHashes(htmlSources) {
-	const hashes = new Set();
-	for (const source of htmlSources) {
-		for (const token of extractInlineScriptHashes(source)) {
-			hashes.add(token);
-		}
 	}
 	return [...hashes].sort(codePointOrder);
 }

@@ -1,18 +1,11 @@
-export const DEFAULT_SLOW_HELPER_RE: RegExp;
-
-export function needsBuiltSite(
-	file: string,
-	options?: { extraSlowPattern?: RegExp | null; seen?: Set<string> },
-): boolean;
-
-export function isMeasurement(file: string): boolean;
+export function needsBuiltSite(file: string, opts?: { extraSlowPattern?: RegExp | null; seen?: Set<string> }): boolean;
 
 export function splitTests(
 	testsDir: string,
-	options?: { extraSlowPattern?: RegExp | null },
+	opts?: { extraSlowPattern?: RegExp | null },
 ): { unit: string[]; built: string[] };
 
-export function runPortalTests(options: {
+export function runPortalTests(opts: {
 	scriptUrl: string;
 	mode?: string;
 	extraSlowPattern?: RegExp | null;

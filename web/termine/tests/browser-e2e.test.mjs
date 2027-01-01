@@ -5,11 +5,19 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { VIEWPORTS } from "web-shared/testing/widths";
 import { fixtureApiDir, pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture } from "./helpers/fixture.mjs";
 import { waitFor, waitForSearch } from "./helpers/wait.mjs";
+
+const VIEWPORTS = Object.freeze({
+	narrowPhone: Object.freeze({ width: 320, height: 568 }),
+	phone: Object.freeze({ width: 375, height: 812 }),
+	tablet: Object.freeze({ width: 768, height: 1024 }),
+	laptop: Object.freeze({ width: 1024, height: 900 }),
+	desktop: Object.freeze({ width: 1280, height: 900 }),
+	wide: Object.freeze({ width: 1440, height: 900 }),
+});
 
 const astroTmp = path.join(pkgRoot, ".astro");
 

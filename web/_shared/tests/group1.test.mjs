@@ -13,12 +13,7 @@ import vm from "node:vm";
 
 import { defaultLocale, localeInfo, locales } from "../src/i18n/locales.ts";
 import { csvDataHref } from "../src/lib/csv.ts";
-import {
-	fileNameFromUrl,
-	isNoAttributionLicence,
-	resolveFlexibleLicence,
-	resolveLicence,
-} from "../src/lib/licences.ts";
+import { fileNameFromUrl, resolveLicence } from "../src/lib/licences.ts";
 import { fill, tokenize, urlHost } from "../src/lib/text.ts";
 import { buildThemeScript } from "../src/lib/theme-script.ts";
 
@@ -63,17 +58,6 @@ test("licences resolve strict SPDX ids, refuse non-strict ids, and extract URL f
 	]) {
 		assert.throws(() => resolveLicence(refused), new RegExp(refused.replace(/\./g, "\\.")));
 	}
-
-	assert.equal(isNoAttributionLicence("CC0-1.0"), true);
-	assert.equal(isNoAttributionLicence("CC-PDM-1.0"), true);
-	assert.equal(isNoAttributionLicence("DL-DE-ZERO-2.0"), false);
-	assert.equal(isNoAttributionLicence("CC-BY-4.0"), false);
-
-	assert.equal(resolveFlexibleLicence("CC 0").id, "CC0-1.0");
-	assert.equal(resolveFlexibleLicence("DL DE BY 2.0").id, "DL-DE-BY-2.0");
-	assert.equal(resolveFlexibleLicence("CC BY-SA 3.0 DE").url, "https://creativecommons.org/licenses/by-sa/3.0/de/");
-	assert.equal(resolveFlexibleLicence("CC BY 4.0 ND").url, null);
-	assert.equal(resolveFlexibleLicence("Custom Notice").url, null);
 
 	assert.equal(fileNameFromUrl("https://example.invalid/files/report%202026.pdf"), "report 2026.pdf");
 	assert.equal(fileNameFromUrl("https://example.invalid/"), "example.invalid");
@@ -260,6 +244,159 @@ test("buildThemeScript defaults to light, toggles and stores dark, and closes op
 	for (const fn of docListeners.get("click") ?? []) fn({ target: button });
 	assert.equal(root.dataset.theme, "light");
 	assert.equal(storage.has("theme"), false);
+});
+
+test("buildThemeScript tolerates blocked storage, ignores device scheme changes, and closes custom menus with focus restore", () => {
+	const scriptCode = buildThemeScript("details.custom-picker[open], details.phone-menu[open]");
+	function createEnv({ systemDark = false, stored = null, storageThrows = false } = {}) {
+		const storage = new Map(stored === null ? [] : [["theme", stored]]);
+		const docListeners = new Map();
+		const mediaListeners = [];
+		const root = { dataset: {} };
+		const button = {
+			dataset: { labelDark: "Switch to dark view", labelLight: "Switch to light view" },
+			attributes: { "aria-label": "Switch between light and dark view" },
+			setAttribute(name, value) {
+				this.attributes[name] = value;
+			},
+			closest(selector) {
+				return selector === ".theme-toggle" ? this : null;
+			},
+		};
+		const media = {
+			matches: systemDark,
+			addEventListener(type, fn) {
+				if (type === "change") mediaListeners.push(fn);
+			},
+		};
+		const localStorage = {
+			getItem(key) {
+				if (storageThrows) throw new Error("storage blocked");
+				return storage.has(key) ? storage.get(key) : null;
+			},
+			setItem(key, value) {
+				if (storageThrows) throw new Error("storage blocked");
+				storage.set(key, value);
+			},
+			removeItem(key) {
+				if (storageThrows) throw new Error("storage blocked");
+				storage.delete(key);
+			},
+		};
+		const document = {
+			documentElement: root,
+			querySelectorAll(selector) {
+				return selector === ".theme-toggle" ? [button] : [];
+			},
+			addEventListener(type, fn) {
+				const list = docListeners.get(type) ?? [];
+				list.push(fn);
+				docListeners.set(type, list);
+			},
+		};
+		vm.runInNewContext(scriptCode, {
+			window: { matchMedia: () => media, localStorage, document },
+			document,
+			localStorage,
+		});
+		for (const fn of docListeners.get("DOMContentLoaded") ?? []) fn();
+		return {
+			root,
+			button,
+			storage,
+			clickToggle() {
+				for (const fn of docListeners.get("click") ?? []) fn({ target: button });
+			},
+			setSystemDark(nextDark) {
+				media.matches = nextDark;
+				for (const fn of mediaListeners) fn({ matches: nextDark });
+			},
+		};
+	}
+
+	for (const systemDark of [false, true]) {
+		const fresh = createEnv({ systemDark });
+		assert.equal(fresh.root.dataset.theme, "light");
+		assert.equal(fresh.storage.size, 0);
+	}
+	const steady = createEnv({ systemDark: false });
+	steady.setSystemDark(true);
+	assert.equal(steady.root.dataset.theme, "light");
+	assert.equal(createEnv({ stored: "dark" }).root.dataset.theme, "dark");
+	assert.equal(createEnv({ systemDark: true, stored: "light" }).root.dataset.theme, "light");
+	const blocked = createEnv({ systemDark: true, storageThrows: true });
+	assert.equal(blocked.root.dataset.theme, "light");
+	blocked.clickToggle();
+	assert.equal(blocked.root.dataset.theme, "dark");
+
+	const docListeners = new Map();
+	const root = { dataset: {} };
+	let summaryFocusCount = 0;
+	const summary = {
+		focus() {
+			summaryFocusCount += 1;
+		},
+		closest(selector) {
+			return selector === "details.custom-picker" || selector === "details" ? picker : null;
+		},
+	};
+	const menuLink = {
+		closest(selector) {
+			return selector === "details.custom-picker" || selector === "details" ? picker : null;
+		},
+	};
+	const menuTextNode = { nodeType: 3, parentElement: menuLink };
+	const outsideEl = { closest: () => null };
+	const picker = {
+		open: true,
+		querySelector(selector) {
+			return selector === "summary" ? summary : null;
+		},
+		contains(el) {
+			return el === picker || el === summary || el === menuLink;
+		},
+	};
+	const document = {
+		documentElement: root,
+		activeElement: menuLink,
+		querySelectorAll(selector) {
+			return selector.includes("details.custom-picker[open]") && picker.open ? [picker] : [];
+		},
+		addEventListener(type, fn) {
+			const list = docListeners.get(type) ?? [];
+			list.push(fn);
+			docListeners.set(type, list);
+		},
+	};
+	const localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+	vm.runInNewContext(scriptCode, { window: { document, localStorage }, document, localStorage });
+	const click = (target) => {
+		for (const fn of docListeners.get("click") ?? []) fn({ target });
+	};
+	const keydown = (key) => {
+		for (const fn of docListeners.get("keydown") ?? []) fn({ key });
+	};
+	click(summary);
+	assert.equal(picker.open, true);
+	click(menuLink);
+	assert.equal(picker.open, true);
+	click(menuTextNode);
+	assert.equal(picker.open, true);
+	click(outsideEl);
+	assert.equal(picker.open, false);
+	picker.open = true;
+	keydown("ArrowDown");
+	assert.equal(picker.open, true);
+	document.activeElement = menuLink;
+	keydown("Escape");
+	assert.equal(picker.open, false);
+	assert.equal(summaryFocusCount, 1);
+	picker.open = true;
+	document.activeElement = outsideEl;
+	summaryFocusCount = 0;
+	keydown("Escape");
+	assert.equal(picker.open, false);
+	assert.equal(summaryFocusCount, 0);
 });
 
 test("web/_shared check script runs astro check and catches type errors in shared .astro components", async () => {

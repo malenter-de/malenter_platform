@@ -72,7 +72,14 @@ export interface RingAnswerSentence {
 	runs: readonly RingAnswerRun[];
 }
 
-export type { TrailStep } from "web-shared/trail";
+export interface TrailStep {
+	href: string;
+	label: string;
+	labelLang?: string;
+	printedLabel?: string;
+	printedLabelLang?: string;
+	ariaLabel?: string;
+}
 
 export interface FallbackParts {
 	before: string;

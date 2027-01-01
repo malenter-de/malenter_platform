@@ -3,7 +3,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-	isMeasurement,
 	needsBuiltSite as needsSharedBuiltSite,
 	runPortalTests,
 	splitTests as splitPortalTests,
@@ -12,7 +11,9 @@ import {
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXTRA_SLOW = /scripts\/preview\.mjs/;
 
-export { isMeasurement };
+export function isMeasurement(file) {
+	return path.basename(file).startsWith("perf-");
+}
 
 export function needsBuiltSite(file, seen) {
 	return needsSharedBuiltSite(file, { extraSlowPattern: EXTRA_SLOW, seen });

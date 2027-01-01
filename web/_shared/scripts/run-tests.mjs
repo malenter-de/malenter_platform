@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { patience } from "../testing/timeout.mjs";
 
-export const DEFAULT_SLOW_HELPER_RE =
+const DEFAULT_SLOW_HELPER_RE =
 	/(?:helpers|\.)\/(?:build|chrome)\.mjs|web-shared\/testing\/(?:build|chrome)\b|\bfrom\s+["']astro["']/;
 const HELPER_IMPORT = /["'](\.\/(?:helpers\/)?[\w-]+\.mjs)["']/g;
 
@@ -30,8 +30,7 @@ export function needsBuiltSite(file, { extraSlowPattern = null, seen = new Set()
 	);
 }
 
-/** Whether a test file holds time limits for the page itself (`perf-*.test.mjs`). */
-export function isMeasurement(file) {
+function isMeasurement(file) {
 	return path.basename(file).startsWith("perf-");
 }
 

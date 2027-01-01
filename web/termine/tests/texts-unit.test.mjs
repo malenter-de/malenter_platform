@@ -3,7 +3,6 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { resolveFlexibleLicence as resolveCalendarLicence } from "web-shared/licences";
 import {
 	filterPreparedDates,
 	groupPreparedDatesLimited,
@@ -11,6 +10,7 @@ import {
 	prepareDateIndex,
 } from "../src/lib/calendar-logic.ts";
 import { buildEventJsonLd } from "../src/lib/format.ts";
+import { resolveCalendarLicence } from "../src/lib/licences.ts";
 import {
 	buildEventTextMap,
 	buildTextPreview,

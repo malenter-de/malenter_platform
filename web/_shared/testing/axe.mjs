@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sharedRoot = path.resolve(here, "..");
 
-export function getDefaultAxePaths(cwd = process.cwd()) {
+function getDefaultAxePaths(cwd = process.cwd()) {
 	const candidates = [
 		path.join(cwd, "node_modules/axe-core/axe.min.js"),
 		path.join(sharedRoot, "node_modules/axe-core/axe.min.js"),
@@ -21,15 +21,7 @@ export function getDefaultAxePaths(cwd = process.cwd()) {
 	return [...new Set(candidates)];
 }
 
-export const DEFAULT_AXE_PATHS = getDefaultAxePaths();
-
-/**
- * Resolve the path to `axe.min.js`.
- *
- * @param {{ env?: Record<string, string | undefined>; fallbackPaths?: readonly string[] }} [opts]
- * @returns {string | null}
- */
-export function resolveAxeCorePath(opts = {}) {
+function resolveAxeCorePath(opts = {}) {
 	const env = opts.env ?? process.env;
 	const fallbackPaths = opts.fallbackPaths ?? getDefaultAxePaths();
 	const explicit = env.AXE_CORE_PATH?.trim();

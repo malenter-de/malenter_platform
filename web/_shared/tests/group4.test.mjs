@@ -14,11 +14,11 @@ import {
 	MANIFEST_VERSION,
 	renderLftpScript,
 	selectDeployPlan,
-} from "../scripts/deploy-sync.mjs";
+} from "../scripts/_deploy-sync-core.mjs";
 import {
 	buildCanonicalHttpsRedirect,
 	buildCspHeader,
-	collectInlineScriptHashes,
+	extractInlineScriptHashes,
 	parseHtmlHeadInfo,
 	renderRobotsTxt,
 	renderSitemapXml,
@@ -40,7 +40,7 @@ test("live-build helpers hash inline scripts, parse head metadata, build CSP/red
 		<script src="/_astro/app.js"></script>
 	</head><body></body></html>`;
 
-	const hashes = collectInlineScriptHashes([html]);
+	const hashes = extractInlineScriptHashes(html);
 	assert.equal(hashes.length, 1);
 	assert.match(hashes[0], /^'sha256-[A-Za-z0-9+/=]+'$/);
 

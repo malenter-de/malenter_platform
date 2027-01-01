@@ -10,10 +10,7 @@ import { fileURLToPath } from "node:url";
 import { readOptionalSingleArsSync, resolveOptionalApiDir } from "web-shared/frozen";
 import type { Locale } from "web-shared/locales";
 import {
-	localizedPortalUrl,
 	type PortalConfig,
-	parseOptionalHttpUrl,
-	parseOptionalLocalizedText,
 	parsePortalConfig,
 	parsePortalSectionOverrides,
 	resolveInstanceLocationSync,
@@ -27,7 +24,55 @@ export interface WahlenPortalConfig extends PortalConfig {
 }
 
 export type { PortalConfig };
-export { localizedPortalUrl, urlHost };
+export { urlHost };
+
+/** Localised root URL of a sister portal (`/` for German, `/en/` for English). */
+export function localizedPortalUrl(origin: string, locale: Locale): string {
+	const base = origin.replace(/\/+$/, "");
+	return locale === "en" ? `${base}/en/` : `${base}/`;
+}
+
+function parseOptionalHttpUrl(
+	table: Record<string, unknown>,
+	key: string,
+	fieldPath: string,
+	sourceLabel: string,
+): string | undefined {
+	const raw = table[key];
+	if (raw === undefined) return undefined;
+	const value = typeof raw === "string" ? raw.trim() : "";
+	if (!value) throw new Error(`${sourceLabel}: missing required entry "${fieldPath}".`);
+	let url: URL;
+	try {
+		url = new URL(value);
+	} catch {
+		throw new Error(`${sourceLabel}: invalid URL for "${fieldPath}" (${JSON.stringify(value)}).`);
+	}
+	if (!["http:", "https:"].includes(url.protocol)) {
+		throw new Error(`${sourceLabel}: "${fieldPath}" must use http:// or https://.`);
+	}
+	return value.replace(/\/+$/, "");
+}
+
+function parseOptionalLocalizedText(
+	table: Record<string, unknown>,
+	key: string,
+	fieldPath: string,
+	sourceLabel: string,
+): Readonly<Record<Locale, string>> | undefined {
+	const raw = table[key];
+	if (raw === undefined) return undefined;
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+		throw new Error(`${sourceLabel}: "${fieldPath}" must be a table with "de" and "en" entries.`);
+	}
+	const rec = raw as Record<string, unknown>;
+	const de = typeof rec.de === "string" ? rec.de.trim() : "";
+	const en = typeof rec.en === "string" ? rec.en.trim() : "";
+	if (!de || !en) {
+		throw new Error(`${sourceLabel}: "${fieldPath}" must set non-empty "de" and "en" strings.`);
+	}
+	return { de, en };
+}
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 

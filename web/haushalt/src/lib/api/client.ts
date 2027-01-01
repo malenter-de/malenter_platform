@@ -5,15 +5,7 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import {
-	assertArs,
-	formatAvailableAreas,
-	orderReleaseFileList,
-	parseReleaseManifestFiles,
-	type ReleaseManifestFile,
-	readFrozenJsonAt,
-	resolveRequiredApiDir,
-} from "web-shared/frozen";
+import { assertArs, formatAvailableAreas, readFrozenJsonAt, resolveRequiredApiDir } from "web-shared/frozen";
 import {
 	ACCOUNTS_COLUMN_CHECK_REFREEZE_HINT,
 	CASH_CHECK_REFREEZE_HINT,
@@ -40,6 +32,7 @@ import {
 	validateTableLines,
 	validateTopicsPayload,
 } from "../row-blocks.ts";
+import { orderReleaseFileList, parseReleaseManifestFiles, type ReleaseManifestFile } from "./frozen.ts";
 import type { components, operations } from "./schema";
 
 export type { ReleaseManifestFile };

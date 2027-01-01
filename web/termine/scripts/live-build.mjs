@@ -5,7 +5,7 @@
 // 4. Writes dist/.portal-id ("termine").
 
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,6 @@ import {
 	renderRobotsTxt,
 	renderSitemapXml,
 	validateHttpsSite,
-	walkFiles,
 } from "web-shared/scripts/live-build";
 
 export const SITEMAP_URL_LIMIT = MAX_SITEMAP_URLS;
@@ -51,7 +50,11 @@ export function isForeignFeedPath(relPath) {
 
 /** Throw if `outDir` contains any file matching a feeds-owned foreign path (Requirement 1c). */
 export async function assertNoForeignDistFiles(outDir) {
-	const allFiles = await walkFiles(outDir);
+	const entries = await readdir(outDir, { recursive: true, withFileTypes: true });
+	const allFiles = entries
+		.filter((e) => e.isFile())
+		.map((e) => path.relative(outDir, path.join(e.parentPath, e.name)).split(path.sep).join("/"))
+		.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 	const bad = allFiles.filter(isForeignFeedPath);
 	if (bad.length > 0) {
 		throw new Error(`termine live-build: dist/ must never ship feeds-owned path(s): ${bad.join(", ")}`);

@@ -9,7 +9,7 @@ import BrandMark from "web-shared/components/BrandMark.astro";
 import LanguageLinks from "web-shared/components/LanguageLinks.astro";
 import ThemeScript from "web-shared/components/ThemeScript.astro";
 import ThemeToggle from "web-shared/components/ThemeToggle.astro";
-import { resolveFlexibleLicence } from "web-shared/licences";
+import { resolveCalendarLicence } from "../lib/licences.ts";
 import { defaultLocale, type Locale, localeInfo, locales } from "web-shared/locales";
 import { fill, tokenize, urlHost } from "web-shared/text";
 import { copy } from "../copy/index.ts";
@@ -70,7 +70,7 @@ const siteOrigin = Astro.site ?? new URL(portal.site);
 const absolute = (pathname: string) => new URL(pathname || "/", siteOrigin).href;
 const homeHref = PAGE_BY_KEY.home.paths[locale];
 const otherLocales = locales.filter((code) => code !== locale);
-const licence = resolveFlexibleLicence(licenceId);
+const licence = resolveCalendarLicence(licenceId);
 
 const navItems = PAGES.map((entry) => ({
 	key: entry.key,
