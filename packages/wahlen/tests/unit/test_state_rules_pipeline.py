@@ -518,6 +518,32 @@ def test_shipped_file_check_rejects_new_party_with_single_state_plain_alias(
     assert any("bunte" in v or "Bunte Liste" in v for v in violations), violations
 
 
+def test_shipped_file_check_rejects_party_without_evidence_or_without_aliases(
+    tmp_path: Path,
+) -> None:
+    """A party with no evidence, or omitting ``aliases`` (defaulting to ``short_name``), must fail."""
+    cases = [
+        (
+            "bunte-no-ev",
+            '  { key = "bunte-no-ev", short_name = "BNE", name = "Bunte Liste", '
+            'kind = "party", aliases = ["Bunte Liste"] },\n',
+        ),
+        (
+            "bunte-implicit-alias",
+            '  { key = "bunte-implicit-alias", short_name = "Bunte", name = "Bunte SH", '
+            'kind = "party", evidence = "Printed in SH 1983 (B_VII_2_5_1983.pdf, p. 4)." },\n',
+        ),
+    ]
+    for expected_key, line in cases:
+        copy_dir = tmp_path / expected_key
+        shutil.copytree(_DATA_DIR, copy_dir)
+        np_path = copy_dir / "national_parties.toml"
+        orig = np_path.read_text("utf-8")
+        np_path.write_text(orig.replace("\nparties = [\n", f"\nparties = [\n{line}", 1), "utf-8")
+        violations = validate_shipped_data_dir(copy_dir)
+        assert any(expected_key in v for v in violations), (expected_key, violations)
+
+
 def test_shipped_rule_evidence_guard_rejects_stripping_states_from_every_shipped_scoped_rule() -> (
     None
 ):
