@@ -741,7 +741,7 @@ first screen is simple, and nothing is hidden behind it.
     closes with a clear bottom border and stage shadow so no entry is
     cut off or visually collides with controls below. Both the desktop
     sticky header and the mobile sticky year bar use a ≥ 96 % opaque
-    background (`--hh-sticky-bg`, 97 % `var(--surface)`) in both themes
+    background (`--sticky-bg`, 97 % `var(--surface)`) in both themes
     so scrolled headings and buttons never show through. In the desktop
     language switch (`LanguageLinks`), the current language renders as
     plain text with `aria-current="true"`, never as a self-link. Whether the figures are planned or

@@ -640,10 +640,9 @@ export function financeStatsCsvFileName(locale: Locale, kind: "debt" | "all"): s
 /**
  * A table's CSV as the address of a download link. The text travels inside
  * the page, so a table needs no file of its own on the server and the link
- * works without JavaScript. Keeps RFC 2397 safe delimiters (`,`, `;`, `:`,
- * `/`, `(`, `)`, `+`) unencoded to avoid 3x percent-encoding bloat while
- * staying 100% decodeURIComponent()-compatible. The elections portal keeps a
- * copy (`csvDataHref` in web/wahlen/src/lib/csv.ts): a fix belongs in both.
+ * works without JavaScript. Delegates to `csvDataHref` in `web-shared/csv`,
+ * which keeps RFC 2397 safe delimiters unencoded while staying
+ * `decodeURIComponent()`-compatible.
  */
 export function tableCsvDataHref(csv: string): string {
 	return csvDataHref(csv);
