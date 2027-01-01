@@ -20,6 +20,7 @@ from wahlen.freeze import (
 )
 from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_input
+from wahlen.load_source import load_publisher_source
 from wahlen.release import release
 
 pytestmark = pytest.mark.system
@@ -75,7 +76,7 @@ def test_real_instance_release_gaps_direct_votes_and_notes_match_api(
     cfg = load_elections_instance(REAL_INSTANCE)
 
     pub_by_archive: dict[str, Any] = {
-        pub.archive: pub
+        pub.archive: load_publisher_source(REAL_INSTANCE, pub.id)
         for pub in list_applicable_publishers(cfg.area, instance_dir=REAL_INSTANCE)
         if pub.archive is not None
     }
