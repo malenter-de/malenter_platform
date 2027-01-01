@@ -297,9 +297,12 @@ jobs:
       - name: Smoke test
         id: smoke
         if: inputs.smoke
+        env:
+          INSTANCE: ${{ vars.INSTANCE }}
         run: |
           set -euo pipefail
-          args=(--instance instances/malente/instance.toml --label "$LABEL")
+          instance_file="$(bash scripts/resolve-instance.sh --file)"
+          args=(--instance "$instance_file" --label "$LABEL")
           if [ -n "${POPULATION_LABEL:-}" ]; then
             args+=(--population "$POPULATION_LABEL")
           fi

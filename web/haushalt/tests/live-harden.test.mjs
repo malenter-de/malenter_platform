@@ -1294,21 +1294,27 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			steps.some(
 				(step) =>
 					typeof step.run === "string" &&
-					step.run.includes("scripts/check-live.sh --instance instances/malente/instance.toml"),
+					step.run.includes("scripts/resolve-instance.sh --file") &&
+					step.run.includes("scripts/check-live.sh --instance") &&
+					step.env?.INSTANCE === "${{ vars.INSTANCE }}",
 			),
-			"live.yml must run scripts/check-live.sh --instance instances/malente/instance.toml",
+			"live.yml must resolve the instance via scripts/resolve-instance.sh and pass it to scripts/check-live.sh",
 		);
 		assert.doesNotMatch(
 			liveYmlText,
-			/haushalt\.malenter\.de/,
-			"live.yml must read the live address from instance.toml, never hardcode it",
+			/haushalt\.malenter\.de|instances\/malente/,
+			"live.yml must resolve the instance dynamically and read the live address from instance.toml",
 		);
 		assert.match(
 			haushaltYml,
-			/--instance instances\/malente\/instance\.toml/,
-			"haushalt.yml smoke test must read the live address from instances/malente/instance.toml",
+			/scripts\/resolve-instance\.sh --file/,
+			"haushalt.yml smoke test must resolve the instance via scripts/resolve-instance.sh",
 		);
-		assert.doesNotMatch(haushaltYml, /haushalt\.malenter\.de/, "haushalt.yml must not hardcode the portal domain");
+		assert.doesNotMatch(
+			haushaltYml,
+			/haushalt\.malenter\.de|instances\/malente/,
+			"haushalt.yml must not hardcode the portal domain or instance folder",
+		);
 
 		// Verify scripts/check-live.sh --instance resolves [portal].site and fails loudly when missing.
 		const checkLiveScript = path.join(repoRoot, "scripts", "check-live.sh");

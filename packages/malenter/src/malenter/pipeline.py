@@ -41,6 +41,7 @@ from malenter.instance import (
     read_json,
     read_toml,
     require_non_empty_str,
+    resolve_instance_dir,
 )
 from malenter.register import load_instance_datasets
 
@@ -1671,26 +1672,24 @@ def run_pipeline(
     )
 
 
-def discover_archive_instance(instances_root: Path) -> Path:
-    """Locate the single instance directory under ``instances_root`` declaring ``[archives]``."""
-    if not instances_root.is_dir():
-        msg = f"Instances directory not found: {instances_root}"
+def discover_archive_instance(
+    instances_root: Path,
+    *,
+    instance_env: str | None = None,
+) -> Path:
+    """Locate the active instance directory under ``instances_root`` declaring ``[archives]``.
+
+    Uses :func:`malenter.instance.resolve_instance_dir` so ``INSTANCE`` and
+    single-instance discovery follow the exact same rule as
+    ``scripts/resolve-instance.sh``.
+    """
+    chosen = resolve_instance_dir(instances_root, instance_env=instance_env)
+    toml_path = chosen / "instance.toml"
+    raw = read_toml(toml_path)
+    if not isinstance(raw.get("archives"), Mapping):
+        msg = f"{toml_path}: missing [archives] table; pass --instance explicitly or set INSTANCE"
         raise InstanceConfigError(msg)
-    matches: list[Path] = []
-    for candidate in sorted(instances_root.iterdir()):
-        toml_path = candidate / "instance.toml"
-        if not toml_path.is_file():
-            continue
-        raw = read_toml(toml_path)
-        if isinstance(raw.get("archives"), Mapping):
-            matches.append(candidate)
-    if len(matches) != 1:
-        msg = (
-            f"Expected exactly 1 instance with [archives] under {instances_root}, "
-            f"found {len(matches)}; pass --instance explicitly"
-        )
-        raise InstanceConfigError(msg)
-    return matches[0]
+    return chosen
 
 
 def resolve_test_archive_env(

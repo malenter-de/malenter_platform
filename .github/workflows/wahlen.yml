@@ -104,10 +104,13 @@ jobs:
         run: pnpm --dir web/wahlen run check
 
       - name: Build from the release
+        env:
+          INSTANCE: ${{ vars.INSTANCE }}
         run: |
           set -euo pipefail
+          instance_file="${WAHLEN_INSTANCE_FILE:-$PWD/$(bash scripts/resolve-instance.sh --file)}"
           WAHLEN_API_DIR="$RUNNER_TEMP/release/api" \
-            WAHLEN_INSTANCE_FILE="$PWD/instances/malente/instance.toml" \
+            WAHLEN_INSTANCE_FILE="$instance_file" \
             pnpm --dir web/wahlen run build
           test -f web/wahlen/dist/index.html
           test -f web/wahlen/dist/daten/index.html
@@ -156,10 +159,12 @@ jobs:
         if: inputs.smoke
         env:
           RELEASE_LABEL: ${{ env.LABEL }}
+          INSTANCE: ${{ vars.INSTANCE }}
         run: |
           set -euo pipefail
+          instance_file="$(bash scripts/resolve-instance.sh --file)"
           node scripts/check-live-portal.mjs \
-            --instance instances/malente/instance.toml \
+            --instance "$instance_file" \
             --portal wahlen \
             --label "$RELEASE_LABEL"
 

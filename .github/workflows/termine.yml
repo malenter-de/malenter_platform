@@ -1,5 +1,5 @@
 # Publish the calendar portal: fetch and OpenAPI-validate /api/v1/ from the
-# portal's own address ([portals.termine].site in instances/malente/instance.toml),
+# portal's own address ([portals.termine].site in instances/<name>/instance.toml),
 # build web/termine from it, upload new and changed files of dist/ over verified
 # FTPS via scripts/deploy-upload.sh while preserving feeds-owned paths
 # (abo/, api/v1/, termin/<uuid>.ics), then verify the live portal and feeds
@@ -108,6 +108,7 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         env:
           API_DIR: ${{ inputs.api_dir }}
+          INSTANCE: ${{ vars.INSTANCE }}
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/termine-api"
@@ -122,8 +123,9 @@ jobs:
               --spec spec/api/termine.openapi.yaml \
               --github-env "$GITHUB_ENV"
           else
+            instance_file="$(bash scripts/resolve-instance.sh --file)"
             node web/termine/scripts/fetch-api.mjs \
-              --instance instances/malente/instance.toml \
+              --instance "$instance_file" \
               --out "$RUNNER_TEMP/termine-api" \
               --spec spec/api/termine.openapi.yaml \
               --github-env "$GITHUB_ENV"
@@ -136,10 +138,13 @@ jobs:
 
       - name: Build from live calendar API
         if: steps.secrets.outputs.ready == 'true'
+        env:
+          INSTANCE: ${{ vars.INSTANCE }}
         run: |
           set -euo pipefail
+          instance_file="${TERMINE_INSTANCE_FILE:-$PWD/$(bash scripts/resolve-instance.sh --file)}"
           TERMINE_API_DIR="$RUNNER_TEMP/termine-api" \
-            TERMINE_INSTANCE_FILE="$PWD/instances/malente/instance.toml" \
+            TERMINE_INSTANCE_FILE="$instance_file" \
             pnpm --dir web/termine run build
           test -f web/termine/dist/index.html
           test -f web/termine/dist/404.html
@@ -190,10 +195,12 @@ jobs:
         if: steps.secrets.outputs.ready == 'true' && (github.event_name != 'workflow_dispatch' || inputs.smoke)
         env:
           DATA_TIME: ${{ env.DATA_TIME }}
+          INSTANCE: ${{ vars.INSTANCE }}
         run: |
           set -euo pipefail
+          instance_file="$(bash scripts/resolve-instance.sh --file)"
           node scripts/check-live-portal.mjs \
-            --instance instances/malente/instance.toml \
+            --instance "$instance_file" \
             --portal termine \
             --data-time "$DATA_TIME" \
             --check-feeds

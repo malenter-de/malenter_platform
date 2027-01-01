@@ -25,6 +25,7 @@ from malenter.register import DatasetConfig, parse_datasets
 
 AREA_LEVELS = frozenset({"municipality"})
 ARS_PATTERN = re.compile(r"^\d{12}$")
+INSTANCE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 LOCALITY_SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SHA256_HEX_PATTERN = re.compile(r"^[0-9a-f]{64}$")
@@ -581,3 +582,91 @@ def parse_source_header(
         terms=terms,
         format=resolved_format,
     )
+
+
+def resolve_instance_dir(
+    instances_root: Path,
+    *,
+    instance_env: str | None = None,
+) -> Path:
+    """Resolve the active instance folder under ``instances_root``.
+
+    Shares one rule with ``scripts/resolve-instance.sh``:
+    - When ``instance_env`` is non-empty, it must name a single folder under
+      ``instances_root`` (``<name>`` or ``instances/<name>``) holding an
+      ``instance.toml``; absolute paths, ``..``, nested paths and symlink
+      escapes are refused.
+    - When ``instance_env`` is unset or empty, return the sole folder under
+      ``instances_root`` holding an ``instance.toml``; with none or several,
+      raise :class:`InstanceConfigError` naming ``INSTANCE``.
+    """
+    if not instances_root.is_dir():
+        msg = f"Instances directory not found: {instances_root}"
+        raise InstanceConfigError(msg)
+    root_real = instances_root.resolve()
+
+    if instance_env is not None and instance_env != "":
+        if "\n" in instance_env or "\r" in instance_env:
+            msg = "Invalid INSTANCE: must be a single folder name under instances/"
+            raise InstanceConfigError(msg)
+        if instance_env.startswith("/") or ".." in instance_env:
+            msg = (
+                f"Invalid INSTANCE {instance_env!r}: absolute paths and '..' are refused; "
+                "set INSTANCE to a folder name under instances/"
+            )
+            raise InstanceConfigError(msg)
+        name = (
+            instance_env[len("instances/") :]
+            if instance_env.startswith("instances/")
+            else instance_env
+        )
+        if INSTANCE_NAME_PATTERN.fullmatch(name) is None:
+            msg = (
+                f"Invalid INSTANCE {instance_env!r}: must name a single folder under "
+                f"{instances_root}"
+            )
+            raise InstanceConfigError(msg)
+        candidate = instances_root / name
+        if not candidate.is_dir():
+            msg = f"Instance folder not found: {candidate} (check INSTANCE)"
+            raise InstanceConfigError(msg)
+        candidate_real = candidate.resolve()
+        try:
+            candidate_real.relative_to(root_real)
+        except ValueError as exc:
+            msg = f"Invalid INSTANCE {instance_env!r}: resolves outside {instances_root}"
+            raise InstanceConfigError(msg) from exc
+        if candidate_real == root_real:
+            msg = f"Invalid INSTANCE {instance_env!r}: resolves outside {instances_root}"
+            raise InstanceConfigError(msg)
+        if not (candidate / "instance.toml").is_file():
+            msg = f"Instance folder {candidate} has no instance.toml (check INSTANCE)"
+            raise InstanceConfigError(msg)
+        return candidate
+
+    matches: list[Path] = []
+    for candidate in sorted(instances_root.iterdir()):
+        if not candidate.is_dir() or not (candidate / "instance.toml").is_file():
+            continue
+        candidate_real = candidate.resolve()
+        try:
+            candidate_real.relative_to(root_real)
+        except ValueError:
+            continue
+        if candidate_real != root_real:
+            matches.append(candidate)
+
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        msg = (
+            f"No instance with instance.toml found under {instances_root}; "
+            "set INSTANCE=<name> or pass --instance"
+        )
+        raise InstanceConfigError(msg)
+    found_names = ", ".join(m.name for m in matches)
+    msg = (
+        f"Multiple instances found under {instances_root} ({found_names}); "
+        "set INSTANCE=<name> or pass --instance"
+    )
+    raise InstanceConfigError(msg)

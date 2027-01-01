@@ -61,7 +61,8 @@ case "$step" in
         require_env_file
         compose up -d --wait db
         compose run --rm -T calendar malenter db upgrade </dev/null
-        compose run --rm -T calendar malenter.register --instance "${TERMINE_INSTANCE:-instances/malente}" </dev/null
+        instance_dir="${TERMINE_INSTANCE:-$(bash scripts/resolve-instance.sh)}"
+        compose run --rm -T calendar malenter.register --instance "$instance_dir" </dev/null
         ;;
     round)
         require_env_file
