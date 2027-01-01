@@ -262,7 +262,9 @@ def test_req6_freeze_reads_at_most_four_files_concurrently(
             active -= 1
         return helpers.make_election(decl.slug, election_date=decl.election_date)
 
-    monkeypatch.setattr(wahlen_freeze, "_read_verified_source", _fake_read)
+    import wahlen.verified_sources as wahlen_verified_sources
+
+    monkeypatch.setattr(wahlen_verified_sources, "_read_verified_source", _fake_read)
 
     decls = tuple(
         ElectionDecl(

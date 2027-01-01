@@ -16,8 +16,6 @@ from typing import Any
 import pytest
 
 from election_files import ElectionFileError
-from wahlen._freeze_refs import read_reference_totals_for_source
-from wahlen.freeze import read_verified_election_source
 from wahlen.instance import ElectionDecl, ElectionSourceDecl
 from wahlen.model import BilingualText, SourceMeta
 from wahlen.parties import PartyIdentity, build_party_registry
@@ -25,6 +23,10 @@ from wahlen.references import (
     ElectionKindReferenceRule,
     ReferenceAreaDef,
     ReferenceRegistry,
+)
+from wahlen.verified_sources import (
+    read_reference_totals_for_source,
+    read_verified_election_source,
 )
 
 from ._xlsx_writer import write_minimal_xlsx

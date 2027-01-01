@@ -505,7 +505,7 @@ def test_upgrade_empty_reference_error_repaired_by_reload(
 
         raise ElectionFileError("corrupt reference total")
 
-    monkeypatch.setattr("wahlen.freeze.total_election_file_sandboxed", _boom)
+    monkeypatch.setattr("wahlen.verified_sources.total_election_file_sandboxed", _boom)
 
     conn = _load_fake_release_conn()()
     load_election_file(

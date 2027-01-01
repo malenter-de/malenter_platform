@@ -19,7 +19,7 @@ from election_files import (
     ResultStatus,
     UnitKind,
 )
-from malenter.load import LoadError
+from malenter.errors import LoadError
 
 if TYPE_CHECKING:
     from wahlen.references import ReferenceTotalInput

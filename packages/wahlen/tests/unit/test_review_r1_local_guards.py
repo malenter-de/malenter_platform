@@ -578,7 +578,7 @@ def test_l2_freeze_forwards_source_area_name_override(
         seen.append(kwargs.get("area_name"))
         raise _StopAfterCapture
 
-    monkeypatch.setattr("wahlen.freeze.read_election_file_sandboxed", _fake_read)
+    monkeypatch.setattr("wahlen.verified_sources.read_election_file_sandboxed", _fake_read)
     with pytest.raises(_StopAfterCapture):
         _read_verified_source(
             el_decl,

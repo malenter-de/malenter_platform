@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-import wahlen.freeze as freeze_mod
 import wahlen.prepare as prepare_mod
+import wahlen.verified_sources as verified_sources_mod
 from wahlen.freeze import freeze_instance
 from wahlen.model import BilingualText
 from wahlen.references import (
@@ -54,7 +54,7 @@ def test_recount_catches_tampered_state_reference_in_workbook_and_csv(
         },
         rules_by_kind={"state": ElectionKindReferenceRule(level="state")},
     )
-    monkeypatch.setattr(freeze_mod, "load_reference_registry", lambda: state_reg)
+    monkeypatch.setattr(verified_sources_mod, "load_reference_registry", lambda: state_reg)
     monkeypatch.setattr(prepare_mod, "load_reference_registry", lambda: state_reg)
 
     archive = tmp_path / "archive"

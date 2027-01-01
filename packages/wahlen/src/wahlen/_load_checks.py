@@ -10,13 +10,13 @@ import psycopg
 from malenter.instance import ars_on_date
 from malenter.load import LoadError
 from wahlen._db_read_ref import read_references_for_election
-from wahlen._freeze_refs import merge_election_references, source_filename_label
 from wahlen.checks import CheckFailureError, CheckResult, run_election_checks
 from wahlen.db_read import read_load_as_election_input
 from wahlen.instance import ElectionsInstanceConfig, ElectionSourceDecl
 from wahlen.model import ElectionInput
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError
+from wahlen.verified_sources import merge_election_references, source_filename_label
 
 
 def run_checked(

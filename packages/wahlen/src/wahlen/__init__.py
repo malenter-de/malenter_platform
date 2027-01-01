@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from wahlen.answers import (
+    DEFAULT_SPEC_PATH,
     PreparedWahlenData,
+    build_frozen_answers,
     get_coming_elections,
     get_council,
     get_direct_votes,
@@ -50,14 +52,10 @@ from wahlen.findings import (
     turnout_of_100,
 )
 from wahlen.freeze import (
-    DEFAULT_SPEC_PATH,
-    SourceHashMismatchError,
-    build_frozen_answers,
     freeze_instance,
     freeze_prepared_data,
-    read_verified_election_source,
 )
-from wahlen.instance import known_source_formats
+from wahlen.instance import check_records_freshness, known_source_formats
 from wahlen.load import (
     ElectionLoadResult,
     load_election_file,
@@ -106,7 +104,6 @@ from wahlen.records import (
     ComingElection,
     RecordFinding,
     RecordValidationError,
-    check_records_freshness,
     find_stale_or_past_records,
     is_coming_past,
     load_coming_config,
@@ -126,6 +123,10 @@ from wahlen.references import (
     load_reference_registry,
     parse_official_totals,
     parse_reference_registry,
+)
+from wahlen.verified_sources import (
+    SourceHashMismatchError,
+    read_verified_election_source,
 )
 from wahlen.votes import (
     DirectVote,

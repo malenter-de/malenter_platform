@@ -11,13 +11,13 @@ import psycopg
 
 from malenter.instance import ars_on_date
 from malenter.load import LoadError
-from wahlen.freeze import read_verified_election_source
 from wahlen.instance import ElectionsInstanceConfig, load_elections_instance
 from wahlen.load_source import (
     load_publisher_source,
     resolve_election_file,
     resolve_election_file_all,
 )
+from wahlen.verified_sources import read_verified_election_source
 
 
 def _load_resolved(

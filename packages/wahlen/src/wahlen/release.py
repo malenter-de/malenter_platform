@@ -37,7 +37,6 @@ from malenter.release import (
     ensure_utc,
 )
 from wahlen import _release_sql as sql
-from wahlen._freeze_refs import source_filename_label
 from wahlen._release_extra_rows import (
     build_published_election_rows,
     insert_extra_published_rows,
@@ -66,15 +65,15 @@ from wahlen._release_verify import (
     verify_declared_votes_per_voter,
     verify_loaded_matches_instance,
 )
-from wahlen.answers import prepare_wahlen_data
+from wahlen.answers import DEFAULT_SPEC_PATH, build_frozen_answers, prepare_wahlen_data
 from wahlen.answers_records import format_omitted_coming_notice
 from wahlen.checks import CheckFailureError
 from wahlen.db_read import read_election_inputs_from_db
-from wahlen.freeze import DEFAULT_SPEC_PATH, build_frozen_answers
 from wahlen.instance import ElectionsInstanceConfig, load_elections_instance
 from wahlen.model import BilingualText, ElectionNote, ElectionNoteKind, ReleaseMeta
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError
+from wahlen.verified_sources import source_filename_label
 
 _EXPORTS_BY_NAME = {exp.name: exp for exp in RELEASE_EXPORTS}
 

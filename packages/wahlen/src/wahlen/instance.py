@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import cast
 
@@ -63,7 +64,13 @@ from wahlen.council import CouncilConfig, load_council_config
 from wahlen.model import GapDef, GapMissing
 from wahlen.parties import PartyRegistry, load_party_registry
 from wahlen.places import PlacesConfig, load_places_config
-from wahlen.records import ComingConfig, load_coming_config
+from wahlen.records import (
+    DEFAULT_MAX_AGE_DAYS,
+    ComingConfig,
+    RecordFinding,
+    find_stale_or_past_records,
+    load_coming_config,
+)
 from wahlen.votes import DirectVotesConfig, load_votes_config
 
 _GAP_MISSING = frozenset({"everything", "votes", "districts", "places"})
@@ -248,4 +255,45 @@ def load_elections_instance(
         excluded_sources=resolved.excluded_sources,
         dormant_sources=resolved.dormant_sources,
         contest_continuations=contest_continuations,
+    )
+
+
+def check_records_freshness(
+    instance_dir: Path,
+    *,
+    today: date,
+    max_age_days: int = DEFAULT_MAX_AGE_DAYS,
+    catalogue_dir: Path | None = None,
+) -> tuple[RecordFinding, ...]:
+    """Load an instance's ``coming.toml``, ``council.toml`` and ``votes.toml`` and check freshness."""
+    elections_dir = instance_dir / "elections"
+    council_path = elections_dir / "council.toml"
+    area: AreaConfig | None = None
+    own_states: frozenset[str] | None = None
+    election_dates: dict[str, date] | None = None
+    if (instance_dir / "instance.toml").is_file():
+        area = load_instance(instance_dir).area
+        own_states = frozenset({area.ars[:2], *(fk.ars[:2] for fk in area.former_keys)})
+        if council_path.is_file():
+            resolved = resolve_instance_elections_and_checks(
+                area, instance_dir=instance_dir, catalogue_dir=catalogue_dir
+            )
+            election_dates = {e.slug: e.election_date for e in resolved.elections}
+    parties_path = elections_dir / "parties.toml"
+    party_registry = load_party_registry(
+        parties_path if parties_path.is_file() else None,
+        allowed_states=own_states,
+    )
+    from wahlen import council as council_mod
+
+    coming = load_coming_config(elections_dir / "coming.toml")
+    council = council_mod.load_council_config(
+        council_path,
+        party_registry=party_registry,
+        area=area,
+        election_dates=election_dates,
+    )
+    votes = load_votes_config(elections_dir / "votes.toml", check_future=False)
+    return find_stale_or_past_records(
+        coming, council, votes, today=today, max_age_days=max_age_days
     )

@@ -312,7 +312,7 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
 
     from election_files import ElectionFileError
     from malenter.instance import load_instance
-    from wahlen import freeze as freeze_mod
+    from wahlen import verified_sources as verified_sources_mod
     from wahlen.release import release
 
     csv_text = _CSV_HEADER_BASE + "\n".join(
@@ -364,7 +364,7 @@ def test_later_reader_error_overrides_stale_reference_without_breaking_neighbour
         del args, kwargs
         raise ElectionFileError("stricter reader rejected foreign row")
 
-    monkeypatch.setattr(freeze_mod, "total_election_file_sandboxed", _fail_totals)
+    monkeypatch.setattr(verified_sources_mod, "total_election_file_sandboxed", _fail_totals)
     load_election_file(
         conn,
         instance_dir=inst1,

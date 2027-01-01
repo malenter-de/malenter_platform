@@ -19,7 +19,7 @@ from wahlen.contest_continuations import (
     resolve_prev_contest,
 )
 from wahlen.council import CouncilConfig
-from wahlen.instance import load_elections_instance
+from wahlen.instance import check_records_freshness, load_elections_instance
 from wahlen.model import (
     OptionRow,
 )
@@ -30,7 +30,6 @@ from wahlen.parties import (
     build_party_registry,
     load_party_registry,
 )
-from wahlen.records import check_records_freshness
 
 pytestmark = pytest.mark.unit
 

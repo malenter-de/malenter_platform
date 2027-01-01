@@ -8,7 +8,6 @@ from datetime import date
 import pytest
 
 from election_files import ContestKind
-from wahlen._freeze_refs import merge_election_references
 from wahlen.checks import AcceptedCheck, AcceptedDifference, CheckFailureError, run_election_checks
 from wahlen.checks_reference import (
     ReferenceOfficialCheckOutcome,
@@ -16,6 +15,7 @@ from wahlen.checks_reference import (
 )
 from wahlen.model import BilingualText
 from wahlen.references import ReferenceOptionInput, ReferenceTotalInput
+from wahlen.verified_sources import merge_election_references
 
 from .test_reference_official_checks import _make_election, _make_ref, _places, _registry
 

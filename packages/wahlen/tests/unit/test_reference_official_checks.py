@@ -11,7 +11,6 @@ import pytest
 from election_files import ContestKind, ElectionKind
 from malenter.instance import AreaConfig, SourceHeader
 from malenter.load import LoadError
-from wahlen._freeze_refs import merge_election_references
 from wahlen.checks import AcceptedCheck, AcceptedDifference, CheckFailureError, run_election_checks
 from wahlen.checks_reference import evaluate_reference_official_totals
 from wahlen.db_read import read_checks_from_db, read_election_inputs_from_db
@@ -43,6 +42,7 @@ from wahlen.references import (
     ReferenceOptionInput,
     ReferenceTotalInput,
 )
+from wahlen.verified_sources import merge_election_references
 
 from ..fake_wahlen_db import FakeWahlenConn
 

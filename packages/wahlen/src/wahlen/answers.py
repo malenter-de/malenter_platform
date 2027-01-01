@@ -16,6 +16,7 @@ Implements all ten frozen operations without touching a database:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from election_files import ContestKind, ElectionKind
@@ -530,8 +531,90 @@ def get_direct_votes(
     return build_direct_votes(data, ars, votes)
 
 
+DEFAULT_SPEC_PATH = Path("spec/api/wahlen.openapi.yaml")
+PRUNE_SUBDIR = Path("v1/elections")
+
+
+def build_frozen_answers(
+    data: PreparedWahlenData,
+    *,
+    votes: DirectVotesConfig | None = None,
+) -> list[tuple[str, str, dict[str, Any]]]:
+    """Build every frozen answer tuple ``(operation_id, address, payload)``."""
+    ars = data.area.ars
+    place_list = list_places(data, ars)
+    answers: list[tuple[str, str, dict[str, Any]]] = [
+        ("listElectionAreas", "/v1/elections", list_election_areas(data)),
+        ("getElections", f"/v1/elections/{ars}", get_elections(data, ars)),
+        ("getTurnoutHistory", f"/v1/elections/{ars}/turnout", get_turnout_history(data, ars)),
+        ("listPlaces", f"/v1/elections/{ars}/places", place_list),
+    ]
+
+    for pe in data.elections:
+        slug = pe.election.slug
+        answers.append(
+            (
+                "getElection",
+                f"/v1/elections/{ars}/elections/{slug}",
+                get_election(data, ars, slug),
+            )
+        )
+
+    kinds_present = sorted({pe.election.kind for pe in data.elections})
+    for kind in kinds_present:
+        answers.append(
+            (
+                "getHistory",
+                f"/v1/elections/{ars}/history/{kind}",
+                get_history(data, ars, kind),
+            )
+        )
+
+    for place_entry in place_list["places"]:
+        p_slug = str(place_entry["slug"])
+        answers.append(
+            (
+                "getPlace",
+                f"/v1/elections/{ars}/places/{p_slug}",
+                get_place(data, ars, p_slug),
+            )
+        )
+
+    if data.coming is not None:
+        answers.append(
+            (
+                "getComingElections",
+                f"/v1/elections/{ars}/coming",
+                get_coming_elections(data, ars),
+            )
+        )
+
+    if data.council is not None:
+        answers.append(
+            (
+                "getCouncil",
+                f"/v1/elections/{ars}/council",
+                get_council(data, ars),
+            )
+        )
+
+    if votes is not None:
+        answers.append(
+            (
+                "getDirectVotes",
+                f"/v1/elections/{ars}/direct-votes",
+                get_direct_votes(data, ars, votes),
+            )
+        )
+
+    return answers
+
+
 __all__ = [
+    "DEFAULT_SPEC_PATH",
+    "PRUNE_SUBDIR",
     "PreparedWahlenData",
+    "build_frozen_answers",
     "get_coming_elections",
     "get_council",
     "get_direct_votes",

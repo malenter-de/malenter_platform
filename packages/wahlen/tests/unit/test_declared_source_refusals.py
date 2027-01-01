@@ -260,7 +260,7 @@ def test_declared_source_validation_error_preserves_type_and_names_source_format
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """ReadingValidationError stays catchable and names source id, format and file."""
-    import wahlen.freeze as freeze_mod
+    import wahlen.verified_sources as verified_sources_mod
 
     js_path = tmp_path / "broken_val.js"
     js_path.write_text("// stub\n", encoding="utf-8")
@@ -274,7 +274,7 @@ def test_declared_source_validation_error_preserves_type_and_names_source_format
     def _raise_val(*_a: Any, **_kw: Any) -> Any:
         raise ReadingValidationError("note.partner_number must be non-empty")
 
-    monkeypatch.setattr(freeze_mod, "read_election_file_sandboxed", _raise_val)
+    monkeypatch.setattr(verified_sources_mod, "read_election_file_sandboxed", _raise_val)
     with pytest.raises(ReadingValidationError) as exc_val:
         read_verified_election_source(
             el_decl,
@@ -428,7 +428,7 @@ def test_declared_source_sandbox_error_and_hash_mismatch_name_source_format_and_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """SandboxError and SourceHashMismatchError keep their type while naming source, format and file."""
-    import wahlen.freeze as freeze_mod
+    import wahlen.verified_sources as verified_sources_mod
 
     js_path = tmp_path / "crash.js"
     js_path.write_text("// stub\n", encoding="utf-8")
@@ -443,7 +443,7 @@ def test_declared_source_sandbox_error_and_hash_mismatch_name_source_format_and_
     def _raise_sandbox(*_a: Any, **_kw: Any) -> Any:
         raise SandboxError("crash.js: sandboxed reader failed (builtins:KeyError): 'x'")
 
-    monkeypatch.setattr(freeze_mod, "read_election_file_sandboxed", _raise_sandbox)
+    monkeypatch.setattr(verified_sources_mod, "read_election_file_sandboxed", _raise_sandbox)
     with pytest.raises(SandboxError) as exc_sb:
         read_verified_election_source(
             el_decl,

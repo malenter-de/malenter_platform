@@ -36,16 +36,16 @@ from malenter.load import LoadError
 from malenter.release import ReleaseError
 from malenter.sandbox import SandboxError
 from wahlen.checks import CheckFailureError
-from wahlen.freeze import SourceHashMismatchError, freeze_instance
-from wahlen.instance import resolve_instance_dir
+from wahlen.freeze import freeze_instance
+from wahlen.instance import check_records_freshness, resolve_instance_dir
 from wahlen.load import load_election_files
 from wahlen.model import ReadingContradictionError
 from wahlen.parties import PartyMappingError
 from wahlen.places import PlaceAssignmentError, PlaceConfigError
 from wahlen.reader import read_election_file_sandboxed
-from wahlen.records import check_records_freshness
 from wahlen.release import format_wahlen_release_summary
 from wahlen.release import release as release_elections
+from wahlen.verified_sources import SourceHashMismatchError
 
 
 def _build_parser() -> argparse.ArgumentParser:
