@@ -8,7 +8,7 @@ Reads ``sources.toml``, ``places.toml``, ``gaps.toml`` and optional
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -24,6 +24,7 @@ from election_files.reading import CONTEST_KINDS, ELECTION_KINDS
 from malenter.instance import (
     AreaConfig,
     InstanceConfigError,
+    ars_on_date,
     field_error,
     load_instance,
     optional_non_empty_str,
@@ -473,6 +474,19 @@ def resolve_instance_dir(instance_arg: str | Path) -> Path:
     raise InstanceConfigError(f"Instance directory not found: {instance_arg!r}")
 
 
+def _require_key_on_every_election_day(
+    area: AreaConfig, elections: Sequence[ElectionDecl], path: Path
+) -> None:
+    for election in elections:
+        try:
+            ars_on_date(area, election.election_date)
+        except ValueError as exc:
+            files = ", ".join(repr(source.file) for source in election.sources)
+            raise InstanceConfigError(
+                f"{path}: election {election.slug!r} ({files or 'no file'}): {exc}"
+            ) from exc
+
+
 def load_elections_instance(instance_dir: Path) -> ElectionsInstanceConfig:
     """Load and validate ``instance.toml`` and ``elections/*.toml`` for ``instance_dir``."""
     inst = load_instance(instance_dir)
@@ -484,6 +498,7 @@ def load_elections_instance(instance_dir: Path) -> ElectionsInstanceConfig:
     licence = wahlen_ds.licence if wahlen_ds is not None else DEFAULT_LICENCE
 
     elections = _parse_sources_toml(elections_dir / "sources.toml")
+    _require_key_on_every_election_day(inst.area, elections, elections_dir / "sources.toml")
     places = load_places_config(elections_dir / "places.toml")
     parties_path = elections_dir / "parties.toml"
     parties = load_party_registry(parties_path if parties_path.is_file() else None)

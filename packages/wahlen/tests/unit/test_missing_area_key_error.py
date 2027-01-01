@@ -16,7 +16,7 @@ from wahlen.cli import main as wahlen_cli_main
 from wahlen.freeze import freeze_instance
 from wahlen.load import load_election_file
 from wahlen.math_rules import UnknownNoteCodeError
-from wahlen.model import NoteRow
+from wahlen.model import AreaKeyNotFoundError, NoteRow
 from wahlen.parties import load_party_registry
 from wahlen.places import PlacesConfig
 
@@ -190,3 +190,16 @@ def test_reader_note_and_read_cli_keep_key_not_found_behaviour(
     payload = json.loads(captured.out)
     assert any(n["code"] == "key_not_found" for n in payload["notes"])
     assert CURRENT_ARS in captured.err
+
+
+def test_missing_key_error_keeps_what_a_reader_selecting_by_name_tried() -> None:
+    error = AreaKeyNotFoundError(
+        election="landtagswahl-2012",
+        election_date=date(2012, 5, 6),
+        key=CURRENT_ARS,
+        filename="ltw12.js",
+        reader_message="Area 'Musterhausen, Stadt' matched no units",
+    )
+    assert "Area 'Musterhausen, Stadt' matched no units" in str(error)
+    assert "area_name" in str(error)
+    assert "[[area.former_keys]]" in str(error)

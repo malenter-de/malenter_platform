@@ -20,8 +20,10 @@ from typing import Any
 import pytest
 
 from malenter.freeze import ContractValidator, format_iso_utc
-from malenter.instance import load_instance
+from malenter.instance import InstanceConfigError, load_instance
+from wahlen.db_read import freeze_from_db
 from wahlen.freeze import freeze_instance
+from wahlen.instance import load_elections_instance
 from wahlen.load import load_election_file
 from wahlen.model import AreaKeyNotFoundError
 from wahlen.release import release
@@ -194,6 +196,77 @@ def test_former_key_load_freeze_release_and_comparisons_across_change(
     ]
     assert nord_cdu["points"][1]["break_reason"] is None
     assert all(m["comparable"] is True for m in nord["membership"])
+
+
+def test_former_key_of_another_state_keeps_that_states_parties_and_references(
+    tmp_path: Path,
+    sandbox_worker_if_no_bwrap: None,
+) -> None:
+    """``CDU/CSU`` is the CSU while the key is Bavarian, the CDU after the move to another state."""
+    _ = sandbox_worker_if_no_bwrap
+    bundle = _FIX.build_former_key_municipality(
+        tmp_path, former_state="09", current_state="03", union_label="CDU/CSU"
+    )
+    conn = _REL_DB.FakeWahlenReleaseConn()
+    conn.register_dataset("wahlen", "CC-BY-4.0")
+    for action in ("inserted", "unchanged"):
+        for file_path in bundle.files:
+            loaded = load_election_file(
+                conn,
+                instance_dir=bundle.instance_dir,
+                source_id="wahlen_musteramt",
+                file_path=file_path,
+                fetched_at="2026-12-25",
+            )
+            assert loaded.action == action
+
+    rel = release(
+        conn,
+        load_instance(bundle.instance_dir),
+        released_by="integration-test",
+        out_dir=tmp_path / "releases",
+        released_at=datetime(2026, 12, 26, 9, 0, 0, tzinfo=UTC),
+    )
+    assert rel.out_dir is not None
+    stamp = {"release_label": rel.label, "released_at": format_iso_utc(rel.released_at)}
+    from_files = tmp_path / "from_files"
+    from_db = tmp_path / "from_db"
+    written = freeze_instance(bundle.instance_dir, bundle.archive_dir, from_files, **stamp)
+    freeze_from_db(conn, bundle.instance_dir, from_db, **stamp)
+    for path in written:
+        name = path.relative_to(from_files)
+        assert (rel.out_dir / "api" / name).read_bytes() == path.read_bytes(), str(name)
+        assert (from_db / name).read_bytes() == path.read_bytes(), str(name)
+
+    elections = from_files / "v1" / "elections" / f"03{_FIX.CURRENT_ARS[2:]}" / "elections"
+    union_party = {
+        path.stem: option["party_key"]
+        for path in elections.glob("*.json")
+        for option in json.loads(path.read_text("utf-8"))["result"][0]["options"]
+        if option["printed_name"] == "CDU/CSU"
+    }
+    assert union_party == {
+        "bundestagswahl-2015": "csu",
+        "landtagswahl-2016-alt": "csu",
+        "landtagswahl-2016-neu": "cdu",
+        "bundestagswahl-2019": "cdu",
+    }
+
+
+def test_election_before_the_first_declared_key_names_election_and_file(tmp_path: Path) -> None:
+    """A declared ``valid_from`` leaves earlier elections without a key; the instance says which."""
+    bundle = _FIX.build_former_key_municipality(tmp_path)
+    instance_toml = bundle.instance_dir / "instance.toml"
+    instance_toml.write_text(
+        instance_toml.read_text("utf-8").replace(
+            "valid_to = 2016-10-31", "valid_from = 2016-01-01\nvalid_to = 2016-10-31"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(
+        InstanceConfigError, match=r"bundestagswahl-2015.*btw15\.zip.*2015-09-20.*former_keys"
+    ):
+        load_elections_instance(bundle.instance_dir)
 
 
 def test_omitting_former_keys_fails_load_with_named_area_key_error(

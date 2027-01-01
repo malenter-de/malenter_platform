@@ -330,22 +330,16 @@ class AreaKeyNotFoundError(LoadError):
         if filename is not None:
             prefix_parts.append(f"file {filename!r}")
         prefix = f"{', '.join(prefix_parts)}: " if prefix_parts else ""
-        if key is not None and filename is None and reader_message:
-            detail = (
-                reader_message
-                if key in reader_message
-                else f"official key {key!r} ({reader_message})"
-            )
-        elif key is not None:
+        detail = "official key matched no rows"
+        if key is not None:
             detail = f"official key {key!r} matched no rows"
-        elif reader_message:
-            detail = reader_message
-        else:
-            detail = "official key matched no rows"
+        if reader_message:
+            detail = f"{detail} (the reader says: {reader_message})"
         msg = (
             f"{prefix}{detail} for election {election!r} on {election_date.isoformat()}. "
             "If the municipality carried another regional key on that date, declare it "
-            "under [[area.former_keys]] in instance.toml."
+            "under [[area.former_keys]] in instance.toml; a format that selects by name "
+            "needs area_name on the source in elections/sources.toml."
         )
         super().__init__(msg)
 

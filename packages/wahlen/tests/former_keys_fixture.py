@@ -83,6 +83,8 @@ _BTW17_CSV = (
 def _state_wb_rows(
     *,
     title: str,
+    state: str,
+    union_label: str,
     county: str,
     municipality: str,
     districts: list[tuple[str, int, int, int, int, int, int, int, int, int, int, int]],
@@ -99,11 +101,11 @@ def _state_wb_rows(
             "Briefwähler",
             "Ungültige Erststimmen",
             "Gültige Erststimmen",
-            "CDU Erststimmen",
+            f"{union_label} Erststimmen",
             "SPD Erststimmen",
             "Ungültige Zweitstimmen",
             "Gültige Zweitstimmen",
-            "CDU Zweitstimmen",
+            f"{union_label} Zweitstimmen",
             "SPD Zweitstimmen",
         ],
         [
@@ -128,7 +130,7 @@ def _state_wb_rows(
         spd2 = val2 - cdu2
         header.append(
             [
-                "990",
+                f"{state}0",
                 f"{county}{municipality}{wbz}",
                 MUNICIPALITY_NAME,
                 ent,
@@ -161,8 +163,21 @@ def build_former_key_municipality(
     root: Path,
     *,
     include_former_keys: bool = True,
+    former_state: str = "99",
+    current_state: str = "99",
+    union_label: str = "CDU",
 ) -> FormerKeyBundle:
-    """Write an invented instance and five real files across two formats and a key change."""
+    """Write an invented instance and five real files across two formats and a key change.
+
+    ``former_state`` and ``current_state`` move the municipality to another
+    federal state; ``union_label`` is what the files print for CDU or CSU.
+    """
+    btw15_csv = _BTW13_CSV.replace("901;99;", f"901;{former_state};").replace(
+        "CDU - ", f"{union_label} - "
+    )
+    btw19_csv = _BTW17_CSV.replace("901;99;", f"901;{current_state};").replace(
+        "CDU - ", f"{union_label} - "
+    )
     inst_dir = root / "inst_wiesenbach"
     archive_dir = root / "archive_wiesenbach"
     (inst_dir / "elections").mkdir(parents=True)
@@ -170,7 +185,7 @@ def build_former_key_municipality(
     archive_dir.mkdir(parents=True)
 
     btw15_path = archive_dir / "btw15.zip"
-    btw15_sha = _write_zip(btw15_path, "btw15_wbz_ergebnisse.csv", _BTW13_CSV)
+    btw15_sha = _write_zip(btw15_path, "btw15_wbz_ergebnisse.csv", btw15_csv)
 
     btw15_sec_path = archive_dir / "btw15_second.xlsx"
     btw15_sec_sha = _write_minimal_xlsx(
@@ -180,6 +195,8 @@ def build_former_key_municipality(
                 "Ergebnisse",
                 _state_wb_rows(
                     title="Bundestagswahl am 20.09.2015 - Endgültiges Ergebnis",
+                    state=former_state,
+                    union_label=union_label,
                     county="71",
                     municipality="012",
                     districts=[
@@ -201,6 +218,8 @@ def build_former_key_municipality(
                 "Ergebnisse",
                 _state_wb_rows(
                     title="Landtagswahl am 31.10.2016 - Endgültiges Ergebnis",
+                    state=former_state,
+                    union_label=union_label,
                     county="71",
                     municipality="012",
                     districts=[
@@ -222,6 +241,8 @@ def build_former_key_municipality(
                 "Ergebnisse",
                 _state_wb_rows(
                     title="Landtagswahl am 01.11.2016 - Endgültiges Ergebnis",
+                    state=current_state,
+                    union_label=union_label,
                     county="79",
                     municipality="016",
                     districts=[
@@ -235,12 +256,12 @@ def build_former_key_municipality(
     )
 
     btw19_path = archive_dir / "btw19.zip"
-    btw19_sha = _write_zip(btw19_path, "btw19_wbz_ergebnisse.csv", _BTW17_CSV)
+    btw19_sha = _write_zip(btw19_path, "btw19_wbz_ergebnisse.csv", btw19_csv)
 
     former_block = (
         f"""
 [[area.former_keys]]
-ars = "{FORMER_ARS}"
+ars = "{former_state}{FORMER_ARS[2:]}"
 valid_to = 2016-10-31
 evidence = "Kreisreform im Musterkreis zum 1. November 2016."
 evidence_en = "District reform in Musterkreis effective 1 November 2016."
@@ -254,7 +275,7 @@ evidence_en = "District reform in Musterkreis effective 1 November 2016."
 state = "NI"
 
 [area]
-ars = "{CURRENT_ARS}"
+ars = "{current_state}{CURRENT_ARS[2:]}"
 name = "{MUNICIPALITY_NAME}"
 level = "municipality"
 {former_block}
