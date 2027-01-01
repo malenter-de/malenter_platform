@@ -9,6 +9,7 @@ from typing import Any
 from election_files import ContestKind
 from wahlen._anomaly_texts import printed_sum_reason_for_missing_option
 from wahlen._glance_rules import LineBreakCode, previous_share_percent
+from wahlen.contest_continuations import ballot_break_between
 from wahlen.math_rules import (
     REASON_FIRST_ELECTION,
     REASON_MISSING_CONTEST,
@@ -53,6 +54,7 @@ def classify_line_break(
     declared_between: bool = False,
     pooled_between: bool = False,
     area_name: str | None = None,
+    ballot_breaks: Sequence[Any] = (),
 ) -> tuple[bool, BilingualText | None, LineBreakCode | None]:
     """Decide whether two consecutive points join and classify any line interruption.
 
@@ -61,6 +63,10 @@ def classify_line_break(
     ``code_texts.line_breaks`` whenever ``joined`` is ``False`` (both ``None`` when
     ``joined`` is ``True``).
     """
+    if not for_turnout and contest is not None and ballot_breaks:
+        brk_note = ballot_break_between(prev.slug, curr.slug, contest, ballot_breaks)
+        if brk_note is not None:
+            return False, brk_note, "different_basis"
     prev_extra = (
         (prev.turnout_extra_refusal or prev.extra_refusal) if for_turnout else prev.extra_refusal
     )
@@ -125,6 +131,7 @@ def join_decision(
     place_level: bool = False,
     contest: ContestKind | None = None,
     for_turnout: bool = False,
+    ballot_breaks: Sequence[Any] = (),
 ) -> tuple[bool, BilingualText | None]:
     """Decide whether two consecutive series points may be joined with a line."""
     joined, break_reason, _ = classify_line_break(
@@ -139,6 +146,7 @@ def join_decision(
         place_level=place_level,
         contest=contest,
         for_turnout=for_turnout,
+        ballot_breaks=ballot_breaks,
     )
     return joined, break_reason
 
@@ -236,6 +244,10 @@ def series_point_comparison(
                 return _no_comparison(gap.note)
         return _no_comparison(REASON_MISSING_ELECTION_BETWEEN)
 
+    brk_note = ballot_break_between(imm_prev.slug, sl.slug, c_kind, ballot_breaks)
+    if brk_note is not None:
+        return _no_comparison(brk_note)
+
     if c_kind not in imm_prev.options_by_contest:
         gap = gap_covering(
             gaps,
@@ -246,12 +258,6 @@ def series_point_comparison(
         )
         if gap is not None:
             return _no_comparison(gap.note)
-        for brk in ballot_breaks:
-            if (imm_prev.slug, sl.slug) == (
-                brk.prev_slug,
-                brk.curr_slug,
-            ) and c_kind in brk.affected_contests:
-                return _no_comparison(brk.reader_note())
         return _no_comparison(REASON_MISSING_CONTEST)
 
     p_break = (
@@ -270,6 +276,7 @@ def series_point_comparison(
         place_break=p_break,
         place_level=place_level,
         contest=c_kind,
+        ballot_breaks=ballot_breaks,
     )
     if not ok:
         assert refusal is not None

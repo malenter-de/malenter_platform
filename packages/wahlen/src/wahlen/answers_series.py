@@ -183,6 +183,7 @@ def build_party_series(
                     declared_between=declared_between,
                     pooled_between=pooled_between,
                     area_name=area_name,
+                    ballot_breaks=ballot_breaks,
                 )
             shares.append(entry.share_percent)
             raw_printed = entry.printed_name
@@ -547,6 +548,7 @@ def build_history_payload(
             gaps=kind_gaps,
             contest_map=contest_map,
             contest_map_by_slug=contest_map_by_slug,
+            ballot_breaks=ballot_breaks,
         )
         for ref_area in ref_areas
     ]

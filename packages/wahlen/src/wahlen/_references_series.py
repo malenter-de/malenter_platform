@@ -40,6 +40,7 @@ def build_reference_series(
     place_level: bool = False,
     contest_map: Mapping[ContestKind, ContestKind] | None = None,
     contest_map_by_slug: Mapping[str, Mapping[ContestKind, ContestKind]] | None = None,
+    ballot_breaks: Sequence[Any] = (),
 ) -> dict[str, Any]:
     """Build one ``ReferenceSeries`` entry for ``area`` matching ``allowed_party_contests``."""
     ref_slices: list[SeriesElectionSlice] = []
@@ -173,6 +174,7 @@ def build_reference_series(
         omit_null_printed_name=True,
         latest_election_by_contest=effective_latest,
         latest_availability_by_contest=effective_availability,
+        ballot_breaks=ballot_breaks,
     )
     reconcile_reference_breaks(
         series,

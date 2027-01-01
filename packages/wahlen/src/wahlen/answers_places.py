@@ -326,6 +326,7 @@ def build_get_place(
                 unresolved_dates=unresolved_dates,
                 place_level=True,
                 contest_map_by_slug=cmaps_by_slug,
+                ballot_breaks=brks,
             )
             for ref_area in ref_areas
         ]
@@ -355,6 +356,7 @@ def build_get_place(
                 place_level=True,
                 latest_election_by_contest=latest_by_contest,
                 latest_availability_by_contest=muni_availability,
+                ballot_breaks=brks,
             ),
             "reference_series": ref_series_out,
             "turnout": build_turnout_series(

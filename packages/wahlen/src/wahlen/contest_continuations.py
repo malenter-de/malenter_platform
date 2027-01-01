@@ -12,7 +12,7 @@ from __future__ import annotations
 import tomllib
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from typing import Any, Literal
@@ -357,6 +357,17 @@ class ContestContinuationRegistry:
                     first_to_slugs=frozenset(first_to_slugs),
                 )
             if kind_breaks:
+                if joined_rule is not None and remapped:
+                    target_c = joined_rule.to_contest
+                    kind_breaks = [
+                        replace(
+                            b,
+                            affected_contests=(*b.affected_contests, target_c),
+                        )
+                        if b.curr_slug in remapped and target_c not in b.affected_contests
+                        else b
+                        for b in kind_breaks
+                    ]
                 kind_breaks.sort(key=lambda b: (b.from_year, b.to_year, b.prev_slug, b.curr_slug))
                 breaks[kind] = tuple(kind_breaks)
 
@@ -490,6 +501,22 @@ def resolve_prev_contest[T](
     return None
 
 
+def ballot_break_between(
+    prev_slug: str,
+    curr_slug: str,
+    contest_kind: ContestKind,
+    breaks: Sequence[BallotStructureBreak],
+) -> BilingualText | None:
+    """Single home deciding whether a recorded ballot break separates two neighbouring elections."""
+    for brk in breaks:
+        if (prev_slug, curr_slug) == (
+            brk.prev_slug,
+            brk.curr_slug,
+        ) and contest_kind in brk.affected_contests:
+            return brk.reader_note()
+    return None
+
+
 def ballot_break_reason(
     election_kind: ElectionKind,
     prev_slug: str,
@@ -498,13 +525,9 @@ def ballot_break_reason(
     ballot_breaks: Mapping[ElectionKind, Sequence[BallotStructureBreak]],
 ) -> BilingualText | None:
     """Return the bilingual break sentence when ``(prev_slug, curr_slug)`` is a recorded break."""
-    for brk in ballot_breaks.get(election_kind, ()):
-        if (prev_slug, curr_slug) == (
-            brk.prev_slug,
-            brk.curr_slug,
-        ) and curr_contest_kind in brk.affected_contests:
-            return brk.reader_note()
-    return None
+    return ballot_break_between(
+        prev_slug, curr_slug, curr_contest_kind, ballot_breaks.get(election_kind, ())
+    )
 
 
 __all__ = [
@@ -512,6 +535,7 @@ __all__ = [
     "BallotStructureBreak",
     "ContestContinuation",
     "ContestContinuationRegistry",
+    "ballot_break_between",
     "ballot_break_reason",
     "build_contest_continuations",
     "contest_map_for_election",
