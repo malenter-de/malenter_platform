@@ -335,6 +335,14 @@ h4 {
 		}
 	}
 
+	/* Paper cannot scroll: a table is printed whole and without its scroll frame.
+	   Written to beat the scoped wrappers of Astro and Svelte (0,2,0). */
+	main [class].table-wrap {
+		overflow: visible;
+		max-width: none;
+		border: 0;
+	}
+
 	.arbo-surface,
 	.arbo-glass {
 		box-shadow: none;

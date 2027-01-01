@@ -210,3 +210,29 @@ test("the printed turnout table keeps every column on an upright A4 sheet", asyn
 	await browser.send("Emulation.setEmulatedMedia", { media: "" });
 	assert.ok(widths.right <= widths.page, JSON.stringify(widths));
 });
+
+test("a printed table of seats has no scroll frame and is not cut off", async (t) => {
+	if (!chromeBin) {
+		t.skip("No headless Chromium binary available");
+		return;
+	}
+	// 375 px is narrower than the table: in a scroll frame its last column would be lost.
+	await browser.setViewport(375, 900);
+	await browser.send("Emulation.setEmulatedMedia", { media: "print" });
+	try {
+		for (const route of ["/wahl/gemeindewahl-2023/", "/en/election/gemeindewahl-2023/"]) {
+			await browser.goto(server.origin + route);
+			const wrappers = await browser.eval(`[...document.querySelectorAll("main .table-wrap")].map((el) => {
+				const style = getComputedStyle(el);
+				return { overflow: style.overflowX, border: style.borderTopWidth };
+			})`);
+			assert.ok(wrappers.length > 0, `${route}: no table to check`);
+			for (const wrapper of wrappers) {
+				assert.deepEqual(wrapper, { overflow: "visible", border: "0px" }, route);
+			}
+		}
+	} finally {
+		await browser.send("Emulation.setEmulatedMedia", { media: "" });
+		await browser.setViewport(1280, 900);
+	}
+});
