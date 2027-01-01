@@ -416,11 +416,11 @@ def test_council_groups_use_election_day_date_and_state() -> None:
         "source_url": "https://example.invalid/council",
         "group": [
             {"name": "CDU", "seats": 1},
-            {"name": "Grüne Liste", "seats": 1},
+            {"name": "Bürgerliste Grenzdorf", "seats": 1},
         ],
         "member": [
             {"name": "Alex Eins", "group": "CDU"},
-            {"name": "Berta Zwei", "group": "Grüne Liste"},
+            {"name": "Berta Zwei", "group": "Bürgerliste Grenzdorf"},
         ],
         "earlier": [
             {
@@ -437,16 +437,36 @@ def test_council_groups_use_election_day_date_and_state() -> None:
         ],
     }
     cfg = parse_council_config(raw, Path("council.toml"), party_registry=registry, area=area)
-    # In 2023 Grenzdorf is in state 03 -> "Grüne Liste" is NOT mapped to SH's grl.
+    # In 2023 Grenzdorf is in state 03 -> an unknown local group stays None.
     curr_groups = {g.name: g.party_key for g in cfg.seats.groups}
     assert curr_groups["CDU"] == "cdu"
-    assert curr_groups["Grüne Liste"] is None
+    assert curr_groups["Bürgerliste Grenzdorf"] is None
 
     # In 1990 Grenzdorf was in state 01 -> date-scoped rules AND state 01 rule apply.
     earlier_groups = {g.name: g.party_key for g in cfg.earlier[0].seats.groups}
     assert earlier_groups["FRAUEN"] == "frauenpartei"
     assert earlier_groups["DIE GRAUEN"] == "graue"
     assert earlier_groups["Grüne Liste"] == "grl"
+
+    # A council group in state 03 whose label has an alias rule for state 01 only must not
+    # silently become None; it raises PartyMappingError naming label, states and target file.
+    raw_other_state = {
+        **raw,
+        "group": [{"name": "CDU", "seats": 1}, {"name": "Grüne Liste", "seats": 1}],
+        "member": [
+            {"name": "Alex Eins", "group": "CDU"},
+            {"name": "Berta Zwei", "group": "Grüne Liste"},
+        ],
+    }
+    with pytest.raises(PartyMappingError) as exc_info:
+        parse_council_config(
+            raw_other_state, Path("council.toml"), party_registry=registry, area=area
+        )
+    msg = str(exc_info.value)
+    assert "Grüne Liste" in msg
+    assert "'01'" in msg
+    assert "'03'" in msg
+    assert "parties.toml" in msg
 
 
 def test_recount_references_independently_enforces_state_scoped_alias_rules(
