@@ -193,7 +193,9 @@ def _parse_seat_groups(
                     "municipal_council", state_prefix=state_prefix, election_date=election_date
                 )
                 party_key = scoped.lookup(OptionRow(idx + 1, "list", name, name, name))
-            except PartyMappingError:
+            except PartyMappingError as exc:
+                if exc.other_state_hints:
+                    raise
                 party_key = None
 
         if "seats" not in g_raw:
