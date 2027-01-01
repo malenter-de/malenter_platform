@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from malenter.instance import InstanceConfigError
+from wahlen.contest_continuations import load_contest_continuations
 from wahlen.model import OptionRow
 from wahlen.parties import PartyMappingError, load_party_registry
 
@@ -134,3 +135,67 @@ def test_other_state_hint_names_the_candidate_label_that_has_the_rule() -> None:
     msg = str(exc.value)
     assert "'GRL' has alias rule(s) for state(s) '01' only" in msg
     assert "'Grüne Liste Niedersachsen' has alias rule(s)" not in msg
+
+
+def test_identical_instance_rules_are_refused_as_already_declared_not_contradiction(
+    tmp_path: Path,
+) -> None:
+    """Repeating a shared alias rule, flat alias or continuation says already declared + remove."""
+    dup_alias_rule = tmp_path / "dup_alias_rule.toml"
+    dup_alias_rule.write_text(
+        """
+[[alias_rules]]
+label = "Grüne Liste"
+key = "grl"
+states = ["01"]
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError) as exc_ar:
+        load_party_registry(dup_alias_rule, allowed_states=frozenset({"01"}))
+    msg_ar = str(exc_ar.value)
+    assert str(dup_alias_rule) in msg_ar
+    assert "Grüne Liste" in msg_ar
+    assert "01" in msg_ar
+    assert "already declared" in msg_ar
+    assert "remove" in msg_ar
+    assert "contradicts" not in msg_ar
+
+    dup_flat_alias = tmp_path / "dup_flat_alias.toml"
+    dup_flat_alias.write_text(
+        """
+[[alias_rules]]
+label = "CDU"
+key = "cdu"
+states = ["01"]
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError) as exc_fa:
+        load_party_registry(dup_flat_alias, allowed_states=frozenset({"01"}))
+    msg_fa = str(exc_fa.value)
+    assert "already declared" in msg_fa
+    assert "remove" in msg_fa
+    assert "contradicts" not in msg_fa
+
+    dup_cont = tmp_path / "dup_election_kinds.toml"
+    dup_cont.write_text(
+        """
+[[contest_continuation]]
+election_kind = "state"
+from_contest = "single"
+to_contest = "second_vote"
+states = ["01"]
+evidence = "Repeated shared rule"
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(InstanceConfigError) as exc_cc:
+        load_contest_continuations(dup_cont, allowed_states=frozenset({"01"}))
+    msg_cc = str(exc_cc.value)
+    assert str(dup_cont) in msg_cc
+    assert "state" in msg_cc
+    assert "01" in msg_cc
+    assert "already declared" in msg_cc
+    assert "remove" in msg_cc
+    assert "contradicts" not in msg_cc
