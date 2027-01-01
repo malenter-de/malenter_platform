@@ -2,7 +2,7 @@
 // - Party rows with one chosen comparison (native radio group), zero-JS default.
 // - Start & Election: previous election first, then comparable reference areas.
 // - Place: municipality first, then comparable reference areas, then previous election.
-// - A comparison on a different counting basis is never offered.
+// - Where counting bases differ, official reference shares show with reason and no difference.
 // - One tick on the bar, one comparison figure beside it.
 
 import { copy } from "../copy/index.ts";
@@ -20,7 +20,7 @@ import {
 	buildCountingBasisModel,
 	type CountingBasisModel,
 	extractBallotBoxExamplePair,
-	mergeReasonTexts,
+	resolveReferenceAllianceNote,
 } from "./counting-basis.ts";
 import { buildVanishedSentence, resolveComparisonRefLabel, type SentenceModel } from "./finding-sentences.ts";
 import { formatCount, formatPercent, formatSharePercent, formatSignedCount, formatSignedDecimal } from "./format.ts";
@@ -331,13 +331,7 @@ export function buildPartyRowsModel(params: {
 		);
 		if (!hasComparable) continue;
 
-		const reasonTexts: string[] = [];
-		for (const opt of options) {
-			const ag = opt.against?.find((a) => a.area_key === ref.area.key);
-			if (ag && ag.share_percent !== null && ag.reason) reasonTexts.push(ag.reason[locale]);
-		}
-		if (ref.reason) reasonTexts.push(ref.reason[locale]);
-		const modeAlliance = mergeReasonTexts(reasonTexts);
+		const modeAlliance = resolveReferenceAllianceNote(options, ref, locale);
 		if (modeAlliance && !seenAlliance.has(modeAlliance)) {
 			seenAlliance.add(modeAlliance);
 			allianceNotesForBasis.push(modeAlliance);
@@ -554,22 +548,20 @@ export function buildPartyRowsModel(params: {
 	const noComparisonReason = isRedundantBasisNoCmp ? null : rawNoComparisonReason;
 	const annotate = (text: string | null): readonly TermTextSegment[] | undefined =>
 		text && termTracker ? annotateTextWithTerms(text, termTracker) : undefined;
-	const noComparisonSegments = annotate(noComparisonReason);
 	const resolvedReferencesReason =
 		activeReferenceAreas.length === 0 && referencesReason ? referencesReason[locale] : null;
-	const referencesReasonSegments = annotate(resolvedReferencesReason);
 	const annotatedUncomparedReasons: UncomparedOptionNote[] = uncomparedReasons.map((item) => ({
 		...item,
 		reasonSegments: annotate(item.reason),
 	}));
-	const activeAreaKeys = new Set([
+	const activeKeys = new Set([
 		...(hasMunicipalityComparison ? [areaArs] : []),
 		...activeReferenceAreas.map((r) => r.ref.area.key),
 	]);
-	const hasPointsComparison =
-		(hasPreviousComparison && options.some((o) => o.comparison && o.comparison.points !== null)) ||
-		options.some((o) => o.against?.some((a) => activeAreaKeys.has(a.area_key) && a.points !== null));
-	const effectiveShowPpFold = showPpFold && hasPointsComparison;
+	const effectiveShowPpFold =
+		showPpFold &&
+		((hasPreviousComparison && options.some((o) => o.comparison?.points !== null)) ||
+			options.some((o) => o.against?.some((a) => activeKeys.has(a.area_key) && a.points !== null)));
 
 	return {
 		idPrefix: idPrefix ?? `pr-${areaArs}-${contest.kind}`,
@@ -586,9 +578,9 @@ export function buildPartyRowsModel(params: {
 			announceText: fill(fr.cmpOtherPlaceAnnounce, { place: op.name }),
 		})),
 		noComparisonReason,
-		noComparisonSegments,
+		noComparisonSegments: annotate(noComparisonReason),
 		referencesReason: resolvedReferencesReason,
-		referencesReasonSegments,
+		referencesReasonSegments: annotate(resolvedReferencesReason),
 		visibleRows,
 		foldedRows,
 		foldedSummary,

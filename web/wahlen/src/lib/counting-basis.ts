@@ -6,7 +6,7 @@
 import { copy } from "../copy/index.ts";
 import type { Locale } from "../shared/locales.ts";
 import { fill } from "../shared/text.ts";
-import type { Basis, ContestResult, ElectionDetail } from "./api/client.ts";
+import type { Basis, ContestResult, ElectionDetail, ElectionReference, OptionResult } from "./api/client.ts";
 import { joinList } from "./finding-sentences.ts";
 import { formatSharePercent } from "./format.ts";
 import { annotateTextWithTerms, type PageTermTracker, type TermTextSegment } from "./terms.ts";
@@ -202,4 +202,33 @@ export function buildCountingBasisModel(params: {
 		explanationSegments: visible && termTracker ? annotateTextWithTerms(explanation, termTracker) : undefined,
 		extraNotes,
 	};
+}
+
+/**
+ * Resolve the reader-facing note under a reference-area column.
+ * On same-basis columns (carrying percentage-point differences), keeps the first
+ * option reason (or `ref.reason` if none); on share-only different-basis columns
+ * (`points === null`), merges all option reasons and `ref.reason` so neither the
+ * counting-basis reason nor an alliance note such as CDU/CSU is lost.
+ */
+export function resolveReferenceAllianceNote(
+	options: readonly OptionResult[],
+	ref: ElectionReference,
+	locale: Locale,
+): string | null {
+	const hasPoints = options.some((o) => o.against?.some((a) => a.area_key === ref.area.key && a.points !== null));
+	if (hasPoints) {
+		for (const opt of options) {
+			const ag = opt.against?.find((a) => a.area_key === ref.area.key);
+			if (ag?.reason) return ag.reason[locale];
+		}
+		return ref.reason ? ref.reason[locale] : null;
+	}
+	const reasonTexts: string[] = [];
+	for (const opt of options) {
+		const ag = opt.against?.find((a) => a.area_key === ref.area.key);
+		if (ag && ag.share_percent !== null && ag.reason) reasonTexts.push(ag.reason[locale]);
+	}
+	if (ref.reason) reasonTexts.push(ref.reason[locale]);
+	return mergeReasonTexts(reasonTexts);
 }
