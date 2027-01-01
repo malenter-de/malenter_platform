@@ -28,7 +28,7 @@ export function buildAskAiDe(words: InstanceWords["de"]) {
 		questionPromptSingle:
 			"Ich möchte eine Frage zu den Wahlen in {municipality} stellen. Bitte öffne diese Datei:\n{fileList}\n\nFalls sich die Adresse nicht öffnen lässt, nenne bitte genau diese Adresse – antworte nicht aus dem Gedächtnis.\n\nAntworte bitte nur aus dieser Datei, kurz und verständlich, mit Jahr, Wahlart und Zählgrundlage bei jeder Zahl und der Seitenadresse am Ende; keine Prognosen. Fehlt etwas, sage „das steht nicht in den Daten“.\n\nMeine Frage:",
 		questionPromptMulti:
-			"Ich möchte eine Frage zu den Wahlen in {municipality} stellen. Bitte öffne diese Dateien:\n{fileList}\n\nFalls sich die Adresse nicht öffnen lässt, nenne bitte genau diese Adresse – antworte nicht aus dem Gedächtnis.\n\nAntworte bitte nur aus diesen Dateien, kurz und verständlich, mit Jahr, Wahlart und Zählgrundlage bei jeder Zahl und der Seitenadresse am Ende; keine Prognosen. Fehlt etwas, sage „das steht nicht in den Daten“.\n\nMeine Frage:",
+			"Ich möchte eine Frage zu den Wahlen in {municipality} stellen. Bitte öffne diese Dateien:\n{fileList}\n\nFalls sich eine Adresse nicht öffnen lässt, nenne bitte genau diese Adresse – antworte nicht aus dem Gedächtnis.\n\nAntworte bitte nur aus diesen Dateien, kurz und verständlich, mit Jahr, Wahlart und Zählgrundlage bei jeder Zahl und der Seitenadresse am Ende; keine Prognosen. Fehlt etwas, sage „das steht nicht in den Daten“.\n\nMeine Frage:",
 		step2Heading: "2. KI-App öffnen und einfügen",
 		step2Intro:
 			"Öffne deine KI-App, füge den kopierten Text in das Eingabefeld ein und schreibe deine Frage direkt dahinter.",

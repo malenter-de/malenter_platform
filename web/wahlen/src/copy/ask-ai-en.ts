@@ -27,7 +27,7 @@ export function buildAskAiEn(words: InstanceWords["en"]): AskAiCopy {
 		questionPromptSingle:
 			'I would like to ask a question about elections in {municipality}. Please open this file:\n{fileList}\n\nIf the address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from this file in plain, short language, with year, kind of election and counting basis for every figure and the page address at the end; no forecasts. If missing, say "that is not in the data".\n\nMy question:',
 		questionPromptMulti:
-			'I would like to ask a question about elections in {municipality}. Please open these files:\n{fileList}\n\nIf the address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from these files in plain, short language, with year, kind of election and counting basis for every figure and the page address at the end; no forecasts. If missing, say "that is not in the data".\n\nMy question:',
+			'I would like to ask a question about elections in {municipality}. Please open these files:\n{fileList}\n\nIf an address does not open, please tell me which address failed – do not answer from memory.\n\nAnswer only from these files in plain, short language, with year, kind of election and counting basis for every figure and the page address at the end; no forecasts. If missing, say "that is not in the data".\n\nMy question:',
 		step2Heading: "2. Open your AI app and paste",
 		step2Intro: "Open your AI app, paste the copied text into the message box, and type your question right behind it.",
 		step2LeavesPortal: "All three links leave this portal for external providers (no recommendation):",
