@@ -30,6 +30,34 @@
 		"./scripts/gen-api": {
 			"types": "./scripts/gen-api.d.ts",
 			"default": "./scripts/gen-api.mjs"
+		},
+		"./scripts/run-tests": {
+			"types": "./scripts/run-tests.d.ts",
+			"default": "./scripts/run-tests.mjs"
+		},
+		"./testing/timeout": {
+			"types": "./testing/timeout.d.ts",
+			"default": "./testing/timeout.mjs"
+		},
+		"./testing/widths": {
+			"types": "./testing/widths.d.ts",
+			"default": "./testing/widths.mjs"
+		},
+		"./testing/axe": {
+			"types": "./testing/axe.d.ts",
+			"default": "./testing/axe.mjs"
+		},
+		"./testing/chrome": {
+			"types": "./testing/chrome.d.ts",
+			"default": "./testing/chrome.mjs"
+		},
+		"./testing/build": {
+			"types": "./testing/build.d.ts",
+			"default": "./testing/build.mjs"
+		},
+		"./testing/fake-lftp": {
+			"types": "./testing/fake-lftp.d.ts",
+			"default": "./testing/fake-lftp.mjs"
 		}
 	},
 	"scripts": {

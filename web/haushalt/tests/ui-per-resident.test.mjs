@@ -21,11 +21,11 @@ import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadAxeCoreSource } from "web-shared/testing/axe";
 import { copy } from "../src/copy/index.ts";
 import * as routesMod from "../src/i18n/routes.ts";
 import { formatEuroExact } from "../src/lib/format.ts";
 import * as popMod from "../src/lib/population.ts";
-import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { enrichApiDir } from "./helpers/row-meta.mjs";

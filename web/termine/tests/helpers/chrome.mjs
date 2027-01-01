@@ -1,24 +1,11 @@
 // Local static server (with optional /api/v1/dates.json live override) and
-// CDP Chromium helper re-exported from web/haushalt/tests/helpers/.
+// CDP Chromium helper re-exported from web-shared.
+
 import { readFile } from "node:fs/promises";
-import http from "node:http";
-import path from "node:path";
+import { loadAxeCoreSource } from "web-shared/testing/axe";
+import { findHeadlessChrome, launchCdpBrowser, MIME_TYPES, startStaticServer } from "web-shared/testing/chrome";
 
-export { loadAxeCoreSource } from "../../../haushalt/tests/helpers/axe.mjs";
-export { findHeadlessChrome, launchCdpBrowser, MIME_TYPES } from "../../../haushalt/tests/helpers/chrome.mjs";
-
-const EXTRA_MIME = {
-	".html": "text/html; charset=utf-8",
-	".css": "text/css; charset=utf-8",
-	".js": "text/javascript; charset=utf-8",
-	".mjs": "text/javascript; charset=utf-8",
-	".svg": "image/svg+xml",
-	".json": "application/json; charset=utf-8",
-	".woff2": "font/woff2",
-	".png": "image/png",
-	".ics": "text/calendar; charset=utf-8",
-	".xml": "application/xml; charset=utf-8",
-};
+export { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, MIME_TYPES };
 
 /**
  * Serve built `distDir` on 127.0.0.1 with an ephemeral port.
@@ -39,14 +26,10 @@ export async function startTermineServer(
 		webFonts = true,
 	} = {},
 ) {
-	const resolvedRoot = path.resolve(distDir);
 	// unref: an answer held back longer than the test lives does not keep the process.
 	const sleep = (ms) => new Promise((r) => setTimeout(r, ms).unref());
-	const server = http.createServer(async (req, res) => {
-		try {
-			const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
-			const pathname = decodeURIComponent(urlObj.pathname);
-
+	return startStaticServer(distDir, {
+		async onRequest(_req, res, { pathname }) {
 			if (pathname === "/api/v1/dates.json") {
 				if (liveDatesGate) await (typeof liveDatesGate === "function" ? liveDatesGate() : liveDatesGate);
 				if (liveDatesDelayMs > 0) await sleep(liveDatesDelayMs);
@@ -54,59 +37,26 @@ export async function startTermineServer(
 					const buf = await readFile(liveDatesFile);
 					res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
 					res.end(buf);
-					return;
+					return true;
 				}
 				if (liveDatesPayload !== null) {
 					const body = typeof liveDatesPayload === "string" ? liveDatesPayload : JSON.stringify(liveDatesPayload);
 					res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
 					res.end(body);
-					return;
+					return true;
 				}
 				res.writeHead(liveDatesStatus, { "content-type": "text/plain; charset=utf-8" });
 				res.end("Unavailable");
-				return;
+				return true;
 			}
-
 			if (builtDataDelayMs > 0 && pathname.startsWith("/_data/dates.")) {
 				await sleep(builtDataDelayMs);
 			}
-
 			if (!webFonts && pathname.endsWith(".woff2")) {
 				res.writeHead(404).end();
-				return;
+				return true;
 			}
-
-			let rel = pathname.replace(/^\/+/, "");
-			if (rel === "" || rel.endsWith("/")) rel += "index.html";
-			const filePath = path.resolve(resolvedRoot, rel);
-			if (!filePath.startsWith(resolvedRoot + path.sep) && filePath !== resolvedRoot) {
-				res.writeHead(403).end();
-				return;
-			}
-			const ext = path.extname(filePath).toLowerCase();
-			const content = await readFile(filePath);
-			res.writeHead(200, { "content-type": EXTRA_MIME[ext] ?? "application/octet-stream" });
-			res.end(content);
-		} catch {
-			try {
-				const fallback404 = await readFile(path.join(resolvedRoot, "404.html"));
-				res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
-				res.end(fallback404);
-			} catch {
-				res.writeHead(404).end();
-			}
-		}
+			return false;
+		},
 	});
-	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const addr = server.address();
-	const port = typeof addr === "object" && addr ? addr.port : 0;
-	return {
-		port,
-		origin: `http://127.0.0.1:${port}`,
-		close: () =>
-			new Promise((resolve) => {
-				server.closeAllConnections?.();
-				server.close(resolve);
-			}),
-	};
 }

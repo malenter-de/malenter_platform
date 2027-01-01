@@ -1,8 +1,8 @@
 // Shared axe-core bundle locator for live Chromium accessibility tests.
 // Resolves an explicit AXE_CORE_PATH override first (failing loudly if set to a
-// nonexistent path), then the package's dev dependency. When REQUIRE_AXE=1 is
-// set (scripts/ci-setup.sh sets it on the runner) and no bundle is found, throws
-// an error instead of letting a test skip silently.
+// nonexistent path), then the running portal's or workspace's dev dependency.
+// When REQUIRE_AXE=1 is set (scripts/ci-setup.sh sets it on the runner) and no
+// bundle is found, throws an error instead of letting a test skip silently.
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -10,12 +10,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const pkgRoot = path.resolve(here, "../..");
+const sharedRoot = path.resolve(here, "..");
 
-export const DEFAULT_AXE_PATHS = [
-	path.join(pkgRoot, "node_modules/axe-core/axe.min.js"),
-	path.resolve(pkgRoot, "../node_modules/axe-core/axe.min.js"),
-];
+export function getDefaultAxePaths(cwd = process.cwd()) {
+	const candidates = [
+		path.join(cwd, "node_modules/axe-core/axe.min.js"),
+		path.join(sharedRoot, "node_modules/axe-core/axe.min.js"),
+		path.resolve(sharedRoot, "../node_modules/axe-core/axe.min.js"),
+	];
+	return [...new Set(candidates)];
+}
+
+export const DEFAULT_AXE_PATHS = getDefaultAxePaths();
 
 /**
  * Resolve the path to `axe.min.js`.
@@ -25,7 +31,7 @@ export const DEFAULT_AXE_PATHS = [
  */
 export function resolveAxeCorePath(opts = {}) {
 	const env = opts.env ?? process.env;
-	const fallbackPaths = opts.fallbackPaths ?? DEFAULT_AXE_PATHS;
+	const fallbackPaths = opts.fallbackPaths ?? getDefaultAxePaths();
 	const explicit = env.AXE_CORE_PATH?.trim();
 	if (explicit) {
 		if (!existsSync(explicit)) {

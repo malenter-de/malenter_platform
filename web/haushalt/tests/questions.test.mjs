@@ -25,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-
+import { loadAxeCoreSource } from "web-shared/testing/axe";
 import { copy } from "../src/copy/index.ts";
 import { questionIds, routes, topicRoute } from "../src/i18n/routes.ts";
 import { preparePlanKindsModel } from "../src/lib/accounts-kinds.ts";
@@ -63,7 +63,6 @@ import {
 import { findKindBySlugEn } from "../src/lib/row-blocks.ts";
 import { findTopicYear } from "../src/lib/topics.ts";
 import { buildResultBridgeLine, prepareLevelExplorer } from "../src/lib/view-helpers.ts";
-import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteCached, runAstroBuildRaw } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { buildSyntheticFinanceStats } from "./helpers/finance-stats.mjs";

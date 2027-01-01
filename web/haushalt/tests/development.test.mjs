@@ -10,6 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse as parseToml } from "smol-toml";
+import { loadAxeCoreSource } from "web-shared/testing/axe";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { glossaryTermIds } from "../src/i18n/routes.ts";
@@ -21,7 +22,6 @@ import {
 	SHARED_PAD_RIGHT,
 } from "../src/lib/development.ts";
 import { buildCombinedTaxRates, prepareFinanceStatsPageModel } from "../src/lib/finance-stats.ts";
-import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { buildSyntheticFinanceStats, buildSyntheticPopulation } from "./helpers/finance-stats.mjs";

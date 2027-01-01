@@ -7,9 +7,9 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadAxeCoreSource } from "web-shared/testing/axe";
 import { compactBriefRoutes, routes } from "../src/i18n/routes.ts";
 import { annotateTextWithTerms, createSectionTermTracker } from "../src/lib/terms.ts";
-import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 
@@ -962,7 +962,7 @@ test("hh-nav-kiss acceptance criteria 1–12 & footer data-independence (Brief #
 });
 
 test("Review 1 Finding 3 (unit): axe-core resolver fails loudly on explicit missing AXE_CORE_PATH or REQUIRE_AXE=1", async () => {
-	const { resolveAxeCorePath } = await import("./helpers/axe.mjs");
+	const { resolveAxeCorePath } = await import("web-shared/testing/axe");
 	assert.throws(
 		() => resolveAxeCorePath({ env: { AXE_CORE_PATH: "/nonexistent/axe.min.js" }, fallbackPaths: [] }),
 		/AXE_CORE_PATH/,

@@ -16,6 +16,7 @@ import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
+import { patience } from "web-shared/testing/timeout";
 import YAML from "yaml";
 
 import astroConfig from "../astro.config.mjs";
@@ -1323,7 +1324,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 			const missingSiteToml = path.join(instTmp, "missing-site.toml");
 			await writeFile(missingSiteToml, '[area]\nars = "999990000000"\n[portal]\nproject_name = "Test"\n', "utf8");
 			const missingRes = await execFileAsync("bash", [checkLiveScript, "--instance", missingSiteToml], {
-				timeout: 60000,
+				timeout: patience(60_000),
 			}).then(
 				(r) => ({ code: 0, stdout: r.stdout, stderr: r.stderr }),
 				(err) => ({ code: err.code ?? 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" }),
@@ -1372,7 +1373,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 					cwd: repoRoot,
 					env: makeCleanEnv("0.15"),
 					// Only tells a hang from an end: 45 attempts of 0.15 s need 7 s on an idle machine.
-					timeout: 60000,
+					timeout: patience(60_000),
 				});
 				res = { code: 0, killed: false, stdout, stderr };
 			} catch (err) {
@@ -1441,7 +1442,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 						const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${tlsPort}`], {
 							cwd: repoRoot,
 							env: makeCleanEnv("1"),
-							timeout: 60000,
+							timeout: patience(60_000),
 						});
 						out = { killed: false, stdout, stderr };
 					} catch (err) {
@@ -1499,7 +1500,7 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 				const { stdout, stderr } = await execFileAsync("bash", [checkLiveScript, `https://127.0.0.1:${stallPort}`], {
 					cwd: repoRoot,
 					env: childEnv,
-					timeout: 60000,
+					timeout: patience(60_000),
 				});
 				res = { code: 0, killed: false, stdout, stderr };
 			} catch (err) {

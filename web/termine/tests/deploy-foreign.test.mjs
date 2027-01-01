@@ -1,7 +1,7 @@
 // End-to-end tests for Requirement 1 (two uploads, one folder):
 // - --foreign <regex> in deploy-sync.mjs and scripts/deploy-upload.sh
 // - Every mode (first, resumed after break, incremental no-op, incremental diff, full, 0-event full)
-//   against web/wahlen/tests/helpers/fake-lftp.mjs comparing the whole remote folder before & after
+//   against web-shared/testing/fake-lftp comparing the whole remote folder before & after
 // - Target-folder guard accepting feeds-only folders while refusing any unknown file
 // - Real lftp with file:// folders where lftp is installed.
 
@@ -12,15 +12,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createStatefulFakeLftp } from "web-shared/testing/fake-lftp";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../..");
 const uploadScript = path.join(repoRoot, "scripts/deploy-upload.sh");
 const plannerScript = path.join(repoRoot, "web/haushalt/scripts/deploy-sync.mjs");
-const fakeLftpMod = await import(pathToFileURL(path.join(repoRoot, "web/wahlen/tests/helpers/fake-lftp.mjs")).href);
 const plannerMod = await import(pathToFileURL(plannerScript).href);
 
-const { createStatefulFakeLftp } = fakeLftpMod;
 const { buildManifest, renderLftpScript, selectDeployPlan } = plannerMod;
 
 const FEED_PATTERNS = [

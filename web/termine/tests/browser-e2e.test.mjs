@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
+import { VIEWPORTS } from "web-shared/testing/widths";
 import { fixtureApiDir, pkgRoot, runTermineBuild } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, loadAxeCoreSource, startTermineServer } from "./helpers/chrome.mjs";
 import { FIXTURE_NOW, generateFixture } from "./helpers/fixture.mjs";
@@ -215,7 +216,7 @@ test("Browser E2E: filters, URL state, no cookies/storage, month grid, keyboard,
 
 			// Item 2: Small screens (< 640px) fold the 3 selects into a closed <details> "Filter",
 			// open it with active count when any select is set, and show first day heading + first date at 375x812.
-			await browser.setViewport(375, 812);
+			await browser.setViewport(VIEWPORTS.phone.width, VIEWPORTS.phone.height);
 			await browser.goto(`${liveSrv.origin}/`);
 			await waitFor(browser, `Boolean(document.querySelector('details[data-mobile-filters]'))`);
 			const mobileStart = await browser.eval(`(() => {

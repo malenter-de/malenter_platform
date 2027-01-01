@@ -30,7 +30,7 @@ import * as yearsOverview from "../src/lib/years-overview.ts";
 
 const { buildInvestmentsAnswerSentence, buildResultAnswerSentence } = yearsOverview;
 
-import { loadAxeCoreSource } from "./helpers/axe.mjs";
+import { loadAxeCoreSource } from "web-shared/testing/axe";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 import { buildSyntheticFinanceStats } from "./helpers/finance-stats.mjs";

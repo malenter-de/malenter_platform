@@ -17,6 +17,7 @@ const selfPath = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(selfPath);
 const testsDir = __dirname;
 const helperPath = path.join(testsDir, "helpers/chrome.mjs");
+const sharedChromeHelperPath = path.resolve(testsDir, "../../_shared/testing/chrome.mjs");
 
 // Construct forbidden CLI flag strings dynamically so this guard file itself never embeds them.
 const FORBIDDEN_WINDOW_SIZE = ["--window", "size"].join("-");
@@ -70,16 +71,16 @@ test("Requirement 1 (sources): no test uses forbidden viewport or DOM-dump flags
 	);
 	assert.deepEqual(duplicateFinderHits, [], "Only tests/helpers/chrome.mjs may implement Chrome discovery");
 
-	const helperSrc = await readFile(helperPath, "utf8");
+	const helperSrc = await readFile(sharedChromeHelperPath, "utf8");
 	assert.match(
 		helperSrc,
 		/Emulation\.setDeviceMetricsOverride/,
-		"tests/helpers/chrome.mjs must set viewport via Emulation.setDeviceMetricsOverride",
+		"web/_shared/testing/chrome.mjs must set viewport via Emulation.setDeviceMetricsOverride",
 	);
 	assert.match(
 		helperSrc,
 		/document\.fonts\.ready/,
-		"tests/helpers/chrome.mjs must wait for document.fonts.ready before measuring",
+		"web/_shared/testing/chrome.mjs must wait for document.fonts.ready before measuring",
 	);
 });
 

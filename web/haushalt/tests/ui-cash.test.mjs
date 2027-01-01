@@ -25,6 +25,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadAxeCoreSource } from "web-shared/testing/axe";
 import { de } from "../src/copy/de.ts";
 import { en } from "../src/copy/en.ts";
 import { glossaryTermIds } from "../src/i18n/routes.ts";
@@ -39,7 +40,6 @@ import { formatResultSequence } from "../src/lib/compare.ts";
 import { buildFoldableCorrectionDisclosure } from "../src/lib/corrections.ts";
 import { formatEuroExact, formatEuroPlain, formatEuroShort, formatSignedChange } from "../src/lib/format.ts";
 import { buildYearsHeroLead } from "../src/lib/years-overview.ts";
-import { loadAxeCoreSource } from "./helpers/axe.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { findHeadlessChrome, launchCdpBrowser, startDistServer } from "./helpers/chrome.mjs";
 

@@ -1,10 +1,10 @@
 // Isolated Astro build helper for web/wahlen built tests.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runAstroBuildIsolated } from "web-shared/testing/build";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const pkgRoot = realpathSync(path.resolve(__dirname, "../.."));
@@ -26,20 +26,7 @@ export function runWahlenBuild(apiDir, outDir, extraEnv = {}) {
 		if (v === undefined || v === null) delete env[k];
 		else env[k] = String(v);
 	}
-
-	mkdirSync(path.dirname(outDir), { recursive: true });
-	const relOut = path.relative(pkgRoot, outDir);
-	const res = spawnSync(astroBin, ["build", "--outDir", relOut], {
-		cwd: pkgRoot,
-		env,
-		encoding: "utf8",
-	});
-	return {
-		status: res.status ?? 1,
-		stdout: res.stdout ?? "",
-		stderr: res.stderr ?? "",
-		distDir: outDir,
-	};
+	return runAstroBuildIsolated({ pkgRoot, astroBin, env, outDir });
 }
 
 let cachedFixtureDist = null;

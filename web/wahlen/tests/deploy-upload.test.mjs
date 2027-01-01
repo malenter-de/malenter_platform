@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createStatefulFakeLftp } from "./helpers/fake-lftp.mjs";
+import { createStatefulFakeLftp } from "web-shared/testing/fake-lftp";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../..");
