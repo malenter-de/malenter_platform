@@ -268,8 +268,6 @@ export interface ResolveInstanceOptions {
 	readonly allowSoleWhenNoArs?: boolean;
 	/** When true, also check `<apiDir>/instance.toml` before `<dirname(apiDir)>/instance.toml`. */
 	readonly checkApiDirItself?: boolean;
-	/** Set false to skip reading `process.env[envVar]`. */
-	readonly checkExplicitOverride?: boolean;
 	readonly onSiblingMismatch?: (info: { filePath: string; fileArs: string | null }) => void;
 	readonly onMissingInstancesDir?: (cwd: string) => void;
 	readonly onUnmatchedArs?: (instancesDir: string) => void;
@@ -284,8 +282,7 @@ export interface ResolveInstanceOptions {
  */
 export function resolveInstanceLocationSync(opts: ResolveInstanceOptions): ResolvedInstance | null {
 	const ars = opts.ars ?? null;
-	const checkExplicit = opts.checkExplicitOverride !== false;
-	const explicit = opts.instanceFile?.trim() || (checkExplicit ? process.env[opts.envVar]?.trim() : undefined);
+	const explicit = opts.instanceFile?.trim() || process.env[opts.envVar]?.trim();
 	if (explicit) {
 		const filePath = path.resolve(explicit);
 		let raw: string;

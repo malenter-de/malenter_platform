@@ -234,18 +234,17 @@ export function buildCanonicalHttpsRedirect(host, { indented = false, markers = 
 
 /**
  * Render `sitemap.xml` with `xhtml:link` hreflang alternates and `lastmod`.
- * Fails loudly when `lastmod` is invalid, the sitemap is empty (unless `allowEmpty`
- * is explicitly set), or URL count / UTF-8 byte size exceeds Sitemaps limits.
+ * Fails loudly when `lastmod` is invalid, the sitemap is empty, or URL count /
+ * UTF-8 byte size exceeds Sitemaps limits.
  */
 export function renderSitemapXml(entries, lastmod, limits = {}) {
 	const maxUrls = limits.maxUrls ?? MAX_SITEMAP_URLS;
 	const maxBytes = limits.maxBytes ?? MAX_SITEMAP_BYTES;
-	const allowEmpty = limits.allowEmpty ?? false;
 
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(lastmod)) {
 		throw new Error(`Invalid sitemap lastmod date "${lastmod}": expected YYYY-MM-DD.`);
 	}
-	if (!allowEmpty && entries.length === 0) {
+	if (entries.length === 0) {
 		throw new Error("Refused to write an empty sitemap.xml.");
 	}
 	if (entries.length > maxUrls) {

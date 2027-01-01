@@ -47,7 +47,7 @@ export function findHeadlessChrome() {
  * Optional `onRequest(req, res, { pathname, urlObj })` may handle custom routes
  * and return `true` when it has ended the response.
  */
-export async function startStaticServer(distDir, { mimeTypes = MIME_TYPES, onRequest, transformHtml } = {}) {
+export async function startStaticServer(distDir, { mimeTypes = MIME_TYPES, onRequest } = {}) {
 	const resolvedRoot = path.resolve(distDir);
 	const server = http.createServer(async (req, res) => {
 		try {
@@ -65,10 +65,7 @@ export async function startStaticServer(distDir, { mimeTypes = MIME_TYPES, onReq
 				return;
 			}
 			const ext = path.extname(filePath).toLowerCase();
-			let content = await readFile(filePath);
-			if (ext === ".html" && typeof transformHtml === "function") {
-				content = Buffer.from(transformHtml(content.toString("utf8"), urlObj), "utf8");
-			}
+			const content = await readFile(filePath);
 			res.writeHead(200, { "content-type": mimeTypes[ext] ?? "application/octet-stream" });
 			res.end(content);
 		} catch {

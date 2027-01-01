@@ -112,7 +112,6 @@ function resolveInstanceLocationSync(
 	opts: LoadInstanceOptions & {
 		warnContext?: WarnContext;
 		allowSoleWhenNoArs?: boolean;
-		checkExplicitOverride?: boolean;
 	} = {},
 ): ResolvedInstance | null {
 	const warnContext = opts.warnContext;
@@ -124,7 +123,6 @@ function resolveInstanceLocationSync(
 		moduleDir,
 		searchModuleDir: opts.searchModuleDir,
 		allowSoleWhenNoArs: opts.allowSoleWhenNoArs,
-		checkExplicitOverride: opts.checkExplicitOverride,
 		onSiblingMismatch:
 			warnContext && ars
 				? ({ filePath, fileArs }) => {

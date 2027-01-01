@@ -19,7 +19,6 @@ export function startStaticServer(
 			res: ServerResponse,
 			ctx: { pathname: string; urlObj: URL },
 		) => boolean | Promise<boolean>;
-		transformHtml?: (html: string, urlObj: URL) => string;
 	},
 ): Promise<StaticServer>;
 
