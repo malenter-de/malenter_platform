@@ -631,10 +631,10 @@ describe("hh-live-harden: server rules, sitemap, robots and browser CSP", () => 
 		assert.match(
 			workflow,
 			/deploy-sync\.mjs/,
-			"haushalt.yml must plan uploads via web/haushalt/scripts/deploy-sync.mjs",
+			"haushalt.yml must plan uploads via web/_shared/scripts/deploy-sync.mjs",
 		);
 
-		const { renderLftpScript, selectDeployPlan } = await import("../scripts/deploy-sync.mjs");
+		const { renderLftpScript, selectDeployPlan } = await import("web-shared/scripts/deploy-sync");
 		const hash = (ch) => ch.repeat(64);
 		const localManifest = {
 			version: 1,

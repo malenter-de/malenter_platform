@@ -157,7 +157,7 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: |
           set -euo pipefail
-          node web/haushalt/scripts/deploy-sync.mjs manifest \
+          node web/_shared/scripts/deploy-sync.mjs manifest \
             web/termine/dist "$RUNNER_TEMP/deploy-manifest.json" \
             --foreign '^abo/[a-z0-9][a-z0-9-]*\.(ics|xml)$' \
             --foreign '^api/v1/(dates|feeds|sources)\.json$' \
@@ -182,7 +182,7 @@ jobs:
             --local-manifest "$RUNNER_TEMP/deploy-manifest.json" \
             --stage-dir "$RUNNER_TEMP/upload-stage" \
             --work-dir "$RUNNER_TEMP" \
-            --planner web/haushalt/scripts/deploy-sync.mjs \
+            --planner web/_shared/scripts/deploy-sync.mjs \
             --github-output "$GITHUB_OUTPUT" \
             --secret-prefix KALENDER_FTP \
             --portal-id termine \

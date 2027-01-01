@@ -121,7 +121,7 @@ ALLOWED_PY_DUPLICATES: dict[tuple[str, str], str] = {
     ): "2-line bounds-checked row indexing helper specific to xlsx readers (malenter does not depend on openpyxl)",
 }
 
-# Patterns that belong in web/*/src/lib/api/frozen.ts and must not be
+# Patterns that belong in web/_shared/src/lib/frozen.ts and must not be
 # duplicated across dataset API clients.
 _WEB_API_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("ARS_PATTERN", re.compile(r"\bconst\s+ARS_PATTERN\b")),
@@ -304,7 +304,7 @@ def find_shared_mechanics_violations(
                 else:
                     violations.append(
                         f"{rel_path}: duplicates shared web API mechanic {pattern_name!r}; "
-                        "use src/lib/api/frozen.ts instead"
+                        "use web/_shared/src/lib/frozen.ts instead"
                     )
 
     for stale_key in sorted(set(allowed_web_exceptions) - matched_web_allowlist):
@@ -333,6 +333,7 @@ _PORTAL_DOMAIN_RE = re.compile(r"malenter\.de", re.IGNORECASE)
 _PORTAL_DOMAIN_SCAN_DIRS: tuple[str, ...] = (
     "web/_shared/src",
     "web/_shared/scripts",
+    "web/_shared/testing",
     "web/haushalt/src",
     "web/haushalt/scripts",
     "web/wahlen/src",
@@ -2299,7 +2300,7 @@ def check_unit_heuristics() -> None:
         sys.exit(1)
 
 
-_WAHLEN_SHARED_IMPORT_RE = re.compile(
+_WEB_IMPORT_SPEC_RE = re.compile(
     r"""(?:"""
     r"""\bfrom\s+["']([^"']+)["']"""
     r"""|\bimport\s+["']([^"']+)["']"""
@@ -2310,23 +2311,21 @@ _WAHLEN_SHARED_IMPORT_RE = re.compile(
     r"""|///\s*<reference\s+path=["']([^"']+)["']"""
     r""")"""
 )
-_WAHLEN_IMPORT_META_GLOB_RE = re.compile(r"\bimport\.meta\.glob\s*\(([\s\S]*?)\)")
+_WEB_IMPORT_META_GLOB_RE = re.compile(r"\bimport\.meta\.glob\s*\(([\s\S]*?)\)")
 _QUOTED_STRING_RE = re.compile(r"""["']([^"']+)["']""")
-# A path into the budget portal in any string, such as a bundler's alias.
-_WAHLEN_HAUSHALT_PATH_RE = re.compile(r"""["'`]((?:\.{1,2}/)+haushalt(?:/[^"'`]*)?)["'`]""")
-_WAHLEN_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist"})
-_WAHLEN_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
-_WAHLEN_HAUSHALT_PKG_RE = re.compile(r"^(?:@[^/]+/)?haushalt(?:/|$)")
+_WEB_IMPORT_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist", ".cache"})
+_WEB_IMPORT_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
+_WEB_SHARED_DIR_NAME = "_shared"
 
 
-def _iter_wahlen_import_specs(text: str) -> list[tuple[int, str]]:
+def _iter_web_import_specs(text: str) -> list[tuple[int, str]]:
     """Return (lineno, specifier) for every static, dynamic, glob, URL or CSS import."""
     hits: list[tuple[int, str]] = []
-    for match in _WAHLEN_SHARED_IMPORT_RE.finditer(text):
+    for match in _WEB_IMPORT_SPEC_RE.finditer(text):
         spec = next(g for g in match.groups() if g is not None)
         lineno = text.count("\n", 0, match.start()) + 1
         hits.append((lineno, spec))
-    for glob_match in _WAHLEN_IMPORT_META_GLOB_RE.finditer(text):
+    for glob_match in _WEB_IMPORT_META_GLOB_RE.finditer(text):
         base_offset = glob_match.start(1)
         for str_match in _QUOTED_STRING_RE.finditer(glob_match.group(1)):
             lineno = text.count("\n", 0, base_offset + str_match.start()) + 1
@@ -2334,90 +2333,144 @@ def _iter_wahlen_import_specs(text: str) -> list[tuple[int, str]]:
     return hits
 
 
-def find_portal_shared_import_violations(
-    package: str,
-    root: Path = PROJECT_ROOT,
-) -> list[str]:
-    """Refuse cross-package imports into web/haushalt outside ``web/<package>/src/shared/``."""
-    violations: list[str] = []
-    pkg_dir = root / "web" / package
-    if not pkg_dir.is_dir():
-        return violations
-    pkg_root = pkg_dir.resolve()
-    haushalt_src = (root / "web/haushalt/src").resolve()
-    shared_dir = (pkg_dir / "src/shared").resolve()
-    allowed_browser_helper = f"web/{package}/tests/helpers/chrome.mjs"
+def _discover_web_portals(web_dir: Path) -> list[str]:
+    """Return sorted portal directory names under ``web/`` (excluding ``_shared`` and caches)."""
+    if not web_dir.is_dir():
+        return []
+    return sorted(
+        entry.name
+        for entry in web_dir.iterdir()
+        if entry.is_dir()
+        and entry.name != _WEB_SHARED_DIR_NAME
+        and entry.name not in _WEB_IMPORT_SKIP_DIRS
+        and not entry.name.startswith(".")
+    )
 
-    for file_path in sorted(pkg_dir.rglob("*")):
-        if not file_path.is_file() or file_path.suffix not in _WAHLEN_CODE_SUFFIXES:
-            continue
-        rel_pkg = file_path.relative_to(pkg_dir)
-        if any(part in _WAHLEN_SKIP_DIRS for part in rel_pkg.parts):
-            continue
-        rel_path = file_path.relative_to(root).as_posix()
-        if rel_path == allowed_browser_helper:
-            continue
-        in_tests = rel_pkg.parts[0] == "tests"
-        in_shared = shared_dir in file_path.resolve().parents
-        try:
-            text = _strip_js_comments_preserving_lines(file_path.read_text(encoding="utf-8"))
-        except UnicodeDecodeError:
-            continue
-        specs = _iter_wahlen_import_specs(text)
-        if not in_shared and not in_tests:
+
+def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
+    """Enforce the single web import rule across source, scripts and tests.
+
+    - A portal imports from itself and from ``web/_shared`` (``web-shared``),
+      never from another portal.
+    - ``web/_shared`` imports from no portal.
+    - No ``web/<portal>/src/shared/`` re-export folder exists.
+    """
+    violations: list[str] = []
+    web_dir = root / "web"
+    if not web_dir.is_dir():
+        return violations
+
+    portals = _discover_web_portals(web_dir)
+    portal_roots = {name: (web_dir / name).resolve() for name in portals}
+    shared_root = (web_dir / _WEB_SHARED_DIR_NAME).resolve()
+
+    def _forbidden_targets_for(owner: str) -> list[str]:
+        return [p for p in portals if p != owner]
+
+    def _scan_package(owner: str, pkg_dir: Path) -> None:
+        if not pkg_dir.is_dir():
+            return
+        pkg_root = pkg_dir.resolve()
+        is_shared_pkg = owner == _WEB_SHARED_DIR_NAME
+        forbidden_names = _forbidden_targets_for(owner)
+
+        if not is_shared_pkg:
+            legacy_shared = pkg_dir / "src" / "shared"
+            if legacy_shared.exists():
+                rel_legacy = legacy_shared.relative_to(root).as_posix()
+                violations.append(
+                    f"{rel_legacy}: legacy src/shared/ re-export directory is forbidden; "
+                    "import web-shared directly"
+                )
+
+        if not forbidden_names:
+            return
+
+        alt = "|".join(re.escape(name) for name in forbidden_names)
+        forbidden_pkg_re = re.compile(rf"^(?:@[^/]+/)?(?:{alt})(?:/|$)")
+        forbidden_rel_str_re = re.compile(rf"""["'`]((?:\.{{1,2}}/)+(?:{alt})(?:/[^"'`]*)?)["'`]""")
+        forbidden_dyn_url_re = re.compile(
+            rf"""\b(?:import|pathToFileURL)\s*\([^)\n]*["'`]([^"'`]*(?:^|/)(?:{alt})(?:/[^"'`]*)?)["'`]"""
+        )
+
+        for file_path in sorted(pkg_dir.rglob("*")):
+            if not file_path.is_file() or file_path.suffix not in _WEB_IMPORT_CODE_SUFFIXES:
+                continue
+            rel_pkg = file_path.relative_to(pkg_dir)
+            if any(part in _WEB_IMPORT_SKIP_DIRS for part in rel_pkg.parts):
+                continue
+            if (
+                len(rel_pkg.parts) >= 2
+                and rel_pkg.parts[0] == "tests"
+                and rel_pkg.parts[1].startswith("fixture")
+            ):
+                continue
+            rel_path = file_path.relative_to(root).as_posix()
+            in_tests = rel_pkg.parts[0] == "tests"
+            try:
+                text = _strip_js_comments_preserving_lines(file_path.read_text(encoding="utf-8"))
+            except UnicodeDecodeError:
+                continue
+
+            specs = _iter_web_import_specs(text)
             found = set(specs)
-            for path_match in _WAHLEN_HAUSHALT_PATH_RE.finditer(text):
-                hit = (text.count("\n", 0, path_match.start()) + 1, path_match.group(1))
-                if hit not in found:
+            rule_hint = (
+                "web/_shared must not import from any portal"
+                if is_shared_pkg
+                else f"web/{owner} must import only from itself or web/_shared"
+            )
+
+            if is_shared_pkg or not in_tests:
+                for path_match in forbidden_rel_str_re.finditer(text):
+                    hit = (text.count("\n", 0, path_match.start()) + 1, path_match.group(1))
+                    if hit not in found:
+                        violations.append(
+                            f"{rel_path}:{hit[0]}: forbidden cross-portal path {hit[1]!r}; {rule_hint}"
+                        )
+            else:
+                for dyn_match in forbidden_dyn_url_re.finditer(text):
+                    lineno = text.count("\n", 0, dyn_match.start()) + 1
+                    spec = dyn_match.group(1)
+                    if (lineno, spec) not in found:
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden cross-portal import {spec!r}; {rule_hint}"
+                        )
+
+            for lineno, spec in specs:
+                if forbidden_pkg_re.match(spec):
                     violations.append(
-                        f"{rel_path}:{hit[0]}: path {hit[1]!r} into the budget portal must go through "
-                        f"web/{package}/src/shared/"
+                        f"{rel_path}:{lineno}: forbidden portal package import {spec!r}; {rule_hint}"
                     )
-        for lineno, spec in specs:
-            if _WAHLEN_HAUSHALT_PKG_RE.match(spec):
-                if not in_shared:
-                    violations.append(
-                        f"{rel_path}:{lineno}: package import {spec!r} must go through web/{package}/src/shared/"
-                    )
-                continue
-            if not spec.startswith("."):
-                continue
-            probe = spec.split("*", 1)[0] or spec
-            resolved = (file_path.parent / probe).resolve()
-            inside_pkg = resolved == pkg_root or pkg_root in resolved.parents
-            if inside_pkg:
-                continue
-            if not in_shared:
-                violations.append(
-                    f"{rel_path}:{lineno}: cross-package import {spec!r} must go through web/{package}/src/shared/"
-                )
-            elif not (resolved == haushalt_src or haushalt_src in resolved.parents):
-                violations.append(
-                    f"{rel_path}:{lineno}: shared boundary import {spec!r} must target web/haushalt/src/"
-                )
+                    continue
+                if not spec.startswith("."):
+                    continue
+                probe = spec.split("*", 1)[0] or spec
+                resolved = (file_path.parent / probe).resolve()
+                if resolved == pkg_root or pkg_root in resolved.parents:
+                    continue
+                if not is_shared_pkg and (
+                    resolved == shared_root or shared_root in resolved.parents
+                ):
+                    continue
+                for other_name in forbidden_names:
+                    other_root = portal_roots[other_name]
+                    if resolved == other_root or other_root in resolved.parents:
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden import {spec!r} into web/{other_name}/; {rule_hint}"
+                        )
+                        break
+
+    _scan_package(_WEB_SHARED_DIR_NAME, web_dir / _WEB_SHARED_DIR_NAME)
+    for portal in portals:
+        _scan_package(portal, web_dir / portal)
     return violations
 
 
-def find_wahlen_shared_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
-    """Refuse cross-package imports into web/haushalt outside web/wahlen/src/shared/."""
-    return find_portal_shared_import_violations("wahlen", root)
-
-
-def check_wahlen_shared_imports() -> None:
-    """Gate stage refusing imports from web/haushalt outside web/wahlen/src/shared/."""
-    violations = find_wahlen_shared_import_violations(PROJECT_ROOT)
+def check_web_portal_imports() -> None:
+    """Gate stage enforcing the single web import rule across portals and ``web/_shared``."""
+    violations = find_web_portal_import_violations(PROJECT_ROOT)
     if violations:
-        print("shared-boundary violations in web/wahlen/:")
-        for violation in violations:
-            print(f"  {violation}")
-        sys.exit(1)
-
-
-def check_termine_shared_boundary() -> None:
-    """Gate stage enforcing the single shared-import boundary for ``web/termine``."""
-    violations = find_portal_shared_import_violations("termine", PROJECT_ROOT)
-    if violations:
-        print("shared-boundary violations in web/termine/:")
+        print("web portal import violations found:")
         for violation in violations:
             print(f"  {violation}")
         sys.exit(1)
@@ -4284,7 +4337,7 @@ def find_component_import_violations(
         except UnicodeDecodeError:
             continue
         code_text = _strip_js_comments_preserving_lines(raw_text)
-        specs = _iter_wahlen_import_specs(code_text)
+        specs = _iter_web_import_specs(code_text)
         for req_match in _COMPONENT_REQUIRE_RE.finditer(code_text):
             lineno = code_text.count("\n", 0, req_match.start()) + 1
             specs.append((lineno, req_match.group(1)))
@@ -5725,8 +5778,7 @@ STAGES: list[tuple[str, Callable[[], int | None]]] = [
     ("Core Dataset Names", check_core_dataset_names),
     ("Area Names", check_area_names),
     ("Holdings Overviews", check_holdings_overviews),
-    ("Wahlen Shared Imports", check_wahlen_shared_imports),
-    ("Termine Shared Boundary", check_termine_shared_boundary),
+    ("Web Portal Imports", check_web_portal_imports),
     ("Component Imports", check_component_imports),
 ]
 STAGE_GROUPS: dict[str, str] = {
@@ -5741,8 +5793,7 @@ STAGE_GROUPS: dict[str, str] = {
     "Core Dataset Names": "repo",
     "Area Names": "repo",
     "Holdings Overviews": "repo",
-    "Wahlen Shared Imports": "repo",
-    "Termine Shared Boundary": "repo",
+    "Web Portal Imports": "repo",
     "Component Imports": "repo",
 }
 STAGE_INPUTS: dict[str, list[str]] = {
@@ -5755,6 +5806,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "scripts/project_checks.py",
         "web/_shared/src/**",
         "web/_shared/scripts/**",
+        "web/_shared/testing/**",
         "web/haushalt/src/**",
         "web/haushalt/scripts/**",
         "web/haushalt/astro.config.mjs",
@@ -5837,13 +5889,12 @@ STAGE_INPUTS: dict[str, list[str]] = {
         ".github/workflows/**",
         "local.just",
     ],
-    "Termine Shared Boundary": [
+    "Web Portal Imports": [
         "scripts/project_checks.py",
-        "web/termine/**",
-    ],
-    "Wahlen Shared Imports": [
-        "scripts/project_checks.py",
+        "web/_shared/**",
+        "web/haushalt/**",
         "web/wahlen/**",
+        "web/termine/**",
     ],
     "Component Imports": [
         "scripts/project_checks.py",

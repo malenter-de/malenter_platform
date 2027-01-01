@@ -11,16 +11,13 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { buildManifest, renderLftpScript, selectDeployPlan } from "web-shared/scripts/deploy-sync";
 import { createStatefulFakeLftp } from "web-shared/testing/fake-lftp";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../..");
 const uploadScript = path.join(repoRoot, "scripts/deploy-upload.sh");
-const plannerScript = path.join(repoRoot, "web/haushalt/scripts/deploy-sync.mjs");
-const plannerMod = await import(pathToFileURL(plannerScript).href);
-
-const { buildManifest, renderLftpScript, selectDeployPlan } = plannerMod;
 
 const FEED_PATTERNS = [
 	"^abo/[a-z0-9][a-z0-9-]*\\.(ics|xml)$",

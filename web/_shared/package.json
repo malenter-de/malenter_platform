@@ -35,6 +35,14 @@
 			"types": "./scripts/run-tests.d.ts",
 			"default": "./scripts/run-tests.mjs"
 		},
+		"./scripts/live-build": {
+			"types": "./scripts/live-build.d.ts",
+			"default": "./scripts/live-build.mjs"
+		},
+		"./scripts/deploy-sync": {
+			"types": "./scripts/deploy-sync.d.ts",
+			"default": "./scripts/deploy-sync.mjs"
+		},
 		"./testing/timeout": {
 			"types": "./testing/timeout.d.ts",
 			"default": "./testing/timeout.mjs"

@@ -8,7 +8,6 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import YAML from "yaml";
 import {
 	buildManifest,
 	countLftpDeletions,
@@ -21,13 +20,15 @@ import {
 	renderLftpScript,
 	selectDeployPlan,
 	stageUploads,
-	validateDatasetInputs,
-} from "../scripts/deploy-sync.mjs";
+} from "web-shared/scripts/deploy-sync";
+import YAML from "yaml";
+import { validateDatasetInputs } from "../scripts/check-deploy-inputs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
 const repoRoot = path.resolve(pkgRoot, "..", "..");
-const deploySyncScript = path.join(pkgRoot, "scripts", "deploy-sync.mjs");
+const deploySyncScript = path.join(repoRoot, "web", "_shared", "scripts", "deploy-sync.mjs");
+const checkInputsScript = path.join(pkgRoot, "scripts", "check-deploy-inputs.mjs");
 
 /** @param {string} ch */
 const fakeHash = (ch) => ch.repeat(64);
@@ -765,7 +766,7 @@ describe("validateDatasetInputs (loud missing parts)", () => {
 
 describe("deploy-sync CLI and workflow wiring", () => {
 	it("CLI check-inputs, manifest, and plan work end-to-end and write counts to stdout and github-output", async () => {
-		const failCheck = spawnSync(process.execPath, [deploySyncScript, "check-inputs"], {
+		const failCheck = spawnSync(process.execPath, [checkInputsScript], {
 			env: {
 				...process.env,
 				INPUT_POPULATION: "",
@@ -777,7 +778,7 @@ describe("deploy-sync CLI and workflow wiring", () => {
 		assert.equal(failCheck.status, 1);
 		assert.match(failCheck.stderr, /\bpopulation\b/);
 
-		const okCheck = spawnSync(process.execPath, [deploySyncScript, "check-inputs"], {
+		const okCheck = spawnSync(process.execPath, [checkInputsScript], {
 			env: {
 				...process.env,
 				INPUT_POPULATION: "",
@@ -1122,8 +1123,10 @@ describe("deploy-sync CLI and workflow wiring", () => {
 			const distDir = path.join(workDir, "web", "haushalt", "dist");
 			await mkdir(binDir, { recursive: true });
 			await mkdir(path.join(workDir, "web", "haushalt", "scripts"), { recursive: true });
+			await mkdir(path.join(workDir, "web", "_shared", "scripts"), { recursive: true });
 			await mkdir(runnerTemp, { recursive: true });
-			await copyFile(deploySyncScript, path.join(workDir, "web", "haushalt", "scripts", "deploy-sync.mjs"));
+			await copyFile(deploySyncScript, path.join(workDir, "web", "_shared", "scripts", "deploy-sync.mjs"));
+			await copyFile(checkInputsScript, path.join(workDir, "web", "haushalt", "scripts", "check-deploy-inputs.mjs"));
 
 			// Fake getent and fake lftp shims on PATH (written in Node to avoid shell-quoting ambiguity).
 			const fakeGetent = path.join(binDir, "getent");

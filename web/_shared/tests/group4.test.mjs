@@ -1,0 +1,127 @@
+// Unit tests for Group 4 shared live-build and deploy-sync helpers, plus the
+// Requirement 3 self-audit ensuring web/_shared knows no portal or municipality.
+
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	classifyPath,
+	countLftpDeletions,
+	DELETION_MARKER,
+	formatLftpDeletionCount,
+	MANIFEST_VERSION,
+	renderLftpScript,
+	selectDeployPlan,
+} from "../scripts/deploy-sync.mjs";
+import {
+	buildCanonicalHttpsRedirect,
+	buildCspHeader,
+	collectInlineScriptHashes,
+	parseHtmlHeadInfo,
+	renderRobotsTxt,
+	renderSitemapXml,
+	stripSvelteSsrComments,
+	validateHttpsSite,
+} from "../scripts/live-build.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const sharedRoot = path.resolve(here, "..");
+
+test("live-build helpers hash inline scripts, parse head metadata, build CSP/redirects, and render sitemap/robots", () => {
+	const html = `<!doctype html><html><head>
+		<link rel="canonical" href="https://example.invalid/" />
+		<link rel="alternate" hreflang="en" href="https://example.invalid/en/" />
+		<link rel="alternate" hreflang="de" href="https://example.invalid/" />
+		<link rel="alternate" hreflang="x-default" href="https://example.invalid/" />
+		<script>window.__ok = 1;</script>
+		<script type="application/ld+json">{"@type":"WebSite"}</script>
+		<script src="/_astro/app.js"></script>
+	</head><body></body></html>`;
+
+	const hashes = collectInlineScriptHashes([html]);
+	assert.equal(hashes.length, 1);
+	assert.match(hashes[0], /^'sha256-[A-Za-z0-9+/=]+'$/);
+
+	const head = parseHtmlHeadInfo(html, "https://example.invalid/");
+	assert.equal(head.indexable, true);
+	assert.deepEqual(
+		head.alternates.map((a) => a.hreflang),
+		["de", "en", "x-default"],
+	);
+
+	const csp = buildCspHeader(hashes, { imgSrc: "'self'", connectSrc: "'none'", formAction: "'none'" });
+	assert.match(csp, /script-src 'self' 'sha256-/);
+	assert.match(csp, /connect-src 'none'/);
+	assert.match(csp, /form-action 'none'/);
+
+	const redirect = buildCanonicalHttpsRedirect("portal.example.invalid", { indented: true, markers: true });
+	assert.match(redirect, /^# HTTPS_REDIRECT_START\n\tRewriteCond %\{SERVER_PORT\} !=443 \[OR\]/);
+	assert.match(redirect, /https:\/\/portal\.example\.invalid\/\$1 \[R=301,L\]/);
+
+	const xml = renderSitemapXml([{ loc: "https://example.invalid/", alternates: head.alternates }], "2026-05-15");
+	assert.match(xml, /<loc>https:\/\/example\.invalid\/<\/loc>/);
+	assert.throws(() => renderSitemapXml([], "2026-05-15"), /empty sitemap\.xml/i);
+
+	const robots = renderRobotsTxt(
+		"User-agent: *\nSitemap: https://old.invalid/sitemap.xml\n",
+		"https://example.invalid",
+	);
+	assert.equal(robots, "User-agent: *\nSitemap: https://example.invalid/sitemap.xml\n");
+
+	assert.deepEqual(validateHttpsSite("https://example.invalid/sub"), {
+		siteOrigin: "https://example.invalid",
+		host: "example.invalid",
+	});
+	assert.throws(() => validateHttpsSite("http://example.invalid"), /https:\/\//);
+	assert.equal(stripSvelteSsrComments().name, "strip-svelte-ssr-comments");
+});
+
+test("deploy-sync classifies phases, builds ordered incremental plans, and counts full deletions", () => {
+	assert.equal(classifyPath("daten/2026-01-01.1/a.csv"), "release");
+	assert.equal(classifyPath("daten/index.html"), "page");
+	assert.equal(classifyPath("_astro/app.abc.js"), "asset");
+	assert.equal(classifyPath(".htaccess"), "htaccess");
+
+	const h1 = "a".repeat(64);
+	const h2 = "b".repeat(64);
+	const plan = selectDeployPlan(
+		{ version: MANIFEST_VERSION, files: { "index.html": h2, ".htaccess": h1 } },
+		{ version: MANIFEST_VERSION, files: { "index.html": h1, ".htaccess": h1, "old/index.html": h1 } },
+	);
+	assert.equal(plan.mode, "incremental");
+	assert.deepEqual(plan.pageUploads, ["index.html"]);
+	assert.deepEqual(plan.deletions, ["old/index.html"]);
+	const script = renderLftpScript(plan, { distDir: "/d", stageDir: "/s", manifestPath: "/m.json" });
+	assert.ok(script.indexOf("rm './.deploy-manifest.json'") < script.indexOf("rm './old/index.html'"));
+
+	const counts = countLftpDeletions(
+		`Removing old file 'replaced'\n${DELETION_MARKER}\nRemoving old file 'a'\nRemoving old directory 'dir'\n`,
+	);
+	assert.deepEqual(counts, { files: 1, directories: 1 });
+	assert.equal(formatLftpDeletionCount(counts), "1 file and 1 folder deleted");
+});
+
+test("Requirement 3: web/_shared source, scripts and testing helpers contain no portal names or portal env vars", async () => {
+	const forbidden =
+		/\b(?:haushalt|wahlen|termine|bevoelkerung|finanzstatistik|budget|election|elections|calendar|malente|HAUSHALT_[A-Z0-9_]+|WAHLEN_[A-Z0-9_]+|TERMINE_[A-Z0-9_]+|BEVOELKERUNG_[A-Z0-9_]+|FINANZSTATISTIK_[A-Z0-9_]+)\b/i;
+
+	const violations = [];
+	for (const subdir of ["src", "scripts", "testing"]) {
+		const base = path.join(sharedRoot, subdir);
+		const entries = await readdir(base, { recursive: true, withFileTypes: true });
+		for (const ent of entries) {
+			if (!ent.isFile()) continue;
+			if (!/\.(?:ts|js|mjs|astro|css|d\.ts)$/.test(ent.name)) continue;
+			const full = path.join(ent.parentPath, ent.name);
+			const rel = path.relative(sharedRoot, full);
+			const text = (await readFile(full, "utf8")).replaceAll("text/calendar; charset=utf-8", "");
+			const match = text.match(forbidden);
+			if (match) {
+				violations.push(`${rel}: matched forbidden portal word ${JSON.stringify(match[0])}`);
+			}
+		}
+	}
+	assert.deepEqual(violations, [], `web/_shared must stay portal-agnostic:\n${violations.join("\n")}`);
+});

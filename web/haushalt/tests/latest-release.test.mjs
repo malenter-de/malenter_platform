@@ -19,10 +19,10 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/pr
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { MANIFEST_VERSION, renderLftpScript, selectDeployPlan } from "web-shared/scripts/deploy-sync";
 import YAML from "yaml";
 import astroConfig from "../astro.config.mjs";
 import { startStaticServer } from "../scripts/check-llms-urls.mjs";
-import { MANIFEST_VERSION, renderLftpScript, selectDeployPlan } from "../scripts/deploy-sync.mjs";
 import { buildSiteToOutDir } from "./helpers/build.mjs";
 import { startDistServer } from "./helpers/chrome.mjs";
 

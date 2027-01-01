@@ -1,5 +1,5 @@
-// Astro build integration that writes the portal's live-deployment files into
-// the output directory after HTML post-processing (stripSvelteSsrComments):
+// Astro build integration that writes the budget portal's live-deployment files
+// into the output directory after HTML post-processing (stripSvelteSsrComments):
 //   - .htaccess     Apache redirect, charset, security headers (with CSP
 //                   sha256 hashes of final inline scripts), cache, CORS, and
 //                   compression rules appended below public/.htaccess
@@ -7,24 +7,43 @@
 //                   and release date lastmod (fails above 50,000 URLs or 50 MB)
 //   - robots.txt    preserves crawler directives and adds Sitemap from `site`
 
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import {
+	buildCanonicalHttpsRedirect,
+	buildCspHeader,
+	codePointOrder,
+	collectHtmlBuildInfo,
+	collectInlineScriptHashes,
+	escapeRegex,
+	MAX_SITEMAP_BYTES,
+	MAX_SITEMAP_URLS,
+	parseHtmlHeadInfo,
+	RELEASE_LABEL_RE,
+	renderRobotsTxt,
+	renderSitemapXml,
+	validateHttpsSite,
+} from "web-shared/scripts/live-build";
+
+export {
+	collectInlineScriptHashes,
+	MAX_SITEMAP_BYTES,
+	MAX_SITEMAP_URLS,
+	parseHtmlHeadInfo,
+	renderRobotsTxt,
+	renderSitemapXml,
+};
 
 export const HTACCESS_MARKER = "# ── generated at build by scripts/live-build.mjs ──";
-export const MAX_SITEMAP_URLS = 50_000;
-export const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
 export const LATEST_CACHE_CONTROL = "public, max-age=300";
 
-const RELEASE_LABEL_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$/;
 const LATEST_REWRITE_LINE_RE =
 	/^RewriteRule\s+\^(daten\/(?:(?:bevoelkerung|finanzstatistik)\/)?aktuell\/)\(\.\+\)\$\s+(\/daten\/(?:(?:bevoelkerung|finanzstatistik)\/)?[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+\/)\$1\s+\[(?:E=([A-Za-z0-9_]+):([^,\]]+),)?L\]$/;
 const ERROR_DOCUMENT_LINE_RE = /^ErrorDocument\s+(\d{3})\s+(\/\S+)$/i;
 
-const EXECUTABLE_SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
 const ROOT_MACHINE_FILE_RE = /^(?:llms\.txt|haushalt-[a-z0-9-]+\.txt|[^/]+\.(?:json|ya?ml))$/i;
 const EN_MACHINE_FILE_RE = /^budget-[a-z0-9-]+\.txt$/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
@@ -34,11 +53,6 @@ const NOTICE_TRAILING_AMT_RE =
 const NOTICE_LEADING_AMT_RE =
 	/^\s*([+−-]?€?\s*\d[\d.,]*(?:\s*(?:Mrd\.|Mio\.|Tsd\.|billion|million|thousand|B|M|k))?(?:\s*€)?)/;
 
-/**
- * Strip HTML tags and decode entities inside a notice block for equal-string inspection.
- * @param {string} raw
- * @returns {string}
- */
 function normalizeNoticeHtmlText(raw) {
 	return raw
 		.replace(/<[^>]+>/g, " ")
@@ -53,12 +67,6 @@ function normalizeNoticeHtmlText(raw) {
 		.trim();
 }
 
-/**
- * Extract the balanced `<div ...>...</div>` starting at `startIndex`.
- * @param {string} html
- * @param {number} startIndex
- * @returns {string | null}
- */
 function extractBalancedDivHtml(html, startIndex) {
 	const tagRe = /<\/?div\b[^>]*>/gi;
 	tagRe.lastIndex = startIndex;
@@ -76,14 +84,9 @@ function extractBalancedDivHtml(html, startIndex) {
 	return null;
 }
 
-/**
- * Find any equal before/after strings around "statt" / "instead of" inside plain text.
- * @param {string} text
- * @returns {Array<{ left: string; right: string; snippet: string }>}
- */
+/** Find any equal before/after strings around "statt" / "instead of" inside plain text. */
 export function findEqualSupplementNoticePairsInText(text) {
 	const clean = text.replaceAll("\u00a0", " ").replace(/\s+/g, " ").trim();
-	/** @type {Array<{ left: string; right: string; snippet: string }>} */
 	const violations = [];
 	NOTICE_COMPARE_RE.lastIndex = 0;
 	for (const match of clean.matchAll(NOTICE_COMPARE_RE)) {
@@ -113,16 +116,8 @@ export function findEqualSupplementNoticePairsInText(text) {
 	return violations;
 }
 
-/**
- * The supplement notices of one built page that print two equal strings around
- * "statt" / "instead of".
- * @param {string} rel
- * @param {string} html
- * @returns {string[]}
- */
 function findEqualSupplementNoticesInPage(rel, html) {
 	if (!html.includes("data-supplement-notice")) return [];
-	/** @type {string[]} */
 	const errors = [];
 	const openRe = /<div\b[^>]*\bdata-supplement-notice\b[^>]*>/gi;
 	for (const m of html.matchAll(openRe)) {
@@ -136,108 +131,20 @@ function findEqualSupplementNoticesInPage(rel, html) {
 	return errors;
 }
 
-/** @param {readonly string[]} errors */
 function throwOnEqualSupplementNotices(errors) {
 	if (errors.length > 0) {
 		throw new Error(`live-build: supplement notice(s) printed equal before/after strings:\n- ${errors.join("\n- ")}`);
 	}
 }
 
-/**
- * Build-time check over built HTML files: fails if any `[data-supplement-notice]`
- * prints two equal strings around "statt" / "instead of".
- * @param {ReadonlyArray<{ rel: string; html: string }>} pages
- */
+/** Build-time check over built HTML files: fails if any `[data-supplement-notice]` prints two equal strings. */
 export function assertNoEqualSupplementNoticesInHtml(pages) {
 	throwOnEqualSupplementNotices(pages.flatMap(({ rel, html }) => findEqualSupplementNoticesInPage(rel, html)));
-}
-
-/** @param {string} a @param {string} b */
-function codePointOrder(a, b) {
-	return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** @param {string} value */
-function escapeRegex(value) {
-	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** @param {string} value */
-function escapeXml(value) {
-	return value
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;")
-		.replaceAll('"', "&quot;")
-		.replaceAll("'", "&apos;");
-}
-
-/**
- * Parse HTML tag attributes into a lowercased key-value map.
- * @param {string} attrSource
- * @returns {Record<string, string>}
- */
-function parseAttributes(attrSource) {
-	/** @type {Record<string, string>} */
-	const attrs = {};
-	for (const m of attrSource.matchAll(
-		/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g,
-	)) {
-		const key = m[1].toLowerCase();
-		attrs[key] = m[2] ?? m[3] ?? m[4] ?? "";
-	}
-	return attrs;
-}
-
-/**
- * Recursively list every file under `dir` as POSIX paths relative to `dir`.
- * @param {string} dir
- * @param {string} [prefix]
- * @returns {Promise<string[]>}
- */
-async function walkFiles(dir, prefix = "") {
-	const entries = await readdir(dir, { withFileTypes: true });
-	/** @type {string[]} */
-	const files = [];
-	for (const entry of entries) {
-		const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-		const full = path.join(dir, entry.name);
-		if (entry.isDirectory()) {
-			files.push(...(await walkFiles(full, rel)));
-		} else if (entry.isFile()) {
-			files.push(rel);
-		}
-	}
-	return files.sort(codePointOrder);
-}
-
-/**
- * Compute sorted CSP `'sha256-...'` tokens for every executable inline `<script>`
- * found across the given HTML strings. Non-executable blocks (e.g. JSON-LD) and
- * external scripts (`src=...`) are ignored.
- * @param {Iterable<string>} htmlSources
- * @returns {string[]}
- */
-export function collectInlineScriptHashes(htmlSources) {
-	/** @type {Set<string>} */
-	const hashes = new Set();
-	for (const source of htmlSources) {
-		for (const [, rawAttrs, body] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-			const attrs = parseAttributes(rawAttrs);
-			const type = (attrs.type ?? "").toLowerCase();
-			if ("src" in attrs || !EXECUTABLE_SCRIPT_TYPES.has(type) || !body) continue;
-			const normalized = body.replaceAll("\r\n", "\n");
-			hashes.add(`'sha256-${createHash("sha256").update(normalized).digest("base64")}'`);
-		}
-	}
-	return [...hashes].sort(codePointOrder);
 }
 
 /**
  * Discover machine-readable files built in `outDir` (root JSON, YAML, llms.txt,
  * German `haushalt-*.txt` briefs, and English `en/budget-*.txt` briefs).
- * @param {string} outDir
- * @returns {Promise<string[]>}
  */
 export async function discoverRootMachineFiles(outDir) {
 	const entries = await readdir(outDir, { withFileTypes: true });
@@ -256,13 +163,8 @@ export async function discoverRootMachineFiles(outDir) {
 	return files.sort(codePointOrder);
 }
 
-/**
- * Parse `/daten/.../aktuell/` internal rewrite rules from a built `.htaccess` file.
- * @param {string} htaccess
- * @returns {Array<{ prefix: string; targetPrefix: string; envName?: string; envValue?: string }>}
- */
+/** Parse `/daten/.../aktuell/` internal rewrite rules from a built `.htaccess` file. */
 export function parseLatestRewritesFromHtaccess(htaccess) {
-	/** @type {Array<{ prefix: string; targetPrefix: string; envName?: string; envValue?: string }>} */
 	const rules = [];
 	for (const rawLine of htaccess.split(/\r?\n/)) {
 		const line = rawLine.trim();
@@ -278,23 +180,11 @@ export function parseLatestRewritesFromHtaccess(htaccess) {
 	return rules;
 }
 
-/**
- * Normalize a decoded URL pathname the way Apache merges consecutive slashes
- * before matching per-directory `RewriteRule` patterns.
- * @param {string} pathname
- * @returns {string}
- */
 function collapseApacheSlashes(pathname) {
 	return pathname.replace(/\/{2,}/g, "/");
 }
 
-/**
- * Resolve a request pathname against parsed `/daten/.../aktuell/` internal rewrite rules.
- * Returns the rewritten target pathname (without redirect) or `null` when no rule matches.
- * @param {string} pathname
- * @param {ReadonlyArray<{ prefix: string; targetPrefix: string }>} rules
- * @returns {string | null}
- */
+/** Resolve a request pathname against parsed `/daten/.../aktuell/` internal rewrite rules. */
 export function resolveLatestRewrite(pathname, rules) {
 	const normalized = collapseApacheSlashes(pathname);
 	for (const rule of rules) {
@@ -305,15 +195,7 @@ export function resolveLatestRewrite(pathname, rules) {
 	return null;
 }
 
-/**
- * Evaluate a single Apache `<If "...">` expression composed of `&&`-joined
- * `%{REQUEST_URI}` / `%{THE_REQUEST}` regex clauses (`=~` or `!~`, `m#...#`)
- * and `reqenv('NAME') == 'VAL'` / `!=` clauses.
- * Throws on unsupported syntax so broken rules never silently match or pass.
- * @param {string} expr
- * @param {{ requestUri: string; theRequest: string; env?: Record<string, string> }} vars
- * @returns {boolean}
- */
+/** Evaluate a single Apache `<If "...">` expression composed of `&&`-joined regex and reqenv clauses. */
 export function evaluateApacheIfExpression(expr, { requestUri, theRequest, env = {} }) {
 	const parts = expr.split(/\s*&&\s*/);
 	return parts.every((part) => {
@@ -335,13 +217,7 @@ export function evaluateApacheIfExpression(expr, { requestUri, theRequest, env =
 	});
 }
 
-/**
- * Parse local `ErrorDocument <status> /path` directives from `.htaccess`.
- * @param {string} htaccess
- * @returns {Map<number, string>}
- */
 function parseErrorDocuments(htaccess) {
-	/** @type {Map<number, string>} */
 	const map = new Map();
 	for (const rawLine of htaccess.split(/\r?\n/)) {
 		const m = rawLine.trim().match(ERROR_DOCUMENT_LINE_RE);
@@ -350,15 +226,7 @@ function parseErrorDocuments(htaccess) {
 	return map;
 }
 
-/**
- * Derive Apache `REDIRECT_<var>` environment variables produced by matching
- * `[E=name:val,L]` per-directory internal rewrites on `requestTarget`.
- * @param {string} htaccess
- * @param {string} requestTarget
- * @returns {Record<string, string>}
- */
 function deriveRewriteEnv(htaccess, requestTarget) {
-	/** @type {Record<string, string>} */
 	const env = {};
 	const rawPath = requestTarget.split("?")[0] || "/";
 	let decoded = rawPath;
@@ -371,7 +239,6 @@ function deriveRewriteEnv(htaccess, requestTarget) {
 	for (const rule of parseLatestRewritesFromHtaccess(htaccess)) {
 		if (normalized.startsWith(rule.prefix) && normalized.length > rule.prefix.length) {
 			if (rule.envName) {
-				// Per-directory internal redirect in Apache prefixes rewrite E= variables with REDIRECT_.
 				env[`REDIRECT_${rule.envName}`] = rule.envValue ?? "";
 			}
 			break;
@@ -380,26 +247,8 @@ function deriveRewriteEnv(htaccess, requestTarget) {
 	return env;
 }
 
-/**
- * Evaluate `<IfModule mod_headers.c>` blocks in a generated `.htaccess` file
- * following Apache's section-merging rules and return the resulting lowercased
- * HTTP response headers for a given request.
- *
- * Models Apache's per-directory rewrite and `mod_headers` behaviour:
- * - `%{REQUEST_URI}` is the post-rewrite internal URI (`requestUri`).
- * - `%{THE_REQUEST}` is the original HTTP request line (`"${method} ${requestTarget} HTTP/1.1"`).
- * - `reqenv('REDIRECT_<var>')` reads variables set by `[E=<var>:<val>,L]` internal rewrites.
- * - Apache merges top-level directives, then `<FilesMatch>` blocks (file order), then `<If>` blocks (file order).
- * - `Header set` (onsuccess) applies on 2xx responses and on local `ErrorDocument` internal subrequests
- *   (e.g. `ErrorDocument 404 /404.html`); `Header always set` applies on all statuses.
- * - Later matching rules overwrite earlier ones for the same header name.
- *
- * @param {string} htaccess
- * @param {{ method?: string; requestTarget: string; requestUri: string; status?: number; env?: Record<string, string> }} req
- * @returns {Record<string, string>}
- */
+/** Evaluate `<IfModule mod_headers.c>` blocks in a generated `.htaccess` file. */
 export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarget, requestUri, status = 200, env }) {
-	/** @type {Record<string, string>} */
 	const headers = {};
 	const theRequest = `${method} ${requestTarget} HTTP/1.1`;
 	const filename = requestUri.endsWith("/") ? "index.html" : path.posix.basename(requestUri);
@@ -408,16 +257,12 @@ export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarge
 	const runOnSuccess = (status >= 200 && status < 300) || isLocalErrorDoc;
 	const effectiveEnv = env ?? deriveRewriteEnv(htaccess, requestTarget);
 
-	/** @type {Array<{ always: boolean; name: string; value: string }>} */
 	const topLevelHeaders = [];
-	/** @type {Array<{ active: boolean; headers: Array<{ always: boolean; name: string; value: string }> }>} */
 	const filesMatchBlocks = [];
-	/** @type {Array<{ active: boolean; headers: Array<{ always: boolean; name: string; value: string }> }>} */
 	const ifBlocks = [];
 
 	for (const blockMatch of htaccess.matchAll(/<IfModule\s+mod_headers\.c>([\s\S]*?)<\/IfModule>/gi)) {
 		const body = blockMatch[1];
-		/** @type {{ kind: "filesMatch" | "if"; active: boolean; headers: Array<{ always: boolean; name: string; value: string }> } | null} */
 		let currentBlock = null;
 		for (const rawLine of body.split(/\r?\n/)) {
 			const line = rawLine.trim();
@@ -485,12 +330,6 @@ export function evaluateHtaccessHeaders(htaccess, { method = "GET", requestTarge
 	return headers;
 }
 
-/**
- * Validate a release label before interpolating it into Apache rewrite rules.
- * @param {string} label
- * @param {string} dataset
- * @returns {string}
- */
 function assertReleaseLabel(label, dataset) {
 	if (!RELEASE_LABEL_RE.test(label)) {
 		throw new Error(`live-build: invalid ${dataset} release label "${label}".`);
@@ -498,31 +337,13 @@ function assertReleaseLabel(label, dataset) {
 	return label;
 }
 
-/**
- * Render the build-generated Apache `.htaccess` section (every block wrapped in `<IfModule>`).
- * @param {{
- *   host: string;
- *   scriptHashes: string[];
- *   rootMachineFiles: string[];
- *   releaseLabels?: { budget: string; population?: string | null; financeStats?: string | null };
- * }} options
- * @returns {string}
- */
+/** Render the build-generated Apache `.htaccess` section (every block wrapped in `<IfModule>`). */
 export function buildHtaccessRules({ host, scriptHashes, rootMachineFiles, releaseLabels }) {
-	const escapedHost = escapeRegex(host);
-	const sortedHashes = [...new Set(scriptHashes)].sort(codePointOrder);
-	const policy = [
-		"default-src 'self'",
-		["script-src 'self'", ...sortedHashes].join(" "),
-		// Inline style attributes (tooltips, SVG sizing) and small Astro styles
-		"style-src 'self' 'unsafe-inline'",
-		"img-src 'self' data:",
-		"font-src 'self'",
-		"object-src 'none'",
-		"base-uri 'self'",
-		"form-action 'self'",
-		"frame-ancestors 'none'",
-	].join("; ");
+	const policy = buildCspHeader(scriptHashes, {
+		imgSrc: "'self' data:",
+		connectSrc: null,
+		formAction: "'self'",
+	});
 
 	const latestRewriteLines = [];
 	if (releaseLabels?.budget) {
@@ -560,9 +381,7 @@ Header set Access-Control-Allow-Origin "*"
 # Always https, always the one host name this build was made for
 <IfModule mod_rewrite.c>
 RewriteEngine On
-RewriteCond %{SERVER_PORT} !=443 [OR]
-RewriteCond %{HTTP_HOST} !^${escapedHost}$ [NC]
-RewriteRule ^(.*)$ https://${host}/$1 [R=301,L]${latestRewriteBlock}
+${buildCanonicalHttpsRedirect(host)}${latestRewriteBlock}
 </IfModule>
 
 # Text and data files are announced as UTF-8
@@ -613,157 +432,12 @@ AddOutputFilterByType DEFLATE text/html text/css text/plain text/csv text/xml ap
 `;
 }
 
-/**
- * Inspect one built HTML page's `<head>` for indexing directives, canonical URL,
- * and `hreflang` alternate links.
- * @param {string} html
- * @param {string} ownUrl
- */
-export function parseHtmlHeadInfo(html, ownUrl) {
-	const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
-	let noindex = false;
-	let metaRefresh = false;
-
-	for (const m of head.matchAll(/<meta\b([^>]*)>/gi)) {
-		const attrs = parseAttributes(m[1]);
-		const name = (attrs.name ?? "").toLowerCase();
-		const httpEquiv = (attrs["http-equiv"] ?? "").toLowerCase();
-		const content = (attrs.content ?? "").toLowerCase();
-		if (name === "robots" && /\bnoindex\b/.test(content)) {
-			noindex = true;
-		}
-		if (httpEquiv === "refresh") {
-			metaRefresh = true;
-		}
-	}
-
-	/** @type {string | null} */
-	let canonical = null;
-	/** @type {Map<string, string>} */
-	const alternatesMap = new Map();
-
-	for (const m of head.matchAll(/<link\b([^>]*)>/gi)) {
-		const attrs = parseAttributes(m[1]);
-		const relTokens = (attrs.rel ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-		const href = attrs.href ?? "";
-		if (relTokens.includes("canonical") && href) {
-			canonical = href;
-		}
-		if (relTokens.includes("alternate") && attrs.hreflang && href) {
-			alternatesMap.set(attrs.hreflang, href);
-		}
-	}
-
-	const alternates = [...alternatesMap.entries()]
-		.sort(([a], [b]) => {
-			if (a === "x-default") return 1;
-			if (b === "x-default") return -1;
-			return codePointOrder(a, b);
-		})
-		.map(([hreflang, href]) => ({ hreflang, href }));
-
-	const indexable = !noindex && !metaRefresh && canonical === ownUrl;
-	return { indexable, noindex, metaRefresh, canonical, alternates };
-}
-
-/**
- * Collect all indexable, self-canonical HTML pages from `outDir` in deterministic order.
- * @param {string} outDir
- * @param {string} siteOrigin
- * @returns {Promise<Array<{ loc: string; alternates: Array<{ hreflang: string; href: string }> }>>}
- */
+/** Collect all indexable, self-canonical HTML pages from `outDir` in deterministic order. */
 export async function collectSitemapEntries(outDir, siteOrigin) {
-	const files = await walkFiles(outDir);
-	/** @type {Array<{ loc: string; alternates: Array<{ hreflang: string; href: string }> }>} */
-	const entries = [];
-
-	for (const rel of files) {
-		if (!rel.endsWith(".html")) continue;
-		const ownUrl =
-			rel === "index.html"
-				? `${siteOrigin}/`
-				: rel.endsWith("/index.html")
-					? `${siteOrigin}/${rel.slice(0, -"index.html".length)}`
-					: `${siteOrigin}/${rel}`;
-		const html = await readFile(path.join(outDir, rel), "utf8");
-		const info = parseHtmlHeadInfo(html, ownUrl);
-		if (!info.indexable) continue;
-		entries.push({ loc: ownUrl, alternates: info.alternates });
-	}
-
-	entries.sort((a, b) => codePointOrder(a.loc, b.loc));
-	return entries;
+	return (await collectHtmlBuildInfo(outDir, siteOrigin)).sitemapEntries;
 }
 
-/**
- * Render `sitemap.xml` with `xhtml:link` hreflang alternates and `lastmod`.
- * Fails loudly when the URL count or UTF-8 byte size exceeds Sitemaps limits.
- * @param {Array<{ loc: string; alternates: Array<{ hreflang: string; href: string }> }>} entries
- * @param {string} lastmod
- * @param {{ maxUrls?: number; maxBytes?: number }} [limits]
- * @returns {string}
- */
-export function renderSitemapXml(entries, lastmod, limits = {}) {
-	const maxUrls = limits.maxUrls ?? MAX_SITEMAP_URLS;
-	const maxBytes = limits.maxBytes ?? MAX_SITEMAP_BYTES;
-
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(lastmod)) {
-		throw new Error(`Invalid sitemap lastmod date "${lastmod}": expected YYYY-MM-DD.`);
-	}
-	if (entries.length > maxUrls) {
-		throw new Error(`Sitemap exceeds maximum URL count (${entries.length} > ${maxUrls}); split into a sitemap index.`);
-	}
-
-	const sorted = [...entries].sort((a, b) => codePointOrder(a.loc, b.loc));
-	const lines = [
-		'<?xml version="1.0" encoding="UTF-8"?>',
-		'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
-	];
-	for (const entry of sorted) {
-		lines.push("  <url>");
-		lines.push(`    <loc>${escapeXml(entry.loc)}</loc>`);
-		lines.push(`    <lastmod>${escapeXml(lastmod)}</lastmod>`);
-		for (const alt of entry.alternates) {
-			lines.push(
-				`    <xhtml:link rel="alternate" hreflang="${escapeXml(alt.hreflang)}" href="${escapeXml(alt.href)}" />`,
-			);
-		}
-		lines.push("  </url>");
-	}
-	lines.push("</urlset>", "");
-	const xml = lines.join("\n");
-
-	const byteLength = Buffer.byteLength(xml, "utf8");
-	if (byteLength > maxBytes) {
-		throw new Error(`Sitemap exceeds maximum size (${byteLength} bytes > ${maxBytes} bytes).`);
-	}
-	return xml;
-}
-
-/**
- * Render `robots.txt` preserving existing directives and setting `Sitemap:` from `siteOrigin`.
- * @param {string} existingContent
- * @param {string} siteOrigin
- * @returns {string}
- */
-export function renderRobotsTxt(existingContent, siteOrigin) {
-	const keptLines = existingContent
-		.split(/\r?\n/)
-		.map((line) => line.trimEnd())
-		.filter((line) => line.length > 0 && !/^sitemap:/i.test(line));
-	if (keptLines.length === 0) {
-		keptLines.push("User-agent: *", "Allow: /");
-	}
-	keptLines.push(`Sitemap: ${siteOrigin}/sitemap.xml`);
-	return `${keptLines.join("\n")}\n`;
-}
-
-/**
- * Resolve the release date (`YYYY-MM-DD`) for sitemap `lastmod` from the active
- * frozen API answers or built metadata files.
- * @param {string} outDir
- * @returns {Promise<string>}
- */
+/** Resolve the release date (`YYYY-MM-DD`) for sitemap `lastmod`. */
 export async function resolveReleaseDate(outDir) {
 	const apiDir = process.env.HAUSHALT_API_DIR?.trim();
 	if (apiDir) {
@@ -794,14 +468,8 @@ export async function resolveReleaseDate(outDir) {
 	throw new Error("live-build: could not determine release date for sitemap.xml lastmod.");
 }
 
-/**
- * Resolve the active release labels for budget (required) and optional population /
- * finance-statistics datasets from the frozen API directories or built metadata files.
- * @param {string} outDir
- * @returns {Promise<{ budget: string; population: string | null; financeStats: string | null }>}
- */
+/** Resolve the active release labels for budget (required) and optional population / finance-statistics datasets. */
 export async function resolveReleaseLabels(outDir) {
-	/** @type {string | null} */
 	let budget = null;
 	const budgetApiDir = process.env.HAUSHALT_API_DIR?.trim();
 	if (budgetApiDir) {
@@ -825,7 +493,6 @@ export async function resolveReleaseLabels(outDir) {
 		throw new Error("live-build: could not determine budget release label for .htaccess latest rewrite.");
 	}
 
-	/** @type {string | null} */
 	let population = null;
 	const popApiDir = process.env.BEVOELKERUNG_API_DIR?.trim();
 	if (popApiDir) {
@@ -846,7 +513,6 @@ export async function resolveReleaseLabels(outDir) {
 		}
 	}
 
-	/** @type {string | null} */
 	let financeStats = null;
 	const fsApiDir = process.env.FINANZSTATISTIK_API_DIR?.trim();
 	if (fsApiDir) {
@@ -870,57 +536,19 @@ export async function resolveReleaseLabels(outDir) {
 	return { budget, population, financeStats };
 }
 
-/**
- * Write `.htaccess`, `sitemap.xml`, and `robots.txt` for a completed build in `outDir`.
- * @param {{ outDir: string; site: string }} options
- */
+/** Write `.htaccess`, `sitemap.xml`, and `robots.txt` for a completed build in `outDir`. */
 export async function writeLiveBuildArtifacts({ outDir, site }) {
-	let parsedSite;
-	try {
-		parsedSite = new URL(site);
-	} catch {
-		throw new Error(`live-build: invalid site URL "${site}" in astro.config.mjs.`);
-	}
-	if (parsedSite.protocol !== "https:") {
-		throw new Error(`live-build: site in astro.config.mjs must use https://, got "${site}".`);
-	}
-	const siteOrigin = parsedSite.origin;
-	const host = parsedSite.host;
+	const { siteOrigin, host } = validateHttpsSite(site, "live-build");
 
-	// 1. Stream HTML files one at a time to collect inline script hashes and
-	// sitemap entries in a single pass, avoiding loading thousands of pages
-	// into V8 heap simultaneously on large real-data builds.
-	const allFiles = await walkFiles(outDir);
-	const htmlFiles = allFiles.filter((rel) => rel.endsWith(".html"));
-	/** @type {Set<string>} */
-	const scriptHashSet = new Set();
-	/** @type {Array<{ loc: string; alternates: Array<{ hreflang: string; href: string }> }>} */
-	const sitemapEntries = [];
-	/** @type {string[]} */
 	const noticeErrors = [];
-	for (const rel of htmlFiles) {
-		const html = await readFile(path.join(outDir, rel), "utf8");
-		noticeErrors.push(...findEqualSupplementNoticesInPage(rel, html));
-		for (const hash of collectInlineScriptHashes([html])) {
-			scriptHashSet.add(hash);
-		}
-		const ownUrl =
-			rel === "index.html"
-				? `${siteOrigin}/`
-				: rel.endsWith("/index.html")
-					? `${siteOrigin}/${rel.slice(0, -"index.html".length)}`
-					: `${siteOrigin}/${rel}`;
-		const info = parseHtmlHeadInfo(html, ownUrl);
-		if (info.indexable) {
-			sitemapEntries.push({ loc: ownUrl, alternates: info.alternates });
-		}
-	}
+	const { scriptHashes, sitemapEntries } = await collectHtmlBuildInfo(outDir, siteOrigin, {
+		onPage(rel, html) {
+			noticeErrors.push(...findEqualSupplementNoticesInPage(rel, html));
+		},
+	});
 	throwOnEqualSupplementNotices(noticeErrors);
-	const scriptHashes = [...scriptHashSet].sort(codePointOrder);
-	sitemapEntries.sort((a, b) => codePointOrder(a.loc, b.loc));
 	const rootMachineFiles = await discoverRootMachineFiles(outDir);
 
-	// 2. Append generated server rules below public/.htaccess.
 	const htaccessPath = path.join(outDir, ".htaccess");
 	const existingHtaccess = existsSync(htaccessPath) ? await readFile(htaccessPath, "utf8") : "";
 	const ownPart = existingHtaccess.split(HTACCESS_MARKER)[0].trimEnd();
@@ -933,12 +561,10 @@ export async function writeLiveBuildArtifacts({ outDir, site }) {
 	const generatedHtaccess = buildHtaccessRules({ host, scriptHashes, rootMachineFiles, releaseLabels });
 	await writeFile(htaccessPath, `${ownPart ? `${ownPart}\n\n` : ""}${generatedHtaccess}`, "utf8");
 
-	// 3. Write sitemap.xml from indexable, self-canonical pages with release date lastmod.
 	const lastmod = await resolveReleaseDate(outDir);
 	const sitemapXml = renderSitemapXml(sitemapEntries, lastmod);
 	await writeFile(path.join(outDir, "sitemap.xml"), sitemapXml, "utf8");
 
-	// 4. Write robots.txt naming the sitemap derived from `site`.
 	const robotsPath = path.join(outDir, "robots.txt");
 	const existingRobots = existsSync(robotsPath) ? await readFile(robotsPath, "utf8") : "";
 	await writeFile(robotsPath, renderRobotsTxt(existingRobots, siteOrigin), "utf8");
@@ -960,7 +586,6 @@ export async function writeLiveBuildArtifacts({ outDir, site }) {
  * @returns {import("astro").AstroIntegration}
  */
 export function liveBuildArtifacts() {
-	/** @type {string | undefined} */
 	let configuredSite;
 	return {
 		name: "live-build-artifacts",

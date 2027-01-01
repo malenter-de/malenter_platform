@@ -130,7 +130,7 @@ jobs:
           test -f web/wahlen/dist/sitemap.xml
 
       - name: Write dist/ manifest
-        run: node web/haushalt/scripts/deploy-sync.mjs manifest web/wahlen/dist "$RUNNER_TEMP/deploy-manifest.json"
+        run: node web/_shared/scripts/deploy-sync.mjs manifest web/wahlen/dist "$RUNNER_TEMP/deploy-manifest.json"
 
       - name: Install lftp
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends lftp
@@ -149,7 +149,7 @@ jobs:
             --local-manifest "$RUNNER_TEMP/deploy-manifest.json" \
             --stage-dir "$RUNNER_TEMP/upload-stage" \
             --work-dir "$RUNNER_TEMP" \
-            --planner web/haushalt/scripts/deploy-sync.mjs \
+            --planner web/_shared/scripts/deploy-sync.mjs \
             --github-output "$GITHUB_OUTPUT" \
             --secret-prefix WAHLEN_FTP \
             --portal-id wahlen
