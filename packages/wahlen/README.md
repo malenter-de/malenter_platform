@@ -98,7 +98,10 @@ Every municipality instance declares only what is its own under
     for an instance (untranscribed `report_transcription` PDFs and
     reference-only files without an active primary) are exposed on
     `ElectionsInstanceConfig.dormant_sources`, logged on `wahlen.catalogue`, and
-    shown as skipped entries in `just pipeline --plan`.
+    shown as skipped entries in `just pipeline --plan` — naming every election
+    sharing a file and noting when an archive is not configured in
+    `instance.toml [archives]` without making optional dormant archives
+    mandatory.
   - Within every active election, `sources` are ordered deterministically by
     `(role, id)` (`primary`, then `second_source`, then `reference`), and
     elections are ordered by `(date, round, slug)`. Two primary sources for one

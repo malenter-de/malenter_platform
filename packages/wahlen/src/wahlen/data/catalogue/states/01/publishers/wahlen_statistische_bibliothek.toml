@@ -47,4 +47,4 @@ skip_reason = "Printed reference report for county election 2003; verified Excel
 
 [[load.skipped]]
 path = "kommunal-2003/B_VII_3_-_5_2003_T2.pdf"
-skip_reason = "Printed seats-only report for municipal election 2003; seats are already recorded in council.toml."
+skip_reason = "Printed seats-only report (Teil 2) for the 2003 SH municipal elections; carries seat counts only (no vote counts) and is not loaded as a vote file because seat records are maintained per instance."

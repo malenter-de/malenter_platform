@@ -159,7 +159,10 @@ clients outside `frozen.ts`.
      outside applied migrations.
 4. **Instance configuration, web client & tests** — `[datasets.<name>]` and any
    archive key under `[archives]` in `instances/<instance>/instance.toml`,
-   source file under `instances/<instance>/sources/` with `dataset = "<name>"`,
+   instance-specific source files under `instances/<instance>/sources/` with
+   `dataset = "<name>"` (or shared country/state publishers under
+   `packages/<name>/src/<name>/data/catalogue/{country,states/<key>}/publishers/`
+   wired via `[source].sources_provider` in `dataset.toml`),
    an entry in `CONTRACTS` of
    [`web/haushalt/scripts/gen-api.mjs`](../web/haushalt/scripts/gen-api.mjs)
    to generate the TypeScript schema types plus a thin client module wired with

@@ -53,8 +53,11 @@ Inside this repository, a uv workspace under `packages/`:
 | one per kind of document (`budget_pdf`, `kslplus`) | A reader: documents in, core `malenter.reading` tables or `malenter.holdings_reading` readings out, driven by the `StateProfile` it is given; knows neither the database nor a municipality |
 | later `api`, `mcp` | The served interfaces, once two applications share them |
 
-Sources are declared per instance under `instances/<instance>/sources/<id>.toml`
-(see "Sources").
+Instance-specific sources are declared under
+`instances/<instance>/sources/<id>.toml`; shared country- and state-wide
+publishers (such as official election publishers) live once in their package
+catalogue (`packages/<pkg>/src/<pkg>/data/catalogue/{country,states/<key>}/publishers/<id>.toml`)
+and are inherited by every matching instance (see "Sources").
 
 ### Allowed package imports
 
@@ -204,7 +207,7 @@ What makes both possible:
 
 ```
 sources (council system, feeds, PDFs, state portal, ...)
-  │  declared per instance in instances/<instance>/sources/<id>.toml
+  │  declared in instances/<instance>/sources/<id>.toml or shared package catalogues
   │  watched by malenter.discover → archived originals (immutable, SHA-256, never served)
   ▼  readers (budget_pdf, kslplus, election_files, event_feeds, ...) + application loaders (haushalt, bevoelkerung, finanzstatistik, termine, wahlen)
 Postgres + PostGIS        internal only: one schema per domain + `core`
@@ -579,22 +582,30 @@ AGS column and nothing more.
 ## Sources
 
 There is no `sources/<id>/` plugin folder and no `just new-source` scaffold.
-What actually exists is split cleanly between **source declarations per
-instance**, **shared discovery**, **archived originals**, and **format readers
-and loaders in `packages/`**:
+What actually exists is split cleanly between **source declarations** (per
+instance or in a shared package catalogue), **shared discovery**, **archived
+originals**, and **format readers and loaders in `packages/`**:
 
-- **Declarations (`instances/<instance>/sources/<id>.toml`):** each source of
-  an instance is a TOML file naming the source's publisher, licence, watch
+- **Declarations (`instances/<instance>/sources/<id>.toml` and shared package
+  catalogues):** each instance-specific source is a TOML file under
+  `instances/<instance>/sources/<id>.toml`, while shared country- and
+  state-wide publishers (currently official election publishers under
+  `packages/wahlen/src/wahlen/data/catalogue/{country,states/<key>}/publishers/<id>.toml`)
+  are declared once in their package and inherited automatically by every
+  matching instance. Every source TOML names the publisher, licence, watch
   rules (`pages`, `listings`, or `probes` with `[match]` filters, or a
   `[manual_check]` schedule), optional known `[files]` entries, and the
   `[ingest]` metadata linking it to its archive entry. Where an older edition
   exists only as a scan, a checked transcription CSV sits beside the TOML
   (for example `real_tax_comparison_2004_2011.csv`).
-- **Discovery state (`instances/<instance>/sources/<id>.state.json`):** sits
-  beside the TOML and records the last seen URLs, headers, withdrawn flags,
-  archived document metadata or completed manual-check date.
+- **Discovery state (`<id>.state.json`):** sits beside its source TOML (in
+  `instances/<instance>/sources/` or in the catalogue's `publishers/` folder)
+  and records the last seen URLs, headers, withdrawn flags, archived document
+  metadata or completed manual-check date.
 - **Discovery (`malenter.discover`, `scripts/watch-sources.sh`):** `just
   sources` runs `malenter.discover` over every `instances/*/sources/*.toml`
+  and every shared catalogue publisher
+  (`packages/*/src/*/data/catalogue/{country,states/*}/publishers/*.toml`)
   without writing state, reporting new, changed, unseeded or withdrawn
   documents and due manual checks. Weekly, `.github/workflows/sources.yml`
   runs the same script and maintains one `source-update` GitHub issue per

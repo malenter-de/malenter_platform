@@ -120,10 +120,12 @@ an empty database from the archived originals and the instance files is its
 backup**. Every document loaded into `haushalt`, `bevoelkerung`,
 `finanzstatistik` and `wahlen`, its archive path, its `fetched_at` date, its
 load order and every archived file left out on purpose (with its `skip_reason`)
-is declared in the instance directory — `instances/<name>/instance.toml`
-(`[archives]`), `instances/<name>/sources/budget_documents.state.json` and the
-other `instances/<name>/sources/*.toml` files. Nothing is kept only in memory
-or in code.
+is declared in the instance directory (`instances/<name>/instance.toml`
+(`[archives]`), `instances/<name>/sources/budget_documents.state.json`, the
+instance's `sources/*.toml` files, and `instances/<name>/elections/sources.toml`)
+together with shared package catalogues (for `wahlen`,
+`packages/wahlen/src/wahlen/data/catalogue/{country,states/<key>}/`). Nothing
+is kept only in memory or in code.
 
 ### Dry run (`--plan`)
 
