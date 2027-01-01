@@ -7,10 +7,12 @@ from datetime import date
 import pytest
 
 from wahlen._references_notes import (
-    REASON_DIFFERENT_AREA_BASIS,
     REASON_NOT_IN_REFERENCE,
+    REASON_OWN_ALL_REF_WITHOUT_POSTAL,
+    REASON_OWN_WITHOUT_POSTAL_REF_ALL,
     REASON_REFERENCE_MISSING_FIGURE,
     REASON_REFERENCE_UNKNOWN_BASIS,
+    different_area_basis_reason,
 )
 from wahlen.aggregate import AggContest, AggOption
 from wahlen.model import Basis, BilingualText, ContestRow, OptionRow
@@ -145,8 +147,12 @@ def test_without_postal_carries_reference_name_share_reason_and_alliance_with_nu
     assert cdu_ag["share_percent"] == 50.0
     assert cdu_ag["points"] is None
     assert cdu_ag["reason"] is not None
-    assert REASON_DIFFERENT_AREA_BASIS.de in cdu_ag["reason"]["de"]
-    assert REASON_DIFFERENT_AREA_BASIS.en in cdu_ag["reason"]["en"]
+    assert REASON_OWN_WITHOUT_POSTAL_REF_ALL.de in cdu_ag["reason"]["de"]
+    assert REASON_OWN_WITHOUT_POSTAL_REF_ALL.en in cdu_ag["reason"]["en"]
+    assert "ohne Briefwahl" in cdu_ag["reason"]["de"]
+    assert "mit Briefwahl" in cdu_ag["reason"]["de"]
+    assert "without postal votes" in cdu_ag["reason"]["en"]
+    assert "includes postal votes" in cdu_ag["reason"]["en"]
     assert "CDU/CSU" in cdu_ag["reason"]["de"]
     assert "CDU/CSU" in cdu_ag["reason"]["en"]
 
@@ -154,7 +160,7 @@ def test_without_postal_carries_reference_name_share_reason_and_alliance_with_nu
     assert spd_ag["name"] == "SPD"
     assert spd_ag["share_percent"] == 40.0
     assert spd_ag["points"] is None
-    assert spd_ag["reason"] == REASON_DIFFERENT_AREA_BASIS.to_dict()
+    assert spd_ag["reason"] == REASON_OWN_WITHOUT_POSTAL_REF_ALL.to_dict()
 
     # Party that did not stand in the reference area keeps null.
     dkp_ag = build_against_for_option(agg.options[2], agg, references=(ref,))[0]
@@ -209,4 +215,28 @@ def test_other_refusals_keep_null_share_percent() -> None:
     assert bb_ag["name"] is None
     assert bb_ag["share_percent"] is None
     assert bb_ag["points"] is None
-    assert bb_ag["reason"] == REASON_DIFFERENT_AREA_BASIS.to_dict()
+    assert bb_ag["reason"] == REASON_OWN_WITHOUT_POSTAL_REF_ALL.to_dict()
+
+
+def test_different_area_basis_reason_names_which_side_omits_postal_votes() -> None:
+    """Both directions state explicitly which area counts without postal votes in DE and EN."""
+    own_no_postal = different_area_basis_reason("without_postal", "all")
+    assert own_no_postal == REASON_OWN_WITHOUT_POSTAL_REF_ALL
+    assert "In diesem Gebiet" in own_no_postal.de and "ohne Briefwahl" in own_no_postal.de
+    assert "Vergleichsgebiet" in own_no_postal.de and "mit Briefwahl" in own_no_postal.de
+    assert "This area" in own_no_postal.en and "without postal votes" in own_no_postal.en
+    assert "comparison area" in own_no_postal.en and "includes postal votes" in own_no_postal.en
+
+    ref_no_postal = different_area_basis_reason("all", "without_postal")
+    assert ref_no_postal == REASON_OWN_ALL_REF_WITHOUT_POSTAL
+    assert "In diesem Gebiet" in ref_no_postal.de and "mit Briefwahl" in ref_no_postal.de
+    assert "Vergleichsgebiet" in ref_no_postal.de and "ohne Briefwahl" in ref_no_postal.de
+    assert "This area" in ref_no_postal.en and "includes postal votes" in ref_no_postal.en
+    assert "comparison area" in ref_no_postal.en and "without postal votes" in ref_no_postal.en
+
+    # Own all vs ballot-box-only reference names the comparison area as without postal votes.
+    reg = load_party_registry()
+    ref_bb = prepare_reference(_country_ref(basis="ballot_box"), reg)
+    agg_all = _make_agg_contest(basis="all", options=((1, "SPD", "spd", 400, 40.0),))
+    ag = build_against_for_option(agg_all.options[0], agg_all, references=(ref_bb,))[0]
+    assert ag["reason"] == REASON_OWN_ALL_REF_WITHOUT_POSTAL.to_dict()

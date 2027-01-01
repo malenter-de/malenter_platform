@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from election_files import ContestKind
-from wahlen.model import BilingualText, NoteRow
+from wahlen.model import Basis, BilingualText, NoteRow
 
 REASON_REFERENCE_MIXED_POSTAL = BilingualText(
     de=(
@@ -52,10 +52,63 @@ REASON_DIFFERENT_AREA_BASIS = BilingualText(
     de="Unterschiedliche Zählgrundlage zwischen beiden Gebieten.",
     en="Different counting basis between the two areas.",
 )
+REASON_OWN_WITHOUT_POSTAL_REF_ALL = BilingualText(
+    de="In diesem Gebiet wird ohne Briefwahl gezählt, im Vergleichsgebiet mit Briefwahl.",
+    en="This area counts without postal votes; the comparison area includes postal votes.",
+)
+REASON_OWN_ALL_REF_WITHOUT_POSTAL = BilingualText(
+    de="In diesem Gebiet wird mit Briefwahl gezählt, im Vergleichsgebiet ohne Briefwahl.",
+    en="This area includes postal votes; the comparison area counts without postal votes.",
+)
+REASON_OWN_POSTAL_REF_WITHOUT_POSTAL = BilingualText(
+    de="In diesem Gebiet wird nur die Briefwahl gezählt, im Vergleichsgebiet ohne Briefwahl.",
+    en="This area counts postal votes only; the comparison area counts without postal votes.",
+)
+REASON_OWN_WITHOUT_POSTAL_REF_POSTAL = BilingualText(
+    de="In diesem Gebiet wird ohne Briefwahl gezählt, im Vergleichsgebiet nur die Briefwahl.",
+    en="This area counts without postal votes; the comparison area counts postal votes only.",
+)
+REASON_OWN_POSTAL_REF_ALL = BilingualText(
+    de="In diesem Gebiet wird nur die Briefwahl gezählt, im Vergleichsgebiet Wahllokal und Briefwahl zusammen.",
+    en="This area counts postal votes only; the comparison area counts polling-station and postal votes together.",
+)
+REASON_OWN_ALL_REF_POSTAL = BilingualText(
+    de="In diesem Gebiet wird Wahllokal und Briefwahl zusammen gezählt, im Vergleichsgebiet nur die Briefwahl.",
+    en="This area counts polling-station and postal votes together; the comparison area counts postal votes only.",
+)
+REASON_OWN_WITHOUT_POSTAL_OTHER_DIFFERENT = BilingualText(
+    de="In diesem Gebiet wird ohne Briefwahl gezählt; für das Vergleichsgebiet liegt kein Ergebnis auf derselben Zählgrundlage vor.",
+    en="This area counts without postal votes; no result on the same counting basis is available for the comparison area.",
+)
 REASON_REFERENCE_AMBIGUOUS_PARTY = BilingualText(
     de="Im Vergleichsgebiet ordnen sich mehrere Spalten dieser Partei zu.",
     en="Multiple columns in the comparison area map to this party.",
 )
+
+
+def different_area_basis_reason(
+    own_basis: Basis,
+    other_basis: Basis | None = None,
+) -> BilingualText:
+    """Return a bilingual reason stating which side counts without postal votes."""
+    own_no_postal = own_basis in ("without_postal", "ballot_box")
+    other_no_postal = other_basis in ("without_postal", "ballot_box")
+    if own_no_postal and other_basis == "all":
+        return REASON_OWN_WITHOUT_POSTAL_REF_ALL
+    if own_basis == "all" and other_no_postal:
+        return REASON_OWN_ALL_REF_WITHOUT_POSTAL
+    if own_basis == "postal" and other_no_postal:
+        return REASON_OWN_POSTAL_REF_WITHOUT_POSTAL
+    if own_no_postal and other_basis == "postal":
+        return REASON_OWN_WITHOUT_POSTAL_REF_POSTAL
+    if own_basis == "postal" and other_basis == "all":
+        return REASON_OWN_POSTAL_REF_ALL
+    if own_basis == "all" and other_basis == "postal":
+        return REASON_OWN_ALL_REF_POSTAL
+    if own_no_postal:
+        return REASON_OWN_WITHOUT_POSTAL_OTHER_DIFFERENT
+    return REASON_DIFFERENT_AREA_BASIS
+
 
 _CONTEST_ORDER = ("first_vote", "second_vote", "single")
 _CONTEST_LABEL_DE: Mapping[str, str] = {

@@ -12,7 +12,6 @@ from typing import Any
 
 from election_files import ElectionKind
 from wahlen._references_notes import (
-    REASON_DIFFERENT_AREA_BASIS,
     REASON_NOT_IN_REFERENCE,
     REASON_REFERENCE_AMBIGUOUS_PARTY,
     REASON_REFERENCE_CONTEST_ABSENT,
@@ -21,6 +20,7 @@ from wahlen._references_notes import (
     REASON_REFERENCE_UNKNOWN_BASIS,
     REASON_REFERENCE_UNKNOWN_BASIS_NOTE,
     ballots_voters_mismatch_reason,
+    different_area_basis_reason,
     mixed_postal_contests,
     mixed_postal_reference_note,
 )
@@ -325,7 +325,14 @@ def _compare_against_municipality(
     if own_contest.basis == "unknown":
         return _against_entry(municipality_ars, None, None, None, REASON_CURR_UNKNOWN_BASIS)
     if muni_contest is None or muni_contest.basis != own_contest.basis:
-        return _against_entry(municipality_ars, None, None, None, REASON_DIFFERENT_AREA_BASIS)
+        other_basis = None if muni_contest is None else muni_contest.basis
+        return _against_entry(
+            municipality_ars,
+            None,
+            None,
+            None,
+            different_area_basis_reason(own_contest.basis, other_basis),
+        )
     if own_opt.party_key is None:
         return _against_entry(municipality_ars, None, None, None, REASON_NO_PARTY_IDENTITY)
     muni_opt = muni_contest.by_party.get(own_opt.party_key)
@@ -371,7 +378,9 @@ def _compare_against_reference(
     elif own_contest.basis in ("all", "ballot_box", "postal"):
         ref_contest = ref.contest_for(own_contest.contest.kind, own_contest.basis)
     else:
-        return _against_entry(area_key, None, None, None, REASON_DIFFERENT_AREA_BASIS)
+        return _against_entry(
+            area_key, None, None, None, different_area_basis_reason(own_contest.basis, None)
+        )
     if ref_contest is None:
         if any(
             c.kind == own_contest.contest.kind and c.basis == "unknown" for c in ref.result_contests
@@ -382,11 +391,16 @@ def _compare_against_reference(
             and own_contest.contest.kind in ref.mixed_postal_contests
         ):
             return _against_entry(area_key, None, None, None, REASON_REFERENCE_MIXED_POSTAL)
-        has_other_basis = any(
-            c.kind == own_contest.contest.kind
+        other_contests = [
+            c
             for c in (*ref.result_contests, *ref.ballot_box_contests, *ref.postal_contests)
+            if c.kind == own_contest.contest.kind
+        ]
+        reason = (
+            different_area_basis_reason(own_contest.basis, other_contests[0].basis)
+            if other_contests
+            else REASON_REFERENCE_CONTEST_ABSENT
         )
-        reason = REASON_DIFFERENT_AREA_BASIS if has_other_basis else REASON_REFERENCE_CONTEST_ABSENT
         return _against_entry(area_key, None, None, None, reason)
     if own_opt.party_key is None:
         return _against_entry(area_key, None, None, None, REASON_NO_PARTY_IDENTITY)
@@ -409,7 +423,10 @@ def _compare_against_reference(
             ref_opt.printed_short,
             ref_opt.share_percent,
             None,
-            _combine_reasons(REASON_DIFFERENT_AREA_BASIS, ref_opt.alliance_reason),
+            _combine_reasons(
+                different_area_basis_reason(own_contest.basis, ref_contest.basis),
+                ref_opt.alliance_reason,
+            ),
         )
     if own_opt.votes is None or own_contest.valid is None or own_contest.valid <= 0:
         return _against_entry(
