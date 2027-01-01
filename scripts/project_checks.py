@@ -2305,21 +2305,30 @@ _WEB_IMPORT_SPEC_RE = re.compile(
     r"""\bfrom\s+["']([^"']+)["']"""
     r"""|\bimport\s+["']([^"']+)["']"""
     r"""|\bimport\s*\(\s*["'`]([^"'`]+)["'`]"""
+    r"""|\brequire\s*\(\s*["'`]([^"'`]+)["'`]\s*\)"""
     r"""|\bnew\s+URL\s*\(\s*["'`]([^"'`]+)["'`]"""
     r"""|@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?"""
     r"""|\burl\(\s*["']?([^"')\s]+)["']?\s*\)"""
     r"""|///\s*<reference\s+path=["']([^"']+)["']"""
     r""")"""
 )
+_WEB_JSDOC_BLOCK_RE = re.compile(r"/\*\*[\s\S]*?\*/")
+_WEB_JSDOC_IMPORT_RE = re.compile(r"""\bimport\s*\(\s*["']([^"']+)["']\s*\)""")
 _WEB_IMPORT_META_GLOB_RE = re.compile(r"\bimport\.meta\.glob\s*\(([\s\S]*?)\)")
 _QUOTED_STRING_RE = re.compile(r"""["']([^"']+)["']""")
 _WEB_IMPORT_SKIP_DIRS = frozenset({"node_modules", ".astro", "dist", ".cache"})
-_WEB_IMPORT_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".astro", ".svelte", ".css"})
+_WEB_IMPORT_CODE_SUFFIXES = frozenset({".ts", ".js", ".mjs", ".cjs", ".astro", ".svelte", ".css"})
 _WEB_SHARED_DIR_NAME = "_shared"
+_WEB_PKG_DEP_SECTIONS = (
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+    "optionalDependencies",
+)
 
 
-def _iter_web_import_specs(text: str) -> list[tuple[int, str]]:
-    """Return (lineno, specifier) for every static, dynamic, glob, URL or CSS import."""
+def _iter_web_import_specs(text: str, raw_text: str | None = None) -> list[tuple[int, str]]:
+    """Return (lineno, specifier) for every static, dynamic, require, JSDoc, glob, URL or CSS import."""
     hits: list[tuple[int, str]] = []
     for match in _WEB_IMPORT_SPEC_RE.finditer(text):
         spec = next(g for g in match.groups() if g is not None)
@@ -2330,6 +2339,12 @@ def _iter_web_import_specs(text: str) -> list[tuple[int, str]]:
         for str_match in _QUOTED_STRING_RE.finditer(glob_match.group(1)):
             lineno = text.count("\n", 0, base_offset + str_match.start()) + 1
             hits.append((lineno, str_match.group(1)))
+    if raw_text is not None and "/**" in raw_text and "import(" in raw_text:
+        for block in _WEB_JSDOC_BLOCK_RE.finditer(raw_text):
+            base_offset = block.start()
+            for imp in _WEB_JSDOC_IMPORT_RE.finditer(block.group(0)):
+                lineno = raw_text.count("\n", 0, base_offset + imp.start()) + 1
+                hits.append((lineno, imp.group(1)))
     return hits
 
 
@@ -2348,12 +2363,13 @@ def _discover_web_portals(web_dir: Path) -> list[str]:
 
 
 def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
-    """Enforce the single web import rule across source, scripts and tests.
+    """Enforce the single web import rule across source, scripts, tests and package manifests.
 
     - A portal imports from itself and from ``web/_shared`` (``web-shared``),
       never from another portal.
     - ``web/_shared`` imports from no portal.
     - No ``web/<portal>/src/shared/`` re-export folder exists.
+    - No ``package.json`` lists another portal (or any portal for ``web/_shared``) as a dependency.
     """
     violations: list[str] = []
     web_dir = root / "web"
@@ -2386,12 +2402,43 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
         if not forbidden_names:
             return
 
+        rule_hint = (
+            "web/_shared must not import from any portal"
+            if is_shared_pkg
+            else f"web/{owner} must import only from itself or web/_shared"
+        )
         alt = "|".join(re.escape(name) for name in forbidden_names)
         forbidden_pkg_re = re.compile(rf"^(?:@[^/]+/)?(?:{alt})(?:/|$)")
         forbidden_rel_str_re = re.compile(rf"""["'`]((?:\.{{1,2}}/)+(?:{alt})(?:/[^"'`]*)?)["'`]""")
         forbidden_dyn_url_re = re.compile(
-            rf"""\b(?:import|pathToFileURL)\s*\([^)\n]*["'`]([^"'`]*(?:^|/)(?:{alt})(?:/[^"'`]*)?)["'`]"""
+            rf"""\b(?:import|pathToFileURL|require)\s*\([^)\n]*"""
+            rf"""(?:["'`]([^"'`]*(?:^|/)(?:{alt})(?:/[^"'`]*)?|(?:\.\./|web/)(?:{alt})(?:/[^"'`]*)?)["'`]"""
+            rf"""|["'`](?:web|\.\.)["'`]\s*,\s*["'`]({alt})["'`])"""
         )
+        forbidden_path_var_re = re.compile(
+            rf"""\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*[^;\n]*"""
+            rf"""(?:["'`]([^"'`]*(?:web|\.\.)/(?:{alt})(?:/[^"'`]*)?)["'`]"""
+            rf"""|["'`](?:web|\.\.)["'`]\s*,\s*["'`]({alt})["'`])"""
+        )
+
+        # Refuse another portal declared as a workspace dependency in package.json.
+        pkg_json = pkg_dir / "package.json"
+        if pkg_json.is_file():
+            try:
+                manifest = json.loads(pkg_json.read_text(encoding="utf-8"))
+            except OSError, json.JSONDecodeError:
+                manifest = None
+            if isinstance(manifest, dict):
+                rel_manifest = pkg_json.relative_to(root).as_posix()
+                for section in _WEB_PKG_DEP_SECTIONS:
+                    deps = manifest.get(section)
+                    if not isinstance(deps, dict):
+                        continue
+                    for dep_name in sorted(deps):
+                        if forbidden_pkg_re.match(dep_name):
+                            violations.append(
+                                f"{rel_manifest}: forbidden {section} entry {dep_name!r}; {rule_hint}"
+                            )
 
         for dirpath, dirnames, filenames in pkg_dir.walk():
             rel_dir = dirpath.relative_to(pkg_dir)
@@ -2417,13 +2464,8 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
                     continue
                 text = _strip_js_comments_preserving_lines(raw_text)
 
-                specs = _iter_web_import_specs(text)
+                specs = _iter_web_import_specs(text, raw_text)
                 found = set(specs)
-                rule_hint = (
-                    "web/_shared must not import from any portal"
-                    if is_shared_pkg
-                    else f"web/{owner} must import only from itself or web/_shared"
-                )
 
                 if is_shared_pkg or not in_tests:
                     for path_match in forbidden_rel_str_re.finditer(text):
@@ -2432,14 +2474,32 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
                             violations.append(
                                 f"{rel_path}:{hit[0]}: forbidden cross-portal path {hit[1]!r}; {rule_hint}"
                             )
-                else:
-                    for dyn_match in forbidden_dyn_url_re.finditer(text):
-                        lineno = text.count("\n", 0, dyn_match.start()) + 1
-                        spec = dyn_match.group(1)
-                        if (lineno, spec) not in found:
-                            violations.append(
-                                f"{rel_path}:{lineno}: forbidden cross-portal import {spec!r}; {rule_hint}"
-                            )
+
+                # Direct computed imports (import / pathToFileURL / require) across ALL files.
+                for dyn_match in forbidden_dyn_url_re.finditer(text):
+                    lineno = text.count("\n", 0, dyn_match.start()) + 1
+                    spec = dyn_match.group(1) or dyn_match.group(2)
+                    if (lineno, spec) not in found:
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden cross-portal import {spec!r}; {rule_hint}"
+                        )
+
+                # Two-step computed imports: `const p = path.join(..., "web/other/..." or "web", "other"); import(pathToFileURL(p).href)`.
+                path_vars: dict[str, str] = {}
+                for var_match in forbidden_path_var_re.finditer(text):
+                    path_vars[var_match.group(1)] = var_match.group(2) or var_match.group(3)
+                if path_vars:
+                    var_alt = "|".join(re.escape(v) for v in sorted(path_vars))
+                    var_use_re = re.compile(
+                        rf"""\b(?:import|pathToFileURL|require)\s*\([^)\n]*\b({var_alt})\b"""
+                    )
+                    for use_match in var_use_re.finditer(text):
+                        lineno = text.count("\n", 0, use_match.start()) + 1
+                        var_name = use_match.group(1)
+                        violations.append(
+                            f"{rel_path}:{lineno}: forbidden cross-portal import via {var_name!r} "
+                            f"({path_vars[var_name]!r}); {rule_hint}"
+                        )
 
                 for lineno, spec in specs:
                     if forbidden_pkg_re.match(spec):
