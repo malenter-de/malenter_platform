@@ -2069,6 +2069,56 @@ def test_web_portal_imports_stage_passes_on_repository_and_replaces_old_stages(
             "web/_shared/testing/bad.mjs",
             'import { x } from "../../termine/tests/helpers/wait.mjs";\n',
         ),
+        (
+            "portal_source_path_to_file_url",
+            "web/termine/src/lib/bad.ts",
+            'const m = await import(pathToFileURL(path.join(repoRoot, "web/haushalt/scripts/x.mjs")).href);\n',
+        ),
+        (
+            "portal_script_path_to_file_url",
+            "web/termine/scripts/live-build.mjs",
+            'const m = await import(pathToFileURL(path.join(repoRoot, "web/haushalt/scripts/x.mjs")).href);\n',
+        ),
+        (
+            "shared_path_to_file_url",
+            "web/_shared/scripts/bad.mjs",
+            'const m = await import(pathToFileURL(path.join(repoRoot, "web/haushalt/scripts/x.mjs")).href);\n',
+        ),
+        (
+            "test_two_step_path_to_file_url",
+            "web/termine/tests/deploy.test.mjs",
+            'const p = path.join(repoRoot, "web/haushalt/scripts/x.mjs");\nconst m = await import(pathToFileURL(p).href);\n',
+        ),
+        (
+            "test_split_segments_path_to_file_url",
+            "web/termine/tests/deploy-split.test.mjs",
+            'const p = path.join(repoRoot, "web", "haushalt", "scripts", "x.mjs");\nconst m = await import(pathToFileURL(p).href);\n',
+        ),
+        (
+            "test_require_call",
+            "web/wahlen/tests/req.test.mjs",
+            'const x = require("../../haushalt/scripts/x.cjs");\n',
+        ),
+        (
+            "cjs_file_require",
+            "web/wahlen/scripts/bad.cjs",
+            'const x = require("../../haushalt/scripts/x.cjs");\n',
+        ),
+        (
+            "jsdoc_type_import_in_test",
+            "web/wahlen/tests/jsdoc.test.mjs",
+            '/** @type {import("../../haushalt/src/lib/text.ts").TextToken} */\nexport const tok = null;\n',
+        ),
+        (
+            "package_json_portal_dependency",
+            "web/wahlen/package.json",
+            '{"name":"wahlen","dependencies":{"haushalt":"workspace:*"}}\n',
+        ),
+        (
+            "shared_package_json_portal_dependency",
+            "web/_shared/package.json",
+            '{"name":"web-shared","devDependencies":{"termine":"workspace:*"}}\n',
+        ),
     ],
 )
 def test_web_portal_imports_refuses_all_planted_violations(
