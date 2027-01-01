@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import shutil
 import sys
 import tomllib
 from collections.abc import Mapping
@@ -389,13 +390,13 @@ def check_shipped_rule_evidence(
     return errors
 
 
-def test_shipped_rules_with_single_state_evidence_carry_states() -> None:
-    """Every shipped rule whose evidence names files of one state only must carry ``states``."""
-    country_markers, state_markers = _catalogue_evidence_markers(_DATA_DIR)
+def validate_shipped_data_dir(data_dir: Path) -> list[str]:
+    """Run shipped-data state-scoping checks over ``data_dir`` and return any violations."""
+    country_markers, state_markers = _catalogue_evidence_markers(data_dir)
     known_states = set(state_markers)
 
-    parties_raw = tomllib.loads((_DATA_DIR / "national_parties.toml").read_text("utf-8"))
-    kinds_raw = tomllib.loads((_DATA_DIR / "election_kinds.toml").read_text("utf-8"))
+    parties_raw = tomllib.loads((data_dir / "national_parties.toml").read_text("utf-8"))
+    kinds_raw = tomllib.loads((data_dir / "election_kinds.toml").read_text("utf-8"))
 
     alias_rules = list(parties_raw.get("alias_rules", ()))
     cont_rules = list(kinds_raw.get("contest_continuation", ()))
@@ -408,9 +409,6 @@ def test_shipped_rules_with_single_state_evidence_carry_states() -> None:
         country_markers=country_markers,
         state_markers=state_markers,
     )
-    assert violations == [], "\n".join(violations)
-
-    # No state-scoped alias_rule label may also leak in flat parties[].aliases.
     flat_aliases = {
         str(a).strip().casefold()
         for p in parties_raw.get("parties", ())
@@ -421,7 +419,37 @@ def test_shipped_rules_with_single_state_evidence_carry_states() -> None:
         for r in alias_rules
         if r.get("states") is not None and str(r["label"]).strip().casefold() in flat_aliases
     ]
-    assert leaked == [], f"state-scoped alias_rules label(s) also in flat aliases: {leaked}"
+    if leaked:
+        violations.append(f"state-scoped alias_rules label(s) also in flat aliases: {leaked}")
+    return violations
+
+
+def test_shipped_rules_with_single_state_evidence_carry_states() -> None:
+    """Every shipped rule and plain alias with single-state evidence must be scoped by state."""
+    violations = validate_shipped_data_dir(_DATA_DIR)
+    assert violations == [], "\n".join(violations)
+
+
+def test_shipped_file_check_rejects_new_party_with_single_state_plain_alias(
+    tmp_path: Path,
+) -> None:
+    """Adding a party with a generic plain alias backed only by one state's file must fail."""
+    copy_dir = tmp_path / "data"
+    shutil.copytree(_DATA_DIR, copy_dir)
+    np_path = copy_dir / "national_parties.toml"
+    orig = np_path.read_text("utf-8")
+    injected = orig.replace(
+        "\nparties = [\n",
+        "\nparties = [\n"
+        '  { key = "bunte", short_name = "BL", name = "Bunte Liste SH", kind = "party", '
+        'aliases = ["Bunte Liste"], '
+        "evidence = \"Printed as 'Bunte Liste' in SH 1983 state election (B_VII_2_5_1983.pdf, p. 4).\" },\n",
+        1,
+    )
+    assert injected != orig
+    np_path.write_text(injected, encoding="utf-8")
+    violations = validate_shipped_data_dir(copy_dir)
+    assert any("bunte" in v or "Bunte Liste" in v for v in violations), violations
 
 
 def test_shipped_rule_evidence_guard_rejects_stripping_states_from_every_shipped_scoped_rule() -> (
