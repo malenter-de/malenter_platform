@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { splitTests } from "../scripts/run-tests.mjs";
+import { isMeasurement, splitTests } from "../scripts/run-tests.mjs";
 import { announceChromeOnce, resolveHeadlessChrome } from "../testing/_chrome-internal.mjs";
 import { loadAxeCoreSource } from "../testing/axe.mjs";
 import { launchCdpBrowser, MIME_TYPES } from "../testing/chrome.mjs";
@@ -204,6 +204,10 @@ test("splitTests classifies unit vs built recursively and follows helpers", asyn
 		assert.deepEqual(
 			halves.built.map((f) => path.basename(f)),
 			["built-b.test.mjs", "built-c.test.mjs", "perf-load.test.mjs"],
+		);
+		assert.deepEqual(
+			halves.built.filter(isMeasurement).map((f) => path.basename(f)),
+			["perf-load.test.mjs"],
 		);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
