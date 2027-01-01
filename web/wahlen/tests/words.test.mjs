@@ -557,3 +557,105 @@ test("L4: documented [words] TOML example in docs/development/elections-records.
 	assert.equal(words.de.council.slug, "stadtrat");
 	assert.equal(words.en.council.slug, "city-council");
 });
+
+test("L5: no English a/an before declared words and no article-less German adjectival-noun clashes", () => {
+	const words = parseWordsConfig({
+		municipality: {
+			de: {
+				article: "die",
+				singular: "Große Kreisstadt",
+				genitive: "Großen Kreisstadt",
+				dative: "Großen Kreisstadt",
+				plural: "Große Kreisstädte",
+				slug: "kreisstadt",
+			},
+			en: {
+				singular: "urban area",
+				plural: "urban areas",
+				adjective: "urban",
+			},
+		},
+		council: {
+			de: {
+				article: "die",
+				singular: "Stadtverordnetenversammlung",
+				genitive: "Stadtverordnetenversammlung",
+				dative: "Stadtverordnetenversammlung",
+				plural: "Stadtverordnetenversammlungen",
+				slug: "versammlung",
+			},
+			en: {
+				singular: "assembly",
+				plural: "assemblies",
+				short: "assembly",
+				slug: "assembly",
+				brief_slug: "assembly-seats",
+			},
+		},
+		member: {
+			de: {
+				article: "der",
+				singular: "Stadtverordnete",
+				genitive: "Stadtverordneten",
+				dative: "Stadtverordneten",
+				accusative: "Stadtverordneten",
+				plural: "Stadtverordnete",
+			},
+			en: {
+				singular: "elected representative",
+				plural: "elected representatives",
+			},
+		},
+		part: {
+			de: {
+				article: "der",
+				singular: "Ortsbezirk",
+				genitive: "Ortsbezirks",
+				dative: "Ortsbezirk",
+				plural: "Ortsbezirke",
+				dative_plural: "Ortsbezirken",
+			},
+			en: {
+				singular: "electoral district",
+				plural: "electoral districts",
+			},
+		},
+	});
+
+	const collectStrings = (obj, prefix = "") => {
+		const out = [];
+		if (typeof obj === "string") {
+			out.push([prefix, obj]);
+		} else if (Array.isArray(obj)) {
+			for (const [i, v] of obj.entries()) out.push(...collectStrings(v, `${prefix}[${i}]`));
+		} else if (obj && typeof obj === "object") {
+			for (const [k, v] of Object.entries(obj)) out.push(...collectStrings(v, prefix ? `${prefix}.${k}` : k));
+		}
+		return out;
+	};
+
+	const built = buildCopy(words);
+
+	const enViolations = [];
+	const badEnArticle = /\b(?:a|an)\s+(?:urban|assembly|assemblies|elected|electoral)\b/gi;
+	for (const [key, text] of collectStrings(built.en, "en")) {
+		const m = badEnArticle.exec(text);
+		badEnArticle.lastIndex = 0;
+		if (m) enViolations.push(`${key}: "${m[0]}" in ${JSON.stringify(text)}`);
+	}
+	assert.deepEqual(enViolations, [], `English a/an directly before declared words:\n${enViolations.join("\n")}`);
+
+	const deViolations = [];
+	const badDePatterns = [
+		/nach Große Kreisstadt\b/,
+		/Alle Große Kreisstädte\b/,
+		/Ohne Angabe:\s*Stadtverordnete\b/,
+		/früherer Stadtverordnete\b/,
+	];
+	for (const [key, text] of collectStrings(built.de, "de")) {
+		for (const re of badDePatterns) {
+			if (re.test(text)) deViolations.push(`${key}: matched ${re} in ${JSON.stringify(text)}`);
+		}
+	}
+	assert.deepEqual(deViolations, [], `German article-less adjectival-noun mismatches:\n${deViolations.join("\n")}`);
+});
