@@ -22,7 +22,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAstroBuildIsolated } from "web-shared/testing/build";
+import { copyTreeReflink, isPidAlive, runAstroBuildIsolated } from "web-shared/testing/build";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const pkgRoot = path.resolve(__dirname, "../..");
@@ -59,32 +59,6 @@ const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
 
 function sleepMs(ms) {
 	Atomics.wait(sleepBuf, 0, 0, ms);
-}
-
-function isPidAlive(pid) {
-	if (!Number.isInteger(pid) || pid <= 0) return false;
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (err) {
-		if (err && typeof err === "object" && "code" in err && err.code === "EPERM") {
-			return true;
-		}
-		return false;
-	}
-}
-
-function copyTreeReflink(srcDir, dstDir) {
-	mkdirSync(dstDir, { recursive: true });
-	for (const ent of readdirSync(srcDir, { withFileTypes: true })) {
-		const src = path.join(srcDir, ent.name);
-		const dst = path.join(dstDir, ent.name);
-		if (ent.isDirectory()) {
-			copyTreeReflink(src, dst);
-		} else if (ent.isFile()) {
-			copyFileSync(src, dst, fsConstants.COPYFILE_FICLONE);
-		}
-	}
 }
 
 function getDefaultSourcePaths(targetPkgRoot, targetRepoRoot) {

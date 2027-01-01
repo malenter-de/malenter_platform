@@ -5,6 +5,9 @@ export interface BuildRunResult {
 	distDir?: string;
 }
 
+export function isPidAlive(pid: number): boolean;
+export function copyTreeReflink(srcDir: string, dstDir: string): void;
+
 export function runAstroBuildIsolated(opts: {
 	pkgRoot: string;
 	astroBin?: string;

@@ -10,6 +10,7 @@ import http from "node:http";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { MIME_TYPES } from "web-shared/testing/chrome";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.resolve(__dirname, "..");
@@ -17,20 +18,6 @@ const astroBin = path.join(pkgRoot, "node_modules/.bin/astro");
 
 /** Default loopback preview port (distinct from budget 4321 and elections 4322). */
 export const DEFAULT_PREVIEW_PORT = 4323;
-
-const MIME_TYPES = {
-	".html": "text/html; charset=utf-8",
-	".css": "text/css; charset=utf-8",
-	".js": "text/javascript; charset=utf-8",
-	".mjs": "text/javascript; charset=utf-8",
-	".svg": "image/svg+xml",
-	".json": "application/json; charset=utf-8",
-	".txt": "text/plain; charset=utf-8",
-	".xml": "application/xml; charset=utf-8",
-	".ics": "text/calendar; charset=utf-8",
-	".woff2": "font/woff2",
-	".png": "image/png",
-};
 
 const API_FILES = new Map([
 	["/api/v1/dates.json", "dates.json"],
@@ -85,17 +72,17 @@ export async function startPreviewServer(distDir, apiDir, port = DEFAULT_PREVIEW
 				return;
 			}
 
-			let rel = pathname.replace(/^\/+/, "");
-			if (rel === "" || rel.endsWith("/")) rel += "index.html";
-			const filePath = path.resolve(resolvedRoot, rel);
-			if (!filePath.startsWith(resolvedRoot + path.sep) && filePath !== resolvedRoot) {
+			const cleanRel = pathname.replace(/^\/+/, "");
+			const targetRel = !cleanRel || cleanRel.endsWith("/") ? `${cleanRel}index.html` : cleanRel;
+			const targetFile = path.resolve(resolvedRoot, targetRel);
+			if (targetFile !== resolvedRoot && !targetFile.startsWith(`${resolvedRoot}${path.sep}`)) {
 				res.writeHead(403).end();
 				return;
 			}
-			const ext = path.extname(filePath).toLowerCase();
-			const content = await readFile(filePath);
-			res.writeHead(200, { "content-type": MIME_TYPES[ext] ?? "application/octet-stream" });
-			res.end(content);
+			const body = await readFile(targetFile);
+			const contentType = MIME_TYPES[path.extname(targetFile).toLowerCase()] ?? "application/octet-stream";
+			res.writeHead(200, { "content-type": contentType });
+			res.end(body);
 		} catch {
 			try {
 				const fallback404 = await readFile(path.join(resolvedRoot, "404.html"));

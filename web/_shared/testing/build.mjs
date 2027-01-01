@@ -12,7 +12,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-function isPidAlive(pid) {
+/** Return true when `pid` is a currently live OS process. */
+export function isPidAlive(pid) {
 	if (!Number.isInteger(pid) || pid <= 0) return false;
 	try {
 		process.kill(pid, 0);
@@ -25,7 +26,8 @@ function isPidAlive(pid) {
 	}
 }
 
-function copyTreeReflink(srcDir, dstDir) {
+/** Recursively copy a directory tree using copy-on-write reflinks when supported. */
+export function copyTreeReflink(srcDir, dstDir) {
 	mkdirSync(dstDir, { recursive: true });
 	for (const ent of readdirSync(srcDir, { withFileTypes: true })) {
 		const src = path.join(srcDir, ent.name);

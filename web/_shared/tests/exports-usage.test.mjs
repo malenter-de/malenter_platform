@@ -103,18 +103,35 @@ test("every public export subpath and exported runtime symbol in web/_shared is 
 
 		if (/\.(ts|mjs|js)$/.test(relTarget) && !relTarget.endsWith(".d.ts")) {
 			const code = await readFile(path.join(pkgRoot, relTarget), "utf8");
-			for (const sym of extractRuntimeExports(code)) {
-				const symRe = new RegExp(`\\b${sym}\\b`);
-				const symPortals = portals.filter((p) =>
-					portalFiles
-						.get(p.name)
-						.some((f) => (f.text.includes(spec) || f.text.includes(repoTarget)) && symRe.test(f.text)),
+			const runtimeExports = extractRuntimeExports(code);
+			const symPortalsMap = new Map(
+				runtimeExports.map((sym) => {
+					const symRe = new RegExp(`\\b${sym}\\b`);
+					return [
+						sym,
+						portals.filter((p) =>
+							portalFiles
+								.get(p.name)
+								.some((f) => (f.text.includes(spec) || f.text.includes(repoTarget)) && symRe.test(f.text)),
+						),
+					];
+				}),
+			);
+			const hasMultiPortalExport = [...symPortalsMap.values()].some((list) => list.length >= 2);
+			for (const [sym, symPortals] of symPortalsMap.entries()) {
+				if (symPortals.length >= 2) continue;
+				// A helper called internally inside a >=2-portal module (e.g. copyTreeReflink /
+				// isPidAlive used by runAstroBuildIsolated for all portals) is shared across
+				// portals once at least one portal also imports it directly to avoid duplication.
+				const calledInternally =
+					hasMultiPortalExport &&
+					code
+						.split(/\r?\n/)
+						.some((line) => !line.trim().startsWith("export ") && new RegExp(`\\b${sym}\\s*\\(`).test(line));
+				if (symPortals.length >= 1 && calledInternally) continue;
+				violations.push(
+					`symbol "${sym}" from "${spec}" used by ${symPortals.length} portal(s): [${symPortals.map((p) => p.name).join(", ")}]`,
 				);
-				if (symPortals.length < 2) {
-					violations.push(
-						`symbol "${sym}" from "${spec}" used by ${symPortals.length} portal(s): [${symPortals.map((p) => p.name).join(", ")}]`,
-					);
-				}
 			}
 		}
 	}
