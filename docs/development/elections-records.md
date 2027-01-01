@@ -140,6 +140,11 @@ naming the file and key.
 | `[words.member]` | `article`, `singular`, `genitive`, `dative`, `plural`; plus `accusative` when `article = "der"` | `accusative` (`die`/`das`: `singular`) | `singular`, `plural` | — |
 | `[words.part]` | `article`, `singular`, `genitive`, `dative`, `plural`, `dative_plural`; plus `accusative` when `article = "der"` | `accusative` (`die`/`das`: `singular`) | `singular`, `plural` | — |
 
+A masculine or neuter name that begins with an adjective (`der Große Rat`) is
+not supported: its adjective changes with the word before it (`Großer Rat`,
+`des Großen Rats`, `frühere Große Räte`), and the table has no form for that. A
+feminine one (`die Große Kreisstadt`) works.
+
 Example for a town with a `Stadtrat`:
 
 ```toml

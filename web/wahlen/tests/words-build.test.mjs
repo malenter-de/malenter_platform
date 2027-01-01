@@ -11,8 +11,8 @@
 //   or "Municipal council election 2023");
 // - none of today's municipality/council/member/part words appear anywhere
 //   (while official election names from data stay);
-// - every determiner/article before any declared German noun matches its
-//   declared grammatical gender and case;
+// - a second build with invented words, one per case, shows that every declared
+//   German word stands in the case its sentence needs (helpers/german-cases.mjs);
 // - routes, file names, redirects, sitemap, navigation, glossary anchors,
 //   and CSV download filenames follow [words].
 
@@ -25,6 +25,7 @@ import { parse as parseToml } from "smol-toml";
 import { buildCopy } from "../src/copy/index.ts";
 import { parseWordsConfig } from "../src/lib/words.ts";
 import { fixtureApiDir, pkgRoot, runWahlenBuild } from "./helpers/build.mjs";
+import { caseWordsToml, wrongCases } from "./helpers/german-cases.mjs";
 
 const CITY_WORDS_TOML = `
 [words.municipality.de]
@@ -297,287 +298,8 @@ const EN_LEAKED_PATTERNS = [
 	{ name: "member / members", re: /\bmembers?\b/gi },
 ];
 
-// All German determiners, possessives, preposition contractions, and inflected
-// adjectives that signal gender/case before a noun.
-const DETERMINER_WORDS = new Set([
-	"der",
-	"die",
-	"das",
-	"des",
-	"dem",
-	"den",
-	"ein",
-	"eine",
-	"einer",
-	"eines",
-	"einem",
-	"einen",
-	"kein",
-	"keine",
-	"keiner",
-	"keines",
-	"keinem",
-	"keinen",
-	"sein",
-	"seine",
-	"seiner",
-	"seines",
-	"seinem",
-	"seinen",
-	"ihr",
-	"ihre",
-	"ihrer",
-	"ihres",
-	"ihrem",
-	"ihren",
-	"dieser",
-	"diese",
-	"dieses",
-	"diesem",
-	"diesen",
-	"jeder",
-	"jede",
-	"jedes",
-	"jedem",
-	"jeden",
-	"im",
-	"am",
-	"zum",
-	"zur",
-	"vom",
-	"beim",
-	"aktueller",
-	"aktuelle",
-	"aktuelles",
-	"aktuellen",
-	"aktuellem",
-	"früherer",
-	"frühere",
-	"früheres",
-	"früheren",
-	"derzeitiger",
-	"derzeitige",
-	"derzeitiges",
-	"derzeitigen",
-	"ganzer",
-	"ganze",
-	"ganzes",
-	"ganzen",
-	"ganzem",
-	"kleiner",
-	"kleine",
-	"kleines",
-	"kleinen",
-	"kleinem",
-	"einzelner",
-	"einzelne",
-	"einzelnes",
-	"einzelnen",
-	"einzelnem",
-	"gesamter",
-	"gesamte",
-	"gesamtes",
-	"gesamten",
-	"gesamtem",
-	"eigener",
-	"eigene",
-	"eigenes",
-	"eigenen",
-	"eigenem",
-	"laufender",
-	"laufende",
-	"laufendes",
-	"laufenden",
-	"laufendem",
-]);
-
-// Allowed immediately preceding determiner/adjective per declared city noun form.
-const CITY_NOUN_RULES = [
-	{
-		// Masculine nom/dat/acc singular ("der Stadtrat", "im Stadtrat", "einen Stadtrat", "Aktueller Stadtrat")
-		re: /\b(?:Stadtrat|Stadtteil)\b/g,
-		allowedPrev1: new Set([
-			"der",
-			"dem",
-			"den",
-			"ein",
-			"einem",
-			"einen",
-			"kein",
-			"keinem",
-			"keinen",
-			"sein",
-			"seinem",
-			"seinen",
-			"ihr",
-			"ihrem",
-			"ihren",
-			"dieser",
-			"diesem",
-			"diesen",
-			"jeder",
-			"jedem",
-			"jeden",
-			"im",
-			"am",
-			"zum",
-			"vom",
-			"beim",
-			"aktueller",
-			"aktuellen",
-			"aktuellem",
-			"früherer",
-			"früheren",
-			"derzeitiger",
-			"derzeitigen",
-			"ganzer",
-			"ganzen",
-			"ganzem",
-			"kleiner",
-			"kleinen",
-			"kleinem",
-			"einzelner",
-			"einzelnen",
-			"einzelnem",
-			"gesamter",
-			"gesamten",
-			"gesamtem",
-			"eigener",
-			"eigenen",
-			"eigenem",
-			"laufender",
-			"laufenden",
-			"laufendem",
-		]),
-		forbiddenPrev2: new Set(["in der", "für die", "an die", "auf die", "von der", "aus der", "mit der"]),
-	},
-	{
-		// Masculine/neuter genitive singular ("des Stadtrats", "seines Stadtteils", "eines einzelnen Stadtteils")
-		re: /\b(?:Stadtrats|Stadtteils|Ratsmitglieds)\b/g,
-		allowedPrev1: new Set([
-			"des",
-			"eines",
-			"keines",
-			"seines",
-			"ihres",
-			"dieses",
-			"jedes",
-			"aktuellen",
-			"früheren",
-			"derzeitigen",
-			"ganzen",
-			"kleinen",
-			"einzelnen",
-			"gesamten",
-			"eigenen",
-			"laufenden",
-		]),
-		forbiddenPrev2: new Set(["der", "die", "das", "dem", "den", "in der", "für die", "einer einzelnen"]),
-	},
-	{
-		// Neuter nom/dat/acc singular ("das Ratsmitglied", "ein Ratsmitglied")
-		re: /\bRatsmitglied\b/g,
-		allowedPrev1: new Set([
-			"das",
-			"dem",
-			"ein",
-			"einem",
-			"kein",
-			"keinem",
-			"sein",
-			"seinem",
-			"ihr",
-			"ihrem",
-			"dieses",
-			"diesem",
-			"jedes",
-			"jedem",
-			"im",
-			"am",
-			"zum",
-			"vom",
-			"beim",
-			"aktuelles",
-			"aktuellen",
-			"aktuellem",
-			"früheres",
-			"früheren",
-			"derzeitiges",
-			"derzeitigen",
-			"ganzes",
-			"ganzen",
-			"ganzem",
-			"kleines",
-			"kleinen",
-			"kleinem",
-			"einzelnes",
-			"einzelnen",
-			"einzelnem",
-			"gesamtes",
-			"gesamten",
-			"gesamtem",
-			"eigenes",
-			"eigenen",
-			"eigenem",
-		]),
-		forbiddenPrev2: new Set(["in der", "für die", "an die", "auf die", "von der", "aus der", "mit der"]),
-	},
-	{
-		// Feminine singular ("die Stadt", "der Stadt", "in der Stadt", "die ganze Stadt", "der ganzen Stadt")
-		re: /\bStadt\b/g,
-		allowedPrev1: new Set([
-			"die",
-			"der",
-			"eine",
-			"einer",
-			"keine",
-			"keiner",
-			"seine",
-			"seiner",
-			"ihre",
-			"ihrer",
-			"diese",
-			"dieser",
-			"jede",
-			"jeder",
-			"zur",
-			"aktuelle",
-			"aktuellen",
-			"aktueller",
-			"frühere",
-			"früheren",
-			"früherer",
-			"derzeitige",
-			"derzeitigen",
-			"ganze",
-			"ganzen",
-			"ganzer",
-			"kleine",
-			"kleinen",
-			"kleiner",
-			"einzelne",
-			"einzelnen",
-			"einzelner",
-			"gesamte",
-			"gesamten",
-			"gesamter",
-			"eigene",
-			"eigenen",
-			"eigener",
-			"laufende",
-			"laufenden",
-		]),
-		forbiddenPrev2: new Set(["in dem", "in den", "für den", "für das", "von dem", "aus dem", "mit dem"]),
-	},
-];
-
-// Capitalized nouns that take a genitive attribute ("Parlament der Stadt", never "Parlament die Stadt").
-const GENITIVE_HEAD_NOUN_BEFORE_DIE_STADT =
-	/\b(?:Parlament|Vertretung|Zusammensetzung|Ergebnis|Ergebnisse|Ebene|Wählerverzeichnis|Sitzverteilung|Verwaltung|Aufgaben|Entscheidungen|Name|Gebiet|Mehrheit|Wahlen)\s+die\s+Stadt\b/g;
-
 function scanReaderTexts(rel, chunks, isEn) {
 	const leaks = [];
-	const articleErrors = [];
 	const patterns = isEn ? EN_LEAKED_PATTERNS : DE_LEAKED_PATTERNS;
 
 	for (const rawChunk of chunks) {
@@ -592,45 +314,15 @@ function scanReaderTexts(rel, chunks, isEn) {
 				leaks.push(`${rel} [${name}]: "${match[0]}" in "...${snippet}..."`);
 			}
 		}
-
-		if (!isEn) {
-			for (const rule of CITY_NOUN_RULES) {
-				for (const m of text.matchAll(rule.re)) {
-					const before = text.slice(Math.max(0, m.index - 48), m.index);
-					// Skip across sentence/clause boundaries.
-					const clause = before.split(/[.,;:!?()[\]–—/]/).at(-1) ?? "";
-					const tokens = clause
-						.trim()
-						.split(/\s+/)
-						.filter(Boolean)
-						.map((w) => w.toLowerCase());
-					const prev1 = tokens.at(-1) ?? "";
-					const prev2 = tokens.length >= 2 ? `${tokens.at(-2)} ${prev1}` : "";
-					if (prev1 && DETERMINER_WORDS.has(prev1) && !rule.allowedPrev1.has(prev1)) {
-						articleErrors.push(
-							`${rel}: wrong determiner "${prev1}" before "${m[0]}" in "...${clause.trim()} ${m[0]}..."`,
-						);
-					} else if (prev2 && rule.forbiddenPrev2.has(prev2)) {
-						articleErrors.push(`${rel}: wrong phrase "${prev2}" before "${m[0]}" in "...${clause.trim()} ${m[0]}..."`);
-					}
-				}
-			}
-
-			GENITIVE_HEAD_NOUN_BEFORE_DIE_STADT.lastIndex = 0;
-			const genHit = GENITIVE_HEAD_NOUN_BEFORE_DIE_STADT.exec(text);
-			if (genHit) {
-				articleErrors.push(`${rel}: wrong nominative "die Stadt" in genitive position: "${genHit[0]}"`);
-			}
-		}
 	}
 
-	return { leaks, articleErrors };
+	return leaks;
 }
 
-test("M1: audit scanner catches planted attribute leaks, member leaks, and wrong German articles", () => {
+test("M1: audit scanner catches planted leaks in text, attributes, downloads and data files", () => {
 	// 1. Control: visible heading leak
 	const c1 = scanReaderTexts("stadtrat/index.html", htmlToReaderTexts("<h1>Gemeindevertretung</h1>"), false);
-	assert.ok(c1.leaks.length > 0, "Expected visible Gemeindevertretung leak to be caught");
+	assert.ok(c1.length > 0, "Expected visible Gemeindevertretung leak to be caught");
 
 	// 2. Meta description attribute leak
 	const c2 = scanReaderTexts(
@@ -640,63 +332,47 @@ test("M1: audit scanner catches planted attribute leaks, member leaks, and wrong
 		),
 		false,
 	);
-	assert.ok(c2.leaks.length > 0, "Expected meta description leak to be caught");
+	assert.ok(c2.length > 0, "Expected meta description leak to be caught");
 
 	// 3. DE member word leak ("Mitglieder")
 	const c3 = scanReaderTexts("stadtrat/index.html", htmlToReaderTexts("<h2>Mitglieder</h2>"), false);
-	assert.ok(c3.leaks.length > 0, "Expected DE Mitglieder leak to be caught");
+	assert.ok(c3.length > 0, "Expected DE Mitglieder leak to be caught");
 
 	// 4. EN member word leak ("members")
 	const c4 = scanReaderTexts("en/city-council/index.html", htmlToReaderTexts("<p>All members</p>"), true);
-	assert.ok(c4.leaks.length > 0, "Expected EN members leak to be caught");
+	assert.ok(c4.length > 0, "Expected EN members leak to be caught");
 
-	// 5. Wrong possessive article ("seiner Stadtteil")
-	const c5 = scanReaderTexts(
-		"methode/index.html",
-		htmlToReaderTexts("<p>im Wählerverzeichnis seiner Stadtteil</p>"),
-		false,
-	);
-	assert.ok(c5.articleErrors.length > 0, "Expected 'seiner Stadtteil' wrong article to be caught");
-
-	// 6. Wrong nominative in genitive position ("Parlament die Stadt")
-	const c6 = scanReaderTexts(
-		"glossar/index.html",
-		htmlToReaderTexts("<p>das gewählte Parlament die Stadt.</p>"),
-		false,
-	);
-	assert.ok(c6.articleErrors.length > 0, "Expected 'Parlament die Stadt' wrong article to be caught");
-
-	// 7. L1: planted word inside an encoded data:text/csv URI
+	// 5. A planted word inside an encoded data:text/csv URI
 	const csvUri = `data:text/csv;charset=utf-8,${encodeURIComponent("Spalte,Gemeindevertretung\nA,1\n")}`;
 	const c7 = scanReaderTexts(
 		"stadtrat/index.html",
 		htmlToReaderTexts(`<a href="${csvUri}" download="stadtrat-sitze.csv">CSV</a>`),
 		false,
 	);
-	assert.ok(c7.leaks.length > 0, "Expected planted word in data:text/csv URI to be caught");
+	assert.ok(c7.length > 0, "Expected planted word in data:text/csv URI to be caught");
 
-	// 8. L1: planted word inside an .ics calendar file (including folded lines)
+	// 6. A planted word inside an .ics calendar file (including folded lines)
 	const icsSample = "BEGIN:VCALENDAR\r\nSUMMARY:Wahl der Gemein\r\n devertretung\r\nEND:VCALENDAR\r\n";
 	const c8 = scanReaderTexts("termine/wahlen.ics", icsToReaderTexts(icsSample), false);
-	assert.ok(c8.leaks.length > 0, "Expected planted word in .ics file to be caught");
+	assert.ok(c8.length > 0, "Expected planted word in .ics file to be caught");
 
-	// 9. L1: planted word inside a JSON manifest file
+	// 7. A planted word inside a JSON manifest file
 	const jsonSample = JSON.stringify({
 		briefs: { en: [{ topic: "council", path: "/en/elections-municipal-council.txt" }] },
 	});
 	const c9 = scanReaderTexts("aktuell.json", jsonToReaderTexts(jsonSample), true);
-	assert.ok(c9.leaks.length > 0, "Expected planted word in JSON manifest to be caught");
+	assert.ok(c9.length > 0, "Expected planted word in JSON manifest to be caught");
 
-	// 10. L1: planted German Mitglied* compounds ("Mitgliederliste", "Mitgliedsseite") caught while declared "Ratsmitglieder" stays allowed
+	// 8. Planted German Mitglied* compounds ("Mitgliederliste", "Mitgliedsseite") caught while declared "Ratsmitglieder" stays allowed
 	const c10a = scanReaderTexts("stadtrat/index.html", ["Amtliche Mitgliederliste auf rat.example"], false);
-	assert.ok(c10a.leaks.length > 0, "Expected Mitgliederliste compound leak to be caught");
+	assert.ok(c10a.length > 0, "Expected Mitgliederliste compound leak to be caught");
 	const c10b = scanReaderTexts("stadtrat/index.html", ["amtliche Mitgliedsseite"], false);
-	assert.ok(c10b.leaks.length > 0, "Expected Mitgliedsseite compound leak to be caught");
+	assert.ok(c10b.length > 0, "Expected Mitgliedsseite compound leak to be caught");
 	const c10ok = scanReaderTexts("stadtrat/index.html", ["Alle Ratsmitglieder des Stadtrats"], false);
-	assert.deepEqual(c10ok.leaks, [], "Declared Ratsmitglieder must not trigger leak");
+	assert.deepEqual(c10ok, [], "Declared Ratsmitglieder must not trigger leak");
 });
 
-test("L1: every string in buildCopy(cityWords) (rendered or unrendered) has zero leaked default words and zero wrong articles", () => {
+test("L1: every string in buildCopy(cityWords) (rendered or unrendered) has zero leaked default words", () => {
 	const cityWords = parseWordsConfig(parseToml(CITY_WORDS_TOML).words, "city.toml");
 	const built = buildCopy(cityWords);
 
@@ -718,23 +394,17 @@ test("L1: every string in buildCopy(cityWords) (rendered or unrendered) has zero
 	assert.ok(enStrings.length > 500, `Expected >500 EN copy strings, got ${enStrings.length}`);
 
 	const leaks = [];
-	const articleErrors = [];
 	for (const [key, text] of deStrings) {
-		const res = scanReaderTexts(key, [text.replaceAll("{municipality}", "Erlenhagen")], false);
-		leaks.push(...res.leaks);
-		articleErrors.push(...res.articleErrors);
+		leaks.push(...scanReaderTexts(key, [text.replaceAll("{municipality}", "Erlenhagen")], false));
 	}
 	for (const [key, text] of enStrings) {
-		const res = scanReaderTexts(key, [text.replaceAll("{municipality}", "Erlenhagen")], true);
-		leaks.push(...res.leaks);
-		articleErrors.push(...res.articleErrors);
+		leaks.push(...scanReaderTexts(key, [text.replaceAll("{municipality}", "Erlenhagen")], true));
 	}
 
 	assert.deepEqual(leaks, [], `Leaked default words in buildCopy(cityWords):\n${leaks.join("\n")}`);
-	assert.deepEqual(articleErrors, [], `Wrong German articles in buildCopy(cityWords):\n${articleErrors.join("\n")}`);
 });
 
-test("city instance with different grammatical genders builds cleanly with zero leaked default words and zero wrong articles", async () => {
+test("city instance with different grammatical genders builds cleanly with zero leaked default words", async () => {
 	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "wahlen-city-words-"));
 	try {
 		const cityApiDir = path.join(tmpRoot, "api");
@@ -836,7 +506,6 @@ test("city instance with different grammatical genders builds cleanly with zero 
 		assert.ok(scannedFiles.length > 40, `Expected >40 built reader files, got ${scannedFiles.length}`);
 
 		const leaks = [];
-		const articleErrors = [];
 		let allDeText = "";
 		let allEnText = "";
 		let decodedDataUriCount = 0;
@@ -864,9 +533,7 @@ test("city instance with different grammatical genders builds cleanly with zero 
 			if (isEn) allEnText = `${allEnText}\n${chunks.join("\n")}`;
 			else allDeText = `${allDeText}\n${chunks.join("\n")}`;
 
-			const resScan = scanReaderTexts(rel, chunks, isEn);
-			leaks.push(...resScan.leaks);
-			articleErrors.push(...resScan.articleErrors);
+			leaks.push(...scanReaderTexts(rel, chunks, isEn));
 		}
 
 		assert.ok(decodedDataUriCount > 0, "Expected at least one decoded data:text/... CSV URI in built HTML");
@@ -874,7 +541,6 @@ test("city instance with different grammatical genders builds cleanly with zero 
 		assert.ok(scannedJsonCount >= 1, `Expected >=1 built .json manifest scanned, got ${scannedJsonCount}`);
 
 		assert.deepEqual(leaks, [], `Leaked default words found in city build:\n${leaks.join("\n")}`);
-		assert.deepEqual(articleErrors, [], `Wrong German articles found in city build:\n${articleErrors.join("\n")}`);
 
 		// 8. Positive spot checks: the new gendered forms actually appear in the built output.
 		for (const expectedDe of [
@@ -905,6 +571,42 @@ test("city instance with different grammatical genders builds cleanly with zero 
 				`Expected EN form not found in city build: "${expectedEn}"`,
 			);
 		}
+	} finally {
+		await rm(tmpRoot, { recursive: true, force: true });
+	}
+});
+
+test("every German page and brief puts a declared word in the case its sentence needs", async () => {
+	const genders = { muni: "das", rat: "der", mit: "die", teil: "der" };
+	const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "wahlen-case-words-"));
+	try {
+		const baseToml = await readFile(path.join(pkgRoot, "tests/fixture/instance.toml"), "utf8");
+		const instanceFile = path.join(tmpRoot, "instance.toml");
+		await writeFile(instanceFile, `${baseToml}\n${caseWordsToml(genders)}`, "utf8");
+		const outDir = path.join(tmpRoot, "dist");
+		const res = runWahlenBuild(fixtureApiDir, outDir, { WAHLEN_INSTANCE_FILE: instanceFile });
+		assert.equal(res.status, 0, `Build with invented words failed:\n${res.stdout}\n${res.stderr}`);
+
+		const errors = new Set();
+		let used = 0;
+		for (const rel of await collectFiles(outDir)) {
+			if (rel.startsWith("en/") || !/\.(?:html|txt)$/.test(rel)) continue;
+			const raw = await readFile(path.join(outDir, rel), "utf8");
+			// A heading, a cell or a paragraph ends its sentence; an inline tag does
+			// not. A glossary term prints its word twice, as button and as link.
+			const prose = raw
+				.replace(/<a\b[^>]*\bclass="wa-term-link"[^>]*>[\s\S]*?<\/a>/g, "")
+				.replace(/<\/?(?!(?:a|abbr|b|button|em|i|meta|script|span|strong|style)\b)[a-z][^>]*>/gi, " | ");
+			const sentences = rel.endsWith(".html")
+				? [htmlToReaderTexts(prose)[0], ...htmlToReaderTexts(raw).slice(1)]
+				: raw.split("\n");
+			for (const text of sentences) {
+				used += text.match(/Q(?:muni|rat|mit|teil)/g)?.length ?? 0;
+				for (const error of wrongCases(text, genders)) errors.add(`${rel}: ${error}`);
+			}
+		}
+		assert.ok(used > 200, `only ${used} declared words on the German pages`);
+		assert.deepEqual([...errors], []);
 	} finally {
 		await rm(tmpRoot, { recursive: true, force: true });
 	}
