@@ -540,11 +540,9 @@ def check_records_freshness(
     from wahlen.votes import load_votes_config
 
     elections_dir = instance_dir / "elections"
-    area = None
     own_states: frozenset[str] | None = None
     if (instance_dir / "instance.toml").is_file():
         inst = load_instance(instance_dir)
-        area = inst.area
         own_states = frozenset({inst.area.ars[:2], *(fk.ars[:2] for fk in inst.area.former_keys)})
     parties_path = elections_dir / "parties.toml"
     party_registry = load_party_registry(
@@ -555,7 +553,6 @@ def check_records_freshness(
     council = load_council_config(
         elections_dir / "council.toml",
         party_registry=party_registry,
-        area=area,
     )
     votes = load_votes_config(elections_dir / "votes.toml", check_future=False)
     return find_stale_or_past_records(
