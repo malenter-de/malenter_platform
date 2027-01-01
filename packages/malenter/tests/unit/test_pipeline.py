@@ -723,11 +723,20 @@ def test_real_instance_load_configuration_parses_completely() -> None:
     archives = pipeline.load_instance_archives(instance_dir)
     sources = pipeline.load_pipeline_sources(instance_dir, archives)
 
-    # Every source TOML under sources/ is loaded in unique positive order with at least one document.
-    expected_tomls = sorted((instance_dir / "sources").glob("*.toml"))
+    # Every local source TOML under sources/ is loaded; datasets declaring sources_provider
+    # may additionally contribute shared catalogue sources. All load in unique positive order.
+    expected_stems = {p.stem for p in (instance_dir / "sources").glob("*.toml")}
+    loaded_stems = {spec.stem for spec in sources}
     assert sources
-    assert len(sources) == len(expected_tomls)
+    assert expected_stems <= loaded_stems
+    provider_datasets = {
+        e.id for e in datasets.discover_datasets().entries if e.source.sources_provider is not None
+    }
+    assert all(
+        spec.dataset in provider_datasets for spec in sources if spec.stem not in expected_stems
+    )
     assert [spec.order for spec in sources] == sorted(spec.order for spec in sources)
+    assert len({spec.order for spec in sources}) == len(sources)
     assert all(spec.documents for spec in sources)
 
     steps = pipeline.build_steps(

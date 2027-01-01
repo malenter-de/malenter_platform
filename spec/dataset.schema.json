@@ -88,6 +88,11 @@
             "type": "string",
             "pattern": "^--?[A-Za-z0-9][A-Za-z0-9_-]*$"
           }
+        },
+        "sources_provider": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Optional 'module:callable' hook returning tuple[SourceLoadSpec, ...] for datasets whose publisher declarations and document lists are derived from a shared catalogue plus the instance."
         }
       }
     },

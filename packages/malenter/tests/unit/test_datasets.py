@@ -470,3 +470,26 @@ def test_only_a_conftest_reads_the_variable_of_an_archive() -> None:
         if path.name != "conftest.py" and reads.search(path.read_text(encoding="utf-8"))
     ]
     assert found == []
+
+
+def test_source_sources_provider_validates_against_schema_and_loader(tmp_path: Path) -> None:
+    """Optional ``source.sources_provider`` accepts ``module:callable`` and rejects invalid forms."""
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(schema)
+
+    base = _minimal_manifest_toml(dataset_id="sample", order=50)
+    valid_text = base + '\n[source]\nsources_provider = "sample.provider:collect"\n'
+    valid_path = tmp_path / "valid_provider" / "dataset.toml"
+    valid_path.parent.mkdir(parents=True)
+    valid_path.write_text(valid_text, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(valid_text))) == []
+    entry = datasets.load_dataset_manifest(valid_path)
+    assert entry.source.sources_provider == "sample.provider:collect"
+
+    bad_text = base + '\n[source]\nsources_provider = "not_a_colon_ref"\n'
+    bad_path = tmp_path / "bad_provider" / "dataset.toml"
+    bad_path.parent.mkdir(parents=True)
+    bad_path.write_text(bad_text, encoding="utf-8")
+    assert list(validator.iter_errors(tomllib.loads(bad_text)))
+    with pytest.raises(datasets.DatasetRegistryError, match="sources_provider"):
+        datasets.load_dataset_manifest(bad_path)

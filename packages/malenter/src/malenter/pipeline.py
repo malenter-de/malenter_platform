@@ -15,6 +15,7 @@ against an earlier release.
 
 from __future__ import annotations
 
+import importlib
 import re
 import shlex
 import subprocess
@@ -637,23 +638,30 @@ def _inspect_skipped_source_archive(
     return archive_key, (), True
 
 
+def _load_provider_sources(
+    entry: DatasetEntry,
+    instance_dir: Path,
+    archives: Mapping[str, Path],
+) -> tuple[SourceLoadSpec, ...]:
+    provider_spec = entry.source.sources_provider
+    if provider_spec is None:
+        return ()
+    module_name, _, attr_name = provider_spec.partition(":")
+    module = importlib.import_module(module_name)
+    provider = getattr(module, attr_name)
+    return tuple(provider(instance_dir, archives, entry))
+
+
 def collect_pipeline_sources(
     instance_dir: Path,
     archives: Mapping[str, Path],
     *,
     registry: DatasetRegistry | None = None,
 ) -> tuple[tuple[SourceLoadSpec, ...], tuple[SkippedDatasetSource, ...]]:
-    """Read and validate every ``sources/*.toml`` file, separating unknown or missing datasets."""
+    """Read and validate every ``sources/*.toml`` file and dataset provider source."""
     reg = registry if registry is not None else discover_datasets()
     sources_dir = instance_dir / "sources"
-    if not sources_dir.is_dir():
-        msg = f"Sources directory not found: {sources_dir}"
-        raise InstanceConfigError(msg)
-
-    toml_files = sorted(sources_dir.glob("*.toml"))
-    if not toml_files:
-        msg = f"No source TOML files found under {sources_dir}"
-        raise InstanceConfigError(msg)
+    toml_files = sorted(sources_dir.glob("*.toml")) if sources_dir.is_dir() else []
 
     specs: list[SourceLoadSpec] = []
     skipped_datasets: list[SkippedDatasetSource] = []
@@ -678,6 +686,10 @@ def collect_pipeline_sources(
                     unlisted_check_exempt=exempt,
                 )
             )
+            continue
+
+        if dataset_entry.source.sources_provider is not None:
+            # This dataset resolves its shared and instance publisher specs via its provider.
             continue
 
         load_section = raw.get("load")
@@ -745,6 +757,26 @@ def collect_pipeline_sources(
                 skipped=skipped,
             )
         )
+
+    for dataset_entry in reg.entries:
+        if dataset_entry.source.sources_provider is None:
+            continue
+        for provider_spec in _load_provider_sources(dataset_entry, instance_dir, archives):
+            if provider_spec.order in seen_source_orders:
+                msg = (
+                    f"{provider_spec.toml_path}: duplicate load.order {provider_spec.order} "
+                    f"(already used by {seen_source_orders[provider_spec.order].name})"
+                )
+                raise InstanceConfigError(msg)
+            seen_source_orders[provider_spec.order] = provider_spec.toml_path
+            specs.append(provider_spec)
+
+    if not specs and not skipped_datasets:
+        if not sources_dir.is_dir():
+            msg = f"Sources directory not found: {sources_dir}"
+            raise InstanceConfigError(msg)
+        msg = f"No source TOML files found under {sources_dir}"
+        raise InstanceConfigError(msg)
 
     specs.sort(key=lambda spec: spec.order)
     return tuple(specs), tuple(skipped_datasets)

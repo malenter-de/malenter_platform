@@ -39,6 +39,17 @@ keep_issue() {
 }
 
 sources=("$sources_root"/*/sources/*.toml)
+if [ -n "${WATCH_CATALOGUE_ROOT:-}" ]; then
+  sources+=(
+    "$WATCH_CATALOGUE_ROOT"/country/publishers/*.toml
+    "$WATCH_CATALOGUE_ROOT"/states/*/publishers/*.toml
+  )
+elif [ -z "${WATCH_SOURCES_ROOT:-}" ]; then
+  sources+=(
+    packages/*/src/*/data/catalogue/country/publishers/*.toml
+    packages/*/src/*/data/catalogue/states/*/publishers/*.toml
+  )
+fi
 if [ "${#sources[@]}" -eq 0 ]; then
   echo "::error::no source declarations found under $sources_root/*/sources/*.toml" >&2
   exit 1
@@ -70,9 +81,14 @@ for toml in "${sources[@]}"; do
     continue
   fi
 
-  name=${toml#"$sources_root"/}
-  name=${name%.toml}
-  title="Source changed: ${name/\/sources\//\/}"
+  if [[ "$toml" == "$sources_root"/* ]]; then
+    name=${toml#"$sources_root"/}
+    name=${name%.toml}
+    title="Source changed: ${name/\/sources\//\/}"
+  else
+    name=$(basename "$toml" .toml)
+    title="Source changed: catalogue/$name"
+  fi
   {
     cat "$report"
     echo
