@@ -2393,72 +2393,77 @@ def find_web_portal_import_violations(root: Path = PROJECT_ROOT) -> list[str]:
             rf"""\b(?:import|pathToFileURL)\s*\([^)\n]*["'`]([^"'`]*(?:^|/)(?:{alt})(?:/[^"'`]*)?)["'`]"""
         )
 
-        for file_path in sorted(pkg_dir.rglob("*")):
-            if not file_path.is_file() or file_path.suffix not in _WEB_IMPORT_CODE_SUFFIXES:
-                continue
-            rel_pkg = file_path.relative_to(pkg_dir)
-            if any(part in _WEB_IMPORT_SKIP_DIRS for part in rel_pkg.parts):
-                continue
-            if (
-                len(rel_pkg.parts) >= 2
-                and rel_pkg.parts[0] == "tests"
-                and rel_pkg.parts[1].startswith("fixture")
-            ):
-                continue
-            rel_path = file_path.relative_to(root).as_posix()
-            in_tests = rel_pkg.parts[0] == "tests"
-            try:
-                text = _strip_js_comments_preserving_lines(file_path.read_text(encoding="utf-8"))
-            except UnicodeDecodeError:
-                continue
-
-            specs = _iter_web_import_specs(text)
-            found = set(specs)
-            rule_hint = (
-                "web/_shared must not import from any portal"
-                if is_shared_pkg
-                else f"web/{owner} must import only from itself or web/_shared"
+        for dirpath, dirnames, filenames in pkg_dir.walk():
+            rel_dir = dirpath.relative_to(pkg_dir)
+            in_tests_root = len(rel_dir.parts) == 1 and rel_dir.parts[0] == "tests"
+            dirnames[:] = sorted(
+                d
+                for d in dirnames
+                if d not in _WEB_IMPORT_SKIP_DIRS
+                and not (in_tests_root and d.startswith("fixture"))
             )
+            for filename in sorted(filenames):
+                file_path = dirpath / filename
+                if file_path.suffix not in _WEB_IMPORT_CODE_SUFFIXES:
+                    continue
+                rel_pkg = file_path.relative_to(pkg_dir)
+                rel_path = file_path.relative_to(root).as_posix()
+                in_tests = rel_pkg.parts[0] == "tests"
+                try:
+                    raw_text = file_path.read_text(encoding="utf-8")
+                except UnicodeDecodeError:
+                    continue
+                if not any(name in raw_text for name in forbidden_names):
+                    continue
+                text = _strip_js_comments_preserving_lines(raw_text)
 
-            if is_shared_pkg or not in_tests:
-                for path_match in forbidden_rel_str_re.finditer(text):
-                    hit = (text.count("\n", 0, path_match.start()) + 1, path_match.group(1))
-                    if hit not in found:
-                        violations.append(
-                            f"{rel_path}:{hit[0]}: forbidden cross-portal path {hit[1]!r}; {rule_hint}"
-                        )
-            else:
-                for dyn_match in forbidden_dyn_url_re.finditer(text):
-                    lineno = text.count("\n", 0, dyn_match.start()) + 1
-                    spec = dyn_match.group(1)
-                    if (lineno, spec) not in found:
-                        violations.append(
-                            f"{rel_path}:{lineno}: forbidden cross-portal import {spec!r}; {rule_hint}"
-                        )
+                specs = _iter_web_import_specs(text)
+                found = set(specs)
+                rule_hint = (
+                    "web/_shared must not import from any portal"
+                    if is_shared_pkg
+                    else f"web/{owner} must import only from itself or web/_shared"
+                )
 
-            for lineno, spec in specs:
-                if forbidden_pkg_re.match(spec):
-                    violations.append(
-                        f"{rel_path}:{lineno}: forbidden portal package import {spec!r}; {rule_hint}"
-                    )
-                    continue
-                if not spec.startswith("."):
-                    continue
-                probe = spec.split("*", 1)[0] or spec
-                resolved = (file_path.parent / probe).resolve()
-                if resolved == pkg_root or pkg_root in resolved.parents:
-                    continue
-                if not is_shared_pkg and (
-                    resolved == shared_root or shared_root in resolved.parents
-                ):
-                    continue
-                for other_name in forbidden_names:
-                    other_root = portal_roots[other_name]
-                    if resolved == other_root or other_root in resolved.parents:
+                if is_shared_pkg or not in_tests:
+                    for path_match in forbidden_rel_str_re.finditer(text):
+                        hit = (text.count("\n", 0, path_match.start()) + 1, path_match.group(1))
+                        if hit not in found:
+                            violations.append(
+                                f"{rel_path}:{hit[0]}: forbidden cross-portal path {hit[1]!r}; {rule_hint}"
+                            )
+                else:
+                    for dyn_match in forbidden_dyn_url_re.finditer(text):
+                        lineno = text.count("\n", 0, dyn_match.start()) + 1
+                        spec = dyn_match.group(1)
+                        if (lineno, spec) not in found:
+                            violations.append(
+                                f"{rel_path}:{lineno}: forbidden cross-portal import {spec!r}; {rule_hint}"
+                            )
+
+                for lineno, spec in specs:
+                    if forbidden_pkg_re.match(spec):
                         violations.append(
-                            f"{rel_path}:{lineno}: forbidden import {spec!r} into web/{other_name}/; {rule_hint}"
+                            f"{rel_path}:{lineno}: forbidden portal package import {spec!r}; {rule_hint}"
                         )
-                        break
+                        continue
+                    if not spec.startswith("."):
+                        continue
+                    probe = spec.split("*", 1)[0] or spec
+                    resolved = (file_path.parent / probe).resolve()
+                    if resolved == pkg_root or pkg_root in resolved.parents:
+                        continue
+                    if not is_shared_pkg and (
+                        resolved == shared_root or shared_root in resolved.parents
+                    ):
+                        continue
+                    for other_name in forbidden_names:
+                        other_root = portal_roots[other_name]
+                        if resolved == other_root or other_root in resolved.parents:
+                            violations.append(
+                                f"{rel_path}:{lineno}: forbidden import {spec!r} into web/{other_name}/; {rule_hint}"
+                            )
+                            break
 
     _scan_package(_WEB_SHARED_DIR_NAME, web_dir / _WEB_SHARED_DIR_NAME)
     for portal in portals:

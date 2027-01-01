@@ -14,7 +14,7 @@ import { patience } from "./timeout.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const sharedRoot = path.resolve(__dirname, "..");
-const defaultAnnounceDir = path.join(sharedRoot, ".cache/chrome-announce");
+const defaultAnnounceDir = path.join(sharedRoot, ".astro/chrome-announce");
 
 export const MIME_TYPES = {
 	".html": "text/html; charset=utf-8",
