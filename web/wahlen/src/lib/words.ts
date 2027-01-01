@@ -157,6 +157,28 @@ const VALID_LOCALES = new Set(["de", "en"]);
 const VALID_ARTICLES = new Set<GermanArticle>(["der", "die", "das"]);
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+const RESERVED_DE_KIND_SLUGS = new Set([
+	"bundestag",
+	"europa",
+	"landtag",
+	"kreistag",
+	"buergermeister",
+	"landrat",
+	"volksentscheid",
+	"buergerentscheid",
+]);
+
+const RESERVED_EN_KIND_SLUGS = new Set([
+	"federal",
+	"european",
+	"state",
+	"district-council",
+	"mayor",
+	"district-administrator",
+	"state-referendum",
+	"municipal-referendum",
+]);
+
 const RESERVED_DE_SLUGS = new Set([
 	"wahlen",
 	"wahl",
@@ -170,6 +192,8 @@ const RESERVED_DE_SLUGS = new Set([
 	"glossar",
 	"ki-fragen",
 	"en",
+	"de",
+	"404",
 ]);
 
 const RESERVED_EN_SLUGS = new Set([
@@ -184,10 +208,45 @@ const RESERVED_EN_SLUGS = new Set([
 	"method",
 	"glossary",
 	"ask-ai",
+	"de",
+	"en",
+	"404",
 ]);
 
-const RESERVED_BRIEF_DE_PARTS = new Set(["kompakt", "orte", "wahlbeteiligung", "begriffe", "luecken"]);
-const RESERVED_BRIEF_EN_PARTS = new Set(["brief", "places", "turnout", "terms", "gaps"]);
+const RESERVED_BRIEF_DE_PARTS = new Set([
+	"kompakt",
+	"orte",
+	"wahlbeteiligung",
+	"begriffe",
+	"luecken",
+	...RESERVED_DE_KIND_SLUGS,
+]);
+const RESERVED_BRIEF_EN_PARTS = new Set(["brief", "places", "turnout", "terms", "gaps", ...RESERVED_EN_KIND_SLUGS]);
+
+// Every fixed glossary anchor id from glossary-de.ts / glossary-en.ts (except the council entry itself).
+const RESERVED_GLOSSARY_IDS = new Set([
+	"wahlberechtigte",
+	"wahlbeteiligung",
+	"erststimme",
+	"zweitstimme",
+	"wahlbezirk",
+	"briefwahl",
+	"briefwahlbezirk",
+	"wahlschein",
+	"urnenergebnis",
+	"zaehlgrundlage",
+	"gueltige-stimmen",
+	"prozentpunkte",
+	"uebrige",
+	"vergleichswert",
+	"bruch-zeitreihe",
+	"stichwahl",
+	"waehlergruppe",
+	"direktmandat",
+	"buergerentscheid",
+	"volksentscheid",
+	"quorum",
+]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -319,9 +378,9 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 		);
 		const singularDe = requireNonEmptyString(muniTables.de, "singular", "words.municipality.de.singular", sourceLabel);
 		const slugDe = requireSlug(muniTables.de, "slug", "words.municipality.de.slug", sourceLabel);
-		if (RESERVED_BRIEF_DE_PARTS.has(slugDe)) {
+		if (RESERVED_DE_SLUGS.has(slugDe) || RESERVED_BRIEF_DE_PARTS.has(slugDe)) {
 			throw new Error(
-				`${sourceLabel}: [words] entry "words.municipality.de.slug" (${JSON.stringify(slugDe)}) collides with a fixed brief file name.`,
+				`${sourceLabel}: [words] entry "words.municipality.de.slug" (${JSON.stringify(slugDe)}) collides with a fixed election kind, route, or brief file name.`,
 			);
 		}
 		deMuni = {
@@ -360,9 +419,9 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 		);
 		const singularDe = requireNonEmptyString(councilTables.de, "singular", "words.council.de.singular", sourceLabel);
 		const slugDe = requireSlug(councilTables.de, "slug", "words.council.de.slug", sourceLabel);
-		if (RESERVED_DE_SLUGS.has(slugDe) || RESERVED_BRIEF_DE_PARTS.has(slugDe)) {
+		if (RESERVED_DE_SLUGS.has(slugDe) || RESERVED_BRIEF_DE_PARTS.has(slugDe) || RESERVED_GLOSSARY_IDS.has(slugDe)) {
 			throw new Error(
-				`${sourceLabel}: [words] entry "words.council.de.slug" (${JSON.stringify(slugDe)}) collides with a fixed route.`,
+				`${sourceLabel}: [words] entry "words.council.de.slug" (${JSON.stringify(slugDe)}) collides with a fixed route, election kind, brief file name, or glossary anchor.`,
 			);
 		}
 		deCouncil = {
@@ -386,9 +445,10 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 			optionalNonEmptyString(councilTables.en, "short_plural", "words.council.en.short_plural", sourceLabel) ??
 			pluralEn;
 		const slugEn = requireSlug(councilTables.en, "slug", "words.council.en.slug", sourceLabel);
-		if (RESERVED_EN_SLUGS.has(slugEn) || RESERVED_BRIEF_EN_PARTS.has(slugEn)) {
+		const enReferendumSlug = `${deriveAsciiSlug(enMuni.adjective)}-referendum`;
+		if (RESERVED_EN_SLUGS.has(slugEn) || RESERVED_BRIEF_EN_PARTS.has(slugEn) || slugEn === enReferendumSlug) {
 			throw new Error(
-				`${sourceLabel}: [words] entry "words.council.en.slug" (${JSON.stringify(slugEn)}) collides with a fixed route.`,
+				`${sourceLabel}: [words] entry "words.council.en.slug" (${JSON.stringify(slugEn)}) collides with a fixed route, election kind, or brief file name.`,
 			);
 		}
 		const explicitBriefSlugEn = optionalSlug(
@@ -403,12 +463,13 @@ export function parseWordsConfig(rawWords: unknown, sourceLabel = "instance.toml
 			(shortDerived &&
 			SLUG_RE.test(shortDerived) &&
 			shortDerived !== slugEn &&
+			shortDerived !== enReferendumSlug &&
 			!RESERVED_BRIEF_EN_PARTS.has(shortDerived)
 				? shortDerived
 				: `${slugEn}-seats`);
-		if (briefSlugEn === slugEn || RESERVED_BRIEF_EN_PARTS.has(briefSlugEn)) {
+		if (briefSlugEn === slugEn || briefSlugEn === enReferendumSlug || RESERVED_BRIEF_EN_PARTS.has(briefSlugEn)) {
 			throw new Error(
-				`${sourceLabel}: [words] entry "words.council.en.brief_slug" (${JSON.stringify(briefSlugEn)}) collides with another brief file name.`,
+				`${sourceLabel}: [words] entry "words.council.en.brief_slug" (${JSON.stringify(briefSlugEn)}) collides with another brief file name or election kind.`,
 			);
 		}
 		enCouncil = {
