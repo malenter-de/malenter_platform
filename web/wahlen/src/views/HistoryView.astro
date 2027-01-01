@@ -11,96 +11,43 @@ import TermText from "../components/TermText.astro";
 import TrendTableFold from "../components/TrendTableFold.astro";
 import YearsPicture from "../components/YearsPicture.svelte";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, ElectionKind, History, PartySeries } from "../lib/api/client.ts";
-import type { MarkerShape } from "../lib/chart-types.ts";
-import { formatGapPeriod } from "../lib/format.ts";
-import {
-	distinctSeriesContests,
-	electionsPath,
-	historyPath,
-	homePath,
-	publishedElectionKinds,
-	turnoutPath,
-} from "../lib/pages.ts";
-import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import { gapMissingLabel } from "../lib/view-models.ts";
-import { buildHistoryYearsModel } from "../lib/years-picture-models.ts";
+import type { HistoryPageModel } from "../lib/history-view-models.ts";
+import { electionsPath, turnoutPath } from "../lib/pages.ts";
+import { annotateTextWithTerms } from "../lib/terms.ts";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	history: History;
-	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
-	activeContest?: PartySeries["contest"];
-	defaultHistoryKind?: ElectionKind | null;
-	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+	model: HistoryPageModel;
 }
 
-const { locale, catalogue, history, detailsBySlug, activeContest, defaultHistoryKind, releasePartyMarkers } =
-	Astro.props;
+const { locale, model } = Astro.props;
+const {
+	kind,
+	heading,
+	trailItems,
+	kindLinks,
+	yearsModel,
+	resolvedContestLabel,
+	otherContests,
+	gaps,
+	sourceModel,
+	releaseLicence,
+	showInteractiveControls,
+	termTracker,
+} = model;
 const t = copy[locale];
 const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
-const termTracker = createPageTermTracker(locale, `history-${history.kind}`);
-
-const availableKinds = publishedElectionKinds(catalogue);
-const availableContests = distinctSeriesContests(history.series);
-const resolvedContest =
-	activeContest && availableContests.includes(activeContest) ? activeContest : (availableContests[0] ?? "single");
-const isLeadingContest = availableContests.length === 0 || resolvedContest === availableContests[0];
-
-const yearsModel = buildHistoryYearsModel({
-	history,
-	activeContest: resolvedContest,
-	isLeadingContest,
-	mode: "history",
-	releasePartyMarkers,
-	catalogue,
-	detailsBySlug,
-	locale,
-	termTracker,
-});
-
-const capitalizeFirst = (s: string): string => (s.length > 0 ? `${s.slice(0, 1).toUpperCase()}${s.slice(1)}` : s);
-
-const heading =
-	yearsModel.firstYear && yearsModel.slots.length >= 2
-		? fill(tr.historyHeadingPluralSince, {
-				kindsPlural: capitalizeFirst(t.kindsPlural[history.kind]),
-				year: yearsModel.firstYear,
-			})
-		: fill(t.history.heading, { kind: t.kinds[history.kind], municipality: catalogue.area.name });
-
-const trailItems = [
-	{ label: t.nav.home, href: homePath(locale) },
-	{ label: t.nav.history, href: historyPath(locale, defaultHistoryKind ?? availableKinds[0] ?? history.kind) },
-	{ label: t.kinds[history.kind], href: historyPath(locale, history.kind) },
-];
-
-const otherContests = availableContests
-	.map((contest, idx) => ({ contest, idx }))
-	.filter((item) => item.contest !== resolvedContest);
 
 const showLedSentence = Boolean(!yearsModel.isSingleElection && yearsModel.findingsLed);
 const fallbackLeadSegments =
 	!showLedSentence && !yearsModel.isSingleElection ? annotateTextWithTerms(t.history.lead, termTracker) : undefined;
-
-const gaps = history.gaps.map((g) => ({
-	missingLabel: gapMissingLabel(g.kind, g.missing, locale),
-	period: formatGapPeriod(g.from, g.to, locale),
-	note: g.note[locale],
-}));
-
-const showInteractiveControls =
-	(!yearsModel.isSingleElection && yearsModel.series.length > 0) ||
-	availableKinds.length > 0 ||
-	otherContests.length > 0;
 ---
 
-<section class="section" data-history-view={history.kind}>
+<section class="section" data-history-view={kind}>
 	<div class="wrap section-stack">
 		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
 
@@ -119,16 +66,11 @@ const showInteractiveControls =
 			)}
 		</div>
 
-		{availableKinds.length > 0 && (
+		{kindLinks.length > 0 && (
 			<nav class="kind-switch" aria-label={t.history.kindsNavLabel} data-history-kind-switch>
-				{availableKinds.map((kind) => (
-					<a
-						class="switch-pill"
-						href={historyPath(locale, kind)}
-						aria-current={kind === history.kind ? "page" : undefined}
-						data-keep-party
-					>
-						{t.kindsShort[kind]}
+				{kindLinks.map((item) => (
+					<a class="switch-pill" href={item.href} aria-current={item.current ? "page" : undefined} data-keep-party>
+						{item.label}
 					</a>
 				))}
 				<a class="switch-pill" href={turnoutPath(locale)} data-keep-party>
@@ -143,20 +85,13 @@ const showInteractiveControls =
 			{otherContests.length > 0 && (
 				<p class="yp-contest-line" data-history-contest-switch>
 					<TermText
-						segments={annotateTextWithTerms(
-							fill(tr.contestShowing, { contest: t.contests[resolvedContest] ?? resolvedContest }),
-							termTracker,
-						)}
+						segments={annotateTextWithTerms(fill(tr.contestShowing, { contest: resolvedContestLabel }), termTracker)}
 					/>{" "}
 					{otherContests.map((item, cIdx) => (
 						<>
 							{cIdx > 0 && " · "}
-							<a
-								class="inline-link"
-								href={historyPath(locale, history.kind, item.contest, item.idx === 0)}
-								data-keep-party
-							>
-								{fill(tr.contestSwitchTo, { contest: t.contests[item.contest] ?? item.contest })}
+							<a class="inline-link" href={item.href} data-keep-party>
+								{item.label}
 							</a>
 						</>
 					))}
@@ -203,9 +138,7 @@ const showInteractiveControls =
 			</details>
 		)}
 
-		{history.sources.length > 0 && (
-			<SourceNotice sources={history.sources} releaseLicence={catalogue.release.licence} locale={locale} />
-		)}
+		{sourceModel && <SourceNotice sourceModel={sourceModel} releaseLicence={releaseLicence} locale={locale} />}
 	</div>
 </section>
 

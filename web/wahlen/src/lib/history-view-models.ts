@@ -6,15 +6,35 @@
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import { copy } from "../copy/index.ts";
-import type { Basis, Catalogue, ElectionDetail, ElectionKind, TurnoutHistory, TurnoutSeries } from "./api/client.ts";
+import type {
+	Basis,
+	Catalogue,
+	ElectionDetail,
+	ElectionKind,
+	History,
+	PartySeries,
+	TurnoutHistory,
+	TurnoutSeries,
+} from "./api/client.ts";
 import type { MarkerShape } from "./chart-types.ts";
 import { csvDataHref, serializeCsv } from "./csv.ts";
 import { hasSummedValidVotes } from "./election-notes.ts";
-import { formatCount, formatIsoDate, formatPercent, isoYear } from "./format.ts";
-import { electionPath, isReferendumKind } from "./pages.ts";
+import { formatCount, formatGapPeriod, formatIsoDate, formatPercent, isoYear } from "./format.ts";
+import {
+	distinctSeriesContests,
+	electionPath,
+	historyPath,
+	homePath,
+	isReferendumKind,
+	publishedElectionKinds,
+	turnoutPath,
+} from "./pages.ts";
 import { TURNOUT_KIND_COLOUR_CLASS } from "./party-colours.ts";
-import type { PageTermTracker } from "./terms.ts";
+import { buildSourceNoticeModel, type SourceNoticeModel } from "./source-models.ts";
+import { createPageTermTracker, type PageTermTracker } from "./terms.ts";
 import { trendMarkerShapeAt } from "./trend-marker-shapes.ts";
+import { gapMissingLabel } from "./view-models.ts";
+import { buildHistoryYearsModel } from "./years-picture-models.ts";
 import { buildTurnoutYearsModel, extractReferenceTurnout } from "./years-picture-turnout.ts";
 import type { YearsPictureModel } from "./years-picture-types.ts";
 
@@ -437,5 +457,177 @@ export function buildHomeTurnoutSummary(turnoutHistory: TurnoutHistory, locale: 
 		rows,
 		ballotBoxLines,
 		omittedNotes,
+	};
+}
+
+export interface HistoryKindLink {
+	readonly href: string;
+	readonly label: string;
+	readonly current: boolean;
+}
+
+export interface HistoryContestLink {
+	readonly href: string;
+	readonly label: string;
+}
+
+export interface HistoryGapItem {
+	readonly missingLabel: string;
+	readonly period: string;
+	readonly note: string;
+}
+
+export interface HistoryTrailItem {
+	label: string;
+	href: string;
+}
+
+export interface HistoryPageModel {
+	readonly kind: string;
+	readonly heading: string;
+	readonly trailItems: HistoryTrailItem[];
+	readonly kindLinks: readonly HistoryKindLink[];
+	readonly yearsModel: YearsPictureModel;
+	readonly resolvedContestLabel: string;
+	readonly otherContests: readonly HistoryContestLink[];
+	readonly gaps: readonly HistoryGapItem[];
+	readonly sourceModel: SourceNoticeModel | null;
+	readonly releaseLicence: string;
+	readonly showInteractiveControls: boolean;
+	readonly termTracker: PageTermTracker;
+}
+
+export function buildHistoryPageModel(options: {
+	readonly locale: Locale;
+	readonly catalogue: Catalogue;
+	readonly history: History;
+	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
+	readonly activeContest?: PartySeries["contest"];
+	readonly defaultHistoryKind?: ElectionKind | null;
+	readonly releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+}): HistoryPageModel {
+	const { locale, catalogue, history, detailsBySlug, activeContest, defaultHistoryKind, releasePartyMarkers } = options;
+	const t = copy[locale];
+	const tr = t.findings.trends;
+	const termTracker = createPageTermTracker(locale, `history-${history.kind}`);
+
+	const availableKinds = publishedElectionKinds(catalogue);
+	const availableContests = distinctSeriesContests(history.series);
+	const resolvedContest =
+		activeContest && availableContests.includes(activeContest) ? activeContest : (availableContests[0] ?? "single");
+	const isLeadingContest = availableContests.length === 0 || resolvedContest === availableContests[0];
+
+	const yearsModel = buildHistoryYearsModel({
+		history,
+		activeContest: resolvedContest,
+		isLeadingContest,
+		mode: "history",
+		releasePartyMarkers,
+		catalogue,
+		detailsBySlug,
+		locale,
+		termTracker,
+	});
+
+	const capitalizeFirst = (s: string): string => (s.length > 0 ? `${s.slice(0, 1).toUpperCase()}${s.slice(1)}` : s);
+
+	const heading =
+		yearsModel.firstYear && yearsModel.slots.length >= 2
+			? fill(tr.historyHeadingPluralSince, {
+					kindsPlural: capitalizeFirst(t.kindsPlural[history.kind]),
+					year: yearsModel.firstYear,
+				})
+			: fill(t.history.heading, { kind: t.kinds[history.kind], municipality: catalogue.area.name });
+
+	const trailItems: HistoryTrailItem[] = [
+		{ label: t.nav.home, href: homePath(locale) },
+		{ label: t.nav.history, href: historyPath(locale, defaultHistoryKind ?? availableKinds[0] ?? history.kind) },
+		{ label: t.kinds[history.kind], href: historyPath(locale, history.kind) },
+	];
+
+	const kindLinks: HistoryKindLink[] = availableKinds.map((kind) => ({
+		href: historyPath(locale, kind),
+		label: t.kindsShort[kind],
+		current: kind === history.kind,
+	}));
+
+	const otherContests: HistoryContestLink[] = availableContests
+		.map((contest, idx) => ({ contest, idx }))
+		.filter((item) => item.contest !== resolvedContest)
+		.map((item) => ({
+			href: historyPath(locale, history.kind, item.contest, item.idx === 0),
+			label: fill(tr.contestSwitchTo, { contest: t.contests[item.contest] ?? item.contest }),
+		}));
+
+	const gaps: HistoryGapItem[] = history.gaps.map((g) => ({
+		missingLabel: gapMissingLabel(g.kind, g.missing, locale),
+		period: formatGapPeriod(g.from, g.to, locale),
+		note: g.note[locale],
+	}));
+
+	const showInteractiveControls =
+		(!yearsModel.isSingleElection && yearsModel.series.length > 0) ||
+		availableKinds.length > 0 ||
+		otherContests.length > 0;
+
+	return {
+		kind: history.kind,
+		heading,
+		trailItems,
+		kindLinks,
+		yearsModel,
+		resolvedContestLabel: t.contests[resolvedContest] ?? resolvedContest,
+		otherContests,
+		gaps,
+		sourceModel: history.sources.length > 0 ? buildSourceNoticeModel(history.sources, locale) : null,
+		releaseLicence: catalogue.release.licence,
+		showInteractiveControls,
+		termTracker,
+	};
+}
+
+export interface TurnoutPageModel {
+	readonly view: TurnoutViewModel;
+	readonly heading: string;
+	readonly trailItems: HistoryTrailItem[];
+	readonly kindLinks: readonly HistoryKindLink[];
+	readonly sourceModel: SourceNoticeModel | null;
+	readonly releaseLicence: string;
+	readonly termTracker: PageTermTracker;
+}
+
+export function buildTurnoutPageModel(options: {
+	readonly locale: Locale;
+	readonly catalogue: Catalogue;
+	readonly turnoutHistory: TurnoutHistory;
+	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
+	readonly defaultHistoryKind?: ElectionKind | null;
+}): TurnoutPageModel {
+	const { locale, catalogue, turnoutHistory, detailsBySlug, defaultHistoryKind } = options;
+	const t = copy[locale];
+	const termTracker = createPageTermTracker(locale, "turnout");
+	const view = buildTurnoutViewModel(turnoutHistory, catalogue, locale, detailsBySlug, termTracker);
+	const publishedKinds = publishedElectionKinds(catalogue);
+	const heading = fill(t.turnout.heading, { municipality: catalogue.area.name });
+	const trailHistoryKind = defaultHistoryKind ?? publishedKinds[0];
+	const trailItems: HistoryTrailItem[] = [
+		{ label: t.nav.home, href: homePath(locale) },
+		...(trailHistoryKind ? [{ label: t.nav.history, href: historyPath(locale, trailHistoryKind) }] : []),
+		{ label: t.turnout.navLabel, href: turnoutPath(locale) },
+	];
+	const kindLinks: HistoryKindLink[] = publishedKinds.map((kind) => ({
+		href: historyPath(locale, kind),
+		label: t.kindsShort[kind],
+		current: false,
+	}));
+
+	return {
+		view,
+		heading,
+		trailItems,
+		kindLinks,
+		sourceModel: turnoutHistory.sources.length > 0 ? buildSourceNoticeModel(turnoutHistory.sources, locale) : null,
+		releaseLicence: catalogue.release.licence,
+		termTracker,
 	};
 }

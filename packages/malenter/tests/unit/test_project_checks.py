@@ -3666,6 +3666,106 @@ def test_component_imports_stage_does_not_mask_imports_after_regex_literal(
     regex_mask.unlink()
 
 
+def test_component_imports_stage_refuses_wahlen_contract_type_imports(tmp_path: Path) -> None:
+    """web/wahlen components, views and layouts must import view models, never src/lib/api/*."""
+    mod = _load_project_checks()
+    comp_dir = tmp_path / "web/wahlen/src/components/home"
+    views_dir = tmp_path / "web/wahlen/src/views"
+    layouts_dir = tmp_path / "web/wahlen/src/layouts"
+    lib_dir = tmp_path / "web/wahlen/src/lib"
+    api_dir = lib_dir / "api"
+    for d in (comp_dir, views_dir, layouts_dir, api_dir):
+        d.mkdir(parents=True)
+
+    # Clean view-model imports pass across components, views, layouts and lib.
+    (lib_dir / "home-view-models.ts").write_text(
+        'import type { Catalogue } from "./api/client.ts";\n'
+        "export interface HomePageModel { readonly title: string; }\n"
+        "export function buildHome(c: Catalogue): HomePageModel { return { title: c.area.name }; }\n",
+        encoding="utf-8",
+    )
+    (comp_dir / "CleanCard.astro").write_text(
+        '---\nimport type { HomePageModel } from "../../lib/home-view-models.ts";\n---\n',
+        encoding="utf-8",
+    )
+    (views_dir / "CleanView.astro").write_text(
+        '---\nimport type { HomePageModel } from "../lib/home-view-models.ts";\n---\n',
+        encoding="utf-8",
+    )
+    (layouts_dir / "Layout.astro").write_text(
+        '---\nimport { homePath } from "../lib/pages.ts";\n---\n',
+        encoding="utf-8",
+    )
+    assert mod.find_component_import_violations(tmp_path, allowed_exceptions={}) == []
+
+    # Direct contract imports fail in components, views and layouts.
+    bad_cases = [
+        (
+            comp_dir / "BadComp.svelte",
+            '<script lang="ts">\nimport type { Seats } from "../../lib/api/client.ts";\n</script>\n',
+            "../../lib/api/client.ts",
+        ),
+        (
+            views_dir / "BadView.astro",
+            '---\nimport type { Catalogue } from "../lib/api/client.ts";\n---\n',
+            "../lib/api/client.ts",
+        ),
+        (
+            views_dir / "BadSchema.astro",
+            '---\nimport type { components } from "../lib/api/schema.d.ts";\n---\n',
+            "../lib/api/schema.d.ts",
+        ),
+        (
+            layouts_dir / "BadLayout.astro",
+            '---\nimport type { Release } from "../lib/api/client";\n---\n',
+            "../lib/api/client",
+        ),
+        (
+            comp_dir / "BadDynamic.ts",
+            'export async function load() { return import("../../lib/api/client.ts"); }\n',
+            "../../lib/api/client.ts",
+        ),
+        (
+            views_dir / "BadJsDoc.js",
+            '/** @typedef {import("../lib/api/schema.d.ts").components} C */\nexport const x = 1;\n',
+            "../lib/api/schema.d.ts",
+        ),
+    ]
+    for bad_path, content, expected in bad_cases:
+        bad_path.write_text(content, encoding="utf-8")
+        try:
+            violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+            assert any(bad_path.name in v and expected in v for v in violations), (
+                f"expected wahlen Component Imports violation for {bad_path.name}, got {violations}"
+            )
+        finally:
+            bad_path.unlink()
+
+    # Re-exporting generated contract types from src/lib/* also fails.
+    reexport_file = lib_dir / "bad-reexport.ts"
+    reexport_file.write_text(
+        'export type { ElectionDetail } from "./api/client.ts";\n',
+        encoding="utf-8",
+    )
+    try:
+        violations = mod.find_component_import_violations(tmp_path, allowed_exceptions={})
+        assert any("bad-reexport.ts" in v and "./api/client.ts" in v for v in violations), (
+            violations
+        )
+    finally:
+        reexport_file.unlink()
+
+    # STAGE_INPUTS tracks all wahlen consumer directories and lib.
+    stage_inputs = set(mod.STAGE_INPUTS["Component Imports"])
+    for expected_glob in (
+        "web/wahlen/src/components/**",
+        "web/wahlen/src/views/**",
+        "web/wahlen/src/layouts/**",
+        "web/wahlen/src/lib/**",
+    ):
+        assert expected_glob in stage_inputs
+
+
 def test_holdings_overviews_stage_passes_on_repository() -> None:
     """bt-overviews 'It stays that way' gate stage is registered and passes on the repo."""
     mod = _load_project_checks()

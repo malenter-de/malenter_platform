@@ -6,21 +6,14 @@
 
 import type { Locale } from "web-shared/locales";
 import { copy } from "../copy/index.ts";
-import type { History, Party, Seats } from "../lib/api/client.ts";
-import type { MarkerShape } from "../lib/chart-types.ts";
-import { formatSeatGroupWords, resolveSeatGroupMarkers } from "../lib/council-models.ts";
-import { computeSeatStripLayouts } from "../lib/hemicycle-geometry.ts";
-import { indexParties, resolvePartyColourClass } from "../lib/party-colours.ts";
+import type { SeatsSummaryModel } from "../lib/seats-models.ts";
 import type { TermTextSegment } from "../lib/terms.ts";
 import PartyShapeMark from "./PartyShapeMark.svelte";
 import TermText from "./TermText.svelte";
 
 interface Props {
-	seats: Seats;
-	parties: readonly Party[];
+	model: SeatsSummaryModel;
 	locale: Locale;
-	municipalHistory?: History;
-	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
 	heading: string;
 	summaryLine: string;
 	municipalNote?: string | null;
@@ -37,11 +30,8 @@ interface Props {
 }
 
 const {
-	seats,
-	parties,
+	model,
 	locale,
-	municipalHistory,
-	releasePartyMarkers,
 	heading,
 	summaryLine,
 	municipalNote = null,
@@ -58,46 +48,6 @@ const {
 }: Props = $props();
 
 const te = $derived(copy[locale].election);
-const partyMap = $derived(indexParties(parties));
-const hasDirectSeats = $derived(seats.groups.some((g) => g.direct_seats !== null));
-
-const shapes = $derived(
-	resolveSeatGroupMarkers({
-		groups: seats.groups,
-		partyMap,
-		municipalHistory,
-		releasePartyMarkers,
-		extraCanonicalActive: seats.groups.map((g) => g.party_key ?? `unmapped:${g.name}`),
-	}),
-);
-
-const stripLayout = $derived(
-	computeSeatStripLayouts([
-		{
-			id: "election-seats",
-			total: seats.total,
-			majority: seats.majority,
-			segments: seats.groups.map((g) => ({
-				key: g.party_key ?? `unmapped:${g.name}`,
-				seats: g.seats,
-			})),
-		},
-	])[0],
-);
-
-const groupItems = $derived(
-	seats.groups.map((group, idx) => {
-		const colourClass = resolvePartyColourClass(group.party_key, partyMap);
-		const shape = shapes[idx] ?? "circle";
-		return {
-			group,
-			colourClass,
-			isNeutral: colourClass === "party-neutral",
-			shape,
-			words: formatSeatGroupWords(group, locale),
-		};
-	}),
-);
 </script>
 
 <section class="seats-card arbo-surface" data-seats-summary>
@@ -112,28 +62,28 @@ const groupItems = $derived(
 
 	<div class="seat-bar-wrap" aria-hidden="true">
 		<div class="seat-bar" role="presentation">
-			{#each groupItems as item (item.group.name)}
+			{#each model.groups as item (item.name)}
 				<span
 					class={`seat-segment ${item.colourClass}`}
 					class:is-neutral={item.isNeutral}
 					data-seat-bar-shape={item.shape}
-					style={`flex: ${item.group.seats} 1 0`}
+					style={`flex: ${item.seats} 1 0`}
 				>
 					<span class="seat-seg-icon" aria-hidden="true">
 						<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={10} inverted={true} />
 					</span>
-					<span class="seat-seg-count tnum">{item.group.seats}</span>
+					<span class="seat-seg-count tnum">{item.seats}</span>
 				</span>
 			{/each}
-			{#if stripLayout}
-				<span class="seat-bar-majority" style={`left:${stripLayout.majorityLeftPct}%`}></span>
+			{#if model.majorityLeftPct !== null}
+				<span class="seat-bar-majority" style={`left:${model.majorityLeftPct}%`}></span>
 			{/if}
 		</div>
 	</div>
 
 	<ul class="seats-words-list tnum" data-seats-words>
-		{#each groupItems as item (item.group.name)}
-			<li class="seats-words-item" data-seat-words-group={item.group.name}>
+		{#each model.groups as item (item.name)}
+			<li class="seats-words-item" data-seat-words-group={item.name}>
 				<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={13} />
 				<span lang={dataLang}>{item.words}</span>
 			</li>
@@ -164,21 +114,21 @@ const groupItems = $derived(
 						<tr>
 							<th scope="col" class="col-group">{colGroup}</th>
 							<th scope="col" class="col-num">{colSeats}</th>
-							{#if hasDirectSeats}
+							{#if model.hasDirectSeats}
 								<th scope="col" class="col-num">{colDirectSeats}</th>
 							{/if}
 						</tr>
 					</thead>
 					<tbody>
-						{#each groupItems as item (item.group.name)}
+						{#each model.groups as item (item.name)}
 							<tr>
 								<th scope="row" class="cell-group">
 									<PartyShapeMark shape={item.shape} colourClass={item.colourClass} size={13} />
-									<span lang={dataLang}>{item.group.name}</span>
+									<span lang={dataLang}>{item.name}</span>
 								</th>
-								<td class="cell-num cell-seats">{item.group.seats}</td>
-								{#if hasDirectSeats}
-									<td class="cell-num">{item.group.direct_seats ?? "–"}</td>
+								<td class="cell-num cell-seats">{item.seats}</td>
+								{#if model.hasDirectSeats}
+									<td class="cell-num">{item.directSeatsText}</td>
 								{/if}
 							</tr>
 						{/each}

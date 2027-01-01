@@ -9,30 +9,23 @@ import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import YearsPicture from "../components/YearsPicture.svelte";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, ElectionKind, TurnoutHistory } from "../lib/api/client.ts";
 import { formatCount } from "../lib/format.ts";
-import { buildTurnoutViewModel } from "../lib/history-view-models.ts";
-import { historyPath, homePath, publishedElectionKinds, turnoutPath } from "../lib/pages.ts";
-import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
+import type { TurnoutPageModel } from "../lib/history-view-models.ts";
+import { turnoutPath } from "../lib/pages.ts";
+import { annotateTextWithTerms } from "../lib/terms.ts";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	turnoutHistory: TurnoutHistory;
-	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
-	defaultHistoryKind?: ElectionKind | null;
+	model: TurnoutPageModel;
 }
 
-const { locale, catalogue, turnoutHistory, detailsBySlug, defaultHistoryKind } = Astro.props;
+const { locale, model: pageModel } = Astro.props;
+const { view: model, heading, trailItems, kindLinks, sourceModel, releaseLicence, termTracker } = pageModel;
 const t = copy[locale];
 
-const termTracker = createPageTermTracker(locale, "turnout");
-const model = buildTurnoutViewModel(turnoutHistory, catalogue, locale, detailsBySlug, termTracker);
-const publishedKinds = publishedElectionKinds(catalogue);
-const heading = fill(t.turnout.heading, { municipality: catalogue.area.name });
 const sentenceItems = model.sentenceItems.map((item) => ({
 	findingKey: item.findingKey,
 	segments: annotateTextWithTerms(item.text, termTracker),
@@ -40,12 +33,6 @@ const sentenceItems = model.sentenceItems.map((item) => ({
 const fallbackLeadSegments =
 	sentenceItems.length === 0 ? annotateTextWithTerms(t.turnout.lead, termTracker) : undefined;
 
-const trailHistoryKind = defaultHistoryKind ?? publishedKinds[0];
-const trailItems = [
-	{ label: t.nav.home, href: homePath(locale) },
-	...(trailHistoryKind ? [{ label: t.nav.history, href: historyPath(locale, trailHistoryKind) }] : []),
-	{ label: t.turnout.navLabel, href: turnoutPath(locale) },
-];
 const showControls = Boolean(model.yearsPicture && !model.yearsPicture.isSingleElection);
 ---
 
@@ -72,11 +59,11 @@ const showControls = Boolean(model.yearsPicture && !model.yearsPicture.isSingleE
 			)}
 		</div>
 
-		{publishedKinds.length > 0 && (
+		{kindLinks.length > 0 && (
 			<nav class="kind-switch" aria-label={t.history.kindsNavLabel} data-turnout-kind-switch>
-				{publishedKinds.map((kind) => (
-					<a class="switch-pill" href={historyPath(locale, kind)} data-keep-party>
-						{t.kindsShort[kind]}
+				{kindLinks.map((item) => (
+					<a class="switch-pill" href={item.href} data-keep-party>
+						{item.label}
 					</a>
 				))}
 				<a class="switch-pill" href={turnoutPath(locale)} aria-current="page">
@@ -211,9 +198,7 @@ const showControls = Boolean(model.yearsPicture && !model.yearsPicture.isSingleE
 			</details>
 		)}
 
-		{turnoutHistory.sources.length > 0 && (
-			<SourceNotice sources={turnoutHistory.sources} releaseLicence={catalogue.release.licence} locale={locale} />
-		)}
+		{sourceModel && <SourceNotice sourceModel={sourceModel} releaseLicence={releaseLicence} locale={locale} />}
 	</div>
 </section>
 

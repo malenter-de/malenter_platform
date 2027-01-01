@@ -5,14 +5,7 @@
 // note, withheld turnout reason, and link to all places of this election.
 
 import { copy } from "../../copy/index.ts";
-import type { ElectionKind, PartySeries } from "../../lib/api/client.ts";
-import type { CountingBasisModel } from "../../lib/counting-basis.ts";
-import type { FactTileItem } from "../../lib/fact-tiles.ts";
-import type { SentenceModel } from "../../lib/finding-sentences.ts";
-import { placePath } from "../../lib/pages.ts";
-import type { PartyRowsModel } from "../../lib/party-rows-models.ts";
-import type { PlaceLatestResult } from "../../lib/place-latest-result.ts";
-import type { TermTextSegment } from "../../lib/terms.ts";
+import type { PlaceLatestCardModel } from "../../lib/place-page-models.ts";
 import type { Locale } from "web-shared/locales";
 import CountingBasis from "../CountingBasis.svelte";
 import FactTiles from "../FactTiles.astro";
@@ -22,52 +15,40 @@ import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
-	placeSlug: string;
-	resolvedKind?: ElectionKind;
-	isDefaultActiveKind: boolean;
-	availableContests: readonly PartySeries["contest"][];
-	resolvedContest: PartySeries["contest"];
-	latestResult: PlaceLatestResult | null;
-	hoistedBasisModel: CountingBasisModel | null;
-	factTiles: readonly FactTileItem[];
-	partyRowsModel: PartyRowsModel | null;
-	smallVotesSentence: SentenceModel | null;
-	withheldTurnoutReason?: readonly TermTextSegment[];
+	model: PlaceLatestCardModel;
 }
 
+const { locale, model } = Astro.props;
 const {
-	locale,
-	placeSlug,
-	resolvedKind,
-	isDefaultActiveKind,
-	availableContests,
-	resolvedContest,
-	latestResult,
+	electionSlug,
+	electionTitle,
+	electionHref,
+	contestSwitchItems,
 	hoistedBasisModel,
 	factTiles,
 	partyRowsModel,
 	smallVotesSentence,
 	withheldTurnoutReason,
-} = Astro.props;
+} = model;
 const t = copy[locale];
 const fr = t.findings.rows;
 ---
 
-{latestResult && partyRowsModel ? (
-	<section class="chart-card arbo-surface" data-place-latest-result={latestResult.detail.election.slug}>
+{electionSlug && electionTitle && electionHref && partyRowsModel ? (
+	<section class="chart-card arbo-surface" data-place-latest-result={electionSlug}>
 		<div class="place-res-head">
-			<h2 class="display-md">{latestResult.detail.election.title[locale]}</h2>
-			{availableContests.length > 1 && resolvedKind && (
+			<h2 class="display-md">{electionTitle}</h2>
+			{contestSwitchItems.length > 1 && (
 				<nav class="contest-switch" aria-label={t.place.contestSwitchLabel} data-place-contest-switch>
-					{availableContests.map((contest, idx) => (
+					{contestSwitchItems.map((item) => (
 						<a
 							class="contest-link"
-							href={placePath(locale, placeSlug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
-							aria-current={contest === resolvedContest ? "page" : undefined}
+							href={item.href}
+							aria-current={item.current ? "page" : undefined}
 							data-keep-party
 							data-keep-place
 						>
-							{t.contests[contest] ?? contest}
+							{item.label}
 						</a>
 					))}
 				</nav>
@@ -93,23 +74,17 @@ const fr = t.findings.rows;
 		)}
 
 		<div>
-			<a class="text-link" href={latestResult.electionHref} data-place-all-places-link>
+			<a class="text-link" href={electionHref} data-place-all-places-link>
 				{fr.placeAllPlacesLink}&#x2060;<span aria-hidden="true">›</span>
 			</a>
 		</div>
 	</section>
 ) : (
-	availableContests.length > 1 &&
-	resolvedKind && (
+	contestSwitchItems.length > 1 && (
 		<nav class="contest-switch" aria-label={t.place.contestSwitchLabel} data-place-contest-switch>
-			{availableContests.map((contest, idx) => (
-				<a
-					class="contest-link"
-					href={placePath(locale, placeSlug, resolvedKind, isDefaultActiveKind, contest, idx === 0)}
-					aria-current={contest === resolvedContest ? "page" : undefined}
-					data-keep-party
-				>
-					{t.contests[contest] ?? contest}
+			{contestSwitchItems.map((item) => (
+				<a class="contest-link" href={item.href} aria-current={item.current ? "page" : undefined} data-keep-party>
+					{item.label}
 				</a>
 			))}
 		</nav>

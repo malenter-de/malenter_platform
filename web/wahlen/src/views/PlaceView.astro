@@ -14,265 +14,44 @@ import PlaceLatestCard from "../components/place/PlaceLatestCard.astro";
 import PlaceYearsCard from "../components/place/PlaceYearsCard.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
-import type {
-	Catalogue,
-	ElectionDetail,
-	ElectionKind,
-	PartySeries,
-	PlaceDetail,
-	PlaceList,
-	Source,
-} from "../lib/api/client.ts";
-import type { MarkerShape } from "../lib/chart-types.ts";
-import { buildHoistedContestBasis } from "../lib/counting-basis.ts";
-import { buildFactTiles } from "../lib/fact-tiles.ts";
-import { buildOneVoteSentence } from "../lib/finding-sentences.ts";
-import { formatCount, isoYear } from "../lib/format.ts";
-import { distinctSeriesContests, homePath, placePath, placesPath, seriesContestNotes } from "../lib/pages.ts";
-import { buildPartyRowsModel } from "../lib/party-rows-models.ts";
-import { pickLatestPlaceResultForKind } from "../lib/place-latest-result.ts";
-import { buildPlaceElectionRows, buildPlaceMembershipRows, formatDistrictNumbers } from "../lib/places-view-models.ts";
-import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import { buildPlaceYearsModel } from "../lib/years-picture-models.ts";
+import type { PlacePageModel } from "../lib/place-page-models.ts";
 import type { Locale } from "web-shared/locales";
-import { fill } from "web-shared/text";
 import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
-	placeList: PlaceList;
-	placeDetail: PlaceDetail;
-	activeKind?: ElectionKind;
-	activeContest?: PartySeries["contest"];
-	kindExtraKeys?: readonly string[];
-	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+	model: PlacePageModel;
 }
 
+const { locale, model } = Astro.props;
 const {
-	locale,
-	catalogue,
-	detailsBySlug,
-	placeList,
-	placeDetail,
-	activeKind,
-	activeContest,
-	kindExtraKeys,
-	releasePartyMarkers,
-} = Astro.props;
+	slug,
+	name,
+	trailItems,
+	header,
+	latest,
+	years,
+	electionsFoldSummary,
+	shownElectionRows,
+	sourceModel,
+	releaseLicence,
+	membershipRows,
+	showInteractiveControls,
+	termTracker,
+} = model;
 const t = copy[locale];
-const tr = t.findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
-const termTracker = createPageTermTracker(locale, `place-${placeDetail.slug}`);
-
-const summaryEntry = placeList.places.find((p) => p.slug === placeDetail.slug);
-const latestElectionRef = summaryEntry
-	? catalogue.elections.find((e) => e.slug === summaryEntry.entitled_in)
-	: undefined;
-const latestMembership = summaryEntry
-	? (placeDetail.membership.find((m) => m.election === summaryEntry.entitled_in) ?? placeDetail.membership.at(-1))
-	: placeDetail.membership.at(-1);
-
-const entitledMetaLine =
-	summaryEntry && latestMembership
-		? fill(t.place.entitledMeta, {
-				entitled: formatCount(summaryEntry.entitled, locale),
-				year: latestElectionRef ? isoYear(latestElectionRef.date) : summaryEntry.entitled_in,
-				districts: formatDistrictNumbers(latestMembership.unit_numbers, locale),
-			})
-		: null;
-
-const defaultKind = placeDetail.kinds[0]?.kind;
-const resolvedKind = activeKind ?? defaultKind;
-const activeKindEntry = resolvedKind
-	? (placeDetail.kinds.find((k) => k.kind === resolvedKind) ?? placeDetail.kinds[0])
-	: undefined;
-const availableContests = activeKindEntry ? distinctSeriesContests(activeKindEntry.series) : [];
-const resolvedContest =
-	activeContest && availableContests.includes(activeContest) ? activeContest : (availableContests[0] ?? "single");
-const contestNotes = seriesContestNotes(activeKindEntry?.notes, activeKindEntry?.series ?? [], resolvedContest);
-
-const latestResult = resolvedKind
-	? pickLatestPlaceResultForKind({
-			placeDetail,
-			kind: resolvedKind,
-			activeContest: resolvedContest,
-			catalogue,
-			detailsBySlug,
-			locale,
-		})
-	: null;
-
-const allElectionRows = buildPlaceElectionRows(placeDetail, catalogue, detailsBySlug, locale, resolvedContest);
-const kindElectionRows = resolvedKind ? allElectionRows.filter((r) => r.kind === resolvedKind) : allElectionRows;
-const shownElectionRows = kindElectionRows.length > 0 ? kindElectionRows : allElectionRows;
-const electionsFoldSummary =
-	resolvedKind && kindElectionRows.length > 0
-		? fill(tr.placeElectionsFold, {
-				kindsPlural: t.kindsPlural[resolvedKind],
-				place: placeDetail.name,
-				count: formatCount(shownElectionRows.length, locale),
-			})
-		: fill(tr.placeAllElectionsFold, {
-				place: placeDetail.name,
-				count: formatCount(shownElectionRows.length, locale),
-			});
-
-const membershipRows = buildPlaceMembershipRows(placeDetail, catalogue, locale);
-
-const trailItems = [
-	{ label: t.nav.home, href: homePath(locale) },
-	{ label: t.nav.places, href: placesPath(locale) },
-	{ label: placeDetail.name, href: placePath(locale, placeDetail.slug) },
-];
-
-const isDefaultActiveKind = resolvedKind === defaultKind;
-
-// Annotate running text strictly in DOM order so glossary first-use linking stays exact.
-const entitledMetaSegments = entitledMetaLine ? annotateTextWithTerms(entitledMetaLine, termTracker) : undefined;
-
-const hoistedBasisModel = latestResult
-	? buildHoistedContestBasis({
-			contest: latestResult.placeContest,
-			detail: latestResult.detail,
-			locale,
-			termTracker,
-		})
-	: null;
-
-const factTiles = latestResult
-	? buildFactTiles({
-			contest: latestResult.placeContest,
-			parties: catalogue.parties,
-			elections: catalogue.elections,
-			currentDate: latestResult.detail.election.date,
-			areaKey: placeDetail.slug,
-			electionSlug: latestResult.detail.election.slug,
-			locale,
-			termTracker,
-		})
-	: [];
-const hasTurnoutTile = factTiles.some((tile) => tile.kind === "turnout");
-
-const latestPartyRowsModel = latestResult
-	? buildPartyRowsModel({
-			contest: latestResult.placeContest,
-			areaName: latestResult.detail.area.name,
-			areaArs: latestResult.detail.area.ars,
-			references: latestResult.detail.references,
-			referencesReason: latestResult.detail.references_reason,
-			parties: catalogue.parties,
-			elections: catalogue.elections,
-			currentDate: latestResult.detail.election.date,
-			locale,
-			isPlaceResult: true,
-			otherPlaces: latestResult.comparableOtherPlaces,
-			detail: latestResult.detail,
-			termTracker,
-			idPrefix: `pl-${placeDetail.slug}-${latestResult.detail.election.slug}-${latestResult.placeContest.kind}`,
-		})
-	: null;
-
-const smallVotesSentence = latestResult
-	? buildOneVoteSentence({
-			oneVoteMatters: latestResult.placeContest.findings?.one_vote_matters ?? false,
-			validVotes: latestResult.placeContest.turnout.valid,
-			placeName: placeDetail.name,
-			locale,
-			termTracker,
-		})
-	: null;
-
-const withheldTurnoutReason =
-	latestResult && !hasTurnoutTile && latestResult.placeContest.turnout.turnout_reason
-		? annotateTextWithTerms(latestResult.placeContest.turnout.turnout_reason[locale], termTracker)
-		: undefined;
-
-const hoistedGovernsBallotBox = Boolean(hoistedBasisModel?.visible && hoistedBasisModel.kind === "ballot_box");
-const yearsModel = resolvedKind
-	? buildPlaceYearsModel({
-			placeDetail,
-			activeKind: resolvedKind,
-			activeContest: resolvedContest,
-			isLeadingContest: availableContests.length === 0 || resolvedContest === availableContests[0],
-			kindExtraKeys,
-			releasePartyMarkers,
-			catalogue,
-			detailsBySlug,
-			locale,
-			termTracker,
-			omitLedBasisPhrase: hoistedGovernsBallotBox,
-		})
-	: null;
-
-const trendHeading = yearsModel
-	? `${
-			yearsModel.firstYear
-				? fill(tr.placeTrendHeadingSince, { place: placeDetail.name, year: yearsModel.firstYear })
-				: fill(tr.placeTrendHeadingPlain, { place: placeDetail.name })
-		}${availableContests.length > 1 ? ` · ${t.contests[resolvedContest] ?? resolvedContest}` : ""}`
-	: "";
-
-// Strictly kind-scoped sources: only elections of the active kind.
-const activeKindSources: Source[] = [];
-const seenSourceKeys = new Set<string>();
-for (const row of kindElectionRows) {
-	const elDetail = detailsBySlug.get(row.slug);
-	for (const src of elDetail?.sources ?? []) {
-		const k = `${src.sha256}|${src.official_url}`;
-		if (seenSourceKeys.has(k)) continue;
-		seenSourceKeys.add(k);
-		activeKindSources.push(src);
-	}
-}
-const shownSources = activeKindSources.length > 0 ? activeKindSources : placeDetail.sources;
-const showInteractiveControls = Boolean(
-	(yearsModel && !yearsModel.isSingleElection && yearsModel.series.length > 0) ||
-		(latestPartyRowsModel && latestPartyRowsModel.otherPlaces.length > 0) ||
-		placeDetail.kinds.length > 1 ||
-		availableContests.length > 1,
-);
 ---
 
-<section class="section place-view-section" data-place-detail={placeDetail.slug}>
+<section class="section place-view-section" data-place-detail={slug}>
 	<div class="wrap section-stack place-stack">
 		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
 
-		<PlaceHeader
-			locale={locale}
-			placeDetail={placeDetail}
-			placeList={placeList}
-			entitledMetaSegments={entitledMetaSegments}
-			resolvedKind={resolvedKind}
-			dataLang={dataLang}
-		/>
+		<PlaceHeader locale={locale} model={header} dataLang={dataLang} />
 
-		<PlaceLatestCard
-			locale={locale}
-			placeSlug={placeDetail.slug}
-			resolvedKind={resolvedKind}
-			isDefaultActiveKind={isDefaultActiveKind}
-			availableContests={availableContests}
-			resolvedContest={resolvedContest}
-			latestResult={latestResult}
-			hoistedBasisModel={hoistedBasisModel}
-			factTiles={factTiles}
-			partyRowsModel={latestPartyRowsModel}
-			smallVotesSentence={smallVotesSentence}
-			withheldTurnoutReason={withheldTurnoutReason}
-		/>
+		<PlaceLatestCard locale={locale} model={latest} />
 
-		{yearsModel && yearsModel.series.length > 0 && (
-			<PlaceYearsCard
-				locale={locale}
-				heading={trendHeading}
-				yearsModel={yearsModel}
-				contestNotes={contestNotes}
-				termTracker={termTracker}
-				dataLang={dataLang}
-			/>
-		)}
+		{years && <PlaceYearsCard locale={locale} model={years} termTracker={termTracker} dataLang={dataLang} />}
 
 		{shownElectionRows.length > 0 && (
 			<PlaceElectionsFold
@@ -284,17 +63,10 @@ const showInteractiveControls = Boolean(
 			/>
 		)}
 
-		{shownSources.length > 0 && (
-			<SourceNotice sources={shownSources} releaseLicence={catalogue.release.licence} locale={locale} />
-		)}
+		{sourceModel && <SourceNotice sourceModel={sourceModel} releaseLicence={releaseLicence} locale={locale} />}
 
 		{membershipRows.length > 0 && (
-			<PlaceMembershipFold
-				placeName={placeDetail.name}
-				rows={membershipRows}
-				locale={locale}
-				termTracker={termTracker}
-			/>
+			<PlaceMembershipFold placeName={name} rows={membershipRows} locale={locale} termTracker={termTracker} />
 		)}
 	</div>
 </section>

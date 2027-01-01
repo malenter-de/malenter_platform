@@ -3,180 +3,59 @@
 // printed-report provenance notes, method link, files, SHA-256 hashes, and
 // licences inside one fold (P1 Req 6 & P2).
 import { copy } from "../copy/index.ts";
-import type { ContestResult, ElectionDetail } from "../lib/api/client.ts";
-import type { RenderedElectionNote } from "../lib/election-notes.ts";
+import type { ElectionMethodSectionModel } from "../lib/election-view-models.ts";
 import { methodPath } from "../lib/pages.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "../lib/terms.ts";
-import type { PlacesTableModel } from "../lib/view-models.ts";
 import type { Locale } from "web-shared/locales";
-import { fill } from "web-shared/text";
 import SourceNotice from "./SourceNotice.astro";
 import TermText from "./TermText.astro";
 
 interface Props {
 	locale: Locale;
-	detail: ElectionDetail;
-	activeContest: ContestResult | null;
-	placesModel: PlacesTableModel | null;
-	hasUnresolvedDistricts: boolean;
-	provenanceNotes?: readonly RenderedElectionNote[];
-	placesEmptyNote?: string | null;
+	model: ElectionMethodSectionModel;
 	termTracker: PageTermTracker;
 }
 
-const {
-	locale,
-	detail,
-	activeContest,
-	placesModel,
-	hasUnresolvedDistricts,
-	provenanceNotes = [],
-	placesEmptyNote = null,
-	termTracker,
-} = Astro.props;
+const { locale, model, termTracker } = Astro.props;
 const t = copy[locale];
-
-type CheckItem = ElectionDetail["checks"][number];
-const isNotComparedCheck = (check: CheckItem): boolean => check.status === "not_compared" || check.passed === null;
-const isPartialCheck = (check: CheckItem): boolean =>
-	!isNotComparedCheck(check) &&
-	(check.status === "partial" || (check.passed === true && Boolean(check.reason || check.note)));
-const passedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && !isPartialCheck(c) && c.passed === true);
-const partialChecks = detail.checks.filter(isPartialCheck);
-const failedChecks = detail.checks.filter((c) => !isNotComparedCheck(c) && c.passed === false);
-const notComparedChecks = detail.checks.filter(isNotComparedCheck);
-
-const checkReason = (check: CheckItem): { text: string; foreignLang: boolean } | null => {
-	if (check.reason) return { text: check.reason[locale], foreignLang: false };
-	if (check.note) return { text: check.note, foreignLang: locale === "de" };
-	return null;
-};
-
-let checksSummary: string;
-if (failedChecks.length === 0) {
-	if (partialChecks.length === 0 && notComparedChecks.length === 0) {
-		checksSummary = fill(t.election.checksPassed, { count: detail.checks.length });
-	} else if (partialChecks.length > 0 && notComparedChecks.length === 0) {
-		checksSummary =
-			passedChecks.length > 0
-				? fill(t.election.checksPassedWithPartial, {
-						passed: passedChecks.length,
-						count: detail.checks.length,
-						partial: partialChecks.length,
-					})
-				: fill(t.election.checksOnlyPartial, {
-						partial: partialChecks.length,
-						count: detail.checks.length,
-					});
-	} else if (partialChecks.length === 0) {
-		checksSummary =
-			passedChecks.length > 0
-				? fill(t.election.checksPassedWithNotCompared, {
-						passed: passedChecks.length,
-						count: detail.checks.length,
-						notCompared: notComparedChecks.length,
-					})
-				: fill(t.election.checksOnlyNotCompared, {
-						notCompared: notComparedChecks.length,
-						count: detail.checks.length,
-					});
-	} else {
-		checksSummary =
-			passedChecks.length > 0
-				? fill(t.election.checksPassedWithPartialAndNotCompared, {
-						passed: passedChecks.length,
-						count: detail.checks.length,
-						partial: partialChecks.length,
-						notCompared: notComparedChecks.length,
-					})
-				: fill(t.election.checksPartialAndNotCompared, {
-						partial: partialChecks.length,
-						count: detail.checks.length,
-						notCompared: notComparedChecks.length,
-					});
-	}
-} else if (partialChecks.length === 0 && notComparedChecks.length === 0) {
-	checksSummary = fill(t.election.checksFailed, { failed: failedChecks.length, count: detail.checks.length });
-} else if (partialChecks.length > 0 && notComparedChecks.length === 0) {
-	checksSummary = fill(t.election.checksFailedWithPartial, {
-		failed: failedChecks.length,
-		count: detail.checks.length,
-		partial: partialChecks.length,
-	});
-} else if (partialChecks.length === 0) {
-	checksSummary = fill(t.election.checksFailedWithNotCompared, {
-		failed: failedChecks.length,
-		count: detail.checks.length,
-		notCompared: notComparedChecks.length,
-	});
-} else {
-	checksSummary = fill(t.election.checksFailedWithPartialAndNotCompared, {
-		failed: failedChecks.length,
-		count: detail.checks.length,
-		partial: partialChecks.length,
-		notCompared: notComparedChecks.length,
-	});
-}
-
-const methodBody = !activeContest
-	? detail.seats
-		? t.election.methodSeatsOnlyNote
-		: t.election.methodNoFiguresNote
-	: detail.election.coverage === "share_only"
-		? t.election.methodShareOnlyNote
-		: placesModel
-			? placesModel.hasMixedBases
-				? t.election.methodMixedPlacesNote
-				: placesModel.basis === "without_postal"
-					? t.election.methodWithoutPostalNote
-					: placesModel.basis === "ballot_box"
-						? placesModel.missingYardstickNote
-							? t.election.methodBallotBoxNoYardstickNote
-							: t.election.methodBallotBoxNote
-						: placesModel.basis === "unknown"
-							? t.election.methodUnknownPlacesNote
-							: t.election.methodAllNote
-			: hasUnresolvedDistricts
-				? activeContest.turnout.basis === "without_postal"
-					? t.election.methodUnresolvedWithoutPostalNote
-					: t.election.methodUnresolvedPlacesNote
-				: activeContest.turnout.basis === "without_postal"
-					? t.election.methodWithoutPostalNote
-					: activeContest.turnout.basis === "unknown"
-						? t.election.methodMunicipalityUnknownNote
-						: t.election.methodMunicipalityAllNote;
+const {
+	sourceModel,
+	releaseLicence,
+	hasChecks,
+	checksSummary,
+	failedChecks,
+	partialChecks,
+	notComparedChecks,
+	passedCheckLabelsText,
+	methodBody,
+	showComparisonNote,
+	provenanceNotes,
+	placesEmptyNote,
+} = model;
 ---
 
 <section class="section election-source-section" data-method-note>
 	<div class="wrap">
-		<SourceNotice
-			sources={detail.sources}
-			releaseLicence={detail.release.licence}
-			foldId="method-heading"
-			locale={locale}
-		>
+		<SourceNotice sourceModel={sourceModel} releaseLicence={releaseLicence} foldId="method-heading" locale={locale}>
 			{failedChecks.length > 0 && (
 				<div slot="alert" class="method-alert">
 					<p class="method-checks">{checksSummary}</p>
 					<ul class="method-checks-notes" data-checks-failed>
 						{failedChecks.map((chk) => {
-							const r = checkReason(chk);
-							const statusTag = `(${t.election.checkFailedLabel})${r ? ":" : ""}`;
+							const statusTag = `(${t.election.checkFailedLabel})${chk.reasonText ? ":" : ""}`;
 							return (
 								<li>
 									<strong>
-										<TermText
-											segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-										/>
+										<TermText segments={annotateTextWithTerms(chk.label, termTracker)} />
 									</strong>{" "}
 									{statusTag}
-									{r && (
+									{chk.reasonText && (
 										<>
 											{" "}
-											{r.foreignLang ? (
-												<span lang="en">{r.text}</span>
+											{chk.reasonForeignLang ? (
+												<span lang="en">{chk.reasonText}</span>
 											) : (
-												<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+												<TermText segments={annotateTextWithTerms(chk.reasonText, termTracker)} />
 											)}
 										</>
 									)}
@@ -202,27 +81,24 @@ const methodBody = !activeContest
 						<TermText segments={annotateTextWithTerms(placesEmptyNote, termTracker)} />
 					</p>
 				)}
-				{detail.checks.length > 0 && <p class="method-checks">{checksSummary}</p>}
+				{hasChecks && <p class="method-checks">{checksSummary}</p>}
 				{partialChecks.length > 0 && (
 					<ul class="method-checks-notes" data-checks-partial>
 						{partialChecks.map((chk) => {
-							const r = checkReason(chk);
-							const statusTag = `(${t.election.checkPartialLabel})${r ? ":" : ""}`;
+							const statusTag = `(${t.election.checkPartialLabel})${chk.reasonText ? ":" : ""}`;
 							return (
 								<li>
 									<strong>
-										<TermText
-											segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-										/>
+										<TermText segments={annotateTextWithTerms(chk.label, termTracker)} />
 									</strong>{" "}
 									{statusTag}
-									{r && (
+									{chk.reasonText && (
 										<>
 											{" "}
-											{r.foreignLang ? (
-												<span lang="en">{r.text}</span>
+											{chk.reasonForeignLang ? (
+												<span lang="en">{chk.reasonText}</span>
 											) : (
-												<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+												<TermText segments={annotateTextWithTerms(chk.reasonText, termTracker)} />
 											)}
 										</>
 									)}
@@ -234,23 +110,20 @@ const methodBody = !activeContest
 				{notComparedChecks.length > 0 && (
 					<ul class="method-checks-notes" data-checks-not-compared>
 						{notComparedChecks.map((chk) => {
-							const r = checkReason(chk);
-							const statusTag = `(${t.election.checkNotComparedLabel})${r ? ":" : ""}`;
+							const statusTag = `(${t.election.checkNotComparedLabel})${chk.reasonText ? ":" : ""}`;
 							return (
 								<li>
 									<strong>
-										<TermText
-											segments={annotateTextWithTerms(t.election.checkNames[chk.name] ?? chk.name, termTracker)}
-										/>
+										<TermText segments={annotateTextWithTerms(chk.label, termTracker)} />
 									</strong>{" "}
 									{statusTag}
-									{r && (
+									{chk.reasonText && (
 										<>
 											{" "}
-											{r.foreignLang ? (
-												<span lang="en">{r.text}</span>
+											{chk.reasonForeignLang ? (
+												<span lang="en">{chk.reasonText}</span>
 											) : (
-												<TermText segments={annotateTextWithTerms(r.text, termTracker)} />
+												<TermText segments={annotateTextWithTerms(chk.reasonText, termTracker)} />
 											)}
 										</>
 									)}
@@ -260,20 +133,15 @@ const methodBody = !activeContest
 					</ul>
 				)}
 				<p class="method-detail-p"><TermText segments={annotateTextWithTerms(methodBody, termTracker)} /></p>
-				{activeContest && (
+				{showComparisonNote && (
 					<p class="method-detail-p">
 						<TermText segments={annotateTextWithTerms(t.election.methodComparisonNote, termTracker)} />
 					</p>
 				)}
-				{passedChecks.length > 0 && (
+				{passedCheckLabelsText && (
 					<p class="method-detail-p" data-checks-passed>
 						{t.election.checksPassedLabel}{" "}
-						<TermText
-							segments={annotateTextWithTerms(
-								`${passedChecks.map((chk) => t.election.checkNames[chk.name] ?? chk.name).join(", ")}.`,
-								termTracker,
-							)}
-						/>
+						<TermText segments={annotateTextWithTerms(passedCheckLabelsText, termTracker)} />
 					</p>
 				)}
 				<p class="method-more-row">

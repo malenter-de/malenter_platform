@@ -3,47 +3,38 @@
 // switcher, and election-kind chip navigation.
 
 import { copy } from "../../copy/index.ts";
-import type { ElectionKind, PlaceDetail, PlaceList } from "../../lib/api/client.ts";
-import { placePath } from "../../lib/pages.ts";
-import type { TermTextSegment } from "../../lib/terms.ts";
+import type { PlaceHeaderModel } from "../../lib/place-page-models.ts";
 import type { Locale } from "web-shared/locales";
 import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
-	placeDetail: PlaceDetail;
-	placeList: PlaceList;
-	entitledMetaSegments?: readonly TermTextSegment[];
-	resolvedKind?: ElectionKind;
+	model: PlaceHeaderModel;
 	dataLang?: string;
 }
 
-const { locale, placeDetail, placeList, entitledMetaSegments, resolvedKind, dataLang } = Astro.props;
+const { locale, model, dataLang } = Astro.props;
 const t = copy[locale];
 ---
 
 <header class="place-header">
 	<div class="header-main">
-		<h1 class="display-xl" lang={dataLang}>{placeDetail.name}</h1>
-		{entitledMetaSegments && (
+		<h1 class="display-xl" lang={dataLang}>{model.name}</h1>
+		{model.entitledMetaSegments && (
 			<p class="place-meta tnum" data-place-entitled-meta>
-				<TermText segments={entitledMetaSegments} />
+				<TermText segments={model.entitledMetaSegments} />
 			</p>
 		)}
 	</div>
 
-	{placeList.places.length > 1 && (
+	{model.switcherPlaces.length > 1 && (
 		<details class="place-switcher" data-place-switcher>
 			<summary class="switcher-btn">{t.place.switchPlace}</summary>
 			<nav class="switcher-menu arbo-surface" aria-label={t.place.switchPlaceNav}>
 				<ul>
-					{placeList.places.map((other) => (
+					{model.switcherPlaces.map((other) => (
 						<li>
-							<a
-								href={placePath(locale, other.slug)}
-								aria-current={other.slug === placeDetail.slug ? "page" : undefined}
-								lang={dataLang}
-							>
+							<a href={other.href} aria-current={other.current ? "page" : undefined} lang={dataLang}>
 								{other.name}
 							</a>
 						</li>
@@ -54,17 +45,17 @@ const t = copy[locale];
 	)}
 </header>
 
-{placeDetail.kinds.length > 1 && resolvedKind && (
+{model.kindChips.length > 1 && (
 	<nav class="kind-switch" aria-label={t.place.kindsNavLabel} data-place-kind-switch>
-		{placeDetail.kinds.map((entry, idx) => (
+		{model.kindChips.map((chip) => (
 			<a
 				class="switch-pill"
-				href={placePath(locale, placeDetail.slug, entry.kind, idx === 0)}
-				aria-current={entry.kind === resolvedKind ? "page" : undefined}
+				href={chip.href}
+				aria-current={chip.current ? "page" : undefined}
 				data-keep-party
 				data-keep-place
 			>
-				{t.kindsShort[entry.kind]}
+				{chip.label}
 			</a>
 		))}
 	</nav>

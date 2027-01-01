@@ -3,75 +3,25 @@
 // Headline finding for the latest election with place results, followed by one
 // compact list of places in API order. Unresolved elections live on /methode/.
 import CountingBasis from "../components/CountingBasis.svelte";
-import {
-	buildCountingBasisModel,
-	type CountingBasisModel,
-	extractBallotBoxExamplePair,
-} from "../lib/counting-basis.ts";
 import SentenceText from "../components/SentenceText.svelte";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionDetail, PlaceList } from "../lib/api/client.ts";
-import { buildPlacesLedSentence } from "../lib/finding-sentences.ts";
-import { homePath, pickLeadingContestIndex, placesPath } from "../lib/pages.ts";
-import { buildPlacesOverview } from "../lib/places-view-models.ts";
-import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
+import { homePath, placesPath } from "../lib/pages.ts";
+import type { PlacesPageModel } from "../lib/places-view-models.ts";
+import { annotateTextWithTerms } from "../lib/terms.ts";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
-	placeList: PlaceList;
+	model: PlacesPageModel;
 }
 
-const { locale, catalogue, detailsBySlug, placeList } = Astro.props;
+const { locale, model } = Astro.props;
+const { overview, heading, latestPlacesSentence, latestPlacesTitle, basisModel, termTracker } = model;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
-
-const overview = buildPlacesOverview(placeList, catalogue, locale);
-const heading = fill(t.places.heading, { municipality: catalogue.area.name });
-const termTracker = createPageTermTracker(locale, "places");
-
-let latestPlacesSentence = null;
-let latestPlacesTitle: string | null = null;
-let basisModel: CountingBasisModel | null = null;
-if (detailsBySlug) {
-	for (const ref of catalogue.elections) {
-		const detail = detailsBySlug.get(ref.slug);
-		if (!detail || detail.places.length === 0 || !detail.places_findings?.length) continue;
-		const leading = detail.result[pickLeadingContestIndex(detail.result)];
-		const pf =
-			(leading ? detail.places_findings.find((item) => item.contest === leading.kind) : undefined) ??
-			detail.places_findings[0];
-		if (!pf) continue;
-		const model =
-			pf.basis === "all"
-				? null
-				: buildCountingBasisModel({
-						basis: pf.basis,
-						municipalityName: detail.area.name,
-						examplePair: extractBallotBoxExamplePair(detail, { kind: pf.contest }, locale),
-						locale,
-						termTracker,
-					});
-		const sent = buildPlacesLedSentence({
-			placesFindings: pf,
-			locale,
-			termTracker,
-			omitBasisPhrase: Boolean(model?.visible && model.kind === "ballot_box"),
-			electionSlug: ref.slug,
-		});
-		if (sent) {
-			latestPlacesSentence = sent;
-			latestPlacesTitle = ref.title[locale];
-			basisModel = model;
-			break;
-		}
-	}
-}
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },

@@ -304,3 +304,18 @@ export function buildAskAiExampleQuestions(params: {
 		}),
 	}));
 }
+
+export interface AskAiViewModel {
+	readonly municipality: string;
+	readonly promptText: string;
+	readonly examples: readonly AskAiExampleQuestion[];
+}
+
+export function buildAskAiViewModel(input: Parameters<typeof buildAskAiExampleQuestions>[0]): AskAiViewModel {
+	const municipality = input.catalogue.area.name;
+	return {
+		municipality,
+		promptText: buildAskAiPrompt(input.locale, municipality, input.site, input.files),
+		examples: buildAskAiExampleQuestions(input),
+	};
+}

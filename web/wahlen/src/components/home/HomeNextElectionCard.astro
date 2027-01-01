@@ -2,43 +2,36 @@
 // Slim next-election strip for the Start page (Concept section 2).
 // Replaces the big next-election card while keeping semantic <time> for fixed days.
 import { copy } from "../../copy/index.ts";
-import type { ComingList } from "../../lib/api/client.ts";
-import { buildComingViewModel } from "../../lib/coming-models.ts";
+import type { HomeNextElectionModel } from "../../lib/home-view-models.ts";
 import { datesPath } from "../../lib/pages.ts";
-import { loadWahlenPortalConfigSync } from "../../lib/portal-config.ts";
 import type { Locale } from "web-shared/locales";
 
 interface Props {
 	locale: Locale;
-	coming: ComingList;
+	model: HomeNextElectionModel;
 }
 
-const { locale, coming } = Astro.props;
+const { locale, model: next } = Astro.props;
 const t = copy[locale];
 const fr = t.findings.rows;
-const portal = loadWahlenPortalConfigSync();
-const vm = buildComingViewModel(coming, locale, portal.site);
-const next = vm.entries[0] ?? null;
 ---
 
-{next && (
-	<aside
-		class="home-next-strip"
-		aria-label={t.home.nextElectionHeading}
-		data-home-next-election
-		data-certainty={next.certainty}
-	>
-		<p class="home-next-text">
-			<span>{fr.nextStripPrefix}</span> <strong data-home-next-title>{next.title}</strong>,{" "}
-			<span data-home-next-when>
-				{next.fixedIsoDate ? <time datetime={next.fixedIsoDate}>{next.when}</time> : next.when}
-			</span>
-		</p>
-		<a class="text-link home-next-link" href={datesPath(locale)} data-home-next-dates-link>
-			{fr.nextStripLink}&#x2060;<span aria-hidden="true">›</span>
-		</a>
-	</aside>
-)}
+<aside
+	class="home-next-strip"
+	aria-label={t.home.nextElectionHeading}
+	data-home-next-election
+	data-certainty={next.certainty}
+>
+	<p class="home-next-text">
+		<span>{fr.nextStripPrefix}</span> <strong data-home-next-title>{next.title}</strong>,{" "}
+		<span data-home-next-when>
+			{next.fixedIsoDate ? <time datetime={next.fixedIsoDate}>{next.when}</time> : next.when}
+		</span>
+	</p>
+	<a class="text-link home-next-link" href={datesPath(locale)} data-home-next-dates-link>
+		{fr.nextStripLink}&#x2060;<span aria-hidden="true">›</span>
+	</a>
+</aside>
 
 <style>
 .home-next-strip {

@@ -1,18 +1,8 @@
 ---
 import { copy } from "../copy/index.ts";
-import type { Source } from "../lib/api/client.ts";
-import { formatIsoDate } from "../lib/format.ts";
+import type { RenderedSourceItem } from "../lib/source-models.ts";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
-
-export interface RenderedSourceItem {
-	src: Source;
-	visibleLabel: string;
-	lic: { label: string; url: string | null };
-	roleLabel: string;
-	channelLabel: string;
-	noteText: string | null;
-}
 
 interface Props {
 	items: readonly RenderedSourceItem[];
@@ -25,45 +15,45 @@ const t = copy[locale].sources;
 ---
 
 <ul class="source-list">
-	{items.map(({ src, visibleLabel, lic, roleLabel, channelLabel, noteText }) => (
+	{items.map((item) => (
 		<li class="source-item">
 			<p class="source-title">
-				<strong lang={dataLang}>{src.title}</strong>
+				<strong lang={dataLang}>{item.title}</strong>
 				{" · "}
-				<span class="source-role">{roleLabel}</span>
+				<span class="source-role">{item.roleLabel}</span>
 			</p>
 			<p class="source-meta">
-				<span lang={dataLang}>{src.publisher}</span>
+				<span lang={dataLang}>{item.publisher}</span>
 				{" · "}
-				<span>{channelLabel}</span>
+				<span>{item.channelLabel}</span>
 				{" · "}
-				<span>{fill(t.retrievedOn, { date: formatIsoDate(src.retrieved_on, locale) })}</span>
+				<span>{fill(t.retrievedOn, { date: item.retrievedOnFormatted })}</span>
 				{" · "}
 				<span>
 					{t.licencePrefix}{" "}
-					{lic.url ? (
-						<a class="source-inline-link" href={lic.url} rel="noopener noreferrer external">
-							{lic.label}
+					{item.licenceUrl ? (
+						<a class="source-inline-link" href={item.licenceUrl} rel="noopener noreferrer external">
+							{item.licenceLabel}
 						</a>
 					) : (
-						lic.label
+						item.licenceLabel
 					)}
 				</span>
 			</p>
-			{noteText && (
+			{item.noteText && (
 				<p class="source-note" data-source-note>
-					{noteText}
+					{item.noteText}
 				</p>
 			)}
-			<p class="source-hash mono">SHA-256: {src.sha256}</p>
+			<p class="source-hash mono">SHA-256: {item.sha256}</p>
 			<p class="source-link-row">
 				<a
 					class="text-link source-ext"
-					href={src.official_url}
+					href={item.officialUrl}
 					rel="noopener noreferrer external"
-					aria-label={`${visibleLabel}: ${src.title}`}
+					aria-label={`${item.visibleLabel}: ${item.title}`}
 				>
-					{visibleLabel}&#x2060;<span aria-hidden="true">↗</span>
+					{item.visibleLabel}&#x2060;<span aria-hidden="true">↗</span>
 				</a>
 			</p>
 		</li>

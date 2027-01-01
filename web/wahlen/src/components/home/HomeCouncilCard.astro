@@ -2,9 +2,7 @@
 // Municipal council summary card for the Start page (Review §4: shortened from
 // hemicycle to one proportional seat bar with majority mark and inline legend).
 import { copy } from "../../copy/index.ts";
-import type { Catalogue, Council, History } from "../../lib/api/client.ts";
-import type { MarkerShape } from "../../lib/chart-types.ts";
-import { buildCouncilViewModel } from "../../lib/council-models.ts";
+import type { CouncilViewModel } from "../../lib/council-types.ts";
 import { formatCount } from "../../lib/format.ts";
 import { computeSeatStripLayouts } from "../../lib/hemicycle-geometry.ts";
 import { councilPath } from "../../lib/pages.ts";
@@ -15,16 +13,12 @@ import SentenceText from "../SentenceText.svelte";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	council: Council;
-	municipalHistory?: History;
-	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+	vm: CouncilViewModel;
 }
 
-const { locale, catalogue, council, municipalHistory, releasePartyMarkers } = Astro.props;
+const { locale, vm } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
-const vm = buildCouncilViewModel(council, catalogue, locale, { municipalHistory, releasePartyMarkers });
 const majorityLabel = fill(t.council.majorityLabel, { majority: formatCount(vm.seatsMajority, locale) });
 const seatLayout = computeSeatStripLayouts([
 	{

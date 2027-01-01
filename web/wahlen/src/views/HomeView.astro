@@ -18,71 +18,20 @@ import HomeTrendCard from "../components/home/HomeTrendCard.astro";
 import HomeTurnoutCard from "../components/home/HomeTurnoutCard.astro";
 import SourceNotice from "../components/SourceNotice.astro";
 import { copy } from "../copy/index.ts";
-import type {
-	Catalogue,
-	ComingList,
-	Council,
-	ElectionDetail,
-	ElectionKind,
-	History,
-	PlaceList,
-	TurnoutHistory,
-} from "../lib/api/client.ts";
-import type { MarkerShape } from "../lib/chart-types.ts";
-import { buildHomeTurnoutSummary } from "../lib/history-view-models.ts";
-import { pickLeadingContestIndex } from "../lib/pages.ts";
-import { createPageTermTracker } from "../lib/terms.ts";
+import type { HomePageModel } from "../lib/home-view-models.ts";
 import type { Locale } from "web-shared/locales";
 import { tokenize } from "web-shared/text";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
-	historiesByKind?: ReadonlyMap<ElectionKind, History>;
-	placeList: PlaceList | null;
-	turnoutHistory: TurnoutHistory;
-	council: Council | null;
-	coming: ComingList | null;
-	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+	model: HomePageModel;
 }
 
-const {
-	locale,
-	catalogue,
-	detailsBySlug,
-	historiesByKind,
-	placeList,
-	turnoutHistory,
-	council,
-	coming,
-	releasePartyMarkers,
-} = Astro.props;
+const { locale, model } = Astro.props;
 const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
-
-const hasNextElection = coming !== null && coming.coming.length > 0;
-const latestRef = catalogue.elections[0] ?? null;
-const latestDetail = latestRef ? (detailsBySlug.get(latestRef.slug) ?? null) : null;
-const latestContest = latestDetail ? (latestDetail.result[pickLeadingContestIndex(latestDetail.result)] ?? null) : null;
-const latestVisibleBasisKind =
-	latestContest && latestContest.turnout.basis !== "all"
-		? latestContest.turnout.basis === "ballot_box" || latestContest.turnout.basis === "without_postal"
-			? "ballot_box"
-			: "unknown"
-		: null;
-const latestHasAllianceNotes = Boolean(
-	latestDetail?.references.some((ref) => ref.reason !== null && ref.result.some((c) => c.kind === latestContest?.kind)),
-);
-const latestHistory = latestRef ? (historiesByKind?.get(latestRef.kind) ?? null) : null;
-const municipalHistory = historiesByKind?.get("municipal_council");
-const hasOtherElections = catalogue.elections.length > 1;
-
-const turnoutSummary = buildHomeTurnoutSummary(turnoutHistory, locale);
-const hasTurnout =
-	turnoutSummary.rows.length > 0 || turnoutSummary.ballotBoxLines.length > 0 || turnoutSummary.omittedNotes.length > 0;
-const hasCouncil = council !== null;
-const termTracker = createPageTermTracker(locale, "home");
+const hasOtherElections = model.earlierElections !== null;
+const hasTurnout = model.turnoutCard !== null;
 ---
 
 <section class="section hero home-hero" data-home-hero>
@@ -95,14 +44,14 @@ const termTracker = createPageTermTracker(locale, "home");
 							part.value
 						) : part.key === "municipality" ? (
 							dataLang ? (
-								<span lang={dataLang}>{catalogue.area.name}</span>
+								<span lang={dataLang}>{model.municipality}</span>
 							) : (
-								catalogue.area.name
+								model.municipality
 							)
 						) : null,
 					)}
 				</h1>
-				{latestDetail && latestDetail.sources.length > 0 && (
+				{model.hasLatestSources && (
 					<a class="source-jump" href="#quelle" aria-label={t.ui.sourceJumpAria} data-source-jump>
 						{t.ui.sourceJump} <span aria-hidden="true">↓</span>
 					</a>
@@ -111,62 +60,27 @@ const termTracker = createPageTermTracker(locale, "home");
 			<p class="lead home-lead">{t.home.subtitle}</p>
 		</div>
 
-		{hasNextElection && coming && <HomeNextElectionCard locale={locale} coming={coming} />}
+		{model.nextElection && <HomeNextElectionCard locale={locale} model={model.nextElection} />}
 
-		{latestRef && latestDetail ? (
-			<HomeLatestElectionCard
-				locale={locale}
-				catalogue={catalogue}
-				latestRef={latestRef}
-				latestDetail={latestDetail}
-				placeList={placeList}
-				municipalHistory={municipalHistory}
-				releasePartyMarkers={releasePartyMarkers}
-				termTracker={termTracker}
-			/>
+		{model.latestElection ? (
+			<HomeLatestElectionCard locale={locale} model={model.latestElection} />
 		) : (
 			<p class="lead">{t.home.noElections}</p>
 		)}
 
 		{(hasOtherElections || hasTurnout) && (
 			<div class={`home-mid-grid ${hasOtherElections && hasTurnout ? "home-mid-two" : ""}`} data-home-mid-grid>
-				{hasOtherElections && (
-					<HomeEarlierElections
-						locale={locale}
-						catalogue={catalogue}
-						detailsBySlug={detailsBySlug}
-						termTracker={termTracker}
-					/>
-				)}
-				{hasTurnout && <HomeTurnoutCard locale={locale} turnoutSummary={turnoutSummary} termTracker={termTracker} />}
+				{model.earlierElections && <HomeEarlierElections locale={locale} model={model.earlierElections} />}
+				{model.turnoutCard && <HomeTurnoutCard locale={locale} model={model.turnoutCard} />}
 			</div>
 		)}
 
-		{latestHistory && (
-			<HomeTrendCard
-				locale={locale}
-				catalogue={catalogue}
-				history={latestHistory}
-				detailsBySlug={detailsBySlug}
-				releasePartyMarkers={releasePartyMarkers}
-				governedByBasisKind={latestVisibleBasisKind}
-				showAllianceNotes={!latestHasAllianceNotes}
-				termTracker={termTracker}
-			/>
-		)}
+		{model.trendCard && <HomeTrendCard locale={locale} model={model.trendCard} />}
 
-		{hasCouncil && council && (
-			<HomeCouncilCard
-				locale={locale}
-				catalogue={catalogue}
-				council={council}
-				municipalHistory={municipalHistory}
-				releasePartyMarkers={releasePartyMarkers}
-			/>
-		)}
+		{model.councilVm && <HomeCouncilCard locale={locale} vm={model.councilVm} />}
 
-		{latestDetail && latestDetail.sources.length > 0 && (
-			<SourceNotice sources={latestDetail.sources} releaseLicence={catalogue.release.licence} locale={locale} />
+		{model.sourceModel && (
+			<SourceNotice sourceModel={model.sourceModel} releaseLicence={model.releaseLicence} locale={locale} />
 		)}
 	</div>
 </section>

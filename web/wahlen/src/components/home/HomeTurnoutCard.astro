@@ -3,21 +3,18 @@
 // kind ("82 von 100" / "82 in 100"), honest ballot-box / omitted notes where
 // applicable, and link to the turnout page of the years picture.
 import { copy } from "../../copy/index.ts";
-import type { HomeTurnoutSummary } from "../../lib/history-view-models.ts";
+import type { HomeTurnoutCardModel } from "../../lib/home-view-models.ts";
 import { turnoutPath } from "../../lib/pages.ts";
-import { annotateTextWithTerms, createPageTermTracker, type PageTermTracker } from "../../lib/terms.ts";
 import type { Locale } from "web-shared/locales";
 import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
-	turnoutSummary: HomeTurnoutSummary;
-	termTracker?: PageTermTracker;
+	model: HomeTurnoutCardModel;
 }
 
-const { locale, turnoutSummary, termTracker: sharedTracker } = Astro.props;
+const { locale, model } = Astro.props;
 const t = copy[locale];
-const termTracker = sharedTracker ?? createPageTermTracker(locale, "home-turnout");
 ---
 
 <section class="home-turnout-card arbo-surface" aria-labelledby="home-turnout-heading" data-home-turnout-card>
@@ -25,20 +22,19 @@ const termTracker = sharedTracker ?? createPageTermTracker(locale, "home-turnout
 		{t.home.turnoutHeading}
 	</h2>
 
-	{turnoutSummary.rows.length > 0 && (
+	{model.rows.length > 0 && (
 		<p class="ht-lead">
-			<TermText segments={annotateTextWithTerms(t.home.turnoutLead, termTracker)} />
+			<TermText segments={model.leadSegments} />
 		</p>
 	)}
 
-	{turnoutSummary.rows.length > 0 && (
+	{model.rows.length > 0 && (
 		<ul class="home-turnout-rows tnum" data-home-turnout-rows>
-			{turnoutSummary.rows.map((row) => (
+			{model.rows.map((row) => (
 				<li class="ht-row" data-home-turnout-row={row.kind}>
 					<div class="ht-row-top">
 						<span class="ht-kind">
-							<TermText segments={annotateTextWithTerms(row.label, termTracker)} />{" "}
-							<span class="ht-year">{row.lastYear}</span>
+							<TermText segments={row.labelSegments} /> <span class="ht-year">{row.lastYear}</span>
 						</span>
 						<strong class="ht-of100">{row.of100Text}</strong>
 					</div>
@@ -50,15 +46,15 @@ const termTracker = sharedTracker ?? createPageTermTracker(locale, "home-turnout
 		</ul>
 	)}
 
-	{turnoutSummary.ballotBoxLines.map((line) => (
+	{model.ballotBoxSegments.map((segments) => (
 		<p class="ht-note" data-home-turnout-ballot-box>
-			<TermText segments={annotateTextWithTerms(line, termTracker)} />
+			<TermText segments={segments} />
 		</p>
 	))}
 
-	{turnoutSummary.omittedNotes.map((note) => (
+	{model.omittedSegments.map((segments) => (
 		<p class="ht-note" data-home-turnout-omitted>
-			<TermText segments={annotateTextWithTerms(note, termTracker)} />
+			<TermText segments={segments} />
 		</p>
 	))}
 

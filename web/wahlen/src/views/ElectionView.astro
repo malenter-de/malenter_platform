@@ -12,268 +12,94 @@ import PlacesTable from "../components/PlacesTable.svelte";
 import SeatsSummary from "../components/SeatsSummary.svelte";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type {
-	Catalogue,
-	ContestResult,
-	Council,
-	ElectionDetail,
-	ElectionRef,
-	History,
-	PlaceList,
-} from "../lib/api/client.ts";
-import type { MarkerShape } from "../lib/chart-types.ts";
-import { buildHoistedContestBasis } from "../lib/counting-basis.ts";
-import { resolveElectionHistoryLink } from "../lib/election-nav.ts";
-import { hasSummedValidVotes, partitionElectionNotes, quietElectionNotes } from "../lib/election-notes.ts";
-import { buildFactTiles } from "../lib/fact-tiles.ts";
-import { formatCount, formatIsoDate, formatPercent, isoYear } from "../lib/format.ts";
-import {
-	contestDisplayLabel,
-	directVotesPath,
-	electionContestPath,
-	electionPath,
-	electionsPath,
-	homePath,
-	isReferendumKind,
-	pickLeadingContestIndex,
-} from "../lib/pages.ts";
-import { buildPartyRowsModel } from "../lib/party-rows-models.ts";
-import { buildPlacesByPartyModel } from "../lib/places-by-party-models.ts";
-import { loadWahlenPortalConfigSync } from "../lib/portal-config.ts";
-import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import {
-	buildElectionTitleIndex,
-	buildOverallResultsCsv,
-	buildPlacesTable,
-	buildSeatsCsv,
-	pickContest,
-} from "../lib/view-models.ts";
+import type { ElectionPageModel } from "../lib/election-view-models.ts";
+import { directVotesPath } from "../lib/pages.ts";
 import type { Locale } from "web-shared/locales";
-import { fill } from "web-shared/text";
 import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	detail: ElectionDetail;
-	detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
-	history?: History;
-	placeList?: PlaceList;
-	contestKind?: ContestResult["kind"];
-	contestIndex?: number;
-	council?: Council | null;
-	hasDirectVotes?: boolean;
-	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
+	model: ElectionPageModel;
 }
 
-const {
-	locale,
-	catalogue,
-	detail,
-	history,
-	placeList,
-	contestKind,
-	contestIndex,
-	council = null,
-	hasDirectVotes = false,
-	releasePartyMarkers,
-} = Astro.props;
+const { locale, model } = Astro.props;
 const t = copy[locale];
 const fr = t.findings.rows;
 const dataLang = locale === "de" ? undefined : "de";
-const termTracker = createPageTermTracker(locale, `election-${detail.election.slug}`);
-const validAddedUp = hasSummedValidVotes(detail);
-
-const activeContest = pickContest(detail, contestKind, contestIndex);
-const activeIndex = activeContest
-	? (contestIndex ?? detail.result.indexOf(activeContest))
-	: pickLeadingContestIndex(detail.result);
-const titleIndex = buildElectionTitleIndex(catalogue.elections, locale);
-const linkedPlaceSlugs = new Set((placeList?.places ?? []).map((p) => p.slug));
-const placesModel = activeContest
-	? buildPlacesTable(detail, activeContest, catalogue.parties, locale, activeIndex, linkedPlaceSlugs)
-	: null;
-const fallbackCsv =
-	activeContest && !placesModel ? buildOverallResultsCsv(detail, activeContest, locale, activeIndex) : null;
-const seatsCsv = detail.seats ? buildSeatsCsv(detail, locale) : null;
-const portal = loadWahlenPortalConfigSync();
-const hasUnits = detail.units.length > 0;
-const hasUnresolvedDistricts = hasUnits && detail.election.coverage === "districts";
-const hasMultiDistrictPlace = detail.places.some((p) => p.unit_numbers.length > 1);
-const isCandidateContest =
-	activeContest !== null &&
-	activeContest.options.length > 0 &&
-	activeContest.options.every((opt) => opt.kind === "candidate");
-
-const currentYear = isoYear(detail.election.date);
-const prevRef = detail.previous ? catalogue.elections.find((e) => e.slug === detail.previous) : undefined;
-const nextRef = detail.next ? catalogue.elections.find((e) => e.slug === detail.next) : undefined;
-// Two rounds in one year are told apart by the round, so the line stays short.
-const shortLabel = (ref: ElectionRef | undefined, slug: string | null | undefined): string | null => {
-	if (!ref) return slug ? (titleIndex.get(slug) ?? slug) : null;
-	const year = isoYear(ref.date);
-	if (year !== currentYear) return year;
-	if (ref.round === detail.election.round) return ref.title[locale];
-	return ref.round === 2 ? t.elections.roundSecond : t.elections.roundFirst;
-};
-const prevShortLabel = shortLabel(prevRef, detail.previous);
-const nextShortLabel = shortLabel(nextRef, detail.next);
-
-const isRef = isReferendumKind(detail.election.kind);
-const historyLink = !isRef ? resolveElectionHistoryLink({ detail, activeContest, history, council, locale }) : null;
-
-const trailItems = [
-	{ label: t.nav.home, href: homePath(locale) },
-	{ label: t.nav.elections, href: electionsPath(locale) },
-	{ label: detail.election.title[locale], href: electionPath(locale, detail.election.slug) },
-];
-
-const turnout = activeContest?.turnout ?? null;
-
-// Annotate running text strictly in DOM order so first-use glossary linking matches <main>.
-const hoistedBasisModel = buildHoistedContestBasis({ contest: activeContest, detail, locale, termTracker });
-
-const { visible: readingNote, folded: foldedNotes } = quietElectionNotes(
-	partitionElectionNotes(detail, locale),
-	Boolean(hoistedBasisModel?.visible),
-);
-const readingNoteSegments = readingNote ? annotateTextWithTerms(readingNote.text, termTracker) : null;
-
-const factTiles = activeContest
-	? buildFactTiles({
-			contest: activeContest,
-			parties: catalogue.parties,
-			elections: catalogue.elections,
-			currentDate: detail.election.date,
-			areaKey: detail.area.ars,
-			electionSlug: detail.election.slug,
-			locale,
-			termTracker,
-		})
-	: [];
-const hasTurnoutTile = factTiles.some((tile) => tile.kind === "turnout");
-
-const partyRowsModel = activeContest
-	? buildPartyRowsModel({
-			contest: activeContest,
-			areaName: detail.area.name,
-			areaArs: detail.area.ars,
-			references: detail.references,
-			referencesReason: detail.references_reason,
-			parties: catalogue.parties,
-			elections: catalogue.elections,
-			currentDate: detail.election.date,
-			locale,
-			detail,
-			showPpFold: true,
-			termTracker,
-			idPrefix: `el-${detail.election.slug}-${activeContest.kind}`,
-		})
-	: null;
-
-// Compact secondary turnout figures that do not duplicate the turnout tile.
-const votersFallbackText =
-	turnout && !hasTurnoutTile && turnout.voters !== null
-		? fill(t.election.turnoutVotersOnly, { voters: formatCount(turnout.voters, locale) })
-		: null;
-const withCardText =
-	turnout && turnout.with_card_percent !== null
-		? fill(t.election.turnoutWithCardSentence, { percent: formatPercent(turnout.with_card_percent, locale) })
-		: turnout && turnout.with_card !== null
-			? fill(t.election.turnoutWithCardCountOnly, { count: formatCount(turnout.with_card, locale) })
-			: null;
-const ballotsText =
-	turnout && turnout.invalid !== null && turnout.valid !== null
-		? fill(t.election.turnoutInvalidSentence, {
-				invalid: formatCount(turnout.invalid, locale),
-				valid: formatCount(turnout.valid, locale),
-			})
-		: turnout && turnout.invalid !== null
-			? fill(t.election.turnoutInvalidOnly, { invalid: formatCount(turnout.invalid, locale) })
-			: turnout && turnout.valid !== null
-				? fill(t.election.turnoutValidOnly, { valid: formatCount(turnout.valid, locale) })
-				: null;
-
-const votersFallbackSegments = votersFallbackText ? annotateTextWithTerms(votersFallbackText, termTracker) : undefined;
-const withCardSegments = withCardText ? annotateTextWithTerms(withCardText, termTracker) : undefined;
-const ballotsSegments = ballotsText ? annotateTextWithTerms(ballotsText, termTracker) : undefined;
+const {
+	slug,
+	dateFormatted,
+	areaName,
+	title,
+	statusBadge,
+	isRound2,
+	coverageBadge,
+	currentYear,
+	prevHref,
+	prevShortLabel,
+	nextHref,
+	nextShortLabel,
+	historyLink,
+	showDirectVotesLink,
+	trailItems,
+	hasActiveContest,
+	activeContestTitleSegments,
+	contestSwitchItems,
+	contestQuestion,
+	hoistedBasisModel,
+	readingNote,
+	readingNoteSegments,
+	factTiles,
+	partyRowsModel,
+	votersFallbackSegments,
+	withCardSegments,
+	ballotsSegments,
+	validAddedUp,
+	fallbackCsv,
+	seatsModel,
+	seatsSummaryLine,
+	seatsMunicipalNote,
+	seatsMunicipalNoteSegments,
+	seatsCsv,
+	placesModel,
+	placesByPartyModel,
+	isCandidateContest,
+	missingYardstickSegments,
+	csvIncludesFoldedSegments,
+	methodSection,
+	termTracker,
+} = model;
 const hasSecondaryLine = Boolean(votersFallbackSegments || withCardSegments || ballotsSegments);
-
-const municipalNoteSegments =
-	detail.seats && detail.election.kind === "municipal_council" && portal.seatsMunicipalNote?.[locale]
-		? annotateTextWithTerms(portal.seatsMunicipalNote[locale], termTracker)
-		: undefined;
-
-const placesByPartyModel =
-	activeContest && placesModel
-		? buildPlacesByPartyModel({
-				detail,
-				activeContest,
-				activeContestIndex: activeIndex,
-				catalogue,
-				locale,
-				linkedPlaceSlugs,
-				hasMultiDistrictPlace,
-				isCandidateContest,
-				termTracker,
-				governedByBasisKind: hoistedBasisModel?.visible ? hoistedBasisModel.kind : null,
-			})
-		: null;
-
-const missingYardstickSegments = placesModel?.missingYardstickNote
-	? annotateTextWithTerms(placesModel.missingYardstickNote, termTracker)
-	: undefined;
-const csvIncludesFoldedSegments = placesModel?.csvIncludesFolded
-	? annotateTextWithTerms(t.election.csvIncludesFoldedNote, termTracker)
-	: undefined;
-
-const placesEmptyNote =
-	// Without any place the method sentence in the same fold already says so.
-	!placesModel && activeContest && detail.places.length > 0 ? t.election.placesEmptyContest : null;
-
-const activeContestTitle =
-	detail.result.length > 1 && activeContest
-		? `${t.election.resultHeading} · ${contestDisplayLabel(detail.result, activeIndex, locale)}`
-		: t.election.resultHeading;
-const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, termTracker);
 ---
 
-<section class="section election-section" data-election-detail={detail.election.slug}>
+<section class="section election-section" data-election-detail={slug}>
 	<div class="wrap section-stack election-stack">
 		<Trail items={trailItems} ariaLabel={t.ui.breadcrumb} />
 
 		<header class="election-header">
 			<div class="header-main">
-				<p class="eyebrow">
-					{formatIsoDate(detail.election.date, locale)} · <span lang={dataLang}>{detail.area.name}</span>
-				</p>
-				<h1 class="display-xl">{detail.election.title[locale]}</h1>
-				{(detail.election.result_status !== "final" || detail.election.round === 2 || !activeContest) && (
+				<p class="eyebrow">{dateFormatted} · <span lang={dataLang}>{areaName}</span></p>
+				<h1 class="display-xl">{title}</h1>
+				{(statusBadge || isRound2 || coverageBadge) && (
 					<div class="header-badges">
-						{detail.election.result_status !== "final" && (
-							<span class="badge badge-accent">
-								{t.status[detail.election.result_status] ?? detail.election.result_status}
-							</span>
-						)}
-						{detail.election.round === 2 && <span class="badge">{t.elections.roundSecond}</span>}
-						{!activeContest && (
-							<span class="badge">{t.coverage[detail.election.coverage] ?? detail.election.coverage}</span>
-						)}
+						{statusBadge && <span class="badge badge-accent">{statusBadge}</span>}
+						{isRound2 && <span class="badge">{t.elections.roundSecond}</span>}
+						{coverageBadge && <span class="badge">{coverageBadge}</span>}
 					</div>
 				)}
 			</div>
 
 			<nav class="yearnav" aria-label={t.election.navLabel} data-election-nav>
-				{detail.previous && prevShortLabel && (
-					<a class="yn-link" href={electionPath(locale, detail.previous)} data-election-prev data-keep-party>
+				{prevHref && prevShortLabel && (
+					<a class="yn-link" href={prevHref} data-election-prev data-keep-party>
 						<span aria-hidden="true">‹</span> {prevShortLabel}
 					</a>
 				)}
 				<span class="yn-cur tnum" aria-current="page">
 					{currentYear}
 				</span>
-				{detail.next && nextShortLabel && (
-					<a class="yn-link" href={electionPath(locale, detail.next)} data-election-next data-keep-party>
+				{nextHref && nextShortLabel && (
+					<a class="yn-link" href={nextHref} data-election-next data-keep-party>
 						{nextShortLabel} <span aria-hidden="true">›</span>
 					</a>
 				)}
@@ -282,7 +108,7 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 						{historyLink.label}
 					</a>
 				)}
-				{isRef && hasDirectVotes && (
+				{showDirectVotesLink && (
 					<a class="yn-all" href={directVotesPath(locale)}>
 						{t.directVotes.navLabel}
 					</a>
@@ -290,29 +116,30 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 			</nav>
 		</header>
 
-		{activeContest && partyRowsModel && (
+		{hasActiveContest && partyRowsModel && (
 			<section class="results-card arbo-surface" data-election-result-card>
 				<div class="res-card-head">
 					<h2 class="display-md contest-heading" data-contest-heading>
 						<TermText segments={activeContestTitleSegments} />
 					</h2>
 
-					{detail.result.length > 1 && (
+					{contestSwitchItems.length > 1 && (
 						<nav class="contest-switch" aria-label={t.election.contestSwitchLabel} data-contest-switch>
-							{detail.result.map((_contest, idx) => {
-								const href = electionContestPath(locale, detail.election.slug, detail.result, idx);
-								const isCurrent = idx === activeIndex;
-								return (
-									<a class="contest-link" href={href} aria-current={isCurrent ? "page" : undefined} data-keep-party>
-										{contestDisplayLabel(detail.result, idx, locale)}
-									</a>
-								);
-							})}
+							{contestSwitchItems.map((item) => (
+								<a
+									class="contest-link"
+									href={item.href}
+									aria-current={item.current ? "page" : undefined}
+									data-keep-party
+								>
+									{item.label}
+								</a>
+							))}
 						</nav>
 					)}
 				</div>
 
-				{activeContest.question && <p class="contest-question">{activeContest.question}</p>}
+				{contestQuestion && <p class="contest-question">{contestQuestion}</p>}
 
 				{hoistedBasisModel?.visible && <CountingBasis model={hoistedBasisModel} />}
 
@@ -362,7 +189,7 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 			</section>
 		)}
 
-		{!activeContest && readingNote && readingNoteSegments && (
+		{!hasActiveContest && readingNote && readingNoteSegments && (
 			<p
 				class="el-reading-note"
 				data-election-note
@@ -372,23 +199,15 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 			</p>
 		)}
 
-		{detail.seats && (
+		{seatsModel && seatsSummaryLine && (
 			<div data-seats-section>
 				<SeatsSummary
-					seats={detail.seats}
-					parties={catalogue.parties}
+					model={seatsModel}
 					locale={locale}
-					municipalHistory={detail.election.kind === "municipal_council" ? history : undefined}
-					releasePartyMarkers={releasePartyMarkers}
 					heading={t.election.seatsHeading}
-					summaryLine={fill(t.election.seatsSummary, {
-						total: detail.seats.total,
-						majority: detail.seats.majority,
-					})}
-					municipalNote={
-						detail.election.kind === "municipal_council" ? (portal.seatsMunicipalNote?.[locale] ?? null) : null
-					}
-					municipalNoteSegments={municipalNoteSegments}
+					summaryLine={seatsSummaryLine}
+					municipalNote={seatsMunicipalNote}
+					municipalNoteSegments={seatsMunicipalNoteSegments}
 					colGroup={t.election.colGroup}
 					colSeats={t.election.colSeats}
 					colDirectSeats={t.election.colDirectSeats}
@@ -433,7 +252,8 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 							yardstickBadge={t.election.yardstickBadge}
 							refBadge={fr.refBadge}
 							districtsToggleTemplate={t.election.districtsToggle}
-							districtsToggleAriaTemplate={t.election.districtsToggleAria}
+							districtsToggleAriaTemplate:
+							t.election.districtsToggleAria,
 							phonePartyLegend={isCandidateContest ? t.election.phoneCandidateLegend : t.election.phonePartyLegend}
 							csvLabel={t.election.csvDownloadPlaces}
 							csvMeta={t.election.csvMeta}
@@ -452,16 +272,7 @@ const activeContestTitleSegments = annotateTextWithTerms(activeContestTitle, ter
 	</div>
 </section>
 
-<ElectionMethodSection
-	locale={locale}
-	detail={detail}
-	activeContest={activeContest}
-	placesModel={placesModel}
-	hasUnresolvedDistricts={hasUnresolvedDistricts}
-	provenanceNotes={foldedNotes}
-	placesEmptyNote={placesEmptyNote}
-	termTracker={termTracker}
-/>
+<ElectionMethodSection locale={locale} model={methodSection} termTracker={termTracker} />
 
 {placesByPartyModel && placesByPartyModel.panels.length > 0 && <ChartControlsScript />}
 

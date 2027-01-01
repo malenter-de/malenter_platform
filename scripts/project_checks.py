@@ -4520,8 +4520,22 @@ def _is_allowed_web_shared_spec(spec: str, *, allow_components_and_styles: bool)
 ALLOWED_COMPONENT_IMPORT_EXCEPTIONS: dict[str, str] = {}
 
 
-def _resolve_haushalt_import_rel(root: Path, file_path: Path, spec: str) -> str | None:
-    """Resolve a relative or alias import inside ``web/haushalt`` to a repo-relative POSIX path."""
+_WAHLEN_VIEW_MODEL_CONSUMER_DIRS: tuple[str, ...] = (
+    "web/wahlen/src/components",
+    "web/wahlen/src/views",
+    "web/wahlen/src/layouts",
+)
+_WAHLEN_LIB_DIR = "web/wahlen/src/lib"
+_WAHLEN_API_DIR = "web/wahlen/src/lib/api"
+_WAHLEN_API_REEXPORT_RE = re.compile(
+    r"""\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+[A-Za-z0-9_$]+)?|\{[^}]*\})\s+from\s+["']([^"']+)["']"""
+)
+
+
+def _resolve_portal_import_rel(
+    root: Path, file_path: Path, spec: str, *, portal: str
+) -> str | None:
+    """Resolve a relative or alias import inside ``web/<portal>`` to a repo-relative POSIX path."""
     root_resolved = root.resolve()
     probe = spec.split("?", 1)[0].split("#", 1)[0]
     if probe.startswith("."):
@@ -4529,15 +4543,25 @@ def _resolve_haushalt_import_rel(root: Path, file_path: Path, spec: str) -> str 
     elif probe.startswith(("/", "~/", "@/")):
         trimmed = probe.lstrip("/~@")
         if trimmed.startswith("src/"):
-            target = (root_resolved / "web/haushalt" / trimmed).resolve()
+            target = (root_resolved / "web" / portal / trimmed).resolve()
         else:
-            target = (root_resolved / "web/haushalt/src" / trimmed).resolve()
+            target = (root_resolved / "web" / portal / "src" / trimmed).resolve()
     else:
         return None
     try:
         return target.relative_to(root_resolved).as_posix()
     except ValueError:
         return target.as_posix()
+
+
+def _resolve_haushalt_import_rel(root: Path, file_path: Path, spec: str) -> str | None:
+    """Resolve a relative or alias import inside ``web/haushalt`` to a repo-relative POSIX path."""
+    return _resolve_portal_import_rel(root, file_path, spec, portal="haushalt")
+
+
+def _is_wahlen_api_target(rel_target: str) -> bool:
+    """Return whether a repo-relative path points into ``web/wahlen/src/lib/api``."""
+    return rel_target == _WAHLEN_API_DIR or rel_target.startswith(f"{_WAHLEN_API_DIR}/")
 
 
 def _is_allowed_component_target(
@@ -4667,6 +4691,89 @@ def find_component_import_violations(
             else:
                 violations.extend(file_violations)
 
+    # web/wahlen: components, views and layouts import view models, never types
+    # generated from the API contract (web/wahlen/src/lib/api/*).
+    for rel_dir in _WAHLEN_VIEW_MODEL_CONSUMER_DIRS:
+        target_dir = root / rel_dir
+        if not target_dir.is_dir():
+            continue
+        for file_path in sorted(target_dir.rglob("*")):
+            if not file_path.is_file() or file_path.suffix not in _COMPONENT_IMPORT_CODE_SUFFIXES:
+                continue
+            rel_parts = file_path.relative_to(target_dir).parts
+            if any(part in _COMPONENT_IMPORT_SKIP_DIRS for part in rel_parts):
+                continue
+            rel_path = file_path.relative_to(root).as_posix()
+            try:
+                raw_text = file_path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            code_text = _strip_js_comments_preserving_lines(raw_text)
+            specs = _iter_web_import_specs(code_text)
+            for req_match in _COMPONENT_REQUIRE_RE.finditer(code_text):
+                lineno = code_text.count("\n", 0, req_match.start()) + 1
+                specs.append((lineno, req_match.group(1)))
+            for block_match in _COMPONENT_JSDOC_BLOCK_RE.finditer(raw_text):
+                block_start = block_match.start()
+                for jsdoc_match in _COMPONENT_JSDOC_IMPORT_RE.finditer(block_match.group(0)):
+                    spec = next(g for g in jsdoc_match.groups() if g is not None)
+                    lineno = raw_text.count("\n", 0, block_start + jsdoc_match.start()) + 1
+                    specs.append((lineno, spec))
+
+            file_violations = []
+            for lineno, spec in sorted(specs):
+                if spec.startswith(("#", "data:", "http://", "https://")):
+                    continue
+                rel_target = _resolve_portal_import_rel(root, file_path, spec, portal="wahlen")
+                if rel_target is not None and _is_wahlen_api_target(rel_target):
+                    file_violations.append(
+                        f"{rel_path}:{lineno}: forbidden contract import {spec!r} (resolves to {rel_target!r}); "
+                        "web/wahlen components, views and layouts must import view models, not src/lib/api/*"
+                    )
+                elif rel_target is None and (
+                    spec.startswith(("src/lib/api", "wahlen/lib/api", "@wahlen/lib/api"))
+                ):
+                    file_violations.append(
+                        f"{rel_path}:{lineno}: forbidden contract import {spec!r}; "
+                        "web/wahlen components, views and layouts must import view models, not src/lib/api/*"
+                    )
+            if file_violations:
+                if rel_path in allowed_exceptions:
+                    matched_exceptions.add(rel_path)
+                else:
+                    violations.extend(file_violations)
+
+    # Guard against smuggling generated contract types into views/components via
+    # re-exports inside web/wahlen/src/lib/ (outside src/lib/api/).
+    wahlen_lib_dir = root / _WAHLEN_LIB_DIR
+    if wahlen_lib_dir.is_dir():
+        for file_path in sorted(wahlen_lib_dir.rglob("*")):
+            if not file_path.is_file() or file_path.suffix not in _COMPONENT_IMPORT_CODE_SUFFIXES:
+                continue
+            rel_path = file_path.relative_to(root).as_posix()
+            if _is_wahlen_api_target(rel_path):
+                continue
+            try:
+                raw_text = file_path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            code_text = _strip_js_comments_preserving_lines(raw_text)
+            file_violations = []
+            for match in _WAHLEN_API_REEXPORT_RE.finditer(code_text):
+                spec = match.group(1)
+                lineno = code_text.count("\n", 0, match.start()) + 1
+                rel_target = _resolve_portal_import_rel(root, file_path, spec, portal="wahlen")
+                if rel_target is not None and _is_wahlen_api_target(rel_target):
+                    file_violations.append(
+                        f"{rel_path}:{lineno}: forbidden contract re-export {spec!r} (resolves to {rel_target!r}); "
+                        "define view-model types instead of re-exporting from src/lib/api/*"
+                    )
+            if file_violations:
+                if rel_path in allowed_exceptions:
+                    matched_exceptions.add(rel_path)
+                else:
+                    violations.extend(file_violations)
+
     for stale_path in sorted(set(allowed_exceptions) - matched_exceptions):
         violations.append(
             f"stale ALLOWED_COMPONENT_IMPORT_EXCEPTIONS entry {stale_path!r} — "
@@ -4677,10 +4784,10 @@ def find_component_import_violations(
 
 
 def check_component_imports() -> None:
-    """Gate stage refusing API-type and dataset-module imports in web/haushalt/src/components/."""
+    """Gate stage refusing API-type and dataset-module imports in portal components and views."""
     violations = find_component_import_violations(PROJECT_ROOT)
     if violations:
-        print("forbidden dataset or API imports found in web/haushalt/src/components/:")
+        print("forbidden dataset or API contract imports found in portal components/views:")
         for violation in violations:
             print(f"  {violation}")
         sys.exit(1)
@@ -6189,6 +6296,10 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "web/_shared/src/components/**",
         "web/haushalt/src/components/**",
         "web/haushalt/src/lib/statement.ts",
+        "web/wahlen/src/components/**",
+        "web/wahlen/src/views/**",
+        "web/wahlen/src/layouts/**",
+        "web/wahlen/src/lib/**",
         *sorted(_COMPONENT_NEUTRAL_HELPER_PATHS),
     ],
 }

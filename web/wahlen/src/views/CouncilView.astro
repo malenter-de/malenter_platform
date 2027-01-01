@@ -12,37 +12,26 @@ import SentenceText from "../components/SentenceText.svelte";
 import SourceNotice from "../components/SourceNotice.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, Council, History } from "../lib/api/client.ts";
-import type { MarkerShape } from "../lib/chart-types.ts";
-import { buildCouncilViewModel, memberSinceLinkLabel } from "../lib/council-models.ts";
+import { memberSinceLinkLabel } from "../lib/council-models.ts";
+import type { CouncilViewModel } from "../lib/council-types.ts";
 import { formatCount } from "../lib/format.ts";
 import { councilPath, homePath } from "../lib/pages.ts";
-import type { ReleasePublisherIndex } from "../lib/source-publishers.ts";
-import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
+import { annotateTextWithTerms, type PageTermTracker } from "../lib/terms.ts";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	council: Council;
-	municipalHistory?: History;
-	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
-	publisherIndex?: ReleasePublisherIndex;
+	vm: CouncilViewModel;
+	termTracker: PageTermTracker;
+	releaseLicence: string;
 }
 
-const { locale, catalogue, council, municipalHistory, releasePartyMarkers, publisherIndex } = Astro.props;
+const { locale, vm, termTracker, releaseLicence } = Astro.props;
 const t = copy[locale];
 const c = t.council;
 const dataLang = locale === "de" ? undefined : "de";
-const termTracker = createPageTermTracker(locale, "council");
-const vm = buildCouncilViewModel(council, catalogue, locale, {
-	municipalHistory,
-	releasePartyMarkers,
-	termTracker,
-	publisherIndex,
-});
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
@@ -449,7 +438,7 @@ const checkedSummaryNote = fill(t.dates.checkedOn, { date: vm.asOfFormatted });
 			publishersOverride={vm.sourcePublishers}
 			summaryNote={checkedSummaryNote}
 			summaryNoteTestAttr="council-as-of"
-			releaseLicence={council.release.licence}
+			releaseLicence={releaseLicence}
 			locale={locale}
 		>
 			<ul slot="after-files" class="council-sources-list" data-council-source>

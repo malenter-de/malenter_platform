@@ -10,7 +10,7 @@ import {
 	getOptionalPlaces,
 	resolveMunicipality,
 } from "../lib/api/client.ts";
-import { electionsPath, homePath, latestHistoryKind } from "../lib/pages.ts";
+import { electionsPath, historyPath, homePath, latestHistoryKind } from "../lib/pages.ts";
 
 const selected = await resolveMunicipality();
 const [catalogue, placeList, council, coming, directVotes] = await Promise.all([
@@ -21,6 +21,7 @@ const [catalogue, placeList, council, coming, directVotes] = await Promise.all([
 	getOptionalDirectVotes(selected.area.ars, selected.release.label),
 ]);
 const defaultHistoryKind = latestHistoryKind(catalogue);
+const defaultHistoryHref = defaultHistoryKind ? historyPath("de", defaultHistoryKind) : null;
 const hasElections = catalogue.elections.length > 0 || catalogue.gaps.length > 0;
 const de = copy.de;
 const en = copy.en;
@@ -32,8 +33,9 @@ const en = copy.en;
 	title={de.meta.notFoundTitle}
 	description={de.meta.notFoundDescription}
 	municipality={selected.area.name}
-	release={selected.release}
-	defaultHistoryKind={defaultHistoryKind}
+	releaseLabel={selected.release.label}
+	releaseLicence={selected.release.licence}
+	defaultHistoryHref={defaultHistoryHref}
 	noindex={true}
 	hasElections={hasElections}
 	hasPlaces={placeList !== null && placeList.places.length > 0}

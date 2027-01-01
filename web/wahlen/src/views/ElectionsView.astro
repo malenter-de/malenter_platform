@@ -4,114 +4,25 @@
 // folded known gaps, and a pointer to direct votes when available.
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, ElectionKind, ElectionRef, History } from "../lib/api/client.ts";
-import { formatCount, formatGapPeriod, isoYear } from "../lib/format.ts";
-import {
-	directVotesPath,
-	electionPath,
-	electionsPath,
-	historyPath,
-	homePath,
-	isReferendumKind,
-	publishedElectionKinds,
-} from "../lib/pages.ts";
+import type { ElectionsPageModel } from "../lib/elections-view-models.ts";
+import { directVotesPath, electionsPath, homePath } from "../lib/pages.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
-import { gapMissingLabel } from "../lib/view-models.ts";
 import type { Locale } from "web-shared/locales";
-import { fill } from "web-shared/text";
 import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	historiesByKind?: ReadonlyMap<ElectionKind, History>;
-	hasDirectVotes?: boolean;
+	model: ElectionsPageModel;
 }
 
-const { locale, catalogue, historiesByKind, hasDirectVotes = false } = Astro.props;
+const { locale, model } = Astro.props;
+const { heading, leadText, kindCards, gaps, gapsSummary, hasDirectVotes } = model;
 const t = copy[locale];
 const termTracker = createPageTermTracker(locale, "elections");
-
-const publishedKinds = publishedElectionKinds(catalogue);
-
-function sentenceCase(text: string): string {
-	return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
-}
-
-function yearButtonLabel(ref: ElectionRef, duplicateYears: ReadonlySet<string>): string {
-	const year = isoYear(ref.date);
-	if (ref.round === 2) return `${year} (${t.elections.roundSecond})`;
-	if (duplicateYears.has(year)) {
-		const [, m] = ref.date.split("-");
-		return m ? `${m}/${year}` : year;
-	}
-	return year;
-}
-
-const kindCards = publishedKinds.map((kind) => {
-	const items = catalogue.elections.filter((e) => e.kind === kind);
-	const seenYears = new Set<string>();
-	const duplicateYears = new Set<string>();
-	for (const ref of items) {
-		if (ref.round === 2) continue;
-		const year = isoYear(ref.date);
-		if (seenYears.has(year)) duplicateYears.add(year);
-		else seenYears.add(year);
-	}
-	const history = historiesByKind?.get(kind);
-	const hasHistorySeries = Boolean(history && history.series.length > 0 && history.turnout.points.length >= 2);
-	const hasSeatsOnly = items.some((ref) => ref.coverage === "seats_only");
-	const titleText = sentenceCase(t.kindsPlural[kind]);
-	return {
-		kind,
-		title: titleText,
-		historyHref: hasHistorySeries ? historyPath(locale, kind) : null,
-		hasSeatsOnly,
-		items: items.map((ref) => {
-			const isSeatsOnly = ref.coverage === "seats_only";
-			const label = yearButtonLabel(ref, duplicateYears);
-			const ariaLabel = isSeatsOnly
-				? fill(t.elections.seatsOnlyAria, { title: ref.title[locale] })
-				: ref.round === 2 || duplicateYears.has(isoYear(ref.date))
-					? ref.title[locale]
-					: undefined;
-			return {
-				slug: ref.slug,
-				href: electionPath(locale, ref.slug),
-				label,
-				ariaLabel,
-				isSeatsOnly,
-			};
-		}),
-	};
-});
-
-const heading = fill(t.elections.heading, { municipality: catalogue.area.name });
-let earliestYear = "";
-let latestYear = "";
-for (const ref of catalogue.elections) {
-	const y = isoYear(ref.date);
-	if (!earliestYear || y < earliestYear) earliestYear = y;
-	if (!latestYear || y > latestYear) latestYear = y;
-}
-const electionCount = catalogue.elections.length;
-const leadText =
-	electionCount === 0
-		? t.elections.lead
-		: electionCount === 1
-			? fill(t.elections.leadSingle, { year: earliestYear })
-			: earliestYear === latestYear
-				? fill(t.elections.leadSingleYear, { count: formatCount(electionCount, locale), year: earliestYear })
-				: fill(t.elections.leadSpan, {
-						count: formatCount(electionCount, locale),
-						from: earliestYear,
-						to: latestYear,
-					});
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },
 	{ label: t.nav.elections, href: electionsPath(locale) },
 ];
-const gapsSummary = fill(t.elections.gapsFoldSummary, { count: catalogue.gaps.length });
 ---
 
 <section class="section" data-elections-list>
@@ -160,23 +71,23 @@ const gapsSummary = fill(t.elections.gapsFoldSummary, { count: catalogue.gaps.le
 			<p class="lead">{t.home.noElections}</p>
 		)}
 
-		{catalogue.gaps.length > 0 && (
+		{gaps.length > 0 && (
 			<details id="gaps-heading" class="wa-fold" data-gaps-section>
 				<summary class="wa-fold-sum">{gapsSummary}</summary>
 				<ul class="gap-list">
-					{catalogue.gaps.map((gap) => (
+					{gaps.map((gap) => (
 						<li class="gap-row" data-gap-row>
 							<div class="gap-head">
 								<span class="gap-kind">
-									<TermText segments={annotateTextWithTerms(t.kinds[gap.kind], termTracker)} />
+									<TermText segments={annotateTextWithTerms(gap.kindLabel, termTracker)} />
 								</span>
-								<span class="gap-period mono">{formatGapPeriod(gap.from, gap.to, locale)}</span>
-								<span class="badge badge-warn">{gapMissingLabel(gap.kind, gap.missing, locale)}</span>
+								<span class="gap-period mono">{gap.period}</span>
+								<span class="badge badge-warn">{gap.missingLabel}</span>
 							</div>
 							<p class="gap-note">
-								<TermText segments={annotateTextWithTerms(gap.note[locale], termTracker)} />
+								<TermText segments={annotateTextWithTerms(gap.note, termTracker)} />
 							</p>
-							{isReferendumKind(gap.kind) && hasDirectVotes && (
+							{gap.showDirectVotesLink && (
 								<p class="gap-link-row">
 									<a class="text-link" href={directVotesPath(locale)}>
 										{t.directVotes.navLabel}&#x2060;<span aria-hidden="true">›</span>

@@ -4,100 +4,54 @@
 // sentence and history links. Preserves HomeTrendCard's outer structure so
 // Start layout owned by wa-ux-glance stays untouched.
 import { copy } from "../../copy/index.ts";
-import type { Catalogue, ElectionDetail, ElectionKind, History } from "../../lib/api/client.ts";
-import type { MarkerShape } from "../../lib/chart-types.ts";
-import type { CountingBasisKind } from "../../lib/counting-basis.ts";
-import { distinctSeriesContests, historyPath, publishedElectionKinds } from "../../lib/pages.ts";
-import type { PageTermTracker } from "../../lib/terms.ts";
-import { buildHistoryYearsModel } from "../../lib/years-picture-models.ts";
+import type { HomeTrendCardModel } from "../../lib/home-view-models.ts";
 import type { Locale } from "web-shared/locales";
-import { fill } from "web-shared/text";
 import SentenceText from "../SentenceText.svelte";
 import TrendTableFold from "../TrendTableFold.astro";
 import YearsPicture from "../YearsPicture.svelte";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	history: History;
-	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
-	releasePartyMarkers?: ReadonlyMap<string, MarkerShape>;
-	governedByBasisKind?: CountingBasisKind | null;
-	/** Retained for parallel wa-ux-glance HomeView.astro compatibility; remove at merge. */
-	showAllianceNotes?: boolean;
-	termTracker?: PageTermTracker;
+	model: HomeTrendCardModel;
 }
 
-const {
-	locale,
-	catalogue,
-	history,
-	detailsBySlug,
-	releasePartyMarkers,
-	governedByBasisKind = null,
-	termTracker,
-} = Astro.props;
-const t = copy[locale];
-const tr = t.findings.trends;
+const { locale, model } = Astro.props;
+const { heading, yearsModel, primaryHref, otherKindLinks } = model;
+const tr = copy[locale].findings.trends;
 const dataLang = locale === "de" ? undefined : "de";
-
-const leadingContest = distinctSeriesContests(history.series)[0] ?? "single";
-const yearsModel = buildHistoryYearsModel({
-	history,
-	activeContest: leadingContest,
-	isLeadingContest: true,
-	mode: "start",
-	releasePartyMarkers,
-	catalogue,
-	detailsBySlug,
-	locale,
-	termTracker,
-	omitLedBasisPhrase: governedByBasisKind === "ballot_box",
-});
-
-const shouldRender = yearsModel.series.length > 0;
-const heading =
-	!yearsModel.isSingleElection && yearsModel.firstYear
-		? fill(tr.homeTrendHeading, { kind: t.kinds[history.kind], year: yearsModel.firstYear })
-		: t.kinds[history.kind];
-const otherKinds: ElectionKind[] = publishedElectionKinds(catalogue).filter((k) => k !== history.kind);
 ---
 
-{shouldRender && (
-	<section class="chart-card arbo-surface home-trend-card" aria-labelledby="home-trend-heading" data-home-trend-card>
-		<div class="home-trend-head">
-			<h2 id="home-trend-heading" class="display-md">
-				{heading}
-			</h2>
-			{!yearsModel.isSingleElection && yearsModel.findingsLed && (
-				<p
-					class="wa-finding home-trend-finding"
-					data-home-trend-finding
-					data-finding-key={yearsModel.findingsLed.findingKey}
-				>
-					<SentenceText sentence={yearsModel.findingsLed} />
-				</p>
-			)}
-		</div>
-
-		<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
-
-		{yearsModel.table.rows.length > 0 && (
-			<TrendTableFold table={yearsModel.table} locale={locale} dataLang={dataLang} />
+<section class="chart-card arbo-surface home-trend-card" aria-labelledby="home-trend-heading" data-home-trend-card>
+	<div class="home-trend-head">
+		<h2 id="home-trend-heading" class="display-md">
+			{heading}
+		</h2>
+		{!yearsModel.isSingleElection && yearsModel.findingsLed && (
+			<p
+				class="wa-finding home-trend-finding"
+				data-home-trend-finding
+				data-finding-key={yearsModel.findingsLed.findingKey}
+			>
+				<SentenceText sentence={yearsModel.findingsLed} />
+			</p>
 		)}
+	</div>
 
-		<p class="home-trend-links">
-			<a class="text-link" href={historyPath(locale, history.kind)} data-home-trend-link>
-				{tr.homeTrendSeeEveryYear}&#x2060;<span aria-hidden="true">›</span>
+	<YearsPicture model={yearsModel} locale={locale} dataLang={dataLang} />
+
+	{yearsModel.table.rows.length > 0 && <TrendTableFold table={yearsModel.table} locale={locale} dataLang={dataLang} />}
+
+	<p class="home-trend-links">
+		<a class="text-link" href={primaryHref} data-home-trend-link>
+			{tr.homeTrendSeeEveryYear}&#x2060;<span aria-hidden="true">›</span>
+		</a>
+		{otherKindLinks.map((item) => (
+			<a class="text-link home-trend-kind-link" href={item.href}>
+				{item.label}
 			</a>
-			{otherKinds.map((kind) => (
-				<a class="text-link home-trend-kind-link" href={historyPath(locale, kind)}>
-					{t.kindsShort[kind]}
-				</a>
-			))}
-		</p>
-	</section>
-)}
+		))}
+	</p>
+</section>
 
 <style>
 .home-trend-card {

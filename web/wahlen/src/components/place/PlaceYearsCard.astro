@@ -3,9 +3,8 @@
 // heading, headline findings sentence (or single-election contest notes),
 // interactive YearsPicture, and folded full trend table.
 
-import type { Text } from "../../lib/api/client.ts";
+import type { PlaceYearsCardModel } from "../../lib/place-page-models.ts";
 import { annotateTextWithTerms, type PageTermTracker } from "../../lib/terms.ts";
-import type { YearsPictureModel } from "../../lib/years-picture-types.ts";
 import type { Locale } from "web-shared/locales";
 import SentenceText from "../SentenceText.svelte";
 import TermText from "../TermText.astro";
@@ -14,14 +13,13 @@ import YearsPicture from "../YearsPicture.svelte";
 
 interface Props {
 	locale: Locale;
-	heading: string;
-	yearsModel: YearsPictureModel;
-	contestNotes: readonly Text[];
+	model: PlaceYearsCardModel;
 	termTracker: PageTermTracker;
 	dataLang?: string;
 }
 
-const { locale, heading, yearsModel, contestNotes, termTracker, dataLang } = Astro.props;
+const { locale, model, termTracker, dataLang } = Astro.props;
+const { heading, yearsModel, contestNoteTexts } = model;
 ---
 
 <section id="compare-heading" class="chart-card arbo-surface" data-place-series-card>
@@ -35,11 +33,11 @@ const { locale, heading, yearsModel, contestNotes, termTracker, dataLang } = Ast
 		</div>
 	)}
 
-	{yearsModel.isSingleElection && contestNotes.length > 0 && (
+	{yearsModel.isSingleElection && contestNoteTexts.length > 0 && (
 		<div class="place-kind-notes" data-place-kind-notes>
-			{contestNotes.map((note) => (
+			{contestNoteTexts.map((noteText) => (
 				<p class="place-fold-lead" data-place-kind-note>
-					<TermText segments={annotateTextWithTerms(note[locale], termTracker)} />
+					<TermText segments={annotateTextWithTerms(noteText, termTracker)} />
 				</p>
 			))}
 		</div>

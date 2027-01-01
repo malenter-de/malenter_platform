@@ -7,14 +7,12 @@ import "../styles/chrome.css";
 import "../styles/terms.css";
 import LanguageLinks from "web-shared/components/LanguageLinks.astro";
 import { copy } from "../copy/index.ts";
-import type { ElectionKind, Release } from "../lib/api/client.ts";
 import {
 	askAiPath,
 	dataPath,
 	directVotesPath,
 	glossaryPath,
 	headerNavItems,
-	historyPath,
 	homePath,
 	methodPath,
 	type NavKey,
@@ -34,8 +32,9 @@ interface Props {
 	title?: string;
 	description: string;
 	municipality: string;
-	release: Release;
-	defaultHistoryKind?: ElectionKind | null;
+	releaseLabel: string;
+	releaseLicence: string;
+	defaultHistoryHref?: string | null;
 	noindex?: boolean;
 	includeReleaseMeta?: boolean;
 	hasElections?: boolean;
@@ -53,8 +52,9 @@ const {
 	title,
 	description,
 	municipality,
-	release,
-	defaultHistoryKind = null,
+	releaseLabel,
+	releaseLicence,
+	defaultHistoryHref = null,
 	noindex = false,
 	includeReleaseMeta = false,
 	hasElections = true,
@@ -68,13 +68,13 @@ const t = copy[locale];
 const dataLang = locale === "de" ? undefined : "de";
 const currentPath = noindex ? "" : alternates[locale];
 const homeHref = homePath(locale);
-const historyHref = defaultHistoryKind ? historyPath(locale, defaultHistoryKind) : undefined;
+const historyHref = defaultHistoryHref ?? undefined;
 const navItems = headerNavItems(
 	locale,
 	{
 		elections: hasElections,
 		places: hasPlaces,
-		history: defaultHistoryKind !== null,
+		history: defaultHistoryHref !== null,
 		council: hasCouncil,
 		dates: hasComing,
 	},
@@ -136,7 +136,7 @@ const footerGroups: Array<{ id: string; heading: string; links: FooterLink[] }> 
 		id: "foot-legal",
 		heading: t.footer.groups.legal,
 		links: [
-			{ href: resolveLicence(release.licence).url, label: t.footer.links.licence, external: true },
+			{ href: resolveLicence(releaseLicence).url, label: t.footer.links.licence, external: true },
 			{ href: portal.imprint[locale], label: t.footer.links.imprint, external: true },
 			{ href: portal.privacy[locale], label: t.footer.links.privacy, external: true },
 			{ href: portal.accessibility[locale], label: t.footer.links.accessibility, external: true },
@@ -154,7 +154,7 @@ const footerGroups: Array<{ id: string; heading: string; links: FooterLink[] }> 
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 		{noindex ? <meta name="robots" content="noindex"> : <link rel="canonical" href={abs(currentPath)}>}
 		<meta name="description" content={description}>
-		{includeReleaseMeta && <meta name="data-release" content={release.label}>}
+		{includeReleaseMeta && <meta name="data-release" content={releaseLabel}>}
 		<title>{pageTitle}</title>
 		{!noindex && locales.map((code) => <link rel="alternate" hreflang={code} href={abs(alternates[code])} />)}
 		{!noindex && <link rel="alternate" hreflang="x-default" href={abs(alternates[defaultLocale])}>}

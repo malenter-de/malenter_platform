@@ -5,9 +5,7 @@
 import AskAiCopyScript from "../components/AskAiCopyScript.astro";
 import TermText from "../components/TermText.astro";
 import { copy } from "../copy/index.ts";
-import type { Catalogue, Council, PlaceList } from "../lib/api/client.ts";
-import { buildAskAiExampleQuestions, buildAskAiPrompt } from "../lib/ask-ai.ts";
-import type { BriefFile } from "../lib/brief-format.ts";
+import type { AskAiViewModel } from "../lib/ask-ai.ts";
 import { AI_APP_LINKS, askAiPath, dataPath, homePath } from "../lib/pages.ts";
 import { urlHost } from "../lib/portal-config.ts";
 import { annotateTextWithTerms, createPageTermTracker } from "../lib/terms.ts";
@@ -17,28 +15,14 @@ import Trail from "web-shared/components/Trail.astro";
 
 interface Props {
 	locale: Locale;
-	site: URL | string;
-	catalogue: Catalogue;
-	placeList: PlaceList | null;
-	council: Council | null;
-	briefFiles: readonly BriefFile[];
+	model: AskAiViewModel;
 }
 
-const { locale, site, catalogue, placeList, council, briefFiles } = Astro.props;
+const { locale, model } = Astro.props;
 const t = copy[locale];
 const ai = t.askAi;
-const municipality = catalogue.area.name;
+const { municipality, promptText, examples } = model;
 const tracker = createPageTermTracker(locale, "ask-ai");
-
-const promptText = buildAskAiPrompt(locale, municipality, site, briefFiles);
-const examples = buildAskAiExampleQuestions({
-	locale,
-	site,
-	catalogue,
-	placeList,
-	council,
-	files: briefFiles,
-});
 
 const trailItems = [
 	{ label: t.nav.home, href: homePath(locale) },

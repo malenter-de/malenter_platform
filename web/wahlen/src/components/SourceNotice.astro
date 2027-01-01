@@ -2,17 +2,13 @@
 // Compact one-line source citation with one fold holding files, checks,
 // method notes, SHA-256 checksums, and licences (P1 Req 6).
 import { copy } from "../copy/index.ts";
-import type { Source } from "../lib/api/client.ts";
-import { urlHost } from "../lib/portal-config.ts";
-import { formatSourceLinkLabel, isArchiveHost, licenceSummary } from "../lib/source-links.ts";
+import type { SourceNoticeModel } from "../lib/source-models.ts";
 import LicenceLink from "web-shared/components/LicenceLink.astro";
-import { fileNameFromUrl } from "web-shared/licences";
 import type { Locale } from "web-shared/locales";
-import { fill } from "web-shared/text";
-import SourceNoticeList, { type RenderedSourceItem } from "./SourceNoticeList.astro";
+import SourceNoticeList from "./SourceNoticeList.astro";
 
 interface Props {
-	sources?: readonly Source[];
+	sourceModel?: SourceNoticeModel;
 	publishersOverride?: readonly string[];
 	summaryNote?: string | null;
 	summaryNoteTestAttr?: string;
@@ -22,7 +18,7 @@ interface Props {
 }
 
 const {
-	sources = [],
+	sourceModel,
 	publishersOverride,
 	summaryNote = null,
 	summaryNoteTestAttr,
@@ -35,7 +31,7 @@ const dataLang = locale === "de" ? undefined : "de";
 
 const publishers: string[] = [];
 const seenPublishers = new Set<string>();
-for (const pub of publishersOverride ?? sources.map((s) => s.publisher)) {
+for (const pub of publishersOverride ?? sourceModel?.publishers ?? []) {
 	const trimmed = pub.trim();
 	if (trimmed && !seenPublishers.has(trimmed)) {
 		seenPublishers.add(trimmed);
@@ -44,25 +40,8 @@ for (const pub of publishersOverride ?? sources.map((s) => s.publisher)) {
 }
 const publishersText = publishers.join(", ");
 
-const renderedSources: RenderedSourceItem[] = sources.map((src) => {
-	const host = urlHost(src.official_url);
-	const archived = src.channel !== "mirror" && src.channel !== "transcribed" && isArchiveHost(host);
-	const baseLabel = formatSourceLinkLabel(src.official_url, locale, fill(t.openOfficial, { host }), src.channel);
-	const fileName = fileNameFromUrl(src.official_url);
-	const visibleLabel = archived ? `${baseLabel} – ${fileName}` : `${baseLabel} (${fileName})`;
-	return {
-		src,
-		visibleLabel,
-		lic: licenceSummary(src.licence, locale),
-		roleLabel: src.role === "second_source" ? t.secondSource : src.role === "reference" ? t.referenceSource : t.primary,
-		channelLabel: t.channels[src.channel] ?? src.channel,
-		noteText: src.note ? src.note[locale] : null,
-	};
-});
-
-const allOfficial =
-	sources.length > 0 && sources.every((src) => src.channel === "official" && !isArchiveHost(urlHost(src.official_url)));
-const headingText = sources.length === 0 || allOfficial ? t.heading : t.headingMixed;
+const renderedSources = sourceModel?.items ?? [];
+const headingText = sourceModel?.headingText ?? t.heading;
 
 const hasBeforeSlot = Astro.slots.has("before-files");
 const hasAfterSlot = Astro.slots.has("after-files");

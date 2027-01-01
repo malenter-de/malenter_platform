@@ -15,6 +15,8 @@ import type {
 	PlaceList,
 	PlaceMembership,
 } from "./api/client.ts";
+import { buildCountingBasisModel, type CountingBasisModel, extractBallotBoxExamplePair } from "./counting-basis.ts";
+import { buildPlacesLedSentence, type SentenceModel } from "./finding-sentences.ts";
 import {
 	formatCount,
 	formatIsoDate,
@@ -23,8 +25,9 @@ import {
 	isoYear,
 	readableUnitNumber,
 } from "./format.ts";
-import { electionContestPath, electionPath, placePath } from "./pages.ts";
+import { electionContestPath, electionPath, pickLeadingContestIndex, placePath } from "./pages.ts";
 import { indexParties, resolvePartyColourClass } from "./party-colours.ts";
+import { createPageTermTracker, type PageTermTracker } from "./terms.ts";
 import type { StrongestEntry } from "./view-models.ts";
 
 export interface PlaceOverviewCard {
@@ -137,6 +140,75 @@ export function buildPlacesOverview(placeList: PlaceList, catalogue: Catalogue, 
 	});
 
 	return { places, unresolved };
+}
+
+export interface PlacesPageModel {
+	readonly overview: PlacesOverviewModel;
+	readonly heading: string;
+	readonly latestPlacesSentence: SentenceModel | null;
+	readonly latestPlacesTitle: string | null;
+	readonly basisModel: CountingBasisModel | null;
+	readonly termTracker: PageTermTracker;
+}
+
+export function buildPlacesPageModel(options: {
+	readonly placeList: PlaceList;
+	readonly catalogue: Catalogue;
+	readonly detailsBySlug?: ReadonlyMap<string, ElectionDetail>;
+	readonly locale: Locale;
+}): PlacesPageModel {
+	const { placeList, catalogue, detailsBySlug, locale } = options;
+	const t = copy[locale];
+	const overview = buildPlacesOverview(placeList, catalogue, locale);
+	const heading = fill(t.places.heading, { municipality: catalogue.area.name });
+	const termTracker = createPageTermTracker(locale, "places");
+
+	let latestPlacesSentence: SentenceModel | null = null;
+	let latestPlacesTitle: string | null = null;
+	let basisModel: CountingBasisModel | null = null;
+	if (detailsBySlug) {
+		for (const ref of catalogue.elections) {
+			const detail = detailsBySlug.get(ref.slug);
+			if (!detail || detail.places.length === 0 || !detail.places_findings?.length) continue;
+			const leading = detail.result[pickLeadingContestIndex(detail.result)];
+			const pf =
+				(leading ? detail.places_findings.find((item) => item.contest === leading.kind) : undefined) ??
+				detail.places_findings[0];
+			if (!pf) continue;
+			const model =
+				pf.basis === "all"
+					? null
+					: buildCountingBasisModel({
+							basis: pf.basis,
+							municipalityName: detail.area.name,
+							examplePair: extractBallotBoxExamplePair(detail, { kind: pf.contest }, locale),
+							locale,
+							termTracker,
+						});
+			const sent = buildPlacesLedSentence({
+				placesFindings: pf,
+				locale,
+				termTracker,
+				omitBasisPhrase: Boolean(model?.visible && model.kind === "ballot_box"),
+				electionSlug: ref.slug,
+			});
+			if (sent) {
+				latestPlacesSentence = sent;
+				latestPlacesTitle = ref.title[locale];
+				basisModel = model;
+				break;
+			}
+		}
+	}
+
+	return {
+		overview,
+		heading,
+		latestPlacesSentence,
+		latestPlacesTitle,
+		basisModel,
+		termTracker,
+	};
 }
 
 /** Build every election row for one place (newest first, matching catalogue order). */

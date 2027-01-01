@@ -3,60 +3,32 @@
 // shows the latest published election of every other kind with its top three,
 // falling back to the next three elections when only one kind exists.
 import { copy } from "../../copy/index.ts";
-import type { Catalogue, ElectionDetail, ElectionRef } from "../../lib/api/client.ts";
-import { electionPath, electionsPath } from "../../lib/pages.ts";
-import { annotateTextWithTerms, type PageTermTracker } from "../../lib/terms.ts";
-import { buildStrongestThree, pickLeadingContest } from "../../lib/view-models.ts";
+import type { HomeEarlierElectionsModel } from "../../lib/home-view-models.ts";
+import { electionsPath } from "../../lib/pages.ts";
 import type { Locale } from "web-shared/locales";
 import { fill } from "web-shared/text";
 import TermText from "../TermText.astro";
 
 interface Props {
 	locale: Locale;
-	catalogue: Catalogue;
-	detailsBySlug: ReadonlyMap<string, ElectionDetail>;
-	termTracker?: PageTermTracker;
+	model: HomeEarlierElectionsModel;
 }
 
-const { locale, catalogue, detailsBySlug, termTracker } = Astro.props;
+const { locale, model } = Astro.props;
 const t = copy[locale];
 const fr = t.findings.rows;
 const dataLang = locale === "de" ? undefined : "de";
-
-const latestRef = catalogue.elections[0] ?? null;
-const pickedRefs: ElectionRef[] = [];
-const seenKinds = new Set<string>(latestRef ? [latestRef.kind] : []);
-for (const ref of catalogue.elections.slice(1)) {
-	if (seenKinds.has(ref.kind)) continue;
-	seenKinds.add(ref.kind);
-	pickedRefs.push(ref);
-}
-const shownRefs = pickedRefs.length > 0 ? pickedRefs : catalogue.elections.slice(1, 4);
-
-const otherElections = shownRefs.map((ref) => {
-	const detail = detailsBySlug.get(ref.slug);
-	const leading = detail ? pickLeadingContest(detail) : null;
-	const basisNote = leading && leading.turnout.basis !== "all" ? t.basisShort[leading.turnout.basis] : null;
-	return {
-		ref,
-		href: electionPath(locale, ref.slug),
-		strongest: detail ? buildStrongestThree(detail, catalogue.parties, locale) : [],
-		seatsTotal: detail?.seats?.total ?? null,
-		basisNote,
-		basisSegments: basisNote && termTracker ? annotateTextWithTerms(basisNote, termTracker) : undefined,
-	};
-});
 ---
 
 <section class="home-other-card arbo-surface" aria-labelledby="earlier-heading" data-earlier-elections>
 	<h2 id="earlier-heading" class="display-md">{fr.homeOtherElectionsHeading}</h2>
 
-	{otherElections.length > 0 ? (
+	{model.items.length > 0 ? (
 		<ul class="other-list">
-			{otherElections.map((item) => (
-				<li class="other-row" data-earlier-row={item.ref.slug}>
+			{model.items.map((item) => (
+				<li class="other-row" data-earlier-row={item.slug}>
 					<a class="other-link" href={item.href}>
-						{item.ref.title[locale]}
+						{item.title}
 					</a>
 					{item.basisNote && (
 						<span class="other-meta">
