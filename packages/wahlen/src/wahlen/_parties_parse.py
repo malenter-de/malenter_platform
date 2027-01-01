@@ -291,9 +291,15 @@ def validate_alias_rules(
                     )
         if rule.label in national_alias_to_key:
             st_desc = format_states_label(rule.states)
+            shared_key = national_alias_to_key[rule.label]
+            if rule.key == shared_key:
+                raise InstanceConfigError(
+                    f"{where}: alias rule for {rule.label!r} ({st_desc}) is already declared "
+                    f"in the shared file for {shared_key!r}; remove the duplicate entry"
+                )
             raise InstanceConfigError(
                 f"{where}: alias rule for {rule.label!r} ({st_desc}) contradicts shared alias "
-                f"mapping to {national_alias_to_key[rule.label]!r}"
+                f"mapping to {shared_key!r}"
             )
         for prev in shared_grouped.get(rule.label, ()):
             if not _periods_overlap(prev, rule):
@@ -301,6 +307,11 @@ def validate_alias_rules(
             overlap = contradicts_shared_states(prev.states, rule.states)
             if overlap is not None:
                 st_desc = format_states_label(overlap or rule.states or prev.states)
+                if rule.key == prev.key:
+                    raise InstanceConfigError(
+                        f"{where}: alias rule for {rule.label!r} ({st_desc}) is already declared "
+                        f"in the shared file for {prev.key!r}; remove the duplicate entry"
+                    )
                 raise InstanceConfigError(
                     f"{where}: alias rule for {rule.label!r} ({st_desc}) contradicts shared "
                     f"alias rule ({prev.key!r} vs {rule.key!r})"

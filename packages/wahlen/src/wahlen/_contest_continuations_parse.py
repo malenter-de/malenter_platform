@@ -114,6 +114,12 @@ def validate_contest_continuations(
             overlap = contradicts_shared_states(prev.states, rule.states)
             if overlap is not None:
                 st_desc = format_states_label(overlap or rule.states)
+                if rule.to_contest == prev.to_contest:
+                    raise InstanceConfigError(
+                        f"{where}: contest_continuation for {rule.election_kind!r} ({st_desc}: "
+                        f"{rule.from_contest!r} -> {rule.to_contest!r}) is already declared in the "
+                        "shared file; remove the duplicate entry"
+                    )
                 raise InstanceConfigError(
                     f"{where}: contest_continuation for {rule.election_kind!r} ({st_desc}) "
                     f"contradicts shared rule ({prev.from_contest!r} -> {prev.to_contest!r} "

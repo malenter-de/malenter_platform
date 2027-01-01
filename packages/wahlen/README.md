@@ -164,9 +164,10 @@ Every municipality instance declares only what is its own under
     instance `parties.toml`, every `[[alias_rules]]` entry must declare
     `states` within the instance's own state(s), and neither `[[alias_rules]]`,
     plain `aliases`, nor `no_party` may contradict a shared alias or shared
-    rule applicable to the instance's state(s). When an unmapped label has a
-    rule for other states only, `PartyMappingError` says so and names the file
-    to add it to.
+    rule applicable to the instance's state(s); repeating an already-declared
+    shared rule is refused as a duplicate with advice to remove it. When an
+    unmapped label has a rule for other states only, `PartyMappingError` says
+    so and names the file to add it to.
   - Optional `no_party = [...]` — printed labels that intentionally have no
     party identity.
 - **`election_kinds.toml`** (optional; same table applies in package data
@@ -182,7 +183,9 @@ Every municipality instance declares only what is its own under
     the ballot change and that the two are not compared. Two rules for the same
     `(election_kind, from_contest)` with overlapping states are refused; an
     instance `election_kinds.toml` must declare `states` within the instance's
-    own state(s) and may not contradict a shared rule.
+    own state(s), may not contradict a shared rule, and repeating an
+    already-declared shared rule is refused as a duplicate with advice to
+    remove it.
 - **`gaps.toml`** (optional):
   - `[[gap]]` — `kind`, `from` (`YYYY-MM-DD`), `to` (`YYYY-MM-DD`), `missing`
     (`"everything"`, `"votes"`, `"districts"` or `"places"`), optional
