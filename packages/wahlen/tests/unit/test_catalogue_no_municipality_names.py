@@ -115,17 +115,23 @@ def test_shared_catalogue_names_no_instance_municipality() -> None:
 
 
 def test_catalogue_municipality_guard_catches_injected_name(tmp_path: Path) -> None:
-    """Guard fails when a catalogue TOML value or comment mentions an instance municipality."""
+    """Guard fails on bare, possessive and German genitive mentions in values or comments."""
     terms = _collect_instance_municipality_terms(INSTANCES_DIR)
     assert terms
     sample_term = terms[0]
+    genitive_term = next(
+        t for t in terms if t.isalpha() and t[-1].casefold() not in ("s", "ß", "x", "z")
+    )
     cat_dir = tmp_path / "catalogue"
     cat_dir.mkdir()
     bad_file = cat_dir / "publisher.toml"
     bad_file.write_text(
-        f'# Note mentioning {sample_term}\nterms = "Verified on {sample_term}\'s rows."\n',
+        f"# Note mentioning {sample_term}\n"
+        f'terms = "Verified on {sample_term}\'s rows."\n'
+        f'genitive = "Geprüft an {genitive_term}s Zeilen."\n',
         encoding="utf-8",
     )
     hits = find_municipality_mentions(cat_dir, terms, relative_to=tmp_path)
     assert any("(terms)" in hit for hit in hits), f"Expected value hit, got {hits}"
+    assert any("(genitive)" in hit for hit in hits), f"Expected German genitive hit, got {hits}"
     assert any("(comment)" in hit for hit in hits), f"Expected comment hit, got {hits}"
