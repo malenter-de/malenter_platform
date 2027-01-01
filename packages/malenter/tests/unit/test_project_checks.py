@@ -2119,6 +2119,36 @@ def test_web_portal_imports_stage_passes_on_repository_and_replaces_old_stages(
             "web/_shared/package.json",
             '{"name":"web-shared","devDependencies":{"termine":"workspace:*"}}\n',
         ),
+        (
+            "package_json_scripts_other_portal",
+            "web/termine/package.json",
+            '{"name":"termine","scripts":{"gen":"node ../haushalt/scripts/gen-api.mjs"}}\n',
+        ),
+        (
+            "package_json_imports_other_portal",
+            "web/wahlen/package.json",
+            '{"name":"wahlen","imports":{"#x":"../haushalt/src/lib/x.ts"}}\n',
+        ),
+        (
+            "package_json_imports_nested_condition",
+            "web/termine/package.json",
+            '{"name":"termine","imports":{"#y":{"default":"haushalt/src/y.ts"}}}\n',
+        ),
+        (
+            "tsconfig_paths_other_portal",
+            "web/wahlen/tsconfig.json",
+            '{"compilerOptions":{"paths":{"@x/*":["../haushalt/src/*"]}}}\n',
+        ),
+        (
+            "tsconfig_extends_other_portal",
+            "web/termine/tsconfig.json",
+            '{"extends":"../haushalt/tsconfig.json"}\n',
+        ),
+        (
+            "mts_file_import",
+            "web/wahlen/src/lib/bad.mts",
+            'import { x } from "../../../haushalt/src/lib/x.ts";\n',
+        ),
     ],
 )
 def test_web_portal_imports_refuses_all_planted_violations(
