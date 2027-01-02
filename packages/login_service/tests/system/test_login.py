@@ -43,7 +43,7 @@ def _sign_up(visitor: Visitor, username: str, **extra: object) -> int:
     return visitor.api("POST", "/signup", form | extra).status
 
 
-# --- signing up ---------------------------------------------------------------------------
+# --- getting an account -------------------------------------------------------------------
 
 
 def test_a_program_that_skips_the_task_gets_no_account_and_no_mail(running: Running) -> None:
@@ -56,22 +56,29 @@ def test_a_program_that_skips_the_task_gets_no_account_and_no_mail(running: Runn
     assert running.mails("robot@example.test") == []
 
 
-def test_a_new_account_enters_applications_only_with_a_confirmed_address(running: Running) -> None:
-    nora = running.visitor()
-    assert _sign_up(nora, "nora") == 201
-    passkey = nora.add_passkey()
-    assert "code" not in running.app.authorize(nora)
-    # Accounts whose address is never confirmed are deleted by Pocket ID after this moment.
-    left = running.sql(
-        "SELECT email_verification_deadline - now() < interval '7 days' "
-        "FROM users WHERE username = 'nora'"
-    )
-    assert left == "t"
+def test_nobody_makes_an_account_without_an_admin(running: Running) -> None:
+    visitor = running.visitor()
+    assert _sign_up(visitor, "nora") == 403
+    assert _sign_up(visitor, "nora", token="guessed", isAdmin=True) == 403
+    assert running.sql("SELECT count(*) FROM users WHERE username = 'nora'") == "0"
+    assert running.mails("nora@example.test") == []
 
-    assert _eventually(lambda: bool(running.mails("nora@example.test")))
-    link = re.search(r"verify-email\S*?token=([\w-]+)", running.mails("nora@example.test")[0])
-    assert link is not None
-    assert nora.api("POST", "/users/me/verify-email", {"token": link[1]}).status == 204
+
+def test_who_was_let_in_gets_a_link_by_mail_and_makes_a_passkey(running: Running) -> None:
+    person = running.person()
+    sent = running.admin.api(
+        "POST", f"/admin/users/{person.id}/one-time-access-email", {"ttl": "168h"}
+    )
+    assert sent.status == 204, sent.text
+    assert _eventually(lambda: bool(running.mails(person.email)))
+    found = re.search(r"/lc/(\S+)", running.mails(person.email)[0])
+    assert found is not None
+    code = found[1].split("?")[0]
+
+    browser = running.visitor()
+    assert browser.use_code(code).status == 200
+    passkey = browser.add_passkey()
+    assert running.visitor().use_code(code).status in {400, 401}
 
     other_browser = running.visitor()
     assert other_browser.sign_in(passkey).status == 200
@@ -79,27 +86,18 @@ def test_a_new_account_enters_applications_only_with_a_confirmed_address(running
     assert _claims(tokens["id_token"]).get("groups", []) == []
 
 
-def test_a_sign_up_cannot_bring_its_own_rights(running: Running) -> None:
-    group = running.admin.api("GET", "/admin/user-groups").json["data"][0]["id"]
-    wanted = {"isAdmin": True, "userGroupIds": [group], "emailVerified": True}
-    assert _sign_up(running.visitor(), "mallory", **wanted) == 201
-    found = running.sql(
-        "SELECT is_admin, email_verified, (SELECT count(*) FROM user_groups_users g "
-        "WHERE g.user_id = u.id) FROM users u WHERE username = 'mallory'"
-    )
-    assert found == "f|f|0"
+def test_mails_from_one_address_are_limited_whatever_it_claims(running: Running) -> None:
+    def ask(visitor: Visitor, **headers: str) -> int:
+        form = {"email": "nobody@example.test"}
+        return visitor.request("POST", "/api/one-time-access-email", form, **headers).status
 
-
-def test_sign_ups_from_one_address_are_limited_whatever_it_claims(running: Running) -> None:
     first = running.visitor()
-    answers = [_sign_up(first, f"flood{number}") for number in range(12)]
-    assert answers[0] == 201
+    answers = [ask(first) for _ in range(12)]
+    assert answers[0] == 204
     assert answers[-1] == 429
     # The reverse proxy replaces X-Forwarded-For; X-Real-IP may still be the visitor's own.
-    form = {"username": "pretender", "email": "pretender@example.test"}
-    pretender = first.request("POST", "/api/signup", form, X_Real_IP="198.51.100.7")
-    assert pretender.status == 429
-    assert _sign_up(running.visitor(), "neighbour") == 201
+    assert ask(first, X_Real_IP="198.51.100.7") == 429
+    assert ask(running.visitor()) == 204
 
 
 def test_a_solved_task_counts_for_one_address_only(running: Running) -> None:
@@ -168,29 +166,27 @@ def test_a_right_shows_in_the_token_and_leaves_it_without_a_new_sign_in(running:
     assert _claims(again["id_token"]).get("groups", []) == []
 
 
-def test_nobody_gives_themselves_a_right_or_another_name(running: Running) -> None:
+def test_a_person_changes_their_name_but_not_their_rights(running: Running) -> None:
     person = running.person()
     browser = running.signed_in(person)
-    me = browser.api("GET", "/users/me").json
     group = running.admin.api("GET", "/admin/user-groups").json["data"][0]["id"]
+    profile = {
+        "username": person.username,
+        "email": person.email,
+        "firstName": "Ada",
+        "lastName": "Beispiel",
+        "displayName": "Seeadler",
+    }
+    extra = {"isAdmin": True, "userGroupIds": [group]}
 
-    for method in ("PUT", "PATCH"):
-        browser.api(
-            method,
-            "/users/me",
-            {
-                "username": person.username,
-                "email": person.email,
-                "firstName": "Bürgermeisterin",
-                "lastName": "Beispiel",
-                "displayName": "Die Bürgermeisterin",
-                "isAdmin": True,
-                "userGroupIds": [group],
-            },
-        )
+    assert browser.api("PUT", "/users/me", profile | extra).status == 200
     after = browser.api("GET", "/users/me").json
-    kept = ("displayName", "firstName", "lastName", "isAdmin", "userGroups")
-    assert {key: after.get(key) for key in kept} == {key: me.get(key) for key in kept}
+    assert after["displayName"] == "Seeadler"
+    assert after["isAdmin"] is False
+    assert after.get("userGroups", []) == []
+    said = _claims(running.app.redeem(running.app.authorize(browser)).json["id_token"])
+    assert said["sub"] == person.id
+    assert said["name"] == "Seeadler"
 
     # Past Anubis, too, the interface refuses someone who is no admin.
     inside = running.signed_in(person)
@@ -201,6 +197,27 @@ def test_nobody_gives_themselves_a_right_or_another_name(running: Running) -> No
     assert inside.api("GET", "/admin/users").status == 403
     claim = [{"key": "organisation", "value": "Gemeinde"}]
     assert inside.api("PUT", f"/admin/custom-claims/user/{person.id}", claim).status == 403
+
+
+def test_a_new_mail_address_counts_only_once_it_is_confirmed(running: Running) -> None:
+    person = running.person()
+    browser = running.signed_in(person)
+    other = f"new-{person.email}"
+    profile = {
+        "username": person.username,
+        "email": other,
+        "firstName": "Ada",
+        "lastName": "Beispiel",
+        "displayName": "Ada Beispiel",
+    }
+    assert browser.api("PUT", "/users/me", profile).status == 200
+    assert browser.api("GET", "/users/me").json["email"] == person.email
+
+    assert _eventually(lambda: bool(running.mails(other)))
+    link = re.search(r"verify-email\S*?token=([\w-]+)", running.mails(other)[0])
+    assert link is not None
+    assert browser.api("POST", "/users/me/verify-email", {"token": link[1]}).status == 204
+    assert browser.api("GET", "/users/me").json["email"] == other
 
 
 @pytest.mark.parametrize(
@@ -294,15 +311,19 @@ def test_a_deleted_person_leaves_no_contact_details(running: Running) -> None:
 # --- the application's side ---------------------------------------------------------------
 
 
-def test_tokens_name_the_person_and_no_contact_details(running: Running) -> None:
+def test_tokens_hold_the_chosen_name_and_nothing_else_about_the_person(running: Running) -> None:
     person = running.person("enter-dates")
     organisation = [{"key": "organisation", "value": "Dorfverein Beispiel"}]
     done = running.admin.api("PUT", f"/admin/custom-claims/user/{person.id}", organisation)
     assert done.status == 200
-    tokens = running.app.redeem(running.app.authorize(running.signed_in(person))).json
+    browser = running.signed_in(person)
+    names = {"firstName": "Ada", "lastName": "Beispielfrau", "displayName": "Seeadler"}
+    profile = {"username": person.username, "email": person.email} | names
+    assert browser.api("PUT", "/users/me", profile).status == 200
+    tokens = running.app.redeem(running.app.authorize(browser)).json
     said = _claims(tokens["id_token"])
     assert said["sub"] == person.id
-    assert said["name"] == "Ada Beispiel"
+    assert said["name"] == "Seeadler"
     assert said["organisation"] == "Dorfverein Beispiel"
     assert said["nonce"] == "nonce-of-the-app"
     assert said["aud"] in (running.app.client_id, [running.app.client_id])
@@ -312,7 +333,8 @@ def test_tokens_name_the_person_and_no_contact_details(running: Running) -> None
     )
     assert info.status == 200
     for text in (json.dumps(said), json.dumps(_claims(tokens["access_token"])), info.text):
-        assert "@" not in text
+        for hidden in ("@", "Ada", "Beispielfrau", person.username):
+            assert hidden not in text
 
 
 def test_an_application_gets_nothing_with_half_a_proof(running: Running) -> None:

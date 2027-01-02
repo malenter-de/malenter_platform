@@ -37,18 +37,17 @@ The authorization code flow, run by the application's server and never by the br
 | Claim | Holds |
 |---|---|
 | `sub` | The person's id. Stays the same for the life of the account; the only thing an application stores to recognise someone |
-| `name` | The name an admin has checked once a right was given; before that, whatever was typed at the sign-up |
+| `name` | The name the person chose. **Nobody checked it, it can change, and it may be empty:** take it from the newest token, recognise people by `sub` only, and never show it as verified |
 | `organisation` | The organisation the person acts for; missing where there is none. Set by an admin only |
 | `groups` | The rights, by `name` from `login.toml`. Empty or missing means none |
 
-No phone number or street is in any token or answer, and no mail address, with one
-exception: `preferred_username` is what the person typed as a user name, and some type their
-address. An application neither uses, stores nor logs it.
+Nothing else about the person is in any token or answer: no first or last name, no user
+name, no mail address, phone number or street.
 
 ## What an application must do
 
 1. **Without the right it needs, a person can do nothing that anyone else sees.** An
-   account alone proves nothing: everyone can make one, and a patient robot too. Show
+   account says that an admin believes the person to be real, not what they may do. Show
    neither a name nor a text of someone without a right.
 2. **Ask for the rights again before saving something or showing something not public,**
    when they are older than 15 minutes: the same request with `prompt=none` answers without

@@ -374,8 +374,9 @@ calendar adds:
 - **The program still checks what is entered,** as it does for every source
   ("What is checked"). A calendar's address may not lead into a private
   network, and its dates are shown before it is added.
-- **Who enters a date stands beside it:** the organisation, or the person's real
-  name. Dates read from other calendars still never show a private person's name.
+- **Who enters a date stands beside it:** the organisation, or the name the
+  person chose (2027-01-02, [accounts.md](accounts.md)). Dates read from other
+  calendars still never show a private person's name.
 
 A club with a public calendar needs none of this: it gives us the address
 once, an admin checks it, and it is a source of lane 1. It stays the first

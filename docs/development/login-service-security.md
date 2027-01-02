@@ -9,7 +9,7 @@
 
 ## What is to be protected
 
-1. **That a right means something:** who contributes was checked by a person.
+1. **That an account means something:** a person checked that whoever holds it is real.
 2. **Names and mail addresses** of everyone with an account.
 3. **The keys:** Pocket ID's encryption key, client secrets, the mailbox, the backup key.
 
@@ -19,14 +19,17 @@
 
 | Threat | What stops it | Proof |
 |---|---|---|
-| Robots make accounts by the thousand | A browser must solve a task before sign-up and mail; ten sign-ups at once and two a minute per address; unconfirmed accounts are deleted after 24 hours | Test |
-| A robot that drives a real browser and reads a mailbox | **Nothing at the door.** An account without a right does nothing anyone sees; that is the application's duty | [Contract](../../spec/login/README.md), rule 1 |
+| Robots make accounts by the thousand | Nobody makes an account alone: the sign-up is switched off and an admin makes each one. A browser must solve a task before anything that sends a mail, and mails are limited per address | Test |
+| A robot, or a person posing as another, applies | The admin who reads the application. The form is not built and needs limits of its own | `te-submit` |
+| A person let in takes a misleading name | **Nothing stops it beforehand:** names are free. The id stays the same, and an admin can block | [Contract](../../spec/login/README.md), `name` |
+| An application learns or shows the real name | It is told the chosen name, the organisation and the rights, nothing else; `just login-service up` sets that list again each time | Test |
+| A person is moved to another mail address | The new one counts only once it is confirmed from there | Test |
 | Someone claims another address to get round the limits | Pocket ID believes Anubis only, Anubis only the header the reverse proxy replaces. A solved task counts for one address | Test; the proxy itself on a host |
-| Someone gives themselves a right, a name or admin | Rights, names and the organisation are set by admins only; extra fields in a request are ignored | Test |
+| Someone gives themselves a right, an organisation or admin | These are set by admins only; extra fields in a request are ignored | Test |
 | Password guessing, stolen passwords, phishing | There are no passwords; a passkey works at the true address only. Confirming a sign-in for another device is switched off, as it could be asked for by a stranger | By design; test |
 | Guessed or reused codes | Once, 15 minutes, five tries at once; a mailed code only in the browser that asked | Test |
 | A mailbox is broken into | Whoever reads it can sign in by code. Admins cannot use mailed codes | Open point 1 |
-| Finding out who has an account | Asking for a code answers the same for every address. **The sign-up does tell** | Test; open point 2 |
+| Finding out who has an account | Asking for a code answers the same for every address. Someone signed in who changes their own address or user name is told when it is taken; Pocket ID limits the tries | Test; open point 2 |
 | The admin's interface from the internet | A door of its own; the public door denies it in every spelling tried; still needs an admin's sign-in | Test |
 | Whoever comes first makes themselves admin | The public door stays shut until there is an admin, and never leads to that page | Test |
 | A stolen admin key | It exists for seconds, with the public door shut; one left by a killed run is emptied by the next command. Keys for programs cannot be made at the public door; an admin could at their own | Test |
@@ -46,10 +49,10 @@
 1. **A mailed code is a single, weaker proof** (ASVS 6.3.3 asks for two factors or a
    passkey). Kyell keeps it for people without a passkey (2026-12-30), rather than adding
    passwords. `EMAIL_LOGIN_CODES` switches it off.
-2. **The sign-up says "already in use"** for a known address. Not adjustable in Pocket ID;
-   the limit per address slows down whoever tries a list.
-3. **First and last name are optional at the sign-up.** The admin completes them before
-   giving a right.
+2. **Changing one's own address says "already in use"** for a known one. Not adjustable in
+   Pocket ID; only people let in can try, and a limit slows them down.
+3. **The link for a new account lives for days,** and whoever reads that mailbox first
+   gets the account. An admin sees in the audit log that it was used and can block.
 4. **A confirmed account nobody uses stays for ever.** A period and its clean-up are to be
    decided.
 5. **Pocket ID may open connections to the internet,** which it needs for mail. A

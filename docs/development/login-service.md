@@ -6,7 +6,7 @@
 
 [Pocket ID](https://pocket-id.org) does the signing in, with a Postgres of its own.
 [Anubis](https://anubis.techaro.lol) stands before it as the public door and lets a
-browser solve a small task before a sign-up. Both are ready-made; the package
+browser solve a small task before it signs in or asks for a mail. Both are ready-made; the package
 [`login_service`](../../packages/login_service/README.md) starts, configures and backs them up.
 
 - What applications rely on: [spec/login/](../../spec/login/README.md)
@@ -49,15 +49,21 @@ admin's door has another port, so an admin enters it with `just login-service li
 the reverse proxy answers to the same name twice: from the internet it leads to the
 public door, from the tailnet to the admin's.
 
-## Giving a right
+## Letting someone in
 
-On the person's page under "Verwaltung → Benutzer":
+Nobody can sign up alone. After an application, or to invite someone:
 
-1. Check who it is, by the [rules](../ideas/accounts.md#rules-for-giving-rights).
-2. Correct first and last name and the display name to the checked name. The person cannot
-   change them.
-3. For an organisation, set the custom claim `organisation` to its name.
-4. Tick the group with the right.
+1. Check that it is a real person, by the
+   [rules](../ideas/accounts.md#rules-for-letting-people-in).
+2. Under "Verwaltung → Benutzer" add a user with their mail address, marked as verified:
+   the link of step 4 reaches nobody else. The display name is a first entry; the
+   person may change it. First and last name can stay empty: no application is told them.
+3. Tick the groups with their rights. For an organisation, set the custom claim
+   `organisation` to its name; only an admin can.
+4. On the person's page, make a login code that lives for a week and send it by mail. It
+   works once, and the person then adds a passkey.
+
+A further right later is step 3 alone.
 
 Blocking is the switch on the same page: it ends every session at once and tells the
 applications. Taking a right away counts within 15 minutes.

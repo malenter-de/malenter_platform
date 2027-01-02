@@ -62,8 +62,11 @@ services:
       # customClaims: the organisation. This only decides which pages are shown; API keys are
       # refused at the public door.
       ENABLED_FEATURES: '["customClaims"]'
-      ALLOW_USER_SIGNUPS: open
-      ALLOW_OWN_ACCOUNT_EDIT: "false"
+      # An admin makes every account, after an application or for an invitation.
+      ALLOW_USER_SIGNUPS: disabled
+      # People choose the name they are shown with, and change it. A new mail address counts
+      # only once it is confirmed.
+      ALLOW_OWN_ACCOUNT_EDIT: "true"
       REQUIRE_USER_EMAIL: "true"
       EMAIL_VERIFICATION: required
       EMAIL_LOGIN_CODES: enabled

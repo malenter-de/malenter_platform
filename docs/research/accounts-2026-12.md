@@ -10,6 +10,11 @@
 > Kyell named more of what matters to him. **The result is Pocket ID, with
 > Keycloak as the runner-up; Kyell chose it on 2026-12-30:** the third look says why, the fourth how anyone can sign
 > up. The sections before them show how it came about.
+>
+> **Two requirements fell away on 2027-01-02:** people may rename themselves, and nobody
+> signs up alone any more ([the idea](../ideas/accounts.md)). Renaming no longer speaks
+> against Rauthy and Logto. Pocket ID stays: it is built, and it tells the applications
+> when somebody is blocked.
 
 ## The candidates
 

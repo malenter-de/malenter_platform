@@ -14,6 +14,29 @@ from login_service.settings import Client, Instance
 
 _TIMEOUT_S = 15
 
+# What applications are told about a person, in place of Pocket ID's own list: that one sends
+# first and last name and the user name, and builds `name` from the first two.
+_TOLD_POLICY = "Chosen name, organisation and rights"
+
+
+def _told(claim: str, source: str, value: str, scope: str) -> dict[str, Any]:
+    return {
+        "claimName": claim,
+        "sourceType": source,
+        "sourceValue": value,
+        "scope": [scope],
+        "accessToken": False,
+        "idToken": True,
+        "userInfo": True,
+    }
+
+
+_TOLD_CLAIMS = [
+    _told("name", "user_field", "display_name", "profile"),
+    _told("organisation", "custom_claim", "organisation", "profile"),
+    _told("groups", "user_field", "groups", "groups"),
+]
+
 
 class PocketIdError(RuntimeError):
     """Pocket ID refused a call. Carries the status and the reason, never what was sent."""
@@ -103,7 +126,9 @@ class PocketId:
         has_secret: Callable[[str], bool],
         keep_secret: Callable[[str, str], None],
     ) -> Report:
-        """Creates or corrects rights and applications; deletes nothing, reports what is extra.
+        """Creates or corrects rights, applications and what these are told about a person.
+
+        Deletes nothing, reports what is extra.
 
         Args:
             instance: what is declared.
@@ -123,6 +148,16 @@ class PocketId:
             elif known["friendlyName"] != right.label:
                 self._call("PUT", f"/user-groups/{known['id']}", wanted)
                 updated.append(f"right {right.name}")
+
+        # Before the applications, so that none is ever told more.
+        told = {"name": _TOLD_POLICY, "isDefault": True, "claimMappings": _TOLD_CLAIMS}
+        policies = {policy["name"]: policy for policy in self._all("/claim-mapping-policies")}
+        if (policy := policies.get(_TOLD_POLICY)) is None:
+            self._call("POST", "/claim-mapping-policies", told)
+            created.append("what applications are told")
+        elif not _matches(self._call("GET", f"/claim-mapping-policies/{policy['id']}"), told):
+            self._call("PUT", f"/claim-mapping-policies/{policy['id']}", told)
+            updated.append("what applications are told")
 
         # An application is known by its label: Pocket ID has no other name for it.
         clients = {client["name"]: client for client in self._all("/clients")}

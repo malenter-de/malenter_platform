@@ -49,7 +49,7 @@ class _Recorder(Service):
 @pytest.fixture
 def answers(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """What Pocket ID's interface would answer; `calls` collects what it was asked."""
-    state: dict[str, Any] = {"users": [], "groups": [], "clients": [], "calls": []}
+    state: dict[str, Any] = {"users": [], "groups": [], "clients": [], "policies": [], "calls": []}
 
     def call(self: PocketId, method: str, path: str, body: Any = None) -> Any:
         state["calls"].append((method, path.split("?")[0], body))
@@ -61,6 +61,10 @@ def answers(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
                 return {"data": state["groups"], "pagination": page}
             case "GET", "/clients":
                 return {"data": state["clients"], "pagination": page}
+            case "GET", "/claim-mapping-policies":
+                return {"data": state["policies"], "pagination": page}
+            case "GET", "/claim-mapping-policies/p1":
+                return state["policies"][0]
             case "GET", _:
                 return state["clients"][0]
             case "POST", "/clients":
@@ -92,7 +96,7 @@ def test_the_key_is_gone_before_the_public_door_opens(
     service = _Recorder(tmp_path)
     report = service.up(_INSTANCE)
     assert report is not None
-    assert report.created == ("right enter-dates", "client calendar")
+    assert report.created == ("right enter-dates", "what applications are told", "client calendar")
     start = "up -d --wait --force-recreate pocket-id"
     assert service.steps[1:] == [(start, True), (start, False), ("up -d --wait", False)]
     kept = service.settings.secrets_dir / "client_calendar"
@@ -124,15 +128,21 @@ def test_a_changed_label_is_corrected_and_extras_are_only_named(
         {"id": "g2", "name": "forgotten", "friendlyName": "Forgotten"},
     ]
     answers["clients"] = [{"id": "id-1", "name": "Kalender", "pkceEnabled": False}]
+    told = {"id": "p1", "name": "Chosen name, organisation and rights", "isDefault": False}
+    answers["policies"] = [told]
     service = _Recorder(tmp_path)
     service._prepare_secrets()
     service._keep_client_secret("calendar", "kept")
     report = service.up(_INSTANCE)
     assert report is not None
-    assert report.updated == ("right enter-dates", "client calendar")
+    assert report.updated == ("right enter-dates", "what applications are told", "client calendar")
     assert report.undeclared == ("right forgotten",)
     changes = [(method, path) for method, path, _ in answers["calls"] if method != "GET"]
-    assert changes == [("PUT", "/user-groups/g1"), ("PATCH", "/clients/id-1")]
+    assert changes == [
+        ("PUT", "/user-groups/g1"),
+        ("PUT", "/claim-mapping-policies/p1"),
+        ("PATCH", "/clients/id-1"),
+    ]
 
 
 @pytest.mark.unit

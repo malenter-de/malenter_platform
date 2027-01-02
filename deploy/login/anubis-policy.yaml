@@ -13,9 +13,8 @@ bots:
   - name: api-keys
     path_regex: ^/+api/+api-keys
     action: DENY
-  # Every page, the sign-up and whatever sends a mail: a browser has to solve a task first.
-  # All pages and not the sign-up alone, because the link on the sign-in page opens it
-  # without loading a page, and the form would then fail.
+  # Every page and whatever sends a mail: a browser has to solve a task first. The sign-up
+  # stays in the list although Pocket ID has it switched off.
   - name: pages-and-forms
     path_regex: ^/+($|authorize|interaction|login|lc|signup|verify-email|settings|logout|api/+signup|api/+one-time-access-email)
     action: CHALLENGE
